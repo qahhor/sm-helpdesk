@@ -11,6 +11,7 @@ import { definedBreakpoints, findArbitraryBreakpoints, findDeadBreakpoints } fro
 import { checkContrast } from './contrast.mjs';
 import { cspPagesGaps } from './csp-pages.mjs';
 import { findDashes, isDashCheckedFile } from './dashes.mjs';
+import { findDateFormatViolations, staleDateFormatExceptions } from './date-format.mjs';
 import { envVarsMissingInLaunch, missingInEnvExample } from './env-example.mjs';
 import { mailTokensDrift } from './mail-tokens.mjs';
 import { checkCompleteness, checkIcu, checkWords } from './messages.mjs';
@@ -57,6 +58,7 @@ for (const path of listFiles()) {
   if (path.startsWith('src/')) {
     if (/\.(?:ts|tsx)$/.test(path)) {
       for (const v of findForbiddenApis(path, text)) violations.push({ path, line: v.line, rule: v.rule });
+      for (const v of findDateFormatViolations(path, text)) violations.push({ path, line: v.line, rule: `${v.rule}: используйте getDates() или src/i18n/format.ts` });
       for (const v of findDeadBreakpoints(text, breakpoints)) violations.push({ path, line: v.line, rule: v.rule });
       for (const v of findArbitraryBreakpoints(text)) violations.push({ path, line: v.line, rule: v.rule });
     }
@@ -68,6 +70,11 @@ for (const path of listFiles()) {
 // Отдельные проверки: каждая возвращает строки с описанием нарушений.
 /** @type {{ name: string; run: () => string[] | Promise<string[]> }[]} */
 const extraChecks = [
+  {
+    // исключения проверки date-format ещё нужны: файл есть и в нём есть машинная запись даты (решение 0194)
+    name: 'date-format',
+    run: () => staleDateFormatExceptions(readText).map((path) => `${path}: исключение больше не нужно, снимите его в scripts/checks/date-format.mjs`),
+  },
   {
     // контраст пар "текст, фон" в обеих темах
     name: 'contrast',

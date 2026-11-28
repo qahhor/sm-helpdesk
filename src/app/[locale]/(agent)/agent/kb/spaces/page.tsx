@@ -6,12 +6,13 @@ import { KB_LEVEL_MAX, SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
 import { listSpaces } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createSpaceAction } from './actions';
 import { spaceName } from './names';
 
@@ -42,14 +43,16 @@ export default async function KbSpacesPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-col gap-6">
         <p className="text-secondary-foreground">{k('intro')}</p>
         {error && ERRORS.has(error) && (
-          <Alert tone="danger">
-            {k(`errors.${error}`)}{' '}
-            {error === 'stale_session' && (
-              <a href={reauth} className="font-semibold underline">
-                {k('reauth')}
-              </a>
-            )}
-          </Alert>
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="danger">
+              {k(`errors.${error}`)}{' '}
+              {error === 'stale_session' && (
+                <a href={reauth} className="font-semibold underline">
+                  {k('reauth')}
+                </a>
+              )}
+            </Alert>
+          </FocusNotice>
         )}
         <Card className="overflow-x-auto">
           <table className="w-full text-sm" aria-label={k('listLabel')} data-testid="kb-spaces">
@@ -113,9 +116,7 @@ export default async function KbSpacesPage({ searchParams }: { searchParams: Pro
                       ))}
                     </Select>
                   </div>
-                  <Button type="submit" className="self-start">
-                    {k('create.submit')}
-                  </Button>
+                  <SubmitButton className="self-start">{k('create.submit')}</SubmitButton>
                 </form>
               </CardContent>
             </Card>

@@ -25,8 +25,14 @@ function namesOf(form: FormData): { ru: string; uz?: string; en?: string } {
 /** Пустое значение поля выбора: верхний уровень или "нет". */
 const nullable = (value: string) => (value === '' ? null : value);
 
-/** Действие с итогом: страница пространства открывается заново с done или error. */
-async function run(code: string, done: string, action: () => Promise<unknown>, conflict = 'conflict_space', anchor = ''): Promise<never> {
+/** Часть страницы, рядом с формой которой показывается итог (проверка K0, F1): уровни, личные уровни, разделы. */
+type Area = 'levels' | 'members' | 'sections';
+
+/**
+ * Действие с итогом: страница пространства открывается заново с done или error и частью at. Итог стоит в своей части
+ * страницы и получает фокус, поэтому якорь в адресе не нужен (с ним заголовок уходил под закреплённую панель).
+ */
+async function run(code: string, done: string, action: () => Promise<unknown>, conflict = 'conflict_space', at?: Area): Promise<never> {
   const page = await getLocale();
   const back = safeCode(code) ? `/${page}/agent/kb/spaces/${safeCode(code)}` : `/${page}/agent/kb/spaces`;
   let result: string;
@@ -35,9 +41,11 @@ async function run(code: string, done: string, action: () => Promise<unknown>, c
     result = `done=${done}`;
   } catch (error) {
     if (!isHdkError(error)) throw error;
-    result = `error=${error.code === 'conflict' ? conflict : error.code}`;
+    // Неверные значения формы раздела: отдельный текст про название и глубину (проверка K0, F7).
+    const reason = error.code === 'conflict' ? conflict : error.code === 'invalid_input' && at === 'sections' ? 'invalid_section' : error.code;
+    result = `error=${reason}`;
   }
-  redirect(`${back}?${result}${anchor}`);
+  redirect(`${back}?${result}${at ? `&at=${at}` : ''}`);
 }
 
 /** Новое пространство: только администратор портала, со свежим входом. */
@@ -71,7 +79,7 @@ export async function saveSpaceAction(form: FormData): Promise<void> {
 export async function setRoleLevelAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
-  await run(code, 'levelSaved', () => setRoleLevel(staff, { code, role: text(form, 'role'), level: Number(text(form, 'level')) }), 'conflict_space', '#space-levels');
+  await run(code, 'levelSaved', () => setRoleLevel(staff, { code, role: text(form, 'role'), level: Number(text(form, 'level')) }), 'conflict_space', 'levels');
 }
 
 /** Личный уровень сотрудника; кнопка "Снять" передаёт remove и снимает запись. */
@@ -79,7 +87,7 @@ export async function setMemberLevelAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   const level = form.get('remove') !== null ? null : Number(text(form, 'level'));
-  await run(code, 'memberSaved', () => setMemberLevel(staff, { code, userId: text(form, 'userId'), level }), 'conflict_space', '#space-members');
+  await run(code, 'memberSaved', () => setMemberLevel(staff, { code, userId: text(form, 'userId'), level }), 'conflict_space', 'members');
 }
 
 /** Новый раздел или новое название раздела. */
@@ -87,7 +95,7 @@ export async function saveSectionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   const sectionId = text(form, 'sectionId');
-  await run(code, 'sectionSaved', () => saveSection(staff, { code, ...(sectionId ? { sectionId } : {}), parentId: nullable(text(form, 'parentId')), names: namesOf(form) }), 'conflict_section', '#space-sections');
+  await run(code, 'sectionSaved', () => saveSection(staff, { code, ...(sectionId ? { sectionId } : {}), parentId: nullable(text(form, 'parentId')), names: namesOf(form) }), 'conflict_section', 'sections');
 }
 
 /** Раздел выше или ниже среди соседей, либо под другого родителя. */
@@ -96,12 +104,12 @@ export async function moveSectionAction(form: FormData): Promise<void> {
   const code = text(form, 'code');
   const sectionId = text(form, 'sectionId');
   const direction = text(form, 'direction');
-  await run(code, 'sectionMoved', () => moveSection(staff, direction ? { sectionId, direction } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'conflict_section', '#space-sections');
+  await run(code, 'sectionMoved', () => moveSection(staff, direction ? { sectionId, direction } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'conflict_section', 'sections');
 }
 
 /** Пустой раздел удаляется; со статьями или вложенными разделами: отказ. */
 export async function deleteSectionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
-  await run(code, 'sectionDeleted', () => deleteSection(staff, { sectionId: text(form, 'sectionId') }), 'conflict_section', '#space-sections');
+  await run(code, 'sectionDeleted', () => deleteSection(staff, { sectionId: text(form, 'sectionId') }), 'conflict_section', 'sections');
 }

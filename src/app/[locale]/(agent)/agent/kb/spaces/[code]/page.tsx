@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale, type Locale } from '@/i18n/locales';
@@ -5,12 +6,13 @@ import { KB_LEVEL_MAX, SPACE_CODE_PATTERN, SPACE_NAME_MAX } from '@/modules/hdk/
 import { spaceDetail } from '@/modules/hdk/api/spaces';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { saveSpaceAction } from '../actions';
 import { spaceName } from '../names';
 import { LevelsTable } from './LevelsTable';
@@ -20,11 +22,14 @@ import { SectionsTree } from './SectionsTree';
 // языках, аудитория, уровни ролей, личные уровни и дерево разделов. Только управляющий (уровень 5), остальным
 // "не найдено". Аудитория public не предлагается (решение 0188, пункт 5): у Справки она показана текстом.
 
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'conflict_space', 'conflict_section']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_section', 'not_found', 'conflict_space', 'conflict_section']);
+/** Части страницы, где стоит итог действия (at в адресе, проверка K0, F1); без at итог вверху страницы. */
+const AREAS = ['levels', 'members', 'sections'] as const;
+type Area = (typeof AREAS)[number] | 'top';
 const DONE = new Set(['spaceCreated', 'spaceSaved', 'levelSaved', 'memberSaved', 'sectionSaved', 'sectionMoved', 'sectionDeleted']);
 const STAFF_AUDIENCES = ['internal', 'clients'] as const;
 
-export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string }> }) {
+export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string; at?: string }> }) {
   const staff = await requireStaffActor();
   const { code } = await params;
   if (!SPACE_CODE_PATTERN.test(code)) notFound();
@@ -34,11 +39,35 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
   const k = await getTranslations('agent.kb.spaces');
   const page = await getLocale();
   const locale: Locale = isLocale(page) ? page : 'ru';
-  const { done, error } = await searchParams;
+  const { done, error, at: atParam } = await searchParams;
+  const at: Area = (AREAS as readonly string[]).includes(atParam ?? '') ? (atParam as Area) : 'top';
   const directory = await listStaffDirectory(staff);
   const name = spaceName(detail.names, locale, detail.code);
   const reauth = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/kb/spaces/${detail.code}`)}`;
   const audienceFixed = detail.maxAudience === 'public';
+  // Итог действия рядом с его формой: при длинной странице он в окне, с фокусом и ссылкой "Войти заново" (F1).
+  const notice =
+    done && DONE.has(done) ? (
+      <Alert tone="success">{k(`done.${done}`)}</Alert>
+    ) : error && ERRORS.has(error) ? (
+      <Alert tone="danger">
+        {k(`errors.${error}`)}{' '}
+        {error === 'stale_session' && (
+          <a href={reauth} className="font-semibold underline">
+            {k('reauth')}
+          </a>
+        )}
+      </Alert>
+    ) : null;
+  // Новый ключ на каждый ответ сервера: тот же итог второй раз (два сохранения уровня подряд) снова получает фокус, иначе
+  // сообщение осталось бы прежним элементом, а Next.js после перехода прокрутил бы страницу вверх.
+  const noticeKey = randomUUID();
+  const noticeAt = (area: Area) =>
+    notice && at === area ? (
+      <FocusNotice key={noticeKey} className="scroll-mt-header">
+        {notice}
+      </FocusNotice>
+    ) : null;
 
   return (
     <>
@@ -48,22 +77,10 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <div className="flex flex-col gap-6" data-testid="kb-space" data-space={detail.code}>
-        {done && DONE.has(done) && (
-          <Alert tone="success">{k(`done.${done}`)}</Alert>
-        )}
-        {error && ERRORS.has(error) && (
-          <Alert tone="danger">
-            {k(`errors.${error}`)}{' '}
-            {error === 'stale_session' && (
-              <a href={reauth} className="font-semibold underline">
-                {k('reauth')}
-              </a>
-            )}
-          </Alert>
-        )}
+        {noticeAt('top')}
         <p className="text-sm text-secondary-foreground">{k('reauthNote')}</p>
 
-        <section aria-labelledby="space-settings" className="flex flex-col gap-3">
+        <section aria-labelledby="space-settings" className="flex scroll-mt-header flex-col gap-3">
           <h2 id="space-settings" className="text-lg font-semibold">
             {k('settings.title')}
           </h2>
@@ -106,16 +123,14 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
                     </>
                   )}
                 </div>
-                <Button type="submit" className="self-start">
-                  {k('save')}
-                </Button>
+                <SubmitButton className="self-start">{k('save')}</SubmitButton>
               </form>
             </CardContent>
           </Card>
         </section>
 
-        <LevelsTable code={detail.code} roleLevels={detail.roleLevels} members={detail.members} staff={directory} />
-        <SectionsTree code={detail.code} sections={detail.sections} locale={locale} />
+        <LevelsTable code={detail.code} roleLevels={detail.roleLevels} members={detail.members} staff={directory} levelsNotice={noticeAt('levels')} membersNotice={noticeAt('members')} />
+        <SectionsTree code={detail.code} sections={detail.sections} locale={locale} notice={noticeAt('sections')} />
       </div>
     </>
   );

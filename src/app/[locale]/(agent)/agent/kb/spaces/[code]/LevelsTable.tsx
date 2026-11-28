@@ -1,9 +1,10 @@
 import { getTranslations } from 'next-intl/server';
+import type { ReactNode } from 'react';
 import { KB_LEVEL_MAX, KB_LEVELS, KB_SPACE_ROLES, type KbSpaceRole } from '@/modules/hdk/api/constants';
-import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { setMemberLevelAction, setRoleLevelAction } from '../actions';
 
 // Уровни доступа пространства (веха K0, задача 5; ТЗ 18.5): уровни ролей и личные уровни сотрудников. Каждое
@@ -19,11 +20,16 @@ export async function LevelsTable({
   roleLevels,
   members,
   staff,
+  levelsNotice,
+  membersNotice,
 }: {
   code: string;
   roleLevels: Partial<Record<KbSpaceRole, number>>;
   members: { userId: string; level: number }[];
   staff: StaffOption[];
+  /** Итог действия с уровнями ролей и с личными уровнями: стоит в своей части (проверка K0, F1). */
+  levelsNotice?: ReactNode;
+  membersNotice?: ReactNode;
 }) {
   const k = await getTranslations('agent.kb.spaces');
   const nameOf = new Map(staff.map((person) => [person.userId, person.name]));
@@ -36,10 +42,11 @@ export async function LevelsTable({
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-labelledby="space-levels" className="flex flex-col gap-3">
+      <section aria-labelledby="space-levels" className="flex scroll-mt-header flex-col gap-3">
         <h2 id="space-levels" className="text-lg font-semibold">
           {k('roleLevels.title')}
         </h2>
+        {levelsNotice}
         <p className="text-sm text-secondary-foreground">{k('roleLevels.intro')}</p>
         <Card className="overflow-x-auto">
           <table className="w-full text-sm" aria-labelledby="space-levels" data-testid="space-role-levels">
@@ -71,9 +78,9 @@ export async function LevelsTable({
                         <Select name="level" defaultValue={String(roleLevels[role] ?? KB_LEVELS.none)} aria-label={k('roleLevels.levelOf', { role: k(`roles.${role}`) })}>
                           {levelOptions}
                         </Select>
-                        <Button type="submit" variant="secondary" size="small">
+                        <SubmitButton variant="secondary" size="small">
                           {k('save')}
-                        </Button>
+                        </SubmitButton>
                       </form>
                     )}
                   </td>
@@ -84,10 +91,11 @@ export async function LevelsTable({
         </Card>
       </section>
 
-      <section aria-labelledby="space-members" className="flex flex-col gap-3">
+      <section aria-labelledby="space-members" className="flex scroll-mt-header flex-col gap-3">
         <h2 id="space-members" className="text-lg font-semibold">
           {k('members.title')}
         </h2>
+        {membersNotice}
         {members.length === 0 ? (
           <p className="text-sm text-secondary-foreground">{k('members.empty')}</p>
         ) : (
@@ -103,12 +111,12 @@ export async function LevelsTable({
                     <Select name="level" defaultValue={String(member.level)} aria-label={k('members.levelOf', { name })}>
                       {levelOptions}
                     </Select>
-                    <Button type="submit" variant="secondary" size="small">
+                    <SubmitButton variant="secondary" size="small">
                       {k('save')}
-                    </Button>
-                    <Button type="submit" name="remove" value="1" variant="secondary" size="small" aria-label={k('members.removeOf', { name })}>
+                    </SubmitButton>
+                    <SubmitButton name="remove" value="1" variant="secondary" size="small" aria-label={k('members.removeOf', { name })}>
                       {k('members.remove')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </li>
               );
@@ -137,9 +145,9 @@ export async function LevelsTable({
                 {levelOptions}
               </Select>
             </div>
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {k('members.add')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
       </section>

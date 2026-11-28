@@ -1449,7 +1449,8 @@
             "signature_unbound": "Solution unlinked from an error signature",
             "untrusted_confirmed": "Untrusted text findings marked as checked",
             "created_from_candidate": "Solution created from a candidate",
-            "created_from_code": "Solution draft created from an error catalog entry"
+            "created_from_code": "Solution draft created from an error catalog entry",
+            "space_changed": "Solution moved to another space or section"
           },
           "client": {
             "embed_session": "Widget session inside Smartup"
@@ -1533,6 +1534,16 @@
           },
           "outbox": {
             "retried": "Email put back in the queue"
+          },
+          "kb": {
+            "space_created": "Knowledge base space created",
+            "space_updated": "Knowledge base space changed",
+            "level_changed": "Role access level to a space changed",
+            "member_changed": "Personal staff access level to a space changed",
+            "section_saved": "Knowledge base section saved",
+            "section_moved": "Knowledge base section moved",
+            "section_deleted": "Knowledge base section deleted",
+            "spaces_distributed": "Solutions placed into module sections"
           }
         },
         "words": {
@@ -4817,6 +4828,16 @@
         "done": "The module list is updated.",
         "doneRejected": "Module note rejected.",
         "empty": "The module map is empty"
+      }
+    },
+    "kb": {
+      "types": {
+        "solution": "Problem solution",
+        "instruction": "Instruction",
+        "faq": "Question and answer",
+        "release_note": "Release note",
+        "regulation": "Regulation",
+        "ai_fragment": "AI fragment"
       }
     }
   },

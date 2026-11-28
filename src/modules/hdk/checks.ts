@@ -272,11 +272,24 @@ const hasText = (node: { type: string; text?: string; content?: unknown[] }): bo
  * machineAllowed: машинный текст можно публиковать без отметки "Текст прочитан" (машинный перевод, сверенный с
  * оригиналом без расхождений, решение 9). Черновик из обращения такой поблажки не получает никогда (решение 15).
  */
-export function readiness(input: { title: string; moduleId: string | null; doc: SolutionDoc; isMachine: boolean; findings: readonly Finding[]; machineAllowed?: boolean }): Readiness {
+/**
+ * rules: обязательные поля вида статьи (веха K0, задача 3; ARTICLE_TYPE_RULES в pref.ts). Не задано: как у решения,
+ * модуль и шаг обязательны. Необязательное поле считается выполненным.
+ */
+export function readiness(input: {
+  title: string;
+  moduleId: string | null;
+  doc: SolutionDoc;
+  isMachine: boolean;
+  findings: readonly Finding[];
+  machineAllowed?: boolean;
+  rules?: { requiresModule: boolean; requiresSteps: boolean };
+}): Readiness {
+  const rules = input.rules ?? { requiresModule: true, requiresSteps: true };
   const items = {
     title: input.title.trim() !== '',
-    module: input.moduleId !== null,
-    steps: input.doc.blocks.some((block) => block.type === 'step' && hasText(block as { type: string })),
+    module: !rules.requiresModule || input.moduleId !== null,
+    steps: !rules.requiresSteps || input.doc.blocks.some((block) => block.type === 'step' && hasText(block as { type: string })),
     checks: input.findings.length === 0,
     textRead: !input.isMachine || input.machineAllowed === true,
   };

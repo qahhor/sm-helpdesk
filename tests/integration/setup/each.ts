@@ -16,6 +16,9 @@ beforeEach(async () => {
   if (tables.rows.length === 0) return;
   const names = tables.rows.map((row) => `"${row.schemaname}"."${row.tablename}"`).join(', ');
   await pools.owner.query(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);
+  // Три пространства знаний по умолчанию и уровни ролей пишет миграция 0144 (веха K0): без них статья не получает
+  // пространство. После очистки их возвращает та же функция базы, что вызывает миграция.
+  await pools.root.query(`select app.hdk_default_spaces()`);
   // Задачи pg-boss прошлого теста (проверка качества, Q22): тест с настоящей очередью не должен получить чужую задачу.
   // Схема pgboss вне списка выше: её таблицы создаёт скрипт миграций, очищаются только задачи.
   await pools.root.query(`delete from pgboss.job`);

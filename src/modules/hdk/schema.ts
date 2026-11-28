@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, customType, integer, jsonb, pgTable, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
+import { bigint, boolean, customType, integer, jsonb, pgTable, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type {
@@ -11,7 +11,9 @@ import type {
   FileMime,
   FileScanStatus,
   KbAudience,
+  KbSpaceRole,
   SearchKind,
+  SpaceAudience,
   TranslationStatus,
   VersionState,
 } from './pref';
@@ -60,6 +62,24 @@ export const kbArticles = pgTable('hdk_articles', {
   codeEntryId: uuid('code_entry_id'),
   /** Совпадения черновика модели с решением без человека (волна 7, S-M8; FR-CAND-03). Миграция 0130. */
   machineMatchCount: integer('machine_match_count').notNull().default(0),
+  /**
+   * Пространство статьи (веха K0, миграция 0145). Не задано при вставке: триггер ставит пространство по аудитории
+   * (internal во Внутреннее, clients в Для клиентов); смена аудитории между ними переносит статью (решение 9 плана K0).
+   */
+  spaceId: uuid('space_id')
+    .notNull()
+    .default(sql`null`),
+  /** Раздел того же пространства (ключ hdk_articles_f6). Пусто: без раздела. */
+  sectionId: uuid('section_id'),
+  /** Повтор max_audience пространства для проверки "статья не шире пространства" (hdk_articles_c11). Пишет база. */
+  spaceMaxAudience: text('space_max_audience')
+    .$type<SpaceAudience>()
+    .notNull()
+    .default(sql`null`),
+  /** Раздел для каскада в копию: section_id или нулевой идентификатор. Вычисляет база. */
+  sectionKey: uuid('section_key')
+    .notNull()
+    .generatedAlwaysAs(sql`coalesce(section_id, '00000000-0000-0000-0000-000000000000'::uuid)`),
 });
 
 /** Версии текста по языкам: черновик, опубликованная, прежние. */
@@ -130,6 +150,16 @@ export const kbPublished = pgTable('hdk_published', {
   isOutdated: boolean('is_outdated').notNull().default(false),
   publishedOn: timestamp('published_on', { withTimezone: true }).notNull().defaultNow(),
   ...stampColumns,
+  /** Пространство статьи (миграция 0145): ставит база при вставке и каскадом при переносе статьи. */
+  spaceId: uuid('space_id')
+    .notNull()
+    .default(sql`null`),
+  /** Раздел статьи или нулевой идентификатор: база ставит при вставке и держит каскадом от статьи. */
+  sectionKey: uuid('section_key')
+    .notNull()
+    .default(sql`'00000000-0000-0000-0000-000000000000'`),
+  /** Раздел статьи: повтор колонки section_key без нулевого идентификатора. Только чтение. */
+  sectionId: uuid('section_id').generatedAlwaysAs(sql`nullif(section_key, '00000000-0000-0000-0000-000000000000'::uuid)`),
 });
 
 /** Изображения решений (решение 16). */
@@ -192,6 +222,8 @@ export const kbSearchDocuments = pgTable('hdk_search_documents', {
   embedding: vector('embedding', { dimensions: 1024 }),
   audience: text('audience').$type<KbAudience>().notNull().default('internal'),
   ...stampColumns,
+  /** Пространство статьи строки индекса (миграция 0145, решение 12 плана K0): у идей пусто. Ставит база. */
+  spaceId: uuid('space_id'),
 });
 
 /** Показы подсказки и их исходы, строка на сессию формы (решение 12). */
@@ -223,5 +255,74 @@ export const kbSuggestMisses = pgTable('hdk_suggest_misses', {
   sessionId: uuid('session_id').notNull(),
   locale: text('locale').$type<Locale>().notNull(),
   queryText: text('query_text').notNull(),
+  ...stampColumns,
+});
+
+// --- Пространства, разделы, уровни доступа (веха K0, задача 2; миграция 0144) ---
+
+/** Правило согласования пространства (KB-43): хранится с K0, действует с K2. */
+export type ApprovalPolicy = { steps: number; self_publish: boolean };
+
+/** Пространства базы знаний (KB-33). */
+export const kbSpaces = pgTable('hdk_spaces', {
+  spaceId: uuid('space_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  code: text('code').notNull(),
+  maxAudience: text('max_audience').$type<SpaceAudience>().notNull(),
+  approvalPolicy: jsonb('approval_policy').$type<ApprovalPolicy>().notNull(),
+  position: integer('position').notNull().default(0),
+  isDefault: boolean('is_default').notNull().default(false),
+  ...stampColumns,
+});
+
+/** Название и описание пространства на языке. */
+export const kbSpaceTranslations = pgTable('hdk_space_translations', {
+  translationId: uuid('translation_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  ...stampColumns,
+});
+
+/** Разделы пространства, до трёх уровней. */
+export const kbSections = pgTable('hdk_sections', {
+  sectionId: uuid('section_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  parentId: uuid('parent_id'),
+  position: integer('position').notNull().default(0),
+  moduleId: uuid('module_id'),
+  number: bigint('number', { mode: 'number' })
+    .notNull()
+    .default(sql`nextval('hdk_sections_number_sq')`),
+  ...stampColumns,
+});
+
+/** Название и адрес раздела на языке. */
+export const kbSectionTranslations = pgTable('hdk_section_translations', {
+  translationId: uuid('translation_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  sectionId: uuid('section_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().default(''),
+  ...stampColumns,
+});
+
+/** Уровни доступа: запись роли (role) или личная запись сотрудника (userId). */
+export const kbSpaceMembers = pgTable('hdk_space_members', {
+  memberId: uuid('member_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  role: text('role').$type<KbSpaceRole>(),
+  userId: uuid('user_id'),
+  level: smallint('level').notNull(),
   ...stampColumns,
 });

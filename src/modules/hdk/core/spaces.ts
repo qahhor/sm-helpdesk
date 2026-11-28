@@ -1,0 +1,291 @@
+import 'server-only';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import type { Locale } from '@/i18n/locales';
+import { solutionSlug } from '../slug';
+import type { KbSpaceRole, SpaceAudience } from '../pref';
+import { type ApprovalPolicy, kbSections, kbSectionTranslations, kbSpaceMembers, kbSpaces, kbSpaceTranslations } from '../schema';
+
+// Модуль hdk, слой core: пространства, разделы и уровни доступа внутри withActor (веха K0, задача 2; ТЗ 18.5,
+// KB-25, KB-33; решение 0191). Что актору видно и что он может менять, решают политики миграции 0144; слой api
+// проверяет уровень ещё раз до записи, чтобы ответить "нет прав", а не "не найдено".
+
+export type Names = Partial<Record<Locale, string>>;
+
+export type SpaceRow = {
+  spaceId: string;
+  code: string;
+  maxAudience: SpaceAudience;
+  approvalPolicy: ApprovalPolicy;
+  position: number;
+  isDefault: boolean;
+};
+
+const spaceColumns = {
+  spaceId: kbSpaces.spaceId,
+  code: kbSpaces.code,
+  maxAudience: kbSpaces.maxAudience,
+  approvalPolicy: kbSpaces.approvalPolicy,
+  position: kbSpaces.position,
+  isDefault: kbSpaces.isDefault,
+};
+
+/** Пространство по коду, если оно видно актору. */
+export async function spaceByCodeTx(tx: Tx, code: string): Promise<SpaceRow | null> {
+  const [row] = await tx.select(spaceColumns).from(kbSpaces).where(eq(kbSpaces.code, code)).limit(1);
+  return row ?? null;
+}
+
+/** Пространство по идентификатору, если оно видно актору. */
+export async function spaceByIdTx(tx: Tx, spaceId: string): Promise<SpaceRow | null> {
+  const [row] = await tx.select(spaceColumns).from(kbSpaces).where(eq(kbSpaces.spaceId, spaceId)).limit(1);
+  return row ?? null;
+}
+
+/** Видимые актору пространства по порядку. */
+export async function spacesTx(tx: Tx): Promise<SpaceRow[]> {
+  return tx.select(spaceColumns).from(kbSpaces).orderBy(asc(kbSpaces.position), asc(kbSpaces.code));
+}
+
+/** Уровень актора в пространстве (app.kb_level): у не сотрудника 0. */
+export async function levelTx(tx: Tx, spaceId: string): Promise<number> {
+  const rows = await tx.execute<{ level: number }>(sql`select app.kb_level(${spaceId}::uuid) as level`);
+  return Number(rows.rows[0]?.level ?? 0);
+}
+
+/** Уровни актора во всех видимых ему пространствах. */
+export async function levelsTx(tx: Tx): Promise<Map<string, number>> {
+  const rows = await tx.execute<{ space_id: string; level: number }>(sql`select space_id, app.kb_level(space_id) as level from hdk_spaces`);
+  return new Map(rows.rows.map((row) => [row.space_id, Number(row.level)]));
+}
+
+export type SpaceTexts = { names: Names; descriptions: Names };
+
+/** Названия и описания пространств по языкам. */
+export async function spaceTextsTx(tx: Tx, spaceIds: readonly string[]): Promise<Map<string, SpaceTexts>> {
+  const out = new Map<string, SpaceTexts>(spaceIds.map((id) => [id, { names: {}, descriptions: {} }]));
+  if (spaceIds.length === 0) return out;
+  const rows = await tx
+    .select({ spaceId: kbSpaceTranslations.spaceId, locale: kbSpaceTranslations.locale, name: kbSpaceTranslations.name, description: kbSpaceTranslations.description })
+    .from(kbSpaceTranslations)
+    .where(inArray(kbSpaceTranslations.spaceId, [...spaceIds]));
+  for (const row of rows) {
+    const texts = out.get(row.spaceId);
+    if (!texts) continue;
+    texts.names[row.locale] = row.name;
+    texts.descriptions[row.locale] = row.description;
+  }
+  return out;
+}
+
+/** Названия на языках: строка языка заменяется, языки вне входа не трогаются. */
+export async function saveSpaceTextsTx(tx: Tx, spaceId: string, names: Names, descriptions: Names = {}): Promise<void> {
+  for (const [locale, name] of Object.entries(names) as [Locale, string][]) {
+    const description = descriptions[locale];
+    await tx
+      .insert(kbSpaceTranslations)
+      .values({ spaceId, locale, name, ...(description !== undefined ? { description } : {}) })
+      .onConflictDoUpdate({ target: [kbSpaceTranslations.spaceId, kbSpaceTranslations.locale], set: { name, ...(description !== undefined ? { description } : {}) } });
+  }
+}
+
+export async function insertSpaceTx(tx: Tx, input: { code: string; maxAudience: SpaceAudience; approvalPolicy: ApprovalPolicy; position: number }): Promise<string> {
+  const [row] = await tx.insert(kbSpaces).values(input).returning({ spaceId: kbSpaces.spaceId });
+  return row!.spaceId;
+}
+
+export async function updateSpaceTx(tx: Tx, spaceId: string, input: { maxAudience: SpaceAudience; approvalPolicy?: ApprovalPolicy; position?: number }): Promise<void> {
+  await tx
+    .update(kbSpaces)
+    .set({
+      maxAudience: input.maxAudience,
+      ...(input.approvalPolicy ? { approvalPolicy: input.approvalPolicy } : {}),
+      ...(input.position !== undefined ? { position: input.position } : {}),
+    })
+    .where(eq(kbSpaces.spaceId, spaceId));
+}
+
+export async function nextSpacePositionTx(tx: Tx): Promise<number> {
+  const rows = await tx.execute<{ next: number }>(sql`select coalesce(max(position), 0) + 1 as next from hdk_spaces`);
+  return Number(rows.rows[0]?.next ?? 1);
+}
+
+// --- Уровни ---
+
+export type MemberRow = { memberId: string; role: KbSpaceRole | null; userId: string | null; level: number };
+
+/** Записи уровней пространства: их видит только управляющий (политика hdk_space_members_manager_select). */
+export async function membersTx(tx: Tx, spaceId: string): Promise<MemberRow[]> {
+  return tx
+    .select({ memberId: kbSpaceMembers.memberId, role: kbSpaceMembers.role, userId: kbSpaceMembers.userId, level: kbSpaceMembers.level })
+    .from(kbSpaceMembers)
+    .where(eq(kbSpaceMembers.spaceId, spaceId))
+    .orderBy(asc(kbSpaceMembers.role), asc(kbSpaceMembers.userId));
+}
+
+/** Уровень роли или сотрудника: прежнее значение (null, если записи не было). level null снимает запись. */
+export async function setLevelTx(tx: Tx, spaceId: string, who: { role: KbSpaceRole } | { userId: string }, level: number | null): Promise<number | null> {
+  const match = 'role' in who ? and(eq(kbSpaceMembers.spaceId, spaceId), eq(kbSpaceMembers.role, who.role)) : and(eq(kbSpaceMembers.spaceId, spaceId), eq(kbSpaceMembers.userId, who.userId));
+  const [old] = await tx.select({ level: kbSpaceMembers.level }).from(kbSpaceMembers).where(match).for('update').limit(1);
+  if (level === null) {
+    if (old) await tx.delete(kbSpaceMembers).where(match);
+  } else if (old) await tx.update(kbSpaceMembers).set({ level }).where(match);
+  else await tx.insert(kbSpaceMembers).values({ spaceId, level, ...('role' in who ? { role: who.role } : { userId: who.userId }) });
+  return old?.level ?? null;
+}
+
+// --- Разделы ---
+
+export type SectionRow = {
+  sectionId: string;
+  spaceId: string;
+  parentId: string | null;
+  position: number;
+  moduleId: string | null;
+  number: number;
+  /** Уровень вложенности с 1. */
+  depth: number;
+  names: Names;
+  slugs: Names;
+};
+
+const sectionColumns = {
+  sectionId: kbSections.sectionId,
+  spaceId: kbSections.spaceId,
+  parentId: kbSections.parentId,
+  position: kbSections.position,
+  moduleId: kbSections.moduleId,
+  number: kbSections.number,
+};
+
+export async function sectionByIdTx(tx: Tx, sectionId: string): Promise<Omit<SectionRow, 'depth' | 'names' | 'slugs'> | null> {
+  const [row] = await tx.select(sectionColumns).from(kbSections).where(eq(kbSections.sectionId, sectionId)).limit(1);
+  return row ?? null;
+}
+
+/** Разделы пространства деревом: родитель, за ним его разделы, порядок вручную (position, затем номер). */
+export async function sectionsTx(tx: Tx, spaceId: string): Promise<SectionRow[]> {
+  const rows = await tx.select(sectionColumns).from(kbSections).where(eq(kbSections.spaceId, spaceId)).orderBy(asc(kbSections.position), asc(kbSections.number));
+  const texts =
+    rows.length === 0
+      ? []
+      : await tx
+          .select({ sectionId: kbSectionTranslations.sectionId, locale: kbSectionTranslations.locale, name: kbSectionTranslations.name, slug: kbSectionTranslations.slug })
+          .from(kbSectionTranslations)
+          .where(
+            inArray(
+              kbSectionTranslations.sectionId,
+              rows.map((row) => row.sectionId),
+            ),
+          );
+  const names = new Map<string, { names: Names; slugs: Names }>(rows.map((row) => [row.sectionId, { names: {}, slugs: {} }]));
+  for (const text of texts) {
+    const entry = names.get(text.sectionId);
+    if (!entry) continue;
+    entry.names[text.locale] = text.name;
+    entry.slugs[text.locale] = text.slug;
+  }
+  const children = new Map<string | null, typeof rows>();
+  for (const row of rows) children.set(row.parentId, [...(children.get(row.parentId) ?? []), row]);
+  const out: SectionRow[] = [];
+  const walk = (parent: string | null, depth: number) => {
+    for (const row of children.get(parent) ?? []) {
+      out.push({ ...row, depth, ...names.get(row.sectionId)! });
+      // Глубже трёх база не пускает; предел обхода защищает от цикла в данных.
+      if (depth < 10) walk(row.sectionId, depth + 1);
+    }
+  };
+  walk(null, 1);
+  return out;
+}
+
+/** Адрес раздела из названия: та же транслитерация, что у решения. */
+export function sectionSlug(name: string): string {
+  const slug = solutionSlug(name);
+  return slug === 'solution' && !/solution/i.test(name) ? 'section' : slug;
+}
+
+async function nextSiblingPositionTx(tx: Tx, spaceId: string, parentId: string | null): Promise<number> {
+  const rows = await tx.execute<{ next: number }>(
+    sql`select coalesce(max(position) + 1, 0) as next from hdk_sections where space_id = ${spaceId}::uuid and parent_id is not distinct from ${parentId}::uuid`,
+  );
+  return Number(rows.rows[0]?.next ?? 0);
+}
+
+export async function insertSectionTx(tx: Tx, input: { spaceId: string; parentId: string | null; moduleId: string | null }): Promise<{ sectionId: string; number: number }> {
+  const position = await nextSiblingPositionTx(tx, input.spaceId, input.parentId);
+  const [row] = await tx.insert(kbSections).values({ ...input, position }).returning({ sectionId: kbSections.sectionId, number: kbSections.number });
+  return row!;
+}
+
+/** Новый родитель: раздел встаёт последним среди его разделов. */
+export async function setSectionParentTx(tx: Tx, section: { sectionId: string; spaceId: string; parentId: string | null }, parentId: string | null): Promise<boolean> {
+  if (section.parentId === parentId) return false;
+  const position = await nextSiblingPositionTx(tx, section.spaceId, parentId);
+  await tx.update(kbSections).set({ parentId, position }).where(eq(kbSections.sectionId, section.sectionId));
+  return true;
+}
+
+export async function setSectionModuleTx(tx: Tx, sectionId: string, moduleId: string | null): Promise<void> {
+  await tx.update(kbSections).set({ moduleId }).where(eq(kbSections.sectionId, sectionId));
+}
+
+export async function saveSectionTextsTx(tx: Tx, sectionId: string, names: Names): Promise<void> {
+  for (const [locale, name] of Object.entries(names) as [Locale, string][]) {
+    const slug = sectionSlug(name);
+    await tx
+      .insert(kbSectionTranslations)
+      .values({ sectionId, locale, name, slug })
+      .onConflictDoUpdate({ target: [kbSectionTranslations.sectionId, kbSectionTranslations.locale], set: { name, slug } });
+  }
+}
+
+/**
+ * Раздел на место выше или ниже среди разделов того же родителя. Порядок соседей переписывается подряд с 0: равные
+ * позиции (старые данные) не мешают. Первый вверх и последний вниз не двигаются: false.
+ */
+export async function shiftSectionTx(tx: Tx, section: { sectionId: string; spaceId: string; parentId: string | null }, direction: 'up' | 'down'): Promise<boolean> {
+  const siblings = await tx
+    .select({ sectionId: kbSections.sectionId, position: kbSections.position })
+    .from(kbSections)
+    .where(and(eq(kbSections.spaceId, section.spaceId), section.parentId === null ? isNull(kbSections.parentId) : eq(kbSections.parentId, section.parentId)))
+    .orderBy(asc(kbSections.position), asc(kbSections.number))
+    .for('update');
+  const index = siblings.findIndex((row) => row.sectionId === section.sectionId);
+  const target = direction === 'up' ? index - 1 : index + 1;
+  if (index < 0 || target < 0 || target >= siblings.length) return false;
+  const order = siblings.map((row) => row.sectionId);
+  [order[index], order[target]] = [order[target]!, order[index]!];
+  for (const [position, sectionId] of order.entries()) {
+    if (siblings.find((row) => row.sectionId === sectionId)?.position !== position) await tx.update(kbSections).set({ position }).where(eq(kbSections.sectionId, sectionId));
+  }
+  return true;
+}
+
+export async function deleteSectionTx(tx: Tx, sectionId: string): Promise<boolean> {
+  const rows = await tx.delete(kbSections).where(eq(kbSections.sectionId, sectionId)).returning({ sectionId: kbSections.sectionId });
+  return rows.length > 0;
+}
+
+// --- Распределение решений по разделам модулей (KB-35; решение 0188, пункт 6) ---
+
+/** Названия модуля на языках, обрезанные до предела названия раздела. */
+export function moduleSectionNames(name: Record<string, unknown>): Names {
+  const names: Names = {};
+  for (const locale of ['ru', 'uz', 'en'] as const) {
+    const value = name[locale];
+    const clean = typeof value === 'string' ? value.trim().slice(0, 120).trim() : '';
+    if (clean) names[locale] = clean;
+  }
+  return names;
+}
+
+/** Статьи пространства с модулем и без раздела в раздел своего модуля. Возвращает число перенесённых. */
+export async function placeByModuleTx(tx: Tx, spaceId: string): Promise<number> {
+  const rows = await tx.execute<{ article_id: string }>(sql`
+    update hdk_articles a set section_id = app.kb_module_section(a.space_id, a.module_id)
+     where a.space_id = ${spaceId}::uuid and a.section_id is null and a.module_id is not null
+       and app.kb_module_section(a.space_id, a.module_id) is not null
+    returning a.article_id`);
+  return rows.rows.length;
+}

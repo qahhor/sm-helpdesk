@@ -94,7 +94,9 @@ test('клиент видит в каждой таблице ровно то, ч
       const column =
         rule.client === 'published-or-own'
           ? PUBLISHED_OR_OWN[name]!.column
-          : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
+          : rule.client === 'space-audience'
+            ? SPACE_AUDIENCE[name]!.column
+            : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
       const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${column} from ${name}`)));
       seen += rows.length;
       const label = `${name} для ${actor.orgRole}`;
@@ -133,6 +135,7 @@ test('клиент видит в каждой таблице ровно то, ч
         if (name === 'hdp_announcement_translations')
           expect((await asActor(pools.app, actor, (c) => c.query(`select 1 from hdp_announcement_translations where is_machine and accepted_by is null`))).rows, label).toEqual([]);
       }
+      if (rule.client === 'space-audience') expect(await spaceAudienceViolations(name, rows), label).toEqual([]);
       if (rule.client === 'published-or-own') {
         const probe = PUBLISHED_OR_OWN[name];
         expect(probe, `${name}: нет проверки published-or-own`).toBeDefined();
@@ -247,6 +250,27 @@ test('изменения, которых нет в наборе, закрыты 
 });
 
 /**
+ * Вид space-audience (веха K0, задача 2): клиент видит строки только пространств с max_audience clients или public.
+ * column: что читается под клиентом; space: запрос суперпользователя, который находит пространство прочитанной строки.
+ */
+const SPACE_AUDIENCE: Record<string, { column: string; space: string }> = {
+  hdk_spaces: { column: 'space_id as id', space: `select x.space_id as id, x.space_id from hdk_spaces x` },
+  hdk_space_translations: { column: 'translation_id as id', space: `select x.translation_id as id, x.space_id from hdk_space_translations x` },
+  hdk_sections: { column: 'section_id as id', space: `select x.section_id as id, x.space_id from hdk_sections x` },
+  hdk_section_translations: { column: 'translation_id as id', space: `select x.translation_id as id, s.space_id from hdk_section_translations x join hdk_sections s using (section_id)` },
+};
+
+async function spaceAudienceViolations(name: string, rows: Record<string, unknown>[], allowed: readonly string[] = ['clients', 'public']): Promise<unknown[]> {
+  const probe = SPACE_AUDIENCE[name];
+  expect(probe, `${name}: нет проверки space-audience`).toBeDefined();
+  const bad = await pools.root.query(
+    `select r.id from (${probe!.space}) r join hdk_spaces sp on sp.space_id = r.space_id where r.id = any($1::uuid[]) and not (sp.max_audience = any($2::text[]))`,
+    [rows.map((row) => row.id), allowed],
+  );
+  return bad.rows;
+}
+
+/**
  * Актор public (веха K0, задача 1; ТЗ 18.10, K-T1): посетитель без входа проходит по каждому объекту схемы public, включая
  * таблицы идентичности hdu_*, под обеими ролями приложения. Читает только то, что записано в поле public набора (и только
  * под hub_app), ничего не вставляет, не меняет и не удаляет нигде, в том числе в справочнике, который читает. Схема auth
@@ -282,14 +306,18 @@ test('актор public читает только опубликованное �
       ['hub_auth', pools.auth],
     ] as const) {
       const label = `${name} для public под ${role}`;
-      const column = access === 'public-audience' ? 'audience' : '1';
+      const column = access === 'public-audience' ? 'audience' : access === 'public-space' ? SPACE_AUDIENCE[name]!.column : '1';
       const seen = await rowsOrDenied(asActor(pool, visitor, (c) => c.query(`select ${column} from ${name}`)));
       if (role === 'hub_auth' || access === 'none') expect(seen, label).toEqual([]);
       else if (access === 'public-audience') {
         expect(seen.length, label).toBeGreaterThan(0);
         expect(seen.filter((row) => row.audience !== 'public'), label).toEqual([]);
       } else if (access === 'reference') expect(seen.length, label).toBe((await pools.root.query(`select 1 from ${name}`)).rowCount);
-      else throw new Error(`${name}: вид ${access} проверяет тест своей таблицы`);
+      else if (access === 'public-space') {
+        // Пространства знаний (веха K0, задача 2): только Справка (max_audience public) и её разделы, и хотя бы одна строка.
+        expect(seen.length, label).toBeGreaterThan(0);
+        expect(await spaceAudienceViolations(name, seen, ['public']), label).toEqual([]);
+      } else throw new Error(`${name}: вид ${access} проверяет тест своей таблицы`);
 
       // Вставка копии настоящей строки (только столбцы, на которые у роли есть право): отказ правом или политикой,
       // а не ограничением таблицы. Ограничение после политики означало бы, что политика строку пропустила. Триггеры

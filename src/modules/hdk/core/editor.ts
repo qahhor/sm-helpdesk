@@ -7,6 +7,7 @@ import type { SolutionDoc } from '../doc-schema';
 import { collectImageFileIds } from '../doc-schema';
 import {
   type ArticleStatus,
+  type ArticleType,
   fileQuarantineKey,
   type FileScanStatus,
   type KbAudience,
@@ -40,6 +41,10 @@ export type ArticleRow = {
   revisesArticleId: string | null;
   /** Решение из записи каталога ошибок (веха M8c, решение 17): проверка ищет ещё её объекты и пути. */
   codeEntryId: string | null;
+  /** Вид, пространство и раздел статьи (веха K0, задача 3). */
+  type: ArticleType;
+  spaceId: string;
+  sectionId: string | null;
 };
 
 const articleColumns = {
@@ -54,6 +59,9 @@ const articleColumns = {
   isAgentDraft: kbArticles.isAgentDraft,
   revisesArticleId: kbArticles.revisesArticleId,
   codeEntryId: kbArticles.codeEntryId,
+  type: kbArticles.type,
+  spaceId: kbArticles.spaceId,
+  sectionId: kbArticles.sectionId,
 };
 
 export async function articleByNumberTx(tx: Tx, number: number, opts: { lock?: boolean } = {}): Promise<ArticleRow | null> {
@@ -260,9 +268,35 @@ export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Loca
   return result;
 }
 
-/** Модуль и аудитория. Смена аудитории это смена прав на чтение: запись в журнал той же транзакцией. */
-export async function updateMetaTx(tx: Tx, article: ArticleRow, input: { moduleId: string | null; audience: KbAudience }): Promise<void> {
-  await tx.update(kbArticles).set({ moduleId: input.moduleId, audience: input.audience }).where(eq(kbArticles.articleId, article.articleId));
+export type MetaInput = {
+  moduleId: string | null;
+  audience: KbAudience;
+  /** Веха K0, задача 3: вид, пространство и раздел. Не задано: без изменения. */
+  type?: ArticleType;
+  spaceId?: string;
+  sectionId?: string | null;
+};
+
+/**
+ * Модуль, аудитория, вид, пространство и раздел. Смена аудитории это смена прав на чтение: запись в журнал той же
+ * транзакцией. Смена аудитории между clients и internal сама переносит статью между "Для клиентов" и "Внутренним"
+ * (триггер базы, решение 9 плана K0): журнал получает одну запись solution.audience_changed с прежним и новым
+ * пространством. Перенос без смены аудитории пишет solution.space_changed.
+ */
+export async function updateMetaTx(tx: Tx, article: ArticleRow, input: MetaInput): Promise<void> {
+  const [after] = await tx
+    .update(kbArticles)
+    .set({
+      moduleId: input.moduleId,
+      audience: input.audience,
+      ...(input.type !== undefined ? { type: input.type } : {}),
+      ...(input.spaceId !== undefined ? { spaceId: input.spaceId } : {}),
+      ...(input.sectionId !== undefined ? { sectionId: input.sectionId } : {}),
+    })
+    .where(eq(kbArticles.articleId, article.articleId))
+    .returning({ spaceId: kbArticles.spaceId, sectionId: kbArticles.sectionId });
+  const moved = after !== undefined && (after.spaceId !== article.spaceId || after.sectionId !== article.sectionId);
+  const place = moved ? { fromSpace: article.spaceId, toSpace: after.spaceId, fromSection: article.sectionId, toSection: after.sectionId } : {};
   if (input.audience !== article.audience)
     await writeAudit(tx, {
       action: 'solution.audience_changed',
@@ -272,8 +306,10 @@ export async function updateMetaTx(tx: Tx, article: ArticleRow, input: { moduleI
         number: article.number,
         from: article.audience,
         to: input.audience,
+        ...place,
       },
     });
+  else if (moved) await writeAudit(tx, { action: 'solution.space_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, ...place } });
 }
 
 // --- Список /agent/solutions (UX-W-10) ---
@@ -287,6 +323,9 @@ export type ListFilters = {
   review?: boolean;
   /** Язык оригинала и название любой его версии без учёта регистра: поиск черновика командой hub seed:pilot. */
   original?: { locale: Locale; title: string };
+  /** Веха K0, задача 3: пространство и раздел. sectionId null: только статьи без раздела. */
+  spaceId?: string;
+  sectionId?: string | null;
 };
 
 export type ListRow = {
@@ -309,6 +348,10 @@ export type ListRow = {
   updatedOn: Date;
   /** Черновик AI-сотрудника (веха M8b): пометка "AI-сотрудник, не проверено" до публикации. */
   isAgentDraft: boolean;
+  /** Вид, пространство и раздел (веха K0, задача 3). */
+  type: ArticleType;
+  spaceId: string;
+  sectionId: string | null;
 };
 
 /**
@@ -325,6 +368,8 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
   if (filters.moduleId) where.push(sql`a.module_id = ${filters.moduleId}::uuid`);
   if (filters.locale) where.push(sql`exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and v.locale = ${filters.locale})`);
   if (filters.review) where.push(review);
+  if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
+  if (filters.sectionId !== undefined) where.push(filters.sectionId === null ? sql`a.section_id is null` : sql`a.section_id = ${filters.sectionId}::uuid`);
   if (filters.original)
     where.push(
       sql`a.original_locale = ${filters.original.locale} and exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and v.locale = a.original_locale and lower(btrim(v.title)) = lower(${filters.original.title}))`,
@@ -348,10 +393,14 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
     owner_id: string | null;
     updated_on: Date;
     is_agent_draft: boolean;
+    type: ArticleType;
+    space_id: string;
+    section_id: string | null;
   }>(sql`
     select a.article_id, a.number, coalesce(nullif(d.title, ''), p.title, '') as title, a.module_id, a.original_locale, a.audience,
            a.status as article_status, p.version_id is not null as is_published, d.version_id is not null as has_draft,
            ${review} as needs_review, a.shown_count, a.helped_count, a.not_helped_count, a.staff_useful_count, a.owner_id, a.is_agent_draft,
+           a.type, a.space_id, a.section_id,
            greatest(a.modified_on, coalesce(d.modified_on, a.modified_on), coalesce(p.modified_on, a.modified_on)) as updated_on
       from hdk_articles a
       left join hdk_article_versions d on d.article_id = a.article_id and d.locale = a.original_locale and d.state = 'draft'
@@ -376,6 +425,9 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
     ownerId: row.owner_id,
     updatedOn: new Date(row.updated_on),
     isAgentDraft: row.is_agent_draft,
+    type: row.type,
+    spaceId: row.space_id,
+    sectionId: row.section_id,
   }));
 }
 

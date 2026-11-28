@@ -326,6 +326,8 @@ export type ListFilters = {
   /** Веха K0, задача 3: пространство и раздел. sectionId null: только статьи без раздела. */
   spaceId?: string;
   sectionId?: string | null;
+  /** Веха K0, задача 4: статьи с этим тегом (связь видна по уровню, решение 0192). */
+  tagId?: string;
 };
 
 export type ListRow = {
@@ -370,6 +372,7 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
   if (filters.review) where.push(review);
   if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
   if (filters.sectionId !== undefined) where.push(filters.sectionId === null ? sql`a.section_id is null` : sql`a.section_id = ${filters.sectionId}::uuid`);
+  if (filters.tagId) where.push(sql`exists (select 1 from hdk_article_tags t where t.article_id = a.article_id and t.tag_id = ${filters.tagId}::uuid)`);
   if (filters.original)
     where.push(
       sql`a.original_locale = ${filters.original.locale} and exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and v.locale = a.original_locale and lower(btrim(v.title)) = lower(${filters.original.title}))`,

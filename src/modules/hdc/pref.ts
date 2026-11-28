@@ -274,6 +274,10 @@ export const AUDIT_ACTIONS = [
   'kb.section_deleted',
   'kb.spaces_distributed',
   'solution.space_changed',
+  // Теги базы знаний (веха K0, задача 4; решение 0192): тег создан или переименован, удалён, теги статьи изменены.
+  'kb.tag_saved',
+  'kb.tag_deleted',
+  'kb.article_tagged',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

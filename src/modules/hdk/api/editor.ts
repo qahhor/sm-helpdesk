@@ -66,6 +66,8 @@ const listInput = z.strictObject({
   /** Веха K0, задача 3: пространство по коду и раздел; sectionId null: статьи без раздела. */
   spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
   sectionId: z.uuid().nullable().optional(),
+  /** Веха K0, задача 4: статьи с этим тегом (решение 0192). */
+  tagId: z.uuid().optional(),
 });
 const saveInput = z.strictObject({
   number,
@@ -105,6 +107,7 @@ export async function listSolutions(ctx: StaffContext, input: unknown): Promise<
       ...(data.original ? { original: data.original } : {}),
       ...(space ? { spaceId: space.spaceId } : {}),
       ...(data.sectionId !== undefined ? { sectionId: data.sectionId } : {}),
+      ...(data.tagId ? { tagId: data.tagId } : {}),
     });
   });
 }

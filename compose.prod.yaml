@@ -94,7 +94,7 @@ services:
   # Антивирус для вложений (раздел 13.3, решение 0027). Порт 3310 открыт только внутри сети compose (CLAMAV_HOST=clamav).
   # Закреплён по digest. Базы подписей на томе: первое обновление идёт несколько минут, поэтому готовности ждём до 10 минут.
   clamav:
-    image: clamav/clamav:1.5.5@sha256:12177441d1b40cef3c47b44c4090d59d4babc4c67bedd5af0fa315e603aa6dd8
+    image: clamav/clamav:1.5.5@sha256:64e30c0bf976198024deb3dc6d5cfe2485fb969c0f73549ba0fdb364b9469614
     restart: unless-stopped
     mem_limit: ${CLAMAV_MEM_LIMIT:-2g}
     # Привилегии не сброшены: запуск образа меняет владельца баз и пользователя. Новых привилегий процесс не получит.

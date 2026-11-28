@@ -4,18 +4,22 @@
 // - нет вставки разметки строкой и встроенных стилей (раздел 14, политика CSP);
 // - нет склейки текста SQL: значения идут в базу только параметрами (защита от SQL-инъекций, ТЗ 14.3);
 // - системный актор видит все организации, поэтому в обработчиках запросов (src/app, src/ui) его нет: фоновые и
-//   служебные действия живут в модулях и фоновом процессе (аудит 23.11.2026, находка A7).
+//   служебные действия живут в модулях и фоновом процессе (аудит 23.11.2026, находка A7);
+// - актора public (посетитель без входа) строит только src/modules/hdk/api/public.ts, тип объявлен в
+//   src/db/with-actor.ts (веха K0, решение 0190): страница не может собрать его сама или подменить другим.
 
 // - модуль не называет таблицу другого модуля в тексте запроса: нужное даёт api модуля-владельца (аудит
 //   23.11.2026, находка A2). Линтер импортов такую связь не видит.
 // - поиск по шаблону (LIKE, ILIKE) только через src/db/contains.ts, где шаблон экранируется (решение 0041).
 
-/** @typedef {'use-cache' | 'unstable-cache' | 'cache-api' | 'inner-html' | 'inline-style' | 'raw-sql' | 'system-actor' | 'cross-module-sql' | 'like-pattern'} ForbiddenRule */
+/** @typedef {'use-cache' | 'unstable-cache' | 'cache-api' | 'inner-html' | 'inline-style' | 'raw-sql' | 'system-actor' | 'public-actor' | 'cross-module-sql' | 'like-pattern'} ForbiddenRule */
 
 // Единственный файл, где разрешена вставка разметки: скрипт темы до первой отрисовки.
 const INNER_HTML_ALLOWED = new Set(['src/ui/theme/ThemeScript.tsx']);
 
 const SYSTEM_ACTOR = /\btype\s*:\s*['"]system['"]/;
+const PUBLIC_ACTOR = /\btype\s*:\s*['"]public['"]/;
+const PUBLIC_ACTOR_HOMES = new Set(['src/modules/hdk/api/public.ts', 'src/db/with-actor.ts']);
 const REQUEST_CODE = /^src\/(?:app|ui)\//;
 
 // Таблицы модулей названы с приставкой модуля (docs/naming.md): hdt_tickets, hdn_outbox. Таблицы библиотеки входа
@@ -85,6 +89,7 @@ export function findForbiddenApis(path, text) {
       found.push({ line: i + 1, rule });
     }
     if (REQUEST_CODE.test(path) && SYSTEM_ACTOR.test(lines[i])) found.push({ line: i + 1, rule: 'system-actor' });
+    if (!PUBLIC_ACTOR_HOMES.has(path) && PUBLIC_ACTOR.test(lines[i])) found.push({ line: i + 1, rule: 'public-actor' });
     const owner = MODULE_FILE.exec(path)?.[1];
     if (owner && namesForeignTable(owner, lines[i])) found.push({ line: i + 1, rule: 'cross-module-sql' });
     // Шаблон поиска собирает только общий помощник: иначе экранирование легко забыть (решение 0041).

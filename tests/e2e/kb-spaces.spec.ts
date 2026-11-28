@@ -220,25 +220,20 @@ test('a section at depth three is never offered as a parent', async ({ page }) =
   }
 });
 
-test.describe('first line', () => {
-  test.use({ storageState: storageStateOf('l1') });
+test.describe('second line with a personal level', () => {
+  test.use({ storageState: storageStateOf('l2') });
 
-  test('agent_l1 gets not found on spaces settings', async ({ page }) => {
-    for (const path of ['/ru/agent/kb/spaces', '/ru/agent/kb/spaces/internal', '/ru/agent/kb/spaces/help']) {
-      const response = await page.goto(path);
-      expect(response?.status(), path).toBe(404);
-      await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
-    }
-    // Пункта меню у первой линии нет.
+  test('agent_l2 with a personal manager level sees the menu item and only that space', async ({ page }) => {
+    // Проверка K0, F4 (а), решение 0193 п. 1: пункт меню по уровню 5, а не по роли. Вторая линия, а не первая: у неё
+    // уже уровень 4 (публикует), личный уровень 5 добавляет только управление пространством. Первой линии он открыл бы
+    // публикацию, и параллельные тесты прав первой линии падали бы (у l1 нет личного уровня ни в одном тесте).
+    const [user] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+    // Без личного уровня (уровень роли 4) пункта нет.
     await page.goto('/ru/agent');
     await page.getByRole('button', { name: 'Знания' }).click();
     await expect(page.getByRole('menuitem', { name: 'Решения' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Пространства базы знаний' })).toHaveCount(0);
-  });
-
-  test('agent_l1 with a personal manager level sees the menu item and only that space', async ({ page }) => {
-    // Проверка K0, F4 (а), решение 0193 п. 1: пункт меню по уровню 5, а не по роли.
-    const [user] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l1').email]);
+    await page.keyboard.press('Escape');
     await dbRows(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 5)`, [await spaceId('clients'), user!.id]);
     try {
       await page.goto('/ru/agent');
@@ -253,6 +248,23 @@ test.describe('first line', () => {
     } finally {
       await dbRows(`delete from hdk_space_members where user_id = $1`, [user!.id]);
     }
+  });
+});
+
+test.describe('first line', () => {
+  test.use({ storageState: storageStateOf('l1') });
+
+  test('agent_l1 gets not found on spaces settings', async ({ page }) => {
+    for (const path of ['/ru/agent/kb/spaces', '/ru/agent/kb/spaces/internal', '/ru/agent/kb/spaces/help']) {
+      const response = await page.goto(path);
+      expect(response?.status(), path).toBe(404);
+      await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
+    }
+    // Пункта меню у первой линии нет.
+    await page.goto('/ru/agent');
+    await page.getByRole('button', { name: 'Знания' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Решения' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Пространства базы знаний' })).toHaveCount(0);
   });
 
   test('author moves a solution to a section and sees it in the list filter', async ({ page }) => {

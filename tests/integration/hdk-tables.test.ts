@@ -218,14 +218,16 @@ test('система пишет копию для читателей, индек
   expect(await run(f.adminStaff.actor, `update hdk_deflection_events set outcome = 'not_helped'`)).toBe(0);
 });
 
-test('база держит инварианты: одна опубликованная версия и один черновик на язык, аудитория без public, документ это объект', async () => {
+test('база держит инварианты: одна опубликованная версия и один черновик на язык, аудитория из перечня, документ это объект', async () => {
   const s = await seedKnowledge();
   await expect(pools.root.query(`insert into hdk_article_versions (article_id, locale, number, doc, state) values ($1, 'ru', 3, $2, 'published')`, [s.clientsArticle, DOC])).rejects.toThrow(
     /hdk_article_versions_u2/,
   );
   await expect(pools.root.query(`insert into hdk_article_versions (article_id, locale, number, doc) values ($1, 'ru', 3, $2)`, [s.clientsArticle, DOC])).rejects.toThrow(/hdk_article_versions_u3/);
-  await expect(pools.root.query(`update hdk_articles set audience = 'public' where article_id = $1`, [s.clientsArticle])).rejects.toThrow(/hdk_articles_c/);
-  await expect(pools.root.query(`update hdk_published set audience = 'public'`)).rejects.toThrow(/hdk_published_c/);
+  // Веха K0 (решение 0190): база принимает аудиторию public, другие значения по-прежнему нет.
+  await expect(pools.root.query(`update hdk_articles set audience = 'everyone' where article_id = $1`, [s.clientsArticle])).rejects.toThrow(/hdk_articles_c/);
+  await expect(pools.root.query(`update hdk_published set audience = 'everyone'`)).rejects.toThrow(/hdk_published_c/);
+  await expect(pools.root.query(`update hdk_search_documents set audience = 'everyone'`)).rejects.toThrow(/hdk_search_documents_c/);
   await expect(pools.root.query(`update hdk_article_versions set doc = '[1]' where article_id = $1 and state = 'draft'`, [s.clientsArticle])).rejects.toThrow(/hdk_article_versions_c/);
   await expect(pools.root.query(`update hdk_article_files set mime = 'image/svg+xml'`)).rejects.toThrow(/hdk_article_files_c/);
   await expect(pools.root.query(`update hdk_article_files set size = 10 * 1024 * 1024 + 1`)).rejects.toThrow(/hdk_article_files_c/);

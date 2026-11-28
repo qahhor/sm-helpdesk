@@ -26,7 +26,7 @@ async function draft() {
 test('черновик: статус draft, сигнатура неактивна, обращения только предложены, клиент не видит', async () => {
   const { number } = await draft();
   const row = await problemRow(number);
-  expect(row).toMatchObject({ status: 'draft', show_to_clients: false, ticket_count: 0, internal_description: 'Три организации за час' });
+  expect(row).toMatchObject({ status: 'draft', show_to_clients: false, ticket_count: 0, internal_description: 'Три организации за час', is_agent_draft: false, draft_outcome: null });
   expect((await pools.root.query(`select is_active from hdp_problem_signatures where problem_id = $1`, [row.problem_id])).rows).toEqual([{ is_active: false }]);
   expect((await pools.root.query(`select count(*)::int as n from hdt_tickets where known_problem_id = $1`, [row.problem_id])).rows[0].n).toBe(0);
   expect((await pools.root.query(`select ticket_id from hdp_problem_proposals where problem_id = $1 order by ticket_id`, [row.problem_id])).rows.map((r) => r.ticket_id).sort()).toEqual(
@@ -48,6 +48,8 @@ test('"Принять черновик" делает проблему актив
   expect(await acceptProblemDraft(l2, { number })).toEqual({ signatureActive: true });
   const row = await problemRow(number);
   expect(row.status).toBe('investigating');
+  // Итог черновика для показателей (волна 9, решение 9): черновик всплеска не помечен как черновик AI-сотрудника.
+  expect(row).toMatchObject({ draft_outcome: 'accepted', is_agent_draft: false });
   expect((await pools.root.query(`select is_active from hdp_problem_signatures where problem_id = $1`, [row.problem_id])).rows).toEqual([{ is_active: true }]);
   const [entry] = await audit('problem.draft_accepted');
   expect(entry).toMatchObject({ object_id: row.problem_id, actor_id: l2.user.id, diff: { number } });
@@ -91,6 +93,8 @@ test('"Отклонить черновик": статус closed без расс
   await rejectProblemDraft(care, { number, reason: 'Ложная тревога' });
   const row = await problemRow(number);
   expect(row.status).toBe('closed');
+  // Отклонённый закрыт, но итог отличает его от принятой и закрытой проблемы (волна 9, решение 9).
+  expect(row.draft_outcome).toBe('rejected');
   expect((await pools.root.query(`select count(*)::int as n from hdp_broadcasts`)).rows[0].n).toBe(0);
   expect((await audit('problem.draft_rejected'))[0]).toMatchObject({ object_id: row.problem_id, diff: { number, reason: 'Ложная тревога' } });
 });

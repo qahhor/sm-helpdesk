@@ -288,3 +288,66 @@ test.describe('пилот', () => {
     await careContext.close();
   });
 });
+
+// Блок "AI-сотрудник" (волна 9, задача 3; FR-MET-11): заметки по видам и доля утверждённых черновиков за период.
+// Набор пишется в случайную неделю прошлых лет: в ней нет других записей, повторный прогон берёт другую неделю.
+test('AI staff block shows notes and approved share for the period', async ({ browser }) => {
+  const start = Date.UTC(2001 + Math.floor(Math.random() * 20), Math.floor(Math.random() * 12), 1 + Math.floor(Math.random() * 20));
+  const day = (offset: number) => new Date(start + offset * 86_400_000).toISOString().slice(0, 10);
+  const on = `${day(2)}T09:00:00Z`;
+  const number = await clientTicket(browser, `Обращение для блока AI-сотрудника ${Date.now()}`);
+  const [ticket] = await dbRows<{ ticket_id: string; org_id: string }>(`select ticket_id, org_id from hdt_tickets where number = $1`, [number]);
+  const [bot] = await dbRows<{ id: string }>(`insert into auth."user" (name, email, "emailVerified") values ('AI-сотрудник: показатели', $1, false) returning id`, [
+    `agent-bot-metrics-${Date.now()}@users.invalid`,
+  ]);
+  await dbRows(`insert into hdu_staff (user_id, role) values ($1, 'agent_bot')`, [bot!.id]);
+  // Время создания в прошлом задаётся без триггеров отметок: одной транзакцией в режиме реплики.
+  const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+  const [t, o, b, at] = [ticket!.ticket_id, ticket!.org_id, bot!.id, on].map(quote);
+  await dbRows(`begin;
+    set local session_replication_role = replica;
+    insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal, source, agent_note_kind, created_on, modified_on)
+      values (${o}, ${t}, ${b}, 'agent', 'Заметка', true, 'staff', 'note', ${at}, ${at}), (${o}, ${t}, ${b}, 'agent', 'Заметка', true, 'staff', 'note', ${at}, ${at}),
+             (${o}, ${t}, ${b}, 'agent', 'Записка', true, 'staff', 'handoff_memo', ${at}, ${at});
+    insert into hdk_articles (original_locale, audience, is_untrusted, is_agent_draft, created_by, created_on, modified_on, status, archived_on)
+      values ('ru', 'internal', true, true, ${b}, ${at}, ${at}, 'archived', ${at}), ('ru', 'internal', true, true, ${b}, ${at}, ${at}, 'active', null);
+    insert into hdp_problems (internal_title, status, is_agent_draft, draft_outcome, created_by, created_on, modified_on)
+      values ('Черновик принят', 'investigating', true, 'accepted', ${b}, ${at}, ${at}), ('Черновик ждёт', 'draft', true, null, ${b}, ${at}, ${at});
+    commit;`);
+  const period = `period=custom&from=${day(0)}&to=${day(6)}`;
+
+  const careContext = await browser.newContext({ storageState: storageStateOf('care') });
+  const care = await careContext.newPage();
+  await care.goto(`/ru/agent/metrics?${period}`);
+  await main(care).getByRole('navigation', { name: 'Разделы показателей' }).getByRole('link', { name: 'AI-сотрудник' }).click();
+  const block = main(care).locator('[data-block="ai-staff"]');
+  await expect(block.getByRole('heading', { name: 'AI-сотрудник' })).toBeVisible();
+  await expect(block.locator('[data-stat="ai-staff-note"] dd')).toHaveText('2');
+  await expect(block.locator('[data-stat="ai-staff-handoff_memo"] dd')).toHaveText('1');
+  await expect(block.locator('[data-stat="ai-staff-code_analysis"] dd')).toHaveText('0');
+  await expect(block.locator('[data-stat="ai-staff-approved"] dd').first()).toHaveText('25%');
+  await expect(block.locator('[data-stat="ai-staff-approved"]')).toContainText('Утверждено 1 из 4, ждут решения: 2');
+  await expect(block.locator('tr[data-drafts="solutions"] td')).toHaveText(['2', '0', '1', '1']);
+  await expect(block.locator('tr[data-drafts="problems"] td')).toHaveText(['2', '1', '0', '1']);
+  await expect(block.locator('[data-block="ai-staff-code"]')).toBeVisible();
+  const axe = await new AxeBuilder({ page: care }).include('[data-block="ai-staff"]').analyze();
+  expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  for (const width of [360, 768]) {
+    await care.setViewportSize({ width, height: 800 });
+    expect(await fits(care)).toBe(true);
+  }
+  await careContext.close();
+
+  // Первая линия видит заметки и черновики, но не анализы по коду и не числа знаний из кода.
+  const l1Context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const l1 = await l1Context.newPage();
+  await l1.goto(`/ru/agent/metrics?${period}`);
+  const l1Block = main(l1).locator('[data-block="ai-staff"]');
+  await expect(l1Block.locator('[data-stat="ai-staff-note"] dd')).toHaveText('2');
+  await expect(l1Block.locator('[data-stat="ai-staff-code_analysis"]')).toHaveCount(0);
+  await expect(l1Block.locator('[data-block="ai-staff-code"]')).toHaveCount(0);
+  // Неделей раньше AI-сотрудник ничего не записал.
+  await l1.goto(`/ru/agent/metrics?period=custom&from=${day(-7)}&to=${day(-1)}`);
+  await expect(main(l1).locator('[data-block="ai-staff"]')).toContainText('AI-сотрудник за период ничего не записал');
+  await l1Context.close();
+});

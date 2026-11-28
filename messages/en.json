@@ -3621,7 +3621,36 @@
       },
       "sectionsNav": "Metrics sections",
       "explain": "How it is counted",
-      "showAllRows": "Show all rows: {count}"
+      "showAllRows": "Show all rows: {count}",
+      "aiStaff": {
+        "title": "AI staff",
+        "hint": "What AI staff wrote during the period: notes on tickets and drafts. A solution draft is approved when an agent publishes it and rejected when the solution is archived without publishing. A known problem draft is approved when it is accepted and rejected when it is rejected. The approved share is counted over all drafts of the period, including those still waiting for a decision.",
+        "empty": "AI staff wrote nothing during the period",
+        "notes": {
+          "note": "Internal notes",
+          "handoff_memo": "Second line memos",
+          "code_analysis": "Code analyses"
+        },
+        "approvedShare": "Approved drafts share",
+        "approvedOf": "{approved} of {created} approved, waiting for a decision: {waiting}",
+        "draftsTitle": "AI staff drafts",
+        "kind": "Drafts",
+        "kinds": {
+          "solutions": "Solutions",
+          "problems": "Known problems"
+        },
+        "created": "Created",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "waiting": "Waiting for a decision",
+        "code": {
+          "title": "Value of code knowledge",
+          "hint": "Client tickets with an error signature created during the period, and solutions created from error catalog entries during the period.",
+          "share": "Signature from a catalog entry",
+          "shareOf": "{matched} of {total} tickets with an error",
+          "solutions": "Solutions created from entries"
+        }
+      }
     },
     "solutions": {
       "title": "Solutions",

@@ -3621,7 +3621,36 @@
       },
       "sectionsNav": "Ko'rsatkichlar bo'limlari",
       "explain": "Qanday hisoblanadi",
-      "showAllRows": "Barcha qatorlarni ko'rsatish: {count}"
+      "showAllRows": "Barcha qatorlarni ko'rsatish: {count}",
+      "aiStaff": {
+        "title": "AI-xodim",
+        "hint": "AI-xodim davr mobaynida nima yozgani: murojaatlardagi qaydlar va qoralamalar. Yechim qoralamasi xodim uni chop etganda tasdiqlangan, yechim chop etilmasdan arxivga o'tganda rad etilgan hisoblanadi. Ma'lum muammo qoralamasi qabul qilinganda tasdiqlangan, rad etilganda rad etilgan hisoblanadi. Tasdiqlanganlar ulushi davrdagi barcha qoralamalardan, hali qaror kutayotganlari bilan birga hisoblanadi.",
+        "empty": "AI-xodim davr mobaynida hech narsa yozmadi",
+        "notes": {
+          "note": "Ichki qaydlar",
+          "handoff_memo": "Ikkinchi liniya uchun xatlar",
+          "code_analysis": "Kod bo'yicha tahlillar"
+        },
+        "approvedShare": "Tasdiqlangan qoralamalar ulushi",
+        "approvedOf": "{created} tadan {approved} tasi tasdiqlandi, qaror kutmoqda: {waiting}",
+        "draftsTitle": "AI-xodim qoralamalari",
+        "kind": "Qoralamalar",
+        "kinds": {
+          "solutions": "Yechimlar",
+          "problems": "Ma'lum muammolar"
+        },
+        "created": "Yaratildi",
+        "approved": "Tasdiqlandi",
+        "rejected": "Rad etildi",
+        "waiting": "Qaror kutmoqda",
+        "code": {
+          "title": "Koddan olingan bilimlar foydasi",
+          "hint": "Davr mobaynida yaratilgan, xato imzosi bor mijoz murojaatlari va davr mobaynida xatolar katalogi yozuvlaridan yaratilgan yechimlar.",
+          "share": "Katalog yozuvidan imzo",
+          "shareOf": "Xatoli {total} murojaatdan {matched} tasi",
+          "solutions": "Yozuvlardan yaratilgan yechimlar"
+        }
+      }
     },
     "solutions": {
       "title": "Yechimlar",

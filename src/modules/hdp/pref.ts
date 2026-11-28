@@ -4,6 +4,9 @@
 /** draft: черновик AI-сотрудника или всплеска сигнатуры (веха M8b, решение 20): не активный, клиенту не виден. */
 export const PROBLEM_STATUSES = ['draft', 'investigating', 'cause_found', 'fixing', 'fixed', 'closed'] as const;
 export type ProblemStatus = (typeof PROBLEM_STATUSES)[number];
+/** Итог черновика проблемы (волна 9, миграция 0135): принят или отклонён. */
+export const PROBLEM_DRAFT_OUTCOMES = ['accepted', 'rejected'] as const;
+export type ProblemDraftOutcome = (typeof PROBLEM_DRAFT_OUTCOMES)[number];
 
 /**
  * Активные статусы (решение 7): проблема притягивает новые обращения по сигнатуре и показывается баннером. Исправленная

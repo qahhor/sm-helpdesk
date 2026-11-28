@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq, gte, isNotNull, and, count } from 'drizzle-orm';
+import { eq, gte, isNotNull, and, count, lt } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import type { StaffActor } from '@/db/with-actor';
@@ -49,8 +49,11 @@ export async function createSolutionFromCodeEntryTx(tx: Tx, actor: StaffActor, i
   return { articleId: article.articleId, number: article.number, signature: bound.status === 'bound' ? 'bound' : 'taken' };
 }
 
-/** Сколько решений создано из записей каталога с даты (FR-CODE-15). В транзакции вызывающего. */
-export async function solutionsFromCodeEntriesTx(tx: Tx, since: Date): Promise<number> {
-  const [row] = await tx.select({ n: count() }).from(kbArticles).where(and(isNotNull(kbArticles.codeEntryId), gte(kbArticles.createdOn, since)));
+/** Сколько решений создано из записей каталога с даты и до until, если задан (FR-CODE-15). В транзакции вызывающего. */
+export async function solutionsFromCodeEntriesTx(tx: Tx, since: Date, until?: Date): Promise<number> {
+  const [row] = await tx
+    .select({ n: count() })
+    .from(kbArticles)
+    .where(and(isNotNull(kbArticles.codeEntryId), gte(kbArticles.createdOn, since), until ? lt(kbArticles.createdOn, until) : undefined));
   return row?.n ?? 0;
 }

@@ -1,11 +1,15 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { intakeAddress, listBlockedSenders, listSupportAddresses, readOncall } from '@/modules/hdn/api/mail-settings';
+import { mailQueueCounts } from '@/modules/hdn/api/mail-queue';
 import { telegramInfo } from '@/modules/hdn/api/telegram-admin';
 import { readTimings } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
+import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { BlockedSenders } from './BlockedSenders';
 import { OncallForm } from './OncallForm';
@@ -34,13 +38,14 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
   const t = await getTranslations('agent');
   const locale = await getLocale();
   const params = await searchParams;
-  const [addresses, oncall, timings, senders, mainBot, nav] = await Promise.all([
+  const [addresses, oncall, timings, senders, mainBot, nav, queue] = await Promise.all([
     listSupportAddresses(staff),
     readOncall(staff),
     readTimings(staff),
     listBlockedSenders(staff),
     mainBotName(),
     settingsNav('mail'),
+    mailQueueCounts(staff, {}),
   ]);
   const done = params.done && DONE.has(params.done) ? params.done : null;
   const error = params.error ? (ERRORS.has(params.error) ? params.error : 'other') : null;
@@ -67,6 +72,19 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
             )}
           </Alert>
         )}
+        <Card>
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-6">
+            <div className="flex flex-col gap-1">
+              <Link href="/agent/settings/mail/queue" className="font-semibold text-link underline-offset-2 hover:underline">
+                {t('settings.mail.queue.link')}
+              </Link>
+              <span className="text-sm text-secondary-foreground">{t('settings.mail.queue.linkIntro')}</span>
+            </div>
+            {queue.failed > 0 && (
+              <StatusLabel tone="danger">{t('settings.mail.queue.linkFailed', { count: queue.failed })}</StatusLabel>
+            )}
+          </CardContent>
+        </Card>
         <SupportAddresses addresses={addresses} intake={intakeAddress()} />
         <OncallForm oncall={oncall} mainBot={mainBot} />
         <TimingsForm timings={timings} />

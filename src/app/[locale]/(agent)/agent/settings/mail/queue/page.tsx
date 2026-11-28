@@ -1,0 +1,148 @@
+import { getLocale, getTranslations } from 'next-intl/server';
+import { Link } from '@/i18n/navigation';
+import { firstParam } from '@/lib/search-params';
+import { listInboundReview, listOutbox, mailQueueCounts, QUEUE_CHANNELS, QUEUE_TABS, type QueueChannel, type QueueTab } from '@/modules/hdn/api/mail-queue';
+import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
+import { namesOf, requireStaffActor } from '@/modules/hdu/api';
+import { Alert } from '@/ui/components/alert';
+import { Button, buttonVariants } from '@/ui/components/button';
+import { PageHeader } from '@/ui/components/PageHeader';
+import { SettingsLayout } from '@/ui/components/SettingsLayout';
+import { settingsNav } from '../../sections';
+import { retryAction } from './actions';
+import { InboundTable, OutboxTable } from './QueueTable';
+
+// "Очередь писем" (FR-ADM-08, ТЗ 13 "Почта"; план W9, задача 1, решения 1-3): отдельная страница раздела
+// "Уведомления и почта", только администратор портала (решение 0019). Вкладки и канал ссылками, листание по ключу.
+// Во вкладке ошибок недоставленные письма можно отправить снова (задача 1b, решение 0186).
+
+type Search = { tab?: string | string[]; channel?: string | string[]; before?: string | string[]; done?: string; error?: string; count?: string };
+
+const ERRORS = new Set(['forbidden', 'invalid_input', 'stale_session']);
+
+const tabClass = (current: boolean) =>
+  current
+    ? 'inline-flex min-h-control items-center whitespace-nowrap border-b-2 border-primary px-3 text-sm font-semibold text-foreground'
+    : 'inline-flex min-h-control items-center whitespace-nowrap border-b-2 border-transparent px-3 text-sm font-medium text-secondary-foreground hover:text-foreground';
+
+export default async function MailQueuePage({ searchParams }: { searchParams: Promise<Search> }) {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const t = await getTranslations('agent');
+  const tq = await getTranslations('agent.settings.mail.queue');
+  const params = await searchParams;
+  const rawTab = firstParam(params.tab);
+  const rawChannel = firstParam(params.channel);
+  const tab: QueueTab = (QUEUE_TABS as readonly string[]).includes(rawTab ?? '') ? (rawTab as QueueTab) : 'sent';
+  const channel: QueueChannel = (QUEUE_CHANNELS as readonly string[]).includes(rawChannel ?? '') ? (rawChannel as QueueChannel) : 'email';
+  const before = firstParam(params.before)?.slice(0, 100);
+  const locale = await getLocale();
+  const done = firstParam(params.done) === 'retried' ? Math.min(Number.parseInt(firstParam(params.count) ?? '0', 10) || 0, 50) : null;
+  const rawError = firstParam(params.error);
+  const error = rawError ? (ERRORS.has(rawError) ? rawError : 'other') : null;
+
+  const [counts, nav, page] = await Promise.all([
+    mailQueueCounts(staff, { channel }),
+    settingsNav('mail'),
+    tab === 'inbound' ? listInboundReview(staff, { before }) : listOutbox(staff, { tab, channel, before }),
+  ]);
+  const ticketIds = page.rows.flatMap((row) => (row.ticketId ? [row.ticketId] : []));
+  const userIds = page.rows.flatMap((row) => ('recipientUserId' in row && row.recipientUserId ? [row.recipientUserId] : []));
+  const [numbers, names] = await Promise.all([ticketNumbersForStaff(staff, [...new Set(ticketIds)]), namesOf(staff.actor, userIds)]);
+
+  // Повтор только во вкладке ошибок и только для писем, которые сервис не принял (решение 0186).
+  const retryable = tab === 'failed' && page.rows.some((row) => 'retryable' in row && row.retryable);
+
+  const href = (changes: { tab?: QueueTab; channel?: QueueChannel; before?: string }) => {
+    const next = { tab, channel, ...changes };
+    const query = new URLSearchParams();
+    if (next.tab !== 'sent') query.set('tab', next.tab);
+    if (next.channel !== 'email' && next.tab !== 'inbound') query.set('channel', next.channel);
+    if (changes.before) query.set('before', changes.before);
+    const text = query.toString();
+    return `/agent/settings/mail/queue${text ? `?${text}` : ''}`;
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={tq('title')}
+        breadcrumbs={[
+          { label: t('home.title'), href: '/agent' },
+          { label: t('settings.title'), href: '/agent/settings' },
+          { label: t('settings.mail.title'), href: '/agent/settings/mail' },
+          { label: tq('title') },
+        ]}
+        breadcrumbsLabel={t('breadcrumbs')}
+      />
+      <SettingsLayout {...nav}>
+        <p className="text-secondary-foreground">{tq('intro')}</p>
+        {done !== null && <Alert tone="success">{tq('done.retried', { count: done })}</Alert>}
+        {error && (
+          <Alert tone="danger">
+            {tq(`errors.${error}`)}
+            {error === 'stale_session' && (
+              <>
+                {' '}
+                <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/mail/queue?tab=failed`)}`} className="font-semibold underline">
+                  {tq('reauth')}
+                </a>
+              </>
+            )}
+          </Alert>
+        )}
+        <nav aria-label={tq('tabsLabel')} className="flex gap-1 overflow-x-auto border-b border-border">
+          {QUEUE_TABS.map((key) => (
+            <Link key={key} href={href({ tab: key })} aria-current={tab === key ? 'page' : undefined} className={tabClass(tab === key)}>
+              {tq('tabCount', { label: tq(`tabs.${key}`), count: counts[key] })}
+            </Link>
+          ))}
+        </nav>
+        <p className="text-xs text-secondary-foreground">{tq('countsNote')}</p>
+        {tab !== 'inbound' && (
+          <nav aria-label={tq('channelLabel')} className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-secondary-foreground">{tq('channelLabel')}:</span>
+            {QUEUE_CHANNELS.map((key) => (
+              <Link
+                key={key}
+                href={href({ channel: key })}
+                aria-current={channel === key ? 'page' : undefined}
+                className={buttonVariants({ variant: channel === key ? 'primary' : 'secondary', size: 'small' })}
+              >
+                {tq(`channels.${key}`)}
+              </Link>
+            ))}
+          </nav>
+        )}
+
+        {tab === 'inbound' ? (
+          <InboundTable rows={page.rows as Awaited<ReturnType<typeof listInboundReview>>['rows']} numbers={numbers} />
+        ) : (
+          <OutboxTable rows={page.rows as Awaited<ReturnType<typeof listOutbox>>['rows']} lookup={{ names, numbers }} tab={tab} selectable={retryable} />
+        )}
+        {retryable && (
+          <form id="mail-queue-retry" action={retryAction} className="flex flex-col items-start gap-2">
+            <p className="text-sm text-secondary-foreground">{tq('retryIntro')}</p>
+            <Button type="submit" variant="secondary">
+              {tq('retry')}
+            </Button>
+          </form>
+        )}
+
+        {(before || page.next) && (
+          <nav aria-label={tq('pagingLabel')} className="flex flex-wrap gap-2">
+            {before && (
+              <Link href={href({})} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                {tq('first')}
+              </Link>
+            )}
+            {page.next && (
+              <Link href={href({ before: page.next })} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                {tq('next')}
+              </Link>
+            )}
+          </nav>
+        )}
+      </SettingsLayout>
+    </>
+  );
+}

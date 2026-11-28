@@ -294,17 +294,18 @@ export const PILOT_ORGS_SETTING = 'pilot.org_ids';
 export const PILOT_ORGS_MAX = 20;
 
 /**
- * Строки сводки пилота: восемь показателей таблицы ТЗ 16.7 и доля пришедших мимо портала в Telegram (решение ТЗ 83).
+ * Строки сводки пилота: восемь показателей таблицы ТЗ 16.7 и два числа решения ТЗ 83: доля пришедших мимо портала в
+ * Telegram и доля вопросов с готовым ответом в знаниях (knowledge_share, волна W9, решение 0184).
  * Закрытые помощником показаны двумя долями (решение 0146): ai_resolved от обращений, которые вёл помощник (с целью
  * 16.7), и ai_resolved_all от всех обращений пилотных клиентов, справочно без цели.
  */
-export const PILOT_METRICS = ['portal_share', 'first_response', 'resolution', 'ai_resolved', 'ai_resolved_all', 'ai_flagged', 'csat_high', 'leaks', 'ai_cost', 'telegram_share'] as const;
+export const PILOT_METRICS = ['portal_share', 'first_response', 'resolution', 'ai_resolved', 'ai_resolved_all', 'ai_flagged', 'csat_high', 'leaks', 'ai_cost', 'telegram_share', 'knowledge_share'] as const;
 export type PilotMetricKey = (typeof PILOT_METRICS)[number];
 
 /**
  * Цели пилота из таблицы ТЗ 16.7 (их можно поменять до начала пилота). min: значение не ниже цели, max: не выше.
  * Расходы на AI: 100 долларов в месяц, сводка пересчитывает цель на длину периода (30 дней = месяц).
- * Инциденты утечки считаются в журнале инцидентов вне портала, у доли Telegram цели нет.
+ * Инциденты утечки считаются в журнале инцидентов вне портала, у двух чисел решения 83 цели нет.
  */
 export const PILOT_TARGETS: Record<PilotMetricKey, { target: number | null; direction: 'min' | 'max' | null }> = {
   portal_share: { target: 90, direction: 'min' },
@@ -317,6 +318,7 @@ export const PILOT_TARGETS: Record<PilotMetricKey, { target: number | null; dire
   leaks: { target: 0, direction: null },
   ai_cost: { target: 100, direction: 'max' },
   telegram_share: { target: null, direction: null },
+  knowledge_share: { target: null, direction: null },
 };
 /** Ниже этой доли закрытых помощником без сотрудника помощник пересматривается (ТЗ 16.7). */
 export const PILOT_AI_RESOLVED_REVIEW = 5;

@@ -378,6 +378,29 @@ export async function codeKnowledgeMetrics(ctx: StaffContext, input: unknown): P
   });
 }
 
+/** Видит ли сотрудник числа знаний из кода (FR-CODE-15): те же роли, что раздел "Знания из кода". */
+export function canSeeCodeKnowledgeMetrics(ctx: StaffContext): boolean {
+  return ctx?.actor?.type === 'staff' && (CODE_READER_ROLES as readonly string[]).includes(ctx.actor.staffRole);
+}
+
+/** Период страницы показателей (366 суток) с запасом на сдвиг часового пояса. */
+const RANGE_MAX_MS = 367 * 86_400_000;
+const rangeInput = z.strictObject({ from: z.date(), to: z.date() }).refine((r) => r.from < r.to && r.to.getTime() - r.from.getTime() <= RANGE_MAX_MS);
+
+/**
+ * Те же числа пользы знаний из кода (FR-CODE-15) за период страницы показателей (волна 9, задача 3; FR-MET-11; план W9,
+ * решение 10): блок "AI-сотрудник". Права раздела "Знания из кода" (agent_l2, care, admin) не меняются.
+ */
+export async function codeKnowledgeMetricsRange(ctx: StaffContext, input: unknown): Promise<Omit<CodeKnowledgeMetrics, 'days'>> {
+  requireReader(ctx);
+  const { from, to } = parse(rangeInput, input);
+  return withActor(ctx.actor, async (tx) => {
+    const signatures = (await tx.select({ signature: codeErrorEntries.signature }).from(codeErrorEntries)).map((row) => row.signature);
+    const share = await signatureShareTx(tx, { since: from, until: to, signatures, excludeOrgId: SERVICE_ORG_ID });
+    return { withSignature: share.withSignature, fromTemplate: share.matched, solutionsFromEntries: await solutionsFromCodeEntriesTx(tx, from, to) };
+  });
+}
+
 // --- Блок "Что известно по коду" и решение из записи (задача 6; FR-CODE-06, 07, 11; решения 16, 17) ---
 
 export type TicketCodeEntry = {

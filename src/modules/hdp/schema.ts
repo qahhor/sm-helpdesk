@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import { bigint, boolean, integer, jsonb, pgTable, pgView, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
-import type { AnnouncementAudience, AnnouncementKind, BroadcastKind, BroadcastStatus, ProblemStatus } from './pref';
+import type { AnnouncementAudience, AnnouncementKind, BroadcastKind, BroadcastStatus, ProblemDraftOutcome, ProblemStatus } from './pref';
 
 // Модуль hdp: известные проблемы, рассылки, объявления. Таблицы, ограничения, триггеры и политики RLS создаёт миграция
 // drizzle/0098_hdp_problems.sql. Здесь только описание колонок для запросов под ролью hub_app (withActor).
@@ -31,6 +31,10 @@ export const problems = pgTable('hdp_problems', {
   ...stampColumns,
   /** Внутреннее описание: у черновика AI-сотрудника его текст (веха M8b, решение 20). Миграция 0113. */
   internalDescription: text('internal_description'),
+  /** Черновик записал AI-сотрудник (волна 9, FR-MET-11). Миграция 0135. */
+  isAgentDraft: boolean('is_agent_draft').notNull().default(false),
+  /** Итог черновика: accepted или rejected; пусто, пока черновик ждёт решения. Миграция 0135. */
+  draftOutcome: text('draft_outcome').$type<ProblemDraftOutcome>(),
 });
 
 /** Обращения, которые черновик проблемы предлагает привязать (веха M8b, решение 20). Миграция 0113. */

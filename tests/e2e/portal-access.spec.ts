@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { signInAs, signInAsCustom, signOutClient } from './helpers/client';
+import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { createClientTicket } from './helpers/tickets';
 
 // Кабинет клиента только для участника организации (FR-ID-05, FR-ID-10, ТЗ 9.4).
 
@@ -87,4 +89,17 @@ test('выход клиента завершает сессию', async ({ page 
   await signOutClient(page, 'Алишер');
   await page.goto('/ru');
   await expect(page).toHaveURL(/\/ru\/login/);
+});
+
+test('client ticket page has no similar tickets block', async ({ page, browser }) => {
+  // Похожие обращения видит только сотрудник (волна 9, задача 2): у клиента нет блока, даже когда похожее есть.
+  const older = await createClientTicket(browser, 'Похожее у клиента раньше');
+  const current = await createClientTicket(browser, 'Похожее у клиента сейчас');
+  const signature = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  await dbRows(`update hdt_tickets set error_signature = $1 where number = any($2)`, [signature, [older, current]]);
+  await signInAs(page, 'alisher');
+  await page.goto(`/ru/tickets/SUP-${current}`);
+  await expect(page.getByRole('main')).toContainText('Похожее у клиента сейчас');
+  await expect(page.getByTestId('similar-tickets')).toHaveCount(0);
+  await expect(page.getByRole('main')).not.toContainText(`SUP-${older}`);
 });

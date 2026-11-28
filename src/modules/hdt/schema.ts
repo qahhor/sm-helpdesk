@@ -104,6 +104,11 @@ export const tickets = pgTable('hdt_tickets', {
   aiHandoffOn: moment('ai_handoff_on'),
   // Миграция 0125 (веха M9): откуда пришло обращение мимо портала, если его завёл сотрудник (ТЗ 16.7). Клиенту не отдаётся.
   intakeChannel: text('intake_channel').$type<IntakeChannel>(),
+  // Миграция 0137 (волна W9, задача 4; решение 0184): отметка сотрудника "ответ уже был в знаниях" с решением для
+  // клиентов, опубликованным до создания обращения. Признак (г) второго числа решения ТЗ 83. Клиенту не отдаётся.
+  knowledgeArticleId: uuid('knowledge_article_id'),
+  knowledgeMarkedBy: uuid('knowledge_marked_by'),
+  knowledgeMarkedOn: moment('knowledge_marked_on'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {

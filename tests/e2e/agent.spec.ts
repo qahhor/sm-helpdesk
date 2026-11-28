@@ -542,3 +542,23 @@ test('приёмка M3, сценарий S3: очередь по сроку, в
   await page.goto('/ru/agent/queues?queue=all');
   expect(await noSideScroll(page)).toBe(true);
 });
+
+test('agent sees similar tickets by signature and opens one', async ({ page, browser }) => {
+  // Похожие обращения (волна 9, задача 2; FR-AG-05): два обращения клиента с одной сигнатурой ошибки. Сигнатура
+  // случайная: база браузерных тестов переживает прогоны, других обращений с ней нет.
+  const older = await clientTicket(browser, `Похожее раньше ${Date.now()}`);
+  const current = await clientTicket(browser, `Похожее сейчас ${Date.now()}`);
+  const signature = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+  await dbRows(`update hdt_tickets set error_signature = $1 where number = any($2)`, [signature, [older, current]]);
+  await page.goto(`/ru/agent/tickets/SUP-${current}`);
+  const block = page.getByTestId('similar-tickets');
+  await expect(block.getByRole('heading', { name: 'Похожие обращения' })).toBeVisible();
+  const row = block.getByRole('listitem').filter({ hasText: `SUP-${older}` });
+  await expect(row).toContainText('та же ошибка');
+  await expect(row).toContainText('своя организация');
+  await expect(row).toContainText('ACME Trade');
+  await expect(block).not.toContainText(`SUP-${current}`);
+  await row.getByRole('link', { name: `SUP-${older}`, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/ru/agent/tickets/SUP-${older}$`));
+  await expect(page.getByTestId('similar-tickets').getByRole('link', { name: `SUP-${current}`, exact: true })).toBeVisible();
+});

@@ -38,6 +38,7 @@ import { RowsLimit } from '@/ui/components/RowsLimit';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { saveCsatReviewAction } from './actions';
+import { AiStaffBlock } from './AiStaffBlock';
 import { MetricsSkeleton } from './MetricsSkeleton';
 
 // "Показатели" (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решения 14-16). Страницу видят все
@@ -155,6 +156,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
         ]),
     { id: 'metrics-problems', label: t('metrics.problems.title') },
     ...(candidatesBlock ? [{ id: 'metrics-candidates', label: t('metrics.candidates.title') }] : []),
+    { id: 'metrics-ai-staff', label: t('metrics.aiStaff.title') },
     ...(empty ? [] : [{ id: 'metrics-assistant', label: t('metrics.assistant.title') }]),
     { id: 'metrics-deflection', label: t('metrics.knowledge.title') },
     { id: 'metrics-unsolved', label: t('metrics.knowledge.unsolvedTitle') },
@@ -593,6 +595,9 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
           </div>
         </section>
       )}
+
+      {/* Работа AI-сотрудника за период (волна 9, FR-MET-11). */}
+      <AiStaffBlock staff={staff} from={view.period.from} to={view.period.to} />
 
       {/* Пустой период: показателей помощника тоже нет, как и остальных чисел периода. */}
       {!empty && (

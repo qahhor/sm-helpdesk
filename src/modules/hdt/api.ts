@@ -575,3 +575,6 @@ export async function unwatchTicket(ctx: ClientActorContext, number: unknown): P
   await consumeAction(ctx);
   await unwatchTx(ctx.actor, parsed);
 }
+
+// Похожие обращения на странице обращения сотрудника (волна 9, задача 2; FR-AG-05).
+export { type SimilarTicket, similarTickets } from './api/similar';

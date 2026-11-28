@@ -20,6 +20,9 @@
 //   active-audience  объявления (план M5c, решение 24): клиент видит только начавшиеся объявления, действующие и
 //               закончившиеся за 90 суток, с аудиторией "все", "модуль" или своим сервером, и только тексты сотрудника и
 //               принятые переводы, и хотя бы одно.
+//   space-audience  пространства знаний (веха K0, задача 2): клиент видит пространства, открытые до clients или public,
+//               их названия, разделы и названия разделов, и хотя бы одну строку; строк пространства internal не видит.
+//               Как найти пространство строки, задаёт SPACE_AUDIENCE в registry.test.ts.
 //   shown-only  известные проблемы (план M5c, решение 2): клиент видит только проблемы с признаком показа, не закрытые
 //               и не исправленные больше 30 суток назад, и только тексты сотрудника и принятые переводы, и хотя бы одну.
 //
@@ -37,7 +40,18 @@
 // app, auth: какие изменения разрешены ролям hub_app и hub_auth. Тест сверяет с правами в базе,
 // а остальные проверки берут отсюда, что должно быть закрыто (проверка main, Q2).
 
-export type ClientAccess = 'none' | 'own-org' | 'org-people' | 'all' | 'own-user' | 'clients-audience' | 'published-or-own' | 'decided-only' | 'shown-only' | 'active-audience';
+export type ClientAccess =
+  | 'none'
+  | 'own-org'
+  | 'org-people'
+  | 'all'
+  | 'own-user'
+  | 'clients-audience'
+  | 'published-or-own'
+  | 'decided-only'
+  | 'shown-only'
+  | 'active-audience'
+  | 'space-audience';
 export type Write = 'insert' | 'update' | 'delete';
 export type AgentAccess = 'none' | 'via-view' | 'own-token-insert' | 'reports' | 'reference' | 'code-catalog';
 export type DomainObject = { client: ClientAccess; agent?: AgentAccess; app?: Write[]; auth?: Write[] };
@@ -147,6 +161,15 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // Запросы подсказки без результата (план W6, решение 17): текст после маски, 90 дней. Пишет и удаляет система,
   // читают администратор и роли публикации решений. Клиент не видит.
   hdk_suggest_misses: { client: 'none', app: IUD },
+  // Пространства, разделы и уровни доступа (веха K0, задача 2, миграция 0144). Сотрудник видит пространство с уровня 1
+  // (читатель), меняет его, его названия, разделы и уровни управляющий (уровень 5); новое пространство создаёт
+  // администратор. Клиент видит пространства до clients и public, их названия и разделы; уровни никому, кроме
+  // управляющего и системы. Пространства и их названия не удаляются; запись роли admin неизменна (триггер).
+  hdk_spaces: { client: 'space-audience', app: IU },
+  hdk_space_translations: { client: 'space-audience', app: IU },
+  hdk_sections: { client: 'space-audience', app: IUD },
+  hdk_section_translations: { client: 'space-audience', app: IUD },
+  hdk_space_members: { client: 'none', app: IUD },
   // Идеи (веха M7, задача 1). Опубликованную идею видят клиенты всех организаций (FR-IDEA-06): границы организации
   // у неё нет, это и записано видом published-or-own. Идею на модерации видит только автор, отклонённую автор и
   // голосовавшие или подписчики, если она была опубликована (решение 2; проверяет ideas-direct.test.ts). Удаления

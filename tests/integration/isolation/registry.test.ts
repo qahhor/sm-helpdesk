@@ -91,7 +91,9 @@ test('клиент видит в каждой таблице ровно то, ч
       const column =
         rule.client === 'published-or-own'
           ? PUBLISHED_OR_OWN[name]!.column
-          : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'clients-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
+          : rule.client === 'space-audience'
+            ? SPACE_AUDIENCE[name]!.column
+            : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'clients-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
       const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${column} from ${name}`)));
       seen += rows.length;
       const label = `${name} для ${actor.orgRole}`;
@@ -127,6 +129,7 @@ test('клиент видит в каждой таблице ровно то, ч
         if (name === 'hdp_announcement_translations')
           expect((await asActor(pools.app, actor, (c) => c.query(`select 1 from hdp_announcement_translations where is_machine and accepted_by is null`))).rows, label).toEqual([]);
       }
+      if (rule.client === 'space-audience') expect(await spaceAudienceViolations(name, rows), label).toEqual([]);
       if (rule.client === 'published-or-own') {
         const probe = PUBLISHED_OR_OWN[name];
         expect(probe, `${name}: нет проверки published-or-own`).toBeDefined();
@@ -239,3 +242,24 @@ test('изменения, которых нет в наборе, закрыты 
           ).rejects.toThrow(/permission denied|cannot (update|delete from) view/);
   expect(f.orgA.orgId).not.toBe(f.orgB.orgId);
 });
+
+/**
+ * Вид space-audience (веха K0, задача 2): клиент видит строки только пространств с max_audience clients или public.
+ * column: что читается под клиентом; space: запрос суперпользователя, который находит пространство прочитанной строки.
+ */
+const SPACE_AUDIENCE: Record<string, { column: string; space: string }> = {
+  hdk_spaces: { column: 'space_id as id', space: `select x.space_id as id, x.space_id from hdk_spaces x` },
+  hdk_space_translations: { column: 'translation_id as id', space: `select x.translation_id as id, x.space_id from hdk_space_translations x` },
+  hdk_sections: { column: 'section_id as id', space: `select x.section_id as id, x.space_id from hdk_sections x` },
+  hdk_section_translations: { column: 'translation_id as id', space: `select x.translation_id as id, s.space_id from hdk_section_translations x join hdk_sections s using (section_id)` },
+};
+
+async function spaceAudienceViolations(name: string, rows: Record<string, unknown>[]): Promise<unknown[]> {
+  const probe = SPACE_AUDIENCE[name];
+  expect(probe, `${name}: нет проверки space-audience`).toBeDefined();
+  const bad = await pools.root.query(
+    `select r.id from (${probe!.space}) r join hdk_spaces sp on sp.space_id = r.space_id where r.id = any($1::uuid[]) and sp.max_audience not in ('clients', 'public')`,
+    [rows.map((row) => row.id)],
+  );
+  return bad.rows;
+}

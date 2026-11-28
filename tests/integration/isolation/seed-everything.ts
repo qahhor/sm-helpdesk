@@ -112,6 +112,12 @@ export async function seedEverything() {
     }
   }
   await pools.root.query(`insert into hdk_deflection_events (org_id, user_id, session_id, query_hash) values ($1, $2, uuidv7(), repeat('f', 64))`, [f.orgA.orgId, f.aUser.userId]);
+  // Пространства знаний (веха K0, задача 2): пространства, их названия и уровни ролей пишет миграция 0144; здесь по
+  // разделу с названием в каждом пространстве, чтобы проверка "клиент видит только открытые ему" что-то значила.
+  await pools.root.query(
+    `with s as (insert into hdk_sections (space_id) select space_id from hdk_spaces returning section_id)
+     insert into hdk_section_translations (section_id, locale, name) select section_id, 'ru', 'Раздел' from s`,
+  );
   // Запрос подсказки без результата (план W6, решение 17): без пользователя и организации.
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.

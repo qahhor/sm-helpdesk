@@ -1451,7 +1451,8 @@
             "signature_unbound": "Yechim xato imzosidan uzildi",
             "untrusted_confirmed": "Ishonchsiz matn topilmalari tekshirilgan deb belgilandi",
             "created_from_candidate": "Yechim nomzoddan yaratildi",
-            "created_from_code": "Yechim qoralamasi xatolar katalogi yozuvidan yaratildi"
+            "created_from_code": "Yechim qoralamasi xatolar katalogi yozuvidan yaratildi",
+            "space_changed": "Yechim boshqa bo'shliq yoki bo'limga ko'chirildi"
           },
           "client": {
             "embed_session": "Smartup ichidagi vidjet seansi"
@@ -1535,6 +1536,16 @@
           },
           "outbox": {
             "retried": "Xat yana navbatga qo'yildi"
+          },
+          "kb": {
+            "space_created": "Bilimlar bazasida bo'shliq yaratildi",
+            "space_updated": "Bilimlar bazasi bo'shlig'i o'zgartirildi",
+            "level_changed": "Rolning bo'shliqqa kirish darajasi o'zgartirildi",
+            "member_changed": "Xodimning bo'shliqqa shaxsiy kirish darajasi o'zgartirildi",
+            "section_saved": "Bilimlar bazasi bo'limi saqlandi",
+            "section_moved": "Bilimlar bazasi bo'limi ko'chirildi",
+            "section_deleted": "Bilimlar bazasi bo'limi o'chirildi",
+            "spaces_distributed": "Yechimlar modullar bo'limlariga joylashtirildi"
           }
         },
         "words": {
@@ -4819,6 +4830,16 @@
         "done": "Modullar ma'lumotnomasi yangilandi.",
         "doneRejected": "Modul haqidagi qayd rad etildi.",
         "empty": "Modullar xaritasi hozircha bo'sh"
+      }
+    },
+    "kb": {
+      "types": {
+        "solution": "Muammo yechimi",
+        "instruction": "Yo'riqnoma",
+        "faq": "Savol va javob",
+        "release_note": "Reliz haqida eslatma",
+        "regulation": "Reglament",
+        "ai_fragment": "AI uchun parcha"
       }
     }
   },

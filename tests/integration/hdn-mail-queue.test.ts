@@ -343,3 +343,32 @@ test('retry input: 1 to 50 uuids, otherwise invalid_input', async () => {
     await expect(retryOutbox(admin(), input)).rejects.toMatchObject({ code: 'invalid_input' });
   expect(await retryOutbox(admin(), { ids: Array.from({ length: 50 }, () => crypto.randomUUID()) })).toEqual({ retried: 0 });
 });
+
+/** Строка Telegram и её запасное письмо в заданном статусе (fallback_for, миграция 0040). */
+async function telegramWithFallback(fallbackStatus: 'queued' | 'sent' | 'delivered' | 'skipped'): Promise<{ telegram: string; email: string }> {
+  const telegram = await outbox({ status: 'failed', channel: 'telegram', attempts: 6, lastError: 'код 502' });
+  const email = await outbox({ status: fallbackStatus });
+  await pools.root.query(`update hdn_outbox set fallback_for = $1, sent_on = case when $3 in ('sent', 'delivered') then now() end where outbox_id = $2`, [telegram, email, fallbackStatus]);
+  return { telegram, email };
+}
+
+test('retry is refused for a row older than 7 days and for Telegram whose fallback email went out (decision 0186)', async () => {
+  const old = await outbox({ status: 'failed', attempts: 6, lastError: 'код 503', ago: '8 days' });
+  const recent = await outbox({ status: 'failed', attempts: 6, lastError: 'код 503', ago: '6 days' });
+  const covered = await telegramWithFallback('sent');
+  const pending = await telegramWithFallback('queued');
+  const flags = async (channel: 'email' | 'telegram') => new Map((await listOutbox(admin(), { tab: 'failed', channel })).rows.map((row) => [row.outboxId, row.retryable]));
+  const email = await flags('email');
+  expect([email.get(old), email.get(recent)]).toEqual([false, true]);
+  const telegram = await flags('telegram');
+  expect([telegram.get(covered.telegram), telegram.get(pending.telegram)]).toEqual([false, true]);
+
+  await expect(retryOutbox(admin(), { ids: [old] })).rejects.toMatchObject({ code: 'retry_expired' });
+  await expect(retryOutbox(admin(), { ids: [covered.telegram] })).rejects.toMatchObject({ code: 'retry_fallback_sent' });
+  // Отказ отменяет всё действие: годная строка того же действия тоже не вернулась.
+  await expect(retryOutbox(admin(), { ids: [recent, old] })).rejects.toMatchObject({ code: 'retry_expired' });
+  for (const id of [old, recent, covered.telegram]) expect(await stateOf(id)).toMatchObject({ status: 'failed', attempts: 6 });
+  expect(await retriedAudit()).toEqual([]);
+  // Годные строки возвращаются: письмо моложе 7 суток и Telegram, запасное письмо которого ещё не ушло.
+  expect(await retryOutbox(admin(), { ids: [recent, pending.telegram] })).toEqual({ retried: 2 });
+});

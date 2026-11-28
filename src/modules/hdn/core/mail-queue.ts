@@ -2,7 +2,8 @@ import 'server-only';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import { writeAudit } from '@/modules/hdc/api';
 import type { Tx } from '@/db/client';
-import { formatQueueCursor, INBOUND_STALE_MIN, QUEUE_COUNT_DAYS, type QueueChannel, type QueueCursor, type QueueReason, queueReason, REASON_MAX } from '../mail-queue';
+import { HdnError } from '../error';
+import { formatQueueCursor, INBOUND_STALE_MIN, QUEUE_COUNT_DAYS, type QueueChannel, type QueueCursor, type QueueReason, queueReason, REASON_MAX, RETRY_MAX_AGE_DAYS } from '../mail-queue';
 import { emailInbound, type InboundClass, outbox, type OutboxStatus } from '../schema';
 
 // Модуль hdn, слой core: запросы экрана "Очередь писем" (FR-ADM-08; план W9, задача 1, решения 1-3). Читает под
@@ -24,7 +25,8 @@ export type OutboxQueueRow = {
   status: OutboxStatus;
   attempts: number;
   reason: QueueReason | null;
-  /** Можно отправить снова: не доставлено и почтовый сервис письмо не принимал (решение 0186). */
+  /** Можно отправить снова: не доставлено, почтовый сервис письмо не принимал, строка моложе 7 суток и у строки
+   * Telegram не ушло запасное письмо (решение 0186). */
   retryable: boolean;
 };
 
@@ -68,6 +70,14 @@ function inboundWhere(): SQL {
   ) as SQL;
 }
 
+/** Строка моложе предела повтора (решение 0186 п. 5; то же проверяет триггер t_hdn_outbox_retry_guard). */
+const fresh = () => sql<boolean>`(${outbox.createdOn} > now() - make_interval(days => ${RETRY_MAX_AGE_DAYS}))`;
+/** Вместо строки Telegram уже ушло запасное письмо: принято сервисом или доставлено. По индексу hdn_outbox_i8. */
+const fallbackSent = () =>
+  // Внешняя строка названа таблицей явно: в запросе по одной таблице drizzle пишет колонку без имени таблицы, и внутри
+  // подзапроса она означала бы колонку e.
+  sql<boolean>`(hdn_outbox.channel = 'telegram' and exists (select 1 from hdn_outbox e where e.fallback_for = hdn_outbox.outbox_id and (e.sent_on is not null or e.status in ('sent', 'delivered'))))`;
+
 /** Время ключа листания: точное до микросекунды, без чисел с плавающей точкой. */
 const cursorMoment = (cursor: QueueCursor) => sql`(timestamptz 'epoch' + ${cursor.micros}::bigint * interval '1 microsecond')`;
 const micros = (column: SQL | typeof outbox.createdOn | typeof emailInbound.receivedOn) => sql<string>`(extract(epoch from ${column}) * 1000000)::bigint::text`;
@@ -88,6 +98,8 @@ export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: Que
       attempts: outbox.attempts,
       lastError: outbox.lastError,
       sentOn: outbox.sentOn,
+      fresh: fresh(),
+      fallbackSent: fallbackSent(),
     })
     .from(outbox)
     .where(
@@ -114,7 +126,7 @@ export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: Que
       status: row.status,
       attempts: row.attempts,
       reason: queueReason(row.lastError),
-      retryable: row.status === 'failed' && row.sentOn === null,
+      retryable: row.status === 'failed' && row.sentOn === null && row.fresh && !row.fallbackSent,
     })),
     next: rows.length > input.limit && last ? formatQueueCursor(last.micros, last.outboxId) : null,
   };
@@ -175,16 +187,20 @@ export async function queueCountsTx(tx: Tx, channel: QueueChannel): Promise<{ se
 /**
  * Повтор отправки (план W9, задача 1b; решение 0186): не принятые сервисом письма из failed снова в очередь с нулём
  * попыток, запись outbox.retried на каждую строку в той же транзакции. Строку не в failed и письмо, принятое сервисом
- * (отказ, жалоба), не трогает: так же решает политика hdn_outbox_admin_update. Возвращает, сколько строк вернулось.
+ * (отказ, жалоба), не трогает: так же решает политика hdn_outbox_admin_update. Строка старше 7 суток (retry_expired)
+ * и строка Telegram, вместо которой ушло запасное письмо (retry_fallback_sent), отменяют всё действие: экран такие
+ * строки повторить не предлагает (решение 0186 п. 5, триггер t_hdn_outbox_retry_guard). Возвращает, сколько строк вернулось.
  */
 export async function retryOutboxTx(tx: Tx, ids: readonly string[]): Promise<number> {
   if (ids.length === 0) return 0;
   const rows = await tx
-    .select({ outboxId: outbox.outboxId, attempts: outbox.attempts })
+    .select({ outboxId: outbox.outboxId, attempts: outbox.attempts, fresh: fresh(), fallbackSent: fallbackSent() })
     .from(outbox)
     .where(and(inArray(outbox.outboxId, [...ids]), eq(outbox.status, 'failed'), isNull(outbox.sentOn)))
     .for('update');
   if (rows.length === 0) return 0;
+  if (rows.some((row) => !row.fresh)) throw new HdnError('retry_expired');
+  if (rows.some((row) => row.fallbackSent)) throw new HdnError('retry_fallback_sent');
   const updated = await tx
     .update(outbox)
     .set({ status: 'queued', attempts: 0, nextAttemptOn: sql`now()` })

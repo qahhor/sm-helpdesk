@@ -19,6 +19,8 @@ export const QUEUE_COUNT_DAYS = 7;
 export const INBOUND_STALE_MIN = 15;
 /** Повтор отправки: не больше стольких строк за одно действие (план W9, задача 1b). */
 export const RETRY_MAX = 50;
+/** Повтор отправки: строку очереди старше стольких суток снова не отправить (решение 0186 п. 5; то же в миграции 0139). */
+export const RETRY_MAX_AGE_DAYS = 7;
 /** Причина недоставки на экране не длиннее стольких знаков. */
 export const REASON_MAX = 200;
 

@@ -160,6 +160,29 @@ test('повтор отправки (план W9, задача 1b): только
     expect(await run(admin, requeue, [id]), `${status} ${sentOn}`).toBe(0);
   }
 
+  // admin: время попытки не дальше минуты от текущего момента (миграция 0139, решение 0186).
+  for (const when of [`now() + interval '2 minutes'`, `'2100-01-01'`])
+    await expect(run(admin, `update hdn_outbox set status = 'queued', attempts = 0, next_attempt_on = ${when} where outbox_id = $1`, [failed]), when).rejects.toThrow(/время попытки/);
+  // admin: письмо старше 7 суток и строка Telegram, вместо которой уже ушло запасное письмо, не повторяются.
+  const old = await put('failed', false);
+  const client = await pools.root.connect();
+  try {
+    // Время создания ставит триггер отметок: правка мимо триггеров.
+    await client.query('begin');
+    await client.query('set local session_replication_role = replica');
+    await client.query(`update hdn_outbox set created_on = now() - interval '8 days' where outbox_id = $1`, [old]);
+    await client.query('commit');
+  } finally {
+    client.release();
+  }
+  await expect(run(admin, requeue, [old])).rejects.toThrow(/старше 7 суток/);
+  const telegram = await put('failed', false);
+  await pools.root.query(`update hdn_outbox set channel = 'telegram' where outbox_id = $1`, [telegram]);
+  const fallback = await put('sent', true);
+  await pools.root.query(`update hdn_outbox set fallback_for = $1 where outbox_id = $2`, [telegram, fallback]);
+  await expect(run(admin, requeue, [telegram])).rejects.toThrow(/запасное письмо/);
+  expect(await state(failed)).toEqual(before);
+
   // Разрешённый переход.
   expect(await run(admin, requeue, [failed])).toBe(1);
   expect(await state(failed)).toMatchObject({ status: 'queued', attempts: 0, template: 'ticket_reply', last_error: 'код 503' });

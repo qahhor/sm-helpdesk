@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { broadcastDraft, confirmBroadcast, listBroadcasts, prepareBroadcast } from '@/modules/hdp/api/broadcasts';
-import { runBroadcastJob, runBroadcastTranslationJob, setBroadcastHookForTests, stuckBroadcastCount, sweepBroadcasts } from '@/modules/hdp/api/broadcast-jobs';
+import { BROADCAST_GIVE_UP_AFTER_H, BROADCAST_MAX_ATTEMPTS, runBroadcastJob, runBroadcastTranslationJob, setBroadcastHookForTests, stuckBroadcastCount, sweepBroadcasts } from '@/modules/hdp/api/broadcast-jobs';
 import { linkTicketToProblem } from '@/modules/hdp/api/links';
 import { createProblem, saveProblemTranslation, setProblemShown } from '@/modules/hdp/api/problems';
 import { collectOpsAlerts } from '@/worker/ops-watch';
@@ -180,6 +180,46 @@ test('получатель падает постоянно: повтор не т
   setBroadcastHookForTests(null);
   await runBroadcastJob(system, { broadcastId });
   expect((await pools.root.query(`select status, delivered_count from hdp_broadcasts where broadcast_id = $1`, [broadcastId])).rows[0]).toEqual({ status: 'done', delivered_count: 3 });
+});
+
+test('предел попыток: после 24 запусков и 48 часов рассылка доставлена частично, дальше не ставится, сигнала нет (решение 0173)', async () => {
+  const broadcastId = await confirmed();
+  const bad = [f.tickets.aOrg.ticketId, f.tickets.aMine.ticketId, f.tickets.bOrg.ticketId].sort()[1]!;
+  const state = () => pools.root.query(`select status, delivered_count, failed_count, attempt_count, sent_on is not null as sent from hdp_broadcasts where broadcast_id = $1`, [broadcastId]).then((r) => r.rows[0]);
+  const confirmedOn = new Date((await pools.root.query(`select confirmed_on from hdp_broadcasts where broadcast_id = $1`, [broadcastId])).rows[0].confirmed_on as string);
+  const at = (hours: number) => new Date(confirmedOn.getTime() + hours * 3_600_000);
+  await pools.root.query(`alter table hdt_ticket_messages add constraint b8_block check (broadcast_id is null or ticket_id <> '${bad}') not valid`);
+  try {
+    // Первый запуск только через 49 часов (обработчик стоял): одной попытки мало, рассылка остаётся sending.
+    await expect(runBroadcastJob(system, { broadcastId }, at(49))).rejects.toThrow();
+    expect(await state()).toMatchObject({ status: 'sending', delivered_count: 0, attempt_count: 1 });
+    // Частые повторы первого часа: попыток 24, но 48 часов не прошло, рассылка остаётся sending.
+    for (let i = 0; i < BROADCAST_MAX_ATTEMPTS - 1; i++) await expect(runBroadcastJob(system, { broadcastId }, at(1))).rejects.toThrow();
+    expect(await state()).toMatchObject({ status: 'sending', attempt_count: BROADCAST_MAX_ATTEMPTS });
+    // Оба предела пройдены: конечное состояние partial с числом доставленных и недоставленных, задача не падает.
+    await expect(runBroadcastJob(system, { broadcastId }, at(BROADCAST_GIVE_UP_AFTER_H + 1))).resolves.toMatchObject({ delivered: 0, failed: 1 });
+    expect(await state()).toEqual({ status: 'partial', delivered_count: 2, failed_count: 1, attempt_count: BROADCAST_MAX_ATTEMPTS + 1, sent: true });
+  } finally {
+    await pools.root.query(`alter table hdt_ticket_messages drop constraint b8_block`);
+  }
+  // Запись в журнал той же транзакцией: числа, без текста и без обращений.
+  const audit = (await pools.root.query(`select object_type, diff from hdc_audit_log where action = 'problem.broadcast_partial'`)).rows;
+  expect(audit).toEqual([{ object_type: 'problem', diff: { number: problem, kind: 'update', recipients: 3, delivered: 2, failed: 1, attempts: BROADCAST_MAX_ATTEMPTS + 1 } }]);
+  // Причина устранена, но рассылка конечна: запуск ничего не доставляет и не меняет.
+  await expect(runBroadcastJob(system, { broadcastId }, at(60))).resolves.toMatchObject({ delivered: 0 });
+  expect(await messages(broadcastId)).toHaveLength(2);
+  expect(await state()).toMatchObject({ status: 'partial', attempt_count: BROADCAST_MAX_ATTEMPTS + 1 });
+  // Обход её не ставит, сигнал broadcast_stuck не повторяется.
+  jobs.sent.length = 0;
+  for (let i = 0; i < 120; i++) await sweepBroadcasts(system, new Date(at(72).getTime() + i * 60_000 + 5_000));
+  expect(jobs.sent.filter((j) => j.name === 'problems.broadcast')).toEqual([]);
+  expect(await stuckBroadcastCount(system, at(72))).toBe(0);
+  expect((await collectOpsAlerts(system, at(72), { searchWriter: null })).filter((a) => a.code === 'broadcast_stuck')).toEqual([]);
+  // Сотрудник видит состояние и число недоставленных.
+  const [row] = await listBroadcasts(l2, problem);
+  expect(row).toMatchObject({ broadcastId, status: 'partial', recipientsCount: 3, deliveredCount: 2, failedCount: 1 });
+  // База не выпускает рассылку из конечного состояния.
+  await expect(asActor(pools.app, system, (c) => c.query(`update hdp_broadcasts set status = 'sending' where broadcast_id = $1`, [broadcastId]))).rejects.toThrow();
 });
 
 test('сообщение рассылки останавливает срок первого ответа и снимает "клиент ждёт", исполнитель и статус прежние', async () => {

@@ -1,10 +1,10 @@
 import 'server-only';
-import { and, eq, inArray, lt } from 'drizzle-orm';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { isLocale, LOCALES } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
-import { enqueue } from '@/modules/hdc/api';
+import { enqueue, writeAudit } from '@/modules/hdc/api';
 import { requestPublicTextTranslation } from '@/modules/hda/api/translate';
 import { comparePlainInvariants } from '@/modules/hdk/api/text-checks';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
@@ -31,8 +31,9 @@ import { withActorForTicket } from '@/modules/hdt/api/notice-identity';
 //
 // Получатель, который падает всегда (независимая проверка, B8; решение 0173): повтор задачи читает, кому сообщение
 // уже доставлено, и до снимка получателей и транзакции доходит только с остальными; обход ставит такую рассылку всё
-// реже (requeueDue). Счётчика попыток и конечного состояния "доставлено частично" у рассылки нет: рассылка остаётся
-// sending, сигнал broadcast_stuck идёт, пока причину не устранят.
+// реже (requeueDue). Каждый запуск увеличивает счётчик попыток. Запуск со сбоем, у которого попыток не меньше 24 и с
+// подтверждения прошло не меньше 48 часов, переводит рассылку в конечное состояние partial с числом недоставленных и
+// записью в журнал той же транзакцией (миграция 0142). partial обход не ставит и сигнал broadcast_stuck не считает.
 
 const SOURCE_FALLBACK = 'ru';
 
@@ -46,11 +47,17 @@ export function setBroadcastHookForTests(hook: Hook | null): void {
 
 const broadcastJob = z.strictObject({ broadcastId: z.uuid() });
 
-export async function runBroadcastJob(system: SystemActor, data: unknown): Promise<{ delivered: number; skipped: number }> {
+/** Предел попыток (решение 0173): столько запусков задачи со сбоем, не меньше. */
+export const BROADCAST_MAX_ATTEMPTS = 24;
+/** И столько часов после подтверждения, не меньше: только оба предела вместе ведут к partial. */
+export const BROADCAST_GIVE_UP_AFTER_H = 48;
+
+export async function runBroadcastJob(system: SystemActor, data: unknown, now: Date = new Date()): Promise<{ delivered: number; skipped: number; failed: number }> {
   const { broadcastId } = broadcastJob.parse(data);
   const loaded = await withActor(system, async (tx) => {
     const [row] = await tx.select().from(broadcasts).where(eq(broadcasts.broadcastId, broadcastId)).limit(1);
-    if (!row || row.status === 'draft') return null;
+    // partial конечна (решение 0173): ни доставки, ни счётчика.
+    if (!row || row.status === 'draft' || row.status === 'partial') return null;
     if (row.status === 'queued') await tx.update(broadcasts).set({ status: 'sending' }).where(eq(broadcasts.broadcastId, broadcastId));
     const problem = await requireProblemTx(tx, { problemId: row.problemId });
     const locales = new Map((await problemTicketsTx(tx, row.problemId)).map((t) => [t.ticketId, t.locale]));
@@ -60,7 +67,7 @@ export async function runBroadcastJob(system: SystemActor, data: unknown): Promi
     const already = (await broadcastDeliveredTx(tx, broadcastId)).ticketIds;
     return { row, problem, locales, version, already };
   });
-  if (!loaded) return { delivered: 0, skipped: 0 };
+  if (!loaded) return { delivered: 0, skipped: 0, failed: 0 };
   const { row, problem, locales, version, already } = loaded;
   const original = row.body[row.sourceLocale] ?? '';
   let delivered = 0;
@@ -95,17 +102,45 @@ export async function runBroadcastJob(system: SystemActor, data: unknown): Promi
     }
   }
   if (failures.length > 0) {
-    // Письма доставленным уже в очереди исходящих. Рассылка остаётся sending: повтор задачи или обход доставит остальным.
+    const gaveUp = await withActor(system, async (tx) => {
+      const [current] = await tx
+        .update(broadcasts)
+        .set({ attemptCount: sql`${broadcasts.attemptCount} + 1` })
+        .where(and(eq(broadcasts.broadcastId, broadcastId), inArray(broadcasts.status, ['queued', 'sending'])))
+        .returning({ attemptCount: broadcasts.attemptCount, confirmedOn: broadcasts.confirmedOn });
+      if (!current?.confirmedOn) return false;
+      const ageMs = now.getTime() - new Date(current.confirmedOn).getTime();
+      if (current.attemptCount < BROADCAST_MAX_ATTEMPTS || ageMs < BROADCAST_GIVE_UP_AFTER_H * 3_600_000) return false;
+      // Оба предела пройдены: конечное состояние с числом доставленных и недоставленных, журнал той же транзакцией.
+      const done = await broadcastDeliveredTx(tx, broadcastId);
+      await tx.update(broadcasts).set({ status: 'partial', deliveredCount: done.delivered, failedCount: failures.length, sentOn: now }).where(eq(broadcasts.broadcastId, broadcastId));
+      await writeAudit(tx, {
+        action: 'problem.broadcast_partial',
+        objectType: 'problem',
+        objectId: row.problemId,
+        diff: { number: problem.number, kind: row.kind, recipients: row.recipientIds.length, delivered: done.delivered, failed: failures.length, attempts: current.attemptCount },
+      });
+      return true;
+    });
+    // Письма доставленным уже в очереди исходящих.
     await wakeOutbox();
+    if (gaveUp) {
+      logEvent('warn', 'problems.broadcast_partial', { broadcastId, failed: failures.length });
+      return { delivered, skipped, failed: failures.length };
+    }
+    // Рассылка остаётся sending: повтор задачи или обход доставит остальным.
     const first = failures[0];
     throw new Error(`рассылка ${broadcastId}: не доставлено обращениям ${failures.length} из ${row.recipientIds.length}: ${first instanceof Error ? first.message : 'сбой'}`, { cause: first });
   }
   await withActor(system, async (tx) => {
     const done = await broadcastDeliveredTx(tx, broadcastId);
-    await tx.update(broadcasts).set({ status: 'done', deliveredCount: done.delivered, sentOn: new Date() }).where(eq(broadcasts.broadcastId, broadcastId));
+    await tx
+      .update(broadcasts)
+      .set({ status: 'done', deliveredCount: done.delivered, sentOn: new Date(), attemptCount: sql`${broadcasts.attemptCount} + 1` })
+      .where(and(eq(broadcasts.broadcastId, broadcastId), inArray(broadcasts.status, ['queued', 'sending', 'done'])));
   });
   await wakeOutbox();
-  return { delivered, skipped };
+  return { delivered, skipped, failed: 0 };
 }
 
 /** Подтверждённая рассылка без done старше этого срока ставится снова. */

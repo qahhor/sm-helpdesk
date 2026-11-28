@@ -18,6 +18,7 @@ import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { completeFileAction, fileStatusAction, markReadAction, presignFileAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
 import { type ReviewLabels, ReviewPanel } from './ReviewPanel';
+import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 
 // Рабочая область редактора решения (план M5, задача 3; UX-W-01..04): заголовок, модуль, флаг "только через
 // сотрудника", документ и автосохранение раз в 5 секунд с проверкой версии строки.
@@ -76,13 +77,16 @@ export type WorkspaceLabels = {
     spaceHint: string;
     section: string;
     noSection: string;
+    /** Кнопка переноса: пространство и раздел меняются только по ней (проверка K0, F2). */
+    apply: string;
+    pending: string;
     moved: string;
     conflict: string;
   };
 };
 
-/** Пространство для выбора в редакторе: разделы деревом, вложенность depth с 1. */
-export type SpaceChoice = { code: string; name: string; maxAudience: 'internal' | 'clients' | 'public'; sections: { sectionId: string; name: string; depth: number }[] };
+/** Пространство для выбора в редакторе: разделы деревом, вложенность depth с 1, path: путь от корня "Родитель / раздел". */
+export type SpaceChoice = { code: string; name: string; maxAudience: 'internal' | 'clients' | 'public'; sections: { sectionId: string; name: string; path: string; depth: number }[] };
 
 type Version = { versionId: string; revision: string };
 type Backup = Version & { title: string; doc: SolutionDoc };
@@ -263,6 +267,8 @@ function WorkspaceBody({
   const [moved, setMoved] = useState<string | null>(null);
   // Последнее сохранённое: при отказе поля возвращаются к нему, а не к значениям при открытии страницы.
   const savedMeta = useRef({ moduleId: meta.moduleId ?? '', internal: meta.audience === 'internal', type: meta.type, spaceCode: meta.spaceCode, sectionId: meta.sectionId ?? '' });
+  // Сохранённое место статьи для экрана: выбор, отличный от него, показывает кнопку "Перенести".
+  const [savedPlace, setSavedPlace] = useState({ spaceCode: meta.spaceCode, sectionId: meta.sectionId ?? '' });
   const router = useRouter();
   const pathname = usePathname();
   const [review, setReview] = useState(initialReview);
@@ -369,34 +375,72 @@ function WorkspaceBody({
   };
   const spaceNameOf = (code: string) => spaces.find((space) => space.code === code)?.name ?? code;
 
+  // Сохранения полей идут по очереди: пока идёт запрос, следующий ждёт, и уходит только последний выбор. Ответы не
+  // приходят не по порядку, старый ответ не перезаписывает новый выбор (проверка K0, F2).
+  const metaBusy = useRef(false);
+  const metaQueued = useRef<{ next: Meta; place: boolean } | null>(null);
+  // Флаг "Только через сотрудника" включил перенос в пространство только для сотрудников, а не автор: при переносе
+  // обратно в пространство для клиентов он снимается вместе с переносом.
+  const forcedByMove = useRef(false);
+
   /** Сохранение полей статьи. place: передать пространство и раздел (иначе их может перенести только база). */
-  const saveMeta = async (change: Partial<Meta>, opts: { place?: boolean } = {}) => {
+  const saveMeta = async (change: Partial<Meta>, opts: { place?: boolean } = {}): Promise<boolean> => {
     const next = { ...savedMeta.current, moduleId, internal, type, spaceCode, sectionId, ...change };
     applyMeta(next);
     setMetaError(null);
     setMoved(null);
-    try {
-      const response = await saveMetaAction({
-        number,
-        moduleId: next.moduleId || null,
-        audience: next.internal ? 'internal' : 'clients',
-        type: next.type,
-        ...(opts.place ? { spaceCode: next.spaceCode, sectionId: next.sectionId || null } : {}),
-      });
-      if (!response.ok) {
-        setMetaError(response.code === 'forbidden' ? labels.metaForbidden : response.code === 'conflict' ? labels.place.conflict : labels.metaError);
-        applyMeta(savedMeta.current);
-        return;
-      }
-      const saved = { ...next, internal: response.placement.audience === 'internal', type: response.placement.type, spaceCode: response.placement.spaceCode, sectionId: response.placement.sectionId ?? '' };
-      if (saved.spaceCode !== savedMeta.current.spaceCode) setMoved(labels.place.moved.replace('{space}', spaceNameOf(saved.spaceCode)));
-      savedMeta.current = saved;
-      applyMeta(saved);
-      setReview((current) => withModule(current, next.moduleId !== ''));
-    } catch {
-      setMetaError(labels.metaError);
-      applyMeta(savedMeta.current);
+    if (metaBusy.current) {
+      metaQueued.current = { next, place: (metaQueued.current?.place ?? false) || opts.place === true };
+      return true;
     }
+    metaBusy.current = true;
+    const before = savedMeta.current.spaceCode;
+    let job: { next: Meta; place: boolean } | null = { next, place: opts.place === true };
+    let failure: string | null = null;
+    while (job) {
+      metaQueued.current = null;
+      const current: { next: Meta; place: boolean } = job;
+      try {
+        const response = await saveMetaAction({
+          number,
+          moduleId: current.next.moduleId || null,
+          audience: current.next.internal ? 'internal' : 'clients',
+          type: current.next.type,
+          ...(current.place ? { spaceCode: current.next.spaceCode, sectionId: current.next.sectionId || null } : {}),
+        });
+        if (response.ok) {
+          const { placement } = response;
+          savedMeta.current = { ...current.next, internal: placement.audience === 'internal', type: placement.type, spaceCode: placement.spaceCode, sectionId: placement.sectionId ?? '' };
+          failure = null;
+        } else {
+          failure = response.code === 'forbidden' ? labels.metaForbidden : response.code === 'conflict' ? labels.place.conflict : labels.metaError;
+        }
+      } catch {
+        failure = labels.metaError;
+      }
+      job = metaQueued.current;
+    }
+    metaBusy.current = false;
+    const saved = savedMeta.current;
+    if (failure) setMetaError(failure);
+    if (saved.spaceCode !== before) setMoved(labels.place.moved.replace('{space}', spaceNameOf(saved.spaceCode)));
+    applyMeta(saved);
+    setSavedPlace({ spaceCode: saved.spaceCode, sectionId: saved.sectionId });
+    setReview((current) => withModule(current, saved.moduleId !== ''));
+    window.dispatchEvent(new CustomEvent<AudienceEventDetail>(AUDIENCE_EVENT, { detail: { number, internal: saved.internal } }));
+    return failure === null;
+  };
+
+  /** Перенос в выбранные пространство и раздел по кнопке "Перенести". */
+  const applyPlace = async () => {
+    const target = spaces.find((space) => space.code === spaceCode);
+    const toStaffOnly = target?.maxAudience === 'internal';
+    const leaving = spaceCode !== savedMeta.current.spaceCode;
+    // Пространство только для сотрудников принимает статью только "только через сотрудника" (решение 0193, п. 5).
+    const nextInternal = toStaffOnly ? true : leaving && forcedByMove.current && type !== 'regulation' ? false : internal;
+    const forced = toStaffOnly && !internal;
+    const ok = await saveMeta({ spaceCode, sectionId, internal: nextInternal }, { place: true });
+    if (ok && leaving) forcedByMove.current = toStaffOnly ? forcedByMove.current || forced : false;
   };
 
   const upload = useCallback(
@@ -491,6 +535,9 @@ function WorkspaceBody({
   };
 
   const currentSpace = spaces.find((space) => space.code === spaceCode);
+  // Сохранённое пространство статьи: флаг зависит от него, а не от ещё не перенесённого выбора.
+  const savedSpace = spaces.find((space) => space.code === savedPlace.spaceCode);
+  const placeChanged = meta.editable && (spaceCode !== savedPlace.spaceCode || sectionId !== savedPlace.sectionId);
 
   const statusText =
     status === 'saved'
@@ -542,9 +589,12 @@ function WorkspaceBody({
             checked={internal}
             // Регламент только внутренний (KB-34): флаг у него не снимается. Новое пространство только для сотрудников
             // тоже не примет статью для клиентов; из "Внутреннего" база сама переносит решение в "Для клиентов".
-            disabled={!meta.editable || (internal && (type === 'regulation' || (currentSpace?.maxAudience === 'internal' && currentSpace.code !== 'internal')))}
+            disabled={!meta.editable || (internal && (type === 'regulation' || (savedSpace?.maxAudience === 'internal' && savedSpace.code !== 'internal')))}
             className="mt-1 size-4 accent-primary"
-            onChange={(event) => void saveMeta({ internal: event.target.checked })}
+            onChange={(event) => {
+              forcedByMove.current = false;
+              void saveMeta({ internal: event.target.checked });
+            }}
           />
           <span>
             <span className="font-medium">{labels.internal}</span>
@@ -563,15 +613,16 @@ function WorkspaceBody({
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="solution-space">{labels.place.space}</Label>
+          {/* Выбор только меняет значение: просмотр списка стрелками не переносит статью. Перенос по кнопке (F2). */}
           <Select
             id="solution-space"
             value={spaceCode}
             disabled={!meta.editable}
             aria-describedby="solution-space-hint"
             onChange={(event) => {
-              const target = spaces.find((space) => space.code === event.target.value);
-              // Пространство только для сотрудников: статья в нём только "только через сотрудника".
-              void saveMeta({ spaceCode: event.target.value, sectionId: '', ...(target?.maxAudience === 'internal' ? { internal: true } : {}) }, { place: true });
+              const value = event.target.value;
+              setSpaceCode(value);
+              setSectionId(value === savedMeta.current.spaceCode ? savedMeta.current.sectionId : '');
             }}
           >
             {spaces.map((space) => (
@@ -586,16 +637,23 @@ function WorkspaceBody({
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor="solution-section">{labels.place.section}</Label>
-          <Select id="solution-section" value={sectionId} disabled={!meta.editable} onChange={(event) => void saveMeta({ sectionId: event.target.value }, { place: true })}>
+          <Select id="solution-section" value={sectionId} disabled={!meta.editable} onChange={(event) => setSectionId(event.target.value)}>
             <option value="">{labels.place.noSection}</option>
             {(currentSpace?.sections ?? []).map((section) => (
               <option key={section.sectionId} value={section.sectionId}>
-                {'\u00a0\u00a0'.repeat(section.depth - 1)}
-                {section.name}
+                {section.path}
               </option>
             ))}
           </Select>
         </div>
+        {placeChanged && (
+          <div className="flex flex-wrap items-center gap-2 laptop:col-span-3">
+            <Button variant="secondary" size="small" onClick={() => void applyPlace()}>
+              {labels.place.apply}
+            </Button>
+            <span className="text-xs text-secondary-foreground">{labels.place.pending}</span>
+          </div>
+        )}
       </div>
       {moved && (
         <p role="status" className="text-sm text-secondary-foreground" data-testid="solution-moved">

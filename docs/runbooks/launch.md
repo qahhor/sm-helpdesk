@@ -120,7 +120,7 @@
 
 ## 7. Образ портала
 
-Автоматическая сборка GitHub Actions пока выключена (решение 99), поэтому образ собирается вручную на сервере или на машине сборки.
+Реестра образов нет (решение 0038): образ собирается на сервере. При выкладке из GitHub Actions это делает сценарий `scripts/ops/deploy.sh` (раздел 13, решение 0187). Первый запуск и выкладка без GitHub Actions: вручную по шагам ниже.
 
 - [ ] Получить код нужной версии: `git clone https://github.com/qahhor/sm-helpdesk.git && cd sm-helpdesk && git checkout <тег или коммит>`.
 - [ ] Собрать образ: `docker build -t smartup-hub:<версия> .`. Если Docker Hub недоступен: `docker build --build-arg NODE_IMAGE=mirror.gcr.io/library/node:26.13.1-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc -t smartup-hub:<версия> .`
@@ -462,15 +462,43 @@
 
 ## 13. Выкладка новой версии и откат
 
+Выкладка из GitHub Actions (`.github/workflows/deploy.yml`, решение 0187) выполняет те же шаги, что ручной порядок ниже, сценарием `scripts/ops/deploy.sh`. Откат базы, откат при смене схемы pg-boss и работа при простое портала больше 4 часов: `docs/runbooks/rollback.md`.
+
+Подготовка один раз на сервер (staging и production каждый свой):
+
+- [ ] Пользователь выкладки, например `deploy`: `sudo adduser --disabled-password deploy && sudo usermod -aG docker deploy`. Группа `docker` равна правам root на сервере: ключ этого пользователя хранится только в секрете окружения GitHub. Пара ключей `ssh-keygen -t ed25519 -f deploy_key -N ''`, открытый ключ в `/home/deploy/.ssh/authorized_keys`, закрытый в секрет `DEPLOY_SSH_KEY` и в менеджер паролей, файлы с машины удалить.
+- [ ] Каталог `/opt/smartup-hub` передать пользователю `deploy`: `sudo chown -R deploy:deploy /opt/smartup-hub`. Файлы `.env*` и `secrets/*` остаются с правами 600: их читает сама команда `docker compose`, то есть пользователь, который её запускает. Администратор работает с ними через `sudo -u deploy`.
+- [ ] Клон репозитория для сборки: `sudo -u deploy git clone https://github.com/qahhor/sm-helpdesk.git /opt/smartup-hub/src`. Для закрытого репозитория ключ развёртывания GitHub только на чтение.
+- [ ] Файл `/opt/smartup-hub/deploy.env` (права 600, владелец `deploy`, секретов нет): `HUB_DOMAIN=<домен>`; при второй копии портала `COMPOSE_PROFILES=replica`; если Docker Hub недоступен, `HUB_NODE_IMAGE=<образ из шага 7>`.
+- [ ] Записать выпуск, запущенный вручную по разделу 9: `sudo -u deploy bash /opt/smartup-hub/src/scripts/ops/deploy.sh record <тег> sha256:<идентификатор образа>`. Без записи сценарий не выкладывает: ему некуда откатываться.
+- [ ] Сетевой экран хостинга: SSH для адресов GitHub Actions (список `https://api.github.com/meta`, поле `actions`) или свой исполнитель GitHub внутри доверенной сети. Это решение владельца (решение 0187, "Цена"); без него выкладка идёт вручную тем же сценарием на сервере.
+- [ ] GitHub, Settings, Environments: окружения `staging` и `production`. В каждом секреты `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS` (строка из `ssh-keyscan <сервер>`, снятая на самом сервере или сверенная с отпечатком в кабинете хостинга) и переменная `HUB_URL` (`https://<домен>`). У `production`: Required reviewers (владелец и технический руководитель), Deployment branches and tags: только теги `v*`. Settings, Rules: защита тегов `v*` от удаления и перезаписи.
+
+Выкладка из GitHub Actions:
+
+- [ ] Staging: поставить тег `git tag v1.2.3 <коммит в main> && git push origin v1.2.3`. Задание `verify` проверяет тег и сборку, задание `staging` выкладывает. Повтор или откат: Actions, Deploy, Run workflow, `target: staging`.
+- [ ] Production: Actions, Deploy, Run workflow, `target: production`, `action: deploy`, тот же тег, что прошёл staging. Задание ждёт подтверждения ревьюера окружения `production`.
+- [ ] Итог сценария на сервере: `deploy.sh status` или `cat /opt/smartup-hub/releases/history.log`. Код выхода 1: новый образ не ответил на `/api/ready`, сценарий вернул прежний. Код выхода 2: изменилась схема pg-boss, автоматического отката нет, новый выпуск записан текущим; дальше `docs/runbooks/rollback.md`, раздел 4.
+- [ ] После выкладки сценарием переменная `HUB_IMAGE` в `~/.bashrc` администратора устарела: `export HUB_IMAGE=$(awk '{print $2}' /opt/smartup-hub/releases/current)`.
+- [ ] Старые образы не удалять командой `docker image prune -a`: прежний образ нужен для отката. Удалять по одному образы старше двух выпусков (`docker image ls smartup-hub`).
+
+Ручной порядок (без GitHub Actions; сценарий на сервере делает то же самое: `deploy.sh deploy <тег>`):
+
 - [ ] Прочитать отчёт новой вехи (`docs/plans/M<n>-report.md`), раздел "Что нужно для staging": там шаги, которые появились с этой версией.
 - [ ] Собрать образ новой версии (шаг 7) и записать оба тега: прежний и новый.
 - [ ] Если в новой версии изменились `compose.prod.yaml` или `Caddyfile`, скопировать их в `/opt/smartup-hub`.
 - [ ] Если изменился `compose.prod.yaml` (сети, привилегии, параметры служб), частичного перезапуска мало: после миграций выполнить `hubc up -d` без имён служб. Все службы пересоздаются, база перезапускается (простой до минуты). Так нужно при переходе на версию волны 1 плана аудита: в ней одна общая сеть заменена тремя, и Caddy, оставшийся в старой сети, не найдёт портал (ответ 502). Выкладку такой версии назначать на нерабочее время.
 - [ ] Версия с миграцией 0133 (отметка вложения "удалён по сроку хранения") на базе, где она ещё не применена: миграция перепроверяет всю таблицу `hdt_attachments` под полной блокировкой, страницы с файлами и загрузка файлов на это время ждут. Перед выкладкой посмотреть размер: `hubc exec postgres psql -U postgres -d hub -c "select count(*), pg_size_pretty(pg_total_relation_size('hdt_attachments')) from hdt_attachments"`. Если строк больше нескольких сотен тысяч, миграции запускать в нерабочее время (решение 0162, пункт 10).
+- [ ] Версия волны W9 (миграции 0134-0140) на заполненной базе (долг, находки B3, B4, B6, B8 проверки волны 28.11.2026). Миграции W9 идут без `lock_timeout` (в `scripts/db/migrate.mjs` его нет): ожидание блокировки за долгим запросом (выгрузка, показатели) ставит в очередь все запросы к таблице.
+  - 0134 строит индексы `hdn_outbox_i6`, `hdn_outbox_i7` и `hdn_email_inbound_i5` в транзакции, без `CONCURRENTLY`: на время построения запись в очередь писем ждёт, а строку очереди ставит почти каждое действие над обращением.
+  - 0137 держит полную блокировку `hdt_tickets` (закрыты и чтение, и запись обращений) на всю транзакцию: добавление колонок, две проверки ограничений и построение `hdt_tickets_i29` проходят таблицу целиком три раза.
+  - Перед выкладкой посмотреть размер: `hubc exec postgres psql -U postgres -d hub -c "select relname, n_live_tup from pg_stat_user_tables where relname in ('hdt_tickets', 'hdn_outbox', 'hdn_email_inbound')"`. Если обращений больше нескольких десятков тысяч или очередь писем большая, миграции запускать в нерабочее время и перед запуском убедиться, что нет долгих запросов (`select pid, now() - xact_start, left(query, 80) from pg_stat_activity where state <> 'idle' order by 2 desc`).
+  - На будущее (не сделано): `SET LOCAL lock_timeout` в начале таких миграций, ограничения `NOT VALID` с отдельным `VALIDATE CONSTRAINT`, индексы горячих таблиц отдельным файлом `-- hub:no-transaction` с `CREATE INDEX CONCURRENTLY IF NOT EXISTS` (решение 0039); так сделан индекс `hdn_outbox_i8` (0140).
+  - Нагрузка без индекса (не миграции, тот же долг): число заметок AI-сотрудника на странице показателей проходит `hdt_ticket_messages` целиком (нужен частичный индекс по `created_on` для `author_type = 'agent'`), а "Похожие обращения" на странице обращения сортируют все обращения модуля (нужен индекс `(module_id, created_on DESC, ticket_id DESC) WHERE merged_into_id IS NULL` или окно по времени). На крупной базе следить за временем этих страниц в `pg_stat_statements`.
 - [ ] Идентификатор нового образа: `docker image inspect --format '{{.Id}}' smartup-hub:<новая версия>`. Затем `export HUB_IMAGE=sha256:<идентификатор нового образа>` (и то же значение в `~/.bashrc`), затем миграции: `hubc run --rm migrate`.
 - [ ] Перезапуск: `hubc up -d web worker` (если `compose.prod.yaml` не менялся; иначе `hubc up -d`, см. выше).
 - [ ] Проверка: `curl -fsS https://<домен>/api/ready` возвращает `"status":"ready"`, в `hubc logs worker` есть "Фоновый процесс запущен".
-- [ ] Откат при неудаче: `export HUB_IMAGE=sha256:<идентификатор прежнего образа>` и `hubc up -d web worker`. Миграции пишутся совместимыми с предыдущей версией кода (ТЗ 13.6), поэтому база не откатывается.
+- [ ] Откат при неудаче: `export HUB_IMAGE=sha256:<идентификатор прежнего образа>` и `hubc up -d web worker`. Миграции пишутся совместимыми с предыдущей версией кода (ТЗ 13.6), поэтому база не откатывается. Исключение: версия, которая меняет схему pg-boss (решение 0183), прежний образ на новой схеме не стартует; порядок в `docs/runbooks/rollback.md`.
 
 ## 14. Что известно заранее
 

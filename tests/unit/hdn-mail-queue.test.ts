@@ -29,8 +29,9 @@ test.each([
   ['complained', { code: 'complained', detail: '' }],
   ['failed: rejected by provider', { code: 'failed', detail: 'rejected by provider' }],
   ['delayed', { code: 'delayed', detail: '' }],
-  ['код 503', { code: null, detail: 'код 503' }],
-  ['нет ответа', { code: null, detail: 'нет ответа' }],
+  ['код 503', { code: 'http', detail: '', status: 503 }],
+  ['нет ответа', { code: 'no_response', detail: '' }],
+  ['код 50x', { code: null, detail: 'код 50x' }],
   ['bouncedX', { code: null, detail: 'bouncedX' }],
 ])('причина %s переводится по коду, остальное как есть', (raw, expected) => {
   expect(queueReason(raw)).toEqual(expected);
@@ -48,4 +49,13 @@ test('причина обрезается до 200 знаков', () => {
   expect(reason?.code).toBe('bounced');
   expect(reason?.detail).toHaveLength(200);
   expect(queueReason('y'.repeat(300))?.detail).toHaveLength(200);
+});
+
+// Решение 2 плана W9: адреса получателя-пользователя на экране нет, а текст отказа сервера получателя его обычно содержит.
+test.each([
+  ['bounced: 550 5.1.1 <ivan.petrov@client.uz>: Recipient address rejected', 'bounced', '550 5.1.1 <***>: Recipient address rejected'],
+  ['failed: to=a.b+c@mail.example.org, cc x@y.uz', 'failed', 'to=***, cc ***'],
+  ['Mailbox user@host unavailable', null, 'Mailbox *** unavailable'],
+])('адрес почты в причине скрыт: %s', (raw, code, detail) => {
+  expect(queueReason(raw)).toEqual({ code, detail });
 });

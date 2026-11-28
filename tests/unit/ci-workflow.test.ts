@@ -4,6 +4,9 @@ import { parse } from 'yaml';
 
 // Проверки GitHub Actions включены решением владельца от 24.11.2026 (решение 0041, пункт 6; до этого решение 0011).
 const wf = parse(readFileSync('.github/workflows/ci.yml', 'utf8'));
+// Выкладка и откат (ТЗ 13.6, шаги 7-8; решение 0187).
+const deployText = readFileSync('.github/workflows/deploy.yml', 'utf8');
+const deploy = parse(deployText);
 const dockerfile = readFileSync('Dockerfile', 'utf8');
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 
@@ -13,13 +16,13 @@ test('пять задач и замороженный lock-файл', () => {
 });
 
 test('сторонние действия закреплены по хешу', () => {
-  const uses = [...JSON.stringify(wf).matchAll(/"uses":"([^"]+)"/g)].map((m) => m[1]);
+  const uses = [...JSON.stringify([wf, deploy]).matchAll(/"uses":"([^"]+)"/g)].map((m) => m[1]);
   expect(uses.length).toBeGreaterThan(0);
   expect(uses.filter((u) => !/@[0-9a-f]{40}$/.test(u))).toEqual([]);
 });
 
 test('GitHub Actions включён: настройка лежит в .github/workflows, выключенной копии нет', () => {
-  expect(readdirSync('.github/workflows')).toEqual(['ci.yml']);
+  expect(readdirSync('.github/workflows').sort()).toEqual(['ci.yml', 'deploy.yml']);
   expect(existsSync('.github/workflows-disabled')).toBe(false);
 });
 
@@ -112,4 +115,56 @@ test('проект webkit не получает флаги запуска Chromi
   // Свои параметры проекта заменяют общие целиком: смотрим то, что получит браузер.
   const args = (webkit?.use?.launchOptions ?? config.use?.launchOptions)?.args ?? [];
   expect(args).not.toContain('--font-render-hinting=none');
+});
+
+type Step = { run?: string; env?: Record<string, string>; uses?: string };
+const deploySteps = (job: string) => deploy.jobs[job].steps as Step[];
+
+test('выкладка: staging по тегу или вручную, production только вручную, права только на чтение', () => {
+  const triggers = deploy.on ?? deploy.true;
+  expect(Object.keys(triggers).sort()).toEqual(['push', 'workflow_dispatch']);
+  expect(triggers.push).toEqual({ tags: ['v*'] });
+  expect(triggers.workflow_dispatch.inputs.target.options).toEqual(['staging', 'production']);
+  expect(triggers.workflow_dispatch.inputs.action.options).toEqual(['deploy', 'rollback']);
+  expect(deploy.permissions).toEqual({ contents: 'read' });
+  // Начатая выкладка не прерывается следующей: обрыв посреди миграций хуже очереди.
+  expect(deploy.concurrency['cancel-in-progress']).toBe(false);
+  expect(Object.keys(deploy.jobs).sort()).toEqual(['production', 'staging', 'verify']);
+});
+
+test('production идёт через окружение production (подтверждение ревьюера) и только по ручному запуску', () => {
+  const prod = deploy.jobs.production;
+  expect(prod.environment.name).toBe('production');
+  expect(prod.if).toContain("github.event_name == 'workflow_dispatch'");
+  expect(prod.if).toContain("inputs.target == 'production'");
+  expect(deploy.jobs.staging.environment.name).toBe('staging');
+  expect(deploy.jobs.staging.if).not.toContain('production');
+  // Окружение production назначено только одному заданию: другого пути на production нет.
+  const envs = Object.values(deploy.jobs as Record<string, { environment?: { name: string } }>).map((job) => job.environment?.name);
+  expect(envs.filter((name) => name === 'production')).toHaveLength(1);
+});
+
+test('секреты выкладки только по имени, значений и подстановок в командах нет', () => {
+  const names = new Set([...deployText.matchAll(/secrets\.([A-Z_]+)/g)].map((m) => m[1]));
+  expect([...names].sort()).toEqual(['DEPLOY_HOST', 'DEPLOY_KNOWN_HOSTS', 'DEPLOY_SSH_KEY', 'DEPLOY_USER']);
+  expect(deployText).not.toMatch(/BEGIN [A-Z ]*PRIVATE KEY|ssh-(ed25519|rsa) AAAA/);
+  for (const job of Object.keys(deploy.jobs)) {
+    for (const step of deploySteps(job)) {
+      // Значения из выражений идут в команды только через env: подстановка в текст команды открывает внедрение.
+      expect(step.run ?? '', `${job}: ${step.run}`).not.toContain('${{');
+    }
+  }
+});
+
+test('выкладка: ключ узла сверяется, образы не уходят в реестр, на сервере работает scripts/ops/deploy.sh', () => {
+  expect(deployText).not.toMatch(/ssh-keyscan|StrictHostKeyChecking=no|docker (push|login)/);
+  for (const job of ['staging', 'production']) {
+    const run = deploySteps(job).map((step) => step.run ?? '').join('\n');
+    expect(run, job).toContain('StrictHostKeyChecking=yes');
+    expect(run, job).toContain('< scripts/ops/deploy.sh');
+    expect(deploy.jobs[job].needs).toBe('verify');
+  }
+  const verify = deploySteps('verify').map((step) => step.run ?? '').join('\n');
+  expect(verify).toContain('git merge-base --is-ancestor HEAD origin/main');
+  expect(verify).toContain("docker image inspect --format '{{.Id}}'");
 });

@@ -82,3 +82,67 @@ test('без токена и после перезагрузки страниц�
   await page.goto(`/ru/m/report#ctx=${token}`);
   await expect(page.getByText('Откройте эту страницу заново из приложения Smartup.')).toBeVisible();
 });
+
+/** Медленный процессор: страница оживает заметно позже события загрузки, как в полном прогоне под нагрузкой. */
+async function slowCpu(page: import('@playwright/test').Page): Promise<() => Promise<void>> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 20 });
+  return async () => {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
+  };
+}
+
+test('смена фрагмента до того, как страница ожила: последний токен обменивается, повтор отклоняется', async ({ page, request }, info) => {
+  test.skip(info.project.name !== 'phone', 'страница приложения проверяется на ширине телефона');
+  test.setTimeout(120_000);
+  const exchanged: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/embed/session')) exchanged.push((JSON.parse(r.postData() ?? '{}') as { contextToken?: string }).contextToken ?? '');
+  });
+
+  // Страница без токена, приложение задаёт фрагмент сразу после события загрузки (окно до оживления страницы).
+  const first = await contextToken(request);
+  const fast = await slowCpu(page);
+  await page.goto('/ru/m/report', { waitUntil: 'load' });
+  await page.evaluate((t) => {
+    location.hash = `#ctx=${t}`;
+  }, first);
+  await expect(page.getByRole('heading', { name: 'Сообщить об ошибке' })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Откройте эту страницу заново из приложения Smartup.')).toHaveCount(0);
+  await fast();
+  expect(page.url()).toBe(`${HUB}/ru/m/report`);
+  expect(exchanged).toEqual([first]);
+
+  // Страница открыта с одним токеном, до оживления приложение уже дало следующий: обработан последний.
+  const older = await contextToken(request);
+  const newer = await contextToken(request);
+  exchanged.length = 0;
+  // Сначала другой адрес: переход на тот же адрес с другим фрагментом браузер делает без загрузки документа.
+  await page.goto('about:blank');
+  const fast2 = await slowCpu(page);
+  await page.goto(`/ru/m/report#ctx=${older}`, { waitUntil: 'load' });
+  await page.evaluate((t) => {
+    location.hash = `#ctx=${t}`;
+  }, newer);
+  await expect(page.getByRole('heading', { name: 'Сообщить об ошибке' })).toBeVisible({ timeout: 60_000 });
+  await fast2();
+  await expect.poll(() => exchanged.at(-1)).toBe(newer);
+  expect(page.url()).toBe(`${HUB}/ru/m/report`);
+  expect(await page.evaluate(() => location.hash)).toBe('');
+  // Ожившая страница: тот же токен второй раз в этом документе не обменивается, сеанс остаётся прежним.
+  const before = exchanged.length;
+  await page.evaluate((t) => {
+    location.hash = `#ctx=${t}`;
+  }, newer);
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('');
+  await expect(page.getByRole('heading', { name: 'Сообщить об ошибке' })).toBeVisible();
+  expect(exchanged.length).toBe(before);
+  // Токен, уже обменянный в прежнем документе, сервер отклоняет (одноразовый jti).
+  await page.evaluate((t) => {
+    location.hash = `#ctx=${t}`;
+  }, first);
+  await expect(page.getByText('Откройте эту страницу заново из приложения Smartup.')).toBeVisible();
+  expect(exchanged.at(-1)).toBe(first);
+  expect(page.url()).toBe(`${HUB}/ru/m/report`);
+});

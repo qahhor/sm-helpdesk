@@ -7,12 +7,13 @@ import { isHdnError } from '@/modules/hdn/api/mail-settings';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // "Отправить снова" на экране очереди писем (план W9, задача 1b; решение 0186). Права, свежий вход и список строк
-// проверяет модуль hdn, итог показывается кодом и числом в адресе страницы.
+// проверяет модуль hdn, итог показывается кодом и числами в адресе страницы.
 
 export async function retryAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const page = `/${await getLocale()}/agent/settings/mail/queue?tab=failed`;
-  const ids = form.getAll('ids').map(String).slice(0, 100);
+  // Флажок строки есть в узком и в широком виде таблицы: повторы убираются до проверки числа.
+  const ids = [...new Set(form.getAll('ids').map(String))].slice(0, 100);
   let retried: number;
   try {
     retried = (await retryOutbox(staff, { ids })).retried;
@@ -20,5 +21,7 @@ export async function retryAction(form: FormData): Promise<void> {
     if (!isHdnError(error)) throw error;
     redirect(`${page}&error=${error.code}`);
   }
-  redirect(`${page}&done=retried&count=${retried}`);
+  // Сколько выбрано и сколько вернулось в очередь: при нуле (двойное нажатие, устаревшая вкладка) страница пишет
+  // нейтральный итог, а не успех.
+  redirect(`${page}&done=retried&count=${retried}&of=${ids.length}`);
 }

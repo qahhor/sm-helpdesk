@@ -8,7 +8,7 @@ import { kbArticles, kbArticleSources, kbPublished } from '../schema';
 
 // Модуль hdk, слой api: факты о решениях для второго числа решения ТЗ 83 (план W9, задача 4, решение 0184). Только
 // решения для клиентов с опубликованной копией: номер, первая публикация из действующих копий и обращения, из которых
-// решение выросло. Текстов и заголовков нет. Только сотрудники.
+// решение выросло (источники, записанные не позже первой публикации). Текстов и заголовков нет. Только сотрудники.
 
 /** Номеров и идентификаторов за один вызов: вызывающий делит длинный список на части. */
 export const COVERAGE_BATCH = 1000;
@@ -47,14 +47,19 @@ export async function helpLinkArticles(ctx: StaffContext, raw: { numbers?: reado
       .groupBy(kbPublished.articleId, kbPublished.articleNumber);
     if (rows.length === 0) return [];
     const sources = await tx
-      .select({ articleId: kbArticleSources.articleId, ticketId: kbArticleSources.ticketId })
+      .select({ articleId: kbArticleSources.articleId, ticketId: kbArticleSources.ticketId, createdOn: kbArticleSources.createdOn })
       .from(kbArticleSources)
       .where(inArray(kbArticleSources.articleId, rows.map((r) => r.articleId)));
-    return rows.map((r) => ({
-      articleId: r.articleId,
-      number: Number(r.number),
-      firstPublishedOn: new Date(r.firstPublishedOn),
-      sourceTicketIds: sources.filter((s) => s.articleId === r.articleId).map((s) => s.ticketId),
-    }));
+    return rows.map((r) => {
+      const firstPublishedOn = new Date(r.firstPublishedOn);
+      return {
+        articleId: r.articleId,
+        number: Number(r.number),
+        firstPublishedOn,
+        // Происхождение: источник записан не позже первой публикации. Объединение кандидата с уже опубликованным
+        // решением добавляет источник позже, и такое обращение не считается тем, из которого решение выросло.
+        sourceTicketIds: sources.filter((s) => s.articleId === r.articleId && new Date(s.createdOn).getTime() <= firstPublishedOn.getTime()).map((s) => s.ticketId),
+      };
+    });
   });
 }

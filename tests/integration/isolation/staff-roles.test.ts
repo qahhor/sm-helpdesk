@@ -160,10 +160,59 @@ test('повтор отправки (план W9, задача 1b): только
     expect(await run(admin, requeue, [id]), `${status} ${sentOn}`).toBe(0);
   }
 
+  // admin: время попытки не дальше минуты от текущего момента (миграция 0139, решение 0186).
+  for (const when of [`now() + interval '2 minutes'`, `'2100-01-01'`])
+    await expect(run(admin, `update hdn_outbox set status = 'queued', attempts = 0, next_attempt_on = ${when} where outbox_id = $1`, [failed]), when).rejects.toThrow(/время попытки/);
+  // admin: письмо старше 7 суток и строка Telegram, вместо которой уже ушло запасное письмо, не повторяются.
+  const old = await put('failed', false);
+  const client = await pools.root.connect();
+  try {
+    // Время создания ставит триггер отметок: правка мимо триггеров.
+    await client.query('begin');
+    await client.query('set local session_replication_role = replica');
+    await client.query(`update hdn_outbox set created_on = now() - interval '8 days' where outbox_id = $1`, [old]);
+    await client.query('commit');
+  } finally {
+    client.release();
+  }
+  await expect(run(admin, requeue, [old])).rejects.toThrow(/старше 7 суток/);
+  const telegram = await put('failed', false);
+  await pools.root.query(`update hdn_outbox set channel = 'telegram' where outbox_id = $1`, [telegram]);
+  const fallback = await put('sent', true);
+  await pools.root.query(`update hdn_outbox set fallback_for = $1 where outbox_id = $2`, [telegram, fallback]);
+  await expect(run(admin, requeue, [telegram])).rejects.toThrow(/запасное письмо/);
+  expect(await state(failed)).toEqual(before);
+
   // Разрешённый переход.
   expect(await run(admin, requeue, [failed])).toBe(1);
   expect(await state(failed)).toMatchObject({ status: 'queued', attempts: 0, template: 'ticket_reply', last_error: 'код 503' });
   // Уже в очереди: второй раз admin строку не меняет; система по-прежнему ведёт отправку.
   expect(await run(admin, requeue, [failed])).toBe(0);
   expect(await run({ type: 'system', job: 'outbox.dispatch' }, `update hdn_outbox set status = 'sent', attempts = 1, sent_on = now(), last_error = null where outbox_id = $1`, [failed])).toBe(1);
+});
+
+test('признак и итог черновика проблемы (план W9, задача 3; миграция 0138): сотрудник их не задаёт при вставке и не правит, итог ставится только выходом из черновика', async () => {
+  const f = await seedTwoOrgs();
+  const care = (await staffWithRole('care')).actor;
+  const insert = (actor: Actor, columns: string, values: string) =>
+    asActor(pools.app, actor, (c) => c.query(`insert into hdp_problems (internal_title, status${columns}) values ('Проблема'${values}) returning problem_id`)).then((r) => r.rows[0].problem_id as string);
+  // Вставка: сотрудник не ставит признак черновика AI-сотрудника и итог черновика.
+  await expect(insert(care, ', is_agent_draft', `, 'investigating', true`)).rejects.toThrow(/признак черновика/);
+  await expect(insert(care, ', draft_outcome', `, 'investigating', 'accepted'`)).rejects.toThrow(/итог черновика/);
+  const active = await insert(care, '', `, 'investigating'`);
+  // Правка: признак не меняется, итог у проблемы не из черновика не ставится.
+  const set = (actor: Actor, id: string, change: string) => run(actor, `update hdp_problems set ${change} where problem_id = $1`, [id]);
+  await expect(set(care, active, 'is_agent_draft = true')).rejects.toThrow(/признак черновика/);
+  await expect(set(care, active, `draft_outcome = 'accepted'`)).rejects.toThrow(/итог черновика/);
+  await expect(set(f.adminStaff.actor, active, `status = 'closed', draft_outcome = 'rejected'`)).rejects.toThrow(/итог черновика/);
+
+  // Черновик AI-сотрудника: принятие ставит accepted, после него итог не меняется и не снимается.
+  const draft = (await pools.root.query(`insert into hdp_problems (internal_title, status, is_agent_draft) values ('Черновик', 'draft', true) returning problem_id`)).rows[0].problem_id as string;
+  await expect(set(care, draft, `status = 'investigating', draft_outcome = 'rejected'`)).rejects.toThrow(/итог черновика/);
+  await expect(set(care, draft, 'is_agent_draft = false')).rejects.toThrow(/признак черновика/);
+  expect(await set(care, draft, `status = 'investigating', draft_outcome = 'accepted'`)).toBe(1);
+  for (const change of [`draft_outcome = null`, `draft_outcome = 'rejected', status = 'closed'`]) await expect(set(care, draft, change), change).rejects.toThrow(/итог черновика/);
+  // Обычная работа с принятой проблемой проходит.
+  expect(await set(care, draft, `status = 'fixing'`)).toBe(1);
+  expect((await pools.root.query(`select is_agent_draft, draft_outcome from hdp_problems where problem_id = $1`, [draft])).rows[0]).toEqual({ is_agent_draft: true, draft_outcome: 'accepted' });
 });

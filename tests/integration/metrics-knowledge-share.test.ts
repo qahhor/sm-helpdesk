@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { pilotSummary, setPilotOrg } from '@/modules/hdt/api/metrics';
 import { markKnowledge } from '@/modules/hdt/api/knowledge-mark';
+import { mergeCandidate } from '@/modules/hda/api/candidate-actions';
 import { staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -9,7 +10,8 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 // организаций периода, на которые ответ уже был в знаниях. Признаки: (а) помощник ответил решением, (б) сотрудник
 // ответил клиенту ссылкой на решение для клиентов, (в) кандидат из обращения объединён с решением, (г) сотрудник
 // отметил "ответ уже был в знаниях". Решение должно быть для клиентов, опубликовано раньше создания обращения и
-// выросло не из этого обращения. Каждый тест собирает свой набор и сверяет долю, основание и разбивку.
+// выросло не из этого обращения: источник старше первой публикации (источник, добавленный объединением кандидата
+// после публикации, обращение не исключает). Каждый тест собирает свой набор и сверяет долю, основание и разбивку.
 
 const NOW = new Date();
 const HUB = process.env.HUB_URL as string;
@@ -67,7 +69,14 @@ async function solution(opts: { audience?: 'clients' | 'internal'; published?: n
       `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale, published_on) values ($1, $2, 'ru', $3, $4, 'Накладная', $5, 'x', $6, 'ru', $7)`,
       [article.article_id, article.number, version.version_id, audience, doc, slug, ago(opts.published ?? 3)],
     );
-  if (opts.from) await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [opts.from.orgId, article.article_id, opts.from.ticketId]);
+  // Источник происхождения записан до публикации, как при создании решения из обращения или кандидата.
+  if (opts.from)
+    await raw(`insert into hdk_article_sources (org_id, article_id, ticket_id, created_on) values ($1, $2, $3, $4)`, [
+      opts.from.orgId,
+      article.article_id,
+      opts.from.ticketId,
+      ago((opts.published ?? 3) + 0.1),
+    ]);
   return { articleId: article.article_id, number: Number(article.number), slug };
 }
 
@@ -88,9 +97,13 @@ async function message(t: Ticket, body: string, opts: { internal?: boolean; auth
 const aiRun = (t: Ticket, s: Solution) =>
   pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome, decision, ticket_id, solution_id) values ($1, 'first_line', 'claude-sonnet-5-5', 'ok', 'answer', $2, $3)`, [t.orgId, t.ticketId, s.articleId]);
 
+/** Кандидат из обращения t. merged: настоящее объединение сотрудником (mergeCandidate добавляет t в источники
+ * решения s); accepted: кандидат принят в решение s, строка как после candidateToDraft без источников решения. */
 async function candidate(t: Ticket, s: Solution, status: 'merged' | 'accepted' = 'merged'): Promise<void> {
-  const c = (await pools.root.query(`insert into hda_solution_candidates (locale, title, status, article_id, decided_on) values ('ru', 'Кандидат', $1, $2, now()) returning candidate_id`, [status, s.articleId])).rows[0];
+  const c = (await pools.root.query(`insert into hda_solution_candidates (locale, title, status) values ('ru', 'Кандидат', 'new') returning candidate_id`)).rows[0];
   await pools.root.query(`insert into hda_candidate_sources (org_id, candidate_id, ticket_id) values ($1, $2, $3)`, [t.orgId, c.candidate_id, t.ticketId]);
+  if (status === 'merged') await mergeCandidate(staffCtx(f.care), { id: c.candidate_id, articleNumber: s.number });
+  else await pools.root.query(`update hda_solution_candidates set status = 'accepted', article_id = $1, decided_on = now() where candidate_id = $2`, [s.articleId, c.candidate_id]);
 }
 
 async function share() {
@@ -181,6 +194,18 @@ test('merged candidate source counts, an accepted candidate does not', async () 
   await candidate(await ticket(), s, 'merged');
   await candidate(await ticket(), s, 'accepted');
   expect(await share()).toMatchObject({ value: 50, base: 2, parts: { merged: 1, ai: 0, link: 0, marked: 0 } });
+});
+
+test('merge by staff adds the ticket to solution sources, yet merge, link and mark of that solution still count', async () => {
+  const s = await solution();
+  const t = await ticket();
+  await candidate(t, s, 'merged');
+  const sources = (await pools.root.query(`select ticket_id from hdk_article_sources where article_id = $1`, [s.articleId])).rows;
+  expect(sources).toEqual([{ ticket_id: t.ticketId }]);
+  expect(await share()).toMatchObject({ value: 100, base: 1, parts: { merged: 1, link: 0 } });
+  await message(t, `Ответ: ${link(s)}`);
+  await markKnowledge(staffCtx(f.l1), { number: t.number, solution: s.number });
+  expect(await share()).toMatchObject({ value: 100, base: 1, parts: { merged: 1, link: 1, marked: 1 } });
 });
 
 test('staff mark "answer was already in knowledge" counts', async () => {

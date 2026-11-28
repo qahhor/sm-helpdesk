@@ -31,7 +31,8 @@ export function helpLinkNumbers(body: string, hubUrl: string): number[] {
 export type KnowledgeSigns = { ai: readonly string[]; link: readonly number[]; merged: readonly string[]; marked: readonly string[] };
 export type KnowledgeTicket = { ticketId: string; createdOn: Date; signs: KnowledgeSigns };
 
-/** Решение для клиентов с публикацией: первая публикация и обращения, из которых оно выросло. */
+/** Решение для клиентов с публикацией: первая публикация и обращения, из которых оно выросло (источники не позже
+ * первой публикации; обращение, добавленное объединением кандидата после неё, сюда не входит). */
 export type SolutionFact = { articleId: string; number: number; firstPublishedOn: Date; sourceTicketIds: readonly string[] };
 
 export type KnowledgeShareCounts = { base: number; answered: number; ai: number; link: number; merged: number; marked: number };

@@ -104,6 +104,10 @@ export const broadcasts = pgTable('hdp_broadcasts', {
   sentOn: timestamp('sent_on', { withTimezone: true }),
   status: text('status').$type<BroadcastStatus>().notNull().default('draft'),
   ...stampColumns,
+  /** Сколько раз задача прошла список получателей (решение 0173). Миграция 0142. */
+  attemptCount: integer('attempt_count').notNull().default(0),
+  /** Сколько получателей не получили сообщение к переходу в partial (решение 0173). Миграция 0142. */
+  failedCount: integer('failed_count').notNull().default(0),
 });
 
 /** Объявления (миграция 0103). Клиент видит начавшиеся своей аудитории: действующие и архив за 90 суток. */

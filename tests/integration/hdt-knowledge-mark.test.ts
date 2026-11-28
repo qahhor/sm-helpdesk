@@ -50,7 +50,14 @@ async function solution(opts: { audience?: 'clients' | 'internal'; days?: number
       `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale, published_on) values ($1, $2, 'ru', $3, $4, 'Накладная', $5, 'x', 'nakladnaya', 'ru', $6)`,
       [article.article_id, article.number, version.version_id, audience, doc, new Date(Date.now() - (opts.days ?? 3) * DAY)],
     );
-  if (opts.fromThisTicket) await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, article.article_id, ticketId]);
+  // Источник происхождения записан до публикации (позже добавленный объединением кандидата не исключает обращение).
+  if (opts.fromThisTicket)
+    await raw(`insert into hdk_article_sources (org_id, article_id, ticket_id, created_on) values ($1, $2, $3, $4)`, [
+      f.orgA.orgId,
+      article.article_id,
+      ticketId,
+      new Date(Date.now() - ((opts.days ?? 3) + 0.1) * DAY),
+    ]);
   return Number(article.number);
 }
 

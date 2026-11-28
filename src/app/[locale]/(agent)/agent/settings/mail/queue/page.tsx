@@ -5,20 +5,26 @@ import { listInboundReview, listOutbox, mailQueueCounts, QUEUE_CHANNELS, QUEUE_T
 import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
 import { namesOf, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../../sections';
 import { retryAction } from './actions';
 import { InboundTable, OutboxTable } from './QueueTable';
+import { RetryForm } from './RetryForm';
 
 // "Очередь писем" (FR-ADM-08, ТЗ 13 "Почта"; план W9, задача 1, решения 1-3): отдельная страница раздела
 // "Уведомления и почта", только администратор портала (решение 0019). Вкладки и канал ссылками, листание по ключу.
 // Во вкладке ошибок недоставленные письма можно отправить снова (задача 1b, решение 0186).
 
-type Search = { tab?: string | string[]; channel?: string | string[]; before?: string | string[]; done?: string; error?: string; count?: string };
+type Search = { tab?: string | string[]; channel?: string | string[]; before?: string | string[]; done?: string; error?: string; count?: string; of?: string };
 
-const ERRORS = new Set(['forbidden', 'invalid_input', 'stale_session']);
+// Коды отказа повтора из модуля hdn (решение 0186 и правки после проверки W9). Неизвестный код: общий текст.
+const ERRORS = new Set(['forbidden', 'invalid_input', 'stale_session', 'retry_expired', 'retry_fallback_sent']);
+// Предел повтора за одно действие, как RETRY_MAX модуля hdn: больше модуль сам отклоняет.
+const RETRY_MAX = 50;
+const count = (value: string | undefined) => Math.min(Math.max(Number.parseInt(value ?? '0', 10) || 0, 0), RETRY_MAX);
 
 const tabClass = (current: boolean) =>
   current
@@ -36,7 +42,7 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
   const channel: QueueChannel = (QUEUE_CHANNELS as readonly string[]).includes(rawChannel ?? '') ? (rawChannel as QueueChannel) : 'email';
   const before = firstParam(params.before)?.slice(0, 100);
   const locale = await getLocale();
-  const done = firstParam(params.done) === 'retried' ? Math.min(Number.parseInt(firstParam(params.count) ?? '0', 10) || 0, 50) : null;
+  const done = firstParam(params.done) === 'retried' ? { count: count(firstParam(params.count)), of: count(firstParam(params.of)) } : null;
   const rawError = firstParam(params.error);
   const error = rawError ? (ERRORS.has(rawError) ? rawError : 'other') : null;
 
@@ -76,21 +82,33 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
       />
       <SettingsLayout {...nav}>
         <p className="text-secondary-foreground">{tq('intro')}</p>
-        {done !== null && <Alert tone="success">{tq('done.retried', { count: done })}</Alert>}
-        {error && (
-          <Alert tone="danger">
-            {tq(`errors.${error}`)}
-            {error === 'stale_session' && (
-              <>
-                {' '}
-                <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/mail/queue?tab=failed`)}`} className="font-semibold underline">
-                  {tq('reauth')}
-                </a>
-              </>
+        {/* Итог повтора получает фокус (FocusNotice); ноль вернувшихся писем не успех, а нейтральное сообщение. */}
+        {done && (
+          <FocusNotice>
+            {done.count === 0 ? (
+              <Alert tone="info">{tq('done.none')}</Alert>
+            ) : (
+              <Alert tone="success">{done.of > done.count ? tq('done.partial', { count: done.count, total: done.of }) : tq('done.retried', { count: done.count })}</Alert>
             )}
-          </Alert>
+          </FocusNotice>
         )}
-        <nav aria-label={tq('tabsLabel')} className="flex gap-1 overflow-x-auto border-b border-border">
+        {error && (
+          <FocusNotice>
+            <Alert tone="danger">
+              {tq(`errors.${error}`)}
+              {error === 'stale_session' && (
+                <>
+                  {' '}
+                  <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/mail/queue?tab=failed`)}`} className="font-semibold underline">
+                    {tq('reauth')}
+                  </a>
+                </>
+              )}
+            </Alert>
+          </FocusNotice>
+        )}
+        {/* На узком экране вкладки переносятся на вторую строку, а не обрезаются у края. */}
+        <nav aria-label={tq('tabsLabel')} className="flex flex-wrap gap-x-1 border-b border-border">
           {QUEUE_TABS.map((key) => (
             <Link key={key} href={href({ tab: key })} aria-current={tab === key ? 'page' : undefined} className={tabClass(tab === key)}>
               {tq('tabCount', { label: tq(`tabs.${key}`), count: counts[key] })}
@@ -120,12 +138,20 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
           <OutboxTable rows={page.rows as Awaited<ReturnType<typeof listOutbox>>['rows']} lookup={{ names, numbers }} tab={tab} selectable={retryable} />
         )}
         {retryable && (
-          <form id="mail-queue-retry" action={retryAction} className="flex flex-col items-start gap-2">
-            <p className="text-sm text-secondary-foreground">{tq('retryIntro')}</p>
-            <Button type="submit" variant="secondary">
-              {tq('retry')}
-            </Button>
-          </form>
+          <RetryForm
+            action={retryAction}
+            labels={{
+              intro: tq('retryIntro'),
+              open: tq('retry'),
+              titles: Array.from({ length: RETRY_MAX + 1 }, (_, n) => tq('confirmTitle', { count: n })),
+              text: tq('confirmText'),
+              none: tq('errors.invalid_input'),
+              confirm: tq('confirm'),
+              sending: tq('sending'),
+              cancel: tq('cancel'),
+              close: tq('close'),
+            }}
+          />
         )}
 
         {(before || page.next) && (

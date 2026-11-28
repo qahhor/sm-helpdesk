@@ -318,12 +318,17 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                       {updates.map((u) => (
                         <li key={u.broadcastId} className="flex flex-col gap-1 border-b border-border pb-3 last:border-b-0">
                           <p className="flex flex-wrap items-center gap-2 text-sm">
-                            <StatusLabel tone={u.status === 'done' ? 'green' : 'blue'}>{s(`broadcast.statuses.${u.status}`)}</StatusLabel>
+                            <StatusLabel tone={u.status === 'done' ? 'green' : u.status === 'partial' ? 'orange' : 'blue'}>{s(`broadcast.statuses.${u.status}`)}</StatusLabel>
                             <span>{u.kind === 'closing' ? s('broadcast.closeTitle') : s('broadcast.title')}</span>
                             <span className="text-secondary-foreground">{when(u.confirmedOn ?? u.createdOn)}</span>
                             <span className="text-secondary-foreground">{authors.get(u.authorId) ?? ''}</span>
                           </p>
                           <p className="text-sm tabular-nums">{s('broadcast.delivered', { delivered: u.deliveredCount, tickets: u.recipientsCount, orgs: u.orgCount })}</p>
+                          {u.status === 'partial' && (
+                            <p className="text-sm tabular-nums text-secondary-foreground" data-testid="broadcast-undelivered">
+                              {s('broadcast.undelivered', { failed: u.failedCount })}
+                            </p>
+                          )}
                           <p className="whitespace-pre-wrap break-words text-sm">{u.body}</p>
                         </li>
                       ))}

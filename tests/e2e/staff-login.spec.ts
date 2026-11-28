@@ -102,6 +102,18 @@ test('подменённый адрес возврата не уводит с п
   }
 });
 
+test('после dropSession сессии нет, даже если поздний ответ прежней страницы вернул куку', async ({ page, context }) => {
+  await signInStaff(page, staffAccount('care'));
+  const before = (await context.cookies()).filter((c) => c.name.endsWith('hub.session_token'));
+  expect(before).toHaveLength(1);
+  await dropSession(page);
+  // Так выглядит поздний ответ: прокси ставит куку заново с тем же значением (продление сессии на запросе страницы).
+  await context.addCookies(before);
+  await page.goto('/ru/staff/login');
+  await expect(page).toHaveURL(/\/ru\/staff\/login$/);
+  await expect(page.getByLabel('Email')).toBeVisible();
+});
+
 test('кука сессии недоступна скриптам и привязана к точному адресу', async ({ page, context }) => {
   await signInStaff(page, staffAccount('care'));
   const cookie = (await context.cookies()).find((c) => c.name.endsWith('hub.session_token'));

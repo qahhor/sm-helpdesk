@@ -1,4 +1,5 @@
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, LOCALES, type Locale } from '@/i18n/locales';
 import { assistantUseCounts } from '@/modules/hda/api/metrics';
@@ -32,6 +33,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const s = await getTranslations('agent.solutions');
   const locale = await getLocale();
   const format = await getFormatter();
+  const d = await getDates();
   const query = await searchParams;
   const status = (SOLUTION_LIST_STATUSES as readonly string[]).includes(query.status ?? '') ? (query.status as SolutionListStatus) : undefined;
   const moduleId = query.module && UUID.test(query.module) ? query.module : undefined;
@@ -90,10 +92,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
               <td className="px-3 py-3 tabular-nums" data-column="assistant">{format.number(byAssistant.get(row.articleId) ?? 0)}</td>
               <td className="px-3 py-3 tabular-nums" data-column="staff-useful">{format.number(row.staffUsefulCount)}</td>
               <td className="px-3 py-3 whitespace-nowrap">
-                {format.dateTime(row.updatedOn, {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                })}
+                {d.dateTime(row.updatedOn)}
               </td>
             </tr>
           ))}

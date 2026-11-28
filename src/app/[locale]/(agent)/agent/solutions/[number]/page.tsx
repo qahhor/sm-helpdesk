@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale } from '@/i18n/locales';
 import { solutionEditorState, solutionLanguages } from '@/modules/hdk/api/editor';
@@ -116,7 +117,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   }
   const toolbar = await getTranslations('dev.editor.toolbar');
   const locale = await getLocale();
-  const format = await getFormatter();
+  const d = await getDates();
   const modules = await listActiveModules(staff.actor, locale);
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
   const translation = state.locale !== state.originalLocale;
@@ -471,10 +472,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                     </td>
                     <td className="px-3 py-3 break-words">{version.title || s('untitled')}</td>
                     <td className="px-3 py-3 whitespace-nowrap">
-                      {format.dateTime(version.modifiedOn, {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      })}
+                      {d.dateTime(version.modifiedOn)}
                     </td>
                     <td className="px-3 py-3">
                       {state.canWrite && version.state !== 'draft' && (

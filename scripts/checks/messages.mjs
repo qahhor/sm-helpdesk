@@ -1,6 +1,7 @@
 // Проверки файлов сообщений messages/<язык>.json:
 // - полнота: в каждом языке те же ключи, что в русском (FR-I18N-04);
-// - ICU: строка разбирается, подстановки те же, что в русском;
+// - ICU: строка разбирается, подстановки те же, что в русском; аргументов {x, date} и {x, time} нет: дата приходит
+//   в сообщение готовой строкой помощника src/i18n/format.ts (решение 0194);
 // - слова: правила голоса и словаря (ТЗ, раздел 8.13), см. docs/decisions/0005-message-namespaces.md.
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
 
@@ -66,6 +67,26 @@ function icuArguments(message) {
 }
 
 /**
+ * Имена подстановок вида {x, date} и {x, time}: next-intl форматировал бы их сам, мимо помощника дат.
+ * @param {string} message
+ * @returns {string[]}
+ */
+function icuDateArguments(message) {
+  /** @type {string[]} */
+  const names = [];
+  const walk = (/** @type {import('@formatjs/icu-messageformat-parser').MessageFormatElement[]} */ elements) => {
+    for (const element of elements) {
+      if (element.type === TYPE.date || element.type === TYPE.time) names.push(element.value);
+      if (element.type === TYPE.plural || element.type === TYPE.select)
+        for (const option of Object.values(element.options)) walk(option.value);
+      if (element.type === TYPE.tag) walk(element.children);
+    }
+  };
+  walk(parse(message));
+  return names;
+}
+
+/**
  * @param {Record<string, Tree>} sources
  * @returns {Problem[]}
  */
@@ -84,6 +105,7 @@ export function checkIcu(sources) {
         problems.push({ locale, key, problem: 'icu-syntax' });
         continue;
       }
+      for (const name of icuDateArguments(value)) problems.push({ locale, key, problem: `icu-date:${name}` });
       if (locale === REFERENCE) referenceArguments.set(key, names);
       else {
         const expected = referenceArguments.get(key);

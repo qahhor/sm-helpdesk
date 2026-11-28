@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { getAgentTicket } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
@@ -13,7 +14,7 @@ import { STATUS_TONE } from '@/ui/ticket-status';
 
 export async function QueuePreview({ number, queue, sort, staff }: { number: number | null; queue: string; sort: string; staff: StaffContext }) {
   const t = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   const ticket = number ? await getAgentTicket(staff, number) : null;
   const last = ticket?.timeline.filter((entry) => entry.type === 'message').at(-1);
   return (
@@ -39,7 +40,7 @@ export async function QueuePreview({ number, queue, sort, staff }: { number: num
                     {/* Заметку клиент не видит: без отметки её легко принять за ответ клиенту (M3, мелкое 8). */}
                     {last.isInternal && <StatusLabel tone="orange">{t('ticket.note')}</StatusLabel>}
                     <span>
-                      {last.authorName ?? t(`ticket.authors.${last.authorType}`)}, {format.dateTime(last.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}
+                      {last.authorName ?? t(`ticket.authors.${last.authorType}`)}, {d.calendar(last.createdOn)}
                     </span>
                   </p>
                   <Markdown text={last.body} />

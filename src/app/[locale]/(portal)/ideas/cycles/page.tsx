@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { cycleCountdown, cycleMonth, ideaRef } from '@/modules/hdi/api/constants';
@@ -17,10 +18,10 @@ export default async function IdeaCyclesPage() {
   const client = await requireClientActor();
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('client.ideas');
-  const format = await getFormatter();
+  const d = await getDates();
   const archive = await clientCycleArchive(client, { locale });
   const countdown = cycleCountdown(new Date());
-  const monthName = (date: Date) => format.dateTime(date, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const monthName = (date: Date) => d.month(date);
 
   return (
     <>
@@ -31,9 +32,9 @@ export default async function IdeaCyclesPage() {
       <p className="text-secondary-foreground">{t('cycles.intro')}</p>
       <p className="rounded-card border border-border bg-card-soft px-4 py-3 text-sm" data-testid="cycles-countdown">
         {t('cycles.countdown', {
-          month: format.dateTime(countdown.month, { month: 'long', timeZone: 'UTC' }),
+          month: d.month(countdown.month),
           days: countdown.daysLeft,
-          date: format.dateTime(countdown.endsOn, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Tashkent' }),
+          date: d.dateTime(countdown.endsOn),
         })}
       </p>
       <section aria-labelledby="cycles-archive" className="flex flex-col gap-3">

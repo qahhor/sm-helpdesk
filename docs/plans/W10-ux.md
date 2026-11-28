@@ -96,7 +96,7 @@
 | Проверки | `scripts/checks/date-format.mjs` (`findDateFormatViolations`), правило ICU-дат в `scripts/checks/messages.mjs` |
 | Тесты | `tests/unit/i18n/format.test.ts` (дополнить), `tests/unit/i18n/dates.test.ts`, `tests/unit/checks/date-format.test.ts`, `tests/e2e/dates.spec.ts`, `tests/e2e/lighthouse.spec.ts`, `tests/e2e/interaction-latency.spec.ts` |
 | Lighthouse | проект Playwright `lighthouse`, `scripts/lighthouse-assertions.mjs` (пороги одним объектом), каталог `.lighthouseci/` |
-| Решения | `0187-unified-date-format.md` (решения 1-8), `0188-lighthouse-after-sign-in.md` (решения 9-12) |
+| Решения | `0194-unified-date-format.md` (решения 1-8), `0188-lighthouse-after-sign-in.md` (решения 9-12) |
 | Ключи `messages` | новых нет; удаляются ставшие лишними `client.tickets.page.nextReply.today` и `.tomorrow` (их заменяет `calendar`), если проверка переводов подтвердит, что ключ больше нигде не читается |
 
 ## На что смотреть при проверке
@@ -176,7 +176,7 @@
 
 - `pnpm check`, `pnpm test`, `pnpm test:integration`, `pnpm build`, полный `pnpm test:e2e`, `pnpm lighthouse`, `pnpm budget` на свежей базе; поиск U+2014 и U+2013.
 - Снимки страниц с датами на трёх языках (главная клиента, обращение клиента, очередь, обращение у сотрудника, показатели) в отчёт.
-- Решения `0187-unified-date-format.md`, `0188-lighthouse-after-sign-in.md`; отчёт `docs/plans/W10-ux-report.md`; строки состояния в `docs/plans/README.md`; отметка U25 в `ui-findings.md` закрыта.
+- Решения `0194-unified-date-format.md`, `0188-lighthouse-after-sign-in.md`; отчёт `docs/plans/W10-ux-report.md`; строки состояния в `docs/plans/README.md`; отметка U25 в `ui-findings.md` закрыта.
 - Независимая проверка ветки по разделу "На что смотреть при проверке".
 
 ## Параллельные потоки
@@ -193,7 +193,7 @@
 
 Правила развода:
 1. **Файлы W9 не трогаются до задачи 6**: `agent/tickets/[number]/**`, `agent/metrics/**`, `agent/settings/mail/**`, их тесты. Волна W9 правит их сейчас; правка дат там дала бы конфликт на каждой строке.
-2. **Этап 2.** Новые файлы этапа 2 пишутся сразу через `getDates()`: координатор передаёт исполнителям этапа 2 ссылку на решение 0187 после слияния задачи 1. Что пропущено, ловит проверка задачи 5 на слиянии.
+2. **Этап 2.** Новые файлы этапа 2 пишутся сразу через `getDates()`: координатор передаёт исполнителям этапа 2 ссылку на решение 0194 после слияния задачи 1. Что пропущено, ловит проверка задачи 5 на слиянии.
 3. **`src/i18n/format.ts` и `src/i18n/dates.ts`** правит только поток А. Если потоку Б или В нужен вид, которого нет, он просит А, а не добавляет функцию сам.
 4. **`messages/*.json`.** Новых ключей нет. Удаление `nextReply.today` и `.tomorrow` делает только А, последним коммитом задачи 2.
 5. **Тексты ожиданий в существующих браузерных тестах** правит тот поток, чьи страницы тест открывает; тест, открывающий страницы двух потоков, правит поток с меньшим номером задачи, второй ждёт его слияния.

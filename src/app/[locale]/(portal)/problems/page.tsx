@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale } from '@/i18n/locales';
 import { listPublicProblems } from '@/modules/hdp/api/client';
@@ -16,7 +17,7 @@ export default async function ProblemsPage() {
   const raw = await getLocale();
   const locale = isLocale(raw) ? raw : 'ru';
   const t = await getTranslations('client.problems');
-  const format = await getFormatter();
+  const d = await getDates();
   const items = await listPublicProblems(client, { locale });
   return (
     <>
@@ -38,7 +39,7 @@ export default async function ProblemsPage() {
                   </p>
                   <h2 className="break-words text-lg font-semibold">{item.publicTitle}</h2>
                   <p className="whitespace-pre-wrap break-words">{item.publicBody}</p>
-                  {item.fixedOn && <p className="text-sm text-secondary-foreground">{t('page.fixedOn', { date: format.dateTime(item.fixedOn, { dateStyle: 'medium' }) })}</p>}
+                  {item.fixedOn && <p className="text-sm text-secondary-foreground">{t('page.fixedOn', { date: d.date(item.fixedOn) })}</p>}
                   {item.workaround && (
                     <p className="flex flex-wrap gap-2 text-sm">
                       <span>{t('workaround')}</span>

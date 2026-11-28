@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { listThanks } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -12,7 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 export default async function ThanksPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   const page = Math.max(1, Math.min(1000, Number((await searchParams).page) || 1));
   const { items, hasMore } = await listThanks(staff, { page });
   return (
@@ -39,7 +40,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
                         SUP-{item.number}
                       </Link>
                       <span>{item.orgName}</span>
-                      <span className="text-muted-foreground">{format.dateTime(item.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                      <span className="text-muted-foreground">{d.dateTime(item.createdOn)}</span>
                     </p>
                     <p className="break-words">{item.body}</p>
                   </li>

@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { UnidentifiedItem } from '@/modules/hdt/api';
 import type { OrgRow } from '@/modules/hdu/api';
@@ -29,7 +30,7 @@ function BindButton({ number, orgId, label }: { number: number; orgId: string; l
 export async function BindPanel({ item, q, found, tooShort, canWrite }: Props) {
   const t = await getTranslations('agent.queues.unidentified');
   const ta = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   return (
     <Card>
       <CardContent className="flex flex-col gap-3 pt-6">
@@ -42,7 +43,7 @@ export async function BindPanel({ item, q, found, tooShort, canWrite }: Props) {
         <div className="flex flex-col gap-1 text-sm">
           {item.fromAddress && <p className="break-all">{t('from', { address: item.fromAddress })}</p>}
           {item.fromName && <p>{t('name', { name: item.fromName })}</p>}
-          <p className="text-muted-foreground">{t('received', { time: format.dateTime(item.createdOn, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
+          <p className="text-muted-foreground">{t('received', { time: d.dateTime(item.createdOn) })}</p>
         </div>
         <p className="text-sm text-secondary-foreground">{t('onlyNumber')}</p>
         {item.addressOwned && <Alert tone="info">{t('addressOwned')}</Alert>}

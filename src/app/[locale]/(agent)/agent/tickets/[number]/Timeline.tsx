@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, TIMELINE_PAGE } from '@/modules/hdt/api';
 import { Link } from '@/i18n/navigation';
 import { Card, CardContent } from '@/ui/components/card';
@@ -25,8 +26,8 @@ type Props = {
 
 export async function TicketTimeline({ ticket, from, canFlag = false, translations }: Props) {
   const t = await getTranslations('agent');
-  const format = await getFormatter();
-  const when = (date: Date) => format.dateTime(date, { dateStyle: 'medium', timeStyle: 'short' });
+  const d = await getDates();
+  const when = (date: Date) => d.dateTime(date);
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
   const files = (list: AgentFileView[]) =>

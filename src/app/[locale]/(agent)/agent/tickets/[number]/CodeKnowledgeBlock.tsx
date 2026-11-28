@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { canRequestCodeAnalysis, codeAnalysisState } from '@/modules/hda/api/code-analysis';
 import { ticketCodeKnowledge } from '@/modules/hda/api/code-knowledge';
@@ -23,8 +24,9 @@ export async function CodeKnowledgeBlock({ staff, number }: { staff: StaffContex
   // "Разобрать по коду" и состояние анализа (задача 7; FR-CODE-08, 10): только тем, кто видит знания из кода.
   const full = knowledge.view === 'full';
   const [analysis, canAnalyze] = full ? await Promise.all([codeAnalysisState(staff, { number }), canRequestCodeAnalysis(staff, { number })]) : [null, false];
-  const format = await getFormatter();
-  const time = (date: Date) => format.dateTime(date, { timeStyle: 'short' });
+  const d = await getDates();
+  // Анализ идёт часы: "сегодня, 16:30" (решение 0194: время только рядом со словом дня).
+  const time = (date: Date) => d.calendar(date);
   return (
     <Card>
       <CardContent className="flex flex-col gap-3 pt-6 text-sm" data-code-knowledge>

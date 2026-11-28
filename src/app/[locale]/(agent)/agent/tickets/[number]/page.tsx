@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { renderTemplate } from '@/modules/hdr/api';
 import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, TRANSFER_REASONS } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -69,7 +70,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
   const playbookScope = playbook
     ? `${playbook.moduleId ? (modules.find((m) => m.moduleId === playbook.moduleId)?.name ?? '') : t('ticket.transfer.anyModule')} / ${t(`ticket.types.${ticket.type}`)}`
     : null;
-  const format = await getFormatter();
+  const d = await getDates();
   // Машинные переводы сообщений клиента (FR-AG-11): только сотруднику, только при включённой AI-обработке организации.
   const translated = ticket.org ? await messageTranslations(staff, { ticketId: ticket.ticketId, orgId: ticket.org.orgId }) : { aiAllowed: false, items: [] };
   const uiLocale = await getLocale();
@@ -77,7 +78,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
     canTranslate: translated.aiAllowed && canWrite,
     byMessage: new Map(translated.items.filter((i) => i.locale === uiLocale).map((i) => [i.messageId, { status: i.status, text: i.text }])),
   };
-  const when = (date: Date) => format.dateTime(date, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (date: Date) => d.dateTime(date);
   const label = `SUP-${ticket.number}`;
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 

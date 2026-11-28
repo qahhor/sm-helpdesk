@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import type { AiPayload } from '@/modules/hdt/api';
 import { clientSolutionPage } from '@/modules/hdk/api/client';
 import { clientAnnouncement } from '@/modules/hdp/api/announcements';
@@ -72,15 +73,16 @@ export async function AiMessage({ client, number, messageId, payload, createdOn,
   const t = await getTranslations('client.tez');
   const s = await getTranslations('client.solution');
   const locale = await getLocale();
-  const format = await getFormatter();
-  const when = format.dateTime(createdOn, { dateStyle: 'medium', timeStyle: 'short' });
+  const d = await getDates();
+  const when = d.dateTime(createdOn);
   const buttons = { label: t('actions.label'), helped: t('actions.helped'), notHelped: t('actions.notHelped'), needStaff: t('actions.needStaff') };
   const dueText = (p: { dueOn: string | null; startOn: string | null }, prefix: 'handoff' | 'ack') => {
     if (p.startOn) {
       const at = new Date(p.startOn);
-      return t(`${prefix}.dueStart`, { day: format.dateTime(at, { timeZone, weekday: 'long' }), time: format.dateTime(at, { timeZone, hour: '2-digit', minute: '2-digit' }) });
+      return t(`${prefix}.dueStart`, { day: d.weekday(at, timeZone), time: d.time(at, timeZone) });
     }
-    return p.dueOn ? t(`${prefix}.due`, { when: format.dateTime(new Date(p.dueOn), { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) }) : null;
+    // Сообщение остаётся в переписке: срок пишется датой, а не словом "сегодня" (решение 0194).
+    return p.dueOn ? t(`${prefix}.due`, { when: d.dateTime(p.dueOn, timeZone) }) : null;
   };
 
   // Подтверждение без помощника (FR-AI-15): без знака Теза и подписи.

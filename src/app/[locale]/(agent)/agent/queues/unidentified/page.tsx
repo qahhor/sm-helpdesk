@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { listUnidentified } from '@/modules/hdt/api';
 import { requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
@@ -20,7 +21,7 @@ const ERRORS = ['forbidden', 'not_found', 'transition_refused', 'invalid_input']
 export default async function UnidentifiedPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   const params = await searchParams;
   const page = Math.max(1, Math.min(1000, Number(params.page) || 1));
   const { items, count, hasMore } = await listUnidentified(staff, { page });
@@ -62,7 +63,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-link">SUP-{item.number}</span>
                           <span className="break-all">{item.fromAddress ?? ''}</span>
-                          <span className="text-muted-foreground">{format.dateTime(item.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                          <span className="text-muted-foreground">{d.dateTime(item.createdOn)}</span>
                         </span>
                         <span className="break-words">{item.title}</span>
                       </Link>

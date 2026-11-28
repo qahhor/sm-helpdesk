@@ -1,5 +1,6 @@
 import 'server-only';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import type { ActionDone } from '@/modules/hdw/api';
 
 // Что сделало (или сделало бы) действие правила, словами на языке страницы: для пробного прогона и журнала
@@ -11,13 +12,13 @@ export type ActionTexts = (actions: readonly ActionDone[], failedKey: 'dry.faile
 /** macro: действия выполнил макрос. У ответа по шаблону тогда своя подпись: макрос его не отправляет, а вставляет в поле ответа. */
 export async function actionTexts(opts: { macro?: boolean } = {}): Promise<ActionTexts> {
   const t = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   const label = (action: string, value: string | null | undefined): string => {
     if (value === null || value === undefined) return '';
     if (action === 'set_status') return t.has(`queues.statuses.${value}`) ? t(`queues.statuses.${value}`) : value;
     if (action === 'set_priority') return value.toUpperCase();
     if (action === 'set_queue') return t.has(`ticket.lines.${value}`) ? t(`ticket.lines.${value}`) : value;
-    if (action === 'snooze') return Number.isNaN(Date.parse(value)) ? value : format.dateTime(new Date(value), { dateStyle: 'medium', timeStyle: 'short' });
+    if (action === 'snooze') return Number.isNaN(Date.parse(value)) ? value : d.dateTime(value);
     return value;
   };
   return (actions, failedKey) =>

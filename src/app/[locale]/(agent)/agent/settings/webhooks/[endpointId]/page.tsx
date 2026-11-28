@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -38,12 +39,12 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
   const t = await getTranslations('agent');
   const w = await getTranslations('agent.settings.webhooks');
   const r = await getTranslations('agent.settings.rules');
-  const format = await getFormatter();
+  const d = await getDates();
   const locale = await getLocale();
   const here = `/agent/settings/webhooks/${endpoint.endpointId}`;
   const reauthHref = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}${here}`)}`;
   const [{ labels, events }, log, secret] = await Promise.all([webhookFormProps('edit'), listWebhookDeliveries(staff, { endpointId: endpoint.endpointId, cursor }), secretLabels()]);
-  const time = (value: Date) => format.dateTime(value, { dateStyle: 'medium', timeStyle: 'short' });
+  const time = (value: Date) => d.dateTime(value);
   /** Причина неудачи словами: код ответа или известный код, иначе общий текст. Тела ответа приёмника портал не хранит. */
   const reason = (code: string | null): string => {
     if (code === null) return '';

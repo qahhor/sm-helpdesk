@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -38,7 +39,7 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
   const cursor = cursorParam && UUID.test(cursorParam) ? cursorParam : null;
   const t = await getTranslations('agent');
   const r = await getTranslations('agent.settings.rules');
-  const format = await getFormatter();
+  const d = await getDates();
   const locale = await getLocale();
   const here = `/agent/settings/rules/${rule.ruleId}`;
   const [{ options, labels, eventLock }, runs, describe] = await Promise.all([ruleEditorProps(staff, rule), listRuleRuns(staff, { ruleId: rule.ruleId, cursor }), actionTexts()]);
@@ -110,7 +111,7 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
                           <StatusLabel tone={RESULT_TONES[run.result] ?? 'gray'}>{r.has(`results.${run.result}`) ? r(`results.${run.result}`) : run.result}</StatusLabel>
                         </td>
                         <td className="px-2 py-2">{describe(run.actions, 'runs.notDone').join('; ')}</td>
-                        <td className="whitespace-nowrap px-2 py-2">{format.dateTime(run.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                        <td className="whitespace-nowrap px-2 py-2">{d.dateTime(run.createdOn)}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -124,3 +124,25 @@ describe('runJobSteps', () => {
     await expect(runJobSteps('x', [{ step: 'a', run: async () => undefined }])).resolves.toBeUndefined();
   });
 });
+
+// Независимая проверка K0, находка B7 (решение 0199): поле detail ошибки PostgreSQL со значениями строки не попадает
+// в журнал ни полем события, ни через console.error (util.format печатает все поля ошибки).
+test('ошибка PostgreSQL пишется кодом и ограничением, без detail со значениями', () => {
+  const pg = Object.assign(new Error('duplicate key value violates unique constraint "hdu_users_u1"'), {
+    code: '23505',
+    constraint: 'hdu_users_u1',
+    detail: 'Key (email)=(alisher@acme.uz) already exists.',
+  });
+  const line = JSON.parse(formatLine('error', 'x', { error: pg }, NOW));
+  expect(line.error).toMatchObject({ name: 'Error', message: pg.message, code: '23505', constraint: 'hdu_users_u1' });
+  expect(JSON.stringify(line)).not.toContain('alisher');
+  const out: string[] = [];
+  const noop: (...args: unknown[]) => void = () => {};
+  const fake = { debug: noop, info: noop, log: noop, warn: noop, error: noop };
+  installJsonConsole(fake, (l) => out.push(l), () => NOW);
+  fake.error('Сбой запроса', pg);
+  expect(out).toHaveLength(1);
+  expect(out[0]).not.toContain('alisher');
+  expect(out[0]).toContain('23505');
+});
+

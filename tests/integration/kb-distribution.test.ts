@@ -228,7 +228,7 @@ test('migration puts internal solutions into Internal and clients solutions into
 
   // Разделы модулей (решение 0188, пункт 6): команда hub kb:distribute от имени системы.
   const first = await distributeToModuleSections(SYSTEM);
-  expect(first).toEqual({ sectionsCreated: 4, placed: { clients: 2, internal: 1 } });
+  expect(first).toEqual({ sectionsCreated: 4, placed: { clients: 2, internal: 1 }, alreadyDistributed: [] });
   const sections = await q(
     `select s.space_id, s.module_id, s.parent_id, jsonb_object_agg(t.locale, t.name order by t.locale) as names
        from hdk_sections s join hdk_section_translations t using (section_id) group by s.section_id order by s.space_id, s.module_id`,
@@ -259,9 +259,34 @@ test('migration puts internal solutions into Internal and clients solutions into
     ),
   );
   expect((await q(`select diff from hdc_audit_log where action = 'kb.spaces_distributed'`)).map((r) => r.diff)).toEqual([{ modules: 2, sectionsCreated: 4, placed: { clients: 2, internal: 1 } }]);
-  // Повторный запуск разделов не дублирует.
-  expect(await distributeToModuleSections(SYSTEM)).toEqual({ sectionsCreated: 0, placed: { clients: 0, internal: 0 } });
+  // Повторный запуск разделов не дублирует: пространства уже разложены (решение 0199).
+  expect(await distributeToModuleSections(SYSTEM)).toEqual({ sectionsCreated: 0, placed: { clients: 0, internal: 0 }, alreadyDistributed: ['clients', 'internal'] });
   expect(await rightsSnapshot(actors, ids)).toEqual(rightsBefore);
+});
+
+test('kb:distribute again does not restore a deleted module section nor place an article left without section; parallel runs give one section per module', async () => {
+  const [m1, m2] = [
+    (await q(`insert into hdr_product_modules (code, name) values ('stock', '{"ru": "Склад"}') returning module_id`))[0].module_id as string,
+    (await q(`insert into hdr_product_modules (code, name) values ('orders', '{"ru": "Заказы"}') returning module_id`))[0].module_id as string,
+  ];
+  const kept = await article({ audience: 'clients', moduleId: m1, published: true });
+  // Два запуска одновременно: каждое пространство раскладывает один из них, разделов модуля по одному.
+  const runs = await Promise.all([distributeToModuleSections(SYSTEM), distributeToModuleSections(SYSTEM)]);
+  expect(runs.map((r) => r.sectionsCreated).reduce((x, y) => x + y)).toBe(4);
+  expect(runs.flatMap((r) => r.alreadyDistributed).sort()).toEqual(['clients', 'internal']);
+  expect(await q(`select space_id, module_id, count(*)::int as n from hdk_sections where module_id is not null group by 1, 2 having count(*) > 1`)).toEqual([]);
+  // Второй запуск ждёт отметки первого и пропускает оба пространства: строка журнала одна.
+  expect((await q(`select count(*)::int as n from hdc_audit_log where action = 'kb.spaces_distributed'`))[0].n).toBe(1);
+  // Управляющий удалил пустой раздел модуля, автор нарочно оставил решение без раздела.
+  const clients = await space('clients');
+  await q(`delete from hdk_sections where space_id = $1 and module_id = $2`, [clients, m2]);
+  await q(`update hdk_articles set section_id = null where article_id = $1`, [kept.articleId]);
+  expect(await distributeToModuleSections(SYSTEM)).toEqual({ sectionsCreated: 0, placed: { clients: 0, internal: 0 }, alreadyDistributed: ['clients', 'internal'] });
+  expect(await q(`select 1 from hdk_sections where space_id = $1 and module_id = $2`, [clients, m2])).toEqual([]);
+  expect((await q(`select section_id from hdk_articles where article_id = $1`, [kept.articleId]))[0].section_id).toBeNull();
+  // Второй раздел того же модуля верхнего уровня база не даёт создать.
+  await expect(q(`insert into hdk_sections (space_id, module_id) values ($1, $2)`, [clients, m1])).rejects.toThrow(/hdk_sections_u3/);
+  await q(`insert into hdk_sections (space_id, module_id, parent_id) select space_id, $2, section_id from hdk_sections where space_id = $1 and module_id = $2`, [clients, m1]);
 });
 
 test('audience toggle moves the article between For clients and Internal in one transaction with one audit row', async () => {

@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
-import type { Actor } from '@/db/with-actor';
+import { type Actor, withActor } from '@/db/with-actor';
+import { bindSignatureTx } from '@/modules/hdk/core/signatures';
 import { replyToTicket } from '@/modules/hdt/api';
 import { clientCtx, staffWithRole } from '../helpers/auth';
 import { asActor, pools } from '../helpers/db';
 import { seedTwoOrgs } from './fixture';
+import { withPublicAudience } from './seed-everything';
 
 // Права сотрудников по ролям (ТЗ 5.2, 5.3, 10.3; план M3, задача 4): строки "нет" обеспечивает база.
 
@@ -251,6 +253,10 @@ const KNOWLEDGE_ROWS = [
   'select 1 from hdk_article_files where article_id = $1',
   'select 1 from hdk_published where article_id = $1',
   'select 1 from hdk_search_documents where ref_id = $1',
+  // Сигнатура ошибки решения и исходы подсказки, где решение показано (находка B11 проверки K0, решение 0199):
+  // сотрудник без доступа к пространству их не видит. Организации сигнатуры проверяет сам тест.
+  'select 1 from hdk_error_signatures where article_id = $1',
+  'select 1 from hdk_deflection_events where $1 = any (shown_article_ids)',
 ];
 
 test('уровни ролей в пространствах по умолчанию повторяют права этапа 1 (решение 0188, пункт 4)', async () => {
@@ -270,8 +276,18 @@ test('уровни ролей в пространствах по умолчан�
 test('staff without access to a space reads zero articles, versions, translations, sources, files, published and search rows of it (K-I4)', async () => {
   const f = await seedTwoOrgs();
   const solution = await publishedSolution('internal', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  const sig = (await pools.root.query(`insert into hdk_error_signatures (article_id, signature) values ($1, repeat('c', 32)) returning signature_id`, [solution.articleId])).rows[0].signature_id;
+  await pools.root.query(`insert into hdk_signature_orgs (org_id, signature_id) values ($1, $2)`, [f.orgA.orgId, sig]);
+  await pools.root.query(`insert into hdk_deflection_events (org_id, user_id, session_id, query_hash, shown_article_ids) values ($1, $2, uuidv7(), repeat('f', 64), array[$3::uuid])`, [
+    f.orgA.orgId,
+    f.aUser.userId,
+    solution.articleId,
+  ]);
   const blind = await staffWithRole('care');
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 0)`, [await knowledgeSpace('internal'), blind.userId]);
+  // Сигнатура без решения и исход без показанных решений видны по-прежнему.
+  await pools.root.query(`insert into hdk_error_signatures (signature) values (repeat('d', 32))`);
+  expect((await rows(blind.actor, `select signature from hdk_error_signatures`)).map((r) => r.signature)).toEqual(['d'.repeat(32)]);
   for (const sql of KNOWLEDGE_ROWS) {
     expect((await rows(f.l1.actor, sql, [solution.articleId])).length, `${sql} первой линией`).toBe(1);
     expect(await rows(blind.actor, sql, [solution.articleId]), `${sql} без доступа`).toEqual([]);
@@ -279,6 +295,15 @@ test('staff without access to a space reads zero articles, versions, translation
   }
   expect(await run(blind.actor, `update hdk_articles set module_id = null where article_id = $1`, [solution.articleId])).toBe(0);
   expect(await run(blind.actor, `delete from hdk_published where article_id = $1`, [solution.articleId])).toBe(0);
+  expect(await run(blind.actor, `update hdk_error_signatures set sample_code = 'x' where article_id = $1`, [solution.articleId])).toBe(0);
+  expect(await rows(f.l1.actor, `select 1 from hdk_signature_orgs where signature_id = $1`, [sig])).toHaveLength(1);
+  expect(await rows(blind.actor, `select 1 from hdk_signature_orgs where signature_id = $1`, [sig])).toEqual([]);
+  // Привязать к своему решению сигнатуру, которая скрыта у решения закрытого пространства, нельзя: "занята", номер не
+  // раскрывается, повтор привязки не зацикливается.
+  const own = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('clients', 'ru') returning article_id`)).rows[0].article_id as string;
+  const bound = await withActor(blind.actor, (tx) => bindSignatureTx(tx, own, { signature: 'c'.repeat(32), code: '', sample: '' }));
+  expect(bound).toEqual({ status: 'taken', number: 0 });
+  expect((await pools.root.query(`select article_id from hdk_error_signatures where signature = repeat('c', 32)`)).rows).toEqual([{ article_id: solution.articleId }]);
 });
 
 test('author level cannot publish (K-I5)', async () => {
@@ -305,10 +330,12 @@ test('author level cannot publish (K-I5)', async () => {
 test('public article in the internal space is refused by the database (K-I6)', async () => {
   const internal = await knowledgeSpace('internal');
   await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('clients', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
-  // Аудитория public шире любого пространства, кроме Справки: отказ базы.
-  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
+  // Аудиторию public до K2 база не даёт поставить вовсе (решение 0199); и в обход этого запрета она шире любого
+  // пространства, кроме Справки: отказ базы.
+  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/K2/);
+  await expect(withPublicAudience(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
   // Публичная статья по умолчанию в Справке; перенести её во "Внутреннее", не сузив аудиторию, нельзя.
-  const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`)).rows[0];
+  const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`))[0];
   expect(a.space_id).toBe(await knowledgeSpace('help'));
   await expect(pools.root.query(`update hdk_articles set space_id = $2 where article_id = $1`, [a.article_id, internal])).rejects.toThrow(/hdk_articles_c11/);
 });

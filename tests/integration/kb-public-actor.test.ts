@@ -18,7 +18,7 @@ import { createTicket } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
-import { seedEverything, seedPublicArticle } from './isolation/seed-everything';
+import { seedEverything, seedPublicArticle, withPublicAudience } from './isolation/seed-everything';
 
 // Актор public и аудитория public (веха K0, задача 1; ТЗ KB-01, 18.10, K-T1, K-I1, K-I2; решение 0190). Проверки
 // политик идут запросом напрямую в базу с переменными актора; выдача подсказки, помощника первой линии и виджета
@@ -54,7 +54,7 @@ afterEach(() => {
   setEmbedderForTests(null);
 });
 
-/** Опубликованное и проиндексированное решение через службы этапа 1; public ставит только суперпользователь (решение 0190). */
+/** Опубликованное и проиндексированное решение через службы этапа 1; public ставит только суперпользователь в обход запрета базы (решения 0190 и 0199). */
 async function solution(title: string, what: string, todo: string, audience: 'clients' | 'internal' | 'public' = 'clients') {
   const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: audience === 'public' ? 'clients' : audience, moduleId, doc: { version: 1, blocks: [p(what), step(todo)] } });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
@@ -63,7 +63,7 @@ async function solution(title: string, what: string, todo: string, audience: 'cl
   expect(outcome.status).toBe('published');
   await runIndexJob(INDEX, { articleId: created.articleId });
   // Аудитория копии и индекса следует за статьёй каскадом (решение 0047, п. 4).
-  if (audience === 'public') await pools.root.query(`update hdk_articles set audience = 'public' where article_id = $1`, [created.articleId]);
+  if (audience === 'public') await withPublicAudience(`update hdk_articles set audience = 'public' where article_id = $1`, [created.articleId]);
   return created;
 }
 

@@ -1,3 +1,4 @@
+import type { QueryResult } from 'pg';
 import type { AgentActor } from '@/db/with-actor';
 import { pools } from '../helpers/db';
 import { SEALED, seedTwoOrgs } from './fixture';
@@ -121,6 +122,8 @@ export async function seedEverything() {
      insert into hdk_section_translations (section_id, locale, name) select section_id, 'ru', 'Раздел' from s`,
   );
   // Запрос подсказки без результата (план W6, решение 17): без пользователя и организации.
+  // Отметка распределения по разделам модулей (решение 0199): её видит только система.
+  await pools.root.query(`insert into hdk_space_distributions (space_id) select space_id from hdk_spaces where code = 'clients'`);
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
@@ -268,11 +271,11 @@ export async function seedEverything() {
 /**
  * Публичная статья (веха K0, задача 1): опубликованное решение с аудиторией public, его копия и строка индекса, с
  * уникальной фразой. Отдельно от seedEverything: общий набор остаётся прежним, и тесты этапа 1, которые считают
- * строки набора (hda-agent-views.test.ts), не меняют ожиданий. Статью открывает только суперпользователь: в K0
- * аудиторию public не ставит ни одна точка входа сотрудника (решение 0190).
+ * строки набора (hda-agent-views.test.ts), не меняют ожиданий. Статью открывает только суперпользователь в обход
+ * запрета базы (withPublicAudience): в K0 аудиторию public не ставит никто (решения 0190 и 0199).
  */
 export async function seedPublicArticle(phrase = 'Публичная справка: как открыть отчёт') {
-  const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, number`)).rows[0];
+  const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, number`))[0]!;
   const doc = { version: 1, blocks: [] };
   const v = (
     await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, $2, $3, 'published') returning version_id`, [a.article_id, phrase, doc])
@@ -299,4 +302,26 @@ async function tagPublished(articleId: string, name: string): Promise<void> {
   const tag = (await pools.root.query(`insert into hdk_tags (name) values (jsonb_build_object('ru', $1::text)) returning tag_id`, [name])).rows[0].tag_id;
   await pools.root.query(`insert into hdk_article_tags (article_id, tag_id) values ($1, $2)`, [articleId, tag]);
   await pools.root.query(`update hdk_published set tag_ids = array_append(tag_ids, $2::uuid) where article_id = $1`, [articleId, tag]);
+}
+
+/**
+ * Запрос суперпользователя, который ставит статье аудиторию public (решение 0199): до вехи K2 её отклоняет триггер
+ * t_hdk_articles_no_public у любого актора. Триггер выключается только внутри этой транзакции и включается до её
+ * конца: другие подключения его выключенным не видят. Каскад аудитории в копию и индекс работает как обычно.
+ */
+export async function withPublicAudience(query: string, params: unknown[] = []): Promise<QueryResult['rows']> {
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query('alter table hdk_articles disable trigger t_hdk_articles_no_public');
+    const result = await client.query(query, params);
+    await client.query('alter table hdk_articles enable trigger t_hdk_articles_no_public');
+    await client.query('commit');
+    return result.rows;
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }

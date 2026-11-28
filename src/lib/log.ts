@@ -19,11 +19,40 @@ export type LogFields = Record<string, unknown>;
 type Sink = (level: LogLevel, event: string, fields?: LogFields) => void;
 type ConsoleLike = Pick<Console, 'debug' | 'info' | 'log' | 'warn' | 'error'>;
 
+/** Код SQLSTATE ошибки PostgreSQL: пять цифр и заглавных латинских букв. */
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+/** Поля ошибки PostgreSQL, в которых бывают значения строки и тексты запросов: Key (email)=(...), Failing row contains. */
+const DB_VALUE_FIELDS = ['detail', 'where', 'internalQuery'] as const;
+
+/** Ошибка драйвера PostgreSQL (или её копия): у неё код SQLSTATE в поле code. */
+export function isDbError(value: unknown): value is Error & { code: string; constraint?: unknown } {
+  if (!(value instanceof Error)) return false;
+  const code: unknown = (value as Error & { code?: unknown }).code;
+  return typeof code === 'string' && SQLSTATE.test(code);
+}
+
+/**
+ * Вырезает из ошибки PostgreSQL поля со значениями (независимая проверка K0, находка B7; решение 0199): значения
+ * параметров и строк не должны попадать в журнал. Код, имя ограничения, таблица и текст ошибки остаются: по ним
+ * сервисы различают ошибки. Меняет саму ошибку и возвращает её.
+ */
+export function stripDbErrorValues<T>(error: T): T {
+  if (isDbError(error)) for (const field of DB_VALUE_FIELDS) if (field in error) delete (error as Record<string, unknown>)[field];
+  return error;
+}
+
 function clean(value: unknown, depth: number): unknown {
   if (typeof value === 'string') return value.length > TEXT_MAX ? `${value.slice(0, TEXT_MAX)}...` : value;
   if (value === null || typeof value !== 'object') return typeof value === 'bigint' ? String(value) : value;
-  // Стек нужен дежурному, чтобы найти место сбоя; он обрезается, как любой текст.
-  if (value instanceof Error) return { name: value.name, message: clean(value.message, depth), ...(value.stack ? { stack: clean(value.stack, depth) } : {}) };
+  // Стек нужен дежурному, чтобы найти место сбоя; он обрезается, как любой текст. У ошибки базы ещё код и
+  // ограничение, без полей со значениями.
+  if (value instanceof Error)
+    return {
+      name: value.name,
+      message: clean(value.message, depth),
+      ...(isDbError(value) ? { code: value.code, ...(typeof value.constraint === 'string' ? { constraint: value.constraint } : {}) } : {}),
+      ...(value.stack ? { stack: clean(value.stack, depth) } : {}),
+    };
   if (value instanceof Date) return value.toISOString();
   if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) return `[данные ${value.byteLength} байт]`;
   if (depth >= DEPTH_MAX) return '[глубже не пишется]';
@@ -66,7 +95,9 @@ export function installJsonConsole(
   write: (line: string) => void = (line) => void process.stdout.write(`${line}\n`),
   now: () => Date = () => new Date(),
 ): void {
-  const method = (level: LogLevel) => (...args: unknown[]) => write(formatLine(level, 'log', { msg: format(...args) }, now()));
+  // Ошибка базы печатается без полей со значениями: util.format вывел бы все её поля (находка B7).
+  const safe = (arg: unknown) => (isDbError(arg) ? clean(arg, 0) : arg);
+  const method = (level: LogLevel) => (...args: unknown[]) => write(formatLine(level, 'log', { msg: format(...args.map(safe)) }, now()));
   target.debug = method('debug');
   target.info = method('info');
   target.log = method('info');

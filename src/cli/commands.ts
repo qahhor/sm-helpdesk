@@ -124,8 +124,9 @@ const HELP = `Использование: hub <команда> [ключи]
   kb:distribute
       Разложить решения этапа 1 по разделам модулей (веха K0, решение 0191): в "Для клиентов" и "Внутреннем"
       создаёт раздел каждого модуля справочника и ставит в него решения с этим модулем и без раздела. Запустить
-      один раз после миграции 0145 и импорта модулей. Повторный запуск разделов не дублирует. Пишет
-      kb.spaces_distributed в журнал аудита.
+      один раз после миграции 0145 и импорта модулей. Каждое пространство раскладывается один раз:
+      повторный запуск его пропускает (удалённые разделы не создаёт снова, статьи без раздела не трогает).
+      Пишет kb.spaces_distributed в журнал аудита.
 
   maintenance:cleanup
       Удалить просроченные служебные строки: счётчики частоты, номера событий Telegram, сессии
@@ -408,6 +409,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       case 'kb:distribute': {
         const result = await distributeToModuleSections(ACTOR);
         io.out(`Разделов модулей создано: ${result.sectionsCreated}. Решений разложено: "Для клиентов" ${result.placed.clients}, "Внутреннее" ${result.placed.internal}.`);
+        if (result.alreadyDistributed.length) io.out(`Уже разложены раньше, пропущены: ${result.alreadyDistributed.join(', ')}.`);
         return 0;
       }
       case 'maintenance:cleanup': {

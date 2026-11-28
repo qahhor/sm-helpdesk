@@ -9,6 +9,7 @@ import {
   insertSectionTx,
   insertSpaceTx,
   levelsTx,
+  markDistributedTx,
   levelTx,
   membersTx,
   moduleSectionNames,
@@ -40,6 +41,7 @@ import {
   type KbSpaceRole,
   SPACE_AUDIENCES,
   SPACE_CODE_PATTERN,
+  SPACE_CODES,
   SPACE_DESCRIPTION_MAX,
   SPACE_NAME_MAX,
   type SpaceAudience,
@@ -74,6 +76,8 @@ export type SpaceDetail = SpaceSummary & {
   sections: SectionRow[];
 };
 
+const HELP_SPACE_CODE: (typeof SPACE_CODES)[0] = 'help';
+
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
@@ -98,14 +102,18 @@ const names = z.strictObject({ ru: name, uz: name.optional(), en: name.optional(
 const description = z.string().trim().max(SPACE_DESCRIPTION_MAX);
 const levelValue = z.int().min(KB_LEVELS.none).max(KB_LEVEL_MAX);
 
-const saveSpaceInput = z.strictObject({
-  code,
-  names,
-  descriptions: z.strictObject({ ru: description.optional(), uz: description.optional(), en: description.optional() }).optional(),
-  maxAudience: z.enum(SPACE_AUDIENCES),
-  approvalPolicy: z.strictObject({ steps: z.int().min(1).max(APPROVAL_STEPS_MAX), selfPublish: z.boolean() }).optional(),
-  position: z.int().min(0).max(10_000).optional(),
-});
+// Аудитория public до вехи K2 только у Справки (решения 0188, пункт 5, и 0199; база отклоняет её же триггером
+// t_hdk_spaces_no_public): экран Справки передаёт её аудиторию без изменения (решение 0193, пункт 3). Снять в K2.
+const saveSpaceInput = z
+  .strictObject({
+    code,
+    names,
+    descriptions: z.strictObject({ ru: description.optional(), uz: description.optional(), en: description.optional() }).optional(),
+    maxAudience: z.enum(SPACE_AUDIENCES),
+    approvalPolicy: z.strictObject({ steps: z.int().min(1).max(APPROVAL_STEPS_MAX), selfPublish: z.boolean() }).optional(),
+    position: z.int().min(0).max(10_000).optional(),
+  })
+  .refine((data) => data.maxAudience !== 'public' || data.code === HELP_SPACE_CODE);
 const roleLevelInput = z.strictObject({ code, role: z.enum(KB_SPACE_ROLES), level: levelValue });
 const memberLevelInput = z.strictObject({ code, userId: z.uuid(), level: levelValue.nullable() });
 const saveSectionInput = z.strictObject({
@@ -343,7 +351,12 @@ export async function deleteSection(ctx: StaffContext, input: unknown): Promise<
   }
 }
 
-export type Distribution = { sectionsCreated: number; placed: Record<'clients' | 'internal', number> };
+export type Distribution = {
+  sectionsCreated: number;
+  placed: Record<'clients' | 'internal', number>;
+  /** Пространства, которые уже были разложены (прежним или одновременным запуском): их команда пропустила. */
+  alreadyDistributed: ('clients' | 'internal')[];
+};
 
 /**
  * Решения этапа 1 по разделам модулей (KB-35; решение 0188, пункт 6; решение 0191). Миграция 0145 уже разложила
@@ -351,7 +364,10 @@ export type Distribution = { sectionsCreated: number; placed: Record<'clients' |
  * раздел у статей ставит эта функция от имени системы (команда hub kb:distribute). В "Для клиентов" и "Внутреннем"
  * у каждого модуля справочника появляется раздел верхнего уровня с названием модуля на его языках; статья с модулем
  * и без раздела попадает в раздел своего модуля. Номер, адрес, версии, переводы, источники и счётчики не меняются.
- * Повторный запуск разделов не дублирует и раскладывает только статьи без раздела. Одна строка журнала с числами.
+ * Каждое пространство раскладывается один раз (решение 0199): отметка hdk_space_distributions ставится в той же
+ * транзакции, повторный и одновременный запуск пространство пропускают. Так удалённый управляющим раздел модуля не
+ * создаётся снова, а статья, которую автор оставил без раздела, не получает его. Строка журнала с числами, если хоть
+ * одно пространство разложено.
  */
 export async function distributeToModuleSections(actor: SystemActor): Promise<Distribution> {
   // Справочник читается до транзакции распределения: модуль hdr отдаёт его своей функцией.
@@ -359,9 +375,17 @@ export async function distributeToModuleSections(actor: SystemActor): Promise<Di
   return withActor(actor, async (tx) => {
     let sectionsCreated = 0;
     const placed = { clients: 0, internal: 0 };
+    const alreadyDistributed: Distribution['alreadyDistributed'] = [];
+    let distributed = false;
     for (const code of ['clients', 'internal'] as const) {
       const space = await spaceByCodeTx(tx, code);
       if (!space) continue;
+      // Одновременный запуск ждёт здесь на первичном ключе отметки и после фиксации первого пропускает пространство.
+      if (!(await markDistributedTx(tx, space.spaceId))) {
+        alreadyDistributed.push(code);
+        continue;
+      }
+      distributed = true;
       const existing = new Set((await sectionsTx(tx, space.spaceId)).filter((s) => s.parentId === null && s.moduleId !== null).map((s) => s.moduleId));
       for (const item of modules) {
         if (existing.has(item.moduleId)) continue;
@@ -371,7 +395,7 @@ export async function distributeToModuleSections(actor: SystemActor): Promise<Di
       }
       placed[code] = await placeByModuleTx(tx, space.spaceId);
     }
-    await writeAudit(tx, { action: 'kb.spaces_distributed', objectType: 'kb_space', diff: { modules: modules.length, sectionsCreated, placed } });
-    return { sectionsCreated, placed };
+    if (distributed) await writeAudit(tx, { action: 'kb.spaces_distributed', objectType: 'kb_space', diff: { modules: modules.length, sectionsCreated, placed } });
+    return { sectionsCreated, placed, alreadyDistributed };
   });
 }

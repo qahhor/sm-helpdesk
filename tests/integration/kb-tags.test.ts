@@ -8,6 +8,7 @@ import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+import { withPublicAudience } from './isolation/seed-everything';
 
 // Веха K0, задача 4 (KB-16; ТЗ 18.8, строка 4389; решение 0192): категории по модулям и теги. Клиент и посетитель видят
 // тег только у видимой им опубликованной статьи (tag_ids копии для читателей), сотрудник по уровню в пространстве
@@ -76,8 +77,9 @@ test('tag of an internal article is invisible to client and public', async () =>
   }
   // Посетитель видит тег только у публичной статьи: публичных статей нет.
   expect(await clientTags(PUBLIC)).toEqual([]);
-  // Аудиторию копии меняет статья каскадом; в K0 публичную статью ставит только система (решение 0190).
-  await asActor(pools.app, { type: 'system', job: 'integration-test' }, (c) => c.query(`update hdk_articles set audience = 'public' where article_id = $1`, [open.articleId]));
+  // Аудиторию копии меняет статья каскадом; в K0 публичную статью ставит только суперпользователь в обход запрета базы
+  // (решения 0190 и 0199).
+  await withPublicAudience(`update hdk_articles set audience = 'public' where article_id = $1`, [open.articleId]);
   expect(await clientTags(PUBLIC)).toEqual([shared.tagId]);
   expect(await rows(PUBLIC, `select 1 from hdk_article_tags`)).toEqual([]);
   // Сотрудник с уровнем 0 во "Внутреннем" не видит тега, который есть только у внутренней статьи, и её связей.

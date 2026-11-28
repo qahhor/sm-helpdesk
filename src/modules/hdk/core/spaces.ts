@@ -4,7 +4,7 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { solutionSlug } from '../slug';
 import type { KbSpaceRole, SpaceAudience } from '../pref';
-import { type ApprovalPolicy, kbSections, kbSectionTranslations, kbSpaceMembers, kbSpaces, kbSpaceTranslations } from '../schema';
+import { type ApprovalPolicy, kbSections, kbSectionTranslations, kbSpaceDistributions, kbSpaceMembers, kbSpaces, kbSpaceTranslations } from '../schema';
 
 // Модуль hdk, слой core: пространства, разделы и уровни доступа внутри withActor (веха K0, задача 2; ТЗ 18.5,
 // KB-25, KB-33; решение 0191). Что актору видно и что он может менять, решают политики миграции 0144; слой api
@@ -278,6 +278,12 @@ export function moduleSectionNames(name: Record<string, unknown>): Names {
     if (clean) names[locale] = clean;
   }
   return names;
+}
+
+/** Отметка "пространство разложено" (решение 0199). false: отметка уже была, пространство раскладывать не нужно. */
+export async function markDistributedTx(tx: Tx, spaceId: string): Promise<boolean> {
+  const rows = await tx.insert(kbSpaceDistributions).values({ spaceId }).onConflictDoNothing().returning({ spaceId: kbSpaceDistributions.spaceId });
+  return rows.length > 0;
 }
 
 /** Статьи пространства с модулем и без раздела в раздел своего модуля. Возвращает число перенесённых. */

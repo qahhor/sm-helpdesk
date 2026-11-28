@@ -329,6 +329,13 @@ export const kbSpaceMembers = pgTable('hdk_space_members', {
   ...stampColumns,
 });
 
+/** Пространства, уже разложенные командой hub kb:distribute (миграция 0147, решение 0199): повтор их пропускает. */
+export const kbSpaceDistributions = pgTable('hdk_space_distributions', {
+  spaceId: uuid('space_id').primaryKey(),
+  distributedOn: timestamp('distributed_on', { withTimezone: true }).notNull().defaultNow(),
+  ...stampColumns,
+});
+
 // Веха K0, задача 4 (миграция 0146, решение 0192): теги статей. Клиенту и посетителю тег виден только через tag_ids
 // видимой им копии опубликованного; связи статьи с тегом только сотрудникам по уровню и системе.
 

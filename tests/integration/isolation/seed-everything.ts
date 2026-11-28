@@ -121,6 +121,8 @@ export async function seedEverything() {
      insert into hdk_section_translations (section_id, locale, name) select section_id, 'ru', 'Раздел' from s`,
   );
   // Запрос подсказки без результата (план W6, решение 17): без пользователя и организации.
+  // Отметка распределения по разделам модулей (решение 0199): её видит только система.
+  await pools.root.query(`insert into hdk_space_distributions (space_id) select space_id from hdk_spaces where code = 'clients'`);
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);

@@ -185,6 +185,9 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdk_sections: { client: 'space-audience', public: 'public-space', app: IUD },
   hdk_section_translations: { client: 'space-audience', public: 'public-space', app: IUD },
   hdk_space_members: { client: 'none', app: IUD },
+  // Отметка "пространство разложено по разделам модулей" (миграция 0147, решение 0199): пишет и читает только система
+  // командой hub kb:distribute, строка не меняется и не удаляется.
+  hdk_space_distributions: { client: 'none', app: ['insert'] },
   // Теги (веха K0, задача 4, миграция 0146; решение 0192). Сотрудник видит тег без статей и тег видимой ему по уровню
   // статьи, создаёт автор (уровень 2), переименовывает и удаляет управляющий (уровень 5). Клиент и посетитель видят
   // тег только у видимой им опубликованной статьи (tag_ids копии). Связи статьи с тегом видят сотрудники по уровню и

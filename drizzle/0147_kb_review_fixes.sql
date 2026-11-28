@@ -102,3 +102,46 @@ COMMENT ON FUNCTION app.hdk_spaces_no_public() IS 'Триггер до вехи 
 CREATE TRIGGER t_hdk_spaces_no_public
   BEFORE INSERT OR UPDATE OF max_audience ON hdk_spaces
   FOR EACH ROW EXECUTE FUNCTION app.hdk_spaces_no_public();
+
+-- ---------------------------------------------------------------------------
+-- B5. hub kb:distribute раскладывает пространство один раз
+-- ---------------------------------------------------------------------------
+-- Повторный запуск не создаёт заново удалённые управляющим разделы модулей и не ставит раздел статьям, которые автор
+-- оставил без раздела: разложенное пространство помечено строкой hdk_space_distributions. Два одновременных запуска:
+-- второй ждёт строку первого на первичном ключе и пропускает пространство. Раздел модуля верхнего уровня в
+-- пространстве один (hdk_sections_u3); таблица разделов мала, индекс строится без CONCURRENTLY.
+
+CREATE TABLE hdk_space_distributions (
+  space_id       uuid        NOT NULL,
+  distributed_on timestamptz NOT NULL DEFAULT now(),
+  created_by     text,
+  created_on     timestamptz NOT NULL DEFAULT now(),
+  modified_by    text,
+  modified_on    timestamptz NOT NULL DEFAULT now(),
+  -- Индекс первичного ключа покрывает внешний ключ пространства.
+  CONSTRAINT hdk_space_distributions_pk PRIMARY KEY (space_id),
+  CONSTRAINT hdk_space_distributions_f1 FOREIGN KEY (space_id) REFERENCES hdk_spaces (space_id)
+);
+
+COMMENT ON TABLE hdk_space_distributions IS 'Пространства, решения которых команда hub kb:distribute уже разложила по разделам модулей (решения 0191 и 0199): повторный запуск их пропускает. Пишет и читает только система';
+COMMENT ON COLUMN hdk_space_distributions.space_id IS 'Разложенное пространство';
+COMMENT ON COLUMN hdk_space_distributions.distributed_on IS 'Когда команда разложила пространство';
+COMMENT ON COLUMN hdk_space_distributions.created_by IS 'Кто создал строку. Заполняет база';
+COMMENT ON COLUMN hdk_space_distributions.created_on IS 'Когда создана строка. Заполняет база';
+COMMENT ON COLUMN hdk_space_distributions.modified_by IS 'Кто изменил строку последним. Заполняет база';
+COMMENT ON COLUMN hdk_space_distributions.modified_on IS 'Когда строка изменена последний раз. Заполняет база';
+
+CREATE TRIGGER t_hdk_space_distributions_stamp
+  BEFORE INSERT OR UPDATE ON hdk_space_distributions
+  FOR EACH ROW EXECUTE FUNCTION app.stamp_row();
+
+ALTER TABLE hdk_space_distributions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hdk_space_distributions FORCE ROW LEVEL SECURITY;
+CREATE POLICY hdk_space_distributions_system_select ON hdk_space_distributions FOR SELECT TO hub_app USING (app.actor_type() = 'system');
+CREATE POLICY hdk_space_distributions_system_insert ON hdk_space_distributions FOR INSERT TO hub_app WITH CHECK (app.actor_type() = 'system');
+COMMENT ON POLICY hdk_space_distributions_system_select ON hdk_space_distributions IS 'Отметки распределения читает только система (команда hub kb:distribute)';
+COMMENT ON POLICY hdk_space_distributions_system_insert ON hdk_space_distributions IS 'Отметку распределения ставит только система; строка не меняется и не удаляется';
+GRANT SELECT, INSERT ON hdk_space_distributions TO hub_app;
+
+CREATE UNIQUE INDEX hdk_sections_u3 ON hdk_sections (space_id, module_id) WHERE parent_id IS NULL AND module_id IS NOT NULL;
+COMMENT ON INDEX hdk_sections_u3 IS 'Один раздел модуля верхнего уровня в пространстве: раздел, в который hub kb:distribute и перенос между пространствами ставят статьи модуля';

@@ -167,6 +167,51 @@ test.describe('first line', () => {
   });
 });
 
+test.describe('tags', () => {
+  test.use({ storageState: storageStateOf('l1') });
+
+  test('author creates a tag in the editor, ticks it and finds the solution with the tag filter', async ({ page }) => {
+    // Веха K0, задача 4 (решение 0192): тег ставится в редакторе сразу, фильтр "Тег" списка находит решение.
+    const id = unique();
+    const tagName = `Склад e2e ${id}`;
+    await page.goto('/ru/agent/solutions/new');
+    await page.getByLabel('Заголовок').fill(`С тегом ${id}`);
+    await page.getByRole('button', { name: 'Создать' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
+    const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
+    try {
+      const tags = page.getByTestId('solution-tags');
+      await tags.getByLabel('Название тега').fill(tagName);
+      await tags.getByRole('button', { name: 'Создать тег' }).click();
+      await expect(tags.getByRole('checkbox', { name: tagName })).toBeChecked();
+      await expect(tags.getByRole('status')).toHaveText('Тег сохранён');
+      const tagged = await dbRows(`select 1 from hdk_article_tags t join hdk_articles a using (article_id) where a.number = $1`, [number]);
+      expect(tagged).toHaveLength(1);
+      // Тег с тем же названием второй раз не создаётся.
+      await tags.getByLabel('Название тега').fill(tagName.toUpperCase());
+      await tags.getByRole('button', { name: 'Создать тег' }).click();
+      await expect(tags.getByRole('alert')).toHaveText('Тег с таким названием уже есть');
+
+      await page.goto('/ru/agent/solutions');
+      await page.getByLabel('Тег').selectOption({ label: tagName });
+      await page.getByRole('button', { name: 'Показать' }).click();
+      const all = page.getByTestId('solutions-all');
+      await expect(all.locator('[data-solution]')).toHaveCount(1);
+      await expect(all.locator(`[data-solution="${number}"]`)).toBeVisible();
+      // Снять тег: фильтр решения больше не находит.
+      await page.goto(`/ru/agent/solutions/${number}`);
+      await page.getByTestId('solution-tags').getByRole('checkbox', { name: tagName }).uncheck();
+      await expect(page.getByTestId('solution-tags').getByRole('status')).toHaveText('Тег сохранён');
+      await page.goto('/ru/agent/solutions');
+      await page.getByLabel('Тег').selectOption({ label: tagName });
+      await page.getByRole('button', { name: 'Показать' }).click();
+      await expect(all.locator('[data-solution]')).toHaveCount(0);
+    } finally {
+      await dbRows(`delete from hdk_tags where name->>'ru' = $1`, [tagName]);
+    }
+  });
+});
+
 test('spaces screens: axe without findings and no horizontal scroll at 360, 768 and 1280', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
   for (const width of [360, 768, 1280]) {

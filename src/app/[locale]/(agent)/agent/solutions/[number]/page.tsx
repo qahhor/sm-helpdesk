@@ -8,6 +8,7 @@ import { solutionEditorState, solutionLanguages } from '@/modules/hdk/api/editor
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { solutionSignatures } from '@/modules/hdk/api/signatures';
 import { listSpaces, spaceDetail } from '@/modules/hdk/api/spaces';
+import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -28,6 +29,7 @@ import { LanguageTabs, TranslationControls } from './Languages';
 import { PendingRefresh } from './PendingRefresh';
 import { spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
+import { TagsPicker } from './TagsPicker';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для
@@ -137,6 +139,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       sections: (detail?.sections ?? []).map((section) => ({ sectionId: section.sectionId, name: spaceName(section.names, place, s('space.noSection')), depth: section.depth })),
     });
   }
+  // Теги (веха K0, задача 4): у статьи, а не у языка, поэтому только на экране оригинала.
+  const [tagRows, tagIds] = state.locale !== state.originalLocale ? [[], []] : await Promise.all([listTags(staff), articleTags(staff, { number: state.number })]);
+  const tg = await getTranslations('agent.kb.tags');
   const currentSpaceCode = visibleSpaces.find((space) => space.spaceId === state.spaceId)?.code ?? '';
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
   const translation = state.locale !== state.originalLocale;
@@ -400,6 +405,26 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               {s('archive.submit')}
             </Button>
           </form>
+        )}
+
+        {!translation && (
+          <TagsPicker
+            number={state.number}
+            tags={tagRows.map((tag) => ({ tagId: tag.tagId, name: tag.name[place] ?? tag.name.ru }))}
+            selected={tagIds}
+            editable={state.canWrite && !state.archived}
+            labels={{
+              field: tg('field'),
+              hint: tg('hint'),
+              none: tg('none'),
+              name: tg('name'),
+              create: tg('create'),
+              saved: tg('saved'),
+              errorConflict: tg('errorConflict'),
+              errorForbidden: tg('errorForbidden'),
+              errorInvalid: tg('errorInvalid'),
+            }}
+          />
         )}
 
         {!translation && (

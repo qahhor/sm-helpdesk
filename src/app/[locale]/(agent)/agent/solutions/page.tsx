@@ -6,6 +6,7 @@ import { assistantUseCounts } from '@/modules/hda/api/metrics';
 import { canWriteSolutions, listSolutions, type SolutionListRow } from '@/modules/hdk/api/editor';
 import { SOLUTION_LIST_STATUSES, SPACE_CODE_PATTERN, type SolutionListStatus } from '@/modules/hdk/api/constants';
 import { listSpaces, spaceDetail } from '@/modules/hdk/api/spaces';
+import { listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Button, buttonVariants } from '@/ui/components/button';
@@ -30,7 +31,7 @@ const TONE: Record<SolutionListStatus, StatusTone> = {
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function SolutionsPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; lang?: string; review?: string; space?: string; section?: string }> }) {
+export default async function SolutionsPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; lang?: string; review?: string; space?: string; section?: string; tag?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.solutions');
@@ -48,6 +49,9 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const spaceCode = query.space && SPACE_CODE_PATTERN.test(query.space) && spaces.some((space) => space.code === query.space) ? query.space : undefined;
   // Раздел: идентификатор или none ("Без раздела"); раздел чужого пространства фильтр просто не найдёт.
   const sectionId = query.section === 'none' ? null : query.section && UUID.test(query.section) ? query.section : undefined;
+  const tags = await listTags(staff);
+  const tagId = query.tag && UUID.test(query.tag) ? query.tag : undefined;
+  const tg = await getTranslations('agent.kb.tags');
   const spaceNameOf = new Map(spaces.map((space) => [space.spaceId, spaceName(space.names, place, space.code)]));
   const sectionNameOf = new Map(details.flatMap((detail) => detail.sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))] as const)));
   const [mine, all, modules] = await Promise.all([
@@ -59,6 +63,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
       ...(review ? { review: true } : {}),
       ...(spaceCode ? { spaceCode } : {}),
       ...(sectionId !== undefined ? { sectionId } : {}),
+      ...(tagId ? { tagId } : {}),
     }),
     listActiveModules(staff.actor, locale),
   ]);
@@ -204,6 +209,17 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                     </optgroup>
                   ),
                 )}
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="filter-tag">{tg('filter')}</Label>
+              <Select id="filter-tag" name="tag" defaultValue={tagId ?? ''}>
+                <option value="">{tg('all')}</option>
+                {tags.map((tag) => (
+                  <option key={tag.tagId} value={tag.tagId}>
+                    {tag.name[place] ?? tag.name.ru}
+                  </option>
+                ))}
               </Select>
             </div>
             <div className="flex flex-col gap-1">

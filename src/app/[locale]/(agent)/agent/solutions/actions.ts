@@ -15,6 +15,7 @@ import type { FileScanStatus } from '@/modules/hdk/pref';
 import { requestMachineTranslation, startManualTranslation } from '@/modules/hdk/api/translations';
 import { bindSolutionSignature, unbindSolutionSignature } from '@/modules/hdk/api/signatures';
 import { listSpaces } from '@/modules/hdk/api/spaces';
+import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия раздела "Решения" (план M5, задача 3). Права, данные и версию строки проверяет модуль hdk; страница
@@ -134,6 +135,18 @@ export async function saveDraftAction(input: unknown): Promise<ActionResult<{ re
 export async function saveMetaAction(input: unknown): Promise<ActionResult<{ placement: SolutionPlacement }>> {
   const staff = await requireStaffActor();
   return attempt(async () => ({ placement: await saveSolutionMeta(staff, input) }));
+}
+
+/** Теги статьи целиком (веха K0, задача 4; решение 0192): итог, какие теги у статьи теперь. */
+export async function setTagsAction(input: unknown): Promise<ActionResult<{ tagIds: string[] }>> {
+  const staff = await requireStaffActor();
+  return attempt(() => setArticleTags(staff, input));
+}
+
+/** Новый тег из редактора: создаёт автор, название на русском. */
+export async function createTagAction(input: unknown): Promise<ActionResult<{ tagId: string; created: boolean }>> {
+  const staff = await requireStaffActor();
+  return attempt(() => saveTag(staff, input));
 }
 
 /** Возврат к прежней версии: страница открывается заново с новым черновиком. */

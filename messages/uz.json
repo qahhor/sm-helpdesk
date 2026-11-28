@@ -1450,7 +1450,8 @@
             "untrusted_confirmed": "Ishonchsiz matn topilmalari tekshirilgan deb belgilandi",
             "created_from_candidate": "Yechim nomzoddan yaratildi",
             "created_from_code": "Yechim qoralamasi xatolar katalogi yozuvidan yaratildi",
-            "space_changed": "Yechim boshqa bo'shliq yoki bo'limga ko'chirildi"
+            "space_changed": "Yechim boshqa bo'shliq yoki bo'limga ko'chirildi",
+            "type_changed": "Yechim turi o'zgartirildi"
           },
           "client": {
             "embed_session": "Smartup ichidagi vidjet seansi"

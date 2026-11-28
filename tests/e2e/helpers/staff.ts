@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { totp } from '../../helpers/totp';
 import { dbRows } from './db';
 
@@ -64,10 +64,22 @@ export async function signInStaff(page: Page, staff: E2eStaff, opts: { startAt?:
   // как отметки принятых кодов. Сам предел проверяют тесты с базой (brute-force.test.ts).
   await dbRows(`delete from hdc_rate_limits where code like 'staff-login:ip:%'`);
   for (let attempt = 1; ; attempt++) {
-    await page.goto(opts.startAt ?? '/ru/staff/login');
+    const start = opts.startAt ?? '/ru/staff/login';
+    await page.goto(start);
+    const landed = new URL(page.url());
+    const pastLogin = !/\/staff\/login/.test(landed.pathname);
     // Прошлая попытка на самом деле прошла, только переход занял дольше ожидания: вошедшего сотрудника
     // страница входа уже не показывает. Это успех, а не повод ждать поле Email до конца теста.
-    if (attempt > 1 && !/\/staff\/login/.test(new URL(page.url()).pathname)) return;
+    if (attempt > 1 && pastLogin) return;
+    // До первой попытки страница входа пропустила дальше по порталу: в этой вкладке жива сессия прежнего сотрудника.
+    // Так было один раз после dropSession в полном прогоне (итоговый прогон волны 8, settings-staff.spec.ts): тест
+    // 30 секунд ждал поле Email на рабочем месте прежнего сотрудника. Вероятная причина: ответ на запрос прежней
+    // страницы вернул куку уже после очистки; отдельно это не воспроизвелось. Здесь прежняя страница уже закрыта целым
+    // переходом с ответом сервера, и повторная очистка окончательна. Уход на чужой сайт сюда не попадает.
+    if (attempt === 1 && pastLogin && landed.origin === new URL(test.info().project.use.baseURL ?? landed.origin).origin) {
+      await dropSession(page);
+      await page.goto(start);
+    }
     await page.getByLabel('Email').fill(staff.email);
     await page.getByLabel('Пароль', { exact: true }).fill(staff.password);
     await page.getByRole('button', { name: 'Войти' }).click();

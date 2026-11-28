@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { getPolicy, type PolicyBlock } from '@/modules/hdc/api';
+import { getPolicy, type PolicyBlock } from '@/modules/hdc/api/public';
 import { Card, CardContent } from '@/ui/components/card';
 
 type Group = { kind: 'h1' | 'h2' | 'p'; text: string } | { kind: 'list'; items: string[] };

@@ -5,6 +5,7 @@ import { logEvent } from '@/lib/log';
 import { enqueue } from '@/modules/hdc/api';
 import { type AssistantSolution, assistantSolution } from '@/modules/hdk/api/assistant';
 import { type FoundSolution, searchSolutions } from '@/modules/hdk/api/suggest';
+import { CLIENT_AUDIENCES } from '@/modules/hdk/pref';
 import { isActiveProblem, problemRef } from '@/modules/hdp/api';
 import { activeOutage, clientAnnouncement } from '@/modules/hdp/api/announcements';
 import { type PublicProblemCard, publicProblemOfTicket } from '@/modules/hdp/api/client';
@@ -165,9 +166,9 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
     return notice(system, t, { kind: 'outage', announcementId: outage.announcementId, locale: lang }, t.priority === 'p1' ? 'p1' : 'outage', mail, now);
   }
 
-  // 4. Поиск от имени автора с аудиторией clients (решение 7).
+  // 4. Поиск от имени автора с аудиториями клиента: публичное и для клиентов (решение 7; веха K0, решение 0190).
   const query = [text.title, text.description, text.messages.at(-1) ?? ''].join(' ').slice(0, 500);
-  const { items } = await searchSolutions(author, { text: query, signature: t.errorSignature, moduleId: t.moduleId, locale: lang, audiences: ['clients'] });
+  const { items } = await searchSolutions(author, { text: query, signature: t.errorSignature, moduleId: t.moduleId, locale: lang, audiences: CLIENT_AUDIENCES });
   const confident = items.filter((s) => s.exact || s.score >= config.minScore).slice(0, SOLUTIONS_MAX);
   const exact = confident.find((s) => s.exact) ?? null;
   // P1 без точного совпадения: передача сразу (FR-AI-07).

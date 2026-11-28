@@ -256,3 +256,30 @@ export async function seedEverything() {
   const agent: AgentActor = { type: 'agent', tokenId: agentToken, userId: bot, tools: ['search_tickets', 'create_report'], ticketId: null };
   return { ...f, agent };
 }
+
+/**
+ * Публичная статья (веха K0, задача 1): опубликованное решение с аудиторией public, его копия и строка индекса, с
+ * уникальной фразой. Отдельно от seedEverything: общий набор остаётся прежним, и тесты этапа 1, которые считают
+ * строки набора (hda-agent-views.test.ts), не меняют ожиданий. Статью открывает только суперпользователь: в K0
+ * аудиторию public не ставит ни одна точка входа сотрудника (решение 0190).
+ */
+export async function seedPublicArticle(phrase = 'Публичная справка: как открыть отчёт') {
+  const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, number`)).rows[0];
+  const doc = { version: 1, blocks: [] };
+  const v = (
+    await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, $2, $3, 'published') returning version_id`, [a.article_id, phrase, doc])
+  ).rows[0].version_id;
+  await pools.root.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug) values ($1, 'ru', $2, 'publichnaya')`, [a.article_id, v]);
+  const p = (
+    await pools.root.query(
+      `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale)
+       values ($1, $2, 'ru', $3, 'public', $4, $5, $4, 'publichnaya', 'ru') returning published_id`,
+      [a.article_id, a.number, v, phrase, doc],
+    )
+  ).rows[0].published_id;
+  await pools.root.query(
+    `insert into hdk_search_documents (published_id, ref_id, kind, article_type, locale, title, body_text, audience) values ($1, $2, 'article', 'solution', 'ru', $3, $3, 'public')`,
+    [p, a.article_id, phrase],
+  );
+  return { articleId: a.article_id as string, number: Number(a.number), publishedId: p as string };
+}

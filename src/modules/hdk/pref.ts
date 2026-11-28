@@ -8,9 +8,13 @@ export const KB_PUBLISHER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 /** Вид статьи. На этапе 1 только решение (правка 3 раздела 10.6). */
 export const ARTICLE_TYPES = ['solution'] as const;
 export type ArticleType = (typeof ARTICLE_TYPES)[number];
-/** Кому видна опубликованная статья. public появится на этапе 2 (правка 1 раздела 10.6). */
-export const KB_AUDIENCES = ['internal', 'clients'] as const;
+/** Кому видна опубликованная статья (KB-01): всем, вошедшим клиентам, только сотрудникам. public с вехи K0 (решение 0190). */
+export const KB_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type KbAudience = (typeof KB_AUDIENCES)[number];
+/** Что ищут от имени клиента подсказка, помощник первой линии и виджет (ТЗ 18.5): публичное и для клиентов. */
+export const CLIENT_AUDIENCES = ['public', 'clients'] as const satisfies readonly KbAudience[];
+/** Аудитории, которые сотрудник ставит в K0 (решение 0190, решение владельца 0188, пункт 5): public только с K2. */
+export const STAFF_AUDIENCES = ['internal', 'clients'] as const satisfies readonly KbAudience[];
 export const ARTICLE_STATUSES = ['active', 'archived'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 export const VERSION_STATES = ['draft', 'published', 'superseded'] as const;

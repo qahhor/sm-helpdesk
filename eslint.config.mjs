@@ -133,15 +133,28 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Группа маршрутов (public): ни сессии, ни куки, ни модуля идентичности. Правило заменяет общее,
-    // поэтому общие запреты повторены.
+    // Группа маршрутов (public): ни сессии, ни куки, ни модуля идентичности, ни актора, кроме public (ТЗ 18.10,
+    // строка 4854; веха K0, решение 0190). Из модулей доступны только файлы api/public: актора public строит
+    // src/modules/hdk/api/public.ts, и он не принимает актора параметром. Импорт типов тоже запрещён: открытой
+    // странице не нужны типы чужих слоёв. Правило заменяет общее, поэтому общие запреты повторены.
     files: ['src/app/**/\\(public\\)/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [...APP_PATHS, { name: 'next/headers', message: PUBLIC_BOUNDARY }, { name: '@/modules/hdu/api', message: PUBLIC_BOUNDARY }],
-          patterns: [...APP_PATTERNS, EDITOR_PACKAGES, EDITOR_UI, { group: ['@/modules/hdu/**', '**/modules/hdu/**'], message: PUBLIC_BOUNDARY }],
+          paths: [
+            ...APP_PATHS,
+            { name: 'next/headers', message: PUBLIC_BOUNDARY },
+            { name: '@/lib/cookies', message: PUBLIC_BOUNDARY },
+            { name: '@/modules/hdu/api', message: PUBLIC_BOUNDARY },
+          ],
+          patterns: [
+            ...APP_PATTERNS,
+            EDITOR_PACKAGES,
+            EDITOR_UI,
+            { group: ['@/modules/hdu/**', '**/modules/hdu/**', '**/lib/cookies'], message: PUBLIC_BOUNDARY },
+            { regex: '(^|/)modules/(?![a-z]+/api/public$)', message: PUBLIC_BOUNDARY },
+          ],
         },
       ],
     },

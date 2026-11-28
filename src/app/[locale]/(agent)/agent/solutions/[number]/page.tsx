@@ -303,7 +303,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             }))}
             meta={{
               moduleId: state.moduleId,
-              audience: state.audience,
+              // Переключатель этапа 1 знает две аудитории; public в K0 сотрудник не ставит (решение 0190).
+              audience: state.audience === 'internal' ? 'internal' : 'clients',
               editable: !state.archived && !translation,
             }}
             labels={labels}

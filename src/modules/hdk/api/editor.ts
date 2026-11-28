@@ -12,7 +12,7 @@ import { readAllowedDomains } from './publish';
 import { solutionNumbersTx } from './refs';
 import {
   ARTICLE_NUMBER_MAX,
-  KB_AUDIENCES,
+  STAFF_AUDIENCES,
   KB_PUBLISHER_ROLES,
   KB_WRITER_ROLES,
   type KbAudience,
@@ -71,7 +71,8 @@ const restoreInput = z.strictObject({ number, locale, versionId: z.uuid() });
 const metaInput = z.strictObject({
   number,
   moduleId: z.uuid().nullable(),
-  audience: z.enum(KB_AUDIENCES),
+  // Сотрудник ставит только internal и clients: public с K2 (решение 0190).
+  audience: z.enum(STAFF_AUDIENCES),
 });
 
 /** Список решений с фильтрами; mine: "Мои задачи" сотрудника (UX-W-10). */

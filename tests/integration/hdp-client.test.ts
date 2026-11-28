@@ -135,6 +135,52 @@ test('"Меня это тоже затронуло": привязанное об
   await expect(reportAffected(await clientCtx(f.bUser), { problemNumber: 999_999, locale: 'ru' })).rejects.toMatchObject({ code: 'not_found' });
 });
 
+// Решение владельца от 28.11.2026 (решение 0181, пункт 1): видимость, выбранная в форме, уходит в созданное обращение.
+test('"Меня это тоже затронуло" с видимостью из формы: "Только я" даёт личное обращение, чужое личное не раскрывается', async () => {
+  const number = await shownProblem();
+  const problemId = (await pools.root.query(`select problem_id from hdp_problems where number = $1`, [number])).rows[0].problem_id;
+  const ticket = async (n: number) => (await pools.root.query(`select ticket_id, type, impact, title, visibility, author_id, org_id, known_problem_id from hdt_tickets where number = $1`, [n])).rows[0];
+  const audit = async (ticketId: string) => (await pools.root.query(`select action, actor_id from hdc_audit_log where object_id = $1 order by created_on, audit_id`, [ticketId])).rows;
+  const linked = async () => (await pools.root.query(`select count(*)::int as n from hdt_tickets where known_problem_id = $1`, [problemId])).rows[0].n;
+
+  // Администратор клиента выбрал "Только я": тип, влияние и тема по-прежнему от проблемы, видимость из формы.
+  const admin = await reportAffected(await clientCtx(f.aAdmin), { problemNumber: number, locale: 'ru', visibility: 'private' });
+  expect(admin.created).toBe(true);
+  const adminRow = await ticket(admin.number);
+  expect(adminRow).toMatchObject({ type: 'bug', impact: 'major', title: 'Не проводятся накладные', visibility: 'private', author_id: f.aAdmin.userId, org_id: f.orgA.orgId, known_problem_id: problemId });
+
+  // Случай (б): у организации есть только чужое личное обращение по проблеме. Коллега его не видит и о нём не узнаёт:
+  // ни номера, ни признака "уже есть", он получает своё новое обращение. Без выбора видимость "Моя организация".
+  const userCtx = await clientCtx(f.aUser);
+  const user = await reportAffected(userCtx, { problemNumber: number, locale: 'ru' });
+  expect(user.created).toBe(true);
+  expect(user.number).not.toBe(admin.number);
+  const userRow = await ticket(user.number);
+  expect(userRow).toMatchObject({ visibility: 'org', author_id: f.aUser.userId, known_problem_id: problemId });
+  expect(await publicProblemOfTicket(userCtx, { ticketNumber: admin.number, locale: 'ru' })).toBeNull();
+
+  // Аудит личного обращения тот же, что у обычного создания, от имени автора.
+  const privateAudit = await audit(adminRow.ticket_id);
+  expect(privateAudit.map((r) => r.action)).toEqual((await audit(userRow.ticket_id)).map((r) => r.action));
+  expect(privateAudit.length).toBeGreaterThan(0);
+  expect(privateAudit[0]).toMatchObject({ actor_id: f.aAdmin.userId });
+
+  // Своё обращение уже есть: второе нажатие с другой видимостью возвращает его и видимость не меняет.
+  expect(await reportAffected(await clientCtx(f.aAdmin), { problemNumber: number, locale: 'ru', visibility: 'org' })).toEqual({ number: admin.number, created: false });
+  expect((await ticket(admin.number)).visibility).toBe('private');
+
+  // Неизвестная видимость и чужие идентификаторы во входе отклоняются схемой, обращение не создаётся.
+  const before = await linked();
+  const bCtx = await clientCtx(f.bUser);
+  await expect(reportAffected(bCtx, { problemNumber: number, locale: 'ru', visibility: 'everyone' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(reportAffected(bCtx, { problemNumber: number, locale: 'ru', visibility: '' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(reportAffected(bCtx, { problemNumber: number, locale: 'ru', visibility: 'private', orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'invalid_input' });
+  expect(await linked()).toBe(before);
+  // Из виджета (формы с выбором нет) видимость по-прежнему "Моя организация".
+  const widget = await reportAffected(bCtx, { problemNumber: number, locale: 'ru', platform: 'web' });
+  expect(await ticket(widget.number)).toMatchObject({ visibility: 'org', org_id: f.orgB.orgId });
+});
+
 test('"Меня это тоже затронуло" из виджета: описание из текста ошибки контекста, привязка по сигнатуре', async () => {
   const sig = await signatureOf(ERROR_TEXT);
   const number = await shownProblem({ signature: sig });

@@ -171,3 +171,34 @@ test('портал: кнопка баннера не участвует в не�
   await expect(page.locator('form[data-ready] button[type="submit"]').first()).toHaveText('Отправить обращение');
   await context.close();
 });
+
+// Решение владельца от 28.11.2026 (решение 0181, пункт 1): "Только я" в форме уходит в обращение, созданное нажатием
+// на баннер. Тип и тема остаются от проблемы. Тест последний в файле: он отвязывает прежние обращения от проблемы,
+// чтобы нажатие создало новое, а не привело к уже созданному.
+test('портал: "Меня это тоже затронуло" при выбранном "Только я" создаёт личное обращение', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'одна общая проблема на прогон');
+  const context = await browser.newContext({ storageState: CLIENT_STATE });
+  const page = await context.newPage();
+  await dbRows(`update hdt_tickets set known_problem_id = null where known_problem_id = (select problem_id from hdp_problems where number = $1)`, [problemNumber]);
+  await resetLimits();
+  await page.goto('/ru/tickets/new');
+  await expect(page.locator('form[data-ready]').first()).toBeAttached();
+  await page.getByLabel('Что случилось?').fill(`Не проводится у меня.\n${ERROR_CODE}: Накладная №11 от 05.03.2026 не проведена`);
+  const banner = page.getByTestId('known-problem-banner');
+  await expect(banner).toBeVisible();
+  await page.getByRole('radio', { name: 'Вопрос' }).check();
+  await page.getByRole('radio', { name: 'Только я' }).check();
+  await resetLimits();
+  await banner.getByRole('button', { name: 'Меня это тоже затронуло' }).click();
+  // Создано новое обращение, а не открыто прежнее (тот путь оставляет в адресе done=already_reported).
+  await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
+  await expect(page.getByTestId('ticket-known-problem')).toContainText(publicTitle);
+  expect(page.url()).not.toContain('already_reported');
+  const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);
+  const [row] = await dbRows<{ title: string; type: string; visibility: string; linked: boolean }>(
+    `select title, type, visibility, known_problem_id is not null as linked from hdt_tickets where number = $1`,
+    [number],
+  );
+  expect(row).toEqual({ title: publicTitle, type: 'bug', visibility: 'private', linked: true });
+  await context.close();
+});

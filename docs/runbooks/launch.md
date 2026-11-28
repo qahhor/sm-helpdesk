@@ -478,7 +478,7 @@
 
 - [ ] Staging: поставить тег `git tag v1.2.3 <коммит в main> && git push origin v1.2.3`. Задание `verify` проверяет тег и сборку, задание `staging` выкладывает. Повтор или откат: Actions, Deploy, Run workflow, `target: staging`.
 - [ ] Production: Actions, Deploy, Run workflow, `target: production`, `action: deploy`, тот же тег, что прошёл staging. Задание ждёт подтверждения ревьюера окружения `production`.
-- [ ] Итог сценария на сервере: `deploy.sh status` или `cat /opt/smartup-hub/releases/history.log`. Код выхода 1: новый образ не ответил на `/api/ready`, сценарий вернул прежний. Код выхода 2: изменилась схема pg-boss, автоматического отката нет, дальше `docs/runbooks/rollback.md`.
+- [ ] Итог сценария на сервере: `deploy.sh status` или `cat /opt/smartup-hub/releases/history.log`. Код выхода 1: новый образ не ответил на `/api/ready`, сценарий вернул прежний. Код выхода 2: изменилась схема pg-boss, автоматического отката нет, новый выпуск записан текущим; дальше `docs/runbooks/rollback.md`, раздел 4.
 - [ ] После выкладки сценарием переменная `HUB_IMAGE` в `~/.bashrc` администратора устарела: `export HUB_IMAGE=$(awk '{print $2}' /opt/smartup-hub/releases/current)`.
 - [ ] Старые образы не удалять командой `docker image prune -a`: прежний образ нужен для отката. Удалять по одному образы старше двух выпусков (`docker image ls smartup-hub`).
 

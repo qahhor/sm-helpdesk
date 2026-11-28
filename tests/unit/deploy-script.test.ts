@@ -137,6 +137,14 @@ test('схема pg-boss изменилась и новый образ не по
   expect(box.calls().filter((line) => line.startsWith('up '))).toHaveLength(1);
   expect(result.stderr).toContain('0183');
   expect(result.stderr).toContain('docs/runbooks/rollback.md');
+  // Записан тот выпуск, что работает: rollback откажет до плана отката pg-boss, после него вернёт прежний образ.
+  expect(box.read('releases/current').trim()).toBe(`v1.1.0 ${NEW_ID} 47`);
+  expect(box.read('releases/previous').trim()).toBe(`v1.0.0 ${OLD_ID} 46`);
+  expect(box.run(['rollback']).status).toBe(2);
+  writeFileSync(join(box.root, 'pgboss-version'), '46\n');
+  const back = box.run(['rollback']);
+  expect(back.status, back.stderr).toBe(0);
+  expect(box.read('running').trim()).toBe(OLD_ID);
 });
 
 test('изменился compose.prod.yaml: файл копируется и пересоздаются все службы', () => {

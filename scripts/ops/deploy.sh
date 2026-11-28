@@ -135,6 +135,11 @@ cmd_deploy() {
   fi
 
   if [ "$before" != "$after" ]; then
+    # Работает новый образ, схема уже новая: выпуск записывается как текущий, прежний как предыдущий. Тогда
+    # deploy.sh rollback откажет, пока план отката pg-boss не вернёт схему, а после него вернёт прежний образ.
+    cp "$RELEASES/current" "$RELEASES/previous"
+    echo "$tag $new_id $after" > "$RELEASES/current"
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) unready $tag $new_id pgboss=$before->$after" >> "$RELEASES/history.log"
     fail "Версия $tag не ответила на /api/ready, а схема pg-boss изменилась ($before -> $after): прежний образ $old_tag с ней не стартует (решение 0183). Автоматический откат не выполнен. Порядок: docs/runbooks/rollback.md, раздел \"Откат после смены схемы pg-boss\"" 2
   fi
   echo "Версия $tag не ответила на /api/ready: возвращаю прежний образ $old_tag ($old_id)" >&2

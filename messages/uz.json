@@ -1757,7 +1757,83 @@
           "other": "Bo'lmadi. Yana urinib ko'ring.",
           "stale_session": "Sozlamalarni o'zgartirish uchun 15 daqiqadan eski bo'lmagan kirish kerak."
         },
-        "reauth": "Qayta kirish"
+        "reauth": "Qayta kirish",
+        "queue": {
+          "title": "Xatlar navbati",
+          "intro": "Chiquvchi xatlar va Telegram xabarlari, yetkazishdagi xatolar va tahlil to'xtatgan kiruvchi xatlar. Xatlar matni va sarlavhalari bu yerda ko'rsatilmaydi.",
+          "link": "Xatlar navbati",
+          "linkIntro": "Yuborilgan xatlar, yetkazishdagi xatolar va tekshiruvdagi kiruvchi xatlar.",
+          "linkFailed": "7 kunda yetkazishdagi xatolar: {count}",
+          "tabsLabel": "Navbat bo'limlari",
+          "tabs": {
+            "sent": "Yuborilganlar",
+            "failed": "Yetkazishdagi xatolar",
+            "inbound": "Tekshiruvdagi kiruvchilar"
+          },
+          "tabCount": "{label} ({count})",
+          "countsNote": "Bo'limdagi son: oxirgi 7 kundagi qatorlar.",
+          "channelLabel": "Kanal",
+          "channels": {
+            "email": "Pochta",
+            "telegram": "Telegram"
+          },
+          "columns": {
+            "time": "Vaqt",
+            "template": "Shablon",
+            "recipient": "Qabul qiluvchi",
+            "ticket": "Murojaat",
+            "status": "Holat",
+            "attempts": "Urinishlar",
+            "reason": "Sabab",
+            "from": "Jo'natuvchi",
+            "subject": "Mavzu",
+            "kind": "Tahlil",
+            "select": "Tanlash"
+          },
+          "statuses": {
+            "queued": "Takrorni kutmoqda",
+            "sent": "Xizmat qabul qildi",
+            "delivered": "Yetkazildi",
+            "failed": "Yetkazilmadi",
+            "skipped": "O'tkazib yuborildi"
+          },
+          "kinds": {
+            "review": "Tekshiruvda",
+            "rate_limited": "Chastota chegarasi",
+            "spam": "Spam",
+            "stale": "15 daqiqada tahlil qilinmadi"
+          },
+          "reasons": {
+            "bounced": "Qabul qiluvchi serveri rad etdi",
+            "complained": "Qabul qiluvchi spam deb shikoyat qildi",
+            "failed": "Pochta xizmati xatni yubormadi",
+            "delayed": "Yetkazish kechikmoqda"
+          },
+          "oncall": "Navbatchilar",
+          "unknownUser": "Portal foydalanuvchisi",
+          "none": "Yo'q",
+          "empty": {
+            "sent": "Yuborilgan xatlar yo'q.",
+            "failed": "Yetkazishdagi xatolar yo'q.",
+            "inbound": "Tekshiruvdagi kiruvchi xatlar yo'q."
+          },
+          "pagingLabel": "Navbat sahifalari",
+          "next": "Keyingi 50 ta",
+          "first": "Yangilariga",
+          "retry": "Qayta yuborish",
+          "retryIntro": "Yetkazilmagan xatlarni belgilang va qayta yuboring: qator nol urinish bilan navbatga qaytadi. Bir marta 50 tadan ko'p emas, 15 daqiqadan eski bo'lmagan kirish kerak.",
+          "selectRow": "{time} dagi xatni tanlash",
+          "done": {
+            "retried": "Yana navbatda: {count}."
+          },
+          "errors": {
+            "forbidden": "Huquqlar yetarli emas.",
+            "invalid_input": "1 dan 50 tagacha yetkazilmagan xatni tanlang.",
+            "stale_session": "Qayta yuborish uchun 15 daqiqadan eski bo'lmagan kirish kerak.",
+            "other": "Bo'lmadi. Yana urinib ko'ring."
+          },
+          "reauth": "Qayta kirish"
+        }
       },
       "tags": {
         "title": "Teglar",

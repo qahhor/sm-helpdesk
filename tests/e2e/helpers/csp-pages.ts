@@ -72,6 +72,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/settings/macros/[macroId]`, path: '/ru/agent/settings/macros/{macro}', who: 'admin' },
   { route: `${A}/settings/macros/new`, path: '/ru/agent/settings/macros/new', who: 'admin', walk: true },
   { route: `${A}/settings/mail`, path: '/ru/agent/settings/mail', who: 'admin' },
+  { route: `${A}/settings/mail/queue`, path: '/ru/agent/settings/mail/queue', who: 'admin' },
   { route: `${A}/settings/rules`, path: '/ru/agent/settings/rules', who: 'admin' },
   { route: `${A}/settings/rules/[ruleId]`, path: '/ru/agent/settings/rules/{rule}', who: 'admin', walk: true },
   { route: `${A}/settings/rules/new`, path: '/ru/agent/settings/rules/new', who: 'admin' },

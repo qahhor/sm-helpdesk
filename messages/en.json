@@ -1757,7 +1757,83 @@
           "other": "That did not work. Try again.",
           "stale_session": "Changing settings needs a sign-in no older than 15 minutes."
         },
-        "reauth": "Sign in again"
+        "reauth": "Sign in again",
+        "queue": {
+          "title": "Mail queue",
+          "intro": "Outgoing emails and Telegram messages, delivery problems and incoming emails held by parsing. Email text and headers are not shown here.",
+          "link": "Mail queue",
+          "linkIntro": "Sent emails, delivery problems and incoming emails on review.",
+          "linkFailed": "Delivery problems in 7 days: {count}",
+          "tabsLabel": "Queue tabs",
+          "tabs": {
+            "sent": "Sent",
+            "failed": "Delivery problems",
+            "inbound": "Incoming on review"
+          },
+          "tabCount": "{label} ({count})",
+          "countsNote": "The number in a tab counts rows of the last 7 days.",
+          "channelLabel": "Channel",
+          "channels": {
+            "email": "Email",
+            "telegram": "Telegram"
+          },
+          "columns": {
+            "time": "Time",
+            "template": "Template",
+            "recipient": "Recipient",
+            "ticket": "Request",
+            "status": "Status",
+            "attempts": "Attempts",
+            "reason": "Reason",
+            "from": "Sender",
+            "subject": "Subject",
+            "kind": "Parsing",
+            "select": "Select"
+          },
+          "statuses": {
+            "queued": "Waiting for retry",
+            "sent": "Accepted by service",
+            "delivered": "Delivered",
+            "failed": "Not delivered",
+            "skipped": "Skipped"
+          },
+          "kinds": {
+            "review": "On review",
+            "rate_limited": "Rate limit",
+            "spam": "Spam",
+            "stale": "Not parsed in 15 minutes"
+          },
+          "reasons": {
+            "bounced": "Rejected by the recipient server",
+            "complained": "Recipient marked it as spam",
+            "failed": "The mail service did not send it",
+            "delayed": "Delivery is delayed"
+          },
+          "oncall": "On-call staff",
+          "unknownUser": "Portal user",
+          "none": "None",
+          "empty": {
+            "sent": "No sent emails.",
+            "failed": "No delivery problems.",
+            "inbound": "No incoming emails on review."
+          },
+          "pagingLabel": "Queue pages",
+          "next": "Next 50",
+          "first": "To newest",
+          "retry": "Send again",
+          "retryIntro": "Select undelivered emails and send them again: the row returns to the queue with zero attempts. Up to 50 at a time, a sign-in no older than 15 minutes is needed.",
+          "selectRow": "Select the email of {time}",
+          "done": {
+            "retried": "Back in the queue: {count}."
+          },
+          "errors": {
+            "forbidden": "Not enough rights.",
+            "invalid_input": "Select from 1 to 50 undelivered emails.",
+            "stale_session": "Sending again needs a sign-in no older than 15 minutes.",
+            "other": "That did not work. Try again."
+          },
+          "reauth": "Sign in again"
+        }
       },
       "tags": {
         "title": "Tags",

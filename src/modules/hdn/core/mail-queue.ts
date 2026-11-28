@@ -1,0 +1,168 @@
+import 'server-only';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import { formatQueueCursor, INBOUND_STALE_MIN, QUEUE_COUNT_DAYS, type QueueChannel, type QueueCursor, type QueueReason, queueReason, REASON_MAX } from '../mail-queue';
+import { emailInbound, type InboundClass, outbox, type OutboxStatus } from '../schema';
+
+// Модуль hdn, слой core: запросы экрана "Очередь писем" (FR-ADM-08; план W9, задача 1, решения 1-3). Читает под
+// актором вызывающего по политикам *_internal_select. Колонки payload, headers и raw_ref не выбираются никогда:
+// в них текст переписки и ссылка на исходное письмо (решение 2).
+
+export type OutboxTab = 'sent' | 'failed';
+
+export type OutboxQueueRow = {
+  outboxId: string;
+  createdOn: Date;
+  channel: QueueChannel;
+  template: string;
+  recipientKind: 'user' | 'oncall';
+  recipientUserId: string | null;
+  /** Адрес только у строки дежурных. У пользователя имя подставляет страница, адрес не показывается. */
+  recipient: string | null;
+  ticketId: string | null;
+  status: OutboxStatus;
+  attempts: number;
+  reason: QueueReason | null;
+};
+
+export type InboundQueueKind = 'review' | 'rate_limited' | 'spam' | 'stale';
+
+export type InboundQueueRow = {
+  inboundId: string;
+  receivedOn: Date;
+  fromAddress: string;
+  subject: string;
+  kind: InboundQueueKind;
+  ticketId: string | null;
+};
+
+export type QueuePage<T> = { rows: T[]; next: string | null };
+
+const HELD: InboundClass[] = ['review', 'rate_limited', 'spam'];
+
+/** Отправленные: принятые сервисом, доставленные и пропущенные. Задержанное письмо уходит во вкладку ошибок. */
+function sentWhere(): SQL {
+  return and(
+    inArray(outbox.status, ['sent', 'delivered', 'skipped']),
+    sql`not (${outbox.status} = 'sent' and ${outbox.lastError} is not distinct from 'delayed')`,
+  ) as SQL;
+}
+
+/** Ошибки доставки: не доставлено, ждёт повтора после сбоя, задержано почтовым сервисом. */
+function failedWhere(): SQL {
+  return or(
+    eq(outbox.status, 'failed'),
+    and(eq(outbox.status, 'queued'), isNotNull(outbox.lastError)),
+    and(eq(outbox.status, 'sent'), eq(outbox.lastError, 'delayed')),
+  ) as SQL;
+}
+
+/** Входящие на проверке: остановленные разбором и письма без разбора дольше 15 минут. */
+function inboundWhere(): SQL {
+  return or(
+    inArray(emailInbound.classification, HELD),
+    and(isNull(emailInbound.classification), isNull(emailInbound.processedOn), sql`${emailInbound.createdOn} < now() - make_interval(mins => ${INBOUND_STALE_MIN})`),
+  ) as SQL;
+}
+
+/** Время ключа листания: точное до микросекунды, без чисел с плавающей точкой. */
+const cursorMoment = (cursor: QueueCursor) => sql`(timestamptz 'epoch' + ${cursor.micros}::bigint * interval '1 microsecond')`;
+const micros = (column: SQL | typeof outbox.createdOn | typeof emailInbound.receivedOn) => sql<string>`(extract(epoch from ${column}) * 1000000)::bigint::text`;
+
+export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: QueueChannel; before: QueueCursor | null; limit: number }): Promise<QueuePage<OutboxQueueRow>> {
+  const rows = await tx
+    .select({
+      outboxId: outbox.outboxId,
+      createdOn: outbox.createdOn,
+      micros: micros(outbox.createdOn),
+      channel: outbox.channel,
+      template: outbox.template,
+      recipientKind: outbox.recipientKind,
+      recipientUserId: outbox.recipientUserId,
+      recipient: outbox.recipient,
+      ticketId: outbox.ticketId,
+      status: outbox.status,
+      attempts: outbox.attempts,
+      lastError: outbox.lastError,
+    })
+    .from(outbox)
+    .where(
+      and(
+        eq(outbox.channel, input.channel),
+        input.tab === 'sent' ? sentWhere() : failedWhere(),
+        input.before ? sql`(${outbox.createdOn}, ${outbox.outboxId}) < (${cursorMoment(input.before)}, ${input.before.id}::uuid)` : undefined,
+      ),
+    )
+    .orderBy(desc(outbox.createdOn), desc(outbox.outboxId))
+    .limit(input.limit + 1);
+  const page = rows.slice(0, input.limit);
+  const last = page.at(-1);
+  return {
+    rows: page.map((row) => ({
+      outboxId: row.outboxId,
+      createdOn: row.createdOn,
+      channel: row.channel,
+      template: row.template,
+      recipientKind: row.recipientKind,
+      recipientUserId: row.recipientUserId,
+      recipient: row.recipientKind === 'oncall' ? row.recipient : null,
+      ticketId: row.ticketId,
+      status: row.status,
+      attempts: row.attempts,
+      reason: queueReason(row.lastError),
+    })),
+    next: rows.length > input.limit && last ? formatQueueCursor(last.micros, last.outboxId) : null,
+  };
+}
+
+export async function inboundPageTx(tx: Tx, input: { before: QueueCursor | null; limit: number }): Promise<QueuePage<InboundQueueRow>> {
+  const rows = await tx
+    .select({
+      inboundId: emailInbound.inboundId,
+      receivedOn: emailInbound.receivedOn,
+      micros: micros(emailInbound.receivedOn),
+      fromAddress: emailInbound.fromAddress,
+      subject: sql<string>`left(${emailInbound.subject}, ${REASON_MAX})`,
+      classification: emailInbound.classification,
+      ticketId: emailInbound.ticketId,
+    })
+    .from(emailInbound)
+    .where(
+      and(
+        inboundWhere(),
+        input.before ? sql`(${emailInbound.receivedOn}, ${emailInbound.inboundId}) < (${cursorMoment(input.before)}, ${input.before.id}::uuid)` : undefined,
+      ),
+    )
+    .orderBy(desc(emailInbound.receivedOn), desc(emailInbound.inboundId))
+    .limit(input.limit + 1);
+  const page = rows.slice(0, input.limit);
+  const last = page.at(-1);
+  return {
+    rows: page.map((row) => ({
+      inboundId: row.inboundId,
+      receivedOn: row.receivedOn,
+      fromAddress: row.fromAddress,
+      subject: row.subject,
+      kind: row.classification === 'review' || row.classification === 'rate_limited' || row.classification === 'spam' ? row.classification : 'stale',
+      ticketId: row.ticketId,
+    })),
+    next: rows.length > input.limit && last ? formatQueueCursor(last.micros, last.inboundId) : null,
+  };
+}
+
+/** Строк каждой вкладки за последние 7 суток. Входящие только почтой: канал на них не влияет. */
+export async function queueCountsTx(tx: Tx, channel: QueueChannel): Promise<{ sent: number; failed: number; inbound: number }> {
+  const since = sql`now() - make_interval(days => ${QUEUE_COUNT_DAYS})`;
+  const [out] = await tx
+    .select({
+      sent: sql<number>`count(*) filter (where ${sentWhere()})::int`,
+      failed: sql<number>`count(*) filter (where ${failedWhere()})::int`,
+    })
+    .from(outbox)
+    .where(and(eq(outbox.channel, channel), gt(outbox.createdOn, since)));
+  const [inb] = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(emailInbound)
+    .where(and(inboundWhere(), gt(emailInbound.receivedOn, since)));
+  return { sent: out?.sent ?? 0, failed: out?.failed ?? 0, inbound: inb?.n ?? 0 };
+}

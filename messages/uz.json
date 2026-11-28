@@ -3326,6 +3326,11 @@
           "forbidden": "Belgini murojaatlarni olib boradigan xodim qo'yadi.",
           "transition_refused": "Murojaat yopilgan yoki birlashtirilgan: belgini o'zgartirib bo'lmaydi.",
           "other": "Belgini saqlab bo'lmadi. Qayta urinib ko'ring."
+        },
+        "reminder": {
+          "text": "Savol hal qilindi. Javob bilimlarda allaqachon bormidi? Ha bo'lsa, yechimni belgilang: bu pilot natijasi uchun kerak.",
+          "mark": "Yechimni belgilash",
+          "dismiss": "Bilimlarda yo'q edi"
         }
       }
     },

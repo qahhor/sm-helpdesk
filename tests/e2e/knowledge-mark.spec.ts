@@ -85,3 +85,86 @@ test('first line marks the answer that was already in knowledge, a later solutio
   expect((await dbRows<{ id: string | null }>(`select knowledge_article_id as id from hdt_tickets where number = $1`, [number]))[0]?.id).toBeNull();
   await context.close();
 });
+
+// Напоминание об отметке при решении вопроса (решение 0184, выбор владельца 28.11.2026): решение не блокируется,
+// "Отметить решение" ведёт к форме отметки, "Не было в знаниях" только закрывает напоминание и ничего не пишет.
+// Напоминания нет, если отметка уже стоит, если обращение не вопрос и если помощник ответил решением.
+test.describe('напоминание при решении', () => {
+  const reminder = (page: Page) => main(page).getByTestId('knowledge-reminder');
+
+  async function openTicket(browser: Browser, type: 'question' | 'bug', stamp: string) {
+    const number = await clientTicket(browser, `Напоминание ${type} ${stamp}`);
+    await dbRows(`update hdt_tickets set type = $2, status = 'in_progress' where number = $1`, [number, type]);
+    const context = await browser.newContext({ storageState: storageStateOf('l1') });
+    const page = await context.newPage();
+    await page.goto(`/ru/agent/tickets/SUP-${number}`);
+    return { number, context, page };
+  }
+
+  async function resolve(page: Page): Promise<void> {
+    await main(page).getByLabel('Статус', { exact: true }).selectOption('resolved');
+    await main(page).getByLabel('Итог', { exact: true }).selectOption('solved');
+    await main(page).getByRole('button', { name: 'Сменить статус' }).click();
+    await expect(main(page).getByText('Статус изменён', { exact: false }).first()).toBeVisible();
+  }
+
+  test('question resolved without a mark shows the reminder; marking from it sets the mark', async ({ browser }) => {
+    const stamp = Date.now().toString(36);
+    const ready = await solution(`Напоминание готовое ${stamp}`, `now() - interval '1 day'`);
+    const { number, context, page } = await openTicket(browser, 'question', stamp);
+    await expect(reminder(page)).toHaveCount(0);
+    await resolve(page);
+    expect((await dbRows<{ status: string }>(`select status from hdt_tickets where number = $1`, [number]))[0]?.status).toBe('resolved');
+    await expect(reminder(page)).toBeVisible();
+    await expect(reminder(page)).toHaveAttribute('role', 'status');
+    await reminder(page).getByRole('button', { name: 'Отметить решение' }).click();
+    const field = main(page).getByTestId('knowledge-mark').getByLabel('Номер решения или ссылка на него');
+    await expect(field).toBeFocused();
+    await page.keyboard.type(String(ready));
+    await page.keyboard.press('Enter');
+    await expect(main(page).locator(`[data-knowledge-marked="${ready}"]`)).toBeVisible();
+    await expect(reminder(page)).toHaveCount(0);
+    const axe = await new AxeBuilder({ page }).include('[data-testid="knowledge-mark"]').analyze();
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    await context.close();
+  });
+
+  test('"Not in knowledge" only closes the reminder and writes nothing', async ({ browser }) => {
+    const stamp = Date.now().toString(36);
+    const { number, context, page } = await openTicket(browser, 'question', stamp);
+    await resolve(page);
+    await reminder(page).getByRole('button', { name: 'Не было в знаниях' }).click();
+    await expect(reminder(page)).toHaveCount(0);
+    await expect(main(page).getByTestId('knowledge-mark')).toBeFocused();
+    const [row] = await dbRows<{ id: string | null }>(`select knowledge_article_id as id from hdt_tickets where number = $1`, [number]);
+    expect(row?.id).toBeNull();
+    expect(await dbRows(`select 1 from hdc_audit_log where action like 'ticket.knowledge_%' and diff ->> 'number' = $1`, [String(number)])).toEqual([]);
+    await context.close();
+  });
+
+  test('no reminder when the mark is already set, for a bug, or when the assistant answered with a solution', async ({ browser }) => {
+    const stamp = Date.now().toString(36);
+    const ready = await solution(`Напоминание отмечено ${stamp}`, `now() - interval '1 day'`);
+    const marked = await openTicket(browser, 'question', `${stamp}-m`);
+    const field = main(marked.page).getByTestId('knowledge-mark').getByLabel('Номер решения или ссылка на него');
+    await field.fill(String(ready));
+    await main(marked.page).getByTestId('knowledge-mark').getByRole('button', { name: 'Отметить' }).click();
+    await expect(main(marked.page).locator(`[data-knowledge-marked="${ready}"]`)).toBeVisible();
+    await resolve(marked.page);
+    await expect(reminder(marked.page)).toHaveCount(0);
+    await marked.context.close();
+
+    const bug = await openTicket(browser, 'bug', stamp);
+    await resolve(bug.page);
+    await expect(reminder(bug.page)).toHaveCount(0);
+    await bug.context.close();
+
+    const ai = await openTicket(browser, 'question', `${stamp}-a`);
+    const [article] = await dbRows<{ article_id: string }>(`select article_id from hdk_articles where number = $1`, [ready]);
+    await dbRows(`update hdt_tickets set solution_id = $2 where number = $1`, [ai.number, article!.article_id]);
+    await ai.page.reload();
+    await resolve(ai.page);
+    await expect(reminder(ai.page)).toHaveCount(0);
+    await ai.context.close();
+  });
+});

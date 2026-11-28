@@ -2,6 +2,7 @@ import 'server-only';
 import { eq } from 'drizzle-orm';
 import * as z from 'zod';
 import { getEnv } from '@/env';
+import { aiAnsweredTickets } from '@/modules/hda/api/coverage';
 import { withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { helpLinkArticles } from '@/modules/hdk/api/coverage';
@@ -104,4 +105,23 @@ export async function knowledgeMarkOf(ctx: StaffContext, number: number): Promis
   if (!found) return null;
   const names = await namesOf(ctx.actor, [found.userId]);
   return { solutionNumber: found.solutionNumber, markedOn: found.markedOn, markedBy: { userId: found.userId, name: names.get(found.userId) ?? null } };
+}
+
+/**
+ * Нужно ли напоминание об отметке после решения (решение 0184, выбор владельца 28.11.2026): обращение-вопрос в статусе
+ * "Решено", отметки нет и помощник не отвечал решением (признак (а)). Отказ "Не было в знаниях" нигде не хранится,
+ * поэтому решает только состояние обращения; когда показывать, решает страница (сразу после смены статуса).
+ */
+export async function knowledgeReminderDue(ctx: StaffContext, number: number): Promise<boolean> {
+  requireWriter(ctx);
+  const ticketNumber = parse(z.number().int().positive(), number);
+  const [row] = await withActor(ctx.actor, (tx) =>
+    tx
+      .select({ ticketId: tickets.ticketId, type: tickets.type, status: tickets.status, solutionId: tickets.solutionId, knowledgeArticleId: tickets.knowledgeArticleId, mergedIntoId: tickets.mergedIntoId })
+      .from(tickets)
+      .where(eq(tickets.number, ticketNumber))
+      .limit(1),
+  );
+  if (!row || row.type !== 'question' || row.status !== 'resolved' || row.knowledgeArticleId !== null || row.solutionId !== null || row.mergedIntoId !== null) return false;
+  return !(await aiAnsweredTickets(ctx, { ticketIds: [row.ticketId] })).has(row.ticketId);
 }

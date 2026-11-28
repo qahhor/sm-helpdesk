@@ -78,7 +78,7 @@
 | `subset-font` | 2.9.0 | BSD-3-Clause |
 | `tailwindcss` | 4.3.5 | MIT |
 | `testcontainers` | 12.2.1 | MIT |
-| `typescript` | 5.9.3 | Apache-2.0 |
+| `typescript` | 6.0.3 | Apache-2.0 |
 | `vitest` | 5.1.1 | MIT |
 | `yaml` | 2.9.1 | ISC |
 

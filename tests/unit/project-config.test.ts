@@ -46,6 +46,17 @@ test('пакеты входа закреплены точными версиям
   expect(p.devDependencies.rolldown).toBe('1.3.3');
 });
 
+// Решение 0182: компилятор на ветке 6, линтер на ветке 9. Следующие мажорные версии (typescript 7, eslint 10)
+// цепочка линтера не поддерживает, поэтому Dependabot их не предлагает. Снимать запрет вместе с переходом.
+test('компилятор и линтер закреплены, их следующие мажорные версии Dependabot не предлагает', () => {
+  const p = pkg as unknown as Record<'devDependencies', Record<string, string>>;
+  expect(p.devDependencies.typescript).toBe('6.0.3');
+  expect(p.devDependencies.eslint).toBe('9.39.5');
+  const dependabot = readFileSync('.github/dependabot.yml', 'utf8');
+  for (const name of ['typescript', 'eslint'])
+    expect(dependabot, name).toMatch(new RegExp(`- dependency-name: ${name}\\n\\s+update-types: \\["version-update:semver-major"\\]`));
+});
+
 test('пример окружения называет новые переменные без значений секретов', () => {
   const example = readFileSync('.env.example', 'utf8');
   for (const name of ['BETTER_AUTH_SECRET', 'ENCRYPTION_KEY', 'MAIL_TRANSPORT', 'MAIL_FILE_DIR']) expect(example).toContain(name);

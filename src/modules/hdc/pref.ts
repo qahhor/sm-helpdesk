@@ -259,6 +259,8 @@ export const AUDIT_ACTIONS = [
   // Отметка сотрудника "ответ уже был в знаниях" (волна W9, задача 4; решение 0184): номер обращения и решения.
   'ticket.knowledge_marked',
   'ticket.knowledge_unmarked',
+  // Повтор отправки из очереди писем (план W9, задача 1b, решение 0186): администратор вернул письмо в очередь.
+  'outbox.retried',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

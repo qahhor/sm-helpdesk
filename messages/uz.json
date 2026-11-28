@@ -1493,6 +1493,7 @@
             "proposals_linked": "Taklif qilingan murojaatlar ma'lum muammoga bog'landi",
             "draft_rejected": "Ma'lum muammo qoralamasi rad etildi",
             "broadcast_confirmed": "Ma'lum muammo bo'yicha tarqatma tasdiqlandi",
+            "broadcast_partial": "Ma'lum muammo bo'yicha tarqatma qisman yetkazildi",
             "translations_outdated": "Muammoning qabul qilingan tarjimalari ko'rsatilmaydi: asl matn o'zgardi"
           },
           "announcement": {
@@ -4453,11 +4454,13 @@
         "confirmClose": "Yopishni tasdiqlash",
         "alreadySent": "Bu tarqatma allaqachon tasdiqlangan.",
         "delivered": "{tickets} tadan {delivered} tasi yetkazildi, tashkilotlar: {orgs}",
+        "undelivered": "Yetkazilmadi: {failed} ta murojaat. Qayta urinishlar to'xtatildi",
         "statuses": {
           "draft": "Qoralama",
           "queued": "Navbatda",
           "sending": "Yuborilmoqda",
-          "done": "Tarqatildi"
+          "done": "Tarqatildi",
+          "partial": "Qisman yetkazildi"
         }
       },
       "devTask": {

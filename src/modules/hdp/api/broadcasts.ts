@@ -154,6 +154,8 @@ export type BroadcastRow = {
   recipientsCount: number;
   orgCount: number;
   deliveredCount: number;
+  /** Недоставленные у partial (решение 0173), у остальных 0. */
+  failedCount: number;
   createdOn: Date;
   confirmedOn: Date | null;
   sentOn: Date | null;
@@ -178,6 +180,7 @@ export async function listBroadcasts(ctx: StaffContext, problemNumber: number): 
         recipientsCount: r.recipientsCount,
         orgCount: r.orgCount,
         deliveredCount: r.deliveredCount,
+        failedCount: r.failedCount,
         createdOn: r.createdOn,
         confirmedOn: r.confirmedOn,
         sentOn: r.sentOn,

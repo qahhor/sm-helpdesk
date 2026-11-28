@@ -128,7 +128,7 @@ services:
   # не достаёт. Веса модели скачиваются один раз при подготовке сервера службой tei-download (профиль tools) в том
   # tei_models и дальше читаются с тома. Не отвечает или медленный: подсказка работает на сигнатуре и словах (решение 5).
   tei: &tei
-    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.4@sha256:2538ea1c9640d3763b15af668039d24172d063b42337b0c27796fc2be180c78d
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.0@sha256:f0a4bb206b9d4877746b5b9f638e138fe683eeb9787c14d541a12c993b562d86
     restart: unless-stopped
     command: ['--model-id', 'BAAI/bge-m3', '--port', '80']
     environment:

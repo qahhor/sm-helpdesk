@@ -222,7 +222,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
           <AiBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} locale={ticket.locale} canWrite={canWrite} />
           <TicketTags number={ticket.number} tags={ticket.tags} known={knownTags} canWrite={canWrite} />
           <KnownProblemBlock staff={staff} number={ticket.number} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
-          <KnowledgeMark staff={staff} number={ticket.number} canMark={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
+          <KnowledgeMark staff={staff} number={ticket.number} canMark={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} justResolved={done === 'status'} />
           <CodeKnowledgeBlock staff={staff} number={ticket.number} />
           <DevTaskBlock number={ticket.number} devTask={devTask} canManage={canDevelop} canHandOver={canHandOver} mode={devMode} />
           <SolutionBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} status={ticket.status} />

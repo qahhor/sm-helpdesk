@@ -3247,6 +3247,11 @@
           "forbidden": "The mark is set by staff who handle requests.",
           "transition_refused": "The request is closed or merged: the mark cannot be changed.",
           "other": "Could not save the mark. Please try again."
+        },
+        "reminder": {
+          "text": "The question is resolved. Was the answer already in the knowledge base? If so, mark the solution: it is used for the pilot result.",
+          "mark": "Mark the solution",
+          "dismiss": "Not in the knowledge base"
         }
       }
     },

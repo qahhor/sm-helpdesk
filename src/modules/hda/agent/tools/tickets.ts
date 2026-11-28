@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notInArray, or, type SQL, sql } from 'drizzle-orm';
 import * as z from 'zod';
+import { rankSimilar } from '@/modules/hdt/api/similar';
 import { PRIORITIES, QUEUES, TICKET_STATUSES } from '@/modules/hdt/pref';
 import { HdaAgentError } from '../../error';
 import { agentExcerpt } from '../anonymize';
@@ -274,7 +275,6 @@ function ticketOf(
 // --- similar_tickets ---
 
 const POOL = 200;
-const words = (text: string) => new Set((text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).slice(0, 50));
 
 export const similarTickets = defineTool({
   name: 'similar_tickets',
@@ -318,13 +318,8 @@ export const similarTickets = defineTool({
             .orderBy(desc(v.createdOn))
             .limit(POOL)
         : [];
-    const target = words(base.title);
-    const ranked = byModule
-      .map((row) => ({ row, score: [...words(row.title)].filter((word) => target.has(word)).length }))
-      .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map((entry) => entry.row);
-    const rows = [...bySignature, ...ranked].slice(0, SIMILAR_MAX);
+    // Подсчёт общих слов темы общий с блоком "Похожие обращения" на странице обращения (волна 9, решение 6).
+    const rows = rankSimilar({ baseTitle: base.title, bySignature, byModule, title: (row) => row.title, max: SIMILAR_MAX });
     return {
       redact: scopeOf(rows),
       finish: (redact: Redactor) => {

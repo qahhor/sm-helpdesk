@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { isHdtError, listTickets, TICKET_STATUSES, TICKET_TYPES } from '@/modules/hdt/api';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
@@ -19,7 +20,7 @@ type Search = { scope?: string; status?: string; type?: string; q?: string; curs
 export default async function ClientTicketsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const client = await requireClientActor();
   const t = await getTranslations('client');
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const filters = { scope: search.scope === 'mine' ? 'mine' : 'org', status: search.status, type: search.type, q: search.q, cursor: search.cursor };
   let page: Awaited<ReturnType<typeof listTickets>> = { items: [], nextCursor: null, searchTooShort: false, searchLimited: false };
@@ -109,7 +110,7 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
               title: item.title,
               status: item.status,
               statusLabel: t(`tickets.statuses.${item.status}`),
-              when: format.relativeTime(item.modifiedOn),
+              when: d.relative(item.modifiedOn),
               privateLabel: item.visibility === 'private' ? t('tickets.list.private') : null,
             }))}
           />

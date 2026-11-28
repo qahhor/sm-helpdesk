@@ -55,7 +55,7 @@ jobs:
       - run: pnpm eval:ai
 
   e2e:
-    name: Браузерные тесты, бюджет скриптов, Lighthouse
+    name: Браузерные тесты, бюджет скриптов
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -73,10 +73,9 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm build
       - run: pnpm test:e2e
-      # Замеры открывают страницу входа, она читает базу разработки из .env. Тесты выше готовят только свою базу.
+      # Замер открывает страницу входа, она читает базу разработки из .env. Тесты выше готовят только свою базу.
       - run: node scripts/dev-up.mjs --prepare
       - run: pnpm budget
-      - run: pnpm lighthouse
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -85,6 +84,33 @@ jobs:
             playwright-report
             test-results
           retention-days: 7
+
+  # Lighthouse после входа (решения 0188, пункт 5, и 0197): 10 страниц клиента и рабочего места по 3 замера. Отдельно
+  # от браузерных тестов, параллельно им. Базу hub_e2e, сотрудников и ложные серверы Smartup готовит Playwright
+  # (проект setup), Lighthouse получает куку сессии заголовком; сессии закрываются до сохранения отчётов.
+  lighthouse:
+    name: Lighthouse после входа
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node scripts/dev-up.mjs --env-only
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build
+      - run: pnpm lighthouse
+      # Медианы и отчёты нужны и при успехе: пороги рабочего места пока только предупреждают.
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse
+          path: test-results/lighthouse
+          retention-days: 14
 
   security:
     name: Поиск секретов и уязвимых пакетов

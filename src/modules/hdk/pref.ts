@@ -8,9 +8,13 @@ export const KB_PUBLISHER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 /** Вид статьи (KB-34, веха K0, решение 0191): правила вида в ARTICLE_TYPE_RULES. На этапе 1 было только решение. */
 export const ARTICLE_TYPES = ['solution', 'instruction', 'faq', 'release_note', 'regulation', 'ai_fragment'] as const;
 export type ArticleType = (typeof ARTICLE_TYPES)[number];
-/** Кому видна опубликованная статья. public появится на этапе 2 (правка 1 раздела 10.6). */
-export const KB_AUDIENCES = ['internal', 'clients'] as const;
+/** Кому видна опубликованная статья (KB-01): всем, вошедшим клиентам, только сотрудникам. public с вехи K0 (решение 0190). */
+export const KB_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type KbAudience = (typeof KB_AUDIENCES)[number];
+/** Что ищут от имени клиента подсказка, помощник первой линии и виджет (ТЗ 18.5): публичное и для клиентов. */
+export const CLIENT_AUDIENCES = ['public', 'clients'] as const satisfies readonly KbAudience[];
+/** Аудитории, которые сотрудник ставит в K0 (решение 0190, решение владельца 0188, пункт 5): public только с K2. */
+export const STAFF_AUDIENCES = ['internal', 'clients'] as const satisfies readonly KbAudience[];
 export const ARTICLE_STATUSES = ['active', 'archived'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 export const VERSION_STATES = ['draft', 'published', 'superseded'] as const;
@@ -98,8 +102,6 @@ export const SPACE_CODE_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
 /** Самая широкая аудитория статей пространства (hdk_spaces_c2). */
 export const SPACE_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type SpaceAudience = (typeof SPACE_AUDIENCES)[number];
-/** Аудитории, которые ставит сотрудник (решение 10 плана K0): public в K0 не ставит ни одна точка входа. */
-export const STAFF_AUDIENCES = ['internal', 'clients'] as const;
 /** Уровни доступа к пространству (ТЗ 18.5): уровень N включает права всех уровней ниже. */
 export const KB_LEVELS = { none: 0, reader: 1, author: 2, reviewer: 3, publisher: 4, manager: 5 } as const;
 export type KbLevel = (typeof KB_LEVELS)[keyof typeof KB_LEVELS];

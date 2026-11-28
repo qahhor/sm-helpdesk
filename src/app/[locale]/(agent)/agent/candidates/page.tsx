@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { listCandidates } from '@/modules/hda/api/candidate-actions';
@@ -24,7 +25,7 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.candidates');
   const locale = await getLocale();
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const rawStatus = firstParam(search.status) ?? '';
   const status = (CANDIDATE_STATUSES as readonly string[]).includes(rawStatus) ? (rawStatus as CandidateStatus) : 'new';
@@ -95,7 +96,7 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
                     <td className="px-3 py-3">{row.moduleId ? (moduleName.get(row.moduleId) ?? '') : ''}</td>
                     <td className="px-3 py-3 tabular-nums">{row.sourceCount}</td>
                     <td className="px-3 py-3 tabular-nums">{row.orgCount}</td>
-                    <td className="whitespace-nowrap px-3 py-3">{format.dateTime(row.createdOn, { dateStyle: 'medium' })}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{d.date(row.createdOn)}</td>
                   </tr>
                 ))}
               </tbody>

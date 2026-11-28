@@ -41,7 +41,8 @@ function filterFor(actor: ClientActor | StaffActor, purpose: SearchPurpose): str
       if (actor.type !== 'client') return undefined;
       return actor.orgRole === 'client_admin' ? `org_id:=${actor.orgId}` : `org_id:=${actor.orgId} && (visibility:=org || author_id:=${actor.userId})`;
     case 'solutions':
-      return actor.type === 'client' ? 'audience:=clients' : 'audience:=[clients,internal]';
+      // Клиенту публичное и для клиентов (веха K0, решение 0190), как политика hdk_published_client_select.
+      return actor.type === 'client' ? 'audience:=[public,clients]' : 'audience:=[clients,internal]';
     case 'ideas':
       return `status:!=[${HIDDEN_IDEA_STATUSES.join(',')}]`;
     case 'directory':

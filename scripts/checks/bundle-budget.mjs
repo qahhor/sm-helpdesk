@@ -61,7 +61,7 @@ async function measure() {
 }
 
 if (import.meta.main) {
-  // Страница входа читает базу: адреса базы и секреты берутся из .env, если он есть (как у pnpm lighthouse).
+  // Страница входа читает базу: адреса базы и секреты берутся из .env, если он есть (как у портала разработки).
   if (existsSync('.env')) process.loadEnvFile('.env');
   const server = spawn(process.execPath, [resolve(import.meta.dirname, '../start-standalone.mjs')], {
     stdio: 'ignore',

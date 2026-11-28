@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { similarTickets } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
@@ -13,7 +14,7 @@ import { STATUS_TONE } from '@/ui/ticket-status';
 export async function SimilarTickets({ staff, ticketId }: { staff: StaffContext; ticketId: string }) {
   const items = await similarTickets(staff, { ticketId });
   if (items.length === 0) return null;
-  const [t, statuses, format] = await Promise.all([getTranslations('agent.ticket.similar'), getTranslations('agent.queues.statuses'), getFormatter()]);
+  const [t, statuses, d] = await Promise.all([getTranslations('agent.ticket.similar'), getTranslations('agent.queues.statuses'), getDates()]);
   return (
     <Card data-testid="similar-tickets">
       <CardContent className="flex flex-col gap-2 pt-6 text-sm">
@@ -30,7 +31,7 @@ export async function SimilarTickets({ staff, ticketId }: { staff: StaffContext;
               <span className="break-words">{item.title}</span>
               <span className="flex flex-wrap gap-2 text-xs text-secondary-foreground">
                 {item.orgName && <span>{item.orgName}</span>}
-                <span>{t('created', { date: format.dateTime(item.createdOn, { dateStyle: 'medium' }) })}</span>
+                <span>{t('created', { date: d.date(item.createdOn) })}</span>
               </span>
               {(item.signatureMatch || item.sameOrg) && (
                 <span className="flex flex-wrap gap-2 text-xs font-semibold text-secondary-foreground">

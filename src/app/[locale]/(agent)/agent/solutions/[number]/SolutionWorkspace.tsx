@@ -3,6 +3,8 @@
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { formatTime } from '@/i18n/format';
+import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
 import { AUTOSAVE_INTERVAL_MS, TITLE_MAX } from '@/modules/hdk/api/constants';
@@ -440,11 +442,7 @@ function WorkspaceBody({
       ? savedAt
         ? labels.status.savedAt.replace(
             '{time}',
-            savedAt.toLocaleTimeString(locale === 'en' ? 'en-GB' : 'ru-RU', {
-              hour: '2-digit',
-              minute: '2-digit',
-              second: '2-digit',
-            }),
+            formatTime(savedAt, isLocale(locale) ? locale : 'ru', undefined, { seconds: true }),
           )
         : labels.status.saved
       : status === 'error'

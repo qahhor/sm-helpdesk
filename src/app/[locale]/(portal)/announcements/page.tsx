@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getNow, getTranslations } from 'next-intl/server';
+import { getLocale, getNow, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { isLocale } from '@/i18n/locales';
 import { announcementArchive } from '@/modules/hdp/api/announcements';
 import { requireClientActor } from '@/modules/hdu/api';
@@ -14,7 +15,7 @@ export default async function AnnouncementsPage() {
   const raw = await getLocale();
   const locale = isLocale(raw) ? raw : 'ru';
   const t = await getTranslations('client.announcements');
-  const format = await getFormatter();
+  const d = await getDates();
   const items = await announcementArchive(client, { locale });
   const now = (await getNow()).getTime();
   return (
@@ -30,8 +31,8 @@ export default async function AnnouncementsPage() {
             <li key={a.announcementId} className="flex flex-col gap-1">
               <p className="text-sm text-secondary-foreground">
                 {t(a.endsOn.getTime() > now ? 'activeUntil' : 'ended', {
-                  start: format.dateTime(a.startsOn, { dateStyle: 'medium', timeStyle: 'short' }),
-                  end: format.dateTime(a.endsOn, { dateStyle: 'medium', timeStyle: 'short' }),
+                  start: d.dateTime(a.startsOn),
+                  end: d.dateTime(a.endsOn),
                 })}
               </p>
               <AnnouncementBanner kind={a.kind} kindLabel={t(`kinds.${a.kind}`)} title={a.title} body={a.body} />

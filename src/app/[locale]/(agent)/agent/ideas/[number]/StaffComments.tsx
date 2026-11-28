@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { listComments } from '@/modules/hdi/api/comments';
 import { COMMENT_MAX, DECLINE_REASON_MAX } from '@/modules/hdi/api/constants';
@@ -18,7 +19,7 @@ import { moderateCommentAction, staffReplyAction } from '../actions';
 export async function StaffComments({ actor, number, after, canModerate, canReply }: { actor: StaffActor; number: number; after: string | undefined; canModerate: boolean; canReply: boolean }) {
   const t = await getTranslations('agent.ideas.comments');
   const ct = await getTranslations('client.ideas.comments');
-  const format = await getFormatter();
+  const d = await getDates();
   const page = await listComments(actor, { number, ...(after ? { after } : {}) });
   return (
     <Card>
@@ -37,7 +38,7 @@ export async function StaffComments({ actor, number, after, canModerate, canRepl
                 {c.isOfficial && <StatusLabel tone="blue">{ct('official')}</StatusLabel>}
                 {c.status === 'pending' && <StatusLabel tone="orange">{ct('pending')}</StatusLabel>}
                 {c.status === 'hidden' && <StatusLabel tone="danger">{ct('hidden')}</StatusLabel>}
-                <span className="text-secondary-foreground">{format.dateTime(c.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                <span className="text-secondary-foreground">{d.dateTime(c.createdOn)}</span>
               </p>
               <p className="whitespace-pre-wrap break-words">{c.body}</p>
               {canModerate && c.status !== 'hidden' && (

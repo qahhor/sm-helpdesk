@@ -7,7 +7,7 @@ import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { createDraftTx, publishedByNumberTx } from '../core/articles';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, KB_AUDIENCES, KB_WRITER_ROLES, type KbAudience, TITLE_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, KB_WRITER_ROLES, type KbAudience, STAFF_AUDIENCES, TITLE_MAX } from '../pref';
 
 // Модуль hdk, слой api: черновик решения и чтение опубликованного решения (план M5, задача 2). Редактор, автосохранение,
 // публикация и страницы появятся в задачах 3 и 4 и будут строиться на этих функциях.
@@ -28,7 +28,8 @@ const locale = z.enum(LOCALES);
 const draftInput = z.strictObject({
   locale,
   title: z.string().trim().max(TITLE_MAX),
-  audience: z.enum(KB_AUDIENCES),
+  // Сотрудник ставит только internal и clients: public с K2 (решение 0190).
+  audience: z.enum(STAFF_AUDIENCES),
   moduleId: z.uuid().optional(),
   doc: solutionDocSchema,
 });

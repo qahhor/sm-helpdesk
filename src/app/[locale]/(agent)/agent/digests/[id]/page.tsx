@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { digestCard } from '@/modules/hda/api/digests';
@@ -22,9 +23,9 @@ export default async function DigestPage({ params, searchParams }: { params: Pro
   if (!card) notFound();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.digests');
-  const format = await getFormatter();
+  const d = await getDates();
   const status = firstParam((await searchParams).status) ?? '';
-  const when = (value: Date) => format.dateTime(value, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (value: Date) => d.dateTime(value);
   const numbers = Object.entries(card.numbers).filter(([, value]) => typeof value === 'number');
   return (
     <>
@@ -40,7 +41,7 @@ export default async function DigestPage({ params, searchParams }: { params: Pro
           {card.status === 'reviewed' ? <StatusLabel tone="green">{s('statuses.reviewed')}</StatusLabel> : <AgentMark label={t('aiStaff.mark')} />}
           <span>{s(`kinds.${card.kind}`)}</span>
           <span>{s('createdOn', { time: when(card.createdOn) })}</span>
-          {card.periodFrom && card.periodTo && <span>{s('period', { from: when(card.periodFrom), to: when(card.periodTo) })}</span>}
+          {card.periodFrom && card.periodTo && <span>{s('period', { period: d.range(card.periodFrom, card.periodTo, { time: true }) })}</span>}
         </div>
         <Card>
           <CardContent className="flex flex-col gap-4 pt-6">

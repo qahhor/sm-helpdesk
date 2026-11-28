@@ -76,7 +76,7 @@ const saveInput = z.strictObject({
   doc: solutionDocSchema,
 });
 const restoreInput = z.strictObject({ number, locale, versionId: z.uuid() });
-// Аудитория public в K0 не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решение 0188, пункт 5).
+// Аудитория public в K0 не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190).
 // Вид, пространство и раздел (веха K0, задача 3) необязательны: прежние вызовы меняют только модуль и аудиторию.
 const metaInput = z
   .strictObject({

@@ -81,7 +81,6 @@ ALTER TABLE hdk_articles ADD CONSTRAINT hdk_articles_f5 FOREIGN KEY (space_id, s
 ALTER TABLE hdk_articles ADD CONSTRAINT hdk_articles_f6 FOREIGN KEY (section_id, space_id) REFERENCES hdk_sections (section_id, space_id);
 -- Цель составного ключа копии для читателей: пространство и раздел копии всегда равны статье.
 ALTER TABLE hdk_articles ADD CONSTRAINT hdk_articles_u4 UNIQUE (article_id, space_id, section_key);
--- Номер c10 оставлен под ограничение аудитории потока A вехи K0.
 ALTER TABLE hdk_articles ADD CONSTRAINT hdk_articles_c11 CHECK (app.audience_rank(audience) <= app.audience_rank(space_max_audience));
 ALTER TABLE hdk_articles DROP CONSTRAINT hdk_articles_c1;
 ALTER TABLE hdk_articles ADD CONSTRAINT hdk_articles_c1 CHECK (type IN ('solution', 'instruction', 'faq', 'release_note', 'regulation', 'ai_fragment'));
@@ -115,11 +114,12 @@ BEGIN
     IF NEW.space_id IS NULL THEN
       NEW.space_id := app.kb_space_by_code(CASE NEW.audience WHEN 'internal' THEN 'internal' WHEN 'public' THEN 'help' ELSE 'clients' END);
     END IF;
-  ELSIF NEW.audience IS DISTINCT FROM OLD.audience AND NEW.space_id IS NOT DISTINCT FROM OLD.space_id AND NEW.audience IN ('internal', 'clients') THEN
+  ELSIF NEW.audience IS DISTINCT FROM OLD.audience AND NEW.space_id IS NOT DISTINCT FROM OLD.space_id THEN
     -- Переключатель "только через сотрудника" (FR-SOL-17): статья пространств по умолчанию clients и internal идёт
-    -- в пространство своей новой аудитории, раздел модуля в нём, если он есть.
+    -- в пространство своей новой аудитории, раздел модуля в нём, если он есть. Аудиторию public в K0 ставит только
+    -- система (решение 0188, пункт 5): такая статья идёт в Справку.
     old_code := app.kb_space_code(OLD.space_id);
-    target := app.kb_space_by_code(NEW.audience);
+    target := app.kb_space_by_code(CASE NEW.audience WHEN 'internal' THEN 'internal' WHEN 'public' THEN 'help' ELSE 'clients' END);
     IF old_code IN ('internal', 'clients') AND target IS DISTINCT FROM OLD.space_id THEN
       NEW.space_id := target;
       IF NEW.section_id IS NOT DISTINCT FROM OLD.section_id THEN
@@ -141,7 +141,7 @@ CREATE TRIGGER t_hdk_articles_assign_space
   BEFORE INSERT OR UPDATE OF audience, space_id, section_id ON hdk_articles
   FOR EACH ROW EXECUTE FUNCTION app.hdk_articles_space();
 
--- Триггер этапа 1 с проверкой уровня вместо роли: открыть опубликованное решение шире может только публикующий
+-- Триггер этапа 1 (в редакции миграции 0143) с проверкой уровня вместо роли: открыть опубликованное решение шире может только публикующий
 -- (уровень 4) в пространстве, куда статья попадает. При уровнях по умолчанию это те же agent_l2, care, admin.
 CREATE OR REPLACE FUNCTION app.hdk_articles_guard() RETURNS trigger LANGUAGE plpgsql AS
 $$
@@ -155,7 +155,7 @@ BEGIN
   END IF;
   IF app.audience_rank(NEW.audience) > app.audience_rank(OLD.audience) AND app.actor_type() = 'staff' AND app.kb_level(NEW.space_id) < 4
      AND EXISTS (SELECT 1 FROM hdk_published p WHERE p.article_id = OLD.article_id) THEN
-    RAISE EXCEPTION 'Статья: открыть опубликованное решение клиентам может только роль публикации' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'Статья: открыть опубликованное решение шире может только роль публикации' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;
 END
@@ -209,7 +209,6 @@ ALTER TABLE hdk_published ADD CONSTRAINT hdk_published_f4 FOREIGN KEY (article_i
 ALTER TABLE hdk_published ADD CONSTRAINT hdk_published_u4 UNIQUE (published_id, space_id);
 ALTER TABLE hdk_published DROP CONSTRAINT hdk_published_c2;
 ALTER TABLE hdk_published ADD CONSTRAINT hdk_published_c2 CHECK (type IN ('solution', 'instruction', 'faq', 'release_note', 'regulation', 'ai_fragment'));
--- Номер c7 оставлен под ограничение аудитории потока A вехи K0.
 ALTER TABLE hdk_published ADD CONSTRAINT hdk_published_c8 CHECK (type <> 'regulation' OR audience = 'internal');
 
 CREATE INDEX hdk_published_i2 ON hdk_published (space_id);
@@ -248,7 +247,6 @@ DROP FUNCTION pg_temp.hdk_published_space(uuid);
 ALTER TABLE hdk_search_documents ADD CONSTRAINT hdk_search_documents_f3 FOREIGN KEY (published_id, space_id) REFERENCES hdk_published (published_id, space_id) ON UPDATE CASCADE ON DELETE CASCADE;
 ALTER TABLE hdk_search_documents DROP CONSTRAINT hdk_search_documents_c3;
 ALTER TABLE hdk_search_documents ADD CONSTRAINT hdk_search_documents_c3 CHECK (article_type IS NULL OR article_type IN ('solution', 'instruction', 'faq', 'release_note', 'regulation', 'ai_fragment'));
--- Номер c6 оставлен под ограничение аудитории потока A вехи K0.
 ALTER TABLE hdk_search_documents ADD CONSTRAINT hdk_search_documents_c7 CHECK ((space_id IS NULL) = (published_id IS NULL));
 
 CREATE INDEX hdk_search_documents_i6 ON hdk_search_documents (space_id);

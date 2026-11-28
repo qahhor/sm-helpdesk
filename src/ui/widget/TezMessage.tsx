@@ -1,5 +1,7 @@
 'use client';
 
+import { formatDateTime, formatTime, formatWeekday } from '@/i18n/format';
+import { DEFAULT_LOCALE, isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/doc-schema';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
@@ -27,13 +29,14 @@ export function TezMessage({ messageId, ai, createdOn, timeZone, busy, onFeedbac
   const w = useWidget();
   const l = w.labels;
   const text = (key: string) => l[`tez.${key}`] ?? '';
-  const date = (iso: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(w.locale, { timeZone, ...options }).format(new Date(iso));
-  const when = date(createdOn, { dateStyle: 'medium', timeStyle: 'short' });
+  const locale = isLocale(w.locale) ? w.locale : DEFAULT_LOCALE;
+  // Тот же вид даты, что на портале (решение 0194): время сообщения по Ташкенту, срок в поясе календаря поддержки.
+  const when = formatDateTime(new Date(createdOn), locale);
   const due = (p: { dueOn: string | null; startOn: string | null }, prefix: 'handoff' | 'ack') =>
     p.startOn
-      ? fill(text(`${prefix}.dueStart`), { day: date(p.startOn, { weekday: 'long' }), time: date(p.startOn, { hour: '2-digit', minute: '2-digit' }) })
+      ? fill(text(`${prefix}.dueStart`), { day: formatWeekday(new Date(p.startOn), locale, timeZone), time: formatTime(new Date(p.startOn), locale, timeZone) })
       : p.dueOn
-        ? fill(text(`${prefix}.due`), { when: date(p.dueOn, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })
+        ? fill(text(`${prefix}.due`), { when: formatDateTime(new Date(p.dueOn), locale, timeZone) })
         : null;
 
   // Подтверждение без помощника (FR-AI-15): без знака Теза и подписи.

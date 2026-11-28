@@ -12,7 +12,11 @@ import { noLinks, plain } from '../mail/sanitize';
 
 const MESSAGES = { ru, uz, en } as const;
 
-/** Шаблоны событий обращения, о которых клиенту уходит сообщение в Telegram. */
+/**
+ * Шаблоны событий обращения, о которых клиенту уходит сообщение в Telegram. Дат в них сейчас нет (номер, тема, событие).
+ * Дата, если появится, пишется помощником src/i18n/format.ts: только formatDate, formatDateTime или formatWeekday с
+ * formatTime, без "сегодня" и "назад": сообщение читают позже (решение 0194, пункт 8).
+ */
 export const TELEGRAM_TEMPLATES: ReadonlySet<MailTemplate> = new Set(['ticket_created', 'ticket_reply', 'ticket_status', 'ticket_resolved', 'waiting_reminder', 'tez_answer', 'problem_update', 'tez_notice']);
 
 /**

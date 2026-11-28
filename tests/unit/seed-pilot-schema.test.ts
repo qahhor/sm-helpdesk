@@ -11,7 +11,7 @@ import {
 } from '@/cli/seed-pilot-schema';
 import { LOCALES } from '@/i18n/locales';
 import { VOTE_MODES } from '@/modules/hdi/pref';
-import { KB_AUDIENCES } from '@/modules/hdk/pref';
+import { STAFF_AUDIENCES } from '@/modules/hdk/pref';
 import { TAG_COLORS } from '@/modules/hdr/pref';
 import { TICKET_TYPES } from '@/modules/hdt/pref';
 import { HUMAN_STAFF_ROLES } from '@/modules/hdu/pref';
@@ -37,7 +37,8 @@ test('перечни схемы совпадают с перечнями мод�
   expect(SEED_VOTE_MODES).toEqual(VOTE_MODES);
   expect(SEED_STAFF_ROLES).toEqual(HUMAN_STAFF_ROLES);
   expect(SEED_LOCALES).toEqual(LOCALES);
-  expect(SEED_AUDIENCES).toEqual(KB_AUDIENCES);
+  // Начальная загрузка создаёт черновики от имени сотрудника: public в K0 не ставится (решение 0190).
+  expect(SEED_AUDIENCES).toEqual(STAFF_AUDIENCES);
 });
 
 test('поле организаций, клиентов или обращений отклоняет файл целиком', () => {

@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { AgentTokenView } from '@/modules/hda/api/agent-admin';
 import { Card } from '@/ui/components/card';
@@ -12,7 +13,7 @@ export const STATE_TONES = { active: 'green', expired: 'gray', revoked: 'danger'
 
 export async function TokenList({ tokens }: { tokens: AgentTokenView[] }) {
   const t = await getTranslations('agent.settings.agents');
-  const format = await getFormatter();
+  const d = await getDates();
   if (tokens.length === 0)
     return (
       <Card>
@@ -42,8 +43,8 @@ export async function TokenList({ tokens }: { tokens: AgentTokenView[] }) {
                 {token.isEventParent && <span className="block text-muted-foreground">{t('eventParent.mark')}</span>}
               </th>
               <td className="px-3 py-3">{t('toolCounts', { read: token.readTools, write: token.writeTools })}</td>
-              <td className="whitespace-nowrap px-3 py-3">{format.dateTime(token.expiresAt, { dateStyle: 'medium' })}</td>
-              <td className="whitespace-nowrap px-3 py-3">{token.lastUsedAt ? format.dateTime(token.lastUsedAt, { dateStyle: 'medium', timeStyle: 'short' }) : t('never')}</td>
+              <td className="whitespace-nowrap px-3 py-3">{d.date(token.expiresAt)}</td>
+              <td className="whitespace-nowrap px-3 py-3">{token.lastUsedAt ? d.calendar(token.lastUsedAt) : t('never')}</td>
               <td className="whitespace-nowrap px-3 py-3 tabular-nums">{t('callsOf', { calls: token.callsToday, limit: token.dailyLimit })}</td>
               <td className="px-3 py-3">
                 <StatusLabel tone={STATE_TONES[token.state]}>{t(`states.${token.state}`)}</StatusLabel>

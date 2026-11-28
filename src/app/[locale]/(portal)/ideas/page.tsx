@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { listIdeas, type BoardCard } from '@/modules/hdi/api/board';
@@ -30,7 +31,7 @@ export default async function ClientIdeasPage({ searchParams }: { searchParams: 
   const client = await requireClientActor();
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('client.ideas');
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const tab: BoardTab = (BOARD_TABS as readonly string[]).includes(firstParam(search.tab) ?? '') ? (firstParam(search.tab) as BoardTab) : 'popular';
   const moduleId = UUID.test(firstParam(search.module) ?? '') ? firstParam(search.module) : undefined;
@@ -94,7 +95,7 @@ export default async function ClientIdeasPage({ searchParams }: { searchParams: 
         </div>
       </form>
       <p className="flex flex-wrap justify-between gap-2 rounded-card border border-border bg-card-soft px-4 py-3 text-sm" data-testid="cycle-countdown">
-        <span>{t('board.countdown', { month: format.dateTime(countdown.month, { month: 'long', timeZone: 'UTC' }), days: countdown.daysLeft })}</span>
+        <span>{t('board.countdown', { month: d.month(countdown.month), days: countdown.daysLeft })}</span>
         <Link href="/ideas/cycles" className="inline-flex min-h-11 items-center text-link underline underline-offset-2">
           {t('cycles.link')}
         </Link>
@@ -122,7 +123,7 @@ export default async function ClientIdeasPage({ searchParams }: { searchParams: 
                 <span className="flex flex-wrap gap-1">
                   <StatusLabel tone={IDEA_STATUS_TONE[item.status]}>
                     {item.status === 'selected' && item.selectedCycle
-                      ? t('board.selectedIn', { month: format.dateTime(cycleMonth(item.selectedCycle), { month: 'long', year: 'numeric', timeZone: 'UTC' }) })
+                      ? t('board.selectedIn', { month: d.month(cycleMonth(item.selectedCycle)) })
                       : item.status === 'released' && item.releasedIn
                         ? t('board.releasedIn', { version: item.releasedIn })
                         : t(`statuses.${item.status}`)}

@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { parse } from 'yaml';
 
 // Проверки GitHub Actions включены решением владельца от 24.11.2026 (решение 0041, пункт 6; до этого решение 0011).
@@ -10,8 +10,8 @@ const deploy = parse(deployText);
 const dockerfile = readFileSync('Dockerfile', 'utf8');
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 
-test('пять задач и замороженный lock-файл', () => {
-  expect(Object.keys(wf.jobs).sort()).toEqual(['check', 'e2e', 'image', 'integration', 'security']);
+test('шесть задач и замороженный lock-файл', () => {
+  expect(Object.keys(wf.jobs).sort()).toEqual(['check', 'e2e', 'image', 'integration', 'lighthouse', 'security']);
   expect(JSON.stringify(wf)).toContain('--frozen-lockfile');
 });
 
@@ -84,20 +84,52 @@ test('браузерные тесты в CI готовят окружение т
   expect(steps.indexOf('pnpm build')).toBeLessThan(steps.indexOf('pnpm test:e2e'));
 });
 
-test('замеры бюджета и Lighthouse идут после подготовки базы разработки', () => {
-  // Оба замера открывают страницу входа, а она читает базу из .env. Браузерные тесты готовят только свою базу hub_e2e.
+test('замер бюджета идёт после подготовки базы разработки, Lighthouse в задаче e2e больше нет', () => {
+  // Бюджет открывает страницу входа, а она читает базу из .env. Браузерные тесты готовят только свою базу hub_e2e.
   const steps = (wf.jobs.e2e.steps as { run?: string }[]).map((step) => step.run ?? '');
   const prepare = steps.indexOf('node scripts/dev-up.mjs --prepare');
   expect(prepare).toBeGreaterThan(-1);
   expect(prepare).toBeLessThan(steps.indexOf('pnpm budget'));
-  expect(steps.indexOf('pnpm budget')).toBeLessThan(steps.indexOf('pnpm lighthouse'));
+  expect(steps).not.toContain('pnpm lighthouse');
 });
 
-test('оценка Lighthouse считается по медиане трёх замеров с порогами ТЗ', () => {
-  const rc = JSON.parse(readFileSync('lighthouserc.json', 'utf8')).ci;
-  expect(rc.collect.numberOfRuns).toBe(3);
-  expect(rc.assert.assertions['categories:performance']).toEqual(['error', { minScore: 0.85, aggregationMethod: 'median' }]);
-  expect(rc.assert.assertions['categories:accessibility']).toEqual(['error', { minScore: 0.95, aggregationMethod: 'median' }]);
+test('Lighthouse после входа идёт отдельной задачей CI на базе браузерных тестов (решения 0188 и 0197)', () => {
+  const job = wf.jobs.lighthouse;
+  const steps = (job.steps as { run?: string; if?: string; with?: { path?: string } }[]);
+  const runs = steps.map((step) => step.run ?? '');
+  const envFile = runs.indexOf('node scripts/dev-up.mjs --env-only');
+  expect(envFile).toBeGreaterThan(-1);
+  expect(envFile).toBeLessThan(runs.indexOf('pnpm build'));
+  expect(runs.indexOf('pnpm exec playwright install --with-deps chromium')).toBeLessThan(runs.indexOf('pnpm lighthouse'));
+  expect(runs.indexOf('pnpm build')).toBeLessThan(runs.indexOf('pnpm lighthouse'));
+  // Базу hub_e2e и ложные серверы готовит сам Playwright: базы разработки задаче не нужно.
+  expect(runs).not.toContain('node scripts/dev-up.mjs --prepare');
+  // Отчёты сохраняются и при успехе: в них медианы замеров. Куки в них нет (tests/e2e/lighthouse.spec.ts).
+  const upload = steps.find((step) => step.with?.path === 'test-results/lighthouse');
+  expect(upload?.if).toBe('always()');
+});
+
+test('Lighthouse запускается проектом Playwright: старой настройки lhci и своего сервера нет', () => {
+  expect(existsSync('lighthouserc.json')).toBe(false);
+  expect(existsSync('scripts/lighthouse-server.mjs')).toBe(false);
+  expect(pkg.scripts.lighthouse).toBe('LIGHTHOUSE=1 playwright test --project=lighthouse --trace off');
+});
+
+test('проект lighthouse есть только с LIGHTHOUSE=1, зависит от setup, остальные проекты его файл не берут', async () => {
+  process.env.LIGHTHOUSE = '1';
+  vi.resetModules();
+  const { default: config } = await import('../../playwright.config');
+  delete process.env.LIGHTHOUSE;
+  const lighthouse = config.projects?.find((p) => p.name === 'lighthouse');
+  expect(lighthouse?.dependencies).toEqual(['setup']);
+  expect(String(lighthouse?.testMatch)).toContain('lighthouse');
+  for (const name of ['phone', 'desktop', 'narrow']) {
+    const project = config.projects?.find((p) => p.name === name);
+    expect((project?.testIgnore as RegExp[]).some((re) => re.test('tests/e2e/lighthouse.spec.ts')), name).toBe(true);
+  }
+  vi.resetModules();
+  const { default: plain } = await import('../../playwright.config');
+  expect(plain.projects?.some((p) => p.name === 'lighthouse')).toBe(false);
 });
 
 test('контейнер в задаче image получает все обязательные переменные окружения (итоговая проверка M1)', () => {
@@ -109,6 +141,7 @@ test('контейнер в задаче image получает все обяз�
 
 test('проект webkit не получает флаги запуска Chromium: WebKit с ними не стартует', async () => {
   process.env.PW_WEBKIT = '1';
+  vi.resetModules();
   const { default: config } = await import('../../playwright.config');
   const webkit = config.projects?.find((p) => p.name === 'webkit');
   expect(webkit).toBeDefined();

@@ -10,8 +10,9 @@
 //   org-people  клиент видит только людей своей организации и сотрудников портала;
 //   all         справочник: строки одинаковы для всех организаций;
 //   own-user    клиент видит только строки, где user_id его собственный, и хотя бы одну видит.
-//   clients-audience  общее содержимое для клиентов всех организаций: клиент видит только строки с audience = 'clients'
-//               (и хотя бы одну), строки internal не видит (знания, план M5, задача 2).
+//   published-audience  общее содержимое для клиентов всех организаций: клиент видит только строки с audience
+//               'public' и 'clients' (хотя бы одну каждой), строки internal не видит (знания, план M5, задача 2; веха K0,
+//               задача 1: клиент видит и публичное, ТЗ 18.5, решение владельца 0188, пункт 2).
 //   published-or-own  идеи (план M7, решение 2): клиент видит строки опубликованных идей клиентов всех организаций и
 //               свои строки (своя идея, свой комментарий, своя загрузка), и хотя бы одну. Идея на модерации, отклонённая
 //               и комментарий на проверке другого клиента ему не видны. Что считается "своим" и "опубликованным" для
@@ -37,6 +38,13 @@
 //               токеном, задаёт таблица CODE_AGENT в registry.test.ts (независимая проверка, находка I5); остальное
 //               закрыто, как у none. Утвердить не может (триггеры защиты), подробности в hda-code-access.test.ts.
 //
+// public: что видит актор public (посетитель без входа, веха K0, задача 1; ТЗ 18.10). Он не пишет ни в одну таблицу
+// ни под одной ролью; под hub_auth не видит ничего (withIdentity его не принимает).
+//   none        по умолчанию (поле не задано): ни одной строки;
+//   public-audience  опубликованное: только строки с audience = 'public', и хотя бы одну;
+//   public-space  пространство и его разделы с max_audience = 'public' (задача 2 вехи K0);
+//   reference   справочник без данных клиентов (модули Smartup, решение владельца 0188, пункт 3): все строки.
+//
 // app, auth: какие изменения разрешены ролям hub_app и hub_auth. Тест сверяет с правами в базе,
 // а остальные проверки берут отсюда, что должно быть закрыто (проверка main, Q2).
 
@@ -46,7 +54,7 @@ export type ClientAccess =
   | 'org-people'
   | 'all'
   | 'own-user'
-  | 'clients-audience'
+  | 'published-audience'
   | 'published-or-own'
   | 'decided-only'
   | 'shown-only'
@@ -54,7 +62,8 @@ export type ClientAccess =
   | 'space-audience';
 export type Write = 'insert' | 'update' | 'delete';
 export type AgentAccess = 'none' | 'via-view' | 'own-token-insert' | 'reports' | 'reference' | 'code-catalog';
-export type DomainObject = { client: ClientAccess; agent?: AgentAccess; app?: Write[]; auth?: Write[] };
+export type PublicAccess = 'none' | 'public-audience' | 'public-space' | 'reference';
+export type DomainObject = { client: ClientAccess; agent?: AgentAccess; public?: PublicAccess; app?: Write[]; auth?: Write[] };
 
 const IU: Write[] = ['insert', 'update'];
 const IUD: Write[] = ['insert', 'update', 'delete'];
@@ -149,14 +158,16 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdk_article_translations: { client: 'none', app: IU },
   // Источник решения ставится один раз и не меняется.
   hdk_article_sources: { client: 'none', app: ['insert'] },
-  // Копию пишут и снимают публикация и архив (публикующие роли и система).
-  hdk_published: { client: 'clients-audience', app: IUD },
+  // Копию пишут и снимают публикация и архив (публикующие роли и система). Посетитель читает только публичные строки
+  // (веха K0, задача 1).
+  hdk_published: { client: 'published-audience', public: 'public-audience', app: IUD },
   // Файлы загружают роли черновиков, итог антивируса и удаление за системой.
   hdk_article_files: { client: 'none', app: IUD },
   hdk_error_signatures: { client: 'none', app: IU },
   // Организации сигнатуры и исходы подсказки пишет только система; исходы удаляет ночная очистка (13 месяцев).
   hdk_signature_orgs: { client: 'none', app: IU },
-  hdk_search_documents: { client: 'clients-audience', app: IUD },
+  // Публичный поиск посетителя появится в K4: до тех пор индекс ему закрыт.
+  hdk_search_documents: { client: 'published-audience', app: IUD },
   hdk_deflection_events: { client: 'none', app: IUD },
   // Запросы подсказки без результата (план W6, решение 17): текст после маски, 90 дней. Пишет и удаляет система,
   // читают администратор и роли публикации решений. Клиент не видит.
@@ -165,10 +176,10 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // (читатель), меняет его, его названия, разделы и уровни управляющий (уровень 5); новое пространство создаёт
   // администратор. Клиент видит пространства до clients и public, их названия и разделы; уровни никому, кроме
   // управляющего и системы. Пространства и их названия не удаляются; запись роли admin неизменна (триггер).
-  hdk_spaces: { client: 'space-audience', app: IU },
-  hdk_space_translations: { client: 'space-audience', app: IU },
-  hdk_sections: { client: 'space-audience', app: IUD },
-  hdk_section_translations: { client: 'space-audience', app: IUD },
+  hdk_spaces: { client: 'space-audience', public: 'public-space', app: IU },
+  hdk_space_translations: { client: 'space-audience', public: 'public-space', app: IU },
+  hdk_sections: { client: 'space-audience', public: 'public-space', app: IUD },
+  hdk_section_translations: { client: 'space-audience', public: 'public-space', app: IUD },
   hdk_space_members: { client: 'none', app: IUD },
   // Идеи (веха M7, задача 1). Опубликованную идею видят клиенты всех организаций (FR-IDEA-06): границы организации
   // у неё нет, это и записано видом published-or-own. Идею на модерации видит только автор, отклонённую автор и
@@ -220,9 +231,10 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdn_telegram_updates: { client: 'none', app: ['insert', 'delete'] },
   // Справочники
   // Справочники с политикой "любой актор": агент тоже читает их целиком (веха M8b, задача 1), данных клиентов в них нет.
+  // Посетитель (веха K0, задача 1) читает только модули: календари и сроки SLA ему закрыты явным перечнем акторов.
   hdr_business_calendars: { client: 'all', agent: 'reference', app: IU },
   hdr_l1_playbooks: { client: 'none', app: IUD },
-  hdr_product_modules: { client: 'all', agent: 'reference', app: IUD },
+  hdr_product_modules: { client: 'all', agent: 'reference', public: 'reference', app: IUD },
   hdr_reply_templates: { client: 'none', app: IU },
   hdr_sla_policies: { client: 'all', agent: 'reference', app: IU },
   // Теги обращений (веха M8): создаёт сотрудник с правом записи, меняет и удаляет администратор, клиент не видит.

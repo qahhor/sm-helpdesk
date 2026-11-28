@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { getOrganization, listInvitations, memberForStaff, pageMembersForStaff, listOrgDomains, requireStaffActor } from '@/modules/hdu/api';
 import { EmailDomains } from './EmailDomains';
@@ -54,7 +55,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   const anonymizeId = firstParam(query.anonymize);
   const anonymizing = isAdmin && anonymizeId ? await memberForStaff(staff, org.orgId, anonymizeId) : null;
   const t = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   const locale = await getLocale();
   const here = `/${locale}/agent/organizations/${org.orgId}`;
 
@@ -79,7 +80,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
       </dl>
       <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">
         {org.aiConsentOn && org.aiConsentRef
-          ? t('orgs.aiConsent', { date: format.dateTime(new Date(`${org.aiConsentOn}T00:00:00Z`), { dateStyle: 'medium', timeZone: 'UTC' }), ref: org.aiConsentRef })
+          ? t('orgs.aiConsent', { date: d.date(new Date(`${org.aiConsentOn}T00:00:00Z`), 'UTC'), ref: org.aiConsentRef })
           : t('orgs.aiConsentNone')}
       </p>
       {staff.actor.staffRole === 'admin' && (
@@ -255,7 +256,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
           <CardContent className="flex flex-col gap-3">
             <p className="text-sm text-secondary-foreground" data-testid="org-contract-end">
               {org.contractEndsOn
-                ? t('orgs.contract.endsOn', { date: format.dateTime(new Date(`${org.contractEndsOn}T00:00:00Z`), { dateStyle: 'medium', timeZone: 'UTC' }) })
+                ? t('orgs.contract.endsOn', { date: d.date(new Date(`${org.contractEndsOn}T00:00:00Z`), 'UTC') })
                 : t('orgs.contract.none')}
             </p>
             <p className="text-sm text-secondary-foreground">{t('orgs.contract.hint')}</p>
@@ -443,7 +444,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                     <tr key={invitation.invitationId} className="h-row border-b border-border last:border-b-0">
                       <td className={cell}>{invitation.email}</td>
                       <td className={cell}>{t(`orgs.roles.${invitation.role}`)}</td>
-                      <td className={cell}>{format.dateTime(invitation.expiresOn, { dateStyle: 'medium' })}</td>
+                      <td className={cell}>{d.date(invitation.expiresOn)}</td>
                       <td className={cell}>{t(`orgs.invitationStates.${invitation.status}`)}</td>
                       <td className={`${cell} py-1 text-end`}>
                         {invitation.status === 'pending' && (

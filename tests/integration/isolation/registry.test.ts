@@ -1,7 +1,8 @@
+import type { PoolClient } from 'pg';
 import { expect, test } from 'vitest';
 import { seedAgentToken } from '../helpers/agent';
 import { asActor, pools } from '../helpers/db';
-import { seedEverything } from './seed-everything';
+import { seedEverything, seedPublicArticle } from './seed-everything';
 import { DOMAIN_OBJECTS, type Write } from './tables';
 
 /** Опубликованная идея (решение 2 плана M7): видна клиентам всех организаций. */
@@ -78,6 +79,8 @@ test('запрос без актора не возвращает ни одной
 
 test('клиент видит в каждой таблице ровно то, что записано в наборе', async () => {
   const f = await seedEverything();
+  // Публичная статья: клиент видит и её (веха K0, задача 1), вид published-audience проверяет обе аудитории.
+  await seedPublicArticle();
   const people = new Set(
     (await pools.root.query(`select user_id from hdu_memberships where org_id = $1 union select user_id from hdu_staff where state = 'active'`, [f.orgA.orgId])).rows.map(
       (row) => row.user_id as string,
@@ -93,7 +96,7 @@ test('клиент видит в каждой таблице ровно то, ч
           ? PUBLISHED_OR_OWN[name]!.column
           : rule.client === 'space-audience'
             ? SPACE_AUDIENCE[name]!.column
-            : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'clients-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
+            : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
       const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${column} from ${name}`)));
       seen += rows.length;
       const label = `${name} для ${actor.orgRole}`;
@@ -102,7 +105,10 @@ test('клиент видит в каждой таблице ровно то, ч
       if (rule.client === 'own-org') expect(rows.filter((row) => row.org_id !== f.orgA.orgId), label).toEqual([]);
       if (rule.client === 'org-people') expect(rows.filter((row) => !people.has(row.user_id as string)), label).toEqual([]);
       if (rule.client === 'own-user') expect(rows.filter((row) => row.user_id !== actor.userId), label).toEqual([]);
-      if (rule.client === 'clients-audience') expect(rows.filter((row) => row.audience !== 'clients'), label).toEqual([]);
+      if (rule.client === 'published-audience') {
+        expect(rows.filter((row) => row.audience !== 'clients' && row.audience !== 'public'), label).toEqual([]);
+        for (const audience of ['public', 'clients']) expect(rows.filter((row) => row.audience === audience).length, `${label}: ${audience}`).toBeGreaterThan(0);
+      }
       if (rule.client === 'decided-only') expect(rows.filter((row) => row.status !== 'decided' && row.status !== 'lapsed'), label).toEqual([]);
       if (rule.client === 'shown-only') {
         // Суперпользователь проверяет по таблицам, что каждая прочитанная строка показана законно (решение 2).
@@ -254,12 +260,100 @@ const SPACE_AUDIENCE: Record<string, { column: string; space: string }> = {
   hdk_section_translations: { column: 'translation_id as id', space: `select x.translation_id as id, s.space_id from hdk_section_translations x join hdk_sections s using (section_id)` },
 };
 
-async function spaceAudienceViolations(name: string, rows: Record<string, unknown>[]): Promise<unknown[]> {
+async function spaceAudienceViolations(name: string, rows: Record<string, unknown>[], allowed: readonly string[] = ['clients', 'public']): Promise<unknown[]> {
   const probe = SPACE_AUDIENCE[name];
   expect(probe, `${name}: нет проверки space-audience`).toBeDefined();
   const bad = await pools.root.query(
-    `select r.id from (${probe!.space}) r join hdk_spaces sp on sp.space_id = r.space_id where r.id = any($1::uuid[]) and sp.max_audience not in ('clients', 'public')`,
-    [rows.map((row) => row.id)],
+    `select r.id from (${probe!.space}) r join hdk_spaces sp on sp.space_id = r.space_id where r.id = any($1::uuid[]) and not (sp.max_audience = any($2::text[]))`,
+    [rows.map((row) => row.id), allowed],
   );
   return bad.rows;
 }
+
+/**
+ * Актор public (веха K0, задача 1; ТЗ 18.10, K-T1): посетитель без входа проходит по каждому объекту схемы public, включая
+ * таблицы идентичности hdu_*, под обеими ролями приложения. Читает только то, что записано в поле public набора (и только
+ * под hub_app), ничего не вставляет, не меняет и не удаляет нигде, в том числе в справочнике, который читает. Схема auth
+ * библиотеки входа роли hub_app недоступна; под hub_auth актор public не открывается: withIdentity его не принимает
+ * (kb-public-actor.test.ts).
+ */
+/** Запрос под ролью приложения от актора public без триггеров (только права и политики RLS); всегда откатывается. */
+async function policyOnly(role: 'hub_app' | 'hub_auth', fn: (c: PoolClient) => Promise<unknown>): Promise<unknown> {
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query(`set local session_replication_role = replica`);
+    await client.query(`set local role ${role}`);
+    await client.query(`select set_config('app.actor_type', 'public', true)`);
+    return await fn(client);
+  } finally {
+    await client.query('rollback').catch(() => {});
+    client.release();
+  }
+}
+
+test('актор public читает только опубликованное для всех и справочник модулей и ничего не пишет ни под одной ролью', async () => {
+  await seedEverything();
+  await seedPublicArticle();
+  const visitor = { type: 'public' } as const;
+  const columns = await pools.owner.query(`select table_name, column_name, ordinal_position from information_schema.columns where table_schema = 'public' order by ordinal_position`);
+  const firstColumn = new Map<string, string>();
+  for (const row of columns.rows) if (!firstColumn.has(row.table_name)) firstColumn.set(row.table_name as string, row.column_name as string);
+  for (const [name, rule] of Object.entries(DOMAIN_OBJECTS)) {
+    const access = rule.public ?? 'none';
+    for (const [role, pool] of [
+      ['hub_app', pools.app],
+      ['hub_auth', pools.auth],
+    ] as const) {
+      const label = `${name} для public под ${role}`;
+      const column = access === 'public-audience' ? 'audience' : access === 'public-space' ? SPACE_AUDIENCE[name]!.column : '1';
+      const seen = await rowsOrDenied(asActor(pool, visitor, (c) => c.query(`select ${column} from ${name}`)));
+      if (role === 'hub_auth' || access === 'none') expect(seen, label).toEqual([]);
+      else if (access === 'public-audience') {
+        expect(seen.length, label).toBeGreaterThan(0);
+        expect(seen.filter((row) => row.audience !== 'public'), label).toEqual([]);
+      } else if (access === 'reference') expect(seen.length, label).toBe((await pools.root.query(`select 1 from ${name}`)).rowCount);
+      else if (access === 'public-space') {
+        // Пространства знаний (веха K0, задача 2): только Справка (max_audience public) и её разделы, и хотя бы одна строка.
+        expect(seen.length, label).toBeGreaterThan(0);
+        expect(await spaceAudienceViolations(name, seen, ['public']), label).toEqual([]);
+      } else throw new Error(`${name}: вид ${access} проверяет тест своей таблицы`);
+
+      // Вставка копии настоящей строки (только столбцы, на которые у роли есть право): отказ правом или политикой,
+      // а не ограничением таблицы. Ограничение после политики означало бы, что политика строку пропустила. Триггеры
+      // защиты срабатывают раньше политики и закрыли бы её собой, поэтому вставка идёт с выключенными триггерами
+      // (session_replication_role = replica ставит суперпользователь, затем роль приложения): проверяется сама политика.
+      const writable = (
+        await pools.owner.query(
+          `select column_name from information_schema.columns
+            where table_schema = 'public' and table_name = $1 and is_generated = 'NEVER' and identity_generation is null
+              and has_column_privilege($2, format('public.%I', table_name), column_name, 'INSERT')`,
+          [name, role],
+        )
+      ).rows.map((row) => row.column_name as string);
+      if (writable.length > 0) {
+        const list = writable.map((c) => `"${c}"`).join(', ');
+        const sample = (await pools.root.query(`select to_jsonb(t) as row from ${name} t limit 1`)).rows[0]?.row ?? {};
+        await expect(
+          policyOnly(role, (c) => c.query(`insert into ${name} (${list}) select ${list} from jsonb_populate_record(null::${name}, $1)`, [sample])),
+          `insert ${label}`,
+        ).rejects.toThrow(/permission denied|row-level security|cannot insert into view/);
+      }
+      for (const statement of [`update ${name} set ${firstColumn.get(name)} = ${firstColumn.get(name)}`, `delete from ${name}`]) {
+        const changed = await asActor(pool, visitor, (c) => c.query(statement)).then(
+          (r) => r.rowCount ?? 0,
+          (error) => {
+            expect(String(error), `${statement} под ${role}`).toMatch(/permission denied|cannot (update|delete from) view/);
+            return 0;
+          },
+        );
+        expect(changed, `${statement} под ${role} от public`).toBe(0);
+      }
+    }
+  }
+  // Схема auth (учётные записи, сессии библиотеки входа) роли hub_app закрыта целиком.
+  const authTables = (await pools.owner.query(`select table_name from information_schema.tables where table_schema = 'auth'`)).rows.map((row) => row.table_name as string);
+  expect(authTables.length).toBeGreaterThan(0);
+  for (const table of authTables)
+    await expect(asActor(pools.app, visitor, (c) => c.query(`select 1 from auth."${table}"`)), `auth.${table} под hub_app`).rejects.toThrow(/permission denied/);
+});

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { ideaPage } from '@/modules/hdi/api/board';
@@ -32,12 +33,13 @@ export default async function ClientIdeaPage({ params, searchParams }: { params:
   const idea = await ideaPage(client, { number, locale });
   if (!idea) notFound();
   const t = await getTranslations('client.ideas');
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const status = firstParam(search.status) ?? '';
   const modules = idea.moduleId ? await listActiveModules(client.actor, locale) : [];
   const moduleName = modules.find((m) => m.moduleId === idea.moduleId)?.name ?? null;
-  const date = (value: string | Date) => format.dateTime(typeof value === 'string' ? new Date(`${value}T12:00:00Z`) : value, { dateStyle: 'long', timeZone: typeof value === 'string' ? 'UTC' : undefined });
+  // Дата выпуска (ГГГГ-ММ-ДД) читается полднем UTC: в Ташкенте тот же день.
+  const date = (value: string | Date) => d.date(typeof value === 'string' ? new Date(`${value}T12:00:00Z`) : value);
   const errorCode = status.startsWith('error-') ? status.slice(6) : null;
   const known = ['rate_limited', 'not_found', 'voting_closed', 'invalid_input', 'not_editable', 'forbidden', 'comments_closed'];
 
@@ -123,7 +125,7 @@ export default async function ClientIdeaPage({ params, searchParams }: { params:
           </h2>
           <ul className="flex flex-col gap-1 text-secondary-foreground">
             {idea.publishedOn && <li>{t('page.publishedOn', { date: date(idea.publishedOn) })}</li>}
-            {idea.selectedCycle && <li>{t('board.selectedIn', { month: format.dateTime(cycleMonth(idea.selectedCycle), { month: 'long', year: 'numeric', timeZone: 'UTC' }) })}</li>}
+            {idea.selectedCycle && <li>{t('board.selectedIn', { month: d.month(cycleMonth(idea.selectedCycle)) })}</li>}
             {idea.releasedIn && idea.releasedOn && <li>{t('page.releasedOn', { version: idea.releasedIn, date: date(idea.releasedOn) })}</li>}
           </ul>
         </section>

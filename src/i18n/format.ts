@@ -25,11 +25,15 @@ export function formatDate(d: Date, locale: Locale, timeZone: string = TIME_ZONE
   }).format(d);
 }
 
-/** Время: 16:30. Пишется только рядом со словом дня ("сегодня, 16:30", "в понедельник после 08:00"). */
-export function formatTime(d: Date, locale: Locale, timeZone: string = TIME_ZONE): string {
+/**
+ * Время: 16:30. Пишется только рядом со словом дня ("сегодня, 16:30", "в понедельник после 08:00"). С секундами
+ * (16:30:05) только отметка сохранения редактора: два сохранения одной минуты должны различаться.
+ */
+export function formatTime(d: Date, locale: Locale, timeZone: string = TIME_ZONE, { seconds = false }: { seconds?: boolean } = {}): string {
   return new Intl.DateTimeFormat(FORMAT_LOCALES[locale].date, {
     hour: '2-digit',
     minute: '2-digit',
+    ...(seconds ? { second: '2-digit' } : {}),
     hourCycle: 'h23',
     timeZone,
   }).format(d);

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { LOCALES } from '@/i18n/locales';
 import { firstParam } from '@/lib/search-params';
@@ -46,7 +47,7 @@ export default async function AgentProblemPage({ params, searchParams }: { param
   const s = await getTranslations('agent.problems');
   const ts = await getTranslations('agent.queues');
   const locale = await getLocale();
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const status = firstParam(search.status) ?? '';
   const code = status.startsWith('error-') ? status.slice(6) : null;
@@ -60,7 +61,7 @@ export default async function AgentProblemPage({ params, searchParams }: { param
   const modules = await listActiveModules(staff.actor, locale);
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
   const canWrite = (PROBLEM_WRITER_ROLES as readonly string[]).includes(staff.actor.staffRole) && card.status !== 'closed';
-  const when = (value: Date | null) => (value ? format.dateTime(value, { dateStyle: 'medium', timeStyle: 'short' }) : s('info.never'));
+  const when = (value: Date | null) => (value ? d.dateTime(value) : s('info.never'));
   const hidden = <input type="hidden" name="number" value={card.number} />;
   const updates = await listBroadcasts(staff, card.number);
   const devTask = await readDevTaskForProblem(staff, card.number);

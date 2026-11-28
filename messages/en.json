@@ -4683,7 +4683,7 @@
       "done": "Digest marked as reviewed",
       "error": "Could not mark the digest",
       "createdOn": "Saved {time}",
-      "period": "Period: {from} - {to}",
+      "period": "Period: {period}",
       "tickets": "Requests",
       "review": "Reviewed",
       "reviewedOn": "Reviewed {time}",

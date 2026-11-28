@@ -4683,7 +4683,7 @@
       "done": "Xulosa ko'rib chiqilgan deb belgilandi",
       "error": "Xulosani belgilab bo'lmadi",
       "createdOn": "Yozilgan: {time}",
-      "period": "Davr: {from} - {to}",
+      "period": "Davr: {period}",
       "tickets": "Murojaatlar",
       "review": "Ko'rib chiqildi",
       "reviewedOn": "Ko'rib chiqildi: {time}",

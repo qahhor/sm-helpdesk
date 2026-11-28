@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { HDP_ERROR_CODES, PROBLEM_STATUSES, PROBLEM_WRITER_ROLES, type ProblemStatus, problemRef } from '@/modules/hdp/api';
@@ -31,7 +32,7 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.problems');
   const locale = await getLocale();
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const rawStatus = firstParam(search.status) ?? '';
   const error = rawStatus.startsWith('error-') ? rawStatus.slice(6) : null;
@@ -43,7 +44,7 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
   const canWrite = (PROBLEM_WRITER_ROLES as readonly string[]).includes(staff.actor.staffRole);
   const spikes = (await listSpikes(staff)).map((row) => ({ ...row, detectedOn: row.detectedOn.toISOString(), problemRef: row.problemNumber !== null ? problemRef(row.problemNumber) : null }));
-  const when = (iso: string) => format.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (iso: string) => d.dateTime(new Date(iso));
 
   return (
     <>
@@ -129,7 +130,7 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
                     <td className="px-3 py-3">{row.moduleId ? (moduleName.get(row.moduleId) ?? '') : ''}</td>
                     <td className="px-3 py-3 tabular-nums">{row.ticketCount}</td>
                     <td className="px-3 py-3 tabular-nums">{row.orgCount}</td>
-                    <td className="whitespace-nowrap px-3 py-3">{row.lastSeenOn ? format.dateTime(row.lastSeenOn, { dateStyle: 'medium', timeStyle: 'short' }) : s('info.never')}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{row.lastSeenOn ? d.dateTime(row.lastSeenOn) : s('info.never')}</td>
                   </tr>
                 ))}
               </tbody>

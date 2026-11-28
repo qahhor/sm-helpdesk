@@ -1,7 +1,9 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { formatCalendar, formatDateTime } from '../../src/i18n/format';
+import { formatCalendar, formatDateRange, formatDateTime } from '../../src/i18n/format';
+import { callOk, e2eMcpClient, seedAgentForE2e } from './helpers/agent';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
 import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
@@ -112,5 +114,52 @@ test.describe('widget', () => {
     await expect(ack).toContainText(FIXED_TEXT);
     await expect(ack).toContainText(formatDateTime(new Date(due), 'ru', zone));
     await expect(ack).not.toContainText(OLD_FORMAT);
+  });
+});
+
+test.describe('agent', () => {
+  test.use({ storageState: storageStateOf('l1') });
+  test.beforeEach(({}, info) => {
+    test.skip(info.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке');
+  });
+
+  test('queue preview shows the last message as calendar', async ({ page, browser }) => {
+    const stamp = `Проверка даты в очереди ${Date.now()}`;
+    const number = await createClientTicket(browser, stamp);
+    const [last] = await dbRows<{ created_on: Date }>(
+      `select m.created_on from hdt_ticket_messages m join hdt_tickets t using (ticket_id) where t.number = $1 order by m.created_on desc limit 1`,
+      [number],
+    );
+    const expected = formatCalendar(last!.created_on, 'ru', new Date());
+    expect(expected).toMatch(/^(сегодня|вчера), \d{2}:\d{2}$/);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(`/ru/agent/queues?queue=all&sort=updated&q=${encodeURIComponent(stamp)}&open=${number}`);
+    await expect(page.getByRole('complementary', { name: 'Обращение рядом со списком' })).toContainText(expected);
+  });
+
+  test('solution editor marks the save time with seconds', async ({ page }) => {
+    await page.goto('/ru/agent/solutions/new');
+    await page.getByLabel('Заголовок').fill(`Проверка отметки сохранения ${Date.now()}`);
+    await page.getByRole('button', { name: 'Создать' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
+    await page.locator('.doc-editor').locator(':scope > p').first().click();
+    await page.keyboard.type('Остаток не списывается');
+    await expect(page.getByTestId('save-status')).toHaveText(/^Сохранено в \d{2}:\d{2}:\d{2}$/, { timeout: 15_000 });
+  });
+
+  test('digest period is a hyphen range', async ({ page }) => {
+    test.setTimeout(120_000);
+    const agent = await seedAgentForE2e(['create_report']);
+    const out = await callOk(e2eMcpClient(agent.value), 'create_report', { kind: 'morning', title: `Период ${Date.now()}`, body: 'Новых обращений: 3.' });
+    const id = (out.report as { id: string }).id;
+    const from = '2026-11-10T04:00:00Z';
+    const to = '2026-11-17T13:00:00Z';
+    await dbRows(`update hda_agent_reports set period_from = $2, period_to = $3 where report_id = $1`, [id, from, to]);
+    await page.goto(`/ru/agent/digests/${id}`);
+    const card = page.getByTestId('agent-digest');
+    const range = formatDateRange(new Date(from), new Date(to), 'ru', { time: true });
+    expect(range).toBe('10.11.2026, 09:00 - 17.11.2026, 18:00');
+    await expect(card).toContainText(`Период: ${range}`);
+    await noDashes(page);
   });
 });

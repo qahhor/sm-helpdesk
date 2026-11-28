@@ -1,4 +1,5 @@
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { BOARD_QUERY_MAX, IDEA_STATUSES, type IdeaStatus, ideaRef } from '@/modules/hdi/api/constants';
 import { isHdiError } from '@/modules/hdi/api/errors';
@@ -33,6 +34,7 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
   const ci = await getTranslations('client.ideas');
   const locale = await getLocale();
   const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const tab: Tab = (TABS as readonly string[]).includes(firstParam(search.tab) ?? '') ? (firstParam(search.tab) as Tab) : 'moderation';
   const status = (IDEA_STATUSES as readonly string[]).includes(firstParam(search.status) ?? '') ? (firstParam(search.status) as IdeaStatus) : undefined;
@@ -147,7 +149,7 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
                       </td>
                       <td className="px-3 py-3">{c.authorName}</td>
                       <td className="whitespace-pre-wrap break-words px-3 py-3">{c.body}</td>
-                      <td className="whitespace-nowrap px-3 py-3">{format.dateTime(c.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                      <td className="whitespace-nowrap px-3 py-3">{d.dateTime(c.createdOn)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -187,7 +189,7 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
                     </td>
                     <td className="px-3 py-3 tabular-nums">{s('votesCell', { votes: row.voteCount, orgs: row.orgCount })}</td>
                     <td className="px-3 py-3 tabular-nums">{format.number(row.commentCount)}</td>
-                    <td className="whitespace-nowrap px-3 py-3">{format.dateTime(row.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{d.dateTime(row.createdOn)}</td>
                   </tr>
                 ))}
               </tbody>

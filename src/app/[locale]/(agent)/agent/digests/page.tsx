@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { REPORT_KINDS } from '@/modules/hda/api/constants';
@@ -23,7 +24,7 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.digests');
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const kindRaw = firstParam(search.kind) ?? '';
   const statusRaw = firstParam(search.status) ?? '';
@@ -83,7 +84,7 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
               <tbody>
                 {items.map((row) => (
                   <tr key={row.id} className="border-b border-border align-top last:border-b-0" data-digest-row={row.id}>
-                    <td className="whitespace-nowrap px-3 py-3">{format.dateTime(row.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{d.dateTime(row.createdOn)}</td>
                     <td className="px-3 py-3">{s(`kinds.${row.kind}`)}</td>
                     <td className="break-words px-3 py-3">
                       <Link href={`/agent/digests/${row.id}`} className="text-link underline underline-offset-2">

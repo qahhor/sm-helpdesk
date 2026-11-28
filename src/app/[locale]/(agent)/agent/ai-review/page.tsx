@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { AI_REVIEW_RESULTS } from '@/modules/hda/api/constants';
 import { type AiReviewRow, aiReviewList } from '@/modules/hda/api/review';
@@ -22,7 +23,7 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const r = await getTranslations('agent.aiReview');
-  const format = await getFormatter();
+  const d = await getDates();
   const params = await searchParams;
   const list = await aiReviewList(staff);
   const canReview = REVIEWERS.includes(staff.actor.staffRole);
@@ -53,7 +54,7 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
                     <Link href={`/agent/tickets/SUP-${row.number}`} className="font-semibold text-link hover:underline">
                       SUP-{row.number}
                     </Link>
-                    <span className="block text-xs text-muted-foreground">{format.dateTime(row.createdOn, { dateStyle: 'short', timeStyle: 'short' })}</span>
+                    <span className="block text-xs text-muted-foreground">{d.dateTime(row.createdOn)}</span>
                   </td>
                   <td className={cell}>
                     {row.solutionNumber ? (

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { LOCALES } from '@/i18n/locales';
 import { DECLINE_REASON_MAX, IDEA_BODY_MAX, IDEA_TITLE_MAX, ideaRef, parseIdeaNumber, RELEASE_VERSION_MAX, tashkentDate } from '@/modules/hdi/api/constants';
@@ -54,7 +55,7 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
   const s = await getTranslations('agent.ideas');
   const ci = await getTranslations('client.ideas');
   const locale = await getLocale();
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const status = firstParam(search.status) ?? '';
   const code = status.startsWith('error-') ? status.slice(6) : null;
@@ -97,11 +98,11 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
               <dt className="text-secondary-foreground">{s('fields.votes')}</dt>
               <dd className="tabular-nums">{s('votesCell', { votes: card.voteCount, orgs: card.orgCount })}</dd>
               <dt className="text-secondary-foreground">{s('fields.created')}</dt>
-              <dd>{format.dateTime(card.createdOn, { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+              <dd>{d.dateTime(card.createdOn)}</dd>
               {card.publishedOn && (
                 <>
                   <dt className="text-secondary-foreground">{s('fields.published')}</dt>
-                  <dd>{format.dateTime(card.publishedOn, { dateStyle: 'medium', timeStyle: 'short' })}</dd>
+                  <dd>{d.dateTime(card.publishedOn)}</dd>
                 </>
               )}
               {card.mergedInto && (

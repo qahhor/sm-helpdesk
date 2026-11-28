@@ -156,3 +156,9 @@ test('explicit time zone overrides Tashkent', () => {
   expect(formatWeekday(midnight, 'en', 'UTC')).toBe('Monday');
   expect(formatWeekday(midnight, 'en')).toBe('Tuesday');
 });
+
+test('time with seconds for the editor save mark', () => {
+  const at = new Date('2026-11-10T11:30:05Z');
+  expect(formatTime(at, 'ru', undefined, { seconds: true })).toBe('16:30:05');
+  expect(formatTime(at, 'en', undefined, { seconds: true })).toBe('16:30:05');
+});

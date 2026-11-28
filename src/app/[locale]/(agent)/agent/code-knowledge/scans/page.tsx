@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { listCodeScans } from '@/modules/hda/api/code-knowledge';
 import { CODE_READER_ROLES } from '@/modules/hda/api/constants';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -17,7 +18,7 @@ export default async function CodeScansPage() {
   const staff = await requireStaffActor({ roles: [...CODE_READER_ROLES] });
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.codeKnowledge');
-  const format = await getFormatter();
+  const d = await getDates();
   const scans = await listCodeScans(staff);
   return (
     <>
@@ -47,7 +48,7 @@ export default async function CodeScansPage() {
               <tbody>
                 {scans.map((scan) => (
                   <tr key={scan.scanId} className="border-b border-border align-top last:border-b-0" data-code-scan={scan.scanKey}>
-                    <td className="whitespace-nowrap px-3 py-3">{format.dateTime(scan.receivedOn, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{d.dateTime(scan.receivedOn)}</td>
                     <td className="break-all px-3 py-3">{scan.repository}</td>
                     <td className="px-3 py-3 font-mono text-xs">{scan.commit}</td>
                     <td className="px-3 py-3">

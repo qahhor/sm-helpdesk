@@ -77,11 +77,11 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
                 )}
                 <td className={`${cell} whitespace-nowrap`}>{time}</td>
                 <td className={`${cell} font-mono text-xs`}>{row.template}</td>
-                <td className={`${cell} wrap-anywhere`}>
+                <td className={cell}>
                   {row.recipientKind === 'oncall' ? (
                     <>
                       {t('oncall')}
-                      {row.recipient && <span className="block text-xs text-secondary-foreground">{row.recipient}</span>}
+                      {row.recipient && <span className="block break-all text-xs text-secondary-foreground">{row.recipient}</span>}
                     </>
                   ) : (
                     (row.recipientUserId && lookup.names.get(row.recipientUserId)) || t('unknownUser')

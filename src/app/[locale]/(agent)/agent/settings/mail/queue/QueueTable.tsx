@@ -1,4 +1,5 @@
 import { getLocale, getTranslations } from 'next-intl/server';
+import type { ReactNode } from 'react';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
@@ -7,7 +8,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 
 // Таблицы экрана "Очередь писем" (план W9, задача 1, решение 2). Тема, адрес и причина выводятся как текст: разметка
-// из письма не исполняется. Текста письма, заголовков и ссылки на исходное письмо в данных строки нет.
+// из письма не исполняется, адреса почты в причине скрыты (queueReason). Текста письма, заголовков и ссылки на
+// исходное письмо в данных строки нет.
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
@@ -43,50 +45,101 @@ function TicketLink({ ticketId, numbers, none }: { ticketId: string | null; numb
   );
 }
 
+/** Подпись и значение в блоке строки узкой карточки. */
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col">
+      <dt className="text-xs font-medium text-secondary-foreground">{label}</dt>
+      <dd className="min-w-0 wrap-anywhere">{children}</dd>
+    </div>
+  );
+}
+
+// Таблица только в широкой карточке (от 48rem, контейнерный запрос по шкале Tailwind): в более узкой столбцы сжимались
+// до слова, и причина уходила за край карточки. В узкой карточке каждая строка очереди выводится отдельным блоком:
+// время, статус и причина сверху, остальное ниже. Флажок повтора есть в обоих видах, повторы значений убирает действие.
+const wide = 'hidden overflow-x-auto @3xl:block';
+const narrow = 'flex flex-col @3xl:hidden';
+const entry = 'flex flex-col gap-2 border-b border-border px-3 py-3 text-sm last:border-b-0';
+
 export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: OutboxQueueRow[]; lookup: Lookup; tab: 'sent' | 'failed'; selectable?: boolean }) {
   const { t, locale } = await texts();
   if (rows.length === 0) return <Empty text={t(`empty.${tab}`)} />;
   const reason = (value: QueueReason | null) =>
-    value ? [value.code ? t(`reasons.${value.code}`) : null, value.detail || null].filter(Boolean).join(': ') : t('none');
+    value ? [value.code ? t(`reasons.${value.code}`, { status: value.status ?? 0 }) : null, value.detail || null].filter(Boolean).join(': ') : t('none');
+  const view = rows.map((row) => {
+    const time = formatDateTime(row.createdOn, locale);
+    const name = row.recipientKind === 'oncall' ? row.recipient || t('oncall') : (row.recipientUserId && lookup.names.get(row.recipientUserId)) || t('unknownUser');
+    const box = () =>
+      selectable && row.retryable ? (
+        <input
+          type="checkbox"
+          name="ids"
+          value={row.outboxId}
+          form="mail-queue-retry"
+          aria-label={t('selectRow', { template: row.template, recipient: name, time })}
+          className="size-4 accent-primary"
+        />
+      ) : null;
+    const recipient =
+      row.recipientKind === 'oncall' ? (
+        <>
+          {t('oncall')}
+          {row.recipient && <span className="block wrap-anywhere text-xs text-secondary-foreground">{row.recipient}</span>}
+        </>
+      ) : (
+        name
+      );
+    return { row, time, box, recipient, text: reason(row.reason) };
+  });
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border">
-            {selectable && <th scope="col" className={head}>{t('columns.select')}</th>}
-            <th scope="col" className={head}>{t('columns.time')}</th>
-            <th scope="col" className={head}>{t('columns.template')}</th>
-            <th scope="col" className={head}>{t('columns.recipient')}</th>
-            <th scope="col" className={head}>{t('columns.ticket')}</th>
-            <th scope="col" className={head}>{t('columns.status')}</th>
-            <th scope="col" className={head}>{t('columns.attempts')}</th>
-            <th scope="col" className={head}>{t('columns.reason')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const time = formatDateTime(row.createdOn, locale);
-            return (
-              <tr key={row.outboxId} className="border-b border-border last:border-b-0">
-                {selectable && (
-                  <td className={cell}>
-                    {row.retryable && (
-                      <input type="checkbox" name="ids" value={row.outboxId} form="mail-queue-retry" aria-label={t('selectRow', { time })} className="size-4 accent-primary" />
-                    )}
-                  </td>
-                )}
-                <td className={`${cell} whitespace-nowrap`}>{time}</td>
+    <Card className="@container">
+      <ul className={narrow}>
+        {view.map(({ row, time, box, recipient, text }) => (
+          <li key={row.outboxId} data-queue-entry className={entry}>
+            <div className="flex flex-wrap items-center gap-2">
+              {box()}
+              <span className="font-medium">{time}</span>
+              <StatusLabel tone={STATUS_TONES[row.status]}>{t(`statuses.${row.status}`)}</StatusLabel>
+            </div>
+            <p data-queue-reason className="wrap-anywhere">
+              <span className="text-secondary-foreground">{t('columns.reason')}: </span>
+              {text}
+            </p>
+            <dl className="grid grid-cols-2 gap-2">
+              <Field label={t('columns.recipient')}>{recipient}</Field>
+              <Field label={t('columns.ticket')}>
+                <TicketLink ticketId={row.ticketId} numbers={lookup.numbers} none={t('none')} />
+              </Field>
+              <Field label={t('columns.template')}>
+                <span className="font-mono text-xs">{row.template}</span>
+              </Field>
+              <Field label={t('columns.attempts')}>{row.attempts}</Field>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className={wide}>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border">
+              {selectable && <th scope="col" className={head}>{t('columns.select')}</th>}
+              <th scope="col" className={head}>{t('columns.time')}</th>
+              <th scope="col" className={head}>{t('columns.template')}</th>
+              <th scope="col" className={head}>{t('columns.recipient')}</th>
+              <th scope="col" className={head}>{t('columns.ticket')}</th>
+              <th scope="col" className={head}>{t('columns.status')}</th>
+              <th scope="col" className={head}>{t('columns.attempts')}</th>
+              <th scope="col" className={head}>{t('columns.reason')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {view.map(({ row, time, box, recipient, text }) => (
+              <tr key={row.outboxId} data-queue-entry className="border-b border-border last:border-b-0">
+                {selectable && <td className={cell}>{box()}</td>}
+                <td className={cell}>{time}</td>
                 <td className={`${cell} font-mono text-xs`}>{row.template}</td>
-                <td className={cell}>
-                  {row.recipientKind === 'oncall' ? (
-                    <>
-                      {t('oncall')}
-                      {row.recipient && <span className="block break-all text-xs text-secondary-foreground">{row.recipient}</span>}
-                    </>
-                  ) : (
-                    (row.recipientUserId && lookup.names.get(row.recipientUserId)) || t('unknownUser')
-                  )}
-                </td>
+                <td className={`${cell} min-w-48 wrap-anywhere`}>{recipient}</td>
                 <td className={`${cell} whitespace-nowrap`}>
                   <TicketLink ticketId={row.ticketId} numbers={lookup.numbers} none={t('none')} />
                 </td>
@@ -94,12 +147,14 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
                   <StatusLabel tone={STATUS_TONES[row.status]}>{t(`statuses.${row.status}`)}</StatusLabel>
                 </td>
                 <td className={cell}>{row.attempts}</td>
-                <td className={`${cell} wrap-anywhere`}>{reason(row.reason)}</td>
+                <td data-queue-reason className={`${cell} min-w-64 wrap-anywhere`}>
+                  {text}
+                </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }
@@ -108,33 +163,52 @@ export async function InboundTable({ rows, numbers }: { rows: InboundQueueRow[];
   const { t, locale } = await texts();
   if (rows.length === 0) return <Empty text={t('empty.inbound')} />;
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border">
-            <th scope="col" className={head}>{t('columns.time')}</th>
-            <th scope="col" className={head}>{t('columns.from')}</th>
-            <th scope="col" className={head}>{t('columns.subject')}</th>
-            <th scope="col" className={head}>{t('columns.kind')}</th>
-            <th scope="col" className={head}>{t('columns.ticket')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.inboundId} className="border-b border-border last:border-b-0">
-              <td className={`${cell} whitespace-nowrap`}>{formatDateTime(row.receivedOn, locale)}</td>
-              <td className={`${cell} wrap-anywhere`}>{row.fromAddress}</td>
-              <td className={`${cell} wrap-anywhere`}>{row.subject || t('none')}</td>
-              <td className={cell}>
-                <StatusLabel tone={KIND_TONES[row.kind]}>{t(`kinds.${row.kind}`)}</StatusLabel>
-              </td>
-              <td className={`${cell} whitespace-nowrap`}>
+    <Card className="@container">
+      <ul className={narrow}>
+        {rows.map((row) => (
+          <li key={row.inboundId} data-queue-entry className={entry}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{formatDateTime(row.receivedOn, locale)}</span>
+              <StatusLabel tone={KIND_TONES[row.kind]}>{t(`kinds.${row.kind}`)}</StatusLabel>
+            </div>
+            <dl className="grid grid-cols-1 gap-2">
+              <Field label={t('columns.subject')}>{row.subject || t('none')}</Field>
+              <Field label={t('columns.from')}>{row.fromAddress}</Field>
+              <Field label={t('columns.ticket')}>
                 <TicketLink ticketId={row.ticketId} numbers={numbers} none={t('none')} />
-              </td>
+              </Field>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div className={wide}>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border">
+              <th scope="col" className={head}>{t('columns.time')}</th>
+              <th scope="col" className={head}>{t('columns.from')}</th>
+              <th scope="col" className={head}>{t('columns.subject')}</th>
+              <th scope="col" className={head}>{t('columns.kind')}</th>
+              <th scope="col" className={head}>{t('columns.ticket')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.inboundId} data-queue-entry className="border-b border-border last:border-b-0">
+                <td className={cell}>{formatDateTime(row.receivedOn, locale)}</td>
+                <td className={`${cell} min-w-48 wrap-anywhere`}>{row.fromAddress}</td>
+                <td className={`${cell} min-w-64 wrap-anywhere`}>{row.subject || t('none')}</td>
+                <td className={cell}>
+                  <StatusLabel tone={KIND_TONES[row.kind]}>{t(`kinds.${row.kind}`)}</StatusLabel>
+                </td>
+                <td className={`${cell} whitespace-nowrap`}>
+                  <TicketLink ticketId={row.ticketId} numbers={numbers} none={t('none')} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }

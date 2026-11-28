@@ -10,6 +10,7 @@ import { clientSolutionRefs } from '@/modules/hdk/api/refs';
 import { errorSignatureOf } from '@/modules/hdk/api/signature-text';
 import { createTicket, createWidgetTicket } from '@/modules/hdt/api';
 import { ownProblemTicketTx, problemTicketTx } from '@/modules/hdt/api/known-problems';
+import { VISIBILITIES } from '@/modules/hdt/pref';
 import { activeProblemBySignatureTx } from '../core/problems';
 import { HdpError } from '../error';
 import { parseInput } from '../input';
@@ -132,6 +133,11 @@ const affectedInput = z.strictObject({
   context: z.strictObject({ errorCode: z.string().max(64).optional(), errorText: z.string().max(2000).optional(), moduleCode: z.string().max(64).optional() }).optional(),
   /** Платформа проверенного токена виджета; пусто: портал. Задаёт обработчик, а не тело запроса. */
   platform: z.enum(['web', 'android', 'ios']).optional(),
+  /**
+   * Видимость, выбранная в форме нового обращения (решение 0181, пункт 1). Не задана: "Моя организация" (FR-TK-04).
+   * Виджет и мобильная страница выбора не дают и поле не передают.
+   */
+  visibility: z.enum(VISIBILITIES).optional(),
 });
 
 /** Одно нажатие на проблему за раз (14.5): второе одновременное ждёт первое. */
@@ -141,7 +147,9 @@ const AFFECTED_RULE = { limit: 1, windowSec: 10 };
  * "Меня это тоже затронуло" (FR-KP-08, 14.5, решение 14): обращение тип bug, влияние major, тема из публичного названия,
  * описание из текста клиента, иначе из текста ошибки контекста, иначе название. Создаётся той же операцией, что
  * обычное обращение (пределы, сроки, сигнатура, помощник); не привязалось по сигнатуре: привязывается явно. Своё
- * обращение по этой проблеме уже есть: его номер, новое не создаётся.
+ * обращение по этой проблеме уже есть: его номер, новое не создаётся, его видимость не меняется. Ищется только
+ * обращение самого автора: чужое, в том числе личное обращение коллеги, не находится и номером не отдаётся.
+ * Видимость нового обращения из формы (решение 0181, пункт 1); тип, влияние и тема от проблемы.
  */
 export async function reportAffected(ctx: { actor: ClientActor }, input: unknown): Promise<{ number: number; created: boolean }> {
   const data = parseInput(affectedInput, input);
@@ -156,11 +164,12 @@ export async function reportAffected(ctx: { actor: ClientActor }, input: unknown
 
   const context = data.context ?? {};
   const description = data.description?.trim() || [context.errorCode, context.errorText].filter(Boolean).join(': ') || card.publicTitle;
+  const visibility = data.visibility ? { visibility: data.visibility } : {};
   // Без сигнатуры (или с другой) обращение привязывается явно внутри создания, до постановки помощника: задача первой
   // линии уже видит проблему и отвечает ею. Уже привязанное по сигнатуре не трогается.
   const created = data.platform
-    ? await createWidgetTicket(ctx, { description, type: 'bug', impact: 'major', locale: data.locale, context: stripEmpty(context) }, { platform: data.platform, knownProblemId: problemId })
-    : await createTicket(ctx, { description, title: card.publicTitle.slice(0, 200), type: 'bug', impact: 'major', locale: data.locale }, { knownProblemId: problemId });
+    ? await createWidgetTicket(ctx, { description, type: 'bug', impact: 'major', locale: data.locale, context: stripEmpty(context), ...visibility }, { platform: data.platform, knownProblemId: problemId })
+    : await createTicket(ctx, { description, title: card.publicTitle.slice(0, 200), type: 'bug', impact: 'major', locale: data.locale, ...visibility }, { knownProblemId: problemId });
   return { number: created.number, created: true };
 }
 

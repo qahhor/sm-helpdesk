@@ -15,6 +15,7 @@ import { registerSearch } from '@/worker/search';
 import { resealWebhookSecrets } from '@/modules/hdw/api/webhook-jobs';
 import { importModules } from '@/modules/hdr/api/import';
 import { type CorpusEntry, groupCorpus, parseCorpus } from '@/modules/hdk/api/signatures';
+import { distributeToModuleSections } from '@/modules/hdk/api/spaces';
 import { runIdeaCycle } from '@/modules/hdi/api/cycle-job';
 import { type MessageTree, parseGlossary, pretranslateMessages, uiTranslationClient } from '@/modules/hda/api/ui-translate';
 
@@ -120,6 +121,12 @@ const HELP = `Использование: hub <команда> [ключи]
       процесс шлёт дежурным сигналы host_pressure (80% и выше) и host_mark_stale (отметок нет 15 минут).
       --host: имя сервера, обязательно: имя машины внутри контейнера меняется при каждом пересоздании.
 
+  kb:distribute
+      Разложить решения этапа 1 по разделам модулей (веха K0, решение 0191): в "Для клиентов" и "Внутреннем"
+      создаёт раздел каждого модуля справочника и ставит в него решения с этим модулем и без раздела. Запустить
+      один раз после миграции 0145 и импорта модулей. Повторный запуск разделов не дублирует. Пишет
+      kb.spaces_distributed в журнал аудита.
+
   maintenance:cleanup
       Удалить просроченные служебные строки: счётчики частоты, номера событий Telegram, сессии
       и одноразовые значения входа. Запускать раз в сутки, пока нет фоновых задач (решение 0023).
@@ -176,6 +183,7 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   },
   'telegram:set-webhook': { options: {}, required: [] },
   'telegram:info': { options: {}, required: [] },
+  'kb:distribute': { options: {}, required: [] },
   'maintenance:cleanup': { options: {}, required: [] },
   'sessions:revoke': { options: { user: { type: 'string' }, staff: { type: 'boolean' }, all: { type: 'boolean' } }, required: [] },
   'ops:backup-mark': { options: { kind: { type: 'string' }, bytes: { type: 'string' } }, required: ['kind'] },
@@ -395,6 +403,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         }
         const { url } = await setTelegramWebhook({ hubUrl: io.env.HUB_URL ?? '', secret });
         io.out(`Вебхук бота поставлен: ${url}`);
+        return 0;
+      }
+      case 'kb:distribute': {
+        const result = await distributeToModuleSections(ACTOR);
+        io.out(`Разделов модулей создано: ${result.sectionsCreated}. Решений разложено: "Для клиентов" ${result.placed.clients}, "Внутреннее" ${result.placed.internal}.`);
         return 0;
       }
       case 'maintenance:cleanup': {

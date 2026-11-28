@@ -26,6 +26,7 @@ import { KnownProblemBlock } from './KnownProblemBlock';
 import { CodeKnowledgeBlock } from './CodeKnowledgeBlock';
 import { SolutionBlock } from './SolutionBlock';
 import { RelatedSolutions } from './RelatedSolutions';
+import { SimilarTickets } from './SimilarTickets';
 import { loadTicketPage, type TicketPageSearch } from './loader';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
@@ -224,6 +225,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
           <DevTaskBlock number={ticket.number} devTask={devTask} canManage={canDevelop} canHandOver={canHandOver} mode={devMode} />
           <SolutionBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} status={ticket.status} />
           <RelatedSolutions staff={staff} ticketId={ticket.ticketId} locale={ticket.locale} canWrite={canWrite} />
+          <SimilarTickets staff={staff} ticketId={ticket.ticketId} />
           <Card>
             <CardContent className="flex flex-col gap-1 pt-6 text-sm">
               <h2 className="text-xs font-medium text-secondary-foreground">{t('ticket.clientTitle')}</h2>

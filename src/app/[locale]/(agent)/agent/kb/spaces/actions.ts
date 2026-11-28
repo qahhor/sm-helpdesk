@@ -1,0 +1,107 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { getLocale } from 'next-intl/server';
+import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
+import { isHdkError } from '@/modules/hdk/api/errors';
+import { deleteSection, listSpaces, moveSection, saveSection, saveSpace, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
+import { requireStaffActor } from '@/modules/hdu/api';
+
+// Действия экрана пространств базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11; решения 0191 и 0193). Права, свежий
+// вход, данные и журнал аудита проверяет модуль hdk (api/spaces.ts); действие только собирает поля формы и
+// открывает страницу заново с итогом кодом. Аудитории public в формах нет (решение 0188, пункт 5).
+
+const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
+/** Код пространства для адреса страницы: только по образцу, иначе список пространств. */
+const safeCode = (code: string) => (SPACE_CODE_PATTERN.test(code) ? code : '');
+
+/** Названия на трёх языках: русский обязателен, пустые uz и en не передаются (схема их отклонила бы). */
+function namesOf(form: FormData): { ru: string; uz?: string; en?: string } {
+  const uz = text(form, 'name_uz');
+  const en = text(form, 'name_en');
+  return { ru: text(form, 'name_ru'), ...(uz ? { uz } : {}), ...(en ? { en } : {}) };
+}
+
+/** Пустое значение поля выбора: верхний уровень или "нет". */
+const nullable = (value: string) => (value === '' ? null : value);
+
+/** Действие с итогом: страница пространства открывается заново с done или error. */
+async function run(code: string, done: string, action: () => Promise<unknown>, conflict = 'conflict_space', anchor = ''): Promise<never> {
+  const page = await getLocale();
+  const back = safeCode(code) ? `/${page}/agent/kb/spaces/${safeCode(code)}` : `/${page}/agent/kb/spaces`;
+  let result: string;
+  try {
+    await action();
+    result = `done=${done}`;
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    result = `error=${error.code === 'conflict' ? conflict : error.code}`;
+  }
+  redirect(`${back}?${result}${anchor}`);
+}
+
+/** Новое пространство: только администратор портала, со свежим входом. */
+export async function createSpaceAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const page = await getLocale();
+  const code = text(form, 'code');
+  let target: string;
+  try {
+    // Форма создания не правит существующее пространство: saveSpace по известному коду его изменил бы.
+    if ((await listSpaces(staff)).some((space) => space.code === code)) {
+      redirect(`/${page}/agent/kb/spaces?error=exists`);
+    }
+    await saveSpace(staff, { code, names: namesOf(form), maxAudience: text(form, 'maxAudience') });
+    target = `/${page}/agent/kb/spaces/${safeCode(code)}?done=spaceCreated`;
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    target = `/${page}/agent/kb/spaces?error=${error.code === 'conflict' ? 'conflict_space' : error.code}`;
+  }
+  redirect(target);
+}
+
+/** Названия и аудитория пространства: управляющий, со свежим входом. */
+export async function saveSpaceAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const code = text(form, 'code');
+  await run(code, 'spaceSaved', () => saveSpace(staff, { code, names: namesOf(form), maxAudience: text(form, 'maxAudience') }));
+}
+
+/** Уровень роли в пространстве: управляющий, со свежим входом, запись в журнал аудита. */
+export async function setRoleLevelAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const code = text(form, 'code');
+  await run(code, 'levelSaved', () => setRoleLevel(staff, { code, role: text(form, 'role'), level: Number(text(form, 'level')) }), 'conflict_space', '#space-levels');
+}
+
+/** Личный уровень сотрудника; кнопка "Снять" передаёт remove и снимает запись. */
+export async function setMemberLevelAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const code = text(form, 'code');
+  const level = form.get('remove') !== null ? null : Number(text(form, 'level'));
+  await run(code, 'memberSaved', () => setMemberLevel(staff, { code, userId: text(form, 'userId'), level }), 'conflict_space', '#space-members');
+}
+
+/** Новый раздел или новое название раздела. */
+export async function saveSectionAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const code = text(form, 'code');
+  const sectionId = text(form, 'sectionId');
+  await run(code, 'sectionSaved', () => saveSection(staff, { code, ...(sectionId ? { sectionId } : {}), parentId: nullable(text(form, 'parentId')), names: namesOf(form) }), 'conflict_section', '#space-sections');
+}
+
+/** Раздел выше или ниже среди соседей, либо под другого родителя. */
+export async function moveSectionAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const code = text(form, 'code');
+  const sectionId = text(form, 'sectionId');
+  const direction = text(form, 'direction');
+  await run(code, 'sectionMoved', () => moveSection(staff, direction ? { sectionId, direction } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'conflict_section', '#space-sections');
+}
+
+/** Пустой раздел удаляется; со статьями или вложенными разделами: отказ. */
+export async function deleteSectionAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const code = text(form, 'code');
+  await run(code, 'sectionDeleted', () => deleteSection(staff, { sectionId: text(form, 'sectionId') }), 'conflict_section', '#space-sections');
+}

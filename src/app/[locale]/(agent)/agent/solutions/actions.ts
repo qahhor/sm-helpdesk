@@ -5,14 +5,17 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
-import { solutionTemplate } from '@/modules/hdk/api/doc';
-import { restoreSolutionVersion, saveSolutionDraft, saveSolutionMeta, type SaveResult } from '@/modules/hdk/api/editor';
+import { ARTICLE_TYPES, type ArticleType, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
+import { articleTemplate } from '@/modules/hdk/api/doc';
+import { restoreSolutionVersion, saveSolutionDraft, saveSolutionMeta, type SaveResult, type SolutionPlacement } from '@/modules/hdk/api/editor';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { archiveSolution, markSolutionTextRead, publishSolution, type PublishOutcome } from '@/modules/hdk/api/publish';
 import { completeSolutionFile, presignSolutionFile, type PresignedFile, solutionFileStatus } from '@/modules/hdk/api/files';
 import type { FileScanStatus } from '@/modules/hdk/pref';
 import { requestMachineTranslation, startManualTranslation } from '@/modules/hdk/api/translations';
 import { bindSolutionSignature, unbindSolutionSignature } from '@/modules/hdk/api/signatures';
+import { listSpaces } from '@/modules/hdk/api/spaces';
+import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия раздела "Решения" (план M5, задача 3). Права, данные и версию строки проверяет модуль hdk; страница
@@ -36,7 +39,10 @@ async function attempt<T extends object>(run: () => Promise<T>): Promise<ActionR
 /** Идентификатор блока заготовки: 16 знаков base64url. */
 const newBlockId = () => randomBytes(12).toString('base64url');
 
-/** Новое решение: статья и черновик с тремя блоками формы на языке решения (UX-W-01). */
+/**
+ * Новое решение: статья и черновик с тремя блоками формы на языке решения (UX-W-01). Веха K0, задача 5: вид и
+ * пространство; у вида своя заготовка. Регламент и пространство только для сотрудников делают статью внутренней.
+ */
 export async function createSolutionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const page = await getLocale();
@@ -49,14 +55,21 @@ export async function createSolutionAction(form: FormData): Promise<void> {
     namespace: 'agent.solutions.template',
   });
   const signatureId = String(form.get('signatureId') ?? '');
+  const rawType = String(form.get('type') ?? '');
+  const type: ArticleType = (ARTICLE_TYPES as readonly string[]).includes(rawType) ? (rawType as ArticleType) : 'solution';
+  const rawSpace = String(form.get('spaceCode') ?? '');
+  const spaceCode = SPACE_CODE_PATTERN.test(rawSpace) ? rawSpace : '';
+  const staffOnlySpace = spaceCode !== '' && (await listSpaces(staff)).some((space) => space.code === spaceCode && space.maxAudience === 'internal');
   let number: number;
   try {
     ({ number } = await createDraftArticle(staff, {
       locale,
       title,
-      audience: form.get('internal') === 'on' ? 'internal' : 'clients',
+      audience: form.get('internal') === 'on' || type === 'regulation' || staffOnlySpace ? 'internal' : 'clients',
       ...(moduleId ? { moduleId } : {}),
-      doc: solutionTemplate({ what: t('what'), why: t('why'), do: t('do') }, newBlockId),
+      type,
+      ...(spaceCode ? { spaceCode } : {}),
+      doc: articleTemplate(type, { what: t('what'), why: t('why'), do: t('do') }, newBlockId),
     }));
   } catch (error) {
     if (!isHdkError(error)) throw error;
@@ -118,13 +131,22 @@ export async function saveDraftAction(input: unknown): Promise<ActionResult<{ re
   }));
 }
 
-/** Модуль и флаг "только через сотрудника". */
-export async function saveMetaAction(input: unknown): Promise<ActionResult> {
+/** Модуль, флаг "только через сотрудника", вид, пространство и раздел; итог: где решение теперь (веха K0). */
+export async function saveMetaAction(input: unknown): Promise<ActionResult<{ placement: SolutionPlacement }>> {
   const staff = await requireStaffActor();
-  return attempt(async () => {
-    await saveSolutionMeta(staff, input);
-    return {};
-  });
+  return attempt(async () => ({ placement: await saveSolutionMeta(staff, input) }));
+}
+
+/** Теги статьи целиком (веха K0, задача 4; решение 0192): итог, какие теги у статьи теперь. */
+export async function setTagsAction(input: unknown): Promise<ActionResult<{ tagIds: string[] }>> {
+  const staff = await requireStaffActor();
+  return attempt(() => setArticleTags(staff, input));
+}
+
+/** Новый тег из редактора: создаёт автор, название на русском. */
+export async function createTagAction(input: unknown): Promise<ActionResult<{ tagId: string; created: boolean }>> {
+  const staff = await requireStaffActor();
+  return attempt(() => saveTag(staff, input));
 }
 
 /** Возврат к прежней версии: страница открывается заново с новым черновиком. */

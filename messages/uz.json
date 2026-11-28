@@ -4076,6 +4076,20 @@
           "code": "Kod"
         },
         "checked": "tekshirildi"
+      },
+      "space": {
+        "column": "Maydon",
+        "space": "Maydon",
+        "section": "Bo'lim",
+        "type": "Maqola turi",
+        "noSection": "Bo'limsiz",
+        "byAudience": "Ko'rinish bo'yicha: \"Mijozlar uchun\" yoki \"Ichki\"",
+        "place": "{space} / {section}",
+        "spaceHint": "Ro'yxatda siz yoza oladigan maydonlar.",
+        "regulationHint": "Reglamentni faqat xodimlar ko'radi: \"Faqat xodim orqali\" belgisi olib tashlanmaydi.",
+        "moved": "Yechim endi \"{space}\" maydonida.",
+        "conflict": "Maydon bunday keng ko'rinadigan maqolalarni qabul qilmaydi. Avval \"Faqat xodim orqali\"ni yoqing.",
+        "error": "Maydon va bo'limni saqlab bo'lmadi. Yana urinib ko'ring."
       }
     },
     "ideas": {
@@ -4863,6 +4877,120 @@
         "errorConflict": "Bunday nomli teg allaqachon bor",
         "errorForbidden": "Bu amal uchun huquq yetarli emas",
         "errorInvalid": "Nomni tekshiring: 1 dan 60 belgigacha"
+      },
+      "spaces": {
+        "nav": "Bilimlar bazasi maydonlari",
+        "kb": "Bilimlar bazasi",
+        "title": "Maydonlar",
+        "intro": "Bu yerda maydon boshqaruvchisi nomlar, kirish darajalari va bo'limlarni belgilaydi. Siz \"Boshqaruvchi\" bo'lgan maydonlar ko'rinadi.",
+        "columns": {
+          "name": "Nomi",
+          "code": "Kod",
+          "audience": "Kimga ko'rinadi",
+          "level": "Darajangiz"
+        },
+        "open": "Sozlash",
+        "listLabel": "Bilimlar bazasi maydonlari",
+        "audiences": {
+          "internal": "Faqat xodimlar",
+          "clients": "Xodimlar va mijozlar",
+          "public": "Hamma, kirmagan tashrifchilar ham"
+        },
+        "levels": {
+          "0": "Kirish yo'q",
+          "1": "O'quvchi",
+          "2": "Muallif",
+          "3": "Taqrizchi",
+          "4": "Nashr qiluvchi",
+          "5": "Boshqaruvchi"
+        },
+        "roles": {
+          "agent_l1": "Birinchi liniya",
+          "agent_l2": "Ikkinchi liniya",
+          "care": "G'amxo'rlik bo'limi",
+          "product": "Mahsulot",
+          "admin": "Administrator"
+        },
+        "languages": {
+          "ru": "Ruscha",
+          "uz": "O'zbekcha",
+          "en": "Inglizcha"
+        },
+        "nameIn": "Nomi: {language}",
+        "reauthNote": "Kirish darajalari va maydon auditoriyasi faqat qayta kirgandan keyin o'zgaradi. Har bir o'zgarish audit jurnaliga yoziladi.",
+        "reauth": "Qayta kirish",
+        "save": "Saqlash",
+        "create": {
+          "title": "Yangi maydon",
+          "hint": "Yangi maydonni faqat administrator yaratadi.",
+          "code": "Kod",
+          "codeHint": "Lotin harflarida, harf bilan boshlanadi: 2 dan 40 gacha belgi, harflar, raqamlar va pastki chiziq.",
+          "submit": "Maydon yaratish"
+        },
+        "settings": {
+          "title": "Nomi va auditoriya",
+          "audience": "Kimga ko'rinadi",
+          "audienceFixed": "Bu maydon auditoriyasini hozir o'zgartirib bo'lmaydi: ommaviy maqolalar keyingi versiyalarda paydo bo'ladi."
+        },
+        "roleLevels": {
+          "title": "Rollar bo'yicha darajalar",
+          "intro": "Daraja quyidagi barcha darajalar huquqlarini o'z ichiga oladi. Xodimning shaxsiy darajasi uning roli darajasi o'rnini bosadi.",
+          "role": "Rol",
+          "level": "Daraja",
+          "levelOf": "Daraja: {role}",
+          "adminFixed": "Administrator har doim maydonni boshqaradi."
+        },
+        "members": {
+          "title": "Shaxsiy darajalar",
+          "empty": "Shaxsiy darajalar yo'q: hammada rolining darajasi.",
+          "person": "Xodim",
+          "levelOf": "Daraja: {name}",
+          "remove": "Shaxsiy darajani olib tashlash",
+          "removeOf": "Shaxsiy darajani olib tashlash: {name}",
+          "add": "Shaxsiy daraja qo'shish",
+          "choose": "Xodimni tanlang",
+          "unknown": "Xodim topilmadi"
+        },
+        "sections": {
+          "title": "Bo'limlar",
+          "intro": "Bo'limlar uch darajadan chuqur joylashmaydi. Tartib \"Yuqoriga\" va \"Pastga\" tugmalari bilan beriladi.",
+          "treeLabel": "Bo'limlar daraxti",
+          "empty": "Hozircha bo'limlar yo'q.",
+          "add": "Yangi bo'lim",
+          "submitAdd": "Bo'lim qo'shish",
+          "parent": "Ota bo'lim",
+          "root": "Yuqori daraja",
+          "up": "Yuqoriga",
+          "down": "Pastga",
+          "upOf": "Yuqoriga: {name}",
+          "downOf": "Pastga: {name}",
+          "move": "Ko'chirish",
+          "parentOf": "Ota bo'lim: {name}",
+          "rename": "Nomini o'zgartirish",
+          "renameOf": "Nomini o'zgartirish: {name}",
+          "delete": "O'chirish",
+          "deleteOf": "Bo'limni o'chirish: {name}",
+          "depth": "{depth}-daraja",
+          "untitled": "Nomsiz bo'lim"
+        },
+        "done": {
+          "spaceCreated": "Maydon yaratildi.",
+          "spaceSaved": "Maydon saqlandi.",
+          "levelSaved": "Rol darajasi saqlandi va audit jurnaliga yozildi.",
+          "memberSaved": "Shaxsiy daraja saqlandi va audit jurnaliga yozildi.",
+          "sectionSaved": "Bo'lim saqlandi.",
+          "sectionMoved": "Bo'lim ko'chirildi.",
+          "sectionDeleted": "Bo'lim o'chirildi."
+        },
+        "errors": {
+          "stale_session": "Bu o'zgarish uchun qayta kiring.",
+          "forbidden": "Buni faqat maydon boshqaruvchisi o'zgartiradi.",
+          "invalid_input": "Qiymatlarni tekshiring: hech narsa saqlanmadi. Bo'lim uch darajadan chuqur bo'la olmaydi.",
+          "not_found": "Topilmadi: sahifa o'zgargan bo'lishi mumkin. Uni yangilang.",
+          "conflict_space": "Auditoriyani toraytirib bo'lmaydi: maydonda kengroq ko'rinadigan maqolalar bor.",
+          "exists": "Bunday kodli maydon allaqachon bor.",
+          "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor."
+        }
       }
     }
   },

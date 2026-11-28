@@ -10,7 +10,7 @@ import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../do
 import { HdkError } from '../error';
 import { readAllowedDomains } from './publish';
 import { solutionNumbersTx } from './refs';
-import { spaceByCodeTx } from '../core/spaces';
+import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import {
   ARTICLE_NUMBER_MAX,
   ARTICLE_TYPE_RULES,
@@ -260,16 +260,20 @@ export async function restoreSolutionVersion(ctx: StaffContext, input: unknown):
   });
 }
 
+/** Где статья после правки: экран редактора показывает пространство и раздел, куда её перенёс переключатель аудитории. */
+export type SolutionPlacement = { spaceCode: string; sectionId: string | null; audience: KbAudience; type: ArticleType };
+
 /**
- * Модуль и флаг "только через сотрудника" (аудитория internal, FR-SOL-17). Сузить может любой, кто пишет черновики;
- * открыть опубликованное решение клиентам только публикующий (триггер базы).
+ * Модуль и флаг "только через сотрудника" (аудитория internal, FR-SOL-17), вид, пространство и раздел. Сузить может
+ * любой, кто пишет черновики; открыть опубликованное решение клиентам только публикующий (триггер базы).
  */
-export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promise<void> {
+export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promise<SolutionPlacement> {
   requireWriter(ctx);
   const data = parse(metaInput, input);
   let changed: { articleId: string } | null = null;
+  let placement: SolutionPlacement;
   try {
-    changed = await withActor(ctx.actor, async (tx) => {
+    ({ changed, placement } = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if (article.status !== 'active') throw new HdkError('forbidden');
@@ -282,8 +286,14 @@ export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promi
         ...(space ? { spaceId: space.spaceId } : {}),
         ...(data.sectionId !== undefined ? { sectionId: data.sectionId } : {}),
       });
-      return article.moduleId !== data.moduleId ? { articleId: article.articleId } : null;
-    });
+      // Пространство и раздел мог поменять триггер базы (переключатель аудитории): читаем строку заново.
+      const after = (await articleByNumberTx(tx, data.number)) ?? article;
+      const afterSpace = await spaceByIdTx(tx, after.spaceId);
+      return {
+        changed: article.moduleId !== data.moduleId ? { articleId: article.articleId } : null,
+        placement: { spaceCode: afterSpace?.code ?? '', sectionId: after.sectionId, audience: after.audience, type: after.type },
+      };
+    }));
   } catch (error) {
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     // Модуль не из справочника, раздел из другого пространства.
@@ -295,6 +305,7 @@ export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promi
   // Модуль даёт прибавку в подсказке (решение 17): строки индекса берут его из статьи. Аудиторию индекс получает
   // каскадом от копии для читателей сразу, без задачи.
   if (changed) await enqueue('kb.index', changed);
+  return placement;
 }
 
 

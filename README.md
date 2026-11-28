@@ -47,7 +47,7 @@ pnpm dev:up
 | `pnpm test:integration` | Тесты с базой данных (PostgreSQL в контейнере) |
 | `pnpm test:e2e` | Браузерные тесты на трёх ширинах экрана. Перед ними нужен `pnpm build` |
 | `pnpm budget` | Размер скриптов первого экрана, предел 170 КБ |
-| `pnpm lighthouse` | Lighthouse: скорость не ниже 0,85, доступность не ниже 0,95 |
+| `pnpm lighthouse` | Lighthouse после входа (после `pnpm build`): 6 страниц клиента и 4 рабочего места, скорость не ниже 0,85, доступность не ниже 0,95, LCP, CLS, TBT; отчёты в `test-results/lighthouse` |
 | `pnpm db:bootstrap`, `pnpm db:migrate` | Роли базы и миграции |
 | `pnpm fonts:build` | Файлы шрифта для веба из шрифта пакета бренда |
 | `pnpm hub <команда>` | Команда консоли: сотрудники и серверы Smartup (раздел ниже) |

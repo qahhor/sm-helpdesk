@@ -1,6 +1,6 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type AgentActor, type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
@@ -20,6 +20,8 @@ import { problemProposals, problems, problemSignatures } from '../schema';
 // hdp_problem_proposals. Сотрудник с правом ведения проблем (agent_l2, care, admin) принимает черновик (проблема
 // активна, сигнатура действует, если её не ведёт другая активная проблема), привязывает предложенные общей функцией
 // привязки с итогом по каждому обращению или отклоняет (closed без рассылки). Каждое действие с журналом аудита.
+// Черновик AI-сотрудника помечен is_agent_draft, принятие и отклонение пишут итог draft_outcome (волна 9, решение 9):
+// по ним считает блок "AI-сотрудник" страницы показателей (FR-MET-11), журнал аудита для показателей не читается.
 
 export type DraftProposal = { ticketId: string; orgId: string };
 
@@ -39,7 +41,7 @@ export async function createProblemDraftFromAgentTx(tx: Tx, actor: AgentActor, v
   const problemId = randomUUID();
   const numbered = await tx.execute<{ number: string }>(sql`select nextval('hdp_problems_number_sq')::text as number`);
   const number = Number(numbered.rows[0]!.number);
-  await tx.insert(problems).values({ problemId, number, internalTitle: data.internalTitle, internalDescription: data.description || null, status: 'draft', showToClients: false });
+  await tx.insert(problems).values({ problemId, number, internalTitle: data.internalTitle, internalDescription: data.description || null, status: 'draft', showToClients: false, isAgentDraft: true });
   if (data.signature) await tx.insert(problemSignatures).values({ problemId, signature: data.signature, addedBy: null });
   if (data.proposals.length > 0) await tx.insert(problemProposals).values(data.proposals.map((p) => ({ ...p, problemId })));
   return { problemId, number };
@@ -101,7 +103,7 @@ export async function acceptProblemDraft(ctx: StaffContext, input: unknown): Pro
       }
     }
     try {
-      await tx.update(problems).set({ status: 'investigating' }).where(eq(problems.problemId, problem.problemId));
+      await tx.update(problems).set({ status: 'investigating', draftOutcome: 'accepted' }).where(eq(problems.problemId, problem.problemId));
     } catch (error) {
       // Сигнатуру заняла проблема, ставшая активной другим путём (смена статуса, новая проблема): понятный отказ.
       if (pgErrorCode(error) === '23505') throw new HdpError('signature_taken');
@@ -151,7 +153,7 @@ export async function rejectProblemDraft(ctx: StaffContext, input: unknown): Pro
   await withActor(actor, async (tx) => {
     const problem = await requireProblemTx(tx, { number }, { lock: true });
     if (problem.status !== 'draft') throw new HdpError('not_draft');
-    await tx.update(problems).set({ status: 'closed' }).where(eq(problems.problemId, problem.problemId));
+    await tx.update(problems).set({ status: 'closed', draftOutcome: 'rejected' }).where(eq(problems.problemId, problem.problemId));
     await tx.delete(problemProposals).where(eq(problemProposals.problemId, problem.problemId));
     await writeAudit(tx, { action: 'problem.draft_rejected', objectType: 'problem', objectId: problem.problemId, diff: { number, reason } });
   });
@@ -211,4 +213,34 @@ export async function problemNumbersTx(tx: Tx, problemIds: readonly string[]): P
   if (ids.length === 0) return new Map();
   const rows = await tx.select({ problemId: problems.problemId, number: problems.number }).from(problems).where(inArray(problems.problemId, ids));
   return new Map(rows.map((row) => [row.problemId, row.number]));
+}
+
+// --- Показатели AI-сотрудника (волна 9, задача 3; FR-MET-11; план W9, решения 8, 9) ---
+
+const DAY_MS = 86_400_000;
+/** Период страницы показателей (366 суток) с запасом на сдвиг часового пояса, как у показателей знаний hdk. */
+const RANGE_MAX_MS = 367 * DAY_MS;
+const rangeInput = z.strictObject({ from: z.date(), to: z.date() }).refine((r) => r.from < r.to && r.to.getTime() - r.from.getTime() <= RANGE_MAX_MS);
+
+export type AgentDraftCounts = { created: number; approved: number; rejected: number; waiting: number };
+
+/**
+ * Черновики известных проблем AI-сотрудника, созданные в периоде, по итогу: принят, отклонён (закрыт, но не утверждён),
+ * ждёт решения. Черновики всплеска сигнатуры не считаются. Видят все сотрудники, только числа.
+ */
+export async function agentProblemDraftStats(ctx: StaffContext, value: unknown): Promise<AgentDraftCounts> {
+  if (ctx?.actor?.type !== 'staff') throw new HdpError('forbidden');
+  const { from, to } = parseInput(rangeInput, value);
+  return withActor(ctx.actor, async (tx) => {
+    const [row] = await tx
+      .select({
+        created: sql<number>`count(*)::int`,
+        approved: sql<number>`(count(*) filter (where ${problems.draftOutcome} = 'accepted'))::int`,
+        rejected: sql<number>`(count(*) filter (where ${problems.draftOutcome} = 'rejected'))::int`,
+        waiting: sql<number>`(count(*) filter (where ${problems.status} = 'draft'))::int`,
+      })
+      .from(problems)
+      .where(and(eq(problems.isAgentDraft, true), gte(problems.createdOn, from), lt(problems.createdOn, to)));
+    return { created: row?.created ?? 0, approved: row?.approved ?? 0, rejected: row?.rejected ?? 0, waiting: row?.waiting ?? 0 };
+  });
 }

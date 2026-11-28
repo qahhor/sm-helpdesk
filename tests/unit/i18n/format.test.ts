@@ -162,3 +162,14 @@ test('time with seconds for the editor save mark', () => {
   expect(formatTime(at, 'ru', undefined, { seconds: true })).toBe('16:30:05');
   expect(formatTime(at, 'en', undefined, { seconds: true })).toBe('16:30:05');
 });
+
+test('English months are three letters in every month (decision 0188: 10 Nov 2026)', () => {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  months.forEach((month, index) => {
+    // Полдень по Ташкенту: день не сдвигается поясом.
+    const d = new Date(Date.UTC(2026, index, 6, 7, 0));
+    expect(formatDate(d, 'en')).toBe(`6 ${month} 2026`);
+    expect(formatDateTime(d, 'en')).toBe(`6 ${month} 2026, 12:00`);
+  });
+  expect(formatDateRange(new Date('2026-09-06T07:00:00Z'), new Date('2026-09-13T07:00:00Z'), 'en')).toBe('6 Sep 2026 - 13 Sep 2026');
+});

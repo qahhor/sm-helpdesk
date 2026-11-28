@@ -17,12 +17,18 @@ const DAY = 24 * HOUR;
 export function formatDate(d: Date, locale: Locale, timeZone: string = TIME_ZONE): string {
   const { date } = FORMAT_LOCALES[locale];
   const numeric = date === 'ru-RU';
-  return new Intl.DateTimeFormat(date, {
+  const formatter = new Intl.DateTimeFormat(date, {
     day: numeric ? '2-digit' : 'numeric',
     month: numeric ? '2-digit' : 'short',
     year: 'numeric',
     timeZone,
-  }).format(d);
+  });
+  if (numeric) return formatter.format(d);
+  // ICU en-GB пишет сентябрь четырьмя буквами ("Sept"), остальные месяцы тремя: вид 0188 один для всех, "6 Sep 2026".
+  return formatter
+    .formatToParts(d)
+    .map((part) => (part.type === 'month' ? part.value.slice(0, 3) : part.value))
+    .join('');
 }
 
 /**

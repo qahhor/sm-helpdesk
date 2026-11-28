@@ -1813,7 +1813,9 @@
             "bounced": "Qabul qiluvchi serveri rad etdi",
             "complained": "Qabul qiluvchi spam deb shikoyat qildi",
             "failed": "Pochta xizmati xatni yubormadi",
-            "delayed": "Yetkazish kechikmoqda"
+            "delayed": "Yetkazish kechikmoqda",
+            "http": "Xizmat {status} kodi bilan javob berdi",
+            "no_response": "Xizmat javob bermadi"
           },
           "oncall": "Navbatchilar",
           "unknownUser": "Portal foydalanuvchisi",
@@ -1827,18 +1829,28 @@
           "next": "Keyingi 50 ta",
           "first": "Yangilariga",
           "retry": "Qayta yuborish",
-          "retryIntro": "Yetkazilmagan xatlarni belgilang va qayta yuboring: qator nol urinish bilan navbatga qaytadi. Bir marta 50 tadan ko'p emas, 15 daqiqadan eski bo'lmagan kirish kerak.",
-          "selectRow": "{time} dagi xatni tanlash",
+          "retryIntro": "Yetkazilmagan xatlarni belgilang va qayta yuboring: xat yana yuborish navbatiga qo'yiladi. Bir marta 50 tadan ko'p emas, 15 daqiqadan eski bo'lmagan kirish kerak.",
+          "selectRow": "Xatni tanlash: {template}, {recipient}, {time}",
           "done": {
-            "retried": "Yana navbatda: {count}."
+            "retried": "Yana navbatda: {count}.",
+            "partial": "Yana navbatda: {total} tadan {count} tasi. Qolgan xatlar allaqachon navbatda yoki yuborilgan.",
+            "none": "Hech narsa qayta yuborilmadi: xatlar allaqachon navbatda yoki yuborilgan."
           },
           "errors": {
             "forbidden": "Huquqlar yetarli emas.",
             "invalid_input": "1 dan 50 tagacha yetkazilmagan xatni tanlang.",
             "stale_session": "Qayta yuborish uchun 15 daqiqadan eski bo'lmagan kirish kerak.",
-            "other": "Bo'lmadi. Yana urinib ko'ring."
+            "other": "Bo'lmadi. Yana urinib ko'ring.",
+            "retry_expired": "Xat 7 kundan ko'proq oldin yaratilgan: uni endi qayta yuborib bo'lmaydi.",
+            "retry_fallback_sent": "Bu Telegram xabari o'rniga zaxira xat allaqachon yuborilgan: uni qayta yuborish shart emas."
           },
-          "reauth": "Qayta kirish"
+          "reauth": "Qayta kirish",
+          "confirmTitle": "{count, plural, other {# ta xatni qayta yuborasizmi?}}",
+          "confirmText": "Xatlar qabul qiluvchilarga yana yuboriladi, yuborishni bekor qilib bo'lmaydi.",
+          "confirm": "Ha, yuborish",
+          "cancel": "Bekor qilish",
+          "close": "Yopish",
+          "sending": "Yuborilmoqda..."
         }
       },
       "tags": {
@@ -3740,7 +3752,7 @@
         "empty": "AI-xodim davr mobaynida hech narsa yozmadi",
         "notes": {
           "note": "Ichki qaydlar",
-          "handoff_memo": "Ikkinchi liniya uchun xatlar",
+          "handoff_memo": "Ikkinchi liniya uchun eslatmalar",
           "code_analysis": "Kod bo'yicha tahlillar"
         },
         "approvedShare": "Tasdiqlangan qoralamalar ulushi",

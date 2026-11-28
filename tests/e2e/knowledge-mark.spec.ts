@@ -63,7 +63,9 @@ test('first line marks the answer that was already in knowledge, a later solutio
 
   await block.getByLabel('Номер решения или ссылка на него').fill(String(ready));
   await block.getByRole('button', { name: 'Отметить' }).click();
-  await expect(block.locator(`[data-knowledge-marked="${ready}"]`)).toContainText(`Решение ${ready}. Отметил`);
+  await expect(block.locator(`[data-knowledge-marked="${ready}"]`)).toContainText(`Решение ${ready}. Отметка:`);
+  // Форма сменилась: фокус на блоке, а не в начале страницы (проверка W9, F8).
+  await expect(block).toBeFocused();
   const [row] = await dbRows<{ article: string | null }>(`select a.number::text as article from hdt_tickets t left join hdk_articles a on a.article_id = t.knowledge_article_id where t.number = $1`, [number]);
   expect(row?.article).toBe(String(ready));
   const audit = await dbRows<{ action: string }>(`select action from hdc_audit_log where action like 'ticket.knowledge_%' and diff ->> 'number' = $1`, [String(number)]);
@@ -82,6 +84,7 @@ test('first line marks the answer that was already in knowledge, a later solutio
 
   await block.getByRole('button', { name: 'Снять отметку' }).click();
   await expect(block).toContainText('Не отмечено');
+  await expect(block).toBeFocused();
   expect((await dbRows<{ id: string | null }>(`select knowledge_article_id as id from hdt_tickets where number = $1`, [number]))[0]?.id).toBeNull();
   await context.close();
 });
@@ -115,8 +118,12 @@ test.describe('напоминание при решении', () => {
     await expect(reminder(page)).toHaveCount(0);
     await resolve(page);
     expect((await dbRows<{ status: string }>(`select status from hdt_tickets where number = $1`, [number]))[0]?.status).toBe('resolved');
-    await expect(reminder(page)).toBeVisible();
-    await expect(reminder(page)).toHaveAttribute('role', 'status');
+    // Напоминание под сообщением о смене статуса, в видимой части окна; фокус на сообщении, текст в живой области
+    // (проверка W9, F3).
+    await expect(reminder(page)).toBeInViewport();
+    await expect(main(page).locator('[data-focus-notice]')).toBeFocused();
+    await expect(main(page).locator('[data-focus-notice]')).toContainText('Статус изменён');
+    await expect(reminder(page).locator('xpath=..')).toHaveAttribute('role', 'status');
     await reminder(page).getByRole('button', { name: 'Отметить решение' }).click();
     const field = main(page).getByTestId('knowledge-mark').getByLabel('Номер решения или ссылка на него');
     await expect(field).toBeFocused();
@@ -132,10 +139,13 @@ test.describe('напоминание при решении', () => {
   test('"Not in knowledge" only closes the reminder and writes nothing', async ({ browser }) => {
     const stamp = Date.now().toString(36);
     const { number, context, page } = await openTicket(browser, 'question', stamp);
+    // Телефон: правая колонка уходит далеко вниз, напоминание всё равно в окне.
+    await page.setViewportSize({ width: 360, height: 740 });
     await resolve(page);
+    await expect(reminder(page)).toBeInViewport();
     await reminder(page).getByRole('button', { name: 'Не было в знаниях' }).click();
     await expect(reminder(page)).toHaveCount(0);
-    await expect(main(page).getByTestId('knowledge-mark')).toBeFocused();
+    await expect(main(page).locator('[data-focus-notice]')).toBeFocused();
     const [row] = await dbRows<{ id: string | null }>(`select knowledge_article_id as id from hdt_tickets where number = $1`, [number]);
     expect(row?.id).toBeNull();
     expect(await dbRows(`select 1 from hdc_audit_log where action like 'ticket.knowledge_%' and diff ->> 'number' = $1`, [String(number)])).toEqual([]);

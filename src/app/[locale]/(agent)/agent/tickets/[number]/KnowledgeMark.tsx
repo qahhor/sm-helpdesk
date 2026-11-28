@@ -4,17 +4,17 @@ import { knowledgeMarkOf, knowledgeReminderDue } from '@/modules/hdt/api/knowled
 import type { StaffContext } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
 import { KnowledgeMarkForm } from './KnowledgeMarkForm';
+import { KnowledgeReminder } from './KnowledgeReminder';
 
 // Блок "Ответ уже был в знаниях" в правой колонке обращения сотрудника (волна W9, задача 4; решение 0184): отметка
 // решением для клиентов, опубликованным до создания обращения, для второго числа правила решения ТЗ 83. Отметку видят
 // все сотрудники; ставят и снимают те, кто ведёт обращения, пока обращение не закрыто. На странице клиента блока нет.
-// Сразу после перевода вопроса в "Решено" без отметки (justResolved: страница открыта действием смены статуса) блок
-// показывает ненавязчивое напоминание; решение обращения оно не задерживает (выбор владельца 28.11.2026).
+// Сразу после перевода вопроса в "Решено" без отметки страница показывает ненавязчивое напоминание под сообщением о
+// смене статуса (KnowledgeMarkReminder); решение обращения оно не задерживает (выбор владельца 28.11.2026).
 
-export async function KnowledgeMark({ staff, number, canMark, justResolved = false }: { staff: StaffContext; number: number; canMark: boolean; justResolved?: boolean }) {
+export async function KnowledgeMark({ staff, number, canMark }: { staff: StaffContext; number: number; canMark: boolean }) {
   const mark = await knowledgeMarkOf(staff, number);
   if (!mark && !canMark) return null;
-  const remind = canMark && !mark && justResolved && (await knowledgeReminderDue(staff, number));
   const t = await getTranslations('agent.ticket.knowledgeMark');
   const format = await getFormatter();
   return (
@@ -42,7 +42,6 @@ export async function KnowledgeMark({ staff, number, canMark, justResolved = fal
               hint: t('hint'),
               submit: t('submit'),
               remove: t('remove'),
-              reminder: remind ? { text: t('reminder.text'), mark: t('reminder.mark'), dismiss: t('reminder.dismiss') } : null,
               errors: {
                 not_found: t('errors.not_found'),
                 invalid_input: t('errors.invalid_input'),
@@ -56,4 +55,11 @@ export async function KnowledgeMark({ staff, number, canMark, justResolved = fal
       </CardContent>
     </Card>
   );
+}
+
+/** Напоминание под сообщением "Статус изменён": вопрос решён без отметки и без ответа помощника решением. */
+export async function KnowledgeMarkReminder({ staff, number, canMark }: { staff: StaffContext; number: number; canMark: boolean }) {
+  if (!canMark || !(await knowledgeReminderDue(staff, number))) return null;
+  const t = await getTranslations('agent.ticket.knowledgeMark.reminder');
+  return <KnowledgeReminder labels={{ text: t('text'), mark: t('mark'), dismiss: t('dismiss') }} />;
 }

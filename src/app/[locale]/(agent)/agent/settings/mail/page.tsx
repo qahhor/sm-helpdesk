@@ -38,15 +38,18 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
   const t = await getTranslations('agent');
   const locale = await getLocale();
   const params = await searchParams;
-  const [addresses, oncall, timings, senders, mainBot, nav, queue] = await Promise.all([
+  const [addresses, oncall, timings, senders, mainBot, nav, queueEmail, queueTelegram] = await Promise.all([
     listSupportAddresses(staff),
     readOncall(staff),
     readTimings(staff),
     listBlockedSenders(staff),
     mainBotName(),
     settingsNav('mail'),
-    mailQueueCounts(staff, {}),
+    mailQueueCounts(staff, { channel: 'email' }),
+    mailQueueCounts(staff, { channel: 'telegram' }),
   ]);
+  // Очередь показывает оба канала: счётчик ошибок на карточке складывает почту и Telegram.
+  const failed = queueEmail.failed + queueTelegram.failed;
   const done = params.done && DONE.has(params.done) ? params.done : null;
   const error = params.error ? (ERRORS.has(params.error) ? params.error : 'other') : null;
 
@@ -80,8 +83,8 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
               </Link>
               <span className="text-sm text-secondary-foreground">{t('settings.mail.queue.linkIntro')}</span>
             </div>
-            {queue.failed > 0 && (
-              <StatusLabel tone="danger">{t('settings.mail.queue.linkFailed', { count: queue.failed })}</StatusLabel>
+            {failed > 0 && (
+              <StatusLabel tone="danger">{t('settings.mail.queue.linkFailed', { count: failed })}</StatusLabel>
             )}
           </CardContent>
         </Card>

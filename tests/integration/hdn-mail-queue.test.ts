@@ -113,7 +113,7 @@ test('failed tab shows bounce and complaint reasons from delivery events', async
   expect(page.rows.map((row) => [row.outboxId, row.status, row.reason])).toEqual([
     [complained, 'failed', { code: 'complained', detail: '' }],
     [bounced, 'failed', { code: 'bounced', detail: 'Mailbox does not exist' }],
-    [retrying, 'queued', { code: null, detail: 'код 503' }],
+    [retrying, 'queued', { code: 'http', detail: '', status: 503 }],
   ]);
   // Отказ и жалоба пришли на письмо, которое сервис принял (sent_on есть): отправить снова нельзя (решение 0186).
   await pools.root.query(`update hdn_outbox set sent_on = now() where outbox_id in ($1, $2)`, [bounced, complained]);

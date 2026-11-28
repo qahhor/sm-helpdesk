@@ -1813,7 +1813,9 @@
             "bounced": "Rejected by the recipient server",
             "complained": "Recipient marked it as spam",
             "failed": "The mail service did not send it",
-            "delayed": "Delivery is delayed"
+            "delayed": "Delivery is delayed",
+            "http": "The service answered with code {status}",
+            "no_response": "The service did not respond"
           },
           "oncall": "On-call staff",
           "unknownUser": "Portal user",
@@ -1827,18 +1829,28 @@
           "next": "Next 50",
           "first": "To newest",
           "retry": "Send again",
-          "retryIntro": "Select undelivered emails and send them again: the row returns to the queue with zero attempts. Up to 50 at a time, a sign-in no older than 15 minutes is needed.",
-          "selectRow": "Select the email of {time}",
+          "retryIntro": "Select undelivered emails and send them again: each email goes back to the sending queue. Up to 50 at a time, a sign-in no older than 15 minutes is needed.",
+          "selectRow": "Select the email {template} to {recipient}, {time}",
           "done": {
-            "retried": "Back in the queue: {count}."
+            "retried": "Back in the queue: {count}.",
+            "partial": "Back in the queue: {count} of {total}. The other emails are already queued or sent.",
+            "none": "Nothing was sent again: the emails are already queued or sent."
           },
           "errors": {
             "forbidden": "Not enough rights.",
             "invalid_input": "Select from 1 to 50 undelivered emails.",
             "stale_session": "Sending again needs a sign-in no older than 15 minutes.",
-            "other": "That did not work. Try again."
+            "other": "That did not work. Try again.",
+            "retry_expired": "The email was created more than 7 days ago and can no longer be sent again.",
+            "retry_fallback_sent": "A fallback email has already been sent instead of this Telegram message: there is no need to send it again."
           },
-          "reauth": "Sign in again"
+          "reauth": "Sign in again",
+          "confirmTitle": "{count, plural, one {Send # email again?} other {Send # emails again?}}",
+          "confirmText": "The emails go to their recipients once more, sending cannot be undone.",
+          "confirm": "Yes, send",
+          "cancel": "Cancel",
+          "close": "Close",
+          "sending": "Sending..."
         }
       },
       "tags": {
@@ -3306,7 +3318,7 @@
         "requested": "Code analysis asked for. The answer arrives as an internal note."
       },
       "similar": {
-        "title": "Similar tickets",
+        "title": "Similar requests",
         "sameError": "same error",
         "sameOrg": "same organization",
         "created": "created {date}"
@@ -3736,7 +3748,7 @@
       "showAllRows": "Show all rows: {count}",
       "aiStaff": {
         "title": "AI staff",
-        "hint": "What AI staff wrote during the period: notes on tickets and drafts. A solution draft is approved when an agent publishes it and rejected when the solution is archived without publishing. A known problem draft is approved when it is accepted and rejected when it is rejected. The approved share is counted over all drafts of the period, including those still waiting for a decision.",
+        "hint": "What AI staff wrote during the period: notes on requests and drafts. A solution draft is approved when an agent publishes it and rejected when the solution is archived without publishing. A known problem draft is approved when it is accepted and rejected when staff reject it on the known problems page. The approved share is counted over all drafts of the period, including those still waiting for a decision.",
         "empty": "AI staff wrote nothing during the period",
         "notes": {
           "note": "Internal notes",
@@ -3757,9 +3769,9 @@
         "waiting": "Waiting for a decision",
         "code": {
           "title": "Value of code knowledge",
-          "hint": "Client tickets with an error signature created during the period, and solutions created from error catalog entries during the period.",
+          "hint": "Client requests with an error signature created during the period, and solutions created from error catalog entries during the period.",
           "share": "Signature from a catalog entry",
-          "shareOf": "{matched} of {total} tickets with an error",
+          "shareOf": "{matched} of {total} requests with an error",
           "solutions": "Solutions created from entries"
         }
       }

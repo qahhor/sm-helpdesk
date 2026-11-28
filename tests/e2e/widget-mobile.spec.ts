@@ -38,6 +38,9 @@ test('токен во фрагменте: обмен, адрес без фраг
   await page.goBack().catch(() => undefined);
   await page.goForward().catch(() => undefined);
   expect(page.url()).toBe(`${HUB}/ru/m/report`);
+  // Шаг вперёд загрузил страницу заново, токена в памяти нет. Сообщение ждём до смены фрагмента: пока страница не
+  // ожила, фрагмент, заданный без перезагрузки, теряется, и тест падал под нагрузкой полного прогона.
+  await expect(page.getByText('Откройте эту страницу заново из приложения Smartup.')).toBeVisible();
   await page.goto(`/ru/m/report#ctx=${await contextToken(request)}`);
   await expect(page.getByRole('heading', { name: 'Сообщить об ошибке' })).toBeVisible();
 

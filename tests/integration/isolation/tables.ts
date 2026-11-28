@@ -24,6 +24,8 @@
 //   space-audience  пространства знаний (веха K0, задача 2): клиент видит пространства, открытые до clients или public,
 //               их названия, разделы и названия разделов, и хотя бы одну строку; строк пространства internal не видит.
 //               Как найти пространство строки, задаёт SPACE_AUDIENCE в registry.test.ts.
+//   published-tag  теги знаний (веха K0, задача 4, решение 0192): клиент видит тег, только если он есть в tag_ids
+//               видимой ему копии опубликованного (audience public или clients), и хотя бы один.
 //   shown-only  известные проблемы (план M5c, решение 2): клиент видит только проблемы с признаком показа, не закрытые
 //               и не исправленные больше 30 суток назад, и только тексты сотрудника и принятые переводы, и хотя бы одну.
 //
@@ -43,6 +45,7 @@
 //   none        по умолчанию (поле не задано): ни одной строки;
 //   public-audience  опубликованное: только строки с audience = 'public', и хотя бы одну;
 //   public-space  пространство и его разделы с max_audience = 'public' (задача 2 вехи K0);
+//   public-tag  тег, который есть в tag_ids копии опубликованного с audience = 'public', и хотя бы один (задача 4);
 //   reference   справочник без данных клиентов (модули Smartup, решение владельца 0188, пункт 3): все строки.
 //
 // app, auth: какие изменения разрешены ролям hub_app и hub_auth. Тест сверяет с правами в базе,
@@ -59,10 +62,11 @@ export type ClientAccess =
   | 'decided-only'
   | 'shown-only'
   | 'active-audience'
-  | 'space-audience';
+  | 'space-audience'
+  | 'published-tag';
 export type Write = 'insert' | 'update' | 'delete';
 export type AgentAccess = 'none' | 'via-view' | 'own-token-insert' | 'reports' | 'reference' | 'code-catalog';
-export type PublicAccess = 'none' | 'public-audience' | 'public-space' | 'reference';
+export type PublicAccess = 'none' | 'public-audience' | 'public-space' | 'public-tag' | 'reference';
 export type DomainObject = { client: ClientAccess; agent?: AgentAccess; public?: PublicAccess; app?: Write[]; auth?: Write[] };
 
 const IU: Write[] = ['insert', 'update'];
@@ -181,6 +185,12 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdk_sections: { client: 'space-audience', public: 'public-space', app: IUD },
   hdk_section_translations: { client: 'space-audience', public: 'public-space', app: IUD },
   hdk_space_members: { client: 'none', app: IUD },
+  // Теги (веха K0, задача 4, миграция 0146; решение 0192). Сотрудник видит тег без статей и тег видимой ему по уровню
+  // статьи, создаёт автор (уровень 2), переименовывает и удаляет управляющий (уровень 5). Клиент и посетитель видят
+  // тег только у видимой им опубликованной статьи (tag_ids копии). Связи статьи с тегом видят сотрудники по уровню и
+  // система, ставит и снимает автор статьи; связь не меняется, только ставится и снимается. Клиенту связи закрыты.
+  hdk_tags: { client: 'published-tag', public: 'public-tag', app: IUD },
+  hdk_article_tags: { client: 'none', app: ['insert', 'delete'] },
   // Идеи (веха M7, задача 1). Опубликованную идею видят клиенты всех организаций (FR-IDEA-06): границы организации
   // у неё нет, это и записано видом published-or-own. Идею на модерации видит только автор, отклонённую автор и
   // голосовавшие или подписчики, если она была опубликована (решение 2; проверяет ideas-direct.test.ts). Удаления

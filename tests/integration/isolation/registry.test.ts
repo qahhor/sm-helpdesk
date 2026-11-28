@@ -96,7 +96,9 @@ test('клиент видит в каждой таблице ровно то, ч
           ? PUBLISHED_OR_OWN[name]!.column
           : rule.client === 'space-audience'
             ? SPACE_AUDIENCE[name]!.column
-            : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
+            : rule.client === 'published-tag'
+              ? 'tag_id'
+              : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
       const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${column} from ${name}`)));
       seen += rows.length;
       const label = `${name} для ${actor.orgRole}`;
@@ -136,6 +138,7 @@ test('клиент видит в каждой таблице ровно то, ч
           expect((await asActor(pools.app, actor, (c) => c.query(`select 1 from hdp_announcement_translations where is_machine and accepted_by is null`))).rows, label).toEqual([]);
       }
       if (rule.client === 'space-audience') expect(await spaceAudienceViolations(name, rows), label).toEqual([]);
+      if (rule.client === 'published-tag') expect(await tagViolations(rows, ['public', 'clients']), label).toEqual([]);
       if (rule.client === 'published-or-own') {
         const probe = PUBLISHED_OR_OWN[name];
         expect(probe, `${name}: нет проверки published-or-own`).toBeDefined();
@@ -306,7 +309,7 @@ test('актор public читает только опубликованное �
       ['hub_auth', pools.auth],
     ] as const) {
       const label = `${name} для public под ${role}`;
-      const column = access === 'public-audience' ? 'audience' : access === 'public-space' ? SPACE_AUDIENCE[name]!.column : '1';
+      const column = access === 'public-audience' ? 'audience' : access === 'public-space' ? SPACE_AUDIENCE[name]!.column : access === 'public-tag' ? 'tag_id' : '1';
       const seen = await rowsOrDenied(asActor(pool, visitor, (c) => c.query(`select ${column} from ${name}`)));
       if (role === 'hub_auth' || access === 'none') expect(seen, label).toEqual([]);
       else if (access === 'public-audience') {
@@ -317,6 +320,10 @@ test('актор public читает только опубликованное �
         // Пространства знаний (веха K0, задача 2): только Справка (max_audience public) и её разделы, и хотя бы одна строка.
         expect(seen.length, label).toBeGreaterThan(0);
         expect(await spaceAudienceViolations(name, seen, ['public']), label).toEqual([]);
+      } else if (access === 'public-tag') {
+        // Теги (веха K0, задача 4): только теги публичных опубликованных статей, и хотя бы один.
+        expect(seen.length, label).toBeGreaterThan(0);
+        expect(await tagViolations(seen, ['public']), label).toEqual([]);
       } else throw new Error(`${name}: вид ${access} проверяет тест своей таблицы`);
 
       // Вставка копии настоящей строки (только столбцы, на которые у роли есть право): отказ правом или политикой,
@@ -357,3 +364,16 @@ test('актор public читает только опубликованное �
   for (const table of authTables)
     await expect(asActor(pools.app, visitor, (c) => c.query(`select 1 from auth."${table}"`)), `auth.${table} под hub_app`).rejects.toThrow(/permission denied/);
 });
+
+/**
+ * Виды published-tag и public-tag (веха K0, задача 4; решение 0192): прочитанный тег законен, только если он есть в
+ * tag_ids копии опубликованного с аудиторией из allowed. Возвращает прочитанные теги, для которых такой копии нет.
+ */
+async function tagViolations(rows: Record<string, unknown>[], allowed: readonly string[]): Promise<unknown[]> {
+  const bad = await pools.root.query(
+    `select t.tag_id from hdk_tags t where t.tag_id = any($1::uuid[])
+        and not exists (select 1 from hdk_published p where t.tag_id = any(p.tag_ids) and p.audience = any($2::text[]))`,
+    [rows.map((row) => row.tag_id), allowed],
+  );
+  return bad.rows;
+}

@@ -4083,7 +4083,9 @@
         "section": "Section",
         "type": "Article type",
         "noSection": "No section",
-        "byAudience": "By visibility: \"For clients\" or \"Internal\"",
+        "apply": "Move",
+        "pending": "The new place is saved when you press \"Move\".",
+        "byAudience": "By visibility: \"{clients}\" or \"{internal}\"",
         "place": "{space} / {section}",
         "spaceHint": "The list shows the spaces where you can write.",
         "regulationHint": "Only staff see a regulation: the \"Staff only\" flag stays on.",
@@ -4861,7 +4863,8 @@
         "filter": "Tag",
         "all": "All tags",
         "field": "Solution tags",
-        "hint": "Up to 20 tags. Clients see tags after publication.",
+        "hintClients": "Up to 20 tags. Clients see tags after publication.",
+        "hintInternal": "Up to 20 tags. The article is for staff only: clients do not see its tags.",
         "none": "No tags yet",
         "add": "Add tag",
         "name": "Tag name",
@@ -4874,6 +4877,7 @@
         "deleteConfirm": "Delete the tag \"{name}\"? It will be removed from all solutions ({count}).",
         "articles": "{count, plural, one {# solution} other {# solutions}}",
         "saved": "Tag saved",
+        "existing": "This tag already exists: it is ticked",
         "errorConflict": "A tag with this name already exists",
         "errorForbidden": "You do not have permission for this action",
         "errorInvalid": "Check the name: 1 to 60 characters"
@@ -4917,7 +4921,7 @@
           "en": "English"
         },
         "nameIn": "Name: {language}",
-        "reauthNote": "Access levels and the space audience change only after you sign in again. Every change goes to the audit log.",
+        "reauthNote": "Access levels and the space audience change only after a recent sign-in: if you signed in more than 15 minutes ago, sign in again. Every change goes to the audit log.",
         "reauth": "Sign in again",
         "save": "Save",
         "create": {
@@ -4985,7 +4989,8 @@
         "errors": {
           "stale_session": "Sign in again to make this change.",
           "forbidden": "Only the space manager changes this.",
-          "invalid_input": "Check the values: nothing was saved. A section cannot be deeper than three levels.",
+          "invalid_input": "Check the values: nothing was saved.",
+          "invalid_section": "Check the name and the parent: nothing was saved. A section cannot be deeper than three levels.",
           "not_found": "Not found: the page may have changed. Refresh it.",
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
@@ -5355,7 +5360,7 @@
     "tezAck": {
       "heading": "Request SUP-{number} is passed to staff",
       "text": "Your request is passed to staff.",
-      "dueStart": "We will answer {day} after {time}.",
+      "dueStart": "We will answer on {date} ({day}) after {time}.",
       "due": "We will answer by {when}."
     },
     "problemUpdate": {

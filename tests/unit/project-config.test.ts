@@ -38,8 +38,8 @@ test('все зависимости закреплены точной верси
 
 test('пакеты входа закреплены точными версиями', () => {
   const p = pkg as unknown as Record<'dependencies' | 'devDependencies', Record<string, string>>;
-  expect(p.dependencies['better-auth']).toBe('1.7.26');
-  expect(p.dependencies['@better-auth/sso']).toBe('1.7.26');
+  expect(p.dependencies['better-auth']).toBe('1.7.27');
+  expect(p.dependencies['@better-auth/sso']).toBe('1.7.27');
   expect(p.dependencies.kysely).toBe('0.29.9');
   expect(p.dependencies.uqr).toBe('0.1.3');
   expect(p.devDependencies['oauth2-mock-server']).toBe('9.3.0');

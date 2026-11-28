@@ -122,7 +122,7 @@ services:
 
   # Смысловые векторы подсказки решений (ТЗ 13.3; план M5, решения 5 и 6): Text Embeddings Inference с моделью
   # BGE-M3, 1024 измерения. Портал и фоновый процесс ходят сюда по EMBEDDINGS_URL=http://tei:80 при EMBEDDINGS=tei.
-  # Закреплён по digest индекса образа cpu-1.9.4 из реестра ghcr.io (решение 0053; новый digest:
+  # Закреплён по digest индекса образа cpu-1.10.0 из реестра ghcr.io (решения 0053 и 0183; новый digest:
   # docker buildx imagetools inspect ghcr.io/huggingface/text-embeddings-inference:cpu-<версия>).
   # Своя внутренняя сеть embed без выхода в интернет: текст запроса клиента не уходит за пределы сервера, до базы TEI
   # не достаёт. Веса модели скачиваются один раз при подготовке сервера службой tei-download (профиль tools) в том

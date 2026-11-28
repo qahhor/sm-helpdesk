@@ -81,7 +81,8 @@ test('admin creates a section two levels deep and reorders it', async ({ page })
   await addSection(first, parent);
   await addSection(second, parent);
   const tree = page.getByTestId('space-sections');
-  const parentItem = tree.locator('li[data-depth="1"]').filter({ hasText: parent });
+  // Выбор родителя в каждом разделе перечисляет все разделы: раздел находится по своей кнопке, а не по тексту.
+  const parentItem = tree.locator('li[data-depth="1"]').filter({ has: page.getByRole('button', { name: `Удалить раздел: ${parent}` }) });
   const children = parentItem.locator('li[data-depth="2"]');
   await expect(children).toHaveCount(2);
   await expect(children.nth(0)).toContainText(first);
@@ -131,16 +132,16 @@ test.describe('first line', () => {
       await page.getByLabel('Заголовок').fill(`Инструкция по складу ${id}`);
       await page.getByLabel('Вид статьи').selectOption({ label: 'Инструкция' });
       // В выборе пространства только пространства, где первая линия автор (все три при уровнях по умолчанию).
-      await expect(page.getByLabel('Пространство').locator('option')).toHaveText(['По видимости: "Для клиентов" или "Внутреннее"', 'Справка', 'Для клиентов', 'Внутреннее']);
-      await page.getByLabel('Пространство').selectOption({ label: 'Для клиентов' });
+      await expect(page.getByLabel('Пространство', { exact: true }).locator('option')).toHaveText(['По видимости: "Для клиентов" или "Внутреннее"', 'Справка', 'Для клиентов', 'Внутреннее']);
+      await page.getByLabel('Пространство', { exact: true }).selectOption({ label: 'Для клиентов' });
       await page.getByRole('button', { name: 'Создать' }).click();
       await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
       const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
       // Заготовка инструкции: "Что сделать" и первый шаг.
       await expect(page.locator('.doc-editor h2')).toHaveText(['Что сделать']);
       await expect(page.getByLabel('Вид статьи')).toHaveValue('instruction');
-      await expect(page.getByLabel('Пространство')).toHaveValue('clients');
-      await page.getByLabel('Раздел').selectOption({ label: sectionName });
+      await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
+      await page.getByLabel('Раздел', { exact: true }).selectOption({ label: sectionName });
       await expect
         .poll(async () => (await dbRows<{ section_id: string | null }>(`select section_id from hdk_articles where number = $1`, [number]))[0]?.section_id)
         .toBe(section!.section_id);
@@ -148,15 +149,15 @@ test.describe('first line', () => {
       expect(audit?.diff).toMatchObject({ toSection: section!.section_id });
 
       await page.goto('/ru/agent/solutions');
-      await page.getByLabel('Пространство').selectOption({ label: 'Для клиентов' });
-      await page.getByLabel('Раздел').selectOption({ label: sectionName });
+      await page.getByLabel('Пространство', { exact: true }).selectOption({ label: 'Для клиентов' });
+      await page.getByLabel('Раздел', { exact: true }).selectOption({ label: sectionName });
       await page.getByRole('button', { name: 'Показать' }).click();
       await expect(page).toHaveURL(new RegExp(`space=clients&section=${section!.section_id}`));
       const all = page.getByTestId('solutions-all');
       await expect(all.locator('[data-solution]')).toHaveCount(1);
       await expect(all.locator(`[data-solution="${number}"] [data-column="space"]`)).toHaveText(`Для клиентов / ${sectionName}`);
       // В другом пространстве этого раздела нет: фильтр по "Внутреннему" решение не показывает.
-      await page.getByLabel('Пространство').selectOption({ label: 'Внутреннее' });
+      await page.getByLabel('Пространство', { exact: true }).selectOption({ label: 'Внутреннее' });
       await page.getByRole('button', { name: 'Показать' }).click();
       await expect(all.locator(`[data-solution="${number}"]`)).toHaveCount(0);
     } finally {
@@ -193,7 +194,7 @@ test.describe('tags', () => {
       await expect(tags.getByRole('alert')).toHaveText('Тег с таким названием уже есть');
 
       await page.goto('/ru/agent/solutions');
-      await page.getByLabel('Тег').selectOption({ label: tagName });
+      await page.getByLabel('Тег', { exact: true }).selectOption({ label: tagName });
       await page.getByRole('button', { name: 'Показать' }).click();
       const all = page.getByTestId('solutions-all');
       await expect(all.locator('[data-solution]')).toHaveCount(1);
@@ -203,7 +204,7 @@ test.describe('tags', () => {
       await page.getByTestId('solution-tags').getByRole('checkbox', { name: tagName }).uncheck();
       await expect(page.getByTestId('solution-tags').getByRole('status')).toHaveText('Тег сохранён');
       await page.goto('/ru/agent/solutions');
-      await page.getByLabel('Тег').selectOption({ label: tagName });
+      await page.getByLabel('Тег', { exact: true }).selectOption({ label: tagName });
       await page.getByRole('button', { name: 'Показать' }).click();
       await expect(all.locator('[data-solution]')).toHaveCount(0);
     } finally {

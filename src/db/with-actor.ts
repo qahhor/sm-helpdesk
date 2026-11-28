@@ -134,12 +134,23 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
       // Drizzle оборачивает ошибку базы в свою, с текстом запроса и значениями параметров.
       // Сервисам нужна ошибка базы (код, имя ограничения), а значения параметров
       // не должны попадать в журнал: в них данные клиентов.
-      if (error instanceof DrizzleQueryError && error.cause) throw error.cause;
+      if (isQueryError(error)) throw error.cause;
       throw error;
     } finally {
       if (startedAt !== null) noteSlowTx(actor, startedAt);
     }
   };
+}
+
+/**
+ * Обёртка Drizzle над ошибкой базы. В сборке Next.js класс бывает из другой копии модуля, и instanceof не срабатывает
+ * (браузерный тест kb-spaces, решение 0193): обёртка узнаётся и по полям query, params и cause.
+ */
+function isQueryError(error: unknown): error is Error & { cause: unknown } {
+  if (error instanceof DrizzleQueryError) return Boolean(error.cause);
+  if (!(error instanceof Error) || !error.cause) return false;
+  const fields = error as Error & { query?: unknown; params?: unknown };
+  return typeof fields.query === 'string' && Array.isArray(fields.params);
 }
 
 export const withActor: WithActor = (actor, fn) => createWithActor(getAppDb())(actor, fn);

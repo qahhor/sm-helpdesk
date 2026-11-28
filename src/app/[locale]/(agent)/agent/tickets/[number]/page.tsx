@@ -6,6 +6,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -23,7 +24,7 @@ import { SeenMark } from './SeenMark';
 import { ReturnDialog } from './ReturnDialog';
 import { TicketControls } from './TicketControls';
 import { KnownProblemBlock } from './KnownProblemBlock';
-import { KnowledgeMark } from './KnowledgeMark';
+import { KnowledgeMark, KnowledgeMarkReminder } from './KnowledgeMark';
 import { CodeKnowledgeBlock } from './CodeKnowledgeBlock';
 import { SolutionBlock } from './SolutionBlock';
 import { RelatedSolutions } from './RelatedSolutions';
@@ -82,6 +83,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
 
   const slaLine = (due: Date | null) => (due ? when(due) : t('ticket.noDeadline'));
   const left = slaLabelKey(ticket.sla.minutesLeft);
+  const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
 
   return (
     <>
@@ -116,7 +118,17 @@ export default async function AgentTicketPage({ params, searchParams }: { params
               )}
             </div>
           )}
-          {done && <Alert tone="success">{t(`ticket.controls.done.${done}`)}</Alert>}
+          {done === 'status' ? (
+            // Смена статуса: фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).
+            <FocusNotice>
+              <div className="flex flex-col gap-2">
+                <Alert tone="success">{t('ticket.controls.done.status')}</Alert>
+                <KnowledgeMarkReminder staff={staff} number={ticket.number} canMark={markable} />
+              </div>
+            </FocusNotice>
+          ) : (
+            done && <Alert tone="success">{t(`ticket.controls.done.${done}`)}</Alert>
+          )}
           {error && (
             <Alert tone="danger">
               {error.startsWith('problem_')
@@ -222,7 +234,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
           <AiBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} locale={ticket.locale} canWrite={canWrite} />
           <TicketTags number={ticket.number} tags={ticket.tags} known={knownTags} canWrite={canWrite} />
           <KnownProblemBlock staff={staff} number={ticket.number} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
-          <KnowledgeMark staff={staff} number={ticket.number} canMark={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} justResolved={done === 'status'} />
+          <KnowledgeMark staff={staff} number={ticket.number} canMark={markable} />
           <CodeKnowledgeBlock staff={staff} number={ticket.number} />
           <DevTaskBlock number={ticket.number} devTask={devTask} canManage={canDevelop} canHandOver={canHandOver} mode={devMode} />
           <SolutionBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} status={ticket.status} />

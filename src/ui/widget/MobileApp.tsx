@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { captureMobileContext, hasMobileToken, onMobileToken, readMobileAddress, takeMobileToken } from './mobile-context';
 import { ReportView } from './ReportView';
 import { draftScopeOf, exchangeContextToken, platformOf, type WidgetLabels, type WidgetNav, WidgetContext, type WidgetSession, type WidgetStatus, widgetFetch } from './session';
 import { TicketView } from './TicketView';
@@ -10,21 +11,12 @@ import { WidgetFrame } from './WidgetFrame';
 // Страница для мобильного приложения /{язык}/m/report#ctx=<токен> (план M6, задача 7; FR-WG-08, ТЗ 11.9).
 //
 // Приложение открывает страницу во встроенном браузере с токеном контекста после #: фрагмент не уходит на сервер и
-// в журнал. До первого запроса страница убирает его из адресной строки и записи истории (history.replaceState),
-// затем меняет токен контекста на токен виджета, который живёт только в памяти. Переход к "Мои обращения" и к
-// обращению идёт сменой экрана без перезагрузки. Без токена, после перезагрузки и по истечении токена страница
+// в журнал. До первого запроса и до оживления страницы его ловит и убирает из адресной строки и записи истории
+// mobile-context.ts. Последний пойманный токен страница меняет на токен виджета, который живёт только в памяти.
+// Переход к "Мои обращения" и к обращению идёт сменой экрана без перезагрузки. Без токена, после перезагрузки и по истечении токена страница
 // просит открыть её заново из приложения: продлить токен некому, хозяина с getContextToken здесь нет.
 
 type View = { name: 'report' } | { name: 'tickets' } | { name: 'ticket'; number: number };
-
-const CTX = /^#ctx=([A-Za-z0-9_.-]{1,8192})$/;
-
-/** Токен контекста из фрагмента адреса и сразу адрес без фрагмента. Нет токена: null. */
-function takeContextToken(): string | null {
-  const match = CTX.exec(window.location.hash);
-  if (window.location.hash) window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`);
-  return match?.[1] ?? null;
-}
 
 export function MobileApp({ locale, labels, accept, maxFiles }: { locale: string; labels: WidgetLabels; accept: string; maxFiles: number }) {
   const [status, setStatus] = useState<WidgetStatus>('waiting');
@@ -33,12 +25,9 @@ export function MobileApp({ locale, labels, accept, maxFiles }: { locale: string
   const [view, setView] = useState<View>({ name: 'report' });
   const token = useRef<string | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busy = useRef(false);
 
-  const start = useCallback(async (contextToken: string | null) => {
-    if (!contextToken) {
-      if (!token.current) setStatus('expired');
-      return;
-    }
+  const exchange = useCallback(async (contextToken: string) => {
     const result = await exchangeContextToken(contextToken, token.current);
     if ('failed' in result) {
       token.current = null;
@@ -55,19 +44,30 @@ export function MobileApp({ locale, labels, accept, maxFiles }: { locale: string
     }, result.expiresIn * 1000);
   }, []);
 
+  // Обмены идут по одному: токен, пришедший во время обмена, ждёт его конца, и последним обрабатывается последний.
+  const pump = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      for (let next = takeMobileToken(); next; next = takeMobileToken()) await exchange(next);
+    } finally {
+      busy.current = false;
+    }
+  }, [exchange]);
+
   useEffect(() => {
-    void start(takeContextToken());
-    // Приложение может открыть ту же страницу с новым токеном: смена фрагмента без перезагрузки.
-    const onHash = () => {
-      const next = takeContextToken();
-      if (next) void start(next);
-    };
-    window.addEventListener('hashchange', onHash);
+    // Обычно токен уже пойман до оживления (src/instrumentation-client.ts). Оживление могло вернуть в адрес уже взятый
+    // фрагмент: чтение убирает его снова.
+    captureMobileContext();
+    readMobileAddress();
+    if (!hasMobileToken() && !busy.current && !token.current) setStatus('expired');
+    const off = onMobileToken(() => void pump());
+    void pump();
     return () => {
-      window.removeEventListener('hashchange', onHash);
+      off();
       if (expiry.current) clearTimeout(expiry.current);
     };
-  }, [start]);
+  }, [pump]);
 
   const nav = useMemo<WidgetNav>(
     () => ({

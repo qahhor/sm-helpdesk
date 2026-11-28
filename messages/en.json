@@ -1493,6 +1493,7 @@
             "proposals_linked": "Proposed requests linked to the known problem",
             "draft_rejected": "Known problem draft rejected",
             "broadcast_confirmed": "Known problem broadcast confirmed",
+            "broadcast_partial": "Known problem broadcast partially delivered",
             "translations_outdated": "Accepted problem translations hidden: the original text changed"
           },
           "announcement": {
@@ -4453,11 +4454,13 @@
         "confirmClose": "Confirm closing",
         "alreadySent": "This broadcast is already confirmed.",
         "delivered": "Delivered {delivered} of {tickets}, organizations: {orgs}",
+        "undelivered": "Not delivered: {failed, plural, one {# request} other {# requests}}. Retries stopped",
         "statuses": {
           "draft": "Draft",
           "queued": "Queued",
           "sending": "Sending",
-          "done": "Sent"
+          "done": "Sent",
+          "partial": "Partially delivered"
         }
       },
       "devTask": {

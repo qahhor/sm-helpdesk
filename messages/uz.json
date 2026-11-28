@@ -3222,6 +3222,12 @@
         "timeout": "Tahlil bajarilmadi: AI-xodim 10 daqiqada javob bermadi. Murojaat bilan odatdagidek ishlang yoki qayta so'rang.",
         "done": "Tahlil {time} da tayyor: qayd yozishmada AI-xodim belgisi bilan.",
         "requested": "Kod bo'yicha tahlil so'raldi. Javob ichki qayd bo'lib keladi."
+      },
+      "similar": {
+        "title": "O'xshash murojaatlar",
+        "sameError": "xuddi shu xato",
+        "sameOrg": "o'sha tashkilot",
+        "created": "yaratilgan: {date}"
       }
     },
     "playbooks": {

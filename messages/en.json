@@ -3222,6 +3222,12 @@
         "timeout": "Analysis not done: the AI staff member did not answer within 10 minutes. Work with the request as usual or ask again.",
         "done": "Analysis ready at {time}: the note is in the conversation with the AI staff mark.",
         "requested": "Code analysis asked for. The answer arrives as an internal note."
+      },
+      "similar": {
+        "title": "Similar tickets",
+        "sameError": "same error",
+        "sameOrg": "same organization",
+        "created": "created {date}"
       }
     },
     "playbooks": {

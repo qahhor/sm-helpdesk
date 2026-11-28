@@ -76,6 +76,10 @@ export const kbArticles = pgTable('hdk_articles', {
     .$type<SpaceAudience>()
     .notNull()
     .default(sql`null`),
+  /** Раздел для каскада в копию: section_id или нулевой идентификатор. Вычисляет база. */
+  sectionKey: uuid('section_key')
+    .notNull()
+    .generatedAlwaysAs(sql`coalesce(section_id, '00000000-0000-0000-0000-000000000000'::uuid)`),
 });
 
 /** Версии текста по языкам: черновик, опубликованная, прежние. */
@@ -150,7 +154,11 @@ export const kbPublished = pgTable('hdk_published', {
   spaceId: uuid('space_id')
     .notNull()
     .default(sql`null`),
-  /** Раздел статьи: повтор колонки section_key, которую база держит каскадом от статьи. Только чтение. */
+  /** Раздел статьи или нулевой идентификатор: база ставит при вставке и держит каскадом от статьи. */
+  sectionKey: uuid('section_key')
+    .notNull()
+    .default(sql`'00000000-0000-0000-0000-000000000000'`),
+  /** Раздел статьи: повтор колонки section_key без нулевого идентификатора. Только чтение. */
   sectionId: uuid('section_id').generatedAlwaysAs(sql`nullif(section_key, '00000000-0000-0000-0000-000000000000'::uuid)`),
 });
 

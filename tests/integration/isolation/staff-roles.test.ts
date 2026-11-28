@@ -307,8 +307,10 @@ test('public article in the internal space is refused by the database (K-I6)', a
   await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('clients', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
   // Аудитория public шире любого пространства, кроме Справки: отказ базы.
   await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
-  const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('internal', 'ru') returning article_id`)).rows[0].article_id;
-  await expect(pools.root.query(`update hdk_articles set audience = 'public' where article_id = $1`, [a])).rejects.toThrow(/hdk_articles_c/);
+  // Публичная статья по умолчанию в Справке; перенести её во "Внутреннее", не сузив аудиторию, нельзя.
+  const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`)).rows[0];
+  expect(a.space_id).toBe(await knowledgeSpace('help'));
+  await expect(pools.root.query(`update hdk_articles set space_id = $2 where article_id = $1`, [a.article_id, internal])).rejects.toThrow(/hdk_articles_c11/);
 });
 
 test('client and public read zero rows of hdk_articles and hdk_article_versions (K-I3)', async () => {

@@ -140,6 +140,9 @@ COMMENT ON FUNCTION app.hdk_articles_space() IS 'Триггер: простра�
 CREATE TRIGGER t_hdk_articles_assign_space
   BEFORE INSERT OR UPDATE OF audience, space_id, section_id ON hdk_articles
   FOR EACH ROW EXECUTE FUNCTION app.hdk_articles_space();
+-- Три триггера заполнения пространства срабатывают и при session_replication_role = replica (загрузка без триггеров
+-- защиты в тестах и при переносе данных): без них строка не получила бы обязательное пространство. Прав они не дают.
+ALTER TABLE hdk_articles ENABLE ALWAYS TRIGGER t_hdk_articles_assign_space;
 
 -- Триггер этапа 1 (в редакции миграции 0143) с проверкой уровня вместо роли: открыть опубликованное решение шире может только публикующий
 -- (уровень 4) в пространстве, куда статья попадает. При уровнях по умолчанию это те же agent_l2, care, admin.
@@ -232,6 +235,7 @@ COMMENT ON FUNCTION app.hdk_published_space() IS 'Триггер: простра
 CREATE TRIGGER t_hdk_published_space
   BEFORE INSERT ON hdk_published
   FOR EACH ROW EXECUTE FUNCTION app.hdk_published_space();
+ALTER TABLE hdk_published ENABLE ALWAYS TRIGGER t_hdk_published_space;
 
 -- ---------------------------------------------------------------------------
 -- hdk_search_documents: пространство каскадом от копии (решение 12 плана K0), вид статьи
@@ -268,6 +272,7 @@ COMMENT ON FUNCTION app.hdk_search_documents_space() IS 'Триггер: про�
 CREATE TRIGGER t_hdk_search_documents_space
   BEFORE INSERT ON hdk_search_documents
   FOR EACH ROW EXECUTE FUNCTION app.hdk_search_documents_space();
+ALTER TABLE hdk_search_documents ENABLE ALWAYS TRIGGER t_hdk_search_documents_space;
 
 -- ---------------------------------------------------------------------------
 -- Триггер переводов этапа 1 с уровнем вместо роли

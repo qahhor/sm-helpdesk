@@ -310,6 +310,9 @@ export async function updateMetaTx(tx: Tx, article: ArticleRow, input: MetaInput
       },
     });
   else if (moved) await writeAudit(tx, { action: 'solution.space_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, ...place } });
+  // Вид меняет правило видимости (регламент только внутренний, KB-34): отдельная строка журнала (находка B11, решение 0199).
+  if (input.type !== undefined && input.type !== article.type)
+    await writeAudit(tx, { action: 'solution.type_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: article.type, to: input.type } });
 }
 
 // --- Список /agent/solutions (UX-W-10) ---

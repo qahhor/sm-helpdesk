@@ -145,3 +145,34 @@ GRANT SELECT, INSERT ON hdk_space_distributions TO hub_app;
 
 CREATE UNIQUE INDEX hdk_sections_u3 ON hdk_sections (space_id, module_id) WHERE parent_id IS NULL AND module_id IS NOT NULL;
 COMMENT ON INDEX hdk_sections_u3 IS 'Один раздел модуля верхнего уровня в пространстве: раздел, в который hub kb:distribute и перенос между пространствами ставят статьи модуля';
+
+-- ---------------------------------------------------------------------------
+-- B11. Сигнатуры ошибок и исходы подсказки по уровню в пространстве статьи
+-- ---------------------------------------------------------------------------
+-- Таблицы этапа 1 hdk_error_signatures, hdk_signature_orgs и hdk_deflection_events сотрудник видел целиком
+-- (app.is_internal()): с уровнем 0 в пространстве ему были видны идентификатор статьи, сигнатура и образец текста
+-- ошибки решений закрытого пространства. Ограничительные политики (AS RESTRICTIVE) сужают все действия сотрудника до
+-- строк статей видимых ему пространств (уровень 1); строки без статьи (сигнатура без решения, исход без показанных
+-- решений) видны как раньше. Система, клиент и агент не затронуты: условие истинно для любого актора, кроме staff.
+-- Политики этапа 1 не снимаются. hdk_suggest_misses статей не содержит (текст запроса и модуль), её не касается.
+-- При уровнях по умолчанию (миграция 0144) все роли видят все три пространства: права как до вехи.
+
+CREATE FUNCTION app.kb_articles_in(articles uuid[], spaces uuid[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp AS
+$$ SELECT NOT EXISTS (SELECT 1 FROM public.hdk_articles a WHERE a.article_id = ANY (articles) AND a.space_id <> ALL (spaces)) $$;
+COMMENT ON FUNCTION app.kb_articles_in(uuid[], uuid[]) IS 'Истина, если все статьи из списка лежат в пространствах spaces (несуществующие не мешают). Для политик: app.kb_articles_in(ids, (SELECT app.kb_spaces(1))::uuid[])';
+
+CREATE POLICY hdk_error_signatures_staff_all_guard ON hdk_error_signatures AS RESTRICTIVE FOR ALL TO hub_app
+  USING (app.actor_type() <> 'staff' OR article_id IS NULL OR app.kb_articles_in(ARRAY[article_id], (SELECT app.kb_spaces(1))::uuid[]))
+  WITH CHECK (app.actor_type() <> 'staff' OR article_id IS NULL OR app.kb_articles_in(ARRAY[article_id], (SELECT app.kb_spaces(1))::uuid[]));
+COMMENT ON POLICY hdk_error_signatures_staff_all_guard ON hdk_error_signatures IS 'Сотрудник видит и меняет сигнатуру решения только пространства, где его уровень не ниже 1 (решение 0199); сигнатура без решения как раньше';
+
+CREATE POLICY hdk_signature_orgs_staff_all_guard ON hdk_signature_orgs AS RESTRICTIVE FOR ALL TO hub_app
+  USING (app.actor_type() <> 'staff' OR EXISTS (SELECT 1 FROM hdk_error_signatures s WHERE s.signature_id = hdk_signature_orgs.signature_id))
+  WITH CHECK (app.actor_type() <> 'staff' OR EXISTS (SELECT 1 FROM hdk_error_signatures s WHERE s.signature_id = hdk_signature_orgs.signature_id));
+COMMENT ON POLICY hdk_signature_orgs_staff_all_guard ON hdk_signature_orgs IS 'Сотрудник видит организации только видимой ему сигнатуры (решение 0199)';
+
+CREATE POLICY hdk_deflection_events_staff_all_guard ON hdk_deflection_events AS RESTRICTIVE FOR ALL TO hub_app
+  USING (app.actor_type() <> 'staff' OR cardinality(shown_article_ids) = 0 OR app.kb_articles_in(shown_article_ids, (SELECT app.kb_spaces(1))::uuid[]))
+  WITH CHECK (app.actor_type() <> 'staff' OR cardinality(shown_article_ids) = 0 OR app.kb_articles_in(shown_article_ids, (SELECT app.kb_spaces(1))::uuid[]));
+COMMENT ON POLICY hdk_deflection_events_staff_all_guard ON hdk_deflection_events IS 'Сотрудник видит исход подсказки, только если все показанные решения из пространств, где его уровень не ниже 1 (решение 0199)';

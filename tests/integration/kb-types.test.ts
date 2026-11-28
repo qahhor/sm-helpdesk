@@ -39,6 +39,13 @@ test('regulation with clients audience is refused by the database', async () => 
   const solution = await draft('solution', 'internal', null, solutionTemplate(LABELS, newId));
   await saveSolutionMeta(l2, { number: solution.number, moduleId: null, audience: 'internal', type: 'regulation' });
   expect((await solutionEditorState(l2, { number: solution.number }))!.type).toBe('regulation');
+  // Смена вида меняет правило видимости (регламент только внутренний): журнал той же транзакцией (находка B11 проверки
+  // K0, решение 0199). Сохранение без смены вида строки не добавляет.
+  const typeAudit = () => pools.root.query(`select diff from hdc_audit_log where action = 'solution.type_changed' and object_id = $1`, [solution.articleId]).then((r) => r.rows.map((x) => x.diff));
+  expect(await typeAudit()).toEqual([{ number: solution.number, from: 'solution', to: 'regulation' }]);
+  await saveSolutionMeta(l2, { number: solution.number, moduleId: null, audience: 'internal', type: 'regulation' });
+  await saveSolutionMeta(l2, { number: solution.number, moduleId: null, audience: 'internal' });
+  expect(await typeAudit()).toHaveLength(1);
 });
 
 test('instruction without a step block cannot be published', async () => {

@@ -274,6 +274,8 @@ export const AUDIT_ACTIONS = [
   'kb.section_deleted',
   'kb.spaces_distributed',
   'solution.space_changed',
+  // Смена вида статьи (находка B11 проверки K0, решение 0199): вид regulation делает статью только внутренней.
+  'solution.type_changed',
   // Теги базы знаний (веха K0, задача 4; решение 0192): тег создан или переименован, удалён, теги статьи изменены.
   'kb.tag_saved',
   'kb.tag_deleted',

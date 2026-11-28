@@ -66,3 +66,44 @@ test('every allowlisted file still exists and still needs the exception', () => 
   expect(staleDateFormatExceptions((path) => (path === 'src/modules/hdt/sla.ts' ? 'export const x = 1;' : read(path)))).toEqual(['src/modules/hdt/sla.ts']);
   expect(staleDateFormatExceptions((path) => (path === 'src/modules/hdr/input.ts' ? null : read(path)))).toEqual(['src/modules/hdr/input.ts']);
 });
+
+// Обходы проверки из независимой проверки K0 (F16): каждый должен ловиться.
+test.each([
+  ['space before the call', "const f = new Intl.DateTimeFormat ('ru');"],
+  ['space after Intl', "const f = new Intl . RelativeTimeFormat('ru');"],
+  ['destructured Intl', 'const { DateTimeFormat } = Intl;'],
+  ['destructured globalThis.Intl', 'const { RelativeTimeFormat: R } = globalThis.Intl;'],
+  ['Intl by key', "const f = new Intl['DateTimeFormat']('ru');"],
+  ['Intl by key with double quotes', 'const f = new Intl["RelativeTimeFormat"]("ru");'],
+  ['toDateString', 'const s = d.toDateString();'],
+  ['toUTCString', 'const s = d.toUTCString();'],
+  ['toTimeString', 'const s = d.toTimeString();'],
+  ['toGMTString', 'const s = d.toGMTString();'],
+  ['toString in markup', '        <span>{ticket.createdOn.toString()}</span>'],
+  ['toISOString().slice in markup', '        <td>{row.createdOn.toISOString().slice(0, 10)}</td>'],
+  ['toISOString in markup on its own line', '          {row.createdOn.toISOString()}'],
+  ['destructured useFormatter', 'const { dateTime } = useFormatter();'],
+  ['destructured getFormatter with rename', 'const { number, dateTime: when } = await getFormatter();'],
+  ['destructured relativeTime', 'const { relativeTime } = useFormatter();'],
+  ['optional call', 'const s = format?.dateTime(d);'],
+])('catches bypass: %s', (_name, text) => {
+  expect(rules('src/app/x.tsx', text).length).toBeGreaterThan(0);
+});
+
+test('catches .dateTime( moved to the next line and reports that line', () => {
+  const text = "const f = useFormatter();\nconst s = f\n  .dateTime(d);";
+  expect(rules('src/app/x.tsx', text)).toEqual([3]);
+  expect(rules('src/app/x.tsx', "const s = (await getFormatter())\n  .dateTime(d);")).toEqual([2]);
+});
+
+test('checks .jsx files too', () => {
+  expect(rules('src/app/x.jsx', 'const s = d.toLocaleString();')).toEqual([1]);
+});
+
+test('machine dates in attributes and the getDates helper stay allowed', () => {
+  expect(rules('src/app/x.tsx', '<Form key={macro.modifiedOn.toISOString()} expires={t.expiresAt.toISOString().slice(0, 10)} />')).toEqual([]);
+  expect(rules('src/app/x.tsx', 'const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;')).toEqual([]);
+  expect(rules('src/app/x.tsx', 'const format = await getDates();\nconst s = format.dateTime(d);')).toEqual([]);
+  expect(rules('src/app/x.tsx', 'const formatters = new Map<string, Intl.DateTimeFormat>();')).toEqual([]);
+  expect(rules('src/app/x.tsx', "const b = buf.toString('base64');\n<span>{count}</span>")).toEqual([]);
+});

@@ -23,14 +23,25 @@ const RULE = 'date-format';
 const FORMATTER = /\b(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?(?:getFormatter|useFormatter)\(/g;
 const FORMATTER_IN_LIST = /\[([^\]]*)\]\s*=\s*await\s+Promise\.all\(\[([^\]]*)\]\)/g;
 const DATES = /\b(?:const|let)\s+(\w+)\s*=\s*await\s+getDates\(/g;
-const DATE_TIME_CALL = /(\w+|\))\s*\.dateTime\(/g;
+const DATE_TIME_CALL = /(\w+|\))\s*\??\.\s*dateTime\(/g;
 
 /** Всегда запрещённые записи. */
 const PATTERNS = [
   /\.relativeTime\(/,
   /\.dateTimeRange\(/,
   /\.toLocale(?:Date|Time)?String\(/,
-  /\bIntl\.(?:DateTimeFormat|RelativeTimeFormat)\(/,
+  // Пробелы вокруг точки и перед скобкой, обращение по ключу Intl['DateTimeFormat'] (проверка K0, F16).
+  /\bIntl\s*\??\.\s*(?:DateTimeFormat|RelativeTimeFormat)\s*\(/,
+  /\bIntl\s*(?:\?\.)?\s*\[\s*['"`](?:DateTimeFormat|RelativeTimeFormat)/,
+  // const { DateTimeFormat } = Intl: дальше форматтер вызывается без Intl.
+  /\{[^{}]*\b(?:DateTimeFormat|RelativeTimeFormat)\b[^{}]*\}\s*=\s*(?:globalThis\s*\.\s*)?Intl\b/,
+  // const { dateTime } = useFormatter(): помощники next-intl без имени форматтера.
+  /\{[^{}]*\b(?:dateTime|relativeTime|dateTimeRange)\b[^{}]*\}\s*=\s*(?:await\s+)?(?:getFormatter|useFormatter)\(/,
+  // Методы только у Date: текст даты по поясу сервера и на английском.
+  /\.to(?:Date|Time|UTC|GMT)String\(/,
+  // Дата строкой в разметке (ребёнок JSX): {d.toString()}, {d.toISOString().slice(0, 10)}. Атрибуты key={...} и
+  // значения полей ввода машинные, они идут после "=" и сюда не попадают.
+  /(?:^|>)\s*\{[^{}=]*\.(?:toString\(\)|toISOString\(\)(?:\.(?:slice|substring|substr)\([^)]*\))?)\s*\}/,
   /\.formatRange(?:ToParts)?\(/,
   /\b(?:dateStyle|timeStyle)\s*:/,
 ];
@@ -59,7 +70,7 @@ function formatterNames(text) {
  * @returns {{ line: number; rule: string }[]}
  */
 export function findDateFormatViolations(path, text) {
-  if (!/^src\/.*\.(?:ts|tsx|mts|js|mjs)$/.test(path) || path === DATE_HOME || path in DATE_FORMAT_ALLOWED) return [];
+  if (!/^src\/.*\.(?:ts|tsx|mts|js|jsx|mjs)$/.test(path) || path === DATE_HOME || path in DATE_FORMAT_ALLOWED) return [];
   return scan(text);
 }
 
@@ -70,12 +81,16 @@ function scan(text) {
   /** @type {{ line: number; rule: string }[]} */
   const found = [];
   const lines = text.split('\n');
+  let previous = '';
   for (let i = 0; i < lines.length; i++) {
     if (/^\s*(?:\/\/|\*|\/\*)/.test(lines[i])) continue;
     const code = lines[i].replace(/\/\*.*?\*\//g, '').replace(/\/\/.*$/, '');
     const direct = PATTERNS.some((p) => p.test(code));
+    // Цепочка, перенесённая на следующую строку (f\n  .dateTime(d)): получатель берётся с конца предыдущей строки.
+    const joined = /^\s*\??\./.test(code) ? `${previous.trimEnd()}${code.trim()}` : code;
+    if (code.trim()) previous = code;
     // .dateTime( у форматтера next-intl; у результата getDates() это помощник.
-    const viaFormatter = [...code.matchAll(DATE_TIME_CALL)].some((m) => formatters.has(m[1]) || m[1] === ')' || (!dates.has(m[1]) && /format/i.test(m[1])));
+    const viaFormatter = [...joined.matchAll(DATE_TIME_CALL)].some((m) => formatters.has(m[1]) || m[1] === ')' || (!dates.has(m[1]) && /format/i.test(m[1])));
     if (direct || viaFormatter) found.push({ line: i + 1, rule: RULE });
   }
   return found;

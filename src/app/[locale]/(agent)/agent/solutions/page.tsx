@@ -17,7 +17,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
-import { spaceName } from '../kb/spaces/names';
+import { sectionPaths, spaceName } from '../kb/spaces/names';
 
 // Решения (план M5, задача 3; UX-W-10): "Мои задачи" (мои черновики и мои решения на пересмотре) и список всех
 // решений с фильтрами по статусу, модулю, языку и "На пересмотр" (FR-SOL-19, решение 18); у каждого решения показы и
@@ -196,19 +196,22 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
               <Select id="filter-section" name="section" defaultValue={sectionId === null ? 'none' : (sectionId ?? '')}>
                 <option value="">{s('filters.any')}</option>
                 <option value="none">{s('space.noSection')}</option>
-                {details.map((detail) =>
-                  detail.sections.length === 0 ? null : (
-                    <optgroup key={detail.code} label={spaceName(detail.names, place, detail.code)}>
-                      {detail.sections.map((section) => (
-                        <option key={section.sectionId} value={section.sectionId}>
-                          {/* Вложенность разделов в списке выбора: отступ неразрывными пробелами. */}
-                          {'\u00a0\u00a0'.repeat(section.depth - 1)}
-                          {spaceName(section.names, place, s('space.noSection'))}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ),
-                )}
+                {/* Выбрано пространство: только его разделы (проверка K0, F13). Вложенность путём "Родитель / раздел" (F12). */}
+                {details
+                  .filter((detail) => !spaceCode || detail.code === spaceCode)
+                  .map((detail) => {
+                    if (detail.sections.length === 0) return null;
+                    const paths = sectionPaths(detail.sections, (id) => sectionNameOf.get(id) ?? '');
+                    return (
+                      <optgroup key={detail.code} label={spaceName(detail.names, place, detail.code)}>
+                        {detail.sections.map((section) => (
+                          <option key={section.sectionId} value={section.sectionId}>
+                            {paths.get(section.sectionId)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
               </Select>
             </div>
             <div className="flex flex-col gap-1">

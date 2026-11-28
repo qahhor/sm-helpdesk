@@ -1450,7 +1450,7 @@
             "untrusted_confirmed": "Ishonchsiz matn topilmalari tekshirilgan deb belgilandi",
             "created_from_candidate": "Yechim nomzoddan yaratildi",
             "created_from_code": "Yechim qoralamasi xatolar katalogi yozuvidan yaratildi",
-            "space_changed": "Yechim boshqa bo'shliq yoki bo'limga ko'chirildi",
+            "space_changed": "Yechim boshqa makon yoki bo'limga ko'chirildi",
             "type_changed": "Yechim turi o'zgartirildi"
           },
           "client": {
@@ -1537,10 +1537,10 @@
             "retried": "Xat yana navbatga qo'yildi"
           },
           "kb": {
-            "space_created": "Bilimlar bazasida bo'shliq yaratildi",
-            "space_updated": "Bilimlar bazasi bo'shlig'i o'zgartirildi",
-            "level_changed": "Rolning bo'shliqqa kirish darajasi o'zgartirildi",
-            "member_changed": "Xodimning bo'shliqqa shaxsiy kirish darajasi o'zgartirildi",
+            "space_created": "Bilimlar bazasida makon yaratildi",
+            "space_updated": "Bilimlar bazasi makoni o'zgartirildi",
+            "level_changed": "Rolning makonga kirish darajasi o'zgartirildi",
+            "member_changed": "Xodimning makonga shaxsiy kirish darajasi o'zgartirildi",
             "section_saved": "Bilimlar bazasi bo'limi saqlandi",
             "section_moved": "Bilimlar bazasi bo'limi ko'chirildi",
             "section_deleted": "Bilimlar bazasi bo'limi o'chirildi",
@@ -4079,18 +4079,20 @@
         "checked": "tekshirildi"
       },
       "space": {
-        "column": "Maydon",
-        "space": "Maydon",
+        "column": "Makon",
+        "space": "Makon",
         "section": "Bo'lim",
         "type": "Maqola turi",
         "noSection": "Bo'limsiz",
-        "byAudience": "Ko'rinish bo'yicha: \"Mijozlar uchun\" yoki \"Ichki\"",
+        "apply": "Ko'chirish",
+        "pending": "Yangi joy \"Ko'chirish\" tugmasi bosilgandan keyin saqlanadi.",
+        "byAudience": "Ko'rinish bo'yicha: \"{clients}\" yoki \"{internal}\"",
         "place": "{space} / {section}",
-        "spaceHint": "Ro'yxatda siz yoza oladigan maydonlar.",
+        "spaceHint": "Ro'yxatda siz yoza oladigan makonlar.",
         "regulationHint": "Reglamentni faqat xodimlar ko'radi: \"Faqat xodim orqali\" belgisi olib tashlanmaydi.",
-        "moved": "Yechim endi \"{space}\" maydonida.",
-        "conflict": "Maydon bunday keng ko'rinadigan maqolalarni qabul qilmaydi. Avval \"Faqat xodim orqali\"ni yoqing.",
-        "error": "Maydon va bo'limni saqlab bo'lmadi. Yana urinib ko'ring."
+        "moved": "Yechim endi \"{space}\" makonida.",
+        "conflict": "Makon bunday keng ko'rinadigan maqolalarni qabul qilmaydi. Avval \"Faqat xodim orqali\"ni yoqing.",
+        "error": "Makon va bo'limni saqlab bo'lmadi. Yana urinib ko'ring."
       }
     },
     "ideas": {
@@ -4862,7 +4864,8 @@
         "filter": "Teg",
         "all": "Barcha teglar",
         "field": "Yechim teglari",
-        "hint": "20 tagacha teg. Mijozlar teglarni nashrdan keyin ko'radi.",
+        "hintClients": "20 tagacha teg. Mijozlar teglarni nashrdan keyin ko'radi.",
+        "hintInternal": "20 tagacha teg. Maqola faqat xodimlar uchun: mijozlar uning teglarini ko'rmaydi.",
         "none": "Hozircha teglar yo'q",
         "add": "Teg qo'shish",
         "name": "Teg nomi",
@@ -4872,18 +4875,19 @@
         "create": "Teg yaratish",
         "rename": "Nomini o'zgartirish",
         "delete": "Tegni o'chirish",
-        "deleteConfirm": "«{name}» tegi o'chirilsinmi? U barcha yechimlardan olib tashlanadi ({count}).",
+        "deleteConfirm": "\"{name}\" tegi o'chirilsinmi? U barcha yechimlardan olib tashlanadi ({count}).",
         "articles": "{count, plural, other {# ta yechim}}",
         "saved": "Teg saqlandi",
+        "existing": "Bunday teg allaqachon bor: u belgilandi",
         "errorConflict": "Bunday nomli teg allaqachon bor",
         "errorForbidden": "Bu amal uchun huquq yetarli emas",
         "errorInvalid": "Nomni tekshiring: 1 dan 60 belgigacha"
       },
       "spaces": {
-        "nav": "Bilimlar bazasi maydonlari",
+        "nav": "Bilimlar bazasi makonlari",
         "kb": "Bilimlar bazasi",
-        "title": "Maydonlar",
-        "intro": "Bu yerda maydon boshqaruvchisi nomlar, kirish darajalari va bo'limlarni belgilaydi. Siz \"Boshqaruvchi\" bo'lgan maydonlar ko'rinadi.",
+        "title": "Makonlar",
+        "intro": "Bu yerda makon boshqaruvchisi nomlar, kirish darajalari va bo'limlarni belgilaydi. Siz \"Boshqaruvchi\" bo'lgan makonlar ko'rinadi.",
         "columns": {
           "name": "Nomi",
           "code": "Kod",
@@ -4891,7 +4895,7 @@
           "level": "Darajangiz"
         },
         "open": "Sozlash",
-        "listLabel": "Bilimlar bazasi maydonlari",
+        "listLabel": "Bilimlar bazasi makonlari",
         "audiences": {
           "internal": "Faqat xodimlar",
           "clients": "Xodimlar va mijozlar",
@@ -4918,20 +4922,20 @@
           "en": "Inglizcha"
         },
         "nameIn": "Nomi: {language}",
-        "reauthNote": "Kirish darajalari va maydon auditoriyasi faqat qayta kirgandan keyin o'zgaradi. Har bir o'zgarish audit jurnaliga yoziladi.",
+        "reauthNote": "Kirish darajalari va makon auditoriyasi faqat yaqinda kirganda o'zgaradi: 15 daqiqadan ko'proq oldin kirgan bo'lsangiz, qayta kiring. Har bir o'zgarish audit jurnaliga yoziladi.",
         "reauth": "Qayta kirish",
         "save": "Saqlash",
         "create": {
-          "title": "Yangi maydon",
-          "hint": "Yangi maydonni faqat administrator yaratadi.",
+          "title": "Yangi makon",
+          "hint": "Yangi makonni faqat administrator yaratadi.",
           "code": "Kod",
           "codeHint": "Lotin harflarida, harf bilan boshlanadi: 2 dan 40 gacha belgi, harflar, raqamlar va pastki chiziq.",
-          "submit": "Maydon yaratish"
+          "submit": "Makon yaratish"
         },
         "settings": {
           "title": "Nomi va auditoriya",
           "audience": "Kimga ko'rinadi",
-          "audienceFixed": "Bu maydon auditoriyasini hozir o'zgartirib bo'lmaydi: ommaviy maqolalar keyingi versiyalarda paydo bo'ladi."
+          "audienceFixed": "Bu makon auditoriyasini hozir o'zgartirib bo'lmaydi: ommaviy maqolalar keyingi versiyalarda paydo bo'ladi."
         },
         "roleLevels": {
           "title": "Rollar bo'yicha darajalar",
@@ -4939,7 +4943,7 @@
           "role": "Rol",
           "level": "Daraja",
           "levelOf": "Daraja: {role}",
-          "adminFixed": "Administrator har doim maydonni boshqaradi."
+          "adminFixed": "Administrator har doim makonni boshqaradi."
         },
         "members": {
           "title": "Shaxsiy darajalar",
@@ -4975,8 +4979,8 @@
           "untitled": "Nomsiz bo'lim"
         },
         "done": {
-          "spaceCreated": "Maydon yaratildi.",
-          "spaceSaved": "Maydon saqlandi.",
+          "spaceCreated": "Makon yaratildi.",
+          "spaceSaved": "Makon saqlandi.",
           "levelSaved": "Rol darajasi saqlandi va audit jurnaliga yozildi.",
           "memberSaved": "Shaxsiy daraja saqlandi va audit jurnaliga yozildi.",
           "sectionSaved": "Bo'lim saqlandi.",
@@ -4985,11 +4989,12 @@
         },
         "errors": {
           "stale_session": "Bu o'zgarish uchun qayta kiring.",
-          "forbidden": "Buni faqat maydon boshqaruvchisi o'zgartiradi.",
-          "invalid_input": "Qiymatlarni tekshiring: hech narsa saqlanmadi. Bo'lim uch darajadan chuqur bo'la olmaydi.",
+          "forbidden": "Buni faqat makon boshqaruvchisi o'zgartiradi.",
+          "invalid_input": "Qiymatlarni tekshiring: hech narsa saqlanmadi.",
+          "invalid_section": "Nomi va ota bo'limni tekshiring: hech narsa saqlanmadi. Bo'lim uch darajadan chuqur bo'la olmaydi.",
           "not_found": "Topilmadi: sahifa o'zgargan bo'lishi mumkin. Uni yangilang.",
-          "conflict_space": "Auditoriyani toraytirib bo'lmaydi: maydonda kengroq ko'rinadigan maqolalar bor.",
-          "exists": "Bunday kodli maydon allaqachon bor.",
+          "conflict_space": "Auditoriyani toraytirib bo'lmaydi: makonda kengroq ko'rinadigan maqolalar bor.",
+          "exists": "Bunday kodli makon allaqachon bor.",
           "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor."
         }
       }
@@ -5356,7 +5361,7 @@
     "tezAck": {
       "heading": "SUP-{number} murojaati xodimlarga o'tkazildi",
       "text": "Murojaat xodimlarga o'tkazildi.",
-      "dueStart": "{day} soat {time} dan keyin javob beramiz.",
+      "dueStart": "{date} ({day}) soat {time} dan keyin javob beramiz.",
       "due": "{when} gacha javob beramiz."
     },
     "problemUpdate": {

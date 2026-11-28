@@ -227,7 +227,8 @@ test('tez_ack due in ru, uz, en uses dd.mm.yyyy, hh:mm and no today word', async
     expect(mail.text).not.toMatch(/сегодня|завтра|назад|bugun|ertaga|oldin|today|tomorrow|ago\b/i);
   }
   const start = { ...SAMPLES.tez_ack, ...common } as MailData;
-  expect((await renderMail('tez_ack', 'ru', start)).text).toContain('Ответим понедельник после 08:00.');
-  expect((await renderMail('tez_ack', 'uz', start)).text).toContain('dushanba soat 08:00 dan keyin javob beramiz.');
-  expect((await renderMail('tez_ack', 'en', start)).text).toContain('We will answer Monday after 08:00.');
+  // День недели с датой: письмо, прочитанное через неделю, не путает понедельники (проверка K0, F19).
+  expect((await renderMail('tez_ack', 'ru', start)).text).toContain('Ответим 30.11.2026 (понедельник) после 08:00.');
+  expect((await renderMail('tez_ack', 'uz', start)).text).toContain('30.11.2026 (dushanba) soat 08:00 dan keyin javob beramiz.');
+  expect((await renderMail('tez_ack', 'en', start)).text).toContain('We will answer on 30 Nov 2026 (Monday) after 08:00.');
 });

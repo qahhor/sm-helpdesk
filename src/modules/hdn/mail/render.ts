@@ -1,5 +1,5 @@
 import { createTranslator } from 'next-intl';
-import { formatDateTime, formatTime, formatWeekday } from '@/i18n/format';
+import { formatDate, formatDateTime, formatTime, formatWeekday } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import en from '../../../../messages/en.json';
 import ru from '../../../../messages/ru.json';
@@ -406,9 +406,10 @@ function body(payload: MailPayload, t: ReturnType<typeof translatorOf>, locale: 
     }
     case 'tez_ack': {
       const tz = payload.timeZone;
-      // Письмо читают позже: только дата со временем или день недели со временем, без "сегодня" (решение 0194).
+      // Письмо читают позже: дата со временем, без "сегодня" (решение 0194). День недели стоит рядом с датой: письмо,
+      // прочитанное через неделю, не путает понедельники (проверка K0, F19).
       const due = payload.startOn
-        ? t('tezAck.dueStart', { day: formatWeekday(new Date(payload.startOn), locale, tz), time: formatTime(new Date(payload.startOn), locale, tz) })
+        ? t('tezAck.dueStart', { date: formatDate(new Date(payload.startOn), locale, tz), day: formatWeekday(new Date(payload.startOn), locale, tz), time: formatTime(new Date(payload.startOn), locale, tz) })
         : payload.dueOn
           ? t('tezAck.due', { when: formatDateTime(new Date(payload.dueOn), locale, tz) })
           : '';

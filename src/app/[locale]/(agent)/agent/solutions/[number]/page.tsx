@@ -27,7 +27,7 @@ import { archiveAction, bindSignatureAction, restoreVersionAction, unbindSignatu
 import type { ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
 import { PendingRefresh } from './PendingRefresh';
-import { spaceName } from '../../kb/spaces/names';
+import { sectionPaths, spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
 import { TagsPicker } from './TagsPicker';
 
@@ -131,12 +131,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const spaceChoices: SpaceChoice[] = [];
   for (const space of visibleSpaces) {
     if (space.level < KB_LEVELS.author && space.spaceId !== state.spaceId) continue;
+    // Долг (проверка K0, F19): spaceDetail на каждое пространство, отдельная транзакция на каждое; при росте числа
+    // пространств нужна одна функция api "разделы видимых пространств" (после потока сервера K0).
     const detail = await spaceDetail(staff, { code: space.code });
+    const sections = detail?.sections ?? [];
+    const nameOf = new Map(sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))]));
+    const paths = sectionPaths(sections, (sectionId) => nameOf.get(sectionId) ?? '');
     spaceChoices.push({
       code: space.code,
       name: spaceName(space.names, place, space.code),
       maxAudience: space.maxAudience,
-      sections: (detail?.sections ?? []).map((section) => ({ sectionId: section.sectionId, name: spaceName(section.names, place, s('space.noSection')), depth: section.depth })),
+      sections: sections.map((section) => ({ sectionId: section.sectionId, name: nameOf.get(section.sectionId) ?? '', path: paths.get(section.sectionId) ?? '', depth: section.depth })),
     });
   }
   // Теги (веха K0, задача 4): у статьи, а не у языка, поэтому только на экране оригинала.
@@ -192,6 +197,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       spaceHint: s('space.spaceHint'),
       section: s('space.section'),
       noSection: s('space.noSection'),
+      apply: s('space.apply'),
+      pending: s('space.pending'),
       moved: s('space.moved', { space: '{space}' }),
       conflict: s('space.conflict'),
     },
@@ -413,9 +420,12 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             tags={tagRows.map((tag) => ({ tagId: tag.tagId, name: tag.name[place] ?? tag.name.ru }))}
             selected={tagIds}
             editable={state.canWrite && !state.archived}
+            internal={state.audience === 'internal'}
             labels={{
               field: tg('field'),
-              hint: tg('hint'),
+              hintClients: tg('hintClients'),
+              hintInternal: tg('hintInternal'),
+              existing: tg('existing'),
               none: tg('none'),
               name: tg('name'),
               create: tg('create'),
@@ -440,7 +450,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             {signatures.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{s('signatures.empty')}</p>
             ) : (
-              <Card className="overflow-x-auto">
+              <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-signatures-title">
                 <table className="w-full text-sm" aria-label={s('signatures.title')}>
                   <thead>
                     <tr className="border-b border-border text-muted-foreground">
@@ -507,7 +517,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           <h2 id="solution-versions" className="text-lg font-semibold">
             {s('versions.title')}
           </h2>
-          <Card className="overflow-x-auto">
+          {/* На узком экране таблица прокручивается вбок: область получает фокус с клавиатуры (проверка K0, F17). */}
+          <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-versions">
             <table className="w-full text-sm" aria-label={s('versions.title')} data-testid="solution-versions">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">

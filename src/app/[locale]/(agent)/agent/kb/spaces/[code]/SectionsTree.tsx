@@ -2,13 +2,13 @@ import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { SECTION_DEPTH_MAX, SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
-import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { deleteSectionAction, moveSectionAction, saveSectionAction } from '../actions';
-import { type Names, spaceName } from '../names';
+import { type Names, sectionPaths, spaceName } from '../names';
 
 // Дерево разделов пространства (веха K0, задача 5; KB-33): не глубже трёх уровней, порядок вручную кнопками "Выше" и
 // "Ниже", перенос выбором родителя (перетаскивания нет, план K0). Глубину, пространство родителя и пустоту раздела при
@@ -30,9 +30,11 @@ function subtreeOf(sections: SectionItem[], sectionId: string): Set<string> {
   return out;
 }
 
-export async function SectionsTree({ code, sections, locale }: { code: string; sections: SectionItem[]; locale: Locale }) {
+export async function SectionsTree({ code, sections, locale, notice }: { code: string; sections: SectionItem[]; locale: Locale; notice?: ReactNode }) {
   const k = await getTranslations('agent.kb.spaces');
   const nameOf = (section: SectionItem) => spaceName(section.names, locale, k('sections.untitled'));
+  const byId = new Map(sections.map((section) => [section.sectionId, section]));
+  const paths = sectionPaths(sections, (sectionId) => nameOf(byId.get(sectionId)!));
   const hidden = (sectionId?: string) => (
     <>
       <input type="hidden" name="code" value={code} />
@@ -54,28 +56,29 @@ export async function SectionsTree({ code, sections, locale }: { code: string; s
           const name = nameOf(section);
           return (
             <li key={section.sectionId} data-section={section.sectionId} data-depth={section.depth}>
+              {/* На узком экране название занимает строку, кнопки идут ниже одной группой (проверка K0, F10). */}
               <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card p-3">
-                <span className="min-w-0 flex-1 break-words font-medium">{name}</span>
+                <span className="min-w-0 flex-1 break-words font-medium max-tablet:basis-full">{name}</span>
                 <span className="text-xs text-secondary-foreground">{k('sections.depth', { depth: section.depth })}</span>
                 <form action={moveSectionAction}>
                   {hidden(section.sectionId)}
                   <input type="hidden" name="direction" value="up" />
-                  <Button type="submit" variant="secondary" size="small" disabled={index === 0} aria-label={k('sections.upOf', { name })}>
+                  <SubmitButton variant="secondary" size="small" disabled={index === 0} aria-label={k('sections.upOf', { name })}>
                     {k('sections.up')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 <form action={moveSectionAction}>
                   {hidden(section.sectionId)}
                   <input type="hidden" name="direction" value="down" />
-                  <Button type="submit" variant="secondary" size="small" disabled={index === level.length - 1} aria-label={k('sections.downOf', { name })}>
+                  <SubmitButton variant="secondary" size="small" disabled={index === level.length - 1} aria-label={k('sections.downOf', { name })}>
                     {k('sections.down')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 <form action={deleteSectionAction}>
                   {hidden(section.sectionId)}
-                  <Button type="submit" variant="secondary" size="small" aria-label={k('sections.deleteOf', { name })}>
+                  <SubmitButton variant="secondary" size="small" aria-label={k('sections.deleteOf', { name })}>
                     {k('sections.delete')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               </div>
               <details className="mt-1 ps-3">
@@ -98,9 +101,9 @@ export async function SectionsTree({ code, sections, locale }: { code: string; s
                         />
                       </div>
                     ))}
-                    <Button type="submit" variant="secondary" size="small">
+                    <SubmitButton variant="secondary" size="small">
                       {k('sections.rename')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                   <form action={moveSectionAction} className="flex flex-wrap items-end gap-2">
                     {hidden(section.sectionId)}
@@ -110,14 +113,14 @@ export async function SectionsTree({ code, sections, locale }: { code: string; s
                         <option value="">{k('sections.root')}</option>
                         {parentsFor(section).map((parent) => (
                           <option key={parent.sectionId} value={parent.sectionId}>
-                            {nameOf(parent)}
+                            {paths.get(parent.sectionId)}
                           </option>
                         ))}
                       </Select>
                     </div>
-                    <Button type="submit" variant="secondary" size="small">
+                    <SubmitButton variant="secondary" size="small">
                       {k('sections.move')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </div>
               </details>
@@ -130,14 +133,16 @@ export async function SectionsTree({ code, sections, locale }: { code: string; s
   };
 
   return (
-    <section aria-labelledby="space-sections" className="flex flex-col gap-3">
+    <section aria-labelledby="space-sections" className="flex scroll-mt-header flex-col gap-3">
       <h2 id="space-sections" className="text-lg font-semibold">
         {k('sections.title')}
       </h2>
+      {notice}
       <p className="text-sm text-secondary-foreground">{k('sections.intro')}</p>
-      <nav aria-label={k('sections.treeLabel')} data-testid="space-sections">
+      {/* Набор форм, а не навигация: группа с подписью (проверка K0, F11). */}
+      <div role="group" aria-label={k('sections.treeLabel')} data-testid="space-sections">
         {sections.length === 0 ? <p className="text-sm text-secondary-foreground">{k('sections.empty')}</p> : renderLevel(null)}
-      </nav>
+      </div>
       <Card className="max-w-prose">
         <CardContent className="pt-6">
           <form action={saveSectionAction} className="flex flex-col gap-3" aria-labelledby="section-add-title">
@@ -157,14 +162,14 @@ export async function SectionsTree({ code, sections, locale }: { code: string; s
                 <option value="">{k('sections.root')}</option>
                 {parentsFor(null).map((parent) => (
                   <option key={parent.sectionId} value={parent.sectionId}>
-                    {nameOf(parent)}
+                    {paths.get(parent.sectionId)}
                   </option>
                 ))}
               </Select>
             </div>
-            <Button type="submit" className="self-start">
+            <SubmitButton className="self-start">
               {k('sections.submitAdd')}
-            </Button>
+            </SubmitButton>
           </form>
         </CardContent>
       </Card>

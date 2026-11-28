@@ -35,7 +35,13 @@ export default async function NewSolutionPage({ searchParams }: { searchParams: 
   const modules = await listActiveModules(staff.actor, locale);
   const k = await getTranslations('agent.kb');
   const place = isLocale(locale) ? locale : 'ru';
-  const spaces = (await listSpaces(staff)).filter((space) => space.level >= KB_LEVELS.author);
+  const visible = await listSpaces(staff);
+  const spaces = visible.filter((space) => space.level >= KB_LEVELS.author);
+  // Названия пространств "по видимости" из базы: после переименования подсказка не устареет (проверка K0, F18).
+  const nameByCode = (code: string) => {
+    const space = visible.find((row) => row.code === code);
+    return space ? spaceName(space.names, place, code) : code;
+  };
   return (
     <>
       <PageHeader
@@ -90,7 +96,7 @@ export default async function NewSolutionPage({ searchParams }: { searchParams: 
             <div className="flex flex-col gap-1">
               <Label htmlFor="new-space">{s('space.space')}</Label>
               <Select id="new-space" name="spaceCode" defaultValue="" aria-describedby="new-space-hint">
-                <option value="">{s('space.byAudience')}</option>
+                <option value="">{s('space.byAudience', { clients: nameByCode('clients'), internal: nameByCode('internal') })}</option>
                 {spaces.map((space) => (
                   <option key={space.code} value={space.code}>
                     {spaceName(space.names, place, space.code)}

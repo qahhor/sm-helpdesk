@@ -19,6 +19,33 @@ const spaceId = async (code: string) => (await dbRows<{ space_id: string }>(`sel
 const roleLevel = async (code: string, role: string) =>
   (await dbRows<{ level: number }>(`select m.level from hdk_space_members m join hdk_spaces s using (space_id) where s.code = $1 and m.role = $2`, [code, role]))[0]?.level;
 
+/** Раздел из базы (управляющий создаёт его экраном, это проверяет тест ниже): название на русском, родитель. */
+async function sectionRow(code: string, name: string, parentId: string | null = null, position = 999): Promise<string> {
+  const [row] = await dbRows<{ section_id: string }>(`insert into hdk_sections (space_id, parent_id, position) values ($1, $2, $3) returning section_id`, [await spaceId(code), parentId, position]);
+  await dbRows(`insert into hdk_section_translations (section_id, locale, name, slug) values ($1, 'ru', $2, $3)`, [row!.section_id, name, `s-${unique()}`]);
+  return row!.section_id;
+}
+/** Разделы теста удаляются от вложенных к родителям. */
+async function dropSections(ids: string[]) {
+  for (const id of [...ids].reverse()) await dbRows(`delete from hdk_sections where section_id = $1`, [id]);
+}
+/** Итог действия на экране: в окне, ниже закреплённой верхней панели и с фокусом (FocusNotice). */
+async function noticeInView(page: Page, text: string | RegExp) {
+  const notice = main(page).locator('[data-focus-notice]').filter({ hasText: text });
+  await expect(notice).toBeInViewport();
+  await expect(notice).toBeFocused();
+  const header = await page.locator('header').first().boundingBox();
+  const box = await notice.boundingBox();
+  expect(box!.y).toBeGreaterThanOrEqual(header!.y + header!.height - 1);
+  return notice;
+}
+/** Вход сделан 20 минут назад: для изменения уровней он уже не свежий. */
+async function makeSignInStale(page: Page) {
+  const cookie = (await page.context().cookies()).find((c) => c.name.endsWith('hub.session_token'));
+  const token = decodeURIComponent(cookie!.value).split('.')[0];
+  await dbRows(`update auth.session set "createdAt" = now() - interval '20 minutes', "freshAuthAt" = now() - interval '20 minutes' where token = $1`, [token]);
+}
+
 /** Уровень роли в строке таблицы уровней: выбор и "Сохранить" этой строки. */
 async function setRoleLevel(page: Page, role: string, level: string) {
   const row = page.getByTestId('space-role-levels').getByRole('row', { name: new RegExp(role) });
@@ -75,7 +102,10 @@ test('admin creates a section two levels deep and reorders it', async ({ page })
     await form.getByLabel('Название: Русский').fill(name);
     if (parentName) await form.getByLabel('Родитель').selectOption({ label: parentName });
     await form.getByRole('button', { name: 'Добавить раздел' }).click();
+    // Итог прошлого добавления с тем же текстом уже на странице: ждём сам раздел, затем сброс формы.
+    await expect(page.getByRole('button', { name: `Удалить раздел: ${name}` })).toBeVisible();
     await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён');
+    await expect(form.getByLabel('Название: Русский')).toHaveValue('');
   };
   await addSection(parent);
   await addSection(first, parent);
@@ -103,6 +133,122 @@ test('admin creates a section two levels deep and reorders it', async ({ page })
     await expect(main(page).getByRole('status').first()).toContainText('Раздел удалён');
   }
   await expect(tree).not.toContainText(id);
+});
+
+test('at 360 the result of a level or section action is in view and focused, sign in again link included', async ({ page }) => {
+  // Проверка K0, F1: страница длиннее экрана, итог раньше стоял вверху и уходил за край.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await signInStaff(page, staffAccount('admin'));
+  const id = unique();
+  const parent = await sectionRow('help', `Родитель ${id}`);
+  const child = await sectionRow('help', `Вложенный ${id}`, parent);
+  try {
+    await page.goto('/ru/agent/kb/spaces/help');
+    await page.getByRole('button', { name: `Удалить раздел: Родитель ${id}` }).click();
+    await noticeInView(page, 'в нём есть статьи или вложенные разделы');
+    await page.getByRole('button', { name: `Удалить раздел: Вложенный ${id}` }).click();
+    await noticeInView(page, 'Раздел удалён');
+
+    await setRoleLevel(page, 'Продукт', 'Читатель');
+    await noticeInView(page, 'Уровень роли сохранён');
+
+    await makeSignInStale(page);
+    await setRoleLevel(page, 'Продукт', 'Автор');
+    const stale = await noticeInView(page, 'войдите заново');
+    await expect(stale.getByRole('link', { name: 'Войти заново' })).toBeInViewport();
+    expect(await roleLevel('help', 'product')).toBe(1);
+  } finally {
+    await dropSections([parent, child]);
+  }
+});
+
+test('double click adds one section and moves it one place', async ({ page }) => {
+  // Проверка K0, F3: формы блокируются на время отправки.
+  await signInStaff(page, staffAccount('admin'));
+  const id = unique();
+  const parent = await sectionRow('help', `Двойной ${id}`);
+  const ids = [parent];
+  try {
+    for (const name of ['A', 'B', 'C']) ids.push(await sectionRow('help', `${name} ${id}`, parent, ids.length));
+    await page.goto('/ru/agent/kb/spaces/help');
+    const form = page.getByRole('form', { name: 'Новый раздел' });
+    await form.getByLabel('Название: Русский').fill(`D ${id}`);
+    await form.getByRole('button', { name: 'Добавить раздел' }).dblclick();
+    await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён');
+    await page.waitForLoadState('networkidle');
+    const added = await dbRows<{ section_id: string }>(`select section_id from hdk_section_translations where name = $1`, [`D ${id}`]);
+    ids.push(...added.map((row) => row.section_id));
+    expect(added).toHaveLength(1);
+
+    await page.getByRole('button', { name: `Ниже: A ${id}` }).dblclick();
+    await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён');
+    await page.waitForLoadState('networkidle');
+    const order = await dbRows<{ name: string }>(
+      `select t.name from hdk_sections s join hdk_section_translations t on t.section_id = s.section_id and t.locale = 'ru' where s.parent_id = $1 order by s.position`,
+      [parent],
+    );
+    expect(order.map((row) => row.name)).toEqual([`B ${id}`, `A ${id}`, `C ${id}`]);
+  } finally {
+    await dropSections(ids);
+  }
+});
+
+test('a section at depth three is never offered as a parent', async ({ page }) => {
+  // Проверка K0, F4 (б), решение 0193 п. 4: родитель не глубже трёх уровней, ни при создании, ни при переносе.
+  await signInStaff(page, staffAccount('admin'));
+  const id = unique();
+  const one = await sectionRow('help', `Первый ${id}`);
+  const two = await sectionRow('help', `Второй ${id}`, one);
+  const three = await sectionRow('help', `Третий ${id}`, two);
+  const loose = await sectionRow('help', `Отдельный ${id}`);
+  try {
+    await page.goto('/ru/agent/kb/spaces/help');
+    const options = (select: ReturnType<Page['getByLabel']>) => select.locator('option').allTextContents();
+    const add = await options(page.getByRole('form', { name: 'Новый раздел' }).getByLabel('Родитель'));
+    expect(add.some((text) => text.includes(`Первый ${id}`))).toBe(true);
+    expect(add.some((text) => text.includes(`Второй ${id}`))).toBe(true);
+    expect(add.some((text) => text.includes(`Третий ${id}`))).toBe(false);
+    // Путь от корня в тексте варианта: разделы с одинаковым названием различимы.
+    expect(add).toContain(`Первый ${id} / Второй ${id}`);
+    const move = await options(page.getByLabel(`Родитель: Отдельный ${id}`));
+    expect(move.some((text) => text.includes(`Второй ${id}`))).toBe(true);
+    expect(move.some((text) => text.includes(`Третий ${id}`))).toBe(false);
+    // Раздел с двумя уровнями вложенных переносится только на верхний уровень.
+    expect(await options(page.getByLabel(`Родитель: Первый ${id}`))).toEqual(['Верхний уровень']);
+  } finally {
+    await dropSections([one, two, three, loose]);
+  }
+});
+
+test.describe('second line with a personal level', () => {
+  test.use({ storageState: storageStateOf('l2') });
+
+  test('agent_l2 with a personal manager level sees the menu item and only that space', async ({ page }) => {
+    // Проверка K0, F4 (а), решение 0193 п. 1: пункт меню по уровню 5, а не по роли. Вторая линия, а не первая: у неё
+    // уже уровень 4 (публикует), личный уровень 5 добавляет только управление пространством. Первой линии он открыл бы
+    // публикацию, и параллельные тесты прав первой линии падали бы (у l1 нет личного уровня ни в одном тесте).
+    const [user] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+    // Без личного уровня (уровень роли 4) пункта нет.
+    await page.goto('/ru/agent');
+    await page.getByRole('button', { name: 'Знания' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Решения' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Пространства базы знаний' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await dbRows(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 5)`, [await spaceId('clients'), user!.id]);
+    try {
+      await page.goto('/ru/agent');
+      await page.getByRole('button', { name: 'Знания' }).click();
+      await page.getByRole('menuitem', { name: 'Пространства базы знаний' }).click();
+      await expect(page).toHaveURL(/\/ru\/agent\/kb\/spaces$/);
+      await expect(page.getByTestId('kb-spaces').locator('[data-space]')).toHaveCount(1);
+      await expect(page.getByTestId('kb-spaces').locator('[data-space="clients"]')).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Новое пространство' })).toHaveCount(0);
+      expect((await page.goto('/ru/agent/kb/spaces/internal'))?.status()).toBe(404);
+      expect((await page.goto('/ru/agent/kb/spaces/clients'))?.status()).toBe(200);
+    } finally {
+      await dbRows(`delete from hdk_space_members where user_id = $1`, [user!.id]);
+    }
+  });
 });
 
 test.describe('first line', () => {
@@ -142,6 +288,7 @@ test.describe('first line', () => {
       await expect(page.getByLabel('Вид статьи')).toHaveValue('instruction');
       await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
       await page.getByLabel('Раздел', { exact: true }).selectOption({ label: sectionName });
+      await page.getByRole('button', { name: 'Перенести' }).click();
       await expect
         .poll(async () => (await dbRows<{ section_id: string | null }>(`select section_id from hdk_articles where number = $1`, [number]))[0]?.section_id)
         .toBe(section!.section_id);
@@ -188,10 +335,21 @@ test.describe('tags', () => {
       await expect(tags.getByRole('status')).toHaveText('Тег сохранён');
       const tagged = await dbRows(`select 1 from hdk_article_tags t join hdk_articles a using (article_id) where a.number = $1`, [number]);
       expect(tagged).toHaveLength(1);
-      // Тег с тем же названием второй раз не создаётся.
+      // Тег с тем же названием второй раз не создаётся: Enter в поле отмечает существующий тег (проверка K0, F8).
+      await tags.getByRole('checkbox', { name: tagName }).uncheck();
+      await expect(tags.getByRole('status')).toHaveText('Тег сохранён');
       await tags.getByLabel('Название тега').fill(tagName.toUpperCase());
-      await tags.getByRole('button', { name: 'Создать тег' }).click();
-      await expect(tags.getByRole('alert')).toHaveText('Тег с таким названием уже есть');
+      await tags.getByLabel('Название тега').press('Enter');
+      await expect(tags.getByRole('checkbox', { name: tagName })).toBeChecked();
+      await expect(tags.getByRole('status')).toHaveText('Такой тег уже есть: он отмечен');
+      expect(await dbRows(`select 1 from hdk_tags where lower(name->>'ru') = lower($1)`, [tagName])).toHaveLength(1);
+      await expect.poll(async () => (await dbRows(`select 1 from hdk_article_tags t join hdk_articles a using (article_id) where a.number = $1`, [number])).length).toBe(1);
+      // Подсказка по аудитории статьи (проверка K0, F5): клиенты видят теги статьи для клиентов после публикации.
+      await expect(tags).toContainText('Клиенты видят теги после публикации');
+      await page.getByRole('checkbox', { name: /Только через сотрудника/ }).check();
+      await expect(page.getByTestId('solution-moved')).toBeVisible();
+      await expect(tags).toContainText('Статья только для сотрудников: клиенты её теги не видят.');
+      await expect(tags).not.toContainText('Клиенты видят теги после публикации');
 
       await page.goto('/ru/agent/solutions');
       await page.getByLabel('Тег', { exact: true }).selectOption({ label: tagName });

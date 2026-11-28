@@ -77,14 +77,20 @@ export async function suggestAction(input: { text: string; sessionId: string; mo
 
 /**
  * "Меня это тоже затронуло" на форме портала (FR-KP-08, решение 14): привязанное обращение одним нажатием, описание
- * из поля формы. Второе нажатие ведёт к уже созданному обращению.
+ * и видимость из полей формы (решение 0181, пункт 1). Второе нажатие ведёт к уже созданному обращению.
  */
 export async function reportAffectedAction(formData: FormData): Promise<void> {
   const client = await requireClientActor();
   const locale = await getLocale();
   let target: string;
   try {
-    const { number, created } = await reportAffected(client, { problemNumber: Number(formData.get('problemNumber')), locale, description: String(formData.get('description') ?? '') });
+    const { number, created } = await reportAffected(client, {
+      problemNumber: Number(formData.get('problemNumber')),
+      locale,
+      description: String(formData.get('description') ?? ''),
+      // Значение проверяет схема операции: неизвестное отклоняется, а не заменяется значением по умолчанию.
+      visibility: formData.get('visibility') ?? undefined,
+    });
     target = `/${locale}/tickets/SUP-${number}${created ? '?created=1' : '?done=already_reported'}`;
   } catch (error) {
     if (!isHdpError(error) && !isHdtError(error)) throw error;

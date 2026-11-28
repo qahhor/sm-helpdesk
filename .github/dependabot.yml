@@ -17,8 +17,9 @@ updates:
         applies-to: version-updates
         patterns: ["*"]
     open-pull-requests-limit: 5
-    # Мажорные версии typescript и eslint не предлагаются: typescript-eslint и eslint-config-next их ещё не
-    # поддерживают, проверка pnpm check падает. Переход - отдельная задача (docs/decisions/0166).
+    # Мажорные версии typescript (7) и eslint (10) не предлагаются: typescript-eslint объявляет typescript <6.1.0,
+    # плагины из eslint-config-next объявляют eslint не выше 9. typescript уже на ветке 6. Когда снимать запрет:
+    # docs/decisions/0182, пункт 7. Запрет закреплён тестом tests/unit/project-config.test.ts.
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]

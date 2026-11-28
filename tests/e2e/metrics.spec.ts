@@ -265,6 +265,13 @@ test.describe('пилот', () => {
     await expect(admin.getByRole('button', { name: 'Обезличить' }).first()).toBeVisible();
     await adminContext.close();
 
+    // Вопрос пилотной организации в периоде: у второго числа решения 83 есть основание (волна W9, решение 0184).
+    const [author] = await dbRows<{ id: string }>(`select id from auth."user" order by "createdAt" limit 1`);
+    await dbRows(
+      `insert into hdt_tickets (org_id, author_id, type, impact, priority, title, description, locale, source) values ($1, $2, 'question', 'minor', 'p4', 'Вопрос пилота', 'Вопрос пилота', 'ru', 'portal')`,
+      [org!.org_id, author!.id],
+    );
+
     const careContext = await browser.newContext({ storageState: storageStateOf('care') });
     const care = await careContext.newPage();
     await care.goto('/ru/agent/metrics?period=7');
@@ -272,12 +279,16 @@ test.describe('пилот', () => {
     await expect(care).toHaveURL(/\/ru\/agent\/metrics\/pilot\?period=7/);
     await expect(main(care).getByRole('heading', { name: 'Сводка пилота' })).toBeVisible();
     await expect(main(care).getByText('Пилотные организации: ACME Trade')).toBeVisible();
-    await expect(main(care).locator('[data-pilot-row]')).toHaveCount(10);
+    await expect(main(care).locator('[data-pilot-row]')).toHaveCount(11);
     // Две доли закрытых помощником: от обращений помощника и от всех обращений пилота (проверка M9, M3).
     await expect(main(care).locator('[data-pilot-row="ai_resolved"] th')).toContainText('из обращений, которые вёл помощник');
     await expect(main(care).locator('[data-pilot-row="ai_resolved_all"] th')).toContainText('из всех обращений пилотных клиентов');
     await expect(main(care).locator('[data-pilot-row="portal_share"]')).toContainText('не меньше 90%');
     await expect(main(care).locator('[data-pilot-row="telegram_share"] td').first()).not.toHaveText('нет данных');
+    // Второе число решения 83 с разбивкой по признакам и подсказка итога правила под таблицей (волна W9, решение 0184).
+    await expect(main(care).locator('[data-pilot-row="knowledge_share"] th')).toContainText('Вопросы, на которые ответ уже был в знаниях');
+    await expect(main(care).locator('[data-pilot-row="knowledge_share"] [data-knowledge-parts]')).toContainText('отметка сотрудника');
+    await expect(main(care).locator('[data-rule83]')).toHaveText(/^Мимо портала в Telegram [\d,]+%, вопросов с готовым ответом [\d,]+%: по правилу решения 83 сначала (Telegram \(C0-C2\)|этап 2)\. Подсказка только называет итог правила/);
     expect(await care.content()).not.toContain(`Клиент написал в чат поддержки ${stamp}`);
     const axe = await new AxeBuilder({ page: care }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);

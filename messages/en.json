@@ -1358,7 +1358,9 @@
             "ai_answer_flagged": "AI assistant answer marked as wrong",
             "ai_answer_reviewed": "AI answer review result recorded",
             "problem_linked": "Request linked to a known problem",
-            "problem_unlinked": "Request unlinked from a known problem"
+            "problem_unlinked": "Request unlinked from a known problem",
+            "knowledge_marked": "Marked: answer was already in the knowledge base",
+            "knowledge_unmarked": "Mark \"answer was already in the knowledge base\" removed"
           },
           "attachment": {
             "infected": "Infected file found",
@@ -3228,6 +3230,24 @@
         "sameError": "same error",
         "sameOrg": "same organization",
         "created": "created {date}"
+      },
+      "knowledgeMark": {
+        "title": "Answer was already in the knowledge base",
+        "none": "Not marked",
+        "marked": "Solution {number}. Marked by {name}, {time}.",
+        "someone": "a staff member",
+        "open": "Open solution",
+        "label": "Solution number or link",
+        "hint": "A solution for clients published before the request was created. The mark is used for the pilot result, the client does not see it.",
+        "submit": "Mark",
+        "remove": "Remove mark",
+        "errors": {
+          "not_found": "No such solution for clients published before the request was created.",
+          "invalid_input": "Enter a solution number or a link to it.",
+          "forbidden": "The mark is set by staff who handle requests.",
+          "transition_refused": "The request is closed or merged: the mark cannot be changed.",
+          "other": "Could not save the mark. Please try again."
+        }
       }
     },
     "playbooks": {
@@ -3616,7 +3636,14 @@
           "csat_high": "Client rating 4-5 out of 5",
           "leaks": "Data leaks between organizations",
           "ai_cost": "AI spending",
-          "telegram_share": "Came outside the portal via Telegram"
+          "telegram_share": "Came outside the portal via Telegram",
+          "knowledge_share": "Questions whose answer was already in the knowledge base"
+        },
+        "rule83": {
+          "parts": "Assistant answered with a solution: {ai}, staff replied with a solution link: {link}, candidate merged into a solution: {merged}, staff mark: {marked}. Counts a solution for clients published before the request and not made from it.",
+          "telegram": "Outside the portal via Telegram {telegram}, questions with a ready answer {ready}: by the rule of decision 83, Telegram first (C0-C2).",
+          "stage2": "Outside the portal via Telegram {telegram}, questions with a ready answer {ready}: by the rule of decision 83, stage 2 first.",
+          "owner": "The hint only names the result of the rule: the owner records the numbers and the choice in the decision log."
         }
       },
       "sectionsNav": "Metrics sections",

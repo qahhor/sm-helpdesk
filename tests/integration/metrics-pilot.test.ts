@@ -76,7 +76,7 @@ test('восемь строк таблицы 16.7 и доля Telegram совп�
   const summary = await pilotSummary(staffCtx(f.care), { period: '7' }, NOW);
   expect(summary.orgCount).toBe(1);
   expect(summary.orgs).toEqual([{ orgId: f.orgA.orgId, name: f.orgA.name }]);
-  expect(summary.rows.map((r) => r.key)).toEqual(['portal_share', 'first_response', 'resolution', 'ai_resolved', 'ai_resolved_all', 'ai_flagged', 'csat_high', 'leaks', 'ai_cost', 'telegram_share']);
+  expect(summary.rows.map((r) => r.key)).toEqual(['portal_share', 'first_response', 'resolution', 'ai_resolved', 'ai_resolved_all', 'ai_flagged', 'csat_high', 'leaks', 'ai_cost', 'telegram_share', 'knowledge_share']);
   expect(rowsOf(summary)).toEqual({
     portal_share: { value: 60, target: 90, met: false },
     first_response: { value: 75, target: 95, met: false },
@@ -90,6 +90,8 @@ test('восемь строк таблицы 16.7 и доля Telegram совп�
     // Цель расходов 100 долларов в месяц пересчитана на 7 дней периода: 23,33.
     ai_cost: { value: 5, target: 23.33, met: true },
     telegram_share: { value: 20, target: null, met: null },
+    // Второе число решения 83 (волна W9, решение 0184): вопросов два (telegram и phone), ответов из знаний нет.
+    knowledge_share: { value: 0, target: null, met: null },
   });
   // Обе организации в пилоте: у Б 5 обращений, мимо портала 3 (вместе 5 из 10); расход 55 долларов выше цели.
   await setPilotOrg(staffCtx(f.adminStaff), { orgId: f.orgB.orgId, pilot: true });
@@ -132,7 +134,9 @@ test('выгрузка сводки тем же механизмом: тольк
   const out = await exportMetrics(staffCtx(f.care), { report: 'pilot', period: '7' }, NOW);
   expect(out.columns).toEqual(['metric', 'value', 'target', 'met']);
   expect(out.rows[0]).toEqual(['portal_share', '60', '90', 0]);
-  expect(out.rows).toHaveLength(10);
+  expect(out.rows).toHaveLength(11);
+  // Второе число решения 83 в выгрузке той же строкой (волна W9, решение 0184).
+  expect(out.rows.at(-1)).toEqual(['knowledge_share', '0', '', null]);
   await expect(exportMetrics(staffCtx(await staffWithRole('product')), { report: 'pilot', period: '7' }, NOW)).rejects.toMatchObject({ code: 'forbidden' });
   expect((await pools.root.query(`select diff ->> 'report' as report from hdc_audit_log where action = 'metrics.exported'`)).rows).toEqual([{ report: 'pilot' }]);
 });

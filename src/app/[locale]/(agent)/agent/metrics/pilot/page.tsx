@@ -13,9 +13,10 @@ import { MetricsTabs } from '@/ui/components/MetricsTabs';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 
-// Вкладка "Пилот" страницы показателей (план M9, задача 3, решение 13; ТЗ 16.7): восемь строк таблицы 16.7 и доля
-// пришедших мимо портала в Telegram по организациям настройки pilot.org_ids. Видят Customer Care и администратор,
-// остальным страница отвечает 404. Только числа; период выбирается той же формой GET, что на странице показателей.
+// Вкладка "Пилот" страницы показателей (план M9, задача 3, решение 13; ТЗ 16.7): восемь строк таблицы 16.7 и два числа
+// решения ТЗ 83 (доля пришедших мимо портала в Telegram и доля вопросов с готовым ответом в знаниях, волна W9, решение
+// 0184) по организациям настройки pilot.org_ids. Под таблицей подсказка итога правила 83: выбор записывает владелец.
+// Видят Customer Care и администратор, остальным страница отвечает 404. Только числа; период выбирается той же формой GET, что на странице показателей.
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
@@ -50,6 +51,8 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
     if (row.target === null || row.direction === null) return t('metrics.none');
     return t(row.direction === 'min' ? 'metrics.pilot.min' : 'metrics.pilot.max', { value: shown(row, row.target) });
   };
+  const telegramRow = summary.rows.find((row) => row.key === 'telegram_share');
+  const knowledgeRow = summary.rows.find((row) => row.key === 'knowledge_share');
   const result = (row: PilotRow) => (row.met === null ? t('metrics.pilot.noData') : t(row.met ? 'metrics.pilot.met' : 'metrics.pilot.missed'));
 
   return (
@@ -117,6 +120,7 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
                     {t(`metrics.pilot.metrics.${row.key}`)}
                     {row.key === 'ai_resolved' && <span className="block text-xs font-normal text-muted-foreground">{t('metrics.pilot.aiReview')}</span>}
                     {row.key === 'ai_cost' && <span className="block text-xs font-normal text-muted-foreground">{t('metrics.pilot.costHint')}</span>}
+                    {row.parts && <span className="block text-xs font-normal text-muted-foreground" data-knowledge-parts>{t('metrics.pilot.rule83.parts', row.parts)}</span>}
                   </th>
                   <td className={`${cell} tabular-nums`}>
                     {row.key === 'leaks' ? t('metrics.pilot.leaksValue') : shown(row, row.value)}
@@ -128,7 +132,13 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
               ))}
             </tbody>
           </table>
-          <CardContent className="pt-4">
+          <CardContent className="flex flex-col items-start gap-3 pt-4">
+            {summary.rule83 && telegramRow && knowledgeRow && (
+              <p className="text-sm" data-rule83={summary.rule83}>
+                {t(`metrics.pilot.rule83.${summary.rule83}`, { telegram: shown(telegramRow, telegramRow.value), ready: shown(knowledgeRow, knowledgeRow.value) })}{' '}
+                <span className="text-secondary-foreground">{t('metrics.pilot.rule83.owner')}</span>
+              </p>
+            )}
             {/* Обычная ссылка, а не Link: предзагрузка ссылки не должна запускать выгрузку. */}
             <a href={`/${locale}/agent/metrics/export?report=pilot&${periodQuery}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-export="pilot">
               {t('metrics.pilot.export')}

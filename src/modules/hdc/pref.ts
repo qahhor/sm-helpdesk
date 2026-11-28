@@ -256,6 +256,9 @@ export const AUDIT_ACTIONS = [
   'code.analysis_timed_out',
   'code.analysis_done',
   'solution.created_from_code',
+  // Отметка сотрудника "ответ уже был в знаниях" (волна W9, задача 4; решение 0184): номер обращения и решения.
+  'ticket.knowledge_marked',
+  'ticket.knowledge_unmarked',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -1358,7 +1358,9 @@
             "ai_answer_flagged": "AI-yordamchi javobi noto'g'ri deb belgilandi",
             "ai_answer_reviewed": "AI javobi tahlili natijasi yozildi",
             "problem_linked": "Murojaat ma'lum muammoga bog'landi",
-            "problem_unlinked": "Murojaat ma'lum muammodan ajratildi"
+            "problem_unlinked": "Murojaat ma'lum muammodan ajratildi",
+            "knowledge_marked": "Belgilandi: javob bilimlarda allaqachon bor edi",
+            "knowledge_unmarked": "\"Javob bilimlarda allaqachon bor edi\" belgisi olib tashlandi"
           },
           "attachment": {
             "infected": "Zararlangan fayl topildi",
@@ -3228,6 +3230,24 @@
         "sameError": "xuddi shu xato",
         "sameOrg": "o'sha tashkilot",
         "created": "yaratilgan: {date}"
+      },
+      "knowledgeMark": {
+        "title": "Javob bilimlarda allaqachon bor edi",
+        "none": "Belgilanmagan",
+        "marked": "Yechim {number}. Belgiladi: {name}, {time}.",
+        "someone": "xodim",
+        "open": "Yechimni ochish",
+        "label": "Yechim raqami yoki unga havola",
+        "hint": "Murojaat yaratilishidan oldin chop etilgan mijozlar uchun yechim. Belgi pilot natijasi uchun kerak, mijoz uni ko'rmaydi.",
+        "submit": "Belgilash",
+        "remove": "Belgini olib tashlash",
+        "errors": {
+          "not_found": "Murojaat yaratilishidan oldin chop etilgan bunday mijozlar uchun yechim yo'q.",
+          "invalid_input": "Yechim raqami yoki unga havolani kiriting.",
+          "forbidden": "Belgini murojaatlarni olib boradigan xodim qo'yadi.",
+          "transition_refused": "Murojaat yopilgan yoki birlashtirilgan: belgini o'zgartirib bo'lmaydi.",
+          "other": "Belgini saqlab bo'lmadi. Qayta urinib ko'ring."
+        }
       }
     },
     "playbooks": {
@@ -3616,7 +3636,14 @@
           "csat_high": "Mijozlar bahosi 5 dan 4-5",
           "leaks": "Tashkilotlar orasida ma'lumotlarning sizib chiqishi",
           "ai_cost": "AI xarajatlari",
-          "telegram_share": "Portalni chetlab Telegram'ga kelgan"
+          "telegram_share": "Portalni chetlab Telegram'ga kelgan",
+          "knowledge_share": "Javobi bilimlarda allaqachon bo'lgan savollar"
+        },
+        "rule83": {
+          "parts": "Yordamchi yechim bilan javob berdi: {ai}, xodim yechim havolasi bilan javob berdi: {link}, nomzod yechim bilan birlashtirildi: {merged}, xodim belgisi: {marked}. Murojaatdan oldin chop etilgan va undan olinmagan mijozlar uchun yechim hisoblanadi.",
+          "telegram": "Portalni chetlab Telegram'ga {telegram}, tayyor javobli savollar {ready}: 83-qaror qoidasiga ko'ra avval Telegram (C0-C2).",
+          "stage2": "Portalni chetlab Telegram'ga {telegram}, tayyor javobli savollar {ready}: 83-qaror qoidasiga ko'ra avval 2-bosqich.",
+          "owner": "Maslahat faqat qoida natijasini aytadi: raqamlar va tanlovni egasi qarorlar jurnaliga yozadi."
         }
       },
       "sectionsNav": "Ko'rsatkichlar bo'limlari",

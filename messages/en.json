@@ -1543,7 +1543,10 @@
             "section_saved": "Knowledge base section saved",
             "section_moved": "Knowledge base section moved",
             "section_deleted": "Knowledge base section deleted",
-            "spaces_distributed": "Solutions placed into module sections"
+            "spaces_distributed": "Solutions placed into module sections",
+            "tag_saved": "Knowledge base tag saved",
+            "tag_deleted": "Knowledge base tag deleted",
+            "article_tagged": "Solution tags changed"
           }
         },
         "words": {
@@ -4838,6 +4841,28 @@
         "release_note": "Release note",
         "regulation": "Regulation",
         "ai_fragment": "AI fragment"
+      },
+      "tags": {
+        "title": "Tags",
+        "filter": "Tag",
+        "all": "All tags",
+        "field": "Solution tags",
+        "hint": "Up to 20 tags. Clients see tags after publication.",
+        "none": "No tags yet",
+        "add": "Add tag",
+        "name": "Tag name",
+        "nameRu": "Name in Russian",
+        "nameUz": "Name in Uzbek",
+        "nameEn": "Name in English",
+        "create": "Create tag",
+        "rename": "Rename",
+        "delete": "Delete tag",
+        "deleteConfirm": "Delete the tag \"{name}\"? It will be removed from all solutions ({count}).",
+        "articles": "{count, plural, one {# solution} other {# solutions}}",
+        "saved": "Tag saved",
+        "errorConflict": "A tag with this name already exists",
+        "errorForbidden": "You do not have permission for this action",
+        "errorInvalid": "Check the name: 1 to 60 characters"
       }
     }
   },

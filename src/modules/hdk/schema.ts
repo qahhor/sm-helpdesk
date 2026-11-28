@@ -160,6 +160,8 @@ export const kbPublished = pgTable('hdk_published', {
     .default(sql`'00000000-0000-0000-0000-000000000000'`),
   /** Раздел статьи: повтор колонки section_key без нулевого идентификатора. Только чтение. */
   sectionId: uuid('section_id').generatedAlwaysAs(sql`nullif(section_key, '00000000-0000-0000-0000-000000000000'::uuid)`),
+  /** Теги статьи для читателей (миграция 0146, решение 0192): ставит публикация и правка тегов публикующим. */
+  tagIds: uuid('tag_ids').array().notNull().default(sql`'{}'`),
 });
 
 /** Изображения решений (решение 16). */
@@ -324,5 +326,27 @@ export const kbSpaceMembers = pgTable('hdk_space_members', {
   role: text('role').$type<KbSpaceRole>(),
   userId: uuid('user_id'),
   level: smallint('level').notNull(),
+  ...stampColumns,
+});
+
+// Веха K0, задача 4 (миграция 0146, решение 0192): теги статей. Клиенту и посетителю тег виден только через tag_ids
+// видимой им копии опубликованного; связи статьи с тегом только сотрудникам по уровню и системе.
+
+/** Название тега по языкам: русское обязательно. */
+export type TagName = { ru: string; uz?: string; en?: string };
+
+/** Теги статей базы знаний (KB-16). */
+export const kbTags = pgTable('hdk_tags', {
+  tagId: uuid('tag_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  name: jsonb('name').$type<TagName>().notNull(),
+  ...stampColumns,
+});
+
+/** Теги статьи: пара статья и тег уникальна, строка не меняется. */
+export const kbArticleTags = pgTable('hdk_article_tags', {
+  articleId: uuid('article_id').notNull(),
+  tagId: uuid('tag_id').notNull(),
   ...stampColumns,
 });

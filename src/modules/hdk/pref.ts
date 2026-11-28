@@ -132,3 +132,7 @@ export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAud
   regulation: { audiences: ['internal'], requiresModule: false, requiresSteps: false, template: 'blank' },
   ai_fragment: { audiences: ['internal', 'clients'], requiresModule: false, requiresSteps: false, template: 'blank' },
 };
+
+/** Теги (веха K0, задача 4; решение 0192): название до 60 знаков на языке (hdk_tags_c1, c2), у статьи до 20 тегов. */
+export const TAG_NAME_MAX = 60;
+export const ARTICLE_TAGS_MAX = 20;

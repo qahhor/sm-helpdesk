@@ -12,6 +12,7 @@ import { compareInvariants, type InvariantIssue } from '../translation';
 import { ARTICLE_TYPE_RULES } from '../pref';
 import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
+import { syncPublishedTagsTx } from './tags';
 import { changedSinceTx } from './translations';
 
 // Модуль hdk, слой core: публикация, архив и отметка "Текст прочитан" (план M5, задача 4; ТЗ 18.10, FR-SOL-02, 04, 05,
@@ -224,6 +225,8 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // 5а. Возврат из архива возвращает и переводы (0057, I5c): последняя опубликованная версия каждого языка снова в
   // копии для читателей, с пометкой "устарел" (шаг 6), как после любой новой публикации оригинала.
   if (article.status === 'archived' && input.locale === article.originalLocale) await restoreTranslationCopiesTx(tx, article, input.locale);
+  // 5б. Теги статьи во всех копиях для читателей (веха K0, задача 4; решение 0192): читатели видят теги публикации.
+  await syncPublishedTagsTx(tx, article.articleId);
   // 6. Переводы оригинала отстают от него (FR-SOL-18, решение 9).
   if (input.locale === article.originalLocale) {
     await tx

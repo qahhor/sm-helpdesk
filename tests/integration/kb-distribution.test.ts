@@ -79,7 +79,8 @@ async function article(opts: { audience: 'clients' | 'internal'; moduleId: strin
   return { articleId: a.article_id, number: Number(a.number), versionId, publishedId };
 }
 
-const NEW_COLUMNS = `- 'space_id' - 'section_id' - 'space_max_audience' - 'section_key'`;
+// tag_ids: колонка копии из миграции 0146 (теги, задача 4), её применяет тот же migrate(); у всех копий пусто.
+const NEW_COLUMNS = `- 'space_id' - 'section_id' - 'space_max_audience' - 'section_key' - 'tag_ids'`;
 const STAMPS = `- 'modified_on' - 'modified_by'`;
 /** Строки знаний и привязки обращений без новых колонок вехи. stamps: без отметок изменения (каскад раздела). */
 async function contentSnapshot(withoutStamps = false): Promise<Record<string, unknown[]>> {

@@ -104,6 +104,8 @@ export async function seedEverything() {
       `insert into hdk_search_documents (published_id, ref_id, kind, article_type, locale, title, body_text, audience) values ($1, $2, 'article', 'solution', 'ru', 'Решение', 'Текст', $3)`,
       [p, a.article_id, audience],
     );
+    // Тег у каждой статьи (веха K0, задача 4): клиент видит только тег статьи для клиентов, тег внутренней ему закрыт.
+    await tagPublished(a.article_id, `Тег ${audience}`);
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);
@@ -287,5 +289,14 @@ export async function seedPublicArticle(phrase = 'Публичная справ�
     `insert into hdk_search_documents (published_id, ref_id, kind, article_type, locale, title, body_text, audience) values ($1, $2, 'article', 'solution', 'ru', $3, $3, 'public')`,
     [p, a.article_id, phrase],
   );
+  // Тег публичной статьи (веха K0, задача 4): его видит и посетитель.
+  await tagPublished(a.article_id, `Тег ${phrase}`);
   return { articleId: a.article_id as string, number: Number(a.number), publishedId: p as string };
+}
+
+/** Тег статьи с этим названием, связь и тот же тег в копии для читателей (tag_ids ставит публикация, решение 0192). */
+async function tagPublished(articleId: string, name: string): Promise<void> {
+  const tag = (await pools.root.query(`insert into hdk_tags (name) values (jsonb_build_object('ru', $1::text)) returning tag_id`, [name])).rows[0].tag_id;
+  await pools.root.query(`insert into hdk_article_tags (article_id, tag_id) values ($1, $2)`, [articleId, tag]);
+  await pools.root.query(`update hdk_published set tag_ids = array_append(tag_ids, $2::uuid) where article_id = $1`, [articleId, tag]);
 }

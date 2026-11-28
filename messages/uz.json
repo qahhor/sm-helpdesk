@@ -1543,7 +1543,10 @@
             "section_saved": "Bilimlar bazasi bo'limi saqlandi",
             "section_moved": "Bilimlar bazasi bo'limi ko'chirildi",
             "section_deleted": "Bilimlar bazasi bo'limi o'chirildi",
-            "spaces_distributed": "Yechimlar modullar bo'limlariga joylashtirildi"
+            "spaces_distributed": "Yechimlar modullar bo'limlariga joylashtirildi",
+            "tag_saved": "Bilimlar bazasi tegi saqlandi",
+            "tag_deleted": "Bilimlar bazasi tegi o'chirildi",
+            "article_tagged": "Yechim teglari o'zgartirildi"
           }
         },
         "words": {
@@ -4838,6 +4841,28 @@
         "release_note": "Reliz haqida eslatma",
         "regulation": "Reglament",
         "ai_fragment": "AI uchun parcha"
+      },
+      "tags": {
+        "title": "Teglar",
+        "filter": "Teg",
+        "all": "Barcha teglar",
+        "field": "Yechim teglari",
+        "hint": "20 tagacha teg. Mijozlar teglarni nashrdan keyin ko'radi.",
+        "none": "Hozircha teglar yo'q",
+        "add": "Teg qo'shish",
+        "name": "Teg nomi",
+        "nameRu": "Ruscha nomi",
+        "nameUz": "O'zbekcha nomi",
+        "nameEn": "Inglizcha nomi",
+        "create": "Teg yaratish",
+        "rename": "Nomini o'zgartirish",
+        "delete": "Tegni o'chirish",
+        "deleteConfirm": "«{name}» tegi o'chirilsinmi? U barcha yechimlardan olib tashlanadi ({count}).",
+        "articles": "{count, plural, other {# ta yechim}}",
+        "saved": "Teg saqlandi",
+        "errorConflict": "Bunday nomli teg allaqachon bor",
+        "errorForbidden": "Bu amal uchun huquq yetarli emas",
+        "errorInvalid": "Nomni tekshiring: 1 dan 60 belgigacha"
       }
     }
   },

@@ -5,7 +5,8 @@ import { type StaffActor, withActor } from '@/db/with-actor';
 import { type AuditEntry, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import type { AdditiveCounters, Counters, LineEvent } from '../metrics-util';
-import { ticketEvents, tickets } from '../schema';
+import { helpLinkNumbers } from '../knowledge-share';
+import { ticketEvents, ticketMessages, tickets } from '../schema';
 
 // Модуль hdt, слой core: запросы показателей (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решение 15;
 // каналы FR-MET-10: план M6, задача 8).
@@ -379,4 +380,38 @@ export async function pilotCountersTx(tx: Tx, range: Range, orgIds: readonly str
   return (
     row ?? { total: 0, bypass: 0, telegram: 0, firstResponseTotal: 0, firstResponseOk: 0, resolutionTotal: 0, resolutionOk: 0, rated: 0, csatHigh: 0, aiHandled: 0, aiResolved: 0 }
   );
+}
+
+// --- Второе число решения ТЗ 83 (план W9, задача 4, решение 0184) ---
+
+/** Обращение-вопрос основания: решение помощника, отметка сотрудника и номера решений из ссылок в ответах клиенту. */
+export type KnowledgeBaseRow = { ticketId: string; createdOn: Date; solutionId: string | null; knowledgeArticleId: string | null; links: number[] };
+
+/**
+ * Основание доли вопросов с готовым ответом и признаки (б) и (г): обращения пилотных организаций с типом question,
+ * созданные в периоде, без дублей (фильтры те же, что у pilotCountersTx), и номера решений из ссылок {HUB_URL}/.../
+ * help/a/{номер} в публичных сообщениях сотрудников этих обращений. Сообщения отбираются по обращениям основания (их
+ * сотни за месяц пилота), а не по всем сообщениям; тексты наружу не уходят, только номера.
+ */
+export async function knowledgeShareCountersTx(tx: Tx, range: Range, orgIds: readonly string[], hubUrl: string): Promise<KnowledgeBaseRow[]> {
+  const base = and(inPeriod(range), inArray(tickets.orgId, [...orgIds]), isNull(tickets.mergedIntoId), eq(tickets.type, 'question')) as SQL;
+  const rows = await tx
+    .select({ ticketId: tickets.ticketId, createdOn: tickets.createdOn, solutionId: tickets.solutionId, knowledgeArticleId: tickets.knowledgeArticleId })
+    .from(tickets)
+    .where(base);
+  if (rows.length === 0) return [];
+  const messages = await tx
+    .select({ ticketId: ticketMessages.ticketId, body: ticketMessages.body })
+    .from(ticketMessages)
+    .where(
+      and(
+        inArray(ticketMessages.ticketId, tx.select({ id: tickets.ticketId }).from(tickets).where(base)),
+        eq(ticketMessages.authorType, 'staff'),
+        eq(ticketMessages.isInternal, false),
+        sql`${ticketMessages.body} like '%/help/a/%'`,
+      ),
+    );
+  const links = new Map<string, number[]>();
+  for (const m of messages) links.set(m.ticketId, [...new Set([...(links.get(m.ticketId) ?? []), ...helpLinkNumbers(m.body, hubUrl)])]);
+  return rows.map((r) => ({ ...r, links: links.get(r.ticketId) ?? [] }));
 }

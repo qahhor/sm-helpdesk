@@ -36,7 +36,9 @@ test('лишний индекс по сроку решения убран, ин�
   expect(all.hdt_tickets_i27).toMatch(/\(ticket_id\) WHERE \(\(ai_state = 'resolved_by_ai'::text\) AND/);
   // Плюс частичный индекс по известной проблеме (миграция 0099, веха M5c): в нём только привязанные обращения.
   expect(all.hdt_tickets_i28).toMatch(/\(known_problem_id\) WHERE \(known_problem_id IS NOT NULL\)/);
-  expect(Object.keys(all)).toHaveLength(27);
+  // Плюс частичный индекс по отметке "ответ уже был в знаниях" (миграция 0137, волна W9, решение 0184): только отмеченные.
+  expect(all.hdt_tickets_i29).toMatch(/\(knowledge_article_id\) WHERE \(knowledge_article_id IS NOT NULL\)/);
+  expect(Object.keys(all)).toHaveLength(28);
 });
 
 test('обычное обращение без подписи ошибки и связей входит не больше чем в 16 индексов из 25: 13 прежних, два индекса поиска по тексту и индекс даты создания для показателей (было 17 из 20)', async () => {

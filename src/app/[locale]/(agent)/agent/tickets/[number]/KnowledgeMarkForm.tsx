@@ -1,0 +1,55 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useActionState, useEffect } from 'react';
+import { Alert } from '@/ui/components/alert';
+import { Button } from '@/ui/components/button';
+import { Input } from '@/ui/components/input';
+import { type KnowledgeMarkError, type KnowledgeMarkState, markKnowledgeAction, unmarkKnowledgeAction } from './knowledge-actions';
+
+// Форма блока "Ответ уже был в знаниях": отметить решением (номер или ссылка) или снять отметку. После удачного
+// действия страница перечитывается, ошибка показывается в блоке.
+
+export type KnowledgeMarkLabels = { label: string; hint: string; submit: string; remove: string; errors: Record<KnowledgeMarkError, string> };
+
+const START: KnowledgeMarkState = { status: 'idle' };
+
+export function KnowledgeMarkForm({ number, marked, labels }: { number: number; marked: boolean; labels: KnowledgeMarkLabels }) {
+  const router = useRouter();
+  const [markState, mark, marking] = useActionState(markKnowledgeAction, START);
+  const [unmarkState, unmark, unmarking] = useActionState(unmarkKnowledgeAction, START);
+  useEffect(() => {
+    if (markState.status === 'done' || unmarkState.status === 'done') router.refresh();
+  }, [markState, unmarkState, router]);
+  // Ошибка той формы, которая сейчас показана: после удачного действия прежняя ошибка другой формы не видна.
+  const shown = marked ? unmarkState : markState;
+  const error = shown.status === 'error' ? shown.code : null;
+  const hidden = <input type="hidden" name="number" value={number} />;
+  return (
+    <div className="flex flex-col gap-2">
+      {error && <Alert tone="danger">{labels.errors[error]}</Alert>}
+      {marked ? (
+        <form action={unmark}>
+          {hidden}
+          <Button type="submit" variant="ghost" size="small" disabled={unmarking}>
+            {labels.remove}
+          </Button>
+        </form>
+      ) : (
+        <form action={mark} className="flex flex-col gap-1">
+          {hidden}
+          <label htmlFor="ticket-knowledge" className="text-xs font-medium text-secondary-foreground">
+            {labels.label}
+          </label>
+          <Input id="ticket-knowledge" name="solution" required maxLength={500} inputMode="url" aria-describedby="ticket-knowledge-hint" />
+          <p id="ticket-knowledge-hint" className="text-xs text-muted-foreground">
+            {labels.hint}
+          </p>
+          <Button type="submit" variant="secondary" size="small" className="self-start" disabled={marking}>
+            {labels.submit}
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}

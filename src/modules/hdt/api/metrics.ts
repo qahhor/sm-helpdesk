@@ -2,7 +2,10 @@ import 'server-only';
 import * as z from 'zod';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { consumeRateLimit, FRESH_SIGN_IN_SEC, isFresh, lockSettingTx, rateKey, readSetting, writeSettingTx } from '@/modules/hdc/api';
+import { getEnv } from '@/env';
+import { aiAnsweredTickets, COVERAGE_TICKETS_BATCH, mergedCandidateTickets } from '@/modules/hda/api/coverage';
 import { pilotRunStats } from '@/modules/hda/api/metrics';
+import { COVERAGE_BATCH, helpLinkArticles } from '@/modules/hdk/api/coverage';
 import { cleanUserText, RATE_RULES } from '@/modules/hdc/pref';
 import { listActiveModules, moduleCodesTx, type Priority, readSlaConfig, type SlaConfig } from '@/modules/hdr/api';
 import { getOrganization, namesOf, type StaffContext } from '@/modules/hdu/api';
@@ -15,6 +18,7 @@ import {
   lineEventsTx,
   lowRatingsTx,
   finishedTx,
+  knowledgeShareCountersTx,
   pilotCountersTx,
   type Range,
   requestRowsTx,
@@ -25,6 +29,7 @@ import {
 } from '../core/metrics';
 import { calendarFor } from '../core/sla';
 import { HdtError } from '../error';
+import { countKnowledgeShare, type KnowledgeShareCounts } from '../knowledge-share';
 import { numberInput, parseInput } from '../input';
 import { PILOT_METRICS, PILOT_ORGS_MAX, PILOT_ORGS_SETTING, PILOT_TARGETS, type PilotMetricKey } from '../pref';
 import { average, channelOfSource, combineCounters, CSV_MAX_ROWS, type CsvValue, decimal, type Line, LINES, lineUsage, localMinute, median, parsePeriod, percent, type Period, TICKET_CHANNELS, type TicketChannel } from '../metrics-util';
@@ -538,13 +543,22 @@ export type PilotRow = {
   met: boolean | null;
   /** Из скольких посчитана доля (обращений, оценок, ответов). */
   base: number | null;
+  /** Только у knowledge_share: сколько обращений основания дал каждый признак (а), (б), (в), (г); признаки пересекаются. */
+  parts?: { ai: number; link: number; merged: number; marked: number };
 };
 
-export type PilotSummary = { period: Period; timeZone: string; orgCount: number; orgs: { orgId: string; name: string }[]; rows: PilotRow[] };
+/**
+ * Итог правила решения ТЗ 83 (16.6): доля пришедших мимо портала в Telegram больше доли вопросов с готовым ответом в
+ * знаниях: сначала Telegram (вехи C0-C2), иначе этап 2. Нет одного из чисел: null. Выбор записывает владелец.
+ */
+export type Rule83 = 'telegram' | 'stage2';
+
+export type PilotSummary = { period: Period; timeZone: string; orgCount: number; orgs: { orgId: string; name: string }[]; rows: PilotRow[]; rule83: Rule83 | null };
 
 /**
- * Сводка пилота за период (решение 13): восемь строк таблицы 16.7 и доля пришедших мимо портала в Telegram по
- * организациям из pilot.org_ids. Только числа, без тем и текстов. Без пилотных организаций строк нет.
+ * Сводка пилота за период (решение 13): восемь строк таблицы 16.7 и два числа решения ТЗ 83 (доля пришедших мимо
+ * портала в Telegram, доля вопросов с готовым ответом в знаниях, решение 0184) с итогом правила 83 по организациям из
+ * pilot.org_ids. Только числа, без тем и текстов. Без пилотных организаций строк нет.
  */
 export async function pilotSummary(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<PilotSummary> {
   if (!canSeePilot(ctx)) throw new HdtError('forbidden');
@@ -555,11 +569,12 @@ export async function pilotSummary(ctx: StaffContext, input: unknown, now: Date 
     const org = names.get(orgId);
     return org ? [{ orgId, name: org.name }] : [];
   });
-  if (orgs.length === 0) return { period, timeZone: config.calendar.timeZone, orgCount: 0, orgs: [], rows: [] };
+  if (orgs.length === 0) return { period, timeZone: config.calendar.timeZone, orgCount: 0, orgs: [], rows: [], rule83: null };
   const orgIds = orgs.map((org) => org.orgId);
   const range: Range = { from: period.from, to: period.to };
   const c = await withActor(ctx.actor, (tx) => pilotCountersTx(tx, range, orgIds, now));
   const runs = await pilotRunStats(ctx, { from: period.from, to: period.to, orgIds });
+  const knowledge = await knowledgeShare(ctx, range, orgIds);
   const costTarget = Math.round(((PILOT_TARGETS.ai_cost.target ?? 0) * period.days * 100) / 30) / 100;
   const values: Record<PilotMetricKey, { value: number | null; base: number | null; target?: number }> = {
     portal_share: { value: percent(c.total - c.bypass, c.total), base: c.total },
@@ -572,13 +587,54 @@ export async function pilotSummary(ctx: StaffContext, input: unknown, now: Date 
     leaks: { value: null, base: null },
     ai_cost: { value: runs.costUsd, base: null, target: costTarget },
     telegram_share: { value: percent(c.telegram, c.total), base: c.total },
+    knowledge_share: { value: percent(knowledge.answered, knowledge.base), base: knowledge.base },
   };
   const rows = PILOT_METRICS.map((key): PilotRow => {
     const { direction } = PILOT_TARGETS[key];
     const target = values[key].target ?? PILOT_TARGETS[key].target;
     const value = values[key].value;
     const met = value === null || target === null || direction === null ? null : direction === 'min' ? value >= target : value <= target;
-    return { key, value, target, direction, met, base: values[key].base };
+    const row: PilotRow = { key, value, target, direction, met, base: values[key].base };
+    if (key === 'knowledge_share') row.parts = { ai: knowledge.ai, link: knowledge.link, merged: knowledge.merged, marked: knowledge.marked };
+    return row;
   });
-  return { period, timeZone: config.calendar.timeZone, orgCount: orgs.length, orgs, rows };
+  const telegram = values.telegram_share.value;
+  const ready = values.knowledge_share.value;
+  const rule83: Rule83 | null = telegram === null || ready === null ? null : telegram > ready ? 'telegram' : 'stage2';
+  return { period, timeZone: config.calendar.timeZone, orgCount: orgs.length, orgs, rows, rule83 };
+}
+
+const chunks = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+
+/**
+ * Второе число решения ТЗ 83 (решение 0184): обращения-вопросы пилотных организаций периода и четыре признака ответа
+ * из знаний. (а) и (в) отдаёт модуль hda, факты о решениях (для клиентов, первая публикация, источники) модуль hdk,
+ * основание, (б) и (г) этот модуль. Складывает countKnowledgeShare. Только номера и идентификаторы, без текстов.
+ */
+async function knowledgeShare(ctx: StaffContext, range: Range, orgIds: readonly string[]): Promise<KnowledgeShareCounts> {
+  const rows = await withActor(ctx.actor, (tx) => knowledgeShareCountersTx(tx, range, orgIds, getEnv().HUB_URL));
+  if (rows.length === 0) return countKnowledgeShare([], []);
+  const ai = new Map<string, string[]>();
+  const merged = new Map<string, string[]>();
+  for (const part of chunks(rows.map((r) => r.ticketId), COVERAGE_TICKETS_BATCH)) {
+    for (const [id, list] of await aiAnsweredTickets(ctx, { ticketIds: part })) ai.set(id, list);
+    for (const [id, list] of await mergedCandidateTickets(ctx, { ticketIds: part })) merged.set(id, list);
+  }
+  const tickets = rows.map((r) => ({
+    ticketId: r.ticketId,
+    createdOn: r.createdOn,
+    signs: {
+      ai: [...(r.solutionId ? [r.solutionId] : []), ...(ai.get(r.ticketId) ?? [])],
+      link: r.links,
+      merged: merged.get(r.ticketId) ?? [],
+      marked: r.knowledgeArticleId ? [r.knowledgeArticleId] : [],
+    },
+  }));
+  const numbers = [...new Set(tickets.flatMap((t) => t.signs.link))];
+  const articleIds = [...new Set(tickets.flatMap((t) => [...t.signs.ai, ...t.signs.merged, ...t.signs.marked]))];
+  const facts = [
+    ...(await Promise.all(chunks(numbers, COVERAGE_BATCH).map((part) => helpLinkArticles(ctx, { numbers: part })))).flat(),
+    ...(await Promise.all(chunks(articleIds, COVERAGE_BATCH).map((part) => helpLinkArticles(ctx, { articleIds: part })))).flat(),
+  ];
+  return countKnowledgeShare(tickets, facts);
 }

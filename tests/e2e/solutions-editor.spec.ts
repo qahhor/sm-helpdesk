@@ -217,3 +217,25 @@ test('история версий, предпросмотр на телефон�
   expect(axe.violations).toEqual([]);
   expect(await fits(page)).toBe(true);
 });
+
+test('audience toggle still works and shows the new space', async ({ page }) => {
+  // Веха K0, задача 5 (решения 0191, 0193): переключатель этапа 1 переносит решение между "Для клиентов" и
+  // "Внутренним"; экран показывает новое пространство из ответа, без перезагрузки.
+  const number = await createSolution(page, `Видимость ${Date.now()}`);
+  const spaceOf = async () => (await dbRows<{ code: string; audience: string }>(`select s.code, a.audience from hdk_articles a join hdk_spaces s using (space_id) where a.number = $1`, [number]))[0];
+  await expect(page.getByLabel('Пространство')).toHaveValue('clients');
+  expect(await spaceOf()).toEqual({ code: 'clients', audience: 'clients' });
+  await page.getByRole('checkbox', { name: /Только через сотрудника/ }).check();
+  await expect(page.getByTestId('solution-moved')).toHaveText('Решение теперь в пространстве "Внутреннее".');
+  await expect(page.getByLabel('Пространство')).toHaveValue('internal');
+  expect(await spaceOf()).toEqual({ code: 'internal', audience: 'internal' });
+  // Из "Внутреннего" флаг снимается, как на этапе 1: база возвращает решение в "Для клиентов".
+  await page.getByRole('checkbox', { name: /Только через сотрудника/ }).uncheck();
+  await expect(page.getByTestId('solution-moved')).toHaveText('Решение теперь в пространстве "Для клиентов".');
+  await expect(page.getByLabel('Пространство')).toHaveValue('clients');
+  await page.reload();
+  await expect(page.getByLabel('Пространство')).toHaveValue('clients');
+  await expect(page.getByRole('checkbox', { name: /Только через сотрудника/ })).not.toBeChecked();
+  // Аудитории public в редакторе нет: вариантов видимости два, пространство Справка выбирается явно.
+  expect(await page.content()).not.toContain('value="public"');
+});

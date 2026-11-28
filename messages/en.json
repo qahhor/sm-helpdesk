@@ -4073,6 +4073,20 @@
           "code": "Code"
         },
         "checked": "checked"
+      },
+      "space": {
+        "column": "Space",
+        "space": "Space",
+        "section": "Section",
+        "type": "Article type",
+        "noSection": "No section",
+        "byAudience": "By visibility: \"For clients\" or \"Internal\"",
+        "place": "{space} / {section}",
+        "spaceHint": "The list shows the spaces where you can write.",
+        "regulationHint": "Only staff see a regulation: the \"Staff only\" flag stays on.",
+        "moved": "The solution is now in the \"{space}\" space.",
+        "conflict": "The space does not accept articles visible this widely. Turn on \"Staff only\" first.",
+        "error": "Could not save the space and section. Try again."
       }
     },
     "ideas": {
@@ -4838,6 +4852,120 @@
         "release_note": "Release note",
         "regulation": "Regulation",
         "ai_fragment": "AI fragment"
+      },
+      "spaces": {
+        "nav": "Knowledge base spaces",
+        "kb": "Knowledge base",
+        "title": "Spaces",
+        "intro": "Here a space manager sets names, access levels and sections. You see the spaces where your level is \"Manager\".",
+        "columns": {
+          "name": "Name",
+          "code": "Code",
+          "audience": "Who can see",
+          "level": "Your level"
+        },
+        "open": "Set up",
+        "listLabel": "Knowledge base spaces",
+        "audiences": {
+          "internal": "Staff only",
+          "clients": "Staff and clients",
+          "public": "Everyone, including visitors who have not signed in"
+        },
+        "levels": {
+          "0": "No access",
+          "1": "Reader",
+          "2": "Author",
+          "3": "Reviewer",
+          "4": "Publisher",
+          "5": "Manager"
+        },
+        "roles": {
+          "agent_l1": "First line",
+          "agent_l2": "Second line",
+          "care": "Care team",
+          "product": "Product",
+          "admin": "Administrator"
+        },
+        "languages": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "nameIn": "Name: {language}",
+        "reauthNote": "Access levels and the space audience change only after you sign in again. Every change goes to the audit log.",
+        "reauth": "Sign in again",
+        "save": "Save",
+        "create": {
+          "title": "New space",
+          "hint": "Only an administrator creates a new space.",
+          "code": "Code",
+          "codeHint": "Latin letters, starting with a letter: 2 to 40 characters, letters, digits and underscore.",
+          "submit": "Create space"
+        },
+        "settings": {
+          "title": "Name and audience",
+          "audience": "Who can see",
+          "audienceFixed": "The audience of this space cannot be changed now: public articles come in later versions."
+        },
+        "roleLevels": {
+          "title": "Levels by role",
+          "intro": "A level includes the rights of all levels below it. A personal level replaces the level of the role.",
+          "role": "Role",
+          "level": "Level",
+          "levelOf": "Level: {role}",
+          "adminFixed": "An administrator always manages the space."
+        },
+        "members": {
+          "title": "Personal levels",
+          "empty": "No personal levels: everyone has the level of their role.",
+          "person": "Staff member",
+          "levelOf": "Level: {name}",
+          "remove": "Remove personal level",
+          "removeOf": "Remove personal level: {name}",
+          "add": "Add personal level",
+          "choose": "Choose a staff member",
+          "unknown": "Staff member not found"
+        },
+        "sections": {
+          "title": "Sections",
+          "intro": "Sections nest at most three levels deep. Set the order with the \"Up\" and \"Down\" buttons.",
+          "treeLabel": "Section tree",
+          "empty": "No sections yet.",
+          "add": "New section",
+          "submitAdd": "Add section",
+          "parent": "Parent",
+          "root": "Top level",
+          "up": "Up",
+          "down": "Down",
+          "upOf": "Up: {name}",
+          "downOf": "Down: {name}",
+          "move": "Move",
+          "parentOf": "Parent: {name}",
+          "rename": "Rename",
+          "renameOf": "Rename: {name}",
+          "delete": "Delete",
+          "deleteOf": "Delete section: {name}",
+          "depth": "Level {depth}",
+          "untitled": "Untitled section"
+        },
+        "done": {
+          "spaceCreated": "The space is created.",
+          "spaceSaved": "The space is saved.",
+          "levelSaved": "The role level is saved and recorded in the audit log.",
+          "memberSaved": "The personal level is saved and recorded in the audit log.",
+          "sectionSaved": "The section is saved.",
+          "sectionMoved": "The section is moved.",
+          "sectionDeleted": "The section is deleted."
+        },
+        "errors": {
+          "stale_session": "Sign in again to make this change.",
+          "forbidden": "Only the space manager changes this.",
+          "invalid_input": "Check the values: nothing was saved. A section cannot be deeper than three levels.",
+          "not_found": "Not found: the page may have changed. Refresh it.",
+          "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
+          "exists": "A space with this code already exists.",
+          "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        }
       }
     }
   },

@@ -1,19 +1,24 @@
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { listInboundReview, listOutbox, mailQueueCounts, QUEUE_CHANNELS, QUEUE_TABS, type QueueChannel, type QueueTab } from '@/modules/hdn/api/mail-queue';
 import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
 import { namesOf, requireStaffActor } from '@/modules/hdu/api';
-import { buttonVariants } from '@/ui/components/button';
+import { Alert } from '@/ui/components/alert';
+import { Button, buttonVariants } from '@/ui/components/button';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../../sections';
+import { retryAction } from './actions';
 import { InboundTable, OutboxTable } from './QueueTable';
 
 // "Очередь писем" (FR-ADM-08, ТЗ 13 "Почта"; план W9, задача 1, решения 1-3): отдельная страница раздела
 // "Уведомления и почта", только администратор портала (решение 0019). Вкладки и канал ссылками, листание по ключу.
+// Во вкладке ошибок недоставленные письма можно отправить снова (задача 1b, решение 0186).
 
-type Search = { tab?: string | string[]; channel?: string | string[]; before?: string | string[] };
+type Search = { tab?: string | string[]; channel?: string | string[]; before?: string | string[]; done?: string; error?: string; count?: string };
+
+const ERRORS = new Set(['forbidden', 'invalid_input', 'stale_session']);
 
 const tabClass = (current: boolean) =>
   current
@@ -30,6 +35,10 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
   const tab: QueueTab = (QUEUE_TABS as readonly string[]).includes(rawTab ?? '') ? (rawTab as QueueTab) : 'sent';
   const channel: QueueChannel = (QUEUE_CHANNELS as readonly string[]).includes(rawChannel ?? '') ? (rawChannel as QueueChannel) : 'email';
   const before = firstParam(params.before)?.slice(0, 100);
+  const locale = await getLocale();
+  const done = firstParam(params.done) === 'retried' ? Math.min(Number.parseInt(firstParam(params.count) ?? '0', 10) || 0, 50) : null;
+  const rawError = firstParam(params.error);
+  const error = rawError ? (ERRORS.has(rawError) ? rawError : 'other') : null;
 
   const [counts, nav, page] = await Promise.all([
     mailQueueCounts(staff, { channel }),
@@ -39,6 +48,9 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
   const ticketIds = page.rows.flatMap((row) => (row.ticketId ? [row.ticketId] : []));
   const userIds = page.rows.flatMap((row) => ('recipientUserId' in row && row.recipientUserId ? [row.recipientUserId] : []));
   const [numbers, names] = await Promise.all([ticketNumbersForStaff(staff, [...new Set(ticketIds)]), namesOf(staff.actor, userIds)]);
+
+  // Повтор только во вкладке ошибок и только для писем, которые сервис не принял (решение 0186).
+  const retryable = tab === 'failed' && page.rows.some((row) => 'retryable' in row && row.retryable);
 
   const href = (changes: { tab?: QueueTab; channel?: QueueChannel; before?: string }) => {
     const next = { tab, channel, ...changes };
@@ -64,6 +76,20 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
       />
       <SettingsLayout {...nav}>
         <p className="text-secondary-foreground">{tq('intro')}</p>
+        {done !== null && <Alert tone="success">{tq('done.retried', { count: done })}</Alert>}
+        {error && (
+          <Alert tone="danger">
+            {tq(`errors.${error}`)}
+            {error === 'stale_session' && (
+              <>
+                {' '}
+                <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/mail/queue?tab=failed`)}`} className="font-semibold underline">
+                  {tq('reauth')}
+                </a>
+              </>
+            )}
+          </Alert>
+        )}
         <nav aria-label={tq('tabsLabel')} className="flex gap-1 overflow-x-auto border-b border-border">
           {QUEUE_TABS.map((key) => (
             <Link key={key} href={href({ tab: key })} aria-current={tab === key ? 'page' : undefined} className={tabClass(tab === key)}>
@@ -91,7 +117,15 @@ export default async function MailQueuePage({ searchParams }: { searchParams: Pr
         {tab === 'inbound' ? (
           <InboundTable rows={page.rows as Awaited<ReturnType<typeof listInboundReview>>['rows']} numbers={numbers} />
         ) : (
-          <OutboxTable rows={page.rows as Awaited<ReturnType<typeof listOutbox>>['rows']} lookup={{ names, numbers }} tab={tab} />
+          <OutboxTable rows={page.rows as Awaited<ReturnType<typeof listOutbox>>['rows']} lookup={{ names, numbers }} tab={tab} selectable={retryable} />
+        )}
+        {retryable && (
+          <form id="mail-queue-retry" action={retryAction} className="flex flex-col items-start gap-2">
+            <p className="text-sm text-secondary-foreground">{tq('retryIntro')}</p>
+            <Button type="submit" variant="secondary">
+              {tq('retry')}
+            </Button>
+          </form>
         )}
 
         {(before || page.next) && (

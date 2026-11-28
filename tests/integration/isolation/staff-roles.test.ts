@@ -110,3 +110,60 @@ test('клиент не видит событий приоритета, испо
   const seen = (await rows(f.aUser.actor, `select kind from hdt_ticket_events where ticket_id = $1 order by kind`, [t.ticketId])).map((r) => r.kind);
   expect(seen).toEqual(['created', 'status']);
 });
+
+test('повтор отправки (план W9, задача 1b): только admin, только failed без приёма сервисом -> queued с нулём попыток, другие колонки не меняются', async () => {
+  const f = await seedTwoOrgs();
+  const payload = JSON.stringify({ template: 'ticket_reply', number: 1, title: 'x', url: '/tickets' });
+  const put = async (status: string, sentOn: boolean) =>
+    (
+      await pools.root.query(
+        `insert into hdn_outbox (ticket_id, channel, recipient_kind, recipient_user_id, template, payload, status, attempts, last_error, sent_on, external_id)
+         values ($1, 'email', 'user', $2, 'ticket_reply', $3, $4, 6, 'код 503', case when $5 then now() end, case when $5 then gen_random_uuid()::text end) returning outbox_id`,
+        [f.tickets.aOrg.ticketId, f.aUser.userId, payload, status, sentOn],
+      )
+    ).rows[0].outbox_id as string;
+  const state = (id: string) => pools.root.query(`select status, attempts, template, recipient, payload, last_error from hdn_outbox where outbox_id = $1`, [id]).then((r) => r.rows[0]);
+  const failed = await put('failed', false);
+  const before = await state(failed);
+  const requeue = `update hdn_outbox set status = 'queued', attempts = 0, next_attempt_on = now() where outbox_id = $1`;
+  const admin = f.adminStaff.actor;
+
+  // Не admin: ни один сотрудник, клиент и AI-сотрудник строку не видят для изменения.
+  for (const role of ['agent_l1', 'agent_l2', 'care', 'product'] as const) expect(await run((await staffWithRole(role)).actor, requeue, [failed]), role).toBe(0);
+  expect(await run(f.l1.actor, requeue, [failed])).toBe(0);
+  expect(await run(f.aUser.actor, requeue, [failed])).toBe(0);
+  expect(await state(failed)).toEqual(before);
+
+  // admin: другой статус или попытки не ноль не проходят проверку политики.
+  for (const change of [`status = 'sent', attempts = 0`, `status = 'delivered', attempts = 0`, `status = 'skipped', attempts = 0`, `status = 'queued', attempts = 3`, `status = 'failed', attempts = 0`])
+    await expect(run(admin, `update hdn_outbox set ${change} where outbox_id = $1`, [failed]), change).rejects.toThrow(/row-level security/);
+  // admin: другие колонки не меняются даже вместе с разрешённым переходом.
+  for (const change of [
+    `template = 'ticket_created'`,
+    `payload = '{"template":"ticket_reply","body":"подмена"}'`,
+    `recipient = 'attacker@evil.example'`,
+    `recipient_user_id = '${f.bUser.userId}'`,
+    `ticket_id = '${f.tickets.bOrg.ticketId}'`,
+    `channel = 'telegram'`,
+    `locale = 'en'`,
+    `external_id = 'x'`,
+    `last_error = null`,
+    `sent_on = now()`,
+    `created_on = now() - interval '1 day'`,
+  ])
+    await expect(run(admin, `update hdn_outbox set status = 'queued', attempts = 0, ${change} where outbox_id = $1`, [failed]), change).rejects.toThrow(/при повторе отправки меняются только/);
+  expect(await state(failed)).toEqual(before);
+
+  // admin: строка не в failed или уже принятая сервисом (отказ, жалоба) не меняется.
+  for (const [status, sentOn] of [['queued', false], ['sent', true], ['delivered', true], ['skipped', false], ['failed', true]] as const) {
+    const id = await put(status, sentOn);
+    expect(await run(admin, requeue, [id]), `${status} ${sentOn}`).toBe(0);
+  }
+
+  // Разрешённый переход.
+  expect(await run(admin, requeue, [failed])).toBe(1);
+  expect(await state(failed)).toMatchObject({ status: 'queued', attempts: 0, template: 'ticket_reply', last_error: 'код 503' });
+  // Уже в очереди: второй раз admin строку не меняет; система по-прежнему ведёт отправку.
+  expect(await run(admin, requeue, [failed])).toBe(0);
+  expect(await run({ type: 'system', job: 'outbox.dispatch' }, `update hdn_outbox set status = 'sent', attempts = 1, sent_on = now(), last_error = null where outbox_id = $1`, [failed])).toBe(1);
+});

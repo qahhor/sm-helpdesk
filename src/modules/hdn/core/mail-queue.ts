@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { writeAudit } from '@/modules/hdc/api';
 import type { Tx } from '@/db/client';
 import { formatQueueCursor, INBOUND_STALE_MIN, QUEUE_COUNT_DAYS, type QueueChannel, type QueueCursor, type QueueReason, queueReason, REASON_MAX } from '../mail-queue';
 import { emailInbound, type InboundClass, outbox, type OutboxStatus } from '../schema';
@@ -23,6 +24,8 @@ export type OutboxQueueRow = {
   status: OutboxStatus;
   attempts: number;
   reason: QueueReason | null;
+  /** Можно отправить снова: не доставлено и почтовый сервис письмо не принимал (решение 0186). */
+  retryable: boolean;
 };
 
 export type InboundQueueKind = 'review' | 'rate_limited' | 'spam' | 'stale';
@@ -84,6 +87,7 @@ export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: Que
       status: outbox.status,
       attempts: outbox.attempts,
       lastError: outbox.lastError,
+      sentOn: outbox.sentOn,
     })
     .from(outbox)
     .where(
@@ -110,6 +114,7 @@ export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: Que
       status: row.status,
       attempts: row.attempts,
       reason: queueReason(row.lastError),
+      retryable: row.status === 'failed' && row.sentOn === null,
     })),
     next: rows.length > input.limit && last ? formatQueueCursor(last.micros, last.outboxId) : null,
   };
@@ -165,4 +170,28 @@ export async function queueCountsTx(tx: Tx, channel: QueueChannel): Promise<{ se
     .from(emailInbound)
     .where(and(inboundWhere(), gt(emailInbound.receivedOn, since)));
   return { sent: out?.sent ?? 0, failed: out?.failed ?? 0, inbound: inb?.n ?? 0 };
+}
+
+/**
+ * Повтор отправки (план W9, задача 1b; решение 0186): не принятые сервисом письма из failed снова в очередь с нулём
+ * попыток, запись outbox.retried на каждую строку в той же транзакции. Строку не в failed и письмо, принятое сервисом
+ * (отказ, жалоба), не трогает: так же решает политика hdn_outbox_admin_update. Возвращает, сколько строк вернулось.
+ */
+export async function retryOutboxTx(tx: Tx, ids: readonly string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const rows = await tx
+    .select({ outboxId: outbox.outboxId, attempts: outbox.attempts })
+    .from(outbox)
+    .where(and(inArray(outbox.outboxId, [...ids]), eq(outbox.status, 'failed'), isNull(outbox.sentOn)))
+    .for('update');
+  if (rows.length === 0) return 0;
+  const updated = await tx
+    .update(outbox)
+    .set({ status: 'queued', attempts: 0, nextAttemptOn: sql`now()` })
+    .where(and(inArray(outbox.outboxId, rows.map((row) => row.outboxId)), eq(outbox.status, 'failed'), isNull(outbox.sentOn)))
+    .returning({ outboxId: outbox.outboxId });
+  const done = new Set(updated.map((row) => row.outboxId));
+  for (const row of rows)
+    if (done.has(row.outboxId)) await writeAudit(tx, { action: 'outbox.retried', objectType: 'outbox', objectId: row.outboxId, diff: { from: 'failed', to: 'queued', attempts: row.attempts } });
+  return done.size;
 }

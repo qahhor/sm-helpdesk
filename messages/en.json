@@ -1529,6 +1529,9 @@
           },
           "retention": {
             "attachments_expired": "Files removed after the retention period"
+          },
+          "outbox": {
+            "retried": "Email put back in the queue"
           }
         },
         "words": {

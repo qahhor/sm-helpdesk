@@ -256,6 +256,8 @@ export const AUDIT_ACTIONS = [
   'code.analysis_timed_out',
   'code.analysis_done',
   'solution.created_from_code',
+  // Повтор отправки из очереди писем (план W9, задача 1b, решение 0186): администратор вернул письмо в очередь.
+  'outbox.retried',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

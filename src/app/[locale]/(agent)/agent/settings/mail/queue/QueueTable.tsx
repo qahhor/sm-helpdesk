@@ -70,7 +70,7 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
               <tr key={row.outboxId} className="border-b border-border last:border-b-0">
                 {selectable && (
                   <td className={cell}>
-                    {row.status === 'failed' && (
+                    {row.retryable && (
                       <input type="checkbox" name="ids" value={row.outboxId} form="mail-queue-retry" aria-label={t('selectRow', { time })} className="size-4 accent-primary" />
                     )}
                   </td>

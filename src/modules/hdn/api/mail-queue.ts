@@ -1,15 +1,16 @@
 import 'server-only';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import type { StaffContext } from '@/modules/hdc/api';
-import { type InboundQueueRow, inboundPageTx, type OutboxQueueRow, outboxPageTx, queueCountsTx, type QueuePage } from '../core/mail-queue';
+import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { type InboundQueueRow, inboundPageTx, type OutboxQueueRow, outboxPageTx, queueCountsTx, type QueuePage, retryOutboxTx } from '../core/mail-queue';
 import { HdnError } from '../error';
-import { parseQueueCursor, QUEUE_CHANNELS, QUEUE_PAGE } from '../mail-queue';
+import { parseQueueCursor, QUEUE_CHANNELS, QUEUE_PAGE, RETRY_MAX } from '../mail-queue';
 
-// Модуль hdn, слой api: экран "Очередь писем" (FR-ADM-08; план W9, задача 1, решения 1-3). Только администратор
-// портала, как вся почта (решение 0019). Только чтение, под актором сотрудника: клиент строк очереди не видит по
-// политикам *_internal_select, а роль проверяется здесь.
+// Модуль hdn, слой api: экран "Очередь писем" (FR-ADM-08; план W9, задачи 1 и 1b). Только администратор портала, как
+// вся почта (решение 0019), под актором сотрудника: клиент строк очереди не видит по политикам *_internal_select, а роль
+// проверяется здесь. Единственная запись: повтор отправки со свежим входом (политика hdn_outbox_admin_update, решение 0186).
 
+export { retryOutboxTx } from '../core/mail-queue';
 export type { InboundQueueKind, InboundQueueRow, OutboxQueueRow, QueuePage } from '../core/mail-queue';
 export { QUEUE_CHANNELS, QUEUE_TABS, type QueueChannel, type QueueReason, type QueueTab, REASON_CODES, type ReasonCode } from '../mail-queue';
 
@@ -19,9 +20,16 @@ const channel = z.enum(QUEUE_CHANNELS).default('email');
 const outboxInput = z.object({ tab: z.enum(['sent', 'failed']), channel, before }).strict();
 const inboundInput = z.object({ before }).strict();
 const countsInput = z.object({ channel }).strict();
+const retryInput = z.object({ ids: z.array(z.uuid()).min(1).max(RETRY_MAX) }).strict();
 
 function requireAdmin(ctx: StaffContext): void {
   if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdnError('forbidden');
+}
+
+/** Изменение: администратор со входом не старше 15 минут (как настройки почты, ТЗ 14.3, решение 0014). */
+function requireFreshAdmin(ctx: StaffContext): void {
+  requireAdmin(ctx);
+  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdnError('stale_session');
 }
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -49,4 +57,12 @@ export async function mailQueueCounts(ctx: StaffContext, input: unknown): Promis
   requireAdmin(ctx);
   const value = parse(countsInput, input);
   return withActor(ctx.actor, (tx) => queueCountsTx(tx, value.channel));
+}
+
+/** "Отправить снова": не больше 50 строк за действие, только не принятые сервисом письма из failed. */
+export async function retryOutbox(ctx: StaffContext, input: unknown): Promise<{ retried: number }> {
+  requireFreshAdmin(ctx);
+  const value = parse(retryInput, input);
+  const retried = await withActor(ctx.actor, (tx) => retryOutboxTx(tx, [...new Set(value.ids)]));
+  return { retried };
 }

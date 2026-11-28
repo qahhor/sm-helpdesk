@@ -1,7 +1,9 @@
 import { beforeEach, expect, test } from 'vitest';
 import type { StaffContext } from '@/modules/hdc/api';
-import { listInboundReview, listOutbox, mailQueueCounts } from '@/modules/hdn/api/mail-queue';
-import { recordDelivery } from '@/modules/hdn/api/outbox';
+import { withActor } from '@/db/with-actor';
+import { listInboundReview, listOutbox, mailQueueCounts, retryOutbox, retryOutboxTx } from '@/modules/hdn/api/mail-queue';
+import { dispatchOutbox, recordDelivery } from '@/modules/hdn/api/outbox';
+import { createMemoryEmailProvider } from '@/modules/hdn/testing';
 import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
@@ -113,6 +115,15 @@ test('failed tab shows bounce and complaint reasons from delivery events', async
     [bounced, 'failed', { code: 'bounced', detail: 'Mailbox does not exist' }],
     [retrying, 'queued', { code: null, detail: 'код 503' }],
   ]);
+  // Отказ и жалоба пришли на письмо, которое сервис принял (sent_on есть): отправить снова нельзя (решение 0186).
+  await pools.root.query(`update hdn_outbox set sent_on = now() where outbox_id in ($1, $2)`, [bounced, complained]);
+  const never = await outbox({ status: 'failed', attempts: 6, lastError: 'код 503' });
+  expect((await listOutbox(admin(), { tab: 'failed' })).rows.map((row) => [row.outboxId, row.retryable])).toEqual([
+    [never, true],
+    [complained, false],
+    [bounced, false],
+    [retrying, false],
+  ]);
 });
 
 test('delayed sent row appears among delivery problems', async () => {
@@ -217,7 +228,7 @@ test('payload, headers and raw_ref are never returned', async () => {
   await inbound('review');
   const out = [...(await listOutbox(admin(), { tab: 'sent' })).rows, ...(await listOutbox(admin(), { tab: 'failed' })).rows];
   const inb = (await listInboundReview(admin(), {})).rows;
-  for (const row of out) expect(Object.keys(row).sort()).toEqual(['attempts', 'channel', 'createdOn', 'outboxId', 'reason', 'recipient', 'recipientKind', 'recipientUserId', 'status', 'template', 'ticketId']);
+  for (const row of out) expect(Object.keys(row).sort()).toEqual(['attempts', 'channel', 'createdOn', 'outboxId', 'reason', 'recipient', 'recipientKind', 'recipientUserId', 'retryable', 'status', 'template', 'ticketId']);
   for (const row of inb) expect(Object.keys(row).sort()).toEqual(['fromAddress', 'inboundId', 'kind', 'receivedOn', 'subject', 'ticketId']);
   const text = JSON.stringify([out, inb]);
   expect(text).not.toContain(SECRET);
@@ -262,4 +273,73 @@ test('ticket numbers for queue rows: staff only, ids of the rows only', async ()
   expect(await ticketNumbersForStaff(admin(), [])).toEqual(new Map());
   await expect(ticketNumbersForStaff((await clientCtx(f.aUser)) as unknown as StaffContext, [f.tickets.aOrg.ticketId])).rejects.toMatchObject({ code: 'forbidden' });
   await expect(ticketNumbersForStaff(admin(), ['not-a-uuid'])).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+// --- Повтор отправки (план W9, задача 1b; решение 0186) ---
+
+const DISPATCH = { type: 'system', job: 'outbox.dispatch' } as const;
+const stale = (): StaffContext => ({ ...admin(), freshAuthAt: new Date(Date.now() - 16 * 60_000) });
+const stateOf = (id: string) => pools.root.query(`select status, attempts, last_error from hdn_outbox where outbox_id = $1`, [id]).then((r) => r.rows[0]);
+const retriedAudit = () => pools.root.query(`select object_type, object_id, diff from hdc_audit_log where action = 'outbox.retried' order by object_id`).then((r) => r.rows);
+
+test('admin with fresh sign-in requeues a failed row and the worker sends it', async () => {
+  await pools.root.query(`update auth."user" set email = 'a-user@example.uz', "emailVerified" = true where id = $1`, [f.aUser.userId]);
+  const id = await outbox({ status: 'failed', attempts: 6, lastError: 'код 503' });
+  // Данные настоящего письма об ответе: по ним отправка соберёт письмо.
+  const t = f.tickets.aOrg;
+  await pools.root.query(`update hdn_outbox set payload = $2 where outbox_id = $1`, [id, JSON.stringify({ template: 'ticket_reply', number: t.number, title: t.title, url: `/tickets/${t.number}`, body: 'Проверьте настройки печати.' })]);
+  expect(await retryOutbox(admin(), { ids: [id] })).toEqual({ retried: 1 });
+  expect(await stateOf(id)).toEqual({ status: 'queued', attempts: 0, last_error: 'код 503' });
+  const provider = createMemoryEmailProvider();
+  expect(await dispatchOutbox(DISPATCH, new Date(), provider)).toMatchObject({ sent: 1 });
+  expect(provider.sent.map((s) => s.message.to)).toEqual(['a-user@example.uz']);
+  expect(await stateOf(id)).toMatchObject({ status: 'sent', attempts: 1, last_error: null });
+});
+
+test('stale session, non-admin, client are refused', async () => {
+  const id = await outbox({ status: 'failed', attempts: 6, lastError: 'код 503' });
+  await expect(retryOutbox(stale(), { ids: [id] })).rejects.toMatchObject({ code: 'stale_session' });
+  const client = (await clientCtx(f.aAdmin)) as unknown as StaffContext;
+  for (const ctx of [client, staffCtx(f.l1), staffCtx(f.care), staffCtx(await staffWithRole('agent_l2')), staffCtx(await staffWithRole('product'))])
+    await expect(retryOutbox(ctx, { ids: [id] })).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await stateOf(id)).toMatchObject({ status: 'failed', attempts: 6 });
+  expect(await retriedAudit()).toEqual([]);
+});
+
+test('a sent, queued or bounced row cannot be changed by admin', async () => {
+  const sent = await outbox({ status: 'sent' });
+  const queued = await outbox({ status: 'queued', lastError: 'код 503', attempts: 2 });
+  const bounced = await outbox({ status: 'sent', externalId: 'resend-retry-bounce' });
+  await recordDelivery(WEBHOOK, { kind: 'delivery', emailId: 'resend-retry-bounce', status: 'bounced', reason: 'Mailbox does not exist' });
+  // Отказ сервера получателя: письмо принято сервисом, повтор не делается (решение 0186).
+  await pools.root.query(`update hdn_outbox set sent_on = now() where outbox_id = $1`, [bounced]);
+  expect(await retryOutbox(admin(), { ids: [sent, queued, bounced] })).toEqual({ retried: 0 });
+  expect(await stateOf(sent)).toMatchObject({ status: 'sent' });
+  expect(await stateOf(queued)).toMatchObject({ status: 'queued', attempts: 2 });
+  expect(await stateOf(bounced)).toMatchObject({ status: 'failed' });
+  expect(await retriedAudit()).toEqual([]);
+});
+
+test('audit row is written in the same transaction', async () => {
+  const a = await outbox({ status: 'failed', attempts: 6, lastError: 'код 503' });
+  const b = await outbox({ status: 'failed', attempts: 6, lastError: 'нет ответа' });
+  // Откат действия откатывает и строки, и записи журнала.
+  await expect(
+    withActor(f.adminStaff.actor, async (tx) => {
+      await retryOutboxTx(tx, [a, b]);
+      throw new Error('откат');
+    }),
+  ).rejects.toThrow('откат');
+  expect(await stateOf(a)).toMatchObject({ status: 'failed' });
+  expect(await retriedAudit()).toEqual([]);
+  expect(await retryOutbox(admin(), { ids: [a, b, a] })).toEqual({ retried: 2 });
+  expect(await retriedAudit()).toEqual(
+    [a, b].sort().map((id) => ({ object_type: 'outbox', object_id: id, diff: { from: 'failed', to: 'queued', attempts: 6 } })),
+  );
+});
+
+test('retry input: 1 to 50 uuids, otherwise invalid_input', async () => {
+  for (const input of [{}, { ids: [] }, { ids: ['x'] }, { ids: Array.from({ length: 51 }, () => crypto.randomUUID()) }, { ids: [crypto.randomUUID()], extra: 1 }, null])
+    await expect(retryOutbox(admin(), input)).rejects.toMatchObject({ code: 'invalid_input' });
+  expect(await retryOutbox(admin(), { ids: Array.from({ length: 50 }, () => crypto.randomUUID()) })).toEqual({ retried: 0 });
 });

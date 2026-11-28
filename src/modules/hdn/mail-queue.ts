@@ -17,6 +17,8 @@ export const QUEUE_PAGE = 50;
 export const QUEUE_COUNT_DAYS = 7;
 /** Письмо без разбора старше стольких минут показывается среди входящих на проверке. */
 export const INBOUND_STALE_MIN = 15;
+/** Повтор отправки: не больше стольких строк за одно действие (план W9, задача 1b). */
+export const RETRY_MAX = 50;
 /** Причина недоставки на экране не длиннее стольких знаков. */
 export const REASON_MAX = 200;
 

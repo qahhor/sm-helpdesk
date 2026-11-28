@@ -1529,6 +1529,9 @@
           },
           "retention": {
             "attachments_expired": "Fayllar saqlash muddati bo'yicha o'chirildi"
+          },
+          "outbox": {
+            "retried": "Xat yana navbatga qo'yildi"
           }
         },
         "words": {

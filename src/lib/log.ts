@@ -26,7 +26,9 @@ const DB_VALUE_FIELDS = ['detail', 'where', 'internalQuery'] as const;
 
 /** Ошибка драйвера PostgreSQL (или её копия): у неё код SQLSTATE в поле code. */
 export function isDbError(value: unknown): value is Error & { code: string; constraint?: unknown } {
-  return value instanceof Error && typeof (value as { code?: unknown }).code === 'string' && SQLSTATE.test((value as { code: string }).code);
+  if (!(value instanceof Error)) return false;
+  const code: unknown = (value as Error & { code?: unknown }).code;
+  return typeof code === 'string' && SQLSTATE.test(code);
 }
 
 /**

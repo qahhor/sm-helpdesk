@@ -1,3 +1,4 @@
+import type { QueryResult } from 'pg';
 import type { AgentActor } from '@/db/with-actor';
 import { pools } from '../helpers/db';
 import { SEALED, seedTwoOrgs } from './fixture';
@@ -308,7 +309,7 @@ async function tagPublished(articleId: string, name: string): Promise<void> {
  * t_hdk_articles_no_public у любого актора. Триггер выключается только внутри этой транзакции и включается до её
  * конца: другие подключения его выключенным не видят. Каскад аудитории в копию и индекс работает как обычно.
  */
-export async function withPublicAudience(query: string, params: unknown[] = []): Promise<Awaited<ReturnType<typeof pools.root.query>>['rows']> {
+export async function withPublicAudience(query: string, params: unknown[] = []): Promise<QueryResult['rows']> {
   const client = await pools.root.connect();
   try {
     await client.query('begin');

@@ -3310,9 +3310,9 @@
         "analyze": "Analyze by code",
         "analyzeHint": "The AI staff member gets the request without client contacts, reviews the code and leaves an internal note.",
         "aiDisabled": "The organization opted out of AI processing: code analysis is not available.",
-        "pending": "Analysis asked for at {time}, waiting until {due}",
+        "pending": "Analysis asked for {time}, waiting until {due}",
         "timeout": "Analysis not done: the AI staff member did not answer within 10 minutes. Work with the request as usual or ask again.",
-        "done": "Analysis ready at {time}: the note is in the conversation with the AI staff mark.",
+        "done": "Analysis ready {time}: the note is in the conversation with the AI staff mark.",
         "requested": "Code analysis asked for. The answer arrives as an internal note."
       },
       "similar": {
@@ -3460,7 +3460,7 @@
         "to": "To",
         "show": "Show",
         "hint": "Dates are used only for a custom period. It is at most 366 days long.",
-        "line": "{from} - {to}, {days, plural, one {# day} other {# days}}. Days follow the support calendar time ({zone}).",
+        "line": "{period}, {days, plural, one {# day} other {# days}}. Days follow the support calendar time ({zone}).",
         "invalid": "The period is not valid: the last 30 days are shown. A custom period is two dates, at most 366 days apart."
       },
       "definition": "The numbers on this page count requests created in the selected period. A request created earlier and resolved in this period belongs to the period of its creation. There is one exception: \"Finished in the period\" counts requests resolved or closed in the period, whenever they were created.",

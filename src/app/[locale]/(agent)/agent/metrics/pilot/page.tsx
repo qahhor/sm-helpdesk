@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { firstParam } from '@/lib/search-params';
 import { canSeePilot, isHdtError, METRICS_PRESETS, type PilotRow, type PilotSummary, pilotSummary } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -37,10 +38,10 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
   }
   const t = await getTranslations('agent');
   const format = await getFormatter();
+  const d = await getDates();
   const locale = await getLocale();
   const { period } = summary;
   const periodQuery = period.preset === 'custom' ? `period=custom&from=${period.fromDay}&to=${period.toDay}` : `period=${period.preset}`;
-  const day = (instant: Date) => format.dateTime(instant, { dateStyle: 'medium', timeZone: summary.timeZone });
   const amount = (value: number) => format.number(value, { maximumFractionDigits: 2 });
   const shown = (row: PilotRow, value: number | null) => {
     if (value === null) return t('metrics.none');
@@ -90,7 +91,7 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
       </form>
 
       <p className="text-sm text-secondary-foreground" data-period={`${period.fromDay}..${period.toDay}`}>
-        {t('metrics.period.line', { from: day(period.from), to: day(new Date(period.to.getTime() - 1)), days: period.days, zone: summary.timeZone })}
+        {t('metrics.period.line', { period: d.range(period.from, new Date(period.to.getTime() - 1), { timeZone: summary.timeZone }), days: period.days, zone: summary.timeZone })}
       </p>
 
       {summary.orgCount === 0 ? (

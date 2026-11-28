@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { knowledgeMarkOf, knowledgeReminderDue } from '@/modules/hdt/api/knowledge-mark';
 import type { StaffContext } from '@/modules/hdu/api';
@@ -16,7 +17,7 @@ export async function KnowledgeMark({ staff, number, canMark }: { staff: StaffCo
   const mark = await knowledgeMarkOf(staff, number);
   if (!mark && !canMark) return null;
   const t = await getTranslations('agent.ticket.knowledgeMark');
-  const format = await getFormatter();
+  const d = await getDates();
   return (
     <Card data-testid="knowledge-mark" tabIndex={-1} className="focus-visible:ring-2 focus-visible:ring-ring">
       <CardContent className="flex flex-col gap-2 pt-6 text-sm">
@@ -24,7 +25,7 @@ export async function KnowledgeMark({ staff, number, canMark }: { staff: StaffCo
         {mark ? (
           <p className="flex flex-col items-start gap-1">
             <span data-knowledge-marked={mark.solutionNumber}>
-              {t('marked', { number: mark.solutionNumber, name: mark.markedBy.name ?? t('someone'), time: format.dateTime(mark.markedOn, { dateStyle: 'medium', timeStyle: 'short' }) })}
+              {t('marked', { number: mark.solutionNumber, name: mark.markedBy.name ?? t('someone'), time: d.dateTime(mark.markedOn) })}
             </span>
             <Link href={`/agent/solutions/${mark.solutionNumber}`} className="font-semibold text-link underline">
               {t('open')}

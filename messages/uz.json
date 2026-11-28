@@ -3310,9 +3310,9 @@
         "analyze": "Kod bo'yicha tahlil qilish",
         "analyzeHint": "AI-xodim murojaatni mijoz kontaktlarisiz oladi, kodni tahlil qiladi va ichki qayd qoldiradi.",
         "aiDisabled": "Tashkilot AI-ishlovdan voz kechgan: kod bo'yicha tahlil mavjud emas.",
-        "pending": "Tahlil {time} da so'raldi, {due} gacha kutamiz",
+        "pending": "Tahlil so'raldi: {time}, {due} gacha kutamiz",
         "timeout": "Tahlil bajarilmadi: AI-xodim 10 daqiqada javob bermadi. Murojaat bilan odatdagidek ishlang yoki qayta so'rang.",
-        "done": "Tahlil {time} da tayyor: qayd yozishmada AI-xodim belgisi bilan.",
+        "done": "Tahlil tayyor ({time}): qayd yozishmada AI-xodim belgisi bilan.",
         "requested": "Kod bo'yicha tahlil so'raldi. Javob ichki qayd bo'lib keladi."
       },
       "similar": {
@@ -3460,7 +3460,7 @@
         "to": "Sanagacha",
         "show": "Ko'rsatish",
         "hint": "Sanalar faqat o'z davringiz uchun kerak. U 366 kundan uzun bo'lmaydi.",
-        "line": "{from} - {to}, {days, plural, other {# kun}}. Kunlar qo'llab-quvvatlash taqvimi vaqti bo'yicha hisoblanadi ({zone}).",
+        "line": "{period}, {days, plural, other {# kun}}. Kunlar qo'llab-quvvatlash taqvimi vaqti bo'yicha hisoblanadi ({zone}).",
         "invalid": "Davr noto'g'ri berilgan: oxirgi 30 kun ko'rsatildi. O'z davringiz ikki sanadan iborat, 366 kundan ko'p emas."
       },
       "definition": "Sahifadagi sonlar tanlangan davrda yaratilgan murojaatlarni hisoblaydi. Oldin yaratilib, shu davrda hal qilingan murojaat o'zi yaratilgan davrda hisobga olingan. Bitta istisno bor: «Davrda yakunlangan» qachon yaratilganidan qat'i nazar, shu davrda hal qilingan yoki yopilgan murojaatlarni hisoblaydi.",

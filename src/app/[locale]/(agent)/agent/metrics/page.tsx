@@ -1,5 +1,6 @@
 import { type ReactNode, Suspense } from 'react';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import {
@@ -111,6 +112,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
   const misses: MissSummary | null = canSeeSuggestMisses(staff) ? await suggestMisses(staff) : null;
   const t = await getTranslations('agent');
   const format = await getFormatter();
+  const d = await getDates();
   const locale = await getLocale();
   const { period, overview } = view;
   const periodQuery = period.preset === 'custom' ? `period=custom&from=${period.fromDay}&to=${period.toDay}` : `period=${period.preset}`;
@@ -130,7 +132,6 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
       : [null, null];
 
   const none = t('metrics.none');
-  const day = (instant: Date) => format.dateTime(instant, { dateStyle: 'medium', timeZone: view.timeZone });
   const number = (value: number | null, digits = 1) => (value === null ? none : format.number(value, { maximumFractionDigits: digits }));
   const share = (value: number | null) => (value === null ? none : `${format.number(value, { maximumFractionDigits: 1 })}%`);
   const duration = (minutes: number | null) => {
@@ -256,7 +257,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
       </form>
 
       <p className="text-sm text-secondary-foreground" data-period={`${period.fromDay}..${period.toDay}`}>
-        {t('metrics.period.line', { from: day(period.from), to: day(new Date(period.to.getTime() - 1)), days: period.days, zone: view.timeZone })} {t('metrics.definition')}
+        {t('metrics.period.line', { period: d.range(period.from, new Date(period.to.getTime() - 1), { timeZone: view.timeZone }), days: period.days, zone: view.timeZone })} {t('metrics.definition')}
       </p>
 
       {/* Якорное меню разделов (проверка интерфейса, U10): страница длинная, к нужному разделу ведёт одна ссылка. */}
@@ -483,7 +484,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
                             </span>
                             {item.reviewedOn && (
                               <span className="block text-xs text-muted-foreground">
-                                {t('metrics.low.noteBy', { name: item.reviewedByName ?? '', date: format.dateTime(item.reviewedOn, { dateStyle: 'medium', timeStyle: 'short', timeZone: view.timeZone }) })}
+                                {t('metrics.low.noteBy', { name: item.reviewedByName ?? '', date: d.dateTime(item.reviewedOn, view.timeZone) })}
                               </span>
                             )}
                           </>
@@ -797,7 +798,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
                 <ul className="mt-2 flex flex-col gap-1 text-sm">
                   {misses.recent.map((row, index) => (
                     <li key={index} className="wrap-anywhere">
-                      <span className="text-muted-foreground">{format.dateTime(row.on, { dateStyle: 'short' })} {row.locale}:</span> {row.text}
+                      <span className="text-muted-foreground">{d.date(row.on)} {row.locale}:</span> {row.text}
                     </li>
                   ))}
                 </ul>

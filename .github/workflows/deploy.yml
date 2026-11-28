@@ -1,0 +1,164 @@
+# Выкладка на staging и production и откат (ТЗ 13.6, шаги 7-8; решение 0187).
+#
+# Staging: автоматически по тегу выпуска v1.2.3 или вручную. Production: только вручную и только после
+# подтверждения ревьюера окружения production (Settings, Environments, Required reviewers задаёт владелец).
+# Реестра образов нет (решение 0038): образ собирается на сервере сценарием scripts/ops/deploy.sh и запускается по
+# идентификатору. Здесь задание только проверяет тег и сборку, затем по SSH запускает сценарий на сервере.
+#
+# Секреты задаются в настройках окружений staging и production под одними именами, в этом файле их значений нет:
+#   DEPLOY_HOST         адрес сервера
+#   DEPLOY_USER         пользователь выкладки на сервере (группа docker, вход только по ключу)
+#   DEPLOY_SSH_KEY      закрытый ключ SSH этого пользователя
+#   DEPLOY_KNOWN_HOSTS  строка known_hosts сервера: ключ узла сверяется, первому ответу не верим
+# Переменная окружения (не секрет) HUB_URL: адрес портала для внешней проверки /api/ready после выкладки.
+#
+# Откат базы и pg-boss этот файл не делает: docs/runbooks/rollback.md (решение 0183).
+# Сторонние действия закреплены по хешу коммита, версия указана в комментарии.
+name: Deploy
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Куда
+        type: choice
+        options: [staging, production]
+        default: staging
+      action:
+        description: Что сделать
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+      tag:
+        description: Тег выпуска вида v1.2.3 (для deploy)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# Одна выкладка на окружение за раз, начатая не прерывается: обрыв посреди миграций хуже очереди.
+concurrency:
+  group: deploy-${{ github.event_name == 'push' && 'staging' || inputs.target }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  verify:
+    name: Тег, коммит на main и сборка образа
+    if: github.event_name == 'push' || inputs.action == 'deploy'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        name: Тег выпуска по образцу
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "Тег выпуска должен быть вида v1.2.3: '$TAG'" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          fetch-depth: 0
+      - name: Коммит тега есть в main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Образы сторонних служб закреплены по digest
+        run: |
+          loose=$(grep -E '^\s+image:' compose.prod.yaml | grep -v 'HUB_IMAGE' | grep -v '@sha256:[0-9a-f]\{64\}' || true)
+          if [ -n "$loose" ]; then echo "Образ без digest: $loose" >&2; exit 1; fi
+      - name: Образ собирается, идентификатор образа
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          docker build --tag "smartup-hub:$TAG" .
+          docker image inspect --format '{{.Id}}' "smartup-hub:$TAG"
+
+  staging:
+    name: Выкладка на staging
+    needs: verify
+    if: always() && (needs.verify.result == 'success' || needs.verify.result == 'skipped') && (github.event_name == 'push' || inputs.target == 'staging')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment:
+      name: staging
+      url: ${{ vars.HUB_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.tag && format('refs/tags/{0}', needs.verify.outputs.tag) || github.ref }}
+      - name: Ключ SSH и ключ узла сервера
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Сценарий выкладки на сервере
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          ACTION: ${{ github.event_name == 'push' && 'deploy' || inputs.action }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$ACTION" "$TAG" < scripts/ops/deploy.sh
+      - name: Внешняя проверка /api/ready
+        if: vars.HUB_URL != ''
+        env:
+          HUB_URL: ${{ vars.HUB_URL }}
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$HUB_URL/api/ready" | grep -q '"status":"ready"'
+      - name: Удалить ключ SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
+
+  production:
+    name: Выкладка на production после подтверждения
+    needs: verify
+    if: always() && (needs.verify.result == 'success' || needs.verify.result == 'skipped') && github.event_name == 'workflow_dispatch' && inputs.target == 'production'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment:
+      name: production
+      url: ${{ vars.HUB_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.tag && format('refs/tags/{0}', needs.verify.outputs.tag) || github.ref }}
+      - name: Ключ SSH и ключ узла сервера
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Сценарий выкладки на сервере
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          ACTION: ${{ inputs.action }}
+          TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$ACTION" "$TAG" < scripts/ops/deploy.sh
+      - name: Внешняя проверка /api/ready
+        if: vars.HUB_URL != ''
+        env:
+          HUB_URL: ${{ vars.HUB_URL }}
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$HUB_URL/api/ready" | grep -q '"status":"ready"'
+      - name: Удалить ключ SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

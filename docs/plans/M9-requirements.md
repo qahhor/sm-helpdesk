@@ -10,7 +10,7 @@
 
 Доказательство выбрано так: тест, где код требования назван прямо; если код в тестах не назван, тест той области, которая требование проверяет (например, `tests/integration/lines.test.ts` для линий). Источник состояний: отчёты вех `docs/plans/M0-report.md`-`M8c-report.md`, `W0-report.md`-`W6-report.md` и `M9-prep-report.md`.
 
-Итог: 291 код; сделано 190, сделано на заглушке 99, перенесено 2 (частично). Пересчитано 28.11.2026 (волна 7): проверка `fr-coverage` не видела коды с цифрой в имени раздела, десять требований FR-I18N раздела 7.11 в перечне не было.
+Итог: 291 код; сделано 190, сделано на заглушке 99, перенесено 2 (частично). Пересчитано 28.11.2026 (волна 7): проверка `fr-coverage` не видела коды с цифрой в имени раздела, десять требований FR-I18N раздела 7.11 в перечне не было. Строки FR-ADM-08, FR-AG-05 и FR-MET-11 отмечены "сделано" раньше, чем были сделаны (сверка `docs/audit/2026-11-28/`); доказательства заменены тестами волны 9 (28.11.2026), итог не изменился.
 
 ### 7.1 Вход и организации
 
@@ -62,7 +62,7 @@
 | FR-AG-02 | сделано | `tests/integration/agent-actions.test.ts` |  |
 | FR-AG-03 | сделано | `tests/integration/agent-messages.test.ts` |  |
 | FR-AG-04 | сделано | `tests/integration/agent-ticket.test.ts` |  |
-| FR-AG-05 | сделано | `tests/integration/agent-ticket.test.ts`, `tests/integration/hdk-suggest.test.ts` |  |
+| FR-AG-05 | сделано | `tests/integration/hdt-similar.test.ts`, `tests/unit/hdt-similar.test.ts`, `tests/e2e/agent.spec.ts`, `tests/integration/agent-ticket.test.ts`, `tests/integration/hdk-suggest.test.ts` | Блок "Похожие обращения" добавлен волной 9 (`docs/plans/W9.md`, задача 2); до неё строка была отмечена без основания (`docs/audit/2026-11-28/1-core.md`) |
 | FR-AG-06 | сделано | `tests/integration/templates.test.ts`, `tests/unit/template-picker.test.ts` |  |
 | FR-AG-07 | сделано | `tests/integration/merge.test.ts` |  |
 | FR-AG-08 | сделано | `tests/integration/staff-create.test.ts` |  |
@@ -202,7 +202,7 @@
 | FR-ADM-05 | сделано | `tests/integration/sla-config.test.ts` |  |
 | FR-ADM-06 | сделано | `tests/integration/templates.test.ts` |  |
 | FR-ADM-07 | сделано | `tests/integration/audit.test.ts`, `tests/e2e/settings-audit.spec.ts` |  |
-| FR-ADM-08 | сделано | `tests/integration/mail-settings.test.ts`, `tests/e2e/mail-settings.spec.ts` |  |
+| FR-ADM-08 | сделано | `tests/integration/hdn-mail-queue.test.ts`, `tests/unit/hdn-mail-queue.test.ts`, `tests/e2e/mail-queue.spec.ts` | Экран "Очередь писем" и повтор отправки добавлены волной 9 (`docs/plans/W9.md`, задачи 1 и 1b; `docs/decisions/0186-w9-outbox-admin-retry.md`); до неё строка была отмечена без основания (`docs/audit/2026-11-28/1-core.md`) |
 | FR-ADM-09 | сделано | `tests/integration/hda-limits.test.ts`, `tests/e2e/ai-settings.spec.ts` |  |
 | FR-ADM-10 | сделано | `tests/integration/macros.test.ts`, `tests/integration/rules-admin.test.ts` |  |
 | FR-ADM-11 | сделано | `tests/integration/webhooks.test.ts`, `tests/e2e/webhooks.spec.ts` |  |
@@ -240,7 +240,7 @@
 | FR-MET-08 | сделано | `tests/integration/problems-metrics.test.ts` |  |
 | FR-MET-09 | сделано | `tests/integration/problems-metrics.test.ts` |  |
 | FR-MET-10 | сделано | `tests/integration/widget-mode-b.test.ts`, `tests/e2e/metrics.spec.ts` |  |
-| FR-MET-11 | сделано | `tests/integration/ai-metrics.test.ts` |  |
+| FR-MET-11 | сделано | `tests/integration/ai-staff-metrics.test.ts`, `tests/integration/hdp-draft-outcome-migration.test.ts`, `tests/e2e/metrics.spec.ts` | Блок "AI-сотрудник" на странице показателей добавлен волной 9 (`docs/plans/W9.md`, задача 3); до неё строка была отмечена без основания (`docs/audit/2026-11-28/2-ai-knowledge.md`) |
 
 ### 7.13 AI-помощник первой линии
 

@@ -1,8 +1,8 @@
 # Включено решением владельца продукта от 24.11.2026 (docs/decisions/0041-owner-decisions.md, пункт 6).
 # С 20.11.2026 по 24.11.2026 проверки были выключены решением 0011.
 #
-# Проверки на каждую отправку и каждый запрос на слияние (ТЗ, раздел 13.6).
-# Шаги выкладки появятся после вехи M1.
+# Проверки на каждую отправку и каждый запрос на слияние (ТЗ, раздел 13.6, шаги 1-6).
+# Выкладка на staging и production и откат (шаги 7-8) в .github/workflows/deploy.yml (решение 0187).
 # Сторонние действия закреплены по хешу коммита, версия указана в комментарии.
 name: CI
 
@@ -120,7 +120,7 @@ jobs:
             --env BETTER_AUTH_SECRET=ci-only-session-secret-0123456789abcdef \
             --env ENCRYPTION_KEY=Y2ktb25seS1lbmNyeXB0aW9uLWtleS0zMmJ5dGVzISE= \
             smartup-hub:ci
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --silent --fail http://127.0.0.1:3000/api/health; then exit 0; fi
             sleep 1
           done

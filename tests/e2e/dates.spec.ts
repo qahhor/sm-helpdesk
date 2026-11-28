@@ -58,7 +58,7 @@ test.describe('client', () => {
 
   test('deadline says today or tomorrow in the support calendar zone', async ({ page, browser }) => {
     const number = await createClientTicket(browser, 'Проверка срока ответа');
-    const [calendar] = await dbRows<{ time_zone: string }>(`select time_zone from hdr_business_calendars where code = 'default'`);
+    const [calendar] = await dbRows<{ time_zone: string }>(`select timezone as time_zone from hdr_business_calendars where code = 'default'`);
     const zone = calendar?.time_zone ?? 'Asia/Tashkent';
     // Срок через три часа: по поясу календаря это "сегодня" или "завтра" (около полуночи).
     const due = new Date(Math.ceil((Date.now() + 3 * 3_600_000) / 60_000) * 60_000);
@@ -93,18 +93,19 @@ test.describe('widget', () => {
     await expect(frame.getByTestId('widget-created')).toBeVisible();
     const number = Number(/SUP-(\d+)/.exec((await frame.getByTestId('widget-created').textContent()) ?? '')?.[1]);
 
-    // Подтверждение без помощника с известным сроком: его пишет система (FR-AI-15).
+    // Подтверждение без помощника с известным сроком и временем: его пишет система (FR-AI-15). Триггер отметок
+    // выключен на время вставки, иначе created_on станет текущим моментом.
     const due = '2026-11-11T04:00:00Z';
     const payload = JSON.stringify({ kind: 'ack', reason: 'ai_disabled', dueOn: due, startOn: null, locale: 'ru' });
     const [ticket] = await dbRows<{ ticket_id: string; org_id: string }>(`select ticket_id, org_id from hdt_tickets where number = $1`, [number]);
     if (!/^[0-9a-f-]{36}$/.test(ticket!.ticket_id) || !/^[0-9a-f-]{36}$/.test(ticket!.org_id)) throw new Error('неожиданные данные набора');
     await dbRows(
-      `begin; select set_config('app.actor_type', 'system', true);
+      `begin; select set_config('app.actor_type', 'system', true); set local session_replication_role = replica;
        insert into hdt_ticket_messages (org_id, ticket_id, author_type, body, ai_payload, created_on)
          values ('${ticket!.org_id}', '${ticket!.ticket_id}', 'ai', 'Тез', '${payload}'::jsonb, '${FIXED}');
        commit;`,
     );
-    const [calendar] = await dbRows<{ time_zone: string }>(`select time_zone from hdr_business_calendars where code = 'default'`);
+    const [calendar] = await dbRows<{ time_zone: string }>(`select timezone as time_zone from hdr_business_calendars where code = 'default'`);
     const zone = calendar?.time_zone ?? 'Asia/Tashkent';
 
     await frame.getByRole('button', { name: 'Открыть мои обращения' }).click();
@@ -126,8 +127,10 @@ test.describe('agent', () => {
   test('queue preview shows the last message as calendar', async ({ page, browser }) => {
     const stamp = `Проверка даты в очереди ${Date.now()}`;
     const number = await createClientTicket(browser, stamp);
+    // Последняя запись переписки: заметка сотрудникам, время ставит база.
     const [last] = await dbRows<{ created_on: Date }>(
-      `select m.created_on from hdt_ticket_messages m join hdt_tickets t using (ticket_id) where t.number = $1 order by m.created_on desc limit 1`,
+      `insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal, source)
+       select org_id, ticket_id, null, 'system', 'Заметка для проверки даты', true, 'email' from hdt_tickets where number = $1 returning created_on`,
       [number],
     );
     const expected = formatCalendar(last!.created_on, 'ru', new Date());
@@ -150,11 +153,10 @@ test.describe('agent', () => {
   test('digest period is a hyphen range', async ({ page }) => {
     test.setTimeout(120_000);
     const agent = await seedAgentForE2e(['create_report']);
-    const out = await callOk(e2eMcpClient(agent.value), 'create_report', { kind: 'morning', title: `Период ${Date.now()}`, body: 'Новых обращений: 3.' });
-    const id = (out.report as { id: string }).id;
     const from = '2026-11-10T04:00:00Z';
     const to = '2026-11-17T13:00:00Z';
-    await dbRows(`update hda_agent_reports set period_from = $2, period_to = $3 where report_id = $1`, [id, from, to]);
+    const out = await callOk(e2eMcpClient(agent.value), 'create_report', { kind: 'morning', title: `Период ${Date.now()}`, body: 'Новых обращений: 3.', period_from: from, period_to: to });
+    const id = (out.report as { id: string }).id;
     await page.goto(`/ru/agent/digests/${id}`);
     const card = page.getByTestId('agent-digest');
     const range = formatDateRange(new Date(from), new Date(to), 'ru', { time: true });

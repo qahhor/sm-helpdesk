@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { isIP } from 'node:net';
 import { DrizzleQueryError, sql } from 'drizzle-orm';
 import { type AppDb, getAppDb, type Tx } from './client';
-import { logEvent } from '@/lib/log';
+import { logEvent, stripDbErrorValues } from '@/lib/log';
 import type { AgentTool } from '@/modules/hda/pref';
 
 // Весь доступ к данным идёт через withActor (ТЗ, раздел 11.1). Функция открывает транзакцию
@@ -133,9 +133,10 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
     } catch (error) {
       // Drizzle оборачивает ошибку базы в свою, с текстом запроса и значениями параметров.
       // Сервисам нужна ошибка базы (код, имя ограничения), а значения параметров
-      // не должны попадать в журнал: в них данные клиентов.
-      if (isQueryError(error)) throw error.cause;
-      throw error;
+      // не должны попадать в журнал: в них данные клиентов. У самой ошибки базы значения
+      // строки в поле detail: оно вырезается (находка B7 проверки K0, решение 0199).
+      if (isQueryError(error)) throw stripDbErrorValues(error.cause);
+      throw stripDbErrorValues(error);
     } finally {
       if (startedAt !== null) noteSlowTx(actor, startedAt);
     }

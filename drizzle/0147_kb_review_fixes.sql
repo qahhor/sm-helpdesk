@@ -61,3 +61,44 @@ SELECT p.problem_id, p.number, p.status, p.module_id,
    AND (NOT EXISTS (SELECT 1 FROM hdt_tickets t WHERE t.known_problem_id = p.problem_id)
         OR EXISTS (SELECT 1 FROM hdt_tickets t WHERE t.known_problem_id = p.problem_id AND app.agent_can_see_org(t.org_id)));
 COMMENT ON VIEW hda_agent_problems IS 'Известные проблемы для AI-сотрудника (FR-AGT-03): внутреннее название, статус, счётчики и действующие сигнатуры. Без владельца и разбивки по организациям. Проблема, все привязанные обращения которой из организаций без AI-обработки, не выдаётся; обходное решение из пространства, закрытого второй линии, не выдаётся (решение 0199). Токену запуска пусто';
+
+-- ---------------------------------------------------------------------------
+-- B2 и B6. Аудитория public до вехи K2: снять в K2
+-- ---------------------------------------------------------------------------
+-- Публичных статей до K2 нет (решение 0188, пункт 5): раньше это держала только схема Zod точек входа
+-- (STAFF_AUDIENCES). Теперь база отклоняет установку аудитории public у статьи любым актором, включая систему и
+-- владельца базы, и max_audience public у любого пространства, кроме Справки по умолчанию (её создаёт миграция 0144 и
+-- app.hdk_default_spaces()). Публичную статью тестов ставит суперпользователь, выключив триггер статьи внутри своей
+-- транзакции (tests/integration/isolation/seed-everything.ts, withPublicAudience): каскад аудитории в копию и индекс
+-- и перенос в Справку при этом работают. Снять в K2: согласование публикации public заменит этот запрет (DROP TRIGGER
+-- t_hdk_articles_no_public, t_hdk_spaces_no_public и функции ниже).
+
+CREATE FUNCTION app.hdk_articles_no_public() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF NEW.audience = 'public' AND (TG_OP = 'INSERT' OR OLD.audience IS DISTINCT FROM 'public') THEN
+    RAISE EXCEPTION 'Статья: аудитория public до вехи K2 не ставится' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_articles_no_public() IS 'Триггер до вехи K2 (снять в K2): аудиторию public статье не ставит никто, решение 0188, пункт 5; решение 0199';
+
+CREATE TRIGGER t_hdk_articles_no_public
+  BEFORE INSERT OR UPDATE OF audience ON hdk_articles
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_articles_no_public();
+
+CREATE FUNCTION app.hdk_spaces_no_public() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF NEW.max_audience = 'public' AND NOT (NEW.is_default AND NEW.code = 'help') THEN
+    RAISE EXCEPTION 'Пространство: аудитория public до вехи K2 только у Справки' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_spaces_no_public() IS 'Триггер до вехи K2 (снять в K2): max_audience public только у Справки по умолчанию; решение 0199';
+
+CREATE TRIGGER t_hdk_spaces_no_public
+  BEFORE INSERT OR UPDATE OF max_audience ON hdk_spaces
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_spaces_no_public();

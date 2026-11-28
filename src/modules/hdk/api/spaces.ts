@@ -40,6 +40,7 @@ import {
   type KbSpaceRole,
   SPACE_AUDIENCES,
   SPACE_CODE_PATTERN,
+  SPACE_CODES,
   SPACE_DESCRIPTION_MAX,
   SPACE_NAME_MAX,
   type SpaceAudience,
@@ -74,6 +75,8 @@ export type SpaceDetail = SpaceSummary & {
   sections: SectionRow[];
 };
 
+const HELP_SPACE_CODE: (typeof SPACE_CODES)[0] = 'help';
+
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
@@ -98,14 +101,18 @@ const names = z.strictObject({ ru: name, uz: name.optional(), en: name.optional(
 const description = z.string().trim().max(SPACE_DESCRIPTION_MAX);
 const levelValue = z.int().min(KB_LEVELS.none).max(KB_LEVEL_MAX);
 
-const saveSpaceInput = z.strictObject({
-  code,
-  names,
-  descriptions: z.strictObject({ ru: description.optional(), uz: description.optional(), en: description.optional() }).optional(),
-  maxAudience: z.enum(SPACE_AUDIENCES),
-  approvalPolicy: z.strictObject({ steps: z.int().min(1).max(APPROVAL_STEPS_MAX), selfPublish: z.boolean() }).optional(),
-  position: z.int().min(0).max(10_000).optional(),
-});
+// Аудитория public до вехи K2 только у Справки (решения 0188, пункт 5, и 0199; база отклоняет её же триггером
+// t_hdk_spaces_no_public): экран Справки передаёт её аудиторию без изменения (решение 0193, пункт 3). Снять в K2.
+const saveSpaceInput = z
+  .strictObject({
+    code,
+    names,
+    descriptions: z.strictObject({ ru: description.optional(), uz: description.optional(), en: description.optional() }).optional(),
+    maxAudience: z.enum(SPACE_AUDIENCES),
+    approvalPolicy: z.strictObject({ steps: z.int().min(1).max(APPROVAL_STEPS_MAX), selfPublish: z.boolean() }).optional(),
+    position: z.int().min(0).max(10_000).optional(),
+  })
+  .refine((data) => data.maxAudience !== 'public' || data.code === HELP_SPACE_CODE);
 const roleLevelInput = z.strictObject({ code, role: z.enum(KB_SPACE_ROLES), level: levelValue });
 const memberLevelInput = z.strictObject({ code, userId: z.uuid(), level: levelValue.nullable() });
 const saveSectionInput = z.strictObject({

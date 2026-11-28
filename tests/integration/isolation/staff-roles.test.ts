@@ -4,6 +4,7 @@ import { replyToTicket } from '@/modules/hdt/api';
 import { clientCtx, staffWithRole } from '../helpers/auth';
 import { asActor, pools } from '../helpers/db';
 import { seedTwoOrgs } from './fixture';
+import { withPublicAudience } from './seed-everything';
 
 // Права сотрудников по ролям (ТЗ 5.2, 5.3, 10.3; план M3, задача 4): строки "нет" обеспечивает база.
 
@@ -305,10 +306,12 @@ test('author level cannot publish (K-I5)', async () => {
 test('public article in the internal space is refused by the database (K-I6)', async () => {
   const internal = await knowledgeSpace('internal');
   await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('clients', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
-  // Аудитория public шире любого пространства, кроме Справки: отказ базы.
-  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
+  // Аудиторию public до K2 база не даёт поставить вовсе (решение 0199); и в обход этого запрета она шире любого
+  // пространства, кроме Справки: отказ базы.
+  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/K2/);
+  await expect(withPublicAudience(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
   // Публичная статья по умолчанию в Справке; перенести её во "Внутреннее", не сузив аудиторию, нельзя.
-  const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`)).rows[0];
+  const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`))[0];
   expect(a.space_id).toBe(await knowledgeSpace('help'));
   await expect(pools.root.query(`update hdk_articles set space_id = $2 where article_id = $1`, [a.article_id, internal])).rejects.toThrow(/hdk_articles_c11/);
 });

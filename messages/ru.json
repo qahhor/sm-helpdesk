@@ -335,9 +335,7 @@
         },
         "nextReply": {
           "first_response": "Ответим до: {when}",
-          "resolution": "Срок решения: {when}",
-          "today": "сегодня, {time}",
-          "tomorrow": "завтра, {time}"
+          "resolution": "Срок решения: {when}"
         },
         "mergedLink": "Обращение объединено с {number}. Продолжим там.",
         "mergedHidden": "Обращение объединено с другим обращением по той же теме.",

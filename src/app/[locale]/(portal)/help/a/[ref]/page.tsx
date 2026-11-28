@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { clientSolutionPage } from '@/modules/hdk/api/client';
 import { listActiveModules } from '@/modules/hdr/api';
@@ -55,7 +56,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
   const { solution } = page;
   // Адрес с устаревшим или пропущенным slug ведёт на верный: одна страница на решение.
   if (ref !== page.canonicalRef) redirect(`/${locale}/help/a/${page.canonicalRef}${sessionId ? `?s=${sessionId}` : ''}`);
-  const format = await getFormatter();
+  const d = await getDates();
   const modules = await listActiveModules(client.actor, locale);
   const moduleNames = solution.moduleIds.map((id) => modules.find((m) => m.moduleId === id)?.name).filter((name): name is string => Boolean(name));
   const files = new Set(solution.fileIds);
@@ -68,7 +69,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
         <h1 className="text-2xl font-bold break-words">{solution.title}</h1>
         <p className="text-sm text-secondary-foreground">
           {moduleNames.length > 0 && <span>{t('module', { module: moduleNames.join(', ') })} · </span>}
-          {t('updated', { date: format.dateTime(solution.publishedOn, { dateStyle: 'medium' }) })}
+          {t('updated', { date: d.date(solution.publishedOn) })}
         </p>
       </header>
       {page.notTranslated && <Alert tone="info">{t('notTranslated', { language: languageName(solution.locale) })}</Alert>}

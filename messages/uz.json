@@ -335,9 +335,7 @@
         },
         "nextReply": {
           "first_response": "Javob muddati: {when}",
-          "resolution": "Hal qilish muddati: {when}",
-          "today": "bugun, {time}",
-          "tomorrow": "ertaga, {time}"
+          "resolution": "Hal qilish muddati: {when}"
         },
         "mergedLink": "Murojaat {number} bilan birlashtirildi. O'sha yerda davom etamiz.",
         "mergedHidden": "Murojaat xuddi shu mavzudagi boshqa murojaat bilan birlashtirildi.",

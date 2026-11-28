@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import type { ReactNode } from 'react';
 import { orgTicketSummary } from '@/modules/hdt/api';
 import { listInvitations, memberOfOrg, pageMembers, requireClientActor } from '@/modules/hdu/api';
@@ -47,6 +48,7 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
   const t = await getTranslations('client.org');
   const ts = await getTranslations('client.tickets.statuses');
   const format = await getFormatter();
+  const d = await getDates();
   const error = firstParam(params.error);
   const done = firstParam(params.done);
   const confirmId = firstParam(params.confirm);
@@ -230,7 +232,7 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
                       {invitation.email}
                     </Cell>
                     <Cell label={t('invitations.role')}>{t(`roles.${invitation.role}`)}</Cell>
-                    <Cell label={t('invitations.expires')}>{format.dateTime(invitation.expiresOn, { dateStyle: 'medium' })}</Cell>
+                    <Cell label={t('invitations.expires')}>{d.date(invitation.expiresOn)}</Cell>
                     <Cell label={t('invitations.status')}>{t(`invitations.${invitation.status}`)}</Cell>
                     <td role="cell" className="pt-1 tablet:px-3 tablet:py-2 tablet:text-end">
                       {invitation.status === 'pending' && (

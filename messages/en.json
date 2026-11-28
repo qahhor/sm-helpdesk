@@ -335,9 +335,7 @@
         },
         "nextReply": {
           "first_response": "We will reply by: {when}",
-          "resolution": "Resolution target: {when}",
-          "today": "today, {time}",
-          "tomorrow": "tomorrow, {time}"
+          "resolution": "Resolution target: {when}"
         },
         "mergedLink": "This request was merged with {number}. We will continue there.",
         "mergedHidden": "This request was merged with another request on the same topic.",

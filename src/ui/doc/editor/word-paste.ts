@@ -12,15 +12,18 @@
 // таблица режется до 200 строк и 20 колонок, списки глубже трёх уровней поднимаются на третий. Рисунки data: вынимаются
 // и уходят в загрузку через карантин (paste-images.ts), рисунки по адресу (другой сайт, file:) не вставляются и не
 // скачиваются, их число видит автор. Код из Word (шрифт Courier, Consolas) становится блоком кода. Разметка самого
-// редактора (копия внутри документа, data-pm-slice) сохраняет свои data-атрибуты: из неё же собираются шаги,
-// предупреждения и сворачиваемые блоки; документ после вставки всё равно проверяет схема на сервере.
+// редактора (копия внутри документа) сохраняет свои data-атрибуты: из неё же собираются шаги, предупреждения и
+// сворачиваемые блоки; документ после вставки всё равно проверяет схема на сервере. Своей копию делает не метка
+// data-pm-slice (её ставит кто угодно), а ключ копии этой страницы (internal-copy.ts; проверка K1-K2, F13).
+// Содержимое xmp, noembed, noframes и plaintext браузер разбирает как текст: элементы уходят целиком (F14).
 
 import { CODE_TEXT_MAX, isFileId, stripInvisible } from '@/modules/hdk/api/doc-rules';
+import { isOwnCopy } from './internal-copy';
 
 const WORD_SIGNS = /urn:schemas-microsoft-com:office|class=["']?Mso|mso-[a-z-]+:/i;
 const ORDERED_MARKER = /^\(?(?:\d{1,3}|[a-zа-я]{1,2}|[ivxlcdm]{1,5})[.)]/i;
 const DROP =
-  'script, style, meta, link, title, template, iframe, frame, frameset, object, embed, applet, noscript, base, svg, math, canvas, audio, video, source, track, map, input, button, select, textarea, option, dialog';
+  'script, style, meta, link, title, template, iframe, frame, frameset, object, embed, applet, noscript, base, svg, math, canvas, audio, video, source, track, map, input, button, select, textarea, option, dialog, xmp, noembed, noframes, plaintext';
 /** Атрибуты, которые понимает схема редактора. Остальные (стили, обработчики событий, классы) уходят. */
 const KEEP_ATTRIBUTES: Record<string, readonly string[]> = { A: ['href'], TD: ['colspan', 'rowspan'], TH: ['colspan', 'rowspan'], OL: ['start'] };
 const MAX_TABLE_ROWS = 200;
@@ -287,7 +290,7 @@ function cleanWord(doc: Document, body: HTMLElement) {
  * рисунки data: для загрузки и число отброшенных рисунков.
  */
 export function cleanPastedHtml(html: string, report?: (result: PasteReport) => void): string {
-  const internal = /data-pm-slice/.test(html);
+  const internal = /data-pm-slice/.test(html) && isOwnCopy(html);
   const gdocs = looksLikeGoogleDocs(html);
   const word = !gdocs && looksLikeWord(html);
   const result: PasteReport = { dataImages: [], dropped: 0 };

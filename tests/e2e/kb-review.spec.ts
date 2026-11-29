@@ -1,5 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { formatDateTime } from '../../src/i18n/format';
+import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
@@ -217,6 +219,7 @@ test('publisher publishes an urgent edit of a published article choosing a secon
   await review.getByLabel('Срочная правка: опубликовать сразу, без проверки до публикации').check();
   // Без второго сотрудника не публикуется.
   await expect(review.getByRole('button', { name: 'Опубликовать' })).toBeDisabled();
+  await expect(review.getByLabel('Последующая проверка').locator('option').first()).toHaveText('Выберите сотрудника');
   await review.getByLabel('Последующая проверка').selectOption({ index: 1 });
   await review.getByRole('button', { name: 'Опубликовать' }).click();
   await page.getByTestId('publish-changes').getByRole('button', { name: 'Подтвердить публикацию' }).click();
@@ -292,4 +295,202 @@ test('manager changes the approval policy of a space with a fresh sign-in', asyn
     await dbRows(`delete from hdk_space_members where space_id = $1`, [space!.space_id]);
     await dbRows(`delete from hdk_spaces where space_id = $1`, [space!.space_id]);
   }
+});
+
+/** Черновик первой линии, утверждённый второй линией на странице рецензии (один шаг правила пространства). */
+async function approvedDraft(browser: Browser, title: string): Promise<number> {
+  const number = await writeDraft(browser, title);
+  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+  const authorContext = await browser.newContext({ storageState: storageStateOf('l1') });
+  const author = await authorContext.newPage();
+  await author.goto(`/ru/agent/kb/review/${number}`);
+  await author.getByTestId('kb-flow-bar').getByLabel('Рецензент').selectOption(l2User!.id);
+  await author.getByTestId('kb-flow-bar').getByRole('button', { name: 'На проверку' }).click();
+  await expect(main(author).locator('[data-focus-notice]')).toContainText('Статья отправлена на проверку');
+  await authorContext.close();
+  const reviewerContext = await browser.newContext({ storageState: storageStateOf('l2') });
+  const reviewer = await reviewerContext.newPage();
+  await reviewer.goto(`/ru/agent/kb/review/${number}`);
+  await reviewer.getByTestId('review-decision').getByRole('button', { name: 'Утвердить' }).click();
+  await expect(main(reviewer).locator('[data-focus-notice]')).toContainText('Шаг утверждён');
+  await expect(reviewer.getByTestId('kb-flow-bar')).toHaveAttribute('data-state', 'approved');
+  await reviewerContext.close();
+  return number;
+}
+
+const publishedCount = async (number: number) => (await dbRows<{ n: number }>(`select count(*)::int as n from hdk_published where article_number = $1`, [number]))[0]?.n;
+
+/** Время через три дня в 10:30 по Ташкенту: значение поля datetime-local и тот же момент. */
+function threeDaysAhead(): { field: string; at: Date } {
+  const day = new Date(Date.now() + 3 * 24 * 3600_000 + 5 * 3600_000).toISOString().slice(0, 10);
+  return { field: `${day}T10:30`, at: new Date(`${day}T10:30:00+05:00`) };
+}
+
+test('publisher types a date on the review page: the mode switches to "by date" and the notice names the time', async ({ browser }) => {
+  // Проверка K1-K2, F1: дата не отбрасывается молча, если радиокнопка осталась на "Сразу".
+  const number = await approvedDraft(browser, `Публикация по дате ${tag()}`);
+  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/kb/review/${number}`);
+  const flow = page.getByTestId('kb-flow-bar');
+  await expect(flow.getByLabel('Сразу')).toBeChecked();
+  const { field, at } = threeDaysAhead();
+  await flow.getByLabel('Дата и время по Ташкенту').fill(field);
+  await expect(flow.getByLabel('По дате')).toBeChecked();
+  await flow.getByRole('button', { name: 'Опубликовать' }).click();
+  const notice = main(page).locator('[data-focus-notice]');
+  await expect(notice).toContainText(`Публикация назначена на ${formatDateTime(at, 'ru')}`);
+  await expect(flow).toHaveAttribute('data-state', 'scheduled');
+  expect(await publishedCount(number)).toBe(0);
+  await context.close();
+});
+
+test('publisher publishes the approved version from the flow bar in the editor', async ({ browser }) => {
+  const number = await approvedDraft(browser, `Публикация утверждённой ${tag()}`);
+  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/solutions/${number}`);
+  const flow = page.getByTestId('kb-flow-bar');
+  await expect(flow).toHaveAttribute('data-state', 'approved');
+  const { field } = threeDaysAhead();
+  // Дата введена и снята выбором "Сразу": уходит публикация сейчас, поле даты пустое.
+  await flow.getByLabel('Дата и время по Ташкенту').fill(field);
+  await flow.getByLabel('Сразу').check();
+  await expect(flow.getByLabel('Дата и время по Ташкенту')).toHaveValue('');
+  await flow.getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(page).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru&flowDone=published$`));
+  await expect(main(page).locator('[data-focus-notice]')).toContainText('Статья опубликована');
+  expect(await publishedCount(number)).toBe(1);
+  await context.close();
+});
+
+test('publisher schedules the approved version from the flow bar in the editor', async ({ browser }) => {
+  const number = await approvedDraft(browser, `Отложенная из редактора ${tag()}`);
+  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/solutions/${number}`);
+  const flow = page.getByTestId('kb-flow-bar');
+  const { field, at } = threeDaysAhead();
+  await flow.getByLabel('Дата и время по Ташкенту').fill(field);
+  await flow.getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(page).toHaveURL(new RegExp(`flowDone=scheduled`));
+  await expect(main(page).locator('[data-focus-notice]')).toContainText(`Публикация назначена на ${formatDateTime(at, 'ru')}`);
+  const [row] = await dbRows<{ state: string; at: Date }>(
+    `select state, scheduled_at as at from hdk_article_versions where article_id = (select article_id from hdk_articles where number = $1) and locale = 'ru' order by number desc limit 1`,
+    [number],
+  );
+  expect(row?.state).toBe('scheduled');
+  expect(new Date(row!.at).getTime()).toBe(at.getTime());
+  expect(await publishedCount(number)).toBe(0);
+  await context.close();
+});
+
+test('"Reject version" asks for confirmation before rejecting', async ({ browser }) => {
+  // Проверка K1-K2, F12: отказ необратим, одно нажатие ничего не меняет.
+  const number = await writeDraft(browser, `Отклонение с подтверждением ${tag()}`);
+  const context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/kb/review/${number}`);
+  const flow = page.getByTestId('kb-flow-bar');
+  await flow.getByRole('button', { name: 'Отклонить версию' }).click();
+  const confirm = flow.getByTestId('reject-confirm');
+  await expect(confirm).toContainText('Отклонить версию 1?');
+  await expect(flow).toHaveAttribute('data-state', 'draft');
+  await confirm.getByRole('button', { name: 'Отмена' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(flow.getByRole('button', { name: 'Отклонить версию' })).toBeFocused();
+  await flow.getByRole('button', { name: 'Отклонить версию' }).click();
+  await flow.getByTestId('reject-confirm').getByRole('button', { name: 'Отклонить', exact: true }).click();
+  await expect(main(page).locator('[data-focus-notice]')).toContainText('Версия отклонена');
+  const [row] = await dbRows<{ state: string }>(`select state from hdk_article_versions where article_id = (select article_id from hdk_articles where number = $1) and locale = 'ru'`, [number]);
+  expect(row?.state).toBe('rejected');
+  await context.close();
+});
+
+test('"On review" right after typing waits for the save and sends the last text', async ({ browser }) => {
+  // Проверка K1-K2, F3 (M1) и F4: пока последняя правка не сохранена, отправить нельзя, причина названа.
+  const number = await writeDraft(browser, `Отправка сразу после ввода ${tag()}`);
+  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+  const context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/solutions/${number}`);
+  const flow = page.getByTestId('kb-flow-bar');
+  await flow.getByLabel('Рецензент').selectOption(l2User!.id);
+  await page.locator('.doc-editor .node-step p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' ПОСЛЕДНЯЯ ПРАВКА');
+  const submit = flow.getByRole('button', { name: 'На проверку' });
+  await expect(submit).toBeDisabled();
+  await expect(flow).toContainText('Сохраняем последнюю правку');
+  await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page).toHaveURL(/flowDone=submitted$/);
+  const [row] = await dbRows<{ state: string; doc: unknown }>(
+    `select state, doc from hdk_article_versions where article_id = (select article_id from hdk_articles where number = $1) and locale = 'ru'`,
+    [number],
+  );
+  expect(row?.state).toBe('in_review');
+  expect(JSON.stringify(row?.doc)).toContain('ПОСЛЕДНЯЯ ПРАВКА');
+  await context.close();
+});
+
+test('the bell opens the review page of a translation in its language', async ({ browser }) => {
+  // Проверка K1-K2, F10: рецензент перевода попадает на рецензию этого языка, а не оригинала.
+  const number = await writeDraft(browser, `Перевод на рецензию ${tag()}`);
+  await releaseLock(number);
+  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+  const publisherContext = await browser.newContext({ storageState: storageStateOf('l2') });
+  const publisher = await publisherContext.newPage();
+  await publisher.goto(`/ru/agent/solutions/${number}`);
+  await publisher.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(publisher.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
+  const authorContext = await browser.newContext({ storageState: storageStateOf('l1') });
+  const author = await authorContext.newPage();
+  await author.goto(`/ru/agent/solutions/${number}?locale=uz`);
+  await author.getByRole('button', { name: 'Перевести самому' }).click();
+  await expect(author.locator('.doc-editor')).toBeVisible();
+  await author.locator('.doc-editor > p').first().click();
+  await author.keyboard.press('End');
+  await author.keyboard.type(' (uz)');
+  await expect(author.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await author.getByTestId('kb-flow-bar').getByLabel('Рецензент').selectOption(l2User!.id);
+  await author.getByTestId('kb-flow-bar').getByRole('button', { name: 'На проверку' }).click();
+  await expect(author).toHaveURL(/flowDone=submitted$/);
+  await authorContext.close();
+  await publisher.goto('/ru/agent/notifications');
+  await publisher.getByRole('button', { name: `Статья ${number} ждёт вашей проверки` }).first().click();
+  await expect(publisher).toHaveURL(new RegExp(`/ru/agent/kb/review/${number}\\?locale=uz$`));
+  await expect(publisher.getByTestId('review-decision')).toBeVisible();
+  await publisherContext.close();
+});
+
+test('the client page names an article link the client cannot open "Article unavailable"', async ({ browser }) => {
+  const hidden = await writeDraft(browser, `Скрытая статья ${tag()}`);
+  const title = `Статья со ссылкой ${tag()}`;
+  const number = await writeDraft(browser, title);
+  await releaseLock(number);
+  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  const page = await context.newPage();
+  page.on('dialog', (dialog) => void dialog.accept(String(hidden)));
+  await page.goto(`/ru/agent/solutions/${number}`);
+  // Новый пустой абзац после симптома: команда "/" вставляет блок в него.
+  await page.locator('.doc-editor > p', { hasText: 'Остаток не списывается' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('/ссылка на статью');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.doc-editor [data-article-link]')).toHaveCount(1);
+  await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
+  await context.close();
+  const client = await browser.newContext({ storageState: CLIENT_STATE });
+  const clientPage = await client.newPage();
+  await clientPage.goto(`/ru/help/a/${number}`);
+  const article = clientPage.getByTestId('solution-page');
+  await expect(article).toContainText('Статья недоступна');
+  await expect(article).not.toContainText('Скрытая статья');
+  await expect(article.locator(`a[href*="/help/a/${hidden}"]`)).toHaveCount(0);
+  await client.close();
 });

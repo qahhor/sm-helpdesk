@@ -46,13 +46,14 @@ test('two staff in two browsers: the second sees who edits and asks for the draf
   await banner.getByRole('button', { name: 'Попросить передать' }).click();
   await expect(banner).toContainText('Просьба отправлена');
 
-  // Первая линия пишет дальше; просьба приходит со следующим сигналом редактора (раз в 30 секунд).
-  await editorArea(first).locator(':scope > p').first().click();
-  await first.keyboard.press('End');
-  await first.keyboard.type(' перед передачей');
+  // Просьба приходит со следующим сигналом редактора (раз в 30 секунд).
   const incoming = first.getByTestId('lock-banner');
   await expect(incoming).toHaveAttribute('data-lock', 'request', { timeout: 45_000 });
   await expect(incoming).toContainText(`${staffAccount('l2').name} просит передать черновик.`);
+  // Первая линия дописывает и сразу передаёт, до автосохранения: "Передать" сначала сохраняет (проверка K1-K2, F3, M4).
+  await editorArea(first).locator(':scope > p').first().click();
+  await first.keyboard.press('End');
+  await first.keyboard.type(' перед передачей');
   await incoming.getByRole('button', { name: 'Передать' }).click();
   // У первой линии черновик теперь чужой; текст перед передачей сохранён.
   await expect(first.getByTestId('lock-banner')).toHaveAttribute('data-lock', 'other', { timeout: 15_000 });
@@ -68,7 +69,6 @@ test('two staff in two browsers: the second sees who edits and asks for the draf
   const [row] = await dbRows<{ n: number }>(`select count(*)::int as n from hdc_audit_log where action = 'kb.lock_handed_over' and object_id = (select article_id::text from hdk_articles where number = $1)`, [number]);
   expect(row?.n).toBe(1);
   await first.context().close();
-  await second.context().close();
 });
 
 test('closing the holder tab frees the lock after the timeout', async ({ browser }) => {
@@ -89,4 +89,24 @@ test('closing the holder tab frees the lock after the timeout', async ({ browser
   const [lock] = await dbRows<{ user_id: string }>(`select user_id from hdk_draft_locks where article_id = (select article_id from hdk_articles where number = $1)`, [number]);
   expect(lock?.user_id).toBeTruthy();
   await second.context().close();
+});
+
+test('the former holder whose lock was taken gets a read-only editor with an explanation', async ({ browser }) => {
+  // Проверка K1-K2, F5: после ответа "занято" текст больше не уходит только в браузер незаметно.
+  const first = await open(browser, 'l1');
+  const number = await heldBy(first);
+  // Блокировка истекла, и её взял другой сотрудник (он ещё ничего не сохранил): так её берёт его открытый редактор.
+  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+  await dbRows(
+    `update hdk_draft_locks set user_id = $2, expires_at = now() + interval '2 minutes' where article_id = (select article_id from hdk_articles where number = $1)`,
+    [number, l2User!.id],
+  );
+  // Прежний держатель пишет дальше: сохранение отвечает "занято".
+  await editorArea(first).locator(':scope > p').first().click();
+  await first.keyboard.press('End');
+  await first.keyboard.type(' первая линия');
+  await expect(editorArea(first)).toHaveAttribute('contenteditable', 'false', { timeout: 15_000 });
+  await expect(first.getByTestId('lock-lost')).toContainText('Черновик теперь правит');
+  await expect(first.getByTestId('lock-lost')).toContainText('сохранены только в этом браузере');
+  await first.context().close();
 });

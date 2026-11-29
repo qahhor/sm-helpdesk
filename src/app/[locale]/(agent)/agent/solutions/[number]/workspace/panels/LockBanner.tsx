@@ -27,6 +27,8 @@ export type LockLabels = {
   handOver: string;
   keep: string;
   failed: string;
+  /** "Черновик теперь правит {name}...": блокировку взял другой, редактор только для чтения (проверка K1-K2, F5). */
+  lost: string;
 };
 
 export function LockBanner({
@@ -45,7 +47,7 @@ export function LockBanner({
   /** Свой редактор открыт для правки: слать сигнал. */
   active: boolean;
   labels: LockLabels;
-  /** Сохранить черновик перед передачей. */
+  /** Сохранить черновик перед передачей: дожидается идущего сохранения и сохраняет то, что набрано после него. */
   beforeHandOver: () => Promise<void>;
   /** Сигнал узнал, что черновик теперь держит другой сотрудник. */
   onLost: (holder: LockHolder) => void;

@@ -234,6 +234,16 @@ test('harmful paste set leaves no script running and no forbidden node', async (
     }
     if (name.startsWith('15-')) expect(raw).toContain('Слово с невидимыми знаками и переносом');
     if (name.startsWith('22-')) expect(parsed.blocks.map((b) => b.type).filter((type) => !['paragraph', 'heading'].includes(type))).toEqual([]);
+    // Чужой HTML с меткой копии редактора (data-pm-slice) проходит ту же очистку, что внешний (проверка K1-K2, F13).
+    if (name.startsWith('26-')) {
+      expect(parsed.blocks.map((b) => b.type).filter((type) => !['paragraph', 'heading'].includes(type))).toEqual([]);
+      expect(raw).toContain('Поддельная копия редактора');
+    }
+    // Содержимое xmp, noembed, noframes и plaintext не становится текстом статьи (проверка K1-K2, F14).
+    if (name.startsWith('27-')) {
+      expect(raw).not.toContain('<img');
+      expect(raw).toContain('после');
+    }
     // Сервер принимает тот же документ (адрес страницы пробы до 64 КБ: большая таблица проверена схемой выше).
     if (JSON.stringify(value).length < 40_000) {
       await serverAccepts(page);
@@ -244,6 +254,46 @@ test('harmful paste set leaves no script running and no forbidden node', async (
   }
   expect(problems).toEqual([]);
   expect(foreign).toEqual([]);
+});
+
+test('cut and paste inside the editor keeps the reusable block, the article link and the video', async ({ page }) => {
+  // Проверка K1-K2, F11: своя копия переносит узлы без текста; поддельная метка копии их не создаёт (набор 26-).
+  await open(page);
+  await page.evaluate(() =>
+    (window as unknown as { __solutionEditor: { commands: { setContent(json: unknown): void } } }).__solutionEditor.commands.setContent({
+      type: 'doc',
+      content: [
+        { type: 'paragraph', content: [{ type: 'text', text: 'Перед блоками' }] },
+        { type: 'reusableBlock', attrs: { blockId: '019ab8c0-0000-7000-8000-0000000000bb' } },
+        { type: 'articleLink', attrs: { articleNumber: 42 } },
+        { type: 'video', attrs: { provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Видео' } },
+        { type: 'paragraph', content: [{ type: 'text', text: 'После блоков' }] },
+      ],
+    }),
+  );
+  // Видео без утверждённых сайтов схема не пропускает (вопрос 2 плана K1): здесь проверяется только перенос узлов.
+  const types = async () => ((await editorDoc(page)).blocks as { type: string }[]).map((b) => b.type);
+  expect(await types()).toEqual(['paragraph', 'reusableBlock', 'articleLink', 'video', 'paragraph']);
+  // Вырезать всё через буфер (событие cut), затем вставить то же содержимое (событие paste).
+  const html = await page.evaluate(() => {
+    const editor = (window as unknown as { __solutionEditor: { commands: { selectAll(): void; focus(): void } } }).__solutionEditor;
+    editor.commands.focus();
+    editor.commands.selectAll();
+    const transfer = new DataTransfer();
+    document.querySelector('.doc-editor')!.dispatchEvent(new ClipboardEvent('cut', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    return { html: transfer.getData('text/html'), text: transfer.getData('text/plain') };
+  });
+  expect(html.html).toContain('data-pm-slice');
+  expect(await types()).not.toContain('reusableBlock');
+  await page.evaluate((data) => {
+    const transfer = new DataTransfer();
+    transfer.setData('text/html', data.html);
+    transfer.setData('text/plain', data.text);
+    document.querySelector('.doc-editor')!.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }, html);
+  expect(await types()).toEqual(['paragraph', 'reusableBlock', 'articleLink', 'video', 'paragraph']);
+  const after = await editorDoc(page);
+  expect(JSON.stringify(after)).toContain('019ab8c0-0000-7000-8000-0000000000bb');
 });
 
 test('editor with the slash menu has no serious accessibility issues at 390, 768 and 1440', async ({ page }) => {

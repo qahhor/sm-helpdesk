@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
-import { signInStaff, staffAccount } from './helpers/staff';
+import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
 // Список статей базы знаний и новая статья (веха K1, задача 9; ТЗ 18.9 "Список статей"; SK1, шаг 1): автор выбирает
 // пространство, раздел, вид и шаблон и попадает в редактор статьи с блоками шаблона. Раздел теста создаётся в
@@ -64,11 +64,13 @@ test('author creates an instruction from the list: space, section, template, and
   }
 });
 
-test('knowledge base list and new article: axe without findings and no horizontal scroll at 390, 768 and 1440', async ({ page }) => {
+test('knowledge base list and new article: axe without findings and no horizontal scroll at 390, 600, 768 and 1440', async ({ page }) => {
+  test.setTimeout(120_000);
   await signInStaff(page, staffAccount('admin'));
-  for (const width of [390, 768, 1440]) {
+  // 600 и списки на узбекском и английском: строки uz длиннее (проверка K1-K2, F15).
+  for (const width of [390, 600, 768, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const path of ['/ru/agent/kb', '/ru/agent/kb/new', '/ru/agent/kb/templates']) {
+    for (const path of ['/ru/agent/kb', '/ru/agent/kb/new', '/ru/agent/kb/templates', '/uz/agent/kb', '/en/agent/kb']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       expect(await fits(page), `${path} ${width}`).toBe(true);
@@ -76,4 +78,16 @@ test('knowledge base list and new article: axe without findings and no horizonta
       expect(axe.violations, `${path} ${width}`).toEqual([]);
     }
   }
+});
+
+test('the Uzbek knowledge base list fits 600 px for the care department', async ({ browser }) => {
+  // Проверка K1-K2, F15: на 600 узбекские подписи шапки выводили страницу за край на 3 px.
+  const context = await browser.newContext({ storageState: storageStateOf('care'), viewport: { width: 600, height: 900 } });
+  const page = await context.newPage();
+  for (const path of ['/uz/agent/kb', '/en/agent/kb', '/ru/agent/kb']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await fits(page), path).toBe(true);
+  }
+  await context.close();
 });

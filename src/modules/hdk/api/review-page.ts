@@ -30,7 +30,7 @@ export type ReviewPageData = {
   level: number;
   /** Сотрудник среди авторов версии (app.kb_version_authors): создал, правил текст последним, отправил. */
   isAuthor: boolean;
-  version: { versionId: string; number: number; state: VersionState; title: string; doc: SolutionDoc; revision: string };
+  version: { versionId: string; number: number; state: VersionState; title: string; doc: SolutionDoc; revision: string; scheduledAt: string | null };
   base: { versionNumber: number; title: string; doc: SolutionDoc } | null;
   /** Блоки верхнего уровня, которых не было или которые изменились с опубликованной версии. */
   changedBlockIds: string[];
@@ -90,7 +90,7 @@ export async function reviewPage(ctx: StaffContext, raw: unknown): Promise<Revie
       spaceMaxAudience: space.maxAudience,
       level,
       isAuthor,
-      version: { versionId: current.versionId, number: current.number, state, title: current.title, doc, revision: current.revision },
+      version: { versionId: current.versionId, number: current.number, state, title: current.title, doc, revision: current.revision, scheduledAt: current.scheduledAt?.toISOString() ?? null },
       base: published && baseDoc ? { versionNumber: published.number, title: published.title, doc: baseDoc } : null,
       changedBlockIds: baseDoc ? changedBlockIds(baseDoc, doc) : doc.blocks.map((block) => block.attrs.id),
       removedBlocks: baseDoc ? baseDoc.blocks.filter((block) => !after.has(block.attrs.id)) : [],

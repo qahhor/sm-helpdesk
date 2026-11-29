@@ -109,7 +109,7 @@
         "kb_follow_up_requested": "Urgent edit of article {number} is waiting for your review",
         "kb_schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
         "kb_verify_due": "Article {number}: confirm that it is up to date",
-        "kb_verify_escalated": "Article {number} has been waiting for a freshness check for more than 14 days"
+        "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days"
       },
       "settings": {
         "title": "Emails",
@@ -1583,7 +1583,7 @@
             "archived_by_date": "Article archived on its date",
             "verified": "Article confirmed as up to date",
             "needs_review_marked": "Article marked as needing review",
-            "verify_escalated": "Article review passed to the space managers",
+            "verify_escalated": "Article verification passed to the space managers",
             "owner_changed": "Article owner changed",
             "bulk_action": "Bulk action on articles",
             "lock_handed_over": "Article draft handed over to another author",
@@ -4030,7 +4030,8 @@
           "label": "Urgent edit: publish now, without review before publishing",
           "hint": "A second staff member checks an urgent edit after it is published. Use it for a typo or a wrong step.",
           "reviewer": "Follow-up check",
-          "none": "Nobody to choose: the space has no other staff member with the reviewer level."
+          "none": "Nobody to choose: the space has no other staff member with the reviewer level.",
+          "choose": "Choose a staff member"
         }
       },
       "archive": {
@@ -5106,12 +5107,12 @@
             "empty": "No approved articles are waiting for publication."
           },
           "outcomes": {
-            "title": "Under review by outcomes",
+            "title": "Flagged by client feedback",
             "empty": "No articles where clients often answer \"Did not help\"."
           },
           "verification": {
-            "title": "Freshness review",
-            "empty": "No articles need a freshness review."
+            "title": "Verification",
+            "empty": "No articles need verification."
           }
         },
         "groupsLabel": "Task groups",
@@ -5129,15 +5130,15 @@
         "openAll": "All my approval tasks",
         "verification": {
           "reasons": {
-            "expired": "Review date has passed",
+            "expired": "Verification date has passed",
             "release": "A module release came out",
             "feedback": "Based on client feedback",
-            "manual": "Sent for review"
+            "manual": "Sent for verification"
           },
-          "until": "Reviewed until {date}",
+          "until": "Verified until {date}",
           "escalated": "Passed to the space managers",
           "confirm": "Still accurate",
-          "done": "Freshness confirmed, the date is extended.",
+          "done": "Verification confirmed, the date is extended.",
           "errors": {
             "forbidden": "The article owner or a publisher of the space can confirm.",
             "not_found": "Article not found.",
@@ -5164,7 +5165,8 @@
           "choose": "Choose a reviewer",
           "none": "Nobody to choose: there is no other staff member with the reviewer level in this space.",
           "submit": "Send for review",
-          "hint": "While the article is in review, its text does not change."
+          "hint": "While the article is in review, its text does not change.",
+          "saving": "Saving your last edit: the button becomes available in a few seconds."
         },
         "withdraw": {
           "submit": "Back to draft",
@@ -5172,7 +5174,10 @@
         },
         "reject": {
           "submit": "Reject version",
-          "hint": "A rejected version stays in history and the language is free for a new draft."
+          "hint": "A rejected version stays in history and the language is free for a new draft.",
+          "question": "Reject version {number}? This cannot be undone.",
+          "confirm": "Reject",
+          "cancel": "Cancel"
         },
         "publish": {
           "title": "Publication",
@@ -5196,7 +5201,8 @@
           "commented": "The comment was added.",
           "replied": "The reply was added.",
           "resolved": "The comment was closed.",
-          "scheduled": "Publication is scheduled for the chosen time."
+          "scheduled": "Publication is scheduled for the chosen time.",
+          "scheduledAt": "Publication is scheduled for {time} Tashkent time. Until then clients see the previous version."
         },
         "errors": {
           "forbidden": "You do not have enough rights in the space of this article.",
@@ -5209,7 +5215,8 @@
           "publish_review": "Cannot publish: the article has not passed every step of the space rule.",
           "publish_four_eyes": "The author does not publish their own article: another publisher must do it.",
           "publish_public": "Only a version approved under the space rule by someone other than the author can be opened to everyone.",
-          "publish_urgent_first": "Only a fix of an already published article can be urgent."
+          "publish_urgent_first": "Only a fix of an already published article can be urgent.",
+          "unsaved": "Your last edit is not saved yet: wait for \"Saved\" and send again."
         }
       },
       "review": {
@@ -5287,7 +5294,7 @@
           "move": "Move",
           "owner": "Change owner",
           "tag": "Tag",
-          "verify": "Send for freshness review"
+          "verify": "Send for verification"
         },
         "space": "Space",
         "section": "Section",
@@ -5313,7 +5320,7 @@
           "forbidden": "You do not have enough rights for this action."
         },
         "selectColumn": "Selection",
-        "verifyHint": "A publisher sends published articles for review: the owner gets a task in \"My tasks\"."
+        "verifyHint": "A publisher sends published articles for verification: the owner gets a task in \"My tasks\"."
       },
       "templates": {
         "kb": "Knowledge base",
@@ -5582,7 +5589,9 @@
         "publish": {
           "title": "Before publishing: what changed",
           "confirm": "Confirm publishing",
-          "cancel": "Cancel"
+          "cancel": "Cancel",
+          "stale": "The text changed after the changes were opened. Refresh them to publish what you see.",
+          "refresh": "Refresh changes"
         },
         "history": {
           "note": "What changed",
@@ -5631,7 +5640,8 @@
         "keep": "Keep editing",
         "failed": "That did not work. Try again.",
         "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
-        "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now."
+        "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now.",
+        "lost": "{name} is now editing the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: ask for the draft and move them over."
       },
       "blocks": {
         "codeBlock": "Error text or code",
@@ -6188,7 +6198,7 @@
         "follow_up_requested": "Urgent edit of article {number} is waiting for your review",
         "schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
         "verify_due": "Article {number}: confirm that it is up to date",
-        "verify_escalated": "Article {number} has been waiting for a freshness check for more than 14 days"
+        "verify_escalated": "Article {number} has been waiting for verification for more than 14 days"
       },
       "text": "\"{title}\". Open the article in the portal workspace to continue."
     }

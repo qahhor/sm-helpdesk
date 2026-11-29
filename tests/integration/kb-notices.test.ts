@@ -49,17 +49,17 @@ test('each flow event notifies its addressee in the same transaction', async () 
   const care = await member('care');
   // Справка в два шага: запрос рецензенту, следующий шаг Customer Care, утверждение автору.
   const help = await submitted(author, reviewer, 'help');
-  expect(await bell(reviewer.userId)).toEqual([{ kind: 'kb_review_requested', payload: { number: help.number } }]);
+  expect(await bell(reviewer.userId)).toEqual([{ kind: 'kb_review_requested', payload: { number: help.number, locale: 'ru' } }]);
   await decideReview(staffCtx(reviewer), { reviewId: help.reviewId, decision: 'approve', nextReviewerId: care.userId });
-  expect(await bell(care.userId)).toEqual([{ kind: 'kb_review_requested', payload: { number: help.number } }]);
+  expect(await bell(care.userId)).toEqual([{ kind: 'kb_review_requested', payload: { number: help.number, locale: 'ru' } }]);
   const second = (await reviewOf(staffCtx(care), { number: help.number }))!.reviews.find((r) => r.step === 2)!;
   await decideReview(staffCtx(care), { reviewId: second.reviewId, decision: 'approve', customerDataChecked: true });
-  expect(await bell(author.userId)).toEqual([{ kind: 'kb_review_approved', payload: { number: help.number } }]);
+  expect(await bell(author.userId)).toEqual([{ kind: 'kb_review_approved', payload: { number: help.number, locale: 'ru' } }]);
   // Возврат автору.
   const clients = await submitted(author, reviewer);
   await addReviewComment(staffCtx(reviewer), { number: clients.number, versionId: clients.versionId, blockId: 'step000001', body: 'Какой раздел?' });
   await decideReview(staffCtx(reviewer), { reviewId: clients.reviewId, decision: 'return' });
-  expect((await bell(author.userId)).at(-1)).toEqual({ kind: 'kb_review_returned', payload: { number: clients.number } });
+  expect((await bell(author.userId)).at(-1)).toEqual({ kind: 'kb_review_returned', payload: { number: clients.number, locale: 'ru' } });
   // Откат решения не оставляет уведомления.
   const again = await submitted(author, reviewer);
   const before = (await bell(author.userId)).length;
@@ -89,7 +89,7 @@ test('letters go out only when the space policy asks for them', async () => {
   const reviewer = await member('agent_l1', 3);
   const d = await submitted(author, reviewer);
   const mail = (await pools.root.query(`select recipient_user_id, payload from hdn_outbox where template = 'staff_kb_flow'`)).rows;
-  expect(mail).toEqual([{ recipient_user_id: reviewer.userId, payload: expect.objectContaining({ event: 'review_requested', number: d.number, url: `/agent/kb/review/${d.number}` }) }]);
+  expect(mail).toEqual([{ recipient_user_id: reviewer.userId, payload: expect.objectContaining({ event: 'review_requested', number: d.number, url: `/agent/kb/review/${d.number}?locale=ru` }) }]);
 });
 
 test('notification opens the review page or the editor', () => {
@@ -98,6 +98,9 @@ test('notification opens the review page or the editor', () => {
   expect(flowNoticePath('kb_review_requested', 12)).toBe('/agent/kb/review/12');
   expect(flowNoticePath('kb_follow_up_requested', 12)).toBe('/agent/kb/review/12');
   for (const kind of ['kb_review_returned', 'kb_review_approved', 'kb_schedule_stale', 'kb_verify_due', 'kb_verify_escalated'] as const) expect(flowNoticePath(kind, 12)).toBe('/agent/solutions/12');
+  // Язык версии согласования: рецензент перевода попадает на рецензию этого языка (проверка K1-K2, F10).
+  expect(flowNoticePath('kb_review_requested', 12, 'uz')).toBe('/agent/kb/review/12?locale=uz');
+  expect(flowNoticePath('kb_review_returned', 12, 'en')).toBe('/agent/solutions/12?locale=en');
 });
 
 test('database accepts every kind of the list and refuses an unknown one', async () => {

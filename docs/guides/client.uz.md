@@ -12,7 +12,7 @@ Smartup Hub - Smartup qo'llab-quvvatlash portali. Bu yerda muammo haqida xabar b
 >
 > Portal manzili: {portal manzili}. Smartup Web va mobil ilovadagi Smartup hisobingiz bilan kiring: «Smartup orqali kirish» tugmasi.
 >
-> Yangi murojaatga birinchi bo'lib Tez AI-yordamchisi javob beradi: u mos chop etilgan yechimni taklif qiladi yoki murojaatni xodimga topshiradi va javob muddatini aytadi. U o'z matnini yozmaydi, faqat bazadagi yechimlarni ko'rsatadi. Xodimni istalgan vaqtda «Xodim kerak» tugmasi bilan chaqirish mumkin. Yordamchi faqat tashkilotingiz murojaatlarni AI bilan qayta ishlashga yozma rozilik bergan bo'lsa ishlaydi: rozilik matni xatga ilova qilingan. Rozilik bo'lmaguncha murojaatlarni darhol xodimlar oladi. Istalgan vaqtda shu xatga javob yozib, rad etish mumkin.
+> Yangi murojaatga birinchi bo'lib Tez AI-yordamchisi javob beradi: u mos e'lon qilingan yechimni taklif qiladi yoki murojaatni xodimga topshiradi va javob muddatini aytadi. U o'z matnini yozmaydi, faqat bazadagi yechimlarni ko'rsatadi. Xodimni istalgan vaqtda «Xodim kerak» tugmasi bilan chaqirish mumkin. Yordamchi faqat tashkilotingiz murojaatlarni AI bilan qayta ishlashga yozma rozilik bergan bo'lsa ishlaydi: rozilik matni xatga ilova qilingan. Rozilik bo'lmaguncha murojaatlarni darhol xodimlar oladi. Istalgan vaqtda shu xatga javob yozib, rad etish mumkin.
 >
 > Qo'llanma xatga ilova qilingan. Tushunarsiz narsa bo'lsa, shu xatga javob yozing.
 >
@@ -96,7 +96,7 @@ G'oyalarda telefon, STIR va boshqa ma'lumotlarni yozmang: g'oyani barcha tashkil
 
 ## 9. Tez AI-yordamchisi
 
-Yangi murojaatga birinchi bo'lib qo'llab-quvvatlashning AI-yordamchisi Tez javob beradi. Uning xabarida «Tez · AI-yordamchi» imzosi va javob yechimlar bazasi bo'yicha AI tomonidan tayyorlangani haqida qator bor. Tez faqat chop etilgan yechimlarni ko'rsatadi: sarlavha va qadamlar yechim sahifasidagi bilan bir xil.
+Yangi murojaatga birinchi bo'lib qo'llab-quvvatlashning AI-yordamchisi Tez javob beradi. Uning xabarida «Tez · AI-yordamchi» imzosi va javob yechimlar bazasi bo'yicha AI tomonidan tayyorlangani haqida qator bor. Tez faqat e'lon qilingan yechimlarni ko'rsatadi: sarlavha va qadamlar yechim sahifasidagi bilan bir xil.
 
 Javob ostida uchta tugma: «Yordam berdi» (murojaat hal qilindi), «Yordam bermadi» va «Xodim kerak» (murojaat xodimga o'tadi, Tez javob muddatini aytadi). Ikki yechim mos kelsa, Tez qaysi biri yaqinroq ekanini so'raydi. To'lov, shartnoma, kirish huquqlari, ma'lumotlarni o'chirish va boshqa muhim mavzularda Tez javob bermaydi: bunday murojaatlar darhol xodimga o'tadi. Xuddi shu tugmalar xatda va Telegramda ham bor.
 
@@ -106,4 +106,4 @@ Agar xato qo'llab-quvvatlashga allaqachon ma'lum bo'lsa, yangi murojaat formasi 
 
 Ma'lum muammo bilan bog'langan murojaatda uning holati bilan blok bor. Muammo bo'yicha yangiliklar murojaatga, pochtaga va Telegramga oddiy javoblar kabi keladi. Muammo tuzatilgach, murojaat «Hal qilindi» holatiga o'tadi: hammasi ishlayotganini tasdiqlang yoki murojaatni qayta oching. Ma'lum muammolar va oxirgi 30 kunda tuzatilganlar ro'yxati: bosh sahifadagi «Ma'lum muammolar» sahifasi.
 
-Rejali ishlar, nosozliklar va yangiliklarni qo'llab-quvvatlash e'lonlar bilan chop etadi: kabinet sahifalari ustida, bosh sahifada va qo'llab-quvvatlash oynasida banner. Bannerni xoch bilan yopish mumkin: u sizda kabinetda ham, Smartup Webda ham boshqa chiqmaydi, hamkasblaringizda qoladi. Amaldagi va 90 kun ichida tugagan e'lonlar: bosh sahifadagi «E'lonlar» sahifasi. Nosozlik paytida Tez bu haqda murojaatda xabar beradi va murojaatni darhol xodimga topshiradi.
+Rejali ishlar, nosozliklar va yangiliklar haqida qo'llab-quvvatlash e'lonlar orqali xabar beradi: kabinet sahifalari ustida, bosh sahifada va qo'llab-quvvatlash oynasida banner. Bannerni xoch bilan yopish mumkin: u sizda kabinetda ham, Smartup Webda ham boshqa chiqmaydi, hamkasblaringizda qoladi. Amaldagi va 90 kun ichida tugagan e'lonlar: bosh sahifadagi «E'lonlar» sahifasi. Nosozlik paytida Tez bu haqda murojaatda xabar beradi va murojaatni darhol xodimga topshiradi.

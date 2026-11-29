@@ -20,7 +20,7 @@ export type VersionLabels = {
   };
   edit: { button: string; hint: string; failed: string };
   whatChanged: { button: string; title: string; titleField: string; summaryField: string; loading: string; failed: string; none: string; close: string };
-  publish: { title: string; confirm: string; cancel: string };
+  publish: { title: string; confirm: string; cancel: string; stale: string; refresh: string };
   history: {
     compareTitle: string;
     from: string;

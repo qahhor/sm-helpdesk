@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
@@ -101,5 +102,10 @@ test('author creates a block, inserts it with slash into two articles, publisher
   await page.getByRole('button', { name: 'Опубликовать черновик: Русский' }).click();
   await expect(page.getByText('Блок опубликован, статьи с ним обновлены.')).toBeVisible();
   for (const number of [first, second]) expect(await clientText(browser, number)).toContain('Перезапустите кассу и дождитесь обмена (версия 2)');
+  // Страница блока со списком использований: без серьёзных замечаний axe, ссылки в тексте различимы (проверка K1-K2, F7).
+  await page.goto(blockPage);
+  await expect(page.getByRole('main').getByRole('link', { name: new RegExp(`${first}$`) }).first()).toBeVisible();
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
   await page.context().close();
 });

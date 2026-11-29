@@ -151,3 +151,12 @@ export const TEMPLATE_POSITION_MAX = 10_000;
 /** Заметка до 5000 знаков (hdk_staff_notes_c1); на экране статьи до 200 заметок. */
 export const STAFF_NOTE_MAX = 5000;
 export const STAFF_NOTES_LIMIT = 200;
+
+// --- Список статей базы знаний (веха K1, задача 9; ТЗ 18.9; решение 18 плана K1) ---
+
+/** Сколько строк показывает список /agent/kb за раз; поиск по заголовку до 200 знаков. */
+export const KB_LIST_LIMIT = 200;
+export const KB_LIST_QUERY_MAX = 200;
+/** Статус языка в списке: нет, только черновик, опубликован, опубликован машинный, устарел после правки оригинала. */
+export const KB_LANGUAGE_STATES = ['none', 'draft', 'published', 'machine', 'outdated'] as const;
+export type KbLanguageState = (typeof KB_LANGUAGE_STATES)[number];

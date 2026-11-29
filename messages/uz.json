@@ -784,7 +784,8 @@
         "metrics": "Ko'rsatkichlar",
         "digests": "Xulosalar",
         "aiReview": "AI javoblari tahlili",
-        "all": "Barcha sozlamalar"
+        "all": "Barcha sozlamalar",
+        "kb": "Bilimlar bazasi"
       }
     },
     "breadcrumbs": "Yo'l",
@@ -5073,6 +5074,68 @@
           "invalid_input": "Eslatma bo'sh yoki ruxsat etilganidan uzun.",
           "not_found": "Eslatma topilmadi. Sahifani yangilang.",
           "failed": "Eslatmani saqlab bo'lmadi. Yana urinib ko'ring."
+        }
+      },
+      "list": {
+        "kb": "Bilimlar bazasi",
+        "title": "Bilimlar bazasi",
+        "create": "Yangi maqola",
+        "sectionsNav": "Bilimlar bazasi bo'limlari",
+        "links": {
+          "templates": "Maqola shablonlari",
+          "spaces": "Makonlar",
+          "solutions": "Barcha yechimlar"
+        },
+        "listLabel": "Bilimlar bazasi maqolalari",
+        "columns": {
+          "article": "Maqola",
+          "type": "Turi",
+          "useful": "Foydasi",
+          "updated": "Yangilangan"
+        },
+        "languages": {
+          "none": "Yo'q",
+          "draft": "Qoralama",
+          "published": "E'lon qilingan",
+          "machine": "Mashina tarjimasi",
+          "outdated": "Eskirgan"
+        },
+        "helped": "{percent}% yordam berdi",
+        "noOutcomes": "Baholar yo'q",
+        "owner": "Egasi: {name}",
+        "unknownOwner": "xodim",
+        "filters": {
+          "label": "Maqolalar filtrlari",
+          "q": "Sarlavha bo'yicha qidirish",
+          "space": "Makon",
+          "section": "Bo'lim",
+          "type": "Turi",
+          "locale": "Til",
+          "owner": "Egasi",
+          "mine": "Mening maqolalarim",
+          "any": "Istalgan",
+          "apply": "Ko'rsatish",
+          "reset": "Filtrlarni tozalash"
+        },
+        "empty": {
+          "title": "Hozircha maqolalar yo'q",
+          "text": "Birinchi maqolani \"Yangi maqola\" tugmasi bilan yarating.",
+          "filteredTitle": "Hech narsa topilmadi",
+          "filteredText": "Filtrlarni o'zgartiring yoki tozalang."
+        },
+        "new": {
+          "title": "Yangi maqola",
+          "template": "Shablon",
+          "templateHint": "Shablon maqolaning birinchi bloklarini belgilaydi. Uni muharrirda o'zgartirish mumkin.",
+          "noTemplate": "Tur qolipi",
+          "internalForced": "Bu makon maqolalari va reglamentlarni faqat xodimlar ko'radi.",
+          "submit": "Maqola yaratish",
+          "errors": {
+            "forbidden": "Bu makonda maqola yoza olmaysiz.",
+            "invalid_input": "Maydonlarni tekshiring: bo'lim tanlangan makondan, shablon tanlangan tur va tildan bo'lishi kerak.",
+            "not_found": "Makon yoki shablon topilmadi.",
+            "conflict": "Makon bunchalik keng ko'rinadigan maqolalarni qabul qilmaydi. \"Faqat xodim orqali\" belgisini qo'ying."
+          }
         }
       }
     }

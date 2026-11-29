@@ -93,6 +93,9 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Пространства базы знаний (веха K0, задача 5): администратор управляет всеми тремя пространствами.
   { route: `${A}/kb/spaces`, path: '/ru/agent/kb/spaces', who: 'admin' },
   { route: `${A}/kb/spaces/[code]`, path: '/ru/agent/kb/spaces/internal', who: 'admin', walk: true },
+  // Список статей базы знаний и новая статья (веха K1, задача 9).
+  { route: `${A}/kb`, path: '/ru/agent/kb', who: 'admin', walk: true },
+  { route: `${A}/kb/new`, path: '/ru/agent/kb/new', who: 'admin' },
   // Шаблоны статей (веха K1, задача 5): шаблон по умолчанию решения на русском пишет миграция 0151.
   { route: `${A}/kb/templates`, path: '/ru/agent/kb/templates', who: 'admin' },
   { route: `${A}/kb/templates/[id]`, path: '/ru/agent/kb/templates/019ad000-0000-7000-8000-000000000001', who: 'admin', walk: true },

@@ -784,7 +784,8 @@
         "metrics": "Metrics",
         "digests": "Digests",
         "aiReview": "AI answer review",
-        "all": "All settings"
+        "all": "All settings",
+        "kb": "Knowledge base"
       }
     },
     "breadcrumbs": "Path",
@@ -5073,6 +5074,68 @@
           "invalid_input": "The note is empty or too long.",
           "not_found": "Note not found. Refresh the page.",
           "failed": "Could not save the note. Try again."
+        }
+      },
+      "list": {
+        "kb": "Knowledge base",
+        "title": "Knowledge base",
+        "create": "New article",
+        "sectionsNav": "Knowledge base sections",
+        "links": {
+          "templates": "Article templates",
+          "spaces": "Spaces",
+          "solutions": "All solutions"
+        },
+        "listLabel": "Knowledge base articles",
+        "columns": {
+          "article": "Article",
+          "type": "Type",
+          "useful": "Usefulness",
+          "updated": "Updated"
+        },
+        "languages": {
+          "none": "None",
+          "draft": "Draft",
+          "published": "Published",
+          "machine": "Machine",
+          "outdated": "Outdated"
+        },
+        "helped": "{percent}% helped",
+        "noOutcomes": "No ratings",
+        "owner": "Owner: {name}",
+        "unknownOwner": "staff member",
+        "filters": {
+          "label": "Article filters",
+          "q": "Search by title",
+          "space": "Space",
+          "section": "Section",
+          "type": "Type",
+          "locale": "Language",
+          "owner": "Owner",
+          "mine": "My articles",
+          "any": "Any",
+          "apply": "Show",
+          "reset": "Reset filters"
+        },
+        "empty": {
+          "title": "No articles yet",
+          "text": "Create the first article with the \"New article\" button.",
+          "filteredTitle": "Nothing found",
+          "filteredText": "Change the filters or reset them."
+        },
+        "new": {
+          "title": "New article",
+          "template": "Template",
+          "templateHint": "The template sets the first blocks of the article. You can change them in the editor.",
+          "noTemplate": "Outline of the type",
+          "internalForced": "Articles of this space and regulations are visible to staff only.",
+          "submit": "Create article",
+          "errors": {
+            "forbidden": "You cannot write articles in this space.",
+            "invalid_input": "Check the fields: the section must belong to the chosen space, the template to the chosen type and language.",
+            "not_found": "Space or template not found.",
+            "conflict": "The space does not accept articles visible this widely. Tick \"Staff only\"."
+          }
         }
       }
     }

@@ -41,9 +41,13 @@ const draftInput = z
     // пространство своей аудитории (триггер базы), без вида это решение.
     type: z.enum(ARTICLE_TYPES).optional(),
     spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
+    // Веха K1, задача 9: раздел выбранного пространства ("Новая статья", SK1 шаг 1). Раздел другого пространства
+    // отклоняет база (hdk_articles_f6).
+    sectionId: z.uuid().optional(),
   })
   .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience))
-  .refine((data) => data.doc !== undefined || data.templateId !== undefined);
+  .refine((data) => data.doc !== undefined || data.templateId !== undefined)
+  .refine((data) => !data.sectionId || data.spaceCode !== undefined);
 
 /** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
@@ -69,6 +73,8 @@ export async function createDraftArticle(ctx: StaffContext, input: unknown): Pro
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     // Статья шире пространства (hdk_articles_c11).
     if (pgCode(error) === '23514') throw new HdkError('conflict');
+    // Раздел не этого пространства или неизвестный (hdk_articles_f6).
+    if (pgCode(error) === '23503') throw new HdkError('invalid_input');
     throw error;
   }
 }

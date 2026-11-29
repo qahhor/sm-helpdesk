@@ -9,7 +9,7 @@ import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { solutionSignatures } from '@/modules/hdk/api/signatures';
 import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
-import { listSpaces, spaceDetail } from '@/modules/hdk/api/spaces';
+import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
@@ -130,14 +130,13 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const place: Locale = isLocale(locale) ? locale : 'ru';
   const k = await getTranslations('agent.kb');
   // Выбор пространства (веха K0, задача 5): пространства, где сотрудник автор и выше, и текущее пространство статьи.
-  const visibleSpaces = await listSpaces(staff);
+  // Веха K1, задача 9: пространства с разделами одной транзакцией (visibleSections вместо spaceDetail на каждое
+  // пространство, долг 0193, пункт 12).
+  const visibleSpaces = await visibleSections(staff);
   const spaceChoices: SpaceChoice[] = [];
   for (const space of visibleSpaces) {
     if (space.level < KB_LEVELS.author && space.spaceId !== state.spaceId) continue;
-    // Долг (проверка K0, F19): spaceDetail на каждое пространство, отдельная транзакция на каждое; при росте числа
-    // пространств нужна одна функция api "разделы видимых пространств" (после потока сервера K0).
-    const detail = await spaceDetail(staff, { code: space.code });
-    const sections = detail?.sections ?? [];
+    const sections = space.sections;
     const nameOf = new Map(sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))]));
     const paths = sectionPaths(sections, (sectionId) => nameOf.get(sectionId) ?? '');
     spaceChoices.push({

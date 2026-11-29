@@ -100,6 +100,10 @@ test('scheduled version is visible to staff and not to the client until its time
   await approve(author, d, v2, { first: await member('agent_l1', 3) });
   // Раньше чем через 5 минут дату не назначить.
   await expect(publish(publisher, d, v2, { mode: 'schedule', scheduledAt: later(2).toISOString() })).rejects.toMatchObject({ code: 'invalid_input' });
+  // "Сразу" с датой и дата без режима не публикуются сразу: выбор и дата не согласованы (проверка K1-K2, F1).
+  await expect(publish(publisher, d, v2, { mode: 'now', scheduledAt: later(30).toISOString() })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(publish(publisher, d, v2, { scheduledAt: later(30).toISOString() })).rejects.toMatchObject({ code: 'invalid_input' });
+  expect(await versionState(v2)).toBe('approved');
   const at = later(30);
   expect(await publish(publisher, d, v2, { mode: 'schedule', scheduledAt: at.toISOString() })).toEqual({ status: 'scheduled', scheduledAt: at.toISOString() });
   expect(await versionState(v2)).toBe('scheduled');

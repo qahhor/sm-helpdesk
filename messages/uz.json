@@ -5196,7 +5196,8 @@
           "commented": "Izoh qo'shildi.",
           "replied": "Javob qo'shildi.",
           "resolved": "Izoh yopildi.",
-          "scheduled": "Chop etish tanlangan vaqtga belgilandi."
+          "scheduled": "Chop etish tanlangan vaqtga belgilandi.",
+          "scheduledAt": "E'lon qilish Toshkent vaqti bilan {time} ga belgilandi. Shu vaqtgacha mijozlar avvalgi versiyani ko'radi."
         },
         "errors": {
           "forbidden": "Maqola maydonida bu amal uchun huquqingiz yetarli emas.",

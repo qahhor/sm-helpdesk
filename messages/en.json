@@ -5196,7 +5196,8 @@
           "commented": "The comment was added.",
           "replied": "The reply was added.",
           "resolved": "The comment was closed.",
-          "scheduled": "Publication is scheduled for the chosen time."
+          "scheduled": "Publication is scheduled for the chosen time.",
+          "scheduledAt": "Publication is scheduled for {time} Tashkent time. Until then clients see the previous version."
         },
         "errors": {
           "forbidden": "You do not have enough rights in the space of this article.",

@@ -2,13 +2,13 @@ import { getTranslations } from 'next-intl/server';
 import type { ReviewPageData } from '@/modules/hdk/api/review-page';
 import type { StaffMember } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
-import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { publishApprovedAction, rejectVersionAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
 import { LiveRevision } from './LiveRevision';
+import { ScheduleFields } from './ScheduleFields';
 import { STATE_TONE } from './tones';
 
 // Панель согласования версии (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4537-4559 "[На проверку]"; решение 0214): состояние,
@@ -90,24 +90,7 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
               <input type="checkbox" name="confirmFindings" className="size-4 accent-primary" />
               {f('publish.confirm')}
             </label>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="text-sm font-semibold">{f('publish.when')}</legend>
-              <label className="flex min-h-control-small items-center gap-2 text-sm">
-                <input type="radio" name="mode" value="now" defaultChecked className="size-4 accent-primary" />
-                {f('publish.now')}
-              </label>
-              <label className="flex min-h-control-small items-center gap-2 text-sm">
-                <input type="radio" name="mode" value="schedule" className="size-4 accent-primary" />
-                {f('publish.schedule')}
-              </label>
-              <label className="flex flex-col gap-1 text-sm" htmlFor="flow-publish-at">
-                {f('publish.at')}
-                <Input id="flow-publish-at" name="scheduledAt" type="datetime-local" className="max-w-xs" aria-describedby="flow-publish-at-hint" />
-              </label>
-              <p id="flow-publish-at-hint" className="text-sm text-secondary-foreground">
-                {f('publish.atHint')}
-              </p>
-            </fieldset>
+            <ScheduleFields labels={{ when: f('publish.when'), now: f('publish.now'), schedule: f('publish.schedule'), at: f('publish.at'), atHint: f('publish.atHint') }} />
             {data.spaceMaxAudience === 'public' && data.audience !== 'public' && data.locale === data.originalLocale && (
               <label className="flex min-h-control-small items-center gap-2 text-sm">
                 <input type="checkbox" name="makePublic" className="size-4 accent-primary" />

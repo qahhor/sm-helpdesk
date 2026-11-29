@@ -124,14 +124,17 @@ export async function rejectVersionAction(form: FormData): Promise<void> {
 export async function publishApprovedAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   await run(form, async () => {
-    // Веха K2, поток В: сразу или по дате (поле datetime-local по Ташкенту), открыть статью всем.
+    // Веха K2, поток В: сразу или по дате (поле datetime-local по Ташкенту), открыть статью всем. Выбор и дата уходят
+    // как есть: "Сразу" с датой и "По дате" без даты модуль отклоняет (invalid_input), дата молча не отбрасывается
+    // (проверка K1-K2, F1).
     const at = text(form, 'scheduledAt');
     const scheduled = form.get('mode') === 'schedule';
     const outcome = await publishSolution(staff, {
       ...versionRef(form),
       revision: text(form, 'revision'),
       confirmFindings: form.has('confirmFindings'),
-      ...(scheduled ? { mode: 'schedule', scheduledAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at) ? `${at}:00+05:00` : at } : {}),
+      ...(scheduled ? { mode: 'schedule' } : {}),
+      ...(at ? { scheduledAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at) ? `${at}:00+05:00` : at } : {}),
       ...(!scheduled && form.has('makePublic') ? { makePublic: true } : {}),
     });
     if (outcome.status === 'published') return 'done=published';

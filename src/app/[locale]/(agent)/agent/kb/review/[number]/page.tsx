@@ -49,7 +49,7 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
   const title = data.version.title || r('untitled');
   const notice =
     query.done && DONE.has(query.done) ? (
-      <Alert tone="success">{f(`done.${query.done}`)}</Alert>
+      <Alert tone="success">{query.done === 'scheduled' && data.version.scheduledAt ? f('done.scheduledAt', { time: d.dateTime(data.version.scheduledAt) }) : f(`done.${query.done}`)}</Alert>
     ) : query.error && ERRORS.has(query.error) ? (
       <Alert tone="danger">{f(`errors.${query.error}`)}</Alert>
     ) : null;

@@ -90,6 +90,8 @@ export type VersionRow = {
   productVersion: string | null;
   changeNote: string;
   basedOnVersionId: string | null;
+  /** Веха K2: время публикации по дате (state scheduled), иначе null. */
+  scheduledAt: Date | null;
 };
 
 const versionColumns = {
@@ -105,6 +107,7 @@ const versionColumns = {
   modifiedOn: kbArticleVersions.modifiedOn,
   untrustedConfirmed: kbArticleVersions.untrustedConfirmed,
   summary: kbArticleVersions.summary,
+  scheduledAt: kbArticleVersions.scheduledAt,
   productVersion: kbArticleVersions.productVersion,
   changeNote: kbArticleVersions.changeNote,
   basedOnVersionId: kbArticleVersions.basedOnVersionId,

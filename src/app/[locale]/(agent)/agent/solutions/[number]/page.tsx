@@ -239,7 +239,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const flowNames = Object.fromEntries(directory.map((person) => [person.userId, person.name]));
   const flowNotice =
     flowDone && FLOW_DONE.has(flowDone) ? (
-      <Alert tone="success">{f(`done.${flowDone}`)}</Alert>
+      <Alert tone="success">{flowDone === 'scheduled' && flow?.version.scheduledAt ? f('done.scheduledAt', { time: d.dateTime(flow.version.scheduledAt) }) : f(`done.${flowDone}`)}</Alert>
     ) : flowError && FLOW_ERRORS.has(flowError) ? (
       <Alert tone="danger">{f(`errors.${flowError}`)}</Alert>
     ) : null;

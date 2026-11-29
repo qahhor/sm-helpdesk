@@ -1,5 +1,6 @@
 import 'server-only';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import type { NotificationRow } from '@/modules/hdn/api/notifications';
 import type { NotificationItem } from '@/ui/components/NotificationsList';
 
@@ -7,7 +8,7 @@ import type { NotificationItem } from '@/ui/components/NotificationsList';
 
 export async function notificationItems(rows: NotificationRow[]): Promise<NotificationItem[]> {
   const t = await getTranslations('common.notifications.kinds');
-  const format = await getFormatter();
+  const d = await getDates();
   return rows.map((row) => ({
     id: row.notificationId,
     // rule: название правила автоматизации в уведомлениях правил (веха M8).
@@ -25,7 +26,7 @@ export async function notificationItems(rows: NotificationRow[]): Promise<Notifi
     }),
     // Тема обращения из уведомления: её записала транзакция события вместе с номером.
     detail: row.ticketNumber !== null && typeof row.payload.title === 'string' && row.payload.title ? row.payload.title : null,
-    time: format.dateTime(row.createdOn, { dateStyle: 'medium', timeStyle: 'short' }),
+    time: d.dateTime(row.createdOn),
     unread: row.readOn === null,
   }));
 }

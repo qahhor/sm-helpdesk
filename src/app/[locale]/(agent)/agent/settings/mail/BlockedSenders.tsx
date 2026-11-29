@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { unblockAction } from './actions';
@@ -7,7 +8,7 @@ import { unblockAction } from './actions';
 
 export async function BlockedSenders({ senders }: { senders: { address: string; createdOn: Date }[] }) {
   const t = await getTranslations('agent.settings.mail.blocked');
-  const format = await getFormatter();
+  const d = await getDates();
   return (
     <section aria-labelledby="mail-blocked" className="flex flex-col gap-3">
       <h2 id="mail-blocked" className="text-lg font-semibold">
@@ -24,7 +25,7 @@ export async function BlockedSenders({ senders }: { senders: { address: string; 
                 <li key={sender.address} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                   <span>
                     <span className="break-all font-semibold">{sender.address}</span>{' '}
-                    <span className="text-muted-foreground">{t('since', { time: format.dateTime(sender.createdOn, { dateStyle: 'medium' }) })}</span>
+                    <span className="text-muted-foreground">{t('since', { time: d.date(sender.createdOn) })}</span>
                   </span>
                   <form action={unblockAction}>
                     <input type="hidden" name="address" value={sender.address} />

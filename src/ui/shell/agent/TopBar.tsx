@@ -18,15 +18,15 @@ import { type NavGroupView, SectionsMenu } from './SectionsMenu';
  * только программа экранного доступа (как в шапке клиента): панель помещается в экран 360 px без прокрутки вбок
  * (волна 5, задача 1). Логотип не сжимается.
  */
-export async function TopBar({ userMenu, bell, role }: { userMenu?: ReactNode; bell?: ReactNode; role: StaffRole | null }) {
+export async function TopBar({ userMenu, bell, role, kbManager = false }: { userMenu?: ReactNode; bell?: ReactNode; role: StaffRole | null; kbManager?: boolean }) {
   const t = await getTranslations();
   const groups: NavGroupView[] = AGENT_NAV_GROUPS.map((group) => ({
     key: group.key,
     label: t(`agent.nav.groups.${group.key}`),
-    items: visibleItems(group, ENABLED_MILESTONES, role).map((item) => ({
+    items: visibleItems(group, ENABLED_MILESTONES, role, { kbManager }).map((item) => ({
       key: item.key,
       href: item.href,
-      label: t(`agent.nav.items.${item.key}`),
+      label: t(item.labelKey ?? `agent.nav.items.${item.key}`),
     })),
   }));
 

@@ -10,14 +10,19 @@ import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../do
 import { HdkError } from '../error';
 import { readAllowedDomains } from './publish';
 import { solutionNumbersTx } from './refs';
+import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import {
   ARTICLE_NUMBER_MAX,
-  KB_AUDIENCES,
+  ARTICLE_TYPE_RULES,
+  ARTICLE_TYPES,
+  type ArticleType,
   KB_PUBLISHER_ROLES,
   KB_WRITER_ROLES,
   type KbAudience,
   REVISION_MAX,
   SOLUTION_LIST_STATUSES,
+  SPACE_CODE_PATTERN,
+  STAFF_AUDIENCES,
   TITLE_MAX,
   type VersionState,
 } from '../pref';
@@ -58,6 +63,11 @@ const listInput = z.strictObject({
   review: z.boolean().optional(),
   /** Решение по языку оригинала и названию (hub seed:pilot): список ограничен 200 строками, поиск по ключу нет. */
   original: z.strictObject({ locale, title: z.string().trim().min(1).max(TITLE_MAX) }).optional(),
+  /** Веха K0, задача 3: пространство по коду и раздел; sectionId null: статьи без раздела. */
+  spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
+  sectionId: z.uuid().nullable().optional(),
+  /** Веха K0, задача 4: статьи с этим тегом (решение 0192). */
+  tagId: z.uuid().optional(),
 });
 const saveInput = z.strictObject({
   number,
@@ -68,25 +78,38 @@ const saveInput = z.strictObject({
   doc: solutionDocSchema,
 });
 const restoreInput = z.strictObject({ number, locale, versionId: z.uuid() });
-const metaInput = z.strictObject({
-  number,
-  moduleId: z.uuid().nullable(),
-  audience: z.enum(KB_AUDIENCES),
-});
+// Аудитория public в K0 не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190).
+// Вид, пространство и раздел (веха K0, задача 3) необязательны: прежние вызовы меняют только модуль и аудиторию.
+const metaInput = z
+  .strictObject({
+    number,
+    moduleId: z.uuid().nullable(),
+    audience: z.enum(STAFF_AUDIENCES),
+    type: z.enum(ARTICLE_TYPES).optional(),
+    spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
+    sectionId: z.uuid().nullable().optional(),
+  })
+  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience));
 
 /** Список решений с фильтрами; mine: "Мои задачи" сотрудника (UX-W-10). */
 export async function listSolutions(ctx: StaffContext, input: unknown): Promise<ListRow[]> {
   const data = parse(listInput, input);
-  return withActor(ctx.actor, (tx) =>
-    listArticlesTx(tx, {
+  return withActor(ctx.actor, async (tx) => {
+    // Пространство не видно сотруднику (уровень 0): пустой список, а не все решения.
+    const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
+    if (data.spaceCode && !space) return [];
+    return listArticlesTx(tx, {
       ...(data.status ? { status: data.status } : {}),
       ...(data.moduleId ? { moduleId: data.moduleId } : {}),
       ...(data.locale ? { locale: data.locale } : {}),
       ...(data.mine ? { mineOf: ctx.actor.userId } : {}),
       ...(data.review ? { review: true } : {}),
       ...(data.original ? { original: data.original } : {}),
-    }),
-  );
+      ...(space ? { spaceId: space.spaceId } : {}),
+      ...(data.sectionId !== undefined ? { sectionId: data.sectionId } : {}),
+      ...(data.tagId ? { tagId: data.tagId } : {}),
+    });
+  });
 }
 
 export type EditorVersion = {
@@ -103,6 +126,10 @@ export type SolutionEditorState = {
   number: number;
   moduleId: string | null;
   audience: KbAudience;
+  /** Вид, пространство и раздел (веха K0, задача 3). */
+  type: ArticleType;
+  spaceId: string;
+  sectionId: string | null;
   originalLocale: Locale;
   archived: boolean;
   locale: Locale;
@@ -150,6 +177,9 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
       number: article.number,
       moduleId: article.moduleId,
       audience: article.audience,
+      type: article.type,
+      spaceId: article.spaceId,
+      sectionId: article.sectionId,
       originalLocale: article.originalLocale,
       archived: article.status === 'archived',
       agentDraft: article.isAgentDraft ? { revisesNumber: article.revisesArticleId ? ((await solutionNumbersTx(tx, [article.revisesArticleId])).get(article.revisesArticleId) ?? null) : null } : null,
@@ -230,34 +260,52 @@ export async function restoreSolutionVersion(ctx: StaffContext, input: unknown):
   });
 }
 
+/** Где статья после правки: экран редактора показывает пространство и раздел, куда её перенёс переключатель аудитории. */
+export type SolutionPlacement = { spaceCode: string; sectionId: string | null; audience: KbAudience; type: ArticleType };
+
 /**
- * Модуль и флаг "только через сотрудника" (аудитория internal, FR-SOL-17). Сузить может любой, кто пишет черновики;
- * открыть опубликованное решение клиентам только публикующий (триггер базы).
+ * Модуль и флаг "только через сотрудника" (аудитория internal, FR-SOL-17), вид, пространство и раздел. Сузить может
+ * любой, кто пишет черновики; открыть опубликованное решение клиентам только публикующий (триггер базы).
  */
-export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promise<void> {
+export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promise<SolutionPlacement> {
   requireWriter(ctx);
   const data = parse(metaInput, input);
   let changed: { articleId: string } | null = null;
+  let placement: SolutionPlacement;
   try {
-    changed = await withActor(ctx.actor, async (tx) => {
+    ({ changed, placement } = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if (article.status !== 'active') throw new HdkError('forbidden');
+      const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
+      if (data.spaceCode && !space) throw new HdkError('not_found');
       await updateMetaTx(tx, article, {
         moduleId: data.moduleId,
         audience: data.audience,
+        ...(data.type ? { type: data.type } : {}),
+        ...(space ? { spaceId: space.spaceId } : {}),
+        ...(data.sectionId !== undefined ? { sectionId: data.sectionId } : {}),
       });
-      return article.moduleId !== data.moduleId ? { articleId: article.articleId } : null;
-    });
+      // Пространство и раздел мог поменять триггер базы (переключатель аудитории): читаем строку заново.
+      const after = (await articleByNumberTx(tx, data.number)) ?? article;
+      const afterSpace = await spaceByIdTx(tx, after.spaceId);
+      return {
+        changed: article.moduleId !== data.moduleId ? { articleId: article.articleId } : null,
+        placement: { spaceCode: afterSpace?.code ?? '', sectionId: after.sectionId, audience: after.audience, type: after.type },
+      };
+    }));
   } catch (error) {
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
-    // Модуль не из справочника.
+    // Модуль не из справочника, раздел из другого пространства.
     if (pgCode(error) === '23503') throw new HdkError('invalid_input');
+    // Статья шире пространства, регламент не internal (ограничения hdk_articles_c11, c12): сначала сузить аудиторию.
+    if (pgCode(error) === '23514') throw new HdkError('conflict');
     throw error;
   }
   // Модуль даёт прибавку в подсказке (решение 17): строки индекса берут его из статьи. Аудиторию индекс получает
   // каскадом от копии для читателей сразу, без задачи.
   if (changed) await enqueue('kb.index', changed);
+  return placement;
 }
 
 

@@ -1,0 +1,401 @@
+import 'server-only';
+import * as z from 'zod';
+import type { Tx } from '@/db/client';
+import { type SystemActor, withActor } from '@/db/with-actor';
+import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { moduleCatalog } from '@/modules/hdr/api';
+import {
+  deleteSectionTx,
+  insertSectionTx,
+  insertSpaceTx,
+  levelsTx,
+  markDistributedTx,
+  levelTx,
+  membersTx,
+  moduleSectionNames,
+  type Names,
+  placeByModuleTx,
+  nextSpacePositionTx,
+  saveSectionTextsTx,
+  saveSpaceTextsTx,
+  sectionByIdTx,
+  type SectionRow,
+  sectionsTx,
+  setLevelTx,
+  setSectionModuleTx,
+  setSectionParentTx,
+  shiftSectionTx,
+  spaceByCodeTx,
+  type SpaceRow,
+  spacesTx,
+  spaceTextsTx,
+  updateSpaceTx,
+} from '../core/spaces';
+import { HdkError } from '../error';
+import {
+  APPROVAL_STEPS_MAX,
+  DEFAULT_ROLE_LEVELS,
+  KB_LEVEL_MAX,
+  KB_LEVELS,
+  KB_SPACE_ROLES,
+  type KbSpaceRole,
+  SPACE_AUDIENCES,
+  SPACE_CODE_PATTERN,
+  SPACE_CODES,
+  SPACE_DESCRIPTION_MAX,
+  SPACE_NAME_MAX,
+  type SpaceAudience,
+} from '../pref';
+
+// Модуль hdk, слой api: пространства, разделы и уровни доступа (веха K0, задача 2; ТЗ 18.5, 18.11, KB-25, KB-33;
+// решение 0191). Точки входа только для сотрудника. Уровень проверяет и код (ответ "нет прав"), и база (политики
+// миграции 0144). Изменение пространства, уровня роли и личного уровня требует свежего входа (решение 0014), как
+// настройки; разделы меняет управляющий без него. Каждое изменение пишет журнал аудита той же транзакцией.
+//
+// В K0 права ролей остаются как на этапе 1 (решение 0188, пункт 4): точки входа редактора по-прежнему пускают роли
+// черновиков и публикации, поэтому уровень, поднятый выше роли, в K0 действует только в базе. Снизить уровень можно:
+// база закроет пространство или запись.
+
+export type SpaceSummary = {
+  spaceId: string;
+  code: string;
+  maxAudience: SpaceAudience;
+  isDefault: boolean;
+  position: number;
+  /** Уровень сотрудника в пространстве (app.kb_level). */
+  level: number;
+  names: Names;
+};
+
+export type SpaceDetail = SpaceSummary & {
+  approvalPolicy: { steps: number; selfPublish: boolean };
+  descriptions: Names;
+  /** Уровни ролей и личные записи: только управляющему (уровень 5), иначе пусто. */
+  roleLevels: Partial<Record<KbSpaceRole, number>>;
+  members: { userId: string; level: number }[];
+  sections: SectionRow[];
+};
+
+const HELP_SPACE_CODE: (typeof SPACE_CODES)[0] = 'help';
+
+function parse<T>(schema: z.ZodType<T>, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  return parsed.data;
+}
+
+/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
+const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
+
+function requireStaff(ctx: StaffContext): void {
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+}
+
+function requireFresh(ctx: StaffContext): void {
+  requireStaff(ctx);
+  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdkError('stale_session');
+}
+
+const code = z.string().regex(SPACE_CODE_PATTERN);
+const name = z.string().trim().min(1).max(SPACE_NAME_MAX);
+const names = z.strictObject({ ru: name, uz: name.optional(), en: name.optional() });
+const description = z.string().trim().max(SPACE_DESCRIPTION_MAX);
+const levelValue = z.int().min(KB_LEVELS.none).max(KB_LEVEL_MAX);
+
+// Аудитория public до вехи K2 только у Справки (решения 0188, пункт 5, и 0199; база отклоняет её же триггером
+// t_hdk_spaces_no_public): экран Справки передаёт её аудиторию без изменения (решение 0193, пункт 3). Снять в K2.
+const saveSpaceInput = z
+  .strictObject({
+    code,
+    names,
+    descriptions: z.strictObject({ ru: description.optional(), uz: description.optional(), en: description.optional() }).optional(),
+    maxAudience: z.enum(SPACE_AUDIENCES),
+    approvalPolicy: z.strictObject({ steps: z.int().min(1).max(APPROVAL_STEPS_MAX), selfPublish: z.boolean() }).optional(),
+    position: z.int().min(0).max(10_000).optional(),
+  })
+  .refine((data) => data.maxAudience !== 'public' || data.code === HELP_SPACE_CODE);
+const roleLevelInput = z.strictObject({ code, role: z.enum(KB_SPACE_ROLES), level: levelValue });
+const memberLevelInput = z.strictObject({ code, userId: z.uuid(), level: levelValue.nullable() });
+const saveSectionInput = z.strictObject({
+  code,
+  sectionId: z.uuid().optional(),
+  parentId: z.uuid().nullable(),
+  moduleId: z.uuid().nullable().optional(),
+  names,
+});
+const moveSectionInput = z.union([
+  z.strictObject({ sectionId: z.uuid(), direction: z.enum(['up', 'down']) }),
+  z.strictObject({ sectionId: z.uuid(), parentId: z.uuid().nullable() }),
+]);
+const sectionInput = z.strictObject({ sectionId: z.uuid() });
+
+/** Пространство по коду с уровнем актора; не видно: не найдено. Нужен уровень min, иначе нет прав. */
+async function spaceAtTx(tx: Tx, spaceCode: string, min: number): Promise<SpaceRow> {
+  const space = await spaceByCodeTx(tx, spaceCode);
+  if (!space) throw new HdkError('not_found');
+  if ((await levelTx(tx, space.spaceId)) < min) throw new HdkError('forbidden');
+  return space;
+}
+
+/** Нарушение ограничения или внешнего ключа: неверный ввод; отказ политики или триггера защиты: нет прав. */
+function mapDbError(error: unknown, conflict: string[] = []): never {
+  const pg = pgCode(error);
+  if (pg && conflict.includes(pg)) throw new HdkError('conflict');
+  if (pg === '23514' || pg === '23503' || pg === '23505' || pg === '22P02') throw new HdkError('invalid_input');
+  if (pg === '42501') throw new HdkError('forbidden');
+  throw error;
+}
+
+/** Пространства, видимые сотруднику, с его уровнем и названиями (экран пространств, выбор в редакторе). */
+export async function listSpaces(ctx: StaffContext): Promise<SpaceSummary[]> {
+  requireStaff(ctx);
+  return withActor(ctx.actor, async (tx) => {
+    const spaces = await spacesTx(tx);
+    const levels = await levelsTx(tx);
+    const texts = await spaceTextsTx(
+      tx,
+      spaces.map((s) => s.spaceId),
+    );
+    return spaces.map((space) => summary(space, levels.get(space.spaceId) ?? 0, texts.get(space.spaceId)?.names ?? {}));
+  });
+}
+
+function summary(space: SpaceRow, level: number, spaceNames: Names): SpaceSummary {
+  return { spaceId: space.spaceId, code: space.code, maxAudience: space.maxAudience, isDefault: space.isDefault, position: space.position, level, names: spaceNames };
+}
+
+/** Уровни сотрудника по кодам видимых ему пространств. */
+export async function myLevels(ctx: StaffContext): Promise<Record<string, number>> {
+  requireStaff(ctx);
+  return withActor(ctx.actor, async (tx) => {
+    const spaces = await spacesTx(tx);
+    const levels = await levelsTx(tx);
+    return Object.fromEntries(spaces.map((space) => [space.code, levels.get(space.spaceId) ?? 0]));
+  });
+}
+
+/** Пространство с разделами; уровни и личные записи видит только управляющий. Не видно: null. */
+export async function spaceDetail(ctx: StaffContext, input: unknown): Promise<SpaceDetail | null> {
+  requireStaff(ctx);
+  const data = parse(z.strictObject({ code }), input);
+  return withActor(ctx.actor, async (tx) => {
+    const space = await spaceByCodeTx(tx, data.code);
+    if (!space) return null;
+    const level = await levelTx(tx, space.spaceId);
+    if (level < KB_LEVELS.reader) return null;
+    const texts = (await spaceTextsTx(tx, [space.spaceId])).get(space.spaceId) ?? { names: {}, descriptions: {} };
+    const members = level === KB_LEVEL_MAX ? await membersTx(tx, space.spaceId) : [];
+    return {
+      ...summary(space, level, texts.names),
+      approvalPolicy: { steps: space.approvalPolicy.steps, selfPublish: space.approvalPolicy.self_publish },
+      descriptions: texts.descriptions,
+      roleLevels: Object.fromEntries(members.filter((m) => m.role !== null).map((m) => [m.role!, m.level])),
+      members: members.filter((m) => m.userId !== null).map((m) => ({ userId: m.userId!, level: m.level })),
+      sections: await sectionsTx(tx, space.spaceId),
+    };
+  });
+}
+
+/**
+ * Новое пространство (администратор портала) или правка существующего (управляющий): названия, аудитория, правило
+ * согласования, порядок. Сузить аудиторию, пока в пространстве есть статьи шире, нельзя (триггер базы): конфликт.
+ */
+export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ spaceId: string; created: boolean }> {
+  requireStaff(ctx);
+  const data = parse(saveSpaceInput, input);
+  requireFresh(ctx);
+  const policy = data.approvalPolicy ? { steps: data.approvalPolicy.steps, self_publish: data.approvalPolicy.selfPublish } : undefined;
+  try {
+    return await withActor(ctx.actor, async (tx) => {
+      const existing = await spaceByCodeTx(tx, data.code);
+      if (!existing) {
+        if (ctx.actor.staffRole !== 'admin') throw new HdkError('forbidden');
+        const spaceId = await insertSpaceTx(tx, {
+          code: data.code,
+          maxAudience: data.maxAudience,
+          approvalPolicy: policy ?? { steps: 1, self_publish: true },
+          position: data.position ?? (await nextSpacePositionTx(tx)),
+        });
+        await saveSpaceTextsTx(tx, spaceId, data.names, data.descriptions);
+        for (const role of KB_SPACE_ROLES) await setLevelTx(tx, spaceId, { role }, DEFAULT_ROLE_LEVELS[role]);
+        await writeAudit(tx, { action: 'kb.space_created', objectType: 'kb_space', objectId: spaceId, diff: { code: data.code, maxAudience: data.maxAudience } });
+        return { spaceId, created: true };
+      }
+      if ((await levelTx(tx, existing.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
+      await updateSpaceTx(tx, existing.spaceId, { maxAudience: data.maxAudience, ...(policy ? { approvalPolicy: policy } : {}), ...(data.position !== undefined ? { position: data.position } : {}) });
+      await saveSpaceTextsTx(tx, existing.spaceId, data.names, data.descriptions);
+      await writeAudit(tx, {
+        action: 'kb.space_updated',
+        objectType: 'kb_space',
+        objectId: existing.spaceId,
+        diff: {
+          code: data.code,
+          maxAudience: { from: existing.maxAudience, to: data.maxAudience },
+          ...(data.approvalPolicy ? { approvalPolicy: data.approvalPolicy } : {}),
+          ...(data.position !== undefined ? { position: data.position } : {}),
+        },
+      });
+      return { spaceId: existing.spaceId, created: false };
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    // 23514: статьи шире новой аудитории (app.hdk_spaces_audience_guard) или ограничение статьи.
+    mapDbError(error, ['23514']);
+  }
+}
+
+/** Уровень роли в пространстве. Запись роли admin неизменна (и триггер базы). */
+export async function setRoleLevel(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(roleLevelInput, input);
+  requireFresh(ctx);
+  if (data.role === 'admin') throw new HdkError('forbidden');
+  try {
+    await withActor(ctx.actor, async (tx) => {
+      const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
+      const from = await setLevelTx(tx, space.spaceId, { role: data.role }, data.level);
+      await writeAudit(tx, { action: 'kb.level_changed', objectType: 'kb_space', objectId: space.spaceId, diff: { code: data.code, role: data.role, from, to: data.level } });
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapDbError(error);
+  }
+}
+
+/** Личный уровень сотрудника: заменяет уровень его роли; null снимает запись. */
+export async function setMemberLevel(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(memberLevelInput, input);
+  requireFresh(ctx);
+  try {
+    await withActor(ctx.actor, async (tx) => {
+      const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
+      const from = await setLevelTx(tx, space.spaceId, { userId: data.userId }, data.level);
+      await writeAudit(tx, { action: 'kb.member_changed', objectType: 'kb_space', objectId: space.spaceId, diff: { code: data.code, userId: data.userId, from, to: data.level } });
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapDbError(error);
+  }
+}
+
+/** Новый раздел или правка: названия на языках, родитель, модуль. Глубину и пространство родителя проверяет база. */
+export async function saveSection(ctx: StaffContext, input: unknown): Promise<{ sectionId: string; number: number }> {
+  requireStaff(ctx);
+  const data = parse(saveSectionInput, input);
+  try {
+    return await withActor(ctx.actor, async (tx) => {
+      const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
+      let saved: { sectionId: string; number: number };
+      if (data.sectionId) {
+        const section = await sectionByIdTx(tx, data.sectionId);
+        if (!section || section.spaceId !== space.spaceId) throw new HdkError('not_found');
+        await setSectionParentTx(tx, section, data.parentId);
+        if (data.moduleId !== undefined && data.moduleId !== section.moduleId) await setSectionModuleTx(tx, section.sectionId, data.moduleId);
+        saved = { sectionId: section.sectionId, number: section.number };
+      } else saved = await insertSectionTx(tx, { spaceId: space.spaceId, parentId: data.parentId, moduleId: data.moduleId ?? null });
+      await saveSectionTextsTx(tx, saved.sectionId, data.names);
+      await writeAudit(tx, {
+        action: 'kb.section_saved',
+        objectType: 'kb_section',
+        objectId: saved.sectionId,
+        diff: { code: data.code, number: saved.number, parentId: data.parentId, ...(data.moduleId !== undefined ? { moduleId: data.moduleId } : {}), created: !data.sectionId },
+      });
+      return saved;
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapDbError(error);
+  }
+}
+
+/** Раздел выше или ниже среди соседей или под другого родителя (кнопки экрана; перетаскивания нет). */
+export async function moveSection(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(moveSectionInput, input);
+  try {
+    await withActor(ctx.actor, async (tx) => {
+      const section = await sectionByIdTx(tx, data.sectionId);
+      if (!section) throw new HdkError('not_found');
+      if ((await levelTx(tx, section.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
+      const moved = 'direction' in data ? await shiftSectionTx(tx, section, data.direction) : await setSectionParentTx(tx, section, data.parentId);
+      if (!moved) return;
+      await writeAudit(tx, {
+        action: 'kb.section_moved',
+        objectType: 'kb_section',
+        objectId: section.sectionId,
+        diff: { number: section.number, ...('direction' in data ? { direction: data.direction } : { from: section.parentId, to: data.parentId }) },
+      });
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapDbError(error);
+  }
+}
+
+/** Пустой раздел удаляется; со статьями или вложенными разделами: конфликт (внешние ключи базы). */
+export async function deleteSection(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(sectionInput, input);
+  try {
+    await withActor(ctx.actor, async (tx) => {
+      const section = await sectionByIdTx(tx, data.sectionId);
+      if (!section) throw new HdkError('not_found');
+      if ((await levelTx(tx, section.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
+      if (!(await deleteSectionTx(tx, section.sectionId))) throw new HdkError('not_found');
+      await writeAudit(tx, { action: 'kb.section_deleted', objectType: 'kb_section', objectId: section.sectionId, diff: { number: section.number } });
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapDbError(error, ['23503']);
+  }
+}
+
+export type Distribution = {
+  sectionsCreated: number;
+  placed: Record<'clients' | 'internal', number>;
+  /** Пространства, которые уже были разложены (прежним или одновременным запуском): их команда пропустила. */
+  alreadyDistributed: ('clients' | 'internal')[];
+};
+
+/**
+ * Решения этапа 1 по разделам модулей (KB-35; решение 0188, пункт 6; решение 0191). Миграция 0145 уже разложила
+ * статьи по пространствам по аудитории; справочник модулей владелец базы не читает, поэтому разделы модулей и
+ * раздел у статей ставит эта функция от имени системы (команда hub kb:distribute). В "Для клиентов" и "Внутреннем"
+ * у каждого модуля справочника появляется раздел верхнего уровня с названием модуля на его языках; статья с модулем
+ * и без раздела попадает в раздел своего модуля. Номер, адрес, версии, переводы, источники и счётчики не меняются.
+ * Каждое пространство раскладывается один раз (решение 0199): отметка hdk_space_distributions ставится в той же
+ * транзакции, повторный и одновременный запуск пространство пропускают. Так удалённый управляющим раздел модуля не
+ * создаётся снова, а статья, которую автор оставил без раздела, не получает его. Строка журнала с числами, если хоть
+ * одно пространство разложено.
+ */
+export async function distributeToModuleSections(actor: SystemActor): Promise<Distribution> {
+  // Справочник читается до транзакции распределения: модуль hdr отдаёт его своей функцией.
+  const modules = (await moduleCatalog(actor)).map((row) => ({ moduleId: row.moduleId, names: moduleSectionNames(row.name) }));
+  return withActor(actor, async (tx) => {
+    let sectionsCreated = 0;
+    const placed = { clients: 0, internal: 0 };
+    const alreadyDistributed: Distribution['alreadyDistributed'] = [];
+    let distributed = false;
+    for (const code of ['clients', 'internal'] as const) {
+      const space = await spaceByCodeTx(tx, code);
+      if (!space) continue;
+      // Одновременный запуск ждёт здесь на первичном ключе отметки и после фиксации первого пропускает пространство.
+      if (!(await markDistributedTx(tx, space.spaceId))) {
+        alreadyDistributed.push(code);
+        continue;
+      }
+      distributed = true;
+      const existing = new Set((await sectionsTx(tx, space.spaceId)).filter((s) => s.parentId === null && s.moduleId !== null).map((s) => s.moduleId));
+      for (const item of modules) {
+        if (existing.has(item.moduleId)) continue;
+        const section = await insertSectionTx(tx, { spaceId: space.spaceId, parentId: null, moduleId: item.moduleId });
+        await saveSectionTextsTx(tx, section.sectionId, item.names);
+        sectionsCreated += 1;
+      }
+      placed[code] = await placeByModuleTx(tx, space.spaceId);
+    }
+    if (distributed) await writeAudit(tx, { action: 'kb.spaces_distributed', objectType: 'kb_space', diff: { modules: modules.length, sectionsCreated, placed } });
+    return { sectionsCreated, placed, alreadyDistributed };
+  });
+}

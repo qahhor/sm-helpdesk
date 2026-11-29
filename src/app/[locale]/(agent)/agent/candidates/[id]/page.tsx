@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { candidateCard } from '@/modules/hda/api/candidate-actions';
@@ -54,7 +55,7 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
   if (!card) notFound();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.candidates');
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const done = firstParam(search.done);
   const error = firstParam(search.error);
@@ -160,7 +161,7 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
             <CardContent className="flex flex-col gap-2 pt-6 text-sm">
               <h2 className={label}>{s('info')}</h2>
               <p>{s('counts', { sources: card.sourceCount, orgs: card.orgCount })}</p>
-              <p>{s('createdOn', { date: format.dateTime(card.createdOn, { dateStyle: 'medium' }) })}</p>
+              <p>{s('createdOn', { date: d.date(card.createdOn) })}</p>
               <h3 className={label}>{s('sources')}</h3>
               <ul className="flex flex-wrap gap-x-2" data-testid="candidate-sources">
                 {card.sourceTickets.map((number) => (

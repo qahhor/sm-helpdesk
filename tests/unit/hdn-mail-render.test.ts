@@ -216,3 +216,19 @@ test('письмо Теза о сбое: заголовок и текст объ
   expect(mail.text).toContain('Сбой входа');
   expect(mail.text).not.toContain('Статус');
 });
+
+// Единый формат дат (решение 0194, пункт 8): письмо читают позже, поэтому без "сегодня", "завтра" и "назад".
+test('tez_ack due in ru, uz, en uses dd.mm.yyyy, hh:mm and no today word', async () => {
+  const due = { ...SAMPLES.tez_ack, startOn: null, dueOn: '2026-11-30T03:00:00.000Z', ...common } as MailData;
+  const expected = { ru: 'Ответим до 30.11.2026, 08:00.', uz: '30.11.2026, 08:00 gacha javob beramiz.', en: 'We will answer by 30 Nov 2026, 08:00.' };
+  for (const locale of LOCALES) {
+    const mail = await renderMail('tez_ack', locale, due);
+    expect(mail.text).toContain(expected[locale]);
+    expect(mail.text).not.toMatch(/сегодня|завтра|назад|bugun|ertaga|oldin|today|tomorrow|ago\b/i);
+  }
+  const start = { ...SAMPLES.tez_ack, ...common } as MailData;
+  // День недели с датой: письмо, прочитанное через неделю, не путает понедельники (проверка K0, F19).
+  expect((await renderMail('tez_ack', 'ru', start)).text).toContain('Ответим 30.11.2026 (понедельник) после 08:00.');
+  expect((await renderMail('tez_ack', 'uz', start)).text).toContain('30.11.2026 (dushanba) soat 08:00 dan keyin javob beramiz.');
+  expect((await renderMail('tez_ack', 'en', start)).text).toContain('We will answer on 30 Nov 2026 (Monday) after 08:00.');
+});

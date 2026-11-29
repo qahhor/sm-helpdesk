@@ -28,7 +28,15 @@ export async function syncArticleIndexTx(tx: Tx, articleId: string): Promise<{ i
   const copies =
     article?.status === 'active'
       ? await tx
-          .select({ publishedId: kbPublished.publishedId, locale: kbPublished.locale, audience: kbPublished.audience, type: kbPublished.type, title: kbPublished.title, bodyText: kbPublished.bodyText })
+          .select({
+            publishedId: kbPublished.publishedId,
+            locale: kbPublished.locale,
+            audience: kbPublished.audience,
+            type: kbPublished.type,
+            title: kbPublished.title,
+            bodyText: kbPublished.bodyText,
+            spaceId: kbPublished.spaceId,
+          })
           .from(kbPublished)
           .where(eq(kbPublished.articleId, articleId))
       : [];
@@ -45,6 +53,8 @@ export async function syncArticleIndexTx(tx: Tx, articleId: string): Promise<{ i
       audience: copy.audience,
       title: copy.title,
       bodyText: copy.bodyText,
+      // Пространство копии (веха K0, решение 12): по нему политика скрывает строку от сотрудника с уровнем 0.
+      spaceId: copy.spaceId,
     };
     await tx
       .insert(kbSearchDocuments)

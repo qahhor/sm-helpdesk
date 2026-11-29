@@ -335,9 +335,7 @@
         },
         "nextReply": {
           "first_response": "We will reply by: {when}",
-          "resolution": "Resolution target: {when}",
-          "today": "today, {time}",
-          "tomorrow": "tomorrow, {time}"
+          "resolution": "Resolution target: {when}"
         },
         "mergedLink": "This request was merged with {number}. We will continue there.",
         "mergedHidden": "This request was merged with another request on the same topic.",
@@ -1451,7 +1449,9 @@
             "signature_unbound": "Solution unlinked from an error signature",
             "untrusted_confirmed": "Untrusted text findings marked as checked",
             "created_from_candidate": "Solution created from a candidate",
-            "created_from_code": "Solution draft created from an error catalog entry"
+            "created_from_code": "Solution draft created from an error catalog entry",
+            "space_changed": "Solution moved to another space or section",
+            "type_changed": "Solution type changed"
           },
           "client": {
             "embed_session": "Widget session inside Smartup"
@@ -1535,6 +1535,19 @@
           },
           "outbox": {
             "retried": "Email put back in the queue"
+          },
+          "kb": {
+            "space_created": "Knowledge base space created",
+            "space_updated": "Knowledge base space changed",
+            "level_changed": "Role access level to a space changed",
+            "member_changed": "Personal staff access level to a space changed",
+            "section_saved": "Knowledge base section saved",
+            "section_moved": "Knowledge base section moved",
+            "section_deleted": "Knowledge base section deleted",
+            "spaces_distributed": "Solutions placed into module sections",
+            "tag_saved": "Knowledge base tag saved",
+            "tag_deleted": "Knowledge base tag deleted",
+            "article_tagged": "Solution tags changed"
           }
         },
         "words": {
@@ -3312,9 +3325,9 @@
         "analyze": "Analyze by code",
         "analyzeHint": "The AI staff member gets the request without client contacts, reviews the code and leaves an internal note.",
         "aiDisabled": "The organization opted out of AI processing: code analysis is not available.",
-        "pending": "Analysis asked for at {time}, waiting until {due}",
+        "pending": "Analysis asked for {time}, waiting until {due}",
         "timeout": "Analysis not done: the AI staff member did not answer within 10 minutes. Work with the request as usual or ask again.",
-        "done": "Analysis ready at {time}: the note is in the conversation with the AI staff mark.",
+        "done": "Analysis ready {time}: the note is in the conversation with the AI staff mark.",
         "requested": "Code analysis asked for. The answer arrives as an internal note."
       },
       "similar": {
@@ -3462,7 +3475,7 @@
         "to": "To",
         "show": "Show",
         "hint": "Dates are used only for a custom period. It is at most 366 days long.",
-        "line": "{from} - {to}, {days, plural, one {# day} other {# days}}. Days follow the support calendar time ({zone}).",
+        "line": "{period}, {days, plural, one {# day} other {# days}}. Days follow the support calendar time ({zone}).",
         "invalid": "The period is not valid: the last 30 days are shown. A custom period is two dates, at most 366 days apart."
       },
       "definition": "The numbers on this page count requests created in the selected period. A request created earlier and resolved in this period belongs to the period of its creation. There is one exception: \"Finished in the period\" counts requests resolved or closed in the period, whenever they were created.",
@@ -4064,6 +4077,22 @@
           "code": "Code"
         },
         "checked": "checked"
+      },
+      "space": {
+        "column": "Space",
+        "space": "Space",
+        "section": "Section",
+        "type": "Article type",
+        "noSection": "No section",
+        "apply": "Move",
+        "pending": "The new place is saved when you press \"Move\".",
+        "byAudience": "By visibility: \"{clients}\" or \"{internal}\"",
+        "place": "{space} / {section}",
+        "spaceHint": "The list shows the spaces where you can write.",
+        "regulationHint": "Only staff see a regulation: the \"Staff only\" flag stays on.",
+        "moved": "The solution is now in the \"{space}\" space.",
+        "conflict": "The space does not accept articles visible this widely. Turn on \"Staff only\" first.",
+        "error": "Could not save the space and section. Try again."
       }
     },
     "ideas": {
@@ -4685,7 +4714,7 @@
       "done": "Digest marked as reviewed",
       "error": "Could not mark the digest",
       "createdOn": "Saved {time}",
-      "period": "Period: {from} - {to}",
+      "period": "Period: {period}",
       "tickets": "Requests",
       "review": "Reviewed",
       "reviewedOn": "Reviewed {time}",
@@ -4819,6 +4848,155 @@
         "done": "The module list is updated.",
         "doneRejected": "Module note rejected.",
         "empty": "The module map is empty"
+      }
+    },
+    "kb": {
+      "types": {
+        "solution": "Problem solution",
+        "instruction": "Instruction",
+        "faq": "Question and answer",
+        "release_note": "Release note",
+        "regulation": "Regulation",
+        "ai_fragment": "AI fragment"
+      },
+      "tags": {
+        "title": "Tags",
+        "filter": "Tag",
+        "all": "All tags",
+        "field": "Solution tags",
+        "hintClients": "Up to 20 tags. Clients see tags after publication.",
+        "hintInternal": "Up to 20 tags. The article is for staff only: clients do not see its tags.",
+        "none": "No tags yet",
+        "add": "Add tag",
+        "name": "Tag name",
+        "nameRu": "Name in Russian",
+        "nameUz": "Name in Uzbek",
+        "nameEn": "Name in English",
+        "create": "Create tag",
+        "rename": "Rename",
+        "delete": "Delete tag",
+        "deleteConfirm": "Delete the tag \"{name}\"? It will be removed from all solutions ({count}).",
+        "articles": "{count, plural, one {# solution} other {# solutions}}",
+        "saved": "Tag saved",
+        "existing": "This tag already exists: it is ticked",
+        "errorConflict": "A tag with this name already exists",
+        "errorForbidden": "You do not have permission for this action",
+        "errorInvalid": "Check the name: 1 to 60 characters"
+      },
+      "spaces": {
+        "nav": "Knowledge base spaces",
+        "kb": "Knowledge base",
+        "title": "Spaces",
+        "intro": "Here a space manager sets names, access levels and sections. You see the spaces where your level is \"Manager\".",
+        "columns": {
+          "name": "Name",
+          "code": "Code",
+          "audience": "Who can see",
+          "level": "Your level"
+        },
+        "open": "Set up",
+        "listLabel": "Knowledge base spaces",
+        "audiences": {
+          "internal": "Staff only",
+          "clients": "Staff and clients",
+          "public": "Everyone, including visitors who have not signed in"
+        },
+        "levels": {
+          "0": "No access",
+          "1": "Reader",
+          "2": "Author",
+          "3": "Reviewer",
+          "4": "Publisher",
+          "5": "Manager"
+        },
+        "roles": {
+          "agent_l1": "First line",
+          "agent_l2": "Second line",
+          "care": "Care team",
+          "product": "Product",
+          "admin": "Administrator"
+        },
+        "languages": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "nameIn": "Name: {language}",
+        "reauthNote": "Access levels and the space audience change only after a recent sign-in: if you signed in more than 15 minutes ago, sign in again. Every change goes to the audit log.",
+        "reauth": "Sign in again",
+        "save": "Save",
+        "create": {
+          "title": "New space",
+          "hint": "Only an administrator creates a new space.",
+          "code": "Code",
+          "codeHint": "Latin letters, starting with a letter: 2 to 40 characters, letters, digits and underscore.",
+          "submit": "Create space"
+        },
+        "settings": {
+          "title": "Name and audience",
+          "audience": "Who can see",
+          "audienceFixed": "The audience of this space cannot be changed now: public articles come in later versions."
+        },
+        "roleLevels": {
+          "title": "Levels by role",
+          "intro": "A level includes the rights of all levels below it. A personal level replaces the level of the role.",
+          "role": "Role",
+          "level": "Level",
+          "levelOf": "Level: {role}",
+          "adminFixed": "An administrator always manages the space."
+        },
+        "members": {
+          "title": "Personal levels",
+          "empty": "No personal levels: everyone has the level of their role.",
+          "person": "Staff member",
+          "levelOf": "Level: {name}",
+          "remove": "Remove personal level",
+          "removeOf": "Remove personal level: {name}",
+          "add": "Add personal level",
+          "choose": "Choose a staff member",
+          "unknown": "Staff member not found"
+        },
+        "sections": {
+          "title": "Sections",
+          "intro": "Sections nest at most three levels deep. Set the order with the \"Up\" and \"Down\" buttons.",
+          "treeLabel": "Section tree",
+          "empty": "No sections yet.",
+          "add": "New section",
+          "submitAdd": "Add section",
+          "parent": "Parent",
+          "root": "Top level",
+          "up": "Up",
+          "down": "Down",
+          "upOf": "Up: {name}",
+          "downOf": "Down: {name}",
+          "move": "Move",
+          "parentOf": "Parent: {name}",
+          "rename": "Rename",
+          "renameOf": "Rename: {name}",
+          "delete": "Delete",
+          "deleteOf": "Delete section: {name}",
+          "depth": "Level {depth}",
+          "untitled": "Untitled section"
+        },
+        "done": {
+          "spaceCreated": "The space is created.",
+          "spaceSaved": "The space is saved.",
+          "levelSaved": "The role level is saved and recorded in the audit log.",
+          "memberSaved": "The personal level is saved and recorded in the audit log.",
+          "sectionSaved": "The section is saved.",
+          "sectionMoved": "The section is moved.",
+          "sectionDeleted": "The section is deleted."
+        },
+        "errors": {
+          "stale_session": "Sign in again to make this change.",
+          "forbidden": "Only the space manager changes this.",
+          "invalid_input": "Check the values: nothing was saved.",
+          "invalid_section": "Check the name and the parent: nothing was saved. A section cannot be deeper than three levels.",
+          "not_found": "Not found: the page may have changed. Refresh it.",
+          "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
+          "exists": "A space with this code already exists.",
+          "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        }
       }
     }
   },
@@ -5183,7 +5361,7 @@
     "tezAck": {
       "heading": "Request SUP-{number} is passed to staff",
       "text": "Your request is passed to staff.",
-      "dueStart": "We will answer {day} after {time}.",
+      "dueStart": "We will answer on {date} ({day}) after {time}.",
       "due": "We will answer by {when}."
     },
     "problemUpdate": {

@@ -5,9 +5,10 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { createDraftTx, publishedByNumberTx } from '../core/articles';
+import { spaceByCodeTx } from '../core/spaces';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, KB_AUDIENCES, KB_WRITER_ROLES, type KbAudience, TITLE_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, KB_WRITER_ROLES, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, TITLE_MAX } from '../pref';
 
 // Модуль hdk, слой api: черновик решения и чтение опубликованного решения (план M5, задача 2). Редактор, автосохранение,
 // публикация и страницы появятся в задачах 3 и 4 и будут строиться на этих функциях.
@@ -25,20 +26,43 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 }
 
 const locale = z.enum(LOCALES);
-const draftInput = z.strictObject({
-  locale,
-  title: z.string().trim().max(TITLE_MAX),
-  audience: z.enum(KB_AUDIENCES),
-  moduleId: z.uuid().optional(),
-  doc: solutionDocSchema,
-});
+const draftInput = z
+  .strictObject({
+    locale,
+    title: z.string().trim().max(TITLE_MAX),
+    // Сотрудник ставит только internal и clients: public с K2 (решение 0190).
+    audience: z.enum(STAFF_AUDIENCES),
+    moduleId: z.uuid().optional(),
+    doc: solutionDocSchema,
+    // Веха K0, задача 5 (решение 0193): вид и пространство по коду необязательны. Без пространства статья идёт в
+    // пространство своей аудитории (триггер базы), без вида это решение.
+    type: z.enum(ARTICLE_TYPES).optional(),
+    spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
+  })
+  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience));
+
+/** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
+const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 const publishedInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale });
 
 /** Новое решение: статья и черновик на языке оригинала. Создают agent_l1, agent_l2, care, admin. */
 export async function createDraftArticle(ctx: StaffContext, input: unknown): Promise<{ articleId: string; number: number; versionId: string }> {
   if (ctx.actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdkError('forbidden');
-  const data = parse(draftInput, input);
-  return withActor(ctx.actor, (tx) => createDraftTx(tx, { ...data, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId }));
+  const { spaceCode, ...data } = parse(draftInput, input);
+  try {
+    return await withActor(ctx.actor, async (tx) => {
+      // Пространство, которого актор не видит (уровень 0), для него не существует.
+      const space = spaceCode ? await spaceByCodeTx(tx, spaceCode) : null;
+      if (spaceCode && !space) throw new HdkError('not_found');
+      return createDraftTx(tx, { ...data, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId, ...(space ? { spaceId: space.spaceId } : {}) });
+    });
+  } catch (error) {
+    // Уровень в пространстве ниже автора: политика вставки базы.
+    if (pgCode(error) === '42501') throw new HdkError('forbidden');
+    // Статья шире пространства (hdk_articles_c11).
+    if (pgCode(error) === '23514') throw new HdkError('conflict');
+    throw error;
+  }
 }
 
 export type PublishedSolution = {

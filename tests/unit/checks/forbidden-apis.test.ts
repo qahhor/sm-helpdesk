@@ -119,3 +119,13 @@ test('шаблон поиска собирает только src/db/contains.ts
   expect(rules(file, "sql`${attachments.storageKey} like 'files/%'`")).toEqual([]);
   expect(rules('src/db/contains.ts', 'return ilike(column, `%${escapeLike(text)}%`);')).toEqual([]);
 });
+
+// Актор public (веха K0, решение 0190) строит только src/modules/hdk/api/public.ts; тип объявлен в src/db/with-actor.ts.
+test('актор public вне api/public модуля hdk запрещён', () => {
+  expect(findForbiddenApis('src/app/[locale]/(public)/kb/page.tsx', "withActor({ type: 'public' }, fn)").map((v) => v.rule)).toEqual(['public-actor']);
+  expect(findForbiddenApis('src/modules/hdk/api/suggest.ts', 'const v = { type: "public" } as const;').map((v) => v.rule)).toEqual(['public-actor']);
+  expect(findForbiddenApis('src/modules/hdk/api/public.ts', "const VISITOR: PublicActor = Object.freeze({ type: 'public' });")).toEqual([]);
+  expect(findForbiddenApis('src/db/with-actor.ts', "export type PublicActor = { type: 'public' };")).toEqual([]);
+  // Сравнение вида актора не строит актора.
+  expect(findForbiddenApis('src/db/with-actor.ts', "if (actor.type === 'public') throw new Error('x');")).toEqual([]);
+});

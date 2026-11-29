@@ -217,3 +217,77 @@ test('история версий, предпросмотр на телефон�
   expect(axe.violations).toEqual([]);
   expect(await fits(page)).toBe(true);
 });
+
+test('audience toggle still works and shows the new space', async ({ page }) => {
+  // Веха K0, задача 5 (решения 0191, 0193): переключатель этапа 1 переносит решение между "Для клиентов" и
+  // "Внутренним"; экран показывает новое пространство из ответа, без перезагрузки.
+  const number = await createSolution(page, `Видимость ${Date.now()}`);
+  const spaceOf = async () => (await dbRows<{ code: string; audience: string }>(`select s.code, a.audience from hdk_articles a join hdk_spaces s using (space_id) where a.number = $1`, [number]))[0];
+  await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
+  expect(await spaceOf()).toEqual({ code: 'clients', audience: 'clients' });
+  await page.getByRole('checkbox', { name: /Только через сотрудника/ }).check();
+  await expect(page.getByTestId('solution-moved')).toHaveText('Решение теперь в пространстве "Внутреннее".');
+  await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('internal');
+  expect(await spaceOf()).toEqual({ code: 'internal', audience: 'internal' });
+  // Из "Внутреннего" флаг снимается, как на этапе 1: база возвращает решение в "Для клиентов".
+  await page.getByRole('checkbox', { name: /Только через сотрудника/ }).uncheck();
+  await expect(page.getByTestId('solution-moved')).toHaveText('Решение теперь в пространстве "Для клиентов".');
+  await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
+  await page.reload();
+  await expect(page.getByLabel('Пространство', { exact: true })).toHaveValue('clients');
+  await expect(page.getByRole('checkbox', { name: /Только через сотрудника/ })).not.toBeChecked();
+  // Аудитории public в редакторе нет: вариантов видимости два, пространство Справка выбирается явно.
+  expect(await page.content()).not.toContain('value="public"');
+});
+
+test('keyboard browsing of the space select does not move the solution; the move applies on confirm', async ({ page }) => {
+  // Проверка K0, F2: стрелки в списке "Пространство" не переносят статью и не включают флаг навсегда.
+  const number = await createSolution(page, `Клавиатура ${Date.now()}`);
+  const spaceOf = async () => (await dbRows<{ code: string; audience: string }>(`select s.code, a.audience from hdk_articles a join hdk_spaces s using (space_id) where a.number = $1`, [number]))[0];
+  // Перенос со сменой аудитории пишет solution.audience_changed, без неё solution.space_changed (core/editor.ts).
+  const moves = async () => (await dbRows(`select 1 from hdc_audit_log where action in ('solution.space_changed', 'solution.audience_changed') and diff->>'number' = $1`, [String(number)])).length;
+  const select = page.getByLabel('Пространство', { exact: true });
+  const flag = page.getByRole('checkbox', { name: /Только через сотрудника/ });
+  await expect(select).toHaveValue('clients');
+  await select.focus();
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown']) await page.keyboard.press(key);
+  await page.keyboard.press('Tab');
+  await page.waitForLoadState('networkidle');
+  expect(await spaceOf()).toEqual({ code: 'clients', audience: 'clients' });
+  expect(await moves()).toBe(0);
+  await expect(flag).not.toBeChecked();
+
+  // Пространство "только для сотрудников" при переносе включает флаг (решение 0193 п. 5, проверка F4 (в)).
+  await select.selectOption({ label: 'Внутреннее' });
+  await expect(flag).not.toBeChecked();
+  await page.getByRole('button', { name: 'Перенести' }).click();
+  await expect(page.getByTestId('solution-moved')).toHaveText('Решение теперь в пространстве "Внутреннее".');
+  await expect(flag).toBeChecked();
+  expect(await spaceOf()).toEqual({ code: 'internal', audience: 'internal' });
+  // Обратно в "Для клиентов": флаг, который поставил перенос, снимается вместе с ним.
+  await select.selectOption({ label: 'Для клиентов' });
+  await page.getByRole('button', { name: 'Перенести' }).click();
+  await expect(page.getByTestId('solution-moved')).toHaveText('Решение теперь в пространстве "Для клиентов".');
+  await expect(flag).not.toBeChecked();
+  expect(await spaceOf()).toEqual({ code: 'clients', audience: 'clients' });
+  expect(await moves()).toBe(2);
+
+  // Быстрая смена вида: побеждает последний выбор, на экране и в базе.
+  const type = page.getByLabel('Вид статьи');
+  for (const label of ['Инструкция', 'Вопрос и ответ', 'Заметка о релизе', 'Инструкция']) await type.selectOption({ label });
+  await expect.poll(async () => (await dbRows<{ type: string }>(`select type from hdk_articles where number = $1`, [number]))[0]?.type).toBe('instruction');
+  await page.waitForLoadState('networkidle');
+  await expect(type).toHaveValue('instruction');
+  expect((await dbRows<{ type: string }>(`select type from hdk_articles where number = $1`, [number]))[0]?.type).toBe('instruction');
+});
+
+test('editor at 360: axe without findings and no horizontal scroll', async ({ page }) => {
+  // Проверка K0, F17: таблица истории версий прокручивается вбок и должна получать фокус.
+  const number = await createSolution(page, `Узкий редактор ${Date.now()}`);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/ru/agent/solutions/${number}`);
+  await expect(editorArea(page)).toBeVisible();
+  expect(await fits(page)).toBe(true);
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+});

@@ -9,8 +9,10 @@ import { confirmedFor, untrustedFindings, untrustedTextHash } from './untrusted'
 import { collectImageFileIds, safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { solutionSlug } from '../slug';
 import { compareInvariants, type InvariantIssue } from '../translation';
+import { ARTICLE_TYPE_RULES } from '../pref';
 import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
+import { syncPublishedTagsTx } from './tags';
 import { changedSinceTx } from './translations';
 
 // Модуль hdk, слой core: публикация, архив и отметка "Текст прочитан" (план M5, задача 4; ТЗ 18.10, FR-SOL-02, 04, 05,
@@ -75,7 +77,16 @@ export async function reviewTx(
   const cleanIds = new Set(clean.map((row) => row.fileId.toLowerCase()));
   return {
     findings,
-    readiness: readiness({ title: content.title, moduleId: article.moduleId, doc: content.doc, isMachine: content.isMachine, findings, machineAllowed: original !== null && invariants.length === 0 }),
+    // Обязательные поля по виду статьи (KB-34, веха K0): у решения модуль и шаг, у инструкции шаг.
+    readiness: readiness({
+      title: content.title,
+      moduleId: article.moduleId,
+      doc: content.doc,
+      isMachine: content.isMachine,
+      findings,
+      machineAllowed: original !== null && invariants.length === 0,
+      rules: ARTICLE_TYPE_RULES[article.type],
+    }),
     filesNotClean: fileIds.filter((id) => !cleanIds.has(id)),
     invariants,
     translationsCurrent,
@@ -193,6 +204,8 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
     versionId: version.versionId,
     articleNumber: article.number,
     audience: article.audience,
+    // Вид статьи на момент публикации (KB-34); пространство и раздел ставит база из статьи.
+    type: article.type,
     title: version.title,
     doc,
     bodyText: solutionBodyText(doc),
@@ -212,6 +225,8 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // 5а. Возврат из архива возвращает и переводы (0057, I5c): последняя опубликованная версия каждого языка снова в
   // копии для читателей, с пометкой "устарел" (шаг 6), как после любой новой публикации оригинала.
   if (article.status === 'archived' && input.locale === article.originalLocale) await restoreTranslationCopiesTx(tx, article, input.locale);
+  // 5б. Теги статьи во всех копиях для читателей (веха K0, задача 4; решение 0192): читатели видят теги публикации.
+  await syncPublishedTagsTx(tx, article.articleId);
   // 6. Переводы оригинала отстают от него (FR-SOL-18, решение 9).
   if (input.locale === article.originalLocale) {
     await tx
@@ -261,6 +276,7 @@ async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: L
       versionId: row.versionId,
       articleNumber: article.number,
       audience: article.audience,
+      type: article.type,
       title: row.title,
       doc: parsed.data,
       bodyText: solutionBodyText(parsed.data),

@@ -57,7 +57,7 @@ export type BindResult = { status: 'bound'; signatureId: string; signature: stri
  * Привязка сигнатуры к решению. Сигнатура уже у другого решения: не перехватывается, итог называет его номер.
  * Строки ещё нет (ошибка не встречалась в обращениях): создаётся с примером, который ввёл сотрудник.
  */
-export async function bindSignatureTx(tx: Tx, articleId: string, target: { signatureId: string } | SignatureSample): Promise<BindResult> {
+export async function bindSignatureTx(tx: Tx, articleId: string, target: { signatureId: string } | SignatureSample, retried = false): Promise<BindResult> {
   const filter = 'signatureId' in target ? eq(kbErrorSignatures.signatureId, target.signatureId) : eq(kbErrorSignatures.signature, target.signature);
   let [row] = await tx
     .select({ signatureId: kbErrorSignatures.signatureId, signature: kbErrorSignatures.signature, articleId: kbErrorSignatures.articleId })
@@ -72,8 +72,9 @@ export async function bindSignatureTx(tx: Tx, articleId: string, target: { signa
       .values({ signature: target.signature, articleId, ...clipSample(target) })
       .onConflictDoNothing()
       .returning({ signatureId: kbErrorSignatures.signatureId, signature: kbErrorSignatures.signature, articleId: kbErrorSignatures.articleId });
-    // Ту же сигнатуру одновременно завёл кто-то ещё: повтор привязки прочитает его строку.
-    if (!row) return bindSignatureTx(tx, articleId, target);
+    // Ту же сигнатуру одновременно завёл кто-то ещё: повтор привязки прочитает его строку. Строка есть, но не видна
+    // (решение пространства, закрытого сотруднику, решение 0199): сигнатура занята, номер не раскрывается.
+    if (!row) return retried ? { status: 'taken', number: 0 } : bindSignatureTx(tx, articleId, target, true);
     return { status: 'bound', signatureId: row.signatureId, signature: row.signature, changed: true };
   }
   const found = row as { signatureId: string; signature: string; articleId: string | null };

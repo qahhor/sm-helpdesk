@@ -1,3 +1,4 @@
+import type { QueryResult } from 'pg';
 import type { AgentActor } from '@/db/with-actor';
 import { pools } from '../helpers/db';
 import { SEALED, seedTwoOrgs } from './fixture';
@@ -104,6 +105,8 @@ export async function seedEverything() {
       `insert into hdk_search_documents (published_id, ref_id, kind, article_type, locale, title, body_text, audience) values ($1, $2, 'article', 'solution', 'ru', 'Решение', 'Текст', $3)`,
       [p, a.article_id, audience],
     );
+    // Тег у каждой статьи (веха K0, задача 4): клиент видит только тег статьи для клиентов, тег внутренней ему закрыт.
+    await tagPublished(a.article_id, `Тег ${audience}`);
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);
@@ -112,7 +115,15 @@ export async function seedEverything() {
     }
   }
   await pools.root.query(`insert into hdk_deflection_events (org_id, user_id, session_id, query_hash) values ($1, $2, uuidv7(), repeat('f', 64))`, [f.orgA.orgId, f.aUser.userId]);
+  // Пространства знаний (веха K0, задача 2): пространства, их названия и уровни ролей пишет миграция 0144; здесь по
+  // разделу с названием в каждом пространстве, чтобы проверка "клиент видит только открытые ему" что-то значила.
+  await pools.root.query(
+    `with s as (insert into hdk_sections (space_id) select space_id from hdk_spaces returning section_id)
+     insert into hdk_section_translations (section_id, locale, name) select section_id, 'ru', 'Раздел' from s`,
+  );
   // Запрос подсказки без результата (план W6, решение 17): без пользователя и организации.
+  // Отметка распределения по разделам модулей (решение 0199): её видит только система.
+  await pools.root.query(`insert into hdk_space_distributions (space_id) select space_id from hdk_spaces where code = 'clients'`);
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
@@ -255,4 +266,62 @@ export async function seedEverything() {
   // Актор этого токена: представления агента (задача 2) отдают строки только ему.
   const agent: AgentActor = { type: 'agent', tokenId: agentToken, userId: bot, tools: ['search_tickets', 'create_report'], ticketId: null };
   return { ...f, agent };
+}
+
+/**
+ * Публичная статья (веха K0, задача 1): опубликованное решение с аудиторией public, его копия и строка индекса, с
+ * уникальной фразой. Отдельно от seedEverything: общий набор остаётся прежним, и тесты этапа 1, которые считают
+ * строки набора (hda-agent-views.test.ts), не меняют ожиданий. Статью открывает только суперпользователь в обход
+ * запрета базы (withPublicAudience): в K0 аудиторию public не ставит никто (решения 0190 и 0199).
+ */
+export async function seedPublicArticle(phrase = 'Публичная справка: как открыть отчёт') {
+  const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, number`))[0]!;
+  const doc = { version: 1, blocks: [] };
+  const v = (
+    await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, $2, $3, 'published') returning version_id`, [a.article_id, phrase, doc])
+  ).rows[0].version_id;
+  await pools.root.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug) values ($1, 'ru', $2, 'publichnaya')`, [a.article_id, v]);
+  const p = (
+    await pools.root.query(
+      `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale)
+       values ($1, $2, 'ru', $3, 'public', $4, $5, $4, 'publichnaya', 'ru') returning published_id`,
+      [a.article_id, a.number, v, phrase, doc],
+    )
+  ).rows[0].published_id;
+  await pools.root.query(
+    `insert into hdk_search_documents (published_id, ref_id, kind, article_type, locale, title, body_text, audience) values ($1, $2, 'article', 'solution', 'ru', $3, $3, 'public')`,
+    [p, a.article_id, phrase],
+  );
+  // Тег публичной статьи (веха K0, задача 4): его видит и посетитель.
+  await tagPublished(a.article_id, `Тег ${phrase}`);
+  return { articleId: a.article_id as string, number: Number(a.number), publishedId: p as string };
+}
+
+/** Тег статьи с этим названием, связь и тот же тег в копии для читателей (tag_ids ставит публикация, решение 0192). */
+async function tagPublished(articleId: string, name: string): Promise<void> {
+  const tag = (await pools.root.query(`insert into hdk_tags (name) values (jsonb_build_object('ru', $1::text)) returning tag_id`, [name])).rows[0].tag_id;
+  await pools.root.query(`insert into hdk_article_tags (article_id, tag_id) values ($1, $2)`, [articleId, tag]);
+  await pools.root.query(`update hdk_published set tag_ids = array_append(tag_ids, $2::uuid) where article_id = $1`, [articleId, tag]);
+}
+
+/**
+ * Запрос суперпользователя, который ставит статье аудиторию public (решение 0199): до вехи K2 её отклоняет триггер
+ * t_hdk_articles_no_public у любого актора. Триггер выключается только внутри этой транзакции и включается до её
+ * конца: другие подключения его выключенным не видят. Каскад аудитории в копию и индекс работает как обычно.
+ */
+export async function withPublicAudience(query: string, params: unknown[] = []): Promise<QueryResult['rows']> {
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query('alter table hdk_articles disable trigger t_hdk_articles_no_public');
+    const result = await client.query(query, params);
+    await client.query('alter table hdk_articles enable trigger t_hdk_articles_no_public');
+    await client.query('commit');
+    return result.rows;
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }

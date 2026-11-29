@@ -62,6 +62,9 @@ export async function articleByIdTx(tx: Tx, articleId: string): Promise<ArticleR
       isAgentDraft: kbArticles.isAgentDraft,
       revisesArticleId: kbArticles.revisesArticleId,
       codeEntryId: kbArticles.codeEntryId,
+      type: kbArticles.type,
+      spaceId: kbArticles.spaceId,
+      sectionId: kbArticles.sectionId,
     })
     .from(kbArticles)
     .where(eq(kbArticles.articleId, articleId))

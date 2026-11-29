@@ -1,4 +1,5 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { cycleCountdown, cycleMonth, EXPLANATION_MAX, ideaRef } from '@/modules/hdi/api/constants';
 import { type StaffCycle, staffCycleBoard } from '@/modules/hdi/api/cycles';
@@ -23,11 +24,11 @@ export default async function AgentIdeaCyclesPage({ searchParams }: { searchPara
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.ideas');
   const ci = await getTranslations('client.ideas');
-  const format = await getFormatter();
+  const d = await getDates();
   const status = firstParam((await searchParams).status) ?? '';
   const code = status.startsWith('error-') ? status.slice(6) : null;
   const board = await staffCycleBoard(staff);
-  const monthName = (cycle: string) => format.dateTime(cycleMonth(cycle), { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const monthName = (cycle: string) => d.month(cycleMonth(cycle));
   const countdown = cycleCountdown(new Date());
   const current = board.current;
 
@@ -83,7 +84,7 @@ export default async function AgentIdeaCyclesPage({ searchParams }: { searchPara
         {code && <Alert tone="danger">{s(`errors.${ERRORS.includes(code) ? code : 'forbidden'}`)}</Alert>}
         {status === 'decided' && <Alert tone="success">{s('done.decided')}</Alert>}
         <p className="text-sm text-secondary-foreground">
-          {s('cycles.next', { date: format.dateTime(countdown.endsOn, { dateStyle: 'long', timeStyle: 'short', timeZone: 'Asia/Tashkent' }), month: format.dateTime(countdown.month, { month: 'long', timeZone: 'UTC' }) })}
+          {s('cycles.next', { date: d.dateTime(countdown.endsOn), month: d.month(countdown.month) })}
         </p>
         <Card>
           <CardHeader>

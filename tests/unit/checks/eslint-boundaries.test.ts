@@ -65,7 +65,9 @@ test('открытые страницы не читают сессию (CLAUDE.m
   expect(await lint(page, "import { requireClientActor } from '@/modules/hdu/api';")).toContain('no-restricted-imports');
   expect(await lint(page, "import { telegramEnabled } from '@/modules/hdu/api/telegram';")).toContain('no-restricted-imports');
   expect(await lint(page, "import { cookies } from 'next/headers';")).toContain('no-restricted-imports');
-  expect(await lint(page, "import { getPolicy } from '@/modules/hdc/api';")).not.toContain('no-restricted-imports');
+  // С K0 (решение 0190) открытые страницы берут из модулей только файлы api/public.
+  expect(await lint(page, "import { getPolicy } from '@/modules/hdc/api';")).toContain('no-restricted-imports');
+  expect(await lint(page, "import { publicPolicy } from '@/modules/hdc/api/public';")).not.toContain('no-restricted-imports');
   // Общие запреты на открытых страницах тоже действуют.
   expect(await lint(page, "import { appDb } from '@/db/client';")).toContain('no-restricted-imports');
   // За пределами группы (public) сессию читать можно.

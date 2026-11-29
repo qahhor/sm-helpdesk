@@ -1,4 +1,5 @@
 import { createTranslator } from 'next-intl';
+import { formatDate, formatDateTime, formatTime, formatWeekday } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import en from '../../../../messages/en.json';
 import ru from '../../../../messages/ru.json';
@@ -405,11 +406,12 @@ function body(payload: MailPayload, t: ReturnType<typeof translatorOf>, locale: 
     }
     case 'tez_ack': {
       const tz = payload.timeZone;
-      const fmt = (iso: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: tz, ...opts }).format(new Date(iso));
+      // Письмо читают позже: дата со временем, без "сегодня" (решение 0194). День недели стоит рядом с датой: письмо,
+      // прочитанное через неделю, не путает понедельники (проверка K0, F19).
       const due = payload.startOn
-        ? t('tezAck.dueStart', { day: fmt(payload.startOn, { weekday: 'long' }), time: fmt(payload.startOn, { hour: '2-digit', minute: '2-digit' }) })
+        ? t('tezAck.dueStart', { date: formatDate(new Date(payload.startOn), locale, tz), day: formatWeekday(new Date(payload.startOn), locale, tz), time: formatTime(new Date(payload.startOn), locale, tz) })
         : payload.dueOn
-          ? t('tezAck.due', { when: fmt(payload.dueOn, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) })
+          ? t('tezAck.due', { when: formatDateTime(new Date(payload.dueOn), locale, tz) })
           : '';
       return {
         subject: ticketSubject(payload.number, payload.title),

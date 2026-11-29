@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { getFormatter, getNow, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
 import {
   ALLOWED_FILE_EXTENSIONS,
   type AttachmentView,
@@ -15,6 +15,7 @@ import {
 } from '@/modules/hdt/api';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
+import { getDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
@@ -80,17 +81,10 @@ export default async function TicketPage({
     );
   }
   const { done, error, created } = query;
-  const format = await getFormatter();
-  const now = await getNow();
-  const when = (date: Date) => format.dateTime(date, { dateStyle: 'medium', timeStyle: 'short' });
-  /** Срок в часовом поясе поддержки: "сегодня, 16:30", "завтра, 09:00" или дата со временем (раздел 8.3). */
-  const deadline = (at: Date, timeZone: string) => {
-    const day = (date: Date) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
-    const time = format.dateTime(at, { timeZone, hour: '2-digit', minute: '2-digit' });
-    if (day(at) === day(now)) return t('page.nextReply.today', { time });
-    if (day(at) === day(new Date(now.getTime() + 86_400_000))) return t('page.nextReply.tomorrow', { time });
-    return format.dateTime(at, { timeZone, day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  };
+  const d = await getDates();
+  const when = (date: Date) => d.dateTime(date);
+  /** Срок в часовом поясе поддержки: "сегодня, 16:30", "завтра, 09:00" или дата со временем (раздел 8.3, FR-SLA-08). */
+  const deadline = (at: Date, timeZone: string) => d.calendar(at, timeZone);
   const status = (value: string) => t(`statuses.${value}`);
   const label = `SUP-${ticket.number}`;
   const fileErrors = Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, t(`errors.${code}`)]));

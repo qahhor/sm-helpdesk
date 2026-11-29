@@ -11,6 +11,10 @@ export type AgentNavItem = {
   availableFrom: string;
   /** Кому пункт виден. Не задано: всем сотрудникам. Страницы проверяют роль сами (requireStaffActor). */
   roles?: readonly StaffRole[];
+  /** Пункт только для управляющего пространством (уровень 5 хотя бы в одном), а не по роли (веха K0, задача 5). */
+  kbManager?: boolean;
+  /** Ключ подписи вместо agent.nav.items.<key>. */
+  labelKey?: string;
 };
 export type AgentNavGroup = {
   key: 'work' | 'knowledge' | 'clients' | 'analytics' | 'settings';
@@ -28,6 +32,8 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
       { key: 'problems', href: '/agent/problems', availableFrom: 'M5c' },
       // Знания из кода (веха M8c, FR-CODE-11): agent_l2, care, admin. Первая линия видит только блок в обращении.
       { key: 'codeKnowledge', href: '/agent/code-knowledge', availableFrom: 'M8c', roles: ['agent_l2', 'care', 'admin'] },
+      // Пространства базы знаний (веха K0, задача 5; ТЗ 18.11): уровень "Управляющий" хотя бы в одном пространстве.
+      { key: 'kbSpaces', href: '/agent/kb/spaces', availableFrom: 'K0', kbManager: true, labelKey: 'agent.kb.spaces.nav' },
     ],
   },
   {
@@ -50,9 +56,14 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
 ];
 
 /** Включённые вехи. Каждая веха, которая приносит раздел рабочего места, добавляет сюда свой код. */
-export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c']);
+export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0']);
 
-/** Пункты группы, чьи вехи включены и которые доступны роли сотрудника. Без роли (витрина): только общие пункты. */
-export function visibleItems(group: AgentNavGroup, enabled: ReadonlySet<string>, role: StaffRole | null): readonly AgentNavItem[] {
-  return group.items.filter((item) => enabled.has(item.availableFrom) && (!item.roles || (role !== null && item.roles.includes(role))));
+/**
+ * Пункты группы, чьи вехи включены и которые доступны роли сотрудника. Без роли (витрина): только общие пункты.
+ * kbManager: у сотрудника уровень 5 хотя бы в одном пространстве базы знаний.
+ */
+export function visibleItems(group: AgentNavGroup, enabled: ReadonlySet<string>, role: StaffRole | null, opts: { kbManager?: boolean } = {}): readonly AgentNavItem[] {
+  return group.items.filter(
+    (item) => enabled.has(item.availableFrom) && (!item.roles || (role !== null && item.roles.includes(role))) && (!item.kbManager || (role !== null && opts.kbManager === true)),
+  );
 }

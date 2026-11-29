@@ -18,15 +18,15 @@ test('состав групп этапа 1 и вехи, в которых пун
   );
   expect(items).toEqual({
     work: ['queues:M3'],
-    knowledge: ['solutions:M5', 'candidates:M5c', 'problems:M5c', 'codeKnowledge:M8c'],
+    knowledge: ['solutions:M5', 'candidates:M5c', 'problems:M5c', 'codeKnowledge:M8c', 'kbSpaces:K0'],
     clients: ['organizations:M1', 'ideas:M7', 'announcements:M5c'],
     analytics: ['metrics:M8', 'digests:M8b', 'aiReview:M5b'],
     settings: ['all:M1'],
   });
 });
 
-test('включены вехи M0-M3, M5, M5b, M5c, M7, M8, M8b и M8c: в группе "Работа" пункт "Очереди" виден всем сотрудникам', () => {
-  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c']);
+test('включены вехи M0-M3, M5, M5b, M5c, M7, M8, M8b, M8c и K0: в группе "Работа" пункт "Очереди" виден всем сотрудникам', () => {
+  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0']);
   const work = AGENT_NAV_GROUPS.find((g) => g.key === 'work');
   for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) expect(visibleItems(work!, ENABLED_MILESTONES, role).map((i) => i.key), role).toEqual(['queues']);
 });
@@ -41,7 +41,7 @@ test('веха M8 включает "Показатели", M5b "Разбор о�
   const analytics = AGENT_NAV_GROUPS.find((g) => g.key === 'analytics')!;
   for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const)
     expect(visibleItems(analytics, ENABLED_MILESTONES, role).map((i) => i.href), role).toEqual(['/agent/metrics', '/agent/digests', '/agent/ai-review']);
-  for (const group of AGENT_NAV_GROUPS) for (const item of visibleItems(group, ENABLED_MILESTONES, 'admin')) expect(['M1', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c'], item.key).toContain(item.availableFrom);
+  for (const group of AGENT_NAV_GROUPS) for (const item of visibleItems(group, ENABLED_MILESTONES, 'admin')) expect(['M1', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0'], item.key).toContain(item.availableFrom);
 });
 
 test('веха M5c: "Известные проблемы" всем сотрудникам, "Кандидаты" ролям с правом черновика решения (не product); веха M8c: "Знания из кода" agent_l2, care, admin (FR-CODE-11)', () => {
@@ -52,6 +52,14 @@ test('веха M5c: "Известные проблемы" всем сотруд�
   expect(visibleItems(knowledge, ENABLED_MILESTONES, 'product').map((i) => i.href)).toEqual(['/agent/solutions', '/agent/problems']);
 });
 
+test('веха K0: "Пространства базы знаний" видит только сотрудник с уровнем "Управляющий" хотя бы в одном пространстве, роль не важна', () => {
+  const knowledge = AGENT_NAV_GROUPS.find((g) => g.key === 'knowledge')!;
+  for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) {
+    expect(visibleItems(knowledge, ENABLED_MILESTONES, role).map((i) => i.href), role).not.toContain('/agent/kb/spaces');
+    expect(visibleItems(knowledge, ENABLED_MILESTONES, role, { kbManager: true }).map((i) => i.href), role).toContain('/agent/kb/spaces');
+  }
+});
+
 test('пункт "Все настройки" виден только администратору', () => {
   const settings = AGENT_NAV_GROUPS.find((g) => g.key === 'settings')!;
   expect(visibleItems(settings, ENABLED_MILESTONES, 'admin').map((i) => i.key)).toEqual(['all']);
@@ -60,10 +68,13 @@ test('пункт "Все настройки" виден только админ�
 
 test('у каждой группы и каждого пункта есть подпись на трёх языках', () => {
   for (const locale of ['ru', 'uz', 'en']) {
-    const nav = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')).agent.nav;
+    const messages = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));
+    const nav = messages.agent.nav;
+    // Подпись пункта: agent.nav.items.<key> или свой ключ labelKey (пункт вехи K0 держит подпись в своём пространстве имён).
+    const at = (path: string) => path.split('.').reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], messages);
     for (const group of AGENT_NAV_GROUPS) {
       expect(nav.groups[group.key], `${locale} ${group.key}`).toBeTruthy();
-      for (const item of group.items) expect(nav.items[item.key], `${locale} ${item.key}`).toBeTruthy();
+      for (const item of group.items) expect(item.labelKey ? at(item.labelKey) : nav.items[item.key], `${locale} ${item.key}`).toBeTruthy();
     }
   }
 });

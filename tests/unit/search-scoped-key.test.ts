@@ -44,8 +44,8 @@ test('администратор клиента видит и личные об�
   expect(embedded(scopeFor({ ...client, orgRole: 'client_admin' }, 'tickets', keys, now).value).filter_by).toBe(`org_id:=${client.orgId}`);
 });
 
-test('решения: клиенту только clients, сотруднику clients и internal', () => {
-  expect(embedded(scopeFor(client, 'solutions', keys, now).value).filter_by).toBe('audience:=clients');
+test('решения: клиенту public и clients (веха K0, решение владельца 0188), сотруднику clients и internal', () => {
+  expect(embedded(scopeFor(client, 'solutions', keys, now).value).filter_by).toBe('audience:=[public,clients]');
   expect(embedded(scopeFor(staff, 'solutions', keys, now).value).filter_by).toBe('audience:=[clients,internal]');
   expect(Buffer.from(scopeFor(staff, 'solutions', keys, now).value, 'base64').toString('utf8').slice(44, 48)).toBe(keys.staff.slice(0, 4));
 });

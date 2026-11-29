@@ -1,9 +1,11 @@
 import { expect, test } from 'vitest';
-import type { Actor } from '@/db/with-actor';
+import { type Actor, withActor } from '@/db/with-actor';
+import { bindSignatureTx } from '@/modules/hdk/core/signatures';
 import { replyToTicket } from '@/modules/hdt/api';
 import { clientCtx, staffWithRole } from '../helpers/auth';
 import { asActor, pools } from '../helpers/db';
 import { seedTwoOrgs } from './fixture';
+import { withPublicAudience } from './seed-everything';
 
 // Права сотрудников по ролям (ТЗ 5.2, 5.3, 10.3; план M3, задача 4): строки "нет" обеспечивает база.
 
@@ -215,4 +217,143 @@ test('признак и итог черновика проблемы (план W
   // Обычная работа с принятой проблемой проходит.
   expect(await set(care, draft, `status = 'fixing'`)).toBe(1);
   expect((await pools.root.query(`select is_agent_draft, draft_outcome from hdp_problems where problem_id = $1`, [draft])).rows[0]).toEqual({ is_agent_draft: true, draft_outcome: 'accepted' });
+});
+
+// --- Пространства знаний (веха K0, задачи 2 и 3; ТЗ 18.5, K-I3..K-I6; решения 0188 и 0191) ---
+
+const knowledgeSpace = (code: string) => pools.root.query(`select space_id from hdk_spaces where code = $1`, [code]).then((r) => r.rows[0].space_id as string);
+
+/** Опубликованное решение со всеми дочерними строками суперпользователем. */
+async function publishedSolution(audience: 'clients' | 'internal', orgId: string, ticketId: string) {
+  const doc = '{"version":1,"blocks":[]}';
+  const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ($1, 'ru') returning article_id, number`, [audience])).rows[0];
+  const v = (await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, 'Решение', $2, 'published') returning version_id`, [a.article_id, doc])).rows[0];
+  await pools.root.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug) values ($1, 'ru', $2, 'reshenie')`, [a.article_id, v.version_id]);
+  const p = (
+    await pools.root.query(
+      `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale)
+       values ($1, $2, 'ru', $3, $4, 'Решение', $5, 'Текст', 'reshenie', 'ru') returning published_id`,
+      [a.article_id, a.number, v.version_id, audience, doc],
+    )
+  ).rows[0];
+  await pools.root.query(
+    `insert into hdk_search_documents (published_id, ref_id, kind, article_type, locale, title, body_text, audience) values ($1, $2, 'article', 'solution', 'ru', 'Решение', 'Текст', $3)`,
+    [p.published_id, a.article_id, audience],
+  );
+  await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [orgId, a.article_id, ticketId]);
+  await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/2', 'b.png', 'image/png', 10)`, [a.article_id]);
+  return { articleId: a.article_id as string, versionId: v.version_id as string, publishedId: p.published_id as string };
+}
+
+const KNOWLEDGE_ROWS = [
+  'select 1 from hdk_articles where article_id = $1',
+  'select 1 from hdk_article_versions where article_id = $1',
+  'select 1 from hdk_article_translations where article_id = $1',
+  'select 1 from hdk_article_sources where article_id = $1',
+  'select 1 from hdk_article_files where article_id = $1',
+  'select 1 from hdk_published where article_id = $1',
+  'select 1 from hdk_search_documents where ref_id = $1',
+  // Сигнатура ошибки решения и исходы подсказки, где решение показано (находка B11 проверки K0, решение 0199):
+  // сотрудник без доступа к пространству их не видит. Организации сигнатуры проверяет сам тест.
+  'select 1 from hdk_error_signatures where article_id = $1',
+  'select 1 from hdk_deflection_events where $1 = any (shown_article_ids)',
+];
+
+test('уровни ролей в пространствах по умолчанию повторяют права этапа 1 (решение 0188, пункт 4)', async () => {
+  for (const [role, expected] of [
+    ['agent_l1', 2],
+    ['agent_l2', 4],
+    ['care', 4],
+    ['product', 1],
+    ['admin', 5],
+  ] as const) {
+    const actor = (await staffWithRole(role)).actor;
+    for (const code of ['help', 'clients', 'internal'])
+      expect((await rows(actor, `select app.kb_level($1::uuid) as level`, [await knowledgeSpace(code)]))[0].level, `${role} ${code}`).toBe(expected);
+  }
+});
+
+test('staff without access to a space reads zero articles, versions, translations, sources, files, published and search rows of it (K-I4)', async () => {
+  const f = await seedTwoOrgs();
+  const solution = await publishedSolution('internal', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  const sig = (await pools.root.query(`insert into hdk_error_signatures (article_id, signature) values ($1, repeat('c', 32)) returning signature_id`, [solution.articleId])).rows[0].signature_id;
+  await pools.root.query(`insert into hdk_signature_orgs (org_id, signature_id) values ($1, $2)`, [f.orgA.orgId, sig]);
+  await pools.root.query(`insert into hdk_deflection_events (org_id, user_id, session_id, query_hash, shown_article_ids) values ($1, $2, uuidv7(), repeat('f', 64), array[$3::uuid])`, [
+    f.orgA.orgId,
+    f.aUser.userId,
+    solution.articleId,
+  ]);
+  const blind = await staffWithRole('care');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 0)`, [await knowledgeSpace('internal'), blind.userId]);
+  // Сигнатура без решения и исход без показанных решений видны по-прежнему.
+  await pools.root.query(`insert into hdk_error_signatures (signature) values (repeat('d', 32))`);
+  expect((await rows(blind.actor, `select signature from hdk_error_signatures`)).map((r) => r.signature)).toEqual(['d'.repeat(32)]);
+  for (const sql of KNOWLEDGE_ROWS) {
+    expect((await rows(f.l1.actor, sql, [solution.articleId])).length, `${sql} первой линией`).toBe(1);
+    expect(await rows(blind.actor, sql, [solution.articleId]), `${sql} без доступа`).toEqual([]);
+    // И ничего не меняет: строк для изменения политика не отдаёт.
+  }
+  expect(await run(blind.actor, `update hdk_articles set module_id = null where article_id = $1`, [solution.articleId])).toBe(0);
+  expect(await run(blind.actor, `delete from hdk_published where article_id = $1`, [solution.articleId])).toBe(0);
+  expect(await run(blind.actor, `update hdk_error_signatures set sample_code = 'x' where article_id = $1`, [solution.articleId])).toBe(0);
+  expect(await rows(f.l1.actor, `select 1 from hdk_signature_orgs where signature_id = $1`, [sig])).toHaveLength(1);
+  expect(await rows(blind.actor, `select 1 from hdk_signature_orgs where signature_id = $1`, [sig])).toEqual([]);
+  // Привязать к своему решению сигнатуру, которая скрыта у решения закрытого пространства, нельзя: "занята", номер не
+  // раскрывается, повтор привязки не зацикливается.
+  const own = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('clients', 'ru') returning article_id`)).rows[0].article_id as string;
+  const bound = await withActor(blind.actor, (tx) => bindSignatureTx(tx, own, { signature: 'c'.repeat(32), code: '', sample: '' }));
+  expect(bound).toEqual({ status: 'taken', number: 0 });
+  expect((await pools.root.query(`select article_id from hdk_error_signatures where signature = repeat('c', 32)`)).rows).toEqual([{ article_id: solution.articleId }]);
+});
+
+test('author level cannot publish (K-I5)', async () => {
+  const f = await seedTwoOrgs();
+  const clients = await knowledgeSpace('clients');
+  // care с личным уровнем автора в "Для клиентов": черновик пишет, опубликовать не может, хотя роль публикующая.
+  const care = await staffWithRole('care');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 2)`, [clients, care.userId]);
+  const a = (await rows(care.actor, `insert into hdk_articles (audience, original_locale) values ('clients', 'ru') returning article_id, number`))[0];
+  const v = (await rows(care.actor, `insert into hdk_article_versions (article_id, locale, number, title, doc) values ($1, 'ru', 1, 'Черновик', '{"version":1,"blocks":[]}') returning version_id`, [a.article_id]))[0];
+  await expect(run(care.actor, `update hdk_article_versions set state = 'published' where version_id = $1`, [v.version_id])).rejects.toThrow(/row-level security/);
+  await expect(
+    run(
+      care.actor,
+      `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale) values ($1, $2, 'ru', $3, 'clients', 'Т', '{"version":1,"blocks":[]}', 'т', 't', 'ru')`,
+      [a.article_id, a.number, v.version_id],
+    ),
+  ).rejects.toThrow(/row-level security/);
+  // Во "Внутреннем" у care по-прежнему уровень публикующего.
+  const solution = await publishedSolution('internal', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  expect(await run(care.actor, `delete from hdk_published where article_id = $1`, [solution.articleId])).toBe(1);
+});
+
+test('public article in the internal space is refused by the database (K-I6)', async () => {
+  const internal = await knowledgeSpace('internal');
+  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('clients', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
+  // Аудиторию public до K2 база не даёт поставить вовсе (решение 0199); и в обход этого запрета она шире любого
+  // пространства, кроме Справки: отказ базы.
+  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/K2/);
+  await expect(withPublicAudience(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
+  // Публичная статья по умолчанию в Справке; перенести её во "Внутреннее", не сузив аудиторию, нельзя.
+  const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`))[0];
+  expect(a.space_id).toBe(await knowledgeSpace('help'));
+  await expect(pools.root.query(`update hdk_articles set space_id = $2 where article_id = $1`, [a.article_id, internal])).rejects.toThrow(/hdk_articles_c11/);
+});
+
+test('client and public read zero rows of hdk_articles and hdk_article_versions (K-I3)', async () => {
+  const f = await seedTwoOrgs();
+  await publishedSolution('clients', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  for (const table of ['hdk_articles', 'hdk_article_versions']) {
+    expect(await rows(f.aUser.actor, `select 1 from ${table}`), `${table} клиентом`).toEqual([]);
+    // Актор public (веха K0, поток A) задаётся здесь значением базы: в K0 его строит только hdk/api/public.ts.
+    const client = await pools.app.connect();
+    try {
+      await client.query('begin');
+      await client.query(`select set_config('app.actor_type', 'public', true)`);
+      expect((await client.query(`select 1 from ${table}`)).rows, `${table} посетителем`).toEqual([]);
+    } finally {
+      await client.query('rollback');
+      client.release();
+    }
+  }
 });

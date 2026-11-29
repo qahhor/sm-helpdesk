@@ -263,6 +263,23 @@ export const AUDIT_ACTIONS = [
   'ticket.knowledge_unmarked',
   // Повтор отправки из очереди писем (план W9, задача 1b, решение 0186): администратор вернул письмо в очередь.
   'outbox.retried',
+  // База знаний (веха K0, задачи 2 и 3; решение 0191): пространства, уровни доступа, разделы, распределение решений по
+  // разделам модулей, перенос решения в другое пространство или раздел.
+  'kb.space_created',
+  'kb.space_updated',
+  'kb.level_changed',
+  'kb.member_changed',
+  'kb.section_saved',
+  'kb.section_moved',
+  'kb.section_deleted',
+  'kb.spaces_distributed',
+  'solution.space_changed',
+  // Смена вида статьи (находка B11 проверки K0, решение 0199): вид regulation делает статью только внутренней.
+  'solution.type_changed',
+  // Теги базы знаний (веха K0, задача 4; решение 0192): тег создан или переименован, удалён, теги статьи изменены.
+  'kb.tag_saved',
+  'kb.tag_deleted',
+  'kb.article_tagged',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

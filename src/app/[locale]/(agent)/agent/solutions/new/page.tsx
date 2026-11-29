@@ -1,8 +1,9 @@
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { LOCALES } from '@/i18n/locales';
+import { isLocale, LOCALES } from '@/i18n/locales';
 import { canWriteSolutions } from '@/modules/hdk/api/editor';
-import { TITLE_MAX } from '@/modules/hdk/api/constants';
+import { ARTICLE_TYPES, KB_LEVELS, TITLE_MAX } from '@/modules/hdk/api/constants';
+import { listSpaces } from '@/modules/hdk/api/spaces';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -12,13 +13,15 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
+import { spaceName } from '../../kb/spaces/names';
 import { createSolutionAction } from '../actions';
 
 // Новое решение (план M5, задача 3; UX-W-01): язык оригинала, модуль, заголовок и флаг "только через сотрудника".
 // После создания открывается редактор с тремя блоками формы. Из списка частых ошибок без решения (FR-MET-05)
-// страница открывается с сигнатурой: новое решение сразу к ней привязывается.
+// страница открывается с сигнатурой: новое решение сразу к ней привязывается. Веха K0, задача 5: вид статьи и
+// пространство (только где сотрудник автор и выше); без выбора пространство по аудитории, как раньше.
 
-const ERRORS = new Set(['forbidden', 'invalid_input']);
+const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,6 +33,15 @@ export default async function NewSolutionPage({ searchParams }: { searchParams: 
   const locale = await getLocale();
   const { error, signature } = await searchParams;
   const modules = await listActiveModules(staff.actor, locale);
+  const k = await getTranslations('agent.kb');
+  const place = isLocale(locale) ? locale : 'ru';
+  const visible = await listSpaces(staff);
+  const spaces = visible.filter((space) => space.level >= KB_LEVELS.author);
+  // Названия пространств "по видимости" из базы: после переименования подсказка не устареет (проверка K0, F18).
+  const nameByCode = (code: string) => {
+    const space = visible.find((row) => row.code === code);
+    return space ? spaceName(space.names, place, code) : code;
+  };
   return (
     <>
       <PageHeader
@@ -37,7 +49,7 @@ export default async function NewSolutionPage({ searchParams }: { searchParams: 
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/solutions' }, { label: s('newTitle') }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
-      {error && ERRORS.has(error) && <Alert tone="danger">{s(`errors.${error}`)}</Alert>}
+      {error && ERRORS.has(error) && <Alert tone="danger">{error === 'conflict' ? s('space.conflict') : error === 'not_found' ? s('space.error') : s(`errors.${error}`)}</Alert>}
       <Card className="max-w-prose">
         <CardContent className="pt-6">
           <form action={createSolutionAction} className="flex flex-col gap-4">
@@ -67,6 +79,33 @@ export default async function NewSolutionPage({ searchParams }: { searchParams: 
                   </option>
                 ))}
               </Select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="new-type">{s('space.type')}</Label>
+              <Select id="new-type" name="type" defaultValue="solution" aria-describedby="new-type-hint">
+                {ARTICLE_TYPES.map((value) => (
+                  <option key={value} value={value}>
+                    {k(`types.${value}`)}
+                  </option>
+                ))}
+              </Select>
+              <span id="new-type-hint" className="text-xs text-secondary-foreground">
+                {s('space.regulationHint')}
+              </span>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="new-space">{s('space.space')}</Label>
+              <Select id="new-space" name="spaceCode" defaultValue="" aria-describedby="new-space-hint">
+                <option value="">{s('space.byAudience', { clients: nameByCode('clients'), internal: nameByCode('internal') })}</option>
+                {spaces.map((space) => (
+                  <option key={space.code} value={space.code}>
+                    {spaceName(space.names, place, space.code)}
+                  </option>
+                ))}
+              </Select>
+              <span id="new-space-hint" className="text-xs text-secondary-foreground">
+                {s('space.spaceHint')}
+              </span>
             </div>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" name="internal" className="mt-1 size-4 accent-primary" />

@@ -335,9 +335,7 @@
         },
         "nextReply": {
           "first_response": "Javob muddati: {when}",
-          "resolution": "Hal qilish muddati: {when}",
-          "today": "bugun, {time}",
-          "tomorrow": "ertaga, {time}"
+          "resolution": "Hal qilish muddati: {when}"
         },
         "mergedLink": "Murojaat {number} bilan birlashtirildi. O'sha yerda davom etamiz.",
         "mergedHidden": "Murojaat xuddi shu mavzudagi boshqa murojaat bilan birlashtirildi.",
@@ -1451,7 +1449,9 @@
             "signature_unbound": "Yechim xato imzosidan uzildi",
             "untrusted_confirmed": "Ishonchsiz matn topilmalari tekshirilgan deb belgilandi",
             "created_from_candidate": "Yechim nomzoddan yaratildi",
-            "created_from_code": "Yechim qoralamasi xatolar katalogi yozuvidan yaratildi"
+            "created_from_code": "Yechim qoralamasi xatolar katalogi yozuvidan yaratildi",
+            "space_changed": "Yechim boshqa makon yoki bo'limga ko'chirildi",
+            "type_changed": "Yechim turi o'zgartirildi"
           },
           "client": {
             "embed_session": "Smartup ichidagi vidjet seansi"
@@ -1535,6 +1535,19 @@
           },
           "outbox": {
             "retried": "Xat yana navbatga qo'yildi"
+          },
+          "kb": {
+            "space_created": "Bilimlar bazasida makon yaratildi",
+            "space_updated": "Bilimlar bazasi makoni o'zgartirildi",
+            "level_changed": "Rolning makonga kirish darajasi o'zgartirildi",
+            "member_changed": "Xodimning makonga shaxsiy kirish darajasi o'zgartirildi",
+            "section_saved": "Bilimlar bazasi bo'limi saqlandi",
+            "section_moved": "Bilimlar bazasi bo'limi ko'chirildi",
+            "section_deleted": "Bilimlar bazasi bo'limi o'chirildi",
+            "spaces_distributed": "Yechimlar modullar bo'limlariga joylashtirildi",
+            "tag_saved": "Bilimlar bazasi tegi saqlandi",
+            "tag_deleted": "Bilimlar bazasi tegi o'chirildi",
+            "article_tagged": "Yechim teglari o'zgartirildi"
           }
         },
         "words": {
@@ -3312,9 +3325,9 @@
         "analyze": "Kod bo'yicha tahlil qilish",
         "analyzeHint": "AI-xodim murojaatni mijoz kontaktlarisiz oladi, kodni tahlil qiladi va ichki qayd qoldiradi.",
         "aiDisabled": "Tashkilot AI-ishlovdan voz kechgan: kod bo'yicha tahlil mavjud emas.",
-        "pending": "Tahlil {time} da so'raldi, {due} gacha kutamiz",
+        "pending": "Tahlil so'raldi: {time}, {due} gacha kutamiz",
         "timeout": "Tahlil bajarilmadi: AI-xodim 10 daqiqada javob bermadi. Murojaat bilan odatdagidek ishlang yoki qayta so'rang.",
-        "done": "Tahlil {time} da tayyor: qayd yozishmada AI-xodim belgisi bilan.",
+        "done": "Tahlil tayyor ({time}): qayd yozishmada AI-xodim belgisi bilan.",
         "requested": "Kod bo'yicha tahlil so'raldi. Javob ichki qayd bo'lib keladi."
       },
       "similar": {
@@ -3462,7 +3475,7 @@
         "to": "Sanagacha",
         "show": "Ko'rsatish",
         "hint": "Sanalar faqat o'z davringiz uchun kerak. U 366 kundan uzun bo'lmaydi.",
-        "line": "{from} - {to}, {days, plural, other {# kun}}. Kunlar qo'llab-quvvatlash taqvimi vaqti bo'yicha hisoblanadi ({zone}).",
+        "line": "{period}, {days, plural, other {# kun}}. Kunlar qo'llab-quvvatlash taqvimi vaqti bo'yicha hisoblanadi ({zone}).",
         "invalid": "Davr noto'g'ri berilgan: oxirgi 30 kun ko'rsatildi. O'z davringiz ikki sanadan iborat, 366 kundan ko'p emas."
       },
       "definition": "Sahifadagi sonlar tanlangan davrda yaratilgan murojaatlarni hisoblaydi. Oldin yaratilib, shu davrda hal qilingan murojaat o'zi yaratilgan davrda hisobga olingan. Bitta istisno bor: «Davrda yakunlangan» qachon yaratilganidan qat'i nazar, shu davrda hal qilingan yoki yopilgan murojaatlarni hisoblaydi.",
@@ -4064,6 +4077,22 @@
           "code": "Kod"
         },
         "checked": "tekshirildi"
+      },
+      "space": {
+        "column": "Makon",
+        "space": "Makon",
+        "section": "Bo'lim",
+        "type": "Maqola turi",
+        "noSection": "Bo'limsiz",
+        "apply": "Ko'chirish",
+        "pending": "Yangi joy \"Ko'chirish\" tugmasi bosilgandan keyin saqlanadi.",
+        "byAudience": "Ko'rinish bo'yicha: \"{clients}\" yoki \"{internal}\"",
+        "place": "{space} / {section}",
+        "spaceHint": "Ro'yxatda siz yoza oladigan makonlar.",
+        "regulationHint": "Reglamentni faqat xodimlar ko'radi: \"Faqat xodim orqali\" belgisi olib tashlanmaydi.",
+        "moved": "Yechim endi \"{space}\" makonida.",
+        "conflict": "Makon bunday keng ko'rinadigan maqolalarni qabul qilmaydi. Avval \"Faqat xodim orqali\"ni yoqing.",
+        "error": "Makon va bo'limni saqlab bo'lmadi. Yana urinib ko'ring."
       }
     },
     "ideas": {
@@ -4685,7 +4714,7 @@
       "done": "Xulosa ko'rib chiqilgan deb belgilandi",
       "error": "Xulosani belgilab bo'lmadi",
       "createdOn": "Yozilgan: {time}",
-      "period": "Davr: {from} - {to}",
+      "period": "Davr: {period}",
       "tickets": "Murojaatlar",
       "review": "Ko'rib chiqildi",
       "reviewedOn": "Ko'rib chiqildi: {time}",
@@ -4819,6 +4848,155 @@
         "done": "Modullar ma'lumotnomasi yangilandi.",
         "doneRejected": "Modul haqidagi qayd rad etildi.",
         "empty": "Modullar xaritasi hozircha bo'sh"
+      }
+    },
+    "kb": {
+      "types": {
+        "solution": "Muammo yechimi",
+        "instruction": "Yo'riqnoma",
+        "faq": "Savol va javob",
+        "release_note": "Reliz haqida eslatma",
+        "regulation": "Reglament",
+        "ai_fragment": "AI uchun parcha"
+      },
+      "tags": {
+        "title": "Teglar",
+        "filter": "Teg",
+        "all": "Barcha teglar",
+        "field": "Yechim teglari",
+        "hintClients": "20 tagacha teg. Mijozlar teglarni nashrdan keyin ko'radi.",
+        "hintInternal": "20 tagacha teg. Maqola faqat xodimlar uchun: mijozlar uning teglarini ko'rmaydi.",
+        "none": "Hozircha teglar yo'q",
+        "add": "Teg qo'shish",
+        "name": "Teg nomi",
+        "nameRu": "Ruscha nomi",
+        "nameUz": "O'zbekcha nomi",
+        "nameEn": "Inglizcha nomi",
+        "create": "Teg yaratish",
+        "rename": "Nomini o'zgartirish",
+        "delete": "Tegni o'chirish",
+        "deleteConfirm": "\"{name}\" tegi o'chirilsinmi? U barcha yechimlardan olib tashlanadi ({count}).",
+        "articles": "{count, plural, other {# ta yechim}}",
+        "saved": "Teg saqlandi",
+        "existing": "Bunday teg allaqachon bor: u belgilandi",
+        "errorConflict": "Bunday nomli teg allaqachon bor",
+        "errorForbidden": "Bu amal uchun huquq yetarli emas",
+        "errorInvalid": "Nomni tekshiring: 1 dan 60 belgigacha"
+      },
+      "spaces": {
+        "nav": "Bilimlar bazasi makonlari",
+        "kb": "Bilimlar bazasi",
+        "title": "Makonlar",
+        "intro": "Bu yerda makon boshqaruvchisi nomlar, kirish darajalari va bo'limlarni belgilaydi. Siz \"Boshqaruvchi\" bo'lgan makonlar ko'rinadi.",
+        "columns": {
+          "name": "Nomi",
+          "code": "Kod",
+          "audience": "Kimga ko'rinadi",
+          "level": "Darajangiz"
+        },
+        "open": "Sozlash",
+        "listLabel": "Bilimlar bazasi makonlari",
+        "audiences": {
+          "internal": "Faqat xodimlar",
+          "clients": "Xodimlar va mijozlar",
+          "public": "Hamma, kirmagan tashrifchilar ham"
+        },
+        "levels": {
+          "0": "Kirish yo'q",
+          "1": "O'quvchi",
+          "2": "Muallif",
+          "3": "Taqrizchi",
+          "4": "Nashr qiluvchi",
+          "5": "Boshqaruvchi"
+        },
+        "roles": {
+          "agent_l1": "Birinchi liniya",
+          "agent_l2": "Ikkinchi liniya",
+          "care": "G'amxo'rlik bo'limi",
+          "product": "Mahsulot",
+          "admin": "Administrator"
+        },
+        "languages": {
+          "ru": "Ruscha",
+          "uz": "O'zbekcha",
+          "en": "Inglizcha"
+        },
+        "nameIn": "Nomi: {language}",
+        "reauthNote": "Kirish darajalari va makon auditoriyasi faqat yaqinda kirganda o'zgaradi: 15 daqiqadan ko'proq oldin kirgan bo'lsangiz, qayta kiring. Har bir o'zgarish audit jurnaliga yoziladi.",
+        "reauth": "Qayta kirish",
+        "save": "Saqlash",
+        "create": {
+          "title": "Yangi makon",
+          "hint": "Yangi makonni faqat administrator yaratadi.",
+          "code": "Kod",
+          "codeHint": "Lotin harflarida, harf bilan boshlanadi: 2 dan 40 gacha belgi, harflar, raqamlar va pastki chiziq.",
+          "submit": "Makon yaratish"
+        },
+        "settings": {
+          "title": "Nomi va auditoriya",
+          "audience": "Kimga ko'rinadi",
+          "audienceFixed": "Bu makon auditoriyasini hozir o'zgartirib bo'lmaydi: ommaviy maqolalar keyingi versiyalarda paydo bo'ladi."
+        },
+        "roleLevels": {
+          "title": "Rollar bo'yicha darajalar",
+          "intro": "Daraja quyidagi barcha darajalar huquqlarini o'z ichiga oladi. Xodimning shaxsiy darajasi uning roli darajasi o'rnini bosadi.",
+          "role": "Rol",
+          "level": "Daraja",
+          "levelOf": "Daraja: {role}",
+          "adminFixed": "Administrator har doim makonni boshqaradi."
+        },
+        "members": {
+          "title": "Shaxsiy darajalar",
+          "empty": "Shaxsiy darajalar yo'q: hammada rolining darajasi.",
+          "person": "Xodim",
+          "levelOf": "Daraja: {name}",
+          "remove": "Shaxsiy darajani olib tashlash",
+          "removeOf": "Shaxsiy darajani olib tashlash: {name}",
+          "add": "Shaxsiy daraja qo'shish",
+          "choose": "Xodimni tanlang",
+          "unknown": "Xodim topilmadi"
+        },
+        "sections": {
+          "title": "Bo'limlar",
+          "intro": "Bo'limlar uch darajadan chuqur joylashmaydi. Tartib \"Yuqoriga\" va \"Pastga\" tugmalari bilan beriladi.",
+          "treeLabel": "Bo'limlar daraxti",
+          "empty": "Hozircha bo'limlar yo'q.",
+          "add": "Yangi bo'lim",
+          "submitAdd": "Bo'lim qo'shish",
+          "parent": "Ota bo'lim",
+          "root": "Yuqori daraja",
+          "up": "Yuqoriga",
+          "down": "Pastga",
+          "upOf": "Yuqoriga: {name}",
+          "downOf": "Pastga: {name}",
+          "move": "Ko'chirish",
+          "parentOf": "Ota bo'lim: {name}",
+          "rename": "Nomini o'zgartirish",
+          "renameOf": "Nomini o'zgartirish: {name}",
+          "delete": "O'chirish",
+          "deleteOf": "Bo'limni o'chirish: {name}",
+          "depth": "{depth}-daraja",
+          "untitled": "Nomsiz bo'lim"
+        },
+        "done": {
+          "spaceCreated": "Makon yaratildi.",
+          "spaceSaved": "Makon saqlandi.",
+          "levelSaved": "Rol darajasi saqlandi va audit jurnaliga yozildi.",
+          "memberSaved": "Shaxsiy daraja saqlandi va audit jurnaliga yozildi.",
+          "sectionSaved": "Bo'lim saqlandi.",
+          "sectionMoved": "Bo'lim ko'chirildi.",
+          "sectionDeleted": "Bo'lim o'chirildi."
+        },
+        "errors": {
+          "stale_session": "Bu o'zgarish uchun qayta kiring.",
+          "forbidden": "Buni faqat makon boshqaruvchisi o'zgartiradi.",
+          "invalid_input": "Qiymatlarni tekshiring: hech narsa saqlanmadi.",
+          "invalid_section": "Nomi va ota bo'limni tekshiring: hech narsa saqlanmadi. Bo'lim uch darajadan chuqur bo'la olmaydi.",
+          "not_found": "Topilmadi: sahifa o'zgargan bo'lishi mumkin. Uni yangilang.",
+          "conflict_space": "Auditoriyani toraytirib bo'lmaydi: makonda kengroq ko'rinadigan maqolalar bor.",
+          "exists": "Bunday kodli makon allaqachon bor.",
+          "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor."
+        }
       }
     }
   },
@@ -5183,7 +5361,7 @@
     "tezAck": {
       "heading": "SUP-{number} murojaati xodimlarga o'tkazildi",
       "text": "Murojaat xodimlarga o'tkazildi.",
-      "dueStart": "{day} soat {time} dan keyin javob beramiz.",
+      "dueStart": "{date} ({day}) soat {time} dan keyin javob beramiz.",
       "due": "{when} gacha javob beramiz."
     },
     "problemUpdate": {

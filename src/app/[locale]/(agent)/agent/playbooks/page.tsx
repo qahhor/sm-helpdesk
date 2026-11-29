@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { listActiveModules, listPlaybooks, PLAYBOOK_KEEPERS } from '@/modules/hdr/api';
 import { TICKET_TYPES } from '@/modules/hdt/api';
 import { namesOf, requireStaffActor } from '@/modules/hdu/api';
@@ -18,7 +19,7 @@ import { savePlaybookAction } from './actions';
 export default async function PlaybooksPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   const { done, error } = await searchParams;
   const [list, modules] = await Promise.all([listPlaybooks(staff), listActiveModules(staff.actor, await getLocale())]);
   const owners = await namesOf(staff.actor, list.map((p) => p.ownerId));
@@ -53,7 +54,7 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
                   ))}
                 </ul>
                 <p className="text-xs text-muted-foreground">
-                  {t('playbooks.owner', { name: owners.get(playbook.ownerId) ?? '', time: format.dateTime(playbook.updatedOn, { dateStyle: 'medium' }) })}
+                  {t('playbooks.owner', { name: owners.get(playbook.ownerId) ?? '', time: d.date(playbook.updatedOn) })}
                 </p>
               </CardContent>
             </Card>

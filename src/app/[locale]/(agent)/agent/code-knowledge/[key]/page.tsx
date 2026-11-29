@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { firstParam } from '@/lib/search-params';
 import { codeEntryCard, type CodeEntryCard } from '@/modules/hda/api/code-knowledge';
 import { CODE_KINDS, CODE_READER_ROLES, CODE_TEMPLATE_LOCALES } from '@/modules/hda/api/constants';
@@ -36,7 +37,7 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
   const staff = await requireStaffActor({ roles: [...CODE_READER_ROLES] });
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.codeKnowledge');
-  const format = await getFormatter();
+  const d = await getDates();
   const key = safeDecode((await params).key);
   const search = await searchParams;
   let card: CodeEntryCard;
@@ -48,7 +49,7 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
   }
   const done = firstParam(search.done);
   const error = firstParam(search.error);
-  const when = (date: Date) => format.dateTime(date, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (date: Date) => d.dateTime(date);
   const hidden = <input type="hidden" name="key" value={card.key} />;
   // Версия, которую видит сотрудник: запись изменилась, пока страница открыта, будет conflict (находка I7).
   const versioned = (

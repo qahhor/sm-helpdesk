@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { isIP } from 'node:net';
 import { DrizzleQueryError, sql } from 'drizzle-orm';
 import { type AppDb, getAppDb, type Tx } from './client';
-import { logEvent } from '@/lib/log';
+import { logEvent, stripDbErrorValues } from '@/lib/log';
 import type { AgentTool } from '@/modules/hda/pref';
 
 // Весь доступ к данным идёт через withActor (ТЗ, раздел 11.1). Функция открывает транзакцию
@@ -45,7 +45,13 @@ export type AgentActor = {
   /** Проверенный адрес запроса к серверу MCP: база ставит его в журнал аудита. */
   ip?: string | null;
 };
-export type Actor = ClientActor | StaffActor | SystemActor | AgentActor;
+/**
+ * Посетитель без входа (веха K0, задача 1; ТЗ 18.10, решение 0190). Ни пользователя, ни организации, ни адреса: база
+ * получает только вид актора, политики дают ему чтение опубликованного для всех и справочника модулей и ни одной
+ * записи. Строится только в src/modules/hdk/api/public.ts: функции этого файла актора параметром не принимают.
+ */
+export type PublicActor = { type: 'public' };
+export type Actor = ClientActor | StaffActor | SystemActor | AgentActor | PublicActor;
 
 /** Предел времени запроса в транзакции актора agent (план M8b, решение 31). */
 export const AGENT_STATEMENT_TIMEOUT = '5s';
@@ -100,6 +106,8 @@ function noteNestedTx(outer: TxPool, inner: TxPool, actor: Actor): void {
 
 export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
   return async (actor, fn) => {
+    // Посетитель не работает с таблицами идентичности (решение 0190): подключение hub_auth его не принимает.
+    if (pool === 'auth' && actor.type === 'public') throw new Error('withIdentity: актор public не принимается');
     const outer = txScope.getStore();
     if (outer) noteNestedTx(outer.pool, pool, actor);
     nested.__hubTxOpenHook?.(pool);
@@ -111,11 +119,11 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
         startedAt = performance.now();
         await tx.execute(sql`
           select set_config('app.actor_type', ${actor.type}, true),
-                 set_config('app.user_id', ${'userId' in actor ? actor.userId : ''}, true),
+                 set_config('app.user_id', ${actor.type === 'public' || actor.type === 'system' ? '' : actor.userId}, true),
                  set_config('app.org_id', ${actor.type === 'client' ? actor.orgId : ''}, true),
                  set_config('app.org_role', ${actor.type === 'client' ? actor.orgRole : ''}, true),
                  set_config('app.staff_role', ${actor.type === 'staff' ? actor.staffRole : ''}, true),
-                 set_config('app.client_ip', ${'ip' in actor && actor.ip && isIP(actor.ip) !== 0 ? actor.ip : ''}, true),
+                 set_config('app.client_ip', ${actor.type !== 'public' && actor.ip && isIP(actor.ip) !== 0 ? actor.ip : ''}, true),
                  set_config('app.agent_token_id', ${actor.type === 'agent' ? actor.tokenId : ''}, true),
                  set_config('app.agent_ticket_id', ${actor.type === 'agent' ? (actor.ticketId ?? '') : ''}, true)`);
         // Запрос агента не держит базу дольше 5 секунд (решение 31): медленный инструмент не мешает работе портала.
@@ -125,13 +133,25 @@ export function createWithActor(db: AppDb, pool: TxPool = 'app'): WithActor {
     } catch (error) {
       // Drizzle оборачивает ошибку базы в свою, с текстом запроса и значениями параметров.
       // Сервисам нужна ошибка базы (код, имя ограничения), а значения параметров
-      // не должны попадать в журнал: в них данные клиентов.
-      if (error instanceof DrizzleQueryError && error.cause) throw error.cause;
-      throw error;
+      // не должны попадать в журнал: в них данные клиентов. У самой ошибки базы значения
+      // строки в поле detail: оно вырезается (находка B7 проверки K0, решение 0199).
+      if (isQueryError(error)) throw stripDbErrorValues(error.cause);
+      throw stripDbErrorValues(error);
     } finally {
       if (startedAt !== null) noteSlowTx(actor, startedAt);
     }
   };
+}
+
+/**
+ * Обёртка Drizzle над ошибкой базы. В сборке Next.js класс бывает из другой копии модуля, и instanceof не срабатывает
+ * (браузерный тест kb-spaces, решение 0193): обёртка узнаётся и по полям query, params и cause.
+ */
+function isQueryError(error: unknown): error is Error & { cause: unknown } {
+  if (error instanceof DrizzleQueryError) return Boolean(error.cause);
+  if (!(error instanceof Error) || !error.cause) return false;
+  const fields = error as Error & { query?: unknown; params?: unknown };
+  return typeof fields.query === 'string' && Array.isArray(fields.params);
 }
 
 export const withActor: WithActor = (actor, fn) => createWithActor(getAppDb())(actor, fn);

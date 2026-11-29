@@ -1,10 +1,14 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { isLocale } from '@/i18n/locales';
+import { isLocale, type Locale } from '@/i18n/locales';
+import { ARTICLE_TYPES, KB_LEVELS } from '@/modules/hdk/api/constants';
 import { solutionEditorState, solutionLanguages } from '@/modules/hdk/api/editor';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { solutionSignatures } from '@/modules/hdk/api/signatures';
+import { listSpaces, spaceDetail } from '@/modules/hdk/api/spaces';
+import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -23,7 +27,9 @@ import { archiveAction, bindSignatureAction, restoreVersionAction, unbindSignatu
 import type { ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
 import { PendingRefresh } from './PendingRefresh';
-import { SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
+import { sectionPaths, spaceName } from '../../kb/spaces/names';
+import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
+import { TagsPicker } from './TagsPicker';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для
@@ -116,8 +122,32 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   }
   const toolbar = await getTranslations('dev.editor.toolbar');
   const locale = await getLocale();
-  const format = await getFormatter();
+  const d = await getDates();
   const modules = await listActiveModules(staff.actor, locale);
+  const place: Locale = isLocale(locale) ? locale : 'ru';
+  const k = await getTranslations('agent.kb');
+  // Выбор пространства (веха K0, задача 5): пространства, где сотрудник автор и выше, и текущее пространство статьи.
+  const visibleSpaces = await listSpaces(staff);
+  const spaceChoices: SpaceChoice[] = [];
+  for (const space of visibleSpaces) {
+    if (space.level < KB_LEVELS.author && space.spaceId !== state.spaceId) continue;
+    // Долг (проверка K0, F19): spaceDetail на каждое пространство, отдельная транзакция на каждое; при росте числа
+    // пространств нужна одна функция api "разделы видимых пространств" (после потока сервера K0).
+    const detail = await spaceDetail(staff, { code: space.code });
+    const sections = detail?.sections ?? [];
+    const nameOf = new Map(sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))]));
+    const paths = sectionPaths(sections, (sectionId) => nameOf.get(sectionId) ?? '');
+    spaceChoices.push({
+      code: space.code,
+      name: spaceName(space.names, place, space.code),
+      maxAudience: space.maxAudience,
+      sections: sections.map((section) => ({ sectionId: section.sectionId, name: nameOf.get(section.sectionId) ?? '', path: paths.get(section.sectionId) ?? '', depth: section.depth })),
+    });
+  }
+  // Теги (веха K0, задача 4): у статьи, а не у языка, поэтому только на экране оригинала.
+  const [tagRows, tagIds] = state.locale !== state.originalLocale ? [[], []] : await Promise.all([listTags(staff), articleTags(staff, { number: state.number })]);
+  const tg = await getTranslations('agent.kb.tags');
+  const currentSpaceCode = visibleSpaces.find((space) => space.spaceId === state.spaceId)?.code ?? '';
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
   const translation = state.locale !== state.originalLocale;
   const languageRow = state.languages.find((l) => l.locale === state.locale);
@@ -159,6 +189,19 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     reload: s('save.reload'),
     metaError: s('errors.meta'),
     metaForbidden: s('errors.metaForbidden'),
+    place: {
+      type: s('space.type'),
+      types: Object.fromEntries(ARTICLE_TYPES.map((value) => [value, k(`types.${value}`)])) as WorkspaceLabels['place']['types'],
+      regulationHint: s('space.regulationHint'),
+      space: s('space.space'),
+      spaceHint: s('space.spaceHint'),
+      section: s('space.section'),
+      noSection: s('space.noSection'),
+      apply: s('space.apply'),
+      pending: s('space.pending'),
+      moved: s('space.moved', { space: '{space}' }),
+      conflict: s('space.conflict'),
+    },
     review: {
       title: s('review.title'),
       items: { title: s('review.items.title'), module: s('review.items.module'), steps: s('review.items.steps'), checks: s('review.items.checks'), textRead: s('review.items.textRead'), translations: s('review.items.translations') },
@@ -302,9 +345,14 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             }))}
             meta={{
               moduleId: state.moduleId,
-              audience: state.audience,
+              // Переключатель этапа 1 знает две аудитории; public в K0 сотрудник не ставит (решение 0190).
+              audience: state.audience === 'internal' ? 'internal' : 'clients',
               editable: !state.archived && !translation,
+              type: state.type,
+              spaceCode: currentSpaceCode,
+              sectionId: state.sectionId,
             }}
+            spaces={spaceChoices}
             labels={labels}
             filePath={filePath}
             review={state.review}
@@ -367,6 +415,29 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         )}
 
         {!translation && (
+          <TagsPicker
+            number={state.number}
+            tags={tagRows.map((tag) => ({ tagId: tag.tagId, name: tag.name[place] ?? tag.name.ru }))}
+            selected={tagIds}
+            editable={state.canWrite && !state.archived}
+            internal={state.audience === 'internal'}
+            labels={{
+              field: tg('field'),
+              hintClients: tg('hintClients'),
+              hintInternal: tg('hintInternal'),
+              existing: tg('existing'),
+              none: tg('none'),
+              name: tg('name'),
+              create: tg('create'),
+              saved: tg('saved'),
+              errorConflict: tg('errorConflict'),
+              errorForbidden: tg('errorForbidden'),
+              errorInvalid: tg('errorInvalid'),
+            }}
+          />
+        )}
+
+        {!translation && (
           <section id="solution-signatures" aria-labelledby="solution-signatures-title" className="flex flex-col gap-3" data-testid="solution-signatures">
             <h2 id="solution-signatures-title" className="text-lg font-semibold">
               {s('signatures.title')}
@@ -379,7 +450,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             {signatures.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{s('signatures.empty')}</p>
             ) : (
-              <Card className="overflow-x-auto">
+              <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-signatures-title">
                 <table className="w-full text-sm" aria-label={s('signatures.title')}>
                   <thead>
                     <tr className="border-b border-border text-muted-foreground">
@@ -446,7 +517,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           <h2 id="solution-versions" className="text-lg font-semibold">
             {s('versions.title')}
           </h2>
-          <Card className="overflow-x-auto">
+          {/* На узком экране таблица прокручивается вбок: область получает фокус с клавиатуры (проверка K0, F17). */}
+          <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-versions">
             <table className="w-full text-sm" aria-label={s('versions.title')} data-testid="solution-versions">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">
@@ -471,10 +543,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                     </td>
                     <td className="px-3 py-3 break-words">{version.title || s('untitled')}</td>
                     <td className="px-3 py-3 whitespace-nowrap">
-                      {format.dateTime(version.modifiedOn, {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      })}
+                      {d.dateTime(version.modifiedOn)}
                     </td>
                     <td className="px-3 py-3">
                       {state.canWrite && version.state !== 'draft' && (

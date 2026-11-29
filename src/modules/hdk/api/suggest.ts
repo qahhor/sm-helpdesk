@@ -16,7 +16,7 @@ import { typesenseWords } from '../core/word-search';
 import { noteSuggestOutcome } from './misses';
 import { EmbeddingUnavailableError, getEmbedder } from '../embeddings';
 import { HdkError } from '../error';
-import { type KbAudience, ORG_COUNT_MIN, QUERY_EMBED_TIMEOUT_MS, SHOWN_PER_SESSION_MAX, SUGGEST_QUERY_MAX, SUGGEST_QUERY_MIN } from '../pref';
+import { CLIENT_AUDIENCES, type KbAudience, ORG_COUNT_MIN, QUERY_EMBED_TIMEOUT_MS, SHOWN_PER_SESSION_MAX, SUGGEST_QUERY_MAX, SUGGEST_QUERY_MIN } from '../pref';
 import { type ExactHit, rankHits, type RankedHit } from '../ranking';
 import { kbArticles, kbDeflectionEvents, kbErrorSignatures, kbPublished, kbSignatureOrgs } from '../schema';
 import { resolveErrorSignature } from './signature-text';
@@ -24,8 +24,8 @@ import { resolveErrorSignature } from './signature-text';
 // Модуль hdk, слой api: подсказка решений и связанные решения (план M5, задача 10; ТЗ 11.6, FR-SOL-08..14, FR-AG-05,
 // решения 5, 8, 12, 13, 17).
 //
-// Поиск идёт в транзакции актора: клиенту политики RLS отдают только строки индекса и копии с аудиторией clients,
-// сотруднику ещё и internal. Текст запроса за пределы сервера не уходит (вектор считает локальный TEI) и не хранится:
+// Поиск идёт в транзакции актора: клиенту политики RLS отдают только строки индекса и копии с аудиторией public и
+// clients (CLIENT_AUDIENCES, веха K0, решение 0190), сотруднику ещё и internal. Текст запроса за пределы сервера не уходит (вектор считает локальный TEI) и не хранится:
 // исход подсказки помнит только HMAC запроса. Сервис векторов не ответил за 150 мс: подсказка идёт по сигнатуре и
 // словам, событие в журнале, форма работает. Клиент не читает сигнатуры, организации сигнатур и исходы: точное
 // совпадение, число организаций и исход пишет и читает система, клиенту уходит только число и только от трёх.
@@ -196,7 +196,7 @@ export async function suggestForClient(ctx: Pick<ClientContext, 'actor'>, input:
   const perOrg = perUser.allowed ? await consumeRateLimit(rateKey('kb-suggest:org', ctx.actor.orgId), RATE_RULES.kbSuggestPerOrg) : perUser;
   if (!perUser.allowed || !perOrg.allowed) return { items: [], limited: true };
   const signature = (await resolveErrorSignature({ text }))?.signature ?? null;
-  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: parsed.data.moduleId ?? null, locale: parsed.data.locale, audiences: ['clients'] });
+  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: parsed.data.moduleId ?? null, locale: parsed.data.locale, audiences: CLIENT_AUDIENCES });
   if (items.length > 0) await noteShown(ctx.actor, parsed.data.sessionId, { text, signature, articleIds: items.map((i) => i.articleId) });
   await noteSuggestOutcome(ctx.actor, { sessionId: parsed.data.sessionId, text, locale: parsed.data.locale, moduleId: parsed.data.moduleId ?? null, found: items.length > 0 });
   return { items: items.map(({ number, slug, title, exact, orgCount }) => ({ number, slug, title, exact, orgCount })), limited: false };
@@ -233,7 +233,7 @@ export async function suggestForWidget(ctx: Pick<ClientContext, 'actor'>, input:
   if (!perUser.allowed || !perOrg.allowed) return { items: [], limited: true };
   const signature = (await resolveErrorSignature({ text: described, errorCode: data.errorCode, errorText: data.errorText }))?.signature ?? null;
   if (text.length < SUGGEST_QUERY_MIN && !signature) return { items: [], limited: false };
-  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: data.moduleId ?? null, locale: data.locale, audiences: ['clients'] });
+  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: data.moduleId ?? null, locale: data.locale, audiences: CLIENT_AUDIENCES });
   if (items.length > 0) await noteShown(ctx.actor, data.sessionId, { text, signature, articleIds: items.map((i) => i.articleId), zone: 'widget' });
   await noteSuggestOutcome(ctx.actor, { sessionId: data.sessionId, text, locale: data.locale, moduleId: data.moduleId ?? null, found: items.length > 0 });
   return { items: items.map(({ number, slug, title, exact, orgCount }) => ({ number, slug, title, exact, orgCount })), limited: false };

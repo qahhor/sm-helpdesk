@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { LOCALES } from '@/i18n/locales';
 import { firstParam } from '@/lib/search-params';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
@@ -35,7 +36,7 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
   const tp = await getTranslations('agent.problems');
   const ca = await getTranslations('client.announcements');
   const locale = await getLocale();
-  const format = await getFormatter();
+  const d = await getDates();
   const search = await searchParams;
   const status = firstParam(search.status) ?? '';
   const code = status.startsWith('error-') ? status.slice(6) : null;
@@ -50,7 +51,7 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
   const servers = canWrite ? await serverOptions(staff.actor) : [];
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
   const now = new Date();
-  const when = (date: Date) => format.dateTime(date, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (date: Date) => d.dateTime(date);
 
   return (
     <>

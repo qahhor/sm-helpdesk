@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
 import { ideaOfMonth } from '@/modules/hdi/api/board';
 import { ideaRef } from '@/modules/hdi/api/constants';
@@ -22,7 +23,7 @@ import { cn } from '@/ui/cn';
 export default async function ClientHomePage() {
   const client = await requireClientActor();
   const t = await getTranslations('client');
-  const format = await getFormatter();
+  const d = await getDates();
   const locale = (await getLocale()) as Locale;
   const ti = await getTranslations('client.ideas');
   const tp = await getTranslations('client.problems');
@@ -80,7 +81,7 @@ export default async function ClientHomePage() {
                 title: item.title,
                 status: item.status,
                 statusLabel: t(`tickets.statuses.${item.status}`),
-                when: format.relativeTime(item.modifiedOn),
+                when: d.relative(item.modifiedOn),
                 privateLabel: item.visibility === 'private' ? t('tickets.list.private') : null,
               }))}
             />

@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { agentToolCalls, readAgentToken } from '@/modules/hda/api/agent-admin';
@@ -38,12 +39,12 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
   const cursor = cursorParam && UUID.test(cursorParam) ? cursorParam : null;
   const t = await getTranslations('agent');
   const a = await getTranslations('agent.settings.agents');
-  const format = await getFormatter();
+  const d = await getDates();
   const locale = await getLocale();
   const here = `/agent/settings/agents/${token.tokenId}`;
   const reauthHref = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}${here}`)}`;
   const [form, log] = await Promise.all([tokenFormProps('edit'), agentToolCalls(staff, { tokenId: token.tokenId, cursor })]);
-  const time = (value: Date) => format.dateTime(value, { dateStyle: 'medium', timeStyle: 'medium' });
+  const time = (value: Date) => d.dateTime(value);
   const revoked = token.state === 'revoked';
   return (
     <>
@@ -80,9 +81,9 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
             </div>
             <dl className="grid gap-x-6 gap-y-1 tablet:grid-cols-[max-content_1fr]">
               <dt className="text-muted-foreground">{a('columns.expiresAt')}</dt>
-              <dd>{format.dateTime(token.expiresAt, { dateStyle: 'long' })}</dd>
+              <dd>{d.date(token.expiresAt)}</dd>
               <dt className="text-muted-foreground">{a('columns.lastUsedAt')}</dt>
-              <dd>{token.lastUsedAt ? time(token.lastUsedAt) : a('never')}</dd>
+              <dd>{token.lastUsedAt ? d.calendar(token.lastUsedAt) : a('never')}</dd>
               <dt className="text-muted-foreground">{a('columns.calls')}</dt>
               <dd className="tabular-nums">{a('callsOf', { calls: token.callsToday, limit: token.dailyLimit })}</dd>
               {token.revokedAt && (

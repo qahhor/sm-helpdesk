@@ -1,4 +1,5 @@
-import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import {
   defaultQueueSort,
@@ -52,7 +53,7 @@ const pick = <T extends string>(value: string | undefined, allowed: readonly T[]
 export default async function QueuesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
-  const format = await getFormatter();
+  const d = await getDates();
   const params = await searchParams;
   const queue = pick<QueueKey>(params.queue, QUEUE_KEYS, 'new');
   // "Все" по умолчанию по последнему изменению: по сроку вперёд вышли бы давно закрытые обращения, а сортировка
@@ -227,7 +228,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                         <span className="block text-xs text-muted-foreground">
                           {t(`queues.statuses.${row.status}`)}
                           {row.line === 'l2' && ` · ${t('queues.lineL2')}`}
-                          {row.snoozedUntil && ` · ${t('queues.snoozed', { time: format.dateTime(row.snoozedUntil, { dateStyle: 'short', timeStyle: 'short' }) })}`}
+                          {row.snoozedUntil && ` · ${t('queues.snoozed', { time: d.calendar(row.snoozedUntil) })}`}
                         </span>
                         {/* Причина передачи помощником в строке очереди "После AI" (FR-AG-19). */}
                         {queue === 'after_ai' && row.aiHandoffReason && (

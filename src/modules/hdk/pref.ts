@@ -5,12 +5,16 @@ export const KB_WRITER_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as cons
 /** Роли, которые публикуют и архивируют решения (FR-SOL-05). Четырёх глаз на этапе 1 нет. */
 export const KB_PUBLISHER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 
-/** Вид статьи. На этапе 1 только решение (правка 3 раздела 10.6). */
-export const ARTICLE_TYPES = ['solution'] as const;
+/** Вид статьи (KB-34, веха K0, решение 0191): правила вида в ARTICLE_TYPE_RULES. На этапе 1 было только решение. */
+export const ARTICLE_TYPES = ['solution', 'instruction', 'faq', 'release_note', 'regulation', 'ai_fragment'] as const;
 export type ArticleType = (typeof ARTICLE_TYPES)[number];
-/** Кому видна опубликованная статья. public появится на этапе 2 (правка 1 раздела 10.6). */
-export const KB_AUDIENCES = ['internal', 'clients'] as const;
+/** Кому видна опубликованная статья (KB-01): всем, вошедшим клиентам, только сотрудникам. public с вехи K0 (решение 0190). */
+export const KB_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type KbAudience = (typeof KB_AUDIENCES)[number];
+/** Что ищут от имени клиента подсказка, помощник первой линии и виджет (ТЗ 18.5): публичное и для клиентов. */
+export const CLIENT_AUDIENCES = ['public', 'clients'] as const satisfies readonly KbAudience[];
+/** Аудитории, которые сотрудник ставит в K0 (решение 0190, решение владельца 0188, пункт 5): public только с K2. */
+export const STAFF_AUDIENCES = ['internal', 'clients'] as const satisfies readonly KbAudience[];
 export const ARTICLE_STATUSES = ['active', 'archived'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 export const VERSION_STATES = ['draft', 'published', 'superseded'] as const;
@@ -86,3 +90,49 @@ export const SUGGEST_DEBOUNCE_MS = 400;
 export const QUERY_EMBED_TIMEOUT_MS = 150;
 /** "Встречалось у N клиентов" показывается от трёх организаций (решение 8). */
 export const ORG_COUNT_MIN = 3;
+
+// --- Пространства, разделы, уровни доступа и виды статей (веха K0, задачи 2 и 3; ТЗ 18.5, KB-25, KB-33, KB-34;
+// решения 0188 и 0191) ---
+
+/** Постоянные коды трёх пространств по умолчанию (миграция 0144): Справка, Для клиентов, Внутреннее. */
+export const SPACE_CODES = ['help', 'clients', 'internal'] as const;
+export type SpaceCode = (typeof SPACE_CODES)[number];
+/** Код пространства: строчная латиница, цифры и подчёркивание (ограничение hdk_spaces_c1). */
+export const SPACE_CODE_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
+/** Самая широкая аудитория статей пространства (hdk_spaces_c2). */
+export const SPACE_AUDIENCES = ['internal', 'clients', 'public'] as const;
+export type SpaceAudience = (typeof SPACE_AUDIENCES)[number];
+/** Уровни доступа к пространству (ТЗ 18.5): уровень N включает права всех уровней ниже. */
+export const KB_LEVELS = { none: 0, reader: 1, author: 2, reviewer: 3, publisher: 4, manager: 5 } as const;
+export type KbLevel = (typeof KB_LEVELS)[keyof typeof KB_LEVELS];
+export const KB_LEVEL_MAX = 5;
+/** Роли сотрудников, у которых есть запись уровня в пространстве (hdk_space_members_c2). */
+export const KB_SPACE_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const;
+export type KbSpaceRole = (typeof KB_SPACE_ROLES)[number];
+/** Уровни ролей по умолчанию: в K0 как права этапа 1 (решение 0188, пункт 4). Те же числа пишет миграция 0144. */
+export const DEFAULT_ROLE_LEVELS: Record<KbSpaceRole, KbLevel> = { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 };
+/** Разделы до трёх уровней вложенности (KB-33, триггер t_hdk_sections_guard). */
+export const SECTION_DEPTH_MAX = 3;
+/** Название пространства и раздела до 120 знаков, описание пространства до 500. */
+export const SPACE_NAME_MAX = 120;
+export const SPACE_DESCRIPTION_MAX = 500;
+/** Правило согласования (KB-43): шагов от 1 до 3. Хранится с K0, действует с K2. */
+export const APPROVAL_STEPS_MAX = 3;
+
+/**
+ * Правила вида статьи (KB-34). audiences: какие аудитории допускает вид (regulation только internal, это проверяет и
+ * база ограничением hdk_articles_c12). requiresModule, requiresSteps: обязательные поля публикации. template: заготовка
+ * нового документа (template.ts). Поля "коротко" и версия продукта добавят K1 и K6, полные шаблоны K1 (KB-31).
+ */
+export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAudience[]; requiresModule: boolean; requiresSteps: boolean; template: 'solution' | 'steps' | 'blank' }> = {
+  solution: { audiences: ['internal', 'clients'], requiresModule: true, requiresSteps: true, template: 'solution' },
+  instruction: { audiences: ['internal', 'clients'], requiresModule: false, requiresSteps: true, template: 'steps' },
+  faq: { audiences: ['internal', 'clients'], requiresModule: false, requiresSteps: false, template: 'blank' },
+  release_note: { audiences: ['internal', 'clients'], requiresModule: false, requiresSteps: false, template: 'blank' },
+  regulation: { audiences: ['internal'], requiresModule: false, requiresSteps: false, template: 'blank' },
+  ai_fragment: { audiences: ['internal', 'clients'], requiresModule: false, requiresSteps: false, template: 'blank' },
+};
+
+/** Теги (веха K0, задача 4; решение 0192): название до 60 знаков на языке (hdk_tags_c1, c2), у статьи до 20 тегов. */
+export const TAG_NAME_MAX = 60;
+export const ARTICLE_TAGS_MAX = 20;

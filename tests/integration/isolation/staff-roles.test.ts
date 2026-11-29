@@ -334,9 +334,9 @@ test('author level cannot publish (K-I5)', async () => {
 test('public article in the internal space is refused by the database (K-I6)', async () => {
   const internal = await knowledgeSpace('internal');
   await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('clients', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
-  // Аудиторию public до K2 база не даёт поставить вовсе (решение 0199); и в обход этого запрета она шире любого
-  // пространства, кроме Справки: отказ базы.
-  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/K2/);
+  // Аудитория public шире любого пространства, кроме Справки: отказ базы (с K2 запрет 0199 заменён инвариантом
+  // публичной копии, решение 0212; отказ остаётся, теперь по ограничению).
+  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
   await expect(withPublicAudience(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
   // Публичная статья по умолчанию в Справке; перенести её во "Внутреннее", не сузив аудиторию, нельзя.
   const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`))[0];

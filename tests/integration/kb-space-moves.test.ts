@@ -57,15 +57,18 @@ test('a draft without publication moves with level 2 in both', async () => {
   expect(await spaceOf(d.articleId)).toBe('help');
 });
 
-test('audience toggle of a published solution by an author is refused', async () => {
+test('audience toggle of a published solution: an author narrows it, only a publisher opens it again', async () => {
   const d = await publishedIn('clients');
-  // "Только через сотрудника" у опубликованного решения переносит его во "Внутреннее": это перенос.
+  // "Только через сотрудника" у опубликованного решения закрывает его от клиентов: автор делает это сразу, как на
+  // этапе 1 (FR-SOL-17), хотя статья переходит во "Внутреннее".
   const author = await member('agent_l1');
-  await expect(saveSolutionMeta(staffCtx(author), { number: d.number, moduleId, audience: 'internal' })).rejects.toMatchObject({ code: 'forbidden' });
-  expect(await spaceOf(d.articleId)).toBe('clients');
+  expect(await saveSolutionMeta(staffCtx(author), { number: d.number, moduleId, audience: 'internal' })).toMatchObject({ spaceCode: 'internal', audience: 'internal' });
+  // Обратно это перенос с расширением: только публикующий в обоих пространствах.
+  await expect(saveSolutionMeta(staffCtx(author), { number: d.number, moduleId, audience: 'clients' })).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await spaceOf(d.articleId)).toBe('internal');
+  const half = await member('agent_l2');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 2)`, [await spaceId('internal'), half.userId]);
+  await expect(saveSolutionMeta(staffCtx(half), { number: d.number, moduleId, audience: 'clients' })).rejects.toMatchObject({ code: 'forbidden' });
   const publisher = await member('agent_l2');
-  expect(await saveSolutionMeta(staffCtx(publisher), { number: d.number, moduleId, audience: 'internal' })).toMatchObject({ spaceCode: 'internal', audience: 'internal' });
-  // Черновик без публикации автор переключает, как на этапе 1.
-  const own = await draft(author, moduleId, 'clients', 'Черновик автора');
-  expect(await saveSolutionMeta(staffCtx(author), { number: own.number, moduleId, audience: 'internal' })).toMatchObject({ spaceCode: 'internal' });
+  expect(await saveSolutionMeta(staffCtx(publisher), { number: d.number, moduleId, audience: 'clients' })).toMatchObject({ spaceCode: 'clients', audience: 'clients' });
 });

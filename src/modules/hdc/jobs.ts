@@ -41,6 +41,8 @@ export const JOB_NAMES = [
   // Согласование (веха K2, задача 4): публикация и архив по дате раз в минуту.
   'kb.publish_due',
   'kb.archive_due',
+  // Актуальность (веха K2, задача 5): ежедневная проверка сроков.
+  'kb.freshness',
   'kb.scan',
   'kb.translate',
   'maintenance.cleanup',

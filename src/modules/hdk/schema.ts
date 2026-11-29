@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, customType, integer, jsonb, pgTable, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
+import { bigint, boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type {
@@ -12,6 +12,7 @@ import type {
   FileScanStatus,
   KbAudience,
   KbSpaceRole,
+  NeedsReviewReason,
   ReviewKind,
   ReviewState,
   SearchKind,
@@ -85,6 +86,11 @@ export const kbArticles = pgTable('hdk_articles', {
   /** Веха K2, задача 4 (KB-24, миграция 0164): когда снять в архив и какая статья заменяет эту. Ставит уровень 4. */
   archiveAt: timestamp('archive_at', { withTimezone: true }),
   replacedById: uuid('replaced_by_id'),
+  /** Веха K2, задача 5 (KB-21, миграция 0165): проверена до (YYYY-MM-DD по Ташкенту), пометка "требует проверки". */
+  verifiedUntil: date('verified_until', { mode: 'string' }),
+  needsReviewReason: text('needs_review_reason').$type<NeedsReviewReason>(),
+  needsReviewSince: timestamp('needs_review_since', { withTimezone: true }),
+  reviewEscalatedOn: timestamp('review_escalated_on', { withTimezone: true }),
 });
 
 /** Версии текста по языкам: черновик, опубликованная, прежние. */

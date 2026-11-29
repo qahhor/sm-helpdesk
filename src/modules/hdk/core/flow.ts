@@ -7,6 +7,7 @@ import type { VersionState } from '../pref';
 import { kbArticleTranslations, kbArticleVersions, kbReviews } from '../schema';
 import type { ArticleRow } from './editor';
 import { notifyFlowTx } from './flow-notify';
+import { refreshVerifiedTx } from './freshness';
 
 // Модуль hdk, слой core: переходы состояния версии и проверка публикации по правилу пространства (веха K2, задача 1;
 // ТЗ 18.7, 18.10 assertFourEyes; решения 1-3, 6 плана K2). Работает внутри withActor; окончательно переход разрешает
@@ -109,6 +110,7 @@ async function actorUserIdTx(tx: Tx): Promise<string | null> {
  * самопубликацией, это утверждение самого публикующего: строка hdk_reviews вида self и журнал kb.review_approved с
  * признаком self. Срочная правка (KB-44) получает последующую проверку второму сотруднику (строка follow_up), журнал
  * kb.urgent_published и уведомление ему. У перевода своей строки нет. Система без пользователя строк не пишет.
+ * Публикация оригинала ставит срок актуальности (KB-21, решение 16).
  * userId не задан: актор транзакции.
  */
 export async function afterPublishTx(
@@ -116,6 +118,8 @@ export async function afterPublishTx(
   article: ArticleRow,
   input: { locale: Locale; versionId: string; mode: PublishMode; userId?: string | null; followUpReviewerId?: string | null },
 ): Promise<void> {
+  // Публикация оригинала любым путём продлевает срок актуальности и снимает пометку "требует проверки" (задача 5).
+  if (input.locale === article.originalLocale) await refreshVerifiedTx(tx, article.articleId);
   const userId = input.userId === undefined ? await actorUserIdTx(tx) : input.userId;
   if (input.mode !== 'direct' || !userId) return;
   const [version] = await tx

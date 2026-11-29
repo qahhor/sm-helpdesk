@@ -24,6 +24,7 @@ import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
 import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
+import { freshnessSweep } from '@/modules/hdk/api/freshness';
 import { dispatchOutbox, outboxState, wakeOutbox } from '@/modules/hdn/api/outbox';
 import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';
@@ -89,6 +90,8 @@ export const SCHEDULES = [
   // Публикация и архив по дате (веха K2, задача 4; KB-24): раз в минуту.
   { name: 'kb.publish_due', cron: '* * * * *', tz: 'UTC' },
   { name: 'kb.archive_due', cron: '* * * * *', tz: 'UTC' },
+  // Актуальность статей (веха K2, задача 5; KB-21, SK7): ежедневно в 07:12 по Ташкенту.
+  { name: 'kb.freshness', cron: '12 7 * * *', tz: 'Asia/Tashkent' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
@@ -264,6 +267,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.archive_due', polling, () => timedJob('kb.archive_due', async () => {
     const { archived } = await archiveDue(actor('kb.archive_due'));
     if (archived > 0) console.info(`Архив по дате: снято решений ${archived}`);
+  }));
+  await boss.work('kb.freshness', polling, () => timedJob('kb.freshness', async () => {
+    const { marked, escalated, reminded } = await freshnessSweep(actor('kb.freshness'));
+    if (marked + escalated + reminded > 0) console.info(`Актуальность: помечено ${marked}, передано управляющим ${escalated}, напоминаний о последующей проверке ${reminded}`);
   }));
   // Номер попытки и предел повторов нужны задачам модели: failed ставится только после последней попытки (0057).
   await boss.work('kb.translate', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.translate', async () => {

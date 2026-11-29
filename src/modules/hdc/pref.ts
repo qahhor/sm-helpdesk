@@ -296,6 +296,12 @@ export const AUDIT_ACTIONS = [
   'kb.follow_up_closed',
   'kb.archive_scheduled',
   'kb.archived_by_date',
+  // Актуальность (веха K2, задача 5; решение 0213): подтверждение, пометка "требует проверки", передача управляющим,
+  // смена владельца.
+  'kb.verified',
+  'kb.needs_review_marked',
+  'kb.verify_escalated',
+  'kb.owner_changed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

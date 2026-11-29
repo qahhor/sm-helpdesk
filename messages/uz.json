@@ -1566,7 +1566,11 @@
             "urgent_published": "Maqolaning shoshilinch tuzatishi chop etildi",
             "follow_up_closed": "Shoshilinch tuzatishning keyingi tekshiruvi yopildi",
             "archive_scheduled": "Maqolani arxivlash sanasi belgilandi",
-            "archived_by_date": "Maqola sana bo'yicha arxivlandi"
+            "archived_by_date": "Maqola sana bo'yicha arxivlandi",
+            "verified": "Maqolaning dolzarbligi tasdiqlandi",
+            "needs_review_marked": "Maqola \"tekshirish kerak\" deb belgilandi",
+            "verify_escalated": "Maqola dolzarbligini tekshirish boshqaruvchilarga berildi",
+            "owner_changed": "Maqola egasi almashtirildi"
           }
         },
         "words": {

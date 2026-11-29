@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { VersionComparison } from '@/modules/hdk/api/versions';
+import type { VersionState } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
@@ -21,7 +22,7 @@ import { ComparisonView } from './ComparisonView';
 export type HistoryVersion = {
   versionId: string;
   number: number;
-  state: 'draft' | 'published' | 'superseded';
+  state: VersionState;
   title: string;
   isMachine: boolean;
   modified: string;

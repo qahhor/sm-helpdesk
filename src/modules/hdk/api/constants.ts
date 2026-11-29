@@ -8,3 +8,11 @@ export { CHANGE_NOTE_MAX, PRODUCT_VERSION_MAX, PRODUCT_VERSION_PATTERN, SUMMARY_
 export { countSentences, summaryIssue } from '../summary';
 // Веха K1, задача 3: блокировка черновика (решение 0203).
 export { LOCK_HEARTBEAT_MS, LOCK_POLL_MS, LOCK_TTL_MS } from '../pref';
+// Состояния версии (ведёт K2) для истории версий.
+export type { VersionState } from '../pref';
+// Веха K1, задача 5: виды с шаблоном и пределы полей шаблона.
+export { TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES, type TemplateType } from '../pref';
+// Веха K1, задача 7: предел заметки для сотрудников.
+export { STAFF_NOTE_MAX } from '../pref';
+// Веха K1, задача 6: предел названия повторно используемого блока.
+export { REUSABLE_NAME_MAX } from '../pref';

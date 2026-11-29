@@ -1,0 +1,79 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+import { dbRows } from './helpers/db';
+import { signInStaff, staffAccount } from './helpers/staff';
+
+// Список статей базы знаний и новая статья (веха K1, задача 9; ТЗ 18.9 "Список статей"; SK1, шаг 1): автор выбирает
+// пространство, раздел, вид и шаблон и попадает в редактор статьи с блоками шаблона. Раздел теста создаётся в
+// "Для клиентов" и удаляется вместе со статьёй: параллельные тесты его не видят.
+
+test.beforeEach(({}, info) => {
+  test.skip(info.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке; узкие ширины задаёт тест доступности');
+});
+
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const unique = () => `${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
+
+async function section(name: string): Promise<string> {
+  const [row] = await dbRows<{ section_id: string }>(`insert into hdk_sections (space_id) select space_id from hdk_spaces where code = 'clients' returning section_id`);
+  await dbRows(`insert into hdk_section_translations (section_id, locale, name, slug) values ($1, 'ru', $2, $3)`, [row!.section_id, name, `s-${unique()}`]);
+  return row!.section_id;
+}
+
+test('author creates an instruction from the list: space, section, template, and lands in the editor', async ({ page }) => {
+  const name = `Возвраты ${unique()}`;
+  const sectionId = await section(name);
+  const title = `Как оформить возврат ${unique()}`;
+  try {
+    await signInStaff(page, staffAccount('l1'));
+    await page.goto('/ru/agent');
+    await page.getByRole('button', { name: 'Знания' }).click();
+    await page.getByRole('menuitem', { name: 'База знаний' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('База знаний');
+    await page.getByRole('link', { name: 'Новая статья' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/kb\/new$/);
+    const form = page.getByTestId('kb-new');
+    await form.getByLabel('Заголовок').fill(title);
+    await form.getByLabel('Пространство').selectOption({ label: 'Для клиентов' });
+    await form.getByLabel('Раздел').selectOption({ label: name });
+    await form.getByLabel('Вид статьи').selectOption({ label: 'Инструкция' });
+    // Шаблоны вида и языка: по умолчанию выбран шаблон по умолчанию.
+    await expect(form.getByLabel('Шаблон')).toHaveValue(/[0-9a-f-]{36}/);
+    await expect(form.getByLabel('Шаблон').locator('option:checked')).toHaveText('Инструкция');
+    await form.getByRole('button', { name: 'Создать статью' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
+    // В редакторе блоки шаблона инструкции.
+    const editor = page.getByRole('textbox').filter({ hasText: 'Что понадобится' });
+    await expect(editor).toContainText('Что сделать');
+    await expect(editor).toContainText('Что получится');
+    const [article] = await dbRows<{ number: string; type: string; section_id: string }>(
+      `select a.number, a.type, a.section_id from hdk_articles a join hdk_article_versions v using (article_id) where v.title = $1`,
+      [title],
+    );
+    expect(article).toMatchObject({ type: 'instruction', section_id: sectionId });
+    // Статья в списке с хлебными крошками и фильтром раздела.
+    await page.goto(`/ru/agent/kb?section=${sectionId}`);
+    const row = page.getByTestId('kb-list').locator(`[data-article="${article!.number}"]`);
+    await expect(row.getByTestId('kb-crumbs')).toHaveText(`База знаний > Для клиентов > ${name}`);
+    await expect(row.locator('[data-locale="ru"]')).toHaveText('Черновик');
+    await expect(page.getByTestId('kb-list').locator('[data-article]')).toHaveCount(1);
+  } finally {
+    await dbRows(`delete from hdk_articles where article_id in (select article_id from hdk_article_versions where title = $1)`, [title]).catch(() => undefined);
+    await dbRows(`delete from hdk_sections where section_id = $1`, [sectionId]).catch(() => undefined);
+  }
+});
+
+test('knowledge base list and new article: axe without findings and no horizontal scroll at 390, 768 and 1440', async ({ page }) => {
+  await signInStaff(page, staffAccount('admin'));
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ['/ru/agent/kb', '/ru/agent/kb/new', '/ru/agent/kb/templates']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      expect(await fits(page), `${path} ${width}`).toBe(true);
+      const axe = await new AxeBuilder({ page }).analyze();
+      expect(axe.violations, `${path} ${width}`).toEqual([]);
+    }
+  }
+});

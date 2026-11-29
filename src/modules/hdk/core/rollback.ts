@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { writeAudit } from '@/modules/hdc/api';
@@ -36,7 +36,8 @@ export async function rollbackTx(tx: Tx, article: ArticleRow, input: RollbackInp
   const [draft] = await tx
     .select({ versionId: kbArticleVersions.versionId })
     .from(kbArticleVersions)
-    .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, input.locale), eq(kbArticleVersions.state, 'draft')))
+    // Рабочая версия языка (черновик, на проверке, утверждённая, веха K2): откат её не затирает.
+    .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, input.locale), inArray(kbArticleVersions.state, ['draft', 'in_review', 'approved'])))
     .limit(1);
   if (draft) throw new RollbackAborted({ status: 'has_draft' });
   const [current] = await tx
@@ -54,8 +55,14 @@ export async function rollbackTx(tx: Tx, article: ArticleRow, input: RollbackInp
     summary: source.summary,
     productVersion: source.productVersion,
   });
+  // Откат это срочная правка (ТЗ 18.7, строка 4338; веха K2): черновик помечается срочным, и правило пространства
+  // пускает его сразу в опубликованные (app.kb_direct_publish), в том числе в Справке с двумя шагами. Задачу
+  // последующей проверки срочной правки ставит K2. Вставка черновика срочным запрещена (insert_guard K2): пометка
+  // отдельной правкой черновика.
+  await tx.update(kbArticleVersions).set({ isUrgent: true }).where(eq(kbArticleVersions.versionId, created.versionId));
+  const urgent = (await versionByIdTx(tx, article.articleId, input.locale, created.versionId))!;
   // Откат это решение публикующего о тексте, который уже был опубликован: находки подтверждены его действием.
-  const outcome = await publishTx(tx, article, { locale: input.locale, versionId: created.versionId, revision: created.revision, confirmFindings: true, allowedDomains: input.allowedDomains });
+  const outcome = await publishTx(tx, article, { locale: input.locale, versionId: created.versionId, revision: urgent.revision, confirmFindings: true, allowedDomains: input.allowedDomains });
   if (outcome.status !== 'published') throw new RollbackAborted(outcome);
   await writeAudit(tx, {
     action: 'solution.rolled_back',

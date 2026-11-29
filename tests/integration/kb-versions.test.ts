@@ -152,6 +152,8 @@ test('rollback creates a new version from an old one, publishes it and keeps the
   expect(JSON.stringify(copy.doc)).toContain('Остаток не списывается при проведении');
   expect(copy.summary).toBe('Остаток пересчитывается ночью.');
   expect(await audit('solution.rolled_back')).toEqual([{ number, locale: 'ru', from: 2, to: 1, version: 3 }]);
+  // Откат это срочная правка (18.7, веха K2): переход draft -> published разрешён правилом срочной правки.
+  expect((await pools.root.query(`select is_urgent from hdk_article_versions where article_id = $1 and number = 3`, [articleId])).rows[0].is_urgent).toBe(true);
   expect((await audit('solution.published')).length).toBe(3);
   expect(jobs.sent.some((job) => job.name === 'kb.index' && (job.data as { articleId: string }).articleId === articleId)).toBe(true);
   // Действующая версия и черновик не откатываются; при черновике откат его не затирает.

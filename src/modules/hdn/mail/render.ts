@@ -50,8 +50,15 @@ export const MAIL_TEMPLATES = [
   'tez_notice',
   // Владельцу известной проблемы: статус её задачи разработки сменился, обновите статус проблемы (веха M5c, решение 25).
   'staff_problem_dev_task',
+  // Согласование статьи базы знаний (веха K2, задача 6): письмо сверх колокольчика, если его включило правило
+  // пространства (notify_email, по умолчанию выключено).
+  'staff_kb_flow',
 ] as const;
 export type MailTemplate = (typeof MAIL_TEMPLATES)[number];
+
+/** События согласования статьи для письма staff_kb_flow: те же, что виды уведомлений kb_* модуля hdn. */
+export const KB_FLOW_EVENTS = ['review_requested', 'review_returned', 'review_approved', 'follow_up_requested', 'schedule_stale', 'verify_due', 'verify_escalated'] as const;
+export type KbFlowEvent = (typeof KB_FLOW_EVENTS)[number];
 
 /** Общее для всех писем: адрес портала, показываемый адрес поддержки (решение 23), ссылка на настройки отключаемых писем. */
 export type MailCommon = { hubUrl: string; supportAddress: string | null; settingsUrl?: string | null };
@@ -108,7 +115,9 @@ export type MailPayload =
   | ({ template: 'problem_update'; body: string; problemRef: string; problemStatus: string; closing: boolean } & TicketRef)
   // Тез: известная проблема (номер, статус, обходной путь) или сбой. Заголовок и текст только сотрудника (решения 22, 23).
   | { template: 'staff_problem_dev_task'; problem: string; ref: string; status: string; version: string | null; url: string }
-  | ({ template: 'tez_notice'; notice: 'known_problem' | 'outage'; noticeTitle: string; noticeBody: string; problemRef?: string; problemStatus?: string; workaroundUrl?: string } & TicketRef);
+  | ({ template: 'tez_notice'; notice: 'known_problem' | 'outage'; noticeTitle: string; noticeBody: string; problemRef?: string; problemStatus?: string; workaroundUrl?: string } & TicketRef)
+  // Согласование статьи (веха K2): событие, номер и заголовок статьи для сотрудника, ссылка в рабочее место.
+  | { template: 'staff_kb_flow'; event: KbFlowEvent; number: number; title: string; url: string };
 
 export type MailData = MailPayload & MailCommon;
 
@@ -419,6 +428,17 @@ function body(payload: MailPayload, t: ReturnType<typeof translatorOf>, locale: 
         text: [t('tezAck.text'), due].filter(Boolean).join('\n\n'),
         button: open(payload.url),
         reply: true,
+        signature: false,
+      };
+    }
+    case 'staff_kb_flow': {
+      const subject = t(`staffKbFlow.subjects.${payload.event}`, { number: payload.number });
+      return {
+        subject,
+        heading: subject,
+        text: t('staffKbFlow.text', { title: noLinks(payload.title, TITLE_MAX) }),
+        button: open(payload.url),
+        reply: false,
         signature: false,
       };
     }

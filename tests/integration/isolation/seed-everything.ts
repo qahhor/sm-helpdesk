@@ -107,6 +107,35 @@ export async function seedEverything() {
     );
     // Тег у каждой статьи (веха K0, задача 4): клиент видит только тег статьи для клиентов, тег внутренней ему закрыт.
     await tagPublished(a.article_id, `Тег ${audience}`);
+    // Заметка для сотрудников у каждой статьи (веха K1, задача 7): клиенту не видна ни у какой, и у статьи для клиентов.
+    await pools.root.query(`insert into hdk_staff_notes (article_id, body) values ($1, $2)`, [a.article_id, `Заметка для сотрудников: ${audience}`]);
+    // Повторно используемый блок у каждой статьи (веха K1, задача 6): блок, опубликованная версия и использование в
+    // опубликованной версии статьи. Использование суперпользователь пишет напрямую: триггер версий статьи принимает
+    // блоки только от сотрудника и системы.
+    const block = (
+      await pools.root.query(`insert into hdk_reusable_blocks (space_id, name, audience, original_locale) select space_id, $1, $2, 'ru' from hdk_spaces where code = $3 returning block_id`, [
+        `Блок ${audience}`,
+        audience,
+        audience === 'clients' ? 'clients' : 'internal',
+      ])
+    ).rows[0].block_id;
+    // Опубликованную версию триггер пускает от системы и публикующего: суперпользователь ставит актора system.
+    await pools.root.query(
+      `with actor as (select set_config('app.actor_type', 'system', true))
+       insert into hdk_reusable_block_versions (block_id, locale, number, doc, state) select $1, 'ru', 1, '{"version":1,"blocks":[]}', 'published' from actor`,
+      [block],
+    );
+    await pools.root.query(`insert into hdk_reusable_block_usages (block_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [block, v, a.article_id]);
+    // Рецензия и замечание с ответом (веха K2, задача 2): клиенту закрыты и у статьи для клиентов.
+    await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [a.article_id, v, f.l1.userId]);
+    const comment = (
+      await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, block_id, body, author_id) values ($1, $2, 'ru', 'pblock0001', 'Замечание', $3) returning comment_id`, [
+        a.article_id,
+        v,
+        f.l1.userId,
+      ])
+    ).rows[0].comment_id;
+    await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, parent_id, body) values ($1, $2, 'ru', $3, 'Ответ')`, [a.article_id, v, comment]);
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);

@@ -10,6 +10,7 @@ import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../do
 import { HdkError } from '../error';
 import { type LockHolder, lockHolderOf } from './locks';
 import { readAllowedDomains } from './publish';
+import { assertBlocksUsableTx } from '../core/reusable';
 import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import {
@@ -259,6 +260,8 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if ((await foreignFileIdsTx(tx, article.articleId, data.doc)).length > 0) throw new HdkError('invalid_input');
+      // Веха K1, задача 6: повторно используемые блоки видимы, действуют и не уже статьи (база проверяет то же).
+      await assertBlocksUsableTx(tx, article, data.doc);
       const saved = await saveDraftTx(tx, {
         articleId: article.articleId,
         locale: data.locale,

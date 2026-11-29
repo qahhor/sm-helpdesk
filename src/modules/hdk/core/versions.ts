@@ -109,7 +109,9 @@ export async function compareVersionsTx(tx: Tx, article: ArticleRow, locale: Loc
  * опубликованной: null.
  */
 export async function draftDiffTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<VersionComparison | null> {
-  const draft = await stateVersionTx(tx, article.articleId, locale, 'draft');
+  // Рабочая версия языка (веха K2): черновик, на проверке, утверждённая или запланированная, одна на язык.
+  let draft: VersionRow | null = null;
+  for (const state of ['draft', 'in_review', 'approved', 'scheduled'] as const) draft ??= await stateVersionTx(tx, article.articleId, locale, state);
   const published = await stateVersionTx(tx, article.articleId, locale, 'published');
   return draft && published ? comparison(published, draft) : null;
 }

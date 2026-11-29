@@ -8,10 +8,12 @@ import { solutionEditorState, solutionLanguages } from '@/modules/hdk/api/editor
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { solutionSignatures } from '@/modules/hdk/api/signatures';
-import { listSpaces, spaceDetail } from '@/modules/hdk/api/spaces';
+import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
+import { listNotes } from '@/modules/hdk/api/staff-notes';
+import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
-import { requireStaffActor } from '@/modules/hdu/api';
+import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
@@ -35,6 +37,7 @@ import { StartEdit } from './workspace/actions/StartEdit';
 import { WhatChanged } from './workspace/actions/WhatChanged';
 import { History, type HistoryLabels } from './workspace/panels/History';
 import type { VersionLabels } from './workspace/version-labels';
+import { StaffNotes } from './workspace/panels/StaffNotes';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для
@@ -136,14 +139,13 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const place: Locale = isLocale(locale) ? locale : 'ru';
   const k = await getTranslations('agent.kb');
   // Выбор пространства (веха K0, задача 5): пространства, где сотрудник автор и выше, и текущее пространство статьи.
-  const visibleSpaces = await listSpaces(staff);
+  // Веха K1, задача 9: пространства с разделами одной транзакцией (visibleSections вместо spaceDetail на каждое
+  // пространство, долг 0193, пункт 12).
+  const visibleSpaces = await visibleSections(staff);
   const spaceChoices: SpaceChoice[] = [];
   for (const space of visibleSpaces) {
     if (space.level < KB_LEVELS.author && space.spaceId !== state.spaceId) continue;
-    // Долг (проверка K0, F19): spaceDetail на каждое пространство, отдельная транзакция на каждое; при росте числа
-    // пространств нужна одна функция api "разделы видимых пространств" (после потока сервера K0).
-    const detail = await spaceDetail(staff, { code: space.code });
-    const sections = detail?.sections ?? [];
+    const sections = space.sections;
     const nameOf = new Map(sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))]));
     const paths = sectionPaths(sections, (sectionId) => nameOf.get(sectionId) ?? '');
     spaceChoices.push({
@@ -165,6 +167,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Сигнатуры ошибок решения (задача 8): у статьи, а не у языка, поэтому только на экране оригинала.
   const signatures = translation ? [] : await solutionSignatures(staff, { number: state.number });
   const takenNumber = taken && /^\d{1,12}$/.test(taken) ? taken : null;
+  // Заметки для сотрудников (веха K1, задача 7): у статьи, а не у языка; имена авторов из справочника сотрудников.
+  const [notes, directory] = await Promise.all([listNotes(staff, { number: state.number }), listStaffDirectory(staff)]);
+  const nameOf = new Map(directory.map((person) => [person.userId, person.name]));
+  const nt = await getTranslations('agent.kb.notes');
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
   const viewLabels = { warning: s('view.warning'), info: s('view.info'), step: (n: number) => s('view.step', { n }) };
   const editorLabels = Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as SolutionEditorLabels;
@@ -304,7 +310,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       },
     },
   };
-  labels.review.extraItems = { summary: v('readiness.summary') };
+  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable') };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
     title: s('versions.title'),
@@ -319,7 +325,16 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       note: v('history.note'),
       actions: s('versions.columns.actions'),
     },
-    states: { draft: s('versions.states.draft'), published: s('versions.states.published'), superseded: s('versions.states.superseded') },
+    // Состояния согласования (веха K2) подписаны в agent.kb.versions.states, пока экран K2 не дал своих.
+    states: {
+      draft: s('versions.states.draft'),
+      published: s('versions.states.published'),
+      superseded: s('versions.states.superseded'),
+      in_review: v('states.in_review'),
+      approved: v('states.approved'),
+      scheduled: v('states.scheduled'),
+      rejected: v('states.rejected'),
+    },
     restore: s('versions.restore'),
     restoreOf: s('versions.restoreOf', { number: '{number}' }),
   };
@@ -632,6 +647,39 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             )}
           </section>
         )}
+
+        <StaffNotes
+          number={state.number}
+          canWrite={notes.canWrite && !state.archived}
+          maxLength={STAFF_NOTE_MAX}
+          notes={notes.notes.map((note) => ({
+            noteId: note.noteId,
+            body: note.body,
+            author: (note.authorId && nameOf.get(note.authorId)) || nt('unknownAuthor'),
+            when: d.dateTime(note.createdOn),
+            edited: note.modifiedOn.getTime() - note.createdOn.getTime() > 1000,
+            mine: note.mine,
+            canEdit: note.canEdit && !state.archived,
+            canDelete: note.canDelete,
+          }))}
+          labels={{
+            title: nt('title'),
+            hint: nt('hint'),
+            empty: nt('empty'),
+            add: nt('add'),
+            addLabel: nt('addLabel'),
+            save: nt('save'),
+            edit: nt('edit'),
+            editLabel: nt('editLabel'),
+            cancel: nt('cancel'),
+            remove: nt('remove'),
+            removeConfirm: nt('removeConfirm'),
+            you: nt('you'),
+            edited: nt('edited'),
+            limit: nt('limit', { max: STAFF_NOTE_MAX }),
+            errors: { forbidden: nt('errors.forbidden'), invalid_input: nt('errors.invalid_input'), not_found: nt('errors.not_found'), failed: nt('errors.failed') },
+          }}
+        />
 
         <History
           number={state.number}

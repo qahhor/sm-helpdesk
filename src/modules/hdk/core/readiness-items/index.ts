@@ -3,6 +3,7 @@ import type { Tx } from '@/db/client';
 import type { Readiness } from '../../checks';
 import type { SolutionDoc } from '../../doc-schema';
 import type { ArticleRow } from '../editor';
+import { reusableReadiness } from './reusable';
 import { summaryItem } from './summary';
 
 // Модуль hdk, слой core: пункты панели готовности сверх readiness() этапа 1 (веха K1, задача 0). Каждый пункт в своём
@@ -17,10 +18,8 @@ export type ReadinessItem = {
   check: (tx: Tx, input: ReadinessInput) => Promise<{ ok: boolean; blocking: boolean }>;
 };
 
-export const READINESS_ITEMS: readonly ReadinessItem[] = [
-  // Веха K1, задача 2: поле "коротко" (KB-61).
-  summaryItem,
-];
+/** Пункты перечня. Веха K1: задача 2 поле "коротко" (KB-61), задача 6 повторно используемые блоки опубликованы на языке и не уже статьи. */
+export const READINESS_ITEMS: readonly ReadinessItem[] = [summaryItem, reusableReadiness];
 
 /**
  * Готовность с пунктами перечня. Пустой перечень оставляет готовность прежней (тот же объект). Пункты попадают в

@@ -100,6 +100,11 @@ export const kbArticleVersions = pgTable('hdk_article_versions', {
   ...stampColumns,
   /** Отметки "Проверено" находок недоверенного текста (веха M5c, решение 30). Миграция 0107. */
   untrustedConfirmed: jsonb('untrusted_confirmed').$type<{ textHash: string; fingerprints: string[] }>(),
+  // Веха K1, задача 2 (миграция 0148, решение 0202): "коротко", версия Smartup, что изменилось, основа черновика.
+  summary: text('summary').notNull().default(''),
+  productVersion: text('product_version'),
+  changeNote: text('change_note').notNull().default(''),
+  basedOnVersionId: uuid('based_on_version_id'),
   /** Веха K2, задача 1 (миграция 0160): время публикации запланированной версии (KB-24) и срочная правка (KB-44). */
   scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
   isUrgent: boolean('is_urgent').notNull().default(false),
@@ -167,6 +172,9 @@ export const kbPublished = pgTable('hdk_published', {
   sectionId: uuid('section_id').generatedAlwaysAs(sql`nullif(section_key, '00000000-0000-0000-0000-000000000000'::uuid)`),
   /** Теги статьи для читателей (миграция 0146, решение 0192): ставит публикация и правка тегов публикующим. */
   tagIds: uuid('tag_ids').array().notNull().default(sql`'{}'`),
+  /** "Коротко" и версия Smartup опубликованной версии (веха K1, задача 2, миграция 0148). */
+  summary: text('summary').notNull().default(''),
+  productVersion: text('product_version'),
   /** Повторно используемые блоки, подставленные в doc копии (веха K1, задача 6, миграция 0152). */
   reusableBlockIds: uuid('reusable_block_ids').array().notNull().default(sql`'{}'`),
 });
@@ -366,6 +374,20 @@ export const kbTags = pgTable('hdk_tags', {
 export const kbArticleTags = pgTable('hdk_article_tags', {
   articleId: uuid('article_id').notNull(),
   tagId: uuid('tag_id').notNull(),
+  ...stampColumns,
+});
+
+// --- Веха K1, задача 3: блокировка черновика (KB-45; миграция 0149, решение 0203) ---
+
+/** Кто правит черновик статьи на языке. Строку меняют только автор по правилам триггера и система (уборка). */
+export const kbDraftLocks = pgTable('hdk_draft_locks', {
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  userId: uuid('user_id').notNull(),
+  lockedOn: timestamp('locked_on', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  requestedBy: uuid('requested_by'),
+  requestedOn: timestamp('requested_on', { withTimezone: true }),
   ...stampColumns,
 });
 

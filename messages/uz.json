@@ -667,7 +667,9 @@
         "thanks": "Rahmat! Hal bo'lganidan xursandmiz.",
         "sorry": "Afsus. Murojaat yarating: birga hal qilamiz.",
         "failed": "Javobni yuborib bo'lmadi. Keyinroq urinib ko'ring."
-      }
+      },
+      "summary": "Qisqacha",
+      "productVersion": "Smartup {version} versiyasi uchun dolzarb"
     },
     "tez": {
       "signature": "Tez · AI-yordamchi",
@@ -1459,7 +1461,9 @@
             "created_from_candidate": "Yechim nomzoddan yaratildi",
             "created_from_code": "Yechim qoralamasi xatolar katalogi yozuvidan yaratildi",
             "space_changed": "Yechim boshqa makon yoki bo'limga ko'chirildi",
-            "type_changed": "Yechim turi o'zgartirildi"
+            "type_changed": "Yechim turi o'zgartirildi",
+            "edit_started": "E'lon qilingan yechimni tahrirlash boshlandi",
+            "rolled_back": "Yechim oldingi versiyaga qaytarildi"
           },
           "client": {
             "embed_session": "Smartup ichidagi vidjet seansi"
@@ -1569,7 +1573,8 @@
             "review_reset": "Maqola tasdig'i bekor qilindi",
             "version_rejected": "Maqola versiyasi rad etildi",
             "owner_changed": "Maqola egasi o'zgartirildi",
-            "bulk_action": "Maqolalar bilan ommaviy amal"
+            "bulk_action": "Maqolalar bilan ommaviy amal",
+            "lock_handed_over": "Maqola qoralamasi boshqa muallifga berildi"
           }
         },
         "words": {
@@ -5466,6 +5471,93 @@
           "conflict": "Blok kengroq ko'rinadigan maqolalarda ishlatilgan yoki arxivda.",
           "failed": "Blokni saqlab bo'lmadi. Yana urinib ko'ring."
         }
+      },
+      "versions": {
+        "fields": {
+          "summary": "Qisqacha",
+          "summaryHint": "Bir-ikki gapdan iborat javob. O'quvchilar uni birinchi ko'radi.",
+          "summaryCount": "{count} / {max}",
+          "summarySentences": "Ikki gapdan ko'p: javobni qisqartiring.",
+          "productVersion": "Smartup versiyasi",
+          "productVersionHint": "Maqola qaysi versiya uchun dolzarb, masalan 5.12 yoki 5.12.3.",
+          "productVersionInvalid": "Versiyani 5.12 yoki 5.12.3 ko'rinishida kiriting.",
+          "changeNote": "Nima o'zgardi",
+          "changeNoteHint": "Versiyalar tarixi uchun: nima tuzatilganini qisqacha yozing."
+        },
+        "edit": {
+          "button": "Tahrirlash",
+          "hint": "E'lon qilingan versiya o'qish uchun ochiq. Tahrir alohida qoralamada boradi: qoralama e'lon qilinmaguncha o'quvchilar oldingi matnni ko'radi.",
+          "failed": "Tahrirni boshlab bo'lmadi. Sahifani yangilab, qayta urinib ko'ring."
+        },
+        "overPublished": "{number}-e'lon qilingan versiya ustidagi qoralama",
+        "whatChanged": {
+          "button": "Nima o'zgardi",
+          "title": "E'lon qilingan versiyaga nisbatan nima o'zgardi",
+          "titleField": "Sarlavha",
+          "summaryField": "Qisqacha",
+          "loading": "Versiyalar solishtirilmoqda.",
+          "failed": "Versiyalarni solishtirib bo'lmadi. Qayta urinib ko'ring.",
+          "none": "E'lon qilingan versiya yo'q: solishtiradigan narsa yo'q.",
+          "close": "Yopish"
+        },
+        "diff": {
+          "added": "Qo'shildi",
+          "removed": "O'chirildi",
+          "changed": "O'zgardi",
+          "moved": "Ko'chirildi",
+          "empty": "O'zgarish yo'q.",
+          "counts": "Qo'shildi: {added}, o'chirildi: {removed}, o'zgardi: {changed}, ko'chirildi: {moved}"
+        },
+        "publish": {
+          "title": "E'lon qilishdan oldin: nima o'zgardi",
+          "confirm": "E'lon qilishni tasdiqlash",
+          "cancel": "Bekor qilish"
+        },
+        "history": {
+          "note": "Nima o'zgardi",
+          "compareTitle": "Versiyalarni solishtirish",
+          "from": "Oldingi",
+          "to": "Yangi",
+          "compare": "Solishtirish",
+          "compareOf": "{from}-versiya va {to}-versiya",
+          "rollback": "Shu versiyaga qaytish",
+          "rollbackOf": "{number}-versiyaga qaytish",
+          "rollbackConfirm": "{number}-versiya matni yangi versiya sifatida e'lon qilinadi. Tarix saqlanadi.",
+          "rollbackSubmit": "Qaytish va e'lon qilish",
+          "rolledBack": "Oldingi matn bilan yangi versiya e'lon qilindi.",
+          "errors": {
+            "has_draft": "Maqolaning bu tilda qoralamasi bor: uni e'lon qiling yoki qaytaring, qaytish uni o'chirmaydi.",
+            "current": "Bu versiya hozir amalda.",
+            "not_ready": "Oldingi versiya matni tayyorlik tekshiruvidan o'tmaydi.",
+            "conflict": "Maqola hozirgina o'zgartirildi. Sahifani yangilang.",
+            "no_original": "Avval asl nusxani e'lon qiling.",
+            "forbidden": "Bu makonda e'lon qiluvchigina qaytara oladi.",
+            "failed": "Qaytib bo'lmadi. Qayta urinib ko'ring."
+          }
+        },
+        "states": {
+          "in_review": "Tekshiruvda",
+          "approved": "Tasdiqlangan",
+          "scheduled": "Rejalashtirilgan",
+          "rejected": "Rad etilgan"
+        },
+        "readiness": {
+          "summary": "Qisqacha: bir-ikki gap",
+          "reusable": "Qayta ishlatiladigan bloklar maqola tilida e'lon qilingan va uning auditoriyasidan tor emas",
+          "warning": "to'ldirish tavsiya etiladi"
+        }
+      },
+      "lock": {
+        "heldBy": "{name} {time} dan beri tahrirlamoqda",
+        "heldHint": "Bu tildagi qoralamani hozir boshqa xodim tahrirlamoqda. Qoralamani berishni so'rang yoki u tugatguncha kuting.",
+        "request": "Berishni so'rash",
+        "requested": "So'rov yuborildi: {name} uni bir daqiqa ichida ko'radi. Qoralama berilganda sahifa tahrir uchun ochiladi.",
+        "incoming": "{name} qoralamani berishni so'ramoqda.",
+        "handOver": "Berish",
+        "keep": "Davom etish",
+        "failed": "Bo'lmadi. Qayta urinib ko'ring.",
+        "saveStopped": "Qoralamani boshqa xodim tahrirlamoqda: saqlash to'xtatildi, matn sahifada qoladi.",
+        "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi."
       }
     }
   },

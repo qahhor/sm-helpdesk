@@ -3,6 +3,13 @@ export { AUTOSAVE_INTERVAL_MS, SOLUTION_LIST_STATUSES, type SolutionListStatus, 
 // Веха K0, задача 5: виды статей, уровни и аудитории пространств для экранов рабочего места.
 export { ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType, KB_LEVEL_MAX, KB_LEVELS, KB_SPACE_ROLES, type KbSpaceRole, SECTION_DEPTH_MAX, SPACE_AUDIENCES, SPACE_CODE_PATTERN, SPACE_NAME_MAX, STAFF_AUDIENCES, type SpaceAudience } from '../pref';
 export { ARTICLE_TAGS_MAX, TAG_NAME_MAX } from '../pref';
+// Веха K1, задача 2: поле "коротко", версия Smartup и что изменилось (решение 0202).
+export { CHANGE_NOTE_MAX, PRODUCT_VERSION_MAX, PRODUCT_VERSION_PATTERN, SUMMARY_MAX } from '../pref';
+export { countSentences, summaryIssue } from '../summary';
+// Веха K1, задача 3: блокировка черновика (решение 0203).
+export { LOCK_HEARTBEAT_MS, LOCK_POLL_MS, LOCK_TTL_MS } from '../pref';
+// Состояния версии (ведёт K2) для истории версий.
+export type { VersionState } from '../pref';
 // Веха K1, задача 5: виды с шаблоном и пределы полей шаблона.
 export { TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES, type TemplateType } from '../pref';
 // Веха K1, задача 7: предел заметки для сотрудников.

@@ -143,6 +143,30 @@ export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAud
 export const TAG_NAME_MAX = 60;
 export const ARTICLE_TAGS_MAX = 20;
 
+// --- Веха K1, задача 2: версии, поле "коротко", версия Smartup (KB-02, KB-61; решение 0202) ---
+
+/** Поле "коротко": до 300 знаков (hdk_article_versions_c7, hdk_published_c9) и не больше двух предложений (код). */
+export const SUMMARY_MAX = 300;
+export const SUMMARY_SENTENCES_MAX = 2;
+/**
+ * Обязательность поля "коротко" при публикации (вопрос 1 плана K1 ждёт владельца). false: пункт готовности только
+ * предупреждает; true: пустое поле закрывает публикацию всех видов, кроме ai_fragment.
+ */
+export const SUMMARY_REQUIRED = false;
+/** Версия Smartup, для которой актуальна статья: 5.12 или 5.12.3 (hdk_article_versions_c8, hdk_published_c10). */
+export const PRODUCT_VERSION_PATTERN = /^[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,4})?$/;
+export const PRODUCT_VERSION_MAX = 12;
+/** Что изменилось в версии, для истории: до 500 знаков (hdk_article_versions_c9). */
+export const CHANGE_NOTE_MAX = 500;
+
+// --- Веха K1, задача 3: блокировка черновика (KB-45; решение 0203) ---
+
+/** Блокировка истекает через 2 минуты без сохранения или сигнала редактора. */
+export const LOCK_TTL_MS = 120_000;
+/** Сигнал открытого редактора держателя: раз в 30 секунд. */
+export const LOCK_HEARTBEAT_MS = 30_000;
+/** Второй сотрудник проверяет, свободен ли черновик, раз в 5 секунд, пока ждёт передачи. */
+export const LOCK_POLL_MS = 5_000;
 // --- Шаблоны статей (веха K1, задача 5; KB-31, UX-W-12; решение 0205) ---
 
 /** Виды с шаблоном (hdk_templates_c1): у ai_fragment шаблона нет (KB-28 в K4). */

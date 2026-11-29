@@ -259,6 +259,8 @@ export type Readiness = {
   needsConfirm: boolean;
   /** Есть ссылка вне списка: публикация невозможна, пока её не уберут. */
   blocked: boolean;
+  /** Пункты сверх этапа 1 из перечня readiness-items (веха K1): blocking false у невыполненного это предупреждение. */
+  extra?: { key: string; ok: boolean; blocking: boolean }[];
 };
 
 const hasText = (node: { type: string; text?: string; content?: unknown[] }): boolean =>

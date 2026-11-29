@@ -58,7 +58,8 @@ export async function originalPublishedTx(tx: Tx, article: ArticleRow): Promise<
 export async function reviewTx(
   tx: Tx,
   article: ArticleRow,
-  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null; untrustedConfirmed?: { textHash: string; fingerprints: string[] } | null },
+  // summary: поле "коротко" версии для пункта готовности (веха K1, задача 2).
+  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null; untrustedConfirmed?: { textHash: string; fingerprints: string[] } | null; summary?: string },
   allowedDomains: readonly string[],
   original: OriginalText | null = null,
 ): Promise<Review> {
@@ -90,7 +91,7 @@ export async function reviewTx(
   });
   return {
     findings,
-    readiness: await withReadinessItemsTx(tx, { article, title: content.title, doc: content.doc }, base),
+    readiness: await withReadinessItemsTx(tx, { article, title: content.title, doc: content.doc, summary: content.summary ?? '' }, base),
     filesNotClean: fileIds.filter((id) => !cleanIds.has(id)),
     invariants,
     translationsCurrent,
@@ -150,7 +151,7 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   const review = await reviewTx(
     tx,
     article,
-    { title: version.title, doc, isMachine: version.isMachine, sourceVersionId: version.sourceVersionId, untrustedConfirmed: version.untrustedConfirmed },
+    { title: version.title, doc, isMachine: version.isMachine, sourceVersionId: version.sourceVersionId, untrustedConfirmed: version.untrustedConfirmed, summary: version.summary },
     input.allowedDomains,
     original,
   );
@@ -176,7 +177,7 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
       .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, input.locale), eq(kbArticleVersions.state, 'draft')))
       .limit(1);
     if (draft) return { status: 'conflict' };
-    const copy = await insertDraftTx(tx, article.articleId, input.locale, { title: version.title, doc, isMachine: false });
+    const copy = await insertDraftTx(tx, article.articleId, input.locale, { title: version.title, doc, isMachine: false, summary: version.summary, productVersion: version.productVersion });
     version = (await versionByIdTx(tx, article.articleId, input.locale, copy.versionId))!;
   }
   // Перевод помнит версию оригинала, с которой сделан (0057, M5m): и машинный, и перевод сотрудника. Перевод сотрудника,

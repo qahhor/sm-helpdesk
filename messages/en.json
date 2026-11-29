@@ -3857,7 +3857,8 @@
         "notHelped": "Did not help",
         "updated": "Changed",
         "assistant": "Assistant answers",
-        "staffUseful": "Useful to staff"
+        "staffUseful": "Useful to staff",
+        "verifiedUntil": "Verified until"
       },
       "locales": {
         "ru": "Russian",
@@ -3888,7 +3889,8 @@
         "language": "Language",
         "any": "Any",
         "apply": "Show",
-        "review": "Needs review"
+        "review": "Needs review",
+        "verification": "Needs verification"
       },
       "fields": {
         "title": "Title",
@@ -4017,7 +4019,19 @@
         "notReady": "The solution is not ready to publish yet: see the items above.",
         "conflict": "The text was changed in another tab. Open the latest version.",
         "failed": "Could not publish. Try again.",
-        "published": "Solution published."
+        "published": "Solution published.",
+        "notAllowed": {
+          "review": "In this space an article is reviewed first: send it for review in the \"Approval\" panel.",
+          "four_eyes": "The author does not publish their own article: another publisher must publish it.",
+          "public": "Only a version approved by the space policy by someone other than the author can be opened to everyone.",
+          "urgent_first": "Only an edit of an already published article can be urgent: send the first version for review."
+        },
+        "urgent": {
+          "label": "Urgent edit: publish now, without review before publishing",
+          "hint": "A second staff member checks an urgent edit after it is published. Use it for a typo or a wrong step.",
+          "reviewer": "Follow-up check",
+          "none": "Nobody to choose: the space has no other staff member with the reviewer level."
+        }
       },
       "archive": {
         "hint": "Clients do not see an archived solution; the old link says it no longer applies.",
@@ -4135,7 +4149,10 @@
         "moved": "The solution is now in the \"{space}\" space.",
         "conflict": "The space does not accept articles visible this widely. Turn on \"Staff only\" first.",
         "error": "Could not save the space and section. Try again."
-      }
+      },
+      "flowLocked": "The article is \"{state}\": while approval is in progress the text does not change. Approval actions are below.",
+      "verification": "Needs verification",
+      "expired": "overdue"
     },
     "ideas": {
       "title": "Ideas",
@@ -5387,7 +5404,9 @@
           "article": "Article",
           "type": "Type",
           "useful": "Usefulness",
-          "updated": "Updated"
+          "updated": "Updated",
+          "state": "State",
+          "verifiedUntil": "Verified until"
         },
         "languages": {
           "none": "None",
@@ -5411,7 +5430,8 @@
           "mine": "My articles",
           "any": "Any",
           "apply": "Show",
-          "reset": "Reset filters"
+          "reset": "Reset filters",
+          "needsVerification": "Needs verification"
         },
         "empty": {
           "title": "No articles yet",
@@ -5432,7 +5452,10 @@
             "not_found": "Space or template not found.",
             "conflict": "The space does not accept articles visible this widely. Tick \"Staff only\"."
           }
-        }
+        },
+        "verification": "Needs verification",
+        "expired": "overdue",
+        "noDate": "No date"
       },
       "reusable": {
         "kb": "Knowledge base",

@@ -74,6 +74,8 @@ const listInput = z.strictObject({
   sectionId: z.uuid().nullable().optional(),
   /** Веха K0, задача 4: статьи с этим тегом (решение 0192). */
   tagId: z.uuid().optional(),
+  /** Веха K2: "Требуют проверки" (KB-21). */
+  verification: z.boolean().optional(),
 });
 const saveInput = z.strictObject({
   number,
@@ -88,18 +90,21 @@ const saveInput = z.strictObject({
   changeNote: z.string().trim().max(CHANGE_NOTE_MAX).optional(),
 });
 const restoreInput = z.strictObject({ number, locale, versionId: z.uuid() });
-// Аудитория public в K0 не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190).
+// Аудитория public не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190);
+// с K2 её открывает только публикация (решение 0212).
 // Вид, пространство и раздел (веха K0, задача 3) необязательны: прежние вызовы меняют только модуль и аудиторию.
 const metaInput = z
   .strictObject({
     number,
     moduleId: z.uuid().nullable(),
-    audience: z.enum(STAFF_AUDIENCES),
+    // Веха K2, поток Д (решение 0212, п. 11): public только как "оставить как есть" у уже публичной статьи, сделать
+    // статью публичной может только публикующий при публикации (18.8, строка 4426); проверка ниже и в базе.
+    audience: z.enum([...STAFF_AUDIENCES, 'public']),
     type: z.enum(ARTICLE_TYPES).optional(),
     spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
     sectionId: z.uuid().nullable().optional(),
   })
-  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience));
+  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience === 'public' ? 'clients' : data.audience));
 
 /** Список решений с фильтрами; mine: "Мои задачи" сотрудника (UX-W-10). */
 export async function listSolutions(ctx: StaffContext, input: unknown): Promise<ListRow[]> {
@@ -118,6 +123,7 @@ export async function listSolutions(ctx: StaffContext, input: unknown): Promise<
       ...(space ? { spaceId: space.spaceId } : {}),
       ...(data.sectionId !== undefined ? { sectionId: data.sectionId } : {}),
       ...(data.tagId ? { tagId: data.tagId } : {}),
+      ...(data.verification ? { verification: true } : {}),
     });
   });
 }
@@ -329,6 +335,7 @@ export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promi
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if (article.status !== 'active') throw new HdkError('forbidden');
+      if (data.audience === 'public' && article.audience !== 'public') throw new HdkError('forbidden');
       const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
       if (data.spaceCode && !space) throw new HdkError('not_found');
       await updateMetaTx(tx, article, {

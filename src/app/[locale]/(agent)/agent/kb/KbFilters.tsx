@@ -4,11 +4,12 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 
 // Фильтры списка статей /agent/kb (веха K1, задача 9; ТЗ 18.9): обычная форма GET, работает и без скриптов. Значения
-// проверяет страница и ещё раз схема модуля hdk; раздел другого пространства фильтр просто не найдёт.
+// проверяет страница и ещё раз схема модуля hdk; раздел другого пространства фильтр просто не найдёт. Веха K2:
+// флажок "Требуют проверки" (пометка актуальности, KB-21).
 
-export type KbFilterValues = { spaceCode: string; sectionId: string; type: string; locale: string; ownerId: string; q: string };
+export type KbFilterValues = { spaceCode: string; sectionId: string; type: string; locale: string; ownerId: string; q: string; verify?: boolean };
 export type KbFilterOption = { value: string; label: string };
-export type KbFilterLabels = { label: string; q: string; space: string; section: string; type: string; locale: string; owner: string; any: string; apply: string; reset: string };
+export type KbFilterLabels = { label: string; q: string; space: string; section: string; type: string; locale: string; owner: string; verify?: string; any: string; apply: string; reset: string };
 
 export function KbFilters({
   values,
@@ -93,6 +94,12 @@ export function KbFilters({
           ))}
         </Select>
       </div>
+      {labels.verify && (
+        <label className="flex min-h-control-small items-center gap-2 self-end text-sm">
+          <input type="checkbox" name="verify" value="1" defaultChecked={values.verify === true} className="size-4 accent-primary" />
+          {labels.verify}
+        </label>
+      )}
       <div className="flex items-end gap-2">
         <Button type="submit" variant="secondary">
           {labels.apply}

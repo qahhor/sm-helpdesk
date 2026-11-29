@@ -17,12 +17,18 @@ import { requireStaffActor } from '@/modules/hdu/api';
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 const NUMBER = /^\d{1,12}$/;
 
-/** Итог на странице рецензии этой статьи и языка; номер не по образцу ведёт на "Мои задачи". */
+/**
+ * Итог на странице рецензии этой статьи и языка; номер не по образцу ведёт на "Мои задачи". Веха K2, поток Д: панель в
+ * редакторе (back=editor) возвращает в редактор с итогом в своих параметрах flowDone и flowError: параметры done и
+ * error редактора уже заняты его собственными итогами.
+ */
 async function back(form: FormData, result: string): Promise<never> {
   const page = await getLocale();
   const number = text(form, 'number');
   const locale = text(form, 'locale');
   if (!NUMBER.test(number)) redirect(`/${page}/agent/kb/tasks`);
+  if (text(form, 'back') === 'editor')
+    redirect(`/${page}/agent/solutions/${number}?${isLocale(locale) ? `locale=${locale}&` : ''}${result.replace(/^done=/, 'flowDone=').replace(/^error=/, 'flowError=')}`);
   redirect(`/${page}/agent/kb/review/${number}?${isLocale(locale) ? `locale=${locale}&` : ''}${result}`);
 }
 

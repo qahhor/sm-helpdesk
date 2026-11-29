@@ -8,11 +8,13 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { publishApprovedAction, rejectVersionAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
+import { LiveRevision } from './LiveRevision';
 import { STATE_TONE } from './tones';
 
 // Панель согласования версии (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4537-4559 "[На проверку]"; решение 0214): состояние,
 // правило пространства и действия, доступные сотруднику по уровню. Стоит на странице рецензии; в редактор её
-// встраивает поток Д после слияния K1. Кнопки показываются по уровню, а права всё равно проверяют api и база.
+// встраивает поток Д (back="editor": итог действий возвращается в редактор, версия строки для "На проверку" идёт за
+// автосохранением, LiveRevision). Кнопки показываются по уровню, а права всё равно проверяют api и база.
 // "Опубликовать" вызывает publishSolution: сразу или по дате, в пространстве, открытом до public, с решением открыть
 // статью всем (поток В, решение 0212). Срочная правка публикуется из редактора (её черновик не проходит проверку).
 
@@ -21,13 +23,14 @@ export type FlowBarData = Pick<
   'number' | 'locale' | 'version' | 'review' | 'canSubmit' | 'canWithdraw' | 'canPublish' | 'canReject' | 'isAuthor' | 'spaceMaxAudience' | 'audience' | 'originalLocale'
 >;
 
-export async function FlowBar({ data, reviewers }: { data: FlowBarData; reviewers: StaffMember[] }) {
+export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; reviewers: StaffMember[]; back?: 'editor' }) {
   const f = await getTranslations('agent.kb.flow');
   const ref = (
     <>
       <input type="hidden" name="number" value={data.number} />
       <input type="hidden" name="locale" value={data.locale} />
       <input type="hidden" name="versionId" value={data.version.versionId} />
+      {back && <input type="hidden" name="back" value={back} />}
     </>
   );
   return (
@@ -46,7 +49,11 @@ export async function FlowBar({ data, reviewers }: { data: FlowBarData; reviewer
               {f('submit.title')}
             </h3>
             {ref}
-            <input type="hidden" name="revision" value={data.version.revision} />
+            {back === 'editor' ? (
+              <LiveRevision number={data.number} locale={data.locale} versionId={data.version.versionId} initial={data.version.revision} />
+            ) : (
+              <input type="hidden" name="revision" value={data.version.revision} />
+            )}
             {reviewers.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{f('submit.none')}</p>
             ) : (

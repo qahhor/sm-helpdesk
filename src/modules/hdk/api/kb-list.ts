@@ -4,6 +4,7 @@ import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
+import type { FlowListColumns } from '../core/flow-list';
 import { kbListTx, type KbListRow } from '../core/kb-list';
 import { levelsTx, type Names, type SectionRow, sectionsOfSpacesTx, spaceByCodeTx, spacesTx, spaceTextsTx } from '../core/spaces';
 import { HdkError } from '../error';
@@ -11,7 +12,8 @@ import { ARTICLE_TYPES, type ArticleStatus, type ArticleType, KB_LIST_QUERY_MAX,
 
 // Модуль hdk, слой api: список статей базы знаний /agent/kb и разделы видимых пространств (веха K1, задача 9; ТЗ 18.9
 // "Список статей", 18.11; SK1, шаг 1; решение 18 плана K1). Видит любой сотрудник; строки только видимых ему
-// пространств (RLS по уровню 1). Состояний согласования (K2) в списке нет. Фильтры приходят из адреса страницы и
+// пространств (RLS по уровню 1). Веха K2 (поток Д): состояние согласования, "Проверена до" и фильтр "Требуют проверки"
+// (core/flow-list.ts). Фильтры приходят из адреса страницы и
 // проходят схему; организация и пользователь не берутся из запроса (владелец это фильтр по видимым статьям).
 
 export type { KbLanguageState } from '../pref';
@@ -28,7 +30,7 @@ export type VisibleSpace = {
   sections: SectionRow[];
 };
 
-export type KbArticleRow = {
+export type KbArticleRow = FlowListColumns & {
   articleId: string;
   number: number;
   title: string;
@@ -44,6 +46,8 @@ export type KbArticleRow = {
   /** Доля "помогло" среди исходов, целые проценты; исходов нет: null. */
   helpedPercent: number | null;
   updatedOn: Date;
+  /** Есть черновик языка оригинала (веха K2). */
+  hasDraft: boolean;
 };
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -63,6 +67,7 @@ const listInput = z.strictObject({
   locale: z.enum(LOCALES).optional(),
   ownerId: z.uuid().optional(),
   q: z.string().trim().max(KB_LIST_QUERY_MAX).optional(),
+  needsVerification: z.boolean().optional(),
 });
 
 async function visibleSectionsTx(tx: Tx): Promise<VisibleSpace[]> {
@@ -122,6 +127,7 @@ export async function listKbArticles(ctx: StaffContext, input: unknown = {}): Pr
       ...(data.locale ? { locale: data.locale } : {}),
       ...(data.ownerId ? { ownerId: data.ownerId } : {}),
       ...(data.q ? { q: data.q } : {}),
+      ...(data.needsVerification ? { needsVerification: true } : {}),
     });
     return rows.map((row) => {
       const home = bySpace.get(row.spaceId);
@@ -140,6 +146,11 @@ export async function listKbArticles(ctx: StaffContext, input: unknown = {}): Pr
         languages: Object.fromEntries(LOCALES.map((locale) => [locale, languageState(row.languages.find((l) => l.locale === locale))])) as Record<Locale, KbLanguageState>,
         helpedPercent: outcomes === 0 ? null : Math.round((row.helpedCount * 100) / outcomes),
         updatedOn: row.updatedOn,
+        hasDraft: row.hasDraft,
+        flowState: row.flowState,
+        verifiedUntil: row.verifiedUntil,
+        verifiedExpired: row.verifiedExpired,
+        verificationReason: row.verificationReason,
       };
     });
   });

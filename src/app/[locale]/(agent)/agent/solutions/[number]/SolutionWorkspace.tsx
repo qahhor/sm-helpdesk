@@ -15,10 +15,11 @@ import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
+import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../kb/_flow/LiveRevision';
 import { markReplacedAction } from '../../kb/media/actions';
 import { uploadMedia, waitForFindings } from '../../kb/media/upload-media';
 import { versionDiffAction } from './actions/versions';
-import type { ReviewLabels } from './ReviewPanel';
+import type { PublishResult, ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 import { ActionBar } from './workspace/ActionBar';
 import { Header } from './workspace/Header';
@@ -260,7 +261,10 @@ function WorkspaceBody({
   panels,
   lock,
   reusable,
+  urgentReviewers,
 }: {
+  /** Веха K2: второй сотрудник срочной правки опубликованной статьи; не задано: срочной правки нет. */
+  urgentReviewers?: { userId: string; name: string }[];
   /**
    * Веха K1, задачи 1 и 6: повторно используемые блоки. choices: что можно вставить в эту статью (окно выбора); names:
    * названия всех видимых блоков для заставки в редакторе. Без него кнопки и пункта "/" блока нет.
@@ -284,7 +288,8 @@ function WorkspaceBody({
   modules: { moduleId: string; name: string }[];
   meta: {
     moduleId: string | null;
-    audience: 'clients' | 'internal';
+    /** public: статья уже публичная (решение 0212, п. 11): правка модуля и раздела её аудиторию не меняет. */
+    audience: 'clients' | 'internal' | 'public';
     editable: boolean;
     type: ArticleType;
     spaceCode: string;
@@ -309,6 +314,9 @@ function WorkspaceBody({
   const [spaceCode, setSpaceCode] = useState(meta.spaceCode);
   const [sectionId, setSectionId] = useState(meta.sectionId ?? '');
   const [metaError, setMetaError] = useState<string | null>(null);
+  // Статья уже публичная (веха K2, решение 0212, п. 11): без флага "только через сотрудника" поле уходит как public, а
+  // не clients. Сделать статью публичной этим полем нельзя: api и база отклонят.
+  const publicAudience = useRef(meta.audience === 'public');
   const [moved, setMoved] = useState<string | null>(null);
   // Последнее сохранённое: при отказе поля возвращаются к нему, а не к значениям при открытии страницы.
   const savedMeta = useRef({ moduleId: meta.moduleId ?? '', internal: meta.audience === 'internal', type: meta.type, spaceCode: meta.spaceCode, sectionId: meta.sectionId ?? '' });
@@ -341,6 +349,13 @@ function WorkspaceBody({
   const saving = useRef(false);
   const stopped = useRef(false);
   const dirty = useRef(start.restored);
+
+  // Веха K2: панель согласования берёт версию строки для "На проверку" из этого события (kb/_flow/LiveRevision).
+  const announce = useCallback(
+    (saved: boolean) =>
+      window.dispatchEvent(new CustomEvent<DraftStateDetail>(DRAFT_SAVED_EVENT, { detail: { number, locale, versionId: version.current.versionId, revision: version.current.revision, saved } })),
+    [locale, number],
+  );
 
   const save = useCallback(async () => {
     if (!canWrite || saving.current || stopped.current || !dirty.current) return;
@@ -387,6 +402,7 @@ function WorkspaceBody({
         dirty.current = false;
         writeBackup(backupKey, null);
         setStatus('saved');
+        announce(true);
       } else {
         // Пока шло сохранение, сотрудник продолжал писать: копия в браузере от новой версии строки.
         writeBackup(backupKey, { ...version.current, ...latest.current });
@@ -398,7 +414,7 @@ function WorkspaceBody({
     } finally {
       saving.current = false;
     }
-  }, [backupKey, canWrite, locale, number]);
+  }, [announce, backupKey, canWrite, locale, number]);
 
   useEffect(() => {
     const timer = window.setInterval(() => void save(), AUTOSAVE_INTERVAL_MS);
@@ -413,6 +429,11 @@ function WorkspaceBody({
     };
   }, [save]);
 
+  // Текст из копии браузера ещё не сохранён: "На проверку" ждёт сохранения.
+  useEffect(() => {
+    if (dirty.current) announce(false);
+  }, [announce]);
+
   const onLockLost = useCallback((holder: LockHolder) => {
     stopped.current = true;
     setLockHolder(holder);
@@ -424,6 +445,7 @@ function WorkspaceBody({
     editSeq.current += 1;
     dirty.current = true;
     writeBackup(backupKey, { ...version.current, ...latest.current });
+    announce(false);
     if (!stopped.current) setStatus((current) => (current === 'offline' || current === 'saving' ? current : 'dirty'));
   };
 
@@ -466,12 +488,13 @@ function WorkspaceBody({
         const response = await saveMetaAction({
           number,
           moduleId: current.next.moduleId || null,
-          audience: current.next.internal ? 'internal' : 'clients',
+          audience: current.next.internal ? 'internal' : publicAudience.current ? 'public' : 'clients',
           type: current.next.type,
           ...(current.place ? { spaceCode: current.next.spaceCode, sectionId: current.next.sectionId || null } : {}),
         });
         if (response.ok) {
           const { placement } = response;
+          publicAudience.current = placement.audience === 'public';
           savedMeta.current = { ...current.next, internal: placement.audience === 'internal', type: placement.type, spaceCode: placement.spaceCode, sectionId: placement.sectionId ?? '' };
           failure = null;
         } else {
@@ -582,8 +605,16 @@ function WorkspaceBody({
     element?.scrollIntoView({ block: 'center' });
   };
 
-  const publish = async (confirmFindings: boolean, untrustedConfirmed: string[] = []) => {
-    const response = await publishAction({ number, locale, ...version.current, confirmFindings, ...(untrustedConfirmed.length > 0 ? { untrustedConfirmed } : {}) });
+  const publish = async (confirmFindings: boolean, untrustedConfirmed: string[] = [], followUpReviewerId?: string): Promise<PublishResult> => {
+    const response = await publishAction({
+      number,
+      locale,
+      ...version.current,
+      confirmFindings,
+      ...(untrustedConfirmed.length > 0 ? { untrustedConfirmed } : {}),
+      // Веха K2: срочная правка опубликованной статьи со вторым сотрудником последующей проверки (KB-44).
+      ...(followUpReviewerId ? { urgent: true, followUpReviewerId } : {}),
+    });
     if (!response.ok) return 'failed' as const;
     const outcome = response.outcome;
     if (outcome.status === 'published') {
@@ -603,6 +634,8 @@ function WorkspaceBody({
       });
       return 'not_ready' as const;
     }
+    // Веха K2: правило пространства не пройдено, публикует автор, версия не согласована для public, первая срочная.
+    if (outcome.status === 'not_allowed') return { notAllowed: outcome.reason };
     return 'conflict' as const;
   };
 
@@ -610,6 +643,7 @@ function WorkspaceBody({
     const response = await markReadAction({ number, locale, ...version.current });
     if (!response.ok || response.result.status !== 'read') return false;
     version.current = { ...version.current, revision: response.result.revision };
+    if (!dirty.current) announce(true);
     setIsMachine(false);
     setReview((current) => {
       const items = { ...current.readiness.items, textRead: true };
@@ -715,6 +749,7 @@ function WorkspaceBody({
           onShow: showFinding,
           onPublish: publish,
           onTextRead: textRead,
+          ...(urgentReviewers ? { urgentReviewers } : {}),
           // Перед подтверждением публикации: что изменилось по сравнению с опубликованной версией (UX-W-17).
           ...(hasPublished
             ? {

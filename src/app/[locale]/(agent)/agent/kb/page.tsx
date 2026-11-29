@@ -69,6 +69,9 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
           <Link href="/agent/kb/templates" className="text-link underline-offset-2 hover:underline">
             {l('links.templates')}
           </Link>
+          <Link href="/agent/kb/blocks" className="text-link underline-offset-2 hover:underline">
+            {l('links.blocks')}
+          </Link>
           {manager && (
             <Link href="/agent/kb/spaces" className="text-link underline-offset-2 hover:underline">
               {l('links.spaces')}

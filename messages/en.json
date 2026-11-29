@@ -1552,7 +1552,10 @@
             "template_saved": "Article template saved",
             "template_deleted": "Article template deleted",
             "staff_note_saved": "Staff note saved",
-            "staff_note_deleted": "Staff note deleted"
+            "staff_note_deleted": "Staff note deleted",
+            "reusable_saved": "Reusable block saved",
+            "reusable_published": "Reusable block published",
+            "reusable_archived": "Reusable block archived"
           }
         },
         "words": {
@@ -5084,7 +5087,8 @@
         "links": {
           "templates": "Article templates",
           "spaces": "Spaces",
-          "solutions": "All solutions"
+          "solutions": "All solutions",
+          "blocks": "Reusable blocks"
         },
         "listLabel": "Knowledge base articles",
         "columns": {
@@ -5136,6 +5140,92 @@
             "not_found": "Space or template not found.",
             "conflict": "The space does not accept articles visible this widely. Tick \"Staff only\"."
           }
+        }
+      },
+      "reusable": {
+        "kb": "Knowledge base",
+        "title": "Reusable blocks",
+        "intro": "A block is a fragment inserted into many articles and edited in one place. After the block is published, every article with it is updated for readers.",
+        "listLabel": "Reusable blocks",
+        "columns": {
+          "name": "Block",
+          "space": "Space",
+          "audience": "Visible to",
+          "languages": "Languages",
+          "usages": "Articles",
+          "updated": "Updated"
+        },
+        "audiences": {
+          "internal": "Staff only",
+          "clients": "Clients",
+          "public": "Everyone"
+        },
+        "language": {
+          "none": "none",
+          "draft": "draft",
+          "published": "published"
+        },
+        "archived": "Archived",
+        "empty": {
+          "title": "No blocks yet",
+          "text": "Create a block for text that repeats in several articles."
+        },
+        "create": {
+          "title": "New block",
+          "hint": "A block belongs to a space: it is written and published there.",
+          "submit": "Create block"
+        },
+        "fields": {
+          "name": "Name",
+          "space": "Space",
+          "audience": "Visible to",
+          "audienceHint": "A block cannot be inserted into an article visible more widely. A block already used in such articles cannot be narrowed.",
+          "locale": "Original language"
+        },
+        "meta": {
+          "title": "Block name and visibility",
+          "save": "Save"
+        },
+        "version": {
+          "published": "Version {number} published, {date}.",
+          "notPublished": "No published version.",
+          "draft": "There is a draft of version {number}."
+        },
+        "draft": {
+          "save": "Save draft",
+          "saving": "Saving...",
+          "saved": "Draft saved",
+          "dirty": "There are unsaved changes"
+        },
+        "publish": {
+          "hint": "Publishing updates the articles with this block: {count, plural, =0 {there are none} one {# article} other {# articles}}.",
+          "submit": "Publish draft",
+          "submitIn": "Publish draft: {language}"
+        },
+        "usages": {
+          "title": "Where it is used",
+          "empty": "The block is not in any article yet.",
+          "states": {
+            "draft": "draft",
+            "published": "published"
+          }
+        },
+        "archive": {
+          "confirm": "Archive the block. It can no longer be inserted into new articles.",
+          "submit": "Archive"
+        },
+        "done": {
+          "created": "Block created. Write the text and save the draft.",
+          "saved": "Block saved.",
+          "published": "Block published, its articles are updated.",
+          "archived": "Block archived."
+        },
+        "errors": {
+          "forbidden": "No rights. A staff member with the Publisher level in every space where the block is used publishes it.",
+          "invalid_input": "Check the fields. A block must not contain images or another block.",
+          "not_found": "Block or its draft not found.",
+          "conflict": "The block is used in articles visible more widely, or it is archived.",
+          "failed": "Could not save the block. Try again."
         }
       }
     }

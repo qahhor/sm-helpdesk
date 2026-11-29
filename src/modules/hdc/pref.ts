@@ -286,6 +286,11 @@ export const AUDIT_ACTIONS = [
   // Заметки для сотрудников (веха K1, задача 7; решение 0207): без текста заметки, только длина и автор.
   'kb.staff_note_saved',
   'kb.staff_note_deleted',
+  // Повторно используемые блоки (веха K1, задача 6; решение 0206): блок или черновик сохранён, версия опубликована
+  // (с числом пересобранных копий), блок в архиве.
+  'kb.reusable_saved',
+  'kb.reusable_published',
+  'kb.reusable_archived',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

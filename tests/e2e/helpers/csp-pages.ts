@@ -96,6 +96,9 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Список статей базы знаний и новая статья (веха K1, задача 9).
   { route: `${A}/kb`, path: '/ru/agent/kb', who: 'admin', walk: true },
   { route: `${A}/kb/new`, path: '/ru/agent/kb/new', who: 'admin' },
+  // Повторно используемые блоки (веха K1, задача 6): последний блок базы браузерных тестов, если его нет, "не найдено".
+  { route: `${A}/kb/blocks`, path: '/ru/agent/kb/blocks', who: 'admin' },
+  { route: `${A}/kb/blocks/[id]`, path: '/ru/agent/kb/blocks/{reusableBlock}', who: 'admin', walk: true },
   // Шаблоны статей (веха K1, задача 5): шаблон по умолчанию решения на русском пишет миграция 0151.
   { route: `${A}/kb/templates`, path: '/ru/agent/kb/templates', who: 'admin' },
   { route: `${A}/kb/templates/[id]`, path: '/ru/agent/kb/templates/019ad000-0000-7000-8000-000000000001', who: 'admin', walk: true },

@@ -160,3 +160,9 @@ export const KB_LIST_QUERY_MAX = 200;
 /** Статус языка в списке: нет, только черновик, опубликован, опубликован машинный, устарел после правки оригинала. */
 export const KB_LANGUAGE_STATES = ['none', 'draft', 'published', 'machine', 'outdated'] as const;
 export type KbLanguageState = (typeof KB_LANGUAGE_STATES)[number];
+
+// --- Повторно используемые блоки (веха K1, задача 6; KB-27, KB-66; решение 0206) ---
+
+/** Название блока до 120 знаков (hdk_reusable_blocks_c1); блоков в списке до 200. */
+export const REUSABLE_NAME_MAX = 120;
+export const REUSABLE_LIST_LIMIT = 200;

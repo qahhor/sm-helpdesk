@@ -7,3 +7,5 @@ export { ARTICLE_TAGS_MAX, TAG_NAME_MAX } from '../pref';
 export { TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES, type TemplateType } from '../pref';
 // Веха K1, задача 7: предел заметки для сотрудников.
 export { STAFF_NOTE_MAX } from '../pref';
+// Веха K1, задача 6: предел названия повторно используемого блока.
+export { REUSABLE_NAME_MAX } from '../pref';

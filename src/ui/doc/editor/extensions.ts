@@ -15,6 +15,7 @@ import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { CALLOUT_TONES, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId } from '@/modules/hdk/api/doc-rules';
+import { ReusableBlock } from './reusable-block';
 import { moveBlock } from './commands';
 import { assignMissingIds, stableIdsPlugin } from './stable-ids';
 
@@ -309,6 +310,8 @@ export function createSolutionExtensions(options: SolutionExtensionOptions = {})
     TableRow,
     SolutionTableCell,
     SolutionTableHeader,
+    // Веха K1, задача 6: узел повторно используемого блока (поток Г); выбор блока и заставку добавляет поток А.
+    ReusableBlock,
     StableIds,
     Findings,
     UndoRedo,

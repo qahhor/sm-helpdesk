@@ -1552,7 +1552,10 @@
             "template_saved": "Maqola shabloni saqlandi",
             "template_deleted": "Maqola shabloni o'chirildi",
             "staff_note_saved": "Xodimlar uchun eslatma saqlandi",
-            "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi"
+            "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi",
+            "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
+            "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
+            "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi"
           }
         },
         "words": {
@@ -5084,7 +5087,8 @@
         "links": {
           "templates": "Maqola shablonlari",
           "spaces": "Makonlar",
-          "solutions": "Barcha yechimlar"
+          "solutions": "Barcha yechimlar",
+          "blocks": "Qayta ishlatiladigan bloklar"
         },
         "listLabel": "Bilimlar bazasi maqolalari",
         "columns": {
@@ -5136,6 +5140,92 @@
             "not_found": "Makon yoki shablon topilmadi.",
             "conflict": "Makon bunchalik keng ko'rinadigan maqolalarni qabul qilmaydi. \"Faqat xodim orqali\" belgisini qo'ying."
           }
+        }
+      },
+      "reusable": {
+        "kb": "Bilimlar bazasi",
+        "title": "Qayta ishlatiladigan bloklar",
+        "intro": "Blok ko'p maqolalarga qo'yilgan va bir joyda tahrirlanadigan parcha. Blok e'lon qilingach, u turgan barcha maqolalar o'quvchilar uchun yangilanadi.",
+        "listLabel": "Qayta ishlatiladigan bloklar",
+        "columns": {
+          "name": "Blok",
+          "space": "Makon",
+          "audience": "Kimga ko'rinadi",
+          "languages": "Tillar",
+          "usages": "Maqolalar",
+          "updated": "Yangilangan"
+        },
+        "audiences": {
+          "internal": "Faqat xodimlarga",
+          "clients": "Mijozlarga",
+          "public": "Hammaga"
+        },
+        "language": {
+          "none": "yo'q",
+          "draft": "qoralama",
+          "published": "e'lon qilingan"
+        },
+        "archived": "Arxivda",
+        "empty": {
+          "title": "Hozircha bloklar yo'q",
+          "text": "Bir nechta maqolada takrorlanadigan matn uchun blok yarating."
+        },
+        "create": {
+          "title": "Yangi blok",
+          "hint": "Blok makonga tegishli: unda yoziladi va e'lon qilinadi.",
+          "submit": "Blok yaratish"
+        },
+        "fields": {
+          "name": "Nomi",
+          "space": "Makon",
+          "audience": "Kimga ko'rinadi",
+          "audienceHint": "Blokni kengroq ko'rinadigan maqolaga qo'yib bo'lmaydi. Bunday maqolalarda turgan blok toraytirilmaydi.",
+          "locale": "Asl tili"
+        },
+        "meta": {
+          "title": "Blok nomi va ko'rinishi",
+          "save": "Saqlash"
+        },
+        "version": {
+          "published": "{number}-versiya e'lon qilingan, {date}.",
+          "notPublished": "E'lon qilingan versiya yo'q.",
+          "draft": "{number}-versiya qoralamasi bor."
+        },
+        "draft": {
+          "save": "Qoralamani saqlash",
+          "saving": "Saqlanmoqda...",
+          "saved": "Qoralama saqlandi",
+          "dirty": "Saqlanmagan o'zgarishlar bor"
+        },
+        "publish": {
+          "hint": "E'lon qilish shu blok turgan maqolalarni yangilaydi: {count, plural, =0 {bunday maqolalar yo'q} other {# ta maqola}}.",
+          "submit": "Qoralamani e'lon qilish",
+          "submitIn": "Qoralamani e'lon qilish: {language}"
+        },
+        "usages": {
+          "title": "Qayerda ishlatiladi",
+          "empty": "Blok hali birorta maqolaga qo'yilmagan.",
+          "states": {
+            "draft": "qoralama",
+            "published": "e'lon qilingan"
+          }
+        },
+        "archive": {
+          "confirm": "Blokni arxivga yuborish. Uni yangi maqolalarga qo'yib bo'lmaydi.",
+          "submit": "Arxivga"
+        },
+        "done": {
+          "created": "Blok yaratildi. Matnni yozing va qoralamani saqlang.",
+          "saved": "Blok saqlandi.",
+          "published": "Blok e'lon qilindi, u turgan maqolalar yangilandi.",
+          "archived": "Blok arxivda."
+        },
+        "errors": {
+          "forbidden": "Huquq yo'q. Blokni u ishlatilgan barcha makonlarda \"E'lon qiluvchi\" darajasidagi xodim e'lon qiladi.",
+          "invalid_input": "Maydonlarni tekshiring. Blokda rasm va boshqa blok bo'lmasligi kerak.",
+          "not_found": "Blok yoki uning qoralamasi topilmadi.",
+          "conflict": "Blok kengroq ko'rinadigan maqolalarda ishlatilgan yoki arxivda.",
+          "failed": "Blokni saqlab bo'lmadi. Yana urinib ko'ring."
         }
       }
     }

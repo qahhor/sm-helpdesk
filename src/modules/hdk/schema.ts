@@ -162,6 +162,8 @@ export const kbPublished = pgTable('hdk_published', {
   sectionId: uuid('section_id').generatedAlwaysAs(sql`nullif(section_key, '00000000-0000-0000-0000-000000000000'::uuid)`),
   /** Теги статьи для читателей (миграция 0146, решение 0192): ставит публикация и правка тегов публикующим. */
   tagIds: uuid('tag_ids').array().notNull().default(sql`'{}'`),
+  /** Повторно используемые блоки, подставленные в doc копии (веха K1, задача 6, миграция 0152). */
+  reusableBlockIds: uuid('reusable_block_ids').array().notNull().default(sql`'{}'`),
 });
 
 /** Изображения решений (решение 16). */
@@ -385,5 +387,43 @@ export const kbStaffNotes = pgTable('hdk_staff_notes', {
     .default(sql`uuidv7()`),
   articleId: uuid('article_id').notNull(),
   body: text('body').notNull(),
+  ...stampColumns,
+});
+
+// Веха K1, задача 6 (миграция 0152, решение 0206): повторно используемые блоки, их версии по языкам и использования в
+// действующих версиях статей. Только сотрудники и система; читатели видят текст блока только в hdk_published.doc.
+
+/** Повторно используемый блок (KB-27, KB-66): пространство-владелец, название, аудитория. */
+export const kbReusableBlocks = pgTable('hdk_reusable_blocks', {
+  blockId: uuid('block_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  name: text('name').notNull(),
+  audience: text('audience').$type<KbAudience>().notNull(),
+  originalLocale: text('original_locale').$type<Locale>().notNull(),
+  status: text('status').$type<ArticleStatus>().notNull().default('active'),
+  ...stampColumns,
+});
+
+/** Версии блока по языкам: черновик, опубликованная, прежние. */
+export const kbReusableBlockVersions = pgTable('hdk_reusable_block_versions', {
+  versionId: uuid('version_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  blockId: uuid('block_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  number: integer('number').notNull(),
+  doc: jsonb('doc').$type<StoredDoc>().notNull(),
+  state: text('state').$type<VersionState>().notNull().default('draft'),
+  ...stampColumns,
+});
+
+/** Использования блока в действующих версиях статей: пишет только база (триггер версий статьи). */
+export const kbReusableBlockUsages = pgTable('hdk_reusable_block_usages', {
+  blockId: uuid('block_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
   ...stampColumns,
 });

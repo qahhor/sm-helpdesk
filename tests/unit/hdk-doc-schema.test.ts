@@ -204,6 +204,12 @@ describe('новые блоки K1', () => {
     rejected(doc(img('img00000001', { caption: 'x'.repeat(301) })));
   });
 
+  test('image alt loses direction overrides and invisible characters, NUL is refused (finding B5, decision 0218)', () => {
+    const parsed = safeParseSolutionDoc(doc(img('img00000001', { alt: 'Окно\u202e скл\u200bада\u2066' })));
+    expect(parsed.success && (parsed.data.blocks[0] as { attrs: { alt: string } }).attrs.alt).toBe('Окно склада');
+    rejected(doc(img('img00000001', { alt: 'a\u0000b' })));
+  });
+
   test('text with direction overrides or a NUL character is refused', () => {
     for (const bad of ['abc\u202edcba', 'x\u2066y', 'a\u0000b']) rejected(doc(p('p0000000001', bad)));
     rejected(doc({ type: 'codeBlock', attrs: { id: 'code0000001' }, content: [{ type: 'text', text: 'if (a\u202e) {}' }] }));

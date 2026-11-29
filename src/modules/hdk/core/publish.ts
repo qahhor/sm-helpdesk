@@ -66,15 +66,18 @@ export async function reviewTx(
   original: OriginalText | null = null,
 ): Promise<Review> {
   const internalTerms = article.codeEntryId ? await codeEntryTermsTx(tx, article.codeEntryId) : [];
-  const findings = checkSolution(content, { allowedDomains, internalTerms });
+  const fileIds = collectImageFileIds(content.doc);
+  const media = await mediaFactsTx(tx, fileIds);
+  // Описание медиатеки попадает в копию для читателей (media-alt.ts): у статьи для клиентов и публичной оно проходит
+  // тот же поиск персональных данных, что текст (решение 0218, находка B5).
+  const checked = article.audience === 'internal' ? content : { ...content, doc: withMediaAlts(content.doc, media) };
+  const findings = checkSolution(checked, { allowedDomains, internalTerms });
   const translationsCurrent = original
     ? Boolean(content.sourceVersionId) && (await changedSinceTx(tx, article.articleId, content.sourceVersionId ?? null, original.doc)).length === 0
     : await originalTranslationsCurrentTx(tx, article);
   const invariants = original ? compareInvariants(original, content) : [];
-  const fileIds = collectImageFileIds(content.doc);
   // Изображения медиатеки (веха K1, задача 4): только проверенные антивирусом; какие можно поставить в статью, решили
   // сохранение и база (триггер использований).
-  const media = await mediaFactsTx(tx, fileIds);
   const cleanIds = new Set(fileIds.filter((id) => media.get(id.toLowerCase())?.scanStatus === 'clean'));
   // Обязательные поля по виду статьи (KB-34, веха K0): у решения модуль и шаг, у инструкции шаг. Пункты сверх них из
   // перечня readiness-items (веха K1, задача 0).
@@ -95,6 +98,24 @@ export async function reviewTx(
     translationsCurrent,
     untrusted: article.isUntrusted ? { findings: untrustedFindings(content), confirmed: [...confirmedFor(content, content.untrustedConfirmed ?? null)] } : null,
   };
+}
+
+/** Документ для проверки: изображение без своего описания получает описания медиатеки на всех языках. */
+function withMediaAlts(doc: SolutionDoc, media: Awaited<ReturnType<typeof mediaFactsTx>>): SolutionDoc {
+  if (media.size === 0) return doc;
+  const fill = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(fill);
+    if (node === null || typeof node !== 'object') return node;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) out[key] = fill(value);
+    const { type, attrs } = out as { type?: unknown; attrs?: { fileId?: unknown; alt?: unknown } };
+    if (type === 'image' && attrs && typeof attrs.fileId === 'string' && (typeof attrs.alt !== 'string' || attrs.alt.trim() === '')) {
+      const alts = Object.values(media.get(attrs.fileId.toLowerCase())?.alt ?? {}).filter((alt): alt is string => typeof alt === 'string' && alt.trim() !== '');
+      if (alts.length > 0) out.attrs = { ...attrs, alt: alts.join('\n') };
+    }
+    return out;
+  };
+  return { version: 1, blocks: fill(doc.blocks) as SolutionDoc['blocks'] };
 }
 
 /** Для оригинала: опубликованные переводы не отстали от него. Переводов нет: null. */

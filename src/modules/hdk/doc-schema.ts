@@ -15,6 +15,7 @@ import {
   isAllowedHref,
   MARK_TYPES,
   MAX_BLOCKS,
+  stripInvisible,
   TEXT_NODE_MAX,
   VIDEO_ID,
   VIDEO_PROVIDERS,
@@ -89,7 +90,13 @@ const image = z.strictObject({
   attrs: z.strictObject({
     id: blockId,
     fileId: z.string().regex(FILE_ID, 'ссылка на файл решения'),
-    alt: z.string().max(300).nullable(),
+    // Знаки направления письма и невидимые знаки убирает та же функция, что вставка (решение 0218, находка B5).
+    alt: z
+      .string()
+      .overwrite(stripInvisible)
+      .max(300)
+      .refine((text) => !FORBIDDEN_TEXT_CHARS.test(text))
+      .nullable(),
     // Подпись под изображением (KB-37, веха K1): текст на языке документа. У документов этапа 1 её нет.
     caption: z.string().max(CAPTION_MAX).refine((text) => !FORBIDDEN_TEXT_CHARS.test(text)).nullable().optional(),
   }),

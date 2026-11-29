@@ -10,6 +10,7 @@ import { scanFile } from '../core/files';
 import { createMediaTx, deleteMediaTx, duplicateMediaTx, listMediaTx, markReplacedTx, mediaByIdTx, type MediaRow, updateMediaMetaTx } from '../core/media';
 import { recognizeMedia } from '../core/ocr';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
+import { stripInvisible } from '../doc-rules';
 import { HdkError } from '../error';
 import {
   ARTICLE_NUMBER_MAX,
@@ -64,7 +65,8 @@ function requireStaff(ctx: StaffContext): string {
 
 const mediaId = z.uuid();
 const mediaInput = z.strictObject({ mediaId });
-const altText = z.string().trim().max(MEDIA_ALT_MAX);
+// Знаки направления письма и невидимые знаки убирает та же функция, что вставка (решение 0218, находка B5).
+const altText = z.string().overwrite(stripInvisible).trim().max(MEDIA_ALT_MAX);
 const presignInput = z
   .strictObject({
     spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
@@ -290,7 +292,8 @@ export async function deleteMedia(ctx: StaffContext, input: unknown): Promise<vo
 
 /**
  * Размытая замена снимка (задача 8): новое изображение того же сотрудника, уже прошедшее карантин, заменяет снимок с
- * находкой. Исходный без использований удалит уборка через сутки. Журнал kb.ocr_blurred: исходный и новый.
+ * находкой. Исходный без использований удалит уборка через сутки. Журнал kb.ocr_blurred: исходный и новый. Заменяет
+ * загрузивший исходный снимок или управляющий, как при удалении.
  */
 export async function markMediaReplaced(ctx: StaffContext, input: unknown): Promise<void> {
   const me = requireStaff(ctx);

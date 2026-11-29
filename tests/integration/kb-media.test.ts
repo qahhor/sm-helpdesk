@@ -580,3 +580,18 @@ test('a staff insert with a foreign storage key is refused, delete removes only 
   expect(storage.objects.has(`files/kb/media/${own.mediaId}`)).toBe(false);
   expect(storage.objects.has(victimKey)).toBe(true);
 });
+
+test('media alt loses direction overrides and is checked for personal data on publication', async () => {
+  // Находка B5 второго прохода (решение 0218): описание медиатеки чистится той же функцией, что вставка, и попадает в
+  // поиск персональных данных публикации для клиентов.
+  const { mediaId } = await upload();
+  await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Окно‮ скл​ада' }, productVersion: '' });
+  expect((await media(mediaId)).alt).toEqual({ ru: 'Окно склада' });
+  // База тоже не принимает знаки направления письма в описании.
+  await expect(rows(f.l1.actor, `update hdk_media set alt = '{"ru": "a‮b"}' where media_id = $1`, [mediaId])).rejects.toMatchObject({ code: '23514' });
+  await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Окно клиента +998 90 123-45-67' }, productVersion: '' });
+  const a = await article(mediaId);
+  const outcome = await publish(a.number);
+  expect(outcome).toMatchObject({ status: 'not_ready' });
+  expect((outcome as { findings: { kind: string }[] }).findings.map((x) => x.kind)).toContain('phone');
+});

@@ -18,7 +18,7 @@ const newSection = (actor: Actor, space: string, parent: string | null = null) =
 test('three default spaces exist with names in ru, uz, en and default role levels', async () => {
   const spaces = (await pools.root.query(`select code, max_audience, approval_policy, is_default from hdk_spaces order by position`)).rows;
   expect(spaces).toEqual([
-    { code: 'help', max_audience: 'public', approval_policy: { steps: 1, self_publish: false }, is_default: true },
+    { code: 'help', max_audience: 'public', approval_policy: { steps: 2, self_publish: false, final_roles: ['care'] }, is_default: true },
     { code: 'clients', max_audience: 'clients', approval_policy: { steps: 1, self_publish: true }, is_default: true },
     { code: 'internal', max_audience: 'internal', approval_policy: { steps: 1, self_publish: true }, is_default: true },
   ]);

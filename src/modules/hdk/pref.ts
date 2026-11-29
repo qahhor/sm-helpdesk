@@ -17,8 +17,14 @@ export const CLIENT_AUDIENCES = ['public', 'clients'] as const satisfies readonl
 export const STAFF_AUDIENCES = ['internal', 'clients'] as const satisfies readonly KbAudience[];
 export const ARTICLE_STATUSES = ['active', 'archived'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
-export const VERSION_STATES = ['draft', 'published', 'superseded'] as const;
+/**
+ * Состояния версии (ТЗ 18.8, строка 4363; веха K2, задача 1): черновик, на проверке, утверждена, запланирована,
+ * опубликована, заменена, отклонена. Переходы в src/modules/hdk/flow.ts и в триггере базы (миграция 0160).
+ */
+export const VERSION_STATES = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'superseded', 'rejected'] as const;
 export type VersionState = (typeof VERSION_STATES)[number];
+/** Рабочие состояния: такая версия у языка одна (индекс hdk_article_versions_u3, решение 2 плана K2). */
+export const WORKING_STATES = ['draft', 'in_review', 'approved'] as const satisfies readonly VersionState[];
 /** Состояние последней задачи модели для языка статьи (миграция 0073; план M5, задачи 6 и 7). */
 export const AI_JOB_STATUSES = ['pending', 'ready', 'not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'] as const;
 export type AiJobStatus = (typeof AI_JOB_STATUSES)[number];
@@ -136,3 +142,16 @@ export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAud
 /** Теги (веха K0, задача 4; решение 0192): название до 60 знаков на языке (hdk_tags_c1, c2), у статьи до 20 тегов. */
 export const TAG_NAME_MAX = 60;
 export const ARTICLE_TAGS_MAX = 20;
+
+// --- Согласование (веха K2, поток А: задачи 2 и 6; ТЗ 18.7, 18.8 строки 4376-4377; решения 4-8, 19 плана K2) ---
+
+/** Вид строки рецензии: шаг правила, самопубликация по правилу в один шаг, последующая проверка срочной правки. */
+export const REVIEW_KINDS = ['step', 'self', 'follow_up'] as const;
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
+/** Состояние строки рецензии (hdk_reviews_c2). */
+export const REVIEW_STATES = ['requested', 'approved', 'changes_requested', 'reset', 'cancelled'] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+/** Замечание и ответ рецензии до 2000 знаков (hdk_review_comments_c1). */
+export const REVIEW_COMMENT_MAX = 2000;
+/** Правило Справки по умолчанию (миграция 0161, вопрос 3 плана K2 не отвечен): два шага, последний утверждает care. */
+export const HELP_DEFAULT_POLICY = { steps: 2, self_publish: false, final_roles: ['care'] } as const;

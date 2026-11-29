@@ -78,3 +78,52 @@ COMMENT ON FUNCTION app.hdk_reusable_block_versions_review() IS 'Триггер:
 CREATE TRIGGER t_hdk_reusable_block_versions_review
   BEFORE INSERT OR UPDATE ON hdk_reusable_block_versions
   FOR EACH ROW EXECUTE FUNCTION app.hdk_reusable_block_versions_review();
+
+-- ---------------------------------------------------------------------------
+-- B2. Текст публичной копии без смены версии меняет только пересборка блока
+-- ---------------------------------------------------------------------------
+-- Инвариант t_hdk_published_public_guard (0164) держит связь копии с согласованной версией. Здесь держится содержимое:
+-- у публичной копии с той же версией title, summary, slug и версия Smartup не меняются вовсе, а документ, текст для
+-- поиска, файлы и перечень блоков меняются только пересборкой копии при публикации блока (решение 0216, п. 2). Путь
+-- пересборки различается двумя условиями вместе: метка транзакции app.kb_rebuild с идентификатором блока, которую
+-- ставит только rebuildCopiesTx (src/modules/hdk/core/reusable.ts), и опубликованная этой же транзакцией версия блока
+-- на языке копии, которую публиковал не её автор (правило B1). Метку одну подделать можно только запросом в обход
+-- кода, и тогда без публикации согласованного блока в той же транзакции она ничего не открывает. Для любого актора,
+-- включая владельца базы; служебные колонки (теги, пометка "устарел", каскады аудитории, пространства и раздела)
+-- меняются как раньше.
+CREATE FUNCTION app.kb_rebuild_allowed(copy_locale text, blocks uuid[]) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp AS
+$$
+  SELECT coalesce(current_setting('app.kb_rebuild', true), '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+     AND current_setting('app.kb_rebuild', true)::uuid = ANY (blocks)
+     AND EXISTS (SELECT 1 FROM public.hdk_reusable_block_versions v
+                  WHERE v.block_id = current_setting('app.kb_rebuild', true)::uuid AND v.locale = copy_locale AND v.state = 'published'
+                    AND v.modified_on = now() AND NOT (v.published_by IS NOT NULL AND v.published_by = ANY (v.author_ids)))
+$$;
+COMMENT ON FUNCTION app.kb_rebuild_allowed(text, uuid[]) IS 'Идёт ли пересборка копии блоком из перечня: метка транзакции app.kb_rebuild и версия блока на языке копии, опубликованная этой транзакцией не её автором (решение 0216)';
+
+CREATE FUNCTION app.hdk_published_content_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF (OLD.audience <> 'public' AND NEW.audience <> 'public') OR NEW.version_id IS DISTINCT FROM OLD.version_id THEN
+    -- Смену версии публичной копии проверяет t_hdk_published_public_guard.
+    RETURN NEW;
+  END IF;
+  IF NEW.title IS NOT DISTINCT FROM OLD.title AND NEW.summary IS NOT DISTINCT FROM OLD.summary AND NEW.slug IS NOT DISTINCT FROM OLD.slug
+     AND NEW.product_version IS NOT DISTINCT FROM OLD.product_version THEN
+    IF NEW.doc IS NOT DISTINCT FROM OLD.doc AND NEW.body_text IS NOT DISTINCT FROM OLD.body_text AND NEW.file_ids IS NOT DISTINCT FROM OLD.file_ids
+       AND NEW.reusable_block_ids IS NOT DISTINCT FROM OLD.reusable_block_ids THEN
+      RETURN NEW;
+    END IF;
+    IF app.kb_rebuild_allowed(NEW.locale, OLD.reusable_block_ids || NEW.reusable_block_ids) THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+  RAISE EXCEPTION 'Публичная копия: текст меняется только новой согласованной версией или пересборкой опубликованного блока' USING ERRCODE = '42501';
+END
+$$;
+COMMENT ON FUNCTION app.hdk_published_content_guard() IS 'Триггер: у публичной копии с той же версией текст не меняется, кроме пересборки блока, опубликованного вторым сотрудником (решение 0216). Для любого актора, включая владельца базы';
+
+CREATE TRIGGER t_hdk_published_content_guard
+  BEFORE UPDATE ON hdk_published
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_published_content_guard();

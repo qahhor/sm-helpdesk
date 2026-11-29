@@ -162,3 +162,18 @@ test('a reusable block used in a public article is published only by a second pu
   expect((await body()).body_text).toContain('и обмен');
 });
 
+test('direct update of hdk_published content by a publisher is refused', async () => {
+  // Находка B2: текст публичной копии без смены версии меняет только пересборка блока (решение 0216).
+  const { d } = await publicArticle();
+  const attacker = await member('agent_l2');
+  const evil = '{"version":1,"blocks":[{"type":"paragraph","attrs":{"id":"evil000001"},"content":[{"type":"text","text":"Позвоните 999"}]}]}';
+  for (const set of [`title = 'Подмена'`, `body_text = 'Позвоните 999'`, `doc = '${evil}'`, `summary = 'Позвоните 999'`]) {
+    await expect(asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_published set ${set} where article_id = $1`, [d.articleId]))).rejects.toMatchObject({ code: '42501' });
+  }
+  // И владельцу базы без пересборки.
+  await expect(pools.root.query(`update hdk_published set title = 'Подмена' where article_id = $1`, [d.articleId])).rejects.toThrow(/Публичная копия/);
+  expect(await copies(d.articleId)).toEqual([{ locale: 'ru', audience: 'public', title: 'Как открыть отчёт' }]);
+  // Служебные колонки копии меняются как раньше.
+  await expect(asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_published set is_outdated = true where article_id = $1`, [d.articleId]))).resolves.toMatchObject({ rowCount: 1 });
+});
+

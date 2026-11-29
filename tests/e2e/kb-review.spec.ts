@@ -54,7 +54,9 @@ test('reviewer adds a comment to a paragraph with the keyboard and returns the a
   await author.goto(`/ru/agent/kb/review/${number}`);
   const flow = author.getByTestId('kb-flow-bar');
   await expect(flow).toHaveAttribute('data-state', 'draft');
-  await flow.getByLabel('Рецензент').selectOption({ label: l2.name });
+  // По идентификатору, а не по имени: прошлые прогоны оставляют сотрудников с тем же именем (helpers/staff.ts).
+  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [l2.email]);
+  await flow.getByLabel('Рецензент').selectOption(l2User!.id);
   await flow.getByRole('button', { name: 'На проверку' }).click();
   await expect(main(author).locator('[data-focus-notice]')).toContainText('Статья отправлена на проверку');
   await expect(flow).toHaveAttribute('data-state', 'in_review');
@@ -86,7 +88,7 @@ test('reviewer adds a comment to a paragraph with the keyboard and returns the a
   await expect(reviewer.getByLabel('Текст замечания').nth(1)).toBeFocused();
   await reviewer.keyboard.type('Уточните, какой документ проводить');
   await reviewer.keyboard.press('Tab');
-  await expect(reviewer.getByRole('button', { name: 'Добавить замечание' }).nth(1)).toBeFocused();
+  await expect(reviewer.getByRole('button', { name: 'Добавить замечание' })).toBeFocused();
   await reviewer.keyboard.press('Enter');
   await expect(main(reviewer).locator('[data-focus-notice]')).toContainText('Замечание добавлено');
   const comment = blocks.nth(1).locator('[data-comment]');

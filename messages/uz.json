@@ -5242,7 +5242,8 @@
           "invalid_input": "Maqolalarni tanlang ({max} tadan ko'p emas) va amal maydonlarini to'ldiring.",
           "not_found": "Maydon topilmadi.",
           "forbidden": "Bu amal uchun huquqingiz yetarli emas."
-        }
+        },
+        "selectColumn": "Tanlash"
       },
       "templates": {
         "kb": "Bilimlar bazasi",

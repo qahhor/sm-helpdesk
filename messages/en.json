@@ -5242,7 +5242,8 @@
           "invalid_input": "Select articles (no more than {max}) and fill in the action fields.",
           "not_found": "The space was not found.",
           "forbidden": "You do not have enough rights for this action."
-        }
+        },
+        "selectColumn": "Selection"
       },
       "templates": {
         "kb": "Knowledge base",

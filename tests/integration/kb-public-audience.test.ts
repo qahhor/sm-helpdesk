@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { saveSolutionDraft, saveSolutionMeta } from '@/modules/hdk/api/editor';
+import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
 import { startManualTranslation } from '@/modules/hdk/api/translations';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { staffCtx } from './helpers/auth';
@@ -120,4 +122,25 @@ test('translation of a public article publishes without a second person', async 
     { locale: 'ru', audience: 'public', title: 'Как открыть отчёт' },
     { locale: 'uz', audience: 'public', title: 'Hisobotni ochish' },
   ]);
+});
+
+test('publishing a reusable block rebuilds a public copy without a new approval and keeps it public', async () => {
+  // Веха K1 (решение 0206): публикация блока пересобирает копии статей с ним той же версией статьи; инвариант
+  // публичной копии смотрит на версию, поэтому пересборка проходит, а подмена версии нет.
+  const author = await member('agent_l1');
+  const publisher = await member('care');
+  const { blockId } = await createBlock(staffCtx(author), { spaceCode: 'help', name: 'Блок кассы', audience: 'clients', locale: 'ru' });
+  await pools.root.query(`update hdk_reusable_blocks set audience = 'public' where block_id = $1`, [blockId]);
+  const blockDoc = (text: string) => ({ version: 1 as const, blocks: [{ type: 'paragraph' as const, attrs: { id: 'blockpara01' }, content: [{ type: 'text' as const, text }] }] });
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу') });
+  await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
+  const doc = { version: 1 as const, blocks: [...READY.blocks, { type: 'reusableBlock' as const, attrs: { id: 'reuse00001', blockId } }] };
+  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Касса с блоком', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  await approve(author, d, d.versionId, { first: await member('agent_l1', 3, ['help']), final: publisher });
+  expect(await publish(publisher, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
+  expect(await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
+  const copy = (await pools.root.query(`select audience, body_text from hdk_published where article_id = $1`, [d.articleId])).rows[0];
+  expect(copy.audience).toBe('public');
+  expect(copy.body_text).toContain('и обмен');
 });

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { createDraftArticle } from '@/modules/hdk/api/articles';
+import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
 import { cancelSchedule, closeFollowUp, scheduleArchive } from '@/modules/hdk/api/publish';
 import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { staffCtx } from './helpers/auth';
 import { asActor, clientA, pools } from './helpers/db';
-import { approve, audit, copies, draft, editPublished, member, publish, revisionOf, versionState } from './helpers/kb-flow';
+import { approve, audit, copies, READY, draft, editPublished, member, publish, revisionOf, versionState } from './helpers/kb-flow';
 
 // Веха K2, задача 4 (KB-09, KB-24, KB-44; ТЗ 18.7 строки 4327-4342, 18.10; критерий 18.14 "Автор не может опубликовать
 // свою статью в публичном пространстве"; решения 10-12 плана K2): публикация сразу, по дате, срочной правкой; архив по
@@ -223,4 +225,20 @@ test('archive_due archives at the date and removes the article from search and s
   expect(await audit('kb.archived_by_date')).toHaveLength(1);
   expect(await audit('solution.archived')).toHaveLength(1);
   expect(await revisionOf(d.versionId)).toBeTruthy();
+});
+
+test('scheduled publication assembles reusable blocks like publication now', async () => {
+  const author = await member('agent_l1');
+  const publisher = await member('agent_l2');
+  const { blockId } = await createBlock(staffCtx(author), { spaceCode: 'clients', name: 'Блок кассы', audience: 'clients', locale: 'ru' });
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'blockpara01' }, content: [{ type: 'text', text: 'Перезапустите кассу' }] }] } });
+  await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
+  const doc = { version: 1 as const, blocks: [...READY.blocks, { type: 'reusableBlock' as const, attrs: { id: 'reuse00001', blockId } }] };
+  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Касса по дате', audience: 'clients', moduleId, doc });
+  await approve(author, d, d.versionId, { first: await member('agent_l1', 3) });
+  await publish(publisher, d, d.versionId, { mode: 'schedule', scheduledAt: later(30).toISOString() });
+  expect(await publishDue(SYSTEM, later(31))).toEqual({ published: 1, stale: 0 });
+  const copy = (await pools.root.query(`select body_text, reusable_block_ids from hdk_published where article_id = $1`, [d.articleId])).rows[0];
+  expect(copy.body_text).toContain('Перезапустите кассу');
+  expect(copy.reusable_block_ids).toEqual([blockId]);
 });

@@ -221,6 +221,7 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // 5-K2. Первая публичная публикация (веха K2, решение 13): копия уже получила согласованную версию, теперь статья
   // открывается всем; копии переводов следуют каскадом, их проверяет триггер копии.
   if (input.makePublic && article.audience !== 'public') {
+    await refreshOtherCopiesTx(tx, article, input.locale);
     await tx.update(kbArticles).set({ audience: 'public' }).where(eq(kbArticles.articleId, article.articleId));
     await writeAudit(tx, { action: 'solution.audience_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: article.audience, to: 'public' } });
   }
@@ -262,6 +263,24 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
 async function isUrgentTx(tx: Tx, versionId: string): Promise<boolean> {
   const [row] = await tx.select({ isUrgent: kbArticleVersions.isUrgent }).from(kbArticleVersions).where(eq(kbArticleVersions.versionId, versionId)).limit(1);
   return row?.isUrgent === true;
+}
+
+/**
+ * Копии других языков перед тем, как статья открывается всем (решение 0218): база сверяет публичную копию со сборкой
+ * из версии, где описания изображений берутся из медиатеки, поэтому копии пересобираются той же версией с ними.
+ */
+async function refreshOtherCopiesTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<void> {
+  const rows = await tx
+    .select({ locale: kbPublished.locale, versionId: kbPublished.versionId, title: kbPublished.title, slug: kbPublished.slug, isMachine: kbPublished.isMachine, isOutdated: kbPublished.isOutdated })
+    .from(kbPublished)
+    .where(and(eq(kbPublished.articleId, article.articleId), ne(kbPublished.locale, locale)));
+  for (const row of rows) {
+    const [version] = await tx.select({ doc: kbArticleVersions.doc }).from(kbArticleVersions).where(eq(kbArticleVersions.versionId, row.versionId)).limit(1);
+    const parsed = version ? safeParseSolutionDoc(version.doc) : null;
+    if (!parsed?.success) continue;
+    const original = row.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
+    await saveCopyTx(tx, article, row.locale, await buildCopyTx(tx, article, { ...row, freshAlt: true }, parsed.data, original));
+  }
 }
 
 /** Копии для читателей опубликованных переводов статьи, кроме языка locale: при возврате из архива. original: оригинал, опубликованный этой же транзакцией. */

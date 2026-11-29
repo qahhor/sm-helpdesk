@@ -313,7 +313,8 @@ export async function seedEverything() {
  */
 export async function seedPublicArticle(phrase = 'Публичная справка: как открыть отчёт') {
   const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, number`))[0]!;
-  const doc = { version: 1, blocks: [] };
+  // Текст копии равен сборке из версии (триггер t_hdk_published_content_guard, решение 0218): фраза и в документе.
+  const doc = { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'seedpublic1' }, content: [{ type: 'text', text: phrase }] }] };
   const v = (
     await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, $2, $3, 'published') returning version_id`, [a.article_id, phrase, doc])
   ).rows[0].version_id;

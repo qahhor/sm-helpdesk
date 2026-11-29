@@ -5172,7 +5172,10 @@
         },
         "reject": {
           "submit": "Reject version",
-          "hint": "A rejected version stays in history and the language is free for a new draft."
+          "hint": "A rejected version stays in history and the language is free for a new draft.",
+          "question": "Reject version {number}? This cannot be undone.",
+          "confirm": "Reject",
+          "cancel": "Cancel"
         },
         "publish": {
           "title": "Publication",

@@ -5172,7 +5172,10 @@
         },
         "reject": {
           "submit": "Versiyani rad etish",
-          "hint": "Rad etilgan versiya tarixda qoladi, til yangi qoralama uchun bo'shaydi."
+          "hint": "Rad etilgan versiya tarixda qoladi, til yangi qoralama uchun bo'shaydi.",
+          "question": "{number}-versiya rad etilsinmi? Buni bekor qilib bo'lmaydi.",
+          "confirm": "Rad etish",
+          "cancel": "Bekor qilish"
         },
         "publish": {
           "title": "E'lon qilish",

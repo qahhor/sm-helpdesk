@@ -6,8 +6,9 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { publishApprovedAction, rejectVersionAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
+import { publishApprovedAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
 import { LiveRevision } from './LiveRevision';
+import { RejectForm } from './RejectForm';
 import { ScheduleFields } from './ScheduleFields';
 import { STATE_TONE } from './tones';
 
@@ -113,13 +114,10 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
               </form>
             )}
             {data.canReject && (
-              <form action={rejectVersionAction} className="flex flex-col gap-1">
-                {ref}
-                <SubmitButton variant="danger" className="self-start">
-                  {f('reject.submit')}
-                </SubmitButton>
-                <p className="max-w-prose text-sm text-secondary-foreground">{f('reject.hint')}</p>
-              </form>
+              <RejectForm
+                refs={{ number: data.number, locale: data.locale, versionId: data.version.versionId, ...(back ? { back } : {}) }}
+                labels={{ submit: f('reject.submit'), hint: f('reject.hint'), question: f('reject.question', { number: data.version.number }), confirm: f('reject.confirm'), cancel: f('reject.cancel') }}
+              />
             )}
           </div>
         )}

@@ -6,6 +6,7 @@ import type { BulkAction, BulkRefusal, KbAudience, SpaceAudience } from '../pref
 import { kbArticles, kbArticleVersions } from '../schema';
 import { type ArticleRow, articleByNumberTx, updateMetaTx } from './editor';
 import { levelTx } from './spaces';
+import { markNeedsReviewTx } from './freshness';
 import { addArticleTagsTx, articleTagIdsTx, syncPublishedTagsTx } from './tags';
 
 // Модуль hdk, слой core: массовые действия со статьями (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531; решение 20 плана
@@ -116,5 +117,19 @@ export async function bulkAddTagTx(tx: Tx, input: { numbers: readonly number[]; 
     return 'done';
   });
   await summaryTx(tx, 'tag', input.numbers.length, result, { tagId: input.tagId });
+  return result;
+}
+
+/**
+ * "На проверку актуальности" (KB-55, KB-21; решение 0213): публикующий (4) ставит опубликованной действующей статье
+ * пометку manual; владелец или управляющие получают задачу. Уже помеченная или неопубликованная статья: без изменений.
+ */
+export async function bulkSendToVerificationTx(tx: Tx, input: { numbers: readonly number[]; userId: string }): Promise<BulkResult> {
+  const result = await eachTx(tx, input.numbers, async (sp, article) => {
+    if (article.status !== 'active') return 'forbidden';
+    if ((await levelTx(sp, article.spaceId)) < 4) return 'forbidden';
+    return (await markNeedsReviewTx(sp, { reason: 'manual', articleIds: [article.articleId] }, input.userId)) > 0 ? 'done' : 'unchanged';
+  });
+  await summaryTx(tx, 'verify', input.numbers.length, result, {});
   return result;
 }

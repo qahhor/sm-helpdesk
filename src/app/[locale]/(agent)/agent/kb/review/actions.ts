@@ -11,8 +11,8 @@ import { requireStaffActor } from '@/modules/hdu/api';
 // Действия страницы рецензии и панели согласования (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4562-4580, UX-W-14;
 // решение 0214). Сессию, уровень в пространстве статьи, назначение рецензента, данные (Zod) и журнал аудита проверяет
 // модуль hdk (api/approval.ts, api/publish.ts) и база; действие собирает поля формы и открывает страницу рецензии
-// заново с итогом кодом. Публикация утверждённой версии идёт через publishSolution: режимы "сразу" и "по дате"
-// подключает поток В (задача 4), до него утверждённую версию база и код K0 не публикуют (решение 0210, п. 13).
+// заново с итогом кодом. Публикация утверждённой версии идёт через publishSolution: сразу, по дате или с решением
+// открыть статью всем (поток В, решение 0212).
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 const NUMBER = /^\d{1,12}$/;
@@ -118,7 +118,18 @@ export async function rejectVersionAction(form: FormData): Promise<void> {
 export async function publishApprovedAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   await run(form, async () => {
-    const outcome = await publishSolution(staff, { ...versionRef(form), revision: text(form, 'revision'), confirmFindings: form.has('confirmFindings') });
-    return outcome.status === 'published' ? 'done=published' : 'error=publish';
+    // Веха K2, поток В: сразу или по дате (поле datetime-local по Ташкенту), открыть статью всем.
+    const at = text(form, 'scheduledAt');
+    const scheduled = form.get('mode') === 'schedule';
+    const outcome = await publishSolution(staff, {
+      ...versionRef(form),
+      revision: text(form, 'revision'),
+      confirmFindings: form.has('confirmFindings'),
+      ...(scheduled ? { mode: 'schedule', scheduledAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at) ? `${at}:00+05:00` : at } : {}),
+      ...(!scheduled && form.has('makePublic') ? { makePublic: true } : {}),
+    });
+    if (outcome.status === 'published') return 'done=published';
+    if (outcome.status === 'scheduled') return 'done=scheduled';
+    return outcome.status === 'not_allowed' ? `error=publish_${outcome.reason}` : 'error=publish';
   });
 }

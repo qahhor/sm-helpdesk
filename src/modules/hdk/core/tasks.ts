@@ -2,13 +2,13 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
-import { REVIEW_MIN_OUTCOMES, REVIEW_NOT_HELPED_PERCENT, TASKS_GROUP_LIMIT, type VersionState } from '../pref';
+import { type NeedsReviewReason, REVIEW_MIN_OUTCOMES, REVIEW_NOT_HELPED_PERCENT, TASKS_GROUP_LIMIT, type VersionState } from '../pref';
 
 // Модуль hdk, слой core: "Мои задачи" (веха K2, задача 7; UX-W-10, KB-20; ТЗ 18.6 SK1 шаг 4, 18.11 строка 4870;
 // решение 18 плана K2). Отдельной таблицы задач нет: группы строятся запросами из hdk_reviews, состояний версий и
 // счётчиков статьи. Работает внутри withActor: политики отдают строки только пространств, где у сотрудника уровень
-// не ниже 1, поэтому чужие пространства в задачи не попадают. Группа "Проверка актуальности" появится с колонками
-// актуальности статьи (задача 5, поток В): здесь её нет (решение 0214).
+// не ниже 1, поэтому чужие пространства в задачи не попадают. Группа "Проверка актуальности" (задача 5, поток В,
+// решение 0213): помеченные статьи, где я владелец с уровнем автора, и переданные управляющим, где мой уровень 5.
 
 export type TaskRow = {
   number: number;
@@ -35,7 +35,11 @@ export type MyTasks = {
   waitingPublish: TaskRow[];
   /** На пересмотре по исходам (FR-SOL-19, этап 1): мои статьи с долей "не помогло" выше порога. */
   outcomes: TaskRow[];
+  /** Проверка актуальности (KB-21, SK7): пометка "требует проверки"; escalated: задача передана управляющим. */
+  verification: VerificationTaskRow[];
 };
+
+export type VerificationTaskRow = TaskRow & { reason: NeedsReviewReason; verifiedUntil: string | null; escalated: boolean };
 
 type Row = { number: string; title: string; locale: Locale; state: VersionState; since: Date | string };
 
@@ -102,5 +106,17 @@ export async function myTasksTx(tx: Tx, userId: string): Promise<MyTasks> {
        and a.not_helped_count * 100 > ${REVIEW_NOT_HELPED_PERCENT} * (a.helped_count + a.not_helped_count)
      order by a.modified_on desc
      limit ${TASKS_GROUP_LIMIT}`);
-  return { waitingReview, followUp, returned, drafts, waitingPublish: publishRows.rows.map(base), outcomes: outcomeRows.rows.map(base) };
+  const verificationRows = await tx.execute<Row & { reason: NeedsReviewReason; verified_until: string | null; escalated: boolean }>(sql`
+    select a.number, coalesce(p.title, '') as title, a.original_locale as locale, coalesce(p.state, 'published') as state,
+           a.needs_review_since as since, a.needs_review_reason as reason, a.verified_until::text as verified_until,
+           a.review_escalated_on is not null as escalated
+      from hdk_articles a
+      left join hdk_article_versions p on p.article_id = a.article_id and p.locale = a.original_locale and p.state = 'published'
+     where a.status = 'active' and a.needs_review_reason is not null
+       and ((a.owner_id = ${userId}::uuid and app.kb_level(a.space_id) >= 2)
+            or ((a.review_escalated_on is not null or a.owner_id is null or app.kb_user_level(a.space_id, a.owner_id) < 2) and app.kb_level(a.space_id) >= 5))
+     order by a.needs_review_since
+     limit ${TASKS_GROUP_LIMIT}`);
+  const verification = verificationRows.rows.map((row) => ({ ...base(row), reason: row.reason, verifiedUntil: row.verified_until, escalated: row.escalated === true }));
+  return { waitingReview, followUp, returned, drafts, waitingPublish: publishRows.rows.map(base), outcomes: outcomeRows.rows.map(base), verification };
 }

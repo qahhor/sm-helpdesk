@@ -20,7 +20,7 @@ import { readAllowedDomains } from './publish';
 export type { VersionComparison };
 export type StartEditOutcome = { status: 'started' | 'existing'; versionId: string; revision: string } | { status: 'no_published' } | { status: 'locked'; holder: LockHolder };
 export type { DiffEntry, DocDiffResult, WordPart } from '../diff';
-export type RollbackOutcome = { status: 'rolled_back'; versionNumber: number } | { status: 'has_draft' | 'current' | 'not_ready' | 'conflict' | 'no_original' };
+export type RollbackOutcome = { status: 'rolled_back'; versionNumber: number } | { status: 'has_draft' | 'current' | 'not_ready' | 'conflict' | 'no_original' | 'not_allowed' };
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);

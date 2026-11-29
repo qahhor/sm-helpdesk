@@ -303,8 +303,22 @@ export const AUDIT_ACTIONS = [
   'kb.review_returned',
   'kb.review_reset',
   'kb.version_rejected',
-  // Массовые действия (веха K2, задача 8; решение 0215): смена владельца статьи и итог массового действия с числами.
+  // Публикация по правилу (веха K2, задача 4; решение 0212): дата публикации, её отмена и устаревшая основа, срочная
+  // правка и её последующая проверка, дата архива и архив по дате.
+  'kb.version_scheduled',
+  'kb.schedule_cancelled',
+  'kb.schedule_stale',
+  'kb.urgent_published',
+  'kb.follow_up_closed',
+  'kb.archive_scheduled',
+  'kb.archived_by_date',
+  // Актуальность (веха K2, задача 5; решение 0213): подтверждение, пометка "требует проверки", передача управляющим,
+  // смена владельца.
+  'kb.verified',
+  'kb.needs_review_marked',
+  'kb.verify_escalated',
   'kb.owner_changed',
+  // Массовые действия (веха K2, задача 8; решение 0215): итог массового действия с числами (kb.owner_changed выше).
   'kb.bulk_action',
 ] as const;
 

@@ -2,24 +2,28 @@ import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { TASKS_GROUP_LIMIT } from '@/modules/hdk/api/constants';
-import { type MyTasks, myTasks, type TaskRow } from '@/modules/hdk/api/tasks';
+import { type MyTasks, myTasks, type TaskRow, type VerificationTaskRow } from '@/modules/hdk/api/tasks';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { Alert } from '@/ui/components/alert';
 import { Card } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { STATE_TONE } from '../_flow/tones';
+import { confirmVerifiedAction } from './actions';
 
 // "Мои задачи" сотрудника (веха K2, задача 7; UX-W-10, KB-20; ТЗ 18.6 SK1 шаг 4, 18.11 строка 4870; решение 18 плана
 // K2, решение 0214). Группы строит модуль hdk запросом по видимым пространствам. Проверка, последующая проверка и
-// публикация ведут на страницу рецензии, черновики и возвраты в редактор. Группа "Проверка актуальности" придёт с
-// задачей 5 (поток В): до неё на странице короткая строка.
+// публикация ведут на страницу рецензии, черновики и возвраты в редактор. "Проверка актуальности" (задача 5, решение
+// 0213) ведёт в редактор, "Проверено" продлевает срок одним действием.
 
 type GroupKey = keyof MyTasks;
-const GROUPS: readonly GroupKey[] = ['waitingReview', 'followUp', 'returned', 'drafts', 'waitingPublish', 'outcomes'];
+const GROUPS: readonly GroupKey[] = ['waitingReview', 'followUp', 'returned', 'drafts', 'waitingPublish', 'verification', 'outcomes'];
 /** Куда ведёт строка группы: страница рецензии или редактор. */
 const TO_REVIEW: ReadonlySet<GroupKey> = new Set(['waitingReview', 'followUp', 'waitingPublish']);
 
-export default async function KbTasksPage() {
+export default async function KbTasksPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
+  const query = await searchParams;
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb.tasks');
@@ -32,6 +36,12 @@ export default async function KbTasksPage() {
     const parts: string[] = [];
     if ('step' in row && 'steps' in row) parts.push(k('step', { step: Number(row.step), steps: Number(row.steps) }));
     if ('openComments' in row) parts.push(k('openComments', { count: Number(row.openComments) }));
+    if ('reason' in row) {
+      const v = row as VerificationTaskRow;
+      parts.push(k(`verification.reasons.${v.reason}`));
+      if (v.verifiedUntil) parts.push(k('verification.until', { date: d.date(new Date(`${v.verifiedUntil}T00:00:00+05:00`)) }));
+      if (v.escalated) parts.push(k('verification.escalated'));
+    }
     parts.push(k('language', { language: k(`locales.${row.locale}`) }));
     return parts.join(' · ');
   };
@@ -41,6 +51,8 @@ export default async function KbTasksPage() {
       <PageHeader title={k('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: k('kb') }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
       <div className="flex flex-col gap-6" data-testid="kb-tasks">
         <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
+        {query.done === 'verified' && <Alert tone="success">{k('verification.done')}</Alert>}
+        {(query.error === 'forbidden' || query.error === 'not_found' || query.error === 'invalid_input') && <Alert tone="danger">{k(`verification.errors.${query.error}`)}</Alert>}
         <nav aria-label={k('groupsLabel')}>
           <ul className="flex flex-wrap gap-2 text-sm">
             {GROUPS.map((group) => (
@@ -83,6 +95,14 @@ export default async function KbTasksPage() {
                               {d.relative(row.since)}
                             </time>
                           </p>
+                          {group === 'verification' && (
+                            <form action={confirmVerifiedAction}>
+                              <input type="hidden" name="number" value={row.number} />
+                              <SubmitButton variant="secondary" className="self-start">
+                                {k('verification.confirm')}
+                              </SubmitButton>
+                            </form>
+                          )}
                         </li>
                       );
                     })}
@@ -93,7 +113,6 @@ export default async function KbTasksPage() {
             </section>
           );
         })}
-        <p className="text-sm text-secondary-foreground">{k('verificationLater')}</p>
       </div>
     </>
   );

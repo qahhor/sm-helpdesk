@@ -4030,7 +4030,8 @@
           "label": "Urgent edit: publish now, without review before publishing",
           "hint": "A second staff member checks an urgent edit after it is published. Use it for a typo or a wrong step.",
           "reviewer": "Follow-up check",
-          "none": "Nobody to choose: the space has no other staff member with the reviewer level."
+          "none": "Nobody to choose: the space has no other staff member with the reviewer level.",
+          "choose": "Choose a staff member"
         }
       },
       "archive": {
@@ -5588,7 +5589,9 @@
         "publish": {
           "title": "Before publishing: what changed",
           "confirm": "Confirm publishing",
-          "cancel": "Cancel"
+          "cancel": "Cancel",
+          "stale": "The text changed after the changes were opened. Refresh them to publish what you see.",
+          "refresh": "Refresh changes"
         },
         "history": {
           "note": "What changed",

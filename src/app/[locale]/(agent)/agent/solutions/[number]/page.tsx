@@ -388,7 +388,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       none: v('whatChanged.none'),
       close: v('whatChanged.close'),
     },
-    publish: { title: v('publish.title'), confirm: v('publish.confirm'), cancel: v('publish.cancel') },
+    publish: { title: v('publish.title'), confirm: v('publish.confirm'), cancel: v('publish.cancel'), stale: v('publish.stale'), refresh: v('publish.refresh') },
     history: {
       compareTitle: v('history.compareTitle'),
       from: v('history.from'),
@@ -415,7 +415,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   };
   // Веха K2: отказ публикации по правилу пространства своей причиной, срочная правка со вторым сотрудником (KB-44).
   labels.review.notAllowed = Object.fromEntries(NOT_ALLOWED_REASONS.map((reason) => [reason, s(`review.notAllowed.${reason}`)])) as ReviewLabels['notAllowed'];
-  labels.review.urgent = { label: s('review.urgent.label'), hint: s('review.urgent.hint'), reviewer: s('review.urgent.reviewer'), none: s('review.urgent.none') };
+  labels.review.urgent = { label: s('review.urgent.label'), hint: s('review.urgent.hint'), reviewer: s('review.urgent.reviewer'), none: s('review.urgent.none'), choose: s('review.urgent.choose') };
   labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness') };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {

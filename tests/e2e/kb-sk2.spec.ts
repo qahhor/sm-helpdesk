@@ -61,6 +61,13 @@ test('author presses Edit, a draft appears over the published version, the clien
   const clientPage = await client.newPage();
   await clientPage.goto(`/ru/help/a/${number}`);
   await expect(clientPage.getByTestId('solution-summary')).toContainText('Остаток пересчитывается ночью. Утром он верный.');
+  // Первым блоком: перед первым блоком текста статьи (проверка K1-K2, F3, M3).
+  const summaryFirst = await clientPage.evaluate(() => {
+    const summary = document.querySelector('[data-testid="solution-summary"]');
+    const block = document.querySelector('[data-testid="solution-page"] [data-block]');
+    return Boolean(summary && block && summary.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  expect(summaryFirst).toBe(true);
   await expect(clientPage.getByTestId('solution-page')).toContainText('Актуально для версии Smartup 5.12');
   await client.close();
 
@@ -112,12 +119,31 @@ test('after publishing translations are marked outdated and the changed blocks a
   // Публикация черновика оригинала: сначала разница, потом подтверждение.
   await page.goto(`/ru/agent/solutions/${number}`);
   const review = page.getByTestId('solution-review');
-  await review.getByRole('button', { name: 'Опубликовать' }).click();
+  // С клавиатуры: фокус переходит в окно разницы, "Отмена" возвращает его на кнопку (проверка K1-K2, F6).
+  const publishButton = review.getByRole('button', { name: 'Опубликовать' });
+  await publishButton.focus();
+  await page.keyboard.press('Enter');
   const changes = page.getByTestId('publish-changes');
+  await expect(changes.getByRole('heading', { name: 'Перед публикацией: что изменилось' })).toBeFocused();
+  await changes.getByRole('button', { name: 'Отмена' }).click();
+  await expect(publishButton).toBeFocused();
+  await publishButton.click();
   await expect(changes.locator('ins')).toContainText('и утром');
-  await changes.getByRole('button', { name: 'Подтвердить публикацию' }).click();
+  // Правка после открытия разницы: подтвердить нельзя, пока разница не перестроена (проверка K1-K2, F2).
+  await editorArea(page).locator('.node-step p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' в окне');
+  await expect(saveStatus(page)).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  const confirm = changes.getByRole('button', { name: 'Подтвердить публикацию' });
+  await expect(confirm).toBeDisabled();
+  await expect(changes).toContainText('После открытия разницы текст изменился');
+  await changes.getByRole('button', { name: 'Обновить разницу' }).click();
+  await expect(changes.locator('ins', { hasText: 'окне' }).first()).toBeVisible();
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
   expect(await clientText(browser)).toContain('ночью и утром');
+  expect(await clientText(browser)).toContain('Откройте раздел Склад в окне');
 
   // Перевод устарел, изменившийся блок оригинала подсвечен у перевода.
   await expect(page.getByTestId('solution-languages')).toContainText('Устарел');

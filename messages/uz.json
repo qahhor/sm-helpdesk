@@ -4030,7 +4030,8 @@
           "label": "Shoshilinch tuzatish: chop etishdan oldin tekshiruvsiz darhol chop etish",
           "hint": "Shoshilinch tuzatishni chop etilgandan keyin ikkinchi xodim tekshiradi. Uni xato yozuv yoki noto'g'ri qadam uchun ishlating.",
           "reviewer": "Keyingi tekshiruv",
-          "none": "Tanlash uchun hech kim yo'q: makonda taqrizchi darajasidagi boshqa xodim yo'q."
+          "none": "Tanlash uchun hech kim yo'q: makonda taqrizchi darajasidagi boshqa xodim yo'q.",
+          "choose": "Xodimni tanlang"
         }
       },
       "archive": {
@@ -5588,7 +5589,9 @@
         "publish": {
           "title": "E'lon qilishdan oldin: nima o'zgardi",
           "confirm": "E'lon qilishni tasdiqlash",
-          "cancel": "Bekor qilish"
+          "cancel": "Bekor qilish",
+          "stale": "Farq ochilgandan keyin matn o'zgardi. Ko'rib turganingizni e'lon qilish uchun farqni yangilang.",
+          "refresh": "Farqni yangilash"
         },
         "history": {
           "note": "Nima o'zgardi",

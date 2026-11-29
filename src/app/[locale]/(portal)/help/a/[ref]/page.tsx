@@ -70,8 +70,18 @@ export default async function SolutionPage({ params, searchParams }: { params: P
         <p className="text-sm text-secondary-foreground">
           {moduleNames.length > 0 && <span>{t('module', { module: moduleNames.join(', ') })} · </span>}
           {t('updated', { date: d.date(solution.publishedOn) })}
+          {solution.productVersion && <span> · {t('productVersion', { version: solution.productVersion })}</span>}
         </p>
       </header>
+      {/* "Коротко" первым блоком (KB-61, веха K1, задача 2): ответ одним-двумя предложениями из опубликованной копии. */}
+      {solution.summary && (
+        <section aria-labelledby="solution-summary" className="flex flex-col gap-1 rounded-card border border-border bg-card-soft p-4" data-testid="solution-summary" lang={solution.locale}>
+          <h2 id="solution-summary" className="text-sm font-semibold text-secondary-foreground">
+            {t('summary')}
+          </h2>
+          <p className="break-words">{solution.summary}</p>
+        </section>
+      )}
       {page.notTranslated && <Alert tone="info">{t('notTranslated', { language: languageName(solution.locale) })}</Alert>}
       {solution.isMachine && (
         <Alert tone="info">

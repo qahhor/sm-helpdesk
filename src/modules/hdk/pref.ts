@@ -136,3 +136,19 @@ export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAud
 /** Теги (веха K0, задача 4; решение 0192): название до 60 знаков на языке (hdk_tags_c1, c2), у статьи до 20 тегов. */
 export const TAG_NAME_MAX = 60;
 export const ARTICLE_TAGS_MAX = 20;
+
+// --- Веха K1, задача 2: версии, поле "коротко", версия Smartup (KB-02, KB-61; решение 0202) ---
+
+/** Поле "коротко": до 300 знаков (hdk_article_versions_c7, hdk_published_c9) и не больше двух предложений (код). */
+export const SUMMARY_MAX = 300;
+export const SUMMARY_SENTENCES_MAX = 2;
+/**
+ * Обязательность поля "коротко" при публикации (вопрос 1 плана K1 ждёт владельца). false: пункт готовности только
+ * предупреждает; true: пустое поле закрывает публикацию всех видов, кроме ai_fragment.
+ */
+export const SUMMARY_REQUIRED = false;
+/** Версия Smartup, для которой актуальна статья: 5.12 или 5.12.3 (hdk_article_versions_c8, hdk_published_c10). */
+export const PRODUCT_VERSION_PATTERN = /^[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,4})?$/;
+export const PRODUCT_VERSION_MAX = 12;
+/** Что изменилось в версии, для истории: до 500 знаков (hdk_article_versions_c9). */
+export const CHANGE_NOTE_MAX = 500;

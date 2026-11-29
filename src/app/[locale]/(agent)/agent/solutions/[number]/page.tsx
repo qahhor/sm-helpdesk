@@ -23,17 +23,25 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { DocView } from '@/ui/doc/DocView';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
-import { archiveAction, bindSignatureAction, restoreVersionAction, unbindSignatureAction } from '../actions';
+import { archiveAction, bindSignatureAction, unbindSignatureAction } from '../actions';
 import type { ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
 import { PendingRefresh } from './PendingRefresh';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
 import { TagsPicker } from './TagsPicker';
+import { StartEdit } from './workspace/actions/StartEdit';
+import { WhatChanged } from './workspace/actions/WhatChanged';
+import { History, type HistoryLabels } from './workspace/panels/History';
+import type { VersionLabels } from './workspace/version-labels';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для
 // чтения. Редактор грузится после показа страницы (решение 0046).
+//
+// Веха K1, задача 2 (решение 0202): опубликованная статья без черновика открывается только для чтения с кнопкой
+// "Править" (SK2, шаг 1); у черновика поверх опубликованной есть "Что изменилось", в истории сравнение двух версий и
+// откат у публикующего.
 
 const TOOLBAR_KEYS = [
   'area',
@@ -239,6 +247,85 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   };
   const title = state.current.title || s('untitled');
   const published = state.publishedVersionId !== null;
+  const v = await getTranslations('agent.kb.versions');
+  const versionLabels: VersionLabels = {
+    diff: {
+      view: viewLabels,
+      added: v('diff.added'),
+      removed: v('diff.removed'),
+      changed: v('diff.changed'),
+      moved: v('diff.moved'),
+      empty: v('diff.empty'),
+      counts: v('diff.counts', { added: '{added}', removed: '{removed}', changed: '{changed}', moved: '{moved}' }),
+    },
+    fields: {
+      summary: v('fields.summary'),
+      summaryHint: v('fields.summaryHint'),
+      summaryCount: v('fields.summaryCount', { count: '{count}', max: '{max}' }),
+      summarySentences: v('fields.summarySentences'),
+      productVersion: v('fields.productVersion'),
+      productVersionHint: v('fields.productVersionHint'),
+      productVersionInvalid: v('fields.productVersionInvalid'),
+      changeNote: v('fields.changeNote'),
+      changeNoteHint: v('fields.changeNoteHint'),
+    },
+    edit: { button: v('edit.button'), hint: v('edit.hint'), failed: v('edit.failed') },
+    whatChanged: {
+      button: v('whatChanged.button'),
+      title: v('whatChanged.title'),
+      titleField: v('whatChanged.titleField'),
+      summaryField: v('whatChanged.summaryField'),
+      loading: v('whatChanged.loading'),
+      failed: v('whatChanged.failed'),
+      none: v('whatChanged.none'),
+      close: v('whatChanged.close'),
+    },
+    publish: { title: v('publish.title'), confirm: v('publish.confirm'), cancel: v('publish.cancel') },
+    history: {
+      compareTitle: v('history.compareTitle'),
+      from: v('history.from'),
+      to: v('history.to'),
+      compare: v('history.compare'),
+      compareOf: v('history.compareOf', { from: '{from}', to: '{to}' }),
+      rollback: v('history.rollback'),
+      rollbackOf: v('history.rollbackOf', { number: '{number}' }),
+      rollbackConfirm: v('history.rollbackConfirm', { number: '{number}' }),
+      rollbackSubmit: v('history.rollbackSubmit'),
+      errors: {
+        has_draft: v('history.errors.has_draft'),
+        current: v('history.errors.current'),
+        not_ready: v('history.errors.not_ready'),
+        conflict: v('history.errors.conflict'),
+        no_original: v('history.errors.no_original'),
+        forbidden: v('history.errors.forbidden'),
+        failed: v('history.errors.failed'),
+      },
+    },
+  };
+  labels.review.extraItems = { summary: v('readiness.summary') };
+  labels.review.warning = v('readiness.warning');
+  const historyLabels: HistoryLabels = {
+    title: s('versions.title'),
+    hint: s('versions.hint'),
+    untitled: s('untitled'),
+    machine: s('versions.machine'),
+    columns: {
+      number: s('versions.columns.number'),
+      state: s('versions.columns.state'),
+      title: s('versions.columns.title'),
+      modified: s('versions.columns.modified'),
+      note: v('history.note'),
+      actions: s('versions.columns.actions'),
+    },
+    states: { draft: s('versions.states.draft'), published: s('versions.states.published'), superseded: s('versions.states.superseded') },
+    restore: s('versions.restore'),
+    restoreOf: s('versions.restoreOf', { number: '{number}' }),
+  };
+  // Опубликованная версия без черновика: только чтение и кнопка "Править" (решение 9 плана K1). У архивной статьи
+  // редактор как раньше: возврат из архива публикует последнюю версию.
+  const readOnlyPublished = state.canWrite && !state.archived && state.current.state === 'published';
+  const basedOn = state.current.state === 'draft' && state.current.basedOnVersionId ? state.versions.find((version) => version.versionId === state.current.basedOnVersionId) : undefined;
+  const imageOf = (fileId: string) => `${filePath}/${fileId}`;
 
   return (
     <>
@@ -264,9 +351,15 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             {s(`statuses.${state.archived ? 'archived' : published ? 'published' : 'draft'}`)}
           </StatusLabel>
           {state.current.state === 'draft' && published && <StatusLabel tone="blue">{s('hasChanges')}</StatusLabel>}
+          {basedOn && published && (
+            <span className="text-sm text-secondary-foreground" data-testid="draft-over-published">
+              {v('overPublished', { number: basedOn.number })}
+            </span>
+          )}
           <span className="text-sm text-secondary-foreground">{s('languageOf', { language: s(`locales.${state.locale}`) })}</span>
         </div>
         {done === 'restored' && <Alert tone="success">{s('versions.restored')}</Alert>}
+        {done === 'rolled_back' && <Alert tone="success">{v('history.rolledBack')}</Alert>}
         {done === 'published' && <Alert tone="success">{s('review.published')}</Alert>}
         {done === 'archived' && <Alert tone="success">{s('archive.done')}</Alert>}
         {done === 'started' && <Alert tone="success">{s('translations.started')}</Alert>}
@@ -337,8 +430,18 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               revision: state.current.revision,
               title: state.current.title,
               doc: state.current.doc,
+              fields: { summary: state.current.summary, productVersion: state.current.productVersion ?? '', changeNote: state.current.changeNote },
             }}
-            canWrite
+            canWrite={!readOnlyPublished}
+            versionLabels={versionLabels}
+            hasPublished={published}
+            actions={
+              readOnlyPublished ? (
+                <StartEdit number={state.number} locale={state.locale} labels={versionLabels.edit} />
+              ) : basedOn && published ? (
+                <WhatChanged number={state.number} locale={state.locale} labels={versionLabels} imageSrc={imageOf} />
+              ) : null
+            }
             modules={modules.map((m) => ({
               moduleId: m.moduleId,
               name: m.name,
@@ -357,7 +460,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             filePath={filePath}
             review={state.review}
             isMachine={state.current.isMachine}
-            canPublish={state.canPublish}
+            // Действующую версию публиковать нечего: кнопка остаётся у черновика и у возврата из архива.
+            canPublish={state.canPublish && !readOnlyPublished}
             archived={state.archived}
           />
         ) : (
@@ -513,64 +617,25 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           </section>
         )}
 
-        <section aria-labelledby="solution-versions" className="flex flex-col gap-3">
-          <h2 id="solution-versions" className="text-lg font-semibold">
-            {s('versions.title')}
-          </h2>
-          {/* На узком экране таблица прокручивается вбок: область получает фокус с клавиатуры (проверка K0, F17). */}
-          <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="solution-versions">
-            <table className="w-full text-sm" aria-label={s('versions.title')} data-testid="solution-versions">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
-                  {(['number', 'state', 'title', 'modified', 'actions'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
-                      {s(`versions.columns.${column}`)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {state.versions.map((version) => (
-                  <tr key={version.versionId} data-version={version.number} className="border-b border-border align-top last:border-b-0">
-                    <td className="px-3 py-3 tabular-nums">{version.number}</td>
-                    <td className="px-3 py-3">
-                      <span className="flex flex-wrap gap-1">
-                        <StatusLabel tone={version.state === 'published' ? 'green' : version.state === 'draft' ? 'blue' : 'gray'}>
-                          {s(`versions.states.${version.state}`)}
-                        </StatusLabel>
-                        {version.isMachine && <StatusLabel tone="purple">{s('versions.machine')}</StatusLabel>}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 break-words">{version.title || s('untitled')}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">
-                      {d.dateTime(version.modifiedOn)}
-                    </td>
-                    <td className="px-3 py-3">
-                      {state.canWrite && version.state !== 'draft' && (
-                        <form action={restoreVersionAction}>
-                          <input type="hidden" name="number" value={state.number} />
-                          <input type="hidden" name="locale" value={state.locale} />
-                          <input type="hidden" name="versionId" value={version.versionId} />
-                          <Button
-                            type="submit"
-                            variant="secondary"
-                            size="small"
-                            aria-label={s('versions.restoreOf', {
-                              number: version.number,
-                            })}
-                          >
-                            {s('versions.restore')}
-                          </Button>
-                        </form>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-          <p className="text-sm text-secondary-foreground">{s('versions.hint')}</p>
-        </section>
+        <History
+          number={state.number}
+          locale={state.locale}
+          versions={state.versions.map((version) => ({
+            versionId: version.versionId,
+            number: version.number,
+            state: version.state,
+            title: version.title,
+            isMachine: version.isMachine,
+            modified: d.dateTime(version.modifiedOn),
+            changeNote: version.changeNote,
+            productVersion: version.productVersion,
+          }))}
+          canWrite={state.canWrite}
+          canPublish={state.canPublish && !state.archived}
+          labels={historyLabels}
+          versionLabels={versionLabels}
+          imageSrc={imageOf}
+        />
       </div>
     </>
   );

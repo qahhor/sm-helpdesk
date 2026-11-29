@@ -1,10 +1,10 @@
 import 'server-only';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { solutionBodyText } from '../checks';
 import { collectImageFileIds, type SolutionDoc } from '../doc-schema';
-import { kbPublished } from '../schema';
+import { kbArticleVersions, kbPublished } from '../schema';
 import type { ArticleRow } from './editor';
 import type { OriginalText } from './publish';
 
@@ -31,7 +31,15 @@ export const COPY_STEPS: readonly CopyStep[] = [];
 export async function buildCopyTx(tx: Tx, article: ArticleRow, version: CopyVersion, doc: SolutionDoc, original: OriginalText | null) {
   let copyDoc = doc;
   for (const step of COPY_STEPS) copyDoc = await step(tx, { article, version, doc: copyDoc });
+  // "Коротко" и версия Smartup публикуемой версии (веха K1, задача 2): читаются из строки версии, вызовы не меняются.
+  const [fields] = await tx
+    .select({ summary: kbArticleVersions.summary, productVersion: kbArticleVersions.productVersion })
+    .from(kbArticleVersions)
+    .where(eq(kbArticleVersions.versionId, version.versionId))
+    .limit(1);
   return {
+    summary: fields?.summary ?? '',
+    productVersion: fields?.productVersion ?? null,
     versionId: version.versionId,
     articleNumber: article.number,
     audience: article.audience,

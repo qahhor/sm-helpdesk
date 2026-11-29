@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
-import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { formatTime } from '@/i18n/format';
 import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
@@ -14,11 +14,14 @@ import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { completeFileAction, fileStatusAction, markReadAction, presignFileAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
+import { versionDiffAction } from './actions/versions';
 import type { ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 import { ActionBar } from './workspace/ActionBar';
 import { Header } from './workspace/Header';
 import { SidePanel } from './workspace/SidePanel';
+import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
+import type { VersionLabels } from './workspace/version-labels';
 
 // Рабочая область редактора решения (план M5, задача 3; UX-W-01..04): заголовок, модуль, флаг "только через
 // сотрудника", документ и автосохранение раз в 5 секунд с проверкой версии строки.
@@ -38,6 +41,9 @@ import { SidePanel } from './workspace/SidePanel';
 // Веха K1, задача 0: экран разделён на шапку (workspace/Header), строку действий (workspace/ActionBar) и боковую
 // панель (workspace/SidePanel); состояние, автосохранение и сохранение полей остаются здесь. Панели и действия K1 и K2
 // встают в workspace/panels и workspace/actions.
+//
+// Веха K1, задача 2: поля версии ("коротко", версия Smartup, что изменилось) сохраняются вместе с текстом; страница
+// передаёт действия и панели версий в слоты actions и panels; окно публикации получает разницу с опубликованной.
 //
 // Редактор и окно разметки снимка грузятся отдельными файлами после показа страницы (решение 0046): первый экран
 // рабочего места укладывается в бюджет скриптов.
@@ -93,13 +99,16 @@ export type WorkspaceLabels = {
 export type SpaceChoice = { code: string; name: string; maxAudience: 'internal' | 'clients' | 'public'; sections: { sectionId: string; name: string; path: string; depth: number }[] };
 
 type Version = { versionId: string; revision: string };
-type Backup = Version & { title: string; doc: SolutionDoc };
+type Backup = Version & { title: string; doc: SolutionDoc; fields?: VersionFieldValues };
 type Status = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'error';
+
+/** Закрывающие невыполненные пункты сверх этапа 1 (веха K1): готовность без них не считается. */
+const extraBlocked = (review: SolutionReview) => (review.readiness.extra ?? []).some((item) => item.blocking && !item.ok);
 
 /** Готовность после смены модуля: тот же расчёт, что у readiness() модуля, без повторного запроса. */
 function withModule(review: SolutionReview, hasModule: boolean): SolutionReview {
   const items = { ...review.readiness.items, module: hasModule };
-  return { ...review, readiness: { ...review.readiness, items, ready: items.title && items.module && items.steps && items.textRead && !review.readiness.blocked } };
+  return { ...review, readiness: { ...review.readiness, items, ready: items.title && items.module && items.steps && items.textRead && !review.readiness.blocked && !extraBlocked(review) } };
 }
 
 const POLL_MS = 1000;
@@ -146,15 +155,17 @@ const staleKeyOf = (key: string) => `${key}:stale`;
  * версии (черновик успели изменить или опубликовать) в редактор не подставляется, но и не удаляется: она переезжает
  * под свой ключ, и страница предлагает её показать, скопировать или отбросить (повторная проверка M5, 0057, I4c).
  */
-function bootState(key: string, initial: Backup, canWrite: boolean): { doc: SolutionDoc; title: string; restored: boolean; stale: Backup | null } {
+const NO_FIELDS: VersionFieldValues = { summary: '', productVersion: '', changeNote: '' };
+
+function bootState(key: string, initial: Backup, canWrite: boolean): { doc: SolutionDoc; title: string; fields: VersionFieldValues; restored: boolean; stale: Backup | null } {
   const backup = canWrite ? readBackup(key) : null;
   if (backup && backup.versionId === initial.versionId && backup.revision === initial.revision)
-    return { doc: backup.doc, title: backup.title, restored: true, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
+    return { doc: backup.doc, title: backup.title, fields: backup.fields ?? initial.fields ?? NO_FIELDS, restored: true, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
   if (backup) {
     writeBackup(staleKeyOf(key), backup);
     writeBackup(key, null);
   }
-  return { doc: initial.doc, title: initial.title, restored: false, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
+  return { doc: initial.doc, title: initial.title, fields: initial.fields ?? NO_FIELDS, restored: false, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
 }
 
 /** Текст копии для показа и копирования: заголовок и текст блоков через перевод строки. */
@@ -233,7 +244,16 @@ function WorkspaceBody({
   isMachine: initialMachine,
   canPublish,
   archived,
+  versionLabels,
+  hasPublished,
+  actions,
+  panels,
 }: {
+  /** Веха K1, задача 2: подписи версий, есть ли опубликованная версия языка (разница в окне публикации), слоты. */
+  versionLabels: VersionLabels;
+  hasPublished: boolean;
+  actions?: ReactNode;
+  panels?: ReactNode;
   number: number;
   locale: string;
   initial: Backup;
@@ -259,6 +279,7 @@ function WorkspaceBody({
   const backupKey = `hub:solution-draft:${number}:${locale}`;
   const [start] = useState(() => bootState(backupKey, initial, canWrite));
   const [title, setTitle] = useState(start.title);
+  const [fields, setFields] = useState(start.fields);
   const [status, setStatus] = useState<Status>(start.restored ? 'dirty' : 'saved');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -287,9 +308,10 @@ function WorkspaceBody({
   } | null>(null);
 
   // Последнее, что ввёл сотрудник, и версия строки, от которой он правит.
-  const latest = useRef<{ title: string; doc: SolutionDoc }>({
+  const latest = useRef<{ title: string; doc: SolutionDoc; fields: VersionFieldValues }>({
     title: start.title,
     doc: start.doc,
+    fields: start.fields,
   });
   const version = useRef<Version>({
     versionId: initial.versionId,
@@ -314,6 +336,10 @@ function WorkspaceBody({
         revision: version.current.revision,
         title: snapshot.title,
         doc: snapshot.doc,
+        summary: snapshot.fields.summary,
+        changeNote: snapshot.fields.changeNote,
+        // Версия Smartup неверного вида не уходит: поле подсвечено, сохраняется прежнее значение.
+        ...(productVersionValid(snapshot.fields.productVersion.trim()) ? { productVersion: snapshot.fields.productVersion.trim() } : {}),
       });
       if (!response.ok) {
         setErrorCode(response.code);
@@ -361,7 +387,7 @@ function WorkspaceBody({
     };
   }, [save]);
 
-  const changed = (next: Partial<{ title: string; doc: SolutionDoc }>) => {
+  const changed = (next: Partial<{ title: string; doc: SolutionDoc; fields: VersionFieldValues }>) => {
     latest.current = { ...latest.current, ...next };
     editSeq.current += 1;
     dirty.current = true;
@@ -533,7 +559,7 @@ function WorkspaceBody({
     setIsMachine(false);
     setReview((current) => {
       const items = { ...current.readiness.items, textRead: true };
-      return { ...current, readiness: { ...current.readiness, items, ready: items.title && items.module && items.steps && !current.readiness.blocked } };
+      return { ...current, readiness: { ...current.readiness, items, ready: items.title && items.module && items.steps && !current.readiness.blocked && !extraBlocked(current) } };
     });
     return true;
   };
@@ -589,9 +615,21 @@ function WorkspaceBody({
         onSection={setSectionId}
         onApplyPlace={() => void applyPlace()}
       />
+      <VersionFields
+        values={fields}
+        readOnly={!canWrite}
+        labels={versionLabels.fields}
+        onChange={(next) => {
+          const value = { ...latest.current.fields, ...next };
+          setFields(value);
+          changed({ fields: value });
+        }}
+      />
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
-      <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText} />
+      <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText}>
+        {actions}
+      </ActionBar>
       {
         <SolutionEditor
           initial={start.doc}
@@ -619,8 +657,23 @@ function WorkspaceBody({
           onShow: showFinding,
           onPublish: publish,
           onTextRead: textRead,
+          // Перед подтверждением публикации: что изменилось по сравнению с опубликованной версией (UX-W-17).
+          ...(hasPublished
+            ? {
+                whatChanged: {
+                  labels: versionLabels,
+                  imageSrc: (fileId: string) => `${filePath}/${fileId}`,
+                  load: async () => {
+                    const response = await versionDiffAction({ number, locale });
+                    return response.ok ? response.result : null;
+                  },
+                },
+              }
+            : {}),
         }}
-      />
+      >
+        {panels}
+      </SidePanel>
       {/* Окно разметки грузится при первом открытии: его файл не входит в первый экран. */}
       {canWrite && shot.open && (
         <ScreenshotMarkup

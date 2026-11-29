@@ -79,6 +79,9 @@ export type PublishedSolution = {
   isMachine: boolean;
   isOutdated: boolean;
   publishedOn: Date;
+  /** Веха K1, задача 2: "коротко" и версия Smartup опубликованной версии. */
+  summary: string;
+  productVersion: string | null;
 };
 
 /**
@@ -105,5 +108,7 @@ export async function readPublishedSolution(ctx: Pick<ClientContext, 'actor'> | 
     isMachine: row.isMachine,
     isOutdated: row.isOutdated,
     publishedOn: row.publishedOn,
+    summary: row.summary,
+    productVersion: row.productVersion,
   };
 }

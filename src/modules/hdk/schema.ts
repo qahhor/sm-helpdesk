@@ -98,6 +98,11 @@ export const kbArticleVersions = pgTable('hdk_article_versions', {
   ...stampColumns,
   /** Отметки "Проверено" находок недоверенного текста (веха M5c, решение 30). Миграция 0107. */
   untrustedConfirmed: jsonb('untrusted_confirmed').$type<{ textHash: string; fingerprints: string[] }>(),
+  // Веха K1, задача 2 (миграция 0148, решение 0202): "коротко", версия Smartup, что изменилось, основа черновика.
+  summary: text('summary').notNull().default(''),
+  productVersion: text('product_version'),
+  changeNote: text('change_note').notNull().default(''),
+  basedOnVersionId: uuid('based_on_version_id'),
 });
 
 /** Языки статьи: строка на каждый язык, включая оригинал. */
@@ -162,6 +167,9 @@ export const kbPublished = pgTable('hdk_published', {
   sectionId: uuid('section_id').generatedAlwaysAs(sql`nullif(section_key, '00000000-0000-0000-0000-000000000000'::uuid)`),
   /** Теги статьи для читателей (миграция 0146, решение 0192): ставит публикация и правка тегов публикующим. */
   tagIds: uuid('tag_ids').array().notNull().default(sql`'{}'`),
+  /** "Коротко" и версия Smartup опубликованной версии (веха K1, задача 2, миграция 0148). */
+  summary: text('summary').notNull().default(''),
+  productVersion: text('product_version'),
 });
 
 /** Изображения решений (решение 16). */

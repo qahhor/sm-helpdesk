@@ -13,6 +13,9 @@ import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import {
   ARTICLE_NUMBER_MAX,
+  CHANGE_NOTE_MAX,
+  PRODUCT_VERSION_PATTERN,
+  SUMMARY_MAX,
   ARTICLE_TYPE_RULES,
   ARTICLE_TYPES,
   type ArticleType,
@@ -76,6 +79,10 @@ const saveInput = z.strictObject({
   revision,
   title: z.string().trim().max(TITLE_MAX),
   doc: solutionDocSchema,
+  // Веха K1, задача 2: необязательны, прежние вызовы поля не меняют. Пустая версия Smartup: не указана.
+  summary: z.string().trim().max(SUMMARY_MAX).optional(),
+  productVersion: z.union([z.literal(''), z.string().regex(PRODUCT_VERSION_PATTERN)]).optional(),
+  changeNote: z.string().trim().max(CHANGE_NOTE_MAX).optional(),
 });
 const restoreInput = z.strictObject({ number, locale, versionId: z.uuid() });
 // Аудитория public в K0 не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190).
@@ -119,6 +126,9 @@ export type EditorVersion = {
   title: string;
   isMachine: boolean;
   modifiedOn: Date;
+  /** Веха K1, задача 2: что изменилось и версия Smartup для истории. */
+  changeNote: string;
+  productVersion: string | null;
 };
 
 export type SolutionEditorState = {
@@ -142,6 +152,11 @@ export type SolutionEditorState = {
     doc: SolutionDoc;
     isMachine: boolean;
     revision: string;
+    /** Веха K1, задача 2: "коротко", версия Smartup, что изменилось; основа черновика поверх опубликованной. */
+    summary: string;
+    productVersion: string | null;
+    changeNote: string;
+    basedOnVersionId: string | null;
   };
   publishedVersionId: string | null;
   versions: EditorVersion[];
@@ -192,6 +207,10 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
         doc: safeDoc,
         isMachine: current.isMachine,
         revision: current.revision,
+        summary: current.summary,
+        productVersion: current.productVersion,
+        changeNote: current.changeNote,
+        basedOnVersionId: current.basedOnVersionId,
       },
       publishedVersionId: versions.find((v) => v.state === 'published')?.versionId ?? null,
       versions: versions.map((v) => ({
@@ -201,10 +220,18 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
         title: v.title,
         isMachine: v.isMachine,
         modifiedOn: v.modifiedOn,
+        changeNote: v.changeNote,
+        productVersion: v.productVersion,
       })),
       canWrite: canWriteSolutions(ctx),
       canPublish: canPublishSolutions(ctx),
-      review: await reviewTx(tx, article, { title: current.title, doc: safeDoc, isMachine: current.isMachine, sourceVersionId: current.sourceVersionId, untrustedConfirmed: current.untrustedConfirmed }, allowedDomains, original),
+      review: await reviewTx(
+        tx,
+        article,
+        { title: current.title, doc: safeDoc, isMachine: current.isMachine, sourceVersionId: current.sourceVersionId, untrustedConfirmed: current.untrustedConfirmed, summary: current.summary },
+        allowedDomains,
+        original,
+      ),
       languages: await languagesTx(tx, article),
       original: original ? { title: original.title, doc: original.doc, changedBlockIds: await changedSinceTx(tx, article.articleId, current.sourceVersionId, original.doc) } : null,
     };
@@ -221,6 +248,11 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
   requireWriter(ctx);
   const data = parse(saveInput, input);
   const allowedDomains = await readAllowedDomains();
+  const fields = {
+    ...(data.summary !== undefined ? { summary: data.summary } : {}),
+    ...(data.productVersion !== undefined ? { productVersion: data.productVersion === '' ? null : data.productVersion } : {}),
+    ...(data.changeNote !== undefined ? { changeNote: data.changeNote } : {}),
+  };
   try {
     return await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
@@ -233,13 +265,14 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
         revision: data.revision,
         title: data.title,
         doc: data.doc,
+        ...fields,
       });
       if (saved === null) throw new HdkError('not_found');
       if (saved === 'conflict') return { status: 'conflict' } as const;
       // Находки и готовность по сохранённому тексту: редактор подсвечивает их после каждого сохранения.
       const savedVersion = await versionByIdTx(tx, article.articleId, data.locale, saved.versionId);
       const original = data.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
-      const content = { title: data.title, doc: data.doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null };
+      const content = { title: data.title, doc: data.doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
       return { status: 'saved', ...saved, review: await reviewTx(tx, article, content, allowedDomains, original) } as const;
     });
   } catch (error) {

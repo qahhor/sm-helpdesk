@@ -84,6 +84,11 @@ export type VersionRow = {
   modifiedOn: Date;
   /** Отметки находок недоверенного текста (веха M5c, решение 30). */
   untrustedConfirmed: { textHash: string; fingerprints: string[] } | null;
+  /** Веха K1, задача 2: "коротко", версия Smartup, что изменилось, основа черновика поверх опубликованной. */
+  summary: string;
+  productVersion: string | null;
+  changeNote: string;
+  basedOnVersionId: string | null;
 };
 
 const versionColumns = {
@@ -98,6 +103,10 @@ const versionColumns = {
   createdBy: kbArticleVersions.createdBy,
   modifiedOn: kbArticleVersions.modifiedOn,
   untrustedConfirmed: kbArticleVersions.untrustedConfirmed,
+  summary: kbArticleVersions.summary,
+  productVersion: kbArticleVersions.productVersion,
+  changeNote: kbArticleVersions.changeNote,
+  basedOnVersionId: kbArticleVersions.basedOnVersionId,
 };
 
 /** Все версии статьи на языке, новые сверху. */
@@ -145,14 +154,26 @@ async function nextNumberTx(tx: Tx, articleId: string, locale: Locale): Promise<
   return row?.next ?? 1;
 }
 
-/** Новый черновик на языке: строка версии и ссылка на неё в строке языка (она есть у каждого языка статьи). */
+/** Поля версии вехи K1 (задача 2): не задано: пусто ("коротко" пишет только сотрудник, KB-61). */
+export type VersionFields = { summary?: string; productVersion?: string | null; changeNote?: string };
+
+/**
+ * Новый черновик на языке: строка версии и ссылка на неё в строке языка (она есть у каждого языка статьи). Черновик
+ * поверх опубликованной (KB-19, веха K1): основа based_on_version_id это действующая опубликованная версия языка, если
+ * она есть, кто бы ни создал черновик (кнопка "Править", первое сохранение, перевод, возврат версии).
+ */
 export async function insertDraftTx(
   tx: Tx,
   articleId: string,
   locale: Locale,
-  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null },
+  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null } & VersionFields,
 ): Promise<{ versionId: string; revision: string }> {
   const number = await nextNumberTx(tx, articleId, locale);
+  const [published] = await tx
+    .select({ versionId: kbArticleVersions.versionId })
+    .from(kbArticleVersions)
+    .where(and(eq(kbArticleVersions.articleId, articleId), eq(kbArticleVersions.locale, locale), eq(kbArticleVersions.state, 'published')))
+    .limit(1);
   const [row] = await tx
     .insert(kbArticleVersions)
     .values({
@@ -163,6 +184,10 @@ export async function insertDraftTx(
       doc: content.doc,
       isMachine: content.isMachine,
       sourceVersionId: content.sourceVersionId ?? null,
+      basedOnVersionId: published?.versionId ?? null,
+      ...(content.summary !== undefined ? { summary: content.summary } : {}),
+      ...(content.productVersion !== undefined ? { productVersion: content.productVersion } : {}),
+      ...(content.changeNote !== undefined ? { changeNote: content.changeNote } : {}),
     })
     .returning({
       versionId: kbArticleVersions.versionId,
@@ -194,7 +219,14 @@ export type SaveDraft = {
   revision: string;
   title: string;
   doc: SolutionDoc;
-};
+} & VersionFields;
+
+/** Поля K1 для записи: только заданные (прежние точки входа их не передают и не стирают). */
+const fieldsOf = (input: VersionFields) => ({
+  ...(input.summary !== undefined ? { summary: input.summary } : {}),
+  ...(input.productVersion !== undefined ? { productVersion: input.productVersion } : {}),
+  ...(input.changeNote !== undefined ? { changeNote: input.changeNote } : {}),
+});
 
 /**
  * Сохранение текста. Основа черновик: обновляется, только если его метка версии не изменилась. Основа опубликованная
@@ -208,7 +240,7 @@ export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId
   if (base.state === 'draft') {
     const [row] = await tx
       .update(kbArticleVersions)
-      .set({ title: input.title, doc: input.doc })
+      .set({ title: input.title, doc: input.doc, ...fieldsOf(input) })
       .where(and(eq(kbArticleVersions.versionId, base.versionId), eq(kbArticleVersions.state, 'draft'), sql`${kbArticleVersions.modifiedOn} = ${input.revision}::timestamptz`))
       .returning({
         versionId: kbArticleVersions.versionId,
@@ -229,6 +261,10 @@ export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId
     isMachine: false,
     // Перевод помнит версию оригинала, с которой сделан (подсветка изменившихся блоков, UX-W-06).
     sourceVersionId: base.sourceVersionId,
+    // "Коротко" и версия Smartup переходят из основы, если сохранение их не задало; что изменилось начинается пустым.
+    summary: base.summary,
+    productVersion: base.productVersion,
+    ...fieldsOf(input),
   });
 }
 
@@ -246,6 +282,8 @@ export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Loca
       title: source.title,
       doc: source.doc as SolutionDoc,
       isMachine: source.isMachine,
+      summary: source.summary,
+      productVersion: source.productVersion,
     })
     .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, locale), eq(kbArticleVersions.state, 'draft')))
     .returning({
@@ -258,6 +296,8 @@ export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Loca
       title: source.title,
       doc: source.doc as SolutionDoc,
       isMachine: source.isMachine,
+      summary: source.summary,
+      productVersion: source.productVersion,
     }));
   await writeAudit(tx, {
     action: 'solution.version_restored',

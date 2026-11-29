@@ -108,7 +108,7 @@
         "title": "Emails",
         "intro": "Notifications in the portal always arrive. Here you choose which emails to get.",
         "own": "About my requests",
-        "watched": "About colleagues’ requests I follow",
+        "watched": "About colleagues' requests I follow",
         "mention": "About mentions in notes",
         "breach": "About missed deadlines",
         "save": "Save",
@@ -660,7 +660,9 @@
         "thanks": "Thank you! Glad it worked.",
         "sorry": "Sorry about that. Create a request and we will sort it out together.",
         "failed": "Could not send your answer. Try later."
-      }
+      },
+      "summary": "In short",
+      "productVersion": "Applies to Smartup version {version}"
     },
     "tez": {
       "signature": "Tez · AI assistant",
@@ -1451,7 +1453,9 @@
             "created_from_candidate": "Solution created from a candidate",
             "created_from_code": "Solution draft created from an error catalog entry",
             "space_changed": "Solution moved to another space or section",
-            "type_changed": "Solution type changed"
+            "type_changed": "Solution type changed",
+            "edit_started": "Editing of a published solution started",
+            "rolled_back": "Solution rolled back to an earlier version"
           },
           "client": {
             "embed_session": "Widget session inside Smartup"
@@ -1547,7 +1551,8 @@
             "spaces_distributed": "Solutions placed into module sections",
             "tag_saved": "Knowledge base tag saved",
             "tag_deleted": "Knowledge base tag deleted",
-            "article_tagged": "Solution tags changed"
+            "article_tagged": "Solution tags changed",
+            "lock_handed_over": "Article draft handed over to another author"
           }
         },
         "words": {
@@ -1638,7 +1643,7 @@
         "clock": "Counting",
         "clockBusiness": "Working hours",
         "clock24x7": "Round the clock",
-        "firstResponseHint": "60 minutes is 1 hour, 480 minutes is 8 hours. A target in working days falls at the same time of day; outside that day’s hours it moves to the end of the working day.",
+        "firstResponseHint": "60 minutes is 1 hour, 480 minutes is 8 hours. A target in working days falls at the same time of day; outside that day's hours it moves to the end of the working day.",
         "calendarTitle": "Working hours",
         "timeZone": "Time zone",
         "week": "Weekly schedule",
@@ -4996,6 +5001,74 @@
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
           "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        }
+      },
+      "versions": {
+        "fields": {
+          "summary": "In short",
+          "summaryHint": "The answer in one or two sentences. Readers see it first.",
+          "summaryCount": "{count} of {max}",
+          "summarySentences": "More than two sentences: shorten the answer.",
+          "productVersion": "Smartup version",
+          "productVersionHint": "Which version the article applies to, for example 5.12 or 5.12.3.",
+          "productVersionInvalid": "Enter a version like 5.12 or 5.12.3.",
+          "changeNote": "What changed",
+          "changeNoteHint": "For the version history: briefly, what was fixed."
+        },
+        "edit": {
+          "button": "Edit",
+          "hint": "The published version is open for reading. Edits go to a separate draft: readers see the previous text until the draft is published.",
+          "failed": "Could not start editing. Refresh the page and try again."
+        },
+        "overPublished": "Draft over published version {number}",
+        "whatChanged": {
+          "button": "What changed",
+          "title": "What changed compared with the published version",
+          "titleField": "Title",
+          "summaryField": "In short",
+          "loading": "Comparing versions.",
+          "failed": "Could not compare versions. Try again.",
+          "none": "There is no published version to compare with.",
+          "close": "Close"
+        },
+        "diff": {
+          "added": "Added",
+          "removed": "Removed",
+          "changed": "Changed",
+          "moved": "Moved",
+          "empty": "No changes.",
+          "counts": "Added: {added}, removed: {removed}, changed: {changed}, moved: {moved}"
+        },
+        "publish": {
+          "title": "Before publishing: what changed",
+          "confirm": "Confirm publishing",
+          "cancel": "Cancel"
+        },
+        "history": {
+          "note": "What changed",
+          "compareTitle": "Compare versions",
+          "from": "Earlier",
+          "to": "Newer",
+          "compare": "Compare",
+          "compareOf": "Version {from} and version {to}",
+          "rollback": "Roll back to this version",
+          "rollbackOf": "Roll back to version {number}",
+          "rollbackConfirm": "The text of version {number} will be published as a new version. The history is kept.",
+          "rollbackSubmit": "Roll back and publish",
+          "rolledBack": "A new version with the earlier text is published.",
+          "errors": {
+            "has_draft": "The article has a draft in this language: publish or restore it first, a rollback does not overwrite it.",
+            "current": "This version is already current.",
+            "not_ready": "The earlier text does not pass the readiness check.",
+            "conflict": "The article was just changed. Refresh the page.",
+            "no_original": "Publish the original first.",
+            "forbidden": "Only a publisher of this space can roll back.",
+            "failed": "Could not roll back. Try again."
+          }
+        },
+        "readiness": {
+          "summary": "In short: one or two sentences",
+          "warning": "recommended"
         }
       }
     }

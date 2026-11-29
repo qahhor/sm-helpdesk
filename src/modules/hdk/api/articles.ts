@@ -33,13 +33,17 @@ const draftInput = z
     // Сотрудник ставит только internal и clients: public с K2 (решение 0190).
     audience: z.enum(STAFF_AUDIENCES),
     moduleId: z.uuid().optional(),
-    doc: solutionDocSchema,
+    doc: solutionDocSchema.optional(),
+    // Веха K1, задача 5 (решение 0205): шаблон вида и языка; 'default' это шаблон по умолчанию, а doc запасной путь,
+    // если строки шаблона нет. Нужен шаблон или doc; выбранный шаблон важнее doc.
+    templateId: z.union([z.uuid(), z.literal('default')]).optional(),
     // Веха K0, задача 5 (решение 0193): вид и пространство по коду необязательны. Без пространства статья идёт в
     // пространство своей аудитории (триггер базы), без вида это решение.
     type: z.enum(ARTICLE_TYPES).optional(),
     spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
   })
-  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience));
+  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience))
+  .refine((data) => data.doc !== undefined || data.templateId !== undefined);
 
 /** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
@@ -54,9 +58,13 @@ export async function createDraftArticle(ctx: StaffContext, input: unknown): Pro
       // Пространство, которого актор не видит (уровень 0), для него не существует.
       const space = spaceCode ? await spaceByCodeTx(tx, spaceCode) : null;
       if (spaceCode && !space) throw new HdkError('not_found');
-      return createDraftTx(tx, { ...data, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId, ...(space ? { spaceId: space.spaceId } : {}) });
+      const { doc, templateId, ...rest } = data;
+      const source: { doc: SolutionDoc; templateId?: 'default' } | { templateId: string } =
+        doc && (!templateId || templateId === 'default') ? { doc, ...(templateId === 'default' ? { templateId } : {}) } : { templateId: templateId! };
+      return createDraftTx(tx, { ...rest, ...source, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId, ...(space ? { spaceId: space.spaceId } : {}) });
     });
   } catch (error) {
+    if (error instanceof HdkError) throw error;
     // Уровень в пространстве ниже автора: политика вставки базы.
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     // Статья шире пространства (hdk_articles_c11).

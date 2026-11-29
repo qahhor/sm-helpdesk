@@ -136,3 +136,12 @@ export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAud
 /** Теги (веха K0, задача 4; решение 0192): название до 60 знаков на языке (hdk_tags_c1, c2), у статьи до 20 тегов. */
 export const TAG_NAME_MAX = 60;
 export const ARTICLE_TAGS_MAX = 20;
+
+// --- Шаблоны статей (веха K1, задача 5; KB-31, UX-W-12; решение 0205) ---
+
+/** Виды с шаблоном (hdk_templates_c1): у ai_fragment шаблона нет (KB-28 в K4). */
+export const TEMPLATE_TYPES = ['solution', 'instruction', 'faq', 'release_note', 'regulation'] as const satisfies readonly ArticleType[];
+export type TemplateType = (typeof TEMPLATE_TYPES)[number];
+/** Название шаблона до 120 знаков (hdk_templates_c3), порядок от 0 до 10000 (c5). */
+export const TEMPLATE_NAME_MAX = 120;
+export const TEMPLATE_POSITION_MAX = 10_000;

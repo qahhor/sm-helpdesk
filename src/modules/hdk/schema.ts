@@ -357,3 +357,20 @@ export const kbArticleTags = pgTable('hdk_article_tags', {
   tagId: uuid('tag_id').notNull(),
   ...stampColumns,
 });
+
+// Веха K1, задача 5 (миграция 0151, решение 0205): шаблоны статей по видам. Общие для всех пространств; читают
+// сотрудники с уровнем 1, пишут с уровнем 5. Клиенту, посетителю и AI-сотруднику закрыты.
+
+/** Шаблоны документа новой статьи (KB-31): вид, язык, название, документ. */
+export const kbTemplates = pgTable('hdk_templates', {
+  templateId: uuid('template_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  type: text('type').$type<Exclude<ArticleType, 'ai_fragment'>>().notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  name: text('name').notNull(),
+  doc: jsonb('doc').$type<StoredDoc>().notNull(),
+  position: integer('position').notNull().default(0),
+  isDefault: boolean('is_default').notNull().default(false),
+  ...stampColumns,
+});

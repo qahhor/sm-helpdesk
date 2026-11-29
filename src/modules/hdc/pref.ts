@@ -280,6 +280,9 @@ export const AUDIT_ACTIONS = [
   'kb.tag_saved',
   'kb.tag_deleted',
   'kb.article_tagged',
+  // Шаблоны статей (веха K1, задача 5; решение 0205): шаблон создан или изменён, удалён.
+  'kb.template_saved',
+  'kb.template_deleted',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

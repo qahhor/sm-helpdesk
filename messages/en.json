@@ -1547,7 +1547,9 @@
             "spaces_distributed": "Solutions placed into module sections",
             "tag_saved": "Knowledge base tag saved",
             "tag_deleted": "Knowledge base tag deleted",
-            "article_tagged": "Solution tags changed"
+            "article_tagged": "Solution tags changed",
+            "template_saved": "Article template saved",
+            "template_deleted": "Article template deleted"
           }
         },
         "words": {
@@ -4996,6 +4998,56 @@
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
           "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        }
+      },
+      "templates": {
+        "kb": "Knowledge base",
+        "title": "Article templates",
+        "intro": "A template sets the first blocks of a new article of its type and language. Templates are shared by all spaces. The default template can be edited but not deleted.",
+        "introReader": "A template sets the first blocks of a new article of its type and language. A space manager edits templates.",
+        "listLabel": "Article templates",
+        "columns": {
+          "name": "Template",
+          "type": "Type",
+          "language": "Language"
+        },
+        "defaultMark": "Default",
+        "readOnly": "A space manager edits templates. Here the template is read only.",
+        "empty": {
+          "title": "No templates",
+          "text": "Without a template a new article starts from the outline of its type."
+        },
+        "create": {
+          "title": "New template",
+          "hint": "The template starts from the text of the default template of the same type and language. You can change it afterwards.",
+          "name": "Name",
+          "type": "Article type",
+          "locale": "Language",
+          "submit": "Create template"
+        },
+        "edit": {
+          "name": "Name",
+          "position": "Order in the list",
+          "positionHint": "The smaller the number, the higher the template in the choice. The default template always comes first.",
+          "doc": "Template text",
+          "save": "Save template",
+          "saving": "Saving...",
+          "saved": "Template saved",
+          "dirty": "There are unsaved changes",
+          "defaultHint": "This is the default template: it cannot be deleted.",
+          "delete": "Delete template",
+          "deleteConfirm": "Delete the template. Articles created from it will not change."
+        },
+        "done": {
+          "created": "Template created. Change the text and save it.",
+          "deleted": "Template deleted."
+        },
+        "errors": {
+          "forbidden": "Only a space manager edits templates.",
+          "invalid_input": "Check the name and the text of the template. A template must not contain images.",
+          "not_found": "Template not found.",
+          "conflict": "The default template cannot be deleted.",
+          "failed": "Could not save the template. Try again."
         }
       }
     }

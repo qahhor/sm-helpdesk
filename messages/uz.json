@@ -1547,7 +1547,9 @@
             "spaces_distributed": "Yechimlar modullar bo'limlariga joylashtirildi",
             "tag_saved": "Bilimlar bazasi tegi saqlandi",
             "tag_deleted": "Bilimlar bazasi tegi o'chirildi",
-            "article_tagged": "Yechim teglari o'zgartirildi"
+            "article_tagged": "Yechim teglari o'zgartirildi",
+            "template_saved": "Maqola shabloni saqlandi",
+            "template_deleted": "Maqola shabloni o'chirildi"
           }
         },
         "words": {
@@ -4996,6 +4998,56 @@
           "conflict_space": "Auditoriyani toraytirib bo'lmaydi: makonda kengroq ko'rinadigan maqolalar bor.",
           "exists": "Bunday kodli makon allaqachon bor.",
           "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor."
+        }
+      },
+      "templates": {
+        "kb": "Bilimlar bazasi",
+        "title": "Maqola shablonlari",
+        "intro": "Shablon o'z turi va tilidagi yangi maqolaning birinchi bloklarini belgilaydi. Shablonlar barcha makonlar uchun umumiy. Standart shablonni tahrirlash mumkin, lekin o'chirib bo'lmaydi.",
+        "introReader": "Shablon o'z turi va tilidagi yangi maqolaning birinchi bloklarini belgilaydi. Shablonlarni makon boshqaruvchisi tahrirlaydi.",
+        "listLabel": "Maqola shablonlari",
+        "columns": {
+          "name": "Shablon",
+          "type": "Turi",
+          "language": "Til"
+        },
+        "defaultMark": "Standart",
+        "readOnly": "Shablonlarni makon boshqaruvchisi tahrirlaydi. Bu yerda shablonni faqat o'qish mumkin.",
+        "empty": {
+          "title": "Shablonlar yo'q",
+          "text": "Shablonsiz yangi maqola o'z turining tayyor qolipidan boshlanadi."
+        },
+        "create": {
+          "title": "Yangi shablon",
+          "hint": "Shablon shu tur va tildagi standart shablon matnidan boshlanadi. Keyin uni o'zgartirish mumkin.",
+          "name": "Nomi",
+          "type": "Maqola turi",
+          "locale": "Til",
+          "submit": "Shablon yaratish"
+        },
+        "edit": {
+          "name": "Nomi",
+          "position": "Ro'yxatdagi tartibi",
+          "positionHint": "Raqam qancha kichik bo'lsa, shablon tanlovda shuncha yuqorida turadi. Standart shablon doim birinchi.",
+          "doc": "Shablon matni",
+          "save": "Shablonni saqlash",
+          "saving": "Saqlanmoqda...",
+          "saved": "Shablon saqlandi",
+          "dirty": "Saqlanmagan o'zgarishlar bor",
+          "defaultHint": "Bu standart shablon: uni o'chirib bo'lmaydi.",
+          "delete": "Shablonni o'chirish",
+          "deleteConfirm": "Shablonni o'chirish. Shu shablon bo'yicha yaratilgan maqolalar o'zgarmaydi."
+        },
+        "done": {
+          "created": "Shablon yaratildi. Matnni o'zgartiring va saqlang.",
+          "deleted": "Shablon o'chirildi."
+        },
+        "errors": {
+          "forbidden": "Shablonlarni faqat makon boshqaruvchisi tahrirlaydi.",
+          "invalid_input": "Shablon nomi va matnini tekshiring. Shablonda rasm bo'lmasligi kerak.",
+          "not_found": "Shablon topilmadi.",
+          "conflict": "Standart shablonni o'chirib bo'lmaydi.",
+          "failed": "Shablonni saqlab bo'lmadi. Yana urinib ko'ring."
         }
       }
     }

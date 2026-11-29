@@ -148,7 +148,8 @@ test('after publishing translations are marked outdated and the changed blocks a
   // Перевод устарел, изменившийся блок оригинала подсвечен у перевода.
   await expect(page.getByTestId('solution-languages')).toContainText('Устарел');
   await page.goto(`/ru/agent/solutions/${number}?locale=en`);
-  await expect(page.getByTestId('solution-original').locator('[data-changed="yes"]')).toHaveCount(1);
+  // Изменились два блока: симптом ("и утром") и шаг ("в окне").
+  await expect(page.getByTestId('solution-original').locator('[data-changed="yes"]')).toHaveCount(2);
   await page.context().close();
 });
 
@@ -161,7 +162,7 @@ test('publisher rolls back to version 1 and the client sees it', async ({ browse
   await history.getByLabel('Прежняя').selectOption({ label: '1' });
   await history.getByLabel('Новая', { exact: true }).selectOption({ label: '2' });
   await history.getByRole('button', { name: 'Сравнить' }).click();
-  await expect(history.getByTestId('version-comparison').locator('ins')).toContainText('и утром');
+  await expect(history.getByTestId('version-comparison').locator('ins').first()).toContainText('и утром');
   // Откат: новая версия 3 с текстом версии 1, история сохранена.
   await history.getByRole('button', { name: 'Откатить к версии 1' }).click();
   // Откат это срочная правка: второй сотрудник последующей проверки обязателен (находка B5, решение 0216).

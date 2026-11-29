@@ -474,7 +474,8 @@ test('the client page names an article link the client cannot open "Article unav
   const page = await context.newPage();
   page.on('dialog', (dialog) => void dialog.accept(String(hidden)));
   await page.goto(`/ru/agent/solutions/${number}`);
-  await page.locator('.doc-editor > p').first().click();
+  // Новый пустой абзац после симптома: команда "/" вставляет блок в него.
+  await page.locator('.doc-editor > p', { hasText: 'Остаток не списывается' }).click();
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('/ссылка на статью');

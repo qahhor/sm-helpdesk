@@ -1,0 +1,80 @@
+-- Публичный текст только через второго человека (находки B1-B5 независимой проверки K1 и K2, решение 0216; ТЗ 18.7
+-- строки 4336-4338, 18.8 строка 4426, критерий 18.14 "автор не может опубликовать свою статью в публичном
+-- пространстве"; решения 0206, 0210, 0212). Миграция только сужает: существующие политики не меняются, добавляются
+-- триггеры, новые редакции функций проверки и политика чтения владельцем для функций с правами владельца.
+
+SET LOCAL lock_timeout = '5s';
+
+-- ---------------------------------------------------------------------------
+-- B1. Блок публичной статьи публикует второй сотрудник
+-- ---------------------------------------------------------------------------
+-- Публикация блока пересобирает копии статей с ним той же версией статьи (решение 0206), поэтому без правила четырёх
+-- глаз публикующий мог сам написать и сам опубликовать текст в публичной копии. Правило: версию блока, который
+-- использован в статье с аудиторией public или подставлен в публичную копию, публикует сотрудник с уровнем 4 во всех
+-- пространствах блока (как раньше), который не правил текст этой версии. Публикация вторым сотрудником и есть его
+-- утверждение: отдельного шага согласования у блока нет (решение 0216, п. 1).
+ALTER TABLE hdk_reusable_block_versions ADD COLUMN author_ids uuid[];
+ALTER TABLE hdk_reusable_block_versions ADD COLUMN published_by uuid;
+-- Заполнение перезаписью таблицы (как в 0165): авторы прежних версий по служебным колонкам. Триггеры не срабатывают.
+CREATE FUNCTION pg_temp.hdk_uuid_list(a text, b text) RETURNS uuid[] LANGUAGE sql IMMUTABLE AS
+$$ SELECT coalesce(array_agg(DISTINCT x::uuid), '{}') FROM unnest(ARRAY[a, b]) x WHERE x ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' $$;
+ALTER TABLE hdk_reusable_block_versions ALTER COLUMN author_ids TYPE uuid[] USING (pg_temp.hdk_uuid_list(created_by, modified_by));
+DROP FUNCTION pg_temp.hdk_uuid_list(text, text);
+ALTER TABLE hdk_reusable_block_versions ALTER COLUMN author_ids SET DEFAULT '{}';
+ALTER TABLE hdk_reusable_block_versions ALTER COLUMN author_ids SET NOT NULL;
+ALTER TABLE hdk_reusable_block_versions ADD CONSTRAINT hdk_reusable_block_versions_f2 FOREIGN KEY (published_by) REFERENCES auth."user" ("id");
+CREATE INDEX hdk_reusable_block_versions_i1 ON hdk_reusable_block_versions (published_by);
+COMMENT ON COLUMN hdk_reusable_block_versions.author_ids IS 'Сотрудники, которые писали текст версии блока (каждое изменение документа). Заполняет база';
+COMMENT ON COLUMN hdk_reusable_block_versions.published_by IS 'Кто опубликовал версию блока; у блока публичной статьи не автор версии. Заполняет база';
+COMMENT ON CONSTRAINT hdk_reusable_block_versions_f2 ON hdk_reusable_block_versions IS 'Опубликовавший: пользователь';
+COMMENT ON INDEX hdk_reusable_block_versions_i1 IS 'Внешний ключ опубликовавшего';
+
+CREATE POLICY hdk_reusable_block_versions_owner_select ON hdk_reusable_block_versions FOR SELECT TO hub_owner USING (true);
+COMMENT ON POLICY hdk_reusable_block_versions_owner_select ON hdk_reusable_block_versions IS 'Владелец читает версии блоков в функции app.kb_rebuild_allowed';
+
+-- Блок использован в статье с аудиторией public или подставлен в публичную копию (все статьи, а не видимые актору).
+CREATE FUNCTION app.kb_reusable_public_use(block uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp AS
+$$
+  SELECT app.actor_type() IN ('staff', 'system') AND (
+    EXISTS (SELECT 1 FROM public.hdk_reusable_block_usages u JOIN public.hdk_articles a ON a.article_id = u.article_id WHERE u.block_id = block AND a.audience = 'public')
+    OR EXISTS (SELECT 1 FROM public.hdk_published p WHERE p.audience = 'public' AND p.reusable_block_ids @> ARRAY[block]))
+$$;
+COMMENT ON FUNCTION app.kb_reusable_public_use(uuid) IS 'Использован ли блок в статье с аудиторией public или в публичной копии (решение 0216). Не сотруднику и не системе ложь';
+
+-- Авторы версии по актору: вставка, каждое изменение документа; опубликовавший ставится при переходе в published.
+-- Суперпользователь без актора (подготовка данных в тестах) пишет колонки как есть.
+CREATE FUNCTION app.hdk_reusable_block_versions_review() RETURNS trigger LANGUAGE plpgsql AS
+$$
+DECLARE
+  uid uuid := app.user_uuid();
+  actor_kind text := app.actor_type();
+BEGIN
+  IF actor_kind <> 'none' THEN
+    IF TG_OP = 'INSERT' THEN
+      NEW.author_ids := CASE WHEN uid IS NULL THEN '{}'::uuid[] ELSE ARRAY[uid] END;
+      NEW.published_by := NULL;
+    ELSE
+      NEW.author_ids := OLD.author_ids;
+      NEW.published_by := OLD.published_by;
+      IF NEW.doc IS DISTINCT FROM OLD.doc AND uid IS NOT NULL AND NOT uid = ANY (NEW.author_ids) THEN
+        NEW.author_ids := NEW.author_ids || uid;
+      END IF;
+    END IF;
+  END IF;
+  IF NEW.state = 'published' AND (TG_OP = 'INSERT' OR OLD.state IS DISTINCT FROM 'published') THEN
+    IF actor_kind <> 'none' THEN
+      NEW.published_by := uid;
+    END IF;
+    IF actor_kind = 'staff' AND app.kb_reusable_public_use(NEW.block_id) AND (uid IS NULL OR uid = ANY (NEW.author_ids)) THEN
+      RAISE EXCEPTION 'Блок: блок публичной статьи публикует второй сотрудник, а не автор версии' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_reusable_block_versions_review() IS 'Триггер: авторы версии блока и опубликовавший по актору; версию блока публичной статьи публикует не её автор (решение 0216)';
+
+CREATE TRIGGER t_hdk_reusable_block_versions_review
+  BEFORE INSERT OR UPDATE ON hdk_reusable_block_versions
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_reusable_block_versions_review();

@@ -141,6 +141,19 @@ export async function canPublishBlockTx(tx: Tx, blockId: string): Promise<boolea
 }
 
 /**
+ * Правило четырёх глаз блока (находка B1, решение 0216): черновик языка блока, который использован в публичной статье
+ * или подставлен в публичную копию, публикует не автор его текста. Ложь: актор писал этот черновик. Ту же проверку
+ * держит триггер t_hdk_reusable_block_versions_review.
+ */
+export async function blockFourEyesTx(tx: Tx, blockId: string, locale: Locale): Promise<boolean> {
+  const result = await tx.execute<{ ok: boolean }>(sql`
+    select not (app.kb_reusable_public_use(${blockId}::uuid) and exists (
+      select 1 from hdk_reusable_block_versions v
+       where v.block_id = ${blockId}::uuid and v.locale = ${locale} and v.state = 'draft' and app.user_uuid() = any (v.author_ids))) as ok`);
+  return result.rows[0]?.ok === true;
+}
+
+/**
  * Публикация черновика языка блока одной транзакцией: прежняя опубликованная версия становится прежней, черновик
  * опубликованным, копии для читателей всех статей с блоком на этом языке пересобираются (KB-66). Черновика нет: null.
  */

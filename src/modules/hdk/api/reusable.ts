@@ -5,6 +5,7 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import { enqueue, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import {
   blockByIdTx,
+  blockFourEyesTx,
   type BlockRow,
   blocksTx,
   blockUsagesTx,
@@ -178,7 +179,8 @@ export async function saveBlockDraft(ctx: StaffContext, input: unknown): Promise
 }
 
 /**
- * Публикация черновика языка блока: уровень 4 в пространстве-владельце и во всех пространствах статей с блоком.
+ * Публикация черновика языка блока: уровень 4 в пространстве-владельце и во всех пространствах статей с блоком; блок,
+ * использованный в публичной статье, публикует не автор черновика (правило четырёх глаз, решение 0216).
  * Копии всех статей с блоком на этом языке пересобираются той же транзакцией, задачи индекса после фиксации.
  */
 export async function publishBlock(ctx: StaffContext, input: unknown): Promise<{ versionNumber: number; copies: number }> {
@@ -191,6 +193,8 @@ export async function publishBlock(ctx: StaffContext, input: unknown): Promise<{
       if (!row) throw new HdkError('not_found');
       if (row.status !== 'active') throw new HdkError('conflict');
       if (!(await canPublishBlockTx(tx, row.blockId))) throw new HdkError('forbidden');
+      // Блок публичной статьи публикует второй сотрудник, а не автор черновика (находка B1, решение 0216).
+      if (!(await blockFourEyesTx(tx, row.blockId, data.locale))) throw new HdkError('forbidden');
       const published = await publishBlockTx(tx, row.blockId, data.locale);
       if (!published) throw new HdkError('not_found');
       await writeAudit(tx, {

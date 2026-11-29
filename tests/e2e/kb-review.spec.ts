@@ -1,0 +1,172 @@
+import AxeBuilder from '@axe-core/playwright';
+import { type Browser, expect, type Page, test } from '@playwright/test';
+import { dbRows } from './helpers/db';
+import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+
+// Согласование (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4562-4580, UX-W-10, UX-W-14, KB-20, KB-43; решение 0214):
+// автор отправляет решение на проверку со страницы рецензии, рецензент находит его в "Моих задачах", пишет замечание к
+// абзацу с клавиатуры и возвращает, автор видит возврат в задачах и закрывает замечание; управляющий меняет правило
+// согласования своего пространства. Страницы проверяются на 360, 768 и 1280 и правилами axe.
+
+test.beforeEach(({}, info) => {
+  test.skip(info.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке; узкие ширины задаёт тест');
+});
+
+const MODULE_CODE = 'e2e-kb-warehouse';
+const main = (page: Page) => page.getByRole('main');
+const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const tag = () => Math.random().toString(36).slice(2, 8);
+
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+}
+
+/** Черновик решения первой линии вводом в редакторе: "Для клиентов", модуль, симптом и шаг. Возвращает номер. */
+async function writeDraft(browser: Browser, title: string): Promise<number> {
+  await dbRows(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Склад (решения)", "uz": "Ombor (yechimlar)", "en": "Warehouse (solutions)"}') on conflict (code) do nothing`, [MODULE_CODE]);
+  const context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const page = await context.newPage();
+  await page.goto('/ru/agent/solutions/new');
+  await page.getByLabel('Заголовок').fill(title);
+  await page.getByLabel('Модуль').selectOption({ label: 'Склад (решения)' });
+  await page.getByRole('button', { name: 'Создать' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
+  const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
+  const editor = page.locator('.doc-editor');
+  await editor.locator(':scope > p').first().click();
+  await page.keyboard.type('Остаток не списывается при проведении');
+  await editor.locator('.node-step p').first().click();
+  await page.keyboard.type('Откройте раздел Склад и проведите документ');
+  await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await context.close();
+  return number;
+}
+
+test('reviewer adds a comment to a paragraph with the keyboard and returns the article, author closes it', async ({ browser }) => {
+  const title = `Остаток не списывается ${tag()}`;
+  const number = await writeDraft(browser, title);
+  const l2 = staffAccount('l2');
+
+  // Автор отправляет черновик на проверку второй линии со страницы рецензии.
+  const authorContext = await browser.newContext({ storageState: storageStateOf('l1') });
+  const author = await authorContext.newPage();
+  await author.goto(`/ru/agent/kb/review/${number}`);
+  const flow = author.getByTestId('kb-flow-bar');
+  await expect(flow).toHaveAttribute('data-state', 'draft');
+  // По идентификатору, а не по имени: прошлые прогоны оставляют сотрудников с тем же именем (helpers/staff.ts).
+  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [l2.email]);
+  await flow.getByLabel('Рецензент').selectOption(l2User!.id);
+  await flow.getByRole('button', { name: 'На проверку' }).click();
+  await expect(main(author).locator('[data-focus-notice]')).toContainText('Статья отправлена на проверку');
+  await expect(flow).toHaveAttribute('data-state', 'in_review');
+  // Автор не пишет замечаний и не решает за рецензента.
+  await expect(author.getByRole('button', { name: /^Замечание к абзацу/ })).toHaveCount(0);
+  await expect(author.getByTestId('review-decision')).toHaveCount(0);
+
+  // Рецензент находит статью в "Моих задачах" через меню.
+  const reviewerContext = await browser.newContext({ storageState: storageStateOf('l2') });
+  const reviewer = await reviewerContext.newPage();
+  await reviewer.goto('/ru/agent');
+  await reviewer.getByRole('button', { name: 'Знания' }).click();
+  await reviewer.getByRole('menuitem', { name: 'Мои задачи' }).click();
+  await expect(reviewer).toHaveURL(/\/ru\/agent\/kb\/tasks$/);
+  const waiting = reviewer.locator('section[data-group="waitingReview"]');
+  await expect(waiting.locator(`[data-task="${number}"]`)).toContainText('Шаг 1 из 1');
+  await waiting.getByRole('link', { name: title }).click();
+  await expect(reviewer).toHaveURL(new RegExp(`/ru/agent/kb/review/${number}\\?locale=ru$`));
+  // Новая статья: "было" пусто, все абзацы "стало" отмечены изменёнными.
+  await expect(reviewer.getByTestId('review-was')).toContainText('Опубликованной версии нет');
+  const blocks = reviewer.getByTestId('review-now').locator('li[data-block-id]');
+  await expect(blocks.first()).toHaveAttribute('data-changed', 'yes');
+
+  // Замечание к абзацу с клавиатуры: кнопка раскрывает поле и переводит в него фокус.
+  const toggle = reviewer.getByRole('button', { name: 'Замечание к абзацу 2' });
+  await toggle.focus();
+  await reviewer.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(reviewer.getByLabel('Текст замечания').nth(1)).toBeFocused();
+  await reviewer.keyboard.type('Уточните, какой документ проводить');
+  await reviewer.keyboard.press('Tab');
+  await expect(reviewer.getByRole('button', { name: 'Добавить замечание' })).toBeFocused();
+  await reviewer.keyboard.press('Enter');
+  await expect(main(reviewer).locator('[data-focus-notice]')).toContainText('Замечание добавлено');
+  const comment = blocks.nth(1).locator('[data-comment]');
+  await expect(comment).toHaveAttribute('data-open', 'yes');
+  await expect(comment).toContainText('Уточните, какой документ проводить');
+  await axe(reviewer);
+  await reviewer.getByTestId('review-decision').getByRole('button', { name: 'Вернуть автору' }).click();
+  await expect(main(reviewer).locator('[data-focus-notice]')).toContainText('Статья возвращена автору');
+  const [returned] = await dbRows<{ diff: { number: number; openComments: number } }>(`select diff from hdc_audit_log where action = 'kb.review_returned' and (diff->>'number')::bigint = $1`, [number]);
+  expect(returned?.diff.openComments).toBe(1);
+
+  // Автор видит возврат в задачах с открытым замечанием и закрывает его на странице рецензии.
+  await author.goto('/ru/agent/kb/tasks');
+  await expect(author.locator('section[data-group="returned"]').locator(`[data-task="${number}"]`)).toContainText('1 открытое замечание');
+  await expect(author.locator('section[data-group="drafts"]').locator(`[data-task="${number}"]`)).toHaveCount(0);
+  await author.goto(`/ru/agent/kb/review/${number}`);
+  await author.getByRole('button', { name: 'Ответить на замечание к абзацу 2' }).click();
+  await author.getByLabel('Ответ', { exact: true }).fill('Документ "Приход"');
+  await author.getByRole('button', { name: 'Отправить ответ' }).click();
+  await expect(main(author).locator('[data-focus-notice]')).toContainText('Ответ добавлен');
+  await author.getByRole('button', { name: 'Закрыть замечание к абзацу 2' }).click();
+  await expect(main(author).locator('[data-focus-notice]')).toContainText('Замечание закрыто');
+  const closed = author.getByTestId('review-now').locator('[data-comment]');
+  await expect(closed).toHaveAttribute('data-open', 'no');
+  await expect(closed).toContainText('Документ "Приход"');
+  await authorContext.close();
+  await reviewerContext.close();
+});
+
+test('my tasks and the review page fit 360, 768 and 1280 without serious axe findings', async ({ browser }) => {
+  const title = `Не печатается накладная ${tag()}`;
+  const number = await writeDraft(browser, title);
+  const context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const page = await context.newPage();
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/ru/agent/kb/tasks');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Мои задачи');
+    await expect(page.locator('section[data-group="drafts"]').locator(`[data-task="${number}"]`)).toBeVisible();
+    expect(await fits(page), `tasks ${width}`).toBe(true);
+    await axe(page);
+    await page.goto(`/ru/agent/kb/review/${number}`);
+    await expect(page.getByTestId('kb-flow-bar')).toBeVisible();
+    expect(await fits(page), `review ${width}`).toBe(true);
+    await axe(page);
+  }
+  await context.close();
+});
+
+test('manager changes the approval policy of a space with a fresh sign-in', async ({ page }) => {
+  const code = `e2e_${tag()}`;
+  const [space] = await dbRows<{ space_id: string }>(`insert into hdk_spaces (code, max_audience, position) values ($1, 'internal', 900) returning space_id`, [code]);
+  await dbRows(`insert into hdk_space_translations (space_id, locale, name) values ($1, 'ru', $2)`, [space!.space_id, `Пространство ${code}`]);
+  try {
+    await signInStaff(page, staffAccount('admin'));
+    await page.goto(`/ru/agent/kb/spaces/${code}`);
+    const form = page.getByTestId('space-policy');
+    await expect(form.getByLabel('Шагов проверки')).toHaveValue('1');
+    await form.getByLabel('Шагов проверки').selectOption('2');
+    await form.getByLabel('Публикующий может утвердить и опубликовать свою статью сам').uncheck();
+    await form.getByRole('checkbox', { name: 'Отдел заботы' }).check();
+    await form.getByLabel('Присылать письма о согласовании').check();
+    await form.getByRole('button', { name: 'Сохранить правило' }).click();
+    const notice = form.locator('[data-focus-notice]');
+    await expect(notice).toContainText('Правило согласования сохранено');
+    await expect(notice).toBeFocused();
+    const [row] = await dbRows<{ approval_policy: unknown }>(`select approval_policy from hdk_spaces where code = $1`, [code]);
+    expect(row?.approval_policy).toEqual({ steps: 2, self_publish: false, final_roles: ['care'], notify_email: true });
+    const audit = await dbRows(`select 1 from hdc_audit_log where action = 'kb.space_updated' and object_id = $1`, [space!.space_id]);
+    expect(audit).toHaveLength(1);
+    // Форма показывает сохранённое; страница не шире экрана на телефоне.
+    await expect(form.getByRole('checkbox', { name: 'Отдел заботы' })).toBeChecked();
+    await page.setViewportSize({ width: 360, height: 800 });
+    expect(await fits(page)).toBe(true);
+    await axe(page);
+  } finally {
+    await dbRows(`delete from hdk_space_translations where space_id = $1`, [space!.space_id]);
+    await dbRows(`delete from hdk_space_members where space_id = $1`, [space!.space_id]);
+    await dbRows(`delete from hdk_spaces where space_id = $1`, [space!.space_id]);
+  }
+});

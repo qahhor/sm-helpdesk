@@ -1567,7 +1567,9 @@
             "review_approved": "Article review step approved",
             "review_returned": "Article returned to the author",
             "review_reset": "Article approval reset",
-            "version_rejected": "Article version rejected"
+            "version_rejected": "Article version rejected",
+            "owner_changed": "Article owner changed",
+            "bulk_action": "Bulk action on articles"
           }
         },
         "words": {
@@ -5016,7 +5018,232 @@
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
           "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        },
+        "policy": {
+          "title": "Approval rule",
+          "intro": "How many review steps an article goes through before publication and who approves the last step. The change is written to the audit log and needs a recent sign-in.",
+          "steps": "Review steps",
+          "stepsHint": "From 1 to {max}.",
+          "selfPublish": "A publisher may approve and publish their own article",
+          "selfPublishHint": "If off, the author does not approve or publish their own article: another staff member does.",
+          "finalRoles": "The last step is approved by",
+          "finalRolesHint": "If no role is selected, any staff member with the reviewer level approves.",
+          "notifyEmail": "Send approval emails",
+          "notifyEmailHint": "In addition to the portal notification, the reviewer and the author get an email.",
+          "save": "Save rule",
+          "done": "The approval rule is saved.",
+          "errors": {
+            "forbidden": "The rule is changed by the space manager.",
+            "stale_session": "The rule can be changed only after a recent sign-in: sign in again.",
+            "invalid_input": "Check the rule fields.",
+            "not_found": "The space was not found.",
+            "conflict_space": "The space has already changed: refresh the page."
+          },
+          "reauth": "Sign in again"
         }
+      },
+      "tasks": {
+        "nav": "My tasks",
+        "title": "My tasks",
+        "intro": "Articles waiting for your action. Only spaces you have access to are listed.",
+        "kb": "Knowledge base",
+        "groups": {
+          "waitingReview": {
+            "title": "Waiting for my review",
+            "empty": "No articles are waiting for your review."
+          },
+          "followUp": {
+            "title": "Follow-up review of urgent edits",
+            "empty": "No urgent edits are waiting for your review."
+          },
+          "returned": {
+            "title": "Returned to me",
+            "empty": "No articles were returned to you."
+          },
+          "drafts": {
+            "title": "My drafts",
+            "empty": "No drafts."
+          },
+          "waitingPublish": {
+            "title": "Waiting for publication",
+            "empty": "No approved articles are waiting for publication."
+          },
+          "outcomes": {
+            "title": "Under review by outcomes",
+            "empty": "No articles where clients often answer \"Did not help\"."
+          }
+        },
+        "groupsLabel": "Task groups",
+        "count": "{count, plural, one {# article} other {# articles}}",
+        "step": "Step {step} of {steps}",
+        "openComments": "{count, plural, =0 {No open comments} one {# open comment} other {# open comments}}",
+        "untitled": "Untitled",
+        "language": "Language: {language}",
+        "locales": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "limit": "The first {count} are shown. The rest are in the solutions list.",
+        "verificationLater": "Freshness check tasks will appear here once articles have a review date.",
+        "openAll": "All my approval tasks"
+      },
+      "flow": {
+        "states": {
+          "draft": "Draft",
+          "in_review": "In review",
+          "approved": "Approved",
+          "scheduled": "Scheduled",
+          "published": "Published",
+          "superseded": "Superseded",
+          "rejected": "Rejected"
+        },
+        "title": "Approval",
+        "state": "State",
+        "policy": "{steps, plural, one {# review step} other {# review steps}}",
+        "submit": {
+          "title": "Send for review",
+          "reviewer": "Reviewer",
+          "choose": "Choose a reviewer",
+          "none": "Nobody to choose: there is no other staff member with the reviewer level in this space.",
+          "submit": "Send for review",
+          "hint": "While the article is in review, its text does not change."
+        },
+        "withdraw": {
+          "submit": "Back to draft",
+          "hint": "The approval is reset and the article has to be sent for review again."
+        },
+        "reject": {
+          "submit": "Reject version",
+          "hint": "A rejected version stays in history and the language is free for a new draft."
+        },
+        "publish": {
+          "title": "Publication",
+          "confirm": "I have checked the text check findings",
+          "submit": "Publish",
+          "hint": "The article is approved by the space rule and is waiting for publication."
+        },
+        "done": {
+          "submitted": "The article was sent for review.",
+          "approved": "The step is approved.",
+          "returned": "The article was returned to the author.",
+          "withdrawn": "The approval was reset, the article is a draft again.",
+          "rejected": "The version was rejected.",
+          "published": "The article is published.",
+          "commented": "The comment was added.",
+          "replied": "The reply was added.",
+          "resolved": "The comment was closed."
+        },
+        "errors": {
+          "forbidden": "You do not have enough rights in the space of this article.",
+          "invalid_input": "Check the form fields.",
+          "not_found": "The article or version was not found.",
+          "conflict": "The article has already changed: refresh the page.",
+          "not_ready": "The article is not ready: open it in the editor and complete the readiness panel.",
+          "decision": "You can approve only without open comments and return only with an open one. If the step is not the last, choose the next reviewer; on the last step of a public space, confirm there is no client data.",
+          "publish": "Could not publish: check the findings in the editor and try again."
+        }
+      },
+      "review": {
+        "title": "Article review",
+        "breadcrumb": "Review No. {number}",
+        "untitled": "Untitled",
+        "version": "Version {number}",
+        "editor": "Open in editor",
+        "was": "Before",
+        "wasVersion": "Before: published version {number}",
+        "wasNone": "There is no published version: the article is new.",
+        "now": "After: version {number}",
+        "changed": "Changed",
+        "removed": "Removed paragraphs",
+        "block": "Paragraph {index}",
+        "comment": "Comment on paragraph",
+        "addComment": "Comment on paragraph {index}",
+        "commentLabel": "Comment text",
+        "send": "Add comment",
+        "comments": {
+          "title": "Reviewer comments",
+          "empty": "No comments.",
+          "open": "Open",
+          "resolved": "Closed",
+          "detached": "Paragraph removed",
+          "reply": "Reply",
+          "replyOf": "Reply to the comment on paragraph {index}",
+          "replyLabel": "Reply",
+          "sendReply": "Send reply",
+          "resolve": "Close",
+          "resolveOf": "Close the comment on paragraph {index}",
+          "by": "{name}, {when}",
+          "unknown": "Staff member",
+          "openCount": "{count, plural, one {# open} other {# open}}",
+          "onBlock": "On paragraph {index}"
+        },
+        "steps": {
+          "title": "Approval steps",
+          "none": "The article has not been sent for review yet.",
+          "round": "Round {round}",
+          "step": "Step {step}",
+          "reviewer": "Reviewer: {name}",
+          "states": {
+            "requested": "waiting for decision",
+            "approved": "approved",
+            "changes_requested": "returned to the author",
+            "reset": "approval reset",
+            "cancelled": "cancelled"
+          },
+          "kinds": {
+            "step": "Step",
+            "self": "Publication without a second person",
+            "follow_up": "Follow-up review"
+          },
+          "finalRoles": "The last step is approved by: {roles}"
+        },
+        "decide": {
+          "title": "Your decision",
+          "step": "You are the reviewer of step {step}.",
+          "next": "Next reviewer",
+          "chooseNext": "Choose a reviewer",
+          "customerData": "The article has no client data",
+          "approve": "Approve",
+          "return": "Return to author",
+          "hint": "You can return the article when there is an open comment and approve it when there are none."
+        },
+        "notReviewer": "The decision on the step is made by the assigned reviewer."
+      },
+      "bulk": {
+        "title": "Bulk actions",
+        "selected": "Selected: {count}",
+        "select": "Select article {number}",
+        "action": "Action",
+        "actions": {
+          "move": "Move",
+          "owner": "Change owner",
+          "tag": "Tag"
+        },
+        "space": "Space",
+        "section": "Section",
+        "noSection": "No section",
+        "owner": "Owner",
+        "chooseOwner": "Choose a staff member",
+        "tag": "Tag",
+        "chooseTag": "Choose a tag",
+        "apply": "Apply",
+        "max": "No more than {max} articles at a time.",
+        "result": "Done: {done}. Not done: {refused}.",
+        "refusedTitle": "Not done",
+        "refusedItem": "No. {number}: {reason}",
+        "reasons": {
+          "not_found": "article not found",
+          "forbidden": "not enough rights in the space of the article",
+          "conflict": "the article does not fit the space or section",
+          "owner_level": "the owner has no author level in the space of the article"
+        },
+        "errors": {
+          "invalid_input": "Select articles (no more than {max}) and fill in the action fields.",
+          "not_found": "The space was not found.",
+          "forbidden": "You do not have enough rights for this action."
+        },
+        "selectColumn": "Selection"
       },
       "templates": {
         "kb": "Knowledge base",

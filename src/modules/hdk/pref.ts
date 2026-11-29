@@ -185,3 +185,14 @@ export type ReviewState = (typeof REVIEW_STATES)[number];
 export const REVIEW_COMMENT_MAX = 2000;
 /** Правило Справки по умолчанию (миграция 0161, вопрос 3 плана K2 не отвечен): два шага, последний утверждает care. */
 export const HELP_DEFAULT_POLICY = { steps: 2, self_publish: false, final_roles: ['care'] } as const;
+
+// Веха K2, поток Г (задачи 7 и 8; решения 0214, 0215).
+/** Строк в группе "Мои задачи" (UX-W-10): больше открывается списком статей. */
+export const TASKS_GROUP_LIMIT = 50;
+/** Статей в одном массовом действии (KB-55, решение 20 плана K2). */
+export const BULK_MAX = 200;
+export const BULK_ACTIONS = ['move', 'owner', 'tag'] as const;
+export type BulkAction = (typeof BULK_ACTIONS)[number];
+/** Почему статья не вошла в массовое действие: не видна, нет уровня, не помещается в пространство, владелец без уровня автора. */
+export const BULK_REFUSALS = ['not_found', 'forbidden', 'conflict', 'owner_level'] as const;
+export type BulkRefusal = (typeof BULK_REFUSALS)[number];

@@ -9,3 +9,5 @@ export { TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES, type Template
 export { STAFF_NOTE_MAX } from '../pref';
 // Веха K1, задача 6: предел названия повторно используемого блока.
 export { REUSABLE_NAME_MAX } from '../pref';
+// Веха K2, поток Г: состояния версии, группы "Мои задачи" и массовые действия.
+export { BULK_ACTIONS, BULK_MAX, type BulkAction, type BulkRefusal, APPROVAL_STEPS_MAX, REVIEW_COMMENT_MAX, TASKS_GROUP_LIMIT, VERSION_STATES, type VersionState } from '../pref';

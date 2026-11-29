@@ -298,6 +298,9 @@ export const AUDIT_ACTIONS = [
   'kb.review_returned',
   'kb.review_reset',
   'kb.version_rejected',
+  // Массовые действия (веха K2, задача 8; решение 0215): смена владельца статьи и итог массового действия с числами.
+  'kb.owner_changed',
+  'kb.bulk_action',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

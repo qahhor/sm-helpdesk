@@ -7,6 +7,8 @@ import { clientArticleLinks } from '@/modules/hdk/api/client';
 import { saveSolutionDraft, solutionEditorState, staffArticleLinks } from '@/modules/hdk/api/editor';
 import { presignSolutionFile } from '@/modules/hdk/api/files';
 import { publishSolution } from '@/modules/hdk/api/publish';
+import { createBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
+import { saveTemplate } from '@/modules/hdk/api/templates';
 import { DocView } from '@/ui/doc/DocView';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
@@ -184,4 +186,30 @@ test('image upload over 5 MB is refused (KB-59)', async () => {
   const a = await article();
   await expect(presignSolutionFile(staffCtx(f.l1), { number: a.number, fileName: 'big.png', mime: 'image/png', size: 5 * 1024 * 1024 + 1 })).rejects.toMatchObject({ code: 'file_too_large' });
   expect(await presignSolutionFile(staffCtx(f.l1), { number: a.number, fileName: 'ok.png', mime: 'image/png', size: 5 * 1024 * 1024 })).toMatchObject({ fileId: expect.any(String) });
+});
+
+test('article link to an invisible article is refused on create, in a reusable block and in a template', async () => {
+  // Находка B6 второго прохода (решение 0218): одна проверка видимости ссылки на статью во всех точках сохранения
+  // документа: создание статьи, черновик, повторно используемый блок, шаблон.
+  const internal = await article({ audience: 'internal', spaceCode: 'internal', title: 'Пароль сервисного режима' });
+  const blind = await staffWithRole('agent_l1');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [blind.userId]);
+  const linkTo = (number: number) => doc(p('Смотрите'), { type: 'articleLink', attrs: { id: id(), articleNumber: number } });
+  await expect(createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(internal.number) })).rejects.toMatchObject({
+    code: 'invalid_input',
+  });
+  const { blockId } = await createBlock(staffCtx(blind), { spaceCode: 'clients', name: 'Блок со ссылкой', audience: 'clients', locale: 'ru' });
+  await expect(saveBlockDraft(staffCtx(blind), { blockId, locale: 'ru', doc: linkTo(internal.number) })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Шаблон: управляющий "Для клиентов" без доступа к "Внутреннему".
+  const manager = await staffWithRole('agent_l2');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, case code when 'internal' then 0 else 5 end from hdk_spaces where code in ('internal', 'clients')`, [
+    manager.userId,
+  ]);
+  await expect(saveTemplate(staffCtx(manager), { type: 'solution', locale: 'ru', name: 'Со ссылкой', doc: linkTo(internal.number) })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Видимая статья ставится везде.
+  const visible = await article({ title: 'Открытая статья' });
+  await expect(createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(visible.number) })).resolves.toMatchObject({
+    number: expect.any(Number),
+  });
+  await expect(saveBlockDraft(staffCtx(blind), { blockId, locale: 'ru', doc: linkTo(visible.number) })).resolves.toMatchObject({ number: 1 });
 });

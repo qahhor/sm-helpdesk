@@ -18,6 +18,7 @@ import {
   type UsageRow,
   usageCountsTx,
 } from '../core/reusable';
+import { assertArticleLinksVisibleTx } from '../core/article-links';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { collectImageFileIds, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
@@ -169,6 +170,7 @@ export async function saveBlockDraft(ctx: StaffContext, input: unknown): Promise
       if (!row) throw new HdkError('not_found');
       if (row.status !== 'active') throw new HdkError('conflict');
       if ((await levelTx(tx, row.spaceId)) < KB_LEVELS.author) throw new HdkError('forbidden');
+      await assertArticleLinksVisibleTx(tx, data.doc);
       const saved = await saveBlockDraftTx(tx, row.blockId, data.locale, data.doc);
       await writeAudit(tx, { action: 'kb.reusable_saved', objectType: 'kb_reusable_block', objectId: row.blockId, diff: { draft: true, locale: data.locale, version: saved.number } });
       return saved;

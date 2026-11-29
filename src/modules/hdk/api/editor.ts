@@ -11,7 +11,7 @@ import { HdkError } from '../error';
 import { type LockHolder, lockHolderOf } from './locks';
 import { readAllowedDomains } from './publish';
 import { assertBlocksUsableTx } from '../core/reusable';
-import { invisibleArticleLinksTx, publishedLinkTargetsTx } from '../core/article-links';
+import { assertArticleLinksVisibleTx, publishedLinkTargetsTx } from '../core/article-links';
 import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import {
@@ -268,7 +268,7 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
       if (!article) throw new HdkError('not_found');
       if ((await foreignFileIdsTx(tx, article.articleId, data.doc)).length > 0) throw new HdkError('invalid_input');
       // Веха K1, задача 1: ссылка на статью только на статью, видимую автору (K-T3).
-      if ((await invisibleArticleLinksTx(tx, data.doc)).length > 0) throw new HdkError('invalid_input');
+      await assertArticleLinksVisibleTx(tx, data.doc);
       // Веха K1, задача 6: повторно используемые блоки видимы, действуют и не уже статьи (база проверяет то же).
       await assertBlocksUsableTx(tx, article, data.doc);
       const saved = await saveDraftTx(tx, {

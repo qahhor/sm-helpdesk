@@ -85,7 +85,12 @@ async function stateCheckTx(
   if (version.state === 'draft') return facts.direct ? { ok: true, mode: 'direct' } : { ok: false, reason: 'review' };
   const actor = input.userId ?? (await actorUserIdTx(tx));
   // Запланированную публикует только система (пользователя у неё нет), когда время наступило (KB-24).
-  if (version.state === 'scheduled') return !actor && version.scheduledAt && version.scheduledAt.getTime() <= (input.now ?? new Date()).getTime() ? { ok: true, mode: 'scheduled' } : { ok: false, reason: 'state' };
+  if (version.state === 'scheduled') {
+    if (actor || !version.scheduledAt || version.scheduledAt.getTime() > (input.now ?? new Date()).getTime()) return { ok: false, reason: 'state' };
+    // Правило пространства могли ужесточить после назначения даты (находка B6, решение 0216): версия, которая больше
+    // не проходит его шаги, не публикуется и возвращается в утверждённые.
+    return facts.cleared ? { ok: true, mode: 'scheduled' } : { ok: false, reason: 'review' };
+  }
   if (version.state !== 'approved') return { ok: false, reason: 'state' };
   if (!facts.cleared) return { ok: false, reason: 'review' };
   if (!facts.selfPublish && actor && facts.authors.includes(actor)) return { ok: false, reason: 'four_eyes' };

@@ -138,6 +138,8 @@ test('publisher rolls back to version 1 and the client sees it', async ({ browse
   await expect(history.getByTestId('version-comparison').locator('ins')).toContainText('и утром');
   // Откат: новая версия 3 с текстом версии 1, история сохранена.
   await history.getByRole('button', { name: 'Откатить к версии 1' }).click();
+  // Откат это срочная правка: второй сотрудник последующей проверки обязателен (находка B5, решение 0216).
+  await page.getByTestId('rollback-confirm').getByLabel('Последующая проверка').selectOption({ index: 1 });
   await page.getByTestId('rollback-confirm').getByRole('button', { name: 'Откатить и опубликовать' }).click();
   await expect(page.getByText('Опубликована новая версия с текстом прежней.')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('version-history').locator('[data-version="3"]')).toContainText('Опубликована');

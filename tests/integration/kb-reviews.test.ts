@@ -231,11 +231,16 @@ test('author of the version cannot approve it when self_publish is false', async
   const state = await solutionEditorState(staffCtx(coauthor), { number: d.number });
   await saveSolutionDraft(staffCtx(coauthor), { number: d.number, locale: 'ru', versionId: d.versionId, revision: state!.current.revision, title: 'Правка соавтора', doc: READY });
   const fresh = await solutionEditorState(staffCtx(author), { number: d.number });
+  // Пока соавтор держит черновик живой блокировкой, автор его не отправляет (находка B7, решение 0216).
+  const reviewer = await member('agent_l1', 3, ['help']);
+  await expect(
+    submitForReview(staffCtx(author), { number: d.number, locale: 'ru', versionId: d.versionId, revision: fresh!.current.revision, reviewerId: reviewer.userId }),
+  ).rejects.toMatchObject({ code: 'conflict' });
+  await pools.root.query(`delete from hdk_draft_locks where article_id = $1`, [d.articleId]);
   await expect(
     submitForReview(staffCtx(author), { number: d.number, locale: 'ru', versionId: d.versionId, revision: fresh!.current.revision, reviewerId: coauthor.userId }),
   ).rejects.toMatchObject({ code: 'invalid_input' });
   // Утверждённую Справки публикует не автор: проверка публикации видит четыре глаза.
-  const reviewer = await member('agent_l1', 3, ['help']);
   const care = await member('care');
   await submitForReview(staffCtx(author), { number: d.number, locale: 'ru', versionId: d.versionId, revision: fresh!.current.revision, reviewerId: reviewer.userId });
   const first = (await reviewOf(staffCtx(reviewer), { number: d.number }))!.reviews[0]!;
@@ -332,4 +337,47 @@ test('migration 0161 switches Help to two steps only where the manager left the 
   await pools.root.query(`update hdk_spaces set approval_policy = '{"steps": 3, "self_publish": false}' where code = 'help'`);
   await migrate();
   expect((await policies())[0]).toEqual({ code: 'help', approval_policy: { steps: 3, self_publish: false } });
+});
+
+test('an unrelated author cannot reply to a review comment, and nobody replies after the review', async () => {
+  // Находка B8 (решение 0210, п. 12; решение 0216): отвечает автор версии или рецензент, пока версия на проверке или
+  // возвращена.
+  const author = await member('agent_l1');
+  const reviewer = await member('agent_l1', 3);
+  const other = await member('agent_l1');
+  const d = await draft(author);
+  await submit(author, d, reviewer);
+  const comment = await addReviewComment(staffCtx(reviewer), { number: d.number, versionId: d.versionId, blockId: 'step000002', body: 'Уточните' });
+  const reply = (who: Member, body: string) =>
+    asActor(pools.app, who.actor, (c) => c.query(`insert into hdk_review_comments (article_id, version_id, locale, parent_id, body) values ($1, $2, 'ru', $3, $4)`, [d.articleId, d.versionId, comment.commentId, body]));
+  await expect(reply(other, 'Ответ постороннего')).rejects.toMatchObject({ code: '42501' });
+  await expect(replyReviewComment(staffCtx(other), { number: d.number, commentId: comment.commentId, body: 'Ответ постороннего' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(reply(author, 'Ответ автора')).resolves.toMatchObject({ rowCount: 1 });
+  await expect(reply(reviewer, 'Ответ рецензента')).resolves.toMatchObject({ rowCount: 1 });
+  // Версия отклонена: ответов больше нет.
+  await rejectVersion(staffCtx(await member('admin')), { number: d.number, locale: 'ru', versionId: d.versionId });
+  await expect(reply(author, 'Поздний ответ')).rejects.toMatchObject({ code: '42501' });
+});
+
+test('only the version author or the requester cancels a review, and only with the version leaving review', async () => {
+  // Находка B9 (решение 0216): посторонний автор ждущую рецензию не отменяет и утверждённую не сбрасывает; версия на
+  // проверке не остаётся без рецензента.
+  const author = await member('agent_l1');
+  const reviewer = await member('agent_l1', 3);
+  const other = await member('agent_l1');
+  const d = await draft(author);
+  await submit(author, d, reviewer);
+  const cancel = (who: Member) => asActor(pools.app, who.actor, (c) => c.query(`update hdk_reviews set state = 'cancelled' where version_id = $1 and state = 'requested'`, [d.versionId]));
+  await expect(cancel(other)).rejects.toMatchObject({ code: '42501' });
+  await expect(cancel(author)).rejects.toMatchObject({ code: '42501' });
+  expect(await versionState(d.versionId)).toBe('in_review');
+  expect((await pools.root.query(`select state from hdk_reviews where version_id = $1`, [d.versionId])).rows).toEqual([{ state: 'requested' }]);
+  const reviewId = (await reviewOf(staffCtx(reviewer), { number: d.number }))!.reviews[0]!.reviewId;
+  await decideReview(staffCtx(reviewer), { reviewId, decision: 'approve' });
+  await expect(asActor(pools.app, other.actor, (c) => c.query(`update hdk_reviews set state = 'reset' where review_id = $1`, [reviewId]))).rejects.toMatchObject({ code: '42501' });
+  await expect(asActor(pools.app, author.actor, (c) => c.query(`update hdk_reviews set state = 'reset' where review_id = $1`, [reviewId]))).rejects.toMatchObject({ code: '42501' });
+  expect(await versionState(d.versionId)).toBe('approved');
+  // Точкой входа автор сбрасывает утверждение вместе с возвратом версии в черновик.
+  await withdrawApproval(staffCtx(author), { number: d.number, locale: 'ru', versionId: d.versionId });
+  expect(await versionState(d.versionId)).toBe('draft');
 });

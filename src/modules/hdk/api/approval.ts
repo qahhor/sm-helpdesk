@@ -21,6 +21,7 @@ import {
 } from '../core/approval';
 import { articleByNumberTx, type ArticleRow } from '../core/editor';
 import type { Review } from '../core/publish';
+import { followUpCandidatesTx } from '../core/publish-modes';
 import { levelTx } from '../core/spaces';
 import { BLOCK_ID } from '../doc-rules';
 import { HdkError } from '../error';
@@ -43,7 +44,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
-/** Отказ базы (триггер или политика) это "нет прав", гонка за единственную рабочую версию языка это конфликт. */
+/** Отказ базы (триггер или политика) это "нет прав", гонка за единственную рабочую версию языка и чужая блокировка черновика это конфликт. */
 async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   try {
@@ -51,6 +52,8 @@ async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T>
   } catch (error) {
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     if (pgCode(error) === '23505') throw new HdkError('conflict');
+    // Черновик держит живой блокировкой другой сотрудник (находка B7, решение 0216): отправить или отклонить его нельзя.
+    if (pgCode(error) === '55P03') throw new HdkError('conflict');
     throw error;
   }
 }
@@ -184,6 +187,20 @@ export async function reviewersFor(ctx: StaffContext, input: unknown): Promise<S
     const versionId = await workingVersionIdTx(tx, article.articleId, data.locale ?? article.originalLocale);
     if (!versionId) return new Set<string>();
     return allowedReviewersTx(tx, article, { versionId, step: data.step, requestedBy: ctx.actor.userId, candidates: directory.map((m) => m.userId) });
+  });
+  return directory.filter((m) => allowed.has(m.userId));
+}
+
+/**
+ * Кому можно поручить последующую проверку срочной правки или отката (KB-44; находка B5, решение 0216): сотрудники с
+ * уровнем рецензента в пространстве статьи, кроме самого публикующего. Ту же проверку повторяют публикация и откат.
+ */
+export async function followUpReviewersFor(ctx: StaffContext, input: unknown): Promise<StaffMember[]> {
+  const data = parse(z.strictObject({ number }), input);
+  const directory = await listStaffDirectory(ctx);
+  const allowed = await run(ctx, async (tx) => {
+    const { article } = await articleAt(tx, data.number, 1);
+    return followUpCandidatesTx(tx, article, { candidates: directory.map((m) => m.userId), userId: ctx.actor.type === 'staff' ? ctx.actor.userId : '' });
   });
   return directory.filter((m) => allowed.has(m.userId));
 }

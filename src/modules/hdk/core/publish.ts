@@ -154,6 +154,9 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // Веха K2, задача 4: состояние и правило пространства (ТЗ 18.10, assertState и assertFourEyes).
   const check = await assertPublishAllowedTx(tx, article, { locale: input.locale, versionId: version.versionId, makePublic: input.makePublic === true, now: input.now });
   if (!check.ok) return check.reason === 'state' ? { status: 'conflict' } : { status: 'not_allowed', reason: check.reason };
+  // Срочная правка (и откат) публикуется только с последующей проверкой второго сотрудника (находка B5, решение 0216):
+  // черновик, помеченный срочным, без него не публикуется. В публичном пространстве то же держит база.
+  if (check.mode === 'direct' && !input.followUpReviewerId && (await isUrgentTx(tx, version.versionId))) return { status: 'not_allowed', reason: 'review' };
   const republish = check.mode === 'republish';
   const parsed = safeParseSolutionDoc(version.doc);
   if (!parsed.success) return { status: 'not_found' };
@@ -257,6 +260,11 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // 8. Веха K2: утверждение самого публикующего, последующая проверка срочной правки.
   await afterPublishTx(tx, article, { locale: input.locale, versionId: version.versionId, mode: check.mode, followUpReviewerId: input.followUpReviewerId ?? null });
   return { status: 'published', versionNumber: version.number };
+}
+
+async function isUrgentTx(tx: Tx, versionId: string): Promise<boolean> {
+  const [row] = await tx.select({ isUrgent: kbArticleVersions.isUrgent }).from(kbArticleVersions).where(eq(kbArticleVersions.versionId, versionId)).limit(1);
+  return row?.isUrgent === true;
 }
 
 /** Копии для читателей опубликованных переводов статьи, кроме языка locale: при возврате из архива. original: оригинал, опубликованный этой же транзакцией. */

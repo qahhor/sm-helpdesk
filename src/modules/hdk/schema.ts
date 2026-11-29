@@ -457,6 +457,9 @@ export const kbReusableBlockVersions = pgTable('hdk_reusable_block_versions', {
   doc: jsonb('doc').$type<StoredDoc>().notNull(),
   state: text('state').$type<VersionState>().notNull().default('draft'),
   ...stampColumns,
+  // Находка B1 (решение 0216, миграция 0167): кто писал текст версии и кто её опубликовал. Заполняет база.
+  authorIds: uuid('author_ids').array().notNull().default(sql`'{}'`),
+  publishedBy: uuid('published_by'),
 });
 
 /** Использования блока в действующих версиях статей: пишет только база (триггер версий статьи). */

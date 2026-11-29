@@ -4,6 +4,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale } from '@/i18n/locales';
 import { ARTICLE_TYPES, KB_AUDIENCES, KB_LEVELS } from '@/modules/hdk/api/constants';
+import { followUpReviewersFor } from '@/modules/hdk/api/approval';
 import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/modules/hdk/api/editor';
 import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
@@ -211,6 +212,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const takenNumber = taken && /^\d{1,12}$/.test(taken) ? taken : null;
   // Заметки для сотрудников (веха K1, задача 7): у статьи, а не у языка; имена авторов из справочника сотрудников.
   const [notes, directory] = await Promise.all([listNotes(staff, { number: state.number }), listStaffDirectory(staff)]);
+  // Второй сотрудник последующей проверки отката (находка B5, решение 0216): только у публикующего.
+  const followUpReviewers = state.canPublish && !state.archived ? await followUpReviewersFor(staff, { number: state.number }) : [];
   const nameOf = new Map(directory.map((person) => [person.userId, person.name]));
   const nt = await getTranslations('agent.kb.notes');
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
@@ -350,6 +353,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       rollbackOf: v('history.rollbackOf', { number: '{number}' }),
       rollbackConfirm: v('history.rollbackConfirm', { number: '{number}' }),
       rollbackSubmit: v('history.rollbackSubmit'),
+      followUp: v('history.followUp'),
+      followUpHint: v('history.followUpHint'),
       errors: {
         has_draft: v('history.errors.has_draft'),
         current: v('history.errors.current'),
@@ -357,6 +362,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         conflict: v('history.errors.conflict'),
         no_original: v('history.errors.no_original'),
         forbidden: v('history.errors.forbidden'),
+        invalid_input: v('history.errors.invalid_input'),
         failed: v('history.errors.failed'),
       },
     },
@@ -740,6 +746,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           }))}
           canWrite={state.canWrite}
           canPublish={state.canPublish && !state.archived}
+          followUpReviewers={followUpReviewers.map((m) => ({ userId: m.userId, name: m.name }))}
           labels={historyLabels}
           versionLabels={versionLabels}
           filePath={filePath}

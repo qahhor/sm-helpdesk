@@ -5569,6 +5569,8 @@
           "rollbackOf": "{number}-versiyaga qaytish",
           "rollbackConfirm": "{number}-versiya matni yangi versiya sifatida e'lon qilinadi. Tarix saqlanadi.",
           "rollbackSubmit": "Qaytish va e'lon qilish",
+          "followUp": "Keyingi tekshiruv",
+          "followUpHint": "Qaytish shoshilinch tuzatish sifatida e'lon qilinadi: ikkinchi xodim uni e'lon qilingandan keyin tekshiradi.",
           "rolledBack": "Oldingi matn bilan yangi versiya e'lon qilindi.",
           "errors": {
             "has_draft": "Maqolaning bu tilda qoralamasi bor: uni e'lon qiling yoki qaytaring, qaytish uni o'chirmaydi.",
@@ -5577,6 +5579,7 @@
             "conflict": "Maqola hozirgina o'zgartirildi. Sahifani yangilang.",
             "no_original": "Avval asl nusxani e'lon qiling.",
             "forbidden": "Bu makonda e'lon qiluvchigina qaytara oladi.",
+            "invalid_input": "Keyingi tekshiruv uchun ikkinchi xodimni tanlang.",
             "failed": "Qaytib bo'lmadi. Qayta urinib ko'ring."
           }
         },

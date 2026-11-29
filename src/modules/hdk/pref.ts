@@ -145,3 +145,9 @@ export type TemplateType = (typeof TEMPLATE_TYPES)[number];
 /** Название шаблона до 120 знаков (hdk_templates_c3), порядок от 0 до 10000 (c5). */
 export const TEMPLATE_NAME_MAX = 120;
 export const TEMPLATE_POSITION_MAX = 10_000;
+
+// --- Заметки для сотрудников (веха K1, задача 7; KB-38; решение 0207) ---
+
+/** Заметка до 5000 знаков (hdk_staff_notes_c1); на экране статьи до 200 заметок. */
+export const STAFF_NOTE_MAX = 5000;
+export const STAFF_NOTES_LIMIT = 200;

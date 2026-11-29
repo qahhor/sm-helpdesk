@@ -1549,7 +1549,9 @@
             "tag_deleted": "Bilimlar bazasi tegi o'chirildi",
             "article_tagged": "Yechim teglari o'zgartirildi",
             "template_saved": "Maqola shabloni saqlandi",
-            "template_deleted": "Maqola shabloni o'chirildi"
+            "template_deleted": "Maqola shabloni o'chirildi",
+            "staff_note_saved": "Xodimlar uchun eslatma saqlandi",
+            "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi"
           }
         },
         "words": {
@@ -5048,6 +5050,29 @@
           "not_found": "Shablon topilmadi.",
           "conflict": "Standart shablonni o'chirib bo'lmaydi.",
           "failed": "Shablonni saqlab bo'lmadi. Yana urinib ko'ring."
+        }
+      },
+      "notes": {
+        "title": "Xodimlar uchun eslatmalar",
+        "hint": "Eslatmalarni faqat xodimlar ko'radi. Mijoz, AI-yordamchi va AI-xodim ularni ko'rmaydi, ular maqola matniga tushmaydi.",
+        "empty": "Hozircha eslatmalar yo'q.",
+        "add": "Eslatma qo'shish",
+        "addLabel": "Yangi eslatma",
+        "save": "Saqlash",
+        "edit": "O'zgartirish",
+        "editLabel": "Eslatma matni",
+        "cancel": "Bekor qilish",
+        "remove": "O'chirish",
+        "removeConfirm": "Eslatmani o'chirasizmi?",
+        "you": "Siz",
+        "edited": "o'zgartirilgan",
+        "unknownAuthor": "Xodim",
+        "limit": "{max} belgigacha, bezaksiz.",
+        "errors": {
+          "forbidden": "Eslatma bilan bu amalga huquq yo'q.",
+          "invalid_input": "Eslatma bo'sh yoki ruxsat etilganidan uzun.",
+          "not_found": "Eslatma topilmadi. Sahifani yangilang.",
+          "failed": "Eslatmani saqlab bo'lmadi. Yana urinib ko'ring."
         }
       }
     }

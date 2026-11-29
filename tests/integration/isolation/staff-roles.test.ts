@@ -242,6 +242,8 @@ async function publishedSolution(audience: 'clients' | 'internal', orgId: string
   );
   await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [orgId, a.article_id, ticketId]);
   await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/2', 'b.png', 'image/png', 10)`, [a.article_id]);
+  // Заметка для сотрудников (веха K1, задача 7): видна только по уровню в пространстве статьи.
+  await pools.root.query(`insert into hdk_staff_notes (article_id, body) values ($1, 'Заметка для сотрудников')`, [a.article_id]);
   return { articleId: a.article_id as string, versionId: v.version_id as string, publishedId: p.published_id as string };
 }
 
@@ -257,6 +259,8 @@ const KNOWLEDGE_ROWS = [
   // сотрудник без доступа к пространству их не видит. Организации сигнатуры проверяет сам тест.
   'select 1 from hdk_error_signatures where article_id = $1',
   'select 1 from hdk_deflection_events where $1 = any (shown_article_ids)',
+  // Заметки для сотрудников (веха K1, задача 7, решение 0207).
+  'select 1 from hdk_staff_notes where article_id = $1',
 ];
 
 test('уровни ролей в пространствах по умолчанию повторяют права этапа 1 (решение 0188, пункт 4)', async () => {
@@ -340,10 +344,11 @@ test('public article in the internal space is refused by the database (K-I6)', a
   await expect(pools.root.query(`update hdk_articles set space_id = $2 where article_id = $1`, [a.article_id, internal])).rejects.toThrow(/hdk_articles_c11/);
 });
 
-test('client and public read zero rows of hdk_articles and hdk_article_versions (K-I3)', async () => {
+test('client and public read zero rows of hdk_articles, hdk_article_versions and hdk_staff_notes (K-I3)', async () => {
   const f = await seedTwoOrgs();
   await publishedSolution('clients', f.orgA.orgId, f.tickets.aOrg.ticketId);
-  for (const table of ['hdk_articles', 'hdk_article_versions']) {
+  // Заметки для сотрудников (веха K1, задача 7): ТЗ K-I3 называет kb_staff_notes.
+  for (const table of ['hdk_articles', 'hdk_article_versions', 'hdk_staff_notes']) {
     expect(await rows(f.aUser.actor, `select 1 from ${table}`), `${table} клиентом`).toEqual([]);
     // Актор public (веха K0, поток A) задаётся здесь значением базы: в K0 его строит только hdk/api/public.ts.
     const client = await pools.app.connect();

@@ -374,3 +374,16 @@ export const kbTemplates = pgTable('hdk_templates', {
   isDefault: boolean('is_default').notNull().default(false),
   ...stampColumns,
 });
+
+// Веха K1, задача 7 (миграция 0153, решение 0207): заметки для сотрудников к статье. Клиенту, посетителю и
+// AI-сотруднику закрыты; в копию, индекс и модель не попадают.
+
+/** Заметка для сотрудников (KB-38): текст без разметки, автор в created_by. */
+export const kbStaffNotes = pgTable('hdk_staff_notes', {
+  noteId: uuid('note_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  body: text('body').notNull(),
+  ...stampColumns,
+});

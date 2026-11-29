@@ -1549,7 +1549,9 @@
             "tag_deleted": "Knowledge base tag deleted",
             "article_tagged": "Solution tags changed",
             "template_saved": "Article template saved",
-            "template_deleted": "Article template deleted"
+            "template_deleted": "Article template deleted",
+            "staff_note_saved": "Staff note saved",
+            "staff_note_deleted": "Staff note deleted"
           }
         },
         "words": {
@@ -5048,6 +5050,29 @@
           "not_found": "Template not found.",
           "conflict": "The default template cannot be deleted.",
           "failed": "Could not save the template. Try again."
+        }
+      },
+      "notes": {
+        "title": "Staff notes",
+        "hint": "Only staff see notes. The client, the AI assistant and the AI staff member do not see them, and they are not part of the article text.",
+        "empty": "No notes yet.",
+        "add": "Add note",
+        "addLabel": "New note",
+        "save": "Save",
+        "edit": "Edit",
+        "editLabel": "Note text",
+        "cancel": "Cancel",
+        "remove": "Delete",
+        "removeConfirm": "Delete the note?",
+        "you": "You",
+        "edited": "edited",
+        "unknownAuthor": "Staff member",
+        "limit": "Up to {max} characters, plain text.",
+        "errors": {
+          "forbidden": "You have no rights for this action with the note.",
+          "invalid_input": "The note is empty or too long.",
+          "not_found": "Note not found. Refresh the page.",
+          "failed": "Could not save the note. Try again."
         }
       }
     }

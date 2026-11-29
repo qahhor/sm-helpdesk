@@ -5,3 +5,5 @@ export { ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType, KB_LEVEL_MAX, KB_L
 export { ARTICLE_TAGS_MAX, TAG_NAME_MAX } from '../pref';
 // Веха K1, задача 5: виды с шаблоном и пределы полей шаблона.
 export { TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES, type TemplateType } from '../pref';
+// Веха K1, задача 7: предел заметки для сотрудников.
+export { STAFF_NOTE_MAX } from '../pref';

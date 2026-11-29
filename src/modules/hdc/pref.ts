@@ -283,6 +283,9 @@ export const AUDIT_ACTIONS = [
   // Шаблоны статей (веха K1, задача 5; решение 0205): шаблон создан или изменён, удалён.
   'kb.template_saved',
   'kb.template_deleted',
+  // Заметки для сотрудников (веха K1, задача 7; решение 0207): без текста заметки, только длина и автор.
+  'kb.staff_note_saved',
+  'kb.staff_note_deleted',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

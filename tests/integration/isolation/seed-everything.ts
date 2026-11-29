@@ -107,6 +107,8 @@ export async function seedEverything() {
     );
     // Тег у каждой статьи (веха K0, задача 4): клиент видит только тег статьи для клиентов, тег внутренней ему закрыт.
     await tagPublished(a.article_id, `Тег ${audience}`);
+    // Заметка для сотрудников у каждой статьи (веха K1, задача 7): клиенту не видна ни у какой, и у статьи для клиентов.
+    await pools.root.query(`insert into hdk_staff_notes (article_id, body) values ($1, $2)`, [a.article_id, `Заметка для сотрудников: ${audience}`]);
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);

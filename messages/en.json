@@ -5570,6 +5570,8 @@
           "rollbackOf": "Roll back to version {number}",
           "rollbackConfirm": "The text of version {number} will be published as a new version. The history is kept.",
           "rollbackSubmit": "Roll back and publish",
+          "followUp": "Follow-up review",
+          "followUpHint": "A rollback is published as an urgent edit: a second staff member reviews it after publication.",
           "rolledBack": "A new version with the earlier text is published.",
           "errors": {
             "has_draft": "The article has a draft in this language: publish or restore it first, a rollback does not overwrite it.",
@@ -5578,6 +5580,7 @@
             "conflict": "The article was just changed. Refresh the page.",
             "no_original": "Publish the original first.",
             "forbidden": "Only a publisher of this space can roll back.",
+            "invalid_input": "Choose a second staff member for the follow-up review.",
             "failed": "Could not roll back. Try again."
           }
         },

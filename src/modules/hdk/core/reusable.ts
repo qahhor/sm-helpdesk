@@ -141,6 +141,19 @@ export async function canPublishBlockTx(tx: Tx, blockId: string): Promise<boolea
 }
 
 /**
+ * Правило четырёх глаз блока (находка B1, решение 0216): черновик языка блока, который использован в публичной статье
+ * или подставлен в публичную копию, публикует не автор его текста. Ложь: актор писал этот черновик. Ту же проверку
+ * держит триггер t_hdk_reusable_block_versions_review.
+ */
+export async function blockFourEyesTx(tx: Tx, blockId: string, locale: Locale): Promise<boolean> {
+  const result = await tx.execute<{ ok: boolean }>(sql`
+    select not (app.kb_reusable_public_use(${blockId}::uuid) and exists (
+      select 1 from hdk_reusable_block_versions v
+       where v.block_id = ${blockId}::uuid and v.locale = ${locale} and v.state = 'draft' and app.user_uuid() = any (v.author_ids))) as ok`);
+  return result.rows[0]?.ok === true;
+}
+
+/**
  * Публикация черновика языка блока одной транзакцией: прежняя опубликованная версия становится прежней, черновик
  * опубликованным, копии для читателей всех статей с блоком на этом языке пересобираются (KB-66). Черновика нет: null.
  */
@@ -163,9 +176,19 @@ export async function publishBlockTx(tx: Tx, blockId: string, locale: Locale): P
 /**
  * Пересборка копий для читателей с блоком на языке: документ действующей опубликованной версии статьи заново проходит
  * шаги копии (подстановка блока, published-copy-steps/reusable.ts). Копию пишет только уровень 4 в пространстве статьи
- * (политика hdk_published); недописанная копия это отказ, а не тихий пропуск.
+ * (политика hdk_published); недописанная копия это отказ, а не тихий пропуск. Текст публичной копии той же версией
+ * база меняет только с меткой транзакции app.kb_rebuild этого блока (находка B2, решение 0216): метка ставится здесь
+ * на время пересборки и снимается после.
  */
 export async function rebuildCopiesTx(tx: Tx, blockId: string, locale: Locale): Promise<string[]> {
+  await tx.execute(sql`select set_config('app.kb_rebuild', ${blockId}, true)`);
+  // Ошибка пересборки откатывает транзакцию вместе с меткой: снимать её нужно только после успеха.
+  const articleIds = await rebuildMarkedTx(tx, blockId, locale);
+  await tx.execute(sql`select set_config('app.kb_rebuild', '', true)`);
+  return articleIds;
+}
+
+async function rebuildMarkedTx(tx: Tx, blockId: string, locale: Locale): Promise<string[]> {
   const copies = await tx
     .select({
       articleNumber: kbPublished.articleNumber,

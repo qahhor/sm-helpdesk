@@ -177,3 +177,20 @@ test('client, public and agent read zero lock rows', async () => {
   const product = staffCtx(await staffWithRole('product'));
   await expect(heartbeatLock(product, { number: 1, locale: 'ru' })).rejects.toMatchObject({ code: expect.stringMatching(/forbidden|not_found/) });
 });
+
+test('a second author cannot reject or submit a locked draft', async () => {
+  // Находка B7 (решение 0216): смена состояния чужого черновика тоже уважает живую блокировку.
+  const { versionId, articleId } = await heldDraft();
+  const ctx = await other();
+  await expect(asActor(pools.app, ctx.actor, (c) => c.query(`update hdk_article_versions set state = 'rejected' where version_id = $1`, [versionId]))).rejects.toMatchObject({ code: '55P03' });
+  const reviewer = await staffWithRole('agent_l2');
+  await expect(
+    asActor(pools.app, ctx.actor, async (c) => {
+      await c.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step, kind) values ($1, $2, 'ru', $3, 1, 1, 'step')`, [articleId, versionId, reviewer.userId]);
+      await c.query(`update hdk_article_versions set state = 'in_review' where version_id = $1`, [versionId]);
+    }),
+  ).rejects.toMatchObject({ code: '55P03' });
+  expect((await pools.root.query(`select state from hdk_article_versions where version_id = $1`, [versionId])).rows[0].state).toBe('draft');
+  // Держатель отклоняет свой черновик сам.
+  await expect(asActor(pools.app, f.l1.actor, (c) => c.query(`update hdk_article_versions set state = 'rejected' where version_id = $1`, [versionId]))).resolves.toMatchObject({ rowCount: 1 });
+});

@@ -35,6 +35,8 @@ afterEach(() => setJobQueueForTests(null));
 
 const author = () => staffCtx(f.l1);
 const publisher = () => staffCtx(f.care);
+/** Второй сотрудник последующей проверки отката (уровень 5 у роли admin). */
+const second = () => f.adminStaff.userId;
 
 async function state(number: number, ctx = author()) {
   const s = await solutionEditorState(ctx, { number });
@@ -141,7 +143,7 @@ test('rollback creates a new version from an old one, publishes it and keeps the
   const { number, articleId } = await published();
   await republish(number, 'Ошибочный текст');
   const v1 = (await state(number)).versions.find((v) => v.number === 1)!;
-  expect(await rollbackVersion(publisher(), { number, locale: 'ru', versionId: v1.versionId })).toEqual({ status: 'rolled_back', versionNumber: 3 });
+  expect(await rollbackVersion(publisher(), { number, locale: 'ru', versionId: v1.versionId, followUpReviewerId: second() })).toEqual({ status: 'rolled_back', versionNumber: 3 });
   const after = await state(number);
   expect(after.versions.map((v) => [v.number, v.state])).toEqual([
     [3, 'published'],
@@ -154,12 +156,28 @@ test('rollback creates a new version from an old one, publishes it and keeps the
   expect(await audit('solution.rolled_back')).toEqual([{ number, locale: 'ru', from: 2, to: 1, version: 3 }]);
   // Откат это срочная правка (18.7, веха K2): переход draft -> published разрешён правилом срочной правки.
   expect((await pools.root.query(`select is_urgent from hdk_article_versions where article_id = $1 and number = 3`, [articleId])).rows[0].is_urgent).toBe(true);
+  // Последующая проверка отката второму сотруднику (находка B5, решение 0216).
+  expect((await pools.root.query(`select r.kind, r.reviewer_id, r.requested_by from hdk_reviews r join hdk_article_versions v on v.version_id = r.version_id where v.article_id = $1 and v.number = 3 and r.kind = 'follow_up'`, [articleId])).rows).toEqual([
+    { kind: 'follow_up', reviewer_id: f.adminStaff.userId, requested_by: f.care.userId },
+  ]);
+  expect((await audit('kb.urgent_published')).map((d) => d.version)).toEqual([3]);
   expect((await audit('solution.published')).length).toBe(3);
   expect(jobs.sent.some((job) => job.name === 'kb.index' && (job.data as { articleId: string }).articleId === articleId)).toBe(true);
   // Действующая версия и черновик не откатываются; при черновике откат его не затирает.
-  expect(await rollbackVersion(publisher(), { number, locale: 'ru', versionId: after.current.versionId })).toEqual({ status: 'current' });
+  expect(await rollbackVersion(publisher(), { number, locale: 'ru', versionId: after.current.versionId, followUpReviewerId: second() })).toEqual({ status: 'current' });
   await startEdit(author(), { number, locale: 'ru' });
-  expect(await rollbackVersion(publisher(), { number, locale: 'ru', versionId: v1.versionId })).toEqual({ status: 'has_draft' });
+  expect(await rollbackVersion(publisher(), { number, locale: 'ru', versionId: v1.versionId, followUpReviewerId: second() })).toEqual({ status: 'has_draft' });
+});
+
+test('rollback needs a second staff member for the follow-up review', async () => {
+  const { number, articleId } = await published();
+  await republish(number, 'Второй текст');
+  const v1 = (await state(number)).versions.find((v) => v.number === 1)!;
+  // Без второго сотрудника, сам себе и сотрудник без уровня рецензента: отказ, история не меняется.
+  await expect(rollbackVersion(publisher(), { number, locale: 'ru', versionId: v1.versionId })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(rollbackVersion(publisher(), { number, locale: 'ru', versionId: v1.versionId, followUpReviewerId: f.care.userId })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(rollbackVersion(publisher(), { number, locale: 'ru', versionId: v1.versionId, followUpReviewerId: f.l1.userId })).rejects.toMatchObject({ code: 'invalid_input' });
+  expect((await pools.root.query(`select count(*)::int as n from hdk_article_versions where article_id = $1`, [articleId])).rows[0].n).toBe(2);
 });
 
 test('rollback that does not pass readiness changes nothing', async () => {
@@ -172,7 +190,7 @@ test('rollback that does not pass readiness changes nothing', async () => {
   // Домен убрали из списка: откат к первой версии не проходит готовность, как обычная публикация.
   await pools.root.query(`update hdc_settings set value = '[]' where code = 'kb.allowed_domains'`);
   const v1 = (await state(created.number)).versions.find((v) => v.number === 1)!;
-  expect(await rollbackVersion(publisher(), { number: created.number, locale: 'ru', versionId: v1.versionId })).toEqual({ status: 'not_ready' });
+  expect(await rollbackVersion(publisher(), { number: created.number, locale: 'ru', versionId: v1.versionId, followUpReviewerId: second() })).toEqual({ status: 'not_ready' });
   const versions = (await pools.root.query(`select number, state from hdk_article_versions where article_id = $1 order by number`, [created.articleId])).rows;
   expect(versions).toEqual([
     { number: 1, state: 'superseded' },
@@ -185,7 +203,7 @@ test('rollback by an author level is refused by code and database', async () => 
   const { number, articleId } = await published();
   await republish(number, 'Второй текст');
   const v1 = (await state(number)).versions.find((v) => v.number === 1)!;
-  await expect(rollbackVersion(author(), { number, locale: 'ru', versionId: v1.versionId })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(rollbackVersion(author(), { number, locale: 'ru', versionId: v1.versionId, followUpReviewerId: second() })).rejects.toMatchObject({ code: 'forbidden' });
   // База: автор (уровень 2) не делает версию опубликованной и не пишет копию для читателей.
   await expect(
     asActor(pools.app, f.l1.actor, (c) => c.query(`update hdk_article_versions set state = 'superseded' where article_id = $1 and state = 'published'`, [articleId])),

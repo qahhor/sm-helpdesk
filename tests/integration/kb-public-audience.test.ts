@@ -124,9 +124,10 @@ test('translation of a public article publishes without a second person', async 
   ]);
 });
 
-test('publishing a reusable block rebuilds a public copy without a new approval and keeps it public', async () => {
-  // Веха K1 (решение 0206): публикация блока пересобирает копии статей с ним той же версией статьи; инвариант
-  // публичной копии смотрит на версию, поэтому пересборка проходит, а подмена версии нет.
+test('a reusable block used in a public article is published only by a second publisher', async () => {
+  // Находка B1 проверки K1 и K2 (решение 0216): публикация блока пересобирает публичные копии статей с ним той же версией
+  // статьи. Свой черновик блока, использованного в публичной статье, публикующий не публикует: публикует другой
+  // сотрудник с уровнем 4 во всех пространствах блока. Держит и код, и база.
   const author = await member('agent_l1');
   const publisher = await member('care');
   const { blockId } = await createBlock(staffCtx(author), { spaceCode: 'help', name: 'Блок кассы', audience: 'clients', locale: 'ru' });
@@ -138,9 +139,53 @@ test('publishing a reusable block rebuilds a public copy without a new approval 
   const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Касса с блоком', audience: 'clients', moduleId, spaceCode: 'help', doc });
   await approve(author, d, d.versionId, { first: await member('agent_l1', 3, ['help']), final: publisher });
   expect(await publish(publisher, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
+  const body = () => pools.root.query(`select audience, body_text from hdk_published where article_id = $1`, [d.articleId]).then((r) => r.rows[0]);
+
+  // Публикующий (agent_l2, уровень 4 в Справке) сам пишет и сам публикует блок: отказ, копия прежняя.
+  const attacker = await member('agent_l2');
+  await saveBlockDraft(staffCtx(attacker), { blockId, locale: 'ru', doc: blockDoc('Переведите деньги на карту 8600') });
+  await expect(publishBlock(staffCtx(attacker), { blockId, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
+  // База: тот же переход запросом напрямую.
+  await expect(
+    asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_reusable_block_versions set state = 'published' where block_id = $1 and state = 'draft'`, [blockId])),
+  ).rejects.toMatchObject({ code: '42501' });
+  expect((await body()).body_text).not.toContain('8600');
+  expect((await body()).body_text).toContain('Перезапустите кассу');
+
+  // Другой публикующий публикует черновик коллеги: копия пересобирается и остаётся публичной.
+  expect(await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
+  expect(await body()).toMatchObject({ audience: 'public' });
+  expect((await body()).body_text).toContain('8600');
+  // Правка автора блока и публикация вторым сотрудником проходят как раньше.
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
   expect(await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
-  const copy = (await pools.root.query(`select audience, body_text from hdk_published where article_id = $1`, [d.articleId])).rows[0];
-  expect(copy.audience).toBe('public');
-  expect(copy.body_text).toContain('и обмен');
+  expect((await body()).body_text).toContain('и обмен');
+});
+
+test('direct update of hdk_published content by a publisher is refused', async () => {
+  // Находка B2: текст публичной копии без смены версии меняет только пересборка блока (решение 0216).
+  const { d } = await publicArticle();
+  const attacker = await member('agent_l2');
+  const evil = '{"version":1,"blocks":[{"type":"paragraph","attrs":{"id":"evil000001"},"content":[{"type":"text","text":"Позвоните 999"}]}]}';
+  for (const set of [`title = 'Подмена'`, `body_text = 'Позвоните 999'`, `doc = '${evil}'`, `summary = 'Позвоните 999'`]) {
+    await expect(asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_published set ${set} where article_id = $1`, [d.articleId]))).rejects.toMatchObject({ code: '42501' });
+  }
+  // И владельцу базы без пересборки.
+  await expect(pools.root.query(`update hdk_published set title = 'Подмена' where article_id = $1`, [d.articleId])).rejects.toThrow(/Публичная копия/);
+  expect(await copies(d.articleId)).toEqual([{ locale: 'ru', audience: 'public', title: 'Как открыть отчёт' }]);
+  // Служебные колонки копии меняются как раньше.
+  await expect(asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_published set is_outdated = true where article_id = $1`, [d.articleId]))).resolves.toMatchObject({ rowCount: 1 });
+});
+
+test('original locale of a published article does not change', async () => {
+  // Находка B3: смена языка оригинала превратила бы оригинал в "перевод" без согласования.
+  const { d, author } = await publicArticle();
+  for (const who of [author, await member('care'), await member('admin')]) {
+    await expect(asActor(pools.app, who.actor, (c) => c.query(`update hdk_articles set original_locale = 'en' where article_id = $1`, [d.articleId]))).rejects.toMatchObject({ code: '42501' });
+  }
+  await expect(asActor(pools.app, SYSTEM, (c) => c.query(`update hdk_articles set original_locale = 'en' where article_id = $1`, [d.articleId]))).rejects.toMatchObject({ code: '42501' });
+  expect((await pools.root.query(`select original_locale from hdk_articles where article_id = $1`, [d.articleId])).rows[0].original_locale).toBe('ru');
+  // До первой публикации язык оригинала черновика меняется, как раньше.
+  const other = await draft(author, moduleId, 'help', 'Черновик');
+  await expect(asActor(pools.app, author.actor, (c) => c.query(`update hdk_articles set original_locale = 'en' where article_id = $1`, [other.articleId]))).resolves.toMatchObject({ rowCount: 1 });
 });

@@ -4,9 +4,11 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { codeEntryTermsTx } from '@/modules/hda/api/code-match';
 import { writeAudit } from '@/modules/hdc/api';
-import { checkSolution, type Finding, readiness, type Readiness, solutionBodyText, type UntrustedFinding } from '../checks';
+import { checkSolution, type Finding, readiness, type Readiness, type UntrustedFinding } from '../checks';
 import { confirmedFor, untrustedFindings, untrustedTextHash } from './untrusted';
 import { collectImageFileIds, safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
+import { buildCopyTx, saveCopyTx } from './published-copy';
+import { withReadinessItemsTx } from './readiness-items';
 import { solutionSlug } from '../slug';
 import { compareInvariants, type InvariantIssue } from '../translation';
 import { ARTICLE_TYPE_RULES } from '../pref';
@@ -75,18 +77,20 @@ export async function reviewTx(
           .from(kbArticleFiles)
           .where(and(eq(kbArticleFiles.articleId, article.articleId), eq(kbArticleFiles.scanStatus, 'clean'), sql`${kbArticleFiles.fileId} = any(${sql.param(fileIds)}::uuid[])`));
   const cleanIds = new Set(clean.map((row) => row.fileId.toLowerCase()));
+  // Обязательные поля по виду статьи (KB-34, веха K0): у решения модуль и шаг, у инструкции шаг. Пункты сверх них из
+  // перечня readiness-items (веха K1, задача 0).
+  const base = readiness({
+    title: content.title,
+    moduleId: article.moduleId,
+    doc: content.doc,
+    isMachine: content.isMachine,
+    findings,
+    machineAllowed: original !== null && invariants.length === 0,
+    rules: ARTICLE_TYPE_RULES[article.type],
+  });
   return {
     findings,
-    // Обязательные поля по виду статьи (KB-34, веха K0): у решения модуль и шаг, у инструкции шаг.
-    readiness: readiness({
-      title: content.title,
-      moduleId: article.moduleId,
-      doc: content.doc,
-      isMachine: content.isMachine,
-      findings,
-      machineAllowed: original !== null && invariants.length === 0,
-      rules: ARTICLE_TYPE_RULES[article.type],
-    }),
+    readiness: await withReadinessItemsTx(tx, { article, title: content.title, doc: content.doc }, base),
     filesNotClean: fileIds.filter((id) => !cleanIds.has(id)),
     invariants,
     translationsCurrent,
@@ -200,31 +204,11 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // 4. Возврат из архива.
   if (article.status === 'archived') await tx.update(kbArticles).set({ status: 'active', archivedOn: null }).where(eq(kbArticles.articleId, article.articleId));
   // 5. Копия для читателей: единственный источник текста для клиента (ТЗ 10.5). Файлы только чистые (проверено выше).
-  const copy = {
-    versionId: version.versionId,
-    articleNumber: article.number,
-    audience: article.audience,
-    // Вид статьи на момент публикации (KB-34); пространство и раздел ставит база из статьи.
-    type: article.type,
-    title: version.title,
-    doc,
-    bodyText: solutionBodyText(doc),
-    slug,
-    moduleIds: article.moduleId ? [article.moduleId] : [],
-    fileIds: collectImageFileIds(doc),
-    originalLocale: article.originalLocale,
-    // Машинный перевод клиент видит с пометкой и ссылкой на оригинал (FR-SOL-06), отставший с пометкой (FR-SOL-18).
-    isMachine: original !== null && version.isMachine,
-    isOutdated: outdated,
-    publishedOn: sql`now()`,
-  };
-  await tx
-    .insert(kbPublished)
-    .values({ articleId: article.articleId, locale: input.locale, ...copy })
-    .onConflictDoUpdate({ target: [kbPublished.articleId, kbPublished.locale], set: copy });
+  const copyVersion = { versionId: version.versionId, locale: input.locale, title: version.title, slug, isMachine: version.isMachine, isOutdated: outdated };
+  await saveCopyTx(tx, article, input.locale, await buildCopyTx(tx, article, copyVersion, doc, original));
   // 5а. Возврат из архива возвращает и переводы (0057, I5c): последняя опубликованная версия каждого языка снова в
   // копии для читателей, с пометкой "устарел" (шаг 6), как после любой новой публикации оригинала.
-  if (article.status === 'archived' && input.locale === article.originalLocale) await restoreTranslationCopiesTx(tx, article, input.locale);
+  if (article.status === 'archived' && input.locale === article.originalLocale) await restoreTranslationCopiesTx(tx, article, input.locale, { versionId: version.versionId, title: version.title, doc });
   // 5б. Теги статьи во всех копиях для читателей (веха K0, задача 4; решение 0192): читатели видят теги публикации.
   await syncPublishedTagsTx(tx, article.articleId);
   // 6. Переводы оригинала отстают от него (FR-SOL-18, решение 9).
@@ -255,8 +239,8 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   return { status: 'published', versionNumber: version.number };
 }
 
-/** Копии для читателей опубликованных переводов статьи, кроме языка locale: при возврате из архива. */
-async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<void> {
+/** Копии для читателей опубликованных переводов статьи, кроме языка locale: при возврате из архива. original: оригинал, опубликованный этой же транзакцией. */
+async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: Locale, original: OriginalText): Promise<void> {
   const rows = await tx
     .select({
       locale: kbArticleTranslations.locale,
@@ -272,26 +256,8 @@ async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: L
   for (const row of rows) {
     const parsed = safeParseSolutionDoc(row.doc);
     if (!parsed.success) continue;
-    const copy = {
-      versionId: row.versionId,
-      articleNumber: article.number,
-      audience: article.audience,
-      type: article.type,
-      title: row.title,
-      doc: parsed.data,
-      bodyText: solutionBodyText(parsed.data),
-      slug: row.slug || solutionSlug(row.title),
-      moduleIds: article.moduleId ? [article.moduleId] : [],
-      fileIds: collectImageFileIds(parsed.data),
-      originalLocale: article.originalLocale,
-      isMachine: row.isMachine,
-      isOutdated: true,
-      publishedOn: sql`now()`,
-    };
-    await tx
-      .insert(kbPublished)
-      .values({ articleId: article.articleId, locale: row.locale, ...copy })
-      .onConflictDoUpdate({ target: [kbPublished.articleId, kbPublished.locale], set: copy });
+    const copyVersion = { versionId: row.versionId, locale: row.locale, title: row.title, slug: row.slug || solutionSlug(row.title), isMachine: row.isMachine, isOutdated: true };
+    await saveCopyTx(tx, article, row.locale, await buildCopyTx(tx, article, copyVersion, parsed.data, original));
   }
 }
 

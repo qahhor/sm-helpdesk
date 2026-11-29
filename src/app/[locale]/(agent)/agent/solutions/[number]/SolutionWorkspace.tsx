@@ -7,18 +7,18 @@ import { formatTime } from '@/i18n/format';
 import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
-import { ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType, AUTOSAVE_INTERVAL_MS, TITLE_MAX } from '@/modules/hdk/api/constants';
+import { type ArticleType, AUTOSAVE_INTERVAL_MS } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
-import { Input } from '@/ui/components/input';
-import { Label } from '@/ui/components/label';
-import { Select } from '@/ui/components/select';
 import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { completeFileAction, fileStatusAction, markReadAction, presignFileAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
-import { type ReviewLabels, ReviewPanel } from './ReviewPanel';
+import type { ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
+import { ActionBar } from './workspace/ActionBar';
+import { Header } from './workspace/Header';
+import { SidePanel } from './workspace/SidePanel';
 
 // Рабочая область редактора решения (план M5, задача 3; UX-W-01..04): заголовок, модуль, флаг "только через
 // сотрудника", документ и автосохранение раз в 5 секунд с проверкой версии строки.
@@ -34,6 +34,10 @@ import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 // останавливается до перезагрузки, ничего не затирается.
 //
 // Под редактором панель готовности и находки проверки (задача 4): они обновляются после каждого сохранения.
+//
+// Веха K1, задача 0: экран разделён на шапку (workspace/Header), строку действий (workspace/ActionBar) и боковую
+// панель (workspace/SidePanel); состояние, автосохранение и сохранение полей остаются здесь. Панели и действия K1 и K2
+// встают в workspace/panels и workspace/actions.
 //
 // Редактор и окно разметки снимка грузятся отдельными файлами после показа страницы (решение 0046): первый экран
 // рабочего места укладывается в бюджет скриптов.
@@ -534,7 +538,6 @@ function WorkspaceBody({
     return true;
   };
 
-  const currentSpace = spaces.find((space) => space.code === spaceCode);
   // Сохранённое пространство статьи: флаг зависит от него, а не от ещё не перенесённого выбора.
   const savedSpace = spaces.find((space) => space.code === savedPlace.spaceCode);
   const placeChanged = meta.editable && (spaceCode !== savedPlace.spaceCode || sectionId !== savedPlace.sectionId);
@@ -553,137 +556,49 @@ function WorkspaceBody({
 
   return (
     <div className="flex flex-col gap-4" data-testid="solution-workspace" data-save-status={status}>
-      <div className="grid gap-3 laptop:grid-cols-3">
-        <div className="flex flex-col gap-1 laptop:col-span-3">
-          <Label htmlFor="solution-title">{labels.title}</Label>
-          <Input
-            id="solution-title"
-            value={title}
-            maxLength={TITLE_MAX}
-            readOnly={!canWrite}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              changed({ title: event.target.value });
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-module">{labels.module}</Label>
-          <Select
-            id="solution-module"
-            value={moduleId}
-            disabled={!meta.editable}
-            onChange={(event) => void saveMeta({ moduleId: event.target.value })}
-          >
-            <option value="">{labels.noModule}</option>
-            {modules.map((m) => (
-              <option key={m.moduleId} value={m.moduleId}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <label className="flex items-start gap-2 text-sm laptop:col-span-2 laptop:self-end">
-          <input
-            type="checkbox"
-            checked={internal}
-            // Регламент только внутренний (KB-34): флаг у него не снимается. Новое пространство только для сотрудников
-            // тоже не примет статью для клиентов; из "Внутреннего" база сама переносит решение в "Для клиентов".
-            disabled={!meta.editable || (internal && (type === 'regulation' || (savedSpace?.maxAudience === 'internal' && savedSpace.code !== 'internal')))}
-            className="mt-1 size-4 accent-primary"
-            onChange={(event) => {
-              forcedByMove.current = false;
-              void saveMeta({ internal: event.target.checked });
-            }}
-          />
-          <span>
-            <span className="font-medium">{labels.internal}</span>
-            <span className="block text-secondary-foreground">{type === 'regulation' ? labels.place.regulationHint : labels.internalHint}</span>
-          </span>
-        </label>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-type">{labels.place.type}</Label>
-          <Select id="solution-type" value={type} disabled={!meta.editable} onChange={(event) => void saveMeta({ type: event.target.value as ArticleType })}>
-            {ARTICLE_TYPES.map((value) => (
-              <option key={value} value={value} disabled={!(ARTICLE_TYPE_RULES[value].audiences as readonly string[]).includes(internal ? 'internal' : 'clients')}>
-                {labels.place.types[value]}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-space">{labels.place.space}</Label>
-          {/* Выбор только меняет значение: просмотр списка стрелками не переносит статью. Перенос по кнопке (F2). */}
-          <Select
-            id="solution-space"
-            value={spaceCode}
-            disabled={!meta.editable}
-            aria-describedby="solution-space-hint"
-            onChange={(event) => {
-              const value = event.target.value;
-              setSpaceCode(value);
-              setSectionId(value === savedMeta.current.spaceCode ? savedMeta.current.sectionId : '');
-            }}
-          >
-            {spaces.map((space) => (
-              <option key={space.code} value={space.code}>
-                {space.name}
-              </option>
-            ))}
-          </Select>
-          <span id="solution-space-hint" className="text-xs text-secondary-foreground">
-            {labels.place.spaceHint}
-          </span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-section">{labels.place.section}</Label>
-          <Select id="solution-section" value={sectionId} disabled={!meta.editable} onChange={(event) => setSectionId(event.target.value)}>
-            <option value="">{labels.place.noSection}</option>
-            {(currentSpace?.sections ?? []).map((section) => (
-              <option key={section.sectionId} value={section.sectionId}>
-                {section.path}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {placeChanged && (
-          <div className="flex flex-wrap items-center gap-2 laptop:col-span-3">
-            <Button variant="secondary" size="small" onClick={() => void applyPlace()}>
-              {labels.place.apply}
-            </Button>
-            <span className="text-xs text-secondary-foreground">{labels.place.pending}</span>
-          </div>
-        )}
-      </div>
-      {moved && (
-        <p role="status" className="text-sm text-secondary-foreground" data-testid="solution-moved">
-          {moved}
-        </p>
-      )}
-      {metaError && <Alert tone="danger">{metaError}</Alert>}
+      <Header
+        labels={labels}
+        canWrite={canWrite}
+        editable={meta.editable}
+        modules={modules}
+        spaces={spaces}
+        title={title}
+        moduleId={moduleId}
+        internal={internal}
+        type={type}
+        spaceCode={spaceCode}
+        sectionId={sectionId}
+        internalLocked={internal && (type === 'regulation' || (savedSpace?.maxAudience === 'internal' && savedSpace.code !== 'internal'))}
+        placeChanged={placeChanged}
+        moved={moved}
+        metaError={metaError}
+        onTitle={(value) => {
+          setTitle(value);
+          changed({ title: value });
+        }}
+        onModule={(value) => void saveMeta({ moduleId: value })}
+        onInternal={(value) => {
+          forcedByMove.current = false;
+          void saveMeta({ internal: value });
+        }}
+        onType={(value) => void saveMeta({ type: value })}
+        onSpace={(value) => {
+          setSpaceCode(value);
+          setSectionId(value === savedMeta.current.spaceCode ? savedMeta.current.sectionId : '');
+        }}
+        onSection={setSectionId}
+        onApplyPlace={() => void applyPlace()}
+      />
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
-      {status === 'conflict' ? (
-        <Alert tone="danger">
-          {labels.status.conflict}{' '}
-          <Button variant="secondary" size="small" onClick={() => window.location.reload()}>
-            {labels.reload}
-          </Button>
-        </Alert>
-      ) : (
-        canWrite && (
-          <p role="status" aria-live="polite" className="text-sm text-secondary-foreground" data-testid="save-status">
-            {statusText}
-          </p>
-        )
-      )}
+      <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText} />
       {
         <SolutionEditor
           initial={start.doc}
           labels={labels.editor}
           editable={canWrite}
           imageSrc={(fileId) => `${filePath}/${fileId}`}
-          insertImage={requestImage}
+          pickImage={requestImage}
           onPasteImage={canWrite ? onPasteImage : undefined}
           onReady={onReady}
           findingIds={review.findings.flatMap((finding) => (finding.blockId ? [finding.blockId] : []))}
@@ -692,17 +607,19 @@ function WorkspaceBody({
           onChange={(doc) => changed({ doc: JSON.parse(JSON.stringify(doc)) as SolutionDoc })}
         />
       }
-      <ReviewPanel
-        review={review}
-        isMachine={isMachine}
-        canWrite={canWrite}
-        canPublish={canPublish}
-        archived={archived}
-        saved={status === 'saved'}
-        labels={labels.review}
-        onShow={showFinding}
-        onPublish={publish}
-        onTextRead={textRead}
+      <SidePanel
+        review={{
+          review,
+          isMachine,
+          canWrite,
+          canPublish,
+          archived,
+          saved: status === 'saved',
+          labels: labels.review,
+          onShow: showFinding,
+          onPublish: publish,
+          onTextRead: textRead,
+        }}
       />
       {/* Окно разметки грузится при первом открытии: его файл не входит в первый экран. */}
       {canWrite && shot.open && (

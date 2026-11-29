@@ -122,7 +122,7 @@ function tools(labels: SolutionEditorLabels, image: ImageSource): Tool[][] {
         icon: ImagePlus,
         run: (e) => {
           if (typeof image !== 'function') return insertImageNode(e, image);
-          // Окно загрузки и разметки снимка: изображение встаёт туда, где был курсор.
+          // Выбор изображения страницей: изображение встаёт туда, где был курсор.
           const at = e.state.selection.from;
           void image().then((result) => {
             if (!result || e.isDestroyed) return;
@@ -211,10 +211,11 @@ export type SolutionEditorProps = {
   /** Адрес файла решения для показа изображения: в документе хранится только fileId (план M5, решение 16). */
   imageSrc: ImageSrcResolver;
   /**
-   * Кнопка "Изображение": готовый файл (страница пробы) или окно загрузки и разметки снимка (страница решения,
-   * задача 3), которое отдаёт проверенный файл или null.
+   * Кнопка "Изображение": готовый файл (страница пробы) или выбор изображения страницей (страница решения: окно загрузки
+   * и разметки снимка, задача 3; веха K1: медиатека), который отдаёт проверенный файл или null. Редактор сам окно
+   * загрузки не открывает.
    */
-  insertImage: ImageSource;
+  pickImage: ImageSource;
   /** Снимок экрана вставлен из буфера прямо в текст: страница открывает окно разметки (UX-W-03). */
   onPasteImage?: ((file: File) => void) | undefined;
   /** Блоки с находками проверки FR-SOL-04: подсвечиваются (задача 4). */
@@ -229,7 +230,7 @@ export type SolutionEditorProps = {
   exposeForTests?: boolean;
 };
 
-export function SolutionEditor({ initial, labels, imageSrc, insertImage, onPasteImage, findingIds, onReady, editable = true, onChange, exposeForTests }: SolutionEditorProps) {
+export function SolutionEditor({ initial, labels, imageSrc, pickImage, onPasteImage, findingIds, onReady, editable = true, onChange, exposeForTests }: SolutionEditorProps) {
   const pasteImage = useRef(onPasteImage);
   useEffect(() => {
     pasteImage.current = onPasteImage;
@@ -275,7 +276,7 @@ export function SolutionEditor({ initial, labels, imageSrc, insertImage, onPaste
   if (!editor) return <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />;
   return (
     <div className="rounded-card border border-border bg-card">
-      {editable && <Toolbar editor={editor} labels={labels} groups={tools(labels, insertImage)} />}
+      {editable && <Toolbar editor={editor} labels={labels} groups={tools(labels, pickImage)} />}
       <EditorContent editor={editor} />
     </div>
   );

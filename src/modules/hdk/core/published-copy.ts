@@ -1,0 +1,60 @@
+import 'server-only';
+import { sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import type { Locale } from '@/i18n/locales';
+import { solutionBodyText } from '../checks';
+import { collectImageFileIds, type SolutionDoc } from '../doc-schema';
+import { kbPublished } from '../schema';
+import type { ArticleRow } from './editor';
+import type { OriginalText } from './publish';
+
+// Модуль hdk, слой core: копия для читателей hdk_published (ТЗ 10.5), единственный источник текста для клиента. Сборка
+// вынесена из шага 5 publishTx и restoreTranslationCopiesTx (веха K1, задача 0): K1 и K2 добавляют шаги преобразования
+// документа копии в COPY_STEPS, не трогая publishTx.
+
+/** Версия, из которой собирается копия. slug: адрес языка; isOutdated: перевод отстал от оригинала (FR-SOL-18). */
+export type CopyVersion = { versionId: string; locale: Locale; title: string; slug: string; isMachine: boolean; isOutdated: boolean };
+
+/**
+ * Шаг преобразования документа копии: получает документ после предыдущего шага и отдаёт новый. Работает в транзакции
+ * публикации. Порядок шагов это порядок перечня.
+ */
+export type CopyStep = (tx: Tx, input: { article: ArticleRow; version: CopyVersion; doc: SolutionDoc }) => Promise<SolutionDoc>;
+
+/** Шаги преобразования документа копии. В K0 пусто: копия несёт документ версии как есть. */
+export const COPY_STEPS: readonly CopyStep[] = [];
+
+/**
+ * Строка копии для читателей. original: для перевода действующий оригинал, для оригинала null. Машинный перевод клиент
+ * видит с пометкой и ссылкой на оригинал (FR-SOL-06); у оригинала пометки нет. Пространство и раздел ставит база.
+ */
+export async function buildCopyTx(tx: Tx, article: ArticleRow, version: CopyVersion, doc: SolutionDoc, original: OriginalText | null) {
+  let copyDoc = doc;
+  for (const step of COPY_STEPS) copyDoc = await step(tx, { article, version, doc: copyDoc });
+  return {
+    versionId: version.versionId,
+    articleNumber: article.number,
+    audience: article.audience,
+    // Вид статьи на момент публикации (KB-34).
+    type: article.type,
+    title: version.title,
+    doc: copyDoc,
+    bodyText: solutionBodyText(copyDoc),
+    slug: version.slug,
+    moduleIds: article.moduleId ? [article.moduleId] : [],
+    // Файлы только чистые: проверено до публикации.
+    fileIds: collectImageFileIds(copyDoc),
+    originalLocale: article.originalLocale,
+    isMachine: original !== null && version.isMachine,
+    isOutdated: version.isOutdated,
+    publishedOn: sql`now()`,
+  };
+}
+
+/** Копия языка статьи: вставка или замена прежней. */
+export async function saveCopyTx(tx: Tx, article: ArticleRow, locale: Locale, copy: Awaited<ReturnType<typeof buildCopyTx>>): Promise<void> {
+  await tx
+    .insert(kbPublished)
+    .values({ articleId: article.articleId, locale, ...copy })
+    .onConflictDoUpdate({ target: [kbPublished.articleId, kbPublished.locale], set: copy });
+}

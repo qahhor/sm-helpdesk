@@ -6,11 +6,12 @@ import { enqueue, type StaffContext } from '@/modules/hdc/api';
 import { articleByNumberTx, currentVersion, foreignFileIdsTx, type ListRow, listArticlesTx, restoreVersionTx, saveDraftTx, updateMetaTx, versionByIdTx, versionsTx } from '../core/editor';
 import { originalPublishedTx, type Review, reviewTx } from '../core/publish';
 import { changedSinceTx, languagesTx, type LanguageRow } from '../core/translations';
-import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
+import { MAX_BLOCKS, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
 import { type LockHolder, lockHolderOf } from './locks';
 import { readAllowedDomains } from './publish';
 import { assertBlocksUsableTx } from '../core/reusable';
+import { invisibleArticleLinksTx, publishedLinkTargetsTx } from '../core/article-links';
 import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import {
@@ -260,6 +261,8 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if ((await foreignFileIdsTx(tx, article.articleId, data.doc)).length > 0) throw new HdkError('invalid_input');
+      // Веха K1, задача 1: ссылка на статью только на статью, видимую автору (K-T3).
+      if ((await invisibleArticleLinksTx(tx, data.doc)).length > 0) throw new HdkError('invalid_input');
       // Веха K1, задача 6: повторно используемые блоки видимы, действуют и не уже статьи (база проверяет то же).
       await assertBlocksUsableTx(tx, article, data.doc);
       const saved = await saveDraftTx(tx, {
@@ -375,4 +378,17 @@ export async function solutionLanguages(ctx: StaffContext, input: unknown): Prom
       languages: await languagesTx(tx, article),
     };
   });
+}
+
+const linksInput = z.strictObject({ numbers: z.array(number).max(MAX_BLOCKS), locale });
+
+/**
+ * Ссылки на статьи для предпросмотра сотрудника (веха K1, задача 1): заголовок опубликованной копии, видимой сотруднику,
+ * адрес его рабочего места. Статья не видна или ещё не опубликована: в ответе её нет ("Статья недоступна").
+ */
+export async function staffArticleLinks(ctx: StaffContext, input: unknown): Promise<Map<number, { title: string; href: string }>> {
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+  const data = parse(linksInput, input);
+  const targets = await withActor(ctx.actor, (tx) => publishedLinkTargetsTx(tx, data.numbers, [data.locale, ...LOCALES.filter((l) => l !== data.locale)]));
+  return new Map([...targets].map(([n, target]) => [n, { title: target.title, href: `/${data.locale}/agent/solutions/${n}` }]));
 }

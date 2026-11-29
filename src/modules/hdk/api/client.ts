@@ -7,8 +7,10 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import { consumeRateLimit, problemResponse, rateKey } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
+import { publishedLinkTargetsTx } from '../core/article-links';
 import { mediaByIdTx } from '../core/media';
 import { wasArchivedForClientsTx } from '../core/publish';
+import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { kbArticles, kbDeflectionEvents, kbPublished } from '../schema';
 import { parseSolutionRef } from '../slug';
@@ -44,6 +46,20 @@ export async function clientSolutionPage(ctx: Pick<ClientContext, 'actor'>, inpu
       return { kind: 'solution', solution, requestedLocale: requested.data, notTranslated: locale !== requested.data, canonicalRef: `${solution.number}-${solution.slug}` };
   }
   return (await withActor(SYSTEM, (tx) => wasArchivedForClientsTx(tx, ref.number))) ? { kind: 'archived', number: ref.number } : null;
+}
+
+const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
+
+/**
+ * Ссылки на статьи в документе страницы клиента (веха K1, задача 1; K-T3): заголовок и адрес только у статей, копия
+ * которых видна клиенту (политики hdk_published). Невидимой статьи в ответе нет, страница показывает "Статья недоступна".
+ */
+export async function clientArticleLinks(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<Map<number, { title: string; href: string }>> {
+  const parsed = linksInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const { numbers, locale } = parsed.data;
+  const targets = await withActor(ctx.actor, (tx) => publishedLinkTargetsTx(tx, numbers, [locale, ...FALLBACK.filter((l) => l !== locale)]));
+  return new Map([...targets].map(([number, target]) => [number, { title: target.title, href: `/${locale}/help/a/${number}-${target.slug}` }]));
 }
 
 /**

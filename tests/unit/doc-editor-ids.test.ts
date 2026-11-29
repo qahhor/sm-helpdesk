@@ -1,6 +1,6 @@
 import { getSchema } from '@tiptap/core';
 import { Fragment, Node as PmNode, Slice } from '@tiptap/pm/model';
-import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { EditorState, NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { BLOCK_TYPES, collectBlockIds, MARK_TYPES, parseSolutionDoc, type SolutionDoc } from '@/modules/hdk/doc-schema';
 import { moveBlock } from '@/ui/doc/editor/commands';
@@ -37,7 +37,8 @@ const topIds = (state: EditorState) => saved(state).blocks.map((b) => b.attrs.id
 
 describe('схема редактора и схема документа описывают одно и то же', () => {
   test('виды узлов и отметок редактора совпадают с закрытым списком', () => {
-    const parts = new Set(['doc', 'text', 'hardBreak', 'listItem', 'tableRow', 'tableCell', 'tableHeader']);
+    // Веха K1: заголовок сворачиваемого блока это часть блока details.
+    const parts = new Set(['doc', 'text', 'hardBreak', 'listItem', 'tableRow', 'tableCell', 'tableHeader', 'detailsSummary']);
     expect(Object.keys(schema.nodes).filter((n) => !parts.has(n)).sort()).toEqual([...BLOCK_TYPES].sort());
     expect(Object.keys(schema.marks).sort()).toEqual([...MARK_TYPES].sort());
   });
@@ -147,5 +148,46 @@ describe('устойчивые идентификаторы', () => {
 
   test('документ с идентификаторами при загрузке не меняется', () => {
     expect(assignMissingIds(state)).toBeNull();
+  });
+});
+
+// Веха K1, задача 1: новые блоки KB-37 держат устойчивые идентификаторы так же, как блоки этапа 1.
+describe('new blocks keep stable ids through copy, paste and move', () => {
+  const NEW = ['code0000001', 'details0001', 'alink000001', 'reuse0000001'];
+  let state: EditorState;
+  beforeAll(() => {
+    state = stateOf(fixture);
+  });
+
+  test.each(NEW)('copy of %s gets new ids, the original keeps its own', (id) => {
+    const node = state.doc.nodeAt(topPos(state, id))!;
+    const end = state.doc.content.size;
+    const next = apply(state, state.tr.replace(end, end, new Slice(Fragment.from(node), 0, 0)));
+    const ids = collectBlockIds(saved(next));
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const original of collectBlockIds(fixture)) expect(ids).toContain(original);
+    expect(ids.length).toBeGreaterThan(collectBlockIds(fixture).length);
+  });
+
+  test.each(NEW)('moving %s with the keyboard keeps every id', (id) => {
+    const pos = topPos(state, id);
+    const node = state.doc.nodeAt(pos)!;
+    const selection = node.isAtom ? NodeSelection.create(state.doc, pos) : TextSelection.near(state.doc.resolve(pos + 2));
+    let moved: EditorState | undefined;
+    moveBlock('up')(state.apply(state.tr.setSelection(selection)), (tr) => {
+      moved = apply(state, tr);
+    });
+    expect(moved).toBeDefined();
+    const top = topIds(moved!);
+    expect(top.indexOf(id)).toBe(topIds(state).indexOf(id) - 1);
+    expect(collectBlockIds(saved(moved!)).sort()).toEqual(collectBlockIds(fixture).sort());
+  });
+
+  test('cut and paste of details moves its inner ids with it', () => {
+    const from = topPos(state, 'details0001');
+    const node = state.doc.nodeAt(from)!;
+    const cut = apply(state, state.tr.delete(from, from + node.nodeSize));
+    const pasted = apply(cut, cut.tr.replace(0, 0, new Slice(Fragment.from(node), 0, 0)));
+    expect(collectBlockIds(saved(pasted)).sort()).toEqual(collectBlockIds(fixture).sort());
   });
 });

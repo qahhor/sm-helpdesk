@@ -13,10 +13,10 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
-import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
-import { completeFileAction, fileStatusAction, markReadAction, presignFileAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
+import type { PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
+import { markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
 import { markReplacedAction } from '../../kb/media/actions';
-import { waitForFindings } from '../../kb/media/upload-media';
+import { uploadMedia, waitForFindings } from '../../kb/media/upload-media';
 import { versionDiffAction } from './actions/versions';
 import type { ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
@@ -25,6 +25,7 @@ import { Header } from './workspace/Header';
 import { SidePanel } from './workspace/SidePanel';
 import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
 import { MediaPicker, type MediaPickerLabels } from './workspace/panels/MediaPicker';
+import { type ReusableChoice, ReusablePicker, type ReusablePickerLabels } from './workspace/panels/ReusablePicker';
 import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
 import type { VersionLabels } from './workspace/version-labels';
 
@@ -122,8 +123,6 @@ function withModule(review: SolutionReview, hasModule: boolean): SolutionReview 
   return { ...review, readiness: { ...review.readiness, items, ready: items.title && items.module && items.steps && items.textRead && !review.readiness.blocked && !extraBlocked(review) } };
 }
 
-const POLL_MS = 1000;
-const POLL_LIMIT = 60;
 
 function readBackup(key: string): Backup | null {
   try {
@@ -260,7 +259,13 @@ function WorkspaceBody({
   actions,
   panels,
   lock,
+  reusable,
 }: {
+  /**
+   * Веха K1, задачи 1 и 6: повторно используемые блоки. choices: что можно вставить в эту статью (окно выбора); names:
+   * названия всех видимых блоков для заставки в редакторе. Без него кнопки и пункта "/" блока нет.
+   */
+  reusable?: { choices: ReusableChoice[]; names: Record<string, string>; blockPath: string; labels: ReusablePickerLabels };
   /** Веха K1, задача 3: живая блокировка другого сотрудника при открытии и подписи баннера. */
   lock: { holder: LockHolder | null; labels: LockLabels };
   /** Веха K1, задача 2: подписи версий, есть ли опубликованная версия языка (разница в окне публикации), слоты. */
@@ -500,35 +505,12 @@ function WorkspaceBody({
     if (ok && leaving) forcedByMove.current = toStaffOnly ? forcedByMove.current || forced : false;
   };
 
-  const upload = useCallback(
-    async (blob: Blob, fileName: string): Promise<{ fileId: string } | { error: string }> => {
-      const presigned = await presignFileAction({
-        number,
-        fileName,
-        mime: blob.type,
-        size: blob.size,
-      });
-      if (!presigned.ok) return { error: presigned.code };
-      const put = await fetch(presigned.url, {
-        method: 'PUT',
-        headers: presigned.headers,
-        body: blob,
-      });
-      if (!put.ok) return { error: 'upload_failed' };
-      const completed = await completeFileAction({ fileId: presigned.fileId });
-      if (!completed.ok) return { error: completed.code };
-      // Проверку антивирусом делает фоновый процесс: окно ждёт итога.
-      for (let i = 0; i < POLL_LIMIT; i++) {
-        const state = await fileStatusAction({ fileId: presigned.fileId });
-        if (!state.ok) return { error: state.code };
-        if (state.status === 'clean') return { fileId: presigned.fileId };
-        if (state.status !== 'pending') return { error: state.status };
-        await new Promise((resolve) => window.setTimeout(resolve, POLL_MS));
-      }
-      return { error: 'scan_timeout' };
-    },
-    [number],
-  );
+  // Веха K1, задача 4: снимок окна и рисунки из вставки кладутся в медиатеку пространства статьи (uploadMedia):
+  // хеш для повтора, карантин, антивирус; в документ идёт { fileId: mediaId }.
+  const upload = useCallback(async (blob: Blob, fileName: string): Promise<{ fileId: string } | { error: string }> => {
+    const result = await uploadMedia(blob, { number }, fileName);
+    return 'error' in result ? result : { fileId: result.mediaId };
+  }, [number]);
 
   const requestImage = useCallback(
     () =>
@@ -545,6 +527,51 @@ function WorkspaceBody({
       setShot({ open: true, image });
     });
   }, []);
+  // Веха K1, задача 1: рисунки data: из вставки идут тем же путём, что снимок: карантин, антивирус, затем изображение.
+  const [pasteFailed, setPasteFailed] = useState(0);
+  const [pastePii, setPastePii] = useState<string[]>([]);
+  const onPasteImages = useCallback(
+    (files: File[]) => {
+      void (async () => {
+        let failed = 0;
+        const inserted: string[] = [];
+        for (const file of files) {
+          const result = await upload(file, file.name);
+          if ('fileId' in result) {
+            editorApi.current?.insertImage({ fileId: result.fileId, alt: '' });
+            inserted.push(result.fileId);
+          } else failed += 1;
+        }
+        setPasteFailed(failed);
+        // Веха K1, задача 8: находки персональных данных на вставленных рисунках; размыть можно окном снимка.
+        const kinds = new Set<string>();
+        for (const fileId of inserted) for (const finding of await waitForFindings(fileId)) kinds.add(finding.kind);
+        setPastePii([...kinds]);
+      })();
+    },
+    [upload],
+  );
+  // Веха K1, задачи 1 и 6: выбор повторно используемого блока окном ReusablePicker.
+  const [picking, setPicking] = useState(false);
+  const pickDone = useRef<((choice: PickedReusable | null) => void) | null>(null);
+  const pickReusable = useCallback(
+    () =>
+      new Promise<PickedReusable | null>((resolve) => {
+        pickDone.current = resolve;
+        setPicking(true);
+      }),
+    [],
+  );
+  const reusableNames = reusable?.names;
+  const reusablePath = reusable?.blockPath;
+  const reusableBlock = useCallback(
+    (blockId: string) => {
+      const name = reusableNames?.[blockId.toLowerCase()];
+      return name ? { name, href: `${reusablePath}/${blockId.toLowerCase()}` } : null;
+    },
+    [reusableNames, reusablePath],
+  );
+
   const onReady = useCallback((api: { insertImage: (image: { fileId: string; alt: string }) => void }) => {
     editorApi.current = api;
   }, []);
@@ -666,6 +693,9 @@ function WorkspaceBody({
           imageSrc={(fileId) => `${filePath}/${fileId}`}
           pickImage={requestImage}
           onPasteImage={canWrite ? onPasteImage : undefined}
+          onPasteImages={canWrite ? onPasteImages : undefined}
+          pickReusable={canWrite && reusable ? pickReusable : undefined}
+          reusableBlock={reusableBlock}
           onReady={onReady}
           findingIds={review.findings.flatMap((finding) => (finding.blockId ? [finding.blockId] : []))}
           // Узлы ProseMirror несут атрибуты не простыми объектами: серверное действие их не передаёт. Копия через JSON
@@ -702,6 +732,24 @@ function WorkspaceBody({
       >
         {panels}
       </SidePanel>
+      {pasteFailed > 0 && labels.editor.blocks && <Alert tone="danger">{labels.editor.blocks.pasteFailed.replace('{count}', String(pasteFailed))}</Alert>}
+      {pastePii.length > 0 && labels.screenshot.ocr && (
+        <Alert tone="danger">
+          {labels.screenshot.ocr.found.replace('{kinds}', pastePii.map((kind) => labels.screenshot.ocr?.kinds[kind] ?? kind).join(', '))} {labels.screenshot.ocr.hint}
+        </Alert>
+      )}
+      {canWrite && reusable && picking && (
+        <ReusablePicker
+          open={picking}
+          blocks={reusable.choices}
+          labels={reusable.labels}
+          onDone={(choice) => {
+            setPicking(false);
+            pickDone.current?.(choice ? { blockId: choice.blockId, name: choice.name } : null);
+            pickDone.current = null;
+          }}
+        />
+      )}
       {/* Окно разметки грузится при первом открытии: его файл не входит в первый экран. */}
       {canWrite && shot.open && (
         <ScreenshotMarkup

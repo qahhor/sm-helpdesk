@@ -133,3 +133,47 @@ test('заготовка решения без правок не даёт кли
   // Сотруднику в предпросмотре заготовка видна целиком.
   expect(renderToStaticMarkup(<DocView doc={parseSolutionDoc(template)} labels={labels} />)).toContain('Что сделать');
 });
+
+// Веха K1, задача 1: новые блоки KB-37 (план K1, решения 2 и 17).
+const k1Labels: DocViewLabels = {
+  ...labels,
+  articleUnavailable: 'Статья недоступна',
+  video: 'Смотреть на сайте',
+  reusable: 'Повторно используемый блок',
+  reusableOpen: 'Открыть блок',
+};
+const articleLinks = (number: number) => (number === 42 ? { title: 'Остатки по складам', href: '/ru/help/a/42-ostatki' } : null);
+
+test('every new block renders by its component without dangerouslySetInnerHTML', () => {
+  const out = renderToStaticMarkup(<DocView doc={doc} labels={k1Labels} imageSrc={imageSrc} articleLinks={articleLinks} />);
+  expect(out).toMatch(/<pre[^>]*data-block="code0000001"[^>]*><code>ORA-20001: Не хватает остатка\n {2}at sale.post<\/code><\/pre>/);
+  expect(out).toMatch(/<details[^>]*data-block="details0001"[^>]*><summary[^>]*>Если склад не задан<\/summary>/);
+  // Шаги внутри сворачиваемого блока нумеруются своим списком.
+  expect(out).toMatch(/<details[^>]*>[\s\S]*<ol[^>]*data-steps[^>]*>[\s\S]*Откройте настройки склада[\s\S]*<\/details>/);
+  expect(out).toMatch(/<figure[^>]*data-block="img00000002"[^>]*>[\s\S]*<figcaption[^>]*>Остатки по складам<\/figcaption><\/figure>/);
+  expect(out).toMatch(/<a[^>]*data-block="alink000001"[^>]*href="\/ru\/help\/a\/42-ostatki"[^>]*>Остатки по складам<\/a>/);
+  // Повторно используемый блок без подстановки (предпросмотр сотрудника) показывается заставкой без содержимого.
+  expect(out).toMatch(/data-block="reuse0000001"[^>]*>[\s\S]*Повторно используемый блок/);
+  for (const p of collectProps(DocView({ doc, labels: k1Labels, imageSrc, articleLinks }))) expect(p).not.toHaveProperty('dangerouslySetInnerHTML');
+});
+
+test('video renders a placeholder and no iframe until clicked', () => {
+  const withVideo = {
+    version: 1,
+    blocks: [{ type: 'video', attrs: { id: 'video000001', provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Как провести документ' } }],
+  } as SolutionDoc;
+  const out = renderToStaticMarkup(<DocView doc={withVideo} labels={k1Labels} />);
+  expect(out).not.toMatch(/<iframe|<object|<embed|<img|<script|<video/);
+  // Ни одного обращения браузера к сайту видео при открытии страницы: только ссылка, адрес из кода поставщика.
+  expect(out).toMatch(/<a[^>]*href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ"[^>]*rel="noopener noreferrer nofollow"[^>]*>/);
+  expect(out).toContain('Как провести документ');
+  expect(out).toContain('Смотреть на сайте');
+});
+
+test('articleLink to an invisible article shows no title', () => {
+  const out = renderToStaticMarkup(<DocView doc={doc} labels={k1Labels} articleLinks={() => null} />);
+  expect(out).toMatch(/<p[^>]*data-block="alink000001"[^>]*>Статья недоступна<\/p>/);
+  expect(out).not.toContain('Остатки по складам</a>');
+  // Без карты видимых статей (страница её не передала) ссылка тоже недоступна.
+  expect(renderToStaticMarkup(<DocView doc={doc} labels={k1Labels} />)).toMatch(/data-block="alink000001"[^>]*>Статья недоступна/);
+});

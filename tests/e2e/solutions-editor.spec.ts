@@ -179,7 +179,7 @@ test('снимок экрана: файл, разметка стрелкой и 
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(640);
   await expect(saveStatus(page)).toHaveText(/Сохранено в/, { timeout: 15_000 });
   const [file] = await dbRows<{ scan_status: string; storage_key: string }>(
-    `select f.scan_status, f.storage_key from hdk_article_files f join hdk_articles a using (article_id) where a.number = $1`,
+    `select m.scan_status, m.storage_key from hdk_media m join hdk_media_usages u using (media_id) join hdk_articles a on a.article_id = u.article_id where a.number = $1`,
     [number],
   );
   expect(file?.scan_status).toBe('clean');

@@ -41,7 +41,7 @@ export type PresignedFile = {
   headers: Record<string, string>;
 };
 
-/** Ссылка на загрузку изображения решения в медиатеку пространства статьи: PNG, JPEG, WebP до 5 МБ (KB-59). */
+/** Ссылка на загрузку изображения решения в медиатеку пространства статьи: PNG, JPEG, WebP до 5 МБ (KB-59), 30 ссылок в час на сотрудника. */
 export async function presignSolutionFile(ctx: StaffContext, input: unknown): Promise<PresignedFile> {
   requireWriter(ctx);
   // Тип, размер и имя проверяет схема медиатеки; хеша редактор этапа 1 не присылает: каждая загрузка новая строка.

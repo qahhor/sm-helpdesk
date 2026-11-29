@@ -16,3 +16,5 @@ export { STAFF_NOTE_MAX } from '../pref';
 export { REUSABLE_NAME_MAX } from '../pref';
 // Веха K2, поток Г: состояния версии, группы "Мои задачи" и массовые действия.
 export { BULK_ACTIONS, BULK_MAX, type BulkAction, type BulkRefusal, APPROVAL_STEPS_MAX, REVIEW_COMMENT_MAX, TASKS_GROUP_LIMIT, VERSION_STATES, type VersionState } from '../pref';
+// Веха K1, задача 1: предел и виды изображения для вставки из буфера (KB-59, решение 0201).
+export { FILE_MIMES, MEDIA_MAX_BYTES, type FileMime, KB_AUDIENCES } from '../pref';

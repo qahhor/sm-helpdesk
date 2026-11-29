@@ -3,7 +3,8 @@ import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { solutionBodyText } from '../checks';
-import { collectImageFileIds, type SolutionDoc } from '../doc-schema';
+import { collectImageFileIds, safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
+import { HdkError } from '../error';
 import { collectReusableBlockIds } from '../reusable-node';
 import { kbArticleVersions, kbPublished } from '../schema';
 import type { ArticleRow } from './editor';
@@ -37,6 +38,9 @@ export const COPY_STEPS: readonly CopyStep[] = [reusableCopyStep, mediaAltCopySt
 export async function buildCopyTx(tx: Tx, article: ArticleRow, version: CopyVersion, doc: SolutionDoc, original: OriginalText | null) {
   let copyDoc = doc;
   for (const step of COPY_STEPS) copyDoc = await step(tx, { article, version, doc: copyDoc });
+  // Веха K1, задача 1 (KB-59, K-T5): копия для читателей проходит ту же схему, что черновик. Подстановка блоков могла
+  // вывести документ за пределы (200 КБ текста, 60 изображений): такая копия не пишется, публикация не проходит.
+  if (!safeParseSolutionDoc(copyDoc).success) throw new HdkError('not_ready');
   // "Коротко" и версия Smartup публикуемой версии (веха K1, задача 2): читаются из строки версии, вызовы не меняются.
   const [fields] = await tx
     .select({ summary: kbArticleVersions.summary, productVersion: kbArticleVersions.productVersion })

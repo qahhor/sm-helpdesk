@@ -33,14 +33,15 @@ test('author creates an instruction from the list: space, section, template, and
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('База знаний');
     await page.getByRole('link', { name: 'Новая статья' }).click();
     await expect(page).toHaveURL(/\/ru\/agent\/kb\/new$/);
-    await page.getByLabel('Заголовок').fill(title);
-    await page.getByLabel('Пространство').selectOption({ label: 'Для клиентов' });
-    await page.getByLabel('Раздел').selectOption({ label: name });
-    await page.getByLabel('Вид статьи').selectOption({ label: 'Инструкция' });
+    const form = page.getByTestId('kb-new');
+    await form.getByLabel('Заголовок').fill(title);
+    await form.getByLabel('Пространство').selectOption({ label: 'Для клиентов' });
+    await form.getByLabel('Раздел').selectOption({ label: name });
+    await form.getByLabel('Вид статьи').selectOption({ label: 'Инструкция' });
     // Шаблоны вида и языка: по умолчанию выбран шаблон по умолчанию.
-    await expect(page.getByLabel('Шаблон')).toHaveValue(/[0-9a-f-]{36}/);
-    await expect(page.getByLabel('Шаблон').locator('option:checked')).toHaveText('Инструкция');
-    await page.getByRole('button', { name: 'Создать статью' }).click();
+    await expect(form.getByLabel('Шаблон')).toHaveValue(/[0-9a-f-]{36}/);
+    await expect(form.getByLabel('Шаблон').locator('option:checked')).toHaveText('Инструкция');
+    await form.getByRole('button', { name: 'Создать статью' }).click();
     await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
     // В редакторе блоки шаблона инструкции.
     const editor = page.getByRole('textbox').filter({ hasText: 'Что понадобится' });

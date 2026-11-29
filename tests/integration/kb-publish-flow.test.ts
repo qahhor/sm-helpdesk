@@ -297,3 +297,19 @@ test('urgent flag is set only by a publisher and an urgent draft does not publis
   expect(await publicCopy(pub.d.articleId)).toEqual({ audience: 'public', title: 'Как открыть отчёт' });
   expect(await versionState(v2)).toBe('draft');
 });
+
+test('policy changed after scheduling returns the version to approved and notifies', async () => {
+  // Находка B6: правило Справки ужесточили после назначения даты; задача возвращает версию в утверждённые с
+  // уведомлением, а не повторяет отказ каждую минуту.
+  const { d, author, care } = await publicHelp('Прежний текст');
+  const v2 = await editPublished(author, d, 'Плановый текст');
+  await approve(author, d, v2, { first: await member('agent_l2', 3, ['help']), final: care });
+  expect(await publish(care, d, v2, { mode: 'schedule', scheduledAt: later(30).toISOString() })).toMatchObject({ status: 'scheduled' });
+  await pools.root.query(`update hdk_spaces set approval_policy = jsonb_set(approval_policy, '{steps}', '3') where code = 'help'`);
+  expect(await publishDue(SYSTEM, later(31))).toEqual({ published: 0, stale: 1 });
+  expect(await versionState(v2)).toBe('approved');
+  expect(await publicCopy(d.articleId)).toEqual({ audience: 'public', title: 'Прежний текст' });
+  expect((await audit('kb.schedule_stale')).map((r) => r.diff)).toEqual([expect.objectContaining({ reason: 'not_allowed' })]);
+  expect((await notices('kb_schedule_stale')).map((n) => n.user_id)).toEqual([care.userId]);
+  expect(await publishDue(SYSTEM, later(32))).toEqual({ published: 0, stale: 0 });
+});

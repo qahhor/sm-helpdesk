@@ -38,7 +38,18 @@ export function TrialEditor({
   const latest = useRef<{ version: 1; blocks: unknown[] }>(initial);
   return (
     <div className="flex flex-col gap-2">
-      <SolutionEditor initial={initial} labels={labels} imageSrc={() => imagePath} pickImage={insertImage} onChange={(doc) => (latest.current = doc)} exposeForTests />
+      <SolutionEditor
+        initial={initial}
+        labels={labels}
+        imageSrc={() => imagePath}
+        pickImage={insertImage}
+        // Веха K1, задача 1: рисунки data: из вставки. Загрузки на странице пробы нет: число файлов видит браузерный тест.
+        onPasteImages={(files) => {
+          (window as unknown as { __pastedImages?: number }).__pastedImages = files.length;
+        }}
+        onChange={(doc) => (latest.current = doc)}
+        exposeForTests
+      />
       <div>
         <Button onClick={() => router.push(`?doc=${toBase64Url(JSON.stringify(latest.current))}`, { scroll: false })}>{saveLabel}</Button>
       </div>

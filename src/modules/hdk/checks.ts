@@ -182,11 +182,29 @@ export function normalizeDomain(input: string): string | null {
 
 type TextBlock = { blockId: string; text: string; hrefs: string[] };
 
-/** Текстовые блоки документа (абзацы и заголовки, в том числе внутри шагов, списков, предупреждений и таблиц). */
+/**
+ * Текстовые блоки документа (абзацы и заголовки, в том числе внутри шагов, списков, предупреждений и таблиц). Веха K1,
+ * задача 1: код и заголовок сворачиваемого блока входят своим текстом, подпись изображения и заголовок видео тоже;
+ * ссылка на статью и повторно используемый блок своего текста в документе не имеют.
+ */
 function textBlocks(doc: SolutionDoc): TextBlock[] {
   const blocks: TextBlock[] = [];
-  const walk = (node: { type: string; attrs?: { id?: unknown }; content?: unknown[] }) => {
-    if ((node.type === 'paragraph' || node.type === 'heading') && typeof node.attrs?.id === 'string') {
+  const plain = (content: unknown[] | undefined) => (content ?? []).map((child) => (child as { text?: string }).text ?? '').join('');
+  const walk = (node: { type: string; attrs?: { id?: unknown; caption?: unknown; title?: unknown }; content?: unknown[] }) => {
+    const id = typeof node.attrs?.id === 'string' ? node.attrs.id : null;
+    if (node.type === 'codeBlock' && id) {
+      blocks.push({ blockId: id, text: plain(node.content), hrefs: [] });
+      return;
+    }
+    if (node.type === 'details' && id) {
+      const [summary, ...rest] = node.content ?? [];
+      blocks.push({ blockId: id, text: plain((summary as { content?: unknown[] } | undefined)?.content), hrefs: [] });
+      for (const child of rest) if (child && typeof child === 'object') walk(child as typeof node);
+      return;
+    }
+    if (node.type === 'image' && id && typeof node.attrs?.caption === 'string') blocks.push({ blockId: id, text: node.attrs.caption, hrefs: [] });
+    if (node.type === 'video' && id && typeof node.attrs?.title === 'string') blocks.push({ blockId: id, text: node.attrs.title, hrefs: [] });
+    if ((node.type === 'paragraph' || node.type === 'heading') && id) {
       const hrefs: string[] = [];
       const text = (node.content ?? [])
         .map((child) => {
@@ -196,7 +214,7 @@ function textBlocks(doc: SolutionDoc): TextBlock[] {
           return inline.text ?? '';
         })
         .join('');
-      blocks.push({ blockId: node.attrs.id, text, hrefs });
+      blocks.push({ blockId: id, text, hrefs });
       return;
     }
     for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as typeof node);

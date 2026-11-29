@@ -87,8 +87,19 @@
         }
       ]
     },
-    { "type": "image", "attrs": { "id": "img00000002", "fileId": "019ab8c0-0000-7000-8000-000000000002", "alt": "" } },
+    { "type": "image", "attrs": { "id": "img00000002", "fileId": "019ab8c0-0000-7000-8000-000000000002", "alt": "", "caption": "Остатки по складам" } },
     { "type": "paragraph", "attrs": { "id": "pempty00001" } },
+    { "type": "codeBlock", "attrs": { "id": "code0000001" }, "content": [{ "type": "text", "text": "ORA-20001: Не хватает остатка\n  at sale.post" }] },
+    {
+      "type": "details",
+      "attrs": { "id": "details0001" },
+      "content": [
+        { "type": "detailsSummary", "content": [{ "type": "text", "text": "Если склад не задан" }] },
+        { "type": "paragraph", "attrs": { "id": "pdetails001" }, "content": [{ "type": "text", "text": "Задайте склад по умолчанию." }] },
+        { "type": "step", "attrs": { "id": "stepdet0001" }, "content": [{ "type": "paragraph", "attrs": { "id": "pstepdet001" }, "content": [{ "type": "text", "text": "Откройте настройки склада" }] }] }
+      ]
+    },
+    { "type": "articleLink", "attrs": { "id": "alink000001", "articleNumber": 42 } },
     { "type": "reusableBlock", "attrs": { "id": "reuse0000001", "blockId": "019ab8c0-0000-7000-8000-0000000000bb" } }
   ]
 }

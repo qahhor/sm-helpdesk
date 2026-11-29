@@ -39,7 +39,7 @@ export type PresignedFile = {
   headers: Record<string, string>;
 };
 
-/** Ссылка на загрузку изображения решения: PNG, JPEG, WebP до 10 МБ, 30 ссылок в час на сотрудника. */
+/** Ссылка на загрузку изображения решения: PNG, JPEG, WebP до 5 МБ (KB-59), 30 ссылок в час на сотрудника. */
 export async function presignSolutionFile(ctx: StaffContext, input: unknown): Promise<PresignedFile> {
   requireWriter(ctx);
   const data = parse(presignInput, input);

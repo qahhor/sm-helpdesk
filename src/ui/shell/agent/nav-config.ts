@@ -29,6 +29,8 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
       { key: 'solutions', href: '/agent/solutions', availableFrom: 'M5' },
       // Список статей базы знаний (веха K1, задача 9; ТЗ 18.11): любой сотрудник, статьи по уровню в пространстве.
       { key: 'kb', href: '/agent/kb', availableFrom: 'K1' },
+      // "Мои задачи" базы знаний (веха K2, задача 7; UX-W-10): каждому сотруднику, строки только видимых пространств.
+      { key: 'kbTasks', href: '/agent/kb/tasks', availableFrom: 'K2', labelKey: 'agent.kb.tasks.nav' },
       // Кандидаты в решения (веха M5c, решение 29): роли с правом черновика решения, product нет.
       { key: 'candidates', href: '/agent/candidates', availableFrom: 'M5c', roles: ['agent_l1', 'agent_l2', 'care', 'admin'] },
       { key: 'problems', href: '/agent/problems', availableFrom: 'M5c' },
@@ -58,7 +60,7 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
 ];
 
 /** Включённые вехи. Каждая веха, которая приносит раздел рабочего места, добавляет сюда свой код. */
-export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1']);
+export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2']);
 
 /**
  * Пункты группы, чьи вехи включены и которые доступны роли сотрудника. Без роли (витрина): только общие пункты.

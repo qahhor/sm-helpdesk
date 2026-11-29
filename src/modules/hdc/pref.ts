@@ -280,6 +280,11 @@ export const AUDIT_ACTIONS = [
   'kb.tag_saved',
   'kb.tag_deleted',
   'kb.article_tagged',
+  // Версии статьи (веха K1, задачи 2 и 3; решения 0202, 0203): правка опубликованной начата, откат к прежней версии,
+  // черновик передан другому автору.
+  'solution.edit_started',
+  'solution.rolled_back',
+  'kb.lock_handed_over',
   // Шаблоны статей (веха K1, задача 5; решение 0205): шаблон создан или изменён, удалён.
   'kb.template_saved',
   'kb.template_deleted',
@@ -313,6 +318,8 @@ export const AUDIT_ACTIONS = [
   'kb.needs_review_marked',
   'kb.verify_escalated',
   'kb.owner_changed',
+  // Массовые действия (веха K2, задача 8; решение 0215): итог массового действия с числами (kb.owner_changed выше).
+  'kb.bulk_action',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

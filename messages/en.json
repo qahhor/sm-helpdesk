@@ -115,7 +115,7 @@
         "title": "Emails",
         "intro": "Notifications in the portal always arrive. Here you choose which emails to get.",
         "own": "About my requests",
-        "watched": "About colleagues’ requests I follow",
+        "watched": "About colleagues' requests I follow",
         "mention": "About mentions in notes",
         "breach": "About missed deadlines",
         "save": "Save",
@@ -667,7 +667,9 @@
         "thanks": "Thank you! Glad it worked.",
         "sorry": "Sorry about that. Create a request and we will sort it out together.",
         "failed": "Could not send your answer. Try later."
-      }
+      },
+      "summary": "In short",
+      "productVersion": "Applies to Smartup version {version}"
     },
     "tez": {
       "signature": "Tez · AI assistant",
@@ -1459,7 +1461,9 @@
             "created_from_candidate": "Solution created from a candidate",
             "created_from_code": "Solution draft created from an error catalog entry",
             "space_changed": "Solution moved to another space or section",
-            "type_changed": "Solution type changed"
+            "type_changed": "Solution type changed",
+            "edit_started": "Editing of a published solution started",
+            "rolled_back": "Solution rolled back to an earlier version"
           },
           "client": {
             "embed_session": "Widget session inside Smartup"
@@ -1578,7 +1582,9 @@
             "verified": "Article confirmed as up to date",
             "needs_review_marked": "Article marked as needing review",
             "verify_escalated": "Article review passed to the space managers",
-            "owner_changed": "Article owner changed"
+            "owner_changed": "Article owner changed",
+            "bulk_action": "Bulk action on articles",
+            "lock_handed_over": "Article draft handed over to another author"
           }
         },
         "words": {
@@ -1669,7 +1675,7 @@
         "clock": "Counting",
         "clockBusiness": "Working hours",
         "clock24x7": "Round the clock",
-        "firstResponseHint": "60 minutes is 1 hour, 480 minutes is 8 hours. A target in working days falls at the same time of day; outside that day’s hours it moves to the end of the working day.",
+        "firstResponseHint": "60 minutes is 1 hour, 480 minutes is 8 hours. A target in working days falls at the same time of day; outside that day's hours it moves to the end of the working day.",
         "calendarTitle": "Working hours",
         "timeZone": "Time zone",
         "week": "Weekly schedule",
@@ -5027,7 +5033,232 @@
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
           "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        },
+        "policy": {
+          "title": "Approval rule",
+          "intro": "How many review steps an article goes through before publication and who approves the last step. The change is written to the audit log and needs a recent sign-in.",
+          "steps": "Review steps",
+          "stepsHint": "From 1 to {max}.",
+          "selfPublish": "A publisher may approve and publish their own article",
+          "selfPublishHint": "If off, the author does not approve or publish their own article: another staff member does.",
+          "finalRoles": "The last step is approved by",
+          "finalRolesHint": "If no role is selected, any staff member with the reviewer level approves.",
+          "notifyEmail": "Send approval emails",
+          "notifyEmailHint": "In addition to the portal notification, the reviewer and the author get an email.",
+          "save": "Save rule",
+          "done": "The approval rule is saved.",
+          "errors": {
+            "forbidden": "The rule is changed by the space manager.",
+            "stale_session": "The rule can be changed only after a recent sign-in: sign in again.",
+            "invalid_input": "Check the rule fields.",
+            "not_found": "The space was not found.",
+            "conflict_space": "The space has already changed: refresh the page."
+          },
+          "reauth": "Sign in again"
         }
+      },
+      "tasks": {
+        "nav": "My tasks",
+        "title": "My tasks",
+        "intro": "Articles waiting for your action. Only spaces you have access to are listed.",
+        "kb": "Knowledge base",
+        "groups": {
+          "waitingReview": {
+            "title": "Waiting for my review",
+            "empty": "No articles are waiting for your review."
+          },
+          "followUp": {
+            "title": "Follow-up review of urgent edits",
+            "empty": "No urgent edits are waiting for your review."
+          },
+          "returned": {
+            "title": "Returned to me",
+            "empty": "No articles were returned to you."
+          },
+          "drafts": {
+            "title": "My drafts",
+            "empty": "No drafts."
+          },
+          "waitingPublish": {
+            "title": "Waiting for publication",
+            "empty": "No approved articles are waiting for publication."
+          },
+          "outcomes": {
+            "title": "Under review by outcomes",
+            "empty": "No articles where clients often answer \"Did not help\"."
+          }
+        },
+        "groupsLabel": "Task groups",
+        "count": "{count, plural, one {# article} other {# articles}}",
+        "step": "Step {step} of {steps}",
+        "openComments": "{count, plural, =0 {No open comments} one {# open comment} other {# open comments}}",
+        "untitled": "Untitled",
+        "language": "Language: {language}",
+        "locales": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "limit": "The first {count} are shown. The rest are in the solutions list.",
+        "verificationLater": "Freshness check tasks will appear here once articles have a review date.",
+        "openAll": "All my approval tasks"
+      },
+      "flow": {
+        "states": {
+          "draft": "Draft",
+          "in_review": "In review",
+          "approved": "Approved",
+          "scheduled": "Scheduled",
+          "published": "Published",
+          "superseded": "Superseded",
+          "rejected": "Rejected"
+        },
+        "title": "Approval",
+        "state": "State",
+        "policy": "{steps, plural, one {# review step} other {# review steps}}",
+        "submit": {
+          "title": "Send for review",
+          "reviewer": "Reviewer",
+          "choose": "Choose a reviewer",
+          "none": "Nobody to choose: there is no other staff member with the reviewer level in this space.",
+          "submit": "Send for review",
+          "hint": "While the article is in review, its text does not change."
+        },
+        "withdraw": {
+          "submit": "Back to draft",
+          "hint": "The approval is reset and the article has to be sent for review again."
+        },
+        "reject": {
+          "submit": "Reject version",
+          "hint": "A rejected version stays in history and the language is free for a new draft."
+        },
+        "publish": {
+          "title": "Publication",
+          "confirm": "I have checked the text check findings",
+          "submit": "Publish",
+          "hint": "The article is approved by the space rule and is waiting for publication."
+        },
+        "done": {
+          "submitted": "The article was sent for review.",
+          "approved": "The step is approved.",
+          "returned": "The article was returned to the author.",
+          "withdrawn": "The approval was reset, the article is a draft again.",
+          "rejected": "The version was rejected.",
+          "published": "The article is published.",
+          "commented": "The comment was added.",
+          "replied": "The reply was added.",
+          "resolved": "The comment was closed."
+        },
+        "errors": {
+          "forbidden": "You do not have enough rights in the space of this article.",
+          "invalid_input": "Check the form fields.",
+          "not_found": "The article or version was not found.",
+          "conflict": "The article has already changed: refresh the page.",
+          "not_ready": "The article is not ready: open it in the editor and complete the readiness panel.",
+          "decision": "You can approve only without open comments and return only with an open one. If the step is not the last, choose the next reviewer; on the last step of a public space, confirm there is no client data.",
+          "publish": "Could not publish: check the findings in the editor and try again."
+        }
+      },
+      "review": {
+        "title": "Article review",
+        "breadcrumb": "Review No. {number}",
+        "untitled": "Untitled",
+        "version": "Version {number}",
+        "editor": "Open in editor",
+        "was": "Before",
+        "wasVersion": "Before: published version {number}",
+        "wasNone": "There is no published version: the article is new.",
+        "now": "After: version {number}",
+        "changed": "Changed",
+        "removed": "Removed paragraphs",
+        "block": "Paragraph {index}",
+        "comment": "Comment on paragraph",
+        "addComment": "Comment on paragraph {index}",
+        "commentLabel": "Comment text",
+        "send": "Add comment",
+        "comments": {
+          "title": "Reviewer comments",
+          "empty": "No comments.",
+          "open": "Open",
+          "resolved": "Closed",
+          "detached": "Paragraph removed",
+          "reply": "Reply",
+          "replyOf": "Reply to the comment on paragraph {index}",
+          "replyLabel": "Reply",
+          "sendReply": "Send reply",
+          "resolve": "Close",
+          "resolveOf": "Close the comment on paragraph {index}",
+          "by": "{name}, {when}",
+          "unknown": "Staff member",
+          "openCount": "{count, plural, one {# open} other {# open}}",
+          "onBlock": "On paragraph {index}"
+        },
+        "steps": {
+          "title": "Approval steps",
+          "none": "The article has not been sent for review yet.",
+          "round": "Round {round}",
+          "step": "Step {step}",
+          "reviewer": "Reviewer: {name}",
+          "states": {
+            "requested": "waiting for decision",
+            "approved": "approved",
+            "changes_requested": "returned to the author",
+            "reset": "approval reset",
+            "cancelled": "cancelled"
+          },
+          "kinds": {
+            "step": "Step",
+            "self": "Publication without a second person",
+            "follow_up": "Follow-up review"
+          },
+          "finalRoles": "The last step is approved by: {roles}"
+        },
+        "decide": {
+          "title": "Your decision",
+          "step": "You are the reviewer of step {step}.",
+          "next": "Next reviewer",
+          "chooseNext": "Choose a reviewer",
+          "customerData": "The article has no client data",
+          "approve": "Approve",
+          "return": "Return to author",
+          "hint": "You can return the article when there is an open comment and approve it when there are none."
+        },
+        "notReviewer": "The decision on the step is made by the assigned reviewer."
+      },
+      "bulk": {
+        "title": "Bulk actions",
+        "selected": "Selected: {count}",
+        "select": "Select article {number}",
+        "action": "Action",
+        "actions": {
+          "move": "Move",
+          "owner": "Change owner",
+          "tag": "Tag"
+        },
+        "space": "Space",
+        "section": "Section",
+        "noSection": "No section",
+        "owner": "Owner",
+        "chooseOwner": "Choose a staff member",
+        "tag": "Tag",
+        "chooseTag": "Choose a tag",
+        "apply": "Apply",
+        "max": "No more than {max} articles at a time.",
+        "result": "Done: {done}. Not done: {refused}.",
+        "refusedTitle": "Not done",
+        "refusedItem": "No. {number}: {reason}",
+        "reasons": {
+          "not_found": "article not found",
+          "forbidden": "not enough rights in the space of the article",
+          "conflict": "the article does not fit the space or section",
+          "owner_level": "the owner has no author level in the space of the article"
+        },
+        "errors": {
+          "invalid_input": "Select articles (no more than {max}) and fill in the action fields.",
+          "not_found": "The space was not found.",
+          "forbidden": "You do not have enough rights for this action."
+        },
+        "selectColumn": "Selection"
       },
       "templates": {
         "kb": "Knowledge base",
@@ -5250,6 +5481,93 @@
           "conflict": "The block is used in articles visible more widely, or it is archived.",
           "failed": "Could not save the block. Try again."
         }
+      },
+      "versions": {
+        "fields": {
+          "summary": "In short",
+          "summaryHint": "The answer in one or two sentences. Readers see it first.",
+          "summaryCount": "{count} of {max}",
+          "summarySentences": "More than two sentences: shorten the answer.",
+          "productVersion": "Smartup version",
+          "productVersionHint": "Which version the article applies to, for example 5.12 or 5.12.3.",
+          "productVersionInvalid": "Enter a version like 5.12 or 5.12.3.",
+          "changeNote": "What changed",
+          "changeNoteHint": "For the version history: briefly, what was fixed."
+        },
+        "edit": {
+          "button": "Edit",
+          "hint": "The published version is open for reading. Edits go to a separate draft: readers see the previous text until the draft is published.",
+          "failed": "Could not start editing. Refresh the page and try again."
+        },
+        "overPublished": "Draft over published version {number}",
+        "whatChanged": {
+          "button": "What changed",
+          "title": "What changed compared with the published version",
+          "titleField": "Title",
+          "summaryField": "In short",
+          "loading": "Comparing versions.",
+          "failed": "Could not compare versions. Try again.",
+          "none": "There is no published version to compare with.",
+          "close": "Close"
+        },
+        "diff": {
+          "added": "Added",
+          "removed": "Removed",
+          "changed": "Changed",
+          "moved": "Moved",
+          "empty": "No changes.",
+          "counts": "Added: {added}, removed: {removed}, changed: {changed}, moved: {moved}"
+        },
+        "publish": {
+          "title": "Before publishing: what changed",
+          "confirm": "Confirm publishing",
+          "cancel": "Cancel"
+        },
+        "history": {
+          "note": "What changed",
+          "compareTitle": "Compare versions",
+          "from": "Earlier",
+          "to": "Newer",
+          "compare": "Compare",
+          "compareOf": "Version {from} and version {to}",
+          "rollback": "Roll back to this version",
+          "rollbackOf": "Roll back to version {number}",
+          "rollbackConfirm": "The text of version {number} will be published as a new version. The history is kept.",
+          "rollbackSubmit": "Roll back and publish",
+          "rolledBack": "A new version with the earlier text is published.",
+          "errors": {
+            "has_draft": "The article has a draft in this language: publish or restore it first, a rollback does not overwrite it.",
+            "current": "This version is already current.",
+            "not_ready": "The earlier text does not pass the readiness check.",
+            "conflict": "The article was just changed. Refresh the page.",
+            "no_original": "Publish the original first.",
+            "forbidden": "Only a publisher of this space can roll back.",
+            "failed": "Could not roll back. Try again."
+          }
+        },
+        "states": {
+          "in_review": "In review",
+          "approved": "Approved",
+          "scheduled": "Scheduled",
+          "rejected": "Rejected"
+        },
+        "readiness": {
+          "summary": "In short: one or two sentences",
+          "reusable": "Reusable blocks are published in the article language and are not narrower than its audience",
+          "warning": "recommended"
+        }
+      },
+      "lock": {
+        "heldBy": "{name} has been editing since {time}",
+        "heldHint": "Another staff member is editing the draft in this language. Ask them to hand it over or wait until they finish.",
+        "request": "Ask to hand over",
+        "requested": "Request sent: {name} will see it within a minute. The page opens for editing once the draft is handed over.",
+        "incoming": "{name} asks you to hand over the draft.",
+        "handOver": "Hand over",
+        "keep": "Keep editing",
+        "failed": "That did not work. Try again.",
+        "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
+        "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now."
       }
     }
   },

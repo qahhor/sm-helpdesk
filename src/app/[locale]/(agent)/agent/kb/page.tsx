@@ -4,12 +4,15 @@ import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
 import { ARTICLE_TYPES, type ArticleType, KB_LEVEL_MAX, KB_LEVELS, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { type KbLanguageState, listKbArticles, visibleSections } from '@/modules/hdk/api/kb-list';
+import { listTags } from '@/modules/hdk/api/tags';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
+import { BulkBar, BulkCheckbox } from './_flow/BulkBar';
+import { bulkBarLabels } from './_flow/bulk-labels';
 import { KbFilters } from './KbFilters';
 import { sectionPaths, spaceName } from './spaces/names';
 
@@ -17,7 +20,10 @@ import { sectionPaths, spaceName } from './spaces/names';
 // Статьи всех видимых сотруднику пространств с хлебными крошками "База знаний > пространство > раздел", фильтры и
 // поиск по заголовку. Столбцов состояния согласования нет: их добавит K2. Видит любой сотрудник; что в списке, решает
 // база по уровню в пространстве. "Новая статья" есть у того, кто автор хотя бы в одном пространстве.
+// Веха K2, задача 8 (KB-55, строка 4531; решение 0215): панель массовых действий и флажки строк у того, кто автор хотя бы
+// в одном пространстве; переносить можно в пространства, где он автор, права по каждой статье проверяет модуль hdk.
 
+const BULK_FORM = 'kb-bulk';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LANGUAGE_TONES: Record<KbLanguageState, StatusTone> = { none: 'gray', draft: 'blue', published: 'green', machine: 'purple', outdated: 'orange' };
 
@@ -49,6 +55,20 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const manager = spaces.some((space) => space.level >= KB_LEVEL_MAX);
   const filtered = Boolean(spaceCode || sectionId || type || lang || ownerId || q);
   const sectionName = (names: Partial<Record<Locale, string>>) => spaceName(names, place, s('space.noSection'));
+  const b = await getTranslations('agent.kb.bulk');
+  const bulk = canCreate
+    ? {
+        labels: await bulkBarLabels(),
+        tags: (await listTags(staff)).map((tag) => ({ tagId: tag.tagId, name: spaceName(tag.name, place, '') })),
+        spaces: spaces
+          .filter((space) => space.level >= KB_LEVELS.author)
+          .map((space) => {
+            const names = new Map(space.sections.map((section) => [section.sectionId, sectionName(section.names)]));
+            const paths = sectionPaths(space.sections, (id) => names.get(id) ?? '');
+            return { code: space.code, name: spaceName(space.names, place, space.code), sections: space.sections.map((section) => ({ sectionId: section.sectionId, name: paths.get(section.sectionId) ?? '' })) };
+          }),
+      }
+    : null;
 
   return (
     <>
@@ -114,6 +134,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
             </Link>
           </p>
         )}
+        {bulk && rows.length > 0 && <BulkBar formId={BULK_FORM} labels={bulk.labels} spaces={bulk.spaces} staff={directory.map((person) => ({ userId: person.userId, name: person.name }))} tags={bulk.tags} />}
         {rows.length === 0 ? (
           <EmptyState title={filtered ? l('empty.filteredTitle') : l('empty.title')} text={filtered ? l('empty.filteredText') : l('empty.text')} />
         ) : (
@@ -121,6 +142,11 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
             <table className="w-full text-sm" aria-label={l('listLabel')} data-testid="kb-list">
               <thead>
                 <tr className="border-b border-border text-muted-foreground">
+                  {bulk && (
+                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                      <span className="sr-only">{b('selectColumn')}</span>
+                    </th>
+                  )}
                   <th scope="col" className="px-3 py-2 text-start font-medium">
                     {l('columns.article')}
                   </th>
@@ -147,6 +173,11 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
                   const crumbs = [l('kb'), spaceName(row.space.names, place, row.space.code), ...row.sections.map(sectionName)];
                   return (
                     <tr key={row.articleId} data-article={row.number} className="border-b border-border align-top last:border-b-0">
+                      {bulk && (
+                        <td className="px-3 py-3">
+                          <BulkCheckbox formId={BULK_FORM} number={row.number} label={b('select', { number: row.number })} />
+                        </td>
+                      )}
                       <th scope="row" className="px-3 py-3 text-start font-normal">
                         <span className="flex flex-col gap-1">
                           <span className="text-xs text-secondary-foreground" data-testid="kb-crumbs">

@@ -159,6 +159,8 @@ test('one image is used in two articles and stored once', async () => {
   expect(jobs.sent).toContainEqual({ name: 'kb.ocr', data: { mediaId } });
   const a = await article(mediaId);
   const b = await article(mediaId);
+  // Другое изображение в третьей статье: в счёт статей этого снимка не входит.
+  await article((await upload()).mediaId);
   // Тот же снимок ещё раз: загрузки нет, медиатека отдаёт уже проверенное изображение.
   const again = await upload(staffCtx(f.l1), { seed: 77, sha: true });
   expect(again).toMatchObject({ mediaId, reused: true });

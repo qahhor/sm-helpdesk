@@ -141,8 +141,8 @@ export async function removeReplacedMedia(actor: SystemActor, before: Date, limi
             .where(
               and(
                 lt(kbMedia.replacedOn, before),
-                sql`not exists (select 1 from hdk_media_usages u where u.media_id = ${kbMedia.mediaId})`,
-                sql`not exists (select 1 from hdk_published p where ${kbMedia.mediaId} = any(p.file_ids))`,
+                sql`not exists (select 1 from hdk_media_usages u where u.media_id = hdk_media.media_id)`,
+                sql`not exists (select 1 from hdk_published p where hdk_media.media_id = any(p.file_ids))`,
               ),
             )
             .orderBy(kbMedia.replacedOn)

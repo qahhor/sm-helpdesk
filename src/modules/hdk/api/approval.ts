@@ -44,7 +44,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
-/** Отказ базы (триггер или политика) это "нет прав", гонка за единственную рабочую версию языка это конфликт. */
+/** Отказ базы (триггер или политика) это "нет прав", гонка за единственную рабочую версию языка и чужая блокировка черновика это конфликт. */
 async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   try {
@@ -52,6 +52,8 @@ async function run<T>(ctx: StaffContext, fn: (tx: Tx) => Promise<T>): Promise<T>
   } catch (error) {
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     if (pgCode(error) === '23505') throw new HdkError('conflict');
+    // Черновик держит живой блокировкой другой сотрудник (находка B7, решение 0216): отправить или отклонить его нельзя.
+    if (pgCode(error) === '55P03') throw new HdkError('conflict');
     throw error;
   }
 }

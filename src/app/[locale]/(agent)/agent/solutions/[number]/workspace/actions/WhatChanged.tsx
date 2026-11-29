@@ -12,7 +12,7 @@ import type { VersionLabels } from '../version-labels';
 // "Что изменилось" у черновика поверх опубликованной (веха K1, задача 2; UX-W-17): разница сохранённого черновика с
 // опубликованной версией того же языка. Строит сервер при каждом открытии.
 
-export function WhatChanged({ number, locale, labels, imageSrc }: { number: number; locale: string; labels: VersionLabels; imageSrc: (fileId: string) => string }) {
+export function WhatChanged({ number, locale, labels, filePath }: { number: number; locale: string; labels: VersionLabels; filePath: string }) {
   const [open, setOpen] = useState(false);
   const [comparison, setComparison] = useState<VersionComparison | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'failed' | 'none'>('idle');
@@ -35,7 +35,7 @@ export function WhatChanged({ number, locale, labels, imageSrc }: { number: numb
           {state === 'loading' && <p className="text-sm text-secondary-foreground">{labels.whatChanged.loading}</p>}
           {state === 'failed' && <Alert tone="danger">{labels.whatChanged.failed}</Alert>}
           {state === 'none' && <p className="text-sm text-secondary-foreground">{labels.whatChanged.none}</p>}
-          {state === 'idle' && comparison && <ComparisonView comparison={comparison} labels={labels} imageSrc={imageSrc} />}
+          {state === 'idle' && comparison && <ComparisonView comparison={comparison} labels={labels} filePath={filePath} />}
         </DialogContent>
       </Dialog>
     </>

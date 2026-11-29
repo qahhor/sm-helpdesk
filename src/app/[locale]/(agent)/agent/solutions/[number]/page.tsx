@@ -5,6 +5,7 @@ import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale } from '@/i18n/locales';
 import { ARTICLE_TYPES, KB_LEVELS } from '@/modules/hdk/api/constants';
 import { solutionEditorState, solutionLanguages } from '@/modules/hdk/api/editor';
+import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { solutionSignatures } from '@/modules/hdk/api/signatures';
 import { listSpaces, spaceDetail } from '@/modules/hdk/api/spaces';
@@ -185,6 +186,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       conflict: s('save.conflict'),
       error: s('save.error'),
       restored: s('save.restored'),
+      locked: k('lock.saveStopped'),
     },
     stale: {
       text: s('save.stale'),
@@ -250,7 +252,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const v = await getTranslations('agent.kb.versions');
   const versionLabels: VersionLabels = {
     diff: {
-      view: viewLabels,
+      view: { warning: s('view.warning'), info: s('view.info'), step: s('view.step', { n: '{n}' }) },
       added: v('diff.added'),
       removed: v('diff.removed'),
       changed: v('diff.changed'),
@@ -324,8 +326,20 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Опубликованная версия без черновика: только чтение и кнопка "Править" (решение 9 плана K1). У архивной статьи
   // редактор как раньше: возврат из архива публикует последнюю версию.
   const readOnlyPublished = state.canWrite && !state.archived && state.current.state === 'published';
+  // Блокировка черновика (веха K1, задача 3): черновик правит другой сотрудник, редактор только для чтения.
+  const lock = state.canWrite && !state.archived ? await lockStatus(staff, { number: state.number, locale: state.locale }) : null;
+  const otherHolder = lock?.holder && !lock.holder.mine ? lock.holder : null;
+  const lockLabels = {
+    heldBy: k('lock.heldBy', { name: '{name}', time: '{time}' }),
+    heldHint: k('lock.heldHint'),
+    request: k('lock.request'),
+    requested: k('lock.requested', { name: '{name}' }),
+    incoming: k('lock.incoming', { name: '{name}' }),
+    handOver: k('lock.handOver'),
+    keep: k('lock.keep'),
+    failed: k('lock.failed'),
+  };
   const basedOn = state.current.state === 'draft' && state.current.basedOnVersionId ? state.versions.find((version) => version.versionId === state.current.basedOnVersionId) : undefined;
-  const imageOf = (fileId: string) => `${filePath}/${fileId}`;
 
   return (
     <>
@@ -387,6 +401,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           <TranslationControls number={state.number} locale={state.locale} aiStatus={languageRow?.aiStatus ?? null} canWrite={state.canWrite} hasDraft={state.current.state === 'draft'} />
         )}
         {error && ERRORS.has(error) && <Alert tone="danger">{s(`errors.${error}`)}</Alert>}
+        {error === 'conflict' && <Alert tone="danger">{k('lock.restoreLocked')}</Alert>}
         {state.archived && <Alert tone="info">{s('archivedNotice')}</Alert>}
         {!state.canWrite && <Alert tone="info">{s('readOnly')}</Alert>}
 
@@ -422,7 +437,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {state.canWrite ? (
           <SolutionWorkspace
             // Новая версия строки (возврат версии, публикация) заново создаёт редактор с её текстом.
-            key={`${state.current.versionId}:${state.current.revision}`}
+            key={`${state.current.versionId}:${state.current.revision}:${otherHolder?.userId ?? ''}`}
             number={state.number}
             locale={state.locale}
             initial={{
@@ -432,14 +447,15 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               doc: state.current.doc,
               fields: { summary: state.current.summary, productVersion: state.current.productVersion ?? '', changeNote: state.current.changeNote },
             }}
-            canWrite={!readOnlyPublished}
+            canWrite={!readOnlyPublished && !otherHolder}
+            lock={{ holder: otherHolder, labels: lockLabels }}
             versionLabels={versionLabels}
             hasPublished={published}
             actions={
-              readOnlyPublished ? (
+              readOnlyPublished && !otherHolder ? (
                 <StartEdit number={state.number} locale={state.locale} labels={versionLabels.edit} />
               ) : basedOn && published ? (
-                <WhatChanged number={state.number} locale={state.locale} labels={versionLabels} imageSrc={imageOf} />
+                <WhatChanged number={state.number} locale={state.locale} labels={versionLabels} filePath={filePath} />
               ) : null
             }
             modules={modules.map((m) => ({
@@ -634,7 +650,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           canPublish={state.canPublish && !state.archived}
           labels={historyLabels}
           versionLabels={versionLabels}
-          imageSrc={imageOf}
+          filePath={filePath}
         />
       </div>
     </>

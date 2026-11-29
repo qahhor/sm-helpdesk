@@ -51,7 +51,7 @@ export type ReviewLabels = {
 };
 
 /** Разница с опубликованной версией перед подтверждением публикации (веха K1, задача 2). */
-export type WhatChangedBeforePublish = { labels: VersionLabels; imageSrc: (fileId: string) => string; load: () => Promise<VersionComparison | null> };
+export type WhatChangedBeforePublish = { labels: VersionLabels; filePath: string; load: () => Promise<VersionComparison | null> };
 
 export function ReviewPanel({
   review,
@@ -268,7 +268,7 @@ export function ReviewPanel({
                 {preview === 'none' ? (
                   <p className="text-sm text-secondary-foreground">{whatChanged.labels.whatChanged.none}</p>
                 ) : (
-                  <ComparisonView comparison={preview} labels={whatChanged.labels} imageSrc={whatChanged.imageSrc} />
+                  <ComparisonView comparison={preview} labels={whatChanged.labels} filePath={whatChanged.filePath} />
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button disabled={!canSubmit} onClick={publish}>

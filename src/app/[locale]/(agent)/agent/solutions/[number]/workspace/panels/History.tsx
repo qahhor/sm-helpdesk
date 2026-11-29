@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { VersionComparison } from '@/modules/hdk/api/versions';
 import { Alert } from '@/ui/components/alert';
@@ -49,7 +49,7 @@ export function History({
   canPublish,
   labels,
   versionLabels,
-  imageSrc,
+  filePath,
 }: {
   number: number;
   locale: string;
@@ -58,9 +58,10 @@ export function History({
   canPublish: boolean;
   labels: HistoryLabels;
   versionLabels: VersionLabels;
-  imageSrc: (fileId: string) => string;
+  filePath: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const h = versionLabels.history;
   // По умолчанию сравниваются две последние версии: прежняя и новая.
   const [from, setFrom] = useState(versions[1]?.versionId ?? versions[0]?.versionId ?? '');
@@ -90,7 +91,7 @@ export function History({
     setBusy(false);
     if (response?.ok && response.result.status === 'rolled_back') {
       setConfirming(null);
-      router.replace(`?done=rolled_back`);
+      router.replace(`${pathname}?done=rolled_back${locale ? `&locale=${locale}` : ''}`);
       router.refresh();
       return;
     }
@@ -216,7 +217,7 @@ export function History({
           {comparison && (
             <Card className="flex flex-col gap-2 p-4">
               <h4 className="font-semibold">{h.compareOf.replace('{from}', String(numberOf(comparison.from.versionId))).replace('{to}', String(numberOf(comparison.to.versionId)))}</h4>
-              <ComparisonView comparison={comparison} labels={versionLabels} imageSrc={imageSrc} />
+              <ComparisonView comparison={comparison} labels={versionLabels} filePath={filePath} />
             </Card>
           )}
         </section>

@@ -3,8 +3,9 @@ import type { DocDiffLabels } from '@/ui/doc/DocDiff';
 // Подписи версий редактора (веха K1, задача 2): поля "коротко", версия Smartup и что изменилось, "Править", "Что
 // изменилось", сравнение и откат. Строки из messages agent.kb.versions собирает страница.
 
+/** Подписи передаются из страницы сервера в клиентские компоненты: только строки, шаг шаблоном с {n}. */
 export type VersionLabels = {
-  diff: DocDiffLabels;
+  diff: Omit<DocDiffLabels, 'view'> & { view: { warning: string; info: string; step: string } };
   fields: {
     summary: string;
     summaryHint: string;

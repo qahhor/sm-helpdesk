@@ -7,7 +7,10 @@ import type { VersionLabels } from '../version-labels';
 // Итог сравнения двух версий (веха K1, задача 2): заголовок и "коротко" по словам, затем блоки документа. Общий для
 // "Что изменилось", окна публикации и истории версий.
 
-export function ComparisonView({ comparison, labels, imageSrc }: { comparison: VersionComparison; labels: VersionLabels; imageSrc: (fileId: string) => string }) {
+/** filePath: адрес файлов решения для сотрудника, изображение строится из него (функцию страница не передаёт). */
+export function ComparisonView({ comparison, labels, filePath }: { comparison: VersionComparison; labels: VersionLabels; filePath: string }) {
+  const view = labels.diff.view;
+  const diffLabels = { ...labels.diff, view: { warning: view.warning, info: view.info, step: (n: number) => view.step.replace('{n}', String(n)) } };
   return (
     <div className="flex flex-col gap-3" data-testid="version-comparison">
       {comparison.title && (
@@ -22,7 +25,7 @@ export function ComparisonView({ comparison, labels, imageSrc }: { comparison: V
           <WordDiff words={comparison.summary} />
         </section>
       )}
-      <DocDiff diff={comparison.doc} labels={labels.diff} imageSrc={imageSrc} />
+      <DocDiff diff={comparison.doc} labels={diffLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} />
     </div>
   );
 }

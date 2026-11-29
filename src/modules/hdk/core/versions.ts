@@ -8,6 +8,7 @@ import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import type { VersionState } from '../pref';
 import { kbArticleVersions } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx, type VersionRow } from './editor';
+import { acquireLockTx, type LockRow } from './locks';
 
 // Модуль hdk, слой core: явная правка опубликованной, разница и сравнение версий (веха K1, задача 2; KB-02, KB-19,
 // UX-W-16, UX-W-17, сценарий SK2). Работает внутри withActor; права проверяет слой api и ещё раз база (политики
@@ -27,18 +28,24 @@ async function stateVersionTx(tx: Tx, articleId: string, locale: Locale, state: 
   return row ? versionByIdTx(tx, articleId, locale, row.versionId) : null;
 }
 
-export type StartEditOutcome = { status: 'started' | 'existing'; versionId: string; revision: string } | { status: 'no_published' };
+export type StartEditOutcome = { status: 'started' | 'existing'; versionId: string; revision: string } | { status: 'no_published' } | { status: 'locked'; lock: LockRow };
 
 /**
  * "Править" (SK2, шаг 1; решение 9 плана K1): черновик поверх опубликованной версии языка с её текстом и полями. Черновик
  * уже есть (начал кто-то раньше или эта же вкладка): он и открывается, новый не создаётся. Журнал solution.edit_started
  * той же транзакцией. Читатели до публикации черновика видят прежнюю копию (KB-19): копию эта функция не трогает.
  */
-export async function startEditTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<StartEditOutcome> {
+export async function startEditTx(tx: Tx, article: ArticleRow, locale: Locale, holderId?: string): Promise<StartEditOutcome> {
   await lockArticleTx(tx, article.articleId);
   const draft = await stateVersionTx(tx, article.articleId, locale, 'draft');
+  const published = draft ? null : await stateVersionTx(tx, article.articleId, locale, 'published');
+  if (!draft && !published) return { status: 'no_published' };
+  // "Править" берёт блокировку языка (веха K1, задача 3; KB-45): черновик держит другой сотрудник, правки нет.
+  if (holderId) {
+    const lock = await acquireLockTx(tx, article.articleId, locale, holderId);
+    if (lock.status === 'locked') return { status: 'locked', lock: lock.lock };
+  }
   if (draft) return { status: 'existing', versionId: draft.versionId, revision: draft.revision };
-  const published = await stateVersionTx(tx, article.articleId, locale, 'published');
   if (!published) return { status: 'no_published' };
   const created = await insertDraftTx(tx, article.articleId, locale, {
     title: published.title,

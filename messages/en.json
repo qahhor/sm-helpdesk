@@ -5070,6 +5070,18 @@
           "summary": "In short: one or two sentences",
           "warning": "recommended"
         }
+      },
+      "lock": {
+        "heldBy": "{name} has been editing since {time}",
+        "heldHint": "Another staff member is editing the draft in this language. Ask them to hand it over or wait until they finish.",
+        "request": "Ask to hand over",
+        "requested": "Request sent: {name} will see it within a minute. The page opens for editing once the draft is handed over.",
+        "incoming": "{name} asks you to hand over the draft.",
+        "handOver": "Hand over",
+        "keep": "Keep editing",
+        "failed": "That did not work. Try again.",
+        "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
+        "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now."
       }
     }
   },

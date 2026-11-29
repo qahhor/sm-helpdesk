@@ -5070,6 +5070,18 @@
           "summary": "Qisqacha: bir-ikki gap",
           "warning": "to'ldirish tavsiya etiladi"
         }
+      },
+      "lock": {
+        "heldBy": "{name} {time} dan beri tahrirlamoqda",
+        "heldHint": "Bu tildagi qoralamani hozir boshqa xodim tahrirlamoqda. Qoralamani berishni so'rang yoki u tugatguncha kuting.",
+        "request": "Berishni so'rash",
+        "requested": "So'rov yuborildi: {name} uni bir daqiqa ichida ko'radi. Qoralama berilganda sahifa tahrir uchun ochiladi.",
+        "incoming": "{name} qoralamani berishni so'ramoqda.",
+        "handOver": "Berish",
+        "keep": "Davom etish",
+        "failed": "Bo'lmadi. Qayta urinib ko'ring.",
+        "saveStopped": "Qoralamani boshqa xodim tahrirlamoqda: saqlash to'xtatildi, matn sahifada qoladi.",
+        "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi."
       }
     }
   },

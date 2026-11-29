@@ -8,6 +8,7 @@ import { originalPublishedTx, type Review, reviewTx } from '../core/publish';
 import { changedSinceTx, languagesTx, type LanguageRow } from '../core/translations';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
+import { type LockHolder, lockHolderOf } from './locks';
 import { readAllowedDomains } from './publish';
 import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
@@ -238,7 +239,7 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
   });
 }
 
-export type SaveResult = { status: 'saved'; versionId: string; revision: string; review: Review } | { status: 'conflict' };
+export type SaveResult = { status: 'saved'; versionId: string; revision: string; review: Review } | { status: 'conflict' } | { status: 'locked'; holder: LockHolder };
 
 /**
  * Автосохранение черновика (UX-W-04) с проверкой версии строки. Изменили в другой вкладке: конфликт, текст на
@@ -254,7 +255,7 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
     ...(data.changeNote !== undefined ? { changeNote: data.changeNote } : {}),
   };
   try {
-    return await withActor(ctx.actor, async (tx) => {
+    const result = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if ((await foreignFileIdsTx(tx, article.articleId, data.doc)).length > 0) throw new HdkError('invalid_input');
@@ -266,18 +267,27 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
         title: data.title,
         doc: data.doc,
         ...fields,
+        // Веха K1, задача 3: сохранение берёт и продлевает блокировку языка за сотрудником запроса.
+        holderId: ctx.actor.userId,
       });
       if (saved === null) throw new HdkError('not_found');
       if (saved === 'conflict') return { status: 'conflict' } as const;
+      if ('locked' in saved) return { status: 'locked', lock: saved.locked } as const;
       // Находки и готовность по сохранённому тексту: редактор подсвечивает их после каждого сохранения.
       const savedVersion = await versionByIdTx(tx, article.articleId, data.locale, saved.versionId);
       const original = data.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
       const content = { title: data.title, doc: data.doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
       return { status: 'saved', ...saved, review: await reviewTx(tx, article, content, allowedDomains, original) } as const;
     });
+    if (result.status !== 'locked') return result;
+    // Имя держателя из справочника после транзакции: справочник читается своей.
+    const holder = await lockHolderOf(ctx, result.lock);
+    return holder ? { status: 'locked', holder } : { status: 'conflict' };
   } catch (error) {
     // Два первых сохранения после публикации одновременно: второе упирается в единственный черновик на язык.
     if (pgCode(error) === '23505') return { status: 'conflict' };
+    // Блокировку взял другой сотрудник между проверкой и записью: триггер версий отклонил запись (KB-45).
+    if (pgCode(error) === '55P03') return { status: 'conflict' };
     throw error;
   }
 }
@@ -289,7 +299,10 @@ export async function restoreSolutionVersion(ctx: StaffContext, input: unknown):
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
-    if (!(await restoreVersionTx(tx, article, data.locale, data.versionId))) throw new HdkError('not_found');
+    const restored = await restoreVersionTx(tx, article, data.locale, data.versionId, ctx.actor.userId);
+    if (!restored) throw new HdkError('not_found');
+    // Черновик языка правит другой сотрудник (KB-45): возврат не затирает его правку.
+    if ('locked' in restored) throw new HdkError('conflict');
   });
 }
 

@@ -56,7 +56,7 @@ async function published(fields: { summary?: string; productVersion?: string } =
 /** Правка и публикация новой версии текста от опубликованной. */
 async function republish(number: number, text: string) {
   const started = await startEdit(author(), { number, locale: 'ru' });
-  if (started.status === 'no_published') throw new Error('нет опубликованной');
+  if (!('versionId' in started)) throw new Error('нет опубликованной');
   const body = doc(p('pwhat00001', text), step('step000001', 'Откройте раздел Склад'));
   const saved = await saveSolutionDraft(author(), { number, locale: 'ru', versionId: started.versionId, revision: started.revision, title: 'Остаток не списывается', doc: body });
   if (saved.status !== 'saved') throw new Error('не сохранено');
@@ -79,12 +79,12 @@ test('start edit creates a draft based on the published version and clients stil
   expect(after.current.summary).toBe('Остаток пересчитывается ночью.');
   expect(after.current.productVersion).toBe('5.12');
   expect(after.current.changeNote).toBe('');
-  // Повторное нажатие открывает тот же черновик.
-  const again = await startEdit(publisher(), { number, locale: 'ru' });
+  // Повторное нажатие открывает тот же черновик (другого сотрудника остановит блокировка, задача 3).
+  const again = await startEdit(author(), { number, locale: 'ru' });
   expect(again).toMatchObject({ status: 'existing', versionId: after.current.versionId });
   expect(await audit('solution.edit_started')).toEqual([{ number, locale: 'ru', base: 1 }]);
   // Клиент видит прежний текст, пока черновик не опубликован (KB-19).
-  if (started.status === 'no_published') throw new Error('нет опубликованной');
+  if (!('versionId' in started)) throw new Error('нет опубликованной');
   await saveSolutionDraft(author(), { number, locale: 'ru', versionId: started.versionId, revision: started.revision, title: 'Новый заголовок', doc: doc(p('pwhat00001', 'Новый текст')) });
   const page = await clientSolutionPage(await clientCtx(f.aUser), { ref: String(number), locale: 'ru' });
   expect(page?.kind).toBe('solution');
@@ -110,7 +110,7 @@ test('draft over published shows the diff with the published version', async () 
   const { number } = await published();
   expect(await versionDiff(author(), { number, locale: 'ru' })).toBeNull();
   const started = await startEdit(author(), { number, locale: 'ru' });
-  if (started.status === 'no_published') throw new Error('нет опубликованной');
+  if (!('versionId' in started)) throw new Error('нет опубликованной');
   const body = doc(p('pwhat00001', 'Остаток не списывается при проведении документа'), step('step000001', 'Откройте раздел Склад'), p('pnew000001', 'Новый абзац'));
   await saveSolutionDraft(author(), { number, locale: 'ru', versionId: started.versionId, revision: started.revision, title: 'Остаток не списывается', doc: body, summary: 'Остаток пересчитывается утром.' });
   const diff = await versionDiff(author(), { number, locale: 'ru' });
@@ -232,7 +232,7 @@ test('drafts from the system and the AI staff have no summary', async () => {
     ),
   ).rejects.toMatchObject({ code: '42501' });
   const draft = await startEdit(author(), { number: (await pools.root.query(`select number from hdk_articles where article_id = $1`, [articleId])).rows[0].number, locale: 'ru' });
-  if (draft.status === 'no_published') throw new Error('нет опубликованной');
+  if (!('versionId' in draft)) throw new Error('нет опубликованной');
   await expect(asActor(pools.app, system, (c) => c.query(`update hdk_article_versions set summary = 'Другое' where version_id = $1`, [draft.versionId]))).rejects.toMatchObject({ code: '42501' });
   // Текст черновика система менять может (машинный перевод), поле при этом не трогается.
   await expect(asActor(pools.app, system, (c) => c.query(`update hdk_article_versions set title = 'Машинный заголовок' where version_id = $1`, [draft.versionId]))).resolves.toMatchObject({ rowCount: 1 });

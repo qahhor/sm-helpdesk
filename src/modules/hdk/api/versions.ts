@@ -6,7 +6,8 @@ import { enqueue, type StaffContext } from '@/modules/hdc/api';
 import { articleByNumberTx } from '../core/editor';
 import { RollbackAborted, rollbackTx } from '../core/rollback';
 import { levelTx } from '../core/spaces';
-import { compareVersionsTx, draftDiffTx, startEditTx, type StartEditOutcome, type VersionComparison } from '../core/versions';
+import { compareVersionsTx, draftDiffTx, startEditTx, type VersionComparison } from '../core/versions';
+import { type LockHolder, lockHolderOf } from './locks';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS } from '../pref';
 import { readAllowedDomains } from './publish';
@@ -16,7 +17,8 @@ import { readAllowedDomains } from './publish';
 // "Править" уровень 2, откат уровень 4; читать разницу и сравнение может сотрудник, которому видна статья (RLS версий,
 // уровень 1). База проверяет то же политиками версий и копии K0.
 
-export type { VersionComparison, StartEditOutcome };
+export type { VersionComparison };
+export type StartEditOutcome = { status: 'started' | 'existing'; versionId: string; revision: string } | { status: 'no_published' } | { status: 'locked'; holder: LockHolder };
 export type { DiffEntry, DocDiffResult, WordPart } from '../diff';
 export type RollbackOutcome = { status: 'rolled_back'; versionNumber: number } | { status: 'has_draft' | 'current' | 'not_ready' | 'conflict' | 'no_original' };
 
@@ -41,17 +43,22 @@ export async function startEdit(ctx: StaffContext, input: unknown): Promise<Star
   requireStaff(ctx);
   const data = parse(ref, input);
   try {
-    return await withActor(ctx.actor, async (tx) => {
+    const outcome = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if (article.status !== 'active') throw new HdkError('conflict');
       if ((await levelTx(tx, article.spaceId)) < KB_LEVELS.author) throw new HdkError('forbidden');
-      return startEditTx(tx, article, data.locale);
+      // Веха K1, задача 3: "Править" берёт блокировку языка за сотрудником запроса.
+      return startEditTx(tx, article, data.locale, ctx.actor.userId);
     });
+    if (outcome.status !== 'locked') return outcome;
+    const holder = await lockHolderOf(ctx, outcome.lock);
+    if (!holder) throw new HdkError('conflict');
+    return { status: 'locked', holder };
   } catch (error) {
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     // Две вкладки нажали "Править" одновременно: вторая упирается в единственный черновик языка.
-    if (pgCode(error) === '23505') throw new HdkError('conflict');
+    if (pgCode(error) === '23505' || pgCode(error) === '55P03') throw new HdkError('conflict');
     throw error;
   }
 }

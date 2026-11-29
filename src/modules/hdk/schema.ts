@@ -365,3 +365,17 @@ export const kbArticleTags = pgTable('hdk_article_tags', {
   tagId: uuid('tag_id').notNull(),
   ...stampColumns,
 });
+
+// --- Веха K1, задача 3: блокировка черновика (KB-45; миграция 0149, решение 0203) ---
+
+/** Кто правит черновик статьи на языке. Строку меняют только автор по правилам триггера и система (уборка). */
+export const kbDraftLocks = pgTable('hdk_draft_locks', {
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  userId: uuid('user_id').notNull(),
+  lockedOn: timestamp('locked_on', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  requestedBy: uuid('requested_by'),
+  requestedOn: timestamp('requested_on', { withTimezone: true }),
+  ...stampColumns,
+});

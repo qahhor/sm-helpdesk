@@ -18,6 +18,7 @@ import {
   type VersionState,
 } from '../pref';
 import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
+import { acquireLockTx, type LockRow } from './locks';
 
 // Модуль hdk, слой core: редактор решения, версии и список (план M5, задача 3; UX-W-01..05, 10). Работает внутри
 // withActor; права проверяет слой api и ещё раз база (политики и триггеры 0071).
@@ -219,7 +220,12 @@ export type SaveDraft = {
   revision: string;
   title: string;
   doc: SolutionDoc;
+  /** Веха K1, задача 3: сотрудник, за которым сохранение берёт или продлевает блокировку языка. Нет: без блокировки. */
+  holderId?: string;
 } & VersionFields;
+
+/** Черновик языка держит живой блокировкой другой сотрудник (KB-45): ничего не записано. */
+export type Locked = { locked: LockRow };
 
 /** Поля K1 для записи: только заданные (прежние точки входа их не передают и не стирают). */
 const fieldsOf = (input: VersionFields) => ({
@@ -228,16 +234,28 @@ const fieldsOf = (input: VersionFields) => ({
   ...(input.changeNote !== undefined ? { changeNote: input.changeNote } : {}),
 });
 
+/** Взять или продлить блокировку за держателем; живая чужая: Locked. Без держателя (система) блокировки нет. */
+async function holdTx(tx: Tx, articleId: string, locale: Locale, holderId: string | undefined): Promise<Locked | null> {
+  if (!holderId) return null;
+  const result = await acquireLockTx(tx, articleId, locale, holderId);
+  return result.status === 'locked' ? { locked: result.lock } : null;
+}
+
 /**
  * Сохранение текста. Основа черновик: обновляется, только если его метка версии не изменилась. Основа опубликованная
  * или прежняя версия: создаётся новый черновик, если его ещё нет (иначе кто-то начал правку раньше: конфликт).
+ * Веха K1, задача 3: сохранение берёт или продлевает блокировку языка; черновик держит другой сотрудник: Locked.
+ * Конфликт версии строки проверяется раньше блокировки: устаревшей вкладке важнее узнать, что текст изменился.
  */
-export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | 'conflict' | null> {
+export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | 'conflict' | Locked | null> {
   // Основа читается после идущей публикации: сохранение от вытесненной ею версии получает конфликт.
   await lockArticleTx(tx, input.articleId);
   const base = await versionByIdTx(tx, input.articleId, input.locale, input.baseVersionId);
   if (!base) return null;
   if (base.state === 'draft') {
+    if (base.revision !== input.revision) return 'conflict';
+    const locked = await holdTx(tx, input.articleId, input.locale, input.holderId);
+    if (locked) return locked;
     const [row] = await tx
       .update(kbArticleVersions)
       .set({ title: input.title, doc: input.doc, ...fieldsOf(input) })
@@ -255,6 +273,8 @@ export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId
     .where(and(eq(kbArticleVersions.articleId, input.articleId), eq(kbArticleVersions.locale, input.locale), eq(kbArticleVersions.state, 'draft')))
     .limit(1);
   if (draft) return 'conflict';
+  const locked = await holdTx(tx, input.articleId, input.locale, input.holderId);
+  if (locked) return locked;
   return insertDraftTx(tx, input.articleId, input.locale, {
     title: input.title,
     doc: input.doc,
@@ -272,10 +292,13 @@ export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId
  * Возврат к прежней версии (UX-W-04): история не меняется, текст выбранной версии становится черновиком (новым или
  * поверх существующего). Запись в журнал аудита в той же транзакции.
  */
-export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Locale, versionId: string): Promise<{ versionId: string; revision: string } | null> {
+export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Locale, versionId: string, holderId?: string): Promise<{ versionId: string; revision: string } | Locked | null> {
   await lockArticleTx(tx, article.articleId);
   const source = await versionByIdTx(tx, article.articleId, locale, versionId);
   if (!source || source.state === 'draft') return null;
+  // Возврат меняет черновик: его держит тот, кто вернул (веха K1, задача 3).
+  const locked = await holdTx(tx, article.articleId, locale, holderId);
+  if (locked) return locked;
   const [draft] = await tx
     .update(kbArticleVersions)
     .set({

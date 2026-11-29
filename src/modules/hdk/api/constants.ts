@@ -6,3 +6,5 @@ export { ARTICLE_TAGS_MAX, TAG_NAME_MAX } from '../pref';
 // Веха K1, задача 2: поле "коротко", версия Smartup и что изменилось (решение 0202).
 export { CHANGE_NOTE_MAX, PRODUCT_VERSION_MAX, PRODUCT_VERSION_PATTERN, SUMMARY_MAX } from '../pref';
 export { countSentences, summaryIssue } from '../summary';
+// Веха K1, задача 3: блокировка черновика (решение 0203).
+export { LOCK_HEARTBEAT_MS, LOCK_POLL_MS, LOCK_TTL_MS } from '../pref';

@@ -7,6 +7,7 @@ import { formatTime } from '@/i18n/format';
 import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
+import type { LockHolder } from '@/modules/hdk/api/locks';
 import { type ArticleType, AUTOSAVE_INTERVAL_MS } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -20,6 +21,7 @@ import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 import { ActionBar } from './workspace/ActionBar';
 import { Header } from './workspace/Header';
 import { SidePanel } from './workspace/SidePanel';
+import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
 import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
 import type { VersionLabels } from './workspace/version-labels';
 
@@ -44,6 +46,8 @@ import type { VersionLabels } from './workspace/version-labels';
 //
 // Веха K1, задача 2: поля версии ("коротко", версия Smartup, что изменилось) сохраняются вместе с текстом; страница
 // передаёт действия и панели версий в слоты actions и panels; окно публикации получает разницу с опубликованной.
+// Задача 3: блокировка черновика (KB-45). Сохранение получило "занято": оно останавливается, текст остаётся на странице
+// и в браузере, баннер называет держателя и предлагает попросить черновик.
 //
 // Редактор и окно разметки снимка грузятся отдельными файлами после показа страницы (решение 0046): первый экран
 // рабочего места укладывается в бюджет скриптов.
@@ -71,6 +75,8 @@ export type WorkspaceLabels = {
     conflict: string;
     error: string;
     restored: string;
+    /** Черновик правит другой сотрудник: сохранение остановлено (веха K1, задача 3). */
+    locked: string;
   };
   /** Копия в браузере от другой версии черновика (0057, I4c): показать, скопировать, отбросить. */
   stale: { text: string; show: string; hide: string; copy: string; copied: string; discard: string };
@@ -100,7 +106,7 @@ export type SpaceChoice = { code: string; name: string; maxAudience: 'internal' 
 
 type Version = { versionId: string; revision: string };
 type Backup = Version & { title: string; doc: SolutionDoc; fields?: VersionFieldValues };
-type Status = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'error';
+type Status = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'error' | 'locked';
 
 /** Закрывающие невыполненные пункты сверх этапа 1 (веха K1): готовность без них не считается. */
 const extraBlocked = (review: SolutionReview) => (review.readiness.extra ?? []).some((item) => item.blocking && !item.ok);
@@ -248,7 +254,10 @@ function WorkspaceBody({
   hasPublished,
   actions,
   panels,
+  lock,
 }: {
+  /** Веха K1, задача 3: живая блокировка другого сотрудника при открытии и подписи баннера. */
+  lock: { holder: LockHolder | null; labels: LockLabels };
   /** Веха K1, задача 2: подписи версий, есть ли опубликованная версия языка (разница в окне публикации), слоты. */
   versionLabels: VersionLabels;
   hasPublished: boolean;
@@ -280,6 +289,7 @@ function WorkspaceBody({
   const [start] = useState(() => bootState(backupKey, initial, canWrite));
   const [title, setTitle] = useState(start.title);
   const [fields, setFields] = useState(start.fields);
+  const [lockHolder, setLockHolder] = useState<LockHolder | null>(lock.holder);
   const [status, setStatus] = useState<Status>(start.restored ? 'dirty' : 'saved');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -351,6 +361,12 @@ function WorkspaceBody({
         setStatus('conflict');
         return;
       }
+      if (response.result.status === 'locked') {
+        stopped.current = true;
+        setLockHolder(response.result.holder);
+        setStatus('locked');
+        return;
+      }
       version.current = {
         versionId: response.result.versionId,
         revision: response.result.revision,
@@ -386,6 +402,12 @@ function WorkspaceBody({
       window.removeEventListener('offline', offline);
     };
   }, [save]);
+
+  const onLockLost = useCallback((holder: LockHolder) => {
+    stopped.current = true;
+    setLockHolder(holder);
+    setStatus('locked');
+  }, []);
 
   const changed = (next: Partial<{ title: string; doc: SolutionDoc; fields: VersionFieldValues }>) => {
     latest.current = { ...latest.current, ...next };
@@ -625,6 +647,7 @@ function WorkspaceBody({
           changed({ fields: value });
         }}
       />
+      <LockBanner number={number} locale={locale} holder={lockHolder} active={canWrite && status !== 'conflict'} labels={lock.labels} beforeHandOver={save} onLost={onLockLost} />
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
       <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText}>
@@ -662,7 +685,7 @@ function WorkspaceBody({
             ? {
                 whatChanged: {
                   labels: versionLabels,
-                  imageSrc: (fileId: string) => `${filePath}/${fileId}`,
+                  filePath,
                   load: async () => {
                     const response = await versionDiffAction({ number, locale });
                     return response.ok ? response.result : null;

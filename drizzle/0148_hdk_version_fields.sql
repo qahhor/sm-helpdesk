@@ -35,12 +35,12 @@ COMMENT ON INDEX hdk_article_versions_i2 IS 'Внешний ключ основ�
 
 -- Новые колонки не меняются у опубликованной и прежней версии, как текст (правило 0071); основа черновика ставится при
 -- создании и не меняется. Поле "коротко" утверждает человек (KB-61): система и AI-сотрудник его не пишут, их черновики
--- приходят с пустым полем. Отдельный триггер, чтобы K2 мог заменить app.hdk_article_versions_guard(), не трогая эти правила.
+-- приходят с пустым полем (владелец базы без актора, 'none', как в миграциях, не ограничен). Отдельный триггер, чтобы K2 мог заменить app.hdk_article_versions_guard(), не трогая эти правила.
 CREATE FUNCTION app.hdk_article_versions_k1_guard() RETURNS trigger LANGUAGE plpgsql AS
 $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
-    IF NEW.summary <> '' AND app.actor_type() <> 'staff' THEN
+    IF NEW.summary <> '' AND app.actor_type() NOT IN ('staff', 'none') THEN
       RAISE EXCEPTION 'Версия: поле "коротко" пишет только сотрудник' USING ERRCODE = '42501';
     END IF;
     RETURN NEW;
@@ -52,7 +52,7 @@ BEGIN
      OR NEW.change_note IS DISTINCT FROM OLD.change_note) THEN
     RAISE EXCEPTION 'Версия: поля опубликованной и прежней версии не меняются' USING ERRCODE = '42501';
   END IF;
-  IF NEW.summary IS DISTINCT FROM OLD.summary AND app.actor_type() <> 'staff' THEN
+  IF NEW.summary IS DISTINCT FROM OLD.summary AND app.actor_type() NOT IN ('staff', 'none') THEN
     RAISE EXCEPTION 'Версия: поле "коротко" пишет только сотрудник' USING ERRCODE = '42501';
   END IF;
   RETURN NEW;

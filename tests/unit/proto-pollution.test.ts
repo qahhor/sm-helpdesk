@@ -91,6 +91,8 @@ const SOURCES = walk(join(ROOT, 'src'));
 const ENTRY = [
   /^src\/modules\/[a-z]+\/api(\.ts|\/.+\.ts)$/,
   /^src\/.+actions\.ts$/,
+  // Действия редактора по задачам (веха K1, задача 0 и дальше): solutions/[number]/actions/*.ts.
+  /^src\/app\/.+\/actions\/[a-z-]+\.ts$/,
   /^src\/app\/.+\/route\.ts$/,
   /^src\/modules\/hda\/agent\/.+\.ts$/,
   /^src\/modules\/hdn\/provider\.ts$/,

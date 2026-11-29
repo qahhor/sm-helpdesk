@@ -5,7 +5,7 @@ import { isLocale, LOCALES, type Locale } from '@/i18n/locales';
 import { assistantUseCounts } from '@/modules/hda/api/metrics';
 import { canWriteSolutions, listSolutions, type SolutionListRow } from '@/modules/hdk/api/editor';
 import { SOLUTION_LIST_STATUSES, SPACE_CODE_PATTERN, type SolutionListStatus } from '@/modules/hdk/api/constants';
-import { listSpaces, spaceDetail } from '@/modules/hdk/api/spaces';
+import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -44,8 +44,9 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const lang: Locale | undefined = query.lang && isLocale(query.lang) ? query.lang : undefined;
   const review = query.review === '1';
   const place: Locale = isLocale(locale) ? locale : 'ru';
-  const spaces = await listSpaces(staff);
-  const details = (await Promise.all(spaces.map((space) => spaceDetail(staff, { code: space.code })))).filter((detail) => detail !== null);
+  // Пространства с разделами одной транзакцией (веха K1, задача 9; долг 0193, пункт 12).
+  const spaces = await visibleSections(staff);
+  const details = spaces;
   const spaceCode = query.space && SPACE_CODE_PATTERN.test(query.space) && spaces.some((space) => space.code === query.space) ? query.space : undefined;
   // Раздел: идентификатор или none ("Без раздела"); раздел чужого пространства фильтр просто не найдёт.
   const sectionId = query.section === 'none' ? null : query.section && UUID.test(query.section) ? query.section : undefined;

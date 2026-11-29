@@ -174,6 +174,8 @@ test('0150 and 0154 also apply after later migrations, as on a database that alr
       [a.article_id],
     )
   ).rows[0].file_id;
+  // Ключ файла этапа 1 files/kb/<статья>/<файл>: другой ключ строка медиатеки держать не может (hdk_media_c13, 0169).
+  await pools.root.query(`update hdk_article_files set storage_key = 'files/kb/' || article_id || '/' || file_id where file_id = $1`, [id]);
   await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, 'Т', $2, 'draft')`, [
     a.article_id,
     {

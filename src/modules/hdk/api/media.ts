@@ -23,6 +23,7 @@ import {
   MEDIA_STORED_PREFIXES,
   type MediaAlt,
   mediaQuarantineKey,
+  ownMediaKeys,
   type OcrFinding,
   type OcrStatus,
   PRODUCT_VERSION_PATTERN,
@@ -284,7 +285,7 @@ export async function deleteMedia(ctx: StaffContext, input: unknown): Promise<vo
     });
     return row;
   }).catch(mapDbError);
-  await getStorage().remove(removed.storageKey);
+  for (const key of ownMediaKeys(removed.mediaId, removed.storageKey)) await getStorage().remove(key);
 }
 
 /**

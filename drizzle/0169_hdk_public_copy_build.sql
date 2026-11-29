@@ -283,3 +283,38 @@ CREATE TRIGGER t_hdk_published_delete_guard
   BEFORE DELETE ON hdk_published
   FOR EACH ROW EXECUTE FUNCTION app.hdk_published_delete_guard();
 
+-- ---------------------------------------------------------------------------
+-- B2. Ключ хранилища изображения задаёт база
+-- ---------------------------------------------------------------------------
+-- Новая строка медиатеки только с ключом карантина своей загрузки; после проверки система переносит её в
+-- files/kb/media/<id>. У перенесённых строк этапа 1 ключ files/kb/<статья>/<id>. Чужой ключ (файл обращения, идеи,
+-- другого изображения) строка держать не может, поэтому удаление изображения не стирает чужой файл.
+CREATE OR REPLACE FUNCTION app.hdk_media_insert_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF NEW.size > 5242880 THEN
+    RAISE EXCEPTION 'Медиатека: изображение больше 5 МБ' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.audience IS NOT NULL THEN
+    RAISE EXCEPTION 'Медиатека: аудиторию изображения ставит база' USING ERRCODE = '42501';
+  END IF;
+  IF app.actor_type() <> 'none' AND NEW.storage_key IS DISTINCT FROM 'quarantine/kb/' || NEW.media_id::text THEN
+    RAISE EXCEPTION 'Медиатека: новое изображение хранится под ключом карантина своей загрузки' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_media_insert_guard() IS 'Триггер: новое изображение до 5 МБ (KB-59), без аудитории (её пересчитывает база), с ключом quarantine/kb/<id> (решение 0218)';
+
+DROP POLICY hdk_media_author_insert ON hdk_media;
+CREATE POLICY hdk_media_author_insert ON hdk_media FOR INSERT TO hub_app
+  WITH CHECK (app.actor_type() = 'staff' AND app.kb_level(space_id) >= 2 AND scan_status = 'pending' AND storage_key = 'quarantine/kb/' || media_id::text);
+COMMENT ON POLICY hdk_media_author_insert ON hdk_media IS 'Изображение загружает автор (уровень 2) пространства загрузки, всегда на проверку антивирусом и под ключом карантина своей загрузки';
+
+ALTER TABLE hdk_media ADD CONSTRAINT hdk_media_c13 CHECK (
+  storage_key IN ('quarantine/kb/' || media_id::text, 'files/kb/media/' || media_id::text)
+  OR storage_key ~ ('^files/kb/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/' || media_id::text || '$')) NOT VALID;
+-- Прежние строки не перепроверяются: ключи этапа 1 портал ставил сам, а строку с ключом другого вида удаление всё равно
+-- не стирает (ownMediaKeys в src/modules/hdk/pref.ts). Новые строки и изменения ключа ограничение проверяет.
+COMMENT ON CONSTRAINT hdk_media_c13 ON hdk_media IS 'Ключ хранилища своего изображения: карантин, постоянный ключ медиатеки или ключ перенесённого файла решения этапа 1. Прежние строки не перепроверялись (NOT VALID)';
+

@@ -252,6 +252,17 @@ export const MEDIA_LIST_LIMIT = 200;
 /** Ключи хранилища изображения медиатеки: карантин до проверки (тот же, что у файлов решения) и постоянное место (ключи хранилища начинаются с quarantine или files). */
 export const mediaQuarantineKey = (mediaId: string): string => `quarantine/kb/${mediaId}`;
 export const mediaStorageKey = (mediaId: string): string => `files/kb/media/${mediaId}`;
+/**
+ * Ключи хранилища, которые удаляются вместе с изображением (решение 0218): карантин и постоянный ключ медиатеки, у
+ * перенесённого файла решения этапа 1 его ключ files/kb/<статья>/<id>. Чужой ключ строки (записанный в обход) не
+ * удаляется никогда.
+ */
+export function ownMediaKeys(mediaId: string, storageKey: string): string[] {
+  const id = mediaId.toLowerCase();
+  const keys = [mediaQuarantineKey(id), mediaStorageKey(id)];
+  if (new RegExp(`^files/kb/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/${id}$`).test(storageKey)) keys.push(storageKey);
+  return keys;
+}
 /** Префикс постоянных ключей: новые изображения (files/kb/media/<id>) и перенесённые файлы решений этапа 1 (files/kb/<статья>/<id>). */
 export const MEDIA_STORED_PREFIXES = ['files/kb/'] as const;
 /** Состояние поиска персональных данных на снимке (hdk_media_c10). */

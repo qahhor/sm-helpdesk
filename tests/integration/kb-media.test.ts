@@ -559,3 +559,24 @@ test('a public article with an image and a block keeps its copy through rebuild,
   await archiveSolution(staffCtx(care), { number: d.number });
   expect(await copy()).toBeUndefined();
 });
+
+test('a staff insert with a foreign storage key is refused, delete removes only own keys', async () => {
+  // Находка B2 второго прохода (решение 0218): ключ хранилища строки медиатеки задаёт база, удаление стирает только
+  // ключи своего вида.
+  const victimKey = 'files/ideas/org-1/victim-attachment';
+  await storage.put(victimKey, new Uint8Array([1, 2, 3]), 'image/png');
+  const space = (await pools.root.query(`select space_id from hdk_spaces where code = 'clients'`)).rows[0].space_id as string;
+  for (const key of [victimKey, 'files/kb/media/00000000-0000-4000-8000-000000000000', 'quarantine/kb/other']) {
+    await expect(rows(f.l1.actor, `insert into hdk_media (space_id, storage_key, file_name, mime, size) values ($1, $2, 'x.png', 'image/png', 3) returning media_id`, [space, key])).rejects.toMatchObject({
+      code: '42501',
+    });
+  }
+  // Строка с чужим ключом, записанная в обход (владельцем базы), не стирает чужой файл при удалении.
+  await expect(pools.root.query(`insert into hdk_media (space_id, storage_key, file_name, mime, size, created_by) values ($1, $2, 'x.png', 'image/png', 3, $3)`, [space, victimKey, f.l1.userId])).rejects.toMatchObject({
+    code: '23514',
+  });
+  const own = await upload();
+  await deleteMedia(staffCtx(f.l1), { mediaId: own.mediaId });
+  expect(storage.objects.has(`files/kb/media/${own.mediaId}`)).toBe(false);
+  expect(storage.objects.has(victimKey)).toBe(true);
+});

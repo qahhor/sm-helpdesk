@@ -141,7 +141,7 @@ export async function seedEverything() {
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);
       // Изображение медиатеки и его использование в опубликованной версии (веха K1, задача 4): только сотрудники и система.
       const media = (
-        await pools.root.query(`insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status) select space_id, 'files/kb/media/seed', 'a.png', 'image/png', 10, 'pending' from hdk_spaces where code = 'clients' returning media_id`)
+        await pools.root.query(`insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size, scan_status) select g.id, space_id, 'files/kb/media/' || g.id, 'a.png', 'image/png', 10, 'pending' from hdk_spaces, (select uuidv7() as id) g where code = 'clients' returning media_id`)
       ).rows[0].media_id;
       await pools.root.query(`insert into hdk_media_usages (media_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [media, v, a.article_id]);
       // Блокировка черновика (веха K1, задача 3): её видят только сотрудники и система.

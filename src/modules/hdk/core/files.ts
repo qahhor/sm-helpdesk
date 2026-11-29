@@ -4,7 +4,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { getStorage, type QuarantineResult, scanQuarantinedImage, writeAudit } from '@/modules/hdc/api';
 import { IMAGE_SIZE_HEAD_BYTES, imageSize } from '../image-size';
-import { type FileScanStatus, mediaQuarantineKey, mediaStorageKey } from '../pref';
+import { type FileScanStatus, mediaQuarantineKey, mediaStorageKey, ownMediaKeys } from '../pref';
 import { kbMedia } from '../schema';
 import { mediaByIdTx, type MediaRow } from './media';
 
@@ -152,9 +152,6 @@ export async function removeReplacedMedia(actor: SystemActor, before: Date, limi
       )
       .returning({ storageKey: kbMedia.storageKey, mediaId: kbMedia.mediaId }),
   );
-  for (const row of removed) {
-    await getStorage().remove(row.storageKey);
-    await getStorage().remove(mediaQuarantineKey(row.mediaId));
-  }
+  for (const row of removed) for (const key of ownMediaKeys(row.mediaId, row.storageKey)) await getStorage().remove(key);
   return removed.length;
 }

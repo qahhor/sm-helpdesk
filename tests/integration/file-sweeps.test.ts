@@ -36,7 +36,7 @@ async function kbFile(): Promise<string> {
   // С вехи K1 (задача 4) изображение решения это строка медиатеки в пространстве статьи.
   const id = (
     await pools.root.query(
-      `insert into hdk_media (space_id, storage_key, file_name, mime, size) select space_id, 'quarantine/kb/' || uuidv7(), 'a.png', 'image/png', 4 from hdk_articles where article_id = $1 returning media_id`,
+      `insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size) select g.id, space_id, 'quarantine/kb/' || g.id, 'a.png', 'image/png', 4 from hdk_articles, (select uuidv7() as id) g where article_id = $1 returning media_id`,
       [articleId],
     )
   ).rows[0].media_id as string;

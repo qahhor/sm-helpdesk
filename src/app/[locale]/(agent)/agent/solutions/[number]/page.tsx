@@ -4,7 +4,8 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale } from '@/i18n/locales';
 import { ARTICLE_TYPES, KB_AUDIENCES, KB_LEVELS } from '@/modules/hdk/api/constants';
-import { followUpReviewersFor } from '@/modules/hdk/api/approval';
+import { followUpReviewersFor, reviewersFor } from '@/modules/hdk/api/approval';
+import { reviewPage } from '@/modules/hdk/api/review-page';
 import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/modules/hdk/api/editor';
 import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
@@ -17,6 +18,7 @@ import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
+import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
@@ -30,7 +32,9 @@ import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import { archiveAction, bindSignatureAction, unbindSignatureAction } from '../actions';
-import type { ReviewLabels } from './ReviewPanel';
+import { FlowBar } from '../../kb/_flow/FlowBar';
+import { ReviewNotes } from '../../kb/_flow/ReviewNotes';
+import type { NotAllowedReason, ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
 import { PendingRefresh } from './PendingRefresh';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
@@ -49,6 +53,12 @@ import { StaffNotes } from './workspace/panels/StaffNotes';
 // Веха K1, задача 2 (решение 0202): опубликованная статья без черновика открывается только для чтения с кнопкой
 // "Править" (SK2, шаг 1); у черновика поверх опубликованной есть "Что изменилось", в истории сравнение двух версий и
 // откат у публикующего.
+//
+// Веха K2, задача 7, поток Д (ТЗ 18.9 строки 4537-4559; решения 0212, 0214, 0216): панель согласования FlowBar ("На
+// проверку" с выбором рецензента) и замечания рецензента ReviewNotes в боковой панели; итог их действий возвращается
+// сюда (flowDone, flowError). Версия на проверке, утверждённая или запланированная показана только для чтения: текст
+// на согласовании не меняется. Отказ публикации назван причиной; правку опубликованной статьи публикующий может
+// опубликовать срочно, выбрав второго сотрудника.
 
 const TOOLBAR_KEYS = [
   'area',
@@ -97,13 +107,18 @@ const SCREENSHOT_KEYS = [
   'canvas',
 ] as const satisfies readonly (keyof ScreenshotLabels)[];
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'no_original']);
+const FLOW_DONE = new Set(['submitted', 'withdrawn', 'rejected', 'published', 'scheduled', 'replied', 'resolved']);
+const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first']);
+const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
+// Список здесь, а не в ReviewPanel: значение из файла 'use client' сервер получает ссылкой, а не массивом.
+const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first'] as const satisfies readonly NotAllowedReason[];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'ai_phrase'] as const;
 
-export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string }> }) {
+export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string }> }) {
   const staff = await requireStaffActor();
   const { number } = await params;
   if (!/^\d{1,12}$/.test(number)) notFound();
-  const { done, error, locale: requested, signature: signatureResult, taken } = await searchParams;
+  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError } = await searchParams;
   const lang = requested && isLocale(requested) ? requested : undefined;
   const state = await solutionEditorState(staff, { number, ...(lang ? { locale: lang } : {}) });
   const t = await getTranslations('agent');
@@ -216,6 +231,24 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const followUpReviewers = state.canPublish && !state.archived ? await followUpReviewersFor(staff, { number: state.number }) : [];
   const nameOf = new Map(directory.map((person) => [person.userId, person.name]));
   const nt = await getTranslations('agent.kb.notes');
+  // Веха K2, поток Д: согласование рабочей версии языка (та же выборка, что у страницы рецензии).
+  const flow = await reviewPage(staff, { number: state.number, locale: state.locale });
+  const f = await getTranslations('agent.kb.flow');
+  const flowReviewers = flow?.canSubmit ? await reviewersFor(staff, { number: state.number, locale: state.locale, step: 1 }) : [];
+  const inFlow = flow !== null && IN_FLOW.has(flow.version.state);
+  const flowNames = Object.fromEntries(directory.map((person) => [person.userId, person.name]));
+  const flowNotice =
+    flowDone && FLOW_DONE.has(flowDone) ? (
+      <Alert tone="success">{f(`done.${flowDone}`)}</Alert>
+    ) : flowError && FLOW_ERRORS.has(flowError) ? (
+      <Alert tone="danger">{f(`errors.${flowError}`)}</Alert>
+    ) : null;
+  const flowPanels = flow ? (
+    <>
+      <FlowBar data={flow} reviewers={flowReviewers} back="editor" />
+      {flow.review.comments.length > 0 && <ReviewNotes data={flow} names={flowNames} userId={staff.actor.userId} back="editor" />}
+    </>
+  ) : null;
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
   const viewLabels = {
     warning: s('view.warning'),
@@ -380,6 +413,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       },
     },
   };
+  // Веха K2: отказ публикации по правилу пространства своей причиной, срочная правка со вторым сотрудником (KB-44).
+  labels.review.notAllowed = Object.fromEntries(NOT_ALLOWED_REASONS.map((reason) => [reason, s(`review.notAllowed.${reason}`)])) as ReviewLabels['notAllowed'];
+  labels.review.urgent = { label: s('review.urgent.label'), hint: s('review.urgent.hint'), reviewer: s('review.urgent.reviewer'), none: s('review.urgent.none') };
   labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness') };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
@@ -485,6 +521,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {translation && !state.archived && (
           <TranslationControls number={state.number} locale={state.locale} aiStatus={languageRow?.aiStatus ?? null} canWrite={state.canWrite} hasDraft={state.current.state === 'draft'} />
         )}
+        {flowNotice && <FocusNotice className="scroll-mt-header">{flowNotice}</FocusNotice>}
         {error && ERRORS.has(error) && <Alert tone="danger">{s(`errors.${error}`)}</Alert>}
         {error === 'conflict' && <Alert tone="danger">{k('lock.restoreLocked')}</Alert>}
         {state.archived && <Alert tone="info">{s('archivedNotice')}</Alert>}
@@ -519,7 +556,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               </Card>
             </section>
           )}
-        {state.canWrite ? (
+        {inFlow && flow ? (
+          // Версия на согласовании: только чтение (ТЗ 18.9 "Пока статья на проверке, текст не меняется").
+          <div className="flex flex-col gap-4" data-testid="solution-in-flow" data-state={flow.version.state}>
+            <Alert tone="info">{s('flowLocked', { state: f(`states.${flow.version.state}`) })}</Alert>
+            <Card className="flex flex-col gap-3 p-4">
+              <h2 className="text-lg font-semibold break-words">{flow.version.title || s('untitled')}</h2>
+              <DocView doc={flow.version.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
+            </Card>
+            {flowPanels}
+          </div>
+        ) : state.canWrite ? (
           <SolutionWorkspace
             // Новая версия строки (возврат версии, публикация) заново создаёт редактор с её текстом.
             key={`${state.current.versionId}:${state.current.revision}:${otherHolder?.userId ?? ''}`}
@@ -549,8 +596,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             }))}
             meta={{
               moduleId: state.moduleId,
-              // Переключатель этапа 1 знает две аудитории; public в K0 сотрудник не ставит (решение 0190).
-              audience: state.audience === 'internal' ? 'internal' : 'clients',
+              // Переключатель этапа 1 знает две аудитории; public сотрудник не ставит (решение 0190), а у уже публичной
+              // статьи редактор его сохраняет (веха K2, решение 0212, п. 11).
+              audience: state.audience,
               editable: !state.archived && !translation,
               type: state.type,
               spaceCode: currentSpaceCode,
@@ -565,11 +613,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             // Действующую версию публиковать нечего: кнопка остаётся у черновика и у возврата из архива.
             canPublish={state.canPublish && !readOnlyPublished}
             archived={state.archived}
+            panels={flowPanels}
+            // Срочная правка только у черновика поверх опубликованной версии (первая публикация срочной не бывает).
+            {...(state.canPublish && published && state.current.state === 'draft' && !state.archived ? { urgentReviewers: followUpReviewers.map((m) => ({ userId: m.userId, name: m.name })) } : {})}
           />
         ) : (
-          <Card className="p-4">
-            <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
-          </Card>
+          <>
+            <Card className="p-4">
+              <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
+            </Card>
+            {flowPanels}
+          </>
         )}
           {threads.length > 0 && (
             <section aria-labelledby="solution-sources" className="flex flex-col gap-2" data-testid="solution-sources">

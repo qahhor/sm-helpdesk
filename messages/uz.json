@@ -3857,7 +3857,8 @@
         "notHelped": "Yordam bermadi",
         "updated": "O'zgartirilgan",
         "assistant": "Yordamchi javoblari",
-        "staffUseful": "Xodimlarga foydali"
+        "staffUseful": "Xodimlarga foydali",
+        "verifiedUntil": "Tekshirilgan sana"
       },
       "locales": {
         "ru": "Ruscha",
@@ -3888,7 +3889,8 @@
         "language": "Til",
         "any": "Istalgan",
         "apply": "Ko'rsatish",
-        "review": "Qayta ko'rib chiqish"
+        "review": "Qayta ko'rib chiqish",
+        "verification": "Tekshiruv kerak"
       },
       "fields": {
         "title": "Sarlavha",
@@ -4017,7 +4019,19 @@
         "notReady": "Yechim hali e'lon qilishga tayyor emas: yuqoridagi bandlarni ko'ring.",
         "conflict": "Matn boshqa oynada o'zgartirildi. Oxirgi versiyani oching.",
         "failed": "E'lon qilib bo'lmadi. Qayta urinib ko'ring.",
-        "published": "Yechim e'lon qilindi."
+        "published": "Yechim e'lon qilindi.",
+        "notAllowed": {
+          "review": "Bu makonda maqola avval tekshiriladi: uni «Kelishuv» panelida tekshiruvga yuboring.",
+          "four_eyes": "Maqola muallifi uni o'zi chop etmaydi: boshqa chop etuvchi chop etishi kerak.",
+          "public": "Hammaga faqat makon qoidasi bo'yicha muallif bo'lmagan xodim kelishgan versiyani ochish mumkin.",
+          "urgent_first": "Faqat allaqachon chop etilgan maqolaning tuzatishi shoshilinch bo'ladi: birinchi versiyani tekshiruvga yuboring."
+        },
+        "urgent": {
+          "label": "Shoshilinch tuzatish: chop etishdan oldin tekshiruvsiz darhol chop etish",
+          "hint": "Shoshilinch tuzatishni chop etilgandan keyin ikkinchi xodim tekshiradi. Uni xato yozuv yoki noto'g'ri qadam uchun ishlating.",
+          "reviewer": "Keyingi tekshiruv",
+          "none": "Tanlash uchun hech kim yo'q: makonda taqrizchi darajasidagi boshqa xodim yo'q."
+        }
       },
       "archive": {
         "hint": "Olingan yechimni mijozlar ko'rmaydi, eski havola yechim endi amal qilmasligini ko'rsatadi.",
@@ -4135,7 +4149,10 @@
         "moved": "Yechim endi \"{space}\" makonida.",
         "conflict": "Makon bunday keng ko'rinadigan maqolalarni qabul qilmaydi. Avval \"Faqat xodim orqali\"ni yoqing.",
         "error": "Makon va bo'limni saqlab bo'lmadi. Yana urinib ko'ring."
-      }
+      },
+      "flowLocked": "Maqola «{state}» holatida: kelishuv davomida matn o'zgarmaydi. Kelishuv amallari quyida.",
+      "verification": "Tekshiruv kerak",
+      "expired": "muddati o'tgan"
     },
     "ideas": {
       "title": "G'oyalar",
@@ -5387,7 +5404,9 @@
           "article": "Maqola",
           "type": "Turi",
           "useful": "Foydasi",
-          "updated": "Yangilangan"
+          "updated": "Yangilangan",
+          "state": "Holat",
+          "verifiedUntil": "Tekshirilgan sana"
         },
         "languages": {
           "none": "Yo'q",
@@ -5411,7 +5430,8 @@
           "mine": "Mening maqolalarim",
           "any": "Istalgan",
           "apply": "Ko'rsatish",
-          "reset": "Filtrlarni tozalash"
+          "reset": "Filtrlarni tozalash",
+          "needsVerification": "Tekshiruv kerak"
         },
         "empty": {
           "title": "Hozircha maqolalar yo'q",
@@ -5432,7 +5452,10 @@
             "not_found": "Makon yoki shablon topilmadi.",
             "conflict": "Makon bunchalik keng ko'rinadigan maqolalarni qabul qilmaydi. \"Faqat xodim orqali\" belgisini qo'ying."
           }
-        }
+        },
+        "verification": "Tekshiruv kerak",
+        "expired": "muddati o'tgan",
+        "noDate": "Muddat yo'q"
       },
       "reusable": {
         "kb": "Bilimlar bazasi",

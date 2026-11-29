@@ -6,7 +6,10 @@ import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 // Согласование (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4562-4580, UX-W-10, UX-W-14, KB-20, KB-43; решение 0214):
 // автор отправляет решение на проверку со страницы рецензии, рецензент находит его в "Моих задачах", пишет замечание к
 // абзацу с клавиатуры и возвращает, автор видит возврат в задачах и закрывает замечание; управляющий меняет правило
-// согласования своего пространства. Страницы проверяются на 360, 768 и 1280 и правилами axe.
+// согласования своего пространства. Страницы проверяются на 360, 768 и 1440 и правилами axe.
+//
+// Поток Д (встраивание в редактор K1): автор отправляет на проверку из редактора и закрывает замечания там же по одному;
+// отказ публикации по правилу Справки назван причиной; публикующий публикует срочную правку, выбрав второго сотрудника.
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке; узкие ширины задаёт тест');
@@ -16,6 +19,8 @@ const MODULE_CODE = 'e2e-kb-warehouse';
 const main = (page: Page) => page.getByRole('main');
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const tag = () => Math.random().toString(36).slice(2, 8);
+/** Черновик первой линии держит её блокировка (KB-45): другой сотрудник открывает его для правки после снятия. */
+const releaseLock = (number: number) => dbRows(`delete from hdk_draft_locks where article_id = (select article_id from hdk_articles where number = $1)`, [number]);
 
 async function axe(page: Page) {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -118,12 +123,121 @@ test('reviewer adds a comment to a paragraph with the keyboard and returns the a
   await reviewerContext.close();
 });
 
-test('my tasks and the review page fit 360, 768 and 1280 without serious axe findings', async ({ browser }) => {
+test('author sees open comments in the editor and closes them one by one', async ({ browser }) => {
+  const title = `Остаток не пересчитан ${tag()}`;
+  const number = await writeDraft(browser, title);
+  const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
+
+  // Автор отправляет на проверку из редактора: панель "Согласование" стоит рядом с готовностью.
+  const authorContext = await browser.newContext({ storageState: storageStateOf('l1') });
+  const author = await authorContext.newPage();
+  await author.goto(`/ru/agent/solutions/${number}`);
+  const flow = author.getByTestId('kb-flow-bar');
+  await expect(flow).toHaveAttribute('data-state', 'draft');
+  await expect(author.getByTestId('save-status')).toBeVisible();
+  await flow.getByLabel('Рецензент').selectOption(l2User!.id);
+  await flow.getByRole('button', { name: 'На проверку' }).click();
+  await expect(author).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru&flowDone=submitted$`));
+  await expect(main(author).locator('[data-focus-notice]')).toContainText('Статья отправлена на проверку');
+  // Текст на проверке не меняется: редактор только для чтения.
+  await expect(author.getByTestId('solution-in-flow')).toHaveAttribute('data-state', 'in_review');
+  await expect(author.locator('.doc-editor')).toHaveCount(0);
+
+  // Рецензент пишет два замечания и возвращает статью.
+  const reviewerContext = await browser.newContext({ storageState: storageStateOf('l2') });
+  const reviewer = await reviewerContext.newPage();
+  await reviewer.goto(`/ru/agent/kb/review/${number}`);
+  for (const [index, body] of [[1, 'Назовите документ полностью'], [2, 'Где кнопка проведения?']] as const) {
+    await reviewer.getByRole('button', { name: `Замечание к абзацу ${index}`, exact: true }).click();
+    await reviewer.getByLabel('Текст замечания').nth(index - 1).fill(body);
+    // Видна только раскрытая форма: кнопка отправки одна.
+    await reviewer.getByRole('button', { name: 'Добавить замечание' }).click();
+    await expect(main(reviewer).locator('[data-focus-notice]')).toContainText('Замечание добавлено');
+  }
+  await reviewer.getByTestId('review-decision').getByRole('button', { name: 'Вернуть автору' }).click();
+  await expect(main(reviewer).locator('[data-focus-notice]')).toContainText('Статья возвращена автору');
+  await reviewerContext.close();
+
+  // Автор видит в редакторе оба открытых замечания и закрывает их по одному, оставаясь в редакторе.
+  await author.goto(`/ru/agent/solutions/${number}`);
+  const notes = author.getByTestId('review-notes');
+  await expect(notes).toContainText('2 открытых');
+  await expect(notes.locator('[data-comment][data-open="yes"]')).toHaveCount(2);
+  await expect(author.locator('.doc-editor')).toHaveAttribute('contenteditable', 'true');
+  await axe(author);
+  await notes.getByRole('button', { name: 'Закрыть замечание к абзацу 1' }).click();
+  await expect(author).toHaveURL(new RegExp(`/ru/agent/solutions/${number}\\?locale=ru&flowDone=resolved$`));
+  await expect(main(author).locator('[data-focus-notice]')).toContainText('Замечание закрыто');
+  await expect(author.getByTestId('review-notes').locator('[data-comment][data-open="yes"]')).toHaveCount(1);
+  await expect(author.getByTestId('review-notes')).toContainText('Где кнопка проведения?');
+  await author.getByTestId('review-notes').getByRole('button', { name: 'Закрыть замечание к абзацу 2' }).click();
+  await expect(main(author).locator('[data-focus-notice]')).toContainText('Замечание закрыто');
+  await expect(author.getByTestId('review-notes').locator('[data-comment][data-open="yes"]')).toHaveCount(0);
+  await expect(author.getByTestId('review-notes').locator('[data-comment][data-open="no"]')).toHaveCount(2);
+  await authorContext.close();
+});
+
+test('a publisher who publishes a Help draft from the editor is told to send it for review first', async ({ browser }) => {
+  // Решение 0212, п. 1: отказ публикации по правилу пространства назван причиной, а не "текст изменили".
+  const title = `Справка без проверки ${tag()}`;
+  const number = await writeDraft(browser, title);
+  await dbRows(`update hdk_articles set space_id = (select space_id from hdk_spaces where code = 'help'), section_id = null where number = $1`, [number]);
+  await releaseLock(number);
+  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/solutions/${number}`);
+  await expect(page.getByTestId('save-status')).toBeVisible();
+  await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(page.getByTestId('solution-review')).toContainText('В этом пространстве статью сначала проверяют: отправьте её на проверку в панели «Согласование».');
+  await expect(page.getByTestId('solution-review')).not.toContainText('Текст изменили в другой вкладке');
+  const [row] = await dbRows<{ n: number }>(`select count(*)::int as n from hdk_published where article_number = $1`, [number]);
+  expect(row?.n).toBe(0);
+  await context.close();
+});
+
+test('publisher publishes an urgent edit of a published article choosing a second staff member', async ({ browser }) => {
+  const title = `Срочная правка ${tag()}`;
+  const number = await writeDraft(browser, title);
+  await releaseLock(number);
+  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  const page = await context.newPage();
+  await page.goto(`/ru/agent/solutions/${number}`);
+  const review = page.getByTestId('solution-review');
+  // Первая публикация срочной не бывает: флажка нет.
+  await expect(review.getByTestId('publish-urgent')).toHaveCount(0);
+  await review.getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Править' }).click();
+  const editor = page.locator('.doc-editor');
+  await expect(editor).toHaveAttribute('contenteditable', 'true');
+  await editor.locator('.node-step p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' кнопкой Провести');
+  await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await review.getByLabel('Срочная правка: опубликовать сразу, без проверки до публикации').check();
+  // Без второго сотрудника не публикуется.
+  await expect(review.getByRole('button', { name: 'Опубликовать' })).toBeDisabled();
+  await review.getByLabel('Последующая проверка').selectOption({ index: 1 });
+  await review.getByRole('button', { name: 'Опубликовать' }).click();
+  await page.getByTestId('publish-changes').getByRole('button', { name: 'Подтвердить публикацию' }).click();
+  // Страница открывается заново с версией 2: "Решение опубликовано." уже было после первой публикации.
+  await expect(page.getByTestId('version-history').locator('[data-version="2"]')).toContainText('Опубликована', { timeout: 15_000 });
+  const followUp = () =>
+    dbRows<{ kind: string; state: string; is_urgent: boolean }>(
+      `select r.kind, r.state, v.is_urgent from hdk_reviews r join hdk_article_versions v on v.version_id = r.version_id
+        where v.article_id = (select article_id from hdk_articles where number = $1) and r.kind = 'follow_up'`,
+      [number],
+    );
+  expect(await followUp()).toEqual([{ kind: 'follow_up', state: 'requested', is_urgent: true }]);
+  await context.close();
+});
+
+test('my tasks, the review page and the editor fit 360, 768 and 1440 without serious axe findings', async ({ browser }) => {
   const title = `Не печатается накладная ${tag()}`;
   const number = await writeDraft(browser, title);
   const context = await browser.newContext({ storageState: storageStateOf('l1') });
   const page = await context.newPage();
-  for (const width of [360, 768, 1280]) {
+  for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto('/ru/agent/kb/tasks');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Мои задачи');
@@ -133,6 +247,15 @@ test('my tasks and the review page fit 360, 768 and 1280 without serious axe fin
     await page.goto(`/ru/agent/kb/review/${number}`);
     await expect(page.getByTestId('kb-flow-bar')).toBeVisible();
     expect(await fits(page), `review ${width}`).toBe(true);
+    await axe(page);
+    await page.goto(`/ru/agent/solutions/${number}`);
+    await expect(page.getByTestId('kb-flow-bar')).toBeVisible();
+    await expect(page.getByTestId('save-status')).toBeVisible();
+    expect(await fits(page), `editor ${width}`).toBe(true);
+    await axe(page);
+    await page.goto('/ru/agent/kb?verify=1');
+    await expect(page.getByLabel('Требуют проверки')).toBeChecked();
+    expect(await fits(page), `list ${width}`).toBe(true);
     await axe(page);
   }
   await context.close();

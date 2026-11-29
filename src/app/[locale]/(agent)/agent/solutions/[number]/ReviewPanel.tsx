@@ -7,6 +7,8 @@ import type { VersionComparison } from '@/modules/hdk/api/versions';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
 import { ComparisonView } from './workspace/panels/ComparisonView';
 import type { VersionLabels } from './workspace/version-labels';
@@ -19,6 +21,10 @@ import type { VersionLabels } from './workspace/version-labels';
 // Веха K1, задача 2: пункты сверх этапа 1 (readiness.extra, например "коротко") с подписью из extraItems; невыполненный
 // незакрывающий пункт показан предупреждением. У статьи с опубликованной версией "Опубликовать" сначала показывает,
 // что изменилось (UX-W-17), и публикует по второму нажатию.
+//
+// Веха K2, поток Д (решения 0212, 0216): отказ публикации по правилу пространства (not_allowed) назван своей причиной,
+// а не конфликтом; у правки опубликованной статьи публикующий может опубликовать её срочной правкой, выбрав второго
+// сотрудника последующей проверки (KB-44).
 
 export type ReviewLabels = {
   title: string;
@@ -48,7 +54,15 @@ export type ReviewLabels = {
   extraItems?: Record<string, string>;
   /** Невыполненный пункт, который только предупреждает. */
   warning?: string;
+  /** Веха K2: причина отказа публикации по правилу пространства (решение 0212, п. 1). */
+  notAllowed?: Record<NotAllowedReason, string>;
+  /** Веха K2: срочная правка опубликованной статьи со вторым сотрудником (KB-44). */
+  urgent?: { label: string; hint: string; reviewer: string; none: string };
 };
+
+/** Причины отказа публикации по правилу пространства (core/publish.ts, итог not_allowed). */
+export type NotAllowedReason = 'review' | 'four_eyes' | 'public' | 'urgent_first';
+export type PublishResult = 'published' | 'not_ready' | 'conflict' | 'failed' | { notAllowed: NotAllowedReason };
 
 /** Разница с опубликованной версией перед подтверждением публикации (веха K1, задача 2). */
 export type WhatChangedBeforePublish = { labels: VersionLabels; filePath: string; load: () => Promise<VersionComparison | null> };
@@ -65,8 +79,11 @@ export function ReviewPanel({
   onPublish,
   onTextRead,
   whatChanged,
+  urgentReviewers,
 }: {
   whatChanged?: WhatChangedBeforePublish;
+  /** Веха K2: кому поручить последующую проверку срочной правки; не задано: срочной правки нет (первая публикация). */
+  urgentReviewers?: { userId: string; name: string }[];
   review: SolutionReview;
   isMachine: boolean;
   canWrite: boolean;
@@ -76,7 +93,7 @@ export function ReviewPanel({
   saved: boolean;
   labels: ReviewLabels;
   onShow: (blockId: string | null) => void;
-  onPublish: (confirmFindings: boolean, untrustedConfirmed: string[]) => Promise<'published' | 'not_ready' | 'conflict' | 'failed'>;
+  onPublish: (confirmFindings: boolean, untrustedConfirmed: string[], followUpReviewerId?: string) => Promise<PublishResult>;
   onTextRead: () => Promise<boolean>;
 }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -84,9 +101,12 @@ export function ReviewPanel({
   const untrustedLeft = (review.untrusted?.findings ?? []).filter((f) => !checked.has(f.fingerprint));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [urgent, setUrgent] = useState(false);
+  const [followUp, setFollowUp] = useState('');
+  const urgentOffered = urgentReviewers !== undefined && labels.urgent !== undefined && !archived;
   const { readiness, findings, filesNotClean, invariants } = review;
   const items = (['title', 'module', 'steps', 'checks', ...(isMachine ? (['textRead'] as const) : [])] as const).map((key) => ({ key, ok: readiness.items[key] }));
-  const canSubmit = canPublish && saved && readiness.ready && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy;
+  const canSubmit = canPublish && saved && readiness.ready && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy && (!urgent || followUp !== '');
   const extraItems = (readiness.extra ?? []).filter((item) => labels.extraItems?.[item.key]);
   // Окно публикации: null закрыто; 'none' разницы нет (опубликованной нет); иначе разница.
   const [preview, setPreview] = useState<VersionComparison | 'none' | null>(null);
@@ -103,9 +123,11 @@ export function ReviewPanel({
     setPreview(null);
     setBusy(true);
     setMessage(null);
-    const result = await onPublish(readiness.needsConfirm && confirmed, [...checked]).catch(() => 'failed' as const);
+    const result = await onPublish(readiness.needsConfirm && confirmed, [...checked], urgent && followUp ? followUp : undefined).catch(() => 'failed' as const);
     setBusy(false);
-    if (result !== 'published') setMessage(result === 'conflict' ? labels.conflict : result === 'not_ready' ? labels.notReady : labels.failed);
+    if (result === 'published') return;
+    if (typeof result === 'object') setMessage(labels.notAllowed?.[result.notAllowed] ?? labels.failed);
+    else setMessage(result === 'conflict' ? labels.conflict : result === 'not_ready' ? labels.notReady : labels.failed);
   };
 
   return (
@@ -253,6 +275,33 @@ export function ReviewPanel({
               <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} className="mt-1 size-4 accent-primary" />
               <span>{labels.confirm}</span>
             </label>
+          )}
+          {urgentOffered && labels.urgent && (
+            <div className="flex flex-col gap-2" data-testid="publish-urgent">
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={urgent} onChange={(event) => setUrgent(event.target.checked)} className="mt-1 size-4 accent-primary" aria-describedby="publish-urgent-hint" />
+                <span>{labels.urgent.label}</span>
+              </label>
+              <p id="publish-urgent-hint" className="text-sm text-secondary-foreground">
+                {labels.urgent.hint}
+              </p>
+              {urgent &&
+                (urgentReviewers.length === 0 ? (
+                  <p className="text-sm text-secondary-foreground">{labels.urgent.none}</p>
+                ) : (
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="publish-urgent-reviewer">{labels.urgent.reviewer}</Label>
+                    <Select id="publish-urgent-reviewer" value={followUp} onChange={(event) => setFollowUp(event.target.value)} className="tablet:max-w-sm">
+                      <option value="" />
+                      {urgentReviewers.map((member) => (
+                        <option key={member.userId} value={member.userId}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ))}
+            </div>
           )}
           {!saved && <p className="text-sm text-secondary-foreground">{labels.saveFirst}</p>}
           {preview === null ? (

@@ -17,12 +17,15 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
+import { STATE_TONE } from '../kb/_flow/tones';
 import { sectionPaths, spaceName } from '../kb/spaces/names';
 
 // Решения (план M5, задача 3; UX-W-10): "Мои задачи" (мои черновики и мои решения на пересмотре) и список всех
 // решений с фильтрами по статусу, модулю, языку и "На пересмотр" (FR-SOL-19, решение 18); у каждого решения показы и
 // исходы (задача 11). Читают все сотрудники, новое решение создают роли черновиков. Веха K0, задача 5: фильтры
 // "Пространство" и "Раздел" и столбец пространства с разделом; в выборе только пространства, видимые сотруднику.
+// Веха K2, поток Д (ТЗ 18.9 строки 4521-4524; KB-20, KB-21): состояние согласования рядом со статусом, столбец
+// "Проверена до" и фильтр "Требуют проверки" тем же правилом, что в /agent/kb (core/flow-list.ts).
 
 const TONE: Record<SolutionListStatus, StatusTone> = {
   draft: 'gray',
@@ -31,7 +34,7 @@ const TONE: Record<SolutionListStatus, StatusTone> = {
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function SolutionsPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; lang?: string; review?: string; space?: string; section?: string; tag?: string }> }) {
+export default async function SolutionsPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; lang?: string; review?: string; space?: string; section?: string; tag?: string; verify?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.solutions');
@@ -43,6 +46,9 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const moduleId = query.module && UUID.test(query.module) ? query.module : undefined;
   const lang: Locale | undefined = query.lang && isLocale(query.lang) ? query.lang : undefined;
   const review = query.review === '1';
+  const verify = query.verify === '1';
+  const f = await getTranslations('agent.kb.flow');
+  const l = await getTranslations('agent.kb.list');
   const place: Locale = isLocale(locale) ? locale : 'ru';
   // Пространства с разделами одной транзакцией (веха K1, задача 9; долг 0193, пункт 12).
   const spaces = await visibleSections(staff);
@@ -66,6 +72,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
       ...(spaceCode ? { spaceCode } : {}),
       ...(sectionId !== undefined ? { sectionId } : {}),
       ...(tagId ? { tagId } : {}),
+      ...(verify ? { verification: true } : {}),
     }),
     listActiveModules(staff.actor, locale),
   ]);
@@ -79,7 +86,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
       <table className="w-full text-sm" aria-label={label} data-testid={testId}>
         <thead>
           <tr className="border-b border-border text-muted-foreground">
-            {(['number', 'title', 'module', 'space', 'language', 'status', 'shown', 'helped', 'notHelped', 'assistant', 'staffUseful', 'updated'] as const).map((column) => (
+            {(['number', 'title', 'module', 'space', 'language', 'status', 'shown', 'helped', 'notHelped', 'assistant', 'staffUseful', 'verifiedUntil', 'updated'] as const).map((column) => (
               <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
                 {column === 'space' ? s('space.column') : s(`columns.${column}`)}
               </th>
@@ -106,6 +113,10 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                 <span className="flex flex-wrap gap-1">
                   <StatusLabel tone={TONE[row.status]}>{s(`statuses.${row.status}`)}</StatusLabel>
                   {row.status === 'published' && row.hasDraft && <StatusLabel tone="blue">{s('hasChanges')}</StatusLabel>}
+                  {row.status !== 'archived' && row.flowState !== 'draft' && row.flowState !== 'published' && (
+                    <StatusLabel tone={STATE_TONE[row.flowState]}>{f(`states.${row.flowState}`)}</StatusLabel>
+                  )}
+                  {row.status !== 'archived' && row.verificationReason && <StatusLabel tone="danger">{s('verification')}</StatusLabel>}
                   {row.audience === 'internal' && <StatusLabel tone="purple">{s('internalOnly')}</StatusLabel>}
                   {row.needsReview && <StatusLabel tone="danger">{s('needsReview')}</StatusLabel>}
                   {row.isAgentDraft && row.status !== 'published' && <AgentMark label={t('aiStaff.mark')} />}
@@ -116,6 +127,15 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
               <td className="px-3 py-3 tabular-nums" data-column="not-helped">{format.number(row.notHelpedCount)}</td>
               <td className="px-3 py-3 tabular-nums" data-column="assistant">{format.number(byAssistant.get(row.articleId) ?? 0)}</td>
               <td className="px-3 py-3 tabular-nums" data-column="staff-useful">{format.number(row.staffUsefulCount)}</td>
+              <td className="px-3 py-3 whitespace-nowrap" data-column="verified-until">
+                {row.verifiedUntil === null ? (
+                  <span className="text-secondary-foreground">{l('noDate')}</span>
+                ) : row.verifiedExpired ? (
+                  <span className="font-medium text-destructive-on-bg">{s('expired')}</span>
+                ) : (
+                  d.date(`${row.verifiedUntil}T12:00:00Z`)
+                )}
+              </td>
               <td className="px-3 py-3 whitespace-nowrap">
                 {d.dateTime(row.updatedOn)}
               </td>
@@ -245,6 +265,10 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
             <label className="flex items-center gap-2 self-center text-sm">
               <input type="checkbox" name="review" value="1" defaultChecked={review} className="size-4 accent-primary" />
               {s('filters.review')}
+            </label>
+            <label className="flex items-center gap-2 self-center text-sm">
+              <input type="checkbox" name="verify" value="1" defaultChecked={verify} className="size-4 accent-primary" />
+              {s('filters.verification')}
             </label>
             <Button type="submit" variant="secondary">
               {s('filters.apply')}

@@ -16,6 +16,7 @@ import {
   type VersionState,
 } from '../pref';
 import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
+import { type FlowListColumns, flowListColumns, flowListSelectSql, type FlowListSqlRow, needsVerificationSql } from './flow-list';
 import { acquireLockTx, type LockRow } from './locks';
 import { unusableMediaIdsTx } from './media';
 
@@ -389,9 +390,12 @@ export type ListFilters = {
   sectionId?: string | null;
   /** Веха K0, задача 4: статьи с этим тегом (связь видна по уровню, решение 0192). */
   tagId?: string;
+  /** Веха K2: "Требуют проверки" (пометка актуальности, KB-21). */
+  verification?: boolean;
 };
 
-export type ListRow = {
+/** Веха K2 (поток Д): состояние согласования и актуальность из core/flow-list.ts. */
+export type ListRow = FlowListColumns & {
   articleId: string;
   number: number;
   title: string;
@@ -434,6 +438,7 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
   if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
   if (filters.sectionId !== undefined) where.push(filters.sectionId === null ? sql`a.section_id is null` : sql`a.section_id = ${filters.sectionId}::uuid`);
   if (filters.tagId) where.push(sql`exists (select 1 from hdk_article_tags t where t.article_id = a.article_id and t.tag_id = ${filters.tagId}::uuid)`);
+  if (filters.verification) where.push(needsVerificationSql);
   if (filters.original)
     where.push(
       sql`a.original_locale = ${filters.original.locale} and exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and v.locale = a.original_locale and lower(btrim(v.title)) = lower(${filters.original.title}))`,
@@ -460,8 +465,9 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
     type: ArticleType;
     space_id: string;
     section_id: string | null;
-  }>(sql`
+  } & FlowListSqlRow>(sql`
     select a.article_id, a.number, coalesce(nullif(d.title, ''), p.title, '') as title, a.module_id, a.original_locale, a.audience,
+           ${flowListSelectSql},
            a.status as article_status, p.version_id is not null as is_published, d.version_id is not null as has_draft,
            ${review} as needs_review, a.shown_count, a.helped_count, a.not_helped_count, a.staff_useful_count, a.owner_id, a.is_agent_draft,
            a.type, a.space_id, a.section_id,
@@ -492,5 +498,6 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
     type: row.type,
     spaceId: row.space_id,
     sectionId: row.section_id,
+    ...flowListColumns(row),
   }));
 }

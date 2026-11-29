@@ -7,7 +7,20 @@ import { CommentThread } from '../review/[number]/CommentThread';
 // сверху, у каждого абзац по номеру или "Абзац удалён", ответить и закрыть по одному. На странице рецензии показывает
 // замечания к удалённым абзацам (остальные стоят у своих абзацев); в редактор её встраивает поток Д со всеми.
 
-export async function ReviewNotes({ data, names, userId, only }: { data: ReviewPageData; names: Record<string, string>; userId: string; only?: 'detached' }) {
+export async function ReviewNotes({
+  data,
+  names,
+  userId,
+  only,
+  back,
+}: {
+  data: ReviewPageData;
+  names: Record<string, string>;
+  userId: string;
+  only?: 'detached';
+  /** Веха K2, поток Д: панель в редакторе, итог ответа и закрытия возвращается в редактор. */
+  back?: 'editor';
+}) {
   const r = await getTranslations('agent.kb.review.comments');
   const position = new Map(data.version.doc.blocks.map((block, i) => [block.attrs.id, i + 1]));
   const indexOf = (commentId: string): number | null => {
@@ -40,6 +53,7 @@ export async function ReviewNotes({ data, names, userId, only }: { data: ReviewP
                 names={names}
                 canReply={data.level >= 2}
                 canResolve={data.isAuthor || comment.authorId === userId}
+                {...(back ? { back } : {})}
               />
             ))
           )}

@@ -149,5 +149,12 @@ test('publisher rolls back to version 1 and the client sees it', async ({ browse
   expect(text).not.toContain('ночью и утром');
   const [row] = await dbRows<{ n: number }>(`select count(*)::int as n from hdc_audit_log where action = 'solution.rolled_back' and object_id = (select article_id::text from hdk_articles where number = $1)`, [number]);
   expect(row?.n).toBe(1);
+  // Выбранный второй сотрудник получил последующую проверку отката (KB-44, решение 0216, п. 5).
+  const followUp = await dbRows<{ state: string }>(
+    `select r.state from hdk_reviews r join hdk_article_versions v on v.version_id = r.version_id
+      where r.kind = 'follow_up' and v.number = 3 and v.locale = 'ru' and v.article_id = (select article_id from hdk_articles where number = $1)`,
+    [number],
+  );
+  expect(followUp).toEqual([{ state: 'requested' }]);
   await page.context().close();
 });

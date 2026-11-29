@@ -21,7 +21,10 @@ export async function CommentThread({
   names,
   canReply,
   canResolve,
+  back,
 }: {
+  /** Веха K2, поток Д: замечание в редакторе, итог возвращается в редактор. */
+  back?: 'editor';
   comment: ThreadComment;
   /** Номер абзаца по порядку в рабочей версии; null: абзаца больше нет. */
   index: number | null;
@@ -63,7 +66,7 @@ export async function CommentThread({
           {canReply && (
             <InlineForm
               action={replyCommentAction}
-              hidden={{ number: String(number), locale, commentId: comment.commentId }}
+              hidden={{ number: String(number), locale, commentId: comment.commentId, ...(back ? { back } : {}) }}
               toggle={r('reply')}
               toggleName={r('replyOf', { index: place })}
               field={r('replyLabel')}
@@ -76,6 +79,7 @@ export async function CommentThread({
               <input type="hidden" name="number" value={number} />
               <input type="hidden" name="locale" value={locale} />
               <input type="hidden" name="commentId" value={comment.commentId} />
+              {back && <input type="hidden" name="back" value={back} />}
               <SubmitButton variant="secondary" size="small" aria-label={r('resolveOf', { index: place })}>
                 {r('resolve')}
               </SubmitButton>

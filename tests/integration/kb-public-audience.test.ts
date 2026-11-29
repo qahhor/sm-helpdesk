@@ -189,3 +189,19 @@ test('original locale of a published article does not change', async () => {
   const other = await draft(author, moduleId, 'help', 'Черновик');
   await expect(asActor(pools.app, author.actor, (c) => c.query(`update hdk_articles set original_locale = 'en' where article_id = $1`, [other.articleId]))).resolves.toMatchObject({ rowCount: 1 });
 });
+
+test('module of a public article changes in the editor and the article stays public', async () => {
+  // Решение 0212, п. 11: STAFF_AUDIENCES без public, поэтому редактор передаёт public только у уже публичной статьи.
+  const { d, care } = await publicArticle();
+  const other = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('cash', '{"ru": "Касса"}') returning module_id`)).rows[0].module_id as string;
+  const placement = await saveSolutionMeta(staffCtx(care), { number: d.number, moduleId: other, audience: 'public' });
+  expect(placement).toMatchObject({ spaceCode: 'help', audience: 'public' });
+  expect(await audienceOf(d.articleId)).toBe('public');
+  expect((await pools.root.query(`select module_id from hdk_articles where article_id = $1`, [d.articleId])).rows[0].module_id).toBe(other);
+  expect(await copies(d.articleId)).toEqual([{ locale: 'ru', audience: 'public', title: 'Как открыть отчёт' }]);
+  // Статью, которая ещё не публичная, полем редактора публичной не сделать: только решением публикующего.
+  const author = await member('agent_l1');
+  const own = await draft(author, moduleId, 'help', 'Не публичная');
+  await expect(saveSolutionMeta(staffCtx(author), { number: own.number, moduleId, audience: 'public' })).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await audienceOf(own.articleId)).toBe('clients');
+});

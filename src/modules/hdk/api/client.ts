@@ -8,21 +8,21 @@ import { consumeRateLimit, problemResponse, rateKey } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { publishedLinkTargetsTx } from '../core/article-links';
-import { fileByIdTx } from '../core/editor';
+import { mediaByIdTx } from '../core/media';
 import { wasArchivedForClientsTx } from '../core/publish';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { kbArticles, kbDeflectionEvents, kbPublished } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { type PublishedSolution, readPublishedSolution } from './articles';
-import { streamFileResponse } from './files';
+import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api: страница решения для вошедшего клиента (план M5, задача 4; FR-SOL-15, 17; решения 9, 11, 12,
 // 16). Текст только из hdk_published от имени клиента (политика отдаёт только audience = clients): черновик, версия,
 // перевод в работе и решение "только через сотрудника" для клиента не существуют. Изображение отдаётся, только если
 // оно упомянуто в видимой клиенту строке копии этого решения.
 //
-// Клиент не читает hdk_articles, hdk_article_files и hdk_deflection_events: страница "больше не действует", выдача
+// Клиент не читает hdk_articles, hdk_media и hdk_deflection_events: страница "больше не действует", выдача
 // файла после проверки копии, счётчики "помогло" и исход подсказки идут от имени системы.
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.client' };
@@ -81,9 +81,10 @@ export async function clientSolutionFileResponse(ctx: ClientContext | null, inpu
       .limit(1),
   );
   if (!published) return problemResponse(404, 'not_found');
-  const file = await withActor(SYSTEM, (tx) => fileByIdTx(tx, id));
-  if (!file || file.articleId !== published.articleId) return problemResponse(404, 'not_found');
-  return streamFileResponse(file);
+  // Изображение медиатеки (веха K1, задача 4): одно на многие статьи, правило прежнее, по file_ids видимой копии.
+  const file = await withActor(SYSTEM, (tx) => mediaByIdTx(tx, id));
+  if (!file) return problemResponse(404, 'not_found');
+  return streamMediaResponse(file);
 }
 
 const feedbackInput = z.strictObject({

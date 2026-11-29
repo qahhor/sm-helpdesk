@@ -311,11 +311,12 @@ test('изображение клиенту: только файл из види
   const file = async (articleId: string, status = 'clean') => {
     const id = (
       await pools.root.query(
-        `insert into hdk_article_files (article_id, storage_key, file_name, mime, size, scan_status) values ($1, 'pending', 'shot.png', 'image/png', $2, $3) returning file_id`,
+        // С вехи K1 (задача 4) изображение это строка медиатеки в пространстве статьи, с описанием для читателей.
+        `insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status, alt) select space_id, 'pending' || uuidv7(), 'shot.png', 'image/png', $2, $3, '{"ru": "Снимок"}' from hdk_articles where article_id = $1 returning media_id`,
         [articleId, PNG.byteLength, status],
       )
-    ).rows[0].file_id as string;
-    await pools.root.query(`update hdk_article_files set storage_key = $2 where file_id = $1`, [id, status === 'clean' ? `files/kb/${articleId}/${id}` : `quarantine/kb/${id}`]);
+    ).rows[0].media_id as string;
+    await pools.root.query(`update hdk_media set storage_key = $2 where media_id = $1`, [id, status === 'clean' ? `files/kb/${articleId}/${id}` : `quarantine/kb/${id}`]);
     if (status === 'clean') await storage.put(`files/kb/${articleId}/${id}`, PNG, 'image/png');
     return id;
   };

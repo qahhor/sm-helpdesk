@@ -13,7 +13,8 @@ import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
-import { scanSolutionFile, sweepSolutionFiles } from '@/modules/hdk/api/files';
+import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
+import { recognizeMediaJob } from '@/modules/hdk/api/media';
 import { runIdeaIndexJob, runIdeaTranslationJob, scanIdeaAttachment } from '@/modules/hdi/api/jobs';
 import { sweepIdeaUploads } from '@/modules/hdi/api/uploads';
 import { runModerationDigest } from '@/modules/hdi/api/notices';
@@ -97,6 +98,7 @@ export const SCHEDULES = [
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
 const inboundJob = z.object({ inboundId: z.uuid() }).strict();
 const kbFileJob = z.object({ fileId: z.uuid() }).strict();
+const kbMediaJob = z.object({ mediaId: z.uuid() }).strict();
 const actor = (job: string): SystemActor => ({ type: 'system', job });
 
 /**
@@ -208,6 +210,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const { fileId } = kbFileJob.parse(job?.data);
     await scanSolutionFile(actor('kb.scan'), fileId);
   }));
+  await boss.work('kb.ocr', { ...polling, localConcurrency: 1 }, ([job]) => timedJob('kb.ocr', async () => {
+    // Снимок медиатеки после антивируса (веха K1, задача 8): в задаче только идентификатор, снимок не покидает процесс.
+    const { mediaId } = kbMediaJob.parse(job?.data);
+    await recognizeMediaJob(actor('kb.ocr'), mediaId);
+  }));
   await boss.work('ideas.scan', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('ideas.scan', async () => {
     // Изображение идеи (план M7, решение 10): в задаче только идентификатор вложения.
     await scanIdeaAttachment(actor('ideas.scan'), job?.data);
@@ -291,10 +298,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (requeued > 0 || removed > 0 || failed > 0)
       console.info(`Обход загрузок: снова на проверке ${requeued}, удалено ${removed}, проверка не прошла за сутки ${failed}`);
     // Изображения решений и идей (проверка качества, Q5): тот же обход зависших проверок.
-    const kb = await sweepSolutionFiles(actor('attachment.sweep'));
+    const kb = { ...(await sweepSolutionFiles(actor('attachment.sweep'))), replacedRemoved: await sweepReplacedMedia(actor('attachment.sweep')) };
     const ideas = await sweepIdeaUploads(actor('attachment.sweep'));
-    if (kb.requeued + kb.failed + ideas.requeued + ideas.failed > 0)
-      console.info(`Обход изображений: решения снова на проверке ${kb.requeued}, не приняты ${kb.failed}; идеи снова на проверке ${ideas.requeued}, не приняты ${ideas.failed}`);
+    if (kb.requeued + kb.failed + kb.replacedRemoved + ideas.requeued + ideas.failed > 0)
+      console.info(
+        `Обход изображений: решения снова на проверке ${kb.requeued}, не приняты ${kb.failed}, заменённые размытыми удалены ${kb.replacedRemoved}; идеи снова на проверке ${ideas.requeued}, не приняты ${ideas.failed}`,
+      );
   }));
   await boss.work('ai.budget', polling, () => timedJob('ai.budget', async () => {
     const result = await runAiBudget(actor('ai.budget'));

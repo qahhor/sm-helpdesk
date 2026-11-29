@@ -3,6 +3,8 @@ import type { Tx } from '@/db/client';
 import type { Readiness } from '../../checks';
 import type { SolutionDoc } from '../../doc-schema';
 import type { ArticleRow } from '../editor';
+import { mediaAltItem } from './media-alt';
+import { mediaPiiItem } from './media-pii';
 import { reusableReadiness } from './reusable';
 import { summaryItem } from './summary';
 
@@ -12,14 +14,20 @@ import { summaryItem } from './summary';
 /** Что проверяет пункт: статья и текст версии. summary: поле "коротко" версии (веха K1, задача 2). */
 export type ReadinessInput = { article: ArticleRow; title: string; doc: SolutionDoc; summary?: string };
 
-/** Пункт готовности: ok выполнен; blocking: невыполненный пункт закрывает публикацию. */
+/**
+ * Пункт готовности: ok выполнен; blocking: невыполненный пункт закрывает публикацию; confirm: невыполненный пункт
+ * требует подтверждения при публикации, как находки текста (веха K1, задача 8).
+ */
 export type ReadinessItem = {
   key: string;
-  check: (tx: Tx, input: ReadinessInput) => Promise<{ ok: boolean; blocking: boolean }>;
+  check: (tx: Tx, input: ReadinessInput) => Promise<{ ok: boolean; blocking: boolean; confirm?: boolean }>;
 };
 
-/** Пункты перечня. Веха K1: задача 2 поле "коротко" (KB-61), задача 6 повторно используемые блоки опубликованы на языке и не уже статьи. */
-export const READINESS_ITEMS: readonly ReadinessItem[] = [summaryItem, reusableReadiness];
+/**
+ * Пункты перечня. Веха K1: задача 2 поле "коротко" (KB-61), задача 6 повторно используемые блоки опубликованы на языке
+ * и не уже статьи, задача 4 описание изображений статьи для читателей, задача 8 находки персональных данных на снимках.
+ */
+export const READINESS_ITEMS: readonly ReadinessItem[] = [summaryItem, reusableReadiness, mediaAltItem, mediaPiiItem];
 
 /**
  * Готовность с пунктами перечня. Пустой перечень оставляет готовность прежней (тот же объект). Пункты попадают в
@@ -30,11 +38,13 @@ export async function withReadinessItemsTx(tx: Tx, input: ReadinessInput, base: 
   const items: Record<string, boolean> = { ...base.items };
   const extra: NonNullable<Readiness['extra']> = [];
   let ready = base.ready;
+  let needsConfirm = base.needsConfirm;
   for (const item of READINESS_ITEMS) {
     const result = await item.check(tx, input);
     items[item.key] = result.ok;
     extra.push({ key: item.key, ok: result.ok, blocking: result.blocking });
     if (!result.ok && result.blocking) ready = false;
+    if (!result.ok && result.confirm) needsConfirm = true;
   }
-  return { ...base, items: items as Readiness['items'], ready, extra };
+  return { ...base, items: items as Readiness['items'], ready, needsConfirm, extra };
 }

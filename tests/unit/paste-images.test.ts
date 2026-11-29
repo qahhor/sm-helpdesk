@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { FILE_MAX_BYTES } from '@/modules/hdk/api/constants';
+import { MEDIA_MAX_BYTES } from '@/modules/hdk/api/constants';
 import { planPastedImages } from '@/ui/doc/editor/paste-images';
 
 // Рисунки data: из вставки (веха K1, задача 1; K-T6; план K1, решение 16): браузер превращает их в загрузку через
@@ -34,7 +34,7 @@ test('svg, html and other data addresses are refused and counted', () => {
 });
 
 test('image over 5 MB and images over the 60 limit are refused', () => {
-  const big = `data:image/png;base64,${'A'.repeat(Math.ceil(((FILE_MAX_BYTES + 3) * 4) / 3))}`;
+  const big = `data:image/png;base64,${'A'.repeat(Math.ceil(((MEDIA_MAX_BYTES + 3) * 4) / 3))}`;
   expect(planPastedImages([big], 0)).toMatchObject({ files: [], refused: 1 });
   const plan = planPastedImages([png, png, png], 58);
   expect(plan.files).toHaveLength(2);

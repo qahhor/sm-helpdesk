@@ -9,6 +9,7 @@ import { collectReusableBlockIds } from '../reusable-node';
 import { kbArticleVersions, kbPublished } from '../schema';
 import type { ArticleRow } from './editor';
 import type { OriginalText } from './publish';
+import { mediaAltCopyStep } from './published-copy-steps/media-alt';
 import { reusableCopyStep } from './published-copy-steps/reusable';
 
 // Модуль hdk, слой core: копия для читателей hdk_published (ТЗ 10.5), единственный источник текста для клиента. Сборка
@@ -24,8 +25,11 @@ export type CopyVersion = { versionId: string; locale: Locale; title: string; sl
  */
 export type CopyStep = (tx: Tx, input: { article: ArticleRow; version: CopyVersion; doc: SolutionDoc }) => Promise<SolutionDoc>;
 
-/** Шаги преобразования документа копии. В K0 пусто; веха K1, задача 6: подстановка повторно используемых блоков. */
-export const COPY_STEPS: readonly CopyStep[] = [reusableCopyStep];
+/**
+ * Шаги преобразования документа копии. В K0 пусто; веха K1, задача 6: подстановка повторно используемых блоков;
+ * задача 4: описание изображений медиатеки на языке копии (после блоков: их изображения тоже получают описание).
+ */
+export const COPY_STEPS: readonly CopyStep[] = [reusableCopyStep, mediaAltCopyStep];
 
 /**
  * Строка копии для читателей. original: для перевода действующий оригинал, для оригинала null. Машинный перевод клиент

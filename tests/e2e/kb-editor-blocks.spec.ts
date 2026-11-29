@@ -4,6 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { isAllowedHref } from '../../src/modules/hdk/doc-rules';
 import { parseSolutionDoc, safeParseSolutionDoc, type SolutionDoc } from '../../src/modules/hdk/doc-schema';
 import { fromEditorJson } from '../../src/ui/doc/editor/convert';
+import { dbRows } from './helpers/db';
+import { storageStateOf } from './helpers/staff';
 
 // Полный набор блоков, команда "/" и вставка (веха K1, задача 1; KB-37, UX-W-13, KB-59, K-T5, K-T6; план K1, решения
 // 16 и 17; решение 0201). Страница пробы /ru/dev/editor (HUB_SHOWCASE=1) с тем же редактором, что у статьи. Каждый итог
@@ -257,4 +259,43 @@ test('editor with the slash menu has no serious accessibility issues at 390, 768
       `${width}`,
     ).toEqual([]);
   }
+});
+
+test('pasted data image lands in the media library and the document gets only its id', async ({ browser }) => {
+  // Веха K1, задачи 1 и 4 (решения 0201, 0204): рисунок data: из вставки загружается в медиатеку пространства статьи
+  // (карантин, антивирус), в документ встаёт { fileId: mediaId }; адреса и data: в документе нет.
+  const context = await browser.newContext({ storageState: storageStateOf('l1') });
+  const page = await context.newPage();
+  await dbRows(`delete from hdc_rate_limits where code like 'kb-upload-%'`);
+  await page.goto('/ru/agent/solutions');
+  await page.getByRole('link', { name: 'Новое решение' }).click();
+  await page.getByLabel('Заголовок').fill(`Вставка рисунка ${Date.now()}`);
+  await page.getByRole('button', { name: 'Создать' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
+  const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
+  await page.locator('.doc-editor .node-step p').first().click();
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 120;
+    canvas.height = 80;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = `rgb(${Date.now() % 256}, 40, 90)`;
+    ctx.fillRect(0, 0, 120, 80);
+    return canvas.toDataURL('image/png');
+  });
+  await paste(page, `<p>Снимок:</p><p><img src="${dataUrl}"></p>`);
+  const image = page.locator('.doc-editor img[data-file-id]');
+  await expect(image).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  const fileId = (await image.getAttribute('data-file-id'))!;
+  const [media] = await dbRows<{ scan_status: string; storage_key: string; space: string; used: boolean }>(
+    `select m.scan_status, m.storage_key, s.code as space,
+            exists (select 1 from hdk_media_usages u join hdk_articles a on a.article_id = u.article_id where u.media_id = m.media_id and a.number = $2) as used
+       from hdk_media m join hdk_spaces s on s.space_id = m.space_id where m.media_id = $1`,
+    [fileId, number],
+  );
+  expect(media).toMatchObject({ scan_status: 'clean', storage_key: `files/kb/media/${fileId}`, used: true });
+  const [version] = await dbRows<{ doc: unknown }>(`select v.doc from hdk_article_versions v join hdk_articles a using (article_id) where a.number = $1 and v.state = 'draft'`, [number]);
+  expect(JSON.stringify(version!.doc)).not.toContain('data:');
+  await context.close();
 });

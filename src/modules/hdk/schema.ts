@@ -12,7 +12,10 @@ import type {
   FileScanStatus,
   KbAudience,
   KbSpaceRole,
+  MediaAlt,
   NeedsReviewReason,
+  OcrFinding,
+  OcrStatus,
   ReviewKind,
   ReviewState,
   SearchKind,
@@ -397,6 +400,45 @@ export const kbDraftLocks = pgTable('hdk_draft_locks', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   requestedBy: uuid('requested_by'),
   requestedOn: timestamp('requested_on', { withTimezone: true }),
+  ...stampColumns,
+});
+
+// --- Веха K1, задачи 4 и 8: медиатека и поиск персональных данных на снимках (KB-41, UX-W-18; миграции 0150, 0154,
+// решения 0204, 0208) ---
+
+/** Изображение медиатеки: хранится один раз, используется во многих статьях. Идентификатор несёт узел image (fileId). */
+export const kbMedia = pgTable('hdk_media', {
+  mediaId: uuid('media_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  storageKey: text('storage_key').notNull(),
+  fileName: text('file_name').notNull(),
+  mime: text('mime').$type<FileMime>().notNull(),
+  size: integer('size').notNull(),
+  sha256: text('sha256'),
+  width: integer('width'),
+  height: integer('height'),
+  /** Описание для незрячих по языкам (KB-41). */
+  alt: jsonb('alt').$type<MediaAlt>().notNull().default({}),
+  productVersion: text('product_version'),
+  /** Самая широкая аудитория опубликованных копий с изображением: пересчитывает база. */
+  audience: text('audience').$type<KbAudience>(),
+  scanStatus: text('scan_status').$type<FileScanStatus>().notNull().default('pending'),
+  ...stampColumns,
+  /** Поиск персональных данных на снимке (миграция 0154): только вид находки и прямоугольник, без текста. */
+  ocrStatus: text('ocr_status').$type<OcrStatus>().notNull().default('pending'),
+  ocrFindings: jsonb('ocr_findings').$type<OcrFinding[]>().notNull().default([]),
+  replacedBy: uuid('replaced_by'),
+  replacedOn: timestamp('replaced_on', { withTimezone: true }),
+});
+
+/** Использование изображения в версии статьи: пишет только база (триггер версий статьи). */
+export const kbMediaUsages = pgTable('hdk_media_usages', {
+  mediaId: uuid('media_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
   ...stampColumns,
 });
 

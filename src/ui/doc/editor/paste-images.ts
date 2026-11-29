@@ -1,4 +1,4 @@
-import { FILE_MAX_BYTES, FILE_MIMES, type FileMime } from '@/modules/hdk/api/constants';
+import { MEDIA_MAX_BYTES, FILE_MIMES, type FileMime } from '@/modules/hdk/api/constants';
 import { DOC_IMAGES_MAX } from '@/modules/hdk/api/doc-rules';
 
 // Рисунки data: из вставки (веха K1, задача 1; K-T6; план K1, решение 16). Вставка (word-paste.ts) вынимает их из HTML
@@ -19,14 +19,14 @@ function toFile(url: string, index: number): File | null {
   if (!(FILE_MIMES as readonly string[]).includes(mime)) return null;
   const base64 = found[2]!;
   // Размер по длине base64 до раскодирования: большой рисунок не разворачивается в память.
-  if (Math.floor((base64.length * 3) / 4) - (base64.match(/=+$/)?.[0].length ?? 0) > FILE_MAX_BYTES) return null;
+  if (Math.floor((base64.length * 3) / 4) - (base64.match(/=+$/)?.[0].length ?? 0) > MEDIA_MAX_BYTES) return null;
   let binary: string;
   try {
     binary = atob(base64);
   } catch {
     return null;
   }
-  if (binary.length === 0 || binary.length > FILE_MAX_BYTES) return null;
+  if (binary.length === 0 || binary.length > MEDIA_MAX_BYTES) return null;
   const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
   const extension = (mime as FileMime) === 'image/jpeg' ? 'jpg' : mime.slice('image/'.length);
   return new File([bytes], `pasted-${index + 1}.${extension}`, { type: mime });

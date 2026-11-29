@@ -102,7 +102,14 @@
         "idea_dev_task_closed": "The development task of idea I-{idea} is closed",
         "ai_budget": "{percent, select, 100 {AI spending limit reached: the assistant is off until the end of the month} other {AI spending at 80% of the limit: organisations cut off {orgs}}}",
         "problem_update": "Known problem update in SUP-{number}",
-        "problem_dev_task": "Development task {ref} changed status: update the status of problem KP-{problem}"
+        "problem_dev_task": "Development task {ref} changed status: update the status of problem KP-{problem}",
+        "kb_review_requested": "Article {number} is waiting for your review",
+        "kb_review_returned": "Article {number} was returned to you for rework",
+        "kb_review_approved": "Article {number} was approved",
+        "kb_follow_up_requested": "Urgent edit of article {number} is waiting for your review",
+        "kb_schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
+        "kb_verify_due": "Article {number}: confirm that it is up to date",
+        "kb_verify_escalated": "Article {number} has been waiting for a freshness check for more than 14 days"
       },
       "settings": {
         "title": "Emails",
@@ -5398,6 +5405,18 @@
         "done": "done",
         "cancelled": "cancelled"
       }
+    },
+    "staffKbFlow": {
+      "subjects": {
+        "review_requested": "Article {number} is waiting for your review",
+        "review_returned": "Article {number} was returned to you for rework",
+        "review_approved": "Article {number} was approved",
+        "follow_up_requested": "Urgent edit of article {number} is waiting for your review",
+        "schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
+        "verify_due": "Article {number}: confirm that it is up to date",
+        "verify_escalated": "Article {number} has been waiting for a freshness check for more than 14 days"
+      },
+      "text": "\"{title}\". Open the article in the portal workspace to continue."
     }
   },
   "bot": {

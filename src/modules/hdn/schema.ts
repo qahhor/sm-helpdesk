@@ -80,6 +80,16 @@ export const NOTIFICATION_KINDS = [
   'problem_update',
   // Веха M5c, задача 8: смена статуса задачи разработки известной проблемы, владельцу проблемы.
   'problem_dev_task',
+  // Согласование статей базы знаний (веха K2, задача 6; решение 0210): рецензенту запрос, автору возврат и утверждение,
+  // второму сотруднику последующая проверка срочной правки, публикующему устаревшая отложенная публикация, владельцу
+  // и управляющим проверка актуальности. Переход из колокольчика по payload.number.
+  'kb_review_requested',
+  'kb_review_returned',
+  'kb_review_approved',
+  'kb_follow_up_requested',
+  'kb_schedule_stale',
+  'kb_verify_due',
+  'kb_verify_escalated',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

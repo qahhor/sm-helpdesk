@@ -432,6 +432,11 @@ export function SolutionEditor({
     onUpdate: ({ editor: e }) => onChange?.(fromEditorJson(e.getJSON())),
   });
 
+  // Смена права правки после создания редактора (блокировку взял другой сотрудник, проверка K1-K2, F5).
+  useEffect(() => {
+    if (editor && !editor.isDestroyed && editor.isEditable !== editable) editor.setEditable(editable);
+  }, [editor, editable]);
+
   const findingKey = (findingIds ?? []).join(' ');
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;

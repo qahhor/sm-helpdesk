@@ -5640,7 +5640,8 @@
         "keep": "Keep editing",
         "failed": "That did not work. Try again.",
         "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
-        "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now."
+        "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now.",
+        "lost": "{name} is now editing the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: ask for the draft and move them over."
       },
       "blocks": {
         "codeBlock": "Error text or code",

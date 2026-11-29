@@ -459,6 +459,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     handOver: k('lock.handOver'),
     keep: k('lock.keep'),
     failed: k('lock.failed'),
+    lost: k('lock.lost', { name: '{name}' }),
   };
   const basedOn = state.current.state === 'draft' && state.current.basedOnVersionId ? state.versions.find((version) => version.versionId === state.current.basedOnVersionId) : undefined;
 

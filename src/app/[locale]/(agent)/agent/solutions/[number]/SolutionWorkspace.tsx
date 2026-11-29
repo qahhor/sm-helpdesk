@@ -419,9 +419,21 @@ function WorkspaceBody({
     }
   }, [announce, backupKey, canWrite, locale, number]);
 
+  // Идущее сохранение: "Передать" дожидается его и сохраняет то, что набрано после снимка (проверка K1-K2, F5).
+  const inFlight = useRef<Promise<void>>(Promise.resolve());
+  const queueSave = useCallback(() => {
+    if (saving.current) return inFlight.current;
+    inFlight.current = save();
+    return inFlight.current;
+  }, [save]);
+  const flush = useCallback(async () => {
+    await inFlight.current;
+    await queueSave();
+  }, [queueSave]);
+
   useEffect(() => {
-    const timer = window.setInterval(() => void save(), AUTOSAVE_INTERVAL_MS);
-    const online = () => void save();
+    const timer = window.setInterval(() => void queueSave(), AUTOSAVE_INTERVAL_MS);
+    const online = () => void queueSave();
     const offline = () => dirty.current && setStatus('offline');
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
@@ -430,7 +442,7 @@ function WorkspaceBody({
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
     };
-  }, [save]);
+  }, [queueSave]);
 
   // Текст из копии браузера ещё не сохранён: "На проверку" ждёт сохранения.
   useEffect(() => {
@@ -719,7 +731,12 @@ function WorkspaceBody({
           changed({ fields: value });
         }}
       />
-      <LockBanner number={number} locale={locale} holder={lockHolder} active={canWrite && status !== 'conflict'} labels={lock.labels} beforeHandOver={save} onLost={onLockLost} />
+      <LockBanner number={number} locale={locale} holder={lockHolder} active={canWrite && status !== 'conflict'} labels={lock.labels} beforeHandOver={flush} onLost={onLockLost} />
+      {status === 'locked' && lockHolder && (
+        <Alert tone="info">
+          <span data-testid="lock-lost">{lock.labels.lost.replace('{name}', lockHolder.name)}</span>
+        </Alert>
+      )}
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
       <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText}>
@@ -729,7 +746,8 @@ function WorkspaceBody({
         <SolutionEditor
           initial={start.doc}
           labels={labels.editor}
-          editable={canWrite}
+          // Блокировку взял другой сотрудник: правки дальше уходили бы только в браузер, поэтому только чтение.
+          editable={canWrite && status !== 'locked'}
           imageSrc={(fileId) => `${filePath}/${fileId}`}
           pickImage={requestImage}
           onPasteImage={canWrite ? onPasteImage : undefined}

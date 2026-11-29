@@ -5640,7 +5640,8 @@
         "keep": "Davom etish",
         "failed": "Bo'lmadi. Qayta urinib ko'ring.",
         "saveStopped": "Qoralamani boshqa xodim tahrirlamoqda: saqlash to'xtatildi, matn sahifada qoladi.",
-        "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi."
+        "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi.",
+        "lost": "Qoralamani endi {name} tahrirlamoqda, shuning uchun muharrir faqat o'qish uchun ochiq. Serverga yetib bormagan tahrirlar faqat shu brauzerda saqlangan: qoralamani topshirishni so'rang va ularni ko'chiring."
       },
       "blocks": {
         "codeBlock": "Xato matni yoki kod",

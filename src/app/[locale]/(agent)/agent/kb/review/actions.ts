@@ -1,0 +1,124 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { getLocale } from 'next-intl/server';
+import { isLocale } from '@/i18n/locales';
+import { addReviewComment, decideReview, rejectVersion, replyReviewComment, resolveReviewComment, submitForReview, withdrawApproval } from '@/modules/hdk/api/approval';
+import { isHdkError } from '@/modules/hdk/api/errors';
+import { publishSolution } from '@/modules/hdk/api/publish';
+import { requireStaffActor } from '@/modules/hdu/api';
+
+// Действия страницы рецензии и панели согласования (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4562-4580, UX-W-14;
+// решение 0214). Сессию, уровень в пространстве статьи, назначение рецензента, данные (Zod) и журнал аудита проверяет
+// модуль hdk (api/approval.ts, api/publish.ts) и база; действие собирает поля формы и открывает страницу рецензии
+// заново с итогом кодом. Публикация утверждённой версии идёт через publishSolution: режимы "сразу" и "по дате"
+// подключает поток В (задача 4), до него утверждённую версию база и код K0 не публикуют (решение 0210, п. 13).
+
+const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
+const NUMBER = /^\d{1,12}$/;
+
+/** Итог на странице рецензии этой статьи и языка; номер не по образцу ведёт на "Мои задачи". */
+async function back(form: FormData, result: string): Promise<never> {
+  const page = await getLocale();
+  const number = text(form, 'number');
+  const locale = text(form, 'locale');
+  if (!NUMBER.test(number)) redirect(`/${page}/agent/kb/tasks`);
+  redirect(`/${page}/agent/kb/review/${number}?${isLocale(locale) ? `locale=${locale}&` : ''}${result}`);
+}
+
+/** Действие с итогом done или error; invalid_input решения рецензента получает свой текст (условия 18.7). */
+async function run(form: FormData, done: string | (() => Promise<string>), opts: { invalid?: string } = {}): Promise<never> {
+  let result: string;
+  try {
+    result = typeof done === 'string' ? done : await done();
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    result = `error=${error.code === 'invalid_input' && opts.invalid ? opts.invalid : error.code}`;
+  }
+  return back(form, result);
+}
+
+const versionRef = (form: FormData) => ({ number: text(form, 'number'), locale: text(form, 'locale'), versionId: text(form, 'versionId') });
+
+/** "На проверку": черновик выбранному рецензенту; панель готовности не пройдена: not_ready. */
+export async function submitForReviewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    const outcome = await submitForReview(staff, { ...versionRef(form), revision: text(form, 'revision'), reviewerId: text(form, 'reviewerId') });
+    return outcome.status === 'in_review' ? 'done=submitted' : `error=${outcome.status}`;
+  });
+}
+
+/** "Утвердить" или "Вернуть автору" назначенным рецензентом. */
+export async function decideReviewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const decision = text(form, 'decision');
+  const next = text(form, 'nextReviewerId');
+  await run(
+    form,
+    async () => {
+      await decideReview(staff, {
+        reviewId: text(form, 'reviewId'),
+        decision,
+        ...(decision === 'approve' && next ? { nextReviewerId: next } : {}),
+        ...(decision === 'approve' && form.has('customerDataChecked') ? { customerDataChecked: true } : {}),
+      });
+      return decision === 'return' ? 'done=returned' : 'done=approved';
+    },
+    { invalid: 'decision' },
+  );
+}
+
+/** Замечание рецензента к абзацу (UX-W-14). */
+export async function addCommentAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    await addReviewComment(staff, { number: text(form, 'number'), versionId: text(form, 'versionId'), blockId: text(form, 'blockId'), body: text(form, 'body') });
+    return 'done=commented';
+  });
+}
+
+/** Ответ автора или рецензента на замечание. */
+export async function replyCommentAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    await replyReviewComment(staff, { number: text(form, 'number'), commentId: text(form, 'commentId'), body: text(form, 'body') });
+    return 'done=replied';
+  });
+}
+
+/** Закрыть замечание: его автор или автор версии, по одному. */
+export async function resolveCommentAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    await resolveReviewComment(staff, { number: text(form, 'number'), commentId: text(form, 'commentId') });
+    return 'done=resolved';
+  });
+}
+
+/** Утверждённую версию обратно в черновик: автор версии или публикующий. */
+export async function withdrawApprovalAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    await withdrawApproval(staff, versionRef(form));
+    return 'done=withdrawn';
+  });
+}
+
+/** Отклонить версию: черновик автор, иное управляющий. */
+export async function rejectVersionAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    await rejectVersion(staff, versionRef(form));
+    return 'done=rejected';
+  });
+}
+
+/** "Опубликовать" утверждённую версию (публикующий). Не готово, конфликт, отказ: общий текст с советом. */
+export async function publishApprovedAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  await run(form, async () => {
+    const outcome = await publishSolution(staff, { ...versionRef(form), revision: text(form, 'revision'), confirmFindings: form.has('confirmFindings') });
+    return outcome.status === 'published' ? 'done=published' : 'error=publish';
+  });
+}

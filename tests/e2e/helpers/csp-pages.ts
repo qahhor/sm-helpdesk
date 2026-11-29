@@ -93,6 +93,9 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Пространства базы знаний (веха K0, задача 5): администратор управляет всеми тремя пространствами.
   { route: `${A}/kb/spaces`, path: '/ru/agent/kb/spaces', who: 'admin' },
   { route: `${A}/kb/spaces/[code]`, path: '/ru/agent/kb/spaces/internal', who: 'admin', walk: true },
+  // Согласование (веха K2, задача 7): "Мои задачи" и страница рецензии решения.
+  { route: `${A}/kb/tasks`, path: '/ru/agent/kb/tasks', who: 'admin' },
+  { route: `${A}/kb/review/[number]`, path: '/ru/agent/kb/review/{solution}', who: 'admin', walk: true },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
   // Вход и одноразовые ссылки.

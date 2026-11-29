@@ -52,6 +52,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const tags = await listTags(staff);
   const tagId = query.tag && UUID.test(query.tag) ? query.tag : undefined;
   const tg = await getTranslations('agent.kb.tags');
+  const tk = await getTranslations('agent.kb.tasks');
   const spaceNameOf = new Map(spaces.map((space) => [space.spaceId, spaceName(space.names, place, space.code)]));
   const sectionNameOf = new Map(details.flatMap((detail) => detail.sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))] as const)));
   const [mine, all, modules] = await Promise.all([
@@ -144,6 +145,10 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
             {s('mine.title')}
           </h2>
           <p className="text-sm text-secondary-foreground">{s('mine.intro')}</p>
+          {/* Веха K2, задача 7: проверка, возвраты и публикация в "Моих задачах" базы знаний (решение 18 плана K2). */}
+          <Link href="/agent/kb/tasks" className="self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
+            {tk('openAll')}
+          </Link>
           {mine.length === 0 ? (
             <Card>
               <EmptyState title={s('mine.emptyTitle')} text={s('mine.emptyText')} />

@@ -1,0 +1,106 @@
+import 'server-only';
+import { sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import type { Locale } from '@/i18n/locales';
+import { REVIEW_MIN_OUTCOMES, REVIEW_NOT_HELPED_PERCENT, TASKS_GROUP_LIMIT, type VersionState } from '../pref';
+
+// Модуль hdk, слой core: "Мои задачи" (веха K2, задача 7; UX-W-10, KB-20; ТЗ 18.6 SK1 шаг 4, 18.11 строка 4870;
+// решение 18 плана K2). Отдельной таблицы задач нет: группы строятся запросами из hdk_reviews, состояний версий и
+// счётчиков статьи. Работает внутри withActor: политики отдают строки только пространств, где у сотрудника уровень
+// не ниже 1, поэтому чужие пространства в задачи не попадают. Группа "Проверка актуальности" появится с колонками
+// актуальности статьи (задача 5, поток В): здесь её нет (решение 0214).
+
+export type TaskRow = {
+  number: number;
+  title: string;
+  locale: Locale;
+  state: VersionState;
+  /** С какого времени задача ждёт: запрос рецензии, возврат, правка черновика, утверждение. */
+  since: Date;
+};
+
+export type ReviewTaskRow = TaskRow & { reviewId: string; step: number; steps: number };
+export type ReturnedTaskRow = TaskRow & { openComments: number };
+
+export type MyTasks = {
+  /** Ждут моей проверки: шаг согласования назначен мне. */
+  waitingReview: ReviewTaskRow[];
+  /** Последующая проверка срочных правок (KB-44): строки follow_up на мне. */
+  followUp: ReviewTaskRow[];
+  /** Возвращены мне: черновик, последний раунд которого вернул рецензент, а я автор версии. */
+  returned: ReturnedTaskRow[];
+  /** Мои черновики: создал я или я владелец статьи; возвращённые в группе выше. */
+  drafts: TaskRow[];
+  /** Ждут публикации: утверждённые версии пространств, где у меня уровень публикующего. */
+  waitingPublish: TaskRow[];
+  /** На пересмотре по исходам (FR-SOL-19, этап 1): мои статьи с долей "не помогло" выше порога. */
+  outcomes: TaskRow[];
+};
+
+type Row = { number: string; title: string; locale: Locale; state: VersionState; since: Date | string };
+
+const base = (row: Row): TaskRow => ({ number: Number(row.number), title: row.title, locale: row.locale, state: row.state, since: new Date(row.since) });
+
+/** Строки рецензий на мне вида kind в ожидании; число шагов из правила пространства статьи. */
+async function reviewsOnMeTx(tx: Tx, userId: string, kind: 'step' | 'follow_up'): Promise<ReviewTaskRow[]> {
+  const rows = await tx.execute<Row & { review_id: string; step: number; steps: number }>(sql`
+    select a.number, v.title, r.locale, v.state, r.created_on as since, r.review_id, r.step,
+           coalesce((app.kb_article_policy(a.article_id)->>'steps')::int, 1) as steps
+      from hdk_reviews r
+      join hdk_articles a on a.article_id = r.article_id
+      join hdk_article_versions v on v.version_id = r.version_id
+     where r.reviewer_id = ${userId}::uuid and r.kind = ${kind} and r.state = 'requested' and a.status = 'active'
+       and (${kind} = 'follow_up' or v.state = 'in_review')
+     order by r.created_on
+     limit ${TASKS_GROUP_LIMIT}`);
+  return rows.rows.map((row) => ({ ...base(row), reviewId: row.review_id, step: Number(row.step), steps: Number(row.steps) }));
+}
+
+export async function myTasksTx(tx: Tx, userId: string): Promise<MyTasks> {
+  const waitingReview = await reviewsOnMeTx(tx, userId, 'step');
+  const followUp = await reviewsOnMeTx(tx, userId, 'follow_up');
+  const returnedRows = await tx.execute<Row & { open: number }>(sql`
+    select a.number, v.title, v.locale, v.state, x.decided_on as since, app.kb_open_comments(v.version_id) as open
+      from hdk_article_versions v
+      join hdk_articles a on a.article_id = v.article_id
+      join lateral (
+        select r.decided_on from hdk_reviews r
+         where r.version_id = v.version_id and r.kind = 'step' and r.state = 'changes_requested'
+           and r.round = (select max(m.round) from hdk_reviews m where m.version_id = v.version_id and m.kind = 'step')
+         order by r.decided_on desc nulls last limit 1) x on true
+     where v.state = 'draft' and a.status = 'active' and ${userId}::uuid = any (app.kb_version_authors(v.version_id))
+     order by x.decided_on desc nulls last
+     limit ${TASKS_GROUP_LIMIT}`);
+  const returned = returnedRows.rows.map((row) => ({ ...base(row), openComments: Number(row.open) }));
+  const returnedKeys = new Set(returned.map((row) => `${row.number}:${row.locale}`));
+  const draftRows = await tx.execute<Row>(sql`
+    select a.number, v.title, v.locale, v.state, v.modified_on as since
+      from hdk_article_versions v
+      join hdk_articles a on a.article_id = v.article_id
+     where v.state = 'draft' and a.status = 'active' and (v.created_by = ${userId} or a.owner_id = ${userId}::uuid)
+     order by v.modified_on desc
+     limit ${TASKS_GROUP_LIMIT}`);
+  const drafts = draftRows.rows.map(base).filter((row) => !returnedKeys.has(`${row.number}:${row.locale}`));
+  // Время утверждения: последний шаг последнего раунда (видна сотрудникам с, KB-24).
+  const publishRows = await tx.execute<Row>(sql`
+    select a.number, v.title, v.locale, v.state,
+           coalesce((select max(r.decided_on) from hdk_reviews r where r.version_id = v.version_id and r.state = 'approved'), v.modified_on) as since
+      from hdk_article_versions v
+      join hdk_articles a on a.article_id = v.article_id
+     where v.state = 'approved' and a.status = 'active' and app.kb_level(a.space_id) >= 4
+     order by since
+     limit ${TASKS_GROUP_LIMIT}`);
+  // То же правило, что needsReview этапа 1 (review.ts, listArticlesTx): владелец, статья действует.
+  const outcomeRows = await tx.execute<Row>(sql`
+    select a.number, coalesce(nullif(d.title, ''), p.title, '') as title, a.original_locale as locale,
+           coalesce(d.state, p.state, 'draft') as state, a.modified_on as since
+      from hdk_articles a
+      left join hdk_article_versions d on d.article_id = a.article_id and d.locale = a.original_locale and d.state = 'draft'
+      left join hdk_article_versions p on p.article_id = a.article_id and p.locale = a.original_locale and p.state = 'published'
+     where a.owner_id = ${userId}::uuid and a.status = 'active'
+       and a.helped_count + a.not_helped_count >= ${REVIEW_MIN_OUTCOMES}
+       and a.not_helped_count * 100 > ${REVIEW_NOT_HELPED_PERCENT} * (a.helped_count + a.not_helped_count)
+     order by a.modified_on desc
+     limit ${TASKS_GROUP_LIMIT}`);
+  return { waitingReview, followUp, returned, drafts, waitingPublish: publishRows.rows.map(base), outcomes: outcomeRows.rows.map(base) };
+}

@@ -3,8 +3,8 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
-import { isHdkError } from '@/modules/hdk/api/errors';
-import { deleteSection, listSpaces, moveSection, saveSection, saveSpace, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
+import { HdkError, isHdkError } from '@/modules/hdk/api/errors';
+import { deleteSection, listSpaces, moveSection, saveSection, saveSpace, setMemberLevel, setRoleLevel, spaceDetail } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия экрана пространств базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11; решения 0191 и 0193). Права, свежий
@@ -112,4 +112,37 @@ export async function deleteSectionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   await run(code, 'sectionDeleted', () => deleteSection(staff, { sectionId: text(form, 'sectionId') }), 'conflict_section', 'sections');
+}
+
+/**
+ * Правило согласования (веха K2, задача 7; KB-43; решение 0214): шаги, самопубликация, роли последнего шага и письма.
+ * Управляющий, со свежим входом; сохраняет saveSpace с прежними названиями и аудиторией, журнал kb.space_updated.
+ * Итог в своём параметре policy: форма правила показывает его рядом с собой.
+ */
+export async function savePolicyAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const page = await getLocale();
+  const code = safeCode(text(form, 'code'));
+  if (!code) redirect(`/${page}/agent/kb/spaces`);
+  let result: string;
+  try {
+    const detail = await spaceDetail(staff, { code });
+    if (!detail) throw new HdkError('not_found');
+    await saveSpace(staff, {
+      code,
+      names: detail.names,
+      maxAudience: detail.maxAudience,
+      approvalPolicy: {
+        steps: Number(text(form, 'steps')),
+        selfPublish: form.has('selfPublish'),
+        finalRoles: form.getAll('finalRoles').map(String),
+        notifyEmail: form.has('notifyEmail'),
+      },
+    });
+    result = 'saved';
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    result = error.code === 'conflict' ? 'conflict_space' : error.code;
+  }
+  redirect(`/${page}/agent/kb/spaces/${code}?policy=${result}`);
 }

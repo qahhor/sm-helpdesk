@@ -3,3 +3,5 @@ export { AUTOSAVE_INTERVAL_MS, SOLUTION_LIST_STATUSES, type SolutionListStatus, 
 // Веха K0, задача 5: виды статей, уровни и аудитории пространств для экранов рабочего места.
 export { ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType, KB_LEVEL_MAX, KB_LEVELS, KB_SPACE_ROLES, type KbSpaceRole, SECTION_DEPTH_MAX, SPACE_AUDIENCES, SPACE_CODE_PATTERN, SPACE_NAME_MAX, STAFF_AUDIENCES, type SpaceAudience } from '../pref';
 export { ARTICLE_TAGS_MAX, TAG_NAME_MAX } from '../pref';
+// Веха K2, поток Г: состояния версии, группы "Мои задачи" и массовые действия.
+export { BULK_ACTIONS, BULK_MAX, type BulkAction, type BulkRefusal, APPROVAL_STEPS_MAX, REVIEW_COMMENT_MAX, TASKS_GROUP_LIMIT, VERSION_STATES, type VersionState } from '../pref';

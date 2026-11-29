@@ -1559,7 +1559,9 @@
             "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
             "review_returned": "Maqola muallifga qaytarildi",
             "review_reset": "Maqola tasdig'i bekor qilindi",
-            "version_rejected": "Maqola versiyasi rad etildi"
+            "version_rejected": "Maqola versiyasi rad etildi",
+            "owner_changed": "Maqola egasi o'zgartirildi",
+            "bulk_action": "Maqolalar bilan ommaviy amal"
           }
         },
         "words": {
@@ -5008,6 +5010,230 @@
           "conflict_space": "Auditoriyani toraytirib bo'lmaydi: makonda kengroq ko'rinadigan maqolalar bor.",
           "exists": "Bunday kodli makon allaqachon bor.",
           "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor."
+        },
+        "policy": {
+          "title": "Kelishuv qoidasi",
+          "intro": "Maqola e'lon qilinishidan oldin nechta tekshirish bosqichidan o'tadi va oxirgi bosqichni kim tasdiqlaydi. O'zgarish audit jurnaliga yoziladi va yaqinda kirishni talab qiladi.",
+          "steps": "Tekshirish bosqichlari",
+          "stepsHint": "1 dan {max} gacha.",
+          "selfPublish": "E'lon qiluvchi o'z maqolasini o'zi tasdiqlab, e'lon qila oladi",
+          "selfPublishHint": "O'chirilgan bo'lsa, muallif o'z maqolasini tasdiqlamaydi va e'lon qilmaydi: buni boshqa xodim qiladi.",
+          "finalRoles": "Oxirgi bosqichni tasdiqlaydi",
+          "finalRolesHint": "Hech qaysi rol tanlanmasa, taqrizchi darajasidagi istalgan xodim tasdiqlaydi.",
+          "notifyEmail": "Kelishuv haqida xat yuborish",
+          "notifyEmailHint": "Portaldagi bildirishnomadan tashqari taqrizchi va muallif xat oladi.",
+          "save": "Qoidani saqlash",
+          "done": "Kelishuv qoidasi saqlandi.",
+          "errors": {
+            "forbidden": "Qoidani maydon boshqaruvchisi o'zgartiradi.",
+            "stale_session": "Qoida faqat yaqinda kirgandan keyin o'zgaradi: qayta kiring.",
+            "invalid_input": "Qoida maydonlarini tekshiring.",
+            "not_found": "Maydon topilmadi.",
+            "conflict_space": "Maydon allaqachon o'zgargan: sahifani yangilang."
+          },
+          "reauth": "Qayta kirish"
+        }
+      },
+      "tasks": {
+        "nav": "Mening vazifalarim",
+        "title": "Mening vazifalarim",
+        "intro": "Sizning harakatingizni kutayotgan maqolalar. Faqat sizga ruxsat berilgan maydonlar ko'rsatiladi.",
+        "kb": "Bilimlar bazasi",
+        "groups": {
+          "waitingReview": {
+            "title": "Mening tekshiruvimni kutmoqda",
+            "empty": "Tekshiruvingizni kutayotgan maqola yo'q."
+          },
+          "followUp": {
+            "title": "Shoshilinch tuzatishlarni keyingi tekshirish",
+            "empty": "Tekshiruvingizni kutayotgan shoshilinch tuzatish yo'q."
+          },
+          "returned": {
+            "title": "Menga qaytarilgan",
+            "empty": "Sizga qaytarilgan maqola yo'q."
+          },
+          "drafts": {
+            "title": "Mening qoralamalarim",
+            "empty": "Qoralama yo'q."
+          },
+          "waitingPublish": {
+            "title": "E'lon qilishni kutmoqda",
+            "empty": "E'lon qilishni kutayotgan tasdiqlangan maqola yo'q."
+          },
+          "outcomes": {
+            "title": "Natijalar bo'yicha qayta ko'rib chiqishda",
+            "empty": "Mijozlar ko'p \"Yordam bermadi\" deb javob bergan maqola yo'q."
+          }
+        },
+        "groupsLabel": "Vazifa guruhlari",
+        "count": "{count, plural, one {# maqola} other {# maqola}}",
+        "step": "{steps} bosqichdan {step}-bosqich",
+        "openComments": "{count, plural, =0 {Ochiq izoh yo'q} one {# ochiq izoh} other {# ochiq izoh}}",
+        "untitled": "Nomsiz",
+        "language": "Til: {language}",
+        "locales": {
+          "ru": "rus",
+          "uz": "o'zbek",
+          "en": "ingliz"
+        },
+        "limit": "Dastlabki {count} tasi ko'rsatilgan. Qolganlari yechimlar ro'yxatida.",
+        "verificationLater": "Dolzarblikni tekshirish vazifalari maqolalarda tekshirish muddati paydo bo'lganda shu yerda chiqadi.",
+        "openAll": "Barcha kelishuv vazifalarim"
+      },
+      "flow": {
+        "states": {
+          "draft": "Qoralama",
+          "in_review": "Tekshiruvda",
+          "approved": "Tasdiqlangan",
+          "scheduled": "Rejalashtirilgan",
+          "published": "E'lon qilingan",
+          "superseded": "Almashtirilgan",
+          "rejected": "Rad etilgan"
+        },
+        "title": "Kelishuv",
+        "state": "Holat",
+        "policy": "{steps, plural, one {# tekshirish bosqichi} other {# tekshirish bosqichi}}",
+        "submit": {
+          "title": "Tekshiruvga yuborish",
+          "reviewer": "Taqrizchi",
+          "choose": "Taqrizchini tanlang",
+          "none": "Tanlash uchun hech kim yo'q: maydonda taqrizchi darajasiga ega boshqa xodim yo'q.",
+          "submit": "Tekshiruvga",
+          "hint": "Maqola tekshiruvda ekan, matni o'zgarmaydi."
+        },
+        "withdraw": {
+          "submit": "Qoralamaga qaytarish",
+          "hint": "Tasdiq bekor qilinadi, maqolani yana tekshiruvga yuborish kerak bo'ladi."
+        },
+        "reject": {
+          "submit": "Versiyani rad etish",
+          "hint": "Rad etilgan versiya tarixda qoladi, til yangi qoralama uchun bo'shaydi."
+        },
+        "publish": {
+          "title": "E'lon qilish",
+          "confirm": "Matn tekshiruvi topilmalarini ko'rib chiqdim",
+          "submit": "E'lon qilish",
+          "hint": "Maqola maydon qoidasi bo'yicha tasdiqlangan va e'lon qilishni kutmoqda."
+        },
+        "done": {
+          "submitted": "Maqola tekshiruvga yuborildi.",
+          "approved": "Bosqich tasdiqlandi.",
+          "returned": "Maqola muallifga qaytarildi.",
+          "withdrawn": "Tasdiq bekor qilindi, maqola yana qoralama.",
+          "rejected": "Versiya rad etildi.",
+          "published": "Maqola e'lon qilindi.",
+          "commented": "Izoh qo'shildi.",
+          "replied": "Javob qo'shildi.",
+          "resolved": "Izoh yopildi."
+        },
+        "errors": {
+          "forbidden": "Maqola maydonida bu amal uchun huquqingiz yetarli emas.",
+          "invalid_input": "Shakl maydonlarini tekshiring.",
+          "not_found": "Maqola yoki versiya topilmadi.",
+          "conflict": "Maqola allaqachon o'zgargan: sahifani yangilang.",
+          "not_ready": "Maqola tayyor emas: uni muharrirda oching va tayyorlik panelidagi bandlarni bajaring.",
+          "decision": "Faqat ochiq izohsiz tasdiqlash, faqat ochiq izoh bilan qaytarish mumkin. Bosqich oxirgi bo'lmasa, keyingi taqrizchini tanlang; ochiq maydonning oxirgi bosqichida mijoz ma'lumotlari yo'qligini belgilang.",
+          "publish": "E'lon qilib bo'lmadi: muharrirdagi topilmalarni tekshirib, qayta urinib ko'ring."
+        }
+      },
+      "review": {
+        "title": "Maqolani tekshirish",
+        "breadcrumb": "№{number} tekshiruv",
+        "untitled": "Nomsiz",
+        "version": "{number}-versiya",
+        "editor": "Muharrirda ochish",
+        "was": "Avval",
+        "wasVersion": "Avval: e'lon qilingan {number}-versiya",
+        "wasNone": "E'lon qilingan versiya yo'q: maqola yangi.",
+        "now": "Keyin: {number}-versiya",
+        "changed": "O'zgargan",
+        "removed": "O'chirilgan xatboshilar",
+        "block": "{index}-xatboshi",
+        "comment": "Xatboshiga izoh",
+        "addComment": "{index}-xatboshiga izoh",
+        "commentLabel": "Izoh matni",
+        "send": "Izoh qo'shish",
+        "comments": {
+          "title": "Taqrizchi izohlari",
+          "empty": "Izohlar yo'q.",
+          "open": "Ochiq",
+          "resolved": "Yopilgan",
+          "detached": "Xatboshi o'chirilgan",
+          "reply": "Javob berish",
+          "replyOf": "{index}-xatboshi izohiga javob berish",
+          "replyLabel": "Javob",
+          "sendReply": "Javobni yuborish",
+          "resolve": "Yopish",
+          "resolveOf": "{index}-xatboshi izohini yopish",
+          "by": "{name}, {when}",
+          "unknown": "Xodim",
+          "openCount": "{count, plural, one {# ochiq} other {# ochiq}}",
+          "onBlock": "{index}-xatboshiga"
+        },
+        "steps": {
+          "title": "Kelishuv bosqichlari",
+          "none": "Maqola hali tekshiruvga yuborilmagan.",
+          "round": "{round}-davra",
+          "step": "{step}-bosqich",
+          "reviewer": "Taqrizchi: {name}",
+          "states": {
+            "requested": "qaror kutilmoqda",
+            "approved": "tasdiqlangan",
+            "changes_requested": "muallifga qaytarilgan",
+            "reset": "tasdiq bekor qilingan",
+            "cancelled": "bekor qilingan"
+          },
+          "kinds": {
+            "step": "Bosqich",
+            "self": "Ikkinchi odamsiz e'lon qilish",
+            "follow_up": "Keyingi tekshiruv"
+          },
+          "finalRoles": "Oxirgi bosqichni tasdiqlaydi: {roles}"
+        },
+        "decide": {
+          "title": "Sizning qaroringiz",
+          "step": "Siz {step}-bosqich taqrizchisisiz.",
+          "next": "Keyingi taqrizchi",
+          "chooseNext": "Taqrizchini tanlang",
+          "customerData": "Maqolada mijoz ma'lumotlari yo'q",
+          "approve": "Tasdiqlash",
+          "return": "Muallifga qaytarish",
+          "hint": "Ochiq izoh bo'lsa muallifga qaytarish, ochiq izoh bo'lmasa tasdiqlash mumkin."
+        },
+        "notReviewer": "Bosqich bo'yicha qarorni tayinlangan taqrizchi qabul qiladi."
+      },
+      "bulk": {
+        "title": "Ommaviy amallar",
+        "selected": "Tanlangan: {count}",
+        "select": "{number}-maqolani tanlash",
+        "action": "Amal",
+        "actions": {
+          "move": "Ko'chirish",
+          "owner": "Egasini almashtirish",
+          "tag": "Teg"
+        },
+        "space": "Maydon",
+        "section": "Bo'lim",
+        "noSection": "Bo'limsiz",
+        "owner": "Egasi",
+        "chooseOwner": "Xodimni tanlang",
+        "tag": "Teg",
+        "chooseTag": "Tegni tanlang",
+        "apply": "Qo'llash",
+        "max": "Bir martada {max} tadan ko'p maqola emas.",
+        "result": "Bajarildi: {done}. Bajarilmadi: {refused}.",
+        "refusedTitle": "Bajarilmadi",
+        "refusedItem": "№{number}: {reason}",
+        "reasons": {
+          "not_found": "maqola topilmadi",
+          "forbidden": "maqola maydonida huquq yetarli emas",
+          "conflict": "maqola maydon yoki bo'limga sig'maydi",
+          "owner_level": "egasining maqola maydonida muallif darajasi yo'q"
+        },
+        "errors": {
+          "invalid_input": "Maqolalarni tanlang ({max} tadan ko'p emas) va amal maydonlarini to'ldiring.",
+          "not_found": "Maydon topilmadi.",
+          "forbidden": "Bu amal uchun huquqingiz yetarli emas."
         }
       }
     }

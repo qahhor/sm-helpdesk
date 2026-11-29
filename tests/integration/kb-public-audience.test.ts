@@ -177,3 +177,15 @@ test('direct update of hdk_published content by a publisher is refused', async (
   await expect(asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_published set is_outdated = true where article_id = $1`, [d.articleId]))).resolves.toMatchObject({ rowCount: 1 });
 });
 
+test('original locale of a published article does not change', async () => {
+  // Находка B3: смена языка оригинала превратила бы оригинал в "перевод" без согласования.
+  const { d, author } = await publicArticle();
+  for (const who of [author, await member('care'), await member('admin')]) {
+    await expect(asActor(pools.app, who.actor, (c) => c.query(`update hdk_articles set original_locale = 'en' where article_id = $1`, [d.articleId]))).rejects.toMatchObject({ code: '42501' });
+  }
+  await expect(asActor(pools.app, SYSTEM, (c) => c.query(`update hdk_articles set original_locale = 'en' where article_id = $1`, [d.articleId]))).rejects.toMatchObject({ code: '42501' });
+  expect((await pools.root.query(`select original_locale from hdk_articles where article_id = $1`, [d.articleId])).rows[0].original_locale).toBe('ru');
+  // До первой публикации язык оригинала черновика меняется, как раньше.
+  const other = await draft(author, moduleId, 'help', 'Черновик');
+  await expect(asActor(pools.app, author.actor, (c) => c.query(`update hdk_articles set original_locale = 'en' where article_id = $1`, [other.articleId]))).resolves.toMatchObject({ rowCount: 1 });
+});

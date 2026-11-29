@@ -127,3 +127,33 @@ COMMENT ON FUNCTION app.hdk_published_content_guard() IS 'Триггер: у п�
 CREATE TRIGGER t_hdk_published_content_guard
   BEFORE UPDATE ON hdk_published
   FOR EACH ROW EXECUTE FUNCTION app.hdk_published_content_guard();
+
+-- ---------------------------------------------------------------------------
+-- B3. Язык оригинала после первой публикации не меняется
+-- ---------------------------------------------------------------------------
+-- Смена original_locale превратила бы согласованный оригинал в "перевод", а свежий черновик в оригинал, и обе ветки
+-- исключений (перевод публичной статьи в 0164, перевод в app.kb_direct_publish) пропустили бы текст без второго
+-- человека. После первой публикации язык оригинала постоянен для любого актора, кроме суперпользователя миграций
+-- (решение 0216, п. 3). Кодом язык оригинала не меняется нигде.
+CREATE FUNCTION app.kb_article_was_published(article uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp AS
+$$
+  SELECT EXISTS (SELECT 1 FROM public.hdk_article_versions v WHERE v.article_id = article AND v.state IN ('published', 'superseded', 'scheduled'))
+      OR EXISTS (SELECT 1 FROM public.hdk_published p WHERE p.article_id = article)
+$$;
+COMMENT ON FUNCTION app.kb_article_was_published(uuid) IS 'Публиковалась ли статья хотя бы раз на любом языке (версии и копии всех языков, а не видимые актору)';
+
+CREATE FUNCTION app.hdk_articles_locale_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF NEW.original_locale IS DISTINCT FROM OLD.original_locale AND app.actor_type() <> 'none' AND app.kb_article_was_published(OLD.article_id) THEN
+    RAISE EXCEPTION 'Статья: язык оригинала после первой публикации не меняется' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_articles_locale_guard() IS 'Триггер: язык оригинала опубликованной статьи постоянен (решение 0216)';
+
+CREATE TRIGGER t_hdk_articles_locale_guard
+  BEFORE UPDATE ON hdk_articles
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_articles_locale_guard();

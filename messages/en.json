@@ -1559,7 +1559,14 @@
             "review_approved": "Article review step approved",
             "review_returned": "Article returned to the author",
             "review_reset": "Article approval reset",
-            "version_rejected": "Article version rejected"
+            "version_rejected": "Article version rejected",
+            "version_scheduled": "Article publication date set",
+            "schedule_cancelled": "Article publication date cancelled",
+            "schedule_stale": "Scheduled publication skipped: the article has changed",
+            "urgent_published": "Urgent article fix published",
+            "follow_up_closed": "Follow-up check of an urgent fix closed",
+            "archive_scheduled": "Article archive date set",
+            "archived_by_date": "Article archived on its date"
           }
         },
         "words": {

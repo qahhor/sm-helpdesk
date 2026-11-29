@@ -287,6 +287,15 @@ export const AUDIT_ACTIONS = [
   'kb.review_returned',
   'kb.review_reset',
   'kb.version_rejected',
+  // Публикация по правилу (веха K2, задача 4; решение 0212): дата публикации, её отмена и устаревшая основа, срочная
+  // правка и её последующая проверка, дата архива и архив по дате.
+  'kb.version_scheduled',
+  'kb.schedule_cancelled',
+  'kb.schedule_stale',
+  'kb.urgent_published',
+  'kb.follow_up_closed',
+  'kb.archive_scheduled',
+  'kb.archived_by_date',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

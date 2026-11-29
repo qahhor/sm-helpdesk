@@ -38,6 +38,9 @@ export const JOB_NAMES = [
   'kb.draft',
   'kb.index',
   'kb.reconcile',
+  // Согласование (веха K2, задача 4): публикация и архив по дате раз в минуту.
+  'kb.publish_due',
+  'kb.archive_due',
   'kb.scan',
   'kb.translate',
   'maintenance.cleanup',

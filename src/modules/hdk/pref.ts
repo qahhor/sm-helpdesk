@@ -155,3 +155,24 @@ export type ReviewState = (typeof REVIEW_STATES)[number];
 export const REVIEW_COMMENT_MAX = 2000;
 /** Правило Справки по умолчанию (миграция 0161, вопрос 3 плана K2 не отвечен): два шага, последний утверждает care. */
 export const HELP_DEFAULT_POLICY = { steps: 2, self_publish: false, final_roles: ['care'] } as const;
+
+// --- Публикация и актуальность (веха K2, поток В: задачи 4 и 5; KB-21, KB-24, KB-44; решения 10-12, 16, 17 плана K2) ---
+
+/** Дата отложенной публикации не раньше чем через 5 минут (решение 11 плана K2). */
+export const SCHEDULE_MIN_LEAD_MS = 5 * 60_000;
+/** Дата архива и отложенной публикации не дальше двух лет. */
+export const SCHEDULE_MAX_AHEAD_MS = 2 * 366 * 24 * 60 * 60_000;
+/**
+ * Сроки согласования, которые ждут подтверждения владельца (вопросы 4 и 5 плана K2, решение 0213): последующая проверка
+ * срочной правки за 3 рабочих дня по рабочему календарю; срок актуальности 180 суток от публикации оригинала, у статей,
+ * опубликованных до K2, от даты выкладки (миграция 0165 пишет то же число). Меняются только здесь и в миграции.
+ */
+export const FOLLOW_UP_WORKING_DAYS = 3;
+export const VERIFY_PERIOD_DAYS = 180;
+/** Задача актуальности, не закрытая 14 суток, уходит управляющим пространства один раз (SK7, ТЗ 4306). */
+export const VERIFY_ESCALATION_DAYS = 14;
+/** Причины пометки "требует проверки" (hdk_articles_c14): срок истёк, релиз модуля (K6), отзывы (K3), вручную. */
+export const NEEDS_REVIEW_REASONS = ['expired', 'release', 'feedback', 'manual'] as const;
+export type NeedsReviewReason = (typeof NEEDS_REVIEW_REASONS)[number];
+/** Часовой пояс календарных дат актуальности ("проверена до") и рабочих дней последующей проверки. */
+export const KB_DAY_TIME_ZONE = 'Asia/Tashkent';

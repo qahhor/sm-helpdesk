@@ -1559,7 +1559,14 @@
             "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
             "review_returned": "Maqola muallifga qaytarildi",
             "review_reset": "Maqola tasdig'i bekor qilindi",
-            "version_rejected": "Maqola versiyasi rad etildi"
+            "version_rejected": "Maqola versiyasi rad etildi",
+            "version_scheduled": "Maqola chop etilish sanasi belgilandi",
+            "schedule_cancelled": "Maqola chop etilish sanasi bekor qilindi",
+            "schedule_stale": "Rejalashtirilgan chop etish amalga oshmadi: maqola o'zgargan",
+            "urgent_published": "Maqolaning shoshilinch tuzatishi chop etildi",
+            "follow_up_closed": "Shoshilinch tuzatishning keyingi tekshiruvi yopildi",
+            "archive_scheduled": "Maqolani arxivlash sanasi belgilandi",
+            "archived_by_date": "Maqola sana bo'yicha arxivlandi"
           }
         },
         "words": {

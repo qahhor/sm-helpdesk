@@ -82,6 +82,9 @@ export const kbArticles = pgTable('hdk_articles', {
   sectionKey: uuid('section_key')
     .notNull()
     .generatedAlwaysAs(sql`coalesce(section_id, '00000000-0000-0000-0000-000000000000'::uuid)`),
+  /** Веха K2, задача 4 (KB-24, миграция 0164): когда снять в архив и какая статья заменяет эту. Ставит уровень 4. */
+  archiveAt: timestamp('archive_at', { withTimezone: true }),
+  replacedById: uuid('replaced_by_id'),
 });
 
 /** Версии текста по языкам: черновик, опубликованная, прежние. */

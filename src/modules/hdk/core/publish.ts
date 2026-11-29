@@ -14,6 +14,7 @@ import { compareInvariants, type InvariantIssue } from '../translation';
 import { ARTICLE_TYPE_RULES } from '../pref';
 import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
+import { afterPublishTx, assertPublishAllowedTx, type PublishCheck } from './flow';
 import { syncPublishedTagsTx } from './tags';
 import { changedSinceTx } from './translations';
 
@@ -115,6 +116,11 @@ export type PublishInput = {
   allowedDomains: readonly string[];
   /** Отпечатки находок недоверенного текста, отмеченных "Проверено" в окне публикации (веха M5c, решение 30). */
   untrustedConfirmed?: readonly string[];
+  /** Веха K2, задача 4: второй сотрудник последующей проверки срочной правки; открыть статью всем (решение 13). */
+  followUpReviewerId?: string | null;
+  makePublic?: boolean;
+  /** Время задачи kb.publish_due: с ним сверяется время запланированной версии. */
+  now?: Date;
 };
 export type PublishOutcome =
   | { status: 'published'; versionNumber: number }
@@ -122,7 +128,10 @@ export type PublishOutcome =
   | { status: 'conflict' }
   | { status: 'not_found' }
   // Перевод публикуется только при опубликованном оригинале: с ним он сверяется и на него ссылается.
-  | { status: 'no_original' };
+  | { status: 'no_original' }
+  // Веха K2: не пройдено правило пространства, автор версии, версия не согласована для публичной аудитории; первая
+  // публикация срочной не бывает.
+  | { status: 'not_allowed'; reason: Exclude<Extract<PublishCheck, { ok: false }>['reason'], 'state'> | 'urgent_first' };
 
 /**
  * Публикация версии по образцу ТЗ 18.10. Статья заблокирована на время транзакции. Черновик публикуется, только если
@@ -141,8 +150,10 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   const original = isTranslation ? await originalPublishedTx(tx, article) : null;
   if (isTranslation && (article.status !== 'active' || version.state !== 'draft')) return { status: 'conflict' };
   if (isTranslation && !original) return { status: 'no_original' };
-  const republish = article.status === 'archived' && version.state === 'published';
-  if (version.state !== 'draft' && !republish) return { status: 'conflict' };
+  // Веха K2, задача 4: состояние и правило пространства (ТЗ 18.10, assertState и assertFourEyes).
+  const check = await assertPublishAllowedTx(tx, article, { locale: input.locale, versionId: version.versionId, makePublic: input.makePublic === true, now: input.now });
+  if (!check.ok) return check.reason === 'state' ? { status: 'conflict' } : { status: 'not_allowed', reason: check.reason };
+  const republish = check.mode === 'republish';
   const parsed = safeParseSolutionDoc(version.doc);
   if (!parsed.success) return { status: 'not_found' };
   const doc = parsed.data;
@@ -206,6 +217,12 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // 5. Копия для читателей: единственный источник текста для клиента (ТЗ 10.5). Файлы только чистые (проверено выше).
   const copyVersion = { versionId: version.versionId, locale: input.locale, title: version.title, slug, isMachine: version.isMachine, isOutdated: outdated };
   await saveCopyTx(tx, article, input.locale, await buildCopyTx(tx, article, copyVersion, doc, original));
+  // 5-K2. Первая публичная публикация (веха K2, решение 13): копия уже получила согласованную версию, теперь статья
+  // открывается всем; копии переводов следуют каскадом, их проверяет триггер копии.
+  if (input.makePublic && article.audience !== 'public') {
+    await tx.update(kbArticles).set({ audience: 'public' }).where(eq(kbArticles.articleId, article.articleId));
+    await writeAudit(tx, { action: 'solution.audience_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: article.audience, to: 'public' } });
+  }
   // 5а. Возврат из архива возвращает и переводы (0057, I5c): последняя опубликованная версия каждого языка снова в
   // копии для читателей, с пометкой "устарел" (шаг 6), как после любой новой публикации оригинала.
   if (article.status === 'archived' && input.locale === article.originalLocale) await restoreTranslationCopiesTx(tx, article, input.locale, { versionId: version.versionId, title: version.title, doc });
@@ -236,6 +253,8 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
       republished: republish || article.status === 'archived',
     },
   });
+  // 8. Веха K2: утверждение самого публикующего, последующая проверка срочной правки.
+  await afterPublishTx(tx, article, { locale: input.locale, versionId: version.versionId, mode: check.mode, followUpReviewerId: input.followUpReviewerId ?? null });
   return { status: 'published', versionNumber: version.number };
 }
 

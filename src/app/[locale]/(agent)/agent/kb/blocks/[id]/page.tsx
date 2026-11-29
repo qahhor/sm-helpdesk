@@ -172,7 +172,8 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
             <ul className="flex flex-col gap-1 text-sm">
               {block.usageList.map((usage) => (
                 <li key={`${usage.articleId}:${usage.locale}:${usage.state}`}>
-                  <Link href={`/agent/solutions/${usage.number}?locale=${usage.locale}`} className="text-link underline-offset-2 hover:underline">
+                  {/* Ссылка стоит в строке текста: подчёркнута всегда, не только цветом (WCAG 1.4.1; проверка K1-K2, F7). */}
+                  <Link href={`/agent/solutions/${usage.number}?locale=${usage.locale}`} className="text-link underline underline-offset-2">
                     {s('numberLabel', { number: usage.number })}
                   </Link>{' '}
                   <span className="text-secondary-foreground">

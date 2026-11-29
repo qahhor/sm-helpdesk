@@ -87,6 +87,12 @@ describe('проверка документа', () => {
       ['link', 'pstep00001', 'raw.example', true],
     ]);
   });
+  test('image alt is checked for personal data and stays out of the body text (finding B5, decision 0218)', () => {
+    const doc = { version: 1, blocks: [{ type: 'image', attrs: { id: 'img0000001', fileId: '019ab8c0-0000-7000-8000-0000000000aa', alt: 'Окно клиента +998 90 123-45-67' } }] } as SolutionDoc;
+    expect(checkSolution({ title: 'Окно', doc }, { allowedDomains: [] }).map((f) => [f.kind, f.blockId])).toEqual([['phone', 'img0000001']]);
+    expect(solutionBodyText(doc)).toBe('');
+  });
+
   test('заголовок тоже проверяется', () => {
     expect(checkSolution({ title: 'Ошибка у ivan@client.uz', doc: doc() }, { allowedDomains: [] }).map((f) => [f.kind, f.blockId])).toEqual([['email', null]]);
   });

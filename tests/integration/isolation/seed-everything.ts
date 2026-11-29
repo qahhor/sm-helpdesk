@@ -141,7 +141,7 @@ export async function seedEverything() {
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);
       // Изображение медиатеки и его использование в опубликованной версии (веха K1, задача 4): только сотрудники и система.
       const media = (
-        await pools.root.query(`insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status) select space_id, 'files/kb/media/seed', 'a.png', 'image/png', 10, 'pending' from hdk_spaces where code = 'clients' returning media_id`)
+        await pools.root.query(`insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size, scan_status) select g.id, space_id, 'files/kb/media/' || g.id, 'a.png', 'image/png', 10, 'pending' from hdk_spaces, (select uuidv7() as id) g where code = 'clients' returning media_id`)
       ).rows[0].media_id;
       await pools.root.query(`insert into hdk_media_usages (media_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [media, v, a.article_id]);
       // Блокировка черновика (веха K1, задача 3): её видят только сотрудники и система.
@@ -313,7 +313,8 @@ export async function seedEverything() {
  */
 export async function seedPublicArticle(phrase = 'Публичная справка: как открыть отчёт') {
   const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, number`))[0]!;
-  const doc = { version: 1, blocks: [] };
+  // Текст копии равен сборке из версии (триггер t_hdk_published_content_guard, решение 0218): фраза и в документе.
+  const doc = { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'seedpublic1' }, content: [{ type: 'text', text: phrase }] }] };
   const v = (
     await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, $2, $3, 'published') returning version_id`, [a.article_id, phrase, doc])
   ).rows[0].version_id;

@@ -266,7 +266,20 @@ export function checkSolution(input: { title: string; doc: SolutionDoc }, opts: 
   };
   inspect(null, input.title, []);
   for (const block of textBlocks(input.doc)) inspect(block.blockId, block.text, block.hrefs);
+  // Описание изображения читает экранный диктор (решение 0218, находка B5): проверяется, но в текст копии не входит.
+  for (const image of imageAlts(input.doc)) inspect(image.blockId, image.text, []);
   return findings;
+}
+
+/** Описания изображений документа по порядку обхода (своё в документе или подставленное из медиатеки). */
+function imageAlts(doc: SolutionDoc): TextBlock[] {
+  const out: TextBlock[] = [];
+  const walk = (node: { type: string; attrs?: { id?: unknown; alt?: unknown }; content?: unknown[] }) => {
+    if (node.type === 'image' && typeof node.attrs?.id === 'string' && typeof node.attrs.alt === 'string' && node.attrs.alt.trim() !== '') out.push({ blockId: node.attrs.id, text: node.attrs.alt, hrefs: [] });
+    for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as typeof node);
+  };
+  for (const block of doc.blocks) walk(block as unknown as { type: string });
+  return out;
 }
 
 export type Readiness = {

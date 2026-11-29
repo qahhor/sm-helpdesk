@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { assertArticleLinksVisibleTx } from '../core/article-links';
 import { hasLevelAnywhereTx } from '../core/tags';
 import { deleteTemplateTx, insertTemplateTx, templateByIdTx, type TemplateRow, templatesTx, updateTemplateTx } from '../core/templates';
 import { collectImageFileIds, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
@@ -77,11 +78,13 @@ export async function saveTemplate(ctx: StaffContext, input: unknown): Promise<{
         const row = await templateByIdTx(tx, data.templateId);
         if (!row) throw new HdkError('not_found');
         if (!(await hasLevelAnywhereTx(tx, KB_LEVELS.manager))) throw new HdkError('forbidden');
+        await assertArticleLinksVisibleTx(tx, data.doc);
         if (!(await updateTemplateTx(tx, row.templateId, data))) throw new HdkError('forbidden');
         await writeAudit(tx, { action: 'kb.template_saved', objectType: 'kb_template', objectId: row.templateId, diff: { type: row.type, locale: row.locale, name: data.name, from: row.name, created: false } });
         return { templateId: row.templateId, created: false };
       }
       if (!(await hasLevelAnywhereTx(tx, KB_LEVELS.manager))) throw new HdkError('forbidden');
+      await assertArticleLinksVisibleTx(tx, data.doc);
       const templateId = await insertTemplateTx(tx, data);
       await writeAudit(tx, { action: 'kb.template_saved', objectType: 'kb_template', objectId: templateId, diff: { type: data.type, locale: data.locale as Locale, name: data.name, created: true } });
       return { templateId, created: true };

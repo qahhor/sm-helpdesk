@@ -4,7 +4,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { getStorage, type QuarantineResult, scanQuarantinedImage, writeAudit } from '@/modules/hdc/api';
 import { IMAGE_SIZE_HEAD_BYTES, imageSize } from '../image-size';
-import { type FileScanStatus, mediaQuarantineKey, mediaStorageKey } from '../pref';
+import { type FileScanStatus, mediaQuarantineKey, mediaStorageKey, ownMediaKeys } from '../pref';
 import { kbMedia } from '../schema';
 import { mediaByIdTx, type MediaRow } from './media';
 
@@ -129,8 +129,8 @@ export async function pendingFiles(actor: SystemActor, before: Date, limit: numb
  * файлом хранилища. Строка уходит первой: файл без строки никто не отдаст, а сбой удаления файла не возвращает строку.
  */
 export async function removeReplacedMedia(actor: SystemActor, before: Date, limit: number): Promise<number> {
-  const removed = await withActor(actor, (tx) =>
-    tx
+  const removed = await withActor(actor, async (tx) => {
+    const rows = await tx
       .delete(kbMedia)
       .where(
         inArray(
@@ -150,11 +150,11 @@ export async function removeReplacedMedia(actor: SystemActor, before: Date, limi
             .for('update', { skipLocked: true }),
         ),
       )
-      .returning({ storageKey: kbMedia.storageKey, mediaId: kbMedia.mediaId }),
-  );
-  for (const row of removed) {
-    await getStorage().remove(row.storageKey);
-    await getStorage().remove(mediaQuarantineKey(row.mediaId));
-  }
+      .returning({ storageKey: kbMedia.storageKey, mediaId: kbMedia.mediaId, spaceId: kbMedia.spaceId, fileName: kbMedia.fileName });
+    // Журнал от системы той же транзакцией (решение 0218, находка B4): удаление уборкой видно, как удаление сотрудником.
+    for (const row of rows) await writeAudit(tx, { action: 'kb.media_deleted', objectType: 'kb_media', objectId: row.mediaId, diff: { spaceId: row.spaceId, fileName: row.fileName, sweep: true } });
+    return rows;
+  });
+  for (const row of removed) for (const key of ownMediaKeys(row.mediaId, row.storageKey)) await getStorage().remove(key);
   return removed.length;
 }

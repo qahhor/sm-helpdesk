@@ -9,7 +9,7 @@ import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor
 import { completeMedia, deleteMedia, listMedia, mediaStatus, presignMedia, saveMediaMeta, scanMedia, staffMediaFileResponse } from '@/modules/hdk/api/media';
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
 import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
-import { member } from './helpers/kb-flow';
+import { approve, member, publish as publishAs } from './helpers/kb-flow';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools, system } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -517,4 +517,81 @@ test('a changed alt does not reach the published copy by a block rebuild, only b
   await saveSolutionDraft(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, title: 'Остаток и смена', doc });
   expect(await publish(a.number)).toMatchObject({ status: 'published' });
   expect(await copy()).toContain('Новое описание');
+});
+
+test('a public article with an image and a block keeps its copy through rebuild, urgent edit and archive', async () => {
+  // Решение 0218 (находка B1): база сверяет публичную копию со сборкой из версии. Законные пути проходят: публикация с
+  // описанием медиатеки, пересборка блоком с прежним описанием, срочная правка и архив.
+  const author = await member('agent_l1');
+  const care = await member('care');
+  const { mediaId } = await upload(staffCtx(author), { spaceCode: 'help' });
+  await saveMediaMeta(staffCtx(author), { mediaId, alt: { ru: 'Окно склада' }, productVersion: '' });
+  const { blockId } = await createBlock(staffCtx(author), { spaceCode: 'help', name: 'Касса', audience: 'clients', locale: 'ru' });
+  await pools.root.query(`update hdk_reusable_blocks set audience = 'public' where block_id = $1`, [blockId]);
+  const blockDoc = (text: string) => ({ version: 1 as const, blocks: [{ type: 'callout' as const, attrs: { id: 'calloutpub1', tone: 'warning' as const }, content: [p(text)] }] });
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
+  await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
+  const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
+  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  await approve(author, d, d.versionId, { first: await member('agent_l2', 3, ['help']), final: care });
+  expect(await publishAs(care, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
+  const copy = () => pools.root.query(`select audience, doc::text as doc, body_text from hdk_published where article_id = $1 and locale = 'ru'`, [d.articleId]).then((r) => r.rows[0]);
+  expect(await copy()).toMatchObject({ audience: 'public' });
+  expect((await copy()).doc).toContain('Окно склада');
+  expect((await copy()).body_text).toContain('Сначала закройте смену');
+
+  // Пересборка блоком той же версией: новый текст блока, описание прежнее.
+  await saveMediaMeta(staffCtx(author), { mediaId, alt: { ru: 'Новое описание' }, productVersion: '' });
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену и обмен') });
+  expect(await publishBlock(staffCtx(care), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
+  expect((await copy()).body_text).toContain('и обмен');
+  expect((await copy()).doc).toContain('Окно склада');
+
+  // Срочная правка публикующим: новая версия, описание медиатеки.
+  const state = await solutionEditorState(staffCtx(care), { number: d.number });
+  const saved = await saveSolutionDraft(staffCtx(care), { number: d.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, title: 'Остаток и смена: срочно', doc });
+  if (saved.status !== 'saved') throw new Error('черновик не сохранён');
+  expect(await publishAs(care, d, saved.versionId, { urgent: true, followUpReviewerId: (await member('agent_l1', 3, ['help'])).userId })).toMatchObject({ status: 'published' });
+  expect(await copy()).toMatchObject({ audience: 'public' });
+  expect((await copy()).doc).toContain('Новое описание');
+
+  // Архив удаляет публичную копию (возврат из архива в Справке идёт через проверку, это обычная публикация).
+  await archiveSolution(staffCtx(care), { number: d.number });
+  expect(await copy()).toBeUndefined();
+});
+
+test('a staff insert with a foreign storage key is refused, delete removes only own keys', async () => {
+  // Находка B2 второго прохода (решение 0218): ключ хранилища строки медиатеки задаёт база, удаление стирает только
+  // ключи своего вида.
+  const victimKey = 'files/ideas/org-1/victim-attachment';
+  await storage.put(victimKey, new Uint8Array([1, 2, 3]), 'image/png');
+  const space = (await pools.root.query(`select space_id from hdk_spaces where code = 'clients'`)).rows[0].space_id as string;
+  for (const key of [victimKey, 'files/kb/media/00000000-0000-4000-8000-000000000000', 'quarantine/kb/other']) {
+    await expect(rows(f.l1.actor, `insert into hdk_media (space_id, storage_key, file_name, mime, size) values ($1, $2, 'x.png', 'image/png', 3) returning media_id`, [space, key])).rejects.toMatchObject({
+      code: '42501',
+    });
+  }
+  // Строка с чужим ключом, записанная в обход (владельцем базы), не стирает чужой файл при удалении.
+  await expect(pools.root.query(`insert into hdk_media (space_id, storage_key, file_name, mime, size, created_by) values ($1, $2, 'x.png', 'image/png', 3, $3)`, [space, victimKey, f.l1.userId])).rejects.toMatchObject({
+    code: '23514',
+  });
+  const own = await upload();
+  await deleteMedia(staffCtx(f.l1), { mediaId: own.mediaId });
+  expect(storage.objects.has(`files/kb/media/${own.mediaId}`)).toBe(false);
+  expect(storage.objects.has(victimKey)).toBe(true);
+});
+
+test('media alt loses direction overrides and is checked for personal data on publication', async () => {
+  // Находка B5 второго прохода (решение 0218): описание медиатеки чистится той же функцией, что вставка, и попадает в
+  // поиск персональных данных публикации для клиентов.
+  const { mediaId } = await upload();
+  await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Окно‮ скл​ада' }, productVersion: '' });
+  expect((await media(mediaId)).alt).toEqual({ ru: 'Окно склада' });
+  // База тоже не принимает знаки направления письма в описании.
+  await expect(rows(f.l1.actor, `update hdk_media set alt = '{"ru": "a‮b"}' where media_id = $1`, [mediaId])).rejects.toMatchObject({ code: '23514' });
+  await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Окно клиента +998 90 123-45-67' }, productVersion: '' });
+  const a = await article(mediaId);
+  const outcome = await publish(a.number);
+  expect(outcome).toMatchObject({ status: 'not_ready' });
+  expect((outcome as { findings: { kind: string }[] }).findings.map((x) => x.kind)).toContain('phone');
 });

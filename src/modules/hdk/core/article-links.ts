@@ -3,6 +3,7 @@ import { inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { collectArticleLinks, type SolutionDoc } from '../doc-schema';
+import { HdkError } from '../error';
 import { kbArticles, kbPublished } from '../schema';
 
 // Модуль hdk, слой core: ссылки на статью в документе (веха K1, задача 1; KB-37; K-T3; план K1, решение 2). В документе
@@ -17,6 +18,15 @@ export async function invisibleArticleLinksTx(tx: Tx, doc: SolutionDoc): Promise
   const rows = await tx.select({ number: kbArticles.number }).from(kbArticles).where(inArray(kbArticles.number, numbers));
   const visible = new Set(rows.map((row) => row.number));
   return numbers.filter((number) => !visible.has(number));
+}
+
+/**
+ * Общая проверка всех точек сохранения документа (решение 0218, находка B6): создание статьи (и из шаблона), черновик,
+ * повторно используемый блок, шаблон. Ссылка на статью, которой актор не видит, отклоняется как неверный ввод:
+ * существование и недоступность неразличимы.
+ */
+export async function assertArticleLinksVisibleTx(tx: Tx, doc: Pick<SolutionDoc, 'blocks'>): Promise<void> {
+  if ((await invisibleArticleLinksTx(tx, doc as SolutionDoc)).length > 0) throw new HdkError('invalid_input');
 }
 
 export type LinkTarget = { number: number; locale: Locale; title: string; slug: string };

@@ -312,7 +312,7 @@ test('изображение клиенту: только файл из види
     const id = (
       await pools.root.query(
         // С вехи K1 (задача 4) изображение это строка медиатеки в пространстве статьи, с описанием для читателей.
-        `insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status, alt) select space_id, 'pending' || uuidv7(), 'shot.png', 'image/png', $2, $3, '{"ru": "Снимок"}' from hdk_articles where article_id = $1 returning media_id`,
+        `insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size, scan_status, alt) select g.id, space_id, 'quarantine/kb/' || g.id, 'shot.png', 'image/png', $2, $3, '{"ru": "Снимок"}' from hdk_articles, (select uuidv7() as id) g where article_id = $1 returning media_id`,
         [articleId, PNG.byteLength, status],
       )
     ).rows[0].media_id as string;

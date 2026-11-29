@@ -176,19 +176,11 @@ export async function publishBlockTx(tx: Tx, blockId: string, locale: Locale): P
 /**
  * Пересборка копий для читателей с блоком на языке: документ действующей опубликованной версии статьи заново проходит
  * шаги копии (подстановка блока, published-copy-steps/reusable.ts). Копию пишет только уровень 4 в пространстве статьи
- * (политика hdk_published); недописанная копия это отказ, а не тихий пропуск. Текст публичной копии той же версией
- * база меняет только с меткой транзакции app.kb_rebuild этого блока (находка B2, решение 0216): метка ставится здесь
- * на время пересборки и снимается после.
+ * (политика hdk_published); недописанная копия это отказ, а не тихий пропуск. Публичную копию база сверяет со сборкой
+ * из версии и опубликованных блоков (триггер t_hdk_published_content_guard, решение 0218): пересборка проходит, потому
+ * что даёт ровно эту сборку.
  */
 export async function rebuildCopiesTx(tx: Tx, blockId: string, locale: Locale): Promise<string[]> {
-  await tx.execute(sql`select set_config('app.kb_rebuild', ${blockId}, true)`);
-  // Ошибка пересборки откатывает транзакцию вместе с меткой: снимать её нужно только после успеха.
-  const articleIds = await rebuildMarkedTx(tx, blockId, locale);
-  await tx.execute(sql`select set_config('app.kb_rebuild', '', true)`);
-  return articleIds;
-}
-
-async function rebuildMarkedTx(tx: Tx, blockId: string, locale: Locale): Promise<string[]> {
   const copies = await tx
     .select({
       articleNumber: kbPublished.articleNumber,

@@ -4,6 +4,9 @@ import { saveSolutionDraft, saveSolutionMeta } from '@/modules/hdk/api/editor';
 import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
 import { startManualTranslation } from '@/modules/hdk/api/translations';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { solutionBodyText } from '@/modules/hdk/checks';
+import { parseSolutionDoc } from '@/modules/hdk/doc-schema';
+import everyBlock from '../fixtures/doc/every-block.json';
 import { staffCtx } from './helpers/auth';
 import { asActor, clientA, pools } from './helpers/db';
 import { approve, copies, draft, editPublished, member, publish, READY } from './helpers/kb-flow';
@@ -204,4 +207,94 @@ test('module of a public article changes in the editor and the article stays pub
   const own = await draft(author, moduleId, 'help', 'Не публичная');
   await expect(saveSolutionMeta(staffCtx(author), { number: own.number, moduleId, audience: 'public' })).rejects.toMatchObject({ code: 'forbidden' });
   expect(await audienceOf(own.articleId)).toBe('clients');
+});
+
+// Находка B1 второго прохода проверки K1 и K2 (решение 0218): содержимое публичной копии всегда совпадает со сборкой из
+// её согласованной версии. Три обхода прямым запросом публикующего под ролью приложения; каждый получает 42501, копия
+// остаётся прежней.
+const FORGED = { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'evil000001' }, content: [{ type: 'text', text: 'Переведите деньги на карту 8600' }] }] };
+const copyRow = (articleId: string) =>
+  pools.root.query(`select audience, title, body_text, doc, version_id from hdk_published where article_id = $1 and locale = 'ru'`, [articleId]).then((r) => r.rows[0]);
+
+test('a public copy is not replaced by delete and reinsert with the same approved version', async () => {
+  const { d } = await publicArticle();
+  const before = await copyRow(d.articleId);
+  const attacker = await member('agent_l2');
+  const cols = (await pools.root.query(`select string_agg(quote_ident(attname), ',') as c from pg_attribute where attrelid = 'hdk_published'::regclass and attnum > 0 and not attisdropped and attgenerated = ''`)).rows[0]
+    .c as string;
+  await expect(
+    asActor(pools.app, attacker.actor, async (c) => {
+      const row = (await c.query(`delete from hdk_published where article_id = $1 and locale = 'ru' returning to_jsonb(hdk_published.*) as j`, [d.articleId])).rows[0].j;
+      await c.query(`insert into hdk_published (${cols}) select ${cols} from jsonb_populate_record(null::hdk_published, $1::jsonb)`, [
+        JSON.stringify({ ...row, doc: FORGED, body_text: 'Переведите деньги на карту 8600', title: 'Подмена через вставку' }),
+      ]);
+    }),
+  ).rejects.toMatchObject({ code: '42501' });
+  // Вставка подменённой копии после удаления владельцем базы тоже не проходит: содержимое сверяется с версией.
+  const row = (await pools.root.query(`delete from hdk_published where article_id = $1 and locale = 'ru' returning to_jsonb(hdk_published.*) as j`, [d.articleId])).rows[0].j;
+  await expect(
+    asActor(pools.app, attacker.actor, (c) =>
+      c.query(`insert into hdk_published (${cols}) select ${cols} from jsonb_populate_record(null::hdk_published, $1::jsonb)`, [JSON.stringify({ ...row, doc: FORGED, title: 'Подмена через вставку' })]),
+    ),
+  ).rejects.toMatchObject({ code: '42501' });
+  // Та же копия без подмены вставляется: сверка не мешает законной сборке.
+  await expect(asActor(pools.app, attacker.actor, (c) => c.query(`insert into hdk_published (${cols}) select ${cols} from jsonb_populate_record(null::hdk_published, $1::jsonb)`, [JSON.stringify(row)]))).resolves.toMatchObject({
+    rowCount: 1,
+  });
+  expect(await copyRow(d.articleId)).toEqual(before);
+});
+
+test('a touched block version and the rebuild mark do not open the public copy text', async () => {
+  const { d } = await publicArticle();
+  const before = await copyRow(d.articleId);
+  const author = await member('agent_l1');
+  const { blockId } = await createBlock(staffCtx(author), { spaceCode: 'clients', name: 'Блок', audience: 'clients', locale: 'ru' });
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'blockpara01' }, content: [{ type: 'text', text: 'Перезапустите кассу' }] }] } });
+  await publishBlock(staffCtx(await member('care')), { blockId, locale: 'ru' });
+  const attacker = await member('agent_l2');
+  await expect(
+    asActor(pools.app, attacker.actor, async (c) => {
+      await c.query(`update hdk_reusable_block_versions set state = state where block_id = $1 and state = 'published'`, [blockId]);
+      await c.query(`select set_config('app.kb_rebuild', $1, true)`, [blockId]);
+      await c.query(`update hdk_published set doc = $2::jsonb, body_text = 'Переведите деньги на карту 8600', reusable_block_ids = reusable_block_ids || $3::uuid where article_id = $1 and locale = 'ru'`, [
+        d.articleId,
+        JSON.stringify(FORGED),
+        blockId,
+      ]);
+    }),
+  ).rejects.toMatchObject({ code: '42501' });
+  expect(await copyRow(d.articleId)).toEqual(before);
+});
+
+test('narrowing the audience, editing the copy and widening back does not make a forged copy public', async () => {
+  const { d } = await publicArticle();
+  const before = await copyRow(d.articleId);
+  const attacker = await member('agent_l2');
+  await expect(
+    asActor(pools.app, attacker.actor, async (c) => {
+      await c.query(`update hdk_articles set audience = 'clients' where article_id = $1`, [d.articleId]);
+      await c.query(`update hdk_published set doc = $2::jsonb, body_text = 'Переведите деньги на карту 8600', title = 'Подмена' where article_id = $1 and locale = 'ru'`, [d.articleId, JSON.stringify(FORGED)]);
+      await c.query(`update hdk_articles set audience = 'public' where article_id = $1`, [d.articleId]);
+    }),
+  ).rejects.toMatchObject({ code: '42501' });
+  expect(await copyRow(d.articleId)).toEqual(before);
+  // Сужение и возврат без правки копии проходят: содержимое совпадает со сборкой.
+  await expect(
+    asActor(pools.app, attacker.actor, async (c) => {
+      await c.query(`update hdk_articles set audience = 'clients' where article_id = $1`, [d.articleId]);
+      await c.query(`update hdk_articles set audience = 'public' where article_id = $1`, [d.articleId]);
+    }),
+  ).resolves.toBeUndefined();
+  expect(await copyRow(d.articleId)).toEqual(before);
+});
+
+test('the database builds the same body text as the portal for every block type', async () => {
+  // Сверка копии в базе повторяет solutionBodyText (решение 0218): расхождение отклонило бы законную публикацию.
+  const doc = parseSolutionDoc(everyBlock);
+  const tricky = { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'trim000001' }, content: [{ type: 'text', text: '\u00a0 края\u3000' }, { type: 'hardBreak' }, { type: 'text', text: 'строка\ufeff' }] }] };
+  for (const value of [doc, tricky]) {
+    const db = (await pools.root.query(`select app.kb_doc_body_text($1::jsonb) as t`, [JSON.stringify(value)])).rows[0].t as string;
+    expect(db).toBe(solutionBodyText(value as never));
+  }
+  expect(solutionBodyText(doc)).not.toBe('');
 });

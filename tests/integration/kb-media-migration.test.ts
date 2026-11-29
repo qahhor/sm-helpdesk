@@ -164,7 +164,8 @@ test('migration moves every article file to media with the same id and usages, d
 test('0150 and 0154 also apply after later migrations, as on a database that already has K2', async () => {
   await dropMigratedObjects();
   const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
-  for (const name of readdirSync('drizzle').filter((file) => file.endsWith('.sql') && !file.startsWith('0150_') && !file.startsWith('0154_'))) cpSync(join('drizzle', name), join(dir, name));
+  // База, на которой уже есть K2 (0160-0168): миграций новее 0168 на ней ещё нет, они идут после 0150 и 0154.
+  for (const name of readdirSync('drizzle').filter((file) => file.endsWith('.sql') && !file.startsWith('0150_') && !file.startsWith('0154_') && file < '0169')) cpSync(join('drizzle', name), join(dir, name));
   await migrate({ dir });
   const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('clients', 'ru') returning article_id`)).rows[0];
   const id = (
@@ -173,6 +174,8 @@ test('0150 and 0154 also apply after later migrations, as on a database that alr
       [a.article_id],
     )
   ).rows[0].file_id;
+  // Ключ файла этапа 1 files/kb/<статья>/<файл>: другой ключ строка медиатеки держать не может (hdk_media_c13, 0169).
+  await pools.root.query(`update hdk_article_files set storage_key = 'files/kb/' || article_id || '/' || file_id where file_id = $1`, [id]);
   await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, 'Т', $2, 'draft')`, [
     a.article_id,
     {

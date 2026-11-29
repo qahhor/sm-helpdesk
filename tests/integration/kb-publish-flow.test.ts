@@ -313,3 +313,20 @@ test('policy changed after scheduling returns the version to approved and notifi
   expect((await notices('kb_schedule_stale')).map((n) => n.user_id)).toEqual([care.userId]);
   expect(await publishDue(SYSTEM, later(32))).toEqual({ published: 0, stale: 0 });
 });
+
+test('the publisher of an urgent edit cannot cancel its follow-up review, a manager can with an audit row', async () => {
+  // Находка B3 второго прохода (решение 0218): строку follow_up не отменяет ни опубликовавший, ни система; управляющий
+  // (уровень 5) отменяет, и база пишет запись в журнал той же транзакцией.
+  const { d, publisher } = await published('Прежний текст');
+  const second = await member('agent_l1', 3);
+  const v2 = await editPublished(publisher, d, 'Исправленный шаг');
+  expect(await publish(publisher, d, v2, { urgent: true, followUpReviewerId: second.userId })).toMatchObject({ status: 'published' });
+  const cancel = `update hdk_reviews set state = 'cancelled' where version_id = $1 and kind = 'follow_up'`;
+  for (const who of [publisher.actor, (await member('agent_l2', 4)).actor, SYSTEM]) {
+    await expect(asActor(pools.app, who, (c) => c.query(cancel, [v2]))).rejects.toMatchObject({ code: '42501' });
+  }
+  expect((await pools.root.query(`select state from hdk_reviews where version_id = $1 and kind = 'follow_up'`, [v2])).rows).toEqual([{ state: 'requested' }]);
+  const manager = await member('agent_l2', 5, ['clients']);
+  await expect(asActor(pools.app, manager.actor, (c) => c.query(cancel, [v2]))).resolves.toMatchObject({ rowCount: 1 });
+  expect((await audit('kb.follow_up_closed')).map((r) => [r.actor_id, r.object_id, r.diff.cancelled])).toEqual([[manager.userId, d.articleId, true]]);
+});

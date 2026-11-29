@@ -65,7 +65,7 @@ test('copy built by buildCopyTx equals the copy before the refactor', async () =
   const file = (
     await pools.root.query(
       // С вехи K1 (задача 4) изображение это строка медиатеки в пространстве статьи.
-      `insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status) select space_id, 'files/kb/x', 'shot.png', 'image/png', 12, 'clean' from hdk_articles where article_id = $1 returning media_id`,
+      `insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size, scan_status) select g.id, space_id, 'files/kb/media/' || g.id, 'shot.png', 'image/png', 12, 'clean' from hdk_articles, (select uuidv7() as id) g where article_id = $1 returning media_id`,
       [created.articleId],
     )
   ).rows[0].media_id as string;

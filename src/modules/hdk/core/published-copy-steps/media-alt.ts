@@ -14,7 +14,8 @@ import type { CopyStep } from '../published-copy';
 // Описание фиксируется публикацией версии: пересборка копии той же версией (публикация повторно используемого блока)
 // берёт описания из уже опубликованной копии, а не из медиатеки. Иначе правка описания в медиатеке попала бы в копию
 // для читателей, в том числе публичную, без новой согласованной версии (решение 0216, находка B2; триггер
-// t_hdk_published_content_guard).
+// t_hdk_published_content_guard). Копия, которая становится публичной той же версией (первая публичная публикация,
+// копии переводов), берёт описания медиатеки: так же собирает её база (решение 0218).
 
 /** Описания изображений действующей копии языка по идентификатору узла, если копия этой же версии. */
 async function frozenAltTx(tx: Parameters<CopyStep>[0], articleId: string, locale: Locale, versionId: string): Promise<Map<string, string | null> | null> {
@@ -40,7 +41,7 @@ async function frozenAltTx(tx: Parameters<CopyStep>[0], articleId: string, local
 export const mediaAltCopyStep: CopyStep = async (tx, { article, version, doc }) => {
   const ids = collectImageFileIds(doc);
   if (ids.length === 0) return doc;
-  const frozen = await frozenAltTx(tx, article.articleId, version.locale, version.versionId);
+  const frozen = version.freshAlt ? null : await frozenAltTx(tx, article.articleId, version.locale, version.versionId);
   const facts = await mediaFactsTx(tx, ids);
   const fill = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(fill);

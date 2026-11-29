@@ -16,8 +16,12 @@ import { reusableCopyStep } from './published-copy-steps/reusable';
 // вынесена из шага 5 publishTx и restoreTranslationCopiesTx (веха K1, задача 0): K1 и K2 добавляют шаги преобразования
 // документа копии в COPY_STEPS, не трогая publishTx.
 
-/** Версия, из которой собирается копия. slug: адрес языка; isOutdated: перевод отстал от оригинала (FR-SOL-18). */
-export type CopyVersion = { versionId: string; locale: Locale; title: string; slug: string; isMachine: boolean; isOutdated: boolean };
+/**
+ * Версия, из которой собирается копия. slug: адрес языка; isOutdated: перевод отстал от оригинала (FR-SOL-18).
+ * freshAlt: описания изображений из медиатеки, а не из прежней копии той же версии (копия становится публичной,
+ * решение 0218).
+ */
+export type CopyVersion = { versionId: string; locale: Locale; title: string; slug: string; isMachine: boolean; isOutdated: boolean; freshAlt?: boolean };
 
 /**
  * Шаг преобразования документа копии: получает документ после предыдущего шага и отдаёт новый. Работает в транзакции

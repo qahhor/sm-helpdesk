@@ -7,7 +7,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { publishApprovedAction, submitForReviewAction, withdrawApprovalAction } from '../review/actions';
-import { LiveRevision } from './LiveRevision';
+import { LiveSubmit } from './LiveRevision';
 import { RejectForm } from './RejectForm';
 import { ScheduleFields } from './ScheduleFields';
 import { STATE_TONE } from './tones';
@@ -15,7 +15,7 @@ import { STATE_TONE } from './tones';
 // Панель согласования версии (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4537-4559 "[На проверку]"; решение 0214): состояние,
 // правило пространства и действия, доступные сотруднику по уровню. Стоит на странице рецензии; в редактор её
 // встраивает поток Д (back="editor": итог действий возвращается в редактор, версия строки для "На проверку" идёт за
-// автосохранением, LiveRevision). Кнопки показываются по уровню, а права всё равно проверяют api и база.
+// автосохранением, LiveSubmit). Кнопки показываются по уровню, а права всё равно проверяют api и база.
 // "Опубликовать" вызывает publishSolution: сразу или по дате, в пространстве, открытом до public, с решением открыть
 // статью всем (поток В, решение 0212). Срочная правка публикуется из редактора (её черновик не проходит проверку).
 
@@ -50,11 +50,7 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
               {f('submit.title')}
             </h3>
             {ref}
-            {back === 'editor' ? (
-              <LiveRevision number={data.number} locale={data.locale} versionId={data.version.versionId} initial={data.version.revision} />
-            ) : (
-              <input type="hidden" name="revision" value={data.version.revision} />
-            )}
+            {back !== 'editor' && <input type="hidden" name="revision" value={data.version.revision} />}
             {reviewers.length === 0 ? (
               <p className="text-sm text-secondary-foreground">{f('submit.none')}</p>
             ) : (
@@ -71,7 +67,11 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
                       </option>
                     ))}
                   </Select>
-                  <SubmitButton className="self-start">{f('submit.submit')}</SubmitButton>
+                  {back === 'editor' ? (
+                    <LiveSubmit number={data.number} locale={data.locale} versionId={data.version.versionId} initial={data.version.revision} label={f('submit.submit')} saving={f('submit.saving')} />
+                  ) : (
+                    <SubmitButton className="self-start">{f('submit.submit')}</SubmitButton>
+                  )}
                 </div>
                 <p className="text-sm text-secondary-foreground">{f('submit.hint')}</p>
               </>

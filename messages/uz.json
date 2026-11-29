@@ -5164,7 +5164,8 @@
           "choose": "Taqrizchini tanlang",
           "none": "Tanlash uchun hech kim yo'q: maydonda taqrizchi darajasiga ega boshqa xodim yo'q.",
           "submit": "Tekshiruvga",
-          "hint": "Maqola tekshiruvda ekan, matni o'zgarmaydi."
+          "hint": "Maqola tekshiruvda ekan, matni o'zgarmaydi.",
+          "saving": "Oxirgi tahrir saqlanmoqda: tugma bir necha soniyadan keyin faollashadi."
         },
         "withdraw": {
           "submit": "Qoralamaga qaytarish",
@@ -5213,7 +5214,8 @@
           "publish_review": "Chop etib bo'lmaydi: maqola makon qoidasining barcha bosqichlaridan o'tmagan.",
           "publish_four_eyes": "Maqola muallifi uni o'zi chop etmaydi: boshqa chop etuvchi chop etishi kerak.",
           "publish_public": "Hammaga faqat makon qoidasi bo'yicha muallif bo'lmagan xodim tasdiqlagan versiyani ochish mumkin.",
-          "publish_urgent_first": "Shoshilinch faqat allaqachon chop etilgan maqolaning tuzatishi bo'ladi."
+          "publish_urgent_first": "Shoshilinch faqat allaqachon chop etilgan maqolaning tuzatishi bo'ladi.",
+          "unsaved": "Oxirgi tahrir hali saqlanmagan: \"Saqlandi\" yozuvini kuting va qayta yuboring."
         }
       },
       "review": {

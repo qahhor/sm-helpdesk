@@ -108,7 +108,7 @@ const SCREENSHOT_KEYS = [
 ] as const satisfies readonly (keyof ScreenshotLabels)[];
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'no_original']);
 const FLOW_DONE = new Set(['submitted', 'withdrawn', 'rejected', 'published', 'scheduled', 'replied', 'resolved']);
-const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first']);
+const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first']);
 const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
 // Список здесь, а не в ReviewPanel: значение из файла 'use client' сервер получает ссылкой, а не массивом.
 const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first'] as const satisfies readonly NotAllowedReason[];

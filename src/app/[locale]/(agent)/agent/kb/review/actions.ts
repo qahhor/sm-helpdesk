@@ -50,6 +50,8 @@ const versionRef = (form: FormData) => ({ number: text(form, 'number'), locale: 
 export async function submitForReviewAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   await run(form, async () => {
+    // Правка в редакторе ещё не сохранена (поле версии строки пустое): свой код, а не "проверьте поля" (проверка K1-K2, F4).
+    if (text(form, 'revision') === '') return 'error=unsaved';
     const outcome = await submitForReview(staff, { ...versionRef(form), revision: text(form, 'revision'), reviewerId: text(form, 'reviewerId') });
     return outcome.status === 'in_review' ? 'done=submitted' : `error=${outcome.status}`;
   });

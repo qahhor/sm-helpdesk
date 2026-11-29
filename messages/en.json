@@ -5164,7 +5164,8 @@
           "choose": "Choose a reviewer",
           "none": "Nobody to choose: there is no other staff member with the reviewer level in this space.",
           "submit": "Send for review",
-          "hint": "While the article is in review, its text does not change."
+          "hint": "While the article is in review, its text does not change.",
+          "saving": "Saving your last edit: the button becomes available in a few seconds."
         },
         "withdraw": {
           "submit": "Back to draft",
@@ -5213,7 +5214,8 @@
           "publish_review": "Cannot publish: the article has not passed every step of the space rule.",
           "publish_four_eyes": "The author does not publish their own article: another publisher must do it.",
           "publish_public": "Only a version approved under the space rule by someone other than the author can be opened to everyone.",
-          "publish_urgent_first": "Only a fix of an already published article can be urgent."
+          "publish_urgent_first": "Only a fix of an already published article can be urgent.",
+          "unsaved": "Your last edit is not saved yet: wait for \"Saved\" and send again."
         }
       },
       "review": {

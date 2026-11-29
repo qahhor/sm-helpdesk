@@ -319,6 +319,26 @@ ALTER TABLE hdk_media ADD CONSTRAINT hdk_media_c13 CHECK (
 COMMENT ON CONSTRAINT hdk_media_c13 ON hdk_media IS 'Ключ хранилища своего изображения: карантин, постоянный ключ медиатеки или ключ перенесённого файла решения этапа 1. Прежние строки не перепроверялись (NOT VALID)';
 
 -- ---------------------------------------------------------------------------
+-- B4. Заменённым снимок отмечает загрузивший или управляющий
+-- ---------------------------------------------------------------------------
+-- Отметка замены ведёт к удалению снимка уборкой, поэтому право то же, что у удаления (политика hdk_media_manager_delete).
+CREATE FUNCTION app.hdk_media_replace_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF app.actor_type() = 'staff' AND NEW.replaced_by IS DISTINCT FROM OLD.replaced_by
+     AND NOT (OLD.created_by IS NOT DISTINCT FROM app.user_id() OR app.kb_level(OLD.space_id) >= 5) THEN
+    RAISE EXCEPTION 'Медиатека: заменить снимок может загрузивший или управляющий' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_media_replace_guard() IS 'Триггер: замену снимка размытым ставит загрузивший его или управляющий (уровень 5) пространства загрузки (решение 0218)';
+
+CREATE TRIGGER t_hdk_media_replace_guard
+  BEFORE UPDATE ON hdk_media
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_media_replace_guard();
+
+-- ---------------------------------------------------------------------------
 -- B3. Последующую проверку срочной правки отменяет только управляющий, с записью в журнал
 -- ---------------------------------------------------------------------------
 -- Срочная правка публикуется без согласования только потому, что второй сотрудник проверит её потом (KB-44, ТЗ 18.7

@@ -301,7 +301,9 @@ export async function markMediaReplaced(ctx: StaffContext, input: unknown): Prom
     const replacement = await mediaByIdTx(tx, data.replacementId);
     if (!original || !replacement) throw new HdkError('not_found');
     if (replacement.createdBy !== me || replacement.scanStatus !== 'clean' || replacement.spaceId !== original.spaceId) throw new HdkError('invalid_input');
-    if ((await levelTx(tx, original.spaceId)) < KB_LEVELS.author) throw new HdkError('forbidden');
+    // Замена ведёт к удалению исходного уборкой: право то же, что у удаления (решение 0218, находка B4).
+    const level = await levelTx(tx, original.spaceId);
+    if (!(level >= KB_LEVELS.manager || (level >= KB_LEVELS.author && original.createdBy === me))) throw new HdkError('forbidden');
     if (!(await markReplacedTx(tx, original.mediaId, replacement.mediaId))) throw new HdkError('forbidden');
     await writeAudit(tx, {
       action: 'kb.ocr_blurred',

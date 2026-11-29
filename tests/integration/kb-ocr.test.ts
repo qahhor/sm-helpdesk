@@ -15,7 +15,7 @@ import { requestMachineTranslation } from '@/modules/hdk/api/translations';
 import { setOcrEngineForTests } from '@/modules/hdk/ocr';
 import { createStubOcrEngine } from '@/modules/hdk/ocr/stub';
 import { staffCtx, staffWithRole } from './helpers/auth';
-import { pools, system } from './helpers/db';
+import { asActor, pools, system } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Веха K1, задача 8 (UX-W-18, K-T10 "Тест на примерах"; ТЗ 18.12, строка 4911; решение 0208): поиск персональных
@@ -256,4 +256,23 @@ test('no image or recognised text is sent to the model stub', async () => {
     expect(sent).not.toContain(bytes);
     expect(sent).not.toContain('files/kb/');
   }
+});
+
+test('a colleague image cannot be marked replaced by another author, the sweep writes an audit row', async () => {
+  // Находка B4 второго прохода (решение 0218): заменять снимок может загрузивший его или управляющий, как удалять.
+  const colleague = staffCtx(await staffWithRole('agent_l1'));
+  const victim = await shot('phone', colleague);
+  const mine = await shot('clean');
+  await expect(markMediaReplaced(staffCtx(f.l1), { mediaId: victim, replacementId: mine })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(asActor(pools.app, f.l1.actor, (c) => c.query(`update hdk_media set replaced_by = $2, replaced_on = now() where media_id = $1`, [victim, mine]))).rejects.toMatchObject({
+    code: '42501',
+  });
+  expect(await sweepReplacedMedia(system, new Date(Date.now() + 25 * 60 * 60 * 1000))).toBe(0);
+  // Управляющий заменяет чужой снимок своим; уборка удаляет исходный и пишет журнал от системы.
+  const admin = await staffWithRole('admin');
+  const adminBlur = await shot('clean', staffCtx(admin));
+  await markMediaReplaced(staffCtx(admin), { mediaId: victim, replacementId: adminBlur });
+  expect(await sweepReplacedMedia(system, new Date(Date.now() + 25 * 60 * 60 * 1000))).toBe(1);
+  const rows = (await pools.root.query(`select actor_type, object_id from hdc_audit_log where action = 'kb.media_deleted'`)).rows;
+  expect(rows).toEqual([{ actor_type: 'system', object_id: victim }]);
 });

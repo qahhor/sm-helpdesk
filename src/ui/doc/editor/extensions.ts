@@ -15,6 +15,7 @@ import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { CALLOUT_TONES, CAPTION_MAX, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId } from '@/modules/hdk/api/doc-rules';
+import { InternalCopy } from './internal-copy';
 import { ReusableBlock } from './reusable-block';
 import { moveBlock } from './commands';
 import { assignMissingIds, stableIdsPlugin } from './stable-ids';
@@ -472,6 +473,8 @@ export function createSolutionExtensions(options: SolutionExtensionOptions = {})
     createVideo(options.nodeLabels),
     createArticleLink(options.nodeLabels),
     ...(options.extra ?? []),
+    // Своя копия внутри редактора: ключ копии и перенос узлов без текста (проверка K1-K2, F11 и F13).
+    InternalCopy,
     StableIds,
     Findings,
     UndoRedo,

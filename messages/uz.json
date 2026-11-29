@@ -1547,7 +1547,12 @@
             "spaces_distributed": "Yechimlar modullar bo'limlariga joylashtirildi",
             "tag_saved": "Bilimlar bazasi tegi saqlandi",
             "tag_deleted": "Bilimlar bazasi tegi o'chirildi",
-            "article_tagged": "Yechim teglari o'zgartirildi"
+            "article_tagged": "Yechim teglari o'zgartirildi",
+            "review_requested": "Maqola tekshiruvga yuborildi",
+            "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
+            "review_returned": "Maqola muallifga qaytarildi",
+            "review_reset": "Maqola tasdig'i bekor qilindi",
+            "version_rejected": "Maqola versiyasi rad etildi"
           }
         },
         "words": {

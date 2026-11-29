@@ -12,6 +12,8 @@ import type {
   FileScanStatus,
   KbAudience,
   KbSpaceRole,
+  ReviewKind,
+  ReviewState,
   SearchKind,
   SpaceAudience,
   TranslationStatus,
@@ -266,7 +268,11 @@ export const kbSuggestMisses = pgTable('hdk_suggest_misses', {
 // --- Пространства, разделы, уровни доступа (веха K0, задача 2; миграция 0144) ---
 
 /** Правило согласования пространства (KB-43): хранится с K0, действует с K2. */
-export type ApprovalPolicy = { steps: number; self_publish: boolean };
+/**
+ * Правило согласования пространства (KB-43, ограничение hdk_spaces_c3). final_roles: роли, которые утверждают последний
+ * шаг; notify_email: письма о согласовании сверх колокольчика (миграция 0161, вопросы 3 и 8 плана K2).
+ */
+export type ApprovalPolicy = { steps: number; self_publish: boolean; final_roles?: KbSpaceRole[]; notify_email?: boolean };
 
 /** Пространства базы знаний (KB-33). */
 export const kbSpaces = pgTable('hdk_spaces', {
@@ -358,5 +364,50 @@ export const kbTags = pgTable('hdk_tags', {
 export const kbArticleTags = pgTable('hdk_article_tags', {
   articleId: uuid('article_id').notNull(),
   tagId: uuid('tag_id').notNull(),
+  ...stampColumns,
+});
+
+// Веха K2, задача 2 (миграция 0161, решение 0210): рецензии версий и замечания к абзацу. Видят сотрудники по уровню в
+// пространстве статьи и система; клиенту, посетителю и агенту закрыто.
+
+/** Запросы на проверку версии и решения рецензентов по шагам правила пространства. */
+export const kbReviews = pgTable('hdk_reviews', {
+  reviewId: uuid('review_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  reviewerId: uuid('reviewer_id').notNull(),
+  /** Кто назначил. Ставит база по актору. */
+  requestedBy: uuid('requested_by'),
+  /** Кто последним правил текст до отправки (шаг 1). Ставит база. */
+  textEditorId: uuid('text_editor_id'),
+  /** Действующая версия языка на момент утверждения. Ставит база. */
+  baseVersionId: uuid('base_version_id'),
+  locale: text('locale').$type<Locale>().notNull(),
+  round: integer('round').notNull(),
+  step: smallint('step').notNull(),
+  kind: text('kind').$type<ReviewKind>().notNull().default('step'),
+  customerDataChecked: boolean('customer_data_checked').notNull().default(false),
+  decidedOn: timestamp('decided_on', { withTimezone: true }),
+  state: text('state').$type<ReviewState>().notNull().default('requested'),
+  ...stampColumns,
+});
+
+/** Замечания рецензента к блоку версии (attrs.id) и ответы на них. */
+export const kbReviewComments = pgTable('hdk_review_comments', {
+  commentId: uuid('comment_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  parentId: uuid('parent_id'),
+  /** Кто написал. Ставит база по актору. */
+  authorId: uuid('author_id'),
+  resolvedBy: uuid('resolved_by'),
+  locale: text('locale').$type<Locale>().notNull(),
+  blockId: text('block_id'),
+  body: text('body').notNull(),
+  resolvedOn: timestamp('resolved_on', { withTimezone: true }),
   ...stampColumns,
 });

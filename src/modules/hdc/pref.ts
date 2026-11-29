@@ -280,6 +280,13 @@ export const AUDIT_ACTIONS = [
   'kb.tag_saved',
   'kb.tag_deleted',
   'kb.article_tagged',
+  // Согласование (веха K2, задача 2; решение 0210): отправка на проверку, утверждение шага, возврат автору, сброс
+  // утверждения, отклонение версии.
+  'kb.review_requested',
+  'kb.review_approved',
+  'kb.review_returned',
+  'kb.review_reset',
+  'kb.version_rejected',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

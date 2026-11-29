@@ -1547,7 +1547,12 @@
             "spaces_distributed": "Solutions placed into module sections",
             "tag_saved": "Knowledge base tag saved",
             "tag_deleted": "Knowledge base tag deleted",
-            "article_tagged": "Solution tags changed"
+            "article_tagged": "Solution tags changed",
+            "review_requested": "Article sent for review",
+            "review_approved": "Article review step approved",
+            "review_returned": "Article returned to the author",
+            "review_reset": "Article approval reset",
+            "version_rejected": "Article version rejected"
           }
         },
         "words": {

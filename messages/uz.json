@@ -1567,6 +1567,9 @@
             "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
             "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
             "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi",
+            "media_saved": "Media kutubxonasi rasmi tavsifi saqlandi",
+            "media_deleted": "Media kutubxonasi rasmi o'chirildi",
+            "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi",
             "review_requested": "Maqola tekshiruvga yuborildi",
             "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
             "review_returned": "Maqola muallifga qaytarildi",
@@ -5601,6 +5604,105 @@
         "failed": "Bo'lmadi. Qayta urinib ko'ring.",
         "saveStopped": "Qoralamani boshqa xodim tahrirlamoqda: saqlash to'xtatildi, matn sahifada qoladi.",
         "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi."
+      },
+      "media": {
+        "title": "Media kutubxonasi",
+        "kb": "Bilimlar bazasi",
+        "intro": "Rasmlar bir marta saqlanadi va ko'p maqolalarda ishlatiladi. Har birini ko'zi ojiz o'quvchilar uchun uch tilda tasvirlang va skrinshot olingan Smartup versiyasini ko'rsating.",
+        "listLabel": "Media kutubxonasi rasmlari",
+        "filters": {
+          "label": "Rasmlarni saralash",
+          "space": "Makon",
+          "allSpaces": "Barcha makonlar",
+          "query": "Fayl nomi yoki tavsif",
+          "apply": "Ko'rsatish"
+        },
+        "empty": {
+          "title": "Hozircha rasmlar yo'q",
+          "text": "Skrinshotni shu yerga yuklang yoki uni maqola qadamiga qo'ying."
+        },
+        "articles": "Maqolalar: {count}",
+        "space": "Makon: {name}",
+        "uploaded": "Yuklangan {date}",
+        "size": "{width} x {height}",
+        "audiences": {
+          "internal": "Xodimlar ko'radi",
+          "clients": "Mijozlar ko'radi",
+          "public": "Hamma ko'radi",
+          "none": "E'lon qilinmagan"
+        },
+        "scan": {
+          "pending": "Tekshirilmoqda",
+          "clean": "Tekshirildi",
+          "rejected": "Qabul qilinmadi",
+          "infected": "Antivirus tekshiruvidan o'tmadi"
+        },
+        "fields": {
+          "alt": "Ko'zi ojizlar uchun tavsif",
+          "altLocale": "Tavsif: {language}",
+          "altHint": "Skrinshotda nima ko'rsatilgan, 300 belgigacha. Tavsif bo'sh bo'lsa, mijozlar uchun maqolani e'lon qilib bo'lmaydi.",
+          "productVersion": "Smartup versiyasi",
+          "productVersionHint": "Masalan, 5.12 yoki 5.12.3"
+        },
+        "save": "Tavsifni saqlash",
+        "delete": "Rasmni o'chirish",
+        "deleteHint": "Faqat hech bir maqolada ishlatilmagan rasmni o'chirish mumkin.",
+        "upload": {
+          "title": "Rasm yuklash",
+          "hint": "PNG, JPEG yoki WebP, 5 MB gacha. Fayl antivirus bilan tekshiriladi, tekshiruvgacha u ko'rinmaydi.",
+          "space": "Yuklash makoni",
+          "file": "Rasm fayli",
+          "submit": "Yuklash",
+          "busy": "Yuklanmoqda va tekshirilmoqda...",
+          "reused": "Bu rasm media kutubxonasida allaqachon bor: undan foydalaning.",
+          "done": "Rasm yuklandi va tekshirildi."
+        },
+        "done": {
+          "saved": "Tavsif saqlandi.",
+          "deleted": "Rasm o'chirildi."
+        },
+        "errors": {
+          "forbidden": "Rasm makonida huquqlar yetarli emas.",
+          "invalid_input": "Tavsif va Smartup versiyasini tekshiring.",
+          "not_found": "Rasm topilmadi.",
+          "conflict": "Rasm maqolalarda ishlatilmoqda: avval uni ulardan olib tashlang.",
+          "file_too_large": "Rasm 5 MB dan katta.",
+          "rate_limited": "Ketma-ket juda ko'p yuklash. Keyinroq urinib ko'ring.",
+          "failed": "Rasmni yuklab bo'lmadi. Yana urinib ko'ring."
+        },
+        "readiness": {
+          "alt": "Rasmlar maqola tilida tasvirlangan"
+        },
+        "picker": {
+          "open": "Media kutubxonasidan",
+          "title": "Media kutubxonasidan rasm",
+          "search": "Nom yoki tavsif bo'yicha qidirish",
+          "empty": "Mos rasmlar yo'q.",
+          "pick": "Qo'yish",
+          "loading": "Media kutubxonasi yuklanmoqda...",
+          "back": "Yangi skrinshot yuklash"
+        }
+      },
+      "ocr": {
+        "checking": "Skrinshotda shaxsiy ma'lumotlar qidirilmoqda...",
+        "found": "Skrinshotda shaxsiy ma'lumotlarga o'xshash matn topildi: {kinds}.",
+        "foundHint": "Topilgan joylarni xiralashtiring yoki bu mijoz ma'lumoti bo'lmasa, skrinshotni o'zicha qo'ying. Mijozlar uchun maqolada bunday skrinshot e'lon qilishda tasdiq so'raydi.",
+        "kinds": {
+          "phone": "telefon",
+          "email": "pochta",
+          "inn": "STIR",
+          "pinfl": "JSHSHIR"
+        },
+        "blur": "Xiralashtirib qo'yish",
+        "keep": "O'zicha qo'yish",
+        "readiness": "Skrinshotlarda shaxsiy ma'lumotlar yo'q yoki ular tekshirilgan",
+        "status": {
+          "pending": "Ma'lumotlar qidiruvi davom etmoqda",
+          "clean": "Shaxsiy ma'lumotlar topilmadi",
+          "found": "Shaxsiy ma'lumotlarga o'xshash matn topildi",
+          "skipped": "Ma'lumotlar qidiruvi bajarilmadi",
+          "failed": "Ma'lumotlar qidiruvi muvaffaqiyatsiz"
+        }
       }
     }
   },

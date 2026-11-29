@@ -1567,6 +1567,9 @@
             "reusable_saved": "Reusable block saved",
             "reusable_published": "Reusable block published",
             "reusable_archived": "Reusable block archived",
+            "media_saved": "Media library image description saved",
+            "media_deleted": "Media library image deleted",
+            "ocr_blurred": "Screenshot replaced with a blurred copy",
             "review_requested": "Article sent for review",
             "review_approved": "Article review step approved",
             "review_returned": "Article returned to the author",
@@ -5601,6 +5604,105 @@
         "failed": "That did not work. Try again.",
         "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
         "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now."
+      },
+      "media": {
+        "title": "Media library",
+        "kb": "Knowledge base",
+        "intro": "Images are stored once and used in many articles. Describe each one for blind readers in three languages and set the Smartup version the screenshot was taken in.",
+        "listLabel": "Media library images",
+        "filters": {
+          "label": "Filter images",
+          "space": "Space",
+          "allSpaces": "All spaces",
+          "query": "File name or description",
+          "apply": "Show"
+        },
+        "empty": {
+          "title": "No images yet",
+          "text": "Upload a screenshot here or paste it into an article step."
+        },
+        "articles": "Articles: {count}",
+        "space": "Space: {name}",
+        "uploaded": "Uploaded {date}",
+        "size": "{width} x {height}",
+        "audiences": {
+          "internal": "Staff only",
+          "clients": "Clients see it",
+          "public": "Everyone sees it",
+          "none": "Not published"
+        },
+        "scan": {
+          "pending": "Being checked",
+          "clean": "Checked",
+          "rejected": "Not accepted",
+          "infected": "Failed the antivirus check"
+        },
+        "fields": {
+          "alt": "Description for blind readers",
+          "altLocale": "Description: {language}",
+          "altHint": "What the screenshot shows, up to 300 characters. An empty description blocks publishing an article for clients.",
+          "productVersion": "Smartup version",
+          "productVersionHint": "For example, 5.12 or 5.12.3"
+        },
+        "save": "Save description",
+        "delete": "Delete image",
+        "deleteHint": "Only an image not used in any article can be deleted.",
+        "upload": {
+          "title": "Upload an image",
+          "hint": "PNG, JPEG or WebP up to 5 MB. The file is checked by the antivirus and stays hidden until then.",
+          "space": "Upload space",
+          "file": "Image file",
+          "submit": "Upload",
+          "busy": "Uploading and checking...",
+          "reused": "This image is already in the media library: use it.",
+          "done": "The image is uploaded and checked."
+        },
+        "done": {
+          "saved": "Description saved.",
+          "deleted": "Image deleted."
+        },
+        "errors": {
+          "forbidden": "Not enough rights in the image space.",
+          "invalid_input": "Check the description and the Smartup version.",
+          "not_found": "Image not found.",
+          "conflict": "The image is used in articles: remove it from them first.",
+          "file_too_large": "The image is larger than 5 MB.",
+          "rate_limited": "Too many uploads in a row. Try again later.",
+          "failed": "Could not upload the image. Try again."
+        },
+        "readiness": {
+          "alt": "Images are described in the article language"
+        },
+        "picker": {
+          "open": "From the media library",
+          "title": "Image from the media library",
+          "search": "Search by name or description",
+          "empty": "No matching images.",
+          "pick": "Insert",
+          "loading": "Loading the media library...",
+          "back": "Upload a new screenshot"
+        }
+      },
+      "ocr": {
+        "checking": "Looking for personal data on the screenshot...",
+        "found": "The screenshot has text that looks like personal data: {kinds}.",
+        "foundHint": "Blur the found areas, or insert the screenshot as it is if this is not customer data. In an article for clients such a screenshot asks for confirmation when publishing.",
+        "kinds": {
+          "phone": "phone",
+          "email": "email",
+          "inn": "TIN",
+          "pinfl": "PINFL"
+        },
+        "blur": "Blur and insert",
+        "keep": "Insert as it is",
+        "readiness": "Screenshots have no personal data, or it was reviewed",
+        "status": {
+          "pending": "Data search is still running",
+          "clean": "No personal data found",
+          "found": "Text that looks like personal data found",
+          "skipped": "Data search was not run",
+          "failed": "Data search failed"
+        }
       }
     }
   },

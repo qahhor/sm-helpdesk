@@ -202,7 +202,7 @@ test('список: фильтры по статусу и языку, "Мои з
 });
 
 test('изображение: ссылка на загрузку, проверка антивирусом, перенос из карантина и выдача сотруднику с запретом угадывать тип', async () => {
-  const { number, articleId } = await newSolution();
+  const { number } = await newSolution();
   const l1 = staffCtx(f.l1);
   await expect(presignSolutionFile(l1, { number, fileName: 'a.svg', mime: 'image/svg+xml', size: 10 })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(presignSolutionFile(l1, { number, fileName: 'big.png', mime: 'image/png', size: 11 * 1024 * 1024 })).rejects.toMatchObject({ code: 'file_too_large' });
@@ -216,16 +216,19 @@ test('изображение: ссылка на загрузку, проверк
   expect(await scanSolutionFile(system, fileId)).toBe('clean');
   expect(await solutionFileStatus(l1, { fileId })).toEqual({ status: 'clean' });
   expect(await storage.head(`quarantine/kb/${fileId}`)).toBeNull();
-  expect(await storage.head(`files/kb/${articleId}/${fileId}`)).toEqual({ size: PNG.byteLength });
+  // С вехи K1 (задача 4) постоянное место изображения в медиатеке, а не у статьи.
+  expect(await storage.head(`files/kb/media/${fileId}`)).toEqual({ size: PNG.byteLength });
   const response = await staffSolutionFileResponse(staffCtx(await staffWithRole('product')), { number: String(number), fileId });
   expect(response.status).toBe(200);
   expect(response.headers.get('content-type')).toBe('image/png');
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   expect(response.headers.get('content-disposition')).toMatch(/^inline;/);
   expect(new Uint8Array(await response.arrayBuffer())).toEqual(PNG);
-  // Файл чужого решения по номеру другого решения не отдаётся; без входа 401.
-  const other = await newSolution('Другое');
-  expect((await staffSolutionFileResponse(l1, { number: String(other.number), fileId })).status).toBe(404);
+  // С вехи K1 (задача 4) изображение принадлежит медиатеке пространства, а не статье: сотрудник без доступа к
+  // пространству его не получает ни по какому номеру; без входа 401.
+  const outsider = staffCtx(await staffWithRole('agent_l1'));
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces`, [outsider.actor.type === 'staff' ? outsider.actor.userId : '']);
+  expect((await staffSolutionFileResponse(outsider, { number: String(number), fileId })).status).toBe(404);
   expect((await staffSolutionFileResponse(null, { number: String(number), fileId })).status).toBe(401);
 });
 

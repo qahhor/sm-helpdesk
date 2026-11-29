@@ -32,8 +32,6 @@ export const TRANSLATION_STATUSES = ['machine', 'reviewed', 'outdated'] as const
 export type TranslationStatus = (typeof TRANSLATION_STATUSES)[number];
 export const FILE_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export type FileMime = (typeof FILE_MIMES)[number];
-/** Изображение решения до 10 МБ (решение 13). */
-export const FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const FILE_SCAN_STATUSES = ['pending', 'clean', 'infected', 'rejected'] as const;
 export type FileScanStatus = (typeof FILE_SCAN_STATUSES)[number];
 export const SEARCH_KINDS = ['article', 'idea'] as const;
@@ -65,7 +63,6 @@ export const REVIEW_MIN_OUTCOMES = 10;
 export const REVIEW_NOT_HELPED_PERCENT = 40;
 /** Ключи хранилища файлов решений: карантин до проверки и постоянное место (решение 16). */
 export const fileQuarantineKey = (fileId: string): string => `quarantine/kb/${fileId}`;
-export const fileStorageKey = (articleId: string, fileId: string): string => `files/kb/${articleId}/${fileId}`;
 /** Настройка администратора: домены, на которые можно ссылаться из решения (FR-SOL-04). */
 export const ALLOWED_DOMAINS_SETTING = 'kb.allowed_domains';
 /** Сколько доменов принимает настройка. */
@@ -241,3 +238,33 @@ export const NEEDS_REVIEW_REASONS = ['expired', 'release', 'feedback', 'manual']
 export type NeedsReviewReason = (typeof NEEDS_REVIEW_REASONS)[number];
 /** Часовой пояс календарных дат актуальности ("проверена до") и рабочих дней последующей проверки. */
 export const KB_DAY_TIME_ZONE = 'Asia/Tashkent';
+
+// --- Медиатека и персональные данные на снимках (веха K1, задачи 4 и 8; KB-41, KB-59, UX-W-18; решения 0204, 0208) ---
+
+/** Новое изображение медиатеки до 5 МБ (KB-59; вопрос 5 плана K1). Перенесённые изображения этапа 1 до 10 МБ остаются. */
+export const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+/** Описание изображения на языке до 300 знаков (hdk_media_c6). */
+export const MEDIA_ALT_MAX = 300;
+/** Описание изображения по языкам: пустой язык не хранится. */
+export type MediaAlt = Partial<Record<'ru' | 'uz' | 'en', string>>;
+/** Сколько строк показывает медиатека за раз. */
+export const MEDIA_LIST_LIMIT = 200;
+/** Ключи хранилища изображения медиатеки: карантин до проверки (тот же, что у файлов решения) и постоянное место (ключи хранилища начинаются с quarantine или files). */
+export const mediaQuarantineKey = (mediaId: string): string => `quarantine/kb/${mediaId}`;
+export const mediaStorageKey = (mediaId: string): string => `files/kb/media/${mediaId}`;
+/** Префикс постоянных ключей: новые изображения (files/kb/media/<id>) и перенесённые файлы решений этапа 1 (files/kb/<статья>/<id>). */
+export const MEDIA_STORED_PREFIXES = ['files/kb/'] as const;
+/** Состояние поиска персональных данных на снимке (hdk_media_c10). */
+export const OCR_STATUSES = ['pending', 'clean', 'found', 'skipped', 'failed'] as const;
+export type OcrStatus = (typeof OCR_STATUSES)[number];
+/** Что ищется на снимке: то же, что в тексте статьи (findInText), без серверов и путей. */
+export const OCR_FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl'] as const;
+export type OcrFindingKind = (typeof OCR_FINDING_KINDS)[number];
+/** Прямоугольник находки в долях стороны снимка (0..1): разметка переводит его в точки холста. */
+export type OcrBox = { x: number; y: number; w: number; h: number };
+/** Находка без распознанного текста (hdk_media_c11). */
+export type OcrFinding = { kind: OcrFindingKind; box: OcrBox };
+/** Находок на одном снимке не больше 200: остальные не сохраняются (предложение размыть уже есть). */
+export const OCR_FINDINGS_MAX = 200;
+/** Заменённый размытым снимок без использований удаляет уборка через сутки. */
+export const MEDIA_REPLACED_TTL_MS = 24 * 60 * 60 * 1000;

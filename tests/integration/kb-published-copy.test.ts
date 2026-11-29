@@ -64,10 +64,11 @@ test('copy built by buildCopyTx equals the copy before the refactor', async () =
   const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: doc(p('pwhat00001', 'Текст')) });
   const file = (
     await pools.root.query(
-      `insert into hdk_article_files (article_id, storage_key, file_name, mime, size, scan_status) values ($1, 'files/kb/x', 'shot.png', 'image/png', 12, 'clean') returning file_id`,
+      // С вехи K1 (задача 4) изображение это строка медиатеки в пространстве статьи.
+      `insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status) select space_id, 'files/kb/x', 'shot.png', 'image/png', 12, 'clean' from hdk_articles where article_id = $1 returning media_id`,
       [created.articleId],
     )
-  ).rows[0].file_id as string;
+  ).rows[0].media_id as string;
   const body = doc(
     p('pwhat00001', 'Остаток не списывается, смотрите', [{ type: 'link', attrs: { href: 'https://docs.smartup.uz/stock' } }]),
     step('step000001', 'Откройте раздел Склад', [{ type: 'image', attrs: { id: 'image00001', fileId: file, alt: 'Склад' } }]),

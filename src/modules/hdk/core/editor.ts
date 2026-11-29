@@ -8,8 +8,6 @@ import { collectImageFileIds } from '../doc-schema';
 import {
   type ArticleStatus,
   type ArticleType,
-  fileQuarantineKey,
-  type FileScanStatus,
   type KbAudience,
   REVIEW_MIN_OUTCOMES,
   REVIEW_NOT_HELPED_PERCENT,
@@ -17,8 +15,9 @@ import {
   type SolutionListStatus,
   type VersionState,
 } from '../pref';
-import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
+import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
 import { acquireLockTx, type LockRow } from './locks';
+import { unusableMediaIdsTx } from './media';
 
 // Модуль hdk, слой core: редактор решения, версии и список (план M5, задача 3; UX-W-01..05, 10). Работает внутри
 // withActor; права проверяет слой api и ещё раз база (политики и триггеры 0071).
@@ -201,16 +200,12 @@ export async function insertDraftTx(
   return row!;
 }
 
-/** Файлы документа, которых нет у этой статьи: ссылка на чужой или выдуманный файл в черновик не попадает. */
+/**
+ * Изображения документа, которые сотрудник не может поставить в эту статью (веха K1, задача 4; решение 5 плана K1):
+ * не видны ему по уровню 1 в пространстве загрузки и ещё не использованы в статье. Выдуманный идентификатор тоже здесь.
+ */
 export async function foreignFileIdsTx(tx: Tx, articleId: string, doc: SolutionDoc): Promise<string[]> {
-  const ids = collectImageFileIds(doc);
-  if (ids.length === 0) return [];
-  const own = await tx
-    .select({ fileId: kbArticleFiles.fileId })
-    .from(kbArticleFiles)
-    .where(and(eq(kbArticleFiles.articleId, articleId), sql`${kbArticleFiles.fileId} = any(${sql.param(ids)}::uuid[])`));
-  const known = new Set(own.map((row) => row.fileId.toLowerCase()));
-  return ids.filter((id) => !known.has(id));
+  return unusableMediaIdsTx(tx, articleId, collectImageFileIds(doc));
 }
 
 export type SaveDraft = {
@@ -498,44 +493,4 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
     spaceId: row.space_id,
     sectionId: row.section_id,
   }));
-}
-
-// --- Файлы решения (UX-W-03, решение 16) ---
-
-export type FileRow = {
-  fileId: string;
-  articleId: string;
-  storageKey: string;
-  fileName: string;
-  mime: string;
-  size: number;
-  scanStatus: FileScanStatus;
-};
-
-const fileColumns = {
-  fileId: kbArticleFiles.fileId,
-  articleId: kbArticleFiles.articleId,
-  storageKey: kbArticleFiles.storageKey,
-  fileName: kbArticleFiles.fileName,
-  mime: kbArticleFiles.mime,
-  size: kbArticleFiles.size,
-  scanStatus: kbArticleFiles.scanStatus,
-};
-
-/** Строка файла в карантине: ключ хранилища из идентификатора, его задаёт база. */
-export async function createFileTx(tx: Tx, articleId: string, upload: { fileName: string; mime: string; size: number }): Promise<string> {
-  const result = await tx.execute<{ file_id: string }>(sql`
-    insert into hdk_article_files (file_id, article_id, storage_key, file_name, mime, size, scan_status)
-    select id, ${articleId}::uuid, 'quarantine/kb/' || id, ${upload.fileName}, ${upload.mime}, ${upload.size}, 'pending'
-      from (select uuidv7() as id) as generated
-    returning file_id`);
-  const id = result.rows[0]?.file_id;
-  if (!id) throw new Error('hdk: файл не создан');
-  if (fileQuarantineKey(id).length > 300) throw new Error('hdk: ключ файла длиннее предела');
-  return id;
-}
-
-export async function fileByIdTx(tx: Tx, fileId: string): Promise<FileRow | null> {
-  const [row] = await tx.select(fileColumns).from(kbArticleFiles).where(eq(kbArticleFiles.fileId, fileId)).limit(1);
-  return row ?? null;
 }

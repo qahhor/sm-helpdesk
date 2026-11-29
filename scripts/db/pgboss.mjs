@@ -61,6 +61,9 @@ export const QUEUES = {
   'ops.heartbeat': { policy: 'short', retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   // Проверка изображения решения (план M5, задача 3): как вложение обращения, одна задача на файл.
   'kb.scan': { policy: 'exclusive', retryLimit: 5, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
+  // Поиск персональных данных на снимке (веха K1, задача 8): после антивируса, одна задача на снимок. Сбой движка пишет
+  // failed сам, повтор только при сбое базы или хранилища.
+  'kb.ocr': { policy: 'exclusive', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
   // Поисковый индекс после публикации (план M5, задача 4 ставит, задача 9 пишет строки и вектор). stately: на решение
   // одна ждущая и одна выполняемая задача, иначе публикация во время выполнения терялась бы (повторная проверка M5,
   // 0057). Сервис векторов недоступен: повтор с растущей паузой, пропущенное найдёт ночная сверка kb.reconcile.

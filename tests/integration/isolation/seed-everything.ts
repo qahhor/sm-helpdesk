@@ -139,6 +139,11 @@ export async function seedEverything() {
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);
+      // Изображение медиатеки и его использование в опубликованной версии (веха K1, задача 4): только сотрудники и система.
+      const media = (
+        await pools.root.query(`insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status) select space_id, 'files/kb/media/seed', 'a.png', 'image/png', 10, 'pending' from hdk_spaces where code = 'clients' returning media_id`)
+      ).rows[0].media_id;
+      await pools.root.query(`insert into hdk_media_usages (media_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [media, v, a.article_id]);
       // Блокировка черновика (веха K1, задача 3): её видят только сотрудники и система.
       await pools.root.query(`insert into hdk_draft_locks (article_id, locale, user_id, expires_at) values ($1, 'ru', $2, now() + interval '2 minutes')`, [a.article_id, f.l1.userId]);
       const sig = (await pools.root.query(`insert into hdk_error_signatures (article_id, signature) values ($1, repeat('a', 32)) returning signature_id`, [a.article_id])).rows[0].signature_id;

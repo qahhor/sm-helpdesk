@@ -1,0 +1,167 @@
+import 'server-only';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import { type FileMime, type FileScanStatus, type KbAudience, type MediaAlt, mediaQuarantineKey, type OcrFinding, type OcrStatus } from '../pref';
+import { kbMedia } from '../schema';
+
+// Модуль hdk, слой core: медиатека (веха K1, задача 4; KB-41; решение 0204). Работает внутри withActor; права
+// проверяет слой api и ещё раз база (политики и триггеры 0150). Использования изображений в версиях статей пишет сама
+// база по узлам image документа, код их не пишет.
+
+export type MediaRow = {
+  mediaId: string;
+  spaceId: string;
+  storageKey: string;
+  fileName: string;
+  mime: FileMime;
+  size: number;
+  sha256: string | null;
+  width: number | null;
+  height: number | null;
+  alt: MediaAlt;
+  productVersion: string | null;
+  audience: KbAudience | null;
+  scanStatus: FileScanStatus;
+  ocrStatus: OcrStatus;
+  ocrFindings: OcrFinding[];
+  replacedBy: string | null;
+  createdBy: string | null;
+  createdOn: Date;
+};
+
+const mediaColumns = {
+  mediaId: kbMedia.mediaId,
+  spaceId: kbMedia.spaceId,
+  storageKey: kbMedia.storageKey,
+  fileName: kbMedia.fileName,
+  mime: kbMedia.mime,
+  size: kbMedia.size,
+  sha256: kbMedia.sha256,
+  width: kbMedia.width,
+  height: kbMedia.height,
+  alt: kbMedia.alt,
+  productVersion: kbMedia.productVersion,
+  audience: kbMedia.audience,
+  scanStatus: kbMedia.scanStatus,
+  ocrStatus: kbMedia.ocrStatus,
+  ocrFindings: kbMedia.ocrFindings,
+  replacedBy: kbMedia.replacedBy,
+  createdBy: kbMedia.createdBy,
+  createdOn: kbMedia.createdOn,
+};
+
+/** Изображение по идентификатору, если оно видно актору (политика hdk_media_staff_select). */
+export async function mediaByIdTx(tx: Tx, mediaId: string): Promise<MediaRow | null> {
+  const [row] = await tx.select(mediaColumns).from(kbMedia).where(eq(kbMedia.mediaId, mediaId)).limit(1);
+  return row ?? null;
+}
+
+/** Строка изображения в карантине пространства загрузки: ключ хранилища из идентификатора, его задаёт база. */
+export async function createMediaTx(tx: Tx, spaceId: string, upload: { fileName: string; mime: string; size: number }): Promise<string> {
+  const result = await tx.execute<{ media_id: string }>(sql`
+    insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size, scan_status)
+    select id, ${spaceId}::uuid, 'quarantine/kb/' || id, ${upload.fileName}, ${upload.mime}, ${upload.size}, 'pending'
+      from (select uuidv7() as id) as generated
+    returning media_id`);
+  const id = result.rows[0]?.media_id;
+  if (!id) throw new Error('hdk: изображение не создано');
+  if (mediaQuarantineKey(id).length > 300) throw new Error('hdk: ключ изображения длиннее предела');
+  return id;
+}
+
+/**
+ * Повтор загрузки (решение 5 плана K1): проверенное изображение с тем же хешем, размером и типом среди видимых актору
+ * (RLS). Изображение закрытого ему пространства не находится: дубль файла дешевле, чем выдача существования снимка.
+ * Заменённый размытым снимок не предлагается.
+ */
+export async function duplicateMediaTx(tx: Tx, input: { sha256: string; size: number; mime: string }): Promise<string | null> {
+  const [row] = await tx
+    .select({ mediaId: kbMedia.mediaId })
+    .from(kbMedia)
+    .where(and(eq(kbMedia.sha256, input.sha256), eq(kbMedia.size, input.size), eq(kbMedia.mime, input.mime as FileMime), eq(kbMedia.scanStatus, 'clean'), sql`${kbMedia.replacedBy} is null`))
+    .orderBy(kbMedia.createdOn)
+    .limit(1);
+  return row?.mediaId ?? null;
+}
+
+export type MediaListRow = MediaRow & { articles: number };
+
+/**
+ * Медиатека: видимые актору изображения, новые сверху; articles: число видимых статей, где изображение использовано.
+ * Поиск по имени файла и описанию идёт по уже отобранным строкам (не больше limit), без шаблона LIKE.
+ */
+export async function listMediaTx(
+  tx: Tx,
+  input: {
+    spaceId?: string | undefined;
+    query?: string | undefined;
+    limit: number;
+  },
+): Promise<MediaListRow[]> {
+  const rows = await tx
+    .select({
+      ...mediaColumns,
+      articles: sql<number>`(select count(distinct u.article_id)::int from hdk_media_usages u where u.media_id = ${kbMedia.mediaId})`,
+    })
+    .from(kbMedia)
+    .where(and(input.spaceId ? eq(kbMedia.spaceId, input.spaceId) : sql`true`, sql`${kbMedia.replacedBy} is null`))
+    .orderBy(desc(kbMedia.createdOn))
+    .limit(input.limit);
+  const query = input.query?.toLocaleLowerCase();
+  if (!query) return rows;
+  return rows.filter((row) => [row.fileName, ...Object.values(row.alt)].some((text) => (text ?? '').toLocaleLowerCase().includes(query)));
+}
+
+/** Описание и версия Smartup изображения. false: строки нет или прав нет (политика отфильтровала). */
+export async function updateMediaMetaTx(tx: Tx, mediaId: string, input: { alt: MediaAlt; productVersion: string | null }): Promise<boolean> {
+  const rows = await tx.update(kbMedia).set({ alt: input.alt, productVersion: input.productVersion }).where(eq(kbMedia.mediaId, mediaId)).returning({ mediaId: kbMedia.mediaId });
+  return rows.length > 0;
+}
+
+/** Удаление изображения без использований. false: строки нет или прав нет. Изображение в статьях: ошибка базы 23503. */
+export async function deleteMediaTx(tx: Tx, mediaId: string): Promise<boolean> {
+  const rows = await tx.delete(kbMedia).where(eq(kbMedia.mediaId, mediaId)).returning({ mediaId: kbMedia.mediaId });
+  return rows.length > 0;
+}
+
+/** Снимок заменён размытым (задача 8): время замены ставит база. false: строки нет или прав нет. */
+export async function markReplacedTx(tx: Tx, mediaId: string, replacementId: string): Promise<boolean> {
+  const rows = await tx.update(kbMedia).set({ replacedBy: replacementId }).where(eq(kbMedia.mediaId, mediaId)).returning({ mediaId: kbMedia.mediaId });
+  return rows.length > 0;
+}
+
+/**
+ * Изображения документа, которые сотрудник не может поставить в эту статью (решение 5 плана K1): не видно ему по
+ * уровню 1 в пространстве загрузки и ещё не использовано в этой статье. Та же проверка в базе (триггер использований).
+ */
+export async function unusableMediaIdsTx(tx: Tx, articleId: string, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const usable = await tx.execute<{ media_id: string }>(sql`
+    select m.media_id from hdk_media m
+     where m.media_id = any(${sql.param([...ids])}::uuid[])
+       and (app.kb_level(m.space_id) >= 1
+            or exists (select 1 from hdk_media_usages u where u.media_id = m.media_id and u.article_id = ${articleId}::uuid))`);
+  const known = new Set(usable.rows.map((row) => row.media_id.toLowerCase()));
+  return ids.filter((id) => !known.has(id.toLowerCase()));
+}
+
+export type MediaFacts = {
+  alt: MediaAlt;
+  scanStatus: FileScanStatus;
+  ocrStatus: OcrStatus;
+};
+
+/** Описание, итог проверки и поиска персональных данных изображений документа (копия и пункты готовности). */
+export async function mediaFactsTx(tx: Tx, ids: readonly string[]): Promise<Map<string, MediaFacts>> {
+  if (ids.length === 0) return new Map();
+  const rows = await tx
+    .select({
+      mediaId: kbMedia.mediaId,
+      alt: kbMedia.alt,
+      scanStatus: kbMedia.scanStatus,
+      ocrStatus: kbMedia.ocrStatus,
+    })
+    .from(kbMedia)
+    .where(sql`${kbMedia.mediaId} = any(${sql.param([...ids])}::uuid[])`);
+  return new Map(rows.map((row) => [row.mediaId.toLowerCase(), { alt: row.alt, scanStatus: row.scanStatus, ocrStatus: row.ocrStatus }]));
+}

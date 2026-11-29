@@ -43,6 +43,8 @@ export const JOB_NAMES = [
   'kb.archive_due',
   // Актуальность (веха K2, задача 5): ежедневная проверка сроков.
   'kb.freshness',
+  // Поиск персональных данных на снимке после антивируса (веха K1, задача 8): локально, без сети.
+  'kb.ocr',
   'kb.scan',
   'kb.translate',
   'maintenance.cleanup',

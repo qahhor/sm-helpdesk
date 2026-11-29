@@ -12,8 +12,9 @@ import { withReadinessItemsTx } from './readiness-items';
 import { solutionSlug } from '../slug';
 import { compareInvariants, type InvariantIssue } from '../translation';
 import { ARTICLE_TYPE_RULES } from '../pref';
-import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
+import { kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
+import { mediaFactsTx } from './media';
 import { afterPublishTx, assertPublishAllowedTx, type PublishCheck } from './flow';
 import { syncPublishedTagsTx } from './tags';
 import { changedSinceTx } from './translations';
@@ -71,14 +72,10 @@ export async function reviewTx(
     : await originalTranslationsCurrentTx(tx, article);
   const invariants = original ? compareInvariants(original, content) : [];
   const fileIds = collectImageFileIds(content.doc);
-  const clean =
-    fileIds.length === 0
-      ? []
-      : await tx
-          .select({ fileId: kbArticleFiles.fileId })
-          .from(kbArticleFiles)
-          .where(and(eq(kbArticleFiles.articleId, article.articleId), eq(kbArticleFiles.scanStatus, 'clean'), sql`${kbArticleFiles.fileId} = any(${sql.param(fileIds)}::uuid[])`));
-  const cleanIds = new Set(clean.map((row) => row.fileId.toLowerCase()));
+  // Изображения медиатеки (веха K1, задача 4): только проверенные антивирусом; какие можно поставить в статью, решили
+  // сохранение и база (триггер использований).
+  const media = await mediaFactsTx(tx, fileIds);
+  const cleanIds = new Set(fileIds.filter((id) => media.get(id.toLowerCase())?.scanStatus === 'clean'));
   // Обязательные поля по виду статьи (KB-34, веха K0): у решения модуль и шаг, у инструкции шаг. Пункты сверх них из
   // перечня readiness-items (веха K1, задача 0).
   const base = readiness({

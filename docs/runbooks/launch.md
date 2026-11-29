@@ -209,6 +209,7 @@
   | `AI_STUB` | Никогда на сервере: только разработка на localhost |
   | `ANTHROPIC_API_KEY`, `AI_MODEL_FAST`, `AI_MODEL_QUALITY` | Только в `.env.worker`, см. пункт выше |
   | `EMBEDDINGS`, `EMBEDDINGS_URL` | `tei` и `http://tei:80`, когда веса модели скачаны (шаг 9); до этого `EMBEDDINGS=stub` |
+  | `OCR`, `OCR_STUB_DIR` | Не задаются: поиск персональных данных на снимках выключен (`OCR=off`), пока владелец не выбрал движок распознавания (решение 0208); `OCR_STUB_DIR` только для тестов |
   | `HUB_OAUTH_CLIENT_SECRET` | Не в файле: переменная оболочки для одного вызова `hub server:add`, иначе команда спросит секрет без показа на экране |
   | `HUB_DB_NAME` | В `.env.bootstrap`, если база называется не `hub` |
 

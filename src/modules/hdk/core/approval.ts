@@ -96,7 +96,7 @@ export async function submitTx(
     objectId: article.articleId,
     diff: { number: article.number, locale: input.locale, version: version.number, round, step: 1, reviewerId: input.reviewerId },
   });
-  await notifyFlowTx(tx, { kind: 'kb_review_requested', to: [input.reviewerId], actorId: input.userId, article, title: version.title });
+  await notifyFlowTx(tx, { kind: 'kb_review_requested', to: [input.reviewerId], actorId: input.userId, article, title: version.title, locale: input.locale });
   return { status: 'in_review', round };
 }
 
@@ -181,7 +181,7 @@ export async function decideTx(
     await tx.update(kbReviews).set({ state: 'changes_requested' }).where(eq(kbReviews.reviewId, review.reviewId));
     await transitionTx(tx, { versionId: review.versionId, from: 'in_review', to: 'draft' });
     await writeAudit(tx, { action: 'kb.review_returned', ...AUTHOR_TEXT, objectId: review.articleId, diff: { ...diff, openComments: open } });
-    await notifyFlowTx(tx, { kind: 'kb_review_returned', to: await authorsTx(tx, review.versionId), actorId: input.userId, article, title: version.title });
+    await notifyFlowTx(tx, { kind: 'kb_review_returned', to: await authorsTx(tx, review.versionId), actorId: input.userId, article, title: version.title, locale: review.locale });
     return { status: 'decided', state: 'draft' };
   }
   if (open > 0) return { status: 'invalid', reason: 'open_comments' };
@@ -219,8 +219,8 @@ export async function decideTx(
     diff: { ...diff, final: last, ...(last ? {} : { nextReviewerId: input.nextReviewerId! }), customerDataChecked: input.customerDataChecked === true },
   });
   // Последний шаг: авторам "утверждена"; не последний: следующему рецензенту запрос.
-  if (last) await notifyFlowTx(tx, { kind: 'kb_review_approved', to: await authorsTx(tx, review.versionId), actorId: input.userId, article, title: version.title });
-  else await notifyFlowTx(tx, { kind: 'kb_review_requested', to: [input.nextReviewerId!], actorId: input.userId, article, title: version.title });
+  if (last) await notifyFlowTx(tx, { kind: 'kb_review_approved', to: await authorsTx(tx, review.versionId), actorId: input.userId, article, title: version.title, locale: review.locale });
+  else await notifyFlowTx(tx, { kind: 'kb_review_requested', to: [input.nextReviewerId!], actorId: input.userId, article, title: version.title, locale: review.locale });
   return { status: 'decided', state: last ? 'approved' : 'in_review' };
 }
 

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { notifyTx } from '@/modules/hdn/api/notifications';
 import { enqueueTx } from '@/modules/hdn/api/outbox';
+import type { Locale } from '@/i18n/locales';
 import type { ApprovalPolicy } from '../schema';
 
 // Модуль hdk, слой core: уведомления согласования (веха K2, задача 6; ТЗ 18.6 SK1 шаг 4, SK7; решение 19 плана K2,
@@ -27,24 +28,26 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Куда ведёт уведомление из колокольчика: рецензенту и второму сотруднику страница рецензии (строит поток Г), остальным
- * редактор статьи.
+ * редактор статьи. Язык версии (если известен) идёт в адрес: рецензент перевода открывает рецензию этого языка, а не
+ * оригинала, где он не назначен (проверка K1-K2, F10).
  */
-export function flowNoticePath(kind: FlowNoticeKind, number: number): string {
-  return kind === 'kb_review_requested' || kind === 'kb_follow_up_requested' ? `/agent/kb/review/${number}` : `/agent/solutions/${number}`;
+export function flowNoticePath(kind: FlowNoticeKind, number: number, locale?: Locale): string {
+  const path = kind === 'kb_review_requested' || kind === 'kb_follow_up_requested' ? `/agent/kb/review/${number}` : `/agent/solutions/${number}`;
+  return locale ? `${path}?locale=${locale}` : path;
 }
 
 /** Колокольчик (и письмо по правилу пространства) адресатам события, кроме самого актора. Возвращает число адресатов. */
 export async function notifyFlowTx(
   tx: Tx,
-  notice: { kind: FlowNoticeKind; to: readonly (string | null)[]; actorId: string | null; article: { articleId: string; number: number }; title: string },
+  notice: { kind: FlowNoticeKind; to: readonly (string | null)[]; actorId: string | null; article: { articleId: string; number: number }; title: string; locale?: Locale },
 ): Promise<number> {
   const userIds = [...new Set(notice.to)].filter((id): id is string => typeof id === 'string' && UUID.test(id) && id !== notice.actorId);
   if (userIds.length === 0) return 0;
   const rows = await tx.execute<{ policy: ApprovalPolicy | null }>(sql`select app.kb_article_policy(${notice.article.articleId}::uuid) as policy`);
   const email = rows.rows[0]?.policy?.notify_email === true;
-  const url = flowNoticePath(notice.kind, notice.article.number);
+  const url = flowNoticePath(notice.kind, notice.article.number, notice.locale);
   for (const userId of userIds) {
-    await notifyTx(tx, { userId, kind: notice.kind, payload: { number: notice.article.number } });
+    await notifyTx(tx, { userId, kind: notice.kind, payload: { number: notice.article.number, ...(notice.locale ? { locale: notice.locale } : {}) } });
     if (email)
       await enqueueTx(tx, {
         channel: 'email',

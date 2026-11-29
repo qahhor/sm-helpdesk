@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { isAllowedHref } from '../../src/modules/hdk/doc-rules';
-import { parseSolutionDoc, type SolutionDoc } from '../../src/modules/hdk/doc-schema';
+import { parseSolutionDoc, safeParseSolutionDoc, type SolutionDoc } from '../../src/modules/hdk/doc-schema';
 import { fromEditorJson } from '../../src/ui/doc/editor/convert';
 
 // Полный набор блоков, команда "/" и вставка (веха K1, задача 1; KB-37, UX-W-13, KB-59, K-T5, K-T6; план K1, решения
@@ -175,10 +175,16 @@ test('harmful paste set has at least 20 samples', () => {
 
 test('harmful paste set leaves no script running and no forbidden node', async ({ page }) => {
   const problems: string[] = [];
+  let current = '';
   page.on('console', (message) => {
-    if (message.type() === 'error' && /Content Security Policy|Refused to/i.test(message.text())) problems.push(message.text());
+    if (message.type() !== 'error' || !/Content Security Policy|Refused to/i.test(message.text())) return;
+    // Разбор вставки в отдельном документе наследует CSP страницы: браузер сообщает, что заблокировал обработчик,
+    // стиль или <base> из вставки. Это и есть защита (__pwned ниже проверяет, что ничего не выполнилось). Любое другое
+    // нарушение CSP (скрипт, рамка, запрос, рисунок с чужого адреса) остаётся ошибкой теста.
+    if (/^(Executing inline event handler|Applying inline style|Setting the document's base URI to '[^']*') violates/.test(message.text())) return;
+    problems.push(`${current}: ${message.text().slice(0, 120)}`);
   });
-  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('pageerror', (error) => problems.push(`${current}: ${error.message}`));
   // Ни одного запроса к чужому сайту: ни браузер при вставке, ни сервер.
   const foreign: string[] = [];
   page.on('request', (request) => {
@@ -187,6 +193,7 @@ test('harmful paste set leaves no script running and no forbidden node', async (
   });
   await open(page);
   for (const name of HARMFUL) {
+    current = name;
     await clear(page);
     await page.evaluate(() => {
       delete (window as unknown as Win).__pastedImages;
@@ -194,7 +201,9 @@ test('harmful paste set leaves no script running and no forbidden node', async (
     await paste(page, fixture(`harmful/${name}`));
     // Схема документа (та же, что у сервера) принимает итог: вредное не вставлено, а не сломало документ.
     const value = await editorDoc(page);
-    const parsed = parseSolutionDoc(value);
+    const checked = safeParseSolutionDoc(value);
+    expect(checked.success, `${name}: ${checked.error?.message.slice(0, 300) ?? ''} ${JSON.stringify(value).slice(0, 600)}`).toBe(true);
+    const parsed = checked.data!;
     const raw = JSON.stringify(parsed);
     for (const bad of ['<script', 'script>', 'onerror', 'onload', 'onclick', 'javascript', 'vbscript', 'data:', 'file:', 'evil.example', 'style', 'iframe', 'srcdoc', 'expression(', '‮', '⁦', '​', '﻿'])
       expect(raw, `${name}: ${bad}`).not.toContain(bad);

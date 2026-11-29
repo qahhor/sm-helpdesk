@@ -211,22 +211,31 @@ function limitCode(body: HTMLElement) {
   }
 }
 
-/** Списки глубже трёх уровней: пункты глубже становятся абзацами пункта третьего уровня. */
+/**
+ * Списки глубже трёх уровней: пункты глубже поднимаются соседними пунктами списка выше, пока не окажутся на третьем
+ * уровне (пункт схемы держит один абзац и вложенные списки, поэтому абзацами внутри пункта их не сделать).
+ */
 function limitListDepth(body: HTMLElement) {
   const depth = (list: Element) => {
     let level = 0;
     for (let at: Element | null = list; at && at !== body; at = at.parentElement) if (at.tagName === 'UL' || at.tagName === 'OL') level += 1;
     return level;
   };
+  // Сначала самые глубокие: их пункты переходят в список выше, затем он сам поднимается, если ещё глубже предела.
   const deep = [...body.querySelectorAll('ul, ol')].filter((list) => depth(list) > MAX_LIST_DEPTH).reverse();
   for (const list of deep) {
-    const parts: Node[] = [];
-    for (const item of [...list.children]) {
-      const paragraph = body.ownerDocument.createElement('p');
-      paragraph.textContent = (item.textContent ?? '').trim();
-      if (paragraph.textContent) parts.push(paragraph);
+    const parentItem = list.parentElement;
+    if (!parentItem || parentItem.tagName !== 'LI') {
+      list.replaceWith(...list.childNodes);
+      continue;
     }
-    list.replaceWith(...parts);
+    let after: Element = parentItem;
+    for (const item of [...list.children]) {
+      if (item.tagName !== 'LI') continue;
+      after.after(item);
+      after = item;
+    }
+    list.remove();
   }
 }
 
@@ -282,6 +291,8 @@ export function cleanPastedHtml(html: string, report?: (result: PasteReport) => 
   const gdocs = looksLikeGoogleDocs(html);
   const word = !gdocs && looksLikeWord(html);
   const result: PasteReport = { dataImages: [], dropped: 0 };
+  // Разбор в отдельном документе DOMParser: в нём не идут скрипты и не грузятся рисунки. Он наследует CSP страницы,
+  // поэтому браузер сообщает о заблокированных обработчиках, стилях и <base> вставки: это отказ, а не выполнение.
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const body = doc.body;
   body.querySelectorAll(DROP).forEach((element) => element.remove());

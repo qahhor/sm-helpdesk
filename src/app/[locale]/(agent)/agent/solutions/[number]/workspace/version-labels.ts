@@ -34,6 +34,9 @@ export type VersionLabels = {
     /** "Версия {number} будет опубликована заново новой версией. История сохранится." */
     rollbackConfirm: string;
     rollbackSubmit: string;
-    errors: Record<'has_draft' | 'current' | 'not_ready' | 'conflict' | 'no_original' | 'forbidden' | 'failed', string>;
+    /** Поле второго сотрудника последующей проверки отката (находка B5, решение 0216). */
+    followUp: string;
+    followUpHint: string;
+    errors: Record<'has_draft' | 'current' | 'not_ready' | 'conflict' | 'no_original' | 'forbidden' | 'invalid_input' | 'failed', string>;
   };
 };

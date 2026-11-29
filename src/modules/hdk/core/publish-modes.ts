@@ -33,6 +33,19 @@ async function userLevelTx(tx: Tx, spaceId: string, userId: string): Promise<num
   return Number(rows.rows[0]?.level ?? 0);
 }
 
+/** Второй сотрудник последующей проверки срочной правки: не сам публикующий и с уровнем рецензента в пространстве статьи. */
+export async function followUpReviewerOkTx(tx: Tx, article: Pick<ArticleRow, 'spaceId'>, input: { followUpReviewerId: string; userId: string }): Promise<boolean> {
+  return input.followUpReviewerId !== input.userId && (await userLevelTx(tx, article.spaceId, input.followUpReviewerId)) >= 3;
+}
+
+/** Кандидаты последующей проверки из перечня: уровень рецензента в пространстве статьи, не сам публикующий. */
+export async function followUpCandidatesTx(tx: Tx, article: Pick<ArticleRow, 'spaceId'>, input: { candidates: readonly string[]; userId: string }): Promise<Set<string>> {
+  const ids = [...new Set(input.candidates)].filter((id) => UUID.test(id) && id !== input.userId);
+  if (ids.length === 0) return new Set();
+  const rows = await tx.execute<{ id: string }>(sql`select u::text as id from unnest(${`{${ids.join(',')}}`}::uuid[]) as u where app.kb_user_level(${article.spaceId}::uuid, u) >= 3`);
+  return new Set(rows.rows.map((r) => r.id));
+}
+
 export type UrgentPrep = { status: 'ready'; revision: string } | { status: 'urgent_first' } | { status: 'reviewer' } | { status: 'conflict' };
 
 /**
@@ -42,7 +55,7 @@ export type UrgentPrep = { status: 'ready'; revision: string } | { status: 'urge
 export async function prepareUrgentTx(tx: Tx, article: ArticleRow, input: { locale: Locale; versionId: string; revision: string; followUpReviewerId: string; userId: string }): Promise<UrgentPrep> {
   await lockArticleTx(tx, article.articleId);
   if (!(await hasPublishedTx(tx, article.articleId, input.locale))) return { status: 'urgent_first' };
-  if (input.followUpReviewerId === input.userId || (await userLevelTx(tx, article.spaceId, input.followUpReviewerId)) < 3) return { status: 'reviewer' };
+  if (!(await followUpReviewerOkTx(tx, article, input))) return { status: 'reviewer' };
   const [row] = await tx
     .update(kbArticleVersions)
     .set({ isUrgent: true })
@@ -121,6 +134,13 @@ export async function cancelScheduleTx(tx: Tx, article: ArticleRow, input: { loc
   return 'cancelled';
 }
 
+/** Отказ базы с кодом SQLSTATE (ошибка драйвера или обёртка Drizzle с ней в cause): нарушение прав, ограничения. */
+function isDbRefusal(error: unknown): boolean {
+  const code = (e: unknown) => (e && typeof e === 'object' && 'code' in e ? String((e as { code: unknown }).code) : '');
+  const sqlstate = code(error) || (error && typeof error === 'object' && 'cause' in error ? code((error as { cause: unknown }).cause) : '');
+  return /^(42501|23\d{3}|55P03)$/.test(sqlstate);
+}
+
 export type DueVersion = { versionId: string; articleNumber: number; locale: Locale };
 
 /** Запланированные версии, время которых наступило (читает система). */
@@ -158,16 +178,26 @@ export async function publishDueTx(tx: Tx, article: ArticleRow, due: DueVersion,
     .limit(1);
   let reason: 'base_changed' | 'not_ready' | 'not_allowed' | null = (base?.baseVersionId ?? null) !== (current?.versionId ?? null) ? 'base_changed' : null;
   if (!reason) {
-    const outcome = await publishTx(tx, article, {
-      locale: due.locale,
-      versionId: version.versionId,
-      revision: version.revision,
-      // Находки подтвердил публикующий при назначении даты; текст с тех пор не менялся (заморожен с утверждением).
-      confirmFindings: true,
-      untrustedConfirmed: version.untrustedConfirmed?.fingerprints ?? [],
-      allowedDomains: input.allowedDomains,
-      now: input.now,
-    });
+    // Отказ базы (триггер версии или копии) не обрывает задачу (находка B6, решение 0216): публикация идёт в точке
+    // сохранения, при отказе версия возвращается в утверждённые с уведомлением, как при отказе кода, а не повторяется
+    // каждую минуту, задерживая остальные версии пачки.
+    const outcome = await tx
+      .transaction((sp) =>
+        publishTx(sp, article, {
+          locale: due.locale,
+          versionId: version.versionId,
+          revision: version.revision,
+          // Находки подтвердил публикующий при назначении даты; текст с тех пор не менялся (заморожен с утверждением).
+          confirmFindings: true,
+          untrustedConfirmed: version.untrustedConfirmed?.fingerprints ?? [],
+          allowedDomains: input.allowedDomains,
+          now: input.now,
+        }),
+      )
+      .catch((error: unknown): PublishOutcome => {
+        if (isDbRefusal(error)) return { status: 'not_allowed', reason: 'review' };
+        throw error;
+      });
     if (outcome.status === 'published') return { status: 'published' };
     reason = outcome.status === 'not_ready' ? 'not_ready' : 'not_allowed';
   }

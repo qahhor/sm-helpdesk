@@ -287,12 +287,14 @@ export async function withdrawTx(tx: Tx, article: ArticleRow, input: { locale: L
   if (version.state !== 'approved') return 'conflict';
   if (input.level < 4 && !(await authorsTx(tx, version.versionId)).includes(input.userId)) return 'not_allowed';
   const round = await roundTx(tx, version.versionId);
+  // Сначала версия уходит из утверждённых, потом сбрасываются строки: база сбрасывает утверждение только у версии,
+  // которая уже не утверждена (находка B9, решение 0216).
+  if (!(await transitionTx(tx, { versionId: version.versionId, from: 'approved', to: 'draft' }))) return 'conflict';
   const reset = await tx
     .update(kbReviews)
     .set({ state: 'reset' })
     .where(and(eq(kbReviews.versionId, version.versionId), eq(kbReviews.round, round), eq(kbReviews.kind, 'step'), eq(kbReviews.state, 'approved')))
     .returning({ reviewId: kbReviews.reviewId });
-  if (!(await transitionTx(tx, { versionId: version.versionId, from: 'approved', to: 'draft' }))) return 'conflict';
   await writeAudit(tx, { action: 'kb.review_reset', ...AUTHOR_TEXT, objectId: article.articleId, diff: { number: article.number, locale: input.locale, version: version.number, round, reset: reset.length } });
   return 'withdrawn';
 }
@@ -309,12 +311,14 @@ export async function rejectTx(tx: Tx, article: ArticleRow, input: { locale: Loc
   if (!version) return 'not_found';
   if (!(['draft', 'in_review', 'approved', 'scheduled'] as const).some((s) => s === version.state)) return 'conflict';
   if (input.level < (version.state === 'draft' ? 2 : 5)) return 'not_allowed';
+  // Сначала версия отклоняется, потом отменяются ждущие запросы: база отменяет запрос только у версии, которая уже не
+  // на проверке (находка B9, решение 0216).
+  if (!(await transitionTx(tx, { versionId: version.versionId, from: version.state, to: 'rejected' }))) return 'conflict';
   const cancelled = await tx
     .update(kbReviews)
     .set({ state: 'cancelled' })
     .where(and(eq(kbReviews.versionId, version.versionId), eq(kbReviews.state, 'requested')))
     .returning({ reviewId: kbReviews.reviewId });
-  if (!(await transitionTx(tx, { versionId: version.versionId, from: version.state, to: 'rejected' }))) return 'conflict';
   await writeAudit(tx, {
     action: 'kb.version_rejected',
     ...AUTHOR_TEXT,

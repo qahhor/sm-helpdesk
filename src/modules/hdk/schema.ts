@@ -98,6 +98,9 @@ export const kbArticleVersions = pgTable('hdk_article_versions', {
   ...stampColumns,
   /** Отметки "Проверено" находок недоверенного текста (веха M5c, решение 30). Миграция 0107. */
   untrustedConfirmed: jsonb('untrusted_confirmed').$type<{ textHash: string; fingerprints: string[] }>(),
+  /** Веха K2, задача 1 (миграция 0160): время публикации запланированной версии (KB-24) и срочная правка (KB-44). */
+  scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
+  isUrgent: boolean('is_urgent').notNull().default(false),
 });
 
 /** Языки статьи: строка на каждый язык, включая оригинал. */

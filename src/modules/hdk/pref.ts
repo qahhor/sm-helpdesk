@@ -17,8 +17,14 @@ export const CLIENT_AUDIENCES = ['public', 'clients'] as const satisfies readonl
 export const STAFF_AUDIENCES = ['internal', 'clients'] as const satisfies readonly KbAudience[];
 export const ARTICLE_STATUSES = ['active', 'archived'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
-export const VERSION_STATES = ['draft', 'published', 'superseded'] as const;
+/**
+ * Состояния версии (ТЗ 18.8, строка 4363; веха K2, задача 1): черновик, на проверке, утверждена, запланирована,
+ * опубликована, заменена, отклонена. Переходы в src/modules/hdk/flow.ts и в триггере базы (миграция 0160).
+ */
+export const VERSION_STATES = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'superseded', 'rejected'] as const;
 export type VersionState = (typeof VERSION_STATES)[number];
+/** Рабочие состояния: такая версия у языка одна (индекс hdk_article_versions_u3, решение 2 плана K2). */
+export const WORKING_STATES = ['draft', 'in_review', 'approved'] as const satisfies readonly VersionState[];
 /** Состояние последней задачи модели для языка статьи (миграция 0073; план M5, задачи 6 и 7). */
 export const AI_JOB_STATUSES = ['pending', 'ready', 'not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'] as const;
 export type AiJobStatus = (typeof AI_JOB_STATUSES)[number];

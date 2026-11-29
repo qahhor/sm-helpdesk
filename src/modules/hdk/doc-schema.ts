@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BLOCK_ID, CALLOUT_TONES, FILE_ID, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, MARK_TYPES, MAX_BLOCKS } from './doc-rules';
+import { type ReusableBlockNode, reusableBlockNode } from './reusable-node';
 
 export * from './doc-rules';
 
@@ -111,10 +112,11 @@ export type StepNode = z.infer<typeof step>;
 export type CalloutNode = { type: 'callout'; attrs: { id: string; tone: (typeof CALLOUT_TONES)[number] }; content: (ParagraphNode | ListNode)[] };
 export type TableNode = z.infer<typeof table>;
 export type TableCellNode = z.infer<typeof cell>;
-export type Block = HeadingNode | ParagraphNode | ListNode | StepNode | CalloutNode | TableNode | ImageNode;
+// Веха K1, задача 6: повторно используемый блок (узел задан в reusable-node.ts, поток Г).
+export type Block = HeadingNode | ParagraphNode | ListNode | StepNode | CalloutNode | TableNode | ImageNode | ReusableBlockNode;
 export type SolutionDoc = { version: 1; blocks: Block[] };
 
-const block = z.union([heading, paragraph, list, step, callout, table, image]);
+const block = z.union([heading, paragraph, list, step, callout, table, image, reusableBlockNode]);
 
 /** Все идентификаторы блоков документа в порядке обхода. */
 export function collectBlockIds(value: unknown): string[] {

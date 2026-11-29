@@ -88,6 +88,7 @@
       ]
     },
     { "type": "image", "attrs": { "id": "img00000002", "fileId": "019ab8c0-0000-7000-8000-000000000002", "alt": "" } },
-    { "type": "paragraph", "attrs": { "id": "pempty00001" } }
+    { "type": "paragraph", "attrs": { "id": "pempty00001" } },
+    { "type": "reusableBlock", "attrs": { "id": "reuse0000001", "blockId": "019ab8c0-0000-7000-8000-0000000000bb" } }
   ]
 }

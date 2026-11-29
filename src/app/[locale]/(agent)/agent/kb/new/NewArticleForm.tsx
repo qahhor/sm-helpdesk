@@ -1,0 +1,136 @@
+'use client';
+
+import { useState } from 'react';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { createKbArticleAction } from './actions';
+
+// Форма "Новая статья" (веха K1, задача 9; SK1, шаг 1). Разделы показываются только выбранного пространства, шаблоны
+// только выбранного вида и языка; без скриптов форма работает так же, а неподходящий раздел или шаблон отклонит сервер.
+
+export type NewArticleSpace = { code: string; name: string; internalOnly: boolean; sections: { sectionId: string; path: string }[] };
+export type NewArticleTemplate = { templateId: string; type: string; locale: string; name: string; isDefault: boolean };
+export type NewArticleLabels = {
+  title: string;
+  locale: string;
+  space: string;
+  spaceHint: string;
+  section: string;
+  noSection: string;
+  type: string;
+  typeHint: string;
+  template: string;
+  templateHint: string;
+  noTemplate: string;
+  internal: string;
+  internalHint: string;
+  internalForced: string;
+  submit: string;
+};
+
+export function NewArticleForm({
+  spaces,
+  templates,
+  types,
+  locales,
+  initial,
+  titleMax,
+  labels,
+}: {
+  spaces: NewArticleSpace[];
+  templates: NewArticleTemplate[];
+  types: { value: string; label: string }[];
+  locales: { value: string; label: string }[];
+  initial: { spaceCode: string; type: string; locale: string };
+  titleMax: number;
+  labels: NewArticleLabels;
+}) {
+  const [spaceCode, setSpaceCode] = useState(initial.spaceCode);
+  const [type, setType] = useState(initial.type);
+  const [locale, setLocale] = useState(initial.locale);
+  const [internal, setInternal] = useState(false);
+  const space = spaces.find((row) => row.code === spaceCode);
+  const choices = templates.filter((row) => row.type === type && row.locale === locale);
+  const forced = Boolean(space?.internalOnly) || type === 'regulation';
+
+  return (
+    <form action={createKbArticleAction} className="flex flex-col gap-4" data-testid="kb-new">
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="kb-new-title">{labels.title}</Label>
+        <Input id="kb-new-title" name="title" maxLength={titleMax} autoComplete="off" />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="kb-new-space">{labels.space}</Label>
+        <Select id="kb-new-space" name="spaceCode" value={spaceCode} onChange={(event) => setSpaceCode(event.target.value)} aria-describedby="kb-new-space-hint" required>
+          {spaces.map((row) => (
+            <option key={row.code} value={row.code}>
+              {row.name}
+            </option>
+          ))}
+        </Select>
+        <span id="kb-new-space-hint" className="text-xs text-secondary-foreground">
+          {labels.spaceHint}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="kb-new-section">{labels.section}</Label>
+        <Select id="kb-new-section" name="sectionId" defaultValue="" key={spaceCode}>
+          <option value="">{labels.noSection}</option>
+          {(space?.sections ?? []).map((section) => (
+            <option key={section.sectionId} value={section.sectionId}>
+              {section.path}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="kb-new-type">{labels.type}</Label>
+        <Select id="kb-new-type" name="type" value={type} onChange={(event) => setType(event.target.value)} aria-describedby="kb-new-type-hint">
+          {types.map((row) => (
+            <option key={row.value} value={row.value}>
+              {row.label}
+            </option>
+          ))}
+        </Select>
+        <span id="kb-new-type-hint" className="text-xs text-secondary-foreground">
+          {labels.typeHint}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="kb-new-locale">{labels.locale}</Label>
+        <Select id="kb-new-locale" name="locale" value={locale} onChange={(event) => setLocale(event.target.value)}>
+          {locales.map((row) => (
+            <option key={row.value} value={row.value}>
+              {row.label}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label htmlFor="kb-new-template">{labels.template}</Label>
+        <Select id="kb-new-template" name="templateId" key={`${type}:${locale}`} defaultValue={choices.find((row) => row.isDefault)?.templateId ?? ''} aria-describedby="kb-new-template-hint">
+          {choices.length === 0 && <option value="">{labels.noTemplate}</option>}
+          {choices.map((row) => (
+            <option key={row.templateId} value={row.templateId}>
+              {row.name}
+            </option>
+          ))}
+        </Select>
+        <span id="kb-new-template-hint" className="text-xs text-secondary-foreground">
+          {labels.templateHint}
+        </span>
+      </div>
+      <label className="flex items-start gap-2 text-sm">
+        {/* Пространство только для сотрудников и регламент делают статью внутренней: отметку не снять, сервер ставит её сам. */}
+        <input type="checkbox" name="internal" className="mt-1 size-4 accent-primary" checked={forced || internal} disabled={forced} onChange={(event) => setInternal(event.target.checked)} />
+        <span>
+          <span className="font-medium">{labels.internal}</span>
+          <span className="block text-secondary-foreground">{forced ? labels.internalForced : labels.internalHint}</span>
+        </span>
+      </label>
+      <SubmitButton className="self-start">{labels.submit}</SubmitButton>
+    </form>
+  );
+}

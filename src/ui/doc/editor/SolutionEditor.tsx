@@ -461,7 +461,7 @@ export function SolutionEditor({
     <div className="relative rounded-card border border-border bg-card">
       {editable && <Toolbar editor={editor} labels={labels} groups={groups} />}
       {/* Что вставка или кнопка не перенесли в документ: объявляется экранному чтению. */}
-      <p role="status" className={cn('px-4 text-sm text-secondary-foreground', notice ? 'pt-2' : 'sr-only')} data-testid="editor-notice">
+      <p aria-live="polite" className={cn('px-4 text-sm text-secondary-foreground', notice ? 'pt-2' : 'sr-only')} data-testid="editor-notice">
         {notice}
       </p>
       <EditorContent editor={editor} />

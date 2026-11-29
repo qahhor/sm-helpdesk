@@ -1,0 +1,251 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { isAllowedHref } from '../../src/modules/hdk/doc-rules';
+import { parseSolutionDoc, type SolutionDoc } from '../../src/modules/hdk/doc-schema';
+import { fromEditorJson } from '../../src/ui/doc/editor/convert';
+
+// Полный набор блоков, команда "/" и вставка (веха K1, задача 1; KB-37, UX-W-13, KB-59, K-T5, K-T6; план K1, решения
+// 16 и 17; решение 0201). Страница пробы /ru/dev/editor (HUB_SHOWCASE=1) с тем же редактором, что у статьи. Каждый итог
+// редактора проверяется схемой документа здесь и сервером: кнопка "Сохранить" страницы пробы отдаёт документ серверу,
+// который проверяет его той же схемой и рисует компонентами. Набор вредных вставок tests/fixtures/paste/harmful/*.html.
+
+test.beforeEach(({}, info) => {
+  test.skip(info.project.name !== 'desktop', 'редактор статьи работает на ноутбуке сотрудника');
+});
+
+type Json = Parameters<typeof fromEditorJson>[0];
+type Win = { __solutionEditor: { getJSON(): unknown; commands: { clearContent(): void } }; __pwned?: unknown; __pastedImages?: number };
+
+async function open(page: Page, path = '/ru/dev/editor') {
+  await page.goto(path);
+  await expect(page.locator('.doc-editor')).toBeVisible();
+  await page.waitForFunction(() => Boolean((window as unknown as { __solutionEditor?: unknown }).__solutionEditor));
+}
+/** Документ редактора: собирается здесь, в процессе теста, тем же преобразованием, что у страницы. */
+async function editorDoc(page: Page): Promise<{ version: 1; blocks: unknown[] }> {
+  const json = await page.evaluate(() => (window as unknown as Win).__solutionEditor.getJSON());
+  return fromEditorJson(json as Json);
+}
+async function clear(page: Page) {
+  await page.evaluate(() => (window as unknown as Win).__solutionEditor.commands.clearContent());
+  await page.locator('.doc-editor').click();
+}
+async function paste(page: Page, html: string) {
+  await page.evaluate((data) => {
+    const target = document.querySelector('.doc-editor')!;
+    const transfer = new DataTransfer();
+    transfer.setData('text/html', data);
+    transfer.setData('text/plain', data.replace(/<[^>]+>/g, ' '));
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }, html);
+}
+const fixture = (name: string) => readFileSync(`tests/fixtures/paste/${name}`, 'utf8');
+const textOf = (node: unknown): string =>
+  node && typeof node === 'object' ? ((node as { text?: string }).text ?? '') + ((node as { content?: unknown[] }).content ?? []).map(textOf).join('') : '';
+/** Все ссылки документа. */
+const hrefsOf = (value: unknown): string[] => [...JSON.stringify(value).matchAll(/"href":"((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string);
+/** Глубина вложения списков. */
+function listDepth(node: unknown, depth = 0): number {
+  if (!node || typeof node !== 'object') return depth;
+  const { type, content } = node as { type?: string; content?: unknown[] };
+  const here = type === 'bulletList' || type === 'orderedList' ? depth + 1 : depth;
+  return Math.max(here, ...(content ?? []).map((child) => listDepth(child, here)));
+}
+
+/** Сервер проверяет документ схемой (страница пробы, ?doc=): документ принят и нарисован компонентами. */
+async function serverAccepts(page: Page) {
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect(page).toHaveURL(/\?doc=/);
+  await expect(page.getByText('Документ сохранён и проверен схемой.')).toBeVisible();
+  await expect(page.getByText('Документ не прошёл проверку схемы')).toHaveCount(0);
+}
+
+test('slash menu inserts each block with keyboard only', async ({ page }) => {
+  await open(page);
+  page.on('dialog', (dialog) => void dialog.accept('42'));
+  const cases: [string, string, (doc: SolutionDoc) => boolean][] = [
+    ['шаг', 'step', (d) => d.blocks.some((b) => b.type === 'step')],
+    ['предупреждение', 'calloutWarning', (d) => d.blocks.some((b) => b.type === 'callout' && b.attrs.tone === 'warning')],
+    ['совет', 'calloutInfo', (d) => d.blocks.some((b) => b.type === 'callout' && b.attrs.tone === 'info')],
+    ['таблица', 'table', (d) => d.blocks.some((b) => b.type === 'table')],
+    ['изображение', 'image', (d) => d.blocks.some((b) => b.type === 'image')],
+    ['текст ошибки', 'codeBlock', (d) => d.blocks.some((b) => b.type === 'codeBlock')],
+    ['сворачиваемый', 'details', (d) => d.blocks.some((b) => b.type === 'details')],
+    ['ссылка на статью', 'articleLink', (d) => d.blocks.some((b) => b.type === 'articleLink' && b.attrs.articleNumber === 42)],
+    ['подзаголовок', 'heading3', (d) => d.blocks.some((b) => b.type === 'heading' && b.attrs.level === 3)],
+    ['нумерованный', 'orderedList', (d) => d.blocks.some((b) => b.type === 'orderedList')],
+  ];
+  for (const [query, key, check] of cases) {
+    await clear(page);
+    await page.keyboard.type(`/${query}`);
+    const menu = page.getByRole('listbox', { name: 'Вставить блок' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('option').first()).toHaveAttribute('data-key', key);
+    await expect(menu.getByRole('option', { selected: true })).toHaveAttribute('data-key', key);
+    await expect(page.locator('.doc-editor')).toHaveAttribute('aria-activedescendant', /option/);
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveCount(0);
+    const doc = parseSolutionDoc(await editorDoc(page));
+    expect(check(doc), key).toBe(true);
+    // Текст команды не остался в документе.
+    expect(JSON.stringify(doc)).not.toContain(`/${query}`);
+  }
+  // Стрелки выбирают пункт, Escape закрывает список, текст остаётся.
+  await clear(page);
+  await page.keyboard.type('/');
+  const menu = page.getByRole('listbox', { name: 'Вставить блок' });
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('option', { selected: true })).toHaveAttribute('data-key', 'calloutWarning');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(menu.getByRole('option', { selected: true })).toHaveAttribute('data-key', 'orderedList');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.type('видео');
+  await expect(menu).toHaveCount(0);
+  // Видео в списке нет, пока владелец не утвердил сайты (вопрос 2 плана K1).
+  await clear(page);
+  await page.keyboard.type('/видео');
+  await expect(menu.getByRole('option')).toHaveText(['Такого блока нет']);
+  await page.keyboard.press('Escape');
+  // Те же блоки есть в панели кнопок.
+  const toolbar = page.getByRole('toolbar', { name: 'Оформление текста' });
+  for (const label of ['Текст ошибки или код', 'Сворачиваемый блок', 'Ссылка на статью', 'Подпись изображения']) await expect(toolbar.getByRole('button', { name: label })).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Видео' })).toHaveCount(0);
+  // Документ с новыми блоками принимает сервер: блоки вставлены командой "/" в пустые абзацы подряд.
+  await clear(page);
+  await page.evaluate(() =>
+    (window as unknown as { __solutionEditor: { commands: { setContent(json: unknown): void } } }).__solutionEditor.commands.setContent({
+      type: 'doc',
+      content: [{ type: 'paragraph' }, { type: 'paragraph' }, { type: 'paragraph' }],
+    }),
+  );
+  for (const [index, query] of ['текст ошибки', 'сворачиваемый', 'ссылка на статью'].entries()) {
+    await page.locator('.doc-editor > *').nth(index).click();
+    await page.keyboard.type(`/${query}`);
+    await page.keyboard.press('Enter');
+    if (index === 0) await page.keyboard.type('ORA-20001');
+  }
+  expect(parseSolutionDoc(await editorDoc(page)).blocks.map((b) => b.type)).toEqual(['codeBlock', 'details', 'articleLink']);
+  await serverAccepts(page);
+  const preview = page.getByTestId('doc-preview');
+  await expect(preview.locator('pre')).toHaveCount(1);
+  await expect(preview.locator('details summary')).toHaveCount(1);
+});
+
+test('Word paste keeps structure', async ({ page }) => {
+  await open(page);
+  await clear(page);
+  await paste(page, fixture('word-structure.html'));
+  const doc = parseSolutionDoc(await editorDoc(page));
+  expect(doc.blocks.map((b) => (b.type === 'heading' ? `h${b.attrs.level}` : b.type))).toEqual(['h2', 'paragraph', 'h2', 'orderedList', 'h3', 'bulletList', 'paragraph', 'codeBlock', 'table', 'paragraph']);
+  expect(textOf(doc.blocks[0])).toBe('Проведение документа');
+  const raw = JSON.stringify(doc);
+  expect(raw).toContain('"type":"bold"');
+  expect(raw).toContain('"type":"italic"');
+  const code = doc.blocks[7]!;
+  expect(code.type === 'codeBlock' && code.content?.[0]?.text).toBe('ORA-20001: Не хватает остатка\n  at sale.post');
+  const ordered = doc.blocks[3]!;
+  expect(ordered.type === 'orderedList' && ordered.content.map((item) => textOf(item.content[0]))).toEqual(['Откройте раздел Склад', 'Найдите документ', 'Нажмите Провести']);
+  const table = doc.blocks[8]!;
+  if (table.type !== 'table') throw new Error('нет таблицы');
+  expect(table.content).toHaveLength(3);
+  expect(table.content[1]!.content[0]!.attrs.rowspan).toBe(2);
+  expect(table.content[2]!.content[0]!.attrs.colspan).toBe(2);
+  for (const junk of ['mso', 'o:p', 'style', 'class', 'Courier', 'Calibri', ' ']) expect(raw).not.toContain(junk);
+  await serverAccepts(page);
+});
+
+test('Google Docs paste still works', async ({ page }) => {
+  await open(page);
+  await clear(page);
+  await paste(page, fixture('gdocs-mixed.html'));
+  const doc = parseSolutionDoc(await editorDoc(page));
+  expect(doc.blocks.map((b) => (b.type === 'heading' ? `h${b.attrs.level}` : b.type))).toEqual(['h2', 'paragraph', 'orderedList', 'h3', 'bulletList', 'table']);
+  expect(JSON.stringify(doc)).toContain('"href":"https://smartup.uz/docs/reports"');
+  for (const junk of ['docs-internal-guid', 'style', 'googleusercontent', '"image"']) expect(JSON.stringify(doc)).not.toContain(junk);
+});
+
+const HARMFUL = readdirSync('tests/fixtures/paste/harmful').filter((name) => name.endsWith('.html')).sort();
+
+test('harmful paste set has at least 20 samples', () => {
+  expect(HARMFUL.length).toBeGreaterThanOrEqual(20);
+});
+
+test('harmful paste set leaves no script running and no forbidden node', async ({ page }) => {
+  const problems: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' && /Content Security Policy|Refused to/i.test(message.text())) problems.push(message.text());
+  });
+  page.on('pageerror', (error) => problems.push(error.message));
+  // Ни одного запроса к чужому сайту: ни браузер при вставке, ни сервер.
+  const foreign: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (!['localhost', '127.0.0.1'].includes(url.hostname) && url.protocol !== 'data:') foreign.push(request.url());
+  });
+  await open(page);
+  for (const name of HARMFUL) {
+    await clear(page);
+    await page.evaluate(() => {
+      delete (window as unknown as Win).__pastedImages;
+    });
+    await paste(page, fixture(`harmful/${name}`));
+    // Схема документа (та же, что у сервера) принимает итог: вредное не вставлено, а не сломало документ.
+    const value = await editorDoc(page);
+    const parsed = parseSolutionDoc(value);
+    const raw = JSON.stringify(parsed);
+    for (const bad of ['<script', 'script>', 'onerror', 'onload', 'onclick', 'javascript', 'vbscript', 'data:', 'file:', 'evil.example', 'style', 'iframe', 'srcdoc', 'expression(', '‮', '⁦', '​', '﻿'])
+      expect(raw, `${name}: ${bad}`).not.toContain(bad);
+    for (const href of hrefsOf(parsed)) expect(isAllowedHref(href), `${name}: ${href}`).toBe(true);
+    expect(await page.evaluate(() => (window as unknown as Win).__pwned), name).toBeUndefined();
+    // Особые случаи набора.
+    const notice = page.getByTestId('editor-notice');
+    if (name.startsWith('16-')) {
+      const table = parsed.blocks.find((b) => b.type === 'table');
+      expect(table?.type === 'table' && [table.content.length, Math.max(...table.content.map((r) => r.content.length))]).toEqual([200, 20]);
+    }
+    if (name.startsWith('17-')) expect(Math.max(...parsed.blocks.map((b) => listDepth(b)))).toBeLessThanOrEqual(3);
+    if (name.startsWith('18-')) {
+      // 60 рисунков data: ушли в загрузку через карантин страницы, 61-й не вставлен: предел 60 изображений.
+      expect(await page.evaluate(() => (window as unknown as Win).__pastedImages)).toBe(60);
+      await expect(notice).toContainText('Изображений не вставлено: 1');
+      expect(parsed.blocks.some((b) => b.type === 'image')).toBe(false);
+    }
+    if (name.startsWith('19-')) {
+      await expect(notice).toContainText('Текст не вставлен');
+      expect(raw).not.toContain('Длинный текст статьи');
+    }
+    if (name.startsWith('20-') || name.startsWith('21-')) {
+      await expect(notice).toContainText('Изображений не вставлено');
+      expect(await page.evaluate(() => (window as unknown as Win).__pastedImages)).toBeUndefined();
+    }
+    if (name.startsWith('15-')) expect(raw).toContain('Слово с невидимыми знаками и переносом');
+    if (name.startsWith('22-')) expect(parsed.blocks.map((b) => b.type).filter((type) => !['paragraph', 'heading'].includes(type))).toEqual([]);
+    // Сервер принимает тот же документ (адрес страницы пробы до 64 КБ: большая таблица проверена схемой выше).
+    if (JSON.stringify(value).length < 40_000) {
+      await serverAccepts(page);
+      await expect(page.getByTestId('doc-preview').locator('script, iframe, object, embed, svg, img[src^="http"], [style]')).toHaveCount(0);
+      expect(await page.evaluate(() => (window as unknown as Win).__pwned), `${name}: страница после сохранения`).toBeUndefined();
+      await open(page);
+    }
+  }
+  expect(problems).toEqual([]);
+  expect(foreign).toEqual([]);
+});
+
+test('editor with the slash menu has no serious accessibility issues at 390, 768 and 1440', async ({ page }) => {
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page);
+    await clear(page);
+    await page.keyboard.type('/');
+    await expect(page.getByRole('listbox', { name: 'Вставить блок' })).toBeVisible();
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(
+      axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
+      `${width}`,
+    ).toEqual([]);
+  }
+});

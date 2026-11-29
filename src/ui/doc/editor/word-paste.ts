@@ -26,7 +26,8 @@ const KEEP_ATTRIBUTES: Record<string, readonly string[]> = { A: ['href'], TD: ['
 const MAX_TABLE_ROWS = 200;
 const MAX_TABLE_COLS = 20;
 const MAX_LIST_DEPTH = 3;
-const MONOSPACE = /font-family\s*:\s*["']?(?:courier|consolas|lucida console|monaco|menlo|monospace)/i;
+// Свойство font-family само по себе, а не mso-fareast-font-family и подобные служебные свойства Word.
+const MONOSPACE = /(?:^|;)\s*font-family\s*:\s*["']?(?:courier|consolas|lucida console|monaco|menlo|monospace)/i;
 
 /** Что вставка не перенесла в документ: рисунки data: для загрузки и число отброшенных рисунков по адресу. */
 export type PasteReport = { dataImages: string[]; dropped: number };
@@ -155,8 +156,18 @@ function convertCode(body: HTMLElement) {
   const isCode = (element: Element | null): element is Element => {
     if (!element || element.tagName !== 'P') return false;
     if (MONOSPACE.test(styleOf(element))) return true;
-    const spans = [...element.querySelectorAll('span[style]')].filter((span) => (span.textContent ?? '').trim() !== '');
-    return spans.length > 0 && spans.every((span) => MONOSPACE.test(styleOf(span))) && (element.textContent ?? '').trim() !== '';
+    // Весь текст абзаца набран моноширинным шрифтом: слово кодом внутри обычного абзаца блоком кода не становится.
+    const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    let any = false;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if ((node.nodeValue ?? '').replace(/[\s\u00a0]/g, '') === '') continue;
+      any = true;
+      let mono = false;
+      for (let at = node.parentElement; at && at !== element; at = at.parentElement) if (MONOSPACE.test(styleOf(at))) mono = true;
+      if (!mono) return false;
+    }
+    return any;
   };
   for (const first of [...body.querySelectorAll('p')]) {
     if (!first.isConnected || !isCode(first) || isCode(first.previousElementSibling)) continue;

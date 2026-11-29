@@ -318,3 +318,41 @@ ALTER TABLE hdk_media ADD CONSTRAINT hdk_media_c13 CHECK (
 -- не стирает (ownMediaKeys в src/modules/hdk/pref.ts). Новые строки и изменения ключа ограничение проверяет.
 COMMENT ON CONSTRAINT hdk_media_c13 ON hdk_media IS 'Ключ хранилища своего изображения: карантин, постоянный ключ медиатеки или ключ перенесённого файла решения этапа 1. Прежние строки не перепроверялись (NOT VALID)';
 
+-- ---------------------------------------------------------------------------
+-- B3. Последующую проверку срочной правки отменяет только управляющий, с записью в журнал
+-- ---------------------------------------------------------------------------
+-- Срочная правка публикуется без согласования только потому, что второй сотрудник проверит её потом (KB-44, ТЗ 18.7
+-- строка 4338). Строку follow_up закрывает назначенный рецензент (closeFollowUp); отменить её не может ни опубликовавший,
+-- ни назначивший, ни система: только управляющий (уровень 5) пространства статьи, и база пишет об этом журнал той же
+-- транзакцией. Кодом отмена не делается.
+CREATE FUNCTION app.hdk_reviews_follow_up_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF OLD.kind = 'follow_up' AND NEW.state = 'cancelled' AND OLD.state <> 'cancelled' AND app.actor_type() <> 'none'
+     AND NOT (app.actor_type() = 'staff' AND app.kb_article_at(OLD.article_id, 5)) THEN
+    RAISE EXCEPTION 'Рецензия: последующую проверку срочной правки отменяет только управляющий' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_reviews_follow_up_guard() IS 'Триггер: строку follow_up отменяет только управляющий (уровень 5) пространства статьи (решение 0218)';
+
+CREATE TRIGGER t_hdk_reviews_follow_up_guard
+  BEFORE UPDATE ON hdk_reviews
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_reviews_follow_up_guard();
+
+CREATE FUNCTION app.hdk_reviews_follow_up_audit() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF OLD.kind = 'follow_up' AND NEW.state = 'cancelled' AND OLD.state <> 'cancelled' AND app.actor_type() <> 'none' THEN
+    INSERT INTO hdc_audit_log (action, object_type, object_id, diff)
+    VALUES ('kb.follow_up_closed', 'solution', NEW.article_id::text, jsonb_build_object('reviewId', NEW.review_id, 'locale', NEW.locale, 'cancelled', true));
+  END IF;
+  RETURN NULL;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_reviews_follow_up_audit() IS 'Триггер: отмена последующей проверки пишет kb.follow_up_closed с пометкой cancelled от актора той же транзакцией (решение 0218)';
+
+CREATE TRIGGER t_hdk_reviews_follow_up_audit
+  AFTER UPDATE ON hdk_reviews
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_reviews_follow_up_audit();

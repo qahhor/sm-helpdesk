@@ -33,6 +33,19 @@ async function userLevelTx(tx: Tx, spaceId: string, userId: string): Promise<num
   return Number(rows.rows[0]?.level ?? 0);
 }
 
+/** Второй сотрудник последующей проверки срочной правки: не сам публикующий и с уровнем рецензента в пространстве статьи. */
+export async function followUpReviewerOkTx(tx: Tx, article: Pick<ArticleRow, 'spaceId'>, input: { followUpReviewerId: string; userId: string }): Promise<boolean> {
+  return input.followUpReviewerId !== input.userId && (await userLevelTx(tx, article.spaceId, input.followUpReviewerId)) >= 3;
+}
+
+/** Кандидаты последующей проверки из перечня: уровень рецензента в пространстве статьи, не сам публикующий. */
+export async function followUpCandidatesTx(tx: Tx, article: Pick<ArticleRow, 'spaceId'>, input: { candidates: readonly string[]; userId: string }): Promise<Set<string>> {
+  const ids = [...new Set(input.candidates)].filter((id) => UUID.test(id) && id !== input.userId);
+  if (ids.length === 0) return new Set();
+  const rows = await tx.execute<{ id: string }>(sql`select u::text as id from unnest(${`{${ids.join(',')}}`}::uuid[]) as u where app.kb_user_level(${article.spaceId}::uuid, u) >= 3`);
+  return new Set(rows.rows.map((r) => r.id));
+}
+
 export type UrgentPrep = { status: 'ready'; revision: string } | { status: 'urgent_first' } | { status: 'reviewer' } | { status: 'conflict' };
 
 /**
@@ -42,7 +55,7 @@ export type UrgentPrep = { status: 'ready'; revision: string } | { status: 'urge
 export async function prepareUrgentTx(tx: Tx, article: ArticleRow, input: { locale: Locale; versionId: string; revision: string; followUpReviewerId: string; userId: string }): Promise<UrgentPrep> {
   await lockArticleTx(tx, article.articleId);
   if (!(await hasPublishedTx(tx, article.articleId, input.locale))) return { status: 'urgent_first' };
-  if (input.followUpReviewerId === input.userId || (await userLevelTx(tx, article.spaceId, input.followUpReviewerId)) < 3) return { status: 'reviewer' };
+  if (!(await followUpReviewerOkTx(tx, article, input))) return { status: 'reviewer' };
   const [row] = await tx
     .update(kbArticleVersions)
     .set({ isUrgent: true })

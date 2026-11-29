@@ -33,7 +33,7 @@ export async function compareVersionsAction(input: { number: number; locale: str
   return attempt(() => compareVersions(staff, input));
 }
 
-export async function rollbackVersionAction(input: { number: number; locale: string; versionId: string }): Promise<VersionActionResult<RollbackOutcome>> {
+export async function rollbackVersionAction(input: { number: number; locale: string; versionId: string; followUpReviewerId: string }): Promise<VersionActionResult<RollbackOutcome>> {
   const staff = await requireStaffActor();
   return attempt(() => rollbackVersion(staff, input));
 }

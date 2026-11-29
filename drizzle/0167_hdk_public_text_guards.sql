@@ -157,3 +157,72 @@ COMMENT ON FUNCTION app.hdk_articles_locale_guard() IS 'Триггер: язык
 CREATE TRIGGER t_hdk_articles_locale_guard
   BEFORE UPDATE ON hdk_articles
   FOR EACH ROW EXECUTE FUNCTION app.hdk_articles_locale_guard();
+
+-- ---------------------------------------------------------------------------
+-- B4. Срочная правка поверх действующей копии языка
+-- ---------------------------------------------------------------------------
+-- Новая редакция функции 0160: срочная правка проверяется по копии языка для читателей, а не по опубликованной
+-- версии. publishTx сначала делает прежнюю версию прежней, потом публикует черновик (уникальный индекс одной
+-- опубликованной версии на язык), и в момент перехода опубликованной версии уже нет; копия языка ещё держит прежнюю
+-- версию до шага 5 publishTx. Поэтому срочная правка и откат в Справке не проходили (решение 0212, п. 5). У статьи в
+-- архиве копии нет: возврат из архива срочной правкой не идёт ни в каком пространстве.
+CREATE OR REPLACE FUNCTION app.kb_direct_publish(article uuid, version_locale text, urgent boolean) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp AS
+$$
+  SELECT app.actor_type() IN ('staff', 'system') AND EXISTS (
+    SELECT 1 FROM public.hdk_articles a JOIN public.hdk_spaces s ON s.space_id = a.space_id
+     WHERE a.article_id = article
+       AND (version_locale <> a.original_locale
+            OR ((s.approval_policy ->> 'steps')::integer = 1 AND (s.approval_policy ->> 'self_publish')::boolean)
+            OR (urgent AND EXISTS (SELECT 1 FROM public.hdk_published p WHERE p.article_id = article AND p.locale = version_locale))))
+$$;
+COMMENT ON FUNCTION app.kb_direct_publish(uuid, text, boolean) IS 'Можно ли опубликовать черновик без проверки (решения 6, 9, 10 плана K2, 0216): перевод, срочная правка поверх действующей копии языка или правило пространства в один шаг с самопубликацией. Не сотруднику и не системе ложь';
+
+-- ---------------------------------------------------------------------------
+-- B5. Срочность ставит публикующий; срочная правка публичного пространства только с последующей проверкой
+-- ---------------------------------------------------------------------------
+-- Срочная правка проходит мимо правила пространства (KB-44), поэтому пометку ставит только публикующий (уровень 4 в
+-- пространстве статьи), а не автор черновика; вставить черновик сразу срочным сотрудник не может. Опубликованная
+-- срочная версия статьи пространства с аудиторией public к концу транзакции имеет строку последующей проверки
+-- (hdk_reviews вида follow_up, второй сотрудник проверяет триггер рецензий 0161): иначе публикация откатывается. Код
+-- требует второго сотрудника у срочной правки и отката в любом пространстве (решение 0216, п. 4).
+CREATE FUNCTION app.hdk_article_versions_urgent_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+BEGIN
+  IF app.actor_type() = 'staff' AND (TG_OP = 'INSERT' AND NEW.is_urgent
+       OR TG_OP = 'UPDATE' AND NEW.is_urgent IS DISTINCT FROM OLD.is_urgent AND NOT app.kb_article_at(NEW.article_id, 4)) THEN
+    RAISE EXCEPTION 'Версия: срочной черновик делает публикующий' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_article_versions_urgent_guard() IS 'Триггер: пометку срочной правки ставит публикующий (уровень 4) пространства статьи; срочным черновик не вставляется (решение 0216)';
+
+CREATE TRIGGER t_hdk_article_versions_urgent_guard
+  BEFORE INSERT OR UPDATE ON hdk_article_versions
+  FOR EACH ROW EXECUTE FUNCTION app.hdk_article_versions_urgent_guard();
+
+-- Проверка в конце транзакции: строка follow_up пишется после публикации (триггер рецензий требует опубликованную
+-- версию). Состояние версии перечитывается: к концу транзакции её могли сменить.
+CREATE FUNCTION app.hdk_article_versions_urgent_follow_up() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp AS
+$$
+BEGIN
+  IF app.actor_type() = 'none' OR (TG_OP = 'UPDATE' AND OLD.state = 'published') THEN
+    RETURN NULL;
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.hdk_article_versions v JOIN public.hdk_articles a ON a.article_id = v.article_id JOIN public.hdk_spaces s ON s.space_id = a.space_id
+              WHERE v.version_id = NEW.version_id AND v.state = 'published' AND v.is_urgent AND s.max_audience = 'public')
+     AND NOT EXISTS (SELECT 1 FROM public.hdk_reviews r WHERE r.version_id = NEW.version_id AND r.kind = 'follow_up') THEN
+    RAISE EXCEPTION 'Версия: срочная правка публичного пространства публикуется с последующей проверкой второго сотрудника' USING ERRCODE = '42501';
+  END IF;
+  RETURN NULL;
+END
+$$;
+COMMENT ON FUNCTION app.hdk_article_versions_urgent_follow_up() IS 'Триггер в конце транзакции: опубликованная срочная версия статьи публичного пространства имеет строку последующей проверки follow_up (решение 0216)';
+
+CREATE CONSTRAINT TRIGGER t_hdk_article_versions_urgent_follow_up
+  AFTER INSERT OR UPDATE ON hdk_article_versions
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW WHEN (NEW.state = 'published' AND NEW.is_urgent)
+  EXECUTE FUNCTION app.hdk_article_versions_urgent_follow_up();

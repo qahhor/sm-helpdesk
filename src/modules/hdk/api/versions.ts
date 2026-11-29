@@ -89,7 +89,9 @@ export async function compareVersions(ctx: StaffContext, input: unknown): Promis
  */
 export async function rollbackVersion(ctx: StaffContext, input: unknown): Promise<RollbackOutcome> {
   requireStaff(ctx);
-  const data = parse(z.strictObject({ number, locale, versionId: z.uuid() }), input);
+  // Второй сотрудник последующей проверки отката обязателен (находка B5, решение 0216).
+  const data = parse(z.strictObject({ number, locale, versionId: z.uuid(), followUpReviewerId: z.uuid() }), input);
+  const userId = ctx.actor.type === 'staff' ? ctx.actor.userId : '';
   const allowedDomains = await readAllowedDomains();
   let articleId: string;
   let versionNumber: number;
@@ -99,13 +101,14 @@ export async function rollbackVersion(ctx: StaffContext, input: unknown): Promis
       if (!article) throw new HdkError('not_found');
       if (article.status !== 'active') throw new HdkError('conflict');
       if ((await levelTx(tx, article.spaceId)) < KB_LEVELS.publisher) throw new HdkError('forbidden');
-      const result = await rollbackTx(tx, article, { locale: data.locale, versionId: data.versionId, allowedDomains });
+      const result = await rollbackTx(tx, article, { locale: data.locale, versionId: data.versionId, allowedDomains, followUpReviewerId: data.followUpReviewerId, userId });
       return { articleId: article.articleId, versionNumber: result.versionNumber };
     }));
   } catch (error) {
     if (error instanceof RollbackAborted) {
       const status = error.outcome.status;
       if (status === 'not_found') throw new HdkError('not_found');
+      if (status === 'reviewer') throw new HdkError('invalid_input');
       return { status };
     }
     if (pgCode(error) === '42501') throw new HdkError('forbidden');

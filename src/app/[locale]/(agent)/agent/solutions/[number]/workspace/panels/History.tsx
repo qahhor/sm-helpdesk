@@ -48,6 +48,7 @@ export function History({
   versions,
   canWrite,
   canPublish,
+  followUpReviewers,
   labels,
   versionLabels,
   filePath,
@@ -57,6 +58,8 @@ export function History({
   versions: HistoryVersion[];
   canWrite: boolean;
   canPublish: boolean;
+  /** Кому поручить последующую проверку отката: уровень рецензента в пространстве, не сам публикующий. */
+  followUpReviewers: { userId: string; name: string }[];
   labels: HistoryLabels;
   versionLabels: VersionLabels;
   filePath: string;
@@ -71,6 +74,7 @@ export function History({
   const [compareFailed, setCompareFailed] = useState(false);
   const [confirming, setConfirming] = useState<HistoryVersion | null>(null);
   const [busy, setBusy] = useState(false);
+  const [followUp, setFollowUp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const numberOf = (id: string) => versions.find((v) => v.versionId === id)?.number ?? 0;
 
@@ -88,7 +92,7 @@ export function History({
   const rollback = async (version: HistoryVersion) => {
     setBusy(true);
     setError(null);
-    const response = await rollbackVersionAction({ number, locale, versionId: version.versionId }).catch(() => null);
+    const response = await rollbackVersionAction({ number, locale, versionId: version.versionId, followUpReviewerId: followUp }).catch(() => null);
     setBusy(false);
     if (response?.ok && response.result.status === 'rolled_back') {
       setConfirming(null);
@@ -171,8 +175,22 @@ export function History({
         <Alert tone="info">
           <div className="flex flex-col gap-2" data-testid="rollback-confirm">
             <span>{h.rollbackConfirm.replace('{number}', String(confirming.number))}</span>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="rollback-follow-up">{h.followUp}</Label>
+              <Select id="rollback-follow-up" value={followUp} onChange={(event) => setFollowUp(event.target.value)} aria-describedby="rollback-follow-up-hint">
+                <option value="" />
+                {followUpReviewers.map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.name}
+                  </option>
+                ))}
+              </Select>
+              <span id="rollback-follow-up-hint" className="text-sm text-secondary-foreground">
+                {h.followUpHint}
+              </span>
+            </div>
             <div className="flex flex-wrap gap-2">
-              <Button size="small" disabled={busy} onClick={() => void rollback(confirming)}>
+              <Button size="small" disabled={busy || !followUp} onClick={() => void rollback(confirming)}>
                 {h.rollbackSubmit}
               </Button>
               <Button variant="secondary" size="small" disabled={busy} onClick={() => setConfirming(null)}>

@@ -242,3 +242,58 @@ test('scheduled publication assembles reusable blocks like publication now', asy
   expect(copy.body_text).toContain('Перезапустите кассу');
   expect(copy.reusable_block_ids).toEqual([blockId]);
 });
+
+/** Статья Справки, согласованная по правилу и опубликованная публичной (решение 13 плана K2). */
+async function publicHelp(title = 'Как открыть отчёт') {
+  const author = await member('agent_l1');
+  const care = await member('care');
+  const d = await draft(author, moduleId, 'help', title);
+  await approve(author, d, d.versionId, { first: await member('agent_l2', 3, ['help']), final: care });
+  expect(await publish(care, d, d.versionId, { makePublic: true })).toEqual({ status: 'published', versionNumber: 1 });
+  return { d, author, care };
+}
+const followUps = (articleId: string) =>
+  pools.root.query(`select v.number, r.reviewer_id from hdk_reviews r join hdk_article_versions v on v.version_id = r.version_id where r.article_id = $1 and r.kind = 'follow_up' order by v.number`, [articleId]).then((r) => r.rows);
+const publicCopy = (articleId: string) => pools.root.query(`select audience, title from hdk_published where article_id = $1 and locale = 'ru'`, [articleId]).then((r) => r.rows[0]);
+
+test('urgent edit and rollback work in Help and create follow-up reviews', async () => {
+  // Находка B4 (решение 0212, п. 5; решение 0216): срочная правка и откат публикуются сразу в любом пространстве, и в
+  // Справке, где черновик иначе идёт только через проверку.
+  const { d, care } = await publicHelp();
+  const editor = await member('agent_l2');
+  const second = await member('agent_l1', 3, ['help']);
+  const v2 = await editPublished(editor, d, 'Срочная правка Справки');
+  expect(await publish(editor, d, v2, { urgent: true, followUpReviewerId: second.userId })).toEqual({ status: 'published', versionNumber: 2 });
+  expect(await publicCopy(d.articleId)).toEqual({ audience: 'public', title: 'Срочная правка Справки' });
+  const { rollbackVersion } = await import('@/modules/hdk/api/versions');
+  expect(await rollbackVersion(staffCtx(care), { number: d.number, locale: 'ru', versionId: d.versionId, followUpReviewerId: second.userId })).toEqual({ status: 'rolled_back', versionNumber: 3 });
+  expect(await publicCopy(d.articleId)).toEqual({ audience: 'public', title: 'Как открыть отчёт' });
+  expect(await followUps(d.articleId)).toEqual([
+    { number: 2, reviewer_id: second.userId },
+    { number: 3, reviewer_id: second.userId },
+  ]);
+});
+
+test('urgent flag is set only by a publisher and an urgent draft does not publish without follow-up', async () => {
+  // Находка B5: автор (уровень 2) срочность своему черновику не ставит; срочная версия без последующей проверки в
+  // публичном пространстве не публикуется ни точкой входа, ни запросом в базу.
+  const { d } = await published('Прежний текст');
+  const author = await member('agent_l1');
+  const own = await editPublished(author, d, 'Своя срочная');
+  await expect(asActor(pools.app, author.actor, (c) => c.query(`update hdk_article_versions set is_urgent = true where version_id = $1`, [own]))).rejects.toMatchObject({ code: '42501' });
+
+  const pub = await publicHelp();
+  const attacker = await member('care');
+  const v2 = await editPublished(attacker, pub.d, 'Срочно без второго');
+  await asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_article_versions set is_urgent = true where version_id = $1`, [v2]));
+  expect(await publish(attacker, pub.d, v2)).toEqual({ status: 'not_allowed', reason: 'review' });
+  await expect(
+    asActor(pools.app, attacker.actor, async (c) => {
+      await c.query(`update hdk_article_versions set state = 'superseded' where article_id = $1 and locale = 'ru' and state = 'published'`, [pub.d.articleId]);
+      await c.query(`update hdk_article_versions set state = 'published' where version_id = $1`, [v2]);
+      await c.query(`update hdk_published p set version_id = v.version_id, title = v.title from hdk_article_versions v where v.version_id = $2 and p.article_id = $1 and p.locale = 'ru'`, [pub.d.articleId, v2]);
+    }),
+  ).rejects.toMatchObject({ code: '42501' });
+  expect(await publicCopy(pub.d.articleId)).toEqual({ audience: 'public', title: 'Как открыть отчёт' });
+  expect(await versionState(v2)).toBe('draft');
+});

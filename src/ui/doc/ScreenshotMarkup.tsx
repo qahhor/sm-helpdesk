@@ -1,7 +1,7 @@
 'use client';
 
 import { ArrowUpRight, Grid3x3, Hash, Square, Undo2, type LucideIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type PointerEvent } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState, type ClipboardEvent, type PointerEvent } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/components/dialog';
@@ -35,7 +35,25 @@ export type ScreenshotLabels = {
   failed: string;
   notImage: string;
   canvas: string;
+  /** Поиск персональных данных на снимке (веха K1, задача 8): found содержит {kinds}; kinds: подписи видов находок. */
+  ocr?: { checking: string; found: string; hint: string; blur: string; keep: string; kinds: Record<string, string> };
+  /** Выбор из медиатеки (веха K1, задача 4): кнопка и возврат к загрузке. */
+  library?: { open: string; back: string };
 };
+
+/** Находка на снимке: вид и прямоугольник в долях стороны снимка (без распознанного текста). */
+export type ScreenshotFinding = { kind: string; box: { x: number; y: number; w: number; h: number } };
+
+/** Размытие найденных мест: прямоугольники долей стороны в точках холста (веха K1, задача 8). */
+export function blurShapes(findings: readonly ScreenshotFinding[], size: { width: number; height: number }): Shape[] {
+  // Запас по краям, чтобы рамка распознавания не оставила край цифр.
+  const pad = Math.max(2, Math.round(Math.min(size.width, size.height) / 200));
+  return findings.map(({ box }) => ({
+    kind: 'blur' as const,
+    from: { x: box.x * size.width - pad, y: box.y * size.height - pad },
+    to: { x: (box.x + box.w) * size.width + pad, y: (box.y + box.h) * size.height + pad },
+  }));
+}
 
 /** Загрузка готового PNG страницей: возвращает проверенный файл решения или код ошибки. */
 export type UploadImage = (blob: Blob, fileName: string) => Promise<{ fileId: string } | { error: string }>;
@@ -117,6 +135,9 @@ export function ScreenshotMarkup({
   labels,
   upload,
   onDone,
+  inspect,
+  markReplaced,
+  library,
 }: {
   open: boolean;
   /** Снимок, уже вставленный из буфера в текст: окно сразу открывается с ним. */
@@ -125,6 +146,12 @@ export function ScreenshotMarkup({
   upload: UploadImage;
   /** Итог окна: проверенный файл с подписью или null (окно закрыли). */
   onDone: (result: { fileId: string; alt: string } | null) => void;
+  /** Находки персональных данных на загруженном снимке (веха K1, задача 8); нет: окно сразу вставляет снимок. */
+  inspect?: (fileId: string) => Promise<ScreenshotFinding[]>;
+  /** Размытая копия заменила снимок с находкой: исходный уберёт уборка. */
+  markReplaced?: (original: string, replacement: string) => Promise<void>;
+  /** Выбор готового изображения из медиатеки (веха K1, задача 4). */
+  library?: (pick: (result: { fileId: string; alt: string }) => void) => ReactNode;
 }) {
   const [image, setImage] = useState<HTMLImageElement | null>(initialImage);
   const [shapes, setShapes] = useState<Shape[]>([]);
@@ -133,6 +160,9 @@ export function ScreenshotMarkup({
   const [alt, setAlt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [found, setFound] = useState<{ fileId: string; findings: ScreenshotFinding[] } | null>(null);
+  const [browsing, setBrowsing] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const start = useRef<Point | null>(null);
 
@@ -144,6 +174,7 @@ export function ScreenshotMarkup({
       if (!img) return;
       setImage(img);
       setShapes([]);
+      setFound(null);
     },
     [labels.notImage],
   );
@@ -191,20 +222,61 @@ export function ScreenshotMarkup({
     void load(file);
   };
 
-  const insert = async () => {
+  /** Текущий холст в PNG и загрузка; extra: фигуры, которые нужно нарисовать сразу (размытие найденного). */
+  const uploadCanvas = async (extra: Shape[] = []) => {
     const canvas = canvasRef.current;
-    if (!canvas || !image) return;
-    setBusy(true);
-    setError(null);
+    if (!canvas || !image) return null;
+    if (extra.length > 0) render(canvas, image, [...shapes, ...extra]);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     const result = blob ? await upload(blob, 'screenshot.png').catch(() => ({ error: 'network' })) : { error: 'invalid_input' };
-    setBusy(false);
-    if ('error' in result) {
+    return 'error' in result ? null : result.fileId;
+  };
+
+  const insert = async () => {
+    if (!canvasRef.current || !image) return;
+    setBusy(true);
+    setError(null);
+    const fileId = await uploadCanvas();
+    if (!fileId) {
+      setBusy(false);
       setError(labels.failed);
       return;
     }
-    onDone({ fileId: result.fileId, alt: alt.trim() });
+    // Поиск персональных данных идёт после антивируса в фоновом процессе: окно ждёт итога и предлагает размыть.
+    if (inspect) {
+      setChecking(true);
+      const findings = await inspect(fileId).catch(() => []);
+      setChecking(false);
+      if (findings.length > 0) {
+        setBusy(false);
+        setFound({ fileId, findings });
+        return;
+      }
+    }
+    setBusy(false);
+    onDone({ fileId, alt: alt.trim() });
   };
+
+  /** Одна кнопка: найденные места размываются, размытая копия загружается новым изображением и вставляется. */
+  const blurAndInsert = async () => {
+    const canvas = canvasRef.current;
+    if (!found || !canvas) return;
+    setBusy(true);
+    setError(null);
+    const extra = blurShapes(found.findings, canvas);
+    setShapes((list) => [...list, ...extra]);
+    const fileId = await uploadCanvas(extra);
+    if (!fileId) {
+      setBusy(false);
+      setError(labels.failed);
+      return;
+    }
+    await markReplaced?.(found.fileId, fileId).catch(() => undefined);
+    setBusy(false);
+    onDone({ fileId, alt: alt.trim() });
+  };
+
+  const kinds = found ? [...new Set(found.findings.map((f) => labels.ocr?.kinds[f.kind] ?? f.kind))].join(', ') : '';
 
   return (
     <Dialog open={open} onOpenChange={(value) => !value && !busy && onDone(null)}>
@@ -212,7 +284,14 @@ export function ScreenshotMarkup({
         <DialogTitle>{labels.title}</DialogTitle>
         <DialogDescription>{labels.description}</DialogDescription>
         {error && <Alert tone="danger">{error}</Alert>}
-        {!image ? (
+        {library && labels.library && (
+          <Button type="button" variant="secondary" size="small" className="self-start" onClick={() => setBrowsing((value) => !value)} aria-expanded={browsing}>
+            {browsing ? labels.library.back : labels.library.open}
+          </Button>
+        )}
+        {browsing && library ? (
+          library((result) => onDone(result))
+        ) : !image ? (
           <div className="flex flex-col items-center gap-3 rounded-card border border-dashed border-border p-6 text-center" data-testid="screenshot-drop">
             <p className="text-secondary-foreground">{labels.pasteHint}</p>
             <label className="cursor-pointer font-semibold text-link underline-offset-2 hover:underline">
@@ -261,9 +340,25 @@ export function ScreenshotMarkup({
                 {labels.altHint}
               </p>
             </div>
-            <Button type="button" className="self-start" onClick={insert} disabled={busy}>
-              {busy ? labels.uploading : labels.insert}
-            </Button>
+            {checking && labels.ocr && <p role="status">{labels.ocr.checking}</p>}
+            {found && labels.ocr ? (
+              <div className="flex flex-col gap-3" data-testid="screenshot-pii">
+                <Alert tone="danger">{labels.ocr.found.replace('{kinds}', kinds)}</Alert>
+                <p className="text-sm text-secondary-foreground">{labels.ocr.hint}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={blurAndInsert} disabled={busy}>
+                    {busy ? labels.uploading : labels.ocr.blur}
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={() => found && onDone({ fileId: found.fileId, alt: alt.trim() })} disabled={busy}>
+                    {labels.ocr.keep}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="button" className="self-start" onClick={insert} disabled={busy}>
+                {busy ? labels.uploading : labels.insert}
+              </Button>
+            )}
           </>
         )}
       </DialogContent>

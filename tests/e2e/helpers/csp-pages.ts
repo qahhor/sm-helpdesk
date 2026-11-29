@@ -99,6 +99,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Повторно используемые блоки (веха K1, задача 6): последний блок базы браузерных тестов, если его нет, "не найдено".
   { route: `${A}/kb/blocks`, path: '/ru/agent/kb/blocks', who: 'admin' },
   { route: `${A}/kb/blocks/[id]`, path: '/ru/agent/kb/blocks/{reusableBlock}', who: 'admin', walk: true },
+  { route: `${A}/kb/media`, path: '/ru/agent/kb/media', who: 'admin' },
   // Шаблоны статей (веха K1, задача 5): шаблон по умолчанию решения на русском пишет миграция 0151.
   { route: `${A}/kb/templates`, path: '/ru/agent/kb/templates', who: 'admin' },
   { route: `${A}/kb/templates/[id]`, path: '/ru/agent/kb/templates/019ad000-0000-7000-8000-000000000001', who: 'admin', walk: true },
@@ -161,6 +162,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: `${A}/ideas/[number]/files/[id]`, path: `/ru/agent/ideas/{idea}/files/${NO_ID}`, who: 'admin' },
   { route: `${A}/metrics/export`, path: '/ru/agent/metrics/export', who: 'admin' },
   { route: `${A}/solutions/[number]/files/[id]`, path: `/ru/agent/solutions/{solution}/files/${NO_ID}`, who: 'admin' },
+  { route: `${A}/kb/media/[id]/file`, path: `/ru/agent/kb/media/${NO_ID}/file`, who: 'admin' },
   { route: '[locale]/(auth)/login/smartup', path: '/ru/login/smartup', who: 'guest' },
   { route: '[locale]/(dev)/dev/editor/sample-image', path: '/ru/dev/editor/sample-image', who: 'admin' },
   { route: '[locale]/(portal)/help/a/[ref]/files/[id]', path: `/ru/help/a/{helpRef}/files/${NO_ID}`, who: 'client' },

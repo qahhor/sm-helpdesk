@@ -15,6 +15,8 @@ import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { completeFileAction, fileStatusAction, markReadAction, presignFileAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
+import { markReplacedAction } from '../../kb/media/actions';
+import { waitForFindings } from '../../kb/media/upload-media';
 import { versionDiffAction } from './actions/versions';
 import type { ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
@@ -22,6 +24,7 @@ import { ActionBar } from './workspace/ActionBar';
 import { Header } from './workspace/Header';
 import { SidePanel } from './workspace/SidePanel';
 import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
+import { MediaPicker, type MediaPickerLabels } from './workspace/panels/MediaPicker';
 import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
 import type { VersionLabels } from './workspace/version-labels';
 
@@ -61,6 +64,8 @@ const ScreenshotMarkup = dynamic(() => import('@/ui/doc/ScreenshotMarkup').then(
 export type WorkspaceLabels = {
   editor: SolutionEditorLabels;
   screenshot: ScreenshotLabels;
+  /** Веха K1, задача 4: выбор из медиатеки в окне снимка. */
+  mediaPicker?: MediaPickerLabels;
   title: string;
   module: string;
   noModule: string;
@@ -704,6 +709,12 @@ function WorkspaceBody({
           initialImage={shot.image}
           labels={labels.screenshot}
           upload={upload}
+          // Веха K1, задачи 4 и 8: находки персональных данных на снимке, размытая замена, выбор из медиатеки.
+          inspect={waitForFindings}
+          markReplaced={async (original, replacement) => {
+            await markReplacedAction({ mediaId: original, replacementId: replacement });
+          }}
+          library={labels.mediaPicker ? (pick) => <MediaPicker labels={labels.mediaPicker!} locale={isLocale(locale) ? locale : 'ru'} onPick={pick} /> : undefined}
           onDone={(result) => {
             setShot({ open: false, image: null });
             shotDone.current?.(result);

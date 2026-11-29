@@ -177,10 +177,23 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
   const viewLabels = { warning: s('view.warning'), info: s('view.info'), step: (n: number) => s('view.step', { n }) };
   const editorLabels = Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as SolutionEditorLabels;
-  const screenshot = Object.fromEntries(SCREENSHOT_KEYS.map((key) => [key, s(`screenshot.${key}`)])) as ScreenshotLabels;
+  const screenshot: ScreenshotLabels = Object.fromEntries(SCREENSHOT_KEYS.map((key) => [key, s(`screenshot.${key}`)])) as Omit<ScreenshotLabels, 'ocr' | 'library'>;
+  // Веха K1, задачи 4 и 8: находки персональных данных на снимке и выбор из медиатеки.
+  const media = await getTranslations('agent.kb.media');
+  const ocr = await getTranslations('agent.kb.ocr');
+  screenshot.ocr = {
+    checking: ocr('checking'),
+    found: ocr('found', { kinds: '{kinds}' }),
+    hint: ocr('foundHint'),
+    blur: ocr('blur'),
+    keep: ocr('keep'),
+    kinds: Object.fromEntries((['phone', 'email', 'inn', 'pinfl'] as const).map((kind) => [kind, ocr(`kinds.${kind}`)])),
+  };
+  screenshot.library = { open: media('picker.open'), back: media('picker.back') };
   const labels: WorkspaceLabels = {
     editor: editorLabels,
     screenshot,
+    mediaPicker: { title: media('picker.title'), search: media('picker.search'), empty: media('picker.empty'), pick: media('picker.pick'), loading: media('picker.loading') },
     title: s('fields.title'),
     module: s('fields.module'),
     noModule: s('noModule'),
@@ -316,7 +329,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       },
     },
   };
-  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable') };
+  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness') };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
     title: s('versions.title'),

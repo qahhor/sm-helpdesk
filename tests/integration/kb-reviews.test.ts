@@ -1,3 +1,6 @@
+import { cpSync, mkdtempSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { withActor } from '@/db/with-actor';
@@ -18,8 +21,9 @@ import { decideTx } from '@/modules/hdk/core/approval';
 import { articleByNumberTx } from '@/modules/hdk/core/editor';
 import { afterPublishTx, assertPublishAllowedTx } from '@/modules/hdk/core/flow';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { migrate } from '../../scripts/db/migrate.mjs';
 import { staffCtx, staffWithRole } from './helpers/auth';
-import { asActor, pools } from './helpers/db';
+import { asActor, dropMigratedObjects, pools } from './helpers/db';
 
 // Веха K2, задача 2 (KB-20, KB-43, UX-W-14; ТЗ 18.7 строки 4321-4334, 18.8 строки 4376-4377; решения 4-8 плана K2):
 // рецензент, замечания к абзацу, шаги правила пространства. Права проверяет и код (точки входа api/approval.ts), и база
@@ -304,4 +308,28 @@ test('one-step self publish is recorded as a self review after publication', asy
   const rows = (await pools.root.query(`select kind, state, reviewer_id from hdk_reviews where version_id = $1`, [d.versionId])).rows;
   expect(rows).toEqual([{ kind: 'self', state: 'approved', reviewer_id: publisher.userId }]);
   expect((await audit('kb.review_approved')).map((r) => r.diff)).toEqual([expect.objectContaining({ self: true })]);
+});
+
+test('migration 0161 switches Help to two steps only where the manager left the K0 rule', async () => {
+  const upTo = async (prefix: string): Promise<void> => {
+    const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
+    for (const name of readdirSync('drizzle').filter((file) => file.endsWith('.sql') && file < prefix)) cpSync(join('drizzle', name), join(dir, name));
+    await migrate({ dir });
+  };
+  const policies = () => pools.root.query(`select code, approval_policy from hdk_spaces order by position, code`).then((r) => r.rows);
+  // Правило K0 в Справке: становится двумя шагами с care на последнем; остальные пространства не меняются.
+  await dropMigratedObjects();
+  await upTo('0161');
+  await migrate();
+  expect(await policies()).toEqual([
+    { code: 'help', approval_policy: { steps: 2, self_publish: false, final_roles: ['care'] } },
+    { code: 'clients', approval_policy: { steps: 1, self_publish: true } },
+    { code: 'internal', approval_policy: { steps: 1, self_publish: true } },
+  ]);
+  // Правило, которое управляющий уже поменял, миграция не трогает.
+  await dropMigratedObjects();
+  await upTo('0161');
+  await pools.root.query(`update hdk_spaces set approval_policy = '{"steps": 3, "self_publish": false}' where code = 'help'`);
+  await migrate();
+  expect((await policies())[0]).toEqual({ code: 'help', approval_policy: { steps: 3, self_publish: false } });
 });

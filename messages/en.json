@@ -5086,6 +5086,10 @@
           "outcomes": {
             "title": "Under review by outcomes",
             "empty": "No articles where clients often answer \"Did not help\"."
+          },
+          "verification": {
+            "title": "Freshness review",
+            "empty": "No articles need a freshness review."
           }
         },
         "groupsLabel": "Task groups",
@@ -5100,8 +5104,24 @@
           "en": "English"
         },
         "limit": "The first {count} are shown. The rest are in the solutions list.",
-        "verificationLater": "Freshness check tasks will appear here once articles have a review date.",
-        "openAll": "All my approval tasks"
+        "openAll": "All my approval tasks",
+        "verification": {
+          "reasons": {
+            "expired": "Review date has passed",
+            "release": "A module release came out",
+            "feedback": "Based on client feedback",
+            "manual": "Sent for review"
+          },
+          "until": "Reviewed until {date}",
+          "escalated": "Passed to the space managers",
+          "confirm": "Still accurate",
+          "done": "Freshness confirmed, the date is extended.",
+          "errors": {
+            "forbidden": "The article owner or a publisher of the space can confirm.",
+            "not_found": "Article not found.",
+            "invalid_input": "Could not confirm: refresh the page."
+          }
+        }
       },
       "flow": {
         "states": {
@@ -5136,7 +5156,13 @@
           "title": "Publication",
           "confirm": "I have checked the text check findings",
           "submit": "Publish",
-          "hint": "The article is approved by the space rule and is waiting for publication."
+          "hint": "The article is approved by the space rule and is waiting for publication.",
+          "when": "When to publish",
+          "now": "Now",
+          "schedule": "On a date",
+          "at": "Date and time, Tashkent",
+          "atHint": "At least 5 minutes from now. Until then clients see the previous version.",
+          "makePublic": "Open the article to everyone, including visitors without sign-in (public Help)"
         },
         "done": {
           "submitted": "The article was sent for review.",
@@ -5147,7 +5173,8 @@
           "published": "The article is published.",
           "commented": "The comment was added.",
           "replied": "The reply was added.",
-          "resolved": "The comment was closed."
+          "resolved": "The comment was closed.",
+          "scheduled": "Publication is scheduled for the chosen time."
         },
         "errors": {
           "forbidden": "You do not have enough rights in the space of this article.",
@@ -5156,7 +5183,11 @@
           "conflict": "The article has already changed: refresh the page.",
           "not_ready": "The article is not ready: open it in the editor and complete the readiness panel.",
           "decision": "You can approve only without open comments and return only with an open one. If the step is not the last, choose the next reviewer; on the last step of a public space, confirm there is no client data.",
-          "publish": "Could not publish: check the findings in the editor and try again."
+          "publish": "Could not publish: check the findings in the editor and try again.",
+          "publish_review": "Cannot publish: the article has not passed every step of the space rule.",
+          "publish_four_eyes": "The author does not publish their own article: another publisher must do it.",
+          "publish_public": "Only a version approved under the space rule by someone other than the author can be opened to everyone.",
+          "publish_urgent_first": "Only a fix of an already published article can be urgent."
         }
       },
       "review": {
@@ -5233,7 +5264,8 @@
         "actions": {
           "move": "Move",
           "owner": "Change owner",
-          "tag": "Tag"
+          "tag": "Tag",
+          "verify": "Send for freshness review"
         },
         "space": "Space",
         "section": "Section",
@@ -5258,7 +5290,8 @@
           "not_found": "The space was not found.",
           "forbidden": "You do not have enough rights for this action."
         },
-        "selectColumn": "Selection"
+        "selectColumn": "Selection",
+        "verifyHint": "A publisher sends published articles for review: the owner gets a task in \"My tasks\"."
       },
       "templates": {
         "kb": "Knowledge base",

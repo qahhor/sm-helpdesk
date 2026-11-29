@@ -52,11 +52,11 @@ export async function confirmVerified(ctx: StaffContext, input: unknown): Promis
   });
 }
 
-/** Новый владелец статьи: публикующий назначает сотрудника с уровнем автора в пространстве статьи. */
+/** Новый владелец статьи: публикующий или сам владелец (уровень 2) передаёт её сотруднику с уровнем автора. */
 export async function setOwner(ctx: StaffContext, input: unknown): Promise<void> {
   const data = parse(z.strictObject({ number, ownerId: z.uuid() }), input);
-  const outcome = await onArticle(ctx, data.number, async (tx, article, level) => {
-    if (level < 4) throw new HdkError('forbidden');
+  const outcome = await onArticle(ctx, data.number, async (tx, article, level, userId) => {
+    if (level < 4 && !(level >= 2 && article.ownerId === userId)) throw new HdkError('forbidden');
     return setOwnerTx(tx, article, data.ownerId);
   });
   if (outcome === 'not_author') throw new HdkError('invalid_input');

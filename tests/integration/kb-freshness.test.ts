@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { withActor } from '@/db/with-actor';
 import { confirmVerified, freshnessSweep, sendToVerification, setOwner } from '@/modules/hdk/api/freshness';
+import { bulkSendToVerification } from '@/modules/hdk/api/bulk';
+import { myTasks } from '@/modules/hdk/api/tasks';
 import { markNeedsReviewTx } from '@/modules/hdk/core/freshness';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { migrate } from '../../scripts/db/migrate.mjs';
@@ -144,8 +146,9 @@ test('an author who is not the owner cannot confirm', async () => {
   await expect(asActor(pools.app, stranger.actor, (c) => c.query(`update hdk_articles set verified_until = current_date + 365, needs_review_reason = null, needs_review_since = null where article_id = $1`, [d.articleId]))).rejects.toThrow(
     /владелец или публикующий/,
   );
-  // Владелец не ставит себе передачу и не меняет владельца; публикующий меняет владельца только на автора.
-  await expect(setOwner(staffCtx(owner), { number: d.number, ownerId: stranger.userId })).rejects.toMatchObject({ code: 'forbidden' });
+  // Чужой автор владельца не меняет; публикующий и сам владелец меняют только на автора (массовое действие решения 0215).
+  await expect(setOwner(staffCtx(stranger), { number: d.number, ownerId: stranger.userId })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(asActor(pools.app, stranger.actor, (c) => c.query(`update hdk_articles set owner_id = $2 where article_id = $1`, [d.articleId, stranger.userId]))).rejects.toThrow(/владельца меняет/);
   const reader = await member('product');
   await expect(setOwner(staffCtx(publisher), { number: d.number, ownerId: reader.userId })).rejects.toMatchObject({ code: 'invalid_input' });
   await setOwner(staffCtx(publisher), { number: d.number, ownerId: stranger.userId });
@@ -183,4 +186,26 @@ test('existing published articles get the migration date plus the period', async
   await migrate();
   expect((await freshness(live)).verified_until).toBe(await plusDays(180));
   expect((await freshness(draftOnly)).verified_until).toBeNull();
+});
+
+test('bulk verification marks published articles and my tasks show the verification group', async () => {
+  const { d, owner, publisher } = await published('Массово на проверку');
+  const draftOnly = await draft(owner, moduleId, 'clients', 'Только черновик');
+  // Автор не публикующий: отказ по каждой статье.
+  const refused = await bulkSendToVerification(staffCtx(owner), { numbers: [d.number] });
+  expect(refused.refused).toEqual([{ number: d.number, reason: 'forbidden' }]);
+  const result = await bulkSendToVerification(staffCtx(publisher), { numbers: [d.number, draftOnly.number] });
+  expect(result).toEqual({ done: [d.number, draftOnly.number], refused: [] });
+  expect((await freshness(d.articleId)).needs_review_reason).toBe('manual');
+  expect((await freshness(draftOnly.articleId)).needs_review_reason).toBeNull();
+  expect((await audit('kb.bulk_action')).map((r) => r.diff)).toEqual([
+    expect.objectContaining({ action: 'verify', done: 0, refused: 1 }),
+    expect.objectContaining({ action: 'verify', done: 2, refused: 0 }),
+  ]);
+  // Владелец видит задачу; управляющий только после передачи.
+  expect((await myTasks(staffCtx(owner))).verification).toEqual([expect.objectContaining({ number: d.number, reason: 'manual', escalated: false })]);
+  const manager = await member('admin');
+  expect((await myTasks(staffCtx(manager))).verification).toEqual([]);
+  await freshnessSweep(SYSTEM, new Date(Date.now() + 15 * DAY));
+  expect((await myTasks(staffCtx(manager))).verification).toEqual([expect.objectContaining({ number: d.number, escalated: true })]);
 });

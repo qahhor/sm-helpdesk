@@ -5086,6 +5086,10 @@
           "outcomes": {
             "title": "Natijalar bo'yicha qayta ko'rib chiqishda",
             "empty": "Mijozlar ko'p \"Yordam bermadi\" deb javob bergan maqola yo'q."
+          },
+          "verification": {
+            "title": "Dolzarblikni tekshirish",
+            "empty": "Dolzarbligini tekshirish kerak bo'lgan maqolalar yo'q."
           }
         },
         "groupsLabel": "Vazifa guruhlari",
@@ -5100,8 +5104,24 @@
           "en": "ingliz"
         },
         "limit": "Dastlabki {count} tasi ko'rsatilgan. Qolganlari yechimlar ro'yxatida.",
-        "verificationLater": "Dolzarblikni tekshirish vazifalari maqolalarda tekshirish muddati paydo bo'lganda shu yerda chiqadi.",
-        "openAll": "Barcha kelishuv vazifalarim"
+        "openAll": "Barcha kelishuv vazifalarim",
+        "verification": {
+          "reasons": {
+            "expired": "Tekshirish muddati o'tdi",
+            "release": "Modul relizi chiqdi",
+            "feedback": "Mijozlar fikriga ko'ra",
+            "manual": "Tekshirishga yuborildi"
+          },
+          "until": "{date} gacha tekshirilgan",
+          "escalated": "Boshqaruvchilarga berildi",
+          "confirm": "Tekshirildi",
+          "done": "Dolzarblik tasdiqlandi, muddat uzaytirildi.",
+          "errors": {
+            "forbidden": "Maqola egasi yoki makonda chop etuvchi tasdiqlashi mumkin.",
+            "not_found": "Maqola topilmadi.",
+            "invalid_input": "Tasdiqlab bo'lmadi: sahifani yangilang."
+          }
+        }
       },
       "flow": {
         "states": {
@@ -5136,7 +5156,13 @@
           "title": "E'lon qilish",
           "confirm": "Matn tekshiruvi topilmalarini ko'rib chiqdim",
           "submit": "E'lon qilish",
-          "hint": "Maqola maydon qoidasi bo'yicha tasdiqlangan va e'lon qilishni kutmoqda."
+          "hint": "Maqola maydon qoidasi bo'yicha tasdiqlangan va e'lon qilishni kutmoqda.",
+          "when": "Qachon chop etish",
+          "now": "Darhol",
+          "schedule": "Sana bo'yicha",
+          "at": "Toshkent vaqti bo'yicha sana va vaqt",
+          "atHint": "Kamida 5 daqiqadan keyin. Shu vaqtgacha mijozlar oldingi versiyani ko'radi.",
+          "makePublic": "Maqolani hammaga, jumladan kirmaganlarga ham ochish (ommaviy Ma'lumotnoma)"
         },
         "done": {
           "submitted": "Maqola tekshiruvga yuborildi.",
@@ -5147,7 +5173,8 @@
           "published": "Maqola e'lon qilindi.",
           "commented": "Izoh qo'shildi.",
           "replied": "Javob qo'shildi.",
-          "resolved": "Izoh yopildi."
+          "resolved": "Izoh yopildi.",
+          "scheduled": "Chop etish tanlangan vaqtga belgilandi."
         },
         "errors": {
           "forbidden": "Maqola maydonida bu amal uchun huquqingiz yetarli emas.",
@@ -5156,7 +5183,11 @@
           "conflict": "Maqola allaqachon o'zgargan: sahifani yangilang.",
           "not_ready": "Maqola tayyor emas: uni muharrirda oching va tayyorlik panelidagi bandlarni bajaring.",
           "decision": "Faqat ochiq izohsiz tasdiqlash, faqat ochiq izoh bilan qaytarish mumkin. Bosqich oxirgi bo'lmasa, keyingi taqrizchini tanlang; ochiq maydonning oxirgi bosqichida mijoz ma'lumotlari yo'qligini belgilang.",
-          "publish": "E'lon qilib bo'lmadi: muharrirdagi topilmalarni tekshirib, qayta urinib ko'ring."
+          "publish": "E'lon qilib bo'lmadi: muharrirdagi topilmalarni tekshirib, qayta urinib ko'ring.",
+          "publish_review": "Chop etib bo'lmaydi: maqola makon qoidasining barcha bosqichlaridan o'tmagan.",
+          "publish_four_eyes": "Maqola muallifi uni o'zi chop etmaydi: boshqa chop etuvchi chop etishi kerak.",
+          "publish_public": "Hammaga faqat makon qoidasi bo'yicha muallif bo'lmagan xodim tasdiqlagan versiyani ochish mumkin.",
+          "publish_urgent_first": "Shoshilinch faqat allaqachon chop etilgan maqolaning tuzatishi bo'ladi."
         }
       },
       "review": {
@@ -5233,7 +5264,8 @@
         "actions": {
           "move": "Ko'chirish",
           "owner": "Egasini almashtirish",
-          "tag": "Teg"
+          "tag": "Teg",
+          "verify": "Dolzarblikni tekshirishga"
         },
         "space": "Maydon",
         "section": "Bo'lim",
@@ -5258,7 +5290,8 @@
           "not_found": "Maydon topilmadi.",
           "forbidden": "Bu amal uchun huquqingiz yetarli emas."
         },
-        "selectColumn": "Tanlash"
+        "selectColumn": "Tanlash",
+        "verifyHint": "Chop etuvchi chop etilgan maqolalarni tekshirishga yuboradi: egasi \"Mening vazifalarim\"da vazifa oladi."
       },
       "templates": {
         "kb": "Bilimlar bazasi",

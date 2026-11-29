@@ -24,8 +24,8 @@ import { BlockDiff } from './BlockDiff';
 // "не найдено". "Было" и "Стало" по абзацам, замечания у своих абзацев, шаги правила, решение назначенного рецензента
 // и панель согласования. Чужому рецензенту кнопок решения нет, база всё равно проверяет.
 
-const DONE = new Set(['submitted', 'approved', 'returned', 'withdrawn', 'rejected', 'published', 'commented', 'replied', 'resolved']);
-const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict', 'not_ready', 'decision', 'publish']);
+const DONE = new Set(['submitted', 'approved', 'returned', 'withdrawn', 'rejected', 'published', 'scheduled', 'commented', 'replied', 'resolved']);
+const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict', 'not_ready', 'decision', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first']);
 const NUMBER = /^\d{1,12}$/;
 
 export default async function KbReviewPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ locale?: string; done?: string; error?: string }> }) {

@@ -48,7 +48,8 @@ $$;
 COMMENT ON FUNCTION app.kb_space_managers(uuid) IS 'Действующие сотрудники с уровнем 5 в пространстве: управляющие, им уходит задача проверки актуальности. Не сотруднику и не системе пусто';
 
 -- Поля актуальности сотрудник меняет с уровнем 4 в пространстве статьи; владелец с уровнем 2 только подтверждает
--- (срок продлевается, пометка снимается). Владельца меняет уровень 4, новый владелец с уровнем 2 в пространстве.
+-- (срок продлевается, пометка снимается). Владельца меняет уровень 4 или сам владелец с уровнем 2 (передаёт статью,
+-- массовое действие потока Г, решение 0215); новый владелец с уровнем 2 в пространстве.
 CREATE FUNCTION app.hdk_articles_freshness_guard() RETURNS trigger LANGUAGE plpgsql AS
 $$
 DECLARE
@@ -72,8 +73,9 @@ BEGIN
     RAISE EXCEPTION 'Статья: актуальность подтверждает владелец или публикующий' USING ERRCODE = '42501';
   END IF;
   IF NEW.owner_id IS DISTINCT FROM OLD.owner_id THEN
-    IF app.actor_type() = 'staff' AND app.kb_level(NEW.space_id) < 4 THEN
-      RAISE EXCEPTION 'Статья: владельца меняет публикующий' USING ERRCODE = '42501';
+    IF app.actor_type() = 'staff' AND app.kb_level(NEW.space_id) < 4
+       AND NOT (OLD.owner_id IS NOT NULL AND OLD.owner_id = app.user_uuid() AND app.kb_level(NEW.space_id) >= 2) THEN
+      RAISE EXCEPTION 'Статья: владельца меняет публикующий или сам владелец' USING ERRCODE = '42501';
     END IF;
     IF NEW.owner_id IS NOT NULL AND app.kb_user_level(NEW.space_id, NEW.owner_id) < 2 THEN
       RAISE EXCEPTION 'Статья: владелец с уровнем автора в пространстве статьи' USING ERRCODE = '42501';
@@ -82,7 +84,7 @@ BEGIN
   RETURN NEW;
 END
 $$;
-COMMENT ON FUNCTION app.hdk_articles_freshness_guard() IS 'Триггер: срок и пометку актуальности меняют система и публикующий (уровень 4), владелец с уровнем 2 только подтверждает; владельца меняет публикующий, владелец с уровнем автора (решение 16 плана K2)';
+COMMENT ON FUNCTION app.hdk_articles_freshness_guard() IS 'Триггер: срок и пометку актуальности меняют система и публикующий (уровень 4), владелец с уровнем 2 только подтверждает; владельца меняет публикующий или сам владелец, новый владелец с уровнем автора (решение 16 плана K2)';
 
 CREATE TRIGGER t_hdk_articles_freshness_guard
   BEFORE INSERT OR UPDATE ON hdk_articles

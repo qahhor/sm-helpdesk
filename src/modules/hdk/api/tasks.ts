@@ -8,7 +8,7 @@ import { HdkError } from '../error';
 // сотрудник; строки только пространств, где у него уровень не ниже 1 (политики базы). Идентификатор сотрудника из
 // актора, не из запроса.
 
-export type { MyTasks, ReturnedTaskRow, ReviewTaskRow, TaskRow } from '../core/tasks';
+export type { MyTasks, ReturnedTaskRow, ReviewTaskRow, TaskRow, VerificationTaskRow } from '../core/tasks';
 
 export async function myTasks(ctx: StaffContext): Promise<MyTasks> {
   if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');

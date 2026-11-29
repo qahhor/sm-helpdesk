@@ -215,7 +215,7 @@ export const HELP_DEFAULT_POLICY = { steps: 2, self_publish: false, final_roles:
 export const TASKS_GROUP_LIMIT = 50;
 /** Статей в одном массовом действии (KB-55, решение 20 плана K2). */
 export const BULK_MAX = 200;
-export const BULK_ACTIONS = ['move', 'owner', 'tag'] as const;
+export const BULK_ACTIONS = ['move', 'owner', 'tag', 'verify'] as const;
 export type BulkAction = (typeof BULK_ACTIONS)[number];
 /** Почему статья не вошла в массовое действие: не видна, нет уровня, не помещается в пространство, владелец без уровня автора. */
 export const BULK_REFUSALS = ['not_found', 'forbidden', 'conflict', 'owner_level'] as const;

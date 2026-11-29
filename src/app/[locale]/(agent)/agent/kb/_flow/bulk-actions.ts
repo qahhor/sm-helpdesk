@@ -1,6 +1,6 @@
 'use server';
 
-import { bulkAddTag, bulkMove, type BulkResult, bulkSetOwner } from '@/modules/hdk/api/bulk';
+import { bulkAddTag, bulkMove, type BulkResult, bulkSendToVerification, bulkSetOwner } from '@/modules/hdk/api/bulk';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { requireStaffActor } from '@/modules/hdu/api';
 
@@ -23,6 +23,7 @@ export async function bulkAction(_prev: BulkState, form: FormData): Promise<Bulk
       result = await bulkMove(staff, { numbers, spaceCode: text(form, 'spaceCode'), sectionId: section === '' ? null : section });
     } else if (action === 'owner') result = await bulkSetOwner(staff, { numbers, ownerId: text(form, 'ownerId') });
     else if (action === 'tag') result = await bulkAddTag(staff, { numbers, tagId: text(form, 'tagId') });
+    else if (action === 'verify') result = await bulkSendToVerification(staff, { numbers });
     else return { status: 'error', code: 'invalid_input' };
     return { status: 'done', ...result };
   } catch (error) {

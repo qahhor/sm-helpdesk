@@ -19,7 +19,8 @@ export type BulkBarLabels = {
   /** Шаблоны с подстановками {count}, {done}, {refused}, {number}, {reason}: сырые строки agent.kb.bulk (t.raw). */
   selected: string;
   action: string;
-  actions: { move: string; owner: string; tag: string };
+  actions: { move: string; owner: string; tag: string; verify: string };
+  verifyHint: string;
   space: string;
   section: string;
   noSection: string;
@@ -59,7 +60,7 @@ export function BulkBar({
 }) {
   const [state, formAction] = useActionState(bulkAction, START);
   const [count, setCount] = useState(0);
-  const [action, setAction] = useState<'move' | 'owner' | 'tag'>('move');
+  const [action, setAction] = useState<'move' | 'owner' | 'tag' | 'verify'>('move');
   const [spaceCode, setSpaceCode] = useState(spaces[0]?.code ?? '');
   const router = useRouter();
 
@@ -90,7 +91,7 @@ export function BulkBar({
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${formId}-action`}>{labels.action}</Label>
             <Select id={`${formId}-action`} name="action" value={action} onChange={(event) => setAction(event.target.value as typeof action)}>
-              {(['move', 'owner', 'tag'] as const).map((key) => (
+              {(['move', 'owner', 'tag', 'verify'] as const).map((key) => (
                 <option key={key} value={key}>
                   {labels.actions[key]}
                 </option>
@@ -152,6 +153,7 @@ export function BulkBar({
               </Select>
             </div>
           )}
+          {action === 'verify' && <p className="max-w-prose self-end text-sm text-secondary-foreground">{labels.verifyHint}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton disabled={count === 0}>{labels.apply}</SubmitButton>

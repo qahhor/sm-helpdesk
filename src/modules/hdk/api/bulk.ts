@@ -4,7 +4,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
-import { bulkAddTagTx, bulkMoveTx, type BulkResult, bulkSetOwnerTx } from '../core/bulk';
+import { bulkAddTagTx, bulkMoveTx, type BulkResult, bulkSendToVerificationTx, bulkSetOwnerTx } from '../core/bulk';
 import { spaceByCodeTx } from '../core/spaces';
 import { tagsTx } from '../core/tags';
 import { HdkError } from '../error';
@@ -69,4 +69,10 @@ export async function bulkAddTag(ctx: StaffContext, input: unknown): Promise<Bul
     if ((await tagsTx(tx, [data.tagId])).length !== 1) throw new HdkError('invalid_input');
     return bulkAddTagTx(tx, { numbers: data.numbers, tagId: data.tagId });
   });
+}
+
+/** Отправить статьи на проверку актуальности (KB-55): публикующий пространства каждой статьи. */
+export async function bulkSendToVerification(ctx: StaffContext, input: unknown): Promise<BulkResult> {
+  const data = parse(z.strictObject({ numbers }), input);
+  return run(ctx, (tx) => bulkSendToVerificationTx(tx, { numbers: data.numbers, userId: ctx.actor.userId }));
 }

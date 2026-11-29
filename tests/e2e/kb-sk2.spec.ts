@@ -132,8 +132,8 @@ test('publisher rolls back to version 1 and the client sees it', async ({ browse
   const history = page.getByTestId('version-history');
   await expect(history.locator('[data-version="2"]')).toContainText('Опубликована');
   // Сравнение двух версий в истории.
-  await page.getByLabel('Прежняя').selectOption({ label: '1' });
-  await page.getByLabel('Новая').selectOption({ label: '2' });
+  await history.getByLabel('Прежняя').selectOption({ label: '1' });
+  await history.getByLabel('Новая', { exact: true }).selectOption({ label: '2' });
   await history.getByRole('button', { name: 'Сравнить' }).click();
   await expect(history.getByTestId('version-comparison').locator('ins')).toContainText('и утром');
   // Откат: новая версия 3 с текстом версии 1, история сохранена.

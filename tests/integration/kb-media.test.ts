@@ -8,6 +8,7 @@ import { clientSolutionFileResponse } from '@/modules/hdk/api/client';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
 import { completeMedia, deleteMedia, listMedia, mediaStatus, presignMedia, saveMediaMeta, scanMedia, staffMediaFileResponse } from '@/modules/hdk/api/media';
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
+import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
 import { member } from './helpers/kb-flow';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools, system } from './helpers/db';
@@ -487,4 +488,31 @@ test('client, public and agent read zero rows of media and usages', async () => 
     expect(await rows(actor, `select media_id from hdk_media`)).toEqual([]);
     expect(await rows(actor, `select media_id from hdk_media_usages`)).toEqual([]);
   }
+});
+
+test('a changed alt does not reach the published copy by a block rebuild, only by a new publication', async () => {
+  // Описание фиксирует публикация версии (решение 0216, находка B2): пересборка копии блоком той же версией берёт
+  // описание из опубликованной копии, правка в медиатеке ждёт новой публикации статьи.
+  const { mediaId } = await upload();
+  await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Старое описание' }, productVersion: '' });
+  const { blockId } = await createBlock(staffCtx(f.l1), { spaceCode: 'clients', name: 'Предупреждение склада', audience: 'clients', locale: 'ru' });
+  const blockDoc = (text: string) => ({ version: 1 as const, blocks: [{ type: 'callout' as const, attrs: { id: 'calloutmedia', tone: 'warning' as const }, content: [p(text)] }] });
+  await saveBlockDraft(staffCtx(f.l1), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
+  await publishBlock(await l2(), { blockId, locale: 'ru' });
+  const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
+  const a = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, doc });
+  expect(await publish(a.number)).toMatchObject({ status: 'published' });
+  const copy = () => pools.root.query(`select doc::text as doc from hdk_published where article_id = $1`, [a.articleId]).then((r) => r.rows[0].doc as string);
+  await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Новое описание' }, productVersion: '' });
+  expect(await copy()).toContain('Старое описание');
+  await saveBlockDraft(staffCtx(f.l1), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену и обмен') });
+  expect(await publishBlock(await l2(), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
+  expect(await copy()).toContain('и обмен');
+  expect(await copy()).toContain('Старое описание');
+  expect(await copy()).not.toContain('Новое описание');
+  // Новая публикация статьи берёт описание медиатеки.
+  const state = await solutionEditorState(staffCtx(f.l1), { number: a.number });
+  await saveSolutionDraft(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, title: 'Остаток и смена', doc });
+  expect(await publish(a.number)).toMatchObject({ status: 'published' });
+  expect(await copy()).toContain('Новое описание');
 });

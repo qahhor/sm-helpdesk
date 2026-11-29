@@ -3,8 +3,9 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale } from '@/i18n/locales';
-import { ARTICLE_TYPES, KB_LEVELS } from '@/modules/hdk/api/constants';
-import { solutionEditorState, solutionLanguages } from '@/modules/hdk/api/editor';
+import { ARTICLE_TYPES, KB_AUDIENCES, KB_LEVELS } from '@/modules/hdk/api/constants';
+import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/modules/hdk/api/editor';
+import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { solutionSignatures } from '@/modules/hdk/api/signatures';
@@ -24,6 +25,7 @@ import { AgentMark } from '@/ui/components/AgentMark';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { DocView } from '@/ui/doc/DocView';
+import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import { archiveAction, bindSignatureAction, unbindSignatureAction } from '../actions';
@@ -155,6 +157,46 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       sections: sections.map((section) => ({ sectionId: section.sectionId, name: nameOf.get(section.sectionId) ?? '', path: paths.get(section.sectionId) ?? '', depth: section.depth })),
     });
   }
+  // Веха K1, задачи 1 и 6: повторно используемые блоки для выбора и заставки. Вставить можно действующий блок с
+  // аудиторией не уже статьи (база проверит то же); названия нужны для всех видимых блоков, уже стоящих в документе.
+  const kbBlocks = await getTranslations('agent.kb.blocks');
+  const kbPaste = await getTranslations('agent.kb.paste');
+  const audienceRank = (audience: string) => (KB_AUDIENCES as readonly string[]).indexOf(audience);
+  const visibleBlocks = await listBlocks(staff);
+  const spaceNames = new Map(visibleSpaces.map((space) => [space.code, spaceName(space.names, place, space.code)]));
+  const reusable = {
+    choices: visibleBlocks
+      .filter((block) => block.status === 'active' && audienceRank(block.audience) >= audienceRank(state.audience))
+      .map((block) => ({
+        blockId: block.blockId,
+        name: block.name,
+        spaceName: spaceNames.get(block.spaceCode) ?? block.spaceCode,
+        published: Object.entries(block.languages)
+          .filter(([, language]) => language.published)
+          .map(([code]) => s(`locales.${code as Locale}`))
+          .join(', '),
+      })),
+    names: Object.fromEntries(visibleBlocks.map((block) => [block.blockId.toLowerCase(), block.name])),
+    blockPath: `/${locale}/agent/kb/blocks`,
+    labels: {
+      title: kbBlocks('picker.title'),
+      description: kbBlocks('picker.description'),
+      search: kbBlocks('picker.search'),
+      empty: kbBlocks('picker.empty'),
+      emptyHint: kbBlocks('picker.emptyHint'),
+      insert: kbBlocks('picker.insert'),
+      close: kbBlocks('picker.close'),
+      notPublished: kbBlocks('picker.notPublished'),
+    },
+  };
+  // Ссылки на статьи в предпросмотре (веха K1, задача 1): заголовки опубликованных копий, видимых сотруднику.
+  const linkNumbers = [...new Set(state.current.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
+  const links = await staffArticleLinks(staff, { numbers: linkNumbers, locale: place });
+  const articleLinks = (n: number) => links.get(n) ?? null;
+  const reusableView = (blockId: string) => {
+    const name = reusable.names[blockId.toLowerCase()];
+    return name ? { name, href: `${reusable.blockPath}/${blockId.toLowerCase()}` } : null;
+  };
   // Теги (веха K0, задача 4): у статьи, а не у языка, поэтому только на экране оригинала.
   const [tagRows, tagIds] = state.locale !== state.originalLocale ? [[], []] : await Promise.all([listTags(staff), articleTags(staff, { number: state.number })]);
   const tg = await getTranslations('agent.kb.tags');
@@ -172,8 +214,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const nameOf = new Map(directory.map((person) => [person.userId, person.name]));
   const nt = await getTranslations('agent.kb.notes');
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
-  const viewLabels = { warning: s('view.warning'), info: s('view.info'), step: (n: number) => s('view.step', { n }) };
-  const editorLabels = Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as SolutionEditorLabels;
+  const viewLabels = {
+    warning: s('view.warning'),
+    info: s('view.info'),
+    step: (n: number) => s('view.step', { n }),
+    articleUnavailable: kbBlocks('view.articleUnavailable'),
+    video: kbBlocks('view.video'),
+    reusable: kbBlocks('view.reusable'),
+    reusableOpen: kbBlocks('view.reusableOpen'),
+  };
+  // Веха K1, задача 1: кнопки и команда "/" полного набора блоков KB-37.
+  const editorLabels: SolutionEditorLabels = { ...(Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as Omit<SolutionEditorLabels, 'blocks'>), blocks: editorBlockLabels(kbBlocks, kbPaste) };
   const screenshot = Object.fromEntries(SCREENSHOT_KEYS.map((key) => [key, s(`screenshot.${key}`)])) as ScreenshotLabels;
   const labels: WorkspaceLabels = {
     editor: editorLabels,
@@ -442,7 +493,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                       className={changed ? 'rounded-control border-s-4 border-warning bg-card-soft ps-2' : undefined}
                     >
                       {changed && <span className="text-xs font-medium text-secondary-foreground">{s('translations.changed')}</span>}
-                      <DocView doc={{ version: 1, blocks: [block] }} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} />
+                      <DocView doc={{ version: 1, blocks: [block] }} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
                     </div>
                   );
                 })}
@@ -487,6 +538,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               sectionId: state.sectionId,
             }}
             spaces={spaceChoices}
+            reusable={reusable}
             labels={labels}
             filePath={filePath}
             review={state.review}
@@ -497,15 +549,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
           />
         ) : (
           <Card className="p-4">
-            <DocView
-              doc={state.current.doc}
-              labels={{
-                warning: s('view.warning'),
-                info: s('view.info'),
-                step: (n) => s('view.step', { n }),
-              }}
-              imageSrc={(fileId) => `${filePath}/${fileId}`}
-            />
+            <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
           </Card>
         )}
           {threads.length > 0 && (

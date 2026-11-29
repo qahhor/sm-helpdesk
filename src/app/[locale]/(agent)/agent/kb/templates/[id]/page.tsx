@@ -11,6 +11,7 @@ import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { DocView } from '@/ui/doc/DocView';
+import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { deleteTemplateAction } from '../actions';
 import { TemplateForm } from './TemplateForm';
@@ -59,6 +60,8 @@ export default async function KbTemplatePage({ params, searchParams }: { params:
   const m = await getTranslations('agent.kb.templates');
   const s = await getTranslations('agent.solutions');
   const toolbar = await getTranslations('dev.editor.toolbar');
+  const kbBlocks = await getTranslations('agent.kb.blocks');
+  const kbPaste = await getTranslations('agent.kb.paste');
   const { done, error } = await searchParams;
 
   return (
@@ -100,7 +103,7 @@ export default async function KbTemplatePage({ params, searchParams }: { params:
               saved: m('edit.saved'),
               dirty: m('edit.dirty'),
               errors: { forbidden: m('errors.forbidden'), invalid_input: m('errors.invalid_input'), not_found: m('errors.not_found'), conflict: m('errors.conflict'), failed: m('errors.failed') },
-              editor: Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as SolutionEditorLabels,
+              editor: { ...(Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as Omit<SolutionEditorLabels, 'blocks'>), blocks: editorBlockLabels(kbBlocks, kbPaste) },
             }}
           />
         ) : (

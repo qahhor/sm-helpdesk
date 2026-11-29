@@ -17,6 +17,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { DocView } from '@/ui/doc/DocView';
+import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../actions';
 import { BlockDraftForm } from './BlockDraftForm';
@@ -70,7 +71,10 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
   const { done, error } = await searchParams;
   const canWrite = block.level >= KB_LEVELS.author && block.status === 'active';
   const viewLabels = { warning: s('view.warning'), info: s('view.info'), step: (n: number) => s('view.step', { n }) };
-  const editor = Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as SolutionEditorLabels;
+  const kbBlocks = await getTranslations('agent.kb.blocks');
+  const kbPaste = await getTranslations('agent.kb.paste');
+  // Веха K1, задача 1: кнопки и команда "/" новых блоков (в блоке нет изображений и другого блока: их не будет и в выборе).
+  const editor: SolutionEditorLabels = { ...(Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as Omit<SolutionEditorLabels, 'blocks'>), blocks: editorBlockLabels(kbBlocks, kbPaste) };
 
   return (
     <>

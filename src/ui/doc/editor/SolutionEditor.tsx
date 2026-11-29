@@ -7,7 +7,11 @@ import {
   BetweenHorizontalEnd,
   BetweenVerticalEnd,
   Bold,
+  Blocks,
+  ChevronsDownUp,
   Code,
+  FileCode,
+  FileText,
   Footprints,
   GripVertical,
   Heading2,
@@ -20,25 +24,35 @@ import {
   ListOrdered,
   Pilcrow,
   Redo2,
+  Subtitles,
   Table,
   Trash2,
   TriangleAlert,
   Undo2,
+  Video,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
-import { isAllowedHref } from '@/modules/hdk/api/doc-rules';
+import { ARTICLE_LINK_MAX, CAPTION_MAX, docMeasures, isAllowedHref, parseVideoUrl, stripInvisible, VIDEO_PROVIDERS } from '@/modules/hdk/api/doc-rules';
 import { cn } from '@/ui/cn';
+import type { EditorBlockLabels } from './block-labels';
 import { fromEditorJson, toEditorJson } from './convert';
-import { createSolutionExtensions, findingsKey, type ImageSrcResolver } from './extensions';
-import { cleanPastedHtml } from './word-paste';
+import { createSolutionExtensions, findingsKey, type ImageSrcResolver, type NodeLabels } from './extensions';
+import { pasteLimits } from './paste-limits';
+import { planPastedImages } from './paste-images';
+import { SlashMenu } from './SlashMenu';
+import { type SlashItem, SlashMenuExtension } from './slash-menu';
+import { cleanPastedHtml, type PasteReport } from './word-paste';
 import './editor.css';
 
 // Редактор решения на Tiptap (план M5, задача 1: проба). Блоки только из закрытого списка, панель своя,
 // из компонентов портала. Панель инструментов по образцу WAI-ARIA toolbar: одна остановка Tab, внутри
 // стрелки, Home и End. Перетаскивание шагов дублируется переносом с клавиатуры (Alt+Shift+стрелка).
 // Страницы клиента редактор не подключают никогда (проверяют линтер и tests/e2e/editor-isolation.spec.ts).
+//
+// Веха K1, задача 1 (KB-37, UX-W-13, KB-59; план K1, решения 16 и 17): кнопки и команда "/" для полного набора блоков,
+// подпись изображения, пределы документа при вставке, рисунки data: из вставки в загрузку через карантин страницы.
 
 export type SolutionEditorLabels = {
   area: string;
@@ -65,6 +79,8 @@ export type SolutionEditorLabels = {
   moveDown: string;
   undo: string;
   redo: string;
+  /** Веха K1, задача 1: подписи новых блоков, команды "/" и вставки. Без них новых кнопок и команды "/" нет. */
+  blocks?: EditorBlockLabels;
 };
 
 function StepView() {
@@ -79,7 +95,8 @@ function StepView() {
   );
 }
 
-type Tool = { key: keyof SolutionEditorLabels; icon: LucideIcon; run: (editor: Editor) => void; active?: (editor: Editor) => boolean; enabled?: (editor: Editor) => boolean };
+type Tool = { key: string; label: string; icon: LucideIcon; run: (editor: Editor) => void; active?: (editor: Editor) => boolean; enabled?: (editor: Editor) => boolean };
+type ToolSpec = Omit<Tool, 'label'> & { key: Exclude<keyof SolutionEditorLabels, 'blocks'> };
 
 type ImageSource = { fileId: string; alt: string } | (() => Promise<{ fileId: string; alt: string } | null>);
 
@@ -88,8 +105,19 @@ function insertImageNode(editor: Editor, image: { fileId: string; alt: string })
   editor.chain().focus().insertContent({ type: 'image', attrs: { fileId: image.fileId, alt: image.alt } }).run();
 }
 
-function tools(labels: SolutionEditorLabels, image: ImageSource): Tool[][] {
-  return [
+/** Повторно используемый блок, выбранный автором (окно выбора страницы, ReusablePicker). */
+export type PickedReusable = { blockId: string; name: string };
+
+type BlockActions = {
+  image: (editor: Editor) => void;
+  video: (editor: Editor) => void;
+  articleLink: (editor: Editor) => void;
+  reusable: ((editor: Editor) => void) | null;
+  caption: (editor: Editor) => void;
+};
+
+function stageOneTools(labels: SolutionEditorLabels, actions: BlockActions): Tool[][] {
+  const specs: ToolSpec[][] = [
     [
       { key: 'bold', icon: Bold, run: (e) => e.chain().focus().toggleBold().run(), active: (e) => e.isActive('bold') },
       { key: 'italic', icon: Italic, run: (e) => e.chain().focus().toggleItalic().run(), active: (e) => e.isActive('italic') },
@@ -117,19 +145,7 @@ function tools(labels: SolutionEditorLabels, image: ImageSource): Tool[][] {
       { key: 'step', icon: Footprints, run: (e) => e.chain().focus().toggleStep().run(), active: (e) => e.isActive('step') },
       { key: 'calloutWarning', icon: TriangleAlert, run: (e) => e.chain().focus().toggleCallout('warning').run(), active: (e) => e.isActive('callout', { tone: 'warning' }) },
       { key: 'calloutInfo', icon: Info, run: (e) => e.chain().focus().toggleCallout('info').run(), active: (e) => e.isActive('callout', { tone: 'info' }) },
-      {
-        key: 'image',
-        icon: ImagePlus,
-        run: (e) => {
-          if (typeof image !== 'function') return insertImageNode(e, image);
-          // Выбор изображения страницей: изображение встаёт туда, где был курсор.
-          const at = e.state.selection.from;
-          void image().then((result) => {
-            if (!result || e.isDestroyed) return;
-            e.chain().focus(at).insertContent({ type: 'image', attrs: { fileId: result.fileId, alt: result.alt } }).run();
-          });
-        },
-      },
+      { key: 'image', icon: ImagePlus, run: actions.image },
     ],
     [
       { key: 'table', icon: Table, run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run(), enabled: (e) => !e.isActive('table') },
@@ -144,18 +160,56 @@ function tools(labels: SolutionEditorLabels, image: ImageSource): Tool[][] {
       { key: 'redo', icon: Redo2, run: (e) => e.chain().focus().redo().run(), enabled: (e) => e.can().redo() },
     ],
   ];
+  return specs.map((group) => group.map((tool) => ({ ...tool, label: labels[tool.key] })));
+}
+
+/** Кнопки новых блоков K1 (KB-37): код, сворачиваемый блок, видео, ссылка на статью, повторно используемый блок, подпись. */
+function blockTools(labels: EditorBlockLabels, actions: BlockActions): Tool[] {
+  const tools: Tool[] = [
+    { key: 'codeBlock', label: labels.codeBlock, icon: FileCode, run: (e) => e.chain().focus().toggleCodeBlock().run(), active: (e) => e.isActive('codeBlock') },
+    { key: 'details', label: labels.details, icon: ChevronsDownUp, run: (e) => e.chain().focus().insertDetails().run(), enabled: (e) => !e.isActive('details') },
+  ];
+  // Видео появится, когда владелец утвердит сайты (VIDEO_PROVIDERS, вопрос 2 плана K1).
+  if (VIDEO_PROVIDERS.length > 0) tools.push({ key: 'video', label: labels.video, icon: Video, run: actions.video });
+  tools.push({ key: 'articleLink', label: labels.articleLink, icon: FileText, run: actions.articleLink });
+  if (actions.reusable) tools.push({ key: 'reusableBlock', label: labels.reusableBlock, icon: Blocks, run: actions.reusable });
+  tools.push({ key: 'caption', label: labels.caption, icon: Subtitles, run: actions.caption, enabled: (e) => e.isActive('image') });
+  return tools;
+}
+
+/** Пункты команды "/" (UX-W-13; план K1, решение 17): блоки KB-37 в порядке плана, затем заголовки и списки. */
+function slashItems(labels: SolutionEditorLabels, blocks: EditorBlockLabels, actions: BlockActions): SlashItem[] {
+  const items: (SlashItem | null)[] = [
+    { key: 'step', label: labels.step, keywords: blocks.keywords.step, run: (e) => e.chain().focus().toggleStep().run() },
+    { key: 'calloutWarning', label: labels.calloutWarning, keywords: blocks.keywords.calloutWarning, run: (e) => e.chain().focus().toggleCallout('warning').run() },
+    { key: 'calloutInfo', label: labels.calloutInfo, keywords: blocks.keywords.calloutInfo, run: (e) => e.chain().focus().toggleCallout('info').run() },
+    { key: 'table', label: labels.table, keywords: blocks.keywords.table, run: (e) => e.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run() },
+    { key: 'image', label: labels.image, keywords: blocks.keywords.image, run: actions.image },
+    VIDEO_PROVIDERS.length > 0 ? { key: 'video', label: blocks.video, keywords: blocks.keywords.video, run: actions.video } : null,
+    { key: 'codeBlock', label: blocks.codeBlock, keywords: blocks.keywords.codeBlock, run: (e) => e.chain().focus().toggleCodeBlock().run() },
+    { key: 'details', label: blocks.details, keywords: blocks.keywords.details, run: (e) => e.chain().focus().insertDetails().run() },
+    { key: 'articleLink', label: blocks.articleLink, keywords: blocks.keywords.articleLink, run: actions.articleLink },
+    actions.reusable ? { key: 'reusableBlock', label: blocks.reusableBlock, keywords: blocks.keywords.reusableBlock, run: actions.reusable } : null,
+    { key: 'heading2', label: labels.heading2, run: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
+    { key: 'heading3', label: labels.heading3, run: (e) => e.chain().focus().setHeading({ level: 3 }).run() },
+    { key: 'bulletList', label: labels.bulletList, run: (e) => e.chain().focus().toggleBulletList().run() },
+    { key: 'orderedList', label: labels.orderedList, run: (e) => e.chain().focus().toggleOrderedList().run() },
+  ];
+  return items.filter((item): item is SlashItem => item !== null);
 }
 
 function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionEditorLabels; groups: Tool[][] }) {
+  // Набор кнопок может смениться (подписи, выбор блока): состояние считается по ключам, а не по функциям.
+  const keys = groups.flat().map((tool) => tool.key).join(' ');
   const flat = groups.flat();
   const [focusIndex, setFocusIndex] = useState(0);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   // Состояние кнопок пересчитывается при каждой правке и смене выделения.
   const state = useEditorState({
     editor,
-    selector: ({ editor: e }) => flat.map((tool) => ({ active: tool.active?.(e) ?? false, enabled: tool.enabled?.(e) ?? true })),
+    selector: ({ editor: e }) => ({ keys, state: flat.map((tool) => ({ active: tool.active?.(e) ?? false, enabled: tool.enabled?.(e) ?? true })) }),
     equalityFn: (a, b) => JSON.stringify(a) === JSON.stringify(b),
-  });
+  })?.state;
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const moves: Record<string, number> = { ArrowRight: focusIndex + 1, ArrowLeft: focusIndex - 1, Home: 0, End: flat.length - 1 };
@@ -183,8 +237,8 @@ function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionE
                 }}
                 type="button"
                 tabIndex={i === focusIndex ? 0 : -1}
-                aria-label={labels[tool.key]}
-                title={labels[tool.key]}
+                aria-label={tool.label}
+                title={tool.label}
                 aria-pressed={tool.active ? active : undefined}
                 disabled={!enabled}
                 onFocus={() => setFocusIndex(i)}
@@ -218,6 +272,15 @@ export type SolutionEditorProps = {
   pickImage: ImageSource;
   /** Снимок экрана вставлен из буфера прямо в текст: страница открывает окно разметки (UX-W-03). */
   onPasteImage?: ((file: File) => void) | undefined;
+  /**
+   * Веха K1: рисунки data: из вставленного HTML уже файлами (PNG, JPEG, WebP до 5 МБ, в пределе 60 изображений).
+   * Страница загружает их через карантин и вставляет готовые изображения. Без обработчика рисунки не вставляются.
+   */
+  onPasteImages?: ((files: File[]) => void) | undefined;
+  /** Веха K1: выбор повторно используемого блока страницей. Без него кнопки и пункта "/" нет. */
+  pickReusable?: (() => Promise<PickedReusable | null>) | undefined;
+  /** Веха K1: название и страница повторно используемого блока для заставки в редакторе. */
+  reusableBlock?: ((blockId: string) => { name: string; href: string } | null) | undefined;
   /** Блоки с находками проверки FR-SOL-04: подсвечиваются (задача 4). */
   findingIds?: readonly string[];
   /** Готовый редактор: страница вставляет изображение после окна разметки. */
@@ -230,26 +293,140 @@ export type SolutionEditorProps = {
   exposeForTests?: boolean;
 };
 
-export function SolutionEditor({ initial, labels, imageSrc, pickImage, onPasteImage, findingIds, onReady, editable = true, onChange, exposeForTests }: SolutionEditorProps) {
+export function SolutionEditor({
+  initial,
+  labels,
+  imageSrc,
+  pickImage,
+  onPasteImage,
+  onPasteImages,
+  pickReusable,
+  reusableBlock,
+  findingIds,
+  onReady,
+  editable = true,
+  onChange,
+  exposeForTests,
+}: SolutionEditorProps) {
   const pasteImage = useRef(onPasteImage);
+  const pasteImages = useRef(onPasteImages);
+  // Блоки, выбранные в этом сеансе: заставка показывает название и до перезагрузки страницы.
+  const [picked] = useState(() => new Map<string, PickedReusable>());
+  const pasteReport = useRef<PasteReport | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     pasteImage.current = onPasteImage;
-  }, [onPasteImage]);
+    pasteImages.current = onPasteImages;
+  }, [onPasteImage, onPasteImages]);
+  const blocks = labels.blocks;
+  const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+
+  const actions = useMemo<BlockActions>(() => {
+    const at = (e: Editor) => e.state.selection.from;
+    return {
+      image: (e) => {
+        if (typeof pickImage !== 'function') return insertImageNode(e, pickImage);
+        // Выбор изображения страницей: изображение встаёт туда, где был курсор.
+        const from = at(e);
+        void pickImage().then((result) => {
+          if (!result || e.isDestroyed) return;
+          e.chain().focus(from).insertContent({ type: 'image', attrs: { fileId: result.fileId, alt: result.alt } }).run();
+        });
+      },
+      video: (e) => {
+        if (!blocks) return;
+        const href = window.prompt(blocks.videoPrompt, 'https://')?.trim();
+        if (!href) return;
+        const parsed = parseVideoUrl(href);
+        if (!parsed) return setNotice(blocks.videoInvalid);
+        e.chain().focus().insertContent({ type: 'video', attrs: { ...parsed, title: '' } }).run();
+      },
+      articleLink: (e) => {
+        if (!blocks) return;
+        const value = window.prompt(blocks.articleLinkPrompt)?.trim().replace(/^№\s*/, '');
+        if (!value) return;
+        const number = Number(value);
+        if (!Number.isInteger(number) || number < 1 || number > ARTICLE_LINK_MAX) return setNotice(blocks.articleLinkInvalid);
+        e.chain().focus().insertContent({ type: 'articleLink', attrs: { articleNumber: number } }).run();
+      },
+      reusable: pickReusable
+        ? (e) => {
+            const from = at(e);
+            void pickReusable().then((result) => {
+              if (!result || e.isDestroyed) return;
+              picked.set(result.blockId.toLowerCase(), result);
+              e.chain().focus(from).insertContent({ type: 'reusableBlock', attrs: { blockId: result.blockId } }).run();
+            });
+          }
+        : null,
+      caption: (e) => {
+        if (!blocks || !e.isActive('image')) return;
+        const value = window.prompt(blocks.captionPrompt, e.getAttributes('image').caption ?? '');
+        if (value === null) return;
+        const caption = stripInvisible(value).trim().slice(0, CAPTION_MAX);
+        e.chain().focus().updateAttributes('image', { caption: caption === '' ? null : caption }).run();
+      },
+    };
+  }, [blocks, pickImage, pickReusable, picked]);
+  const items = useMemo(() => (blocks ? slashItems(labels, blocks, actions) : []), [labels, blocks, actions]);
+
+  const nodeLabels: NodeLabels | undefined = blocks
+    ? {
+        video: blocks.video,
+        articleLink: (number) => fill(blocks.articleLinkLabel, { number }),
+        reusable: blocks.reusableBlock,
+        reusableOpen: blocks.reusableOpen,
+        reusableBlock: (blockId) => {
+          // Список блоков страница передаёт один раз: редактор создаётся с ним и не пересоздаётся.
+          const known = reusableBlock?.(blockId);
+          if (known) return known;
+          const fresh = picked.get(blockId.toLowerCase());
+          return fresh ? { name: fresh.name, href: '' } : null;
+        },
+      }
+    : undefined;
+
   const editor = useEditor({
     editable,
-    extensions: createSolutionExtensions({ stepView: ReactNodeViewRenderer(StepView), imageSrc }),
+    extensions: createSolutionExtensions({
+      stepView: ReactNodeViewRenderer(StepView),
+      imageSrc,
+      ...(nodeLabels ? { nodeLabels } : {}),
+      extra: [
+        // Команда "/": пункты кладёт эффект ниже (setSlashItems), расширение читает их при каждом нажатии.
+        SlashMenuExtension,
+        // Пределы KB-59 и 400 блоков при вставке: вставка сверх предела не применяется, автор видит почему.
+        pasteLimits(() => blocks && setNotice(blocks.pasteTooLarge)),
+      ],
+    }),
     content: toEditorJson(initial),
     immediatelyRender: false,
     injectCSS: false,
     editorProps: {
       attributes: { class: 'doc-editor', 'aria-label': labels.area, 'aria-multiline': 'true', role: 'textbox' },
-      transformPastedHTML: cleanPastedHtml,
+      transformPastedHTML: (html) =>
+        cleanPastedHtml(html, (report) => {
+          pasteReport.current = report;
+        }),
+      // Невидимые знаки и знаки направления письма уходят и из вставки обычного текста (план K1, решение 16).
+      transformPastedText: (text) => stripInvisible(text),
       // Снимок экрана из буфера: файл, а не HTML. Его забирает окно разметки страницы.
-      handlePaste: (_view, event) => {
+      handlePaste: (view, event) => {
+        const report = pasteReport.current;
+        pasteReport.current = null;
         const file = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith('image/'));
-        if (!file || !pasteImage.current) return false;
-        pasteImage.current(file);
-        return true;
+        if (file && pasteImage.current) {
+          pasteImage.current(file);
+          return true;
+        }
+        if (report && (report.dataImages.length > 0 || report.dropped > 0)) {
+          const existing = docMeasures({ blocks: view.state.doc.toJSON().content ?? [] }).images;
+          const plan = pasteImages.current ? planPastedImages(report.dataImages, existing) : { files: [], refused: report.dataImages.length };
+          const notInserted = report.dropped + plan.refused;
+          if (plan.files.length > 0) queueMicrotask(() => pasteImages.current?.(plan.files));
+          if (notInserted > 0 && labels.blocks) setNotice(fill(labels.blocks.pasteDropped, { count: notInserted }));
+        }
+        return false;
       },
     },
     onUpdate: ({ editor: e }) => onChange?.(fromEditorJson(e.getJSON())),
@@ -260,6 +437,10 @@ export function SolutionEditor({ initial, labels, imageSrc, pickImage, onPasteIm
     if (!editor || editor.isDestroyed) return;
     editor.view.dispatch(editor.state.tr.setMeta(findingsKey, new Set(findingKey ? findingKey.split(' ') : [])));
   }, [editor, findingKey]);
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.commands.setSlashItems(items);
+  }, [editor, items]);
 
   useEffect(() => {
     if (editor && onReady) onReady({ insertImage: (image) => insertImageNode(editor, image) });
@@ -274,10 +455,17 @@ export function SolutionEditor({ initial, labels, imageSrc, pickImage, onPasteIm
   }, [editor, exposeForTests]);
 
   if (!editor) return <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />;
+  const groups = stageOneTools(labels, actions);
+  if (blocks) groups.splice(3, 0, blockTools(blocks, actions));
   return (
-    <div className="rounded-card border border-border bg-card">
-      {editable && <Toolbar editor={editor} labels={labels} groups={tools(labels, pickImage)} />}
+    <div className="relative rounded-card border border-border bg-card">
+      {editable && <Toolbar editor={editor} labels={labels} groups={groups} />}
+      {/* Что вставка или кнопка не перенесли в документ: объявляется экранному чтению. */}
+      <p role="status" className={cn('px-4 text-sm text-secondary-foreground', notice ? 'pt-2' : 'sr-only')} data-testid="editor-notice">
+        {notice}
+      </p>
       <EditorContent editor={editor} />
+      {editable && blocks && <SlashMenu editor={editor} items={items} labels={blocks} />}
     </div>
   );
 }

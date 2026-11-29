@@ -658,7 +658,9 @@
       "view": {
         "warning": "Warning",
         "info": "Note",
-        "step": "Step {n}"
+        "step": "Step {n}",
+        "articleUnavailable": "Article unavailable",
+        "video": "Watch on the video site"
       },
       "feedback": {
         "question": "Did this solution help?",
@@ -5601,6 +5603,58 @@
         "failed": "That did not work. Try again.",
         "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
         "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now."
+      },
+      "blocks": {
+        "codeBlock": "Error text or code",
+        "details": "Collapsible block",
+        "video": "Video",
+        "videoPrompt": "Link to a video on an allowed site",
+        "videoInvalid": "A video can only be inserted from an allowed site",
+        "articleLink": "Link to an article",
+        "articleLinkPrompt": "Article number",
+        "articleLinkInvalid": "The article number is a whole number, for example 1042",
+        "articleLinkLabel": "Link to article No. {number}",
+        "reusableBlock": "Reusable block",
+        "reusableOpen": "Open block",
+        "caption": "Image caption",
+        "captionPrompt": "Caption under the image, up to 300 characters. An empty caption removes it.",
+        "slashMenu": "Insert block",
+        "slashEmpty": "No such block",
+        "keywords": {
+          "step": "step instruction",
+          "calloutWarning": "warning attention",
+          "calloutInfo": "tip note",
+          "table": "table",
+          "image": "image screenshot picture",
+          "video": "video",
+          "codeBlock": "code error error text",
+          "details": "collapsible details more",
+          "articleLink": "link article",
+          "reusableBlock": "reusable block fragment"
+        },
+        "view": {
+          "articleUnavailable": "Article unavailable",
+          "video": "Watch on the video site",
+          "reusable": "Reusable block",
+          "reusableOpen": "Open block"
+        },
+        "picker": {
+          "title": "Reusable block",
+          "description": "Choose a block. Readers will see the text of its published version in the article language.",
+          "search": "Search by name",
+          "empty": "No suitable blocks",
+          "insert": "Insert",
+          "close": "Close",
+          "published": "Published: {languages}",
+          "notPublished": "Not published yet",
+          "emptyHint": "A block can be inserted if it is active and its audience is not narrower than the article audience."
+        }
+      },
+      "paste": {
+        "dropped": "Images not inserted: {count}. Upload them as files.",
+        "tooLarge": "Text not inserted: an article can have up to 200 KB of text, 60 images and 400 blocks.",
+        "uploading": "Uploading images from the paste: {count}",
+        "failed": "Images from the paste not uploaded: {count}. Upload them as files."
       }
     }
   },

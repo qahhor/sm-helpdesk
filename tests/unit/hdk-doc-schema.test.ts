@@ -1,5 +1,16 @@
 import { describe, expect, test } from 'vitest';
-import { BLOCK_TYPES, collectImageFileIds, MAX_BLOCKS, parseSolutionDoc, safeParseSolutionDoc } from '@/modules/hdk/doc-schema';
+import {
+  BLOCK_TYPES,
+  collectArticleLinks,
+  collectImageFileIds,
+  DOC_IMAGES_MAX,
+  DOC_TEXT_MAX_BYTES,
+  MAX_BLOCKS,
+  parseSolutionDoc,
+  safeParseSolutionDoc,
+  VIDEO_PROVIDERS,
+  videoNodeFor,
+} from '@/modules/hdk/doc-schema';
 import everyBlock from '../fixtures/doc/every-block.json';
 
 // Документ решения (план M5, решение 1 и задача 2; ТЗ 18.10): закрытый список блоков этапа 1, у каждого
@@ -15,7 +26,10 @@ const img = (id: string, attrs: Record<string, unknown> = {}) => ({ type: 'image
 
 test('закрытый список блоков этапа 1 совпадает с планом M5 (задача 2)', () => {
   // Веха K1, задача 6: повторно используемый блок (решение 0206).
-  expect([...BLOCK_TYPES].sort()).toEqual(['bulletList', 'callout', 'heading', 'image', 'orderedList', 'paragraph', 'step', 'table', 'reusableBlock'].sort());
+  // Веха K1, задача 1: полный набор KB-37 (решения 1 и 2 плана K1).
+  expect([...BLOCK_TYPES].sort()).toEqual(
+    ['bulletList', 'callout', 'heading', 'image', 'orderedList', 'paragraph', 'step', 'table', 'reusableBlock', 'video', 'codeBlock', 'details', 'articleLink'].sort(),
+  );
 });
 
 test('документ со всеми видами блоков проходит схему без изменений', () => {
@@ -36,7 +50,7 @@ test('шаг начинается с текста, изображение пер
 });
 
 describe('отклоняется', () => {
-  test('неизвестный блок', () => rejected(doc({ type: 'codeBlock', attrs: { id: 'code0000001' }, content: [{ type: 'text', text: 'x' }] })));
+  test('неизвестный блок', () => rejected(doc({ type: 'mermaid', attrs: { id: 'code0000001' }, content: [{ type: 'text', text: 'x' }] })));
   test('блок без идентификатора', () => rejected(doc({ type: 'paragraph', content: [{ type: 'text', text: 'x' }] })));
   test('короткий идентификатор', () => rejected(doc(p('abc', 'x'))));
   test('повтор идентификатора в документе', () => {
@@ -93,7 +107,8 @@ test.each(withExtra)('неизвестный атрибут: %s', (_, block) => 
 
 test('каждый допустимый вид блока проходит схему по отдельности', () => {
   const blocks = (everyBlock as { blocks: { type: string }[] }).blocks;
-  expect(new Set(blocks.map((b) => b.type))).toEqual(new Set(BLOCK_TYPES));
+  // Видео в образце нет, пока перечень разрешённых сайтов пуст (ждёт решения владельца, вопрос 2 плана K1).
+  expect(new Set(blocks.map((b) => b.type))).toEqual(new Set(BLOCK_TYPES.filter((type) => type !== 'video' || VIDEO_PROVIDERS.length > 0)));
   for (const block of blocks) expect(safeParseSolutionDoc(doc(block)).success, block.type).toBe(true);
 });
 
@@ -106,4 +121,91 @@ test('ссылки документа на файлы собираются из 
 test('допустимые ссылки: https и внутренние', () => {
   for (const href of ['https://smartup.uz/docs?a=1#b', '/help/a/12-slug', '/ru/tickets/new'])
     expect(safeParseSolutionDoc(doc({ type: 'paragraph', attrs: { id: 'p0000000001' }, content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href } }] }] })).success).toBe(true);
+});
+
+// Веха K1, задача 1: новые блоки KB-37 и пределы KB-59 (план K1, решения 2 и 3).
+describe('новые блоки K1', () => {
+  const video = (attrs: Record<string, unknown>) => ({ type: 'video', attrs: { id: 'video000001', provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Как провести документ', ...attrs } });
+
+  test('video accepts only listed providers and rejects a url attribute', () => {
+    // Перечень пуст до решения владельца: никакое видео схему не проходит.
+    expect(VIDEO_PROVIDERS).toEqual([]);
+    rejected(doc(video({})));
+    // Со списком (так его включит решение владельца) проходит только поставщик из списка и без адреса.
+    const listed = videoNodeFor(['youtube']);
+    expect(listed.safeParse(video({})).success).toBe(true);
+    expect(listed.safeParse(video({ provider: 'rutube' })).success).toBe(false);
+    expect(listed.safeParse(video({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' })).success).toBe(false);
+    expect(listed.safeParse(video({ videoId: 'javascript:alert(1)' })).success).toBe(false);
+    expect(listed.safeParse(video({ videoId: '../../x' })).success).toBe(false);
+  });
+
+  test('codeBlock keeps plain text without marks', () => {
+    const code = { type: 'codeBlock', attrs: { id: 'code0000001' }, content: [{ type: 'text', text: 'select 1\n  from dual' }] };
+    expect(parseSolutionDoc(doc(code)).blocks[0]).toEqual(code);
+    expect(parseSolutionDoc(doc({ type: 'codeBlock', attrs: { id: 'code0000001' } })).blocks).toHaveLength(1);
+    rejected(doc({ ...code, content: [{ type: 'text', text: 'x', marks: [{ type: 'bold' }] }] }));
+    rejected(doc({ ...code, attrs: { id: 'code0000001', language: 'sql' } }));
+    rejected(doc({ ...code, content: [{ type: 'hardBreak' }] }));
+    rejected(doc({ ...code, content: [{ type: 'text', text: 'x'.repeat(20_001) }] }));
+  });
+
+  test('details needs a summary first and refuses nested details', () => {
+    const summary = { type: 'detailsSummary', content: [{ type: 'text', text: 'Подробнее' }] };
+    const details = (...content: unknown[]) => ({ type: 'details', attrs: { id: 'details0001' }, content });
+    expect(safeParseSolutionDoc(doc(details(summary, p('pdetail0001', 'x')))).success).toBe(true);
+    expect(safeParseSolutionDoc(doc(details(summary, img('img00000001'), { type: 'step', attrs: { id: 'step0000001' }, content: [p('pstep000001', 'x')] }))).success).toBe(true);
+    rejected(doc(details(p('pdetail0001', 'x'))));
+    rejected(doc(details(summary)));
+    rejected(doc(details(summary, details(summary, p('pdetail0002', 'x')))));
+    rejected(doc(details({ ...summary, content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: 'https://smartup.uz' } }] }] }, p('pdetail0001', 'x'))));
+    rejected(doc(details({ ...summary, attrs: { open: true } }, p('pdetail0001', 'x'))));
+  });
+
+  test('articleLink accepts a number only', () => {
+    const link = (attrs: Record<string, unknown>) => ({ type: 'articleLink', attrs: { id: 'alink000001', ...attrs } });
+    expect(safeParseSolutionDoc(doc(link({ articleNumber: 42 }))).success).toBe(true);
+    rejected(doc(link({ articleNumber: '42' })));
+    rejected(doc(link({ articleNumber: 0 })));
+    rejected(doc(link({ articleNumber: 1.5 })));
+    rejected(doc(link({ articleNumber: 42, href: '/ru/help/a/42' })));
+    rejected(doc(link({ articleNumber: 42, title: 'Чужой заголовок' })));
+    expect(collectArticleLinks(parseSolutionDoc(doc(link({ articleNumber: 42 }), { ...link({ articleNumber: 42 }), attrs: { id: 'alink000002', articleNumber: 42 } }, { ...link({}), attrs: { id: 'alink000003', articleNumber: 7 } })))).toEqual([42, 7]);
+  });
+
+  test('reusableBlock accepts a uuid only', () => {
+    const block = (blockId: unknown) => ({ type: 'reusableBlock', attrs: { id: 'reuse0000001', blockId } });
+    expect(safeParseSolutionDoc(doc(block('019ab8c0-0000-7000-8000-0000000000bb'))).success).toBe(true);
+    rejected(doc(block('42')));
+    rejected(doc(block('<script>')));
+    rejected(doc({ ...block('019ab8c0-0000-7000-8000-0000000000bb'), content: [p('p0000000001', 'x')] }));
+  });
+
+  test(`document over ${DOC_TEXT_MAX_BYTES / 1000} KB of text is refused`, () => {
+    // Кириллица: два байта на знак, предел считается в байтах UTF-8.
+    const chunk = 'я'.repeat(5000);
+    const fits = Array.from({ length: 20 }, (_, i) => p(`ptext${String(i).padStart(6, '0')}`, chunk));
+    expect(safeParseSolutionDoc(doc(...fits)).success).toBe(true);
+    rejected(doc(...fits, p('ptextover01', 'я')));
+  });
+
+  test(`document with ${DOC_IMAGES_MAX + 1} images is refused`, () => {
+    const images = (n: number) => Array.from({ length: n }, (_, i) => img(`img${String(i).padStart(8, '0')}`));
+    expect(safeParseSolutionDoc(doc(...images(DOC_IMAGES_MAX))).success).toBe(true);
+    rejected(doc(...images(DOC_IMAGES_MAX + 1)));
+    // Изображения внутри шагов и сворачиваемых блоков считаются вместе с верхним уровнем.
+    const step = { type: 'step', attrs: { id: 'stepimg0001' }, content: [p('pstepimg001', 'x'), img('imgstep0001')] };
+    rejected(doc(...images(DOC_IMAGES_MAX), step));
+  });
+
+  test('image caption over 300 chars is refused', () => {
+    expect(safeParseSolutionDoc(doc(img('img00000001', { caption: 'Подпись' }))).success).toBe(true);
+    expect(safeParseSolutionDoc(doc(img('img00000001', { caption: null }))).success).toBe(true);
+    rejected(doc(img('img00000001', { caption: 'x'.repeat(301) })));
+  });
+
+  test('text with direction overrides or a NUL character is refused', () => {
+    for (const bad of ['abc\u202edcba', 'x\u2066y', 'a\u0000b']) rejected(doc(p('p0000000001', bad)));
+    rejected(doc({ type: 'codeBlock', attrs: { id: 'code0000001' }, content: [{ type: 'text', text: 'if (a\u202e) {}' }] }));
+  });
 });

@@ -221,3 +221,22 @@ describe('фразы, обращённые к модели', () => {
     expect(state.needsConfirm).toBe(true);
   });
 });
+
+// Веха K1, задача 1: текст новых блоков KB-37 входит в текст для поиска и в проверку FR-SOL-04 (план K1, файлы задачи 1).
+test('code, details and image caption are part of the body text and the checks; video only by its title', () => {
+  const blocks = [
+    { type: 'codeBlock', attrs: { id: 'code0000001' }, content: [{ type: 'text', text: 'ORA-20001\nat sale.post' }] },
+    {
+      type: 'details',
+      attrs: { id: 'details0001' },
+      content: [{ type: 'detailsSummary', content: [{ type: 'text', text: 'Если склад не задан' }] }, p('pdetails001', 'Звоните +998 90 123 45 67')],
+    },
+    { type: 'image', attrs: { id: 'img00000001', fileId: '019ab8c0-0000-7000-8000-0000000000aa', alt: '', caption: 'Окно остатков' } },
+    { type: 'video', attrs: { id: 'video000001', provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Как провести документ' } },
+    { type: 'articleLink', attrs: { id: 'alink000001', articleNumber: 42 } },
+  ] as unknown as SolutionDoc['blocks'];
+  const text = solutionBodyText({ version: 1, blocks });
+  expect(text.split('\n')).toEqual(['ORA-20001', 'at sale.post', 'Если склад не задан', 'Звоните +998 90 123 45 67', 'Окно остатков', 'Как провести документ']);
+  const findings = checkSolution({ title: 'x', doc: { version: 1, blocks } }, { allowedDomains: [] });
+  expect(findings.some((finding) => finding.kind === 'phone' && finding.blockId === 'pdetails001')).toBe(true);
+});

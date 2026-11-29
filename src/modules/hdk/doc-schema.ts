@@ -1,5 +1,26 @@
 import { z } from 'zod';
-import { BLOCK_ID, CALLOUT_TONES, FILE_ID, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, MARK_TYPES, MAX_BLOCKS } from './doc-rules';
+import {
+  ARTICLE_LINK_MAX,
+  BLOCK_ID,
+  CALLOUT_TONES,
+  CAPTION_MAX,
+  CODE_TEXT_MAX,
+  DOC_IMAGES_MAX,
+  DOC_TEXT_MAX_BYTES,
+  docMeasures,
+  FILE_ID,
+  FORBIDDEN_TEXT_CHARS,
+  HEADING_LEVELS,
+  ID_NODE_TYPES,
+  isAllowedHref,
+  MARK_TYPES,
+  MAX_BLOCKS,
+  TEXT_NODE_MAX,
+  VIDEO_ID,
+  VIDEO_PROVIDERS,
+  VIDEO_TITLE_MAX,
+  type VideoProvider,
+} from './doc-rules';
 import { type ReusableBlockNode, reusableBlockNode } from './reusable-node';
 
 export * from './doc-rules';
@@ -18,8 +39,12 @@ export * from './doc-rules';
 // по праву читателя: клиенту GET /help/a/{ref}/files/{fileId}, который отдаёт файл, только если он упомянут в видимой
 // клиенту строке hdk_published (колонка file_ids, задача 4); сотруднику адрес рабочего места (задача 3). Чужой адрес,
 // data: или путь к произвольному ресурсу портала в документ попасть не могут.
+//
+// Веха K1, задача 1 (KB-36, KB-37, KB-59; план K1, решения 1-3): видео без адреса (поставщик из перечня и его
+// идентификатор), код без отметок, сворачиваемый блок с заголовком, ссылка на статью только номером, подпись
+// изображения; пределы текста и изображений считает superRefine. Формат документа прежний ({ version: 1 }).
 
-const MAX_TEXT = 10_000;
+const MAX_TEXT = TEXT_NODE_MAX;
 const MAX_TABLE_ROWS = 200;
 const MAX_TABLE_COLS = 20;
 const MAX_LIST_DEPTH = 3;
@@ -33,9 +58,17 @@ const markSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('link'), attrs: z.strictObject({ href: z.string().refine(isAllowedHref, 'ссылка вне списка допустимых') }) }),
 ]);
 
+/** Текст без подмены направления письма и без NUL (план K1, решение 16): так и у вставки в обход редактора. */
+const safeText = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((text) => !FORBIDDEN_TEXT_CHARS.test(text), 'недопустимый знак в тексте');
+
 const textNode = z.strictObject({
   type: z.literal('text'),
-  text: z.string().min(1).max(MAX_TEXT),
+  text: safeText(MAX_TEXT),
   marks: z
     .array(markSchema)
     .max(MARK_TYPES.length)
@@ -57,7 +90,36 @@ const image = z.strictObject({
     id: blockId,
     fileId: z.string().regex(FILE_ID, 'ссылка на файл решения'),
     alt: z.string().max(300).nullable(),
+    // Подпись под изображением (KB-37, веха K1): текст на языке документа. У документов этапа 1 её нет.
+    caption: z.string().max(CAPTION_MAX).refine((text) => !FORBIDDEN_TEXT_CHARS.test(text)).nullable().optional(),
   }),
+});
+/** Текст без отметок: код и заголовок сворачиваемого блока. */
+const plainText = (max: number) => z.strictObject({ type: z.literal('text'), text: safeText(max) });
+
+/** Видео по списку поставщиков. Адреса в документе нет: страницу видео строит отрисовка из кода поставщика. */
+export function videoNodeFor(providers: readonly VideoProvider[]) {
+  return z.strictObject({
+    type: z.literal('video'),
+    attrs: z.strictObject({
+      id: z.string().regex(BLOCK_ID),
+      provider: z.string().refine((value) => (providers as readonly string[]).includes(value), 'сайт видео вне списка'),
+      videoId: z.string().regex(VIDEO_ID),
+      title: z.string().max(VIDEO_TITLE_MAX).refine((text) => !FORBIDDEN_TEXT_CHARS.test(text)),
+    }),
+  });
+}
+const video = videoNodeFor(VIDEO_PROVIDERS);
+const codeBlock = z.strictObject({
+  type: z.literal('codeBlock'),
+  attrs: z.strictObject({ id: blockId }),
+  // Код это один текст без отметок, переводы строки внутри текста (план K1, решение 2).
+  content: z.array(plainText(CODE_TEXT_MAX)).max(1).optional(),
+});
+const articleLink = z.strictObject({
+  type: z.literal('articleLink'),
+  // Только номер: заголовок и адрес берёт отрисовка из видимой читателю копии (K-T3).
+  attrs: z.strictObject({ id: blockId, articleNumber: z.int().min(1).max(ARTICLE_LINK_MAX) }),
 });
 
 export type TextNode = z.infer<typeof textNode>;
@@ -66,6 +128,9 @@ export type Mark = z.infer<typeof markSchema>;
 export type ParagraphNode = z.infer<typeof paragraph>;
 export type HeadingNode = z.infer<typeof heading>;
 export type ImageNode = z.infer<typeof image>;
+export type VideoNode = { type: 'video'; attrs: { id: string; provider: VideoProvider; videoId: string; title: string } };
+export type CodeBlockNode = z.infer<typeof codeBlock>;
+export type ArticleLinkNode = z.infer<typeof articleLink>;
 export type ListItemNode = { type: 'listItem'; content: [ParagraphNode, ...(ParagraphNode | ListNode)[]] };
 export type BulletListNode = { type: 'bulletList'; attrs: { id: string }; content: ListItemNode[] };
 export type OrderedListNode = { type: 'orderedList'; attrs: { id: string; start: number }; content: ListItemNode[] };
@@ -108,15 +173,39 @@ const table = z.strictObject({
   content: z.array(z.strictObject({ type: z.literal('tableRow'), content: z.array(cell).min(1).max(MAX_TABLE_COLS) })).min(1).max(MAX_TABLE_ROWS),
 });
 
+const detailsSummary = z.strictObject({ type: z.literal('detailsSummary'), content: z.array(plainText(MAX_TEXT)).max(1).optional() });
+const detailsBody = z.union([paragraph, list, step, image]);
+const details = z.strictObject({
+  type: z.literal('details'),
+  attrs: z.strictObject({ id: blockId }),
+  // Первым узлом заголовок блока, дальше хотя бы один блок; вложенного сворачиваемого блока нет (план K1, решение 2).
+  content: z.tuple([detailsSummary, detailsBody], detailsBody).check(z.maxLength(100)),
+});
+
 export type StepNode = z.infer<typeof step>;
+export type DetailsSummaryNode = z.infer<typeof detailsSummary>;
+export type DetailsNode = { type: 'details'; attrs: { id: string }; content: [DetailsSummaryNode, ...(ParagraphNode | ListNode | StepNode | ImageNode)[]] };
 export type CalloutNode = { type: 'callout'; attrs: { id: string; tone: (typeof CALLOUT_TONES)[number] }; content: (ParagraphNode | ListNode)[] };
 export type TableNode = z.infer<typeof table>;
 export type TableCellNode = z.infer<typeof cell>;
 // Веха K1, задача 6: повторно используемый блок (узел задан в reusable-node.ts, поток Г).
-export type Block = HeadingNode | ParagraphNode | ListNode | StepNode | CalloutNode | TableNode | ImageNode | ReusableBlockNode;
+// Веха K1, задача 1: видео, код, сворачиваемый блок и ссылка на статью (KB-37).
+export type Block =
+  | HeadingNode
+  | ParagraphNode
+  | ListNode
+  | StepNode
+  | CalloutNode
+  | TableNode
+  | ImageNode
+  | ReusableBlockNode
+  | VideoNode
+  | CodeBlockNode
+  | DetailsNode
+  | ArticleLinkNode;
 export type SolutionDoc = { version: 1; blocks: Block[] };
 
-const block = z.union([heading, paragraph, list, step, callout, table, image, reusableBlockNode]);
+const block = z.union([heading, paragraph, list, step, callout, table, image, reusableBlockNode, video, codeBlock, details, articleLink]);
 
 /** Все идентификаторы блоков документа в порядке обхода. */
 export function collectBlockIds(value: unknown): string[] {
@@ -142,6 +231,13 @@ export function collectImageFileIds(doc: SolutionDoc): string[] {
   return [...ids];
 }
 
+/** Номера статей, на которые ссылается документ, без повторов, в порядке обхода (проверка при сохранении, отрисовка). */
+export function collectArticleLinks(doc: SolutionDoc): number[] {
+  const numbers = new Set<number>();
+  for (const block of doc.blocks) if (block.type === 'articleLink') numbers.add(block.attrs.articleNumber);
+  return [...numbers];
+}
+
 export const solutionDocSchema = z
   .strictObject({ version: z.literal(1), blocks: z.array(block).max(MAX_BLOCKS) })
   .superRefine((value, ctx) => {
@@ -150,6 +246,9 @@ export const solutionDocSchema = z
       if (seen.has(id)) ctx.addIssue({ code: 'custom', message: `идентификатор блока повторяется: ${id}` });
       seen.add(id);
     }
+    const { textBytes, images } = docMeasures(value);
+    if (textBytes > DOC_TEXT_MAX_BYTES) ctx.addIssue({ code: 'custom', message: `текст документа больше ${DOC_TEXT_MAX_BYTES} байт` });
+    if (images > DOC_IMAGES_MAX) ctx.addIssue({ code: 'custom', message: `изображений больше ${DOC_IMAGES_MAX}` });
   }) as unknown as z.ZodType<SolutionDoc>;
 
 /** Проверка документа перед сохранением и перед отрисовкой. Бросает ошибку Zod. */

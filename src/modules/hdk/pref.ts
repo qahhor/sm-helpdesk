@@ -32,8 +32,12 @@ export const TRANSLATION_STATUSES = ['machine', 'reviewed', 'outdated'] as const
 export type TranslationStatus = (typeof TRANSLATION_STATUSES)[number];
 export const FILE_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export type FileMime = (typeof FILE_MIMES)[number];
-/** Изображение решения до 10 МБ (решение 13). */
-export const FILE_MAX_BYTES = 10 * 1024 * 1024;
+/**
+ * Изображение статьи до 5 МБ (KB-59, ТЗ строка 4169; веха K1, задача 1, решение 0201). Этап 1 давал решениям 10 МБ
+ * (решение 13 плана M5): новые загрузки держит этот предел (ссылка на загрузку и сверка размера), уже загруженные
+ * изображения до 10 МБ остаются, поэтому ограничение базы hdk_article_files_c2 не менялось.
+ */
+export const FILE_MAX_BYTES = 5 * 1024 * 1024;
 export const FILE_SCAN_STATUSES = ['pending', 'clean', 'infected', 'rejected'] as const;
 export type FileScanStatus = (typeof FILE_SCAN_STATUSES)[number];
 export const SEARCH_KINDS = ['article', 'idea'] as const;

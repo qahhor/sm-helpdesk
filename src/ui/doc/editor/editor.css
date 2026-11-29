@@ -193,3 +193,53 @@ img.ProseMirror-separator {
   outline-offset: 2px;
   border-radius: var(--radius-control);
 }
+
+/* Веха K1, задача 1: код, сворачиваемый блок и узлы без текста (видео, ссылка на статью, повторно используемый блок). */
+.doc-editor .doc-code {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-card-soft);
+  padding: calc(var(--spacing) * 3);
+  font-family: monospace;
+  font-size: var(--text-sm);
+  white-space: pre;
+}
+
+.doc-editor .doc-code code {
+  background: transparent;
+  padding: 0;
+}
+
+.doc-editor .doc-details {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  padding: calc(var(--spacing) * 3);
+}
+
+.doc-editor .doc-details-summary {
+  font-weight: 600;
+}
+
+.doc-editor .doc-atom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--spacing) * 2);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-card-soft);
+  padding: calc(var(--spacing) * 3);
+  font-size: var(--text-sm);
+}
+
+.doc-editor .doc-atom-label {
+  color: var(--color-muted-foreground);
+}
+
+.doc-editor img[data-caption] {
+  margin-bottom: var(--spacing);
+}

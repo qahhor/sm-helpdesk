@@ -658,7 +658,9 @@
       "view": {
         "warning": "Diqqat",
         "info": "Eslatma",
-        "step": "{n}-qadam"
+        "step": "{n}-qadam",
+        "articleUnavailable": "Maqola mavjud emas",
+        "video": "Video saytida koʻrish"
       },
       "feedback": {
         "question": "Yechim yordam berdimi?",
@@ -5601,6 +5603,58 @@
         "failed": "Bo'lmadi. Qayta urinib ko'ring.",
         "saveStopped": "Qoralamani boshqa xodim tahrirlamoqda: saqlash to'xtatildi, matn sahifada qoladi.",
         "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi."
+      },
+      "blocks": {
+        "codeBlock": "Xato matni yoki kod",
+        "details": "Yigʻiladigan blok",
+        "video": "Video",
+        "videoPrompt": "Ruxsat etilgan saytdagi videoga havola",
+        "videoInvalid": "Videoni faqat ruxsat etilgan saytdan qoʻyish mumkin",
+        "articleLink": "Maqolaga havola",
+        "articleLinkPrompt": "Maqola raqami",
+        "articleLinkInvalid": "Maqola raqami butun son, masalan 1042",
+        "articleLinkLabel": "№ {number} maqolaga havola",
+        "reusableBlock": "Qayta ishlatiladigan blok",
+        "reusableOpen": "Blokni ochish",
+        "caption": "Rasm izohi",
+        "captionPrompt": "Rasm ostidagi izoh, 300 belgigacha. Boʻsh izoh uni olib tashlaydi.",
+        "slashMenu": "Blok qoʻyish",
+        "slashEmpty": "Bunday blok yoʻq",
+        "keywords": {
+          "step": "qadam yoʻriqnoma step",
+          "calloutWarning": "ogohlantirish diqqat warning",
+          "calloutInfo": "maslahat eslatma tip note",
+          "table": "jadval table",
+          "image": "rasm skrinshot image",
+          "video": "video",
+          "codeBlock": "kod xato xato matni code",
+          "details": "yigʻiladigan batafsil details",
+          "articleLink": "havola maqola link article",
+          "reusableBlock": "qayta ishlatiladigan blok parcha reusable"
+        },
+        "view": {
+          "articleUnavailable": "Maqola mavjud emas",
+          "video": "Video saytida koʻrish",
+          "reusable": "Qayta ishlatiladigan blok",
+          "reusableOpen": "Blokni ochish"
+        },
+        "picker": {
+          "title": "Qayta ishlatiladigan blok",
+          "description": "Blokni tanlang. Oʻquvchilar uning maqola tilidagi eʼlon qilingan versiyasi matnini koʻradi.",
+          "search": "Nomi boʻyicha qidirish",
+          "empty": "Mos bloklar yoʻq",
+          "insert": "Qoʻyish",
+          "close": "Yopish",
+          "published": "Eʼlon qilingan: {languages}",
+          "notPublished": "Hali eʼlon qilinmagan",
+          "emptyHint": "Blok amalda boʻlsa va auditoriyasi maqola auditoriyasidan tor boʻlmasa, uni qoʻyish mumkin."
+        }
+      },
+      "paste": {
+        "dropped": "Rasmlar qoʻyilmadi: {count}. Ularni fayl sifatida yuklang.",
+        "tooLarge": "Matn qoʻyilmadi: maqola 200 KB matn, 60 rasm va 400 blokdan oshmasligi kerak.",
+        "uploading": "Qoʻyilgan rasmlar yuklanmoqda: {count}",
+        "failed": "Qoʻyilgan rasmlar yuklanmadi: {count}. Ularni fayl sifatida yuklang."
       }
     }
   },

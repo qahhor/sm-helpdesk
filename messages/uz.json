@@ -102,7 +102,14 @@
         "idea_dev_task_closed": "I-{idea} g'oyasining ishlab chiqish vazifasi yopildi",
         "ai_budget": "{percent, select, 100 {AI xarajatlari chegarasi tugadi: yordamchi oy oxirigacha o'chirildi} other {AI xarajati chegaraning 80%: o'chirilgan tashkilotlar {orgs}}}",
         "problem_update": "SUP-{number} da ma'lum muammo bo'yicha yangilanish",
-        "problem_dev_task": "{ref} ishlab chiqish vazifasi holati o'zgardi: KP-{problem} muammosi holatini yangilang"
+        "problem_dev_task": "{ref} ishlab chiqish vazifasi holati o'zgardi: KP-{problem} muammosi holatini yangilang",
+        "kb_review_requested": "{number} maqola tekshiruvingizni kutmoqda",
+        "kb_review_returned": "{number} maqola sizga qayta ishlash uchun qaytarildi",
+        "kb_review_approved": "{number} maqola tasdiqlandi",
+        "kb_follow_up_requested": "{number} maqolaning shoshilinch tuzatishi tekshiruvingizni kutmoqda",
+        "kb_schedule_stale": "{number} maqolaning rejalashtirilgan nashri bo'lmadi: amaldagi versiya o'zgardi",
+        "kb_verify_due": "{number} maqola: dolzarbligini tasdiqlang",
+        "kb_verify_escalated": "{number} maqola 14 kundan ortiq dolzarblik tekshiruvini kutmoqda"
       },
       "settings": {
         "title": "Xatlar",
@@ -1555,7 +1562,12 @@
             "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi",
             "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
             "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
-            "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi"
+            "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi",
+            "review_requested": "Maqola tekshiruvga yuborildi",
+            "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
+            "review_returned": "Maqola muallifga qaytarildi",
+            "review_reset": "Maqola tasdig'i bekor qilindi",
+            "version_rejected": "Maqola versiyasi rad etildi"
           }
         },
         "words": {
@@ -5623,6 +5635,18 @@
         "done": "tayyor",
         "cancelled": "bekor qilingan"
       }
+    },
+    "staffKbFlow": {
+      "subjects": {
+        "review_requested": "{number} maqola tekshiruvingizni kutmoqda",
+        "review_returned": "{number} maqola sizga qayta ishlash uchun qaytarildi",
+        "review_approved": "{number} maqola tasdiqlandi",
+        "follow_up_requested": "{number} maqolaning shoshilinch tuzatishi tekshiruvingizni kutmoqda",
+        "schedule_stale": "{number} maqolaning rejalashtirilgan nashri bo'lmadi: amaldagi versiya o'zgardi",
+        "verify_due": "{number} maqola: dolzarbligini tasdiqlang",
+        "verify_escalated": "{number} maqola 14 kundan ortiq dolzarblik tekshiruvini kutmoqda"
+      },
+      "text": "\"{title}\". Davom etish uchun maqolani portal ish joyida oching."
     }
   },
   "bot": {

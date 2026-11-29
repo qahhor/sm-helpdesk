@@ -126,6 +126,16 @@ export async function seedEverything() {
       [block],
     );
     await pools.root.query(`insert into hdk_reusable_block_usages (block_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [block, v, a.article_id]);
+    // Рецензия и замечание с ответом (веха K2, задача 2): клиенту закрыты и у статьи для клиентов.
+    await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [a.article_id, v, f.l1.userId]);
+    const comment = (
+      await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, block_id, body, author_id) values ($1, $2, 'ru', 'pblock0001', 'Замечание', $3) returning comment_id`, [
+        a.article_id,
+        v,
+        f.l1.userId,
+      ])
+    ).rows[0].comment_id;
+    await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, parent_id, body) values ($1, $2, 'ru', $3, 'Ответ')`, [a.article_id, v, comment]);
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);

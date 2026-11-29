@@ -216,15 +216,17 @@ COMMENT ON FUNCTION app.kb_reusable_visible(uuid) IS 'Виден ли блок: 
 -- ---------------------------------------------------------------------------
 -- Использования из документов версий статьи
 -- ---------------------------------------------------------------------------
--- После записи версии статьи использования повторяют узлы reusableBlock её документа; прежняя версия (superseded)
--- использований не держит. Блок в документ ставит только сотрудник (видимый ему, уровень 1 в пространстве-владельце
+-- После записи версии статьи использования повторяют узлы reusableBlock её документа; прежняя (superseded) и
+-- отклонённая (rejected) версии использований не держат. Блок в документ ставит только сотрудник (видимый ему, уровень 1 в пространстве-владельце
 -- или в статье с ним) и система; AI-сотрудник блоков не вставляет. Функция с правами владельца: таблицу использований
 -- приложение не пишет.
 CREATE FUNCTION app.hdk_article_versions_block_usages() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp AS
 $$
 DECLARE
-  ids uuid[] := CASE WHEN NEW.state = 'superseded' THEN '{}' ELSE app.kb_doc_block_ids(NEW.doc) END;
+  -- Прежняя и отклонённая (rejected, веха K2) версии не действуют и блоков не держат; на проверке, утверждённая и
+  -- запланированная держат, как черновик.
+  ids uuid[] := CASE WHEN NEW.state IN ('superseded', 'rejected') THEN '{}' ELSE app.kb_doc_block_ids(NEW.doc) END;
   missing uuid;
 BEGIN
   IF TG_OP = 'UPDATE' AND NEW.doc IS NOT DISTINCT FROM OLD.doc AND NEW.state IS NOT DISTINCT FROM OLD.state THEN

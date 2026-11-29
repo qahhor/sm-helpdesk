@@ -228,3 +228,15 @@ test('client, public and agent read zero rows of the three block tables', async 
   // Приложение использований не пишет и под сотрудником: их ставит только база.
   await expect(rows(f.l1.actor, `delete from hdk_reusable_block_usages`)).rejects.toMatchObject({ code: '42501' });
 });
+
+test('a rejected article version keeps no usages and does not hold the block audience (K2 states)', async () => {
+  const blockId = await block('Проверьте фискальный модуль');
+  const a = await article(blockId);
+  const state = await solutionEditorState(staffCtx(f.l1), { number: a.number });
+  const usages = () => pools.root.query(`select version_id from hdk_reusable_block_usages where block_id = $1`, [blockId]).then((r) => r.rows);
+  expect(await usages()).toEqual([{ version_id: state!.current.versionId }]);
+  // Автор отклоняет свой черновик (веха K2): отклонённая версия, как прежняя, блок больше не держит.
+  await rows(f.l1.actor, `update hdk_article_versions set state = 'rejected' where version_id = $1`, [state!.current.versionId]);
+  expect(await usages()).toEqual([]);
+  await saveBlockMeta(staffCtx(f.l1), { blockId, audience: 'internal' });
+});

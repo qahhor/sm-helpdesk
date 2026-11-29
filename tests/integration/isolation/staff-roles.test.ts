@@ -362,3 +362,59 @@ test('client and public read zero rows of hdk_articles, hdk_article_versions and
     }
   }
 });
+
+// --- Рецензии и замечания (веха K2, задача 2; ТЗ 18.8 строки 4376-4377: "Только С"; K-I3, K-I4) ---
+
+/** Строка рецензии и замечание с ответом к версии решения, суперпользователем. */
+async function reviewRows(solution: { articleId: string; versionId: string }, reviewerId: string): Promise<void> {
+  await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [solution.articleId, solution.versionId, reviewerId]);
+  const c = (
+    await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, block_id, body, author_id) values ($1, $2, 'ru', 'pblock0001', 'Замечание', $3) returning comment_id`, [
+      solution.articleId,
+      solution.versionId,
+      reviewerId,
+    ])
+  ).rows[0].comment_id;
+  await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, parent_id, body) values ($1, $2, 'ru', $3, 'Ответ')`, [solution.articleId, solution.versionId, c]);
+}
+
+test('client and public read zero rows of hdk_reviews and hdk_review_comments (K-I3)', async () => {
+  const f = await seedTwoOrgs();
+  const solution = await publishedSolution('clients', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  await reviewRows(solution, f.l1.userId);
+  for (const table of ['hdk_reviews', 'hdk_review_comments']) {
+    expect((await rows(f.l1.actor, `select 1 from ${table}`)).length, `${table} сотрудником`).toBeGreaterThan(0);
+    expect(await rows(f.aUser.actor, `select 1 from ${table}`), `${table} клиентом`).toEqual([]);
+    expect(await rows(f.aAdmin.actor, `select 1 from ${table}`), `${table} администратором клиента`).toEqual([]);
+    const client = await pools.app.connect();
+    try {
+      await client.query('begin');
+      await client.query(`select set_config('app.actor_type', 'public', true)`);
+      expect((await client.query(`select 1 from ${table}`)).rows, `${table} посетителем`).toEqual([]);
+    } finally {
+      await client.query('rollback');
+      client.release();
+    }
+  }
+  // И ничего не пишут: у клиента нет политик на эти таблицы.
+  await expect(
+    run(f.aUser.actor, `insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 2, 1)`, [solution.articleId, solution.versionId, f.l1.userId]),
+  ).rejects.toThrow(/row-level security/);
+  await expect(
+    run(f.aUser.actor, `insert into hdk_review_comments (article_id, version_id, locale, block_id, body) values ($1, $2, 'ru', 'pblock0002', 'Клиент')`, [solution.articleId, solution.versionId]),
+  ).rejects.toThrow(/row-level security/);
+});
+
+test('staff without access to a space reads zero reviews and comments of it (K-I4)', async () => {
+  const f = await seedTwoOrgs();
+  const solution = await publishedSolution('internal', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  await reviewRows(solution, f.l1.userId);
+  const blind = await staffWithRole('care');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 0)`, [await knowledgeSpace('internal'), blind.userId]);
+  for (const sql of ['select 1 from hdk_reviews where article_id = $1', 'select 1 from hdk_review_comments where article_id = $1']) {
+    expect((await rows(f.l1.actor, sql, [solution.articleId])).length, `${sql} первой линией`).toBeGreaterThan(0);
+    expect(await rows(blind.actor, sql, [solution.articleId]), `${sql} без доступа`).toEqual([]);
+  }
+  expect(await run(blind.actor, `update hdk_reviews set state = 'cancelled' where article_id = $1`, [solution.articleId])).toBe(0);
+  expect(await run(blind.actor, `update hdk_review_comments set resolved_on = now() where article_id = $1`, [solution.articleId])).toBe(0);
+});

@@ -80,8 +80,9 @@ async function article(opts: { audience: 'clients' | 'internal'; moduleId: strin
 }
 
 // tag_ids: колонка копии из миграции 0146 (теги, задача 4), её применяет тот же migrate(); у всех копий пусто.
+// reusable_block_ids: колонка копии из миграции 0152 (повторно используемые блоки, веха K1, задача 6), у всех копий пусто.
 // scheduled_at, is_urgent: колонки версии из миграции 0160 (веха K2, задача 1), у всех версий пусто и false.
-const NEW_COLUMNS = `- 'space_id' - 'section_id' - 'space_max_audience' - 'section_key' - 'tag_ids' - 'scheduled_at' - 'is_urgent'`;
+const NEW_COLUMNS = `- 'space_id' - 'section_id' - 'space_max_audience' - 'section_key' - 'tag_ids' - 'reusable_block_ids' - 'scheduled_at' - 'is_urgent'`;
 const STAMPS = `- 'modified_on' - 'modified_by'`;
 /** Строки знаний и привязки обращений без новых колонок вехи. stamps: без отметок изменения (каскад раздела). */
 async function contentSnapshot(withoutStamps = false): Promise<Record<string, unknown[]>> {

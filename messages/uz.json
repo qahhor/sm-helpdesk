@@ -791,7 +791,8 @@
         "metrics": "Ko'rsatkichlar",
         "digests": "Xulosalar",
         "aiReview": "AI javoblari tahlili",
-        "all": "Barcha sozlamalar"
+        "all": "Barcha sozlamalar",
+        "kb": "Bilimlar bazasi"
       }
     },
     "breadcrumbs": "Yo'l",
@@ -1555,6 +1556,13 @@
             "tag_saved": "Bilimlar bazasi tegi saqlandi",
             "tag_deleted": "Bilimlar bazasi tegi o'chirildi",
             "article_tagged": "Yechim teglari o'zgartirildi",
+            "template_saved": "Maqola shabloni saqlandi",
+            "template_deleted": "Maqola shabloni o'chirildi",
+            "staff_note_saved": "Xodimlar uchun eslatma saqlandi",
+            "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi",
+            "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
+            "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
+            "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi",
             "review_requested": "Maqola tekshiruvga yuborildi",
             "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
             "review_returned": "Maqola muallifga qaytarildi",
@@ -5019,6 +5027,228 @@
           "conflict_space": "Auditoriyani toraytirib bo'lmaydi: makonda kengroq ko'rinadigan maqolalar bor.",
           "exists": "Bunday kodli makon allaqachon bor.",
           "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor."
+        }
+      },
+      "templates": {
+        "kb": "Bilimlar bazasi",
+        "title": "Maqola shablonlari",
+        "intro": "Shablon o'z turi va tilidagi yangi maqolaning birinchi bloklarini belgilaydi. Shablonlar barcha makonlar uchun umumiy. Standart shablonni tahrirlash mumkin, lekin o'chirib bo'lmaydi.",
+        "introReader": "Shablon o'z turi va tilidagi yangi maqolaning birinchi bloklarini belgilaydi. Shablonlarni makon boshqaruvchisi tahrirlaydi.",
+        "listLabel": "Maqola shablonlari",
+        "columns": {
+          "name": "Shablon",
+          "type": "Turi",
+          "language": "Til"
+        },
+        "defaultMark": "Standart",
+        "readOnly": "Shablonlarni makon boshqaruvchisi tahrirlaydi. Bu yerda shablonni faqat o'qish mumkin.",
+        "empty": {
+          "title": "Shablonlar yo'q",
+          "text": "Shablonsiz yangi maqola o'z turining tayyor qolipidan boshlanadi."
+        },
+        "create": {
+          "title": "Yangi shablon",
+          "hint": "Shablon shu tur va tildagi standart shablon matnidan boshlanadi. Keyin uni o'zgartirish mumkin.",
+          "name": "Nomi",
+          "type": "Maqola turi",
+          "locale": "Til",
+          "submit": "Shablon yaratish"
+        },
+        "edit": {
+          "name": "Nomi",
+          "position": "Ro'yxatdagi tartibi",
+          "positionHint": "Raqam qancha kichik bo'lsa, shablon tanlovda shuncha yuqorida turadi. Standart shablon doim birinchi.",
+          "doc": "Shablon matni",
+          "save": "Shablonni saqlash",
+          "saving": "Saqlanmoqda...",
+          "saved": "Shablon saqlandi",
+          "dirty": "Saqlanmagan o'zgarishlar bor",
+          "defaultHint": "Bu standart shablon: uni o'chirib bo'lmaydi.",
+          "delete": "Shablonni o'chirish",
+          "deleteConfirm": "Shablonni o'chirish. Shu shablon bo'yicha yaratilgan maqolalar o'zgarmaydi."
+        },
+        "done": {
+          "created": "Shablon yaratildi. Matnni o'zgartiring va saqlang.",
+          "deleted": "Shablon o'chirildi."
+        },
+        "errors": {
+          "forbidden": "Shablonlarni faqat makon boshqaruvchisi tahrirlaydi.",
+          "invalid_input": "Shablon nomi va matnini tekshiring. Shablonda rasm bo'lmasligi kerak.",
+          "not_found": "Shablon topilmadi.",
+          "conflict": "Standart shablonni o'chirib bo'lmaydi.",
+          "failed": "Shablonni saqlab bo'lmadi. Yana urinib ko'ring."
+        }
+      },
+      "notes": {
+        "title": "Xodimlar uchun eslatmalar",
+        "hint": "Eslatmalarni faqat xodimlar ko'radi. Mijoz, AI-yordamchi va AI-xodim ularni ko'rmaydi, ular maqola matniga tushmaydi.",
+        "empty": "Hozircha eslatmalar yo'q.",
+        "add": "Eslatma qo'shish",
+        "addLabel": "Yangi eslatma",
+        "save": "Saqlash",
+        "edit": "O'zgartirish",
+        "editLabel": "Eslatma matni",
+        "cancel": "Bekor qilish",
+        "remove": "O'chirish",
+        "removeConfirm": "Eslatmani o'chirasizmi?",
+        "you": "Siz",
+        "edited": "o'zgartirilgan",
+        "unknownAuthor": "Xodim",
+        "limit": "{max} belgigacha, bezaksiz.",
+        "errors": {
+          "forbidden": "Eslatma bilan bu amalga huquq yo'q.",
+          "invalid_input": "Eslatma bo'sh yoki ruxsat etilganidan uzun.",
+          "not_found": "Eslatma topilmadi. Sahifani yangilang.",
+          "failed": "Eslatmani saqlab bo'lmadi. Yana urinib ko'ring."
+        }
+      },
+      "list": {
+        "kb": "Bilimlar bazasi",
+        "title": "Bilimlar bazasi",
+        "create": "Yangi maqola",
+        "sectionsNav": "Bilimlar bazasi bo'limlari",
+        "links": {
+          "templates": "Maqola shablonlari",
+          "spaces": "Makonlar",
+          "solutions": "Barcha yechimlar",
+          "blocks": "Qayta ishlatiladigan bloklar"
+        },
+        "listLabel": "Bilimlar bazasi maqolalari",
+        "columns": {
+          "article": "Maqola",
+          "type": "Turi",
+          "useful": "Foydasi",
+          "updated": "Yangilangan"
+        },
+        "languages": {
+          "none": "Yo'q",
+          "draft": "Qoralama",
+          "published": "E'lon qilingan",
+          "machine": "Mashina tarjimasi",
+          "outdated": "Eskirgan"
+        },
+        "helped": "{percent}% yordam berdi",
+        "noOutcomes": "Baholar yo'q",
+        "owner": "Egasi: {name}",
+        "unknownOwner": "xodim",
+        "filters": {
+          "label": "Maqolalar filtrlari",
+          "q": "Sarlavha bo'yicha qidirish",
+          "space": "Makon",
+          "section": "Bo'lim",
+          "type": "Turi",
+          "locale": "Til",
+          "owner": "Egasi",
+          "mine": "Mening maqolalarim",
+          "any": "Istalgan",
+          "apply": "Ko'rsatish",
+          "reset": "Filtrlarni tozalash"
+        },
+        "empty": {
+          "title": "Hozircha maqolalar yo'q",
+          "text": "Birinchi maqolani \"Yangi maqola\" tugmasi bilan yarating.",
+          "filteredTitle": "Hech narsa topilmadi",
+          "filteredText": "Filtrlarni o'zgartiring yoki tozalang."
+        },
+        "new": {
+          "title": "Yangi maqola",
+          "template": "Shablon",
+          "templateHint": "Shablon maqolaning birinchi bloklarini belgilaydi. Uni muharrirda o'zgartirish mumkin.",
+          "noTemplate": "Tur qolipi",
+          "internalForced": "Bu makon maqolalari va reglamentlarni faqat xodimlar ko'radi.",
+          "submit": "Maqola yaratish",
+          "errors": {
+            "forbidden": "Bu makonda maqola yoza olmaysiz.",
+            "invalid_input": "Maydonlarni tekshiring: bo'lim tanlangan makondan, shablon tanlangan tur va tildan bo'lishi kerak.",
+            "not_found": "Makon yoki shablon topilmadi.",
+            "conflict": "Makon bunchalik keng ko'rinadigan maqolalarni qabul qilmaydi. \"Faqat xodim orqali\" belgisini qo'ying."
+          }
+        }
+      },
+      "reusable": {
+        "kb": "Bilimlar bazasi",
+        "title": "Qayta ishlatiladigan bloklar",
+        "intro": "Blok ko'p maqolalarga qo'yilgan va bir joyda tahrirlanadigan parcha. Blok e'lon qilingach, u turgan barcha maqolalar o'quvchilar uchun yangilanadi.",
+        "listLabel": "Qayta ishlatiladigan bloklar",
+        "columns": {
+          "name": "Blok",
+          "space": "Makon",
+          "audience": "Kimga ko'rinadi",
+          "languages": "Tillar",
+          "usages": "Maqolalar",
+          "updated": "Yangilangan"
+        },
+        "audiences": {
+          "internal": "Faqat xodimlarga",
+          "clients": "Mijozlarga",
+          "public": "Hammaga"
+        },
+        "language": {
+          "none": "yo'q",
+          "draft": "qoralama",
+          "published": "e'lon qilingan"
+        },
+        "archived": "Arxivda",
+        "empty": {
+          "title": "Hozircha bloklar yo'q",
+          "text": "Bir nechta maqolada takrorlanadigan matn uchun blok yarating."
+        },
+        "create": {
+          "title": "Yangi blok",
+          "hint": "Blok makonga tegishli: unda yoziladi va e'lon qilinadi.",
+          "submit": "Blok yaratish"
+        },
+        "fields": {
+          "name": "Nomi",
+          "space": "Makon",
+          "audience": "Kimga ko'rinadi",
+          "audienceHint": "Blokni kengroq ko'rinadigan maqolaga qo'yib bo'lmaydi. Bunday maqolalarda turgan blok toraytirilmaydi.",
+          "locale": "Asl tili"
+        },
+        "meta": {
+          "title": "Blok nomi va ko'rinishi",
+          "save": "Saqlash"
+        },
+        "version": {
+          "published": "{number}-versiya e'lon qilingan, {date}.",
+          "notPublished": "E'lon qilingan versiya yo'q.",
+          "draft": "{number}-versiya qoralamasi bor."
+        },
+        "draft": {
+          "save": "Qoralamani saqlash",
+          "saving": "Saqlanmoqda...",
+          "saved": "Qoralama saqlandi",
+          "dirty": "Saqlanmagan o'zgarishlar bor"
+        },
+        "publish": {
+          "hint": "E'lon qilish shu blok turgan maqolalarni yangilaydi: {count, plural, =0 {bunday maqolalar yo'q} other {# ta maqola}}.",
+          "submit": "Qoralamani e'lon qilish",
+          "submitIn": "Qoralamani e'lon qilish: {language}"
+        },
+        "usages": {
+          "title": "Qayerda ishlatiladi",
+          "empty": "Blok hali birorta maqolaga qo'yilmagan.",
+          "states": {
+            "draft": "qoralama",
+            "published": "e'lon qilingan"
+          }
+        },
+        "archive": {
+          "confirm": "Blokni arxivga yuborish. Uni yangi maqolalarga qo'yib bo'lmaydi.",
+          "submit": "Arxivga"
+        },
+        "done": {
+          "created": "Blok yaratildi. Matnni yozing va qoralamani saqlang.",
+          "saved": "Blok saqlandi.",
+          "published": "Blok e'lon qilindi, u turgan maqolalar yangilandi.",
+          "archived": "Blok arxivda."
+        },
+        "errors": {
+          "forbidden": "Huquq yo'q. Blokni u ishlatilgan barcha makonlarda \"E'lon qiluvchi\" darajasidagi xodim e'lon qiladi.",
+          "invalid_input": "Maydonlarni tekshiring. Blokda rasm va boshqa blok bo'lmasligi kerak.",
+          "not_found": "Blok yoki uning qoralamasi topilmadi.",
+          "conflict": "Blok kengroq ko'rinadigan maqolalarda ishlatilgan yoki arxivda.",
+          "failed": "Blokni saqlab bo'lmadi. Yana urinib ko'ring."
         }
       }
     }

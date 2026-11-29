@@ -4,9 +4,11 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { solutionBodyText } from '../checks';
 import { collectImageFileIds, type SolutionDoc } from '../doc-schema';
+import { collectReusableBlockIds } from '../reusable-node';
 import { kbPublished } from '../schema';
 import type { ArticleRow } from './editor';
 import type { OriginalText } from './publish';
+import { reusableCopyStep } from './published-copy-steps/reusable';
 
 // Модуль hdk, слой core: копия для читателей hdk_published (ТЗ 10.5), единственный источник текста для клиента. Сборка
 // вынесена из шага 5 publishTx и restoreTranslationCopiesTx (веха K1, задача 0): K1 и K2 добавляют шаги преобразования
@@ -21,8 +23,8 @@ export type CopyVersion = { versionId: string; locale: Locale; title: string; sl
  */
 export type CopyStep = (tx: Tx, input: { article: ArticleRow; version: CopyVersion; doc: SolutionDoc }) => Promise<SolutionDoc>;
 
-/** Шаги преобразования документа копии. В K0 пусто: копия несёт документ версии как есть. */
-export const COPY_STEPS: readonly CopyStep[] = [];
+/** Шаги преобразования документа копии. В K0 пусто; веха K1, задача 6: подстановка повторно используемых блоков. */
+export const COPY_STEPS: readonly CopyStep[] = [reusableCopyStep];
 
 /**
  * Строка копии для читателей. original: для перевода действующий оригинал, для оригинала null. Машинный перевод клиент
@@ -44,6 +46,8 @@ export async function buildCopyTx(tx: Tx, article: ArticleRow, version: CopyVers
     moduleIds: article.moduleId ? [article.moduleId] : [],
     // Файлы только чистые: проверено до публикации.
     fileIds: collectImageFileIds(copyDoc),
+    // Блоки, подставленные в копию (веха K1, задача 6): по ним публикация блока находит копии для пересборки.
+    reusableBlockIds: collectReusableBlockIds(doc),
     originalLocale: article.originalLocale,
     isMachine: original !== null && version.isMachine,
     isOutdated: version.isOutdated,

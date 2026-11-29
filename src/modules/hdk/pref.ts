@@ -143,6 +143,36 @@ export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAud
 export const TAG_NAME_MAX = 60;
 export const ARTICLE_TAGS_MAX = 20;
 
+// --- Шаблоны статей (веха K1, задача 5; KB-31, UX-W-12; решение 0205) ---
+
+/** Виды с шаблоном (hdk_templates_c1): у ai_fragment шаблона нет (KB-28 в K4). */
+export const TEMPLATE_TYPES = ['solution', 'instruction', 'faq', 'release_note', 'regulation'] as const satisfies readonly ArticleType[];
+export type TemplateType = (typeof TEMPLATE_TYPES)[number];
+/** Название шаблона до 120 знаков (hdk_templates_c3), порядок от 0 до 10000 (c5). */
+export const TEMPLATE_NAME_MAX = 120;
+export const TEMPLATE_POSITION_MAX = 10_000;
+
+// --- Заметки для сотрудников (веха K1, задача 7; KB-38; решение 0207) ---
+
+/** Заметка до 5000 знаков (hdk_staff_notes_c1); на экране статьи до 200 заметок. */
+export const STAFF_NOTE_MAX = 5000;
+export const STAFF_NOTES_LIMIT = 200;
+
+// --- Список статей базы знаний (веха K1, задача 9; ТЗ 18.9; решение 18 плана K1) ---
+
+/** Сколько строк показывает список /agent/kb за раз; поиск по заголовку до 200 знаков. */
+export const KB_LIST_LIMIT = 200;
+export const KB_LIST_QUERY_MAX = 200;
+/** Статус языка в списке: нет, только черновик, опубликован, опубликован машинный, устарел после правки оригинала. */
+export const KB_LANGUAGE_STATES = ['none', 'draft', 'published', 'machine', 'outdated'] as const;
+export type KbLanguageState = (typeof KB_LANGUAGE_STATES)[number];
+
+// --- Повторно используемые блоки (веха K1, задача 6; KB-27, KB-66; решение 0206) ---
+
+/** Название блока до 120 знаков (hdk_reusable_blocks_c1); блоков в списке до 200. */
+export const REUSABLE_NAME_MAX = 120;
+export const REUSABLE_LIST_LIMIT = 200;
+
 // --- Согласование (веха K2, поток А: задачи 2 и 6; ТЗ 18.7, 18.8 строки 4376-4377; решения 4-8, 19 плана K2) ---
 
 /** Вид строки рецензии: шаг правила, самопубликация по правилу в один шаг, последующая проверка срочной правки. */

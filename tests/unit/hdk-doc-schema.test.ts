@@ -14,7 +14,8 @@ const FILE = '019ab8c0-0000-7000-8000-0000000000aa';
 const img = (id: string, attrs: Record<string, unknown> = {}) => ({ type: 'image', attrs: { id, fileId: FILE, alt: '', ...attrs } });
 
 test('закрытый список блоков этапа 1 совпадает с планом M5 (задача 2)', () => {
-  expect([...BLOCK_TYPES].sort()).toEqual(['bulletList', 'callout', 'heading', 'image', 'orderedList', 'paragraph', 'step', 'table'].sort());
+  // Веха K1, задача 6: повторно используемый блок (решение 0206).
+  expect([...BLOCK_TYPES].sort()).toEqual(['bulletList', 'callout', 'heading', 'image', 'orderedList', 'paragraph', 'step', 'table', 'reusableBlock'].sort());
 });
 
 test('документ со всеми видами блоков проходит схему без изменений', () => {

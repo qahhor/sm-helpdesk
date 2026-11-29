@@ -791,7 +791,8 @@
         "metrics": "Metrics",
         "digests": "Digests",
         "aiReview": "AI answer review",
-        "all": "All settings"
+        "all": "All settings",
+        "kb": "Knowledge base"
       }
     },
     "breadcrumbs": "Path",
@@ -1555,6 +1556,13 @@
             "tag_saved": "Knowledge base tag saved",
             "tag_deleted": "Knowledge base tag deleted",
             "article_tagged": "Solution tags changed",
+            "template_saved": "Article template saved",
+            "template_deleted": "Article template deleted",
+            "staff_note_saved": "Staff note saved",
+            "staff_note_deleted": "Staff note deleted",
+            "reusable_saved": "Reusable block saved",
+            "reusable_published": "Reusable block published",
+            "reusable_archived": "Reusable block archived",
             "review_requested": "Article sent for review",
             "review_approved": "Article review step approved",
             "review_returned": "Article returned to the author",
@@ -5019,6 +5027,228 @@
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
           "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        }
+      },
+      "templates": {
+        "kb": "Knowledge base",
+        "title": "Article templates",
+        "intro": "A template sets the first blocks of a new article of its type and language. Templates are shared by all spaces. The default template can be edited but not deleted.",
+        "introReader": "A template sets the first blocks of a new article of its type and language. A space manager edits templates.",
+        "listLabel": "Article templates",
+        "columns": {
+          "name": "Template",
+          "type": "Type",
+          "language": "Language"
+        },
+        "defaultMark": "Default",
+        "readOnly": "A space manager edits templates. Here the template is read only.",
+        "empty": {
+          "title": "No templates",
+          "text": "Without a template a new article starts from the outline of its type."
+        },
+        "create": {
+          "title": "New template",
+          "hint": "The template starts from the text of the default template of the same type and language. You can change it afterwards.",
+          "name": "Name",
+          "type": "Article type",
+          "locale": "Language",
+          "submit": "Create template"
+        },
+        "edit": {
+          "name": "Name",
+          "position": "Order in the list",
+          "positionHint": "The smaller the number, the higher the template in the choice. The default template always comes first.",
+          "doc": "Template text",
+          "save": "Save template",
+          "saving": "Saving...",
+          "saved": "Template saved",
+          "dirty": "There are unsaved changes",
+          "defaultHint": "This is the default template: it cannot be deleted.",
+          "delete": "Delete template",
+          "deleteConfirm": "Delete the template. Articles created from it will not change."
+        },
+        "done": {
+          "created": "Template created. Change the text and save it.",
+          "deleted": "Template deleted."
+        },
+        "errors": {
+          "forbidden": "Only a space manager edits templates.",
+          "invalid_input": "Check the name and the text of the template. A template must not contain images.",
+          "not_found": "Template not found.",
+          "conflict": "The default template cannot be deleted.",
+          "failed": "Could not save the template. Try again."
+        }
+      },
+      "notes": {
+        "title": "Staff notes",
+        "hint": "Only staff see notes. The client, the AI assistant and the AI staff member do not see them, and they are not part of the article text.",
+        "empty": "No notes yet.",
+        "add": "Add note",
+        "addLabel": "New note",
+        "save": "Save",
+        "edit": "Edit",
+        "editLabel": "Note text",
+        "cancel": "Cancel",
+        "remove": "Delete",
+        "removeConfirm": "Delete the note?",
+        "you": "You",
+        "edited": "edited",
+        "unknownAuthor": "Staff member",
+        "limit": "Up to {max} characters, plain text.",
+        "errors": {
+          "forbidden": "You have no rights for this action with the note.",
+          "invalid_input": "The note is empty or too long.",
+          "not_found": "Note not found. Refresh the page.",
+          "failed": "Could not save the note. Try again."
+        }
+      },
+      "list": {
+        "kb": "Knowledge base",
+        "title": "Knowledge base",
+        "create": "New article",
+        "sectionsNav": "Knowledge base sections",
+        "links": {
+          "templates": "Article templates",
+          "spaces": "Spaces",
+          "solutions": "All solutions",
+          "blocks": "Reusable blocks"
+        },
+        "listLabel": "Knowledge base articles",
+        "columns": {
+          "article": "Article",
+          "type": "Type",
+          "useful": "Usefulness",
+          "updated": "Updated"
+        },
+        "languages": {
+          "none": "None",
+          "draft": "Draft",
+          "published": "Published",
+          "machine": "Machine",
+          "outdated": "Outdated"
+        },
+        "helped": "{percent}% helped",
+        "noOutcomes": "No ratings",
+        "owner": "Owner: {name}",
+        "unknownOwner": "staff member",
+        "filters": {
+          "label": "Article filters",
+          "q": "Search by title",
+          "space": "Space",
+          "section": "Section",
+          "type": "Type",
+          "locale": "Language",
+          "owner": "Owner",
+          "mine": "My articles",
+          "any": "Any",
+          "apply": "Show",
+          "reset": "Reset filters"
+        },
+        "empty": {
+          "title": "No articles yet",
+          "text": "Create the first article with the \"New article\" button.",
+          "filteredTitle": "Nothing found",
+          "filteredText": "Change the filters or reset them."
+        },
+        "new": {
+          "title": "New article",
+          "template": "Template",
+          "templateHint": "The template sets the first blocks of the article. You can change them in the editor.",
+          "noTemplate": "Outline of the type",
+          "internalForced": "Articles of this space and regulations are visible to staff only.",
+          "submit": "Create article",
+          "errors": {
+            "forbidden": "You cannot write articles in this space.",
+            "invalid_input": "Check the fields: the section must belong to the chosen space, the template to the chosen type and language.",
+            "not_found": "Space or template not found.",
+            "conflict": "The space does not accept articles visible this widely. Tick \"Staff only\"."
+          }
+        }
+      },
+      "reusable": {
+        "kb": "Knowledge base",
+        "title": "Reusable blocks",
+        "intro": "A block is a fragment inserted into many articles and edited in one place. After the block is published, every article with it is updated for readers.",
+        "listLabel": "Reusable blocks",
+        "columns": {
+          "name": "Block",
+          "space": "Space",
+          "audience": "Visible to",
+          "languages": "Languages",
+          "usages": "Articles",
+          "updated": "Updated"
+        },
+        "audiences": {
+          "internal": "Staff only",
+          "clients": "Clients",
+          "public": "Everyone"
+        },
+        "language": {
+          "none": "none",
+          "draft": "draft",
+          "published": "published"
+        },
+        "archived": "Archived",
+        "empty": {
+          "title": "No blocks yet",
+          "text": "Create a block for text that repeats in several articles."
+        },
+        "create": {
+          "title": "New block",
+          "hint": "A block belongs to a space: it is written and published there.",
+          "submit": "Create block"
+        },
+        "fields": {
+          "name": "Name",
+          "space": "Space",
+          "audience": "Visible to",
+          "audienceHint": "A block cannot be inserted into an article visible more widely. A block already used in such articles cannot be narrowed.",
+          "locale": "Original language"
+        },
+        "meta": {
+          "title": "Block name and visibility",
+          "save": "Save"
+        },
+        "version": {
+          "published": "Version {number} published, {date}.",
+          "notPublished": "No published version.",
+          "draft": "There is a draft of version {number}."
+        },
+        "draft": {
+          "save": "Save draft",
+          "saving": "Saving...",
+          "saved": "Draft saved",
+          "dirty": "There are unsaved changes"
+        },
+        "publish": {
+          "hint": "Publishing updates the articles with this block: {count, plural, =0 {there are none} one {# article} other {# articles}}.",
+          "submit": "Publish draft",
+          "submitIn": "Publish draft: {language}"
+        },
+        "usages": {
+          "title": "Where it is used",
+          "empty": "The block is not in any article yet.",
+          "states": {
+            "draft": "draft",
+            "published": "published"
+          }
+        },
+        "archive": {
+          "confirm": "Archive the block. It can no longer be inserted into new articles.",
+          "submit": "Archive"
+        },
+        "done": {
+          "created": "Block created. Write the text and save the draft.",
+          "saved": "Block saved.",
+          "published": "Block published, its articles are updated.",
+          "archived": "Block archived."
+        },
+        "errors": {
+          "forbidden": "No rights. A staff member with the Publisher level in every space where the block is used publishes it.",
+          "invalid_input": "Check the fields. A block must not contain images or another block.",
+          "not_found": "Block or its draft not found.",
+          "conflict": "The block is used in articles visible more widely, or it is archived.",
+          "failed": "Could not save the block. Try again."
         }
       }
     }

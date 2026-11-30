@@ -165,7 +165,8 @@ test('an author who is not the owner cannot confirm', async () => {
   // Чужой автор владельца не меняет; публикующий и сам владелец меняют только на автора (массовое действие решения 0215).
   await expect(setOwner(staffCtx(stranger), { number: d.number, ownerId: stranger.userId })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(asActor(pools.app, stranger.actor, (c) => c.query(`update hdk_articles set owner_id = $2 where article_id = $1`, [d.articleId, stranger.userId]))).rejects.toThrow(/владельца меняет/);
-  const reader = await member('product');
+  // Читатель пространства статьи: с K2 product в "Для клиентов" рецензент (ТЗ 18.5), читатель задаётся личным уровнем 1.
+  const reader = await member('product', 1, ['clients']);
   await expect(setOwner(staffCtx(publisher), { number: d.number, ownerId: reader.userId })).rejects.toMatchObject({ code: 'invalid_input' });
   await setOwner(staffCtx(publisher), { number: d.number, ownerId: stranger.userId });
   expect((await audit('kb.owner_changed')).map((r) => r.diff)).toEqual([{ number: d.number, from: owner.userId, to: stranger.userId }]);

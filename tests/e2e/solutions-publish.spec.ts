@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { fillSummary } from './helpers/kb';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
 // Проверка, публикация, архив и страница решения клиента (план M5, задача 4; FR-SOL-04, 05, 17, UX-W-07, ТЗ 8.3).
@@ -38,6 +39,8 @@ async function writeSolution(browser: Browser, opts: { title: string; what: stri
   await page.keyboard.type(opts.step);
   await expect(saveStatus(page)).toHaveText(/Сохранено в/, { timeout: 15_000 });
   if (opts.publish) {
+    // "Коротко" обязательно при публикации (решение владельца 0220, пункт 6).
+    await fillSummary(page, number);
     const review = page.getByTestId('solution-review');
     if (opts.confirm) await review.getByLabel(/Я проверил находки/).check();
     await review.getByRole('button', { name: 'Опубликовать' }).click();
@@ -65,6 +68,9 @@ test.describe('рабочее место', () => {
     // Без модуля и без текста шага публиковать нельзя.
     await expect(review.locator('[data-item="module"]')).toHaveAttribute('data-ok', 'no');
     await expect(review.locator('[data-item="steps"]')).toHaveAttribute('data-ok', 'no');
+    // Пустое "Коротко" закрывает публикацию, а не только предупреждает (решение владельца 0220, пункт 6).
+    await expect(review.locator('[data-item="summary"]')).toHaveAttribute('data-ok', 'no');
+    await expect(review.locator('[data-item="summary"]')).toHaveAttribute('data-blocking', 'yes');
     await expect(review.getByRole('button', { name: 'Опубликовать' })).toBeDisabled();
     await l2.getByLabel('Модуль').selectOption({ label: 'Склад (решения)' });
     await expect(review.locator('[data-item="module"]')).toHaveAttribute('data-ok', 'yes');
@@ -77,6 +83,13 @@ test.describe('рабочее место', () => {
     await expect(l2.getByTestId('solution-findings').locator('[data-kind="phone"]')).toContainText('+998 90 123 45 67');
     await expect(editorArea(l2).locator('.doc-finding')).toHaveCount(1);
     const publish = review.getByRole('button', { name: 'Опубликовать' });
+    await review.getByLabel(/Я проверил находки/).check();
+    // Находки подтверждены, но "Коротко" пусто: публикация закрыта, пока поле не заполнено.
+    await expect(publish).toBeDisabled();
+    await fillSummary(l2, number);
+    await expect(review.locator('[data-item="summary"]')).toHaveAttribute('data-ok', 'yes');
+    await expect(publish).toBeEnabled();
+    await review.getByLabel(/Я проверил находки/).uncheck();
     await expect(publish).toBeDisabled();
     await review.getByLabel(/Я проверил находки/).check();
     const axe = await new AxeBuilder({ page: l2 }).analyze();

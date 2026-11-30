@@ -44,7 +44,7 @@ async function section(code: string, name: string): Promise<string> {
 
 async function draft(author: Member, spaceCode: 'help' | 'clients' | 'internal' = 'clients', title = 'Остаток не списывается'): Promise<number> {
   const audience = spaceCode === 'internal' ? 'internal' : 'clients';
-  return (await createDraftArticle(staffCtx(author), { locale: 'ru', title, audience, moduleId, spaceCode, doc: READY })).number;
+  return (await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, spaceCode, doc: READY })).number;
 }
 
 async function published(publisher: Member): Promise<number> {
@@ -109,7 +109,8 @@ test('bulk owner change needs an owner with author level', async () => {
   const a1 = await draft(actor);
   const a2 = await draft(actor);
   const author = await member('agent_l1');
-  const reader = await member('product');
+  // Читатель: личный уровень 1 (product с K2 автор "Для клиентов", ТЗ 18.5, решение 0211).
+  const reader = await member('product', { clients: 1 });
   // Владелец без уровня автора в пространстве статьи не назначается ни одной статье.
   expect(await bulkSetOwner(staffCtx(actor), { numbers: [a1, a2], ownerId: reader.userId })).toEqual({
     done: [],

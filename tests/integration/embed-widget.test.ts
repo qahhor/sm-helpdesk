@@ -144,7 +144,7 @@ async function publish(title: string, what: string, audience: 'clients' | 'inter
   const p = (text: string) => ({ type: 'paragraph' as const, attrs: { id: `wdg${title.length}${String(++serial).padStart(6, '0')}` }, content: [{ type: 'text' as const, text }] });
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Заказы"}') returning module_id`, [`wdg-${randomUUID()}`])).rows[0].module_id;
   const step = { type: 'step' as const, attrs: { id: `wdg${title.length}step0001` }, content: [p('Откройте Склад и проверьте остаток товара')] };
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience, moduleId, doc: { version: 1 as const, blocks: [p(what), step] } });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, doc: { version: 1 as const, blocks: [p(what), step] } });
   const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
   const outcome = await publishSolution(l2, { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false });

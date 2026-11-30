@@ -107,8 +107,8 @@ test.each(withExtra)('неизвестный атрибут: %s', (_, block) => 
 
 test('каждый допустимый вид блока проходит схему по отдельности', () => {
   const blocks = (everyBlock as { blocks: { type: string }[] }).blocks;
-  // Видео в образце нет, пока перечень разрешённых сайтов пуст (ждёт решения владельца, вопрос 2 плана K1).
-  expect(new Set(blocks.map((b) => b.type))).toEqual(new Set(BLOCK_TYPES.filter((type) => type !== 'video' || VIDEO_PROVIDERS.length > 0)));
+  // Видео в образце есть: перечень сайтов утверждён (решение владельца 0220, пункт 3).
+  expect(new Set(blocks.map((b) => b.type))).toEqual(new Set(BLOCK_TYPES));
   for (const block of blocks) expect(safeParseSolutionDoc(doc(block)).success, block.type).toBe(true);
 });
 
@@ -128,10 +128,21 @@ describe('новые блоки K1', () => {
   const video = (attrs: Record<string, unknown>) => ({ type: 'video', attrs: { id: 'video000001', provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Как провести документ', ...attrs } });
 
   test('video accepts only listed providers and rejects a url attribute', () => {
-    // Перечень пуст до решения владельца: никакое видео схему не проходит.
-    expect(VIDEO_PROVIDERS).toEqual([]);
-    rejected(doc(video({})));
-    // Со списком (так его включит решение владельца) проходит только поставщик из списка и без адреса.
+    // Перечень утверждён владельцем (решение 0220, пункт 3): YouTube и Vimeo, только код поставщика и идентификатор.
+    expect(VIDEO_PROVIDERS).toEqual(['youtube', 'vimeo']);
+    expect(safeParseSolutionDoc(doc(video({}))).success).toBe(true);
+    expect(safeParseSolutionDoc(doc(video({ provider: 'vimeo', videoId: '76979871' }))).success).toBe(true);
+    for (const attrs of [
+      { provider: 'rutube' },
+      { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+      { src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' },
+      { videoId: 'https://evil.example/x' },
+      { videoId: 'dQw4w9WgXcQ"onload="alert(1)' },
+      { title: 'x'.repeat(201) },
+      { title: 'a\u202eb' },
+    ])
+      rejected(doc(video(attrs)));
+    // Суженный список пропускает только своего поставщика.
     const listed = videoNodeFor(['youtube']);
     expect(listed.safeParse(video({})).success).toBe(true);
     expect(listed.safeParse(video({ provider: 'rutube' })).success).toBe(false);

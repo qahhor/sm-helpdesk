@@ -79,7 +79,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
   // Сколько раз решением ответил AI-помощник (FR-SOL-19; план M5b, задача 10).
   const byAssistant = await assistantUseCounts(staff, [...new Set([...mine, ...all].map((row) => row.articleId))].slice(0, 500));
-  const canWrite = canWriteSolutions(staff);
+  const canWrite = await canWriteSolutions(staff);
 
   const table = (rows: SolutionListRow[], label: string, testId: string) => (
     <Card className="overflow-x-auto">

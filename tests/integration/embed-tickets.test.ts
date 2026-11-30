@@ -120,7 +120,7 @@ async function aiAnswer() {
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Виджет"}') returning module_id`, [`w${Date.now() % 1_000_000}`])).rows[0].module_id as string;
   const paragraph = (id: string, text: string) => ({ type: 'paragraph' as const, attrs: { id }, content: [{ type: 'text' as const, text }] });
   const doc = { version: 1 as const, blocks: [paragraph('w000000001', 'Печать идёт на бумагу другого формата.'), { type: 'step' as const, attrs: { id: 'w000000002' }, content: [paragraph('w000000003', 'Выберите формат A4 в настройках печати.')] }] };
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Накладная печатается пустой', audience: 'clients', moduleId, doc });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Накладная печатается пустой', audience: 'clients', moduleId, doc });
   const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });
   const outcome = await publishSolution(staffCtx(await staffWithRole('agent_l2')), { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false });
   expect(outcome.status).toBe('published');

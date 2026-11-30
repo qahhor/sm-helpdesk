@@ -2,6 +2,7 @@ import { type Browser, expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
+import { fillSummary } from './helpers/kb';
 
 // "Мои обращения" в панели виджета (план M6, задача 6; FR-WG-06, решение 13): переход из "Сообщить" без потери
 // токена (раскладка с токеном не пересоздаётся), переписка без внутренних заметок, ответ из панели.
@@ -68,6 +69,7 @@ async function clientSolution(browser: Browser): Promise<Published> {
   await editor.locator('.node-step p').first().click();
   await page.keyboard.type('Откройте настройки печати и выберите формат бумаги по размеру листа');
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await fillSummary(page, Number(/solutions\/(\d+)/.exec(page.url())?.[1]));
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
   await context.close();

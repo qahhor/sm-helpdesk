@@ -39,6 +39,7 @@ beforeEach(async () => {
 
 async function article(opts: { audience?: 'clients' | 'internal'; spaceCode?: string; title?: string; blocks?: unknown[] } = {}) {
   return createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: opts.title ?? `Остатки не сходятся, склад ${'АБВГДЕЖЗИК'[serial % 10]}`,
     audience: opts.audience ?? 'clients',
@@ -87,7 +88,13 @@ const crafted: [string, () => unknown][] = [
   ['svg node', () => doc({ type: 'svg', attrs: { id: id() }, content: [{ type: 'text', text: '<script>alert(1)</script>' }] })],
   ['unknown block', () => doc({ type: 'embed', attrs: { id: id(), src: 'https://evil.example' } })],
   ['video with a url', () => doc({ type: 'video', attrs: { id: id(), url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' } })],
-  ['video from a site outside the list', () => doc({ type: 'video', attrs: { id: id(), provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: '' } })],
+  ['video from a site outside the list', () => doc({ type: 'video', attrs: { id: id(), provider: 'rutube', videoId: 'dQw4w9WgXcQ', title: '' } })],
+  // Вредные видео при утверждённом перечне YouTube и Vimeo (решение 0220): адрес кадра в документ не попадает никак.
+  ['video with an embed src', () => doc({ type: 'video', attrs: { id: id(), provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: '', src: 'https://evil.example/frame' } })],
+  ['video with a url as id', () => doc({ type: 'video', attrs: { id: id(), provider: 'vimeo', videoId: 'https://evil.example/76979871', title: '' } })],
+  ['video id breaking the attribute', () => doc({ type: 'video', attrs: { id: id(), provider: 'youtube', videoId: 'x" onload="alert(1)', title: '' } })],
+  ['video id with a path', () => doc({ type: 'video', attrs: { id: id(), provider: 'youtube', videoId: '../../evil', title: '' } })],
+  ['video with a direction override in the title', () => doc({ type: 'video', attrs: { id: id(), provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'a\u202eb' } })],
   ['code with marks', () => doc({ type: 'codeBlock', attrs: { id: id() }, content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: 'https://smartup.uz' } }] }] })],
   ['nested details', () => doc({ type: 'details', attrs: { id: id() }, content: [{ type: 'detailsSummary' }, { type: 'details', attrs: { id: id() }, content: [{ type: 'detailsSummary' }, p('x')] }] })],
   ['article link with a title', () => doc({ type: 'articleLink', attrs: { id: id(), articleNumber: 1, title: 'Чужой заголовок' } })],
@@ -117,11 +124,14 @@ test('new blocks are saved and the client copy keeps only what the schema allows
     { type: 'codeBlock', attrs: { id: id() }, content: [{ type: 'text', text: 'ORA-20001\n  at sale.post' }] },
     { type: 'details', attrs: { id: id() }, content: [{ type: 'detailsSummary', content: [{ type: 'text', text: 'Подробнее' }] }, p('Внутри')] },
     { type: 'articleLink', attrs: { id: id(), articleNumber: target.number } },
+    // Видео с утверждённого сайта (решение 0220): в копии только код поставщика, идентификатор и название.
+    { type: 'video', attrs: { id: id(), provider: 'vimeo', videoId: '76979871', title: 'Как провести документ' } },
   ];
   const a = await article({ blocks });
   expect(await publish(a.number)).toMatchObject({ status: 'published' });
   const read = await readPublishedSolution(await clientCtx(f.aUser), { number: a.number, locale: 'ru' });
-  expect(read!.doc.blocks.map((block) => block.type)).toEqual(['paragraph', 'codeBlock', 'details', 'articleLink', 'step']);
+  expect(read!.doc.blocks.map((block) => block.type)).toEqual(['paragraph', 'codeBlock', 'details', 'articleLink', 'video', 'step']);
+  expect(read!.doc.blocks.find((block) => block.type === 'video')?.attrs).toEqual({ id: expect.any(String), provider: 'vimeo', videoId: '76979871', title: 'Как провести документ' });
   const copy = (await pools.root.query(`select doc, body_text from hdk_published where article_id = $1`, [a.articleId])).rows[0];
   expect(copy.body_text).toContain('ORA-20001');
   expect(copy.body_text).toContain('Подробнее');
@@ -134,13 +144,20 @@ test('new blocks are saved and the client copy keeps only what the schema allows
   );
   expect(html).not.toMatch(/<script|<iframe|<img|on[a-z]+=|style=/);
   expect(html).toContain('&lt;script&gt;');
+  // Страница статьи с кадром по нажатию: до нажатия кадра нет, адреса поставщика в разметке только ссылка на страницу.
+  const articlePage = renderToStaticMarkup(
+    createElement(DocView, { doc: read!.doc, labels: { warning: 'Внимание', info: 'Совет', step: (n: number) => `Шаг ${n}`, video: 'На сайте', videoPlay: 'Смотреть видео' }, videoFrames: true }),
+  );
+  expect(articlePage).toContain('Смотреть видео');
+  expect(articlePage).not.toMatch(/<iframe|<img|<script|player\.vimeo/);
+  expect(articlePage).toContain('href="https://vimeo.com/76979871"');
 });
 
 test('articleLink to an article in a space without access is refused', async () => {
   const internal = await article({ audience: 'internal', spaceCode: 'internal', title: 'Пароль сервисного режима' });
   const blind = await staffWithRole('agent_l1');
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [blind.userId]);
-  const own = await createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Своя статья', audience: 'clients', moduleId, doc: doc(p('Текст')) });
+  const own = await createDraftArticle(staffCtx(blind), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Своя статья', audience: 'clients', moduleId, doc: doc(p('Текст')) });
   const linkTo = (number: number) => doc(p('Смотрите'), { type: 'articleLink', attrs: { id: id(), articleNumber: number } });
   await expect(save(staffCtx(blind), own.number, linkTo(internal.number))).rejects.toMatchObject({ code: 'invalid_input' });
   // Несуществующий номер тоже отклоняется: существование и недоступность неразличимы.
@@ -195,7 +212,7 @@ test('article link to an invisible article is refused on create, in a reusable b
   const blind = await staffWithRole('agent_l1');
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [blind.userId]);
   const linkTo = (number: number) => doc(p('Смотрите'), { type: 'articleLink', attrs: { id: id(), articleNumber: number } });
-  await expect(createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(internal.number) })).rejects.toMatchObject({
+  await expect(createDraftArticle(staffCtx(blind), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(internal.number) })).rejects.toMatchObject({
     code: 'invalid_input',
   });
   const { blockId } = await createBlock(staffCtx(blind), { spaceCode: 'clients', name: 'Блок со ссылкой', audience: 'clients', locale: 'ru' });
@@ -208,7 +225,7 @@ test('article link to an invisible article is refused on create, in a reusable b
   await expect(saveTemplate(staffCtx(manager), { type: 'solution', locale: 'ru', name: 'Со ссылкой', doc: linkTo(internal.number) })).rejects.toMatchObject({ code: 'invalid_input' });
   // Видимая статья ставится везде.
   const visible = await article({ title: 'Открытая статья' });
-  await expect(createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(visible.number) })).resolves.toMatchObject({
+  await expect(createDraftArticle(staffCtx(blind), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(visible.number) })).resolves.toMatchObject({
     number: expect.any(Number),
   });
   await expect(saveBlockDraft(staffCtx(blind), { blockId, locale: 'ru', doc: linkTo(visible.number) })).resolves.toMatchObject({ number: 1 });

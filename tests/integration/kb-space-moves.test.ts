@@ -39,8 +39,8 @@ test('moving a published article needs level 4 in source and target', async () =
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 2)`, [await spaceId('help'), half.userId]);
   await expect(saveSolutionMeta(staffCtx(half), { number: d.number, moduleId, audience: 'clients', spaceCode: 'help' })).rejects.toMatchObject({ code: 'forbidden' });
   expect(await spaceOf(d.articleId)).toBe('clients');
-  // Публикующий в обоих переносит.
-  const full = await member('agent_l2');
+  // Публикующий в обоих переносит (agent_l2 с личным уровнем 4 в Справке: по умолчанию с K2 он там рецензент, решение 0211).
+  const full = await member('agent_l2', 4, ['help']);
   expect(await saveSolutionMeta(staffCtx(full), { number: d.number, moduleId, audience: 'clients', spaceCode: 'help' })).toMatchObject({ spaceCode: 'help' });
   expect(await spaceOf(d.articleId)).toBe('help');
 });

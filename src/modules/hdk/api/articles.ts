@@ -5,15 +5,17 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { createDraftTx, publishedByNumberTx } from '../core/articles';
+import { defaultSpaceFor, requireLevel, requireLevelInDefault } from '../core/levels';
 import { spaceByCodeTx } from '../core/spaces';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, KB_WRITER_ROLES, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, TITLE_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, KB_LEVELS, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, SUMMARY_MAX, TITLE_MAX } from '../pref';
 
 // Модуль hdk, слой api: черновик решения и чтение опубликованного решения (план M5, задача 2). Редактор, автосохранение,
 // публикация и страницы появятся в задачах 3 и 4 и будут строиться на этих функциях.
 //
-// Права проверяются дважды: здесь по роли актора и в базе политиками (решение 10). Клиент получает текст решения только
+// Права проверяются дважды: здесь по уровню в пространстве (с вехи K2, задача 3, решение 0211; на этапе 1 по роли) и в
+// базе политиками. Клиент получает текст решения только
 // из hdk_published (ТЗ 10.5): эта функция другой таблицы для него не читает, а документ перед выдачей снова проходит
 // схему, чтобы страница рисовала только закрытый список блоков.
 
@@ -44,6 +46,9 @@ const draftInput = z
     // Веха K1, задача 9: раздел выбранного пространства ("Новая статья", SK1 шаг 1). Раздел другого пространства
     // отклоняет база (hdk_articles_f6).
     sectionId: z.uuid().optional(),
+    // Поле "Коротко" первого черновика (решение 0209): обязательно при публикации, автор может задать его сразу. Те же
+    // пределы, что у сохранения черновика; два предложения проверяет пункт готовности.
+    summary: z.string().trim().max(SUMMARY_MAX).optional(),
   })
   .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience))
   .refine((data) => data.doc !== undefined || data.templateId !== undefined)
@@ -53,15 +58,18 @@ const draftInput = z
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 const publishedInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale });
 
-/** Новое решение: статья и черновик на языке оригинала. Создают agent_l1, agent_l2, care, admin. */
+/** Новое решение: статья и черновик на языке оригинала. Создаёт автор (уровень 2) в пространстве, куда ляжет статья. */
 export async function createDraftArticle(ctx: StaffContext, input: unknown): Promise<{ articleId: string; number: number; versionId: string }> {
-  if (ctx.actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdkError('forbidden');
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   const { spaceCode, ...data } = parse(draftInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       // Пространство, которого актор не видит (уровень 0), для него не существует.
       const space = spaceCode ? await spaceByCodeTx(tx, spaceCode) : null;
       if (spaceCode && !space) throw new HdkError('not_found');
+      // Без выбранного пространства статья ложится в пространство своей аудитории (триггер app.hdk_articles_space).
+      if (space) await requireLevel(tx, space.spaceId, KB_LEVELS.author);
+      else await requireLevelInDefault(tx, defaultSpaceFor(data.audience), KB_LEVELS.author);
       const { doc, templateId, ...rest } = data;
       const source: { doc: SolutionDoc; templateId?: 'default' } | { templateId: string } =
         doc && (!templateId || templateId === 'default') ? { doc, ...(templateId === 'default' ? { templateId } : {}) } : { templateId: templateId! };

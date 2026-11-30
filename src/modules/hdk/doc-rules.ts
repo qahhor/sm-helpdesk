@@ -62,11 +62,11 @@ export const CAPTION_MAX = 300;
 export const ARTICLE_LINK_MAX = 999_999_999_999;
 
 /**
- * Сайты видео (KB-37: "видео по ссылке с разрешённых сайтов"; ТЗ 18.10, строка 4749). Пусто: ждёт решения владельца:
- * рекомендованы YouTube и Vimeo, показ по нажатию (план K1, вопрос 2). Пока перечень пуст, ни одно видео не проходит
- * схему документа, а редактор не показывает кнопку видео. Разбор ссылок поставщиков готов (src/modules/hdk/video.ts).
+ * Сайты видео (KB-37: "видео по ссылке с разрешённых сайтов"; ТЗ 18.10, строка 4749): YouTube и Vimeo (решение
+ * владельца 0220, пункт 3). Кадр поставщика загружается только по нажатию читателя, до нажатия запросов к сайту видео
+ * нет (решение 0209). Разбор ссылок: src/modules/hdk/video.ts.
  */
-export const VIDEO_PROVIDERS: readonly VideoProvider[] = [];
+export const VIDEO_PROVIDERS: readonly VideoProvider[] = ['youtube', 'vimeo'];
 /** Поставщики, для которых в коде есть разбор ссылки и адрес страницы видео. */
 export const KNOWN_VIDEO_PROVIDERS = ['youtube', 'vimeo'] as const;
 export type VideoProvider = (typeof KNOWN_VIDEO_PROVIDERS)[number];

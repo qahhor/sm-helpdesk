@@ -63,6 +63,7 @@ afterEach(() => {
 /** Решение для клиентов; published: опубликовано публикующим и проиндексировано. */
 async function article(published = false) {
   const created = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Заказ не сохраняется: нет остатка на складе',
     audience: 'clients',
@@ -82,8 +83,10 @@ test('reader level sees notes, author level writes, level 0 sees nothing', async
   const a = await article();
   const author = staffCtx(f.l1);
   const saved = await saveNote(author, { number: a.number, body: `  ${SECRET}  ` });
-  // Уровень 1 (product): читает, но не пишет; база тоже не пускает запись.
+  // Уровень 1 (product с личным уровнем 1: по умолчанию с K2 он автор "Для клиентов", решение 0211): читает, но не
+  // пишет; база тоже не пускает запись.
   const product = await staffWithRole('product');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 1 from hdk_spaces`, [product.userId]);
   const seen = await listNotes(staffCtx(product), { number: a.number });
   expect(seen).toMatchObject({ canWrite: false, notes: [{ noteId: saved.noteId, body: SECRET, authorId: f.l1.userId, mine: false, canEdit: false, canDelete: false }] });
   await expect(saveNote(staffCtx(product), { number: a.number, body: 'Ещё заметка' })).rejects.toMatchObject({ code: 'forbidden' });

@@ -289,7 +289,6 @@ export const kbSuggestMisses = pgTable('hdk_suggest_misses', {
 
 // --- Пространства, разделы, уровни доступа (веха K0, задача 2; миграция 0144) ---
 
-/** Правило согласования пространства (KB-43): хранится с K0, действует с K2. */
 /**
  * Правило согласования пространства (KB-43, ограничение hdk_spaces_c3). final_roles: роли, которые утверждают последний
  * шаг; notify_email: письма о согласовании сверх колокольчика (миграция 0161, вопросы 3 и 8 плана K2).
@@ -307,6 +306,9 @@ export const kbSpaces = pgTable('hdk_spaces', {
   position: integer('position').notNull().default(0),
   isDefault: boolean('is_default').notNull().default(false),
   ...stampColumns,
+  /** Веха K2, задача 3 (миграция 0162, решение 0211): открыто AI-сотруднику; срок актуальности в сутках, пусто: без напоминания. */
+  aiVisible: boolean('ai_visible').notNull().default(false),
+  reviewPeriodDays: integer('review_period_days').default(180),
 });
 
 /** Название и описание пространства на языке. */
@@ -401,6 +403,9 @@ export const kbDraftLocks = pgTable('hdk_draft_locks', {
   requestedBy: uuid('requested_by'),
   requestedOn: timestamp('requested_on', { withTimezone: true }),
   ...stampColumns,
+  // Решение владельца 0220, пункт 5 (миграция 0155, решение 0209): кто и когда принудительно снял блокировку.
+  releasedBy: uuid('released_by'),
+  releasedOn: timestamp('released_on', { withTimezone: true }),
 });
 
 // --- Веха K1, задачи 4 и 8: медиатека и поиск персональных данных на снимках (KB-41, UX-W-18; миграции 0150, 0154,

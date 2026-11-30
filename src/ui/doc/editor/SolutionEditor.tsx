@@ -169,7 +169,7 @@ function blockTools(labels: EditorBlockLabels, actions: BlockActions): Tool[] {
     { key: 'codeBlock', label: labels.codeBlock, icon: FileCode, run: (e) => e.chain().focus().toggleCodeBlock().run(), active: (e) => e.isActive('codeBlock') },
     { key: 'details', label: labels.details, icon: ChevronsDownUp, run: (e) => e.chain().focus().insertDetails().run(), enabled: (e) => !e.isActive('details') },
   ];
-  // Видео появится, когда владелец утвердит сайты (VIDEO_PROVIDERS, вопрос 2 плана K1).
+  // Видео с утверждённых сайтов (VIDEO_PROVIDERS: YouTube и Vimeo, решение владельца 0220, пункт 3).
   if (VIDEO_PROVIDERS.length > 0) tools.push({ key: 'video', label: labels.video, icon: Video, run: actions.video });
   tools.push({ key: 'articleLink', label: labels.articleLink, icon: FileText, run: actions.articleLink });
   if (actions.reusable) tools.push({ key: 'reusableBlock', label: labels.reusableBlock, icon: Blocks, run: actions.reusable });

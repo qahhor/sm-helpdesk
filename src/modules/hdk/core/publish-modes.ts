@@ -99,7 +99,8 @@ export async function scheduleTx(
   const review = await reviewTx(
     tx,
     article,
-    { title: version.title, doc: parsed.data, isMachine: version.isMachine, sourceVersionId: version.sourceVersionId, untrustedConfirmed: version.untrustedConfirmed },
+    // "Коротко" версии: пункт готовности обязателен (решение 0209), без поля он видел бы пустое.
+    { title: version.title, doc: parsed.data, isMachine: version.isMachine, sourceVersionId: version.sourceVersionId, untrustedConfirmed: version.untrustedConfirmed, summary: version.summary },
     input.allowedDomains,
     original,
   );

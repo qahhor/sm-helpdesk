@@ -3,6 +3,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { CSP_HANDLERS, CSP_PAGES, type CspPage, type CspWho } from './helpers/csp-pages';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { createClientTicket } from './helpers/tickets';
 import { contextTokenUrl, HOST, HUB, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
 // Политика содержимого на всех страницах (план подготовки M9, задача 2; ТЗ 14.4; ASVS 5.0 V3.4.3). Список страниц и
@@ -12,6 +13,12 @@ import { contextTokenUrl, HOST, HUB, openHost, useMockContextKeys, widgetFrame, 
 // страницы по одной и больше на каждую группу маршрутов в светлой и тёмной теме и ловит нарушения политики.
 
 const NO_ID = '00000000-0000-7000-8000-000000000000';
+/**
+ * Страницы статей, чья политика пускает кадр видео YouTube без cookie и Vimeo (решение 0209): решение клиента, решение
+ * на рабочем месте и предпросмотр. Остальным страницам frame-src сайтов видео не даётся.
+ */
+const VIDEO_PAGE_ROUTES = new Set(['[locale]/(portal)/help/a/[ref]', '[locale]/(agent)/agent/solutions/[number]', '[locale]/(agent)/agent/solutions/[number]/preview']);
+const VIDEO_FRAME_SRC = 'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com;';
 const STATE: Record<CspWho, string | undefined> = { guest: undefined, client: CLIENT_STATE, admin: storageStateOf('admin') };
 
 test.describe.configure({ mode: 'serial' });
@@ -28,10 +35,16 @@ const first = async (sql: string, params: unknown[] = []): Promise<string | unde
   return rows[0] === undefined ? undefined : String(rows[0].v);
 };
 
-test.beforeAll(async ({}, info) => {
+test.beforeAll(async ({ browser }, info) => {
   if (info.project.name !== 'desktop') return;
   const embedKey = await useMockContextKeys();
   const acme = await first(`select org_id as v from hdu_organizations where name = 'ACME Trade'`);
+  // Обращение организации клиента обход создаёт сам, если его ещё нет. На свежей базе обход мог идти раньше тестов,
+  // которые создают обращения, и тогда подставлялся несуществующий номер. Страница виджета /embed/tickets/[number]
+  // номер не проверяет (видимость решает API по токену виджета, план M6, решение 13) и отвечает 200, а строка
+  // обхода ждала 404; кроме того, страница обращения портала обходилась бы как "не найдено", а не с данными.
+  const orgTicket = `select number as v from hdt_tickets where org_id = $1 and visibility = 'org' order by number desc`;
+  if (acme && (await first(orgTicket, [acme])) === undefined) await createClientTicket(browser, 'Обход политики содержимого');
   const found = async (name: string, sql: string, fallback: string, params: unknown[] = []): Promise<string> => {
     const value = await first(sql, params);
     if (value === undefined) missing.add(name);
@@ -41,7 +54,7 @@ test.beforeAll(async ({}, info) => {
     embedKey,
     org: acme ?? NO_ID,
     // Обращение организации клиента, которое видят все её участники.
-    clientTicket: `SUP-${await found('clientTicket', `select number as v from hdt_tickets where org_id = $1 and visibility = 'org' order by number desc`, '999999999', [acme])}`,
+    clientTicket: `SUP-${await found('clientTicket', orgTicket, '999999999', [acme])}`,
     ticket: `SUP-${await found('ticket', `select number as v from hdt_tickets order by number desc`, '999999999')}`,
     idea: await found('idea', `select number as v from hdi_ideas where status = 'open' and merged_into_id is null order by number desc`, '999999999'),
     problem: await found('problem', `select number as v from hdp_problems order by number desc`, '999999999'),
@@ -106,6 +119,9 @@ test('каждая страница: политика с одноразовым 
     expect(csp, label).toMatch(/style-src 'self' 'nonce-/);
     expect(csp, label).toContain("form-action 'self'");
     expect(csp, label).toContain('report-uri /api/csp-report');
+    // Кадр видео только на страницах статей и только двух узлов (решение 0209).
+    if (VIDEO_PAGE_ROUTES.has(page.route)) expect(csp, label).toContain(VIDEO_FRAME_SRC);
+    else expect(csp, label).not.toMatch(/youtube|vimeo/);
     // Страница с данными не остаётся в кеше браузера и промежуточных узлов (ASVS 5.0.0, требование 14.3.2).
     if (response.status() !== 307) expect(response.headers()['cache-control'], label).toContain('no-store');
     const ancestors = cspOf(response).map((value) => /frame-ancestors ([^;]+)/.exec(value)?.[1]).filter(Boolean);
@@ -126,7 +142,8 @@ test('каждый обработчик: статическая политика
     const path = fill(handler.path);
     const label = `${handler.route} ${path}`;
     const response = await by[handler.who].get(path, { maxRedirects: 0 });
-    expectCommon(response, label);
+    const csp = expectCommon(response, label);
+    expect(csp, label).not.toMatch(/youtube|vimeo/);
     const ancestors = cspOf(response).map((value) => /frame-ancestors ([^;]+)/.exec(value)?.[1]).filter(Boolean);
     expect(new Set(ancestors), label).toEqual(new Set(["'none'"]));
   }

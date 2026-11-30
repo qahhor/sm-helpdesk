@@ -125,6 +125,7 @@ async function article(
   } = {},
 ) {
   return createDraftArticle(opts.ctx ?? staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: `Остаток не списывается ${++serial}`,
     audience: opts.audience ?? 'clients',
@@ -191,6 +192,7 @@ test('staff without access to the upload space does not see the image unless it 
   expect((await staffMediaFileResponse(ctx, { mediaId })).status).toBe(404);
   // Поставить чужой снимок в свою статью нельзя: код и база.
   const own = await createDraftArticle(ctx, {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Свой текст',
     audience: 'clients',
@@ -272,16 +274,18 @@ test('upload over 5 MB is refused by the signed url and by the database', async 
   await expect(
     rows(f.l1.actor, `insert into hdk_media (space_id, storage_key, file_name, mime, size, scan_status) values ($1, 'quarantine/kb/y', 'b.png', 'image/png', 10, 'clean')`, [space]),
   ).rejects.toMatchObject({ code: '42501' });
+  // product с K2 автор "Для клиентов" (ТЗ 18.5, решение 0211): без уровня автора он во "Внутреннем".
   const product = await staffWithRole('product');
+  const internal = (await pools.root.query(`select space_id from hdk_spaces where code = 'internal'`)).rows[0].space_id;
   await expect(
     presignMedia(staffCtx(product), {
-      spaceCode: 'clients',
+      spaceCode: 'internal',
       fileName: 'p.png',
       mime: 'image/png',
       size: 10,
     }),
   ).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(rows(product.actor, `insert into hdk_media (space_id, storage_key, file_name, mime, size) values ($1, 'quarantine/kb/z', 'b.png', 'image/png', 10)`, [space])).rejects.toMatchObject({
+  await expect(rows(product.actor, `insert into hdk_media (space_id, storage_key, file_name, mime, size) values ($1, 'quarantine/kb/z', 'b.png', 'image/png', 10)`, [internal])).rejects.toMatchObject({
     code: '42501',
   });
 });
@@ -330,8 +334,11 @@ test('alt per language reaches the client copy in its language', async () => {
     }),
   ).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(saveMediaMeta(staffCtx(f.l1), { mediaId, alt: {}, productVersion: 'пять' })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Читатель пространства изображения (личный уровень 1; product там с K2 автор, решение 0211) описание не меняет.
+  const reader = await staffWithRole('product');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 1 from hdk_spaces where code = 'clients'`, [reader.userId]);
   await expect(
-    saveMediaMeta(staffCtx(await staffWithRole('product')), {
+    saveMediaMeta(staffCtx(reader), {
       mediaId,
       alt: {},
       productVersion: '',
@@ -502,7 +509,7 @@ test('a changed alt does not reach the published copy by a block rebuild, only b
   await saveBlockDraft(staffCtx(f.l1), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
   await publishBlock(await l2(), { blockId, locale: 'ru' });
   const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
-  const a = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, doc });
+  const a = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, doc });
   expect(await publish(a.number)).toMatchObject({ status: 'published' });
   const copy = () => pools.root.query(`select doc::text as doc from hdk_published where article_id = $1`, [a.articleId]).then((r) => r.rows[0].doc as string);
   await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Новое описание' }, productVersion: '' });
@@ -532,7 +539,7 @@ test('a public article with an image and a block keeps its copy through rebuild,
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
   await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
-  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, spaceCode: 'help', doc });
   await approve(author, d, d.versionId, { first: await member('agent_l2', 3, ['help']), final: care });
   expect(await publishAs(care, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const copy = () => pools.root.query(`select audience, doc::text as doc, body_text from hdk_published where article_id = $1 and locale = 'ru'`, [d.articleId]).then((r) => r.rows[0]);

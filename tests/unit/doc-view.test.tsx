@@ -160,11 +160,23 @@ test('every new block renders by its component without dangerouslySetInnerHTML',
 test('video renders a placeholder and no iframe until clicked', () => {
   const withVideo = {
     version: 1,
-    blocks: [{ type: 'video', attrs: { id: 'video000001', provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Как провести документ' } }],
+    blocks: [
+      { type: 'video', attrs: { id: 'video000001', provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Как провести документ' } },
+      { type: 'video', attrs: { id: 'video000002', provider: 'vimeo', videoId: '76979871', title: '' } },
+    ],
   } as SolutionDoc;
+  // Страница статьи (решение 0209): заставка с названием и кнопкой "Смотреть видео", кадр только после нажатия.
+  const article = renderToStaticMarkup(<DocView doc={withVideo} labels={{ ...k1Labels, videoPlay: 'Смотреть видео' }} videoFrames />);
+  // Ни одного обращения браузера к сайту видео при открытии страницы: ни кадра, ни картинки, ни скрипта поставщика.
+  expect(article).not.toMatch(/<iframe|<object|<embed|<img|<script|<video|<link/);
+  expect(article).not.toMatch(/youtube-nocookie|player\.vimeo|i\.ytimg|vimeocdn/);
+  expect(article).toMatch(/<div[^>]*data-block="video000001"[^>]*data-video="youtube"/);
+  expect(article).toMatch(/<button[^>]*type="button"[^>]*>Смотреть видео<\/button>/);
+  expect(article).toContain('Как провести документ');
+  expect(article).toMatch(/<a[^>]*href="https:\/\/vimeo\.com\/76979871"[^>]*rel="noopener noreferrer nofollow"/);
+  // Страница без кадра в политике (предпросмотр сравнения, виджет, ответ модели): только ссылка на страницу поставщика.
   const out = renderToStaticMarkup(<DocView doc={withVideo} labels={k1Labels} />);
-  expect(out).not.toMatch(/<iframe|<object|<embed|<img|<script|<video/);
-  // Ни одного обращения браузера к сайту видео при открытии страницы: только ссылка, адрес из кода поставщика.
+  expect(out).not.toMatch(/<iframe|<object|<embed|<img|<script|<video|<button/);
   expect(out).toMatch(/<a[^>]*href="https:\/\/www\.youtube\.com\/watch\?v=dQw4w9WgXcQ"[^>]*rel="noopener noreferrer nofollow"[^>]*>/);
   expect(out).toContain('Как провести документ');
   expect(out).toContain('Смотреть на сайте');

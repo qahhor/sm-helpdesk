@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 async function solution(title: string, what: string, todo: string, opts: { audience?: 'clients' | 'internal'; publish?: boolean; index?: boolean } = {}) {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: opts.audience ?? 'clients', moduleId, doc: doc(what, todo) });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: opts.audience ?? 'clients', moduleId, doc: doc(what, todo) });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
   if (opts.publish !== false) {
     const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });

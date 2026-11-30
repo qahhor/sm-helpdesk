@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
 import { addWorkingDays, followUpDueDate, localDate, type WorkDays } from '@/modules/hdk/freshness';
-import { FOLLOW_UP_WORKING_DAYS, VERIFY_ESCALATION_DAYS, VERIFY_PERIOD_DAYS } from '@/modules/hdk/pref';
+import { FOLLOW_UP_WORKING_DAYS, REVIEW_PERIOD_DAYS_DEFAULT, VERIFY_ESCALATION_DAYS } from '@/modules/hdk/pref';
 
-// Веха K2, задача 5 (решение 0213): сроки последующей проверки по рабочему календарю и константы, которые ждут
-// подтверждения владельца.
+// Веха K2, задача 5 (решение 0213): сроки последующей проверки по рабочему календарю и константы, подтверждённые
+// владельцем (решение 0220, пункт 7).
 
 const WEEK: WorkDays = {
   timeZone: 'Asia/Tashkent',
@@ -29,5 +29,5 @@ test('follow-up due date counts from the local day of publication', () => {
 });
 
 test('terms waiting for the owner are kept in one place', () => {
-  expect({ FOLLOW_UP_WORKING_DAYS, VERIFY_PERIOD_DAYS, VERIFY_ESCALATION_DAYS }).toEqual({ FOLLOW_UP_WORKING_DAYS: 3, VERIFY_PERIOD_DAYS: 180, VERIFY_ESCALATION_DAYS: 14 });
+  expect({ FOLLOW_UP_WORKING_DAYS, REVIEW_PERIOD_DAYS_DEFAULT, VERIFY_ESCALATION_DAYS }).toEqual({ FOLLOW_UP_WORKING_DAYS: 3, REVIEW_PERIOD_DAYS_DEFAULT: 180, VERIFY_ESCALATION_DAYS: 14 });
 });

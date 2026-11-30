@@ -15,7 +15,7 @@ test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'рабочее место на ноутбуке');
 });
 
-async function open(browser: Browser, key: 'l1' | 'l2'): Promise<Page> {
+async function open(browser: Browser, key: 'l1' | 'l2' | 'admin'): Promise<Page> {
   const context = await browser.newContext({ storageState: storageStateOf(key) });
   return context.newPage();
 }
@@ -109,4 +109,54 @@ test('the former holder whose lock was taken gets a read-only editor with an exp
   await expect(first.getByTestId('lock-lost')).toContainText('Черновик теперь правит');
   await expect(first.getByTestId('lock-lost')).toContainText('сохранены только в этом браузере');
   await first.context().close();
+});
+
+test('the space manager releases a lock held by another author; the holder sees it in the editor', async ({ browser }) => {
+  // Решение владельца 0220, пункт 5; решение 0209. Управляющий пространством (администратор, уровень 5) снимает
+  // блокировку первой линии с записью в журнал; держатель узнаёт об этом со следующим сигналом редактора (до 30 секунд).
+  test.setTimeout(120_000);
+  const first = await open(browser, 'l1');
+  const number = await heldBy(first);
+  // Вторая линия (автор, не управляющий) кнопки снятия не видит.
+  const author = await open(browser, 'l2');
+  await author.goto(`/ru/agent/solutions/${number}`);
+  await expect(author.getByTestId('lock-banner')).toHaveAttribute('data-lock', 'other');
+  await expect(author.getByRole('button', { name: 'Снять блокировку' })).toHaveCount(0);
+  await author.context().close();
+
+  const manager = await open(browser, 'admin');
+  await manager.goto(`/ru/agent/solutions/${number}`);
+  const banner = manager.getByTestId('lock-banner');
+  await expect(banner).toContainText(`Правит ${staffAccount('l1').name} с`);
+  manager.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain(staffAccount('l1').name);
+    void dialog.accept();
+  });
+  await banner.getByRole('button', { name: 'Снять блокировку' }).click();
+  // Черновик свободен: страница открывается для правки.
+  await expect(manager.getByTestId('lock-banner')).toHaveCount(0, { timeout: 15_000 });
+  await expect(editorArea(manager)).toHaveAttribute('contenteditable', 'true');
+  const [audit] = await dbRows<{ n: number; holder: string }>(
+    `select count(*)::int as n, max(diff ->> 'holder') as holder from hdc_audit_log where action = 'kb.lock_force_released' and object_id = (select article_id::text from hdk_articles where number = $1)`,
+    [number],
+  );
+  expect(audit?.n).toBe(1);
+
+  // Держатель видит, кто снял блокировку, и редактор у него только для чтения.
+  const released = first.getByTestId('lock-released');
+  await expect(released).toContainText(`Блокировку черновика снял ${staffAccount('admin').name}`, { timeout: 45_000 });
+  await expect(editorArea(first)).toHaveAttribute('contenteditable', 'false');
+
+  // Управляющий правит черновик сам: блокировка теперь его.
+  await editorArea(manager).locator(':scope > p').first().click();
+  await manager.keyboard.press('End');
+  await manager.keyboard.type(' и правка управляющего');
+  await expect(saveStatus(manager)).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  const [lock] = await dbRows<{ email: string }>(
+    `select u.email from hdk_draft_locks l join auth."user" u on u.id = l.user_id where l.article_id = (select article_id from hdk_articles where number = $1)`,
+    [number],
+  );
+  expect(lock?.email).toBe(staffAccount('admin').email);
+  await first.context().close();
+  await manager.context().close();
 });

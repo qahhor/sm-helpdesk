@@ -4,6 +4,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { createClientTicket } from './helpers/tickets';
+import { fillSummary } from './helpers/kb';
 
 // Кандидат в решение (ТЗ FR-CAND-04, 06, 09; план M5c, задача 10, решения 29, 30): сотрудник открывает очередь,
 // делает кандидата черновиком решения, отмечает каждую находку недоверенного текста и публикует; подсказка клиента
@@ -60,6 +61,8 @@ test('кандидат стал черновиком, опубликован п�
   await dbRows(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Банк (кандидаты)"}') on conflict (code) do nothing`, [MODULE_CODE]);
   await dbRows(`update hdk_articles set audience = 'clients', module_id = (select module_id from hdr_product_modules where code = $2) where number = $1`, [number, MODULE_CODE]);
   await page.reload();
+  // "Коротко" пишет только человек: сотрудник заполняет его перед публикацией (решение владельца 0220, пункт 6).
+  await fillSummary(page, number);
   const review = page.getByTestId('solution-review');
   const untrusted = review.getByTestId('solution-untrusted');
   await expect(untrusted).toBeVisible();

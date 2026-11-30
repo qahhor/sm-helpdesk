@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
 
 // Повторно используемый блок в двух статьях (веха K1, задачи 1 и 6; KB-27, KB-66; решения 0201 и 0206). Автор создаёт
 // блок и публикует его, вставляет командой "/" и окном выбора в две статьи, статьи публикуются; затем автор правит
@@ -58,6 +59,7 @@ async function articleWithBlock(page: Page, title: string): Promise<number> {
   await editorArea(page).locator('.node-step p').first().click();
   await page.keyboard.type('Откройте раздел Касса');
   await expect(saveStatus(page)).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await fillSummary(page, number);
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
   return number;

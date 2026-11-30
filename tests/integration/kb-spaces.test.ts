@@ -34,10 +34,12 @@ test('three default spaces exist with names in ru, uz, en and default role level
     'internal.ru=Внутреннее',
     'internal.uz=Ichki',
   ]);
-  // Уровни ролей повторяют права этапа 1 (решение 0188, пункт 4).
+  // Уровни ролей с вехи K2 по ТЗ 18.5, вариант Б (решение владельца 0220, п. 2; решение 0211; в K0 как права этапа 1).
   const levels = (await pools.root.query(`select s.code, m.role, m.level from hdk_space_members m join hdk_spaces s using (space_id) where m.user_id is null order by s.position, m.role`)).rows;
-  for (const code of ['help', 'clients', 'internal'])
-    expect(Object.fromEntries(levels.filter((r) => r.code === code).map((r) => [r.role, r.level]))).toEqual({ admin: 5, agent_l1: 2, agent_l2: 4, care: 4, product: 1 });
+  const byCode = (code: string) => Object.fromEntries(levels.filter((r) => r.code === code).map((r) => [r.role, r.level]));
+  expect(byCode('help')).toEqual({ admin: 5, agent_l1: 2, agent_l2: 3, care: 4, product: 3 });
+  expect(byCode('clients')).toEqual({ admin: 5, agent_l1: 2, agent_l2: 4, care: 4, product: 3 });
+  expect(byCode('internal')).toEqual({ admin: 5, agent_l1: 2, agent_l2: 4, care: 4, product: 1 });
   // Сервис отдаёт названия на трёх языках и уровень сотрудника.
   const admin = staffCtx(await staffWithRole('admin'));
   const listed = await listSpaces(admin);
@@ -46,7 +48,7 @@ test('three default spaces exist with names in ru, uz, en and default role level
     ['clients', 5, 'Для клиентов', 'Mijozlar uchun', 'For clients'],
     ['internal', 5, 'Внутреннее', 'Ichki', 'Internal'],
   ]);
-  expect(await myLevels(staffCtx(await staffWithRole('product')))).toEqual({ help: 1, clients: 1, internal: 1 });
+  expect(await myLevels(staffCtx(await staffWithRole('product')))).toEqual({ help: 3, clients: 3, internal: 1 });
 });
 
 test('kb_level: personal record replaces role level, no record gives 0, non-staff gets 0', async () => {
@@ -197,8 +199,8 @@ test('every change writes an audit row in the same transaction', async () => {
   const l1 = await staffWithRole('agent_l1');
   const created = await saveSpace(ctx, { code: 'partners', names: { ru: 'Партнёры', en: 'Partners' }, maxAudience: 'clients' });
   expect(created.created).toBe(true);
-  // Новое пространство получает уровни ролей по умолчанию.
-  expect((await spaceDetail(ctx, { code: 'partners' }))!.roleLevels).toEqual({ admin: 5, agent_l1: 2, agent_l2: 4, care: 4, product: 1 });
+  // Новое пространство получает уровни ролей пространства по умолчанию с той же аудиторией ("Для клиентов", решение 0211).
+  expect((await spaceDetail(ctx, { code: 'partners' }))!.roleLevels).toEqual({ admin: 5, agent_l1: 2, agent_l2: 4, care: 4, product: 3 });
   await saveSpace(ctx, { code: 'partners', names: { ru: 'Партнёры и дилеры' }, maxAudience: 'clients', approvalPolicy: { steps: 2, selfPublish: false } });
   await setRoleLevel(ctx, { code: 'partners', role: 'agent_l1', level: 1 });
   await setMemberLevel(ctx, { code: 'partners', userId: l1.userId, level: 3 });

@@ -51,7 +51,7 @@ async function block(text: string, opts: { audience?: 'clients' | 'internal'; sp
 }
 
 async function article(blockId: string, opts: { audience?: 'clients' | 'internal'; spaceCode?: string } = {}) {
-  return createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: `Чек не печатается, касса ${'АБВГДЕЖЗИК'[serial % 10]}`, audience: opts.audience ?? 'clients', moduleId, doc: articleDoc(blockId), ...(opts.spaceCode ? { spaceCode: opts.spaceCode } : {}) });
+  return createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: `Чек не печатается, касса ${'АБВГДЕЖЗИК'[serial % 10]}`, audience: opts.audience ?? 'clients', moduleId, doc: articleDoc(blockId), ...(opts.spaceCode ? { spaceCode: opts.spaceCode } : {}) });
 }
 
 async function publish(number: number, ctx?: Awaited<ReturnType<typeof l2>>) {
@@ -109,7 +109,7 @@ test('block with internal audience cannot be used in a clients article (database
   const blockId = await block('Только для своих: пароль сервисного режима', { audience: 'internal', spaceCode: 'internal' });
   await expect(article(blockId)).rejects.toMatchObject({ code: 'conflict' });
   // Через автосохранение код отвечает тем же, не доходя до базы.
-  const plain = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Чек не печатается', audience: 'clients', moduleId, doc: { version: 1, blocks: [p('Текст')] } });
+  const plain = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Чек не печатается', audience: 'clients', moduleId, doc: { version: 1, blocks: [p('Текст')] } });
   const state = await solutionEditorState(staffCtx(f.l1), { number: plain.number });
   await expect(saveSolutionDraft(staffCtx(f.l1), { number: plain.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, title: 'Чек', doc: articleDoc(blockId) })).rejects.toMatchObject({
     code: 'conflict',
@@ -121,7 +121,7 @@ test('block with internal audience cannot be used in a clients article (database
   // Невидимый автору блок не вставляется: сотрудник с уровнем 0 во "Внутреннем".
   const blind = await staffWithRole('agent_l1');
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [blind.userId]);
-  const own = await createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Своя', audience: 'clients', moduleId, doc: { version: 1, blocks: [p('Текст')] } });
+  const own = await createDraftArticle(staffCtx(blind), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Своя', audience: 'clients', moduleId, doc: { version: 1, blocks: [p('Текст')] } });
   const ownState = await solutionEditorState(staffCtx(blind), { number: own.number });
   await expect(rows(blind.actor, `update hdk_article_versions set doc = $2 where version_id = $1`, [ownState!.current.versionId, JSON.stringify(articleDoc(blockId))])).rejects.toMatchObject({ code: '42501' });
 });
@@ -170,7 +170,7 @@ test('publishing needs level 4 in every space where the block is used', async ()
 test('article without the block version in its language is not ready', async () => {
   const blockId = await block('Перезапустите кассу');
   // Узбекская статья с блоком, у которого есть только русская версия.
-  const uz = await createDraftArticle(staffCtx(f.l1), { locale: 'uz', title: 'Chek chiqmaydi', audience: 'clients', moduleId, doc: articleDoc(blockId) });
+  const uz = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'uz', title: 'Chek chiqmaydi', audience: 'clients', moduleId, doc: articleDoc(blockId) });
   const state = await solutionEditorState(staffCtx(f.l1), { number: uz.number, locale: 'uz' });
   const ref = { number: uz.number, locale: 'uz', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false };
   expect(await publishSolution(await l2(), ref)).toMatchObject({ status: 'not_ready', readiness: { items: { reusable: false } } });

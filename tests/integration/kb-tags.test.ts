@@ -40,7 +40,7 @@ beforeEach(async () => {
 });
 
 async function draft(title: string, opts: { audience?: 'clients' | 'internal'; moduleId?: string } = {}) {
-  return createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: opts.audience ?? 'clients', moduleId: opts.moduleId ?? moduleA, doc: READY });
+  return createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: opts.audience ?? 'clients', moduleId: opts.moduleId ?? moduleA, doc: READY });
 }
 
 async function publish(number: number) {
@@ -125,8 +125,10 @@ test('author tags an article, reader is refused', async () => {
   const tag = await saveTag(author, { name: { ru: 'Склад' } });
   expect((await audit('kb.tag_saved')).map((r) => [r.actor_id, r.object_id, r.diff])).toEqual([[f.l1.userId, tag.tagId, { name: { ru: 'Склад' }, created: true }]]);
   await setArticleTags(author, { number: d.number, tagIds: [tag.tagId] });
-  // product в K0 читатель (уровень 1): видит теги, но не создаёт и не ставит.
+  // Читатель (уровень 1; product с личным уровнем, по умолчанию с K2 он автор "Для клиентов", решение 0211): видит
+  // теги, но не создаёт и не ставит.
   const reader = await staffWithRole('product');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 1 from hdk_spaces`, [reader.userId]);
   expect((await listTags(staffCtx(reader))).map((t) => t.tagId)).toEqual([tag.tagId]);
   await expect(saveTag(staffCtx(reader), { name: { ru: 'Новый' } })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(setArticleTags(staffCtx(reader), { number: d.number, tagIds: [] })).rejects.toMatchObject({ code: 'forbidden' });

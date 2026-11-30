@@ -7,7 +7,7 @@ import { formatTime } from '@/i18n/format';
 import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
-import type { LockHolder } from '@/modules/hdk/api/locks';
+import type { LockHolder, LockReleasedBy } from '@/modules/hdk/api/locks';
 import { type ArticleType, AUTOSAVE_INTERVAL_MS } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -17,7 +17,6 @@ import type { PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/Solut
 import { markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
 import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../kb/_flow/LiveRevision';
 import { markReplacedAction } from '../../kb/media/actions';
-import { uploadMedia, waitForFindings } from '../../kb/media/upload-media';
 import { versionDiffAction } from './actions/versions';
 import type { PublishResult, ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
@@ -25,8 +24,8 @@ import { ActionBar } from './workspace/ActionBar';
 import { Header } from './workspace/Header';
 import { SidePanel } from './workspace/SidePanel';
 import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
-import { MediaPicker, type MediaPickerLabels } from './workspace/panels/MediaPicker';
-import { type ReusableChoice, ReusablePicker, type ReusablePickerLabels } from './workspace/panels/ReusablePicker';
+import type { MediaPickerLabels } from './workspace/panels/MediaPicker';
+import type { ReusableChoice, ReusablePickerLabels } from './workspace/panels/ReusablePicker';
 import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
 import type { VersionLabels } from './workspace/version-labels';
 
@@ -62,6 +61,12 @@ const SolutionEditor = dynamic(() => import('@/ui/doc/editor/SolutionEditor').th
   loading: () => <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />,
 });
 const ScreenshotMarkup = dynamic(() => import('@/ui/doc/ScreenshotMarkup').then((m) => m.ScreenshotMarkup), { ssr: false });
+// Окна выбора блока и медиатеки, загрузка в медиатеку и ожидание находок нужны только по действию сотрудника: их файлы
+// не входят в первый экран (бюджет скриптов рабочего места, решение 0046; tests/e2e/budget-agent.spec.ts).
+const ReusablePicker = dynamic(() => import('./workspace/panels/ReusablePicker').then((m) => m.ReusablePicker), { ssr: false });
+const MediaPicker = dynamic(() => import('./workspace/panels/MediaPicker').then((m) => m.MediaPicker), { ssr: false });
+const mediaUpload = () => import('../../kb/media/upload-media');
+const waitForFindings = async (fileId: string) => (await mediaUpload()).waitForFindings(fileId);
 
 export type WorkspaceLabels = {
   editor: SolutionEditorLabels;
@@ -271,7 +276,7 @@ function WorkspaceBody({
    */
   reusable?: { choices: ReusableChoice[]; names: Record<string, string>; blockPath: string; labels: ReusablePickerLabels };
   /** Веха K1, задача 3: живая блокировка другого сотрудника при открытии и подписи баннера. */
-  lock: { holder: LockHolder | null; labels: LockLabels };
+  lock: { holder: LockHolder | null; canForceRelease?: boolean; labels: LockLabels };
   /** Веха K1, задача 2: подписи версий, есть ли опубликованная версия языка (разница в окне публикации), слоты. */
   versionLabels: VersionLabels;
   hasPublished: boolean;
@@ -305,6 +310,8 @@ function WorkspaceBody({
   const [title, setTitle] = useState(start.title);
   const [fields, setFields] = useState(start.fields);
   const [lockHolder, setLockHolder] = useState<LockHolder | null>(lock.holder);
+  // Блокировку держателя снял управляющий пространством (решение 0209): кто снял.
+  const [releasedBy, setReleasedBy] = useState<LockReleasedBy | null>(null);
   const [status, setStatus] = useState<Status>(start.restored ? 'dirty' : 'saved');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -394,6 +401,12 @@ function WorkspaceBody({
         setStatus('locked');
         return;
       }
+      if (response.result.status === 'released') {
+        stopped.current = true;
+        setReleasedBy(response.result.by);
+        setStatus('locked');
+        return;
+      }
       version.current = {
         versionId: response.result.versionId,
         revision: response.result.revision,
@@ -452,6 +465,11 @@ function WorkspaceBody({
   const onLockLost = useCallback((holder: LockHolder) => {
     stopped.current = true;
     setLockHolder(holder);
+    setStatus('locked');
+  }, []);
+  const onLockReleased = useCallback((by: LockReleasedBy) => {
+    stopped.current = true;
+    setReleasedBy(by);
     setStatus('locked');
   }, []);
 
@@ -546,7 +564,7 @@ function WorkspaceBody({
   // Веха K1, задача 4: снимок окна и рисунки из вставки кладутся в медиатеку пространства статьи (uploadMedia):
   // хеш для повтора, карантин, антивирус; в документ идёт { fileId: mediaId }.
   const upload = useCallback(async (blob: Blob, fileName: string): Promise<{ fileId: string } | { error: string }> => {
-    const result = await uploadMedia(blob, { number }, fileName);
+    const result = await (await mediaUpload()).uploadMedia(blob, { number }, fileName);
     return 'error' in result ? result : { fileId: result.mediaId };
   }, [number]);
 
@@ -731,10 +749,25 @@ function WorkspaceBody({
           changed({ fields: value });
         }}
       />
-      <LockBanner number={number} locale={locale} holder={lockHolder} active={canWrite && status !== 'conflict'} labels={lock.labels} beforeHandOver={flush} onLost={onLockLost} />
+      <LockBanner
+        number={number}
+        locale={locale}
+        holder={lockHolder}
+        canForceRelease={lock.canForceRelease ?? false}
+        active={canWrite && status !== 'conflict' && !releasedBy}
+        labels={lock.labels}
+        beforeHandOver={flush}
+        onLost={onLockLost}
+        onReleased={onLockReleased}
+      />
       {status === 'locked' && lockHolder && (
         <Alert tone="info">
           <span data-testid="lock-lost">{lock.labels.lost.replace('{name}', lockHolder.name)}</span>
+        </Alert>
+      )}
+      {status === 'locked' && !lockHolder && releasedBy && (
+        <Alert tone="info">
+          <span data-testid="lock-released">{lock.labels.released.replace('{name}', releasedBy.name)}</span>
         </Alert>
       )}
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}

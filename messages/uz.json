@@ -660,7 +660,8 @@
         "info": "Eslatma",
         "step": "{n}-qadam",
         "articleUnavailable": "Maqola mavjud emas",
-        "video": "Video saytida koʻrish"
+        "video": "Video saytida koʻrish",
+        "videoPlay": "Videoni koʻrish"
       },
       "feedback": {
         "question": "Yechim yordam berdimi?",
@@ -1586,7 +1587,12 @@
             "verify_escalated": "Maqola dolzarbligini tekshirish boshqaruvchilarga berildi",
             "owner_changed": "Maqola egasi o'zgartirildi",
             "bulk_action": "Maqolalar bilan ommaviy amal",
+            "policy_changed": "Makonning kelishish qoidasi o'zgartirildi",
+            "ai_visibility_changed": "AI-xodimning makonga kirishi o'zgartirildi",
+            "review_period_changed": "Makon maqolalarining dolzarblik muddati o'zgartirildi",
+            "role_levels_migrated": "Rollar darajalari 2-bosqich huquqlariga o'tkazildi",
             "lock_handed_over": "Maqola qoralamasi boshqa muallifga berildi",
+            "lock_force_released": "Maqola qoralamasi qulfini boshqaruvchi olib tashladi",
             "media_saved": "Media kutubxonasi rasmi tavsifi saqlandi",
             "media_deleted": "Media kutubxonasi rasmi o'chirildi",
             "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi"
@@ -5068,6 +5074,10 @@
           "finalRolesHint": "Hech qaysi rol tanlanmasa, taqrizchi darajasidagi istalgan xodim tasdiqlaydi.",
           "notifyEmail": "Kelishuv haqida xat yuborish",
           "notifyEmailHint": "Portaldagi bildirishnomadan tashqari taqrizchi va muallif xat oladi.",
+          "aiVisible": "AI-xodim uchun ochiq",
+          "aiVisibleHint": "AI-xodim makonning e'lon qilingan maqolalarini MCP serveri orqali ko'radi. Yangi makon unga yopiq.",
+          "reviewPeriod": "Maqolalar dolzarblik muddati, kun",
+          "reviewPeriodHint": "{min} dan {max} gacha. E'lon qilinganidan shu muddat o'tgach, egasi maqolani tekshirish vazifasini oladi. Bo'sh: eslatmasiz.",
           "save": "Qoidani saqlash",
           "done": "Kelishuv qoidasi saqlandi.",
           "errors": {
@@ -5641,7 +5651,10 @@
         "failed": "Bo'lmadi. Qayta urinib ko'ring.",
         "saveStopped": "Qoralamani boshqa xodim tahrirlamoqda: saqlash to'xtatildi, matn sahifada qoladi.",
         "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi.",
-        "lost": "Qoralamani endi {name} tahrirlamoqda, shuning uchun muharrir faqat o'qish uchun ochiq. Serverga yetib bormagan tahrirlar faqat shu brauzerda saqlangan: qoralamani topshirishni so'rang va ularni ko'chiring."
+        "lost": "Qoralamani endi {name} tahrirlamoqda, shuning uchun muharrir faqat o'qish uchun ochiq. Serverga yetib bormagan tahrirlar faqat shu brauzerda saqlangan: qoralamani topshirishni so'rang va ularni ko'chiring.",
+        "forceRelease": "Qulfni olib tashlash",
+        "forceConfirm": "{name} qulfini olib tashlaysizmi? Serverga yetib bormagan tahrirlar faqat uning brauzerida qoladi.",
+        "released": "Qoralama qulfini {name} olib tashladi, shuning uchun muharrir faqat o'qish uchun ochiq. Serverga yetib bormagan tahrirlar faqat shu brauzerda saqlangan: davom etish uchun sahifani yangilang."
       },
       "blocks": {
         "codeBlock": "Xato matni yoki kod",
@@ -5674,6 +5687,7 @@
         "view": {
           "articleUnavailable": "Maqola mavjud emas",
           "video": "Video saytida koʻrish",
+          "videoPlay": "Videoni koʻrish",
           "reusable": "Qayta ishlatiladigan blok",
           "reusableOpen": "Blokni ochish"
         },

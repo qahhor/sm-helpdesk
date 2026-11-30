@@ -6,7 +6,7 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Dialog, DialogContent, DialogTitle } from '@/ui/components/dialog';
 import { versionDiffAction } from '../../actions/versions';
-import { ComparisonView } from '../panels/ComparisonView';
+import { ComparisonView } from '../panels/LazyComparisonView';
 import type { VersionLabels } from '../version-labels';
 
 // "Что изменилось" у черновика поверх опубликованной (веха K1, задача 2; UX-W-17): разница сохранённого черновика с

@@ -263,16 +263,18 @@ const KNOWLEDGE_ROWS = [
   'select 1 from hdk_staff_notes where article_id = $1',
 ];
 
-test('уровни ролей в пространствах по умолчанию повторяют права этапа 1 (решение 0188, пункт 4)', async () => {
-  for (const [role, expected] of [
-    ['agent_l1', 2],
-    ['agent_l2', 4],
-    ['care', 4],
-    ['product', 1],
-    ['admin', 5],
+// Веха K2, задача 3 (ТЗ 18.5; решение владельца 0220, п. 2, вариант Б; решение 0211): в K0 уровни повторяли права этапа 1
+// во всех пространствах; с K2 agent_l2 в Справке рецензент, product рецензент в Справке и "Для клиентов".
+test('уровни ролей в пространствах по умолчанию по ТЗ 18.5, вариант Б', async () => {
+  for (const [role, help, clients, internal] of [
+    ['agent_l1', 2, 2, 2],
+    ['agent_l2', 3, 4, 4],
+    ['care', 4, 4, 4],
+    ['product', 3, 3, 1],
+    ['admin', 5, 5, 5],
   ] as const) {
     const actor = (await staffWithRole(role)).actor;
-    for (const code of ['help', 'clients', 'internal'])
+    for (const [code, expected] of [['help', help], ['clients', clients], ['internal', internal]] as const)
       expect((await rows(actor, `select app.kb_level($1::uuid) as level`, [await knowledgeSpace(code)]))[0].level, `${role} ${code}`).toBe(expected);
   }
 });

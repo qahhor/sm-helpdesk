@@ -4,7 +4,7 @@ import { localeFromCookies } from '@/i18n/locales';
 import { localizedPath, resolveLocale } from '@/i18n/resolve-locale';
 import { routing } from '@/i18n/routing';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
-import { buildCsp, createNonce, CSP_HEADER, storageOriginOf } from '@/security/csp';
+import { buildCsp, createNonce, CSP_HEADER, isVideoPagePath, storageOriginOf } from '@/security/csp';
 import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isWidgetPath } from '@/security/embed-frame';
 import { isPublicPath } from '@/security/public-paths';
 
@@ -17,6 +17,8 @@ import { isPublicPath } from '@/security/public-paths';
 // 5. Страницы виджета /{язык}/embed встраиваются только адресами сервера Smartup, чей ключ встраивания стоит в адресе
 //    (план M6, задача 3, решение 6); остальные страницы нигде. Страницы виджета и мобильного приложения (/{язык}/m)
 //    сессию портала не используют: прокси не продлевает её куку и не передаёт куки странице (решение 1 плана M6).
+// 6. Страницы статей (решение клиента, решение на рабочем месте и предпросмотр) пускают в рамку кадр видео YouTube без
+//    cookie и Vimeo (решение 0209): остальные страницы нет.
 
 const withLocale = createMiddleware(routing);
 
@@ -43,7 +45,12 @@ const isLocalPortal = (hubUrl: string | undefined): boolean => {
  * Адрес, который политика не принимает (испорченная строка реестра), запрещает встраивание, а не ломает страницу.
  */
 async function pageCsp(request: NextRequest, nonce: string): Promise<string> {
-  const base = { nonce, dev: process.env.NODE_ENV === 'development', storageOrigin: storageOriginOf(process.env) };
+  const base = {
+    nonce,
+    dev: process.env.NODE_ENV === 'development',
+    storageOrigin: storageOriginOf(process.env),
+    videoFrames: isVideoPagePath(request.nextUrl.pathname),
+  };
   if (!isEmbedPath(request.nextUrl.pathname)) return buildCsp(base);
   const frameAncestors = await embedAncestors(request.nextUrl.searchParams.get(EMBED_KEY_PARAM));
   try {

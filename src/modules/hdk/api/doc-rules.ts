@@ -22,4 +22,4 @@ export {
   MAX_BLOCKS,
 } from '../doc-rules';
 // Веха K1, задача 1: разбор ссылки на видео без запросов в сеть (KB-37).
-export { parseVideoUrl, videoPageUrl } from '../video';
+export { parseVideoUrl, videoEmbedUrl, videoPageUrl } from '../video';

@@ -1,8 +1,11 @@
 // Модуль hdk, слой pref: константы и коды знаний (docs/naming.md, раздел 5; план M5, задача 2).
 
-/** Роли, которые создают и правят черновики решений (план M5, решение 10). product только читает. */
+/**
+ * Роли этапа 1 для объектов вне пространств (решение 0191, п. 5; веха K2, задача 3, решение 0211): очередь кандидатов и
+ * их показатели (политики app.kb_can_write). Статьи с вехи K2 проверяются уровнем в пространстве (core/levels.ts).
+ */
 export const KB_WRITER_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as const;
-/** Роли, которые публикуют и архивируют решения (FR-SOL-05). Четырёх глаз на этапе 1 нет. */
+/** Роли этапа 1 для сводки промахов подсказки (вне пространств, как app.kb_can_publish). Статьи: уровень 4 в пространстве. */
 export const KB_PUBLISHER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 
 /** Вид статьи (KB-34, веха K0, решение 0191): правила вида в ARTICLE_TYPE_RULES. На этапе 1 было только решение. */
@@ -112,15 +115,35 @@ export const KB_LEVEL_MAX = 5;
 /** Роли сотрудников, у которых есть запись уровня в пространстве (hdk_space_members_c2). */
 export const KB_SPACE_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const;
 export type KbSpaceRole = (typeof KB_SPACE_ROLES)[number];
-/** Уровни ролей по умолчанию: в K0 как права этапа 1 (решение 0188, пункт 4). Те же числа пишет миграция 0144. */
-export const DEFAULT_ROLE_LEVELS: Record<KbSpaceRole, KbLevel> = { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 };
+/** Уровни ролей K0, одинаковые во всех пространствах (права этапа 1, решение 0188, пункт 4; миграция 0144). */
+export const K0_ROLE_LEVELS: Record<KbSpaceRole, KbLevel> = { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 };
+/**
+ * Уровни ролей по умолчанию с вехи K2 (ТЗ 18.5, строки 4229-4236; решение владельца 0220, пункт 2, вариант Б;
+ * решение 0211): по таблице 18.5, но agent_l1 во "Внутреннем" остаётся автором. Те же числа пишет миграция 0163.
+ */
+export const DEFAULT_ROLE_LEVELS: Record<SpaceCode, Record<KbSpaceRole, KbLevel>> = {
+  help: { agent_l1: 2, agent_l2: 3, care: 4, product: 3, admin: 5 },
+  clients: { agent_l1: 2, agent_l2: 4, care: 4, product: 3, admin: 5 },
+  internal: { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 },
+};
+/** Уровни ролей нового пространства: как у пространства по умолчанию с той же аудиторией (решение 0211). */
+export function defaultRoleLevels(maxAudience: SpaceAudience): Record<KbSpaceRole, KbLevel> {
+  return DEFAULT_ROLE_LEVELS[maxAudience === 'public' ? 'help' : maxAudience];
+}
 /** Разделы до трёх уровней вложенности (KB-33, триггер t_hdk_sections_guard). */
 export const SECTION_DEPTH_MAX = 3;
 /** Название пространства и раздела до 120 знаков, описание пространства до 500. */
 export const SPACE_NAME_MAX = 120;
 export const SPACE_DESCRIPTION_MAX = 500;
-/** Правило согласования (KB-43): шагов от 1 до 3. Хранится с K0, действует с K2. */
+/** Правило согласования (KB-43): шагов от 1 до 3. Хранится с K0, действует с K2. Схема правила: src/modules/hdk/policy.ts. */
 export const APPROVAL_STEPS_MAX = 3;
+/**
+ * Срок актуальности пространства (KB-21, KB-09 "раз в заданный срок"; решение 16 плана K2, решения 0211 и 0220, п. 7):
+ * hdk_spaces.review_period_days от 30 до 730 суток, по умолчанию 180; пусто: без напоминания.
+ */
+export const REVIEW_PERIOD_DAYS_DEFAULT = 180;
+export const REVIEW_PERIOD_DAYS_MIN = 30;
+export const REVIEW_PERIOD_DAYS_MAX = 730;
 
 /**
  * Правила вида статьи (KB-34). audiences: какие аудитории допускает вид (regulation только internal, это проверяет и
@@ -146,10 +169,10 @@ export const ARTICLE_TAGS_MAX = 20;
 export const SUMMARY_MAX = 300;
 export const SUMMARY_SENTENCES_MAX = 2;
 /**
- * Обязательность поля "коротко" при публикации (вопрос 1 плана K1 ждёт владельца). false: пункт готовности только
- * предупреждает; true: пустое поле закрывает публикацию всех видов, кроме ai_fragment.
+ * Обязательность поля "коротко" при публикации (решение владельца 0220, пункт 6; решение 0209): пустое поле закрывает
+ * публикацию всех видов, кроме ai_fragment. false вернул бы пункт готовности к предупреждению.
  */
-export const SUMMARY_REQUIRED = false;
+export const SUMMARY_REQUIRED = true;
 /** Версия Smartup, для которой актуальна статья: 5.12 или 5.12.3 (hdk_article_versions_c8, hdk_published_c10). */
 export const PRODUCT_VERSION_PATTERN = /^[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,4})?$/;
 export const PRODUCT_VERSION_MAX = 12;
@@ -204,7 +227,7 @@ export const REVIEW_STATES = ['requested', 'approved', 'changes_requested', 'res
 export type ReviewState = (typeof REVIEW_STATES)[number];
 /** Замечание и ответ рецензии до 2000 знаков (hdk_review_comments_c1). */
 export const REVIEW_COMMENT_MAX = 2000;
-/** Правило Справки по умолчанию (миграция 0161, вопрос 3 плана K2 не отвечен): два шага, последний утверждает care. */
+/** Правило Справки по умолчанию (миграция 0161; решение 0220): два шага, последний утверждает care (решение 80 ТЗ). */
 export const HELP_DEFAULT_POLICY = { steps: 2, self_publish: false, final_roles: ['care'] } as const;
 
 // Веха K2, поток Г (задачи 7 и 8; решения 0214, 0215).
@@ -225,12 +248,11 @@ export const SCHEDULE_MIN_LEAD_MS = 5 * 60_000;
 /** Дата архива и отложенной публикации не дальше двух лет. */
 export const SCHEDULE_MAX_AHEAD_MS = 2 * 366 * 24 * 60 * 60_000;
 /**
- * Сроки согласования, которые ждут подтверждения владельца (вопросы 4 и 5 плана K2, решение 0213): последующая проверка
- * срочной правки за 3 рабочих дня по рабочему календарю; срок актуальности 180 суток от публикации оригинала, у статей,
- * опубликованных до K2, от даты выкладки (миграция 0165 пишет то же число). Меняются только здесь и в миграции.
+ * Сроки согласования (вопросы 4 и 5 плана K2, решения 0213 и 0220, п. 7, сроки подтверждены владельцем): последующая проверка срочной правки за 3
+ * рабочих дня по рабочему календарю. Срок актуальности задаёт пространство (review_period_days, решение 0211; по
+ * умолчанию REVIEW_PERIOD_DAYS_DEFAULT), у статей, опубликованных до K2, от даты выкладки (миграция 0165).
  */
 export const FOLLOW_UP_WORKING_DAYS = 3;
-export const VERIFY_PERIOD_DAYS = 180;
 /** Задача актуальности, не закрытая 14 суток, уходит управляющим пространства один раз (SK7, ТЗ 4306). */
 export const VERIFY_ESCALATION_DAYS = 14;
 /** Причины пометки "требует проверки" (hdk_articles_c14): срок истёк, релиз модуля (K6), отзывы (K3), вручную. */
@@ -241,7 +263,7 @@ export const KB_DAY_TIME_ZONE = 'Asia/Tashkent';
 
 // --- Медиатека и персональные данные на снимках (веха K1, задачи 4 и 8; KB-41, KB-59, UX-W-18; решения 0204, 0208) ---
 
-/** Новое изображение медиатеки до 5 МБ (KB-59; вопрос 5 плана K1). Перенесённые изображения этапа 1 до 10 МБ остаются. */
+/** Новое изображение медиатеки до 5 МБ (KB-59, как в ТЗ; решение владельца 0220, пункт 8). Перенесённые изображения этапа 1 до 10 МБ остаются. */
 export const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
 /** Описание изображения на языке до 300 знаков (hdk_media_c6). */
 export const MEDIA_ALT_MAX = 300;

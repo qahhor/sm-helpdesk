@@ -10,7 +10,7 @@ import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
-import { ComparisonView } from './workspace/panels/ComparisonView';
+import { ComparisonView } from './workspace/panels/LazyComparisonView';
 import type { VersionLabels } from './workspace/version-labels';
 
 // Панель готовности и находки проверки (план M5, задача 4; UX-W-07, FR-SOL-04). Пункты: заголовок, модуль, шаги,

@@ -32,7 +32,7 @@ export async function member(role: Parameters<typeof staffWithRole>[0], level?: 
 /** Готовый к проверке черновик автора в пространстве. */
 export async function draft(author: Member, moduleId: string, spaceCode: 'help' | 'clients' | 'internal' = 'clients', title = 'Остаток не списывается'): Promise<Draft> {
   const audience = spaceCode === 'internal' ? 'internal' : 'clients';
-  return createDraftArticle(staffCtx(author), { locale: 'ru', title, audience, moduleId, spaceCode, doc: READY });
+  return createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, spaceCode, doc: READY });
 }
 
 /** Новый черновик поверх опубликованной версии языка (правка опубликованной статьи). */
@@ -55,6 +55,18 @@ export async function approve(author: Member, d: Draft, versionId: string, revie
   await decideReview(staffCtx(reviewers.first), { reviewId: first.reviewId, decision: 'approve', nextReviewerId: reviewers.final.userId });
   const second = (await reviewOf(staffCtx(reviewers.final), { number: d.number }))!.reviews.find((r) => r.state === 'requested')!;
   await decideReview(staffCtx(reviewers.final), { reviewId: second.reviewId, decision: 'approve', customerDataChecked: true });
+}
+
+/**
+ * "Коротко" пишет только человек (KB-61; решение владельца 0220, пункт 6; решение 0209): сотрудник дописывает поле в
+ * черновик модели, перевода или кандидата перед публикацией. Текст и документ черновика не меняются.
+ */
+export async function writeSummary(ctx: ReturnType<typeof staffCtx>, number: number, locale: 'ru' | 'uz' | 'en' = 'ru', summary = 'Ответ в одном предложении.') {
+  const state = await solutionEditorState(ctx, { number, locale });
+  if (!state) throw new Error('нет черновика');
+  const saved = await saveSolutionDraft(ctx, { number, locale, versionId: state.current.versionId, revision: state.current.revision, title: state.current.title, doc: state.current.doc, summary });
+  if (saved.status !== 'saved') throw new Error(`"Коротко" не сохранено: ${saved.status}`);
+  return saved;
 }
 
 /** Публикация версии точкой входа с текущей версией строки. */

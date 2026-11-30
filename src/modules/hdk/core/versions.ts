@@ -42,7 +42,8 @@ export async function startEditTx(tx: Tx, article: ArticleRow, locale: Locale, h
   if (!draft && !published) return { status: 'no_published' };
   // "Править" берёт блокировку языка (веха K1, задача 3; KB-45): черновик держит другой сотрудник, правки нет.
   if (holderId) {
-    const lock = await acquireLockTx(tx, article.articleId, locale, holderId);
+    // Свою блокировку снял управляющий (решение 0209): "Править" это осознанное начало правки, блокировка берётся снова.
+    const lock = await acquireLockTx(tx, article.articleId, locale, holderId, { takeReleased: true });
     if (lock.status === 'locked') return { status: 'locked', lock: lock.lock };
   }
   if (draft) return { status: 'existing', versionId: draft.versionId, revision: draft.revision };

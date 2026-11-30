@@ -57,7 +57,7 @@ async function member(role: Parameters<typeof staffWithRole>[0], level?: number,
 /** Готовый к проверке черновик автора в пространстве. */
 async function draft(author: Member, spaceCode: 'help' | 'clients' | 'internal' = 'clients', title = 'Остаток не списывается') {
   const audience = spaceCode === 'internal' ? 'internal' : 'clients';
-  const created = await createDraftArticle(staffCtx(author), { locale: 'ru', title, audience, moduleId, spaceCode, doc: READY });
+  const created = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, spaceCode, doc: READY });
   const state = await solutionEditorState(staffCtx(author), { number: created.number });
   return { ...created, revision: state!.current.revision };
 }
@@ -91,7 +91,8 @@ test('review request goes to the chosen reviewer and is waiting for him', async 
 
 test('reviewer below level 3 cannot be chosen and cannot decide', async () => {
   const author = await member('agent_l1');
-  const reader = await member('product');
+  // Читатель: личный уровень 1 (product по умолчанию с K2 рецензент "Для клиентов", ТЗ 18.5, решение 0211).
+  const reader = await member('product', 1);
   const otherAuthor = await member('agent_l1');
   const d = await draft(author);
   for (const who of [reader, otherAuthor]) await expect(submit(author, d, who), `${who.actor.staffRole}`).rejects.toMatchObject({ code: 'invalid_input' });

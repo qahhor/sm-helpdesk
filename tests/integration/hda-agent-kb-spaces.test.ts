@@ -7,10 +7,11 @@ import { seedAgentToken } from './helpers/agent';
 import { asActor, pools } from './helpers/db';
 import { seedEverything } from './isolation/seed-everything';
 
-// AI-сотрудник и пространства базы знаний (независимая проверка K0, находка B1; решение 0199). Агент видит
-// опубликованные статьи только тех пространств, где у роли agent_l2 уровень не ниже 1. В трёх пространствах по
-// умолчанию это все статьи, как до вехи K0; закрытое пространство агенту не видно ни поиском и чтением решения, ни
-// связанными представлениями (кандидаты, известные проблемы).
+// AI-сотрудник и пространства базы знаний (независимая проверка K0, находка B1; решение 0199). С вехи K2 (задача 3,
+// решение 0200, п. 2; решение 0211) правило "уровень agent_l2 не ниже 1" заменил признак пространства ai_visible:
+// миграция 0162 поставила его там же, где правило открывало пространство. Агент видит опубликованные статьи только
+// открытых ему пространств; в трёх пространствах по умолчанию это все статьи, как до вехи K0; закрытое пространство
+// агенту не видно ни поиском и чтением решения, ни связанными представлениями (кандидаты, известные проблемы).
 
 beforeEach(() => setLogSinkForTests(() => undefined));
 afterEach(() => setLogSinkForTests(null));
@@ -47,7 +48,7 @@ test('default spaces: the agent sees every published solution, as before K0', as
   expect((await view(`select number from hda_agent_solutions`)).length).toBe(2);
 });
 
-test('article in a space where agent_l2 has level 0 is found by neither search_solutions, get_solution nor the related views', async () => {
+test('article in a space closed to the AI staff is found by neither search_solutions, get_solution nor the related views', async () => {
   const { items, getError, view } = await setup();
   const secret = (await pools.root.query(`insert into hdk_spaces (code, max_audience) values ('secret', 'clients') returning space_id`)).rows[0].space_id as string;
   await pools.root.query(`insert into hdk_space_members (space_id, role, level) values ($1, 'agent_l2', 0)`, [secret]);
@@ -66,10 +67,10 @@ test('article in a space where agent_l2 has level 0 is found by neither search_s
   expect(await view(`select 1 from hda_agent_problems where workaround_solution_id = $1`, [moved.article_id])).toEqual([]);
   expect(await view(`select 1 from hda_agent_problems where internal_title = 'Накладные ACME не проводятся'`)).toHaveLength(1);
 
-  // Пространство без записи роли agent_l2 тоже закрыто; уровень 1 у второй линии открывает его агенту.
-  await pools.root.query(`delete from hdk_space_members where space_id = $1 and role = 'agent_l2'`, [secret]);
+  // Уровень второй линии пространство агенту больше не открывает (ai_visible новой строки false); открывает признак.
+  await pools.root.query(`update hdk_space_members set level = 4 where space_id = $1 and role = 'agent_l2'`, [secret]);
   expect(await getError(number)).toBe('not_found');
-  await pools.root.query(`insert into hdk_space_members (space_id, role, level) values ($1, 'agent_l2', 1)`, [secret]);
+  await pools.root.query(`update hdk_spaces set ai_visible = true where space_id = $1`, [secret]);
   expect(await getError(number)).toBeNull();
   expect(await items()).toEqual(await allPublished());
   expect(await view(`select article_id from hda_agent_candidates`)).toEqual([{ article_id: moved.article_id }]);

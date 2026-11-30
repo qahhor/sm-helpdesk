@@ -489,6 +489,9 @@ test('the client page names an article link the client cannot open "Article unav
   const page = await context.newPage();
   page.on('dialog', (dialog) => void dialog.accept(String(hidden)));
   await page.goto(`/ru/agent/solutions/${number}`);
+  // Щелчок только после готовности редактора (data-ready): до события create Tiptap и первых транзакций щелчок терял
+  // выделение, курсор возвращался в начало документа, и команда "/" попадала в заголовок (полный прогон, 30.11.2026).
+  await expect(page.locator('[data-editor-ready] .doc-editor')).toBeVisible();
   // Новый пустой абзац после симптома: команда "/" вставляет блок в него.
   await page.locator('.doc-editor > p', { hasText: 'Остаток не списывается' }).click();
   await page.keyboard.press('End');

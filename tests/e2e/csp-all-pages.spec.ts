@@ -3,6 +3,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { CSP_HANDLERS, CSP_PAGES, type CspPage, type CspWho } from './helpers/csp-pages';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { createClientTicket } from './helpers/tickets';
 import { contextTokenUrl, HOST, HUB, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
 // Политика содержимого на всех страницах (план подготовки M9, задача 2; ТЗ 14.4; ASVS 5.0 V3.4.3). Список страниц и
@@ -28,10 +29,16 @@ const first = async (sql: string, params: unknown[] = []): Promise<string | unde
   return rows[0] === undefined ? undefined : String(rows[0].v);
 };
 
-test.beforeAll(async ({}, info) => {
+test.beforeAll(async ({ browser }, info) => {
   if (info.project.name !== 'desktop') return;
   const embedKey = await useMockContextKeys();
   const acme = await first(`select org_id as v from hdu_organizations where name = 'ACME Trade'`);
+  // Обращение организации клиента обход создаёт сам, если его ещё нет. На свежей базе обход мог идти раньше тестов,
+  // которые создают обращения, и тогда подставлялся несуществующий номер. Страница виджета /embed/tickets/[number]
+  // номер не проверяет (видимость решает API по токену виджета, план M6, решение 13) и отвечает 200, а строка
+  // обхода ждала 404; кроме того, страница обращения портала обходилась бы как "не найдено", а не с данными.
+  const orgTicket = `select number as v from hdt_tickets where org_id = $1 and visibility = 'org' order by number desc`;
+  if (acme && (await first(orgTicket, [acme])) === undefined) await createClientTicket(browser, 'Обход политики содержимого');
   const found = async (name: string, sql: string, fallback: string, params: unknown[] = []): Promise<string> => {
     const value = await first(sql, params);
     if (value === undefined) missing.add(name);
@@ -41,7 +48,7 @@ test.beforeAll(async ({}, info) => {
     embedKey,
     org: acme ?? NO_ID,
     // Обращение организации клиента, которое видят все её участники.
-    clientTicket: `SUP-${await found('clientTicket', `select number as v from hdt_tickets where org_id = $1 and visibility = 'org' order by number desc`, '999999999', [acme])}`,
+    clientTicket: `SUP-${await found('clientTicket', orgTicket, '999999999', [acme])}`,
     ticket: `SUP-${await found('ticket', `select number as v from hdt_tickets order by number desc`, '999999999')}`,
     idea: await found('idea', `select number as v from hdi_ideas where status = 'open' and merged_into_id is null order by number desc`, '999999999'),
     problem: await found('problem', `select number as v from hdp_problems order by number desc`, '999999999'),

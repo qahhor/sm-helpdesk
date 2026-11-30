@@ -24,6 +24,7 @@ import {
   setLevelTx,
   setSectionModuleTx,
   setSectionParentTx,
+  setSpaceSettingTx,
   shiftSectionTx,
   spaceByCodeTx,
   type SpaceRow,
@@ -32,6 +33,7 @@ import {
   updateSpaceTx,
 } from '../core/spaces';
 import { HdkError } from '../error';
+import { policyFormSchema, policyFromForm, reviewPeriodSchema } from '../policy';
 import type { ApprovalPolicy } from '../schema';
 import {
   APPROVAL_STEPS_MAX,
@@ -71,6 +73,9 @@ export type SpaceSummary = {
 export type SpaceDetail = SpaceSummary & {
   /** finalRoles, notifyEmail: ключи правила с K2 (миграция 0161); пусто и false, если не заданы. */
   approvalPolicy: { steps: number; selfPublish: boolean; finalRoles: KbSpaceRole[]; notifyEmail: boolean };
+  /** Веха K2, задача 3 (миграция 0162): открыто AI-сотруднику; срок актуальности в сутках, null: без напоминания. */
+  aiVisible: boolean;
+  reviewPeriodDays: number | null;
   descriptions: Names;
   /** Уровни ролей и личные записи: только управляющему (уровень 5), иначе пусто. */
   roleLevels: Partial<Record<KbSpaceRole, number>>;
@@ -204,6 +209,8 @@ export async function spaceDetail(ctx: StaffContext, input: unknown): Promise<Sp
         finalRoles: space.approvalPolicy.final_roles ?? [],
         notifyEmail: space.approvalPolicy.notify_email === true,
       },
+      aiVisible: space.aiVisible,
+      reviewPeriodDays: space.reviewPeriodDays,
       descriptions: texts.descriptions,
       roleLevels: Object.fromEntries(members.filter((m) => m.role !== null).map((m) => [m.role!, m.level])),
       members: members.filter((m) => m.userId !== null).map((m) => ({ userId: m.userId!, level: m.level })),
@@ -424,4 +431,81 @@ export async function distributeToModuleSections(actor: SystemActor): Promise<Di
     if (distributed) await writeAudit(tx, { action: 'kb.spaces_distributed', objectType: 'kb_space', diff: { modules: modules.length, sectionsCreated, placed } });
     return { sectionsCreated, placed, alreadyDistributed };
   });
+}
+
+// --- Правило согласования, "открыто AI-сотруднику", срок актуальности (веха K2, задача 3; KB-43, KB-21; решения 5, 15,
+// 16 плана K2, решение 0200, п. 2; решение 0211) ---
+
+const policyInput = policyFormSchema.extend({ code });
+const aiVisibleInput = z.strictObject({ code, visible: z.boolean() });
+const reviewPeriodInput = z.strictObject({ code, days: reviewPeriodSchema });
+const settingsInput = z.strictObject({ code, policy: policyFormSchema, aiVisible: z.boolean(), reviewPeriodDays: reviewPeriodSchema });
+
+/** Значение настройки текстом с ключами по порядку: jsonb из базы хранит ключи в своём порядке. */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, item: unknown) =>
+    item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))) : item,
+  );
+
+type SpaceSetting = { approvalPolicy: ApprovalPolicy } | { aiVisible: boolean } | { reviewPeriodDays: number | null };
+const SETTING_ACTIONS = { approvalPolicy: 'kb.policy_changed', aiVisible: 'kb.ai_visibility_changed', reviewPeriodDays: 'kb.review_period_changed' } as const;
+
+/**
+ * Настройки пространства в транзакции управляющего: уровень 5, строка заблокирована до конца транзакции, по каждой
+ * изменённой настройке своя строка журнала с прежним и новым значением. Значение не изменилось: ни записи, ни журнала.
+ */
+async function applySettingsTx(tx: Tx, spaceCode: string, settings: SpaceSetting[]): Promise<void> {
+  await spaceAtTx(tx, spaceCode, KB_LEVEL_MAX);
+  const space = await spaceByCodeTx(tx, spaceCode, { lock: true });
+  if (!space) throw new HdkError('not_found');
+  for (const setting of settings) {
+    const key = Object.keys(setting)[0] as keyof typeof SETTING_ACTIONS;
+    const from = space[key];
+    const to = (setting as Record<string, unknown>)[key];
+    if (canonical(from) === canonical(to)) continue;
+    if (!(await setSpaceSettingTx(tx, space.spaceId, setting))) throw new HdkError('forbidden');
+    await writeAudit(tx, { action: SETTING_ACTIONS[key], objectType: 'kb_space', objectId: space.spaceId, diff: { code: spaceCode, from, to } });
+  }
+}
+
+/** Свежий вход, одна транзакция, ошибки базы ответом api. */
+async function changeSettings(ctx: StaffContext, spaceCode: string, settings: SpaceSetting[]): Promise<void> {
+  requireFresh(ctx);
+  try {
+    await withActor(ctx.actor, (tx) => applySettingsTx(tx, spaceCode, settings));
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapDbError(error);
+  }
+}
+
+/** Правило согласования пространства (KB-43): шаги, самопубликация, роли последнего шага, письма. Журнал kb.policy_changed. */
+export async function savePolicy(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const { code: spaceCode, ...form } = parse(policyInput, input);
+  await changeSettings(ctx, spaceCode, [{ approvalPolicy: policyFromForm(form) }]);
+}
+
+/** "Открыто AI-сотруднику" (решение 0200, п. 2): статьи пространства видит агент через сервер MCP. Журнал kb.ai_visibility_changed. */
+export async function setAiVisible(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(aiVisibleInput, input);
+  await changeSettings(ctx, data.code, [{ aiVisible: data.visible }]);
+}
+
+/** Срок актуальности статей пространства (KB-21): 30..730 суток, null без напоминания. Журнал kb.review_period_changed. */
+export async function setReviewPeriod(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(reviewPeriodInput, input);
+  await changeSettings(ctx, data.code, [{ reviewPeriodDays: data.days }]);
+}
+
+/**
+ * Форма правила пространства: правило, признак AI-сотрудника и срок актуальности одной транзакцией (всё или ничего),
+ * строка журнала на каждую изменённую настройку.
+ */
+export async function saveSpaceSettings(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(settingsInput, input);
+  await changeSettings(ctx, data.code, [{ approvalPolicy: policyFromForm(data.policy) }, { aiVisible: data.aiVisible }, { reviewPeriodDays: data.reviewPeriodDays }]);
 }

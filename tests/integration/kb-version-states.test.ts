@@ -176,7 +176,7 @@ test('one working version per language and one scheduled', async () => {
 
 test('rejected version stays in history and frees the language for a new draft', async () => {
   const author = await staffWithRole('agent_l1');
-  const created = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Отклонить', audience: 'clients', doc: JSON.parse(DOC) });
+  const created = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Отклонить', audience: 'clients', doc: JSON.parse(DOC) });
   const state = await solutionEditorState(staffCtx(author), { number: created.number });
   const versionId = state!.current.versionId;
   expect((await attempt(author.actor, `update hdk_article_versions set state = 'rejected' where version_id = $1`, [versionId])).rows).toBe(1);
@@ -199,7 +199,7 @@ test('stage 1 publish of a draft by a publisher still works in Clients and Inter
   const doc = { version: 1 as const, blocks: [p('pwhat00001', 'Остаток не списывается'), { type: 'step' as const, attrs: { id: 'step000001' }, content: [p('step000001p', 'Откройте Склад')] }] };
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('warehouse', '{"ru": "Склад"}') returning module_id`)).rows[0].module_id as string;
   for (const audience of ['clients', 'internal'] as const) {
-    const created = await createDraftArticle(author, { locale: 'ru', title: `Публикация ${audience}`, audience, moduleId, doc });
+    const created = await createDraftArticle(author, { summary: 'Ответ в одном предложении.', locale: 'ru', title: `Публикация ${audience}`, audience, moduleId, doc });
     const state = await solutionEditorState(author, { number: created.number });
     const result = await publishSolution(publisher, { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: true });
     expect(result, audience).toMatchObject({ status: 'published' });

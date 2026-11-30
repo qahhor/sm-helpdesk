@@ -35,7 +35,7 @@ afterEach(() => {
 });
 
 async function newSolution(title = 'Остаток не списывается') {
-  return createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: 'clients', doc: doc('Первый текст') });
+  return createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: 'clients', doc: doc('Первый текст') });
 }
 async function editor(number: number, ctx = staffCtx(f.l1)) {
   const state = await solutionEditorState(ctx, { number });
@@ -91,7 +91,7 @@ test('product и клиент не пишут черновик: отказ в к
   await expect(
     saveSolutionDraft(product, { number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision, title: 'x', doc: doc('x') }),
   ).rejects.toMatchObject({ code: 'forbidden' });
-  await expect(createDraftArticle(product, { locale: 'ru', title: 'x', audience: 'clients', doc: doc('x') })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(createDraftArticle(product, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'x', audience: 'clients', doc: doc('x') })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(saveSolutionMeta(product, { number, moduleId: null, audience: 'internal' })).rejects.toMatchObject({ code: 'forbidden' });
   // product видит редактор только для чтения.
   expect((await editor(number, product)).canWrite).toBe(false);
@@ -184,7 +184,7 @@ test('аудитория: первая линия сужает до "тольк�
 
 test('список: фильтры по статусу и языку, "Мои задачи" показывают мои черновики и решения на пересмотр', async () => {
   const mine = await newSolution('Мой черновик');
-  const care = await createDraftArticle(staffCtx(f.care), { locale: 'uz', title: 'Qoldiq', audience: 'clients', doc: doc('Matn') });
+  const care = await createDraftArticle(staffCtx(f.care), { summary: 'Ответ в одном предложении.', locale: 'uz', title: 'Qoldiq', audience: 'clients', doc: doc('Matn') });
   const ownReview = await newSolution('Часто не помогает');
   // Опубликованное без черновика, 12 исходов, 6 "не помогло" (50%): на пересмотр (решение 18).
   await pools.root.query(`update hdk_article_versions set state = 'published' where version_id = $1`, [ownReview.versionId]);

@@ -42,9 +42,9 @@ async function sections() {
 test('list shows articles of visible spaces only with breadcrumbs', async () => {
   const s = await sections();
   const author = staffCtx(f.l1);
-  const returned = await createDraftArticle(author, { locale: 'ru', title: 'Возврат не проводится', audience: 'clients', type: 'instruction', spaceCode: 'clients', sectionId: s.returns, templateId: 'default' });
-  const inner = await createDraftArticle(author, { locale: 'ru', title: 'Порядок пересменки', audience: 'internal', type: 'regulation', spaceCode: 'internal', sectionId: s.rules, templateId: 'default' });
-  const loose = await createDraftArticle(author, { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: doc() });
+  const returned = await createDraftArticle(author, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Возврат не проводится', audience: 'clients', type: 'instruction', spaceCode: 'clients', sectionId: s.returns, templateId: 'default' });
+  const inner = await createDraftArticle(author, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Порядок пересменки', audience: 'internal', type: 'regulation', spaceCode: 'internal', sectionId: s.rules, templateId: 'default' });
+  const loose = await createDraftArticle(author, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: doc() });
   const list = await listKbArticles(author);
   expect(list.map((row) => row.number).sort()).toEqual([returned.number, inner.number, loose.number].sort());
   const row = list.find((r) => r.number === returned.number)!;
@@ -67,10 +67,10 @@ test('filters by space, section, type, language and owner', async () => {
   const s = await sections();
   const l1 = staffCtx(f.l1);
   const l2 = await staffWithRole('agent_l2');
-  const a = await createDraftArticle(l1, { locale: 'ru', title: 'Возврат не проводится', audience: 'clients', type: 'instruction', spaceCode: 'clients', sectionId: s.returns, templateId: 'default' });
-  const b = await createDraftArticle(l1, { locale: 'ru', title: 'Заказ не сохраняется', audience: 'clients', type: 'faq', spaceCode: 'clients', sectionId: s.orders, templateId: 'default' });
-  const c = await createDraftArticle(staffCtx(l2), { locale: 'en', title: 'Shift handover', audience: 'internal', type: 'regulation', spaceCode: 'internal', templateId: 'default' });
-  const d = await createDraftArticle(staffCtx(l2), { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: doc() });
+  const a = await createDraftArticle(l1, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Возврат не проводится', audience: 'clients', type: 'instruction', spaceCode: 'clients', sectionId: s.returns, templateId: 'default' });
+  const b = await createDraftArticle(l1, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Заказ не сохраняется', audience: 'clients', type: 'faq', spaceCode: 'clients', sectionId: s.orders, templateId: 'default' });
+  const c = await createDraftArticle(staffCtx(l2), { summary: 'Ответ в одном предложении.', locale: 'en', title: 'Shift handover', audience: 'internal', type: 'regulation', spaceCode: 'internal', templateId: 'default' });
+  const d = await createDraftArticle(staffCtx(l2), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: doc() });
   // Опубликованная статья: язык с опубликованной версией.
   const state = await solutionEditorState(l1, { number: d.number });
   expect((await publishSolution(staffCtx(l2), { number: d.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false })).status).toBe('published');
@@ -89,7 +89,7 @@ test('filters by space, section, type, language and owner', async () => {
   await expect(listKbArticles(l1, { type: 'video' })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(listKbArticles(l1, { orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'invalid_input' });
   // Раздел чужого пространства при создании статьи: неверный ввод.
-  await expect(createDraftArticle(l1, { locale: 'ru', title: 'X', audience: 'clients', spaceCode: 'clients', sectionId: s.rules, doc: doc() })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(createDraftArticle(l1, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'X', audience: 'clients', spaceCode: 'clients', sectionId: s.rules, doc: doc() })).rejects.toMatchObject({ code: 'invalid_input' });
 });
 
 test('visibleSections runs one query for all spaces', async () => {

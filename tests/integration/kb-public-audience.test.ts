@@ -114,7 +114,7 @@ test('translation of a public article publishes without a second person', async 
   const { d, care } = await publicArticle();
   const started = await startManualTranslation(staffCtx(care), { number: d.number, locale: 'uz' });
   const state = await pools.root.query(`select version_id, modified_on::text as r from hdk_article_versions where article_id = $1 and locale = 'uz'`, [d.articleId]);
-  const saved = await saveSolutionDraft(staffCtx(care), { number: d.number, locale: 'uz', versionId: state.rows[0].version_id, revision: state.rows[0].r, title: 'Hisobotni ochish', doc: READY });
+  const saved = await saveSolutionDraft(staffCtx(care), { number: d.number, locale: 'uz', versionId: state.rows[0].version_id, revision: state.rows[0].r, title: 'Hisobotni ochish', doc: READY, summary: 'Hisobot qisqacha.' });
   expect(saved.status).toBe('saved');
   expect(started).toBeTruthy();
   const versionId = state.rows[0].version_id as string;
@@ -139,7 +139,7 @@ test('a reusable block used in a public article is published only by a second pu
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу') });
   await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
   const doc = { version: 1 as const, blocks: [...READY.blocks, { type: 'reusableBlock' as const, attrs: { id: 'reuse00001', blockId } }] };
-  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Касса с блоком', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Касса с блоком', audience: 'clients', moduleId, spaceCode: 'help', doc });
   await approve(author, d, d.versionId, { first: await member('agent_l1', 3, ['help']), final: publisher });
   expect(await publish(publisher, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const body = () => pools.root.query(`select audience, body_text from hdk_published where article_id = $1`, [d.articleId]).then((r) => r.rows[0]);

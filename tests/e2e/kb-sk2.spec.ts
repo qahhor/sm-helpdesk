@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
 
 // Сценарий SK2 "Правка опубликованной статьи" (веха K1, задача 2; ТЗ 18.6, KB-02, KB-19, KB-61, UX-W-16, UX-W-17).
 // Автор нажимает "Править": появляется черновик поверх опубликованной версии, клиент видит прежний текст. Перед
@@ -113,6 +114,8 @@ test('after publishing translations are marked outdated and the changed blocks a
   await page.getByRole('button', { name: 'Перевести самому' }).click();
   await expect(editorArea(page)).toBeVisible();
   await expect(saveStatus(page)).toBeVisible();
+  // Перевод начинается без "Коротко": его пишет переводчик (решение владельца 0220, пункт 6).
+  await fillSummary(page, number, 'Stock is recalculated at night. In the morning it is correct.', 'en');
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
 

@@ -2,6 +2,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
 
 // Сценарий S1 на портале (план M5, задача 10; ТЗ 8.3 "Новое обращение с подсказкой", FR-SOL-08..13). Клиент печатает
 // описание, через 400 мс видит опубликованное решение, поля формы свёрнуты; открывает решение; "Помогло" пишет исход
@@ -36,6 +37,7 @@ async function publishSolution(browser: Browser, title: string): Promise<number>
   await editorArea(page).locator('.node-step p').first().click();
   await page.keyboard.type('Откройте Склад, затем Остатки, и проверьте остаток товара');
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await fillSummary(page, number);
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
   await context.close();

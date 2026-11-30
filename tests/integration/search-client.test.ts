@@ -123,7 +123,7 @@ describe('подсказка решений и идеи', () => {
   const p = (pid: string, text: string) => ({ type: 'paragraph' as const, attrs: { id: pid }, content: [{ type: 'text' as const, text }] });
   const step = (sid: string, text: string) => ({ type: 'step' as const, attrs: { id: sid }, content: [p(`${sid}p`, text)] });
   async function solution(title: string, audience: 'clients' | 'internal') {
-    const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience, moduleId, doc: { version: 1, blocks: [p(id(), title), step(id(), 'Откройте настройки кассы')] } });
+    const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, doc: { version: 1, blocks: [p(id(), title), step(id(), 'Откройте настройки кассы')] } });
     const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });
     const l2 = staffCtx(await staffWithRole('agent_l2'));
     expect((await publishSolution(l2, { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false })).status).toBe('published');

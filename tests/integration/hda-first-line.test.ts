@@ -57,7 +57,7 @@ afterEach(() => {
 });
 
 async function solution(title: string, what: string, steps: string[], audience: 'clients' | 'internal' = 'clients') {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience, moduleId, doc: { version: 1, blocks: [p(what), ...steps.map(step)] } });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, doc: { version: 1, blocks: [p(what), ...steps.map(step)] } });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
   const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });
   const outcome = await publishSolution(l2, { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false });

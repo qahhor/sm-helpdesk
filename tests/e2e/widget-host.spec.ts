@@ -8,6 +8,7 @@ import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { blockThirdPartyCookies, contextTokenUrl, FOREIGN, HUB, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
+import { fillSummary } from './helpers/kb';
 
 // Виджет на демонстрационной странице Smartup Web (план M6, задача 9; ТЗ 15.3, сценарий 6; строка M6 раздела 16.2).
 // Страница хозяина scripts/mock-smartup-host.mjs работает на другом сайте (127.0.0.1:3195), iframe портала на ней
@@ -55,6 +56,7 @@ async function knownErrorSolution(browser: Browser): Promise<void> {
     await editor.locator('.node-step p').first().click();
     await page.keyboard.type('Откройте Склад, затем Остатки, и проверьте остаток товара на складе заказа');
     await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+    await fillSummary(page, number);
     await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
     await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
     await context.close();

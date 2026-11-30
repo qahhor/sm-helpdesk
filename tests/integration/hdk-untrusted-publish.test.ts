@@ -13,6 +13,7 @@ import { createTicket } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+import { writeSummary } from './helpers/kb-flow';
 
 // Отдельное подтверждение недоверенного текста (ТЗ FR-CAND-09, угроза T33; план M5c, задача 10, решение 30): решение из
 // кандидата не публикуется, пока каждая находка "телефон", "почта", "команда", "код" не отмечена; правка текста
@@ -51,6 +52,8 @@ async function draftFromCandidate(): Promise<number> {
   const { articleNumber } = await candidateToDraft(l2, { id }, { what: 'Что видит', why: 'Почему', do: 'Что сделать' }, newId);
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('ut-${Date.now()}', '{"ru": "Касса"}') returning module_id`)).rows[0].module_id as string;
   await saveSolutionMeta(l2, { number: articleNumber, moduleId, audience: 'internal' });
+  // "Коротко" черновика кандидата пишет сотрудник (решение 0209).
+  await writeSummary(l2, articleNumber);
   return articleNumber;
 }
 

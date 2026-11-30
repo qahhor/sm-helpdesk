@@ -39,6 +39,7 @@ beforeEach(async () => {
 
 async function article(opts: { audience?: 'clients' | 'internal'; spaceCode?: string; title?: string; blocks?: unknown[] } = {}) {
   return createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: opts.title ?? `Остатки не сходятся, склад ${'АБВГДЕЖЗИК'[serial % 10]}`,
     audience: opts.audience ?? 'clients',
@@ -156,7 +157,7 @@ test('articleLink to an article in a space without access is refused', async () 
   const internal = await article({ audience: 'internal', spaceCode: 'internal', title: 'Пароль сервисного режима' });
   const blind = await staffWithRole('agent_l1');
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [blind.userId]);
-  const own = await createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Своя статья', audience: 'clients', moduleId, doc: doc(p('Текст')) });
+  const own = await createDraftArticle(staffCtx(blind), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Своя статья', audience: 'clients', moduleId, doc: doc(p('Текст')) });
   const linkTo = (number: number) => doc(p('Смотрите'), { type: 'articleLink', attrs: { id: id(), articleNumber: number } });
   await expect(save(staffCtx(blind), own.number, linkTo(internal.number))).rejects.toMatchObject({ code: 'invalid_input' });
   // Несуществующий номер тоже отклоняется: существование и недоступность неразличимы.
@@ -211,7 +212,7 @@ test('article link to an invisible article is refused on create, in a reusable b
   const blind = await staffWithRole('agent_l1');
   await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [blind.userId]);
   const linkTo = (number: number) => doc(p('Смотрите'), { type: 'articleLink', attrs: { id: id(), articleNumber: number } });
-  await expect(createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(internal.number) })).rejects.toMatchObject({
+  await expect(createDraftArticle(staffCtx(blind), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(internal.number) })).rejects.toMatchObject({
     code: 'invalid_input',
   });
   const { blockId } = await createBlock(staffCtx(blind), { spaceCode: 'clients', name: 'Блок со ссылкой', audience: 'clients', locale: 'ru' });
@@ -224,7 +225,7 @@ test('article link to an invisible article is refused on create, in a reusable b
   await expect(saveTemplate(staffCtx(manager), { type: 'solution', locale: 'ru', name: 'Со ссылкой', doc: linkTo(internal.number) })).rejects.toMatchObject({ code: 'invalid_input' });
   // Видимая статья ставится везде.
   const visible = await article({ title: 'Открытая статья' });
-  await expect(createDraftArticle(staffCtx(blind), { locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(visible.number) })).resolves.toMatchObject({
+  await expect(createDraftArticle(staffCtx(blind), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, spaceCode: 'clients', doc: linkTo(visible.number) })).resolves.toMatchObject({
     number: expect.any(Number),
   });
   await expect(saveBlockDraft(staffCtx(blind), { blockId, locale: 'ru', doc: linkTo(visible.number) })).resolves.toMatchObject({ number: 1 });

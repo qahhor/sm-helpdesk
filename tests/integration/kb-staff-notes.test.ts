@@ -63,6 +63,7 @@ afterEach(() => {
 /** Решение для клиентов; published: опубликовано публикующим и проиндексировано. */
 async function article(published = false) {
   const created = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Заказ не сохраняется: нет остатка на складе',
     audience: 'clients',

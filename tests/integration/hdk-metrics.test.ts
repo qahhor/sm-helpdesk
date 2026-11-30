@@ -72,7 +72,7 @@ async function signature(n: number, opts: { articleId?: string; orgs: number; ti
 }
 
 async function article(title: string, counts: { shown?: number; helped?: number; notHelped?: number } = {}, archived = false) {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: 'clients', doc: { version: 1, blocks: [p(title)] } });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: 'clients', doc: { version: 1, blocks: [p(title)] } });
   // Счётчики и архив пишет система (триггер счётчиков, решение 0047, пункт 8).
   await asActor(pools.app, SYSTEM, (c) =>
     c.query(`update hdk_articles set shown_count = $2, helped_count = $3, not_helped_count = $4, status = $5, archived_on = case when $5 = 'archived' then now() end where article_id = $1`, [

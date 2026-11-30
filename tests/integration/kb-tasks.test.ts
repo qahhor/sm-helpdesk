@@ -34,7 +34,7 @@ async function member(role: Parameters<typeof staffWithRole>[0], levels: Record<
 }
 
 async function draft(author: Member, title: string) {
-  const created = await createDraftArticle(staffCtx(author), { locale: 'ru', title, audience: 'clients', moduleId, spaceCode: 'clients', doc: READY });
+  const created = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: 'clients', moduleId, spaceCode: 'clients', doc: READY });
   const state = await solutionEditorState(staffCtx(author), { number: created.number });
   return { ...created, revision: state!.current.revision };
 }

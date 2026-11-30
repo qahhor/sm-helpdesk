@@ -43,7 +43,7 @@ async function state(number: number, locale: 'ru' | 'en' = 'ru', ctx = holder())
 
 /** Статья с черновиком, который держит первый автор (первое сохранение берёт блокировку). */
 async function heldDraft() {
-  const created = await createDraftArticle(holder(), { locale: 'ru', title: 'Остаток', audience: 'clients', doc: doc('Первый текст') });
+  const created = await createDraftArticle(holder(), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток', audience: 'clients', doc: doc('Первый текст') });
   const s = await state(created.number);
   const saved = await saveSolutionDraft(holder(), { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, title: 'Остаток', doc: doc('Текст автора') });
   if (saved.status !== 'saved') throw new Error('не сохранено');
@@ -130,7 +130,7 @@ test('holder declines and keeps the lock', async () => {
 });
 
 test('locks of different languages do not block each other', async () => {
-  const created = await createDraftArticle(holder(), { locale: 'ru', title: 'Остаток', audience: 'clients', doc: doc('Текст') });
+  const created = await createDraftArticle(holder(), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток', audience: 'clients', doc: doc('Текст') });
   // Английская версия под системой: перевод.
   const articleId = created.articleId;
   await asActor(pools.app, system, (c) => c.query(`insert into hdk_article_translations (article_id, locale, status) values ($1, 'en', 'reviewed')`, [articleId]));
@@ -155,7 +155,7 @@ test('system machine translation into a locked draft gives the holder a revision
 
 test('edit button takes the lock; a second press by another author sees the holder', async () => {
   // Вопрос и ответ: модуль и шаги не обязательны (KB-34), черновик публикуется как есть.
-  const created = await createDraftArticle(holder(), { locale: 'ru', title: 'Остаток', audience: 'clients', type: 'faq', doc: doc('Текст') });
+  const created = await createDraftArticle(holder(), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток', audience: 'clients', type: 'faq', doc: doc('Текст') });
   const s = await state(created.number);
   const care = staffCtx(f.care);
   expect(await publishSolution(care, { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, confirmFindings: true })).toMatchObject({ status: 'published' });

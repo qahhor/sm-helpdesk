@@ -40,7 +40,7 @@ beforeEach(async () => {
 });
 
 async function draft(title: string, opts: { audience?: 'clients' | 'internal'; moduleId?: string } = {}) {
-  return createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: opts.audience ?? 'clients', moduleId: opts.moduleId ?? moduleA, doc: READY });
+  return createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: opts.audience ?? 'clients', moduleId: opts.moduleId ?? moduleA, doc: READY });
 }
 
 async function publish(number: number) {

@@ -8,7 +8,7 @@ import { createDraftTx, publishedByNumberTx } from '../core/articles';
 import { spaceByCodeTx } from '../core/spaces';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, KB_WRITER_ROLES, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, TITLE_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, KB_WRITER_ROLES, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, SUMMARY_MAX, TITLE_MAX } from '../pref';
 
 // Модуль hdk, слой api: черновик решения и чтение опубликованного решения (план M5, задача 2). Редактор, автосохранение,
 // публикация и страницы появятся в задачах 3 и 4 и будут строиться на этих функциях.
@@ -44,6 +44,9 @@ const draftInput = z
     // Веха K1, задача 9: раздел выбранного пространства ("Новая статья", SK1 шаг 1). Раздел другого пространства
     // отклоняет база (hdk_articles_f6).
     sectionId: z.uuid().optional(),
+    // Поле "Коротко" первого черновика (решение 0209): обязательно при публикации, автор может задать его сразу. Те же
+    // пределы, что у сохранения черновика; два предложения проверяет пункт готовности.
+    summary: z.string().trim().max(SUMMARY_MAX).optional(),
   })
   .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience))
   .refine((data) => data.doc !== undefined || data.templateId !== undefined)

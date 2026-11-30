@@ -146,10 +146,10 @@ export const ARTICLE_TAGS_MAX = 20;
 export const SUMMARY_MAX = 300;
 export const SUMMARY_SENTENCES_MAX = 2;
 /**
- * Обязательность поля "коротко" при публикации (вопрос 1 плана K1 ждёт владельца). false: пункт готовности только
- * предупреждает; true: пустое поле закрывает публикацию всех видов, кроме ai_fragment.
+ * Обязательность поля "коротко" при публикации (решение владельца 0220, пункт 6; решение 0209): пустое поле закрывает
+ * публикацию всех видов, кроме ai_fragment. false вернул бы пункт готовности к предупреждению.
  */
-export const SUMMARY_REQUIRED = false;
+export const SUMMARY_REQUIRED = true;
 /** Версия Smartup, для которой актуальна статья: 5.12 или 5.12.3 (hdk_article_versions_c8, hdk_published_c10). */
 export const PRODUCT_VERSION_PATTERN = /^[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,4})?$/;
 export const PRODUCT_VERSION_MAX = 12;

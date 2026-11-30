@@ -60,7 +60,7 @@ test('instruction without a step block cannot be published', async () => {
   const doc = articleTemplate('instruction', LABELS, newId);
   const step = doc.blocks[1] as { content: { content?: unknown[] }[] };
   step.content[0]!.content = [{ type: 'text', text: 'Нажмите "Выгрузить".' }];
-  const saved = await saveSolutionDraft(l2, { number: instruction.number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision, title: 'Как выгрузить отчёт', doc });
+  const saved = await saveSolutionDraft(l2, { number: instruction.number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision, title: 'Как выгрузить отчёт', doc, summary: 'Отчёт выгружается кнопкой.' });
   if (saved.status !== 'saved') throw new Error('черновик не сохранён');
   const published = await publishSolution(l2, { number: instruction.number, locale: 'ru', versionId: saved.versionId, revision: saved.revision, confirmFindings: true });
   expect(published.status).toBe('published');

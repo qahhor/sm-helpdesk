@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
 
 // Сценарий S8 на заглушке модели (план M5b, задача 5; FR-AI-08, 10, 19, FR-TK-18, UX-B-01..05, UX-C-04, 15). Клиент
 // создаёт обращение, Тез отвечает опубликованным решением (заглушка AI_STUB=1 выбирает первое найденное), клиент жмёт
@@ -51,6 +52,7 @@ async function publishSolution(browser: Browser, title: string): Promise<number>
   await page.locator('.doc-editor .node-step p').first().click();
   await page.keyboard.type('Откройте Склад, затем Остатки, и проверьте остаток товара');
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await fillSummary(page, number);
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
   await context.close();

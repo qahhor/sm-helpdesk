@@ -264,7 +264,8 @@ test('urgent edit and rollback work in Help and create follow-up reviews', async
   // Находка B4 (решение 0212, п. 5; решение 0216): срочная правка и откат публикуются сразу в любом пространстве, и в
   // Справке, где черновик иначе идёт только через проверку.
   const { d, care } = await publicHelp();
-  const editor = await member('agent_l2');
+  // Публикующий Справки: agent_l2 с личным уровнем 4 (по умолчанию с K2 он там рецензент, ТЗ 18.5, решение 0211).
+  const editor = await member('agent_l2', 4, ['help']);
   const second = await member('agent_l1', 3, ['help']);
   const v2 = await editPublished(editor, d, 'Срочная правка Справки');
   expect(await publish(editor, d, v2, { urgent: true, followUpReviewerId: second.userId })).toEqual({ status: 'published', versionNumber: 2 });

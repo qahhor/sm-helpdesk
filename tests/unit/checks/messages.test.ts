@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { checkCompleteness, checkIcu, checkWords } from '../../../scripts/checks/messages.mjs';
+import { checkCompleteness, checkIcu, checkTerms, checkWords } from '../../../scripts/checks/messages.mjs';
 import { LOCALES } from '@/i18n/locales';
 
 /** Строит вложенный объект по ключу с точками: nest('a.b', 1) даёт { a: { b: 1 } }. */
@@ -76,6 +76,9 @@ test.each([
   ['ru', 'auth.x', 'Ваше обращение в очереди', 'forbidden:очеред'],
   ['en', 'mail.x', 'Your ticket is ready', 'forbidden:ticket'],
   ['uz', 'bot.x', 'SLA muddati', 'forbidden:SLA'],
+  // Публикация по-узбекски одним словом: e'lon qilish (glossary.csv; проверка K1-K2, F18).
+  ['uz', 'agent.x', "Maqola chop etildi", "forbidden:chop et"],
+  ['uz', 'agent.x', "Maqola e'lon qilindi", null],
 ])('слова: %s %s "%s"', (locale, key, value, expected) => {
   const got = checkWords({ [locale]: nest(key, value) }).map((p) => p.problem);
   expect(got).toEqual(expected ? [expected] : []);
@@ -88,6 +91,14 @@ test('настоящие файлы сообщений проходят все �
   expect(checkCompleteness(sources)).toEqual([]);
   expect(checkIcu(sources)).toEqual([]);
   expect(checkWords(sources)).toEqual([]);
+  expect(checkTerms(sources)).toEqual([]);
+});
+
+test('термины: пространство по-узбекски makon, а не maydon (поле) (проверка K1-K2, F8)', () => {
+  expect(checkTerms({ ru: { a: 'Пространство не найдено.' }, uz: { a: 'Maydon topilmadi.' } })).toEqual([{ locale: 'uz', key: 'a', problem: 'term:maydon' }]);
+  expect(checkTerms({ ru: { a: 'Пространство не найдено.' }, uz: { a: 'Makon topilmadi.' } })).toEqual([]);
+  // В строке есть и поле, и пространство: maydon означает поле.
+  expect(checkTerms({ ru: { a: 'Проверьте поля: раздел из пространства.' }, uz: { a: "Maydonlarni tekshiring: bo'lim makondan." } })).toEqual([]);
 });
 
 test('ICU: лишняя подстановка, которой нет в русской строке (ревью I3)', () => {

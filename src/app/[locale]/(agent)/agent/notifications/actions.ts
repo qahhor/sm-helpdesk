@@ -2,6 +2,8 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
+import { isLocale } from '@/i18n/locales';
+import { FLOW_NOTICE_KINDS, type FlowNoticeKind, flowNoticePath } from '@/modules/hdk/api/approval';
 import { markRead, openNotification, unreadCount } from '@/modules/hdn/api/notifications';
 import { requireStaffActor } from '@/modules/hdu/api';
 
@@ -23,6 +25,9 @@ export async function openStaffNotificationAction(formData: FormData): Promise<v
   if (row?.kind === 'idea_cycle') redirect(`/${locale}/agent/ideas/cycles`);
   // Задача разработки известной проблемы (веха M5c, решение 25): на карточку проблемы.
   if (row?.kind === 'problem_dev_task' && typeof row.payload.problem === 'number') redirect(`/${locale}/agent/problems/${row.payload.problem}`);
+  // Согласование статьи (веха K2, задача 6): страница рецензии или редактор по номеру статьи.
+  if (row && (FLOW_NOTICE_KINDS as readonly string[]).includes(row.kind) && typeof row.payload.number === 'number')
+    redirect(`/${locale}${flowNoticePath(row.kind as FlowNoticeKind, row.payload.number, typeof row.payload.locale === 'string' && isLocale(row.payload.locale) ? row.payload.locale : undefined)}`);
   if (row && typeof row.payload.idea === 'number') redirect(`/${locale}/agent/ideas/${row.payload.idea}`);
   redirect(row?.ticketNumber ? `/${locale}/agent/tickets/SUP-${row.ticketNumber}` : `/${locale}/agent/notifications`);
 }

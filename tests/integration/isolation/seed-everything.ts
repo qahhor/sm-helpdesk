@@ -107,9 +107,45 @@ export async function seedEverything() {
     );
     // Тег у каждой статьи (веха K0, задача 4): клиент видит только тег статьи для клиентов, тег внутренней ему закрыт.
     await tagPublished(a.article_id, `Тег ${audience}`);
+    // Заметка для сотрудников у каждой статьи (веха K1, задача 7): клиенту не видна ни у какой, и у статьи для клиентов.
+    await pools.root.query(`insert into hdk_staff_notes (article_id, body) values ($1, $2)`, [a.article_id, `Заметка для сотрудников: ${audience}`]);
+    // Повторно используемый блок у каждой статьи (веха K1, задача 6): блок, опубликованная версия и использование в
+    // опубликованной версии статьи. Использование суперпользователь пишет напрямую: триггер версий статьи принимает
+    // блоки только от сотрудника и системы.
+    const block = (
+      await pools.root.query(`insert into hdk_reusable_blocks (space_id, name, audience, original_locale) select space_id, $1, $2, 'ru' from hdk_spaces where code = $3 returning block_id`, [
+        `Блок ${audience}`,
+        audience,
+        audience === 'clients' ? 'clients' : 'internal',
+      ])
+    ).rows[0].block_id;
+    // Опубликованную версию триггер пускает от системы и публикующего: суперпользователь ставит актора system.
+    await pools.root.query(
+      `with actor as (select set_config('app.actor_type', 'system', true))
+       insert into hdk_reusable_block_versions (block_id, locale, number, doc, state) select $1, 'ru', 1, '{"version":1,"blocks":[]}', 'published' from actor`,
+      [block],
+    );
+    await pools.root.query(`insert into hdk_reusable_block_usages (block_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [block, v, a.article_id]);
+    // Рецензия и замечание с ответом (веха K2, задача 2): клиенту закрыты и у статьи для клиентов.
+    await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [a.article_id, v, f.l1.userId]);
+    const comment = (
+      await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, block_id, body, author_id) values ($1, $2, 'ru', 'pblock0001', 'Замечание', $3) returning comment_id`, [
+        a.article_id,
+        v,
+        f.l1.userId,
+      ])
+    ).rows[0].comment_id;
+    await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, parent_id, body) values ($1, $2, 'ru', $3, 'Ответ')`, [a.article_id, v, comment]);
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);
+      // Изображение медиатеки и его использование в опубликованной версии (веха K1, задача 4): только сотрудники и система.
+      const media = (
+        await pools.root.query(`insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size, scan_status) select g.id, space_id, 'files/kb/media/' || g.id, 'a.png', 'image/png', 10, 'pending' from hdk_spaces, (select uuidv7() as id) g where code = 'clients' returning media_id`)
+      ).rows[0].media_id;
+      await pools.root.query(`insert into hdk_media_usages (media_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [media, v, a.article_id]);
+      // Блокировка черновика (веха K1, задача 3): её видят только сотрудники и система.
+      await pools.root.query(`insert into hdk_draft_locks (article_id, locale, user_id, expires_at) values ($1, 'ru', $2, now() + interval '2 minutes')`, [a.article_id, f.l1.userId]);
       const sig = (await pools.root.query(`insert into hdk_error_signatures (article_id, signature) values ($1, repeat('a', 32)) returning signature_id`, [a.article_id])).rows[0].signature_id;
       await pools.root.query(`insert into hdk_signature_orgs (org_id, signature_id) values ($1, $2)`, [f.orgA.orgId, sig]);
     }
@@ -271,23 +307,25 @@ export async function seedEverything() {
 /**
  * Публичная статья (веха K0, задача 1): опубликованное решение с аудиторией public, его копия и строка индекса, с
  * уникальной фразой. Отдельно от seedEverything: общий набор остаётся прежним, и тесты этапа 1, которые считают
- * строки набора (hda-agent-views.test.ts), не меняют ожиданий. Статью открывает только суперпользователь в обход
- * запрета базы (withPublicAudience): в K0 аудиторию public не ставит никто (решения 0190 и 0199).
+ * строки набора (hda-agent-views.test.ts), не меняют ожиданий. Публичную копию без согласования ставит только
+ * суперпользователь в обход инварианта базы (withPublicAudience; веха K2, решение 0212): обычным путём она появляется
+ * только из версии, согласованной по правилу Справки.
  */
 export async function seedPublicArticle(phrase = 'Публичная справка: как открыть отчёт') {
   const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, number`))[0]!;
-  const doc = { version: 1, blocks: [] };
+  // Текст копии равен сборке из версии (триггер t_hdk_published_content_guard, решение 0218): фраза и в документе.
+  const doc = { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'seedpublic1' }, content: [{ type: 'text', text: phrase }] }] };
   const v = (
     await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, $2, $3, 'published') returning version_id`, [a.article_id, phrase, doc])
   ).rows[0].version_id;
   await pools.root.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug) values ($1, 'ru', $2, 'publichnaya')`, [a.article_id, v]);
   const p = (
-    await pools.root.query(
+    await withPublicAudience(
       `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale)
        values ($1, $2, 'ru', $3, 'public', $4, $5, $4, 'publichnaya', 'ru') returning published_id`,
       [a.article_id, a.number, v, phrase, doc],
     )
-  ).rows[0].published_id;
+  )[0]!.published_id;
   await pools.root.query(
     `insert into hdk_search_documents (published_id, ref_id, kind, article_type, locale, title, body_text, audience) values ($1, $2, 'article', 'solution', 'ru', $3, $3, 'public')`,
     [p, a.article_id, phrase],
@@ -305,17 +343,18 @@ async function tagPublished(articleId: string, name: string): Promise<void> {
 }
 
 /**
- * Запрос суперпользователя, который ставит статье аудиторию public (решение 0199): до вехи K2 её отклоняет триггер
- * t_hdk_articles_no_public у любого актора. Триггер выключается только внутри этой транзакции и включается до её
- * конца: другие подключения его выключенным не видят. Каскад аудитории в копию и индекс работает как обычно.
+ * Запрос суперпользователя, который делает публичной копию без согласования: с вехи K2 её отклоняет инвариант
+ * t_hdk_published_public_guard у любого актора (решение 0212, заменил запрет t_hdk_articles_no_public решения 0199).
+ * Триггер выключается только внутри этой транзакции и включается до её конца: другие подключения его выключенным не
+ * видят. Каскад аудитории в копию и индекс работает как обычно.
  */
 export async function withPublicAudience(query: string, params: unknown[] = []): Promise<QueryResult['rows']> {
   const client = await pools.root.connect();
   try {
     await client.query('begin');
-    await client.query('alter table hdk_articles disable trigger t_hdk_articles_no_public');
+    await client.query('alter table hdk_published disable trigger t_hdk_published_public_guard');
     const result = await client.query(query, params);
-    await client.query('alter table hdk_articles enable trigger t_hdk_articles_no_public');
+    await client.query('alter table hdk_published enable trigger t_hdk_published_public_guard');
     await client.query('commit');
     return result.rows;
   } catch (error) {

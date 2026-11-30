@@ -61,6 +61,9 @@ export const QUEUES = {
   'ops.heartbeat': { policy: 'short', retryLimit: 0, expireInSeconds: 60, deleteAfterSeconds: 86_400 },
   // Проверка изображения решения (план M5, задача 3): как вложение обращения, одна задача на файл.
   'kb.scan': { policy: 'exclusive', retryLimit: 5, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
+  // Поиск персональных данных на снимке (веха K1, задача 8): после антивируса, одна задача на снимок. Сбой движка пишет
+  // failed сам, повтор только при сбое базы или хранилища.
+  'kb.ocr': { policy: 'exclusive', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
   // Поисковый индекс после публикации (план M5, задача 4 ставит, задача 9 пишет строки и вектор). stately: на решение
   // одна ждущая и одна выполняемая задача, иначе публикация во время выполнения терялась бы (повторная проверка M5,
   // 0057). Сервис векторов недоступен: повтор с растущей паузой, пропущенное найдёт ночная сверка kb.reconcile.
@@ -68,6 +71,11 @@ export const QUEUES = {
   // Ночная сверка индекса (план M5, задача 9): статьи без строки индекса или без вектора, исходы подсказки старше
   // 13 месяцев. Без повторов: следующая ночь догонит.
   'kb.reconcile': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
+  // Публикация и архив по дате (веха K2, задача 4): раз в минуту, без повторов, следующая минута догонит.
+  'kb.publish_due': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  'kb.archive_due': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  // Актуальность (веха K2, задача 5): ежедневно, без повторов, следующий день догонит.
+  'kb.freshness': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Задачи модели (план M5, задачи 6 и 7, решение 3): машинный перевод языка решения и черновик из обращения. Повтор
   // при сбое модели с растущей паузой; повторную постановку при уже поставленной задаче отсекает состояние ai_status.
   'kb.translate': { policy: 'standard', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },

@@ -1,0 +1,729 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`copy built by buildCopyTx equals the copy before the refactor 1`] = `
+{
+  "archived": [],
+  "original": [
+    {
+      "article_id": "article",
+      "article_number": "number",
+      "audience": "clients",
+      "body_text": "Остаток не списывается, смотрите
+Откройте раздел Склад
+Нажмите Провести",
+      "doc": {
+        "blocks": [
+          {
+            "attrs": {
+              "id": "pwhat00001",
+            },
+            "content": [
+              {
+                "marks": [
+                  {
+                    "attrs": {
+                      "href": "https://docs.smartup.uz/stock",
+                    },
+                    "type": "link",
+                  },
+                ],
+                "text": "Остаток не списывается, смотрите",
+                "type": "text",
+              },
+            ],
+            "type": "paragraph",
+          },
+          {
+            "attrs": {
+              "id": "step000001",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000001p",
+                },
+                "content": [
+                  {
+                    "text": "Откройте раздел Склад",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+              {
+                "attrs": {
+                  "alt": "Склад",
+                  "fileId": "id2",
+                  "id": "image00001",
+                },
+                "type": "image",
+              },
+            ],
+            "type": "step",
+          },
+          {
+            "attrs": {
+              "id": "step000002",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000002p",
+                },
+                "content": [
+                  {
+                    "text": "Нажмите Провести",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+            ],
+            "type": "step",
+          },
+        ],
+        "version": 1,
+      },
+      "file_ids": [
+        "id2",
+      ],
+      "is_machine": false,
+      "is_outdated": false,
+      "locale": "ru",
+      "module_ids": [
+        "module",
+      ],
+      "original_locale": "ru",
+      "product_version": null,
+      "reusable_block_ids": [],
+      "section_id": null,
+      "section_key": "id4",
+      "slug": "ostatok-ne-spisyvaetsya",
+      "space_id": "id3",
+      "summary": "",
+      "tag_ids": [],
+      "title": "Остаток не списывается",
+      "type": "solution",
+      "version_id": "id1",
+    },
+  ],
+  "republished": [
+    {
+      "article_id": "article",
+      "article_number": "number",
+      "audience": "clients",
+      "body_text": "Stock is not written off, see
+Open the Warehouse section
+Click Post",
+      "doc": {
+        "blocks": [
+          {
+            "attrs": {
+              "id": "pwhat00001",
+            },
+            "content": [
+              {
+                "marks": [
+                  {
+                    "attrs": {
+                      "href": "https://docs.smartup.uz/stock",
+                    },
+                    "type": "link",
+                  },
+                ],
+                "text": "Stock is not written off, see",
+                "type": "text",
+              },
+            ],
+            "type": "paragraph",
+          },
+          {
+            "attrs": {
+              "id": "step000001",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000001p",
+                },
+                "content": [
+                  {
+                    "text": "Open the Warehouse section",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+              {
+                "attrs": {
+                  "alt": "Warehouse",
+                  "fileId": "id2",
+                  "id": "image00001",
+                },
+                "type": "image",
+              },
+            ],
+            "type": "step",
+          },
+          {
+            "attrs": {
+              "id": "step000002",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000002p",
+                },
+                "content": [
+                  {
+                    "text": "Click Post",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+            ],
+            "type": "step",
+          },
+        ],
+        "version": 1,
+      },
+      "file_ids": [
+        "id2",
+      ],
+      "is_machine": false,
+      "is_outdated": true,
+      "locale": "en",
+      "module_ids": [
+        "module",
+      ],
+      "original_locale": "ru",
+      "product_version": null,
+      "reusable_block_ids": [],
+      "section_id": null,
+      "section_key": "id4",
+      "slug": "stock-is-not-written-off",
+      "space_id": "id3",
+      "summary": "",
+      "tag_ids": [],
+      "title": "Stock is not written off",
+      "type": "solution",
+      "version_id": "id1",
+    },
+    {
+      "article_id": "article",
+      "article_number": "number",
+      "audience": "clients",
+      "body_text": "Остаток не списывается, смотрите
+Откройте раздел Склад
+Нажмите Провести",
+      "doc": {
+        "blocks": [
+          {
+            "attrs": {
+              "id": "pwhat00001",
+            },
+            "content": [
+              {
+                "marks": [
+                  {
+                    "attrs": {
+                      "href": "https://docs.smartup.uz/stock",
+                    },
+                    "type": "link",
+                  },
+                ],
+                "text": "Остаток не списывается, смотрите",
+                "type": "text",
+              },
+            ],
+            "type": "paragraph",
+          },
+          {
+            "attrs": {
+              "id": "step000001",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000001p",
+                },
+                "content": [
+                  {
+                    "text": "Откройте раздел Склад",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+              {
+                "attrs": {
+                  "alt": "Склад",
+                  "fileId": "id2",
+                  "id": "image00001",
+                },
+                "type": "image",
+              },
+            ],
+            "type": "step",
+          },
+          {
+            "attrs": {
+              "id": "step000002",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000002p",
+                },
+                "content": [
+                  {
+                    "text": "Нажмите Провести",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+            ],
+            "type": "step",
+          },
+        ],
+        "version": 1,
+      },
+      "file_ids": [
+        "id2",
+      ],
+      "is_machine": false,
+      "is_outdated": false,
+      "locale": "ru",
+      "module_ids": [
+        "module",
+      ],
+      "original_locale": "ru",
+      "product_version": null,
+      "reusable_block_ids": [],
+      "section_id": null,
+      "section_key": "id4",
+      "slug": "ostatok-ne-spisyvaetsya-versiya-2",
+      "space_id": "id3",
+      "summary": "",
+      "tag_ids": [],
+      "title": "Остаток не списывается, версия 2",
+      "type": "solution",
+      "version_id": "id5",
+    },
+  ],
+  "restored": [
+    {
+      "article_id": "article",
+      "article_number": "number",
+      "audience": "clients",
+      "body_text": "Stock is not written off, see
+Open the Warehouse section
+Click Post",
+      "doc": {
+        "blocks": [
+          {
+            "attrs": {
+              "id": "pwhat00001",
+            },
+            "content": [
+              {
+                "marks": [
+                  {
+                    "attrs": {
+                      "href": "https://docs.smartup.uz/stock",
+                    },
+                    "type": "link",
+                  },
+                ],
+                "text": "Stock is not written off, see",
+                "type": "text",
+              },
+            ],
+            "type": "paragraph",
+          },
+          {
+            "attrs": {
+              "id": "step000001",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000001p",
+                },
+                "content": [
+                  {
+                    "text": "Open the Warehouse section",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+              {
+                "attrs": {
+                  "alt": "Warehouse",
+                  "fileId": "id2",
+                  "id": "image00001",
+                },
+                "type": "image",
+              },
+            ],
+            "type": "step",
+          },
+          {
+            "attrs": {
+              "id": "step000002",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000002p",
+                },
+                "content": [
+                  {
+                    "text": "Click Post",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+            ],
+            "type": "step",
+          },
+        ],
+        "version": 1,
+      },
+      "file_ids": [
+        "id2",
+      ],
+      "is_machine": false,
+      "is_outdated": true,
+      "locale": "en",
+      "module_ids": [
+        "module",
+      ],
+      "original_locale": "ru",
+      "product_version": null,
+      "reusable_block_ids": [],
+      "section_id": null,
+      "section_key": "id4",
+      "slug": "stock-is-not-written-off",
+      "space_id": "id3",
+      "summary": "",
+      "tag_ids": [],
+      "title": "Stock is not written off",
+      "type": "solution",
+      "version_id": "id1",
+    },
+    {
+      "article_id": "article",
+      "article_number": "number",
+      "audience": "clients",
+      "body_text": "Остаток не списывается, смотрите
+Откройте раздел Склад
+Нажмите Провести",
+      "doc": {
+        "blocks": [
+          {
+            "attrs": {
+              "id": "pwhat00001",
+            },
+            "content": [
+              {
+                "marks": [
+                  {
+                    "attrs": {
+                      "href": "https://docs.smartup.uz/stock",
+                    },
+                    "type": "link",
+                  },
+                ],
+                "text": "Остаток не списывается, смотрите",
+                "type": "text",
+              },
+            ],
+            "type": "paragraph",
+          },
+          {
+            "attrs": {
+              "id": "step000001",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000001p",
+                },
+                "content": [
+                  {
+                    "text": "Откройте раздел Склад",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+              {
+                "attrs": {
+                  "alt": "Склад",
+                  "fileId": "id2",
+                  "id": "image00001",
+                },
+                "type": "image",
+              },
+            ],
+            "type": "step",
+          },
+          {
+            "attrs": {
+              "id": "step000002",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000002p",
+                },
+                "content": [
+                  {
+                    "text": "Нажмите Провести",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+            ],
+            "type": "step",
+          },
+        ],
+        "version": 1,
+      },
+      "file_ids": [
+        "id2",
+      ],
+      "is_machine": false,
+      "is_outdated": false,
+      "locale": "ru",
+      "module_ids": [
+        "module",
+      ],
+      "original_locale": "ru",
+      "product_version": null,
+      "reusable_block_ids": [],
+      "section_id": null,
+      "section_key": "id4",
+      "slug": "ostatok-ne-spisyvaetsya-versiya-2",
+      "space_id": "id3",
+      "summary": "",
+      "tag_ids": [],
+      "title": "Остаток не списывается, версия 2",
+      "type": "solution",
+      "version_id": "id5",
+    },
+  ],
+  "translation": [
+    {
+      "article_id": "article",
+      "article_number": "number",
+      "audience": "clients",
+      "body_text": "Stock is not written off, see
+Open the Warehouse section
+Click Post",
+      "doc": {
+        "blocks": [
+          {
+            "attrs": {
+              "id": "pwhat00001",
+            },
+            "content": [
+              {
+                "marks": [
+                  {
+                    "attrs": {
+                      "href": "https://docs.smartup.uz/stock",
+                    },
+                    "type": "link",
+                  },
+                ],
+                "text": "Stock is not written off, see",
+                "type": "text",
+              },
+            ],
+            "type": "paragraph",
+          },
+          {
+            "attrs": {
+              "id": "step000001",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000001p",
+                },
+                "content": [
+                  {
+                    "text": "Open the Warehouse section",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+              {
+                "attrs": {
+                  "alt": "Warehouse",
+                  "fileId": "id2",
+                  "id": "image00001",
+                },
+                "type": "image",
+              },
+            ],
+            "type": "step",
+          },
+          {
+            "attrs": {
+              "id": "step000002",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000002p",
+                },
+                "content": [
+                  {
+                    "text": "Click Post",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+            ],
+            "type": "step",
+          },
+        ],
+        "version": 1,
+      },
+      "file_ids": [
+        "id2",
+      ],
+      "is_machine": false,
+      "is_outdated": false,
+      "locale": "en",
+      "module_ids": [
+        "module",
+      ],
+      "original_locale": "ru",
+      "product_version": null,
+      "reusable_block_ids": [],
+      "section_id": null,
+      "section_key": "id4",
+      "slug": "stock-is-not-written-off",
+      "space_id": "id3",
+      "summary": "",
+      "tag_ids": [],
+      "title": "Stock is not written off",
+      "type": "solution",
+      "version_id": "id1",
+    },
+    {
+      "article_id": "article",
+      "article_number": "number",
+      "audience": "clients",
+      "body_text": "Остаток не списывается, смотрите
+Откройте раздел Склад
+Нажмите Провести",
+      "doc": {
+        "blocks": [
+          {
+            "attrs": {
+              "id": "pwhat00001",
+            },
+            "content": [
+              {
+                "marks": [
+                  {
+                    "attrs": {
+                      "href": "https://docs.smartup.uz/stock",
+                    },
+                    "type": "link",
+                  },
+                ],
+                "text": "Остаток не списывается, смотрите",
+                "type": "text",
+              },
+            ],
+            "type": "paragraph",
+          },
+          {
+            "attrs": {
+              "id": "step000001",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000001p",
+                },
+                "content": [
+                  {
+                    "text": "Откройте раздел Склад",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+              {
+                "attrs": {
+                  "alt": "Склад",
+                  "fileId": "id2",
+                  "id": "image00001",
+                },
+                "type": "image",
+              },
+            ],
+            "type": "step",
+          },
+          {
+            "attrs": {
+              "id": "step000002",
+            },
+            "content": [
+              {
+                "attrs": {
+                  "id": "step000002p",
+                },
+                "content": [
+                  {
+                    "text": "Нажмите Провести",
+                    "type": "text",
+                  },
+                ],
+                "type": "paragraph",
+              },
+            ],
+            "type": "step",
+          },
+        ],
+        "version": 1,
+      },
+      "file_ids": [
+        "id2",
+      ],
+      "is_machine": false,
+      "is_outdated": false,
+      "locale": "ru",
+      "module_ids": [
+        "module",
+      ],
+      "original_locale": "ru",
+      "product_version": null,
+      "reusable_block_ids": [],
+      "section_id": null,
+      "section_key": "id4",
+      "slug": "ostatok-ne-spisyvaetsya",
+      "space_id": "id3",
+      "summary": "",
+      "tag_ids": [],
+      "title": "Остаток не списывается",
+      "type": "solution",
+      "version_id": "id5",
+    },
+  ],
+}
+`;

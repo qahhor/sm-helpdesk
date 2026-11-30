@@ -6,13 +6,19 @@ import { enqueue, type StaffContext } from '@/modules/hdc/api';
 import { articleByNumberTx, currentVersion, foreignFileIdsTx, type ListRow, listArticlesTx, restoreVersionTx, saveDraftTx, updateMetaTx, versionByIdTx, versionsTx } from '../core/editor';
 import { originalPublishedTx, type Review, reviewTx } from '../core/publish';
 import { changedSinceTx, languagesTx, type LanguageRow } from '../core/translations';
-import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
+import { MAX_BLOCKS, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
+import { type LockHolder, lockHolderOf } from './locks';
 import { readAllowedDomains } from './publish';
+import { assertBlocksUsableTx } from '../core/reusable';
+import { assertArticleLinksVisibleTx, publishedLinkTargetsTx } from '../core/article-links';
 import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import {
   ARTICLE_NUMBER_MAX,
+  CHANGE_NOTE_MAX,
+  PRODUCT_VERSION_PATTERN,
+  SUMMARY_MAX,
   ARTICLE_TYPE_RULES,
   ARTICLE_TYPES,
   type ArticleType,
@@ -68,6 +74,8 @@ const listInput = z.strictObject({
   sectionId: z.uuid().nullable().optional(),
   /** Веха K0, задача 4: статьи с этим тегом (решение 0192). */
   tagId: z.uuid().optional(),
+  /** Веха K2: "Требуют проверки" (KB-21). */
+  verification: z.boolean().optional(),
 });
 const saveInput = z.strictObject({
   number,
@@ -76,20 +84,27 @@ const saveInput = z.strictObject({
   revision,
   title: z.string().trim().max(TITLE_MAX),
   doc: solutionDocSchema,
+  // Веха K1, задача 2: необязательны, прежние вызовы поля не меняют. Пустая версия Smartup: не указана.
+  summary: z.string().trim().max(SUMMARY_MAX).optional(),
+  productVersion: z.union([z.literal(''), z.string().regex(PRODUCT_VERSION_PATTERN)]).optional(),
+  changeNote: z.string().trim().max(CHANGE_NOTE_MAX).optional(),
 });
 const restoreInput = z.strictObject({ number, locale, versionId: z.uuid() });
-// Аудитория public в K0 не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190).
+// Аудитория public не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190);
+// с K2 её открывает только публикация (решение 0212).
 // Вид, пространство и раздел (веха K0, задача 3) необязательны: прежние вызовы меняют только модуль и аудиторию.
 const metaInput = z
   .strictObject({
     number,
     moduleId: z.uuid().nullable(),
-    audience: z.enum(STAFF_AUDIENCES),
+    // Веха K2, поток Д (решение 0212, п. 11): public только как "оставить как есть" у уже публичной статьи, сделать
+    // статью публичной может только публикующий при публикации (18.8, строка 4426); проверка ниже и в базе.
+    audience: z.enum([...STAFF_AUDIENCES, 'public']),
     type: z.enum(ARTICLE_TYPES).optional(),
     spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
     sectionId: z.uuid().nullable().optional(),
   })
-  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience));
+  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience === 'public' ? 'clients' : data.audience));
 
 /** Список решений с фильтрами; mine: "Мои задачи" сотрудника (UX-W-10). */
 export async function listSolutions(ctx: StaffContext, input: unknown): Promise<ListRow[]> {
@@ -108,6 +123,7 @@ export async function listSolutions(ctx: StaffContext, input: unknown): Promise<
       ...(space ? { spaceId: space.spaceId } : {}),
       ...(data.sectionId !== undefined ? { sectionId: data.sectionId } : {}),
       ...(data.tagId ? { tagId: data.tagId } : {}),
+      ...(data.verification ? { verification: true } : {}),
     });
   });
 }
@@ -119,6 +135,9 @@ export type EditorVersion = {
   title: string;
   isMachine: boolean;
   modifiedOn: Date;
+  /** Веха K1, задача 2: что изменилось и версия Smartup для истории. */
+  changeNote: string;
+  productVersion: string | null;
 };
 
 export type SolutionEditorState = {
@@ -142,6 +161,11 @@ export type SolutionEditorState = {
     doc: SolutionDoc;
     isMachine: boolean;
     revision: string;
+    /** Веха K1, задача 2: "коротко", версия Smartup, что изменилось; основа черновика поверх опубликованной. */
+    summary: string;
+    productVersion: string | null;
+    changeNote: string;
+    basedOnVersionId: string | null;
   };
   publishedVersionId: string | null;
   versions: EditorVersion[];
@@ -192,6 +216,10 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
         doc: safeDoc,
         isMachine: current.isMachine,
         revision: current.revision,
+        summary: current.summary,
+        productVersion: current.productVersion,
+        changeNote: current.changeNote,
+        basedOnVersionId: current.basedOnVersionId,
       },
       publishedVersionId: versions.find((v) => v.state === 'published')?.versionId ?? null,
       versions: versions.map((v) => ({
@@ -201,17 +229,25 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
         title: v.title,
         isMachine: v.isMachine,
         modifiedOn: v.modifiedOn,
+        changeNote: v.changeNote,
+        productVersion: v.productVersion,
       })),
       canWrite: canWriteSolutions(ctx),
       canPublish: canPublishSolutions(ctx),
-      review: await reviewTx(tx, article, { title: current.title, doc: safeDoc, isMachine: current.isMachine, sourceVersionId: current.sourceVersionId, untrustedConfirmed: current.untrustedConfirmed }, allowedDomains, original),
+      review: await reviewTx(
+        tx,
+        article,
+        { title: current.title, doc: safeDoc, isMachine: current.isMachine, sourceVersionId: current.sourceVersionId, untrustedConfirmed: current.untrustedConfirmed, summary: current.summary },
+        allowedDomains,
+        original,
+      ),
       languages: await languagesTx(tx, article),
       original: original ? { title: original.title, doc: original.doc, changedBlockIds: await changedSinceTx(tx, article.articleId, current.sourceVersionId, original.doc) } : null,
     };
   });
 }
 
-export type SaveResult = { status: 'saved'; versionId: string; revision: string; review: Review } | { status: 'conflict' };
+export type SaveResult = { status: 'saved'; versionId: string; revision: string; review: Review } | { status: 'conflict' } | { status: 'locked'; holder: LockHolder };
 
 /**
  * Автосохранение черновика (UX-W-04) с проверкой версии строки. Изменили в другой вкладке: конфликт, текст на
@@ -221,11 +257,20 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
   requireWriter(ctx);
   const data = parse(saveInput, input);
   const allowedDomains = await readAllowedDomains();
+  const fields = {
+    ...(data.summary !== undefined ? { summary: data.summary } : {}),
+    ...(data.productVersion !== undefined ? { productVersion: data.productVersion === '' ? null : data.productVersion } : {}),
+    ...(data.changeNote !== undefined ? { changeNote: data.changeNote } : {}),
+  };
   try {
-    return await withActor(ctx.actor, async (tx) => {
+    const result = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if ((await foreignFileIdsTx(tx, article.articleId, data.doc)).length > 0) throw new HdkError('invalid_input');
+      // Веха K1, задача 1: ссылка на статью только на статью, видимую автору (K-T3).
+      await assertArticleLinksVisibleTx(tx, data.doc);
+      // Веха K1, задача 6: повторно используемые блоки видимы, действуют и не уже статьи (база проверяет то же).
+      await assertBlocksUsableTx(tx, article, data.doc);
       const saved = await saveDraftTx(tx, {
         articleId: article.articleId,
         locale: data.locale,
@@ -233,18 +278,28 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
         revision: data.revision,
         title: data.title,
         doc: data.doc,
+        ...fields,
+        // Веха K1, задача 3: сохранение берёт и продлевает блокировку языка за сотрудником запроса.
+        holderId: ctx.actor.userId,
       });
       if (saved === null) throw new HdkError('not_found');
       if (saved === 'conflict') return { status: 'conflict' } as const;
+      if ('locked' in saved) return { status: 'locked', lock: saved.locked } as const;
       // Находки и готовность по сохранённому тексту: редактор подсвечивает их после каждого сохранения.
       const savedVersion = await versionByIdTx(tx, article.articleId, data.locale, saved.versionId);
       const original = data.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
-      const content = { title: data.title, doc: data.doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null };
+      const content = { title: data.title, doc: data.doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
       return { status: 'saved', ...saved, review: await reviewTx(tx, article, content, allowedDomains, original) } as const;
     });
+    if (result.status !== 'locked') return result;
+    // Имя держателя из справочника после транзакции: справочник читается своей.
+    const holder = await lockHolderOf(ctx, result.lock);
+    return holder ? { status: 'locked', holder } : { status: 'conflict' };
   } catch (error) {
     // Два первых сохранения после публикации одновременно: второе упирается в единственный черновик на язык.
     if (pgCode(error) === '23505') return { status: 'conflict' };
+    // Блокировку взял другой сотрудник между проверкой и записью: триггер версий отклонил запись (KB-45).
+    if (pgCode(error) === '55P03') return { status: 'conflict' };
     throw error;
   }
 }
@@ -256,7 +311,10 @@ export async function restoreSolutionVersion(ctx: StaffContext, input: unknown):
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
-    if (!(await restoreVersionTx(tx, article, data.locale, data.versionId))) throw new HdkError('not_found');
+    const restored = await restoreVersionTx(tx, article, data.locale, data.versionId, ctx.actor.userId);
+    if (!restored) throw new HdkError('not_found');
+    // Черновик языка правит другой сотрудник (KB-45): возврат не затирает его правку.
+    if ('locked' in restored) throw new HdkError('conflict');
   });
 }
 
@@ -277,6 +335,7 @@ export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promi
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
       if (article.status !== 'active') throw new HdkError('forbidden');
+      if (data.audience === 'public' && article.audience !== 'public') throw new HdkError('forbidden');
       const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
       if (data.spaceCode && !space) throw new HdkError('not_found');
       await updateMetaTx(tx, article, {
@@ -326,4 +385,17 @@ export async function solutionLanguages(ctx: StaffContext, input: unknown): Prom
       languages: await languagesTx(tx, article),
     };
   });
+}
+
+const linksInput = z.strictObject({ numbers: z.array(number).max(MAX_BLOCKS), locale });
+
+/**
+ * Ссылки на статьи для предпросмотра сотрудника (веха K1, задача 1): заголовок опубликованной копии, видимой сотруднику,
+ * адрес его рабочего места. Статья не видна или ещё не опубликована: в ответе её нет ("Статья недоступна").
+ */
+export async function staffArticleLinks(ctx: StaffContext, input: unknown): Promise<Map<number, { title: string; href: string }>> {
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+  const data = parse(linksInput, input);
+  const targets = await withActor(ctx.actor, (tx) => publishedLinkTargetsTx(tx, data.numbers, [data.locale, ...LOCALES.filter((l) => l !== data.locale)]));
+  return new Map([...targets].map(([n, target]) => [n, { title: target.title, href: `/${data.locale}/agent/solutions/${n}` }]));
 }

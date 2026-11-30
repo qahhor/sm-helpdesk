@@ -1,6 +1,16 @@
 // Правила документа решения без библиотеки Zod: их берёт редактор в браузере (план M5, задача 1).
 export {
+  ARTICLE_LINK_MAX,
   BLOCK_ID,
+  CAPTION_MAX,
+  CODE_TEXT_MAX,
+  DOC_IMAGES_MAX,
+  DOC_TEXT_MAX_BYTES,
+  docMeasures,
+  stripInvisible,
+  TEXT_NODE_MAX,
+  VIDEO_PROVIDERS,
+  type VideoProvider,
   BLOCK_TYPES,
   CALLOUT_TONES,
   FILE_ID,
@@ -11,3 +21,5 @@ export {
   MARK_TYPES,
   MAX_BLOCKS,
 } from '../doc-rules';
+// Веха K1, задача 1: разбор ссылки на видео без запросов в сеть (KB-37).
+export { parseVideoUrl, videoPageUrl } from '../video';

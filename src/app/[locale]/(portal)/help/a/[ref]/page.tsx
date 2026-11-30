@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { clientSolutionPage } from '@/modules/hdk/api/client';
+import { clientArticleLinks, clientSolutionPage } from '@/modules/hdk/api/client';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -60,6 +60,9 @@ export default async function SolutionPage({ params, searchParams }: { params: P
   const modules = await listActiveModules(client.actor, locale);
   const moduleNames = solution.moduleIds.map((id) => modules.find((m) => m.moduleId === id)?.name).filter((name): name is string => Boolean(name));
   const files = new Set(solution.fileIds);
+  // Ссылки на статьи (веха K1, задача 1; K-T3): заголовок и адрес только у статей, копия которых видна клиенту.
+  const numbers = solution.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : []));
+  const links = await clientArticleLinks(client, { numbers: [...new Set(numbers)], locale });
   const original = `/${solution.originalLocale}/help/a/${page.canonicalRef}`;
   const languageName = (code: string) => t(`languages.${code}`);
 
@@ -70,8 +73,18 @@ export default async function SolutionPage({ params, searchParams }: { params: P
         <p className="text-sm text-secondary-foreground">
           {moduleNames.length > 0 && <span>{t('module', { module: moduleNames.join(', ') })} · </span>}
           {t('updated', { date: d.date(solution.publishedOn) })}
+          {solution.productVersion && <span> · {t('productVersion', { version: solution.productVersion })}</span>}
         </p>
       </header>
+      {/* "Коротко" первым блоком (KB-61, веха K1, задача 2): ответ одним-двумя предложениями из опубликованной копии. */}
+      {solution.summary && (
+        <section aria-labelledby="solution-summary" className="flex flex-col gap-1 rounded-card border border-border bg-card-soft p-4" data-testid="solution-summary" lang={solution.locale}>
+          <h2 id="solution-summary" className="text-sm font-semibold text-secondary-foreground">
+            {t('summary')}
+          </h2>
+          <p className="break-words">{solution.summary}</p>
+        </section>
+      )}
       {page.notTranslated && <Alert tone="info">{t('notTranslated', { language: languageName(solution.locale) })}</Alert>}
       {solution.isMachine && (
         <Alert tone="info">
@@ -94,7 +107,8 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           <DocView
             doc={solution.doc}
             hideEmptySections
-            labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }) }}
+            labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video') }}
+            articleLinks={(n) => links.get(n) ?? null}
             imageSrc={(fileId) => (files.has(fileId.toLowerCase()) ? `/${locale}/help/a/${page.canonicalRef}/files/${fileId.toLowerCase()}` : null)}
           />
         </CardContent>

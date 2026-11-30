@@ -8,8 +8,6 @@ import { collectImageFileIds } from '../doc-schema';
 import {
   type ArticleStatus,
   type ArticleType,
-  fileQuarantineKey,
-  type FileScanStatus,
   type KbAudience,
   REVIEW_MIN_OUTCOMES,
   REVIEW_NOT_HELPED_PERCENT,
@@ -17,7 +15,10 @@ import {
   type SolutionListStatus,
   type VersionState,
 } from '../pref';
-import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
+import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
+import { type FlowListColumns, flowListColumns, flowListSelectSql, type FlowListSqlRow, needsVerificationSql } from './flow-list';
+import { acquireLockTx, type LockRow } from './locks';
+import { unusableMediaIdsTx } from './media';
 
 // Модуль hdk, слой core: редактор решения, версии и список (план M5, задача 3; UX-W-01..05, 10). Работает внутри
 // withActor; права проверяет слой api и ещё раз база (политики и триггеры 0071).
@@ -84,6 +85,13 @@ export type VersionRow = {
   modifiedOn: Date;
   /** Отметки находок недоверенного текста (веха M5c, решение 30). */
   untrustedConfirmed: { textHash: string; fingerprints: string[] } | null;
+  /** Веха K1, задача 2: "коротко", версия Smartup, что изменилось, основа черновика поверх опубликованной. */
+  summary: string;
+  productVersion: string | null;
+  changeNote: string;
+  basedOnVersionId: string | null;
+  /** Веха K2: время публикации по дате (state scheduled), иначе null. */
+  scheduledAt: Date | null;
 };
 
 const versionColumns = {
@@ -98,6 +106,11 @@ const versionColumns = {
   createdBy: kbArticleVersions.createdBy,
   modifiedOn: kbArticleVersions.modifiedOn,
   untrustedConfirmed: kbArticleVersions.untrustedConfirmed,
+  summary: kbArticleVersions.summary,
+  scheduledAt: kbArticleVersions.scheduledAt,
+  productVersion: kbArticleVersions.productVersion,
+  changeNote: kbArticleVersions.changeNote,
+  basedOnVersionId: kbArticleVersions.basedOnVersionId,
 };
 
 /** Все версии статьи на языке, новые сверху. */
@@ -145,14 +158,26 @@ async function nextNumberTx(tx: Tx, articleId: string, locale: Locale): Promise<
   return row?.next ?? 1;
 }
 
-/** Новый черновик на языке: строка версии и ссылка на неё в строке языка (она есть у каждого языка статьи). */
+/** Поля версии вехи K1 (задача 2): не задано: пусто ("коротко" пишет только сотрудник, KB-61). */
+export type VersionFields = { summary?: string; productVersion?: string | null; changeNote?: string };
+
+/**
+ * Новый черновик на языке: строка версии и ссылка на неё в строке языка (она есть у каждого языка статьи). Черновик
+ * поверх опубликованной (KB-19, веха K1): основа based_on_version_id это действующая опубликованная версия языка, если
+ * она есть, кто бы ни создал черновик (кнопка "Править", первое сохранение, перевод, возврат версии).
+ */
 export async function insertDraftTx(
   tx: Tx,
   articleId: string,
   locale: Locale,
-  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null },
+  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null } & VersionFields,
 ): Promise<{ versionId: string; revision: string }> {
   const number = await nextNumberTx(tx, articleId, locale);
+  const [published] = await tx
+    .select({ versionId: kbArticleVersions.versionId })
+    .from(kbArticleVersions)
+    .where(and(eq(kbArticleVersions.articleId, articleId), eq(kbArticleVersions.locale, locale), eq(kbArticleVersions.state, 'published')))
+    .limit(1);
   const [row] = await tx
     .insert(kbArticleVersions)
     .values({
@@ -163,6 +188,10 @@ export async function insertDraftTx(
       doc: content.doc,
       isMachine: content.isMachine,
       sourceVersionId: content.sourceVersionId ?? null,
+      basedOnVersionId: published?.versionId ?? null,
+      ...(content.summary !== undefined ? { summary: content.summary } : {}),
+      ...(content.productVersion !== undefined ? { productVersion: content.productVersion } : {}),
+      ...(content.changeNote !== undefined ? { changeNote: content.changeNote } : {}),
     })
     .returning({
       versionId: kbArticleVersions.versionId,
@@ -175,16 +204,12 @@ export async function insertDraftTx(
   return row!;
 }
 
-/** Файлы документа, которых нет у этой статьи: ссылка на чужой или выдуманный файл в черновик не попадает. */
+/**
+ * Изображения документа, которые сотрудник не может поставить в эту статью (веха K1, задача 4; решение 5 плана K1):
+ * не видны ему по уровню 1 в пространстве загрузки и ещё не использованы в статье. Выдуманный идентификатор тоже здесь.
+ */
 export async function foreignFileIdsTx(tx: Tx, articleId: string, doc: SolutionDoc): Promise<string[]> {
-  const ids = collectImageFileIds(doc);
-  if (ids.length === 0) return [];
-  const own = await tx
-    .select({ fileId: kbArticleFiles.fileId })
-    .from(kbArticleFiles)
-    .where(and(eq(kbArticleFiles.articleId, articleId), sql`${kbArticleFiles.fileId} = any(${sql.param(ids)}::uuid[])`));
-  const known = new Set(own.map((row) => row.fileId.toLowerCase()));
-  return ids.filter((id) => !known.has(id));
+  return unusableMediaIdsTx(tx, articleId, collectImageFileIds(doc));
 }
 
 export type SaveDraft = {
@@ -194,21 +219,45 @@ export type SaveDraft = {
   revision: string;
   title: string;
   doc: SolutionDoc;
-};
+  /** Веха K1, задача 3: сотрудник, за которым сохранение берёт или продлевает блокировку языка. Нет: без блокировки. */
+  holderId?: string;
+} & VersionFields;
+
+/** Черновик языка держит живой блокировкой другой сотрудник (KB-45): ничего не записано. */
+export type Locked = { locked: LockRow };
+
+/** Поля K1 для записи: только заданные (прежние точки входа их не передают и не стирают). */
+const fieldsOf = (input: VersionFields) => ({
+  ...(input.summary !== undefined ? { summary: input.summary } : {}),
+  ...(input.productVersion !== undefined ? { productVersion: input.productVersion } : {}),
+  ...(input.changeNote !== undefined ? { changeNote: input.changeNote } : {}),
+});
+
+/** Взять или продлить блокировку за держателем; живая чужая: Locked. Без держателя (система) блокировки нет. */
+async function holdTx(tx: Tx, articleId: string, locale: Locale, holderId: string | undefined): Promise<Locked | null> {
+  if (!holderId) return null;
+  const result = await acquireLockTx(tx, articleId, locale, holderId);
+  return result.status === 'locked' ? { locked: result.lock } : null;
+}
 
 /**
  * Сохранение текста. Основа черновик: обновляется, только если его метка версии не изменилась. Основа опубликованная
  * или прежняя версия: создаётся новый черновик, если его ещё нет (иначе кто-то начал правку раньше: конфликт).
+ * Веха K1, задача 3: сохранение берёт или продлевает блокировку языка; черновик держит другой сотрудник: Locked.
+ * Конфликт версии строки проверяется раньше блокировки: устаревшей вкладке важнее узнать, что текст изменился.
  */
-export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | 'conflict' | null> {
+export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | 'conflict' | Locked | null> {
   // Основа читается после идущей публикации: сохранение от вытесненной ею версии получает конфликт.
   await lockArticleTx(tx, input.articleId);
   const base = await versionByIdTx(tx, input.articleId, input.locale, input.baseVersionId);
   if (!base) return null;
   if (base.state === 'draft') {
+    if (base.revision !== input.revision) return 'conflict';
+    const locked = await holdTx(tx, input.articleId, input.locale, input.holderId);
+    if (locked) return locked;
     const [row] = await tx
       .update(kbArticleVersions)
-      .set({ title: input.title, doc: input.doc })
+      .set({ title: input.title, doc: input.doc, ...fieldsOf(input) })
       .where(and(eq(kbArticleVersions.versionId, base.versionId), eq(kbArticleVersions.state, 'draft'), sql`${kbArticleVersions.modifiedOn} = ${input.revision}::timestamptz`))
       .returning({
         versionId: kbArticleVersions.versionId,
@@ -223,12 +272,18 @@ export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId
     .where(and(eq(kbArticleVersions.articleId, input.articleId), eq(kbArticleVersions.locale, input.locale), eq(kbArticleVersions.state, 'draft')))
     .limit(1);
   if (draft) return 'conflict';
+  const locked = await holdTx(tx, input.articleId, input.locale, input.holderId);
+  if (locked) return locked;
   return insertDraftTx(tx, input.articleId, input.locale, {
     title: input.title,
     doc: input.doc,
     isMachine: false,
     // Перевод помнит версию оригинала, с которой сделан (подсветка изменившихся блоков, UX-W-06).
     sourceVersionId: base.sourceVersionId,
+    // "Коротко" и версия Smartup переходят из основы, если сохранение их не задало; что изменилось начинается пустым.
+    summary: base.summary,
+    productVersion: base.productVersion,
+    ...fieldsOf(input),
   });
 }
 
@@ -236,16 +291,21 @@ export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId
  * Возврат к прежней версии (UX-W-04): история не меняется, текст выбранной версии становится черновиком (новым или
  * поверх существующего). Запись в журнал аудита в той же транзакции.
  */
-export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Locale, versionId: string): Promise<{ versionId: string; revision: string } | null> {
+export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Locale, versionId: string, holderId?: string): Promise<{ versionId: string; revision: string } | Locked | null> {
   await lockArticleTx(tx, article.articleId);
   const source = await versionByIdTx(tx, article.articleId, locale, versionId);
   if (!source || source.state === 'draft') return null;
+  // Возврат меняет черновик: его держит тот, кто вернул (веха K1, задача 3).
+  const locked = await holdTx(tx, article.articleId, locale, holderId);
+  if (locked) return locked;
   const [draft] = await tx
     .update(kbArticleVersions)
     .set({
       title: source.title,
       doc: source.doc as SolutionDoc,
       isMachine: source.isMachine,
+      summary: source.summary,
+      productVersion: source.productVersion,
     })
     .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, locale), eq(kbArticleVersions.state, 'draft')))
     .returning({
@@ -258,6 +318,8 @@ export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Loca
       title: source.title,
       doc: source.doc as SolutionDoc,
       isMachine: source.isMachine,
+      summary: source.summary,
+      productVersion: source.productVersion,
     }));
   await writeAudit(tx, {
     action: 'solution.version_restored',
@@ -331,9 +393,12 @@ export type ListFilters = {
   sectionId?: string | null;
   /** Веха K0, задача 4: статьи с этим тегом (связь видна по уровню, решение 0192). */
   tagId?: string;
+  /** Веха K2: "Требуют проверки" (пометка актуальности, KB-21). */
+  verification?: boolean;
 };
 
-export type ListRow = {
+/** Веха K2 (поток Д): состояние согласования и актуальность из core/flow-list.ts. */
+export type ListRow = FlowListColumns & {
   articleId: string;
   number: number;
   title: string;
@@ -376,6 +441,7 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
   if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
   if (filters.sectionId !== undefined) where.push(filters.sectionId === null ? sql`a.section_id is null` : sql`a.section_id = ${filters.sectionId}::uuid`);
   if (filters.tagId) where.push(sql`exists (select 1 from hdk_article_tags t where t.article_id = a.article_id and t.tag_id = ${filters.tagId}::uuid)`);
+  if (filters.verification) where.push(needsVerificationSql);
   if (filters.original)
     where.push(
       sql`a.original_locale = ${filters.original.locale} and exists (select 1 from hdk_article_versions v where v.article_id = a.article_id and v.locale = a.original_locale and lower(btrim(v.title)) = lower(${filters.original.title}))`,
@@ -402,8 +468,9 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
     type: ArticleType;
     space_id: string;
     section_id: string | null;
-  }>(sql`
+  } & FlowListSqlRow>(sql`
     select a.article_id, a.number, coalesce(nullif(d.title, ''), p.title, '') as title, a.module_id, a.original_locale, a.audience,
+           ${flowListSelectSql},
            a.status as article_status, p.version_id is not null as is_published, d.version_id is not null as has_draft,
            ${review} as needs_review, a.shown_count, a.helped_count, a.not_helped_count, a.staff_useful_count, a.owner_id, a.is_agent_draft,
            a.type, a.space_id, a.section_id,
@@ -434,45 +501,6 @@ export async function listArticlesTx(tx: Tx, filters: ListFilters): Promise<List
     type: row.type,
     spaceId: row.space_id,
     sectionId: row.section_id,
+    ...flowListColumns(row),
   }));
-}
-
-// --- Файлы решения (UX-W-03, решение 16) ---
-
-export type FileRow = {
-  fileId: string;
-  articleId: string;
-  storageKey: string;
-  fileName: string;
-  mime: string;
-  size: number;
-  scanStatus: FileScanStatus;
-};
-
-const fileColumns = {
-  fileId: kbArticleFiles.fileId,
-  articleId: kbArticleFiles.articleId,
-  storageKey: kbArticleFiles.storageKey,
-  fileName: kbArticleFiles.fileName,
-  mime: kbArticleFiles.mime,
-  size: kbArticleFiles.size,
-  scanStatus: kbArticleFiles.scanStatus,
-};
-
-/** Строка файла в карантине: ключ хранилища из идентификатора, его задаёт база. */
-export async function createFileTx(tx: Tx, articleId: string, upload: { fileName: string; mime: string; size: number }): Promise<string> {
-  const result = await tx.execute<{ file_id: string }>(sql`
-    insert into hdk_article_files (file_id, article_id, storage_key, file_name, mime, size, scan_status)
-    select id, ${articleId}::uuid, 'quarantine/kb/' || id, ${upload.fileName}, ${upload.mime}, ${upload.size}, 'pending'
-      from (select uuidv7() as id) as generated
-    returning file_id`);
-  const id = result.rows[0]?.file_id;
-  if (!id) throw new Error('hdk: файл не создан');
-  if (fileQuarantineKey(id).length > 300) throw new Error('hdk: ключ файла длиннее предела');
-  return id;
-}
-
-export async function fileByIdTx(tx: Tx, fileId: string): Promise<FileRow | null> {
-  const [row] = await tx.select(fileColumns).from(kbArticleFiles).where(eq(kbArticleFiles.fileId, fileId)).limit(1);
-  return row ?? null;
 }

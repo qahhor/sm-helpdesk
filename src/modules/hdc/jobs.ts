@@ -38,6 +38,13 @@ export const JOB_NAMES = [
   'kb.draft',
   'kb.index',
   'kb.reconcile',
+  // Согласование (веха K2, задача 4): публикация и архив по дате раз в минуту.
+  'kb.publish_due',
+  'kb.archive_due',
+  // Актуальность (веха K2, задача 5): ежедневная проверка сроков.
+  'kb.freshness',
+  // Поиск персональных данных на снимке после антивируса (веха K1, задача 8): локально, без сети.
+  'kb.ocr',
   'kb.scan',
   'kb.translate',
   'maintenance.cleanup',

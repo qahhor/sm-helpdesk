@@ -14,7 +14,7 @@ import { findDashes, isDashCheckedFile } from './dashes.mjs';
 import { findDateFormatViolations, staleDateFormatExceptions } from './date-format.mjs';
 import { envVarsMissingInLaunch, missingInEnvExample } from './env-example.mjs';
 import { mailTokensDrift } from './mail-tokens.mjs';
-import { checkCompleteness, checkIcu, checkWords } from './messages.mjs';
+import { checkCompleteness, checkIcu, checkTerms, checkWords } from './messages.mjs';
 import { findForbiddenApis } from './forbidden-apis.mjs';
 import { findMissingServerOnly } from './server-only.mjs';
 import { findUiRuleViolations } from './ui-rules.mjs';
@@ -105,7 +105,7 @@ const extraChecks = [
           .filter((name) => name.endsWith('.json'))
           .map((name) => [name.replace('.json', ''), JSON.parse(readFileSync(resolve(dir, name), 'utf8'))]),
       );
-      const problems = [...checkCompleteness(sources), ...checkIcu(sources), ...checkWords(sources)];
+      const problems = [...checkCompleteness(sources), ...checkIcu(sources), ...checkWords(sources), ...checkTerms(sources)];
       if (problems.length === 0) {
         const count = Object.keys(sources).length;
         const word = { one: 'язык', few: 'языка', many: 'языков', other: 'языка' }[new Intl.PluralRules('ru').select(count)];

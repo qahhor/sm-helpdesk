@@ -1,0 +1,119 @@
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
+import { Link } from '@/i18n/navigation';
+import { TASKS_GROUP_LIMIT } from '@/modules/hdk/api/constants';
+import { type MyTasks, myTasks, type TaskRow, type VerificationTaskRow } from '@/modules/hdk/api/tasks';
+import { requireStaffActor } from '@/modules/hdu/api';
+import { Alert } from '@/ui/components/alert';
+import { Card } from '@/ui/components/card';
+import { PageHeader } from '@/ui/components/PageHeader';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { STATE_TONE } from '../_flow/tones';
+import { confirmVerifiedAction } from './actions';
+
+// "Мои задачи" сотрудника (веха K2, задача 7; UX-W-10, KB-20; ТЗ 18.6 SK1 шаг 4, 18.11 строка 4870; решение 18 плана
+// K2, решение 0214). Группы строит модуль hdk запросом по видимым пространствам. Проверка, последующая проверка и
+// публикация ведут на страницу рецензии, черновики и возвраты в редактор. "Проверка актуальности" (задача 5, решение
+// 0213) ведёт в редактор, "Проверено" продлевает срок одним действием.
+
+type GroupKey = keyof MyTasks;
+const GROUPS: readonly GroupKey[] = ['waitingReview', 'followUp', 'returned', 'drafts', 'waitingPublish', 'verification', 'outcomes'];
+/** Куда ведёт строка группы: страница рецензии или редактор. */
+const TO_REVIEW: ReadonlySet<GroupKey> = new Set(['waitingReview', 'followUp', 'waitingPublish']);
+
+export default async function KbTasksPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
+  const query = await searchParams;
+  const staff = await requireStaffActor();
+  const t = await getTranslations('agent');
+  const k = await getTranslations('agent.kb.tasks');
+  const f = await getTranslations('agent.kb.flow');
+  const d = await getDates();
+  const tasks = await myTasks(staff);
+
+  // Шаг рецензии, число открытых замечаний и язык строки одной строкой.
+  const meta = (row: TaskRow) => {
+    const parts: string[] = [];
+    if ('step' in row && 'steps' in row) parts.push(k('step', { step: Number(row.step), steps: Number(row.steps) }));
+    if ('openComments' in row) parts.push(k('openComments', { count: Number(row.openComments) }));
+    if ('reason' in row) {
+      const v = row as VerificationTaskRow;
+      parts.push(k(`verification.reasons.${v.reason}`));
+      if (v.verifiedUntil) parts.push(k('verification.until', { date: d.date(new Date(`${v.verifiedUntil}T00:00:00+05:00`)) }));
+      if (v.escalated) parts.push(k('verification.escalated'));
+    }
+    parts.push(k('language', { language: k(`locales.${row.locale}`) }));
+    return parts.join(' · ');
+  };
+
+  return (
+    <>
+      <PageHeader title={k('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: k('kb') }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
+      <div className="flex flex-col gap-6" data-testid="kb-tasks">
+        <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
+        {query.done === 'verified' && <Alert tone="success">{k('verification.done')}</Alert>}
+        {(query.error === 'forbidden' || query.error === 'not_found' || query.error === 'invalid_input') && <Alert tone="danger">{k(`verification.errors.${query.error}`)}</Alert>}
+        <nav aria-label={k('groupsLabel')}>
+          <ul className="flex flex-wrap gap-2 text-sm">
+            {GROUPS.map((group) => (
+              <li key={group}>
+                <a href={`#tasks-${group}`} className="inline-flex min-h-control-small items-center gap-2 rounded-control border border-border bg-card px-3 text-link underline-offset-2 hover:underline">
+                  {k(`groups.${group}.title`)}
+                  <span className="tabular-nums text-secondary-foreground">{tasks[group].length}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        {GROUPS.map((group) => {
+          const rows: TaskRow[] = tasks[group];
+          return (
+            <section key={group} id={`tasks-${group}`} aria-labelledby={`tasks-${group}-title`} className="flex scroll-mt-header flex-col gap-3" data-group={group}>
+              <h2 id={`tasks-${group}-title`} className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+                {k(`groups.${group}.title`)}
+                <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
+              </h2>
+              {rows.length === 0 ? (
+                <p className="text-sm text-secondary-foreground">{k(`groups.${group}.empty`)}</p>
+              ) : (
+                <Card>
+                  <ul className="divide-y divide-border">
+                    {rows.map((row) => {
+                      const href = TO_REVIEW.has(group) ? `/agent/kb/review/${row.number}?locale=${row.locale}` : `/agent/solutions/${row.number}?locale=${row.locale}`;
+                      return (
+                        <li key={`${row.number}:${row.locale}:${'reviewId' in row ? String(row.reviewId) : ''}`} data-task={row.number} className="flex flex-col gap-1 px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="tabular-nums text-secondary-foreground">№{row.number}</span>
+                            <Link href={href} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
+                              {row.title || k('untitled')}
+                            </Link>
+                            <StatusLabel tone={STATE_TONE[row.state]}>{f(`states.${row.state}`)}</StatusLabel>
+                          </div>
+                          <p className="text-sm text-secondary-foreground">
+                            {meta(row)} ·{' '}
+                            <time dateTime={new Date(row.since).toISOString()} title={d.dateTime(row.since)}>
+                              {d.relative(row.since)}
+                            </time>
+                          </p>
+                          {group === 'verification' && (
+                            <form action={confirmVerifiedAction}>
+                              <input type="hidden" name="number" value={row.number} />
+                              <SubmitButton variant="secondary" className="self-start">
+                                {k('verification.confirm')}
+                              </SubmitButton>
+                            </form>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+              )}
+              {rows.length >= TASKS_GROUP_LIMIT && <p className="text-sm text-secondary-foreground">{k('limit', { count: TASKS_GROUP_LIMIT })}</p>}
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}

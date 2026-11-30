@@ -13,7 +13,8 @@ import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
-import { scanSolutionFile, sweepSolutionFiles } from '@/modules/hdk/api/files';
+import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
+import { recognizeMediaJob } from '@/modules/hdk/api/media';
 import { runIdeaIndexJob, runIdeaTranslationJob, scanIdeaAttachment } from '@/modules/hdi/api/jobs';
 import { sweepIdeaUploads } from '@/modules/hdi/api/uploads';
 import { runModerationDigest } from '@/modules/hdi/api/notices';
@@ -23,6 +24,8 @@ import { runBroadcastJob, runBroadcastTranslationJob, sweepBroadcasts } from '@/
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
+import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
+import { freshnessSweep } from '@/modules/hdk/api/freshness';
 import { dispatchOutbox, outboxState, wakeOutbox } from '@/modules/hdn/api/outbox';
 import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';
@@ -85,11 +88,17 @@ export const SCHEDULES = [
   // Индекс поиска (план W6, решения 11 и 12): разбор очереди раз в минуту, сверка в 04:10 по Ташкенту.
   { name: 'search.sync', cron: '* * * * *', tz: 'UTC' },
   { name: 'search.reconcile', cron: '10 4 * * *', tz: 'Asia/Tashkent' },
+  // Публикация и архив по дате (веха K2, задача 4; KB-24): раз в минуту.
+  { name: 'kb.publish_due', cron: '* * * * *', tz: 'UTC' },
+  { name: 'kb.archive_due', cron: '* * * * *', tz: 'UTC' },
+  // Актуальность статей (веха K2, задача 5; KB-21, SK7): ежедневно в 07:12 по Ташкенту.
+  { name: 'kb.freshness', cron: '12 7 * * *', tz: 'Asia/Tashkent' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
 const inboundJob = z.object({ inboundId: z.uuid() }).strict();
 const kbFileJob = z.object({ fileId: z.uuid() }).strict();
+const kbMediaJob = z.object({ mediaId: z.uuid() }).strict();
 const actor = (job: string): SystemActor => ({ type: 'system', job });
 
 /**
@@ -201,6 +210,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const { fileId } = kbFileJob.parse(job?.data);
     await scanSolutionFile(actor('kb.scan'), fileId);
   }));
+  await boss.work('kb.ocr', { ...polling, localConcurrency: 1 }, ([job]) => timedJob('kb.ocr', async () => {
+    // Снимок медиатеки после антивируса (веха K1, задача 8): в задаче только идентификатор, снимок не покидает процесс.
+    const { mediaId } = kbMediaJob.parse(job?.data);
+    await recognizeMediaJob(actor('kb.ocr'), mediaId);
+  }));
   await boss.work('ideas.scan', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('ideas.scan', async () => {
     // Изображение идеи (план M7, решение 10): в задаче только идентификатор вложения.
     await scanIdeaAttachment(actor('ideas.scan'), job?.data);
@@ -252,6 +266,19 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const signatures = await repairTicketSignatures(actor('kb.reconcile'));
     if (signatures.repaired > 0) console.info(`Сверка сигнатур: дописано ${signatures.repaired} из ${signatures.checked}`);
   }));
+  // Публикация и архив по дате (веха K2, задача 4): от system тем же кодом, что и сотрудник.
+  await boss.work('kb.publish_due', polling, () => timedJob('kb.publish_due', async () => {
+    const { published, stale } = await publishDue(actor('kb.publish_due'));
+    if (published + stale > 0) console.info(`Публикация по дате: опубликовано ${published}, возвращено в утверждённые ${stale}`);
+  }));
+  await boss.work('kb.archive_due', polling, () => timedJob('kb.archive_due', async () => {
+    const { archived } = await archiveDue(actor('kb.archive_due'));
+    if (archived > 0) console.info(`Архив по дате: снято решений ${archived}`);
+  }));
+  await boss.work('kb.freshness', polling, () => timedJob('kb.freshness', async () => {
+    const { marked, escalated, reminded } = await freshnessSweep(actor('kb.freshness'));
+    if (marked + escalated + reminded > 0) console.info(`Актуальность: помечено ${marked}, передано управляющим ${escalated}, напоминаний о последующей проверке ${reminded}`);
+  }));
   // Номер попытки и предел повторов нужны задачам модели: failed ставится только после последней попытки (0057).
   await boss.work('kb.translate', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.translate', async () => {
     // Машинный перевод решения (план M5, задача 6): модель вызывает только фоновый процесс (решение 3).
@@ -271,10 +298,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (requeued > 0 || removed > 0 || failed > 0)
       console.info(`Обход загрузок: снова на проверке ${requeued}, удалено ${removed}, проверка не прошла за сутки ${failed}`);
     // Изображения решений и идей (проверка качества, Q5): тот же обход зависших проверок.
-    const kb = await sweepSolutionFiles(actor('attachment.sweep'));
+    const kb = { ...(await sweepSolutionFiles(actor('attachment.sweep'))), replacedRemoved: await sweepReplacedMedia(actor('attachment.sweep')) };
     const ideas = await sweepIdeaUploads(actor('attachment.sweep'));
-    if (kb.requeued + kb.failed + ideas.requeued + ideas.failed > 0)
-      console.info(`Обход изображений: решения снова на проверке ${kb.requeued}, не приняты ${kb.failed}; идеи снова на проверке ${ideas.requeued}, не приняты ${ideas.failed}`);
+    if (kb.requeued + kb.failed + kb.replacedRemoved + ideas.requeued + ideas.failed > 0)
+      console.info(
+        `Обход изображений: решения снова на проверке ${kb.requeued}, не приняты ${kb.failed}, заменённые размытыми удалены ${kb.replacedRemoved}; идеи снова на проверке ${ideas.requeued}, не приняты ${ideas.failed}`,
+      );
   }));
   await boss.work('ai.budget', polling, () => timedJob('ai.budget', async () => {
     const result = await runAiBudget(actor('ai.budget'));

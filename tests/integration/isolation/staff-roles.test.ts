@@ -242,6 +242,8 @@ async function publishedSolution(audience: 'clients' | 'internal', orgId: string
   );
   await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [orgId, a.article_id, ticketId]);
   await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/2', 'b.png', 'image/png', 10)`, [a.article_id]);
+  // Заметка для сотрудников (веха K1, задача 7): видна только по уровню в пространстве статьи.
+  await pools.root.query(`insert into hdk_staff_notes (article_id, body) values ($1, 'Заметка для сотрудников')`, [a.article_id]);
   return { articleId: a.article_id as string, versionId: v.version_id as string, publishedId: p.published_id as string };
 }
 
@@ -257,6 +259,8 @@ const KNOWLEDGE_ROWS = [
   // сотрудник без доступа к пространству их не видит. Организации сигнатуры проверяет сам тест.
   'select 1 from hdk_error_signatures where article_id = $1',
   'select 1 from hdk_deflection_events where $1 = any (shown_article_ids)',
+  // Заметки для сотрудников (веха K1, задача 7, решение 0207).
+  'select 1 from hdk_staff_notes where article_id = $1',
 ];
 
 test('уровни ролей в пространствах по умолчанию повторяют права этапа 1 (решение 0188, пункт 4)', async () => {
@@ -330,9 +334,9 @@ test('author level cannot publish (K-I5)', async () => {
 test('public article in the internal space is refused by the database (K-I6)', async () => {
   const internal = await knowledgeSpace('internal');
   await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('clients', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
-  // Аудиторию public до K2 база не даёт поставить вовсе (решение 0199); и в обход этого запрета она шире любого
-  // пространства, кроме Справки: отказ базы.
-  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/K2/);
+  // Аудитория public шире любого пространства, кроме Справки: отказ базы (с K2 запрет 0199 заменён инвариантом
+  // публичной копии, решение 0212; отказ остаётся, теперь по ограничению).
+  await expect(pools.root.query(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c11/);
   await expect(withPublicAudience(`insert into hdk_articles (audience, original_locale, space_id) values ('public', 'ru', $1)`, [internal])).rejects.toThrow(/hdk_articles_c/);
   // Публичная статья по умолчанию в Справке; перенести её во "Внутреннее", не сузив аудиторию, нельзя.
   const a = (await withPublicAudience(`insert into hdk_articles (audience, original_locale) values ('public', 'ru') returning article_id, space_id`))[0];
@@ -340,10 +344,11 @@ test('public article in the internal space is refused by the database (K-I6)', a
   await expect(pools.root.query(`update hdk_articles set space_id = $2 where article_id = $1`, [a.article_id, internal])).rejects.toThrow(/hdk_articles_c11/);
 });
 
-test('client and public read zero rows of hdk_articles and hdk_article_versions (K-I3)', async () => {
+test('client and public read zero rows of hdk_articles, hdk_article_versions and hdk_staff_notes (K-I3)', async () => {
   const f = await seedTwoOrgs();
   await publishedSolution('clients', f.orgA.orgId, f.tickets.aOrg.ticketId);
-  for (const table of ['hdk_articles', 'hdk_article_versions']) {
+  // Заметки для сотрудников (веха K1, задача 7): ТЗ K-I3 называет kb_staff_notes.
+  for (const table of ['hdk_articles', 'hdk_article_versions', 'hdk_staff_notes']) {
     expect(await rows(f.aUser.actor, `select 1 from ${table}`), `${table} клиентом`).toEqual([]);
     // Актор public (веха K0, поток A) задаётся здесь значением базы: в K0 его строит только hdk/api/public.ts.
     const client = await pools.app.connect();
@@ -356,4 +361,60 @@ test('client and public read zero rows of hdk_articles and hdk_article_versions 
       client.release();
     }
   }
+});
+
+// --- Рецензии и замечания (веха K2, задача 2; ТЗ 18.8 строки 4376-4377: "Только С"; K-I3, K-I4) ---
+
+/** Строка рецензии и замечание с ответом к версии решения, суперпользователем. */
+async function reviewRows(solution: { articleId: string; versionId: string }, reviewerId: string): Promise<void> {
+  await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [solution.articleId, solution.versionId, reviewerId]);
+  const c = (
+    await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, block_id, body, author_id) values ($1, $2, 'ru', 'pblock0001', 'Замечание', $3) returning comment_id`, [
+      solution.articleId,
+      solution.versionId,
+      reviewerId,
+    ])
+  ).rows[0].comment_id;
+  await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, parent_id, body) values ($1, $2, 'ru', $3, 'Ответ')`, [solution.articleId, solution.versionId, c]);
+}
+
+test('client and public read zero rows of hdk_reviews and hdk_review_comments (K-I3)', async () => {
+  const f = await seedTwoOrgs();
+  const solution = await publishedSolution('clients', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  await reviewRows(solution, f.l1.userId);
+  for (const table of ['hdk_reviews', 'hdk_review_comments']) {
+    expect((await rows(f.l1.actor, `select 1 from ${table}`)).length, `${table} сотрудником`).toBeGreaterThan(0);
+    expect(await rows(f.aUser.actor, `select 1 from ${table}`), `${table} клиентом`).toEqual([]);
+    expect(await rows(f.aAdmin.actor, `select 1 from ${table}`), `${table} администратором клиента`).toEqual([]);
+    const client = await pools.app.connect();
+    try {
+      await client.query('begin');
+      await client.query(`select set_config('app.actor_type', 'public', true)`);
+      expect((await client.query(`select 1 from ${table}`)).rows, `${table} посетителем`).toEqual([]);
+    } finally {
+      await client.query('rollback');
+      client.release();
+    }
+  }
+  // И ничего не пишут: у клиента нет политик на эти таблицы.
+  await expect(
+    run(f.aUser.actor, `insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 2, 1)`, [solution.articleId, solution.versionId, f.l1.userId]),
+  ).rejects.toThrow(/row-level security/);
+  await expect(
+    run(f.aUser.actor, `insert into hdk_review_comments (article_id, version_id, locale, block_id, body) values ($1, $2, 'ru', 'pblock0002', 'Клиент')`, [solution.articleId, solution.versionId]),
+  ).rejects.toThrow(/row-level security/);
+});
+
+test('staff without access to a space reads zero reviews and comments of it (K-I4)', async () => {
+  const f = await seedTwoOrgs();
+  const solution = await publishedSolution('internal', f.orgA.orgId, f.tickets.aOrg.ticketId);
+  await reviewRows(solution, f.l1.userId);
+  const blind = await staffWithRole('care');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 0)`, [await knowledgeSpace('internal'), blind.userId]);
+  for (const sql of ['select 1 from hdk_reviews where article_id = $1', 'select 1 from hdk_review_comments where article_id = $1']) {
+    expect((await rows(f.l1.actor, sql, [solution.articleId])).length, `${sql} первой линией`).toBeGreaterThan(0);
+    expect(await rows(blind.actor, sql, [solution.articleId]), `${sql} без доступа`).toEqual([]);
+  }
+  expect(await run(blind.actor, `update hdk_reviews set state = 'cancelled' where article_id = $1`, [solution.articleId])).toBe(0);
+  expect(await run(blind.actor, `update hdk_review_comments set resolved_on = now() where article_id = $1`, [solution.articleId])).toBe(0);
 });

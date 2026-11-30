@@ -280,6 +280,51 @@ export const AUDIT_ACTIONS = [
   'kb.tag_saved',
   'kb.tag_deleted',
   'kb.article_tagged',
+  // Версии статьи (веха K1, задачи 2 и 3; решения 0202, 0203): правка опубликованной начата, откат к прежней версии,
+  // черновик передан другому автору.
+  'solution.edit_started',
+  'solution.rolled_back',
+  'kb.lock_handed_over',
+  // Шаблоны статей (веха K1, задача 5; решение 0205): шаблон создан или изменён, удалён.
+  'kb.template_saved',
+  'kb.template_deleted',
+  // Заметки для сотрудников (веха K1, задача 7; решение 0207): без текста заметки, только длина и автор.
+  'kb.staff_note_saved',
+  'kb.staff_note_deleted',
+  // Повторно используемые блоки (веха K1, задача 6; решение 0206): блок или черновик сохранён, версия опубликована
+  // (с числом пересобранных копий), блок в архиве.
+  'kb.reusable_saved',
+  'kb.reusable_published',
+  'kb.reusable_archived',
+  // Медиатека и снимки (веха K1, задачи 4 и 8; решения 0204, 0208): описание и версия Smartup сохранены (без текста
+  // описания), изображение удалено, снимок с находкой заменён размытым.
+  'kb.media_saved',
+  'kb.media_deleted',
+  'kb.ocr_blurred',
+  // Согласование (веха K2, задача 2; решение 0210): отправка на проверку, утверждение шага, возврат автору, сброс
+  // утверждения, отклонение версии.
+  'kb.review_requested',
+  'kb.review_approved',
+  'kb.review_returned',
+  'kb.review_reset',
+  'kb.version_rejected',
+  // Публикация по правилу (веха K2, задача 4; решение 0212): дата публикации, её отмена и устаревшая основа, срочная
+  // правка и её последующая проверка, дата архива и архив по дате.
+  'kb.version_scheduled',
+  'kb.schedule_cancelled',
+  'kb.schedule_stale',
+  'kb.urgent_published',
+  'kb.follow_up_closed',
+  'kb.archive_scheduled',
+  'kb.archived_by_date',
+  // Актуальность (веха K2, задача 5; решение 0213): подтверждение, пометка "требует проверки", передача управляющим,
+  // смена владельца.
+  'kb.verified',
+  'kb.needs_review_marked',
+  'kb.verify_escalated',
+  'kb.owner_changed',
+  // Массовые действия (веха K2, задача 8; решение 0215): итог массового действия с числами (kb.owner_changed выше).
+  'kb.bulk_action',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

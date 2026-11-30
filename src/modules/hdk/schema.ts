@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, customType, integer, jsonb, pgTable, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
+import { bigint, boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type {
@@ -12,6 +12,12 @@ import type {
   FileScanStatus,
   KbAudience,
   KbSpaceRole,
+  MediaAlt,
+  NeedsReviewReason,
+  OcrFinding,
+  OcrStatus,
+  ReviewKind,
+  ReviewState,
   SearchKind,
   SpaceAudience,
   TranslationStatus,
@@ -80,6 +86,14 @@ export const kbArticles = pgTable('hdk_articles', {
   sectionKey: uuid('section_key')
     .notNull()
     .generatedAlwaysAs(sql`coalesce(section_id, '00000000-0000-0000-0000-000000000000'::uuid)`),
+  /** Веха K2, задача 4 (KB-24, миграция 0164): когда снять в архив и какая статья заменяет эту. Ставит уровень 4. */
+  archiveAt: timestamp('archive_at', { withTimezone: true }),
+  replacedById: uuid('replaced_by_id'),
+  /** Веха K2, задача 5 (KB-21, миграция 0165): проверена до (YYYY-MM-DD по Ташкенту), пометка "требует проверки". */
+  verifiedUntil: date('verified_until', { mode: 'string' }),
+  needsReviewReason: text('needs_review_reason').$type<NeedsReviewReason>(),
+  needsReviewSince: timestamp('needs_review_since', { withTimezone: true }),
+  reviewEscalatedOn: timestamp('review_escalated_on', { withTimezone: true }),
 });
 
 /** Версии текста по языкам: черновик, опубликованная, прежние. */
@@ -98,6 +112,14 @@ export const kbArticleVersions = pgTable('hdk_article_versions', {
   ...stampColumns,
   /** Отметки "Проверено" находок недоверенного текста (веха M5c, решение 30). Миграция 0107. */
   untrustedConfirmed: jsonb('untrusted_confirmed').$type<{ textHash: string; fingerprints: string[] }>(),
+  // Веха K1, задача 2 (миграция 0148, решение 0202): "коротко", версия Smartup, что изменилось, основа черновика.
+  summary: text('summary').notNull().default(''),
+  productVersion: text('product_version'),
+  changeNote: text('change_note').notNull().default(''),
+  basedOnVersionId: uuid('based_on_version_id'),
+  /** Веха K2, задача 1 (миграция 0160): время публикации запланированной версии (KB-24) и срочная правка (KB-44). */
+  scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
+  isUrgent: boolean('is_urgent').notNull().default(false),
 });
 
 /** Языки статьи: строка на каждый язык, включая оригинал. */
@@ -162,6 +184,11 @@ export const kbPublished = pgTable('hdk_published', {
   sectionId: uuid('section_id').generatedAlwaysAs(sql`nullif(section_key, '00000000-0000-0000-0000-000000000000'::uuid)`),
   /** Теги статьи для читателей (миграция 0146, решение 0192): ставит публикация и правка тегов публикующим. */
   tagIds: uuid('tag_ids').array().notNull().default(sql`'{}'`),
+  /** "Коротко" и версия Smartup опубликованной версии (веха K1, задача 2, миграция 0148). */
+  summary: text('summary').notNull().default(''),
+  productVersion: text('product_version'),
+  /** Повторно используемые блоки, подставленные в doc копии (веха K1, задача 6, миграция 0152). */
+  reusableBlockIds: uuid('reusable_block_ids').array().notNull().default(sql`'{}'`),
 });
 
 /** Изображения решений (решение 16). */
@@ -263,7 +290,11 @@ export const kbSuggestMisses = pgTable('hdk_suggest_misses', {
 // --- Пространства, разделы, уровни доступа (веха K0, задача 2; миграция 0144) ---
 
 /** Правило согласования пространства (KB-43): хранится с K0, действует с K2. */
-export type ApprovalPolicy = { steps: number; self_publish: boolean };
+/**
+ * Правило согласования пространства (KB-43, ограничение hdk_spaces_c3). final_roles: роли, которые утверждают последний
+ * шаг; notify_email: письма о согласовании сверх колокольчика (миграция 0161, вопросы 3 и 8 плана K2).
+ */
+export type ApprovalPolicy = { steps: number; self_publish: boolean; final_roles?: KbSpaceRole[]; notify_email?: boolean };
 
 /** Пространства базы знаний (KB-33). */
 export const kbSpaces = pgTable('hdk_spaces', {
@@ -355,5 +386,174 @@ export const kbTags = pgTable('hdk_tags', {
 export const kbArticleTags = pgTable('hdk_article_tags', {
   articleId: uuid('article_id').notNull(),
   tagId: uuid('tag_id').notNull(),
+  ...stampColumns,
+});
+
+// --- Веха K1, задача 3: блокировка черновика (KB-45; миграция 0149, решение 0203) ---
+
+/** Кто правит черновик статьи на языке. Строку меняют только автор по правилам триггера и система (уборка). */
+export const kbDraftLocks = pgTable('hdk_draft_locks', {
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  userId: uuid('user_id').notNull(),
+  lockedOn: timestamp('locked_on', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  requestedBy: uuid('requested_by'),
+  requestedOn: timestamp('requested_on', { withTimezone: true }),
+  ...stampColumns,
+});
+
+// --- Веха K1, задачи 4 и 8: медиатека и поиск персональных данных на снимках (KB-41, UX-W-18; миграции 0150, 0154,
+// решения 0204, 0208) ---
+
+/** Изображение медиатеки: хранится один раз, используется во многих статьях. Идентификатор несёт узел image (fileId). */
+export const kbMedia = pgTable('hdk_media', {
+  mediaId: uuid('media_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  storageKey: text('storage_key').notNull(),
+  fileName: text('file_name').notNull(),
+  mime: text('mime').$type<FileMime>().notNull(),
+  size: integer('size').notNull(),
+  sha256: text('sha256'),
+  width: integer('width'),
+  height: integer('height'),
+  /** Описание для незрячих по языкам (KB-41). */
+  alt: jsonb('alt').$type<MediaAlt>().notNull().default({}),
+  productVersion: text('product_version'),
+  /** Самая широкая аудитория опубликованных копий с изображением: пересчитывает база. */
+  audience: text('audience').$type<KbAudience>(),
+  scanStatus: text('scan_status').$type<FileScanStatus>().notNull().default('pending'),
+  ...stampColumns,
+  /** Поиск персональных данных на снимке (миграция 0154): только вид находки и прямоугольник, без текста. */
+  ocrStatus: text('ocr_status').$type<OcrStatus>().notNull().default('pending'),
+  ocrFindings: jsonb('ocr_findings').$type<OcrFinding[]>().notNull().default([]),
+  replacedBy: uuid('replaced_by'),
+  replacedOn: timestamp('replaced_on', { withTimezone: true }),
+});
+
+/** Использование изображения в версии статьи: пишет только база (триггер версий статьи). */
+export const kbMediaUsages = pgTable('hdk_media_usages', {
+  mediaId: uuid('media_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  ...stampColumns,
+});
+
+// Веха K1, задача 5 (миграция 0151, решение 0205): шаблоны статей по видам. Общие для всех пространств; читают
+// сотрудники с уровнем 1, пишут с уровнем 5. Клиенту, посетителю и AI-сотруднику закрыты.
+
+/** Шаблоны документа новой статьи (KB-31): вид, язык, название, документ. */
+export const kbTemplates = pgTable('hdk_templates', {
+  templateId: uuid('template_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  type: text('type').$type<Exclude<ArticleType, 'ai_fragment'>>().notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  name: text('name').notNull(),
+  doc: jsonb('doc').$type<StoredDoc>().notNull(),
+  position: integer('position').notNull().default(0),
+  isDefault: boolean('is_default').notNull().default(false),
+  ...stampColumns,
+});
+
+// Веха K1, задача 7 (миграция 0153, решение 0207): заметки для сотрудников к статье. Клиенту, посетителю и
+// AI-сотруднику закрыты; в копию, индекс и модель не попадают.
+
+/** Заметка для сотрудников (KB-38): текст без разметки, автор в created_by. */
+export const kbStaffNotes = pgTable('hdk_staff_notes', {
+  noteId: uuid('note_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  body: text('body').notNull(),
+  ...stampColumns,
+});
+
+// Веха K1, задача 6 (миграция 0152, решение 0206): повторно используемые блоки, их версии по языкам и использования в
+// действующих версиях статей. Только сотрудники и система; читатели видят текст блока только в hdk_published.doc.
+
+/** Повторно используемый блок (KB-27, KB-66): пространство-владелец, название, аудитория. */
+export const kbReusableBlocks = pgTable('hdk_reusable_blocks', {
+  blockId: uuid('block_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  name: text('name').notNull(),
+  audience: text('audience').$type<KbAudience>().notNull(),
+  originalLocale: text('original_locale').$type<Locale>().notNull(),
+  status: text('status').$type<ArticleStatus>().notNull().default('active'),
+  ...stampColumns,
+});
+
+/** Версии блока по языкам: черновик, опубликованная, прежние. */
+export const kbReusableBlockVersions = pgTable('hdk_reusable_block_versions', {
+  versionId: uuid('version_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  blockId: uuid('block_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  number: integer('number').notNull(),
+  doc: jsonb('doc').$type<StoredDoc>().notNull(),
+  state: text('state').$type<VersionState>().notNull().default('draft'),
+  ...stampColumns,
+  // Находка B1 (решение 0216, миграция 0167): кто писал текст версии и кто её опубликовал. Заполняет база.
+  authorIds: uuid('author_ids').array().notNull().default(sql`'{}'`),
+  publishedBy: uuid('published_by'),
+});
+
+/** Использования блока в действующих версиях статей: пишет только база (триггер версий статьи). */
+export const kbReusableBlockUsages = pgTable('hdk_reusable_block_usages', {
+  blockId: uuid('block_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  ...stampColumns,
+});
+
+// Веха K2, задача 2 (миграция 0161, решение 0210): рецензии версий и замечания к абзацу. Видят сотрудники по уровню в
+// пространстве статьи и система; клиенту, посетителю и агенту закрыто.
+
+/** Запросы на проверку версии и решения рецензентов по шагам правила пространства. */
+export const kbReviews = pgTable('hdk_reviews', {
+  reviewId: uuid('review_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  reviewerId: uuid('reviewer_id').notNull(),
+  /** Кто назначил. Ставит база по актору. */
+  requestedBy: uuid('requested_by'),
+  /** Кто последним правил текст до отправки (шаг 1). Ставит база. */
+  textEditorId: uuid('text_editor_id'),
+  /** Действующая версия языка на момент утверждения. Ставит база. */
+  baseVersionId: uuid('base_version_id'),
+  locale: text('locale').$type<Locale>().notNull(),
+  round: integer('round').notNull(),
+  step: smallint('step').notNull(),
+  kind: text('kind').$type<ReviewKind>().notNull().default('step'),
+  customerDataChecked: boolean('customer_data_checked').notNull().default(false),
+  decidedOn: timestamp('decided_on', { withTimezone: true }),
+  state: text('state').$type<ReviewState>().notNull().default('requested'),
+  ...stampColumns,
+});
+
+/** Замечания рецензента к блоку версии (attrs.id) и ответы на них. */
+export const kbReviewComments = pgTable('hdk_review_comments', {
+  commentId: uuid('comment_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  parentId: uuid('parent_id'),
+  /** Кто написал. Ставит база по актору. */
+  authorId: uuid('author_id'),
+  resolvedBy: uuid('resolved_by'),
+  locale: text('locale').$type<Locale>().notNull(),
+  blockId: text('block_id'),
+  body: text('body').notNull(),
+  resolvedOn: timestamp('resolved_on', { withTimezone: true }),
   ...stampColumns,
 });

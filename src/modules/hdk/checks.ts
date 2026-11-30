@@ -182,11 +182,29 @@ export function normalizeDomain(input: string): string | null {
 
 type TextBlock = { blockId: string; text: string; hrefs: string[] };
 
-/** Текстовые блоки документа (абзацы и заголовки, в том числе внутри шагов, списков, предупреждений и таблиц). */
+/**
+ * Текстовые блоки документа (абзацы и заголовки, в том числе внутри шагов, списков, предупреждений и таблиц). Веха K1,
+ * задача 1: код и заголовок сворачиваемого блока входят своим текстом, подпись изображения и заголовок видео тоже;
+ * ссылка на статью и повторно используемый блок своего текста в документе не имеют.
+ */
 function textBlocks(doc: SolutionDoc): TextBlock[] {
   const blocks: TextBlock[] = [];
-  const walk = (node: { type: string; attrs?: { id?: unknown }; content?: unknown[] }) => {
-    if ((node.type === 'paragraph' || node.type === 'heading') && typeof node.attrs?.id === 'string') {
+  const plain = (content: unknown[] | undefined) => (content ?? []).map((child) => (child as { text?: string }).text ?? '').join('');
+  const walk = (node: { type: string; attrs?: { id?: unknown; caption?: unknown; title?: unknown }; content?: unknown[] }) => {
+    const id = typeof node.attrs?.id === 'string' ? node.attrs.id : null;
+    if (node.type === 'codeBlock' && id) {
+      blocks.push({ blockId: id, text: plain(node.content), hrefs: [] });
+      return;
+    }
+    if (node.type === 'details' && id) {
+      const [summary, ...rest] = node.content ?? [];
+      blocks.push({ blockId: id, text: plain((summary as { content?: unknown[] } | undefined)?.content), hrefs: [] });
+      for (const child of rest) if (child && typeof child === 'object') walk(child as typeof node);
+      return;
+    }
+    if (node.type === 'image' && id && typeof node.attrs?.caption === 'string') blocks.push({ blockId: id, text: node.attrs.caption, hrefs: [] });
+    if (node.type === 'video' && id && typeof node.attrs?.title === 'string') blocks.push({ blockId: id, text: node.attrs.title, hrefs: [] });
+    if ((node.type === 'paragraph' || node.type === 'heading') && id) {
       const hrefs: string[] = [];
       const text = (node.content ?? [])
         .map((child) => {
@@ -196,7 +214,7 @@ function textBlocks(doc: SolutionDoc): TextBlock[] {
           return inline.text ?? '';
         })
         .join('');
-      blocks.push({ blockId: node.attrs.id, text, hrefs });
+      blocks.push({ blockId: id, text, hrefs });
       return;
     }
     for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as typeof node);
@@ -248,7 +266,20 @@ export function checkSolution(input: { title: string; doc: SolutionDoc }, opts: 
   };
   inspect(null, input.title, []);
   for (const block of textBlocks(input.doc)) inspect(block.blockId, block.text, block.hrefs);
+  // Описание изображения читает экранный диктор (решение 0218, находка B5): проверяется, но в текст копии не входит.
+  for (const image of imageAlts(input.doc)) inspect(image.blockId, image.text, []);
   return findings;
+}
+
+/** Описания изображений документа по порядку обхода (своё в документе или подставленное из медиатеки). */
+function imageAlts(doc: SolutionDoc): TextBlock[] {
+  const out: TextBlock[] = [];
+  const walk = (node: { type: string; attrs?: { id?: unknown; alt?: unknown }; content?: unknown[] }) => {
+    if (node.type === 'image' && typeof node.attrs?.id === 'string' && typeof node.attrs.alt === 'string' && node.attrs.alt.trim() !== '') out.push({ blockId: node.attrs.id, text: node.attrs.alt, hrefs: [] });
+    for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as typeof node);
+  };
+  for (const block of doc.blocks) walk(block as unknown as { type: string });
+  return out;
 }
 
 export type Readiness = {
@@ -259,6 +290,8 @@ export type Readiness = {
   needsConfirm: boolean;
   /** Есть ссылка вне списка: публикация невозможна, пока её не уберут. */
   blocked: boolean;
+  /** Пункты сверх этапа 1 из перечня readiness-items (веха K1): blocking false у невыполненного это предупреждение. */
+  extra?: { key: string; ok: boolean; blocking: boolean }[];
 };
 
 const hasText = (node: { type: string; text?: string; content?: unknown[] }): boolean =>

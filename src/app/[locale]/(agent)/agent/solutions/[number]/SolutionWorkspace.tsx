@@ -2,23 +2,33 @@
 
 import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
-import { type ComponentProps, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { formatTime } from '@/i18n/format';
 import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
-import { ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType, AUTOSAVE_INTERVAL_MS, TITLE_MAX } from '@/modules/hdk/api/constants';
+import type { LockHolder } from '@/modules/hdk/api/locks';
+import { type ArticleType, AUTOSAVE_INTERVAL_MS } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
-import { Input } from '@/ui/components/input';
-import { Label } from '@/ui/components/label';
-import { Select } from '@/ui/components/select';
 import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
-import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
-import { completeFileAction, fileStatusAction, markReadAction, presignFileAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
-import { type ReviewLabels, ReviewPanel } from './ReviewPanel';
+import type { PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
+import { markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
+import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../kb/_flow/LiveRevision';
+import { markReplacedAction } from '../../kb/media/actions';
+import { uploadMedia, waitForFindings } from '../../kb/media/upload-media';
+import { versionDiffAction } from './actions/versions';
+import type { PublishResult, ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
+import { ActionBar } from './workspace/ActionBar';
+import { Header } from './workspace/Header';
+import { SidePanel } from './workspace/SidePanel';
+import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
+import { MediaPicker, type MediaPickerLabels } from './workspace/panels/MediaPicker';
+import { type ReusableChoice, ReusablePicker, type ReusablePickerLabels } from './workspace/panels/ReusablePicker';
+import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
+import type { VersionLabels } from './workspace/version-labels';
 
 // Рабочая область редактора решения (план M5, задача 3; UX-W-01..04): заголовок, модуль, флаг "только через
 // сотрудника", документ и автосохранение раз в 5 секунд с проверкой версии строки.
@@ -35,6 +45,15 @@ import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 //
 // Под редактором панель готовности и находки проверки (задача 4): они обновляются после каждого сохранения.
 //
+// Веха K1, задача 0: экран разделён на шапку (workspace/Header), строку действий (workspace/ActionBar) и боковую
+// панель (workspace/SidePanel); состояние, автосохранение и сохранение полей остаются здесь. Панели и действия K1 и K2
+// встают в workspace/panels и workspace/actions.
+//
+// Веха K1, задача 2: поля версии ("коротко", версия Smartup, что изменилось) сохраняются вместе с текстом; страница
+// передаёт действия и панели версий в слоты actions и panels; окно публикации получает разницу с опубликованной.
+// Задача 3: блокировка черновика (KB-45). Сохранение получило "занято": оно останавливается, текст остаётся на странице
+// и в браузере, баннер называет держателя и предлагает попросить черновик.
+//
 // Редактор и окно разметки снимка грузятся отдельными файлами после показа страницы (решение 0046): первый экран
 // рабочего места укладывается в бюджет скриптов.
 
@@ -47,6 +66,8 @@ const ScreenshotMarkup = dynamic(() => import('@/ui/doc/ScreenshotMarkup').then(
 export type WorkspaceLabels = {
   editor: SolutionEditorLabels;
   screenshot: ScreenshotLabels;
+  /** Веха K1, задача 4: выбор из медиатеки в окне снимка. */
+  mediaPicker?: MediaPickerLabels;
   title: string;
   module: string;
   noModule: string;
@@ -61,6 +82,8 @@ export type WorkspaceLabels = {
     conflict: string;
     error: string;
     restored: string;
+    /** Черновик правит другой сотрудник: сохранение остановлено (веха K1, задача 3). */
+    locked: string;
   };
   /** Копия в браузере от другой версии черновика (0057, I4c): показать, скопировать, отбросить. */
   stale: { text: string; show: string; hide: string; copy: string; copied: string; discard: string };
@@ -89,17 +112,18 @@ export type WorkspaceLabels = {
 export type SpaceChoice = { code: string; name: string; maxAudience: 'internal' | 'clients' | 'public'; sections: { sectionId: string; name: string; path: string; depth: number }[] };
 
 type Version = { versionId: string; revision: string };
-type Backup = Version & { title: string; doc: SolutionDoc };
-type Status = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'error';
+type Backup = Version & { title: string; doc: SolutionDoc; fields?: VersionFieldValues };
+type Status = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'error' | 'locked';
+
+/** Закрывающие невыполненные пункты сверх этапа 1 (веха K1): готовность без них не считается. */
+const extraBlocked = (review: SolutionReview) => (review.readiness.extra ?? []).some((item) => item.blocking && !item.ok);
 
 /** Готовность после смены модуля: тот же расчёт, что у readiness() модуля, без повторного запроса. */
 function withModule(review: SolutionReview, hasModule: boolean): SolutionReview {
   const items = { ...review.readiness.items, module: hasModule };
-  return { ...review, readiness: { ...review.readiness, items, ready: items.title && items.module && items.steps && items.textRead && !review.readiness.blocked } };
+  return { ...review, readiness: { ...review.readiness, items, ready: items.title && items.module && items.steps && items.textRead && !review.readiness.blocked && !extraBlocked(review) } };
 }
 
-const POLL_MS = 1000;
-const POLL_LIMIT = 60;
 
 function readBackup(key: string): Backup | null {
   try {
@@ -142,15 +166,17 @@ const staleKeyOf = (key: string) => `${key}:stale`;
  * версии (черновик успели изменить или опубликовать) в редактор не подставляется, но и не удаляется: она переезжает
  * под свой ключ, и страница предлагает её показать, скопировать или отбросить (повторная проверка M5, 0057, I4c).
  */
-function bootState(key: string, initial: Backup, canWrite: boolean): { doc: SolutionDoc; title: string; restored: boolean; stale: Backup | null } {
+const NO_FIELDS: VersionFieldValues = { summary: '', productVersion: '', changeNote: '' };
+
+function bootState(key: string, initial: Backup, canWrite: boolean): { doc: SolutionDoc; title: string; fields: VersionFieldValues; restored: boolean; stale: Backup | null } {
   const backup = canWrite ? readBackup(key) : null;
   if (backup && backup.versionId === initial.versionId && backup.revision === initial.revision)
-    return { doc: backup.doc, title: backup.title, restored: true, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
+    return { doc: backup.doc, title: backup.title, fields: backup.fields ?? initial.fields ?? NO_FIELDS, restored: true, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
   if (backup) {
     writeBackup(staleKeyOf(key), backup);
     writeBackup(key, null);
   }
-  return { doc: initial.doc, title: initial.title, restored: false, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
+  return { doc: initial.doc, title: initial.title, fields: initial.fields ?? NO_FIELDS, restored: false, stale: canWrite ? readBackup(staleKeyOf(key)) : null };
 }
 
 /** Текст копии для показа и копирования: заголовок и текст блоков через перевод строки. */
@@ -229,7 +255,28 @@ function WorkspaceBody({
   isMachine: initialMachine,
   canPublish,
   archived,
+  versionLabels,
+  hasPublished,
+  actions,
+  panels,
+  lock,
+  reusable,
+  urgentReviewers,
 }: {
+  /** Веха K2: второй сотрудник срочной правки опубликованной статьи; не задано: срочной правки нет. */
+  urgentReviewers?: { userId: string; name: string }[];
+  /**
+   * Веха K1, задачи 1 и 6: повторно используемые блоки. choices: что можно вставить в эту статью (окно выбора); names:
+   * названия всех видимых блоков для заставки в редакторе. Без него кнопки и пункта "/" блока нет.
+   */
+  reusable?: { choices: ReusableChoice[]; names: Record<string, string>; blockPath: string; labels: ReusablePickerLabels };
+  /** Веха K1, задача 3: живая блокировка другого сотрудника при открытии и подписи баннера. */
+  lock: { holder: LockHolder | null; labels: LockLabels };
+  /** Веха K1, задача 2: подписи версий, есть ли опубликованная версия языка (разница в окне публикации), слоты. */
+  versionLabels: VersionLabels;
+  hasPublished: boolean;
+  actions?: ReactNode;
+  panels?: ReactNode;
   number: number;
   locale: string;
   initial: Backup;
@@ -241,7 +288,8 @@ function WorkspaceBody({
   modules: { moduleId: string; name: string }[];
   meta: {
     moduleId: string | null;
-    audience: 'clients' | 'internal';
+    /** public: статья уже публичная (решение 0212, п. 11): правка модуля и раздела её аудиторию не меняет. */
+    audience: 'clients' | 'internal' | 'public';
     editable: boolean;
     type: ArticleType;
     spaceCode: string;
@@ -255,6 +303,8 @@ function WorkspaceBody({
   const backupKey = `hub:solution-draft:${number}:${locale}`;
   const [start] = useState(() => bootState(backupKey, initial, canWrite));
   const [title, setTitle] = useState(start.title);
+  const [fields, setFields] = useState(start.fields);
+  const [lockHolder, setLockHolder] = useState<LockHolder | null>(lock.holder);
   const [status, setStatus] = useState<Status>(start.restored ? 'dirty' : 'saved');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -264,6 +314,9 @@ function WorkspaceBody({
   const [spaceCode, setSpaceCode] = useState(meta.spaceCode);
   const [sectionId, setSectionId] = useState(meta.sectionId ?? '');
   const [metaError, setMetaError] = useState<string | null>(null);
+  // Статья уже публичная (веха K2, решение 0212, п. 11): без флага "только через сотрудника" поле уходит как public, а
+  // не clients. Сделать статью публичной этим полем нельзя: api и база отклонят.
+  const publicAudience = useRef(meta.audience === 'public');
   const [moved, setMoved] = useState<string | null>(null);
   // Последнее сохранённое: при отказе поля возвращаются к нему, а не к значениям при открытии страницы.
   const savedMeta = useRef({ moduleId: meta.moduleId ?? '', internal: meta.audience === 'internal', type: meta.type, spaceCode: meta.spaceCode, sectionId: meta.sectionId ?? '' });
@@ -283,18 +336,28 @@ function WorkspaceBody({
   } | null>(null);
 
   // Последнее, что ввёл сотрудник, и версия строки, от которой он правит.
-  const latest = useRef<{ title: string; doc: SolutionDoc }>({
+  const latest = useRef<{ title: string; doc: SolutionDoc; fields: VersionFieldValues }>({
     title: start.title,
     doc: start.doc,
+    fields: start.fields,
   });
   const version = useRef<Version>({
     versionId: initial.versionId,
     revision: initial.revision,
   });
+  // Та же версия строки для показа: окно "Что изменилось" сверяет с ней показанную разницу (проверка K1-K2, F2).
+  const [savedRevision, setSavedRevision] = useState(initial.revision);
   const editSeq = useRef(0);
   const saving = useRef(false);
   const stopped = useRef(false);
   const dirty = useRef(start.restored);
+
+  // Веха K2: панель согласования берёт версию строки для "На проверку" из этого события (kb/_flow/LiveRevision).
+  const announce = useCallback(
+    (saved: boolean) =>
+      window.dispatchEvent(new CustomEvent<DraftStateDetail>(DRAFT_SAVED_EVENT, { detail: { number, locale, versionId: version.current.versionId, revision: version.current.revision, saved } })),
+    [locale, number],
+  );
 
   const save = useCallback(async () => {
     if (!canWrite || saving.current || stopped.current || !dirty.current) return;
@@ -310,6 +373,10 @@ function WorkspaceBody({
         revision: version.current.revision,
         title: snapshot.title,
         doc: snapshot.doc,
+        summary: snapshot.fields.summary,
+        changeNote: snapshot.fields.changeNote,
+        // Версия Smartup неверного вида не уходит: поле подсвечено, сохраняется прежнее значение.
+        ...(productVersionValid(snapshot.fields.productVersion.trim()) ? { productVersion: snapshot.fields.productVersion.trim() } : {}),
       });
       if (!response.ok) {
         setErrorCode(response.code);
@@ -321,16 +388,24 @@ function WorkspaceBody({
         setStatus('conflict');
         return;
       }
+      if (response.result.status === 'locked') {
+        stopped.current = true;
+        setLockHolder(response.result.holder);
+        setStatus('locked');
+        return;
+      }
       version.current = {
         versionId: response.result.versionId,
         revision: response.result.revision,
       };
+      setSavedRevision(response.result.revision);
       setSavedAt(new Date());
       setReview(response.result.review);
       if (editSeq.current === seq) {
         dirty.current = false;
         writeBackup(backupKey, null);
         setStatus('saved');
+        announce(true);
       } else {
         // Пока шло сохранение, сотрудник продолжал писать: копия в браузере от новой версии строки.
         writeBackup(backupKey, { ...version.current, ...latest.current });
@@ -342,11 +417,23 @@ function WorkspaceBody({
     } finally {
       saving.current = false;
     }
-  }, [backupKey, canWrite, locale, number]);
+  }, [announce, backupKey, canWrite, locale, number]);
+
+  // Идущее сохранение: "Передать" дожидается его и сохраняет то, что набрано после снимка (проверка K1-K2, F5).
+  const inFlight = useRef<Promise<void>>(Promise.resolve());
+  const queueSave = useCallback(() => {
+    if (saving.current) return inFlight.current;
+    inFlight.current = save();
+    return inFlight.current;
+  }, [save]);
+  const flush = useCallback(async () => {
+    await inFlight.current;
+    await queueSave();
+  }, [queueSave]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => void save(), AUTOSAVE_INTERVAL_MS);
-    const online = () => void save();
+    const timer = window.setInterval(() => void queueSave(), AUTOSAVE_INTERVAL_MS);
+    const online = () => void queueSave();
     const offline = () => dirty.current && setStatus('offline');
     window.addEventListener('online', online);
     window.addEventListener('offline', offline);
@@ -355,13 +442,25 @@ function WorkspaceBody({
       window.removeEventListener('online', online);
       window.removeEventListener('offline', offline);
     };
-  }, [save]);
+  }, [queueSave]);
 
-  const changed = (next: Partial<{ title: string; doc: SolutionDoc }>) => {
+  // Текст из копии браузера ещё не сохранён: "На проверку" ждёт сохранения.
+  useEffect(() => {
+    if (dirty.current) announce(false);
+  }, [announce]);
+
+  const onLockLost = useCallback((holder: LockHolder) => {
+    stopped.current = true;
+    setLockHolder(holder);
+    setStatus('locked');
+  }, []);
+
+  const changed = (next: Partial<{ title: string; doc: SolutionDoc; fields: VersionFieldValues }>) => {
     latest.current = { ...latest.current, ...next };
     editSeq.current += 1;
     dirty.current = true;
     writeBackup(backupKey, { ...version.current, ...latest.current });
+    announce(false);
     if (!stopped.current) setStatus((current) => (current === 'offline' || current === 'saving' ? current : 'dirty'));
   };
 
@@ -404,12 +503,13 @@ function WorkspaceBody({
         const response = await saveMetaAction({
           number,
           moduleId: current.next.moduleId || null,
-          audience: current.next.internal ? 'internal' : 'clients',
+          audience: current.next.internal ? 'internal' : publicAudience.current ? 'public' : 'clients',
           type: current.next.type,
           ...(current.place ? { spaceCode: current.next.spaceCode, sectionId: current.next.sectionId || null } : {}),
         });
         if (response.ok) {
           const { placement } = response;
+          publicAudience.current = placement.audience === 'public';
           savedMeta.current = { ...current.next, internal: placement.audience === 'internal', type: placement.type, spaceCode: placement.spaceCode, sectionId: placement.sectionId ?? '' };
           failure = null;
         } else {
@@ -443,35 +543,12 @@ function WorkspaceBody({
     if (ok && leaving) forcedByMove.current = toStaffOnly ? forcedByMove.current || forced : false;
   };
 
-  const upload = useCallback(
-    async (blob: Blob, fileName: string): Promise<{ fileId: string } | { error: string }> => {
-      const presigned = await presignFileAction({
-        number,
-        fileName,
-        mime: blob.type,
-        size: blob.size,
-      });
-      if (!presigned.ok) return { error: presigned.code };
-      const put = await fetch(presigned.url, {
-        method: 'PUT',
-        headers: presigned.headers,
-        body: blob,
-      });
-      if (!put.ok) return { error: 'upload_failed' };
-      const completed = await completeFileAction({ fileId: presigned.fileId });
-      if (!completed.ok) return { error: completed.code };
-      // Проверку антивирусом делает фоновый процесс: окно ждёт итога.
-      for (let i = 0; i < POLL_LIMIT; i++) {
-        const state = await fileStatusAction({ fileId: presigned.fileId });
-        if (!state.ok) return { error: state.code };
-        if (state.status === 'clean') return { fileId: presigned.fileId };
-        if (state.status !== 'pending') return { error: state.status };
-        await new Promise((resolve) => window.setTimeout(resolve, POLL_MS));
-      }
-      return { error: 'scan_timeout' };
-    },
-    [number],
-  );
+  // Веха K1, задача 4: снимок окна и рисунки из вставки кладутся в медиатеку пространства статьи (uploadMedia):
+  // хеш для повтора, карантин, антивирус; в документ идёт { fileId: mediaId }.
+  const upload = useCallback(async (blob: Blob, fileName: string): Promise<{ fileId: string } | { error: string }> => {
+    const result = await uploadMedia(blob, { number }, fileName);
+    return 'error' in result ? result : { fileId: result.mediaId };
+  }, [number]);
 
   const requestImage = useCallback(
     () =>
@@ -488,6 +565,51 @@ function WorkspaceBody({
       setShot({ open: true, image });
     });
   }, []);
+  // Веха K1, задача 1: рисунки data: из вставки идут тем же путём, что снимок: карантин, антивирус, затем изображение.
+  const [pasteFailed, setPasteFailed] = useState(0);
+  const [pastePii, setPastePii] = useState<string[]>([]);
+  const onPasteImages = useCallback(
+    (files: File[]) => {
+      void (async () => {
+        let failed = 0;
+        const inserted: string[] = [];
+        for (const file of files) {
+          const result = await upload(file, file.name);
+          if ('fileId' in result) {
+            editorApi.current?.insertImage({ fileId: result.fileId, alt: '' });
+            inserted.push(result.fileId);
+          } else failed += 1;
+        }
+        setPasteFailed(failed);
+        // Веха K1, задача 8: находки персональных данных на вставленных рисунках; размыть можно окном снимка.
+        const kinds = new Set<string>();
+        for (const fileId of inserted) for (const finding of await waitForFindings(fileId)) kinds.add(finding.kind);
+        setPastePii([...kinds]);
+      })();
+    },
+    [upload],
+  );
+  // Веха K1, задачи 1 и 6: выбор повторно используемого блока окном ReusablePicker.
+  const [picking, setPicking] = useState(false);
+  const pickDone = useRef<((choice: PickedReusable | null) => void) | null>(null);
+  const pickReusable = useCallback(
+    () =>
+      new Promise<PickedReusable | null>((resolve) => {
+        pickDone.current = resolve;
+        setPicking(true);
+      }),
+    [],
+  );
+  const reusableNames = reusable?.names;
+  const reusablePath = reusable?.blockPath;
+  const reusableBlock = useCallback(
+    (blockId: string) => {
+      const name = reusableNames?.[blockId.toLowerCase()];
+      return name ? { name, href: `${reusablePath}/${blockId.toLowerCase()}` } : null;
+    },
+    [reusableNames, reusablePath],
+  );
+
   const onReady = useCallback((api: { insertImage: (image: { fileId: string; alt: string }) => void }) => {
     editorApi.current = api;
   }, []);
@@ -498,8 +620,18 @@ function WorkspaceBody({
     element?.scrollIntoView({ block: 'center' });
   };
 
-  const publish = async (confirmFindings: boolean, untrustedConfirmed: string[] = []) => {
-    const response = await publishAction({ number, locale, ...version.current, confirmFindings, ...(untrustedConfirmed.length > 0 ? { untrustedConfirmed } : {}) });
+  const publish = async (confirmFindings: boolean, untrustedConfirmed: string[] = [], followUpReviewerId?: string, shown?: string): Promise<PublishResult> => {
+    const response = await publishAction({
+      number,
+      locale,
+      ...version.current,
+      // Из окна "Что изменилось": ревизия показанной разницы; база отвечает конфликтом, если текст с тех пор менялся.
+      ...(shown ? { revision: shown } : {}),
+      confirmFindings,
+      ...(untrustedConfirmed.length > 0 ? { untrustedConfirmed } : {}),
+      // Веха K2: срочная правка опубликованной статьи со вторым сотрудником последующей проверки (KB-44).
+      ...(followUpReviewerId ? { urgent: true, followUpReviewerId } : {}),
+    });
     if (!response.ok) return 'failed' as const;
     const outcome = response.outcome;
     if (outcome.status === 'published') {
@@ -519,6 +651,8 @@ function WorkspaceBody({
       });
       return 'not_ready' as const;
     }
+    // Веха K2: правило пространства не пройдено, публикует автор, версия не согласована для public, первая срочная.
+    if (outcome.status === 'not_allowed') return { notAllowed: outcome.reason };
     return 'conflict' as const;
   };
 
@@ -526,15 +660,16 @@ function WorkspaceBody({
     const response = await markReadAction({ number, locale, ...version.current });
     if (!response.ok || response.result.status !== 'read') return false;
     version.current = { ...version.current, revision: response.result.revision };
+    setSavedRevision(response.result.revision);
+    if (!dirty.current) announce(true);
     setIsMachine(false);
     setReview((current) => {
       const items = { ...current.readiness.items, textRead: true };
-      return { ...current, readiness: { ...current.readiness, items, ready: items.title && items.module && items.steps && !current.readiness.blocked } };
+      return { ...current, readiness: { ...current.readiness, items, ready: items.title && items.module && items.steps && !current.readiness.blocked && !extraBlocked(current) } };
     });
     return true;
   };
 
-  const currentSpace = spaces.find((space) => space.code === spaceCode);
   // Сохранённое пространство статьи: флаг зависит от него, а не от ещё не перенесённого выбора.
   const savedSpace = spaces.find((space) => space.code === savedPlace.spaceCode);
   const placeChanged = meta.editable && (spaceCode !== savedPlace.spaceCode || sectionId !== savedPlace.sectionId);
@@ -553,138 +688,72 @@ function WorkspaceBody({
 
   return (
     <div className="flex flex-col gap-4" data-testid="solution-workspace" data-save-status={status}>
-      <div className="grid gap-3 laptop:grid-cols-3">
-        <div className="flex flex-col gap-1 laptop:col-span-3">
-          <Label htmlFor="solution-title">{labels.title}</Label>
-          <Input
-            id="solution-title"
-            value={title}
-            maxLength={TITLE_MAX}
-            readOnly={!canWrite}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              changed({ title: event.target.value });
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-module">{labels.module}</Label>
-          <Select
-            id="solution-module"
-            value={moduleId}
-            disabled={!meta.editable}
-            onChange={(event) => void saveMeta({ moduleId: event.target.value })}
-          >
-            <option value="">{labels.noModule}</option>
-            {modules.map((m) => (
-              <option key={m.moduleId} value={m.moduleId}>
-                {m.name}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <label className="flex items-start gap-2 text-sm laptop:col-span-2 laptop:self-end">
-          <input
-            type="checkbox"
-            checked={internal}
-            // Регламент только внутренний (KB-34): флаг у него не снимается. Новое пространство только для сотрудников
-            // тоже не примет статью для клиентов; из "Внутреннего" база сама переносит решение в "Для клиентов".
-            disabled={!meta.editable || (internal && (type === 'regulation' || (savedSpace?.maxAudience === 'internal' && savedSpace.code !== 'internal')))}
-            className="mt-1 size-4 accent-primary"
-            onChange={(event) => {
-              forcedByMove.current = false;
-              void saveMeta({ internal: event.target.checked });
-            }}
-          />
-          <span>
-            <span className="font-medium">{labels.internal}</span>
-            <span className="block text-secondary-foreground">{type === 'regulation' ? labels.place.regulationHint : labels.internalHint}</span>
-          </span>
-        </label>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-type">{labels.place.type}</Label>
-          <Select id="solution-type" value={type} disabled={!meta.editable} onChange={(event) => void saveMeta({ type: event.target.value as ArticleType })}>
-            {ARTICLE_TYPES.map((value) => (
-              <option key={value} value={value} disabled={!(ARTICLE_TYPE_RULES[value].audiences as readonly string[]).includes(internal ? 'internal' : 'clients')}>
-                {labels.place.types[value]}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-space">{labels.place.space}</Label>
-          {/* Выбор только меняет значение: просмотр списка стрелками не переносит статью. Перенос по кнопке (F2). */}
-          <Select
-            id="solution-space"
-            value={spaceCode}
-            disabled={!meta.editable}
-            aria-describedby="solution-space-hint"
-            onChange={(event) => {
-              const value = event.target.value;
-              setSpaceCode(value);
-              setSectionId(value === savedMeta.current.spaceCode ? savedMeta.current.sectionId : '');
-            }}
-          >
-            {spaces.map((space) => (
-              <option key={space.code} value={space.code}>
-                {space.name}
-              </option>
-            ))}
-          </Select>
-          <span id="solution-space-hint" className="text-xs text-secondary-foreground">
-            {labels.place.spaceHint}
-          </span>
-        </div>
-        <div className="flex flex-col gap-1">
-          <Label htmlFor="solution-section">{labels.place.section}</Label>
-          <Select id="solution-section" value={sectionId} disabled={!meta.editable} onChange={(event) => setSectionId(event.target.value)}>
-            <option value="">{labels.place.noSection}</option>
-            {(currentSpace?.sections ?? []).map((section) => (
-              <option key={section.sectionId} value={section.sectionId}>
-                {section.path}
-              </option>
-            ))}
-          </Select>
-        </div>
-        {placeChanged && (
-          <div className="flex flex-wrap items-center gap-2 laptop:col-span-3">
-            <Button variant="secondary" size="small" onClick={() => void applyPlace()}>
-              {labels.place.apply}
-            </Button>
-            <span className="text-xs text-secondary-foreground">{labels.place.pending}</span>
-          </div>
-        )}
-      </div>
-      {moved && (
-        <p role="status" className="text-sm text-secondary-foreground" data-testid="solution-moved">
-          {moved}
-        </p>
+      <Header
+        labels={labels}
+        canWrite={canWrite}
+        editable={meta.editable}
+        modules={modules}
+        spaces={spaces}
+        title={title}
+        moduleId={moduleId}
+        internal={internal}
+        type={type}
+        spaceCode={spaceCode}
+        sectionId={sectionId}
+        internalLocked={internal && (type === 'regulation' || (savedSpace?.maxAudience === 'internal' && savedSpace.code !== 'internal'))}
+        placeChanged={placeChanged}
+        moved={moved}
+        metaError={metaError}
+        onTitle={(value) => {
+          setTitle(value);
+          changed({ title: value });
+        }}
+        onModule={(value) => void saveMeta({ moduleId: value })}
+        onInternal={(value) => {
+          forcedByMove.current = false;
+          void saveMeta({ internal: value });
+        }}
+        onType={(value) => void saveMeta({ type: value })}
+        onSpace={(value) => {
+          setSpaceCode(value);
+          setSectionId(value === savedMeta.current.spaceCode ? savedMeta.current.sectionId : '');
+        }}
+        onSection={setSectionId}
+        onApplyPlace={() => void applyPlace()}
+      />
+      <VersionFields
+        values={fields}
+        readOnly={!canWrite}
+        labels={versionLabels.fields}
+        onChange={(next) => {
+          const value = { ...latest.current.fields, ...next };
+          setFields(value);
+          changed({ fields: value });
+        }}
+      />
+      <LockBanner number={number} locale={locale} holder={lockHolder} active={canWrite && status !== 'conflict'} labels={lock.labels} beforeHandOver={flush} onLost={onLockLost} />
+      {status === 'locked' && lockHolder && (
+        <Alert tone="info">
+          <span data-testid="lock-lost">{lock.labels.lost.replace('{name}', lockHolder.name)}</span>
+        </Alert>
       )}
-      {metaError && <Alert tone="danger">{metaError}</Alert>}
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
-      {status === 'conflict' ? (
-        <Alert tone="danger">
-          {labels.status.conflict}{' '}
-          <Button variant="secondary" size="small" onClick={() => window.location.reload()}>
-            {labels.reload}
-          </Button>
-        </Alert>
-      ) : (
-        canWrite && (
-          <p role="status" aria-live="polite" className="text-sm text-secondary-foreground" data-testid="save-status">
-            {statusText}
-          </p>
-        )
-      )}
+      <ActionBar labels={labels} canWrite={canWrite} conflict={status === 'conflict'} statusText={statusText}>
+        {actions}
+      </ActionBar>
       {
         <SolutionEditor
           initial={start.doc}
           labels={labels.editor}
-          editable={canWrite}
+          // Блокировку взял другой сотрудник: правки дальше уходили бы только в браузер, поэтому только чтение.
+          editable={canWrite && status !== 'locked'}
           imageSrc={(fileId) => `${filePath}/${fileId}`}
-          insertImage={requestImage}
+          pickImage={requestImage}
           onPasteImage={canWrite ? onPasteImage : undefined}
+          onPasteImages={canWrite ? onPasteImages : undefined}
+          pickReusable={canWrite && reusable ? pickReusable : undefined}
+          reusableBlock={reusableBlock}
           onReady={onReady}
           findingIds={review.findings.flatMap((finding) => (finding.blockId ? [finding.blockId] : []))}
           // Узлы ProseMirror несут атрибуты не простыми объектами: серверное действие их не передаёт. Копия через JSON
@@ -692,18 +761,55 @@ function WorkspaceBody({
           onChange={(doc) => changed({ doc: JSON.parse(JSON.stringify(doc)) as SolutionDoc })}
         />
       }
-      <ReviewPanel
-        review={review}
-        isMachine={isMachine}
-        canWrite={canWrite}
-        canPublish={canPublish}
-        archived={archived}
-        saved={status === 'saved'}
-        labels={labels.review}
-        onShow={showFinding}
-        onPublish={publish}
-        onTextRead={textRead}
-      />
+      <SidePanel
+        review={{
+          review,
+          isMachine,
+          canWrite,
+          canPublish,
+          archived,
+          saved: status === 'saved',
+          labels: labels.review,
+          onShow: showFinding,
+          onPublish: publish,
+          onTextRead: textRead,
+          revision: savedRevision,
+          ...(urgentReviewers ? { urgentReviewers } : {}),
+          // Перед подтверждением публикации: что изменилось по сравнению с опубликованной версией (UX-W-17).
+          ...(hasPublished
+            ? {
+                whatChanged: {
+                  labels: versionLabels,
+                  filePath,
+                  load: async () => {
+                    const response = await versionDiffAction({ number, locale });
+                    return response.ok ? response.result : null;
+                  },
+                },
+              }
+            : {}),
+        }}
+      >
+        {panels}
+      </SidePanel>
+      {pasteFailed > 0 && labels.editor.blocks && <Alert tone="danger">{labels.editor.blocks.pasteFailed.replace('{count}', String(pasteFailed))}</Alert>}
+      {pastePii.length > 0 && labels.screenshot.ocr && (
+        <Alert tone="danger">
+          {labels.screenshot.ocr.found.replace('{kinds}', pastePii.map((kind) => labels.screenshot.ocr?.kinds[kind] ?? kind).join(', '))} {labels.screenshot.ocr.hint}
+        </Alert>
+      )}
+      {canWrite && reusable && picking && (
+        <ReusablePicker
+          open={picking}
+          blocks={reusable.choices}
+          labels={reusable.labels}
+          onDone={(choice) => {
+            setPicking(false);
+            pickDone.current?.(choice ? { blockId: choice.blockId, name: choice.name } : null);
+            pickDone.current = null;
+          }}
+        />
+      )}
       {/* Окно разметки грузится при первом открытии: его файл не входит в первый экран. */}
       {canWrite && shot.open && (
         <ScreenshotMarkup
@@ -711,6 +817,12 @@ function WorkspaceBody({
           initialImage={shot.image}
           labels={labels.screenshot}
           upload={upload}
+          // Веха K1, задачи 4 и 8: находки персональных данных на снимке, размытая замена, выбор из медиатеки.
+          inspect={waitForFindings}
+          markReplaced={async (original, replacement) => {
+            await markReplacedAction({ mediaId: original, replacementId: replacement });
+          }}
+          library={labels.mediaPicker ? (pick) => <MediaPicker labels={labels.mediaPicker!} locale={isLocale(locale) ? locale : 'ru'} onPick={pick} /> : undefined}
           onDone={(result) => {
             setShot({ open: false, image: null });
             shotDone.current?.(result);

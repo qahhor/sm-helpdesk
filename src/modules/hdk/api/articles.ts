@@ -33,13 +33,21 @@ const draftInput = z
     // Сотрудник ставит только internal и clients: public с K2 (решение 0190).
     audience: z.enum(STAFF_AUDIENCES),
     moduleId: z.uuid().optional(),
-    doc: solutionDocSchema,
+    doc: solutionDocSchema.optional(),
+    // Веха K1, задача 5 (решение 0205): шаблон вида и языка; 'default' это шаблон по умолчанию, а doc запасной путь,
+    // если строки шаблона нет. Нужен шаблон или doc; выбранный шаблон важнее doc.
+    templateId: z.union([z.uuid(), z.literal('default')]).optional(),
     // Веха K0, задача 5 (решение 0193): вид и пространство по коду необязательны. Без пространства статья идёт в
     // пространство своей аудитории (триггер базы), без вида это решение.
     type: z.enum(ARTICLE_TYPES).optional(),
     spaceCode: z.string().regex(SPACE_CODE_PATTERN).optional(),
+    // Веха K1, задача 9: раздел выбранного пространства ("Новая статья", SK1 шаг 1). Раздел другого пространства
+    // отклоняет база (hdk_articles_f6).
+    sectionId: z.uuid().optional(),
   })
-  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience));
+  .refine((data) => !data.type || (ARTICLE_TYPE_RULES[data.type].audiences as readonly string[]).includes(data.audience))
+  .refine((data) => data.doc !== undefined || data.templateId !== undefined)
+  .refine((data) => !data.sectionId || data.spaceCode !== undefined);
 
 /** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
@@ -54,13 +62,19 @@ export async function createDraftArticle(ctx: StaffContext, input: unknown): Pro
       // Пространство, которого актор не видит (уровень 0), для него не существует.
       const space = spaceCode ? await spaceByCodeTx(tx, spaceCode) : null;
       if (spaceCode && !space) throw new HdkError('not_found');
-      return createDraftTx(tx, { ...data, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId, ...(space ? { spaceId: space.spaceId } : {}) });
+      const { doc, templateId, ...rest } = data;
+      const source: { doc: SolutionDoc; templateId?: 'default' } | { templateId: string } =
+        doc && (!templateId || templateId === 'default') ? { doc, ...(templateId === 'default' ? { templateId } : {}) } : { templateId: templateId! };
+      return createDraftTx(tx, { ...rest, ...source, moduleId: data.moduleId ?? null, ownerId: ctx.actor.userId, ...(space ? { spaceId: space.spaceId } : {}) });
     });
   } catch (error) {
+    if (error instanceof HdkError) throw error;
     // Уровень в пространстве ниже автора: политика вставки базы.
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     // Статья шире пространства (hdk_articles_c11).
     if (pgCode(error) === '23514') throw new HdkError('conflict');
+    // Раздел не этого пространства или неизвестный (hdk_articles_f6).
+    if (pgCode(error) === '23503') throw new HdkError('invalid_input');
     throw error;
   }
 }
@@ -79,6 +93,9 @@ export type PublishedSolution = {
   isMachine: boolean;
   isOutdated: boolean;
   publishedOn: Date;
+  /** Веха K1, задача 2: "коротко" и версия Smartup опубликованной версии. */
+  summary: string;
+  productVersion: string | null;
 };
 
 /**
@@ -105,5 +122,7 @@ export async function readPublishedSolution(ctx: Pick<ClientContext, 'actor'> | 
     isMachine: row.isMachine,
     isOutdated: row.isOutdated,
     publishedOn: row.publishedOn,
+    summary: row.summary,
+    productVersion: row.productVersion,
   };
 }

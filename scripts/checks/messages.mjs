@@ -133,7 +133,8 @@ const EVERYWHERE = [/** @type {WordRule} */ ({ word: 'Smartup ERP', mode: 'text'
 /** @type {Record<string, WordRule[]>} */
 const BY_LOCALE = {
   ru: [...prefix('тикет', 'заявк', 'кейс', 'инцидент', 'фич', 'гарантированн'), ...whole('FAQ', 'L1', 'L2', 'точно')],
-  uz: [...prefix('dala', 'дала')],
+  // "chop etish": публикация по-узбекски одним словом e'lon qilish (glossary.csv; проверка K1-K2, F18).
+  uz: [...prefix('dala', 'дала', 'chop et')],
 };
 
 /** По языкам, только для текстов, которые читает клиент: интерфейс, вход, письма и бот (проверка main, Q14). */
@@ -197,6 +198,25 @@ export function checkWords(sources) {
       if (value.includes('\u2014')) problems.push({ locale, key, problem: 'forbidden:U+2014' });
       if (value.includes('\u2013')) problems.push({ locale, key, problem: 'forbidden:U+2013' });
     }
+  }
+  return problems;
+}
+
+/**
+ * Термины, которые сверяются с русской строкой того же ключа (проверка K1-K2, F8). Пространство базы знаний по-узбекски
+ * makon: maydon в интерфейсе значит "поле" ("Maydonlarni tekshiring"). Строка, где по-русски есть и поле, и
+ * пространство, не проверяется.
+ * @param {Record<string, Tree>} sources
+ * @returns {Problem[]}
+ */
+export function checkTerms(sources) {
+  /** @type {Problem[]} */
+  const problems = [];
+  const reference = flatten(sources[REFERENCE] ?? {});
+  for (const [key, value] of flatten(sources.uz ?? {})) {
+    const ru = (reference.get(key) ?? '').toLowerCase();
+    if (!ru.includes('пространств') || /(?<![а-яё])пол[еяюйь]/u.test(ru)) continue;
+    if (/maydon/iu.test(value)) problems.push({ locale: 'uz', key, problem: 'term:maydon' });
   }
   return problems;
 }

@@ -165,7 +165,21 @@ export async function sectionByIdTx(tx: Tx, sectionId: string): Promise<Omit<Sec
 
 /** Разделы пространства деревом: родитель, за ним его разделы, порядок вручную (position, затем номер). */
 export async function sectionsTx(tx: Tx, spaceId: string): Promise<SectionRow[]> {
-  const rows = await tx.select(sectionColumns).from(kbSections).where(eq(kbSections.spaceId, spaceId)).orderBy(asc(kbSections.position), asc(kbSections.number));
+  return (await sectionsOfSpacesTx(tx, [spaceId])).get(spaceId) ?? [];
+}
+
+/**
+ * Разделы нескольких пространств деревом, двумя запросами на все пространства (веха K1, задача 9: visibleSections
+ * вместо spaceDetail на каждое пространство, долг 0193, пункт 12). У пространства без разделов пустой список.
+ */
+export async function sectionsOfSpacesTx(tx: Tx, spaceIds: readonly string[]): Promise<Map<string, SectionRow[]>> {
+  const bySpace = new Map<string, SectionRow[]>(spaceIds.map((id) => [id, []]));
+  if (spaceIds.length === 0) return bySpace;
+  const rows = await tx
+    .select(sectionColumns)
+    .from(kbSections)
+    .where(inArray(kbSections.spaceId, [...spaceIds]))
+    .orderBy(asc(kbSections.position), asc(kbSections.number));
   const texts =
     rows.length === 0
       ? []
@@ -185,18 +199,22 @@ export async function sectionsTx(tx: Tx, spaceId: string): Promise<SectionRow[]>
     entry.names[text.locale] = text.name;
     entry.slugs[text.locale] = text.slug;
   }
-  const children = new Map<string | null, typeof rows>();
-  for (const row of rows) children.set(row.parentId, [...(children.get(row.parentId) ?? []), row]);
-  const out: SectionRow[] = [];
-  const walk = (parent: string | null, depth: number) => {
-    for (const row of children.get(parent) ?? []) {
-      out.push({ ...row, depth, ...names.get(row.sectionId)! });
-      // Глубже трёх база не пускает; предел обхода защищает от цикла в данных.
-      if (depth < 10) walk(row.sectionId, depth + 1);
-    }
-  };
-  walk(null, 1);
-  return out;
+  // Родитель раздела всегда в том же пространстве (hdk_sections_f2): дерево строится по паре пространство и родитель.
+  const children = new Map<string, typeof rows>();
+  const key = (spaceId: string, parent: string | null) => `${spaceId}:${parent ?? ''}`;
+  for (const row of rows) children.set(key(row.spaceId, row.parentId), [...(children.get(key(row.spaceId, row.parentId)) ?? []), row]);
+  for (const spaceId of spaceIds) {
+    const out = bySpace.get(spaceId)!;
+    const walk = (parent: string | null, depth: number) => {
+      for (const row of children.get(key(spaceId, parent)) ?? []) {
+        out.push({ ...row, depth, ...names.get(row.sectionId)! });
+        // Глубже трёх база не пускает; предел обхода защищает от цикла в данных.
+        if (depth < 10) walk(row.sectionId, depth + 1);
+      }
+    };
+    walk(null, 1);
+  }
+  return bySpace;
 }
 
 /** Адрес раздела из названия: та же транслитерация, что у решения. */

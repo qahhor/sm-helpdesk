@@ -7,20 +7,22 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import { consumeRateLimit, problemResponse, rateKey } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
-import { fileByIdTx } from '../core/editor';
+import { publishedLinkTargetsTx } from '../core/article-links';
+import { mediaByIdTx } from '../core/media';
 import { wasArchivedForClientsTx } from '../core/publish';
+import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { kbArticles, kbDeflectionEvents, kbPublished } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { type PublishedSolution, readPublishedSolution } from './articles';
-import { streamFileResponse } from './files';
+import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api: страница решения для вошедшего клиента (план M5, задача 4; FR-SOL-15, 17; решения 9, 11, 12,
 // 16). Текст только из hdk_published от имени клиента (политика отдаёт только audience = clients): черновик, версия,
 // перевод в работе и решение "только через сотрудника" для клиента не существуют. Изображение отдаётся, только если
 // оно упомянуто в видимой клиенту строке копии этого решения.
 //
-// Клиент не читает hdk_articles, hdk_article_files и hdk_deflection_events: страница "больше не действует", выдача
+// Клиент не читает hdk_articles, hdk_media и hdk_deflection_events: страница "больше не действует", выдача
 // файла после проверки копии, счётчики "помогло" и исход подсказки идут от имени системы.
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.client' };
@@ -46,6 +48,20 @@ export async function clientSolutionPage(ctx: Pick<ClientContext, 'actor'>, inpu
   return (await withActor(SYSTEM, (tx) => wasArchivedForClientsTx(tx, ref.number))) ? { kind: 'archived', number: ref.number } : null;
 }
 
+const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
+
+/**
+ * Ссылки на статьи в документе страницы клиента (веха K1, задача 1; K-T3): заголовок и адрес только у статей, копия
+ * которых видна клиенту (политики hdk_published). Невидимой статьи в ответе нет, страница показывает "Статья недоступна".
+ */
+export async function clientArticleLinks(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<Map<number, { title: string; href: string }>> {
+  const parsed = linksInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const { numbers, locale } = parsed.data;
+  const targets = await withActor(ctx.actor, (tx) => publishedLinkTargetsTx(tx, numbers, [locale, ...FALLBACK.filter((l) => l !== locale)]));
+  return new Map([...targets].map(([number, target]) => [number, { title: target.title, href: `/${locale}/help/a/${number}-${target.slug}` }]));
+}
+
 /**
  * GET /help/a/{ref}/files/{id}. Клиент без входа: 401. Файл упомянут в видимой клиенту строке копии этого решения
  * (политика RLS, решение 16) и проверен антивирусом: поток из хранилища с типом от портала и nosniff. Иначе 404:
@@ -65,9 +81,10 @@ export async function clientSolutionFileResponse(ctx: ClientContext | null, inpu
       .limit(1),
   );
   if (!published) return problemResponse(404, 'not_found');
-  const file = await withActor(SYSTEM, (tx) => fileByIdTx(tx, id));
-  if (!file || file.articleId !== published.articleId) return problemResponse(404, 'not_found');
-  return streamFileResponse(file);
+  // Изображение медиатеки (веха K1, задача 4): одно на многие статьи, правило прежнее, по file_ids видимой копии.
+  const file = await withActor(SYSTEM, (tx) => mediaByIdTx(tx, id));
+  if (!file) return problemResponse(404, 'not_found');
+  return streamMediaResponse(file);
 }
 
 const feedbackInput = z.strictObject({

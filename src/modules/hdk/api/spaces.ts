@@ -32,6 +32,7 @@ import {
   updateSpaceTx,
 } from '../core/spaces';
 import { HdkError } from '../error';
+import type { ApprovalPolicy } from '../schema';
 import {
   APPROVAL_STEPS_MAX,
   DEFAULT_ROLE_LEVELS,
@@ -68,7 +69,8 @@ export type SpaceSummary = {
 };
 
 export type SpaceDetail = SpaceSummary & {
-  approvalPolicy: { steps: number; selfPublish: boolean };
+  /** finalRoles, notifyEmail: ключи правила с K2 (миграция 0161); пусто и false, если не заданы. */
+  approvalPolicy: { steps: number; selfPublish: boolean; finalRoles: KbSpaceRole[]; notifyEmail: boolean };
   descriptions: Names;
   /** Уровни ролей и личные записи: только управляющему (уровень 5), иначе пусто. */
   roleLevels: Partial<Record<KbSpaceRole, number>>;
@@ -110,7 +112,16 @@ const saveSpaceInput = z
     names,
     descriptions: z.strictObject({ ru: description.optional(), uz: description.optional(), en: description.optional() }).optional(),
     maxAudience: z.enum(SPACE_AUDIENCES),
-    approvalPolicy: z.strictObject({ steps: z.int().min(1).max(APPROVAL_STEPS_MAX), selfPublish: z.boolean() }).optional(),
+    // finalRoles и notifyEmail (веха K2, миграция 0161): не переданы, остаются прежними; пустой список ролей снимает
+    // условие последнего шага.
+    approvalPolicy: z
+      .strictObject({
+        steps: z.int().min(1).max(APPROVAL_STEPS_MAX),
+        selfPublish: z.boolean(),
+        finalRoles: z.array(z.enum(KB_SPACE_ROLES)).max(KB_SPACE_ROLES.length).refine((roles) => new Set(roles).size === roles.length).optional(),
+        notifyEmail: z.boolean().optional(),
+      })
+      .optional(),
     position: z.int().min(0).max(10_000).optional(),
   })
   .refine((data) => data.maxAudience !== 'public' || data.code === HELP_SPACE_CODE);
@@ -187,13 +198,28 @@ export async function spaceDetail(ctx: StaffContext, input: unknown): Promise<Sp
     const members = level === KB_LEVEL_MAX ? await membersTx(tx, space.spaceId) : [];
     return {
       ...summary(space, level, texts.names),
-      approvalPolicy: { steps: space.approvalPolicy.steps, selfPublish: space.approvalPolicy.self_publish },
+      approvalPolicy: {
+        steps: space.approvalPolicy.steps,
+        selfPublish: space.approvalPolicy.self_publish,
+        finalRoles: space.approvalPolicy.final_roles ?? [],
+        notifyEmail: space.approvalPolicy.notify_email === true,
+      },
       descriptions: texts.descriptions,
       roleLevels: Object.fromEntries(members.filter((m) => m.role !== null).map((m) => [m.role!, m.level])),
       members: members.filter((m) => m.userId !== null).map((m) => ({ userId: m.userId!, level: m.level })),
       sections: await sectionsTx(tx, space.spaceId),
     };
   });
+}
+
+/** Правило из формы поверх сохранённого: ключи K2, которых форма не передала, не теряются. */
+function mergePolicy(
+  current: ApprovalPolicy | null,
+  input: { steps: number; selfPublish: boolean; finalRoles?: KbSpaceRole[]; notifyEmail?: boolean },
+): ApprovalPolicy {
+  const finalRoles = input.finalRoles ?? current?.final_roles ?? [];
+  const notifyEmail = input.notifyEmail ?? current?.notify_email ?? false;
+  return { steps: input.steps, self_publish: input.selfPublish, ...(finalRoles.length > 0 ? { final_roles: finalRoles } : {}), ...(notifyEmail ? { notify_email: true } : {}) };
 }
 
 /**
@@ -204,10 +230,10 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
   requireStaff(ctx);
   const data = parse(saveSpaceInput, input);
   requireFresh(ctx);
-  const policy = data.approvalPolicy ? { steps: data.approvalPolicy.steps, self_publish: data.approvalPolicy.selfPublish } : undefined;
   try {
     return await withActor(ctx.actor, async (tx) => {
       const existing = await spaceByCodeTx(tx, data.code);
+      const policy = data.approvalPolicy ? mergePolicy(existing?.approvalPolicy ?? null, data.approvalPolicy) : undefined;
       if (!existing) {
         if (ctx.actor.staffRole !== 'admin') throw new HdkError('forbidden');
         const spaceId = await insertSpaceTx(tx, {

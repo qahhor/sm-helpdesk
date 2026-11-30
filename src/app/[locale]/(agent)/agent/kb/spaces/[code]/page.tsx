@@ -16,6 +16,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { saveSpaceAction } from '../actions';
 import { spaceName } from '../names';
 import { LevelsTable } from './LevelsTable';
+import { PolicyForm } from './PolicyForm';
 import { SectionsTree } from './SectionsTree';
 
 // Настройки пространства базы знаний (веха K0, задача 5; ТЗ 18.5, KB-25, KB-33; решение 0193): названия на трёх
@@ -29,7 +30,7 @@ type Area = (typeof AREAS)[number] | 'top';
 const DONE = new Set(['spaceCreated', 'spaceSaved', 'levelSaved', 'memberSaved', 'sectionSaved', 'sectionMoved', 'sectionDeleted']);
 const STAFF_AUDIENCES = ['internal', 'clients'] as const;
 
-export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string; at?: string }> }) {
+export default async function KbSpacePage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ done?: string; error?: string; at?: string; policy?: string }> }) {
   const staff = await requireStaffActor();
   const { code } = await params;
   if (!SPACE_CODE_PATTERN.test(code)) notFound();
@@ -39,7 +40,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
   const k = await getTranslations('agent.kb.spaces');
   const page = await getLocale();
   const locale: Locale = isLocale(page) ? page : 'ru';
-  const { done, error, at: atParam } = await searchParams;
+  const { done, error, at: atParam, policy } = await searchParams;
   const at: Area = (AREAS as readonly string[]).includes(atParam ?? '') ? (atParam as Area) : 'top';
   const directory = await listStaffDirectory(staff);
   const name = spaceName(detail.names, locale, detail.code);
@@ -129,6 +130,7 @@ export default async function KbSpacePage({ params, searchParams }: { params: Pr
           </Card>
         </section>
 
+        <PolicyForm detail={detail} result={policy} reauth={reauth} />
         <LevelsTable code={detail.code} roleLevels={detail.roleLevels} members={detail.members} staff={directory} levelsNotice={noticeAt('levels')} membersNotice={noticeAt('members')} />
         <SectionsTree code={detail.code} sections={detail.sections} locale={locale} notice={noticeAt('sections')} />
       </div>

@@ -4,14 +4,18 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { codeEntryTermsTx } from '@/modules/hda/api/code-match';
 import { writeAudit } from '@/modules/hdc/api';
-import { checkSolution, type Finding, readiness, type Readiness, solutionBodyText, type UntrustedFinding } from '../checks';
+import { checkSolution, type Finding, readiness, type Readiness, type UntrustedFinding } from '../checks';
 import { confirmedFor, untrustedFindings, untrustedTextHash } from './untrusted';
 import { collectImageFileIds, safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
+import { buildCopyTx, saveCopyTx } from './published-copy';
+import { withReadinessItemsTx } from './readiness-items';
 import { solutionSlug } from '../slug';
 import { compareInvariants, type InvariantIssue } from '../translation';
 import { ARTICLE_TYPE_RULES } from '../pref';
-import { kbArticleFiles, kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
+import { kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
 import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './editor';
+import { mediaFactsTx } from './media';
+import { afterPublishTx, assertPublishAllowedTx, type PublishCheck } from './flow';
 import { syncPublishedTagsTx } from './tags';
 import { changedSinceTx } from './translations';
 
@@ -56,42 +60,62 @@ export async function originalPublishedTx(tx: Tx, article: ArticleRow): Promise<
 export async function reviewTx(
   tx: Tx,
   article: ArticleRow,
-  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null; untrustedConfirmed?: { textHash: string; fingerprints: string[] } | null },
+  // summary: поле "коротко" версии для пункта готовности (веха K1, задача 2).
+  content: { title: string; doc: SolutionDoc; isMachine: boolean; sourceVersionId?: string | null; untrustedConfirmed?: { textHash: string; fingerprints: string[] } | null; summary?: string },
   allowedDomains: readonly string[],
   original: OriginalText | null = null,
 ): Promise<Review> {
   const internalTerms = article.codeEntryId ? await codeEntryTermsTx(tx, article.codeEntryId) : [];
-  const findings = checkSolution(content, { allowedDomains, internalTerms });
+  const fileIds = collectImageFileIds(content.doc);
+  const media = await mediaFactsTx(tx, fileIds);
+  // Описание медиатеки попадает в копию для читателей (media-alt.ts): у статьи для клиентов и публичной оно проходит
+  // тот же поиск персональных данных, что текст (решение 0218, находка B5).
+  const checked = article.audience === 'internal' ? content : { ...content, doc: withMediaAlts(content.doc, media) };
+  const findings = checkSolution(checked, { allowedDomains, internalTerms });
   const translationsCurrent = original
     ? Boolean(content.sourceVersionId) && (await changedSinceTx(tx, article.articleId, content.sourceVersionId ?? null, original.doc)).length === 0
     : await originalTranslationsCurrentTx(tx, article);
   const invariants = original ? compareInvariants(original, content) : [];
-  const fileIds = collectImageFileIds(content.doc);
-  const clean =
-    fileIds.length === 0
-      ? []
-      : await tx
-          .select({ fileId: kbArticleFiles.fileId })
-          .from(kbArticleFiles)
-          .where(and(eq(kbArticleFiles.articleId, article.articleId), eq(kbArticleFiles.scanStatus, 'clean'), sql`${kbArticleFiles.fileId} = any(${sql.param(fileIds)}::uuid[])`));
-  const cleanIds = new Set(clean.map((row) => row.fileId.toLowerCase()));
+  // Изображения медиатеки (веха K1, задача 4): только проверенные антивирусом; какие можно поставить в статью, решили
+  // сохранение и база (триггер использований).
+  const cleanIds = new Set(fileIds.filter((id) => media.get(id.toLowerCase())?.scanStatus === 'clean'));
+  // Обязательные поля по виду статьи (KB-34, веха K0): у решения модуль и шаг, у инструкции шаг. Пункты сверх них из
+  // перечня readiness-items (веха K1, задача 0).
+  const base = readiness({
+    title: content.title,
+    moduleId: article.moduleId,
+    doc: content.doc,
+    isMachine: content.isMachine,
+    findings,
+    machineAllowed: original !== null && invariants.length === 0,
+    rules: ARTICLE_TYPE_RULES[article.type],
+  });
   return {
     findings,
-    // Обязательные поля по виду статьи (KB-34, веха K0): у решения модуль и шаг, у инструкции шаг.
-    readiness: readiness({
-      title: content.title,
-      moduleId: article.moduleId,
-      doc: content.doc,
-      isMachine: content.isMachine,
-      findings,
-      machineAllowed: original !== null && invariants.length === 0,
-      rules: ARTICLE_TYPE_RULES[article.type],
-    }),
+    readiness: await withReadinessItemsTx(tx, { article, title: content.title, doc: content.doc, summary: content.summary ?? '' }, base),
     filesNotClean: fileIds.filter((id) => !cleanIds.has(id)),
     invariants,
     translationsCurrent,
     untrusted: article.isUntrusted ? { findings: untrustedFindings(content), confirmed: [...confirmedFor(content, content.untrustedConfirmed ?? null)] } : null,
   };
+}
+
+/** Документ для проверки: изображение без своего описания получает описания медиатеки на всех языках. */
+function withMediaAlts(doc: SolutionDoc, media: Awaited<ReturnType<typeof mediaFactsTx>>): SolutionDoc {
+  if (media.size === 0) return doc;
+  const fill = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(fill);
+    if (node === null || typeof node !== 'object') return node;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) out[key] = fill(value);
+    const { type, attrs } = out as { type?: unknown; attrs?: { fileId?: unknown; alt?: unknown } };
+    if (type === 'image' && attrs && typeof attrs.fileId === 'string' && (typeof attrs.alt !== 'string' || attrs.alt.trim() === '')) {
+      const alts = Object.values(media.get(attrs.fileId.toLowerCase())?.alt ?? {}).filter((alt): alt is string => typeof alt === 'string' && alt.trim() !== '');
+      if (alts.length > 0) out.attrs = { ...attrs, alt: alts.join('\n') };
+    }
+    return out;
+  };
+  return { version: 1, blocks: fill(doc.blocks) as SolutionDoc['blocks'] };
 }
 
 /** Для оригинала: опубликованные переводы не отстали от него. Переводов нет: null. */
@@ -111,6 +135,11 @@ export type PublishInput = {
   allowedDomains: readonly string[];
   /** Отпечатки находок недоверенного текста, отмеченных "Проверено" в окне публикации (веха M5c, решение 30). */
   untrustedConfirmed?: readonly string[];
+  /** Веха K2, задача 4: второй сотрудник последующей проверки срочной правки; открыть статью всем (решение 13). */
+  followUpReviewerId?: string | null;
+  makePublic?: boolean;
+  /** Время задачи kb.publish_due: с ним сверяется время запланированной версии. */
+  now?: Date;
 };
 export type PublishOutcome =
   | { status: 'published'; versionNumber: number }
@@ -118,7 +147,10 @@ export type PublishOutcome =
   | { status: 'conflict' }
   | { status: 'not_found' }
   // Перевод публикуется только при опубликованном оригинале: с ним он сверяется и на него ссылается.
-  | { status: 'no_original' };
+  | { status: 'no_original' }
+  // Веха K2: не пройдено правило пространства, автор версии, версия не согласована для публичной аудитории; первая
+  // публикация срочной не бывает.
+  | { status: 'not_allowed'; reason: Exclude<Extract<PublishCheck, { ok: false }>['reason'], 'state'> | 'urgent_first' };
 
 /**
  * Публикация версии по образцу ТЗ 18.10. Статья заблокирована на время транзакции. Черновик публикуется, только если
@@ -137,8 +169,13 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   const original = isTranslation ? await originalPublishedTx(tx, article) : null;
   if (isTranslation && (article.status !== 'active' || version.state !== 'draft')) return { status: 'conflict' };
   if (isTranslation && !original) return { status: 'no_original' };
-  const republish = article.status === 'archived' && version.state === 'published';
-  if (version.state !== 'draft' && !republish) return { status: 'conflict' };
+  // Веха K2, задача 4: состояние и правило пространства (ТЗ 18.10, assertState и assertFourEyes).
+  const check = await assertPublishAllowedTx(tx, article, { locale: input.locale, versionId: version.versionId, makePublic: input.makePublic === true, now: input.now });
+  if (!check.ok) return check.reason === 'state' ? { status: 'conflict' } : { status: 'not_allowed', reason: check.reason };
+  // Срочная правка (и откат) публикуется только с последующей проверкой второго сотрудника (находка B5, решение 0216):
+  // черновик, помеченный срочным, без него не публикуется. В публичном пространстве то же держит база.
+  if (check.mode === 'direct' && !input.followUpReviewerId && (await isUrgentTx(tx, version.versionId))) return { status: 'not_allowed', reason: 'review' };
+  const republish = check.mode === 'republish';
   const parsed = safeParseSolutionDoc(version.doc);
   if (!parsed.success) return { status: 'not_found' };
   const doc = parsed.data;
@@ -146,7 +183,7 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   const review = await reviewTx(
     tx,
     article,
-    { title: version.title, doc, isMachine: version.isMachine, sourceVersionId: version.sourceVersionId, untrustedConfirmed: version.untrustedConfirmed },
+    { title: version.title, doc, isMachine: version.isMachine, sourceVersionId: version.sourceVersionId, untrustedConfirmed: version.untrustedConfirmed, summary: version.summary },
     input.allowedDomains,
     original,
   );
@@ -172,7 +209,7 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
       .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, input.locale), eq(kbArticleVersions.state, 'draft')))
       .limit(1);
     if (draft) return { status: 'conflict' };
-    const copy = await insertDraftTx(tx, article.articleId, input.locale, { title: version.title, doc, isMachine: false });
+    const copy = await insertDraftTx(tx, article.articleId, input.locale, { title: version.title, doc, isMachine: false, summary: version.summary, productVersion: version.productVersion });
     version = (await versionByIdTx(tx, article.articleId, input.locale, copy.versionId))!;
   }
   // Перевод помнит версию оригинала, с которой сделан (0057, M5m): и машинный, и перевод сотрудника. Перевод сотрудника,
@@ -200,31 +237,18 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
   // 4. Возврат из архива.
   if (article.status === 'archived') await tx.update(kbArticles).set({ status: 'active', archivedOn: null }).where(eq(kbArticles.articleId, article.articleId));
   // 5. Копия для читателей: единственный источник текста для клиента (ТЗ 10.5). Файлы только чистые (проверено выше).
-  const copy = {
-    versionId: version.versionId,
-    articleNumber: article.number,
-    audience: article.audience,
-    // Вид статьи на момент публикации (KB-34); пространство и раздел ставит база из статьи.
-    type: article.type,
-    title: version.title,
-    doc,
-    bodyText: solutionBodyText(doc),
-    slug,
-    moduleIds: article.moduleId ? [article.moduleId] : [],
-    fileIds: collectImageFileIds(doc),
-    originalLocale: article.originalLocale,
-    // Машинный перевод клиент видит с пометкой и ссылкой на оригинал (FR-SOL-06), отставший с пометкой (FR-SOL-18).
-    isMachine: original !== null && version.isMachine,
-    isOutdated: outdated,
-    publishedOn: sql`now()`,
-  };
-  await tx
-    .insert(kbPublished)
-    .values({ articleId: article.articleId, locale: input.locale, ...copy })
-    .onConflictDoUpdate({ target: [kbPublished.articleId, kbPublished.locale], set: copy });
+  const copyVersion = { versionId: version.versionId, locale: input.locale, title: version.title, slug, isMachine: version.isMachine, isOutdated: outdated };
+  await saveCopyTx(tx, article, input.locale, await buildCopyTx(tx, article, copyVersion, doc, original));
+  // 5-K2. Первая публичная публикация (веха K2, решение 13): копия уже получила согласованную версию, теперь статья
+  // открывается всем; копии переводов следуют каскадом, их проверяет триггер копии.
+  if (input.makePublic && article.audience !== 'public') {
+    await refreshOtherCopiesTx(tx, article, input.locale);
+    await tx.update(kbArticles).set({ audience: 'public' }).where(eq(kbArticles.articleId, article.articleId));
+    await writeAudit(tx, { action: 'solution.audience_changed', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, from: article.audience, to: 'public' } });
+  }
   // 5а. Возврат из архива возвращает и переводы (0057, I5c): последняя опубликованная версия каждого языка снова в
   // копии для читателей, с пометкой "устарел" (шаг 6), как после любой новой публикации оригинала.
-  if (article.status === 'archived' && input.locale === article.originalLocale) await restoreTranslationCopiesTx(tx, article, input.locale);
+  if (article.status === 'archived' && input.locale === article.originalLocale) await restoreTranslationCopiesTx(tx, article, input.locale, { versionId: version.versionId, title: version.title, doc });
   // 5б. Теги статьи во всех копиях для читателей (веха K0, задача 4; решение 0192): читатели видят теги публикации.
   await syncPublishedTagsTx(tx, article.articleId);
   // 6. Переводы оригинала отстают от него (FR-SOL-18, решение 9).
@@ -252,11 +276,36 @@ export async function publishTx(tx: Tx, article: ArticleRow, input: PublishInput
       republished: republish || article.status === 'archived',
     },
   });
+  // 8. Веха K2: утверждение самого публикующего, последующая проверка срочной правки.
+  await afterPublishTx(tx, article, { locale: input.locale, versionId: version.versionId, mode: check.mode, followUpReviewerId: input.followUpReviewerId ?? null });
   return { status: 'published', versionNumber: version.number };
 }
 
-/** Копии для читателей опубликованных переводов статьи, кроме языка locale: при возврате из архива. */
-async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<void> {
+async function isUrgentTx(tx: Tx, versionId: string): Promise<boolean> {
+  const [row] = await tx.select({ isUrgent: kbArticleVersions.isUrgent }).from(kbArticleVersions).where(eq(kbArticleVersions.versionId, versionId)).limit(1);
+  return row?.isUrgent === true;
+}
+
+/**
+ * Копии других языков перед тем, как статья открывается всем (решение 0218): база сверяет публичную копию со сборкой
+ * из версии, где описания изображений берутся из медиатеки, поэтому копии пересобираются той же версией с ними.
+ */
+async function refreshOtherCopiesTx(tx: Tx, article: ArticleRow, locale: Locale): Promise<void> {
+  const rows = await tx
+    .select({ locale: kbPublished.locale, versionId: kbPublished.versionId, title: kbPublished.title, slug: kbPublished.slug, isMachine: kbPublished.isMachine, isOutdated: kbPublished.isOutdated })
+    .from(kbPublished)
+    .where(and(eq(kbPublished.articleId, article.articleId), ne(kbPublished.locale, locale)));
+  for (const row of rows) {
+    const [version] = await tx.select({ doc: kbArticleVersions.doc }).from(kbArticleVersions).where(eq(kbArticleVersions.versionId, row.versionId)).limit(1);
+    const parsed = version ? safeParseSolutionDoc(version.doc) : null;
+    if (!parsed?.success) continue;
+    const original = row.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
+    await saveCopyTx(tx, article, row.locale, await buildCopyTx(tx, article, { ...row, freshAlt: true }, parsed.data, original));
+  }
+}
+
+/** Копии для читателей опубликованных переводов статьи, кроме языка locale: при возврате из архива. original: оригинал, опубликованный этой же транзакцией. */
+async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: Locale, original: OriginalText): Promise<void> {
   const rows = await tx
     .select({
       locale: kbArticleTranslations.locale,
@@ -272,26 +321,8 @@ async function restoreTranslationCopiesTx(tx: Tx, article: ArticleRow, locale: L
   for (const row of rows) {
     const parsed = safeParseSolutionDoc(row.doc);
     if (!parsed.success) continue;
-    const copy = {
-      versionId: row.versionId,
-      articleNumber: article.number,
-      audience: article.audience,
-      type: article.type,
-      title: row.title,
-      doc: parsed.data,
-      bodyText: solutionBodyText(parsed.data),
-      slug: row.slug || solutionSlug(row.title),
-      moduleIds: article.moduleId ? [article.moduleId] : [],
-      fileIds: collectImageFileIds(parsed.data),
-      originalLocale: article.originalLocale,
-      isMachine: row.isMachine,
-      isOutdated: true,
-      publishedOn: sql`now()`,
-    };
-    await tx
-      .insert(kbPublished)
-      .values({ articleId: article.articleId, locale: row.locale, ...copy })
-      .onConflictDoUpdate({ target: [kbPublished.articleId, kbPublished.locale], set: copy });
+    const copyVersion = { versionId: row.versionId, locale: row.locale, title: row.title, slug: row.slug || solutionSlug(row.title), isMachine: row.isMachine, isOutdated: true };
+    await saveCopyTx(tx, article, row.locale, await buildCopyTx(tx, article, copyVersion, parsed.data, original));
   }
 }
 

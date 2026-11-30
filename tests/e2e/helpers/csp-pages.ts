@@ -93,6 +93,19 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Пространства базы знаний (веха K0, задача 5): администратор управляет всеми тремя пространствами.
   { route: `${A}/kb/spaces`, path: '/ru/agent/kb/spaces', who: 'admin' },
   { route: `${A}/kb/spaces/[code]`, path: '/ru/agent/kb/spaces/internal', who: 'admin', walk: true },
+  // Список статей базы знаний и новая статья (веха K1, задача 9).
+  { route: `${A}/kb`, path: '/ru/agent/kb', who: 'admin', walk: true },
+  { route: `${A}/kb/new`, path: '/ru/agent/kb/new', who: 'admin' },
+  // Повторно используемые блоки (веха K1, задача 6): последний блок базы браузерных тестов, если его нет, "не найдено".
+  { route: `${A}/kb/blocks`, path: '/ru/agent/kb/blocks', who: 'admin' },
+  { route: `${A}/kb/blocks/[id]`, path: '/ru/agent/kb/blocks/{reusableBlock}', who: 'admin', walk: true },
+  { route: `${A}/kb/media`, path: '/ru/agent/kb/media', who: 'admin' },
+  // Шаблоны статей (веха K1, задача 5): шаблон по умолчанию решения на русском пишет миграция 0151.
+  { route: `${A}/kb/templates`, path: '/ru/agent/kb/templates', who: 'admin' },
+  { route: `${A}/kb/templates/[id]`, path: '/ru/agent/kb/templates/019ad000-0000-7000-8000-000000000001', who: 'admin', walk: true },
+  // Согласование (веха K2, задача 7): "Мои задачи" и страница рецензии решения.
+  { route: `${A}/kb/tasks`, path: '/ru/agent/kb/tasks', who: 'admin' },
+  { route: `${A}/kb/review/[number]`, path: '/ru/agent/kb/review/{solution}', who: 'admin', walk: true },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
   // Вход и одноразовые ссылки.
@@ -149,6 +162,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: `${A}/ideas/[number]/files/[id]`, path: `/ru/agent/ideas/{idea}/files/${NO_ID}`, who: 'admin' },
   { route: `${A}/metrics/export`, path: '/ru/agent/metrics/export', who: 'admin' },
   { route: `${A}/solutions/[number]/files/[id]`, path: `/ru/agent/solutions/{solution}/files/${NO_ID}`, who: 'admin' },
+  { route: `${A}/kb/media/[id]/file`, path: `/ru/agent/kb/media/${NO_ID}/file`, who: 'admin' },
   { route: '[locale]/(auth)/login/smartup', path: '/ru/login/smartup', who: 'guest' },
   { route: '[locale]/(dev)/dev/editor/sample-image', path: '/ru/dev/editor/sample-image', who: 'admin' },
   { route: '[locale]/(portal)/help/a/[ref]/files/[id]', path: `/ru/help/a/{helpRef}/files/${NO_ID}`, who: 'client' },

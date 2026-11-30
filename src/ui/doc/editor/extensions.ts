@@ -14,7 +14,9 @@ import Text from '@tiptap/extension-text';
 import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { CALLOUT_TONES, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId } from '@/modules/hdk/api/doc-rules';
+import { CALLOUT_TONES, CAPTION_MAX, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId } from '@/modules/hdk/api/doc-rules';
+import { InternalCopy } from './internal-copy';
+import { ReusableBlock } from './reusable-block';
 import { moveBlock } from './commands';
 import { assignMissingIds, stableIdsPlugin } from './stable-ids';
 
@@ -36,6 +38,10 @@ declare module '@tiptap/core' {
       toggleCallout: (tone: Tone) => ReturnType;
       /** Перенос блока верхнего уровня выше или ниже. */
       moveBlock: (direction: 'up' | 'down') => ReturnType;
+      /** Веха K1: блок кода из текущего абзаца или обратно. */
+      toggleCodeBlock: () => ReturnType;
+      /** Веха K1: сворачиваемый блок с заголовком и пустым абзацем после текущего блока. */
+      insertDetails: () => ReturnType;
     };
   }
 }
@@ -93,11 +99,18 @@ function createImage(imageSrc: ImageSrcResolver | undefined) {
           },
         },
         alt: { default: null },
+        // Подпись под изображением (KB-37, веха K1). В документе этапа 1 её нет: пустая подпись не сохраняется (convert.ts).
+        caption: {
+          default: null,
+          parseHTML: (element) => element.getAttribute('data-caption')?.slice(0, CAPTION_MAX) ?? null,
+          renderHTML: (attributes) => (typeof attributes.caption === 'string' && attributes.caption !== '' ? { 'data-caption': attributes.caption } : {}),
+        },
       };
     },
     parseHTML() {
       // Изображение из буфера без ссылки на файл решения (file://, data:, другой сайт, любой адрес) не вставляется:
       // файлы решения загружаются в хранилище портала (задача 3), в документ попадает только их идентификатор.
+      // Рисунки data: из вставки вставка превращает в загрузку через карантин (paste-images.ts, веха K1).
       return [{ tag: 'img[data-file-id]', getAttrs: (element) => (isFileId(element.getAttribute('data-file-id')) ? null : false) }];
     },
   }).configure({ inline: false, allowBase64: false });
@@ -250,11 +263,153 @@ function createStep(view: NodeViewRenderer | undefined) {
   });
 }
 
+// Веха K1, задача 1 (KB-37; план K1, решение 2): код, сворачиваемый блок, видео и ссылка на статью.
+
+const CodeBlock = Node.create({
+  name: 'codeBlock',
+  group: 'block',
+  // Только текст без отметок, без подсветки и выбора языка; переводы строки внутри текста.
+  content: 'text*',
+  marks: '',
+  code: true,
+  defining: true,
+  parseHTML() {
+    return [{ tag: 'pre', preserveWhitespace: 'full' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['pre', mergeAttributes({ class: 'doc-code' }, HTMLAttributes), ['code', 0]];
+  },
+  addCommands() {
+    return {
+      toggleCodeBlock:
+        () =>
+        ({ commands }) =>
+          commands.toggleNode('codeBlock', 'paragraph'),
+    };
+  },
+  addKeyboardShortcuts() {
+    // Enter внутри кода переводит строку (newlineInCode ядра), выход из кода: Mod+Enter.
+    return { 'Mod-Enter': () => this.editor.commands.exitCode() };
+  },
+});
+
+const DetailsSummary = Node.create({
+  name: 'detailsSummary',
+  content: 'text*',
+  marks: '',
+  defining: true,
+  isolating: true,
+  parseHTML() {
+    return [{ tag: 'div[data-details-summary]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-details-summary': '', class: 'doc-details-summary' }, HTMLAttributes), 0];
+  },
+});
+
+const Details = Node.create({
+  name: 'details',
+  group: 'block',
+  // Заголовок блока и хотя бы один блок; вложенного сворачиваемого блока нет (схема документа).
+  content: 'detailsSummary (paragraph | bulletList | orderedList | step | image)+',
+  defining: true,
+  parseHTML() {
+    // Только разметка самого редактора (копия внутри документа). Элемент <details> из вставки блоком не становится:
+    // его текст остаётся абзацами (план K1, файлы задачи 1). Вставка снаружи теряет data-атрибуты (word-paste.ts).
+    return [{ tag: 'div[data-details]' }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['div', mergeAttributes({ 'data-details': '', class: 'doc-details' }, HTMLAttributes), 0];
+  },
+  addCommands() {
+    return {
+      insertDetails:
+        () =>
+        ({ commands }) =>
+          commands.insertContent({ type: 'details', content: [{ type: 'detailsSummary' }, { type: 'paragraph' }] }),
+    };
+  },
+});
+
+/** Подписи узлов без текста в документе (видео, ссылка на статью, повторно используемый блок) для показа в редакторе. */
+export type NodeLabels = {
+  video: string;
+  articleLink: (articleNumber: number) => string;
+  reusable: string;
+  reusableOpen: string;
+  /** Название блока и адрес его страницы; блок не виден: null. */
+  reusableBlock: (blockId: string) => { name: string; href: string } | null;
+};
+
+function createVideo(labels: NodeLabels | undefined) {
+  return Node.create({
+    name: 'video',
+    group: 'block',
+    atom: true,
+    selectable: true,
+    draggable: true,
+    addAttributes() {
+      return { provider: { default: null }, videoId: { default: null }, title: { default: '' } };
+    },
+    parseHTML() {
+      // Из вставки видео не создаётся: адрес разбирает только кнопка видео (src/modules/hdk/video.ts).
+      return [];
+    },
+    renderHTML({ node }) {
+      const title = typeof node.attrs.title === 'string' ? node.attrs.title : '';
+      return ['div', { 'data-video': '', class: 'doc-atom' }, ['span', { class: 'doc-atom-label' }, labels?.video ?? ''], ['span', {}, title]];
+    },
+  });
+}
+
+function createArticleLink(labels: NodeLabels | undefined) {
+  return Node.create({
+    name: 'articleLink',
+    group: 'block',
+    atom: true,
+    selectable: true,
+    draggable: true,
+    addAttributes() {
+      return { articleNumber: { default: null } };
+    },
+    parseHTML() {
+      // Из вставки ссылка на статью не создаётся: номер вводит автор, сервер проверяет, что статья ему видна.
+      return [];
+    },
+    renderHTML({ node }) {
+      const number = Number(node.attrs.articleNumber);
+      return ['div', { 'data-article-link': '', class: 'doc-atom' }, ['span', {}, labels ? labels.articleLink(number) : String(number)]];
+    },
+  });
+}
+
+function createReusableBlock(labels: NodeLabels | undefined) {
+  // Узел потока Г (reusable-block.ts) с заставкой: название блока и ссылка на его страницу, содержимого нет.
+  return ReusableBlock.extend({
+    renderHTML({ node, HTMLAttributes }) {
+      const block = typeof node.attrs.blockId === 'string' ? labels?.reusableBlock(node.attrs.blockId) : null;
+      const attrs = mergeAttributes({ 'data-reusable-block': '', class: 'doc-reusable-block doc-atom' }, HTMLAttributes);
+      if (!block) return ['div', attrs, ['span', { class: 'doc-atom-label' }, labels?.reusable ?? '']];
+      return [
+        'div',
+        attrs,
+        ['span', { class: 'doc-atom-label' }, labels?.reusable ?? ''],
+        ['span', {}, block.name],
+        ['a', { href: block.href, target: '_blank', rel: 'noopener' }, labels?.reusableOpen ?? ''],
+      ];
+    },
+  });
+}
+
 export type SolutionExtensionOptions = {
   /** Вид шага с ручкой перетаскивания (React). Без него шаг рисуется разметкой renderHTML: так в тестах модели. */
   stepView?: NodeViewRenderer;
   /** Адрес файла для показа изображения. Без него изображение рисуется без адреса: так в тестах модели. */
   imageSrc?: ImageSrcResolver;
+  /** Веха K1: подписи узлов без текста. Без них узлы рисуются без подписей: так в тестах модели. */
+  nodeLabels?: NodeLabels;
+  /** Веха K1: дополнительные расширения редактора (команда "/"). */
+  extra?: Extensions;
 };
 
 // Подсветка находок проверки FR-SOL-04 (план M5, задача 4): блоки с находками получают класс doc-finding.
@@ -309,6 +464,17 @@ export function createSolutionExtensions(options: SolutionExtensionOptions = {})
     TableRow,
     SolutionTableCell,
     SolutionTableHeader,
+    // Веха K1, задача 6: узел повторно используемого блока (поток Г) с заставкой (поток А, задача 1).
+    createReusableBlock(options.nodeLabels),
+    // Веха K1, задача 1: полный набор блоков KB-37.
+    CodeBlock,
+    Details,
+    DetailsSummary,
+    createVideo(options.nodeLabels),
+    createArticleLink(options.nodeLabels),
+    ...(options.extra ?? []),
+    // Своя копия внутри редактора: ключ копии и перенос узлов без текста (проверка K1-K2, F11 и F13).
+    InternalCopy,
     StableIds,
     Findings,
     UndoRedo,

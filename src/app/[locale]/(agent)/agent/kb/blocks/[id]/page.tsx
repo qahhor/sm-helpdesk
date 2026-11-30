@@ -1,0 +1,203 @@
+import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
+import { Link } from '@/i18n/navigation';
+import { LOCALES } from '@/i18n/locales';
+import { KB_LEVELS, REUSABLE_NAME_MAX, STAFF_AUDIENCES } from '@/modules/hdk/api/constants';
+import { blockDetail } from '@/modules/hdk/api/reusable';
+import { requireStaffActor } from '@/modules/hdu/api';
+import { Alert } from '@/ui/components/alert';
+import { Button } from '@/ui/components/button';
+import { Card, CardContent } from '@/ui/components/card';
+import { FocusNotice } from '@/ui/components/FocusNotice';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { PageHeader } from '@/ui/components/PageHeader';
+import { Select } from '@/ui/components/select';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { DocView } from '@/ui/doc/DocView';
+import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
+import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
+import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../actions';
+import { BlockDraftForm } from './BlockDraftForm';
+
+// Повторно используемый блок (веха K1, задача 6; KB-27, KB-66; решение 0206): название и аудитория, черновик и
+// опубликованная версия на каждом языке, статьи, где блок использован. Пишет автор (уровень 2) пространства-владельца,
+// публикует сотрудник с уровнем 4 в пространстве-владельце и во всех пространствах статей с блоком. Публикация
+// обновляет копии всех статей с блоком на этом языке.
+
+const TOOLBAR_KEYS = [
+  'area',
+  'toolbar',
+  'bold',
+  'italic',
+  'code',
+  'link',
+  'linkPrompt',
+  'heading2',
+  'heading3',
+  'paragraph',
+  'bulletList',
+  'orderedList',
+  'step',
+  'calloutWarning',
+  'calloutInfo',
+  'image',
+  'table',
+  'addRow',
+  'addColumn',
+  'deleteTable',
+  'moveUp',
+  'moveDown',
+  'undo',
+  'redo',
+] as const satisfies readonly (keyof SolutionEditorLabels)[];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
+const DONE = new Set(['created', 'saved', 'published', 'archived']);
+
+export default async function KbBlockPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; error?: string }> }) {
+  const staff = await requireStaffActor();
+  const { id } = await params;
+  if (!UUID.test(id)) notFound();
+  const block = await blockDetail(staff, { blockId: id });
+  if (!block) notFound();
+  const t = await getTranslations('agent');
+  const r = await getTranslations('agent.kb.reusable');
+  const s = await getTranslations('agent.solutions');
+  const toolbar = await getTranslations('dev.editor.toolbar');
+  const d = await getDates();
+  const { done, error } = await searchParams;
+  const canWrite = block.level >= KB_LEVELS.author && block.status === 'active';
+  const viewLabels = { warning: s('view.warning'), info: s('view.info'), step: (n: number) => s('view.step', { n }) };
+  const kbBlocks = await getTranslations('agent.kb.blocks');
+  const kbPaste = await getTranslations('agent.kb.paste');
+  // Веха K1, задача 1: кнопки и команда "/" новых блоков (в блоке нет изображений и другого блока: их не будет и в выборе).
+  const editor: SolutionEditorLabels = { ...(Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as Omit<SolutionEditorLabels, 'blocks'>), blocks: editorBlockLabels(kbBlocks, kbPaste) };
+
+  return (
+    <>
+      <PageHeader
+        title={block.name}
+        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: r('kb'), href: '/agent/kb' }, { label: r('title'), href: '/agent/kb/blocks' }, { label: block.name }]}
+        breadcrumbsLabel={t('breadcrumbs')}
+      />
+      <div className="flex flex-col gap-6">
+        <p className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
+          <span>{r(`audiences.${block.audience}`)}</span>
+          {block.status === 'archived' && <StatusLabel tone="orange">{r('archived')}</StatusLabel>}
+        </p>
+        {done && DONE.has(done) && (
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="success">{r(`done.${done}`)}</Alert>
+          </FocusNotice>
+        )}
+        {error && ERRORS.has(error) && (
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="danger">{r(`errors.${error}`)}</Alert>
+          </FocusNotice>
+        )}
+
+        {canWrite && (
+          <Card className="max-w-prose">
+            <CardContent className="pt-6">
+              <form action={saveBlockMetaAction} className="flex flex-col gap-4" aria-label={r('meta.title')}>
+                <input type="hidden" name="blockId" value={block.blockId} />
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="block-name">{r('fields.name')}</Label>
+                  <Input id="block-name" name="name" required defaultValue={block.name} maxLength={REUSABLE_NAME_MAX} autoComplete="off" />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="block-audience">{r('fields.audience')}</Label>
+                  <Select id="block-audience" name="audience" defaultValue={block.audience} aria-describedby="block-audience-hint">
+                    {STAFF_AUDIENCES.map((audience) => (
+                      <option key={audience} value={audience}>
+                        {r(`audiences.${audience}`)}
+                      </option>
+                    ))}
+                  </Select>
+                  <span id="block-audience-hint" className="text-xs text-secondary-foreground">
+                    {r('fields.audienceHint')}
+                  </span>
+                </div>
+                <SubmitButton variant="secondary" className="self-start">
+                  {r('meta.save')}
+                </SubmitButton>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {LOCALES.map((locale) => {
+          const draft = block.versions.find((v) => v.locale === locale && v.state === 'draft');
+          const published = block.versions.find((v) => v.locale === locale && v.state === 'published');
+          const start = draft?.doc ?? published?.doc ?? { version: 1 as const, blocks: [{ type: 'paragraph' as const, attrs: { id: `blk${locale}start01` } }] };
+          return (
+            <section key={locale} aria-labelledby={`block-${locale}`} className="flex flex-col gap-3" data-locale={locale}>
+              <h2 id={`block-${locale}`} className="text-lg font-semibold">
+                {s(`locales.${locale}`)}
+              </h2>
+              <p className="text-sm text-secondary-foreground">
+                {published ? r('version.published', { number: published.number, date: d.dateTime(published.modifiedOn) }) : r('version.notPublished')}
+                {draft && ` ${r('version.draft', { number: draft.number })}`}
+              </p>
+              {published?.doc && (
+                <Card className="p-4" lang={locale}>
+                  <DocView doc={published.doc} labels={viewLabels} imageSrc={() => ''} />
+                </Card>
+              )}
+              {canWrite && <BlockDraftForm blockId={block.blockId} locale={locale} initial={start} labels={{ editor, save: r('draft.save'), saving: r('draft.saving'), saved: r('draft.saved'), dirty: r('draft.dirty'), errors: { forbidden: r('errors.forbidden'), invalid_input: r('errors.invalid_input'), not_found: r('errors.not_found'), conflict: r('errors.conflict'), failed: r('errors.failed') } }} />}
+              {block.canPublish && block.status === 'active' && (
+                <form action={publishBlockAction} className="flex flex-wrap items-center gap-3">
+                  <input type="hidden" name="blockId" value={block.blockId} />
+                  <input type="hidden" name="locale" value={locale} />
+                  <p className="text-sm text-secondary-foreground">{r('publish.hint', { count: block.usages })}</p>
+                  <SubmitButton size="small" aria-label={r('publish.submitIn', { language: s(`locales.${locale}`) })}>
+                    {r('publish.submit')}
+                  </SubmitButton>
+                </form>
+              )}
+            </section>
+          );
+        })}
+
+        <section aria-labelledby="block-usages" className="flex flex-col gap-2">
+          <h2 id="block-usages" className="text-lg font-semibold">
+            {r('usages.title')}
+          </h2>
+          {block.usageList.length === 0 ? (
+            <p className="text-sm text-secondary-foreground">{r('usages.empty')}</p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-sm">
+              {block.usageList.map((usage) => (
+                <li key={`${usage.articleId}:${usage.locale}:${usage.state}`}>
+                  {/* Ссылка стоит в строке текста: подчёркнута всегда, не только цветом (WCAG 1.4.1; проверка K1-K2, F7). */}
+                  <Link href={`/agent/solutions/${usage.number}?locale=${usage.locale}`} className="text-link underline underline-offset-2">
+                    {s('numberLabel', { number: usage.number })}
+                  </Link>{' '}
+                  <span className="text-secondary-foreground">
+                    {s(`locales.${usage.locale}`)}, {r(`usages.states.${usage.state === 'published' ? 'published' : 'draft'}`)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {block.canPublish && block.status === 'active' && block.usages === 0 && (
+          <form action={archiveBlockAction} className="flex flex-wrap items-center gap-3" data-testid="block-archive">
+            <input type="hidden" name="blockId" value={block.blockId} />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
+              {r('archive.confirm')}
+            </label>
+            <Button type="submit" variant="danger" size="small">
+              {r('archive.submit')}
+            </Button>
+          </form>
+        )}
+      </div>
+    </>
+  );
+}

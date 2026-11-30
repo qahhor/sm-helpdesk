@@ -1,0 +1,186 @@
+'use client';
+
+import { useRouter } from 'next/navigation';
+import { useActionState, useEffect, useState } from 'react';
+import { Alert } from '@/ui/components/alert';
+import { Card } from '@/ui/components/card';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { bulkAction, type BulkState } from './bulk-actions';
+
+// Панель массовых действий списка статей (веха K2, задача 8; KB-55; ТЗ 18.9 строка 4531 "Выбрано: 0 [Перенести]
+// [Сменить владельца] [Тег]"; решение 0215). Флажки строк списка принадлежат форме панели атрибутом form={formId}
+// (name="numbers"): список сам рисует строки, панель считает выбранные и отправляет их одним действием. Итог
+// перечисляет отказы по номерам; после действия список перечитывается. Встраивает в список поток Д.
+
+export type BulkBarLabels = {
+  title: string;
+  /** Шаблоны с подстановками {count}, {done}, {refused}, {number}, {reason}: сырые строки agent.kb.bulk (t.raw). */
+  selected: string;
+  action: string;
+  actions: { move: string; owner: string; tag: string; verify: string };
+  verifyHint: string;
+  space: string;
+  section: string;
+  noSection: string;
+  owner: string;
+  chooseOwner: string;
+  tag: string;
+  chooseTag: string;
+  apply: string;
+  /** Уже с подставленным числом. */
+  max: string;
+  result: string;
+  refusedTitle: string;
+  refusedItem: string;
+  reasons: Record<'not_found' | 'forbidden' | 'conflict' | 'owner_level', string>;
+  errors: Record<'invalid_input' | 'not_found' | 'forbidden', string>;
+};
+
+export type BulkSpace = { code: string; name: string; sections: { sectionId: string; name: string }[] };
+
+const START: BulkState = { status: 'idle' };
+
+/** Подстановка {name} в шаблон без разбора ICU: в шаблонах панели нет форм множественного числа. */
+const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (all, key: string) => (key in values ? String(values[key]) : all));
+
+export function BulkBar({
+  formId,
+  labels,
+  spaces,
+  staff,
+  tags,
+}: {
+  formId: string;
+  labels: BulkBarLabels;
+  spaces: BulkSpace[];
+  staff: { userId: string; name: string }[];
+  tags: { tagId: string; name: string }[];
+}) {
+  const [state, formAction] = useActionState(bulkAction, START);
+  const [count, setCount] = useState(0);
+  const [action, setAction] = useState<'move' | 'owner' | 'tag' | 'verify'>('move');
+  const [spaceCode, setSpaceCode] = useState(spaces[0]?.code ?? '');
+  const router = useRouter();
+
+  // Флажки строк вне панели: число выбранных по событию change и после перечитывания списка.
+  useEffect(() => {
+    const recount = () => setCount(document.querySelectorAll(`input[name="numbers"][form="${formId}"]:checked`).length);
+    recount();
+    document.addEventListener('change', recount);
+    return () => document.removeEventListener('change', recount);
+  }, [formId, state]);
+  useEffect(() => {
+    if (state.status === 'done') router.refresh();
+  }, [state, router]);
+
+  const sections = spaces.find((space) => space.code === spaceCode)?.sections ?? [];
+  return (
+    <Card className="flex flex-col gap-3 p-4" data-testid="kb-bulk-bar">
+      <form id={formId} action={formAction} aria-labelledby={`${formId}-title`} className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <h2 id={`${formId}-title`} className="font-semibold">
+            {labels.title}
+          </h2>
+          <span role="status" className="text-sm text-secondary-foreground" data-testid="kb-bulk-count">
+            {fill(labels.selected, { count })}
+          </span>
+        </div>
+        <div className="grid gap-3 tablet:grid-cols-3">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`${formId}-action`}>{labels.action}</Label>
+            <Select id={`${formId}-action`} name="action" value={action} onChange={(event) => setAction(event.target.value as typeof action)}>
+              {(['move', 'owner', 'tag', 'verify'] as const).map((key) => (
+                <option key={key} value={key}>
+                  {labels.actions[key]}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {action === 'move' && (
+            <>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`${formId}-space`}>{labels.space}</Label>
+                <Select id={`${formId}-space`} name="spaceCode" value={spaceCode} onChange={(event) => setSpaceCode(event.target.value)}>
+                  {spaces.map((space) => (
+                    <option key={space.code} value={space.code}>
+                      {space.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`${formId}-section`}>{labels.section}</Label>
+                <Select id={`${formId}-section`} name="sectionId" defaultValue="" key={spaceCode}>
+                  <option value="">{labels.noSection}</option>
+                  {sections.map((section) => (
+                    <option key={section.sectionId} value={section.sectionId}>
+                      {section.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </>
+          )}
+          {action === 'owner' && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${formId}-owner`}>{labels.owner}</Label>
+              <Select id={`${formId}-owner`} name="ownerId" required defaultValue="">
+                <option value="" disabled>
+                  {labels.chooseOwner}
+                </option>
+                {staff.map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          {action === 'tag' && (
+            <div className="flex flex-col gap-1">
+              <Label htmlFor={`${formId}-tag`}>{labels.tag}</Label>
+              <Select id={`${formId}-tag`} name="tagId" required defaultValue="">
+                <option value="" disabled>
+                  {labels.chooseTag}
+                </option>
+                {tags.map((tag) => (
+                  <option key={tag.tagId} value={tag.tagId}>
+                    {tag.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+          {action === 'verify' && <p className="max-w-prose self-end text-sm text-secondary-foreground">{labels.verifyHint}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <SubmitButton disabled={count === 0}>{labels.apply}</SubmitButton>
+          <span className="text-sm text-secondary-foreground">{labels.max}</span>
+        </div>
+      </form>
+      {state.status === 'error' && <Alert tone="danger">{labels.errors[state.code]}</Alert>}
+      {state.status === 'done' && (
+        <Alert tone={state.refused.length === 0 ? 'success' : 'info'}>
+          <p>{fill(labels.result, { done: state.done.length, refused: state.refused.length })}</p>
+          {state.refused.length > 0 && (
+            <>
+              <p className="font-semibold">{labels.refusedTitle}</p>
+              <ul className="list-disc ps-5" data-testid="kb-bulk-refused">
+                {state.refused.map((item) => (
+                  <li key={item.number}>{fill(labels.refusedItem, { number: item.number, reason: labels.reasons[item.reason] })}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Alert>
+      )}
+    </Card>
+  );
+}
+
+/** Флажок строки списка для панели: принадлежит её форме атрибутом form, подпись с номером статьи. */
+export function BulkCheckbox({ formId, number, label }: { formId: string; number: number; label: string }) {
+  return <input type="checkbox" name="numbers" value={number} form={formId} aria-label={label} className="size-4 accent-primary" />;
+}

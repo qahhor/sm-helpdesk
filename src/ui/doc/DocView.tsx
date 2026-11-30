@@ -1,7 +1,11 @@
 import type { ReactNode } from 'react';
+import { videoPageUrl } from '@/modules/hdk/api/doc-rules';
 import type {
+  ArticleLinkNode,
   Block,
   CalloutNode,
+  CodeBlockNode,
+  DetailsNode,
   ImageNode,
   InlineNode,
   ListItemNode,
@@ -11,7 +15,9 @@ import type {
   StepNode,
   TableNode,
   TextNode,
+  VideoNode,
 } from '@/modules/hdk/doc-schema';
+import type { ReusableBlockNode } from '@/modules/hdk/reusable-node';
 import { cn } from '@/ui/cn';
 
 // Отрисовка документа решения (ТЗ 18.10; план M5, задачи 1 и 2): обход проверенной схемой структуры и
@@ -23,6 +29,14 @@ import { cn } from '@/ui/cn';
 // Изображение в документе это ссылка fileId на файл решения (план M5, решение 16), адрес строит страница по праву
 // читателя (imageSrc): клиенту /help/a/{ref}/files/{fileId} (задача 4), сотруднику адрес рабочего места (задача 3).
 // Без адреса изображение показывается заглушкой с подписью: документ читается и тогда, когда файл недоступен.
+//
+// Веха K1, задача 1 (KB-37; план K1, решения 2 и 17): код как текст в pre, сворачиваемый блок элементом details,
+// подпись изображения в figcaption. Видео заставкой со ссылкой на страницу поставщика (адрес строится из кода
+// поставщика, не из документа): кадра и обращения к сайту видео нет, встраивание по нажатию ждёт решения владельца
+// (вопрос 2 плана K1, CSP frame-src не менялась). Ссылка на статью несёт только номер: заголовок и адрес даёт страница
+// по видимой читателю копии (articleLinks); статья не видна читателю: "Статья недоступна" без заголовка (K-T3).
+// Повторно используемый блок в копии уже подставлен; узел блока виден только сотруднику (предпросмотр черновика)
+// заставкой без содержимого.
 
 export type DocViewLabels = {
   /** Подпись предупреждения. */
@@ -31,12 +45,24 @@ export type DocViewLabels = {
   info: string;
   /** Подпись номера шага для экранного чтения и печати: "Шаг 2". */
   step: (n: number) => string;
+  /** Веха K1: ссылка на статью, которую читатель не видит. Без подписи такая ссылка не показывается. */
+  articleUnavailable?: string;
+  /** Веха K1: подпись ссылки на страницу видео у поставщика. */
+  video?: string;
+  /** Веха K1: заставка повторно используемого блока в предпросмотре сотрудника. */
+  reusable?: string;
+  reusableOpen?: string;
 };
+
+/** Видимая читателю статья по номеру из ссылки; не видна: null. */
+export type DocArticleLinks = (articleNumber: number) => { title: string; href: string } | null;
+/** Повторно используемый блок для заставки сотрудника: название и адрес страницы блока; не виден: null. */
+export type DocReusableBlocks = (blockId: string) => { name: string; href: string } | null;
 
 /** Адрес файла решения по его идентификатору; null: файл показать нельзя. */
 export type DocImageSrc = (fileId: string) => string | null;
 
-type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc };
+type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks };
 
 function TextRun({ node }: { node: TextNode }) {
   let out: ReactNode = node.text;
@@ -71,17 +97,30 @@ function Paragraph({ node }: { node: ParagraphNode }) {
 }
 
 function ImageBlock({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
+  const caption = node.attrs.caption;
+  if (!caption) return <ImageOnly node={node} ctx={ctx} />;
+  return (
+    <figure data-block={node.attrs.id} className="flex flex-col gap-1 self-start">
+      <ImageOnly node={node} ctx={ctx} />
+      <figcaption className="text-sm text-secondary-foreground">{caption}</figcaption>
+    </figure>
+  );
+}
+
+function ImageOnly({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
   const src = ctx.imageSrc?.(node.attrs.fileId) ?? null;
   const alt = node.attrs.alt ?? '';
+  // С подписью идентификатор блока несёт figure.
+  const id = node.attrs.caption ? undefined : node.attrs.id;
   if (!src)
     return (
-      <div data-block={node.attrs.id} role="img" aria-label={alt} className="flex min-h-row items-center justify-center self-start rounded-control border border-dashed border-border bg-card-soft p-3 text-sm text-muted-foreground">
+      <div data-block={id} role="img" aria-label={alt} className="flex min-h-row items-center justify-center self-start rounded-control border border-dashed border-border bg-card-soft p-3 text-sm text-muted-foreground">
         {alt}
       </div>
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element -- файл решения отдаёт портал после проверки прав, оптимизатор выключен
-    <img data-block={node.attrs.id} src={src} alt={alt} loading="lazy" className="max-w-full self-start rounded-control border border-border" />
+    <img data-block={id} src={src} alt={alt} loading="lazy" className="max-w-full self-start rounded-control border border-border" />
   );
 }
 
@@ -168,6 +207,65 @@ function Table({ node }: { node: TableNode }) {
   );
 }
 
+function CodeBlock({ node }: { node: CodeBlockNode }) {
+  return (
+    <pre data-block={node.attrs.id} className="overflow-x-auto rounded-control border border-border bg-card-soft p-3 text-sm">
+      <code>{node.content?.[0]?.text ?? ''}</code>
+    </pre>
+  );
+}
+
+function Details({ node, ctx }: { node: DetailsNode; ctx: Ctx }) {
+  const [summary, ...body] = node.content;
+  return (
+    <details data-block={node.attrs.id} className="flex flex-col gap-2 rounded-control border border-border p-3">
+      <summary className="cursor-pointer font-semibold">{summary.content?.[0]?.text ?? ''}</summary>
+      <div className="mt-2 flex flex-col gap-3">
+        {group(body as Block[]).map((item) =>
+          Array.isArray(item) ? <Steps key={item[0]!.attrs.id} steps={item} ctx={ctx} /> : <BlockView key={item.attrs.id} block={item} ctx={ctx} />,
+        )}
+      </div>
+    </details>
+  );
+}
+
+function Video({ node, ctx }: { node: VideoNode; ctx: Ctx }) {
+  return (
+    <div data-block={node.attrs.id} data-video={node.attrs.provider} className="flex flex-col gap-2 rounded-control border border-border bg-card-soft p-3">
+      {node.attrs.title && <span className="font-semibold">{node.attrs.title}</span>}
+      <a href={videoPageUrl(node.attrs.provider, node.attrs.videoId)} rel="noopener noreferrer nofollow" target="_blank" className="self-start text-sm">
+        {ctx.labels.video ?? node.attrs.title}
+      </a>
+    </div>
+  );
+}
+
+function ArticleLink({ node, ctx }: { node: ArticleLinkNode; ctx: Ctx }) {
+  const target = ctx.articleLinks?.(node.attrs.articleNumber) ?? null;
+  if (!target)
+    return ctx.labels.articleUnavailable ? (
+      <p data-block={node.attrs.id} className="text-sm text-muted-foreground">
+        {ctx.labels.articleUnavailable}
+      </p>
+    ) : null;
+  return (
+    <a data-block={node.attrs.id} href={target.href} className="self-start">
+      {target.title}
+    </a>
+  );
+}
+
+function ReusablePlaceholder({ node, ctx }: { node: ReusableBlockNode; ctx: Ctx }) {
+  const block = ctx.reusableBlocks?.(node.attrs.blockId) ?? null;
+  return (
+    <div data-block={node.attrs.id} data-reusable-block="" className="flex flex-wrap items-center gap-2 rounded-control border border-dashed border-border bg-card-soft p-3 text-sm">
+      <span className="text-muted-foreground">{ctx.labels.reusable}</span>
+      {block && <span className="font-semibold">{block.name}</span>}
+      {block && ctx.labels.reusableOpen && <a href={block.href}>{ctx.labels.reusableOpen}</a>}
+    </div>
+  );
+}
+
 function BlockView({ block, ctx }: { block: Exclude<Block, StepNode>; ctx: Ctx }) {
   switch (block.type) {
     case 'heading': {
@@ -189,6 +287,16 @@ function BlockView({ block, ctx }: { block: Exclude<Block, StepNode>; ctx: Ctx }
       return <Table node={block} />;
     case 'image':
       return <ImageBlock node={block} ctx={ctx} />;
+    case 'codeBlock':
+      return <CodeBlock node={block} />;
+    case 'details':
+      return <Details node={block} ctx={ctx} />;
+    case 'video':
+      return <Video node={block} ctx={ctx} />;
+    case 'articleLink':
+      return <ArticleLink node={block} ctx={ctx} />;
+    case 'reusableBlock':
+      return <ReusablePlaceholder node={block} ctx={ctx} />;
   }
 }
 
@@ -208,7 +316,7 @@ function group(blocks: Block[]): (Exclude<Block, StepNode> | StepNode[])[] {
 function hasContent(node: unknown): boolean {
   if (node === null || typeof node !== 'object') return false;
   const { type, text, content } = node as { type?: unknown; text?: unknown; content?: unknown };
-  if (type === 'image') return true;
+  if (type === 'image' || type === 'video' || type === 'articleLink' || type === 'reusableBlock') return true;
   if (type === 'text') return typeof text === 'string' && text.trim() !== '';
   return Array.isArray(content) && content.some(hasContent);
 }
@@ -236,17 +344,23 @@ export function DocView({
   doc,
   labels,
   imageSrc,
+  articleLinks,
+  reusableBlocks,
   className,
   hideEmptySections = false,
 }: {
   doc: SolutionDoc;
   labels: DocViewLabels;
   imageSrc?: DocImageSrc;
+  /** Веха K1: видимые читателю статьи для ссылок на статью. */
+  articleLinks?: DocArticleLinks;
+  /** Веха K1: названия повторно используемых блоков для заставки сотрудника. */
+  reusableBlocks?: DocReusableBlocks;
   className?: string;
   /** Страница клиента: разделы без содержимого не показываются. Сотруднику в предпросмотре они видны. */
   hideEmptySections?: boolean;
 }) {
-  const ctx: Ctx = { labels, imageSrc };
+  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks };
   const blocks = hideEmptySections ? withoutEmptySections(doc.blocks) : doc.blocks;
   return (
     <div className={cn('flex flex-col gap-3 break-words [&_a]:text-link [&_a]:underline [&_code]:rounded-control [&_code]:bg-card-soft [&_code]:px-1', className)}>

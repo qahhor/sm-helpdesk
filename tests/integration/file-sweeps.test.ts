@@ -33,7 +33,13 @@ const later = (minutes: number) => new Date(Date.now() + minutes * 60_000);
 const png = new Uint8Array([137, 80, 78, 71]);
 
 async function kbFile(): Promise<string> {
-  const id = (await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'quarantine/kb/' || uuidv7(), 'a.png', 'image/png', 4) returning file_id`, [articleId])).rows[0].file_id as string;
+  // С вехи K1 (задача 4) изображение решения это строка медиатеки в пространстве статьи.
+  const id = (
+    await pools.root.query(
+      `insert into hdk_media (media_id, space_id, storage_key, file_name, mime, size) select g.id, space_id, 'quarantine/kb/' || g.id, 'a.png', 'image/png', 4 from hdk_articles, (select uuidv7() as id) g where article_id = $1 returning media_id`,
+      [articleId],
+    )
+  ).rows[0].media_id as string;
   return id;
 }
 async function ideaFile(): Promise<string> {
@@ -57,7 +63,7 @@ test('файл решения: свежий не трогается, загру�
   // Сутки без итога: файл не принят, карантин очищен, больше не ставится.
   jobs.sent.length = 0;
   expect(await sweepSolutionFiles(system, later(24 * 60 + 1))).toEqual({ requeued: 0, failed: 2 });
-  expect((await pools.root.query(`select scan_status from hdk_article_files where file_id = any($1)`, [[uploaded, abandoned]])).rows.map((r) => r.scan_status)).toEqual(['rejected', 'rejected']);
+  expect((await pools.root.query(`select scan_status from hdk_media where media_id = any($1)`, [[uploaded, abandoned]])).rows.map((r) => r.scan_status)).toEqual(['rejected', 'rejected']);
   expect(await storage.head(fileQuarantineKey(uploaded))).toBeNull();
   expect(sent('kb.scan')).toEqual([]);
 });
@@ -75,6 +81,6 @@ test('изображение идеи: то же правило обхода', a
 
 test('проверенные файлы обход не трогает', async () => {
   const clean = await kbFile();
-  await pools.root.query(`update hdk_article_files set scan_status = 'clean' where file_id = $1`, [clean]);
+  await pools.root.query(`update hdk_media set scan_status = 'clean' where media_id = $1`, [clean]);
   expect(await sweepSolutionFiles(system, later(24 * 60 + 1))).toEqual({ requeued: 0, failed: 0 });
 });

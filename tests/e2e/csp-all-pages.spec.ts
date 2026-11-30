@@ -51,6 +51,8 @@ test.beforeAll(async ({}, info) => {
     macro: await found('macro', `select macro_id as v from hdw_macros order by created_on desc`, NO_ID),
     rule: await found('rule', `select rule_id as v from hdw_rules order by created_on desc`, NO_ID),
     webhook: await found('webhook', `select endpoint_id as v from hdw_webhook_endpoints order by created_on desc`, NO_ID),
+    // Повторно используемый блок (веха K1, задача 6): последний созданный, иначе "не найдено".
+    reusableBlock: await found('reusableBlock', `select block_id as v from hdk_reusable_blocks order by created_on desc`, NO_ID),
   };
 });
 

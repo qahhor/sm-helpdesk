@@ -4,6 +4,7 @@ import { getEnv } from '@/env';
 import { safeParseSolutionDoc, type SolutionDoc } from '@/modules/hdk/api/doc';
 import { Alert } from '@/ui/components/alert';
 import { DocView } from '@/ui/doc/DocView';
+import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { showcaseEnabled } from '@/ui/showcase';
 import { TrialEditor } from './TrialEditor';
@@ -61,7 +62,9 @@ export default async function EditorTrialPage({ searchParams }: PageProps<'/[loc
 
   const saved = decode(param);
   const doc = saved && saved !== 'invalid' ? saved : sample;
-  const toolbar = (key: keyof SolutionEditorLabels) => t(`toolbar.${key}`);
+  const toolbar = (key: Exclude<keyof SolutionEditorLabels, 'blocks'>) => t(`toolbar.${key}`);
+  const kbBlocks = await getTranslations('agent.kb.blocks');
+  const kbPaste = await getTranslations('agent.kb.paste');
   const labels: SolutionEditorLabels = {
     area: toolbar('area'),
     toolbar: toolbar('toolbar'),
@@ -87,6 +90,8 @@ export default async function EditorTrialPage({ searchParams }: PageProps<'/[loc
     moveDown: toolbar('moveDown'),
     undo: toolbar('undo'),
     redo: toolbar('redo'),
+    // Веха K1, задача 1: полный набор блоков и команда "/" (проба вставки kb-editor-blocks.spec.ts).
+    blocks: editorBlockLabels(kbBlocks, kbPaste),
   };
 
   return (

@@ -13,6 +13,7 @@ export const DATE_FORMAT_ALLOWED = {
   'src/modules/hdt/sla.ts': 'разбор стенного времени пояса календаря для расчёта сроков',
   'src/modules/hdt/core/housekeeping.ts': 'ключ месяца по Ташкенту для ежемесячной уборки',
   'src/modules/hdu/api/orgs.ts': 'сегодняшняя дата ГГГГ-ММ-ДД для сравнения со сроком договора',
+  'src/modules/hdk/freshness.ts': 'дата ГГГГ-ММ-ДД по Ташкенту для срока последующей проверки по рабочим дням (решение 0213)',
   'src/modules/hdr/input.ts': 'проверка имени часового пояса: Intl бросает ошибку на неизвестный пояс',
   'src/cli/seed-pilot-schema.ts': 'проверка имени часового пояса в настройках пилота',
   'src/app/[locale]/(agent)/agent/settings/audit/page.tsx': 'смещение пояса и значение поля ввода даты фильтра журнала (ГГГГ-ММ-ДД)',

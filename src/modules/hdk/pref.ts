@@ -17,8 +17,14 @@ export const CLIENT_AUDIENCES = ['public', 'clients'] as const satisfies readonl
 export const STAFF_AUDIENCES = ['internal', 'clients'] as const satisfies readonly KbAudience[];
 export const ARTICLE_STATUSES = ['active', 'archived'] as const;
 export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
-export const VERSION_STATES = ['draft', 'published', 'superseded'] as const;
+/**
+ * Состояния версии (ТЗ 18.8, строка 4363; веха K2, задача 1): черновик, на проверке, утверждена, запланирована,
+ * опубликована, заменена, отклонена. Переходы в src/modules/hdk/flow.ts и в триггере базы (миграция 0160).
+ */
+export const VERSION_STATES = ['draft', 'in_review', 'approved', 'scheduled', 'published', 'superseded', 'rejected'] as const;
 export type VersionState = (typeof VERSION_STATES)[number];
+/** Рабочие состояния: такая версия у языка одна (индекс hdk_article_versions_u3, решение 2 плана K2). */
+export const WORKING_STATES = ['draft', 'in_review', 'approved'] as const satisfies readonly VersionState[];
 /** Состояние последней задачи модели для языка статьи (миграция 0073; план M5, задачи 6 и 7). */
 export const AI_JOB_STATUSES = ['pending', 'ready', 'not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'] as const;
 export type AiJobStatus = (typeof AI_JOB_STATUSES)[number];
@@ -26,8 +32,6 @@ export const TRANSLATION_STATUSES = ['machine', 'reviewed', 'outdated'] as const
 export type TranslationStatus = (typeof TRANSLATION_STATUSES)[number];
 export const FILE_MIMES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 export type FileMime = (typeof FILE_MIMES)[number];
-/** Изображение решения до 10 МБ (решение 13). */
-export const FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const FILE_SCAN_STATUSES = ['pending', 'clean', 'infected', 'rejected'] as const;
 export type FileScanStatus = (typeof FILE_SCAN_STATUSES)[number];
 export const SEARCH_KINDS = ['article', 'idea'] as const;
@@ -59,7 +63,6 @@ export const REVIEW_MIN_OUTCOMES = 10;
 export const REVIEW_NOT_HELPED_PERCENT = 40;
 /** Ключи хранилища файлов решений: карантин до проверки и постоянное место (решение 16). */
 export const fileQuarantineKey = (fileId: string): string => `quarantine/kb/${fileId}`;
-export const fileStorageKey = (articleId: string, fileId: string): string => `files/kb/${articleId}/${fileId}`;
 /** Настройка администратора: домены, на которые можно ссылаться из решения (FR-SOL-04). */
 export const ALLOWED_DOMAINS_SETTING = 'kb.allowed_domains';
 /** Сколько доменов принимает настройка. */
@@ -136,3 +139,143 @@ export const ARTICLE_TYPE_RULES: Record<ArticleType, { audiences: readonly KbAud
 /** Теги (веха K0, задача 4; решение 0192): название до 60 знаков на языке (hdk_tags_c1, c2), у статьи до 20 тегов. */
 export const TAG_NAME_MAX = 60;
 export const ARTICLE_TAGS_MAX = 20;
+
+// --- Веха K1, задача 2: версии, поле "коротко", версия Smartup (KB-02, KB-61; решение 0202) ---
+
+/** Поле "коротко": до 300 знаков (hdk_article_versions_c7, hdk_published_c9) и не больше двух предложений (код). */
+export const SUMMARY_MAX = 300;
+export const SUMMARY_SENTENCES_MAX = 2;
+/**
+ * Обязательность поля "коротко" при публикации (вопрос 1 плана K1 ждёт владельца). false: пункт готовности только
+ * предупреждает; true: пустое поле закрывает публикацию всех видов, кроме ai_fragment.
+ */
+export const SUMMARY_REQUIRED = false;
+/** Версия Smartup, для которой актуальна статья: 5.12 или 5.12.3 (hdk_article_versions_c8, hdk_published_c10). */
+export const PRODUCT_VERSION_PATTERN = /^[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,4})?$/;
+export const PRODUCT_VERSION_MAX = 12;
+/** Что изменилось в версии, для истории: до 500 знаков (hdk_article_versions_c9). */
+export const CHANGE_NOTE_MAX = 500;
+
+// --- Веха K1, задача 3: блокировка черновика (KB-45; решение 0203) ---
+
+/** Блокировка истекает через 2 минуты без сохранения или сигнала редактора. */
+export const LOCK_TTL_MS = 120_000;
+/** Сигнал открытого редактора держателя: раз в 30 секунд. */
+export const LOCK_HEARTBEAT_MS = 30_000;
+/** Второй сотрудник проверяет, свободен ли черновик, раз в 5 секунд, пока ждёт передачи. */
+export const LOCK_POLL_MS = 5_000;
+// --- Шаблоны статей (веха K1, задача 5; KB-31, UX-W-12; решение 0205) ---
+
+/** Виды с шаблоном (hdk_templates_c1): у ai_fragment шаблона нет (KB-28 в K4). */
+export const TEMPLATE_TYPES = ['solution', 'instruction', 'faq', 'release_note', 'regulation'] as const satisfies readonly ArticleType[];
+export type TemplateType = (typeof TEMPLATE_TYPES)[number];
+/** Название шаблона до 120 знаков (hdk_templates_c3), порядок от 0 до 10000 (c5). */
+export const TEMPLATE_NAME_MAX = 120;
+export const TEMPLATE_POSITION_MAX = 10_000;
+
+// --- Заметки для сотрудников (веха K1, задача 7; KB-38; решение 0207) ---
+
+/** Заметка до 5000 знаков (hdk_staff_notes_c1); на экране статьи до 200 заметок. */
+export const STAFF_NOTE_MAX = 5000;
+export const STAFF_NOTES_LIMIT = 200;
+
+// --- Список статей базы знаний (веха K1, задача 9; ТЗ 18.9; решение 18 плана K1) ---
+
+/** Сколько строк показывает список /agent/kb за раз; поиск по заголовку до 200 знаков. */
+export const KB_LIST_LIMIT = 200;
+export const KB_LIST_QUERY_MAX = 200;
+/** Статус языка в списке: нет, только черновик, опубликован, опубликован машинный, устарел после правки оригинала. */
+export const KB_LANGUAGE_STATES = ['none', 'draft', 'published', 'machine', 'outdated'] as const;
+export type KbLanguageState = (typeof KB_LANGUAGE_STATES)[number];
+
+// --- Повторно используемые блоки (веха K1, задача 6; KB-27, KB-66; решение 0206) ---
+
+/** Название блока до 120 знаков (hdk_reusable_blocks_c1); блоков в списке до 200. */
+export const REUSABLE_NAME_MAX = 120;
+export const REUSABLE_LIST_LIMIT = 200;
+
+// --- Согласование (веха K2, поток А: задачи 2 и 6; ТЗ 18.7, 18.8 строки 4376-4377; решения 4-8, 19 плана K2) ---
+
+/** Вид строки рецензии: шаг правила, самопубликация по правилу в один шаг, последующая проверка срочной правки. */
+export const REVIEW_KINDS = ['step', 'self', 'follow_up'] as const;
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
+/** Состояние строки рецензии (hdk_reviews_c2). */
+export const REVIEW_STATES = ['requested', 'approved', 'changes_requested', 'reset', 'cancelled'] as const;
+export type ReviewState = (typeof REVIEW_STATES)[number];
+/** Замечание и ответ рецензии до 2000 знаков (hdk_review_comments_c1). */
+export const REVIEW_COMMENT_MAX = 2000;
+/** Правило Справки по умолчанию (миграция 0161, вопрос 3 плана K2 не отвечен): два шага, последний утверждает care. */
+export const HELP_DEFAULT_POLICY = { steps: 2, self_publish: false, final_roles: ['care'] } as const;
+
+// Веха K2, поток Г (задачи 7 и 8; решения 0214, 0215).
+/** Строк в группе "Мои задачи" (UX-W-10): больше открывается списком статей. */
+export const TASKS_GROUP_LIMIT = 50;
+/** Статей в одном массовом действии (KB-55, решение 20 плана K2). */
+export const BULK_MAX = 200;
+export const BULK_ACTIONS = ['move', 'owner', 'tag', 'verify'] as const;
+export type BulkAction = (typeof BULK_ACTIONS)[number];
+/** Почему статья не вошла в массовое действие: не видна, нет уровня, не помещается в пространство, владелец без уровня автора. */
+export const BULK_REFUSALS = ['not_found', 'forbidden', 'conflict', 'owner_level'] as const;
+export type BulkRefusal = (typeof BULK_REFUSALS)[number];
+
+// --- Публикация и актуальность (веха K2, поток В: задачи 4 и 5; KB-21, KB-24, KB-44; решения 10-12, 16, 17 плана K2) ---
+
+/** Дата отложенной публикации не раньше чем через 5 минут (решение 11 плана K2). */
+export const SCHEDULE_MIN_LEAD_MS = 5 * 60_000;
+/** Дата архива и отложенной публикации не дальше двух лет. */
+export const SCHEDULE_MAX_AHEAD_MS = 2 * 366 * 24 * 60 * 60_000;
+/**
+ * Сроки согласования, которые ждут подтверждения владельца (вопросы 4 и 5 плана K2, решение 0213): последующая проверка
+ * срочной правки за 3 рабочих дня по рабочему календарю; срок актуальности 180 суток от публикации оригинала, у статей,
+ * опубликованных до K2, от даты выкладки (миграция 0165 пишет то же число). Меняются только здесь и в миграции.
+ */
+export const FOLLOW_UP_WORKING_DAYS = 3;
+export const VERIFY_PERIOD_DAYS = 180;
+/** Задача актуальности, не закрытая 14 суток, уходит управляющим пространства один раз (SK7, ТЗ 4306). */
+export const VERIFY_ESCALATION_DAYS = 14;
+/** Причины пометки "требует проверки" (hdk_articles_c14): срок истёк, релиз модуля (K6), отзывы (K3), вручную. */
+export const NEEDS_REVIEW_REASONS = ['expired', 'release', 'feedback', 'manual'] as const;
+export type NeedsReviewReason = (typeof NEEDS_REVIEW_REASONS)[number];
+/** Часовой пояс календарных дат актуальности ("проверена до") и рабочих дней последующей проверки. */
+export const KB_DAY_TIME_ZONE = 'Asia/Tashkent';
+
+// --- Медиатека и персональные данные на снимках (веха K1, задачи 4 и 8; KB-41, KB-59, UX-W-18; решения 0204, 0208) ---
+
+/** Новое изображение медиатеки до 5 МБ (KB-59; вопрос 5 плана K1). Перенесённые изображения этапа 1 до 10 МБ остаются. */
+export const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+/** Описание изображения на языке до 300 знаков (hdk_media_c6). */
+export const MEDIA_ALT_MAX = 300;
+/** Описание изображения по языкам: пустой язык не хранится. */
+export type MediaAlt = Partial<Record<'ru' | 'uz' | 'en', string>>;
+/** Сколько строк показывает медиатека за раз. */
+export const MEDIA_LIST_LIMIT = 200;
+/** Ключи хранилища изображения медиатеки: карантин до проверки (тот же, что у файлов решения) и постоянное место (ключи хранилища начинаются с quarantine или files). */
+export const mediaQuarantineKey = (mediaId: string): string => `quarantine/kb/${mediaId}`;
+export const mediaStorageKey = (mediaId: string): string => `files/kb/media/${mediaId}`;
+/**
+ * Ключи хранилища, которые удаляются вместе с изображением (решение 0218): карантин и постоянный ключ медиатеки, у
+ * перенесённого файла решения этапа 1 его ключ files/kb/<статья>/<id>. Чужой ключ строки (записанный в обход) не
+ * удаляется никогда.
+ */
+export function ownMediaKeys(mediaId: string, storageKey: string): string[] {
+  const id = mediaId.toLowerCase();
+  const keys = [mediaQuarantineKey(id), mediaStorageKey(id)];
+  if (new RegExp(`^files/kb/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/${id}$`).test(storageKey)) keys.push(storageKey);
+  return keys;
+}
+/** Префикс постоянных ключей: новые изображения (files/kb/media/<id>) и перенесённые файлы решений этапа 1 (files/kb/<статья>/<id>). */
+export const MEDIA_STORED_PREFIXES = ['files/kb/'] as const;
+/** Состояние поиска персональных данных на снимке (hdk_media_c10). */
+export const OCR_STATUSES = ['pending', 'clean', 'found', 'skipped', 'failed'] as const;
+export type OcrStatus = (typeof OCR_STATUSES)[number];
+/** Что ищется на снимке: то же, что в тексте статьи (findInText), без серверов и путей. */
+export const OCR_FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl'] as const;
+export type OcrFindingKind = (typeof OCR_FINDING_KINDS)[number];
+/** Прямоугольник находки в долях стороны снимка (0..1): разметка переводит его в точки холста. */
+export type OcrBox = { x: number; y: number; w: number; h: number };
+/** Находка без распознанного текста (hdk_media_c11). */
+export type OcrFinding = { kind: OcrFindingKind; box: OcrBox };
+/** Находок на одном снимке не больше 200: остальные не сохраняются (предложение размыть уже есть). */
+export const OCR_FINDINGS_MAX = 200;
+/** Заменённый размытым снимок без использований удаляет уборка через сутки. */
+export const MEDIA_REPLACED_TTL_MS = 24 * 60 * 60 * 1000;

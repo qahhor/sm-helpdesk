@@ -102,13 +102,20 @@
         "idea_dev_task_closed": "The development task of idea I-{idea} is closed",
         "ai_budget": "{percent, select, 100 {AI spending limit reached: the assistant is off until the end of the month} other {AI spending at 80% of the limit: organisations cut off {orgs}}}",
         "problem_update": "Known problem update in SUP-{number}",
-        "problem_dev_task": "Development task {ref} changed status: update the status of problem KP-{problem}"
+        "problem_dev_task": "Development task {ref} changed status: update the status of problem KP-{problem}",
+        "kb_review_requested": "Article {number} is waiting for your review",
+        "kb_review_returned": "Article {number} was returned to you for rework",
+        "kb_review_approved": "Article {number} was approved",
+        "kb_follow_up_requested": "Urgent edit of article {number} is waiting for your review",
+        "kb_schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
+        "kb_verify_due": "Article {number}: confirm that it is up to date",
+        "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days"
       },
       "settings": {
         "title": "Emails",
         "intro": "Notifications in the portal always arrive. Here you choose which emails to get.",
         "own": "About my requests",
-        "watched": "About colleagues’ requests I follow",
+        "watched": "About colleagues' requests I follow",
         "mention": "About mentions in notes",
         "breach": "About missed deadlines",
         "save": "Save",
@@ -651,7 +658,9 @@
       "view": {
         "warning": "Warning",
         "info": "Note",
-        "step": "Step {n}"
+        "step": "Step {n}",
+        "articleUnavailable": "Article unavailable",
+        "video": "Watch on the video site"
       },
       "feedback": {
         "question": "Did this solution help?",
@@ -660,7 +669,9 @@
         "thanks": "Thank you! Glad it worked.",
         "sorry": "Sorry about that. Create a request and we will sort it out together.",
         "failed": "Could not send your answer. Try later."
-      }
+      },
+      "summary": "In short",
+      "productVersion": "Applies to Smartup version {version}"
     },
     "tez": {
       "signature": "Tez · AI assistant",
@@ -784,7 +795,8 @@
         "metrics": "Metrics",
         "digests": "Digests",
         "aiReview": "AI answer review",
-        "all": "All settings"
+        "all": "All settings",
+        "kb": "Knowledge base"
       }
     },
     "breadcrumbs": "Path",
@@ -1451,7 +1463,9 @@
             "created_from_candidate": "Solution created from a candidate",
             "created_from_code": "Solution draft created from an error catalog entry",
             "space_changed": "Solution moved to another space or section",
-            "type_changed": "Solution type changed"
+            "type_changed": "Solution type changed",
+            "edit_started": "Editing of a published solution started",
+            "rolled_back": "Solution rolled back to an earlier version"
           },
           "client": {
             "embed_session": "Widget session inside Smartup"
@@ -1547,7 +1561,35 @@
             "spaces_distributed": "Solutions placed into module sections",
             "tag_saved": "Knowledge base tag saved",
             "tag_deleted": "Knowledge base tag deleted",
-            "article_tagged": "Solution tags changed"
+            "article_tagged": "Solution tags changed",
+            "template_saved": "Article template saved",
+            "template_deleted": "Article template deleted",
+            "staff_note_saved": "Staff note saved",
+            "staff_note_deleted": "Staff note deleted",
+            "reusable_saved": "Reusable block saved",
+            "reusable_published": "Reusable block published",
+            "reusable_archived": "Reusable block archived",
+            "review_requested": "Article sent for review",
+            "review_approved": "Article review step approved",
+            "review_returned": "Article returned to the author",
+            "review_reset": "Article approval reset",
+            "version_rejected": "Article version rejected",
+            "version_scheduled": "Article publication date set",
+            "schedule_cancelled": "Article publication date cancelled",
+            "schedule_stale": "Scheduled publication skipped: the article has changed",
+            "urgent_published": "Urgent article fix published",
+            "follow_up_closed": "Follow-up check of an urgent fix closed",
+            "archive_scheduled": "Article archive date set",
+            "archived_by_date": "Article archived on its date",
+            "verified": "Article confirmed as up to date",
+            "needs_review_marked": "Article marked as needing review",
+            "verify_escalated": "Article verification passed to the space managers",
+            "owner_changed": "Article owner changed",
+            "bulk_action": "Bulk action on articles",
+            "lock_handed_over": "Article draft handed over to another author",
+            "media_saved": "Media library image description saved",
+            "media_deleted": "Media library image deleted",
+            "ocr_blurred": "Screenshot replaced with a blurred copy"
           }
         },
         "words": {
@@ -1638,7 +1680,7 @@
         "clock": "Counting",
         "clockBusiness": "Working hours",
         "clock24x7": "Round the clock",
-        "firstResponseHint": "60 minutes is 1 hour, 480 minutes is 8 hours. A target in working days falls at the same time of day; outside that day’s hours it moves to the end of the working day.",
+        "firstResponseHint": "60 minutes is 1 hour, 480 minutes is 8 hours. A target in working days falls at the same time of day; outside that day's hours it moves to the end of the working day.",
         "calendarTitle": "Working hours",
         "timeZone": "Time zone",
         "week": "Weekly schedule",
@@ -3815,7 +3857,8 @@
         "notHelped": "Did not help",
         "updated": "Changed",
         "assistant": "Assistant answers",
-        "staffUseful": "Useful to staff"
+        "staffUseful": "Useful to staff",
+        "verifiedUntil": "Verified until"
       },
       "locales": {
         "ru": "Russian",
@@ -3846,7 +3889,8 @@
         "language": "Language",
         "any": "Any",
         "apply": "Show",
-        "review": "Needs review"
+        "review": "Needs review",
+        "verification": "Needs verification"
       },
       "fields": {
         "title": "Title",
@@ -3975,7 +4019,20 @@
         "notReady": "The solution is not ready to publish yet: see the items above.",
         "conflict": "The text was changed in another tab. Open the latest version.",
         "failed": "Could not publish. Try again.",
-        "published": "Solution published."
+        "published": "Solution published.",
+        "notAllowed": {
+          "review": "In this space an article is reviewed first: send it for review in the \"Approval\" panel.",
+          "four_eyes": "The author does not publish their own article: another publisher must publish it.",
+          "public": "Only a version approved by the space policy by someone other than the author can be opened to everyone.",
+          "urgent_first": "Only an edit of an already published article can be urgent: send the first version for review."
+        },
+        "urgent": {
+          "label": "Urgent edit: publish now, without review before publishing",
+          "hint": "A second staff member checks an urgent edit after it is published. Use it for a typo or a wrong step.",
+          "reviewer": "Follow-up check",
+          "none": "Nobody to choose: the space has no other staff member with the reviewer level.",
+          "choose": "Choose a staff member"
+        }
       },
       "archive": {
         "hint": "Clients do not see an archived solution; the old link says it no longer applies.",
@@ -4093,7 +4150,10 @@
         "moved": "The solution is now in the \"{space}\" space.",
         "conflict": "The space does not accept articles visible this widely. Turn on \"Staff only\" first.",
         "error": "Could not save the space and section. Try again."
-      }
+      },
+      "flowLocked": "The article is \"{state}\": while approval is in progress the text does not change. Approval actions are below.",
+      "verification": "Needs verification",
+      "expired": "overdue"
     },
     "ideas": {
       "title": "Ideas",
@@ -4996,6 +5056,742 @@
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
           "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+        },
+        "policy": {
+          "title": "Approval rule",
+          "intro": "How many review steps an article goes through before publication and who approves the last step. The change is written to the audit log and needs a recent sign-in.",
+          "steps": "Review steps",
+          "stepsHint": "From 1 to {max}.",
+          "selfPublish": "A publisher may approve and publish their own article",
+          "selfPublishHint": "If off, the author does not approve or publish their own article: another staff member does.",
+          "finalRoles": "The last step is approved by",
+          "finalRolesHint": "If no role is selected, any staff member with the reviewer level approves.",
+          "notifyEmail": "Send approval emails",
+          "notifyEmailHint": "In addition to the portal notification, the reviewer and the author get an email.",
+          "save": "Save rule",
+          "done": "The approval rule is saved.",
+          "errors": {
+            "forbidden": "The rule is changed by the space manager.",
+            "stale_session": "The rule can be changed only after a recent sign-in: sign in again.",
+            "invalid_input": "Check the rule fields.",
+            "not_found": "The space was not found.",
+            "conflict_space": "The space has already changed: refresh the page."
+          },
+          "reauth": "Sign in again"
+        }
+      },
+      "tasks": {
+        "nav": "My tasks",
+        "title": "My tasks",
+        "intro": "Articles waiting for your action. Only spaces you have access to are listed.",
+        "kb": "Knowledge base",
+        "groups": {
+          "waitingReview": {
+            "title": "Waiting for my review",
+            "empty": "No articles are waiting for your review."
+          },
+          "followUp": {
+            "title": "Follow-up review of urgent edits",
+            "empty": "No urgent edits are waiting for your review."
+          },
+          "returned": {
+            "title": "Returned to me",
+            "empty": "No articles were returned to you."
+          },
+          "drafts": {
+            "title": "My drafts",
+            "empty": "No drafts."
+          },
+          "waitingPublish": {
+            "title": "Waiting for publication",
+            "empty": "No approved articles are waiting for publication."
+          },
+          "outcomes": {
+            "title": "Flagged by client feedback",
+            "empty": "No articles where clients often answer \"Did not help\"."
+          },
+          "verification": {
+            "title": "Verification",
+            "empty": "No articles need verification."
+          }
+        },
+        "groupsLabel": "Task groups",
+        "count": "{count, plural, one {# article} other {# articles}}",
+        "step": "Step {step} of {steps}",
+        "openComments": "{count, plural, =0 {No open comments} one {# open comment} other {# open comments}}",
+        "untitled": "Untitled",
+        "language": "Language: {language}",
+        "locales": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "limit": "The first {count} are shown. The rest are in the solutions list.",
+        "openAll": "All my approval tasks",
+        "verification": {
+          "reasons": {
+            "expired": "Verification date has passed",
+            "release": "A module release came out",
+            "feedback": "Based on client feedback",
+            "manual": "Sent for verification"
+          },
+          "until": "Verified until {date}",
+          "escalated": "Passed to the space managers",
+          "confirm": "Still accurate",
+          "done": "Verification confirmed, the date is extended.",
+          "errors": {
+            "forbidden": "The article owner or a publisher of the space can confirm.",
+            "not_found": "Article not found.",
+            "invalid_input": "Could not confirm: refresh the page."
+          }
+        }
+      },
+      "flow": {
+        "states": {
+          "draft": "Draft",
+          "in_review": "In review",
+          "approved": "Approved",
+          "scheduled": "Scheduled",
+          "published": "Published",
+          "superseded": "Superseded",
+          "rejected": "Rejected"
+        },
+        "title": "Approval",
+        "state": "State",
+        "policy": "{steps, plural, one {# review step} other {# review steps}}",
+        "submit": {
+          "title": "Send for review",
+          "reviewer": "Reviewer",
+          "choose": "Choose a reviewer",
+          "none": "Nobody to choose: there is no other staff member with the reviewer level in this space.",
+          "submit": "Send for review",
+          "hint": "While the article is in review, its text does not change.",
+          "saving": "Saving your last edit: the button becomes available in a few seconds."
+        },
+        "withdraw": {
+          "submit": "Back to draft",
+          "hint": "The approval is reset and the article has to be sent for review again."
+        },
+        "reject": {
+          "submit": "Reject version",
+          "hint": "A rejected version stays in history and the language is free for a new draft.",
+          "question": "Reject version {number}? This cannot be undone.",
+          "confirm": "Reject",
+          "cancel": "Cancel"
+        },
+        "publish": {
+          "title": "Publication",
+          "confirm": "I have checked the text check findings",
+          "submit": "Publish",
+          "hint": "The article is approved by the space rule and is waiting for publication.",
+          "when": "When to publish",
+          "now": "Now",
+          "schedule": "On a date",
+          "at": "Date and time, Tashkent",
+          "atHint": "At least 5 minutes from now. Until then clients see the previous version.",
+          "makePublic": "Open the article to everyone, including visitors without sign-in (public Help)"
+        },
+        "done": {
+          "submitted": "The article was sent for review.",
+          "approved": "The step is approved.",
+          "returned": "The article was returned to the author.",
+          "withdrawn": "The approval was reset, the article is a draft again.",
+          "rejected": "The version was rejected.",
+          "published": "The article is published.",
+          "commented": "The comment was added.",
+          "replied": "The reply was added.",
+          "resolved": "The comment was closed.",
+          "scheduled": "Publication is scheduled for the chosen time.",
+          "scheduledAt": "Publication is scheduled for {time} Tashkent time. Until then clients see the previous version."
+        },
+        "errors": {
+          "forbidden": "You do not have enough rights in the space of this article.",
+          "invalid_input": "Check the form fields.",
+          "not_found": "The article or version was not found.",
+          "conflict": "The article has already changed: refresh the page.",
+          "not_ready": "The article is not ready: open it in the editor and complete the readiness panel.",
+          "decision": "You can approve only without open comments and return only with an open one. If the step is not the last, choose the next reviewer; on the last step of a public space, confirm there is no client data.",
+          "publish": "Could not publish: check the findings in the editor and try again.",
+          "publish_review": "Cannot publish: the article has not passed every step of the space rule.",
+          "publish_four_eyes": "The author does not publish their own article: another publisher must do it.",
+          "publish_public": "Only a version approved under the space rule by someone other than the author can be opened to everyone.",
+          "publish_urgent_first": "Only a fix of an already published article can be urgent.",
+          "unsaved": "Your last edit is not saved yet: wait for \"Saved\" and send again."
+        }
+      },
+      "review": {
+        "title": "Article review",
+        "breadcrumb": "Review No. {number}",
+        "untitled": "Untitled",
+        "version": "Version {number}",
+        "editor": "Open in editor",
+        "was": "Before",
+        "wasVersion": "Before: published version {number}",
+        "wasNone": "There is no published version: the article is new.",
+        "now": "After: version {number}",
+        "changed": "Changed",
+        "removed": "Removed paragraphs",
+        "block": "Paragraph {index}",
+        "comment": "Comment on paragraph",
+        "addComment": "Comment on paragraph {index}",
+        "commentLabel": "Comment text",
+        "send": "Add comment",
+        "comments": {
+          "title": "Reviewer comments",
+          "empty": "No comments.",
+          "open": "Open",
+          "resolved": "Closed",
+          "detached": "Paragraph removed",
+          "reply": "Reply",
+          "replyOf": "Reply to the comment on paragraph {index}",
+          "replyLabel": "Reply",
+          "sendReply": "Send reply",
+          "resolve": "Close",
+          "resolveOf": "Close the comment on paragraph {index}",
+          "by": "{name}, {when}",
+          "unknown": "Staff member",
+          "openCount": "{count, plural, one {# open} other {# open}}",
+          "onBlock": "On paragraph {index}"
+        },
+        "steps": {
+          "title": "Approval steps",
+          "none": "The article has not been sent for review yet.",
+          "round": "Round {round}",
+          "step": "Step {step}",
+          "reviewer": "Reviewer: {name}",
+          "states": {
+            "requested": "waiting for decision",
+            "approved": "approved",
+            "changes_requested": "returned to the author",
+            "reset": "approval reset",
+            "cancelled": "cancelled"
+          },
+          "kinds": {
+            "step": "Step",
+            "self": "Publication without a second person",
+            "follow_up": "Follow-up review"
+          },
+          "finalRoles": "The last step is approved by: {roles}"
+        },
+        "decide": {
+          "title": "Your decision",
+          "step": "You are the reviewer of step {step}.",
+          "next": "Next reviewer",
+          "chooseNext": "Choose a reviewer",
+          "customerData": "The article has no client data",
+          "approve": "Approve",
+          "return": "Return to author",
+          "hint": "You can return the article when there is an open comment and approve it when there are none."
+        },
+        "notReviewer": "The decision on the step is made by the assigned reviewer."
+      },
+      "bulk": {
+        "title": "Bulk actions",
+        "selected": "Selected: {count}",
+        "select": "Select article {number}",
+        "action": "Action",
+        "actions": {
+          "move": "Move",
+          "owner": "Change owner",
+          "tag": "Tag",
+          "verify": "Send for verification"
+        },
+        "space": "Space",
+        "section": "Section",
+        "noSection": "No section",
+        "owner": "Owner",
+        "chooseOwner": "Choose a staff member",
+        "tag": "Tag",
+        "chooseTag": "Choose a tag",
+        "apply": "Apply",
+        "max": "No more than {max} articles at a time.",
+        "result": "Done: {done}. Not done: {refused}.",
+        "refusedTitle": "Not done",
+        "refusedItem": "No. {number}: {reason}",
+        "reasons": {
+          "not_found": "article not found",
+          "forbidden": "not enough rights in the space of the article",
+          "conflict": "the article does not fit the space or section",
+          "owner_level": "the owner has no author level in the space of the article"
+        },
+        "errors": {
+          "invalid_input": "Select articles (no more than {max}) and fill in the action fields.",
+          "not_found": "The space was not found.",
+          "forbidden": "You do not have enough rights for this action."
+        },
+        "selectColumn": "Selection",
+        "verifyHint": "A publisher sends published articles for verification: the owner gets a task in \"My tasks\"."
+      },
+      "templates": {
+        "kb": "Knowledge base",
+        "title": "Article templates",
+        "intro": "A template sets the first blocks of a new article of its type and language. Templates are shared by all spaces. The default template can be edited but not deleted.",
+        "introReader": "A template sets the first blocks of a new article of its type and language. A space manager edits templates.",
+        "listLabel": "Article templates",
+        "columns": {
+          "name": "Template",
+          "type": "Type",
+          "language": "Language"
+        },
+        "defaultMark": "Default",
+        "readOnly": "A space manager edits templates. Here the template is read only.",
+        "empty": {
+          "title": "No templates",
+          "text": "Without a template a new article starts from the outline of its type."
+        },
+        "create": {
+          "title": "New template",
+          "hint": "The template starts from the text of the default template of the same type and language. You can change it afterwards.",
+          "name": "Name",
+          "type": "Article type",
+          "locale": "Language",
+          "submit": "Create template"
+        },
+        "edit": {
+          "name": "Name",
+          "position": "Order in the list",
+          "positionHint": "The smaller the number, the higher the template in the choice. The default template always comes first.",
+          "doc": "Template text",
+          "save": "Save template",
+          "saving": "Saving...",
+          "saved": "Template saved",
+          "dirty": "There are unsaved changes",
+          "defaultHint": "This is the default template: it cannot be deleted.",
+          "delete": "Delete template",
+          "deleteConfirm": "Delete the template. Articles created from it will not change."
+        },
+        "done": {
+          "created": "Template created. Change the text and save it.",
+          "deleted": "Template deleted."
+        },
+        "errors": {
+          "forbidden": "Only a space manager edits templates.",
+          "invalid_input": "Check the name and the text of the template. A template must not contain images.",
+          "not_found": "Template not found.",
+          "conflict": "The default template cannot be deleted.",
+          "failed": "Could not save the template. Try again."
+        }
+      },
+      "notes": {
+        "title": "Staff notes",
+        "hint": "Only staff see notes. The client, the AI assistant and the AI staff member do not see them, and they are not part of the article text.",
+        "empty": "No notes yet.",
+        "add": "Add note",
+        "addLabel": "New note",
+        "save": "Save",
+        "edit": "Edit",
+        "editLabel": "Note text",
+        "cancel": "Cancel",
+        "remove": "Delete",
+        "removeConfirm": "Delete the note?",
+        "you": "You",
+        "edited": "edited",
+        "unknownAuthor": "Staff member",
+        "limit": "Up to {max} characters, plain text.",
+        "errors": {
+          "forbidden": "You have no rights for this action with the note.",
+          "invalid_input": "The note is empty or too long.",
+          "not_found": "Note not found. Refresh the page.",
+          "failed": "Could not save the note. Try again."
+        }
+      },
+      "list": {
+        "kb": "Knowledge base",
+        "title": "Knowledge base",
+        "create": "New article",
+        "sectionsNav": "Knowledge base sections",
+        "links": {
+          "templates": "Article templates",
+          "spaces": "Spaces",
+          "solutions": "All solutions",
+          "blocks": "Reusable blocks"
+        },
+        "listLabel": "Knowledge base articles",
+        "columns": {
+          "article": "Article",
+          "type": "Type",
+          "useful": "Usefulness",
+          "updated": "Updated",
+          "state": "State",
+          "verifiedUntil": "Verified until"
+        },
+        "languages": {
+          "none": "None",
+          "draft": "Draft",
+          "published": "Published",
+          "machine": "Machine",
+          "outdated": "Outdated"
+        },
+        "helped": "{percent}% helped",
+        "noOutcomes": "No ratings",
+        "owner": "Owner: {name}",
+        "unknownOwner": "staff member",
+        "filters": {
+          "label": "Article filters",
+          "q": "Search by title",
+          "space": "Space",
+          "section": "Section",
+          "type": "Type",
+          "locale": "Language",
+          "owner": "Owner",
+          "mine": "My articles",
+          "any": "Any",
+          "apply": "Show",
+          "reset": "Reset filters",
+          "needsVerification": "Needs verification"
+        },
+        "empty": {
+          "title": "No articles yet",
+          "text": "Create the first article with the \"New article\" button.",
+          "filteredTitle": "Nothing found",
+          "filteredText": "Change the filters or reset them."
+        },
+        "new": {
+          "title": "New article",
+          "template": "Template",
+          "templateHint": "The template sets the first blocks of the article. You can change them in the editor.",
+          "noTemplate": "Outline of the type",
+          "internalForced": "Articles of this space and regulations are visible to staff only.",
+          "submit": "Create article",
+          "errors": {
+            "forbidden": "You cannot write articles in this space.",
+            "invalid_input": "Check the fields: the section must belong to the chosen space, the template to the chosen type and language.",
+            "not_found": "Space or template not found.",
+            "conflict": "The space does not accept articles visible this widely. Tick \"Staff only\"."
+          }
+        },
+        "verification": "Needs verification",
+        "expired": "overdue",
+        "noDate": "No date"
+      },
+      "reusable": {
+        "kb": "Knowledge base",
+        "title": "Reusable blocks",
+        "intro": "A block is a fragment inserted into many articles and edited in one place. After the block is published, every article with it is updated for readers.",
+        "listLabel": "Reusable blocks",
+        "columns": {
+          "name": "Block",
+          "space": "Space",
+          "audience": "Visible to",
+          "languages": "Languages",
+          "usages": "Articles",
+          "updated": "Updated"
+        },
+        "audiences": {
+          "internal": "Staff only",
+          "clients": "Clients",
+          "public": "Everyone"
+        },
+        "language": {
+          "none": "none",
+          "draft": "draft",
+          "published": "published"
+        },
+        "archived": "Archived",
+        "empty": {
+          "title": "No blocks yet",
+          "text": "Create a block for text that repeats in several articles."
+        },
+        "create": {
+          "title": "New block",
+          "hint": "A block belongs to a space: it is written and published there.",
+          "submit": "Create block"
+        },
+        "fields": {
+          "name": "Name",
+          "space": "Space",
+          "audience": "Visible to",
+          "audienceHint": "A block cannot be inserted into an article visible more widely. A block already used in such articles cannot be narrowed.",
+          "locale": "Original language"
+        },
+        "meta": {
+          "title": "Block name and visibility",
+          "save": "Save"
+        },
+        "version": {
+          "published": "Version {number} published, {date}.",
+          "notPublished": "No published version.",
+          "draft": "There is a draft of version {number}."
+        },
+        "draft": {
+          "save": "Save draft",
+          "saving": "Saving...",
+          "saved": "Draft saved",
+          "dirty": "There are unsaved changes"
+        },
+        "publish": {
+          "hint": "Publishing updates the articles with this block: {count, plural, =0 {there are none} one {# article} other {# articles}}.",
+          "submit": "Publish draft",
+          "submitIn": "Publish draft: {language}"
+        },
+        "usages": {
+          "title": "Where it is used",
+          "empty": "The block is not in any article yet.",
+          "states": {
+            "draft": "draft",
+            "published": "published"
+          }
+        },
+        "archive": {
+          "confirm": "Archive the block. It can no longer be inserted into new articles.",
+          "submit": "Archive"
+        },
+        "done": {
+          "created": "Block created. Write the text and save the draft.",
+          "saved": "Block saved.",
+          "published": "Block published, its articles are updated.",
+          "archived": "Block archived."
+        },
+        "errors": {
+          "forbidden": "No rights. A staff member with the Publisher level in every space where the block is used publishes it.",
+          "invalid_input": "Check the fields. A block must not contain images or another block.",
+          "not_found": "Block or its draft not found.",
+          "conflict": "The block is used in articles visible more widely, or it is archived.",
+          "failed": "Could not save the block. Try again."
+        }
+      },
+      "versions": {
+        "fields": {
+          "summary": "In short",
+          "summaryHint": "The answer in one or two sentences. Readers see it first.",
+          "summaryCount": "{count} of {max}",
+          "summarySentences": "More than two sentences: shorten the answer.",
+          "productVersion": "Smartup version",
+          "productVersionHint": "Which version the article applies to, for example 5.12 or 5.12.3.",
+          "productVersionInvalid": "Enter a version like 5.12 or 5.12.3.",
+          "changeNote": "What changed",
+          "changeNoteHint": "For the version history: briefly, what was fixed."
+        },
+        "edit": {
+          "button": "Edit",
+          "hint": "The published version is open for reading. Edits go to a separate draft: readers see the previous text until the draft is published.",
+          "failed": "Could not start editing. Refresh the page and try again."
+        },
+        "overPublished": "Draft over published version {number}",
+        "whatChanged": {
+          "button": "What changed",
+          "title": "What changed compared with the published version",
+          "titleField": "Title",
+          "summaryField": "In short",
+          "loading": "Comparing versions.",
+          "failed": "Could not compare versions. Try again.",
+          "none": "There is no published version to compare with.",
+          "close": "Close"
+        },
+        "diff": {
+          "added": "Added",
+          "removed": "Removed",
+          "changed": "Changed",
+          "moved": "Moved",
+          "empty": "No changes.",
+          "counts": "Added: {added}, removed: {removed}, changed: {changed}, moved: {moved}"
+        },
+        "publish": {
+          "title": "Before publishing: what changed",
+          "confirm": "Confirm publishing",
+          "cancel": "Cancel",
+          "stale": "The text changed after the changes were opened. Refresh them to publish what you see.",
+          "refresh": "Refresh changes"
+        },
+        "history": {
+          "note": "What changed",
+          "compareTitle": "Compare versions",
+          "from": "Earlier",
+          "to": "Newer",
+          "compare": "Compare",
+          "compareOf": "Version {from} and version {to}",
+          "rollback": "Roll back to this version",
+          "rollbackOf": "Roll back to version {number}",
+          "rollbackConfirm": "The text of version {number} will be published as a new version. The history is kept.",
+          "rollbackSubmit": "Roll back and publish",
+          "followUp": "Follow-up review",
+          "followUpHint": "A rollback is published as an urgent edit: a second staff member reviews it after publication.",
+          "rolledBack": "A new version with the earlier text is published.",
+          "errors": {
+            "has_draft": "The article has a draft in this language: publish or restore it first, a rollback does not overwrite it.",
+            "current": "This version is already current.",
+            "not_ready": "The earlier text does not pass the readiness check.",
+            "conflict": "The article was just changed. Refresh the page.",
+            "no_original": "Publish the original first.",
+            "forbidden": "Only a publisher of this space can roll back.",
+            "invalid_input": "Choose a second staff member for the follow-up review.",
+            "failed": "Could not roll back. Try again."
+          }
+        },
+        "states": {
+          "in_review": "In review",
+          "approved": "Approved",
+          "scheduled": "Scheduled",
+          "rejected": "Rejected"
+        },
+        "readiness": {
+          "summary": "In short: one or two sentences",
+          "reusable": "Reusable blocks are published in the article language and are not narrower than its audience",
+          "warning": "recommended"
+        }
+      },
+      "lock": {
+        "heldBy": "{name} has been editing since {time}",
+        "heldHint": "Another staff member is editing the draft in this language. Ask them to hand it over or wait until they finish.",
+        "request": "Ask to hand over",
+        "requested": "Request sent: {name} will see it within a minute. The page opens for editing once the draft is handed over.",
+        "incoming": "{name} asks you to hand over the draft.",
+        "handOver": "Hand over",
+        "keep": "Keep editing",
+        "failed": "That did not work. Try again.",
+        "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
+        "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now.",
+        "lost": "{name} is now editing the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: ask for the draft and move them over."
+      },
+      "blocks": {
+        "codeBlock": "Error text or code",
+        "details": "Collapsible block",
+        "video": "Video",
+        "videoPrompt": "Link to a video on an allowed site",
+        "videoInvalid": "A video can only be inserted from an allowed site",
+        "articleLink": "Link to an article",
+        "articleLinkPrompt": "Article number",
+        "articleLinkInvalid": "The article number is a whole number, for example 1042",
+        "articleLinkLabel": "Link to article No. {number}",
+        "reusableBlock": "Reusable block",
+        "reusableOpen": "Open block",
+        "caption": "Image caption",
+        "captionPrompt": "Caption under the image, up to 300 characters. An empty caption removes it.",
+        "slashMenu": "Insert block",
+        "slashEmpty": "No such block",
+        "keywords": {
+          "step": "step instruction",
+          "calloutWarning": "warning attention",
+          "calloutInfo": "tip note",
+          "table": "table",
+          "image": "image screenshot picture",
+          "video": "video",
+          "codeBlock": "code error error text",
+          "details": "collapsible details more",
+          "articleLink": "link article",
+          "reusableBlock": "reusable block fragment"
+        },
+        "view": {
+          "articleUnavailable": "Article unavailable",
+          "video": "Watch on the video site",
+          "reusable": "Reusable block",
+          "reusableOpen": "Open block"
+        },
+        "picker": {
+          "title": "Reusable block",
+          "description": "Choose a block. Readers will see the text of its published version in the article language.",
+          "search": "Search by name",
+          "empty": "No suitable blocks",
+          "insert": "Insert",
+          "close": "Close",
+          "published": "Published: {languages}",
+          "notPublished": "Not published yet",
+          "emptyHint": "A block can be inserted if it is active and its audience is not narrower than the article audience."
+        }
+      },
+      "paste": {
+        "dropped": "Images not inserted: {count}. Upload them as files.",
+        "tooLarge": "Text not inserted: an article can have up to 200 KB of text, 60 images and 400 blocks.",
+        "uploading": "Uploading images from the paste: {count}",
+        "failed": "Images from the paste not uploaded: {count}. Upload them as files."
+      },
+      "media": {
+        "title": "Media library",
+        "kb": "Knowledge base",
+        "intro": "Images are stored once and used in many articles. Describe each one for blind readers in three languages and set the Smartup version the screenshot was taken in.",
+        "listLabel": "Media library images",
+        "filters": {
+          "label": "Filter images",
+          "space": "Space",
+          "allSpaces": "All spaces",
+          "query": "File name or description",
+          "apply": "Show"
+        },
+        "empty": {
+          "title": "No images yet",
+          "text": "Upload a screenshot here or paste it into an article step."
+        },
+        "articles": "Articles: {count}",
+        "space": "Space: {name}",
+        "uploaded": "Uploaded {date}",
+        "size": "{width} x {height}",
+        "audiences": {
+          "internal": "Staff only",
+          "clients": "Clients see it",
+          "public": "Everyone sees it",
+          "none": "Not published"
+        },
+        "scan": {
+          "pending": "Being checked",
+          "clean": "Checked",
+          "rejected": "Not accepted",
+          "infected": "Failed the antivirus check"
+        },
+        "fields": {
+          "alt": "Description for blind readers",
+          "altLocale": "Description: {language}",
+          "altHint": "What the screenshot shows, up to 300 characters. An empty description blocks publishing an article for clients.",
+          "productVersion": "Smartup version",
+          "productVersionHint": "For example, 5.12 or 5.12.3"
+        },
+        "save": "Save description",
+        "delete": "Delete image",
+        "deleteHint": "Only an image not used in any article can be deleted.",
+        "upload": {
+          "title": "Upload an image",
+          "hint": "PNG, JPEG or WebP up to 5 MB. The file is checked by the antivirus and stays hidden until then.",
+          "space": "Upload space",
+          "file": "Image file",
+          "submit": "Upload",
+          "busy": "Uploading and checking...",
+          "reused": "This image is already in the media library: use it.",
+          "done": "The image is uploaded and checked."
+        },
+        "done": {
+          "saved": "Description saved.",
+          "deleted": "Image deleted."
+        },
+        "errors": {
+          "forbidden": "Not enough rights in the image space.",
+          "invalid_input": "Check the description and the Smartup version.",
+          "not_found": "Image not found.",
+          "conflict": "The image is used in articles: remove it from them first.",
+          "file_too_large": "The image is larger than 5 MB.",
+          "rate_limited": "Too many uploads in a row. Try again later.",
+          "failed": "Could not upload the image. Try again."
+        },
+        "readiness": {
+          "alt": "Images are described in the article language"
+        },
+        "picker": {
+          "open": "From the media library",
+          "title": "Image from the media library",
+          "search": "Search by name or description",
+          "empty": "No matching images.",
+          "pick": "Insert",
+          "loading": "Loading the media library...",
+          "back": "Upload a new screenshot"
+        }
+      },
+      "ocr": {
+        "checking": "Looking for personal data on the screenshot...",
+        "found": "The screenshot has text that looks like personal data: {kinds}.",
+        "foundHint": "Blur the found areas, or insert the screenshot as it is if this is not customer data. In an article for clients such a screenshot asks for confirmation when publishing.",
+        "kinds": {
+          "phone": "phone",
+          "email": "email",
+          "inn": "TIN",
+          "pinfl": "PINFL"
+        },
+        "blur": "Blur and insert",
+        "keep": "Insert as it is",
+        "readiness": "Screenshots have no personal data, or it was reviewed",
+        "status": {
+          "pending": "Data search is still running",
+          "clean": "No personal data found",
+          "found": "Text that looks like personal data found",
+          "skipped": "Data search was not run",
+          "failed": "Data search failed"
         }
       }
     }
@@ -5393,6 +6189,18 @@
         "done": "done",
         "cancelled": "cancelled"
       }
+    },
+    "staffKbFlow": {
+      "subjects": {
+        "review_requested": "Article {number} is waiting for your review",
+        "review_returned": "Article {number} was returned to you for rework",
+        "review_approved": "Article {number} was approved",
+        "follow_up_requested": "Urgent edit of article {number} is waiting for your review",
+        "schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
+        "verify_due": "Article {number}: confirm that it is up to date",
+        "verify_escalated": "Article {number} has been waiting for verification for more than 14 days"
+      },
+      "text": "\"{title}\". Open the article in the portal workspace to continue."
     }
   },
   "bot": {

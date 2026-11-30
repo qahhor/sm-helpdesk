@@ -1,17 +1,35 @@
 'use client';
 
 import { CircleAlert, CircleCheck, Info } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
+import type { VersionComparison } from '@/modules/hdk/api/versions';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
+import { ComparisonView } from './workspace/panels/ComparisonView';
+import type { VersionLabels } from './workspace/version-labels';
 
 // Панель готовности и находки проверки (план M5, задача 4; UX-W-07, FR-SOL-04). Пункты: заголовок, модуль, шаги,
 // проверка текста, отметка "Текст прочитан" для текста модели и справочный пункт "переводы актуальны". Находки
 // названы текстом и ведут к блоку. Публикация с находками требует явного подтверждения; ссылка вне списка разрешённых
 // доменов не публикуется вовсе.
+//
+// Веха K1, задача 2: пункты сверх этапа 1 (readiness.extra, например "коротко") с подписью из extraItems; невыполненный
+// незакрывающий пункт показан предупреждением. У статьи с опубликованной версией "Опубликовать" сначала показывает,
+// что изменилось (UX-W-17), и публикует по второму нажатию.
+//
+// Веха K2, поток Д (решения 0212, 0216): отказ публикации по правилу пространства (not_allowed) назван своей причиной,
+// а не конфликтом; у правки опубликованной статьи публикующий может опубликовать её срочной правкой, выбрав второго
+// сотрудника последующей проверки (KB-44).
+//
+// Проверка K1-K2, F2 и F6: окно "Что изменилось" помнит ревизию, с которой построена разница. Сохранилась новая правка:
+// "Подтвердить публикацию" неактивна, пока разница не перестроена, и публикуется ровно показанная ревизия (сервер
+// сверяет её с версией строки и отвечает конфликтом). Открытое окно получает фокус на заголовок, "Отмена" возвращает
+// его на "Опубликовать".
 
 export type ReviewLabels = {
   title: string;
@@ -37,7 +55,22 @@ export type ReviewLabels = {
   untrusted: { title: string; hint: string; kinds: Record<'phone' | 'email' | 'command' | 'code', string>; checked: string };
   /** Сверка перевода с оригиналом (задача 6, поправка 101). */
   invariants: { title: string; hint: string; kinds: Record<SolutionReview['invariants'][number]['kind'], string>; original: string; translation: string };
+  /** Подписи пунктов сверх этапа 1 по ключу (веха K1). */
+  extraItems?: Record<string, string>;
+  /** Невыполненный пункт, который только предупреждает. */
+  warning?: string;
+  /** Веха K2: причина отказа публикации по правилу пространства (решение 0212, п. 1). */
+  notAllowed?: Record<NotAllowedReason, string>;
+  /** Веха K2: срочная правка опубликованной статьи со вторым сотрудником (KB-44). */
+  urgent?: { label: string; hint: string; reviewer: string; none: string; choose: string };
 };
+
+/** Причины отказа публикации по правилу пространства (core/publish.ts, итог not_allowed). */
+export type NotAllowedReason = 'review' | 'four_eyes' | 'public' | 'urgent_first';
+export type PublishResult = 'published' | 'not_ready' | 'conflict' | 'failed' | { notAllowed: NotAllowedReason };
+
+/** Разница с опубликованной версией перед подтверждением публикации (веха K1, задача 2). */
+export type WhatChangedBeforePublish = { labels: VersionLabels; filePath: string; load: () => Promise<VersionComparison | null> };
 
 export function ReviewPanel({
   review,
@@ -50,7 +83,15 @@ export function ReviewPanel({
   onShow,
   onPublish,
   onTextRead,
+  whatChanged,
+  urgentReviewers,
+  revision,
 }: {
+  /** Сохранённая версия строки черновика: с ней сверяется показанная разница. */
+  revision?: string;
+  whatChanged?: WhatChangedBeforePublish;
+  /** Веха K2: кому поручить последующую проверку срочной правки; не задано: срочной правки нет (первая публикация). */
+  urgentReviewers?: { userId: string; name: string }[];
   review: SolutionReview;
   isMachine: boolean;
   canWrite: boolean;
@@ -60,7 +101,7 @@ export function ReviewPanel({
   saved: boolean;
   labels: ReviewLabels;
   onShow: (blockId: string | null) => void;
-  onPublish: (confirmFindings: boolean, untrustedConfirmed: string[]) => Promise<'published' | 'not_ready' | 'conflict' | 'failed'>;
+  onPublish: (confirmFindings: boolean, untrustedConfirmed: string[], followUpReviewerId?: string, revision?: string) => Promise<PublishResult>;
   onTextRead: () => Promise<boolean>;
 }) {
   const [confirmed, setConfirmed] = useState(false);
@@ -68,16 +109,50 @@ export function ReviewPanel({
   const untrustedLeft = (review.untrusted?.findings ?? []).filter((f) => !checked.has(f.fingerprint));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [urgent, setUrgent] = useState(false);
+  const [followUp, setFollowUp] = useState('');
+  const urgentOffered = urgentReviewers !== undefined && labels.urgent !== undefined && !archived;
   const { readiness, findings, filesNotClean, invariants } = review;
   const items = (['title', 'module', 'steps', 'checks', ...(isMachine ? (['textRead'] as const) : [])] as const).map((key) => ({ key, ok: readiness.items[key] }));
-  const canSubmit = canPublish && saved && readiness.ready && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy;
+  const canSubmit = canPublish && saved && readiness.ready && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy && (!urgent || followUp !== '');
+  const extraItems = (readiness.extra ?? []).filter((item) => labels.extraItems?.[item.key]);
+  // Окно публикации: null закрыто; 'none' разницы нет (опубликованной нет); иначе разница.
+  const [preview, setPreview] = useState<VersionComparison | 'none' | null>(null);
+  // Ревизия, с которой построена показанная разница; правка после открытия окна делает разницу устаревшей.
+  const [shownRevision, setShownRevision] = useState<string | undefined>(undefined);
+  const stale = preview !== null && (!saved || revision !== shownRevision);
+  const publishButton = useRef<HTMLButtonElement>(null);
+  const changesTitle = useRef<HTMLHeadingElement>(null);
+  const focusAfter = useRef<'title' | 'button' | null>(null);
+  useEffect(() => {
+    if (focusAfter.current === 'title' && preview !== null) changesTitle.current?.focus();
+    if (focusAfter.current === 'button' && preview === null) publishButton.current?.focus();
+    focusAfter.current = null;
+  }, [preview]);
+
+  const showChanges = async () => {
+    if (!whatChanged) return;
+    const at = revision;
+    setBusy(true);
+    const comparison = await whatChanged.load().catch(() => null);
+    setBusy(false);
+    // Окно уже открыто (обновление разницы): фокус остаётся на месте.
+    if (preview === null) focusAfter.current = 'title';
+    setShownRevision(at);
+    setPreview(comparison ?? 'none');
+  };
 
   const publish = async () => {
+    // Из окна разницы публикуется показанная ревизия, а не последняя сохранённая.
+    const at = preview !== null ? shownRevision : undefined;
+    setPreview(null);
     setBusy(true);
     setMessage(null);
-    const result = await onPublish(readiness.needsConfirm && confirmed, [...checked]).catch(() => 'failed' as const);
+    const result = await onPublish(readiness.needsConfirm && confirmed, [...checked], urgent && followUp ? followUp : undefined, at).catch(() => 'failed' as const);
     setBusy(false);
-    if (result !== 'published') setMessage(result === 'conflict' ? labels.conflict : result === 'not_ready' ? labels.notReady : labels.failed);
+    if (result === 'published') return;
+    if (typeof result === 'object') setMessage(labels.notAllowed?.[result.notAllowed] ?? labels.failed);
+    else setMessage(result === 'conflict' ? labels.conflict : result === 'not_ready' ? labels.notReady : labels.failed);
   };
 
   return (
@@ -90,6 +165,18 @@ export function ReviewPanel({
             <li key={key} data-item={key} data-ok={ok ? 'yes' : 'no'} className="flex items-center gap-2 text-sm">
               <Icon className={cn('size-4 shrink-0', ok ? 'text-success' : 'text-destructive')} aria-hidden="true" />
               <span>{labels.items[key]}</span>
+            </li>
+          );
+        })}
+        {extraItems.map(({ key, ok, blocking }) => {
+          const Icon = ok ? CircleCheck : blocking ? CircleAlert : Info;
+          return (
+            <li key={key} data-item={key} data-ok={ok ? 'yes' : 'no'} data-blocking={blocking ? 'yes' : 'no'} className="flex items-center gap-2 text-sm">
+              <Icon className={cn('size-4 shrink-0', ok ? 'text-success' : blocking ? 'text-destructive' : 'text-secondary-foreground')} aria-hidden="true" />
+              <span>
+                {labels.extraItems?.[key]}
+                {!ok && !blocking && labels.warning && <span className="text-secondary-foreground"> ({labels.warning})</span>}
+              </span>
             </li>
           );
         })}
@@ -214,10 +301,77 @@ export function ReviewPanel({
               <span>{labels.confirm}</span>
             </label>
           )}
+          {urgentOffered && labels.urgent && (
+            <div className="flex flex-col gap-2" data-testid="publish-urgent">
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={urgent} onChange={(event) => setUrgent(event.target.checked)} className="mt-1 size-4 accent-primary" aria-describedby="publish-urgent-hint" />
+                <span>{labels.urgent.label}</span>
+              </label>
+              <p id="publish-urgent-hint" className="text-sm text-secondary-foreground">
+                {labels.urgent.hint}
+              </p>
+              {urgent &&
+                (urgentReviewers.length === 0 ? (
+                  <p className="text-sm text-secondary-foreground">{labels.urgent.none}</p>
+                ) : (
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="publish-urgent-reviewer">{labels.urgent.reviewer}</Label>
+                    <Select id="publish-urgent-reviewer" value={followUp} onChange={(event) => setFollowUp(event.target.value)} className="tablet:max-w-sm">
+                      <option value="">{labels.urgent.choose}</option>
+                      {urgentReviewers.map((member) => (
+                        <option key={member.userId} value={member.userId}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                ))}
+            </div>
+          )}
           {!saved && <p className="text-sm text-secondary-foreground">{labels.saveFirst}</p>}
-          <Button className="self-start" disabled={!canSubmit} onClick={publish}>
-            {busy ? labels.publishing : archived ? labels.republish : labels.publish}
-          </Button>
+          {preview === null ? (
+            <Button ref={publishButton} className="self-start" disabled={!canSubmit} onClick={whatChanged && !archived ? () => void showChanges() : publish}>
+              {busy ? labels.publishing : archived ? labels.republish : labels.publish}
+            </Button>
+          ) : (
+            whatChanged && (
+              <section aria-labelledby="publish-changes" className="flex flex-col gap-3 rounded-card border border-border p-3" data-testid="publish-changes">
+                <h3 id="publish-changes" ref={changesTitle} tabIndex={-1} className="font-semibold">
+                  {whatChanged.labels.publish.title}
+                </h3>
+                {stale && (
+                  <Alert tone="info">
+                    <span className="flex flex-col gap-2" data-testid="publish-changes-stale">
+                      <span>{whatChanged.labels.publish.stale}</span>
+                      <Button variant="secondary" size="small" className="self-start" disabled={!saved || busy} onClick={() => void showChanges()}>
+                        {whatChanged.labels.publish.refresh}
+                      </Button>
+                    </span>
+                  </Alert>
+                )}
+                {preview === 'none' ? (
+                  <p className="text-sm text-secondary-foreground">{whatChanged.labels.whatChanged.none}</p>
+                ) : (
+                  <ComparisonView comparison={preview} labels={whatChanged.labels} filePath={whatChanged.filePath} />
+                )}
+                <div className="flex flex-wrap gap-2">
+                  <Button disabled={!canSubmit || stale} onClick={publish}>
+                    {busy ? labels.publishing : whatChanged.labels.publish.confirm}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      focusAfter.current = 'button';
+                      setPreview(null);
+                    }}
+                  >
+                    {whatChanged.labels.publish.cancel}
+                  </Button>
+                </div>
+              </section>
+            )
+          )}
         </div>
       )}
       {message && <Alert tone="danger">{message}</Alert>}

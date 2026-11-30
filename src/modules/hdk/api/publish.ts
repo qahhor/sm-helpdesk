@@ -8,22 +8,22 @@ import { reviewScopeTx } from '../core/approval';
 import { articleByNumberTx } from '../core/editor';
 import { archiveTx, markTextReadTx, type PublishOutcome as CorePublishOutcome, publishTx } from '../core/publish';
 import { cancelScheduleTx, closeFollowUpTx, prepareUrgentTx, scheduleArchiveTx, type ScheduleOutcome, scheduleTx } from '../core/publish-modes';
+import { requireLevel } from '../core/levels';
 import { levelTx } from '../core/spaces';
 import { HdkError } from '../error';
 import {
   ALLOWED_DOMAINS_MAX,
   ALLOWED_DOMAINS_SETTING,
   ARTICLE_NUMBER_MAX,
-  KB_PUBLISHER_ROLES,
-  KB_WRITER_ROLES,
+  KB_LEVELS,
   REVISION_MAX,
   SCHEDULE_MAX_AHEAD_MS,
   SCHEDULE_MIN_LEAD_MS,
 } from '../pref';
 
 // Модуль hdk, слой api: публикация, архив, "Текст прочитан" и список разрешённых доменов (план M5, задача 4; FR-SOL-04,
-// 05, ТЗ 18.10; решения 10, 11, 15). Публикуют и архивируют только agent_l2, care, admin: проверка здесь и политиками
-// базы. Задача kb.index ставится после фиксации транзакции: откат публикации не оставляет задачи. Веха K2 (задача 4,
+// 05, ТЗ 18.10; решения 10, 11, 15). Публикуют и архивируют сотрудники с уровнем 4 в пространстве статьи (с вехи K2,
+// задача 3, решение 0211; на этапе 1 роли agent_l2, care, admin): проверка здесь и политиками базы. Задача kb.index ставится после фиксации транзакции: откат публикации не оставляет задачи. Веха K2 (задача 4,
 // решения 10-13 плана K2): публикация сразу, по дате, срочной правкой, открытие всем; уровень 4 в пространстве статьи
 // проверяет и код, и база.
 
@@ -39,6 +39,8 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 }
 
 const hasRole = (ctx: StaffContext, roles: readonly string[]) => ctx.actor.type === 'staff' && roles.includes(ctx.actor.staffRole);
+/** Сотрудник; уровень в пространстве статьи проверяется в транзакции (requireLevel, levelTx). */
+const isStaff = (ctx: StaffContext) => ctx.actor.type === 'staff';
 
 const number = z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX);
 const versionRef = { number, locale: z.enum(LOCALES), versionId: z.uuid(), revision: z.string().min(1).max(REVISION_MAX) };
@@ -80,7 +82,7 @@ export async function readAllowedDomains(): Promise<string[]> {
  * публикация срочной: not_allowed с причиной. mode schedule: утверждённая версия ждёт своего времени (scheduled).
  */
 export async function publishSolution(ctx: StaffContext, input: unknown): Promise<PublishOutcome> {
-  if (!hasRole(ctx, KB_PUBLISHER_ROLES) || ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   const userId = ctx.actor.userId;
   const data = parse(publishInput, input);
   if (data.scheduledAt && !inWindow(data.scheduledAt)) throw new HdkError('invalid_input');
@@ -128,7 +130,7 @@ class UrgentRollback extends Error {
 
 /** Отмена даты публикации (KB-24): уровень 4 в пространстве статьи, журнал kb.schedule_cancelled. */
 export async function cancelSchedule(ctx: StaffContext, input: unknown): Promise<void> {
-  if (!hasRole(ctx, KB_PUBLISHER_ROLES)) throw new HdkError('forbidden');
+  if (!isStaff(ctx)) throw new HdkError('forbidden');
   const data = parse(z.strictObject({ number, locale: z.enum(LOCALES), versionId: z.uuid() }), input);
   const outcome = await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number, { lock: true });
@@ -147,7 +149,7 @@ export async function cancelSchedule(ctx: StaffContext, input: unknown): Promise
  * в срок делает задача kb.archive_due. Замена: другая видимая статья.
  */
 export async function scheduleArchive(ctx: StaffContext, input: unknown): Promise<void> {
-  if (!hasRole(ctx, KB_PUBLISHER_ROLES)) throw new HdkError('forbidden');
+  if (!isStaff(ctx)) throw new HdkError('forbidden');
   const data = parse(z.strictObject({ number, archiveAt: when.nullable(), replacedBy: number.nullable().optional() }), input);
   if (data.archiveAt && !inWindow(new Date(data.archiveAt.getTime() + SCHEDULE_MIN_LEAD_MS))) throw new HdkError('invalid_input');
   await withActor(ctx.actor, async (tx) => {
@@ -184,22 +186,24 @@ export async function closeFollowUp(ctx: StaffContext, input: unknown): Promise<
 
 /** Архив (решение 11): клиент теряет решение сразу, старый адрес открывает "Решение больше не действует". */
 export async function archiveSolution(ctx: StaffContext, input: unknown): Promise<void> {
-  if (!hasRole(ctx, KB_PUBLISHER_ROLES)) throw new HdkError('forbidden');
+  if (!isStaff(ctx)) throw new HdkError('forbidden');
   const data = parse(z.strictObject({ number }), input);
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number, { lock: true });
     if (!article) throw new HdkError('not_found');
+    await requireLevel(tx, article.spaceId, KB_LEVELS.publisher);
     if (!(await archiveTx(tx, article))) throw new HdkError('invalid_input');
   });
 }
 
-/** "Текст прочитан" для текста модели (решение 15): ставят роли черновиков, запись в журнал. */
+/** "Текст прочитан" для текста модели (решение 15): ставит автор (уровень 2) в пространстве статьи, запись в журнал. */
 export async function markSolutionTextRead(ctx: StaffContext, input: unknown): Promise<{ status: 'read'; revision: string } | { status: 'conflict' }> {
-  if (!hasRole(ctx, KB_WRITER_ROLES)) throw new HdkError('forbidden');
+  if (!isStaff(ctx)) throw new HdkError('forbidden');
   const data = parse(z.strictObject(versionRef), input);
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
+    await requireLevel(tx, article.spaceId, KB_LEVELS.author);
     const result = await markTextReadTx(tx, article, data);
     return result === 'conflict' ? ({ status: 'conflict' } as const) : ({ status: 'read', revision: result.revision } as const);
   });

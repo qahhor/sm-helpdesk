@@ -3,8 +3,8 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
-import { HdkError, isHdkError } from '@/modules/hdk/api/errors';
-import { deleteSection, listSpaces, moveSection, saveSection, saveSpace, setMemberLevel, setRoleLevel, spaceDetail } from '@/modules/hdk/api/spaces';
+import { isHdkError } from '@/modules/hdk/api/errors';
+import { deleteSection, listSpaces, moveSection, saveSection, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия экрана пространств базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11; решения 0191 и 0193). Права, свежий
@@ -115,9 +115,10 @@ export async function deleteSectionAction(form: FormData): Promise<void> {
 }
 
 /**
- * Правило согласования (веха K2, задача 7; KB-43; решение 0214): шаги, самопубликация, роли последнего шага и письма.
- * Управляющий, со свежим входом; сохраняет saveSpace с прежними названиями и аудиторией, журнал kb.space_updated.
- * Итог в своём параметре policy: форма правила показывает его рядом с собой.
+ * Правило согласования (веха K2, задачи 3 и 7; KB-43; решения 0211 и 0214): шаги, самопубликация, роли последнего шага,
+ * письма, "открыто AI-сотруднику" и срок актуальности. Управляющий, со свежим входом; одна транзакция, журнал
+ * kb.policy_changed, kb.ai_visibility_changed, kb.review_period_changed по изменённым настройкам. Итог в своём параметре
+ * policy: форма правила показывает его рядом с собой.
  */
 export async function savePolicyAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
@@ -126,18 +127,18 @@ export async function savePolicyAction(form: FormData): Promise<void> {
   if (!code) redirect(`/${page}/agent/kb/spaces`);
   let result: string;
   try {
-    const detail = await spaceDetail(staff, { code });
-    if (!detail) throw new HdkError('not_found');
-    await saveSpace(staff, {
+    const period = text(form, 'reviewPeriodDays');
+    await saveSpaceSettings(staff, {
       code,
-      names: detail.names,
-      maxAudience: detail.maxAudience,
-      approvalPolicy: {
+      policy: {
         steps: Number(text(form, 'steps')),
         selfPublish: form.has('selfPublish'),
         finalRoles: form.getAll('finalRoles').map(String),
         notifyEmail: form.has('notifyEmail'),
       },
+      aiVisible: form.has('aiVisible'),
+      // Пустое поле: без напоминания; не число отклонит схема модуля.
+      reviewPeriodDays: period === '' ? null : Number(period),
     });
     result = 'saved';
   } catch (error) {

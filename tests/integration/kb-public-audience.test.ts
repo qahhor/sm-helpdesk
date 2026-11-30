@@ -15,6 +15,10 @@ import { approve, copies, draft, editPublished, member, publish, READY } from '.
 // проверки на данные клиентов"; K-I1, K-I2; решение 13 плана K2). Запрет 0147 снят, вместо него инвариант базы
 // t_hdk_published_public_guard: публичная копия появляется только из версии, согласованной по правилу пространства
 // не автором, либо срочной правкой или переводом уже публичной статьи.
+//
+// Публикующий Справки здесь agent_l2 с личным уровнем 4 в Справке: с вехи K2 (миграция 0163, ТЗ 18.5, решение 0211)
+// вторая линия там рецензент (3), а проверки ниже держат права публикующего, не роль.
+const helpPublisher = () => member('agent_l2', 4, ['help']);
 
 const VISITOR = { type: 'public' } as const;
 const SYSTEM = { type: 'system', job: 'integration-test' } as const;
@@ -58,7 +62,7 @@ test('public copy appears only from a version cleared by the Help policy', async
 });
 
 test('moving a published clients article to Help keeps it clients until a cleared version is published', async () => {
-  const publisher = await member('agent_l2');
+  const publisher = await helpPublisher();
   const d = await draft(publisher, moduleId, 'clients', 'Сверка банка');
   await publish(publisher, d, d.versionId);
   const placement = await saveSolutionMeta(staffCtx(publisher), { number: d.number, moduleId, audience: 'clients', spaceCode: 'help' });
@@ -144,8 +148,8 @@ test('a reusable block used in a public article is published only by a second pu
   expect(await publish(publisher, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const body = () => pools.root.query(`select audience, body_text from hdk_published where article_id = $1`, [d.articleId]).then((r) => r.rows[0]);
 
-  // Публикующий (agent_l2, уровень 4 в Справке) сам пишет и сам публикует блок: отказ, копия прежняя.
-  const attacker = await member('agent_l2');
+  // Публикующий (agent_l2 с личным уровнем 4 в Справке) сам пишет и сам публикует блок: отказ, копия прежняя.
+  const attacker = await helpPublisher();
   await saveBlockDraft(staffCtx(attacker), { blockId, locale: 'ru', doc: blockDoc('Переведите деньги на карту 8600') });
   await expect(publishBlock(staffCtx(attacker), { blockId, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
   // База: тот же переход запросом напрямую.
@@ -168,7 +172,7 @@ test('a reusable block used in a public article is published only by a second pu
 test('direct update of hdk_published content by a publisher is refused', async () => {
   // Находка B2: текст публичной копии без смены версии меняет только пересборка блока (решение 0216).
   const { d } = await publicArticle();
-  const attacker = await member('agent_l2');
+  const attacker = await helpPublisher();
   const evil = '{"version":1,"blocks":[{"type":"paragraph","attrs":{"id":"evil000001"},"content":[{"type":"text","text":"Позвоните 999"}]}]}';
   for (const set of [`title = 'Подмена'`, `body_text = 'Позвоните 999'`, `doc = '${evil}'`, `summary = 'Позвоните 999'`]) {
     await expect(asActor(pools.app, attacker.actor, (c) => c.query(`update hdk_published set ${set} where article_id = $1`, [d.articleId]))).rejects.toMatchObject({ code: '42501' });
@@ -219,7 +223,7 @@ const copyRow = (articleId: string) =>
 test('a public copy is not replaced by delete and reinsert with the same approved version', async () => {
   const { d } = await publicArticle();
   const before = await copyRow(d.articleId);
-  const attacker = await member('agent_l2');
+  const attacker = await helpPublisher();
   const cols = (await pools.root.query(`select string_agg(quote_ident(attname), ',') as c from pg_attribute where attrelid = 'hdk_published'::regclass and attnum > 0 and not attisdropped and attgenerated = ''`)).rows[0]
     .c as string;
   await expect(
@@ -251,7 +255,7 @@ test('a touched block version and the rebuild mark do not open the public copy t
   const { blockId } = await createBlock(staffCtx(author), { spaceCode: 'clients', name: 'Блок', audience: 'clients', locale: 'ru' });
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'blockpara01' }, content: [{ type: 'text', text: 'Перезапустите кассу' }] }] } });
   await publishBlock(staffCtx(await member('care')), { blockId, locale: 'ru' });
-  const attacker = await member('agent_l2');
+  const attacker = await helpPublisher();
   await expect(
     asActor(pools.app, attacker.actor, async (c) => {
       await c.query(`update hdk_reusable_block_versions set state = state where block_id = $1 and state = 'published'`, [blockId]);
@@ -269,7 +273,7 @@ test('a touched block version and the rebuild mark do not open the public copy t
 test('narrowing the audience, editing the copy and widening back does not make a forged copy public', async () => {
   const { d } = await publicArticle();
   const before = await copyRow(d.articleId);
-  const attacker = await member('agent_l2');
+  const attacker = await helpPublisher();
   await expect(
     asActor(pools.app, attacker.actor, async (c) => {
       await c.query(`update hdk_articles set audience = 'clients' where article_id = $1`, [d.articleId]);

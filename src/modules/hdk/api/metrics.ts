@@ -8,6 +8,7 @@ import { type DeflectionCounters, deflectionByOrgTx, deflectionTotalsTx } from '
 import { type SignatureRow, unsolvedSignaturesTx } from '../core/signatures';
 import { HdkError } from '../error';
 import { KB_WRITER_ROLES } from '../pref';
+import { canWriteSolutionsTx } from './levels';
 
 // Модуль hdk, слой api: показатели знаний для страницы "Показатели" (FR-MET-02, 05; план M5, задача 11, решения 8,
 // 12). Страница /agent/metrics собирает показатели поддержки (модуль hdt) и эти. Права как у страницы M8 (решение
@@ -56,7 +57,9 @@ export async function getKnowledgeMetrics(ctx: StaffContext, value: unknown): Pr
       deflection: share(totals),
       byOrg: orgRows ? orgRows.map((row) => ({ ...share(row), orgId: row.orgId, name: names.get(row.orgId)?.name ?? null })) : null,
       unsolved: await unsolvedSignaturesTx(tx, { ...range, limit: UNSOLVED_LIMIT }),
-      canCreate: (KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole),
+      // "Создать решение" к сигнатуре: уровень автора хотя бы в одном пространстве (веха K2, задача 3, решение 0211) и роль
+      // черновика, по которой база пишет сигнатуры (политики app.kb_can_write).
+      canCreate: (KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole) && (await canWriteSolutionsTx(tx)),
     };
   });
 }

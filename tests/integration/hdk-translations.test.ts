@@ -165,12 +165,15 @@ test('изменение оригинала делает перевод уста
   expect(uz.original?.changedBlockIds).toEqual(['step000001']);
 });
 
-test('перевести самому: черновик копией оригинала; без опубликованного оригинала перевод не начинается; product не переводит', async () => {
+test('перевести самому: черновик копией оригинала; без опубликованного оригинала перевод не начинается; читатель не переводит', async () => {
   const draftOnly = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Черновик', audience: 'clients', moduleId, doc: ORIGINAL });
   expect(await requestMachineTranslation(staffCtx(f.l1), { number: draftOnly.number, locale: 'en' })).toBe('no_original');
   expect(jobs.sent).toHaveLength(0);
   await expect(requestMachineTranslation(staffCtx(f.l1), { number: draftOnly.number, locale: 'ru' })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(startManualTranslation(staffCtx(await staffWithRole('product')), { number: draftOnly.number, locale: 'en' })).rejects.toMatchObject({ code: 'forbidden' });
+  // Читатель пространства статьи (личный уровень 1): product в "Для клиентов" с K2 автор (ТЗ 18.5, решение 0211).
+  const reader = await staffWithRole('product');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 1 from hdk_spaces where code = 'clients'`, [reader.userId]);
+  await expect(startManualTranslation(staffCtx(reader), { number: draftOnly.number, locale: 'en' })).rejects.toMatchObject({ code: 'forbidden' });
   const a = await published();
   expect(await startManualTranslation(staffCtx(f.l1), { number: a.number, locale: 'en' })).toBe('started');
   const en = await state(a.number, 'en');

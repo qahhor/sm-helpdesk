@@ -61,7 +61,16 @@ const move = (actor: Actor | 'root', versionId: string, to: VersionState) =>
   attempt(actor, `update hdk_article_versions set state = $2, scheduled_at = case when $2 = 'scheduled' then now() + interval '1 hour' else scheduled_at end where version_id = $1`, [versionId, to]);
 const moved = async (actor: Actor | 'root', versionId: string, to: VersionState) => (await move(actor, versionId, to)).rows === 1;
 
-/** Пять ролей с уровнями K0 в "Для клиентов" и сотрудник с личным уровнем 3 (рецензент): ролей с уровнем 3 до 0163 нет. */
+/**
+ * Пять ролей и сотрудник с личным уровнем 3 (рецензент). product здесь читатель личным уровнем 1: с вехи K2 (миграция 0163,
+ * решение 0211) он по умолчанию рецензент "Для клиентов", а проверка ниже держит права читателя.
+ */
+async function reader(): Promise<StaffActor> {
+  const m = await staffWithRole('product');
+  for (const code of ['help', 'clients', 'internal']) await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 1)`, [await spaceId(code), m.userId]);
+  return m.actor;
+}
+
 async function actors(): Promise<Record<string, StaffActor>> {
   const reviewer = await staffWithRole('agent_l1');
   for (const code of ['help', 'clients', 'internal'])
@@ -71,7 +80,7 @@ async function actors(): Promise<Record<string, StaffActor>> {
     reviewer: reviewer.actor,
     agent_l2: (await staffWithRole('agent_l2')).actor,
     care: (await staffWithRole('care')).actor,
-    product: (await staffWithRole('product')).actor,
+    product: await reader(),
     admin: (await staffWithRole('admin')).actor,
   };
 }
@@ -208,9 +217,11 @@ test('stage 1 publish of a draft by a publisher still works in Clients and Inter
   }
   // В Справке (публичное пространство) публикующий черновик сразу не публикует: правило не "один шаг с
   // самопубликацией", база отклоняет переход черновика в опубликованные.
+  // Публикующий Справки с вехи K2 Customer Care: agent_l2 там рецензент (ТЗ 18.5, решение 0211).
+  const helpPublisher = (await staffWithRole('care')).actor;
   const help = await versionIn('draft', { space: 'help' });
-  expect(await moved(publisher.actor, help.versionId, 'published')).toBe(false);
+  expect(await moved(helpPublisher, help.versionId, 'published')).toBe(false);
   // Перевод проходит те же состояния, но второй человек ему не нужен (18.7, строка 4336): и в Справке.
   const helpUz = await versionIn('draft', { space: 'help', locale: 'uz' });
-  expect(await moved(publisher.actor, helpUz.versionId, 'published')).toBe(true);
+  expect(await moved(helpPublisher, helpUz.versionId, 'published')).toBe(true);
 });

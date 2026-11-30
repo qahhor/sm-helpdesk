@@ -325,6 +325,12 @@ export const AUDIT_ACTIONS = [
   'kb.owner_changed',
   // Массовые действия (веха K2, задача 8; решение 0215): итог массового действия с числами (kb.owner_changed выше).
   'kb.bulk_action',
+  // Правило пространства, "открыто AI-сотруднику", срок актуальности и переход уровней ролей на ТЗ 18.5 (веха K2,
+  // задача 3; решение 0211): прежнее и новое значение; миграция 0163 пишет итог с числами от системы.
+  'kb.policy_changed',
+  'kb.ai_visibility_changed',
+  'kb.review_period_changed',
+  'kb.role_levels_migrated',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

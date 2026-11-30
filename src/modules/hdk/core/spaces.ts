@@ -19,6 +19,9 @@ export type SpaceRow = {
   approvalPolicy: ApprovalPolicy;
   position: number;
   isDefault: boolean;
+  /** Веха K2, задача 3 (миграция 0162): открыто AI-сотруднику; срок актуальности в сутках, пусто: без напоминания. */
+  aiVisible: boolean;
+  reviewPeriodDays: number | null;
 };
 
 const spaceColumns = {
@@ -28,11 +31,14 @@ const spaceColumns = {
   approvalPolicy: kbSpaces.approvalPolicy,
   position: kbSpaces.position,
   isDefault: kbSpaces.isDefault,
+  aiVisible: kbSpaces.aiVisible,
+  reviewPeriodDays: kbSpaces.reviewPeriodDays,
 };
 
-/** Пространство по коду, если оно видно актору. */
-export async function spaceByCodeTx(tx: Tx, code: string): Promise<SpaceRow | null> {
-  const [row] = await tx.select(spaceColumns).from(kbSpaces).where(eq(kbSpaces.code, code)).limit(1);
+/** Пространство по коду, если оно видно актору. lock: строка блокируется до конца транзакции (прежнее значение для журнала). */
+export async function spaceByCodeTx(tx: Tx, code: string, opts: { lock?: boolean } = {}): Promise<SpaceRow | null> {
+  const query = tx.select(spaceColumns).from(kbSpaces).where(eq(kbSpaces.code, code)).limit(1);
+  const [row] = opts.lock ? await query.for('update') : await query;
   return row ?? null;
 }
 
@@ -103,6 +109,16 @@ export async function updateSpaceTx(tx: Tx, spaceId: string, input: { maxAudienc
       ...(input.position !== undefined ? { position: input.position } : {}),
     })
     .where(eq(kbSpaces.spaceId, spaceId));
+}
+
+/** Правило, признак AI-сотрудника или срок актуальности пространства (веха K2, задача 3). Строку меняет только уровень 5. */
+export async function setSpaceSettingTx(
+  tx: Tx,
+  spaceId: string,
+  set: { approvalPolicy: ApprovalPolicy } | { aiVisible: boolean } | { reviewPeriodDays: number | null },
+): Promise<boolean> {
+  const rows = await tx.update(kbSpaces).set(set).where(eq(kbSpaces.spaceId, spaceId)).returning({ spaceId: kbSpaces.spaceId });
+  return rows.length > 0;
 }
 
 export async function nextSpacePositionTx(tx: Tx): Promise<number> {

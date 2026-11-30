@@ -134,7 +134,9 @@ test('клиент ничего не пишет в таблицы знаний',
   expect(await run(f.aUser.actor, `delete from hdk_published`)).toBe(0);
 });
 
-test('черновики пишут agent_l1, agent_l2, care, admin; product только читает (решение 10)', async () => {
+// Веха K2, задача 3 (ТЗ 18.5, решение владельца 0220, п. 2; решение 0211): product рецензент в "Для клиентов" и Справке и
+// пишет там черновики; во "Внутреннем" он по-прежнему только читает.
+test('черновики пишут agent_l1, agent_l2, care, admin; product пишет "Для клиентов" и только читает "Внутреннее"', async () => {
   const s = await seedKnowledge();
   const product = (await staffWithRole('product')).actor;
   const l2 = (await staffWithRole('agent_l2')).actor;
@@ -143,8 +145,10 @@ test('черновики пишут agent_l1, agent_l2, care, admin; product т�
     expect(await run(writer, `insert into hdk_article_versions (article_id, locale, number, title, doc) values ($1, 'ru', 1, 'Черновик', $2)`, [id, DOC])).toBe(1);
     expect(await run(writer, `update hdk_article_versions set title = 'Правка' where article_id = $1 and state = 'draft'`, [id])).toBe(1);
   }
-  await expect(run(product, `insert into hdk_articles (audience, original_locale) values ('clients', 'ru')`)).rejects.toThrow(/row-level security/);
-  expect(await run(product, `update hdk_article_versions set title = 'Правка' where article_id = $1`, [s.clientsArticle])).toBe(0);
+  const own = (await rows(product, `insert into hdk_articles (audience, original_locale) values ('clients', 'ru') returning article_id`))[0]!.article_id as string;
+  expect(await run(product, `insert into hdk_article_versions (article_id, locale, number, title, doc) values ($1, 'ru', 1, 'Черновик', $2)`, [own, DOC])).toBe(1);
+  await expect(run(product, `insert into hdk_articles (audience, original_locale) values ('internal', 'ru')`)).rejects.toThrow(/row-level security/);
+  expect(await run(product, `update hdk_article_versions set title = 'Правка' where article_id = $1`, [s.internalArticle])).toBe(0);
 });
 
 test('публикуют agent_l2, care, admin и система; agent_l1 и product не публикуют и не архивируют', async () => {
@@ -240,7 +244,8 @@ test('черновик создаёт сотрудник с правом зап�
   expect(created.number).toBeGreaterThan(0);
   const stored = (await pools.root.query(`select v.state, v.title, v.created_by, t.draft_version_id = v.version_id as linked from hdk_article_versions v join hdk_article_translations t using (article_id, locale) where v.article_id = $1`, [created.articleId])).rows;
   expect(stored).toEqual([{ state: 'draft', title: 'Документ не проводится', created_by: f.l1.userId, linked: true }]);
-  await expect(createDraftArticle(product, { locale: 'ru', title: 'Нельзя', audience: 'clients', doc: DOC })).rejects.toMatchObject({ code: 'forbidden' });
+  // product с K2 автор "Для клиентов" (решение 0211), во "Внутреннем" читатель: отказ кода.
+  await expect(createDraftArticle(product, { locale: 'ru', title: 'Нельзя', audience: 'internal', doc: DOC })).rejects.toMatchObject({ code: 'forbidden' });
   // Документ проверяет схема: скрипт как блок и javascript: не сохраняются.
   await expect(createDraftArticle(l1, { locale: 'ru', title: 'x', audience: 'clients', doc: { version: 1, blocks: [{ type: 'script', attrs: { id: 'script00001' } }] } })).rejects.toMatchObject({
     code: 'invalid_input',

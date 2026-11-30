@@ -56,6 +56,22 @@ test('publication of the original sets verified_until by the space period', asyn
   expect(await freshness(d.articleId)).toMatchObject({ verified_until: await plusDays(180), needs_review_reason: null, since: false });
 });
 
+test('publication and confirmation take the review period of the article space; empty period means no reminder', async () => {
+  // Веха K2, задача 3 (решение 0211): срок у пространства (hdk_spaces.review_period_days), а не постоянная кода.
+  await pools.root.query(`update hdk_spaces set review_period_days = 90 where code = 'clients'`);
+  const { d, owner, publisher } = await published();
+  expect(await freshness(d.articleId)).toMatchObject({ verified_until: await plusDays(90) });
+  await pools.root.query(`update hdk_spaces set review_period_days = 365 where code = 'clients'`);
+  expect(await confirmVerified(staffCtx(owner), { number: d.number })).toEqual({ verifiedUntil: await plusDays(365) });
+  await pools.root.query(`update hdk_spaces set review_period_days = null where code = 'clients'`);
+  const v2 = await editPublished(publisher, d, 'Остаток не списывается: шаги');
+  await publish(publisher, d, v2);
+  expect(await freshness(d.articleId)).toMatchObject({ verified_until: null, needs_review_reason: null });
+  // Без срока статья не истекает: ежедневная задача её не помечает.
+  await freshnessSweep(SYSTEM, new Date(Date.now() + 400 * DAY));
+  expect((await freshness(d.articleId)).needs_review_reason).toBeNull();
+});
+
 test('expired article is marked and its owner gets a task and a notification', async () => {
   const { d, owner } = await published();
   await expire(d.articleId);
@@ -149,7 +165,8 @@ test('an author who is not the owner cannot confirm', async () => {
   // Чужой автор владельца не меняет; публикующий и сам владелец меняют только на автора (массовое действие решения 0215).
   await expect(setOwner(staffCtx(stranger), { number: d.number, ownerId: stranger.userId })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(asActor(pools.app, stranger.actor, (c) => c.query(`update hdk_articles set owner_id = $2 where article_id = $1`, [d.articleId, stranger.userId]))).rejects.toThrow(/владельца меняет/);
-  const reader = await member('product');
+  // Читатель пространства статьи: с K2 product в "Для клиентов" рецензент (ТЗ 18.5), читатель задаётся личным уровнем 1.
+  const reader = await member('product', 1, ['clients']);
   await expect(setOwner(staffCtx(publisher), { number: d.number, ownerId: reader.userId })).rejects.toMatchObject({ code: 'invalid_input' });
   await setOwner(staffCtx(publisher), { number: d.number, ownerId: stranger.userId });
   expect((await audit('kb.owner_changed')).map((r) => r.diff)).toEqual([{ number: d.number, from: owner.userId, to: stranger.userId }]);

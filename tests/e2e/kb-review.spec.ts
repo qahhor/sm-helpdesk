@@ -185,7 +185,8 @@ test('a publisher who publishes a Help draft from the editor is told to send it 
   const number = await writeDraft(browser, title);
   await dbRows(`update hdk_articles set space_id = (select space_id from hdk_spaces where code = 'help'), section_id = null where number = $1`, [number]);
   await releaseLock(number);
-  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  // Публикующий Справки: Customer Care (вторая линия там с K2 рецензент, ТЗ 18.5, решение 0211).
+  const context = await browser.newContext({ storageState: storageStateOf('care') });
   const page = await context.newPage();
   await page.goto(`/ru/agent/solutions/${number}`);
   await expect(page.getByTestId('save-status')).toBeVisible();
@@ -277,16 +278,26 @@ test('manager changes the approval policy of a space with a fresh sign-in', asyn
     await form.getByLabel('Публикующий может утвердить и опубликовать свою статью сам').uncheck();
     await form.getByRole('checkbox', { name: 'Отдел заботы' }).check();
     await form.getByLabel('Присылать письма о согласовании').check();
+    // Задача 3 (решение 0211): новое пространство закрыто AI-сотруднику, срок актуальности 180 суток.
+    await expect(form.getByLabel('Открыто AI-сотруднику')).not.toBeChecked();
+    await form.getByLabel('Открыто AI-сотруднику').check();
+    await expect(form.getByLabel('Срок актуальности статей, суток')).toHaveValue('180');
+    await form.getByLabel('Срок актуальности статей, суток').fill('90');
     await form.getByRole('button', { name: 'Сохранить правило' }).click();
     const notice = form.locator('[data-focus-notice]');
     await expect(notice).toContainText('Правило согласования сохранено');
     await expect(notice).toBeFocused();
-    const [row] = await dbRows<{ approval_policy: unknown }>(`select approval_policy from hdk_spaces where code = $1`, [code]);
-    expect(row?.approval_policy).toEqual({ steps: 2, self_publish: false, final_roles: ['care'], notify_email: true });
-    const audit = await dbRows(`select 1 from hdc_audit_log where action = 'kb.space_updated' and object_id = $1`, [space!.space_id]);
-    expect(audit).toHaveLength(1);
+    const [row] = await dbRows<{ approval_policy: unknown; ai_visible: boolean; review_period_days: number }>(
+      `select approval_policy, ai_visible, review_period_days from hdk_spaces where code = $1`,
+      [code],
+    );
+    expect(row).toEqual({ approval_policy: { steps: 2, self_publish: false, final_roles: ['care'], notify_email: true }, ai_visible: true, review_period_days: 90 });
+    // Своя строка журнала на каждую изменённую настройку (задача 3 заменила kb.space_updated на kb.policy_changed).
+    const audit = await dbRows<{ action: string }>(`select action from hdc_audit_log where object_id = $1 and action like 'kb.%' order by action`, [space!.space_id]);
+    expect(audit.map((r) => r.action)).toEqual(['kb.ai_visibility_changed', 'kb.policy_changed', 'kb.review_period_changed']);
     // Форма показывает сохранённое; страница не шире экрана на телефоне.
     await expect(form.getByRole('checkbox', { name: 'Отдел заботы' })).toBeChecked();
+    await expect(form.getByLabel('Срок актуальности статей, суток')).toHaveValue('90');
     await page.setViewportSize({ width: 360, height: 800 });
     expect(await fits(page)).toBe(true);
     await axe(page);

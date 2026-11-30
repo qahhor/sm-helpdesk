@@ -12,6 +12,7 @@ import { bindSignatureTx } from '../core/signatures';
 import { setAiStatusTx } from '../core/translations';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_WRITER_ROLES, TITLE_MAX } from '../pref';
+import { canWriteSolutions } from './levels';
 import { solutionTemplate, type TemplateLabels } from '../template';
 
 // Модуль hdk, слой api: решение из закрытого обращения (ТЗ FR-SOL-02, 03, UX-W-09, сценарий S5; план M5, задача 7,
@@ -29,11 +30,20 @@ const input = z.strictObject({ number: z.coerce.number().int().positive().max(AR
 export type FromTicketResult = { number: number; created: boolean };
 
 /**
+ * Может ли сотрудник создать решение из обращения. Решение ложится в "Для клиентов": нужен уровень автора там (ТЗ 18.5,
+ * решение 0211). Сигнатуру обращения привязывает та же транзакция, а сигнатуры вне пространств пишутся по роли
+ * (политики app.kb_can_write): нужна и роль черновика.
+ */
+export async function canCreateSolutionFromTicket(ctx: StaffContext): Promise<boolean> {
+  return ctx.actor.type === 'staff' && (KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole) && (await canWriteSolutions(ctx, 'clients'));
+}
+
+/**
  * Решение из обращения по его номеру. Обращение решено или закрыто; решение из него уже есть: возвращается оно.
  * labelsFor: подписи трёх блоков формы на языке решения (из messages/*.json страницы).
  */
 export async function createSolutionFromTicket(ctx: StaffContext, value: unknown, labelsFor: (locale: Locale) => TemplateLabels, newId: () => string): Promise<FromTicketResult> {
-  if (ctx.actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdkError('forbidden');
+  if (!(await canCreateSolutionFromTicket(ctx))) throw new HdkError('forbidden');
   const parsed = input.safeParse(value);
   if (!parsed.success) throw new HdkError('invalid_input');
   const ticket = await ticketSolutionSource(ctx.actor, { number: parsed.data.number });

@@ -3,7 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { writeAudit } from '@/modules/hdc/api';
 import { followUpDueDate, localDate, type WorkDays } from '../freshness';
-import { FOLLOW_UP_WORKING_DAYS, KB_DAY_TIME_ZONE, type NeedsReviewReason, VERIFY_ESCALATION_DAYS, VERIFY_PERIOD_DAYS } from '../pref';
+import { FOLLOW_UP_WORKING_DAYS, KB_DAY_TIME_ZONE, type NeedsReviewReason, VERIFY_ESCALATION_DAYS } from '../pref';
 import { kbArticles, kbArticleVersions, kbReviews } from '../schema';
 import type { ArticleRow } from './editor';
 import { notifyFlowTx } from './flow-notify';
@@ -13,8 +13,11 @@ import { notifyFlowTx } from './flow-notify';
 // помечает просроченные, через 14 суток передаёт задачу управляющим и напоминает о последующей проверке срочных правок.
 // Читатели, подсказка и первая линия видят статью как раньше: пометка живёт только в hdk_articles.
 
-/** Сегодня по Ташкенту плюс срок актуальности: SQL-выражение даты. */
-const verifiedUntilSql = sql<string>`((now() at time zone ${KB_DAY_TIME_ZONE})::date + ${VERIFY_PERIOD_DAYS}::int)`;
+/**
+ * Сегодня по Ташкенту плюс срок актуальности пространства статьи (hdk_spaces.review_period_days, веха K2, задача 3;
+ * решение 0211): SQL-выражение даты для изменения hdk_articles. Срок пространства пустой: даты нет, напоминания нет.
+ */
+const verifiedUntilSql = sql<string | null>`(select (now() at time zone ${KB_DAY_TIME_ZONE})::date + s.review_period_days from hdk_spaces s where s.space_id = hdk_articles.space_id)`;
 
 /** Новый срок и снятая пометка (публикация оригинала, подтверждение). Возвращает новый срок. */
 export async function refreshVerifiedTx(tx: Tx, articleId: string): Promise<string | null> {

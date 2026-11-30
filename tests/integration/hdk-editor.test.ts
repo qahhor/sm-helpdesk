@@ -84,10 +84,17 @@ test('автосохранение: версия строки сменилась
   expect((await editor(number)).versions).toHaveLength(1);
 });
 
-test('product и клиент не пишут черновик: отказ в коде и в базе', async () => {
+// Веха K2, задача 3 (решение 0211): product с уровнем по умолчанию в "Для клиентов" рецензент и пишет; читатель здесь
+// product с личным уровнем 1 (как product во "Внутреннем").
+test('читатель (product с уровнем 1) и клиент не пишут черновик: отказ в коде и в базе', async () => {
   const { number, versionId } = await newSolution();
   const state = await editor(number);
-  const product = staffCtx(await staffWithRole('product'));
+  const byDefault = staffCtx(await staffWithRole('product'));
+  expect((await editor(number, byDefault)).canWrite).toBe(true);
+  const reader = await staffWithRole('product');
+  for (const code of ['help', 'clients', 'internal'])
+    await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $2, 1 from hdk_spaces where code = $1`, [code, reader.userId]);
+  const product = staffCtx(reader);
   await expect(
     saveSolutionDraft(product, { number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision, title: 'x', doc: doc('x') }),
   ).rejects.toMatchObject({ code: 'forbidden' });

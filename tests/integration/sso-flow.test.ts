@@ -153,7 +153,7 @@ test('сессия клиента живёт 30 дней', async () => {
 test('адрес сервера, введённый клиентом, запоминается кукой, неизвестный адрес нет', async () => {
   const { rememberServer } = await import('@/modules/hdu/api/sso');
   const jar = newJar({ 'x-forwarded-for': '203.0.113.40' });
-  expect(await rememberServer('localhost:3291', jar.request)).toEqual({ found: true });
+  expect(await rememberServer(new URL(dedicated.url).host, jar.request)).toEqual({ found: true });
   expect(jar.cookie()).toBe('hub_server=mock-dedicated');
   const other = newJar({ 'x-forwarded-for': '203.0.113.41' });
   expect(await rememberServer('unknown.smartup.example', other.request)).toEqual({ found: false });
@@ -164,7 +164,7 @@ test('поиск сервера по адресу ограничен по час
   const { rememberServer } = await import('@/modules/hdu/api/sso');
   const jar = newJar({ 'x-forwarded-for': '203.0.113.42' });
   for (let i = 0; i < 20; i++) await rememberServer('unknown.smartup.example', jar.request);
-  expect(await rememberServer('localhost:3291', jar.request)).toEqual({ found: false, rateLimited: true });
+  expect(await rememberServer(new URL(dedicated.url).host, jar.request)).toEqual({ found: false, rateLimited: true });
 });
 
 test('начало входа ограничено по частоте для одного адреса', async () => {

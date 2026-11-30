@@ -159,9 +159,9 @@ test('при недоступной проверке ссылка уходит, 
 
 test('поиск сервера по адресу с непройденной проверкой ничего не находит', async () => {
   setBotCheckForTests(verdict('failed'));
-  expect(await rememberServer('localhost:3290', noRequest, 'x')).toEqual({ found: false });
+  expect(await rememberServer(new URL(mock.url).host, noRequest, 'x')).toEqual({ found: false });
   setBotCheckForTests(verdict('passed'));
-  expect(await rememberServer('localhost:3290', noRequest, 'x')).toEqual({ found: true });
+  expect(await rememberServer(new URL(mock.url).host, noRequest, 'x')).toEqual({ found: true });
 });
 
 test('гостю ссылка для входа не уходит, ответ тот же', async () => {

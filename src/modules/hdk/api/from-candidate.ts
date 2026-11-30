@@ -8,11 +8,12 @@ import { LOCALES } from '@/i18n/locales';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { createDraftTx } from '../core/articles';
 import { articleByNumberTx, lockArticleTx, versionByIdTx } from '../core/editor';
+import { requireLevel, requireLevelInDefault } from '../core/levels';
 import { untrustedFindings, untrustedTextHash } from '../core/untrusted';
 import { safeParseSolutionDoc } from '../doc-schema';
 import { draftIntoTemplate } from '../draft';
 import { HdkError } from '../error';
-import { KB_WRITER_ROLES } from '../pref';
+import { KB_LEVELS } from '../pref';
 import { kbArticles, kbArticleSources, kbArticleVersions } from '../schema';
 import { solutionTemplate, type TemplateLabels } from '../template';
 
@@ -41,7 +42,9 @@ export async function createSolutionFromCandidateTx(
   labels: TemplateLabels,
   newId: () => string,
 ): Promise<{ articleId: string; number: number }> {
-  if (actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdkError('forbidden');
+  if (actor.type !== 'staff') throw new HdkError('forbidden');
+  // Черновик ложится во "Внутреннее" (аудитория internal): нужен уровень автора там (ТЗ 18.5, решение 0211).
+  await requireLevelInDefault(tx, 'internal', KB_LEVELS.author);
   const parsed = draftInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   const data = parsed.data;
@@ -72,13 +75,14 @@ const confirmInput = z.strictObject({ number: z.int().positive().max(999_999_999
  * текста меняет отпечаток, и отметки перестают действовать. Отмечаются только находки этого текста. Журнал аудита.
  */
 export async function confirmUntrustedFindings(ctx: StaffContext, input: unknown): Promise<{ confirmed: number }> {
-  if (ctx.actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdkError('forbidden');
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
   const parsed = confirmInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   const data = parsed.data;
   return withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
+    await requireLevel(tx, article.spaceId, KB_LEVELS.author);
     await lockArticleTx(tx, article.articleId);
     const version = await versionByIdTx(tx, article.articleId, data.locale, data.versionId, { lock: true });
     if (!version || version.state !== 'draft') throw new HdkError('not_found');

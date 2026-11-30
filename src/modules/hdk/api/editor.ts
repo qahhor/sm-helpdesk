@@ -14,6 +14,7 @@ import { assertBlocksUsableTx } from '../core/reusable';
 import { assertArticleLinksVisibleTx, publishedLinkTargetsTx } from '../core/article-links';
 import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
+import { levelIn, requireLevel } from '../core/levels';
 import {
   ARTICLE_NUMBER_MAX,
   CHANGE_NOTE_MAX,
@@ -22,8 +23,7 @@ import {
   ARTICLE_TYPE_RULES,
   ARTICLE_TYPES,
   type ArticleType,
-  KB_PUBLISHER_ROLES,
-  KB_WRITER_ROLES,
+  KB_LEVELS,
   type KbAudience,
   REVISION_MAX,
   SOLUTION_LIST_STATUSES,
@@ -33,9 +33,10 @@ import {
   type VersionState,
 } from '../pref';
 
-// Модуль hdk, слой api: редактор решения, версии, список (план M5, задача 3; UX-W-01..05, 10). Права: читают все
-// сотрудники, пишут agent_l1, agent_l2, care, admin (решение 10); product видит редактор только для чтения. База
-// проверяет то же политиками. Документ проходит закрытую схему до записи (ТЗ 18.10).
+// Модуль hdk, слой api: редактор решения, версии, список (план M5, задача 3; UX-W-01..05, 10). Права с вехи K2
+// (задача 3, решение 0211): читает уровень 1, пишет уровень 2 (автор), публикует уровень 4 в пространстве статьи
+// (ТЗ 18.5); без уровня автора редактор только для чтения. База проверяет то же политиками. Документ проходит
+// закрытую схему до записи (ТЗ 18.10).
 
 export type { ListRow as SolutionListRow } from '../core/editor';
 export type { Review as SolutionReview } from '../core/publish';
@@ -51,11 +52,11 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 /** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
-export const canWriteSolutions = (ctx: StaffContext): boolean => (KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole);
-export const canPublishSolutions = (ctx: StaffContext): boolean => (KB_PUBLISHER_ROLES as readonly string[]).includes(ctx.actor.staffRole);
+export { canWriteSolutions } from './levels';
 
+/** Только сотрудник; уровень автора в пространстве статьи проверяется в транзакции (requireLevel). */
 function requireWriter(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !canWriteSolutions(ctx)) throw new HdkError('forbidden');
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
 }
 
 const locale = z.enum(LOCALES);
@@ -194,6 +195,7 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
     const current = currentVersion(versions);
     if (!current) return null;
     const doc = safeParseSolutionDoc(current.doc);
+    const level = await levelIn(tx, article.spaceId);
     // Документ в базе прошёл схему при записи; если схема с тех пор сузилась, редактор открывает пустой документ.
     const safeDoc: SolutionDoc = doc.success ? doc.data : { version: 1, blocks: [] };
     return {
@@ -232,8 +234,8 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
         changeNote: v.changeNote,
         productVersion: v.productVersion,
       })),
-      canWrite: canWriteSolutions(ctx),
-      canPublish: canPublishSolutions(ctx),
+      canWrite: level >= KB_LEVELS.author,
+      canPublish: level >= KB_LEVELS.publisher,
       review: await reviewTx(
         tx,
         article,
@@ -266,6 +268,7 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
     const result = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
+      await requireLevel(tx, article.spaceId, KB_LEVELS.author);
       if ((await foreignFileIdsTx(tx, article.articleId, data.doc)).length > 0) throw new HdkError('invalid_input');
       // Веха K1, задача 1: ссылка на статью только на статью, видимую автору (K-T3).
       await assertArticleLinksVisibleTx(tx, data.doc);
@@ -311,6 +314,7 @@ export async function restoreSolutionVersion(ctx: StaffContext, input: unknown):
   await withActor(ctx.actor, async (tx) => {
     const article = await articleByNumberTx(tx, data.number);
     if (!article) throw new HdkError('not_found');
+    await requireLevel(tx, article.spaceId, KB_LEVELS.author);
     const restored = await restoreVersionTx(tx, article, data.locale, data.versionId, ctx.actor.userId);
     if (!restored) throw new HdkError('not_found');
     // Черновик языка правит другой сотрудник (KB-45): возврат не затирает его правку.
@@ -334,6 +338,7 @@ export async function saveSolutionMeta(ctx: StaffContext, input: unknown): Promi
     ({ changed, placement } = await withActor(ctx.actor, async (tx) => {
       const article = await articleByNumberTx(tx, data.number);
       if (!article) throw new HdkError('not_found');
+      await requireLevel(tx, article.spaceId, KB_LEVELS.author);
       if (article.status !== 'active') throw new HdkError('forbidden');
       if (data.audience === 'public' && article.audience !== 'public') throw new HdkError('forbidden');
       const space = data.spaceCode ? await spaceByCodeTx(tx, data.spaceCode) : null;
@@ -381,7 +386,7 @@ export async function solutionLanguages(ctx: StaffContext, input: unknown): Prom
       originalLocale: article.originalLocale,
       archived: article.status === 'archived',
       originalPublished: (await originalPublishedTx(tx, article)) !== null,
-      canWrite: canWriteSolutions(ctx),
+      canWrite: (await levelIn(tx, article.spaceId)) >= KB_LEVELS.author,
       languages: await languagesTx(tx, article),
     };
   });

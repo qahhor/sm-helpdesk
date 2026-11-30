@@ -27,7 +27,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function NewSolutionPage({ searchParams }: { searchParams: Promise<{ error?: string; signature?: string }> }) {
   const staff = await requireStaffActor();
-  if (!canWriteSolutions(staff)) notFound();
+  if (!(await canWriteSolutions(staff))) notFound();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.solutions');
   const locale = await getLocale();

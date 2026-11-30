@@ -7,17 +7,19 @@ import { articleByNumberTx } from '../core/editor';
 import { pendingFiles, rejectStuckFiles, removeReplacedMedia } from '../core/files';
 import { mediaByIdTx } from '../core/media';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, type FileScanStatus, KB_WRITER_ROLES, MEDIA_REPLACED_TTL_MS, mediaQuarantineKey } from '../pref';
+import { ARTICLE_NUMBER_MAX, type FileScanStatus, MEDIA_REPLACED_TTL_MS, mediaQuarantineKey } from '../pref';
 import { completeMedia, mediaStatus, presignMedia, scanMedia, streamMediaResponse } from './media';
 
 // Модуль hdk, слой api: изображения решения в редакторе (UX-W-03; план M5, решения 13 и 16). С вехи K1 (задача 4,
 // решение 0204) изображение это строка медиатеки hdk_media в пространстве статьи: точки входа редактора этапа 1
-// остаются с теми же именами и правами по роли (решение 0191, пункт 4) и работают через медиатеку. Загрузка как у
+// остаются с теми же именами и работают через медиатеку; с вехи K2 (задача 3, решение 0211) право проверяет медиатека
+// уровнем автора в пространстве статьи, а не роль. Загрузка как у
 // вложений обращений (решение 0027): строка в карантине, подписанная ссылка, браузер кладёт файл прямо в хранилище,
 // затем "загрузка завершена" ставит проверку антивирусом (задача kb.scan). Показывается только чистый файл.
 
+/** Только сотрудник; уровень автора в пространстве статьи проверяет медиатека (presignMedia, uploadSpaceTx). */
 function requireWriter(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdkError('forbidden');
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
 }
 
 const number = z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX);

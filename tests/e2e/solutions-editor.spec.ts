@@ -157,6 +157,10 @@ test('снимок экрана: файл, разметка стрелкой и 
     canvas.height = 480;
     const ctx = canvas.getContext('2d')!;
     ctx.fillRect(0, 0, 320, 240);
+    // Свой пиксель на каждый прогон: медиатека узнаёт то же содержимое по хешу и вернула бы изображение прошлого
+    // прогона на той же базе, а его файл в test-results Playwright уже удалил (ответ 500 вместо снимка).
+    ctx.fillStyle = `rgb(${Math.floor(Math.random() * 256)}, ${Date.now() % 256}, 1)`;
+    ctx.fillRect(639, 479, 1, 1);
     const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'));
     return [...new Uint8Array(await blob.arrayBuffer())];
   });

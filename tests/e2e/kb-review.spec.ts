@@ -479,7 +479,12 @@ test('the client page names an article link the client cannot open "Article unav
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('/ссылка на статью');
+  // Enter только после того, как список команды отобрал пункт: под нагрузкой полного прогона Enter уходил раньше,
+  // и вместо блока ссылки в абзаце оставался текст команды.
+  const menu = page.getByRole('listbox', { name: 'Вставить блок' });
+  await expect(menu.getByRole('option', { selected: true })).toHaveAttribute('data-key', 'articleLink');
   await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
   await expect(page.locator('.doc-editor [data-article-link]')).toHaveCount(1);
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();

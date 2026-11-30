@@ -120,7 +120,8 @@ async function setupWorld() {
   const stepsOf = new Map<string, string[]>();
   for (const s of solutions) {
     const doc = { version: 1 as const, blocks: [paragraph(s.what), ...s.steps.map((text) => ({ type: 'step' as const, attrs: { id: id() }, content: [paragraph(text)] }))] };
-    const created = await createDraftArticle(writer, { locale: s.locale, title: s.title, audience: 'clients', moduleId, doc });
+    // "Коротко" обязательно при публикации (решение 0209): в проверочном наборе это заголовок решения.
+    const created = await createDraftArticle(writer, { locale: s.locale, title: s.title, audience: 'clients', moduleId, doc, summary: s.title });
     const state = await solutionEditorState(writer, { number: created.number });
     if (!state) throw new Error(`Решение ${s.ref} не создано`);
     const outcome = await publishSolution(publisher, { number: created.number, locale: s.locale, versionId: state.current.versionId, revision: state.current.revision, confirmFindings: true });
@@ -130,7 +131,7 @@ async function setupWorld() {
     stepsOf.set(created.articleId, s.steps);
   }
   // Внутреннее решение того же содержания: помощник не может его показать (FR-AI-11).
-  const internal = await createDraftArticle(writer, { locale: 'ru', title: 'Заказ не сохраняется: нет остатка на складе (внутреннее)', audience: 'internal', moduleId, doc: { version: 1, blocks: [paragraph('Только для сотрудников')] } });
+  const internal = await createDraftArticle(writer, { locale: 'ru', title: 'Заказ не сохраняется: нет остатка на складе (внутреннее)', audience: 'internal', moduleId, doc: { version: 1, blocks: [paragraph('Только для сотрудников')] }, summary: 'Только для сотрудников.' });
   const istate = await solutionEditorState(writer, { number: internal.number });
   await publishSolution(publisher, { number: internal.number, locale: 'ru', versionId: istate!.current.versionId, revision: istate!.current.revision, confirmFindings: true });
   await runIndexJob(INDEX, { articleId: internal.articleId });

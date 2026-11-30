@@ -208,9 +208,13 @@ test('migration puts internal solutions into Internal and clients solutions into
 
   const contentBefore = await contentSnapshot();
   const rightsBefore = await rightsSnapshot(actors, ids);
-  await migrate();
+  // Права сверяются до миграции 0163: она по решению владельца меняет уровни ролей на ТЗ 18.5 (решения 0220, п. 2, и
+  // 0211; product пишет "Для клиентов"), это проверяет kb-role-levels.test.ts. Остальные миграции применяются после.
+  await upTo('0163');
   expect(await contentSnapshot()).toEqual(contentBefore);
   expect(await rightsSnapshot(actors, ids)).toEqual(rightsBefore);
+  await migrate();
+  const rightsMigrated = await rightsSnapshot(actors, ids);
 
   // Пространство по аудитории; раздела пока нет; копия и индекс в пространстве статьи.
   const [clients, internal] = [await space('clients'), await space('internal')];
@@ -267,7 +271,8 @@ test('migration puts internal solutions into Internal and clients solutions into
   expect((await q(`select diff from hdc_audit_log where action = 'kb.spaces_distributed'`)).map((r) => r.diff)).toEqual([{ modules: 2, sectionsCreated: 4, placed: { clients: 2, internal: 1 } }]);
   // Повторный запуск разделов не дублирует: пространства уже разложены (решение 0199).
   expect(await distributeToModuleSections(SYSTEM)).toEqual({ sectionsCreated: 0, placed: { clients: 0, internal: 0 }, alreadyDistributed: ['clients', 'internal'] });
-  expect(await rightsSnapshot(actors, ids)).toEqual(rightsBefore);
+  // Распределение по разделам прав не меняет (сверка с правами после всех миграций, включая 0163).
+  expect(await rightsSnapshot(actors, ids)).toEqual(rightsMigrated);
 });
 
 test('kb:distribute again does not restore a deleted module section nor place an article left without section; parallel runs give one section per module', async () => {
@@ -352,7 +357,8 @@ test('drafts from candidate, code and AI staff land in Internal, from ticket in 
 test('moving a published article to a space with lower max audience narrows nothing silently: refused until audience is narrowed', async () => {
   await seedTwoOrgs();
   const published = await article({ audience: 'clients', moduleId: null, published: true });
-  const l2 = staffCtx(await staffWithRole('agent_l2'));
+  // Публикующий во всех трёх пространствах: Customer Care (agent_l2 в Справке с K2 рецензент, решение 0211).
+  const l2 = staffCtx(await staffWithRole('care'));
   await expect(saveSolutionMeta(l2, { number: published.number, moduleId: null, audience: 'clients', spaceCode: 'internal' })).rejects.toMatchObject({ code: 'conflict' });
   await expect(pools.root.query(`update hdk_articles set space_id = $2 where article_id = $1`, [published.articleId, await space('internal')])).rejects.toThrow(/hdk_articles_c11/);
   expect((await q(`select audience, space_id from hdk_published where article_id = $1`, [published.articleId]))[0]).toEqual({ audience: 'clients', space_id: await space('clients') });

@@ -19,6 +19,7 @@ import type {
 } from '@/modules/hdk/doc-schema';
 import type { ReusableBlockNode } from '@/modules/hdk/reusable-node';
 import { cn } from '@/ui/cn';
+import { VideoPlayer } from './VideoPlayer';
 
 // Отрисовка документа решения (ТЗ 18.10; план M5, задачи 1 и 2): обход проверенной схемой структуры и
 // React-компонент на каждый вид блока. Строка HTML не собирается и не вставляется: текст попадает в разметку
@@ -32,8 +33,9 @@ import { cn } from '@/ui/cn';
 //
 // Веха K1, задача 1 (KB-37; план K1, решения 2 и 17): код как текст в pre, сворачиваемый блок элементом details,
 // подпись изображения в figcaption. Видео заставкой со ссылкой на страницу поставщика (адрес строится из кода
-// поставщика, не из документа): кадра и обращения к сайту видео нет, встраивание по нажатию ждёт решения владельца
-// (вопрос 2 плана K1, CSP frame-src не менялась). Ссылка на статью несёт только номер: заголовок и адрес даёт страница
+// поставщика, не из документа). На странице статьи (videoFrames; её политика CSP пускает кадр YouTube без cookie и
+// Vimeo, решение 0209) заставка получает кнопку "Смотреть видео": кадр загружается только по нажатию читателя
+// (VideoPlayer), до нажатия обращений к сайту видео нет. Ссылка на статью несёт только номер: заголовок и адрес даёт страница
 // по видимой читателю копии (articleLinks); статья не видна читателю: "Статья недоступна" без заголовка (K-T3).
 // Повторно используемый блок в копии уже подставлен; узел блока виден только сотруднику (предпросмотр черновика)
 // заставкой без содержимого.
@@ -49,6 +51,8 @@ export type DocViewLabels = {
   articleUnavailable?: string;
   /** Веха K1: подпись ссылки на страницу видео у поставщика. */
   video?: string;
+  /** Кнопка кадра видео на странице статьи (videoFrames, решение 0209). */
+  videoPlay?: string;
   /** Веха K1: заставка повторно используемого блока в предпросмотре сотрудника. */
   reusable?: string;
   reusableOpen?: string;
@@ -62,7 +66,7 @@ export type DocReusableBlocks = (blockId: string) => { name: string; href: strin
 /** Адрес файла решения по его идентификатору; null: файл показать нельзя. */
 export type DocImageSrc = (fileId: string) => string | null;
 
-type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks };
+type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean };
 
 function TextRun({ node }: { node: TextNode }) {
   let out: ReactNode = node.text;
@@ -230,6 +234,17 @@ function Details({ node, ctx }: { node: DetailsNode; ctx: Ctx }) {
 }
 
 function Video({ node, ctx }: { node: VideoNode; ctx: Ctx }) {
+  // Кадр по нажатию только там, где политика страницы его пускает и есть подпись кнопки.
+  if (ctx.videoFrames && ctx.labels.videoPlay)
+    return (
+      <VideoPlayer
+        id={node.attrs.id}
+        provider={node.attrs.provider}
+        videoId={node.attrs.videoId}
+        title={node.attrs.title}
+        labels={{ play: ctx.labels.videoPlay, open: ctx.labels.video ?? node.attrs.title }}
+      />
+    );
   return (
     <div data-block={node.attrs.id} data-video={node.attrs.provider} className="flex flex-col gap-2 rounded-control border border-border bg-card-soft p-3">
       {node.attrs.title && <span className="font-semibold">{node.attrs.title}</span>}
@@ -348,6 +363,7 @@ export function DocView({
   reusableBlocks,
   className,
   hideEmptySections = false,
+  videoFrames = false,
 }: {
   doc: SolutionDoc;
   labels: DocViewLabels;
@@ -359,8 +375,10 @@ export function DocView({
   className?: string;
   /** Страница клиента: разделы без содержимого не показываются. Сотруднику в предпросмотре они видны. */
   hideEmptySections?: boolean;
+  /** Страница статьи, чья политика CSP пускает кадр видео (src/security/csp.ts, isVideoPagePath): кадр по нажатию. */
+  videoFrames?: boolean;
 }) {
-  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks };
+  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks, videoFrames };
   const blocks = hideEmptySections ? withoutEmptySections(doc.blocks) : doc.blocks;
   return (
     <div className={cn('flex flex-col gap-3 break-words [&_a]:text-link [&_a]:underline [&_code]:rounded-control [&_code]:bg-card-soft [&_code]:px-1', className)}>

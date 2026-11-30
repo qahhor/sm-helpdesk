@@ -2,8 +2,9 @@ import { isAllowedHref, VIDEO_ID, VIDEO_PROVIDERS, type VideoProvider } from './
 
 // Видео по ссылке (веха K1, задача 1; KB-37; план K1, решение 2). Ссылка автора разбирается здесь в пару
 // { provider, videoId }: адреса в документе нет, страницу видео строит отрисовка из кода поставщика. Запросов в сеть
-// нет ни при разборе, ни при отрисовке. Какие сайты разрешены, задаёт VIDEO_PROVIDERS (doc-rules.ts): перечень пуст до
-// решения владельца, разбор ссылок готов для YouTube и Vimeo. Файл без зависимостей: его берёт и редактор в браузере.
+// нет ни при разборе, ни при отрисовке. Какие сайты разрешены, задаёт VIDEO_PROVIDERS (doc-rules.ts): YouTube и Vimeo
+// (решение владельца 0220, пункт 3). Кадр поставщика страница статьи загружает только по нажатию читателя
+// (src/ui/doc/VideoPlayer.tsx, решение 0209). Файл без зависимостей: его берёт и редактор в браузере.
 
 type Parser = { hosts: readonly string[]; id: (url: URL) => string | null };
 
@@ -45,4 +46,19 @@ export function parseVideoUrl(href: string, providers: readonly VideoProvider[] 
 export function videoPageUrl(provider: VideoProvider, videoId: string): string {
   const id = encodeURIComponent(videoId);
   return provider === 'youtube' ? `https://www.youtube.com/watch?v=${id}` : `https://vimeo.com/${id}`;
+}
+
+/**
+ * Узлы кадра видео: YouTube без cookie и плеер Vimeo. Их же и только их политика CSP страницы статьи пускает во
+ * frame-src (src/security/csp.ts, VIDEO_FRAME_SRC; тест сверяет списки).
+ */
+export const VIDEO_FRAME_ORIGINS = ['https://www.youtube-nocookie.com', 'https://player.vimeo.com'] as const;
+
+/**
+ * Адрес кадра поставщика для показа после нажатия читателя. Строится из кода поставщика и проверенного идентификатора;
+ * autoplay: читатель уже нажал "Смотреть", второе нажатие не нужно. Vimeo с dnt=1: плеер не отслеживает зрителя.
+ */
+export function videoEmbedUrl(provider: VideoProvider, videoId: string): string {
+  const id = encodeURIComponent(videoId);
+  return provider === 'youtube' ? `${VIDEO_FRAME_ORIGINS[0]}/embed/${id}?autoplay=1` : `${VIDEO_FRAME_ORIGINS[1]}/video/${id}?autoplay=1&dnt=1`;
 }

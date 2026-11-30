@@ -107,7 +107,9 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           <DocView
             doc={solution.doc}
             hideEmptySections
-            labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video') }}
+            labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
+            // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
+            videoFrames
             articleLinks={(n) => links.get(n) ?? null}
             imageSrc={(fileId) => (files.has(fileId.toLowerCase()) ? `/${locale}/help/a/${page.canonicalRef}/files/${fileId.toLowerCase()}` : null)}
           />

@@ -132,3 +132,46 @@ test('страницы виджета и мобильного приложени
   expect(last('/widget/v1/hub-widget.js', 'Cache-Control')).toBe('public, max-age=300');
   expect(last('/ru/tickets', 'Cache-Control')).toBeUndefined();
 });
+
+// --- Видео в статьях (решение владельца 0220, пункт 3; решение 0209) ---
+
+test('кадр видео: frame-src YouTube без cookie и плеер Vimeo только по флагу страницы статьи', async () => {
+  const { VIDEO_FRAME_ORIGINS } = await import('@/modules/hdk/video');
+  const { VIDEO_FRAME_SRC } = await import('@/security/csp');
+  // Перечень узлов политики и адреса кадра из кода поставщика совпадают.
+  expect([...VIDEO_FRAME_SRC]).toEqual([...VIDEO_FRAME_ORIGINS]);
+  const article = buildCsp({ nonce: 'abc', dev: false, videoFrames: true });
+  expect(article).toContain('frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com;');
+  // Только рамки: скрипты, рисунки и запросы к сайтам видео страница не получает.
+  for (const directive of ['script-src', 'img-src', 'connect-src', 'default-src'])
+    expect(/youtube|vimeo/.test(article.split('; ').find((part) => part.startsWith(directive)) ?? ''), directive).toBe(false);
+  for (const csp of [buildCsp({ nonce: 'abc', dev: false }), buildCsp({ nonce: 'abc', dev: false, videoFrames: false })]) {
+    expect(csp).toContain('frame-src https://challenges.cloudflare.com;');
+    expect(csp).not.toMatch(/youtube|vimeo/);
+  }
+});
+
+test('страница статьи для кадра видео: решение клиента и решение на рабочем месте с предпросмотром, больше ничего', async () => {
+  const { isVideoPagePath } = await import('@/security/csp');
+  for (const path of ['/ru/help/a/12-ostatki', '/uz/help/a/12', '/en/help/a/7-x', '/ru/agent/solutions/12', '/ru/agent/solutions/12/preview'])
+    expect(isVideoPagePath(path), path).toBe(true);
+  for (const path of [
+    '/ru/help/a/12-ostatki/files/019ab8c0-0000-7000-8000-0000000000aa',
+    '/ru/help/a',
+    '/ru/help',
+    '/ru/agent/solutions',
+    '/ru/agent/solutions/new',
+    '/ru/agent/solutions/12/files/x',
+    '/ru/agent/solutions/12/preview/x',
+    '/ru/agent/kb',
+    '/ru/dev/editor',
+    '/ru/embed/report',
+    '/ru/m/report',
+    '/ru/tickets/SUP-1',
+    '/ru/legal/privacy',
+    '/ru/help/a/12-ostatki/',
+    '/de/help/a/12',
+    '/ru/help/a/12%2F..%2Fx',
+  ])
+    expect(isVideoPagePath(path), path).toBe(false);
+});

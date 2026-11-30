@@ -106,15 +106,24 @@ test('slash menu inserts each block with keyboard only', async ({ page }) => {
   await expect(menu).toHaveCount(0);
   await page.keyboard.type('видео');
   await expect(menu).toHaveCount(0);
-  // Видео в списке нет, пока владелец не утвердил сайты (вопрос 2 плана K1).
+  // Видео в списке есть: сайты утверждены (решение владельца 0220, пункт 3). Ссылка с сайта вне списка не вставляется.
   await clear(page);
   await page.keyboard.type('/видео');
-  await expect(menu.getByRole('option')).toHaveText(['Такого блока нет']);
-  await page.keyboard.press('Escape');
+  await expect(menu.getByRole('option').first()).toHaveAttribute('data-key', 'video');
+  page.removeAllListeners('dialog');
+  page.once('dialog', (dialog) => void dialog.accept('https://rutube.ru/video/abcdef123456/'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Видео можно вставить только с разрешённого сайта')).toBeVisible();
+  expect(parseSolutionDoc(await editorDoc(page)).blocks.some((b) => b.type === 'video')).toBe(false);
+  await clear(page);
+  await page.keyboard.type('/видео');
+  page.once('dialog', (dialog) => void dialog.accept('https://vimeo.com/76979871'));
+  await page.keyboard.press('Enter');
+  expect(parseSolutionDoc(await editorDoc(page)).blocks.find((b) => b.type === 'video')?.attrs).toMatchObject({ provider: 'vimeo', videoId: '76979871' });
+  page.on('dialog', (dialog) => void dialog.accept('42'));
   // Те же блоки есть в панели кнопок.
   const toolbar = page.getByRole('toolbar', { name: 'Оформление текста' });
-  for (const label of ['Текст ошибки или код', 'Сворачиваемый блок', 'Ссылка на статью', 'Подпись изображения']) await expect(toolbar.getByRole('button', { name: label })).toBeVisible();
-  await expect(toolbar.getByRole('button', { name: 'Видео' })).toHaveCount(0);
+  for (const label of ['Текст ошибки или код', 'Сворачиваемый блок', 'Ссылка на статью', 'Подпись изображения', 'Видео']) await expect(toolbar.getByRole('button', { name: label })).toBeVisible();
   // Документ с новыми блоками принимает сервер: блоки вставлены командой "/" в пустые абзацы подряд.
   await clear(page);
   await page.evaluate(() =>
@@ -271,7 +280,6 @@ test('cut and paste inside the editor keeps the reusable block, the article link
       ],
     }),
   );
-  // Видео без утверждённых сайтов схема не пропускает (вопрос 2 плана K1): здесь проверяется только перенос узлов.
   const types = async () => ((await editorDoc(page)).blocks as { type: string }[]).map((b) => b.type);
   expect(await types()).toEqual(['paragraph', 'reusableBlock', 'articleLink', 'video', 'paragraph']);
   // Вырезать всё через буфер (событие cut), затем вставить то же содержимое (событие paste).
@@ -347,5 +355,59 @@ test('pasted data image lands in the media library and the document gets only it
   expect(media).toMatchObject({ scan_status: 'clean', storage_key: `files/kb/media/${fileId}`, used: true });
   const [version] = await dbRows<{ doc: unknown }>(`select v.doc from hdk_article_versions v join hdk_articles a using (article_id) where a.number = $1 and v.state = 'draft'`, [number]);
   expect(JSON.stringify(version!.doc)).not.toContain('data:');
+  await context.close();
+});
+
+test('video: no request to the video site until the reader clicks, then a sandboxed frame with the provider address', async ({ browser }) => {
+  // Решение владельца 0220, пункт 3; решение 0209. Автор вставляет видео кнопкой "/", читатель статьи (предпросмотр:
+  // та же отрисовка и та же политика, что у клиента) видит заставку. Запросы браузера к сайтам видео перехватываются:
+  // до нажатия их нет ни одного, после нажатия рамка YouTube без cookie с адресом из кода поставщика.
+  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  const videoRequests: string[] = [];
+  await context.route(/youtube|youtu\.be|ytimg|googlevideo|vimeo/, (route) => {
+    videoRequests.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>player</title><p>player</p>' });
+  });
+  const page = await context.newPage();
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (/Content Security Policy/i.test(message.text())) violations.push(message.text());
+  });
+  await page.goto('/ru/agent/solutions/new');
+  await page.getByLabel('Заголовок').fill(`Видео в статье ${Math.random().toString(36).slice(2, 8)}`);
+  await page.getByRole('button', { name: 'Создать' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
+  const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
+  await page.locator('.doc-editor').locator(':scope > p').first().click();
+  page.once('dialog', (dialog) => void dialog.accept('https://www.youtube.com/watch?v=dQw4w9WgXcQ'));
+  await page.keyboard.type('/видео');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.doc-editor [data-video]')).toHaveCount(1);
+  await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  const [row] = await dbRows<{ doc: { blocks: { type: string; attrs: Record<string, unknown> }[] } }>(
+    `select doc from hdk_article_versions where article_id = (select article_id from hdk_articles where number = $1) and state = 'draft'`,
+    [number],
+  );
+  // В документе только код поставщика и идентификатор, адреса нет.
+  expect(row?.doc.blocks.find((block) => block.type === 'video')?.attrs).toMatchObject({ provider: 'youtube', videoId: 'dQw4w9WgXcQ' });
+  expect(JSON.stringify(row?.doc)).not.toContain('youtube.com');
+
+  const response = await page.goto(`/ru/agent/solutions/${number}/preview`);
+  expect(response?.headers()['content-security-policy']).toContain('frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com;');
+  await page.waitForLoadState('networkidle');
+  const video = page.locator('[data-video="youtube"]');
+  await expect(video.getByRole('button', { name: 'Смотреть видео' })).toBeVisible();
+  await expect(page.locator('iframe, [data-video] img')).toHaveCount(0);
+  expect(videoRequests).toEqual([]);
+
+  await video.getByRole('button', { name: 'Смотреть видео' }).click();
+  const frame = video.locator('iframe');
+  await expect(frame).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+  await expect(frame).toHaveAttribute('allow', 'autoplay; fullscreen; picture-in-picture');
+  await expect.poll(() => videoRequests).toEqual(['https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1']);
+  // Политика пустила рамку: нарушений нет, кадр загрузился (ответ перехвата).
+  await expect(page.frameLocator('[data-video="youtube"] iframe').getByText('player')).toBeVisible();
+  expect(violations).toEqual([]);
   await context.close();
 });

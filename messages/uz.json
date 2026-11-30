@@ -660,7 +660,8 @@
         "info": "Eslatma",
         "step": "{n}-qadam",
         "articleUnavailable": "Maqola mavjud emas",
-        "video": "Video saytida koʻrish"
+        "video": "Video saytida koʻrish",
+        "videoPlay": "Videoni koʻrish"
       },
       "feedback": {
         "question": "Yechim yordam berdimi?",
@@ -5674,6 +5675,7 @@
         "view": {
           "articleUnavailable": "Maqola mavjud emas",
           "video": "Video saytida koʻrish",
+          "videoPlay": "Videoni koʻrish",
           "reusable": "Qayta ishlatiladigan blok",
           "reusableOpen": "Blokni ochish"
         },

@@ -27,6 +27,7 @@ export default async function SolutionPreviewPage({ params, searchParams }: { pa
   const device = query.device === 'desktop' ? 'desktop' : 'phone';
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.solutions');
+  const kbBlocks = await getTranslations('agent.kb.blocks');
   const locale = await getLocale();
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
   return (
@@ -67,8 +68,12 @@ export default async function SolutionPreviewPage({ params, searchParams }: { pa
               warning: s('view.warning'),
               info: s('view.info'),
               step: (n) => s('view.step', { n }),
+              video: kbBlocks('view.video'),
+              videoPlay: kbBlocks('view.videoPlay'),
             }}
             imageSrc={(fileId) => `${filePath}/${fileId}`}
+            // Страница статьи: политика пускает кадр видео, он загружается по нажатию (решение 0209).
+            videoFrames
           />
         </Card>
       </div>

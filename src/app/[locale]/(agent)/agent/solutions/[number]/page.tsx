@@ -256,6 +256,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     step: (n: number) => s('view.step', { n }),
     articleUnavailable: kbBlocks('view.articleUnavailable'),
     video: kbBlocks('view.video'),
+    videoPlay: kbBlocks('view.videoPlay'),
     reusable: kbBlocks('view.reusable'),
     reusableOpen: kbBlocks('view.reusableOpen'),
   };
@@ -550,7 +551,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                       className={changed ? 'rounded-control border-s-4 border-warning bg-card-soft ps-2' : undefined}
                     >
                       {changed && <span className="text-xs font-medium text-secondary-foreground">{s('translations.changed')}</span>}
-                      <DocView doc={{ version: 1, blocks: [block] }} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
+                      <DocView doc={{ version: 1, blocks: [block] }} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
                     </div>
                   );
                 })}
@@ -563,7 +564,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             <Alert tone="info">{s('flowLocked', { state: f(`states.${flow.version.state}`) })}</Alert>
             <Card className="flex flex-col gap-3 p-4">
               <h2 className="text-lg font-semibold break-words">{flow.version.title || s('untitled')}</h2>
-              <DocView doc={flow.version.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
+              <DocView doc={flow.version.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
             {flowPanels}
           </div>
@@ -621,7 +622,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         ) : (
           <>
             <Card className="p-4">
-              <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} />
+              <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
             {flowPanels}
           </>

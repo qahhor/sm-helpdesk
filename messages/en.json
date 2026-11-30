@@ -660,7 +660,8 @@
         "info": "Note",
         "step": "Step {n}",
         "articleUnavailable": "Article unavailable",
-        "video": "Watch on the video site"
+        "video": "Watch on the video site",
+        "videoPlay": "Play video"
       },
       "feedback": {
         "question": "Did this solution help?",
@@ -5674,6 +5675,7 @@
         "view": {
           "articleUnavailable": "Article unavailable",
           "video": "Watch on the video site",
+          "videoPlay": "Play video",
           "reusable": "Reusable block",
           "reusableOpen": "Open block"
         },

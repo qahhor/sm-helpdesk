@@ -13,7 +13,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { restoreVersionAction } from '../../../actions';
 import { compareVersionsAction, rollbackVersionAction } from '../../actions/versions';
 import type { VersionLabels } from '../version-labels';
-import { ComparisonView } from './ComparisonView';
+import { ComparisonView } from './LazyComparisonView';
 
 // История версий (веха K1, задача 2; KB-02): таблица версий языка, сравнение любых двух версий и откат к прежней
 // версии у публикующего (уровень 4 проверяет сервер). "Вернуть" этапа 1 остаётся у автора: текст прежней версии

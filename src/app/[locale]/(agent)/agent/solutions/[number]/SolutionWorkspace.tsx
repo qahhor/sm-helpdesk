@@ -17,7 +17,6 @@ import type { PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/Solut
 import { markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
 import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../kb/_flow/LiveRevision';
 import { markReplacedAction } from '../../kb/media/actions';
-import { uploadMedia, waitForFindings } from '../../kb/media/upload-media';
 import { versionDiffAction } from './actions/versions';
 import type { PublishResult, ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
@@ -25,8 +24,8 @@ import { ActionBar } from './workspace/ActionBar';
 import { Header } from './workspace/Header';
 import { SidePanel } from './workspace/SidePanel';
 import { LockBanner, type LockLabels } from './workspace/panels/LockBanner';
-import { MediaPicker, type MediaPickerLabels } from './workspace/panels/MediaPicker';
-import { type ReusableChoice, ReusablePicker, type ReusablePickerLabels } from './workspace/panels/ReusablePicker';
+import type { MediaPickerLabels } from './workspace/panels/MediaPicker';
+import type { ReusableChoice, ReusablePickerLabels } from './workspace/panels/ReusablePicker';
 import { productVersionValid, type VersionFieldValues, VersionFields } from './workspace/panels/VersionFields';
 import type { VersionLabels } from './workspace/version-labels';
 
@@ -62,6 +61,12 @@ const SolutionEditor = dynamic(() => import('@/ui/doc/editor/SolutionEditor').th
   loading: () => <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />,
 });
 const ScreenshotMarkup = dynamic(() => import('@/ui/doc/ScreenshotMarkup').then((m) => m.ScreenshotMarkup), { ssr: false });
+// Окна выбора блока и медиатеки, загрузка в медиатеку и ожидание находок нужны только по действию сотрудника: их файлы
+// не входят в первый экран (бюджет скриптов рабочего места, решение 0046; tests/e2e/budget-agent.spec.ts).
+const ReusablePicker = dynamic(() => import('./workspace/panels/ReusablePicker').then((m) => m.ReusablePicker), { ssr: false });
+const MediaPicker = dynamic(() => import('./workspace/panels/MediaPicker').then((m) => m.MediaPicker), { ssr: false });
+const mediaUpload = () => import('../../kb/media/upload-media');
+const waitForFindings = async (fileId: string) => (await mediaUpload()).waitForFindings(fileId);
 
 export type WorkspaceLabels = {
   editor: SolutionEditorLabels;
@@ -546,7 +551,7 @@ function WorkspaceBody({
   // Веха K1, задача 4: снимок окна и рисунки из вставки кладутся в медиатеку пространства статьи (uploadMedia):
   // хеш для повтора, карантин, антивирус; в документ идёт { fileId: mediaId }.
   const upload = useCallback(async (blob: Blob, fileName: string): Promise<{ fileId: string } | { error: string }> => {
-    const result = await uploadMedia(blob, { number }, fileName);
+    const result = await (await mediaUpload()).uploadMedia(blob, { number }, fileName);
     return 'error' in result ? result : { fileId: result.mediaId };
   }, [number]);
 

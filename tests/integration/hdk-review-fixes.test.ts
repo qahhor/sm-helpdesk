@@ -34,7 +34,7 @@ afterEach(() => setJobQueueForTests(null));
 const l2 = () => staffWithRole('agent_l2').then(staffCtx);
 
 async function draft(content = READY) {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: content });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: content });
   return { ...created, ...(await current(created.number)) };
 }
 async function current(number: number, locale: 'ru' | 'uz' | 'en' = 'ru') {

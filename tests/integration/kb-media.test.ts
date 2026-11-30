@@ -125,6 +125,7 @@ async function article(
   } = {},
 ) {
   return createDraftArticle(opts.ctx ?? staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: `Остаток не списывается ${++serial}`,
     audience: opts.audience ?? 'clients',
@@ -191,6 +192,7 @@ test('staff without access to the upload space does not see the image unless it 
   expect((await staffMediaFileResponse(ctx, { mediaId })).status).toBe(404);
   // Поставить чужой снимок в свою статью нельзя: код и база.
   const own = await createDraftArticle(ctx, {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Свой текст',
     audience: 'clients',
@@ -507,7 +509,7 @@ test('a changed alt does not reach the published copy by a block rebuild, only b
   await saveBlockDraft(staffCtx(f.l1), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
   await publishBlock(await l2(), { blockId, locale: 'ru' });
   const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
-  const a = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, doc });
+  const a = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, doc });
   expect(await publish(a.number)).toMatchObject({ status: 'published' });
   const copy = () => pools.root.query(`select doc::text as doc from hdk_published where article_id = $1`, [a.articleId]).then((r) => r.rows[0].doc as string);
   await saveMediaMeta(staffCtx(f.l1), { mediaId, alt: { ru: 'Новое описание' }, productVersion: '' });
@@ -537,7 +539,7 @@ test('a public article with an image and a block keeps its copy through rebuild,
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
   await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
-  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, spaceCode: 'help', doc });
   await approve(author, d, d.versionId, { first: await member('agent_l2', 3, ['help']), final: care });
   expect(await publishAs(care, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const copy = () => pools.root.query(`select audience, doc::text as doc, body_text from hdk_published where article_id = $1 and locale = 'ru'`, [d.articleId]).then((r) => r.rows[0]);

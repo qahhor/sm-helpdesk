@@ -15,6 +15,7 @@ import { createTicket } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+import { writeSummary } from './helpers/kb-flow';
 
 // Очередь кандидатов и решение из кандидата (ТЗ FR-CAND-04, 06, 09, FR-SOL-04, 05; строка M5c 16.2 "кандидат не
 // находится подсказкой до публикации"; план M5c, задача 10, решения 29, 30).
@@ -79,6 +80,8 @@ test('строка M5c 16.2: кандидат не находится подск
   // Публикация обычным порядком: аудитория клиентам, отметка каждой находки, проверка FR-SOL-04.
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('ca-${Date.now()}', '{"ru": "Банк"}') returning module_id`)).rows[0].module_id as string;
   await saveSolutionMeta(l2, { number: articleNumber, moduleId, audience: 'clients' });
+  // "Коротко" черновика кандидата пишет сотрудник (решение 0209).
+  await writeSummary(l2, articleNumber);
   const state = await solutionEditorState(l2, { number: articleNumber });
   const blocked = await publishSolution(l2, { number: articleNumber, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: true });
   expect(blocked.status).toBe('not_ready');

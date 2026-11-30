@@ -57,7 +57,7 @@ async function member(role: Parameters<typeof staffWithRole>[0], level?: number,
 /** Готовый к проверке черновик автора в пространстве. */
 async function draft(author: Member, spaceCode: 'help' | 'clients' | 'internal' = 'clients', title = 'Остаток не списывается') {
   const audience = spaceCode === 'internal' ? 'internal' : 'clients';
-  const created = await createDraftArticle(staffCtx(author), { locale: 'ru', title, audience, moduleId, spaceCode, doc: READY });
+  const created = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, spaceCode, doc: READY });
   const state = await solutionEditorState(staffCtx(author), { number: created.number });
   return { ...created, revision: state!.current.revision };
 }

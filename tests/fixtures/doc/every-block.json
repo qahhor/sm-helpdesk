@@ -99,6 +99,7 @@
         { "type": "step", "attrs": { "id": "stepdet0001" }, "content": [{ "type": "paragraph", "attrs": { "id": "pstepdet001" }, "content": [{ "type": "text", "text": "Откройте настройки склада" }] }] }
       ]
     },
+    { "type": "video", "attrs": { "id": "video000001", "provider": "youtube", "videoId": "dQw4w9WgXcQ", "title": "Как провести документ" } },
     { "type": "articleLink", "attrs": { "id": "alink000001", "articleNumber": 42 } },
     { "type": "reusableBlock", "attrs": { "id": "reuse0000001", "blockId": "019ab8c0-0000-7000-8000-0000000000bb" } }
   ]

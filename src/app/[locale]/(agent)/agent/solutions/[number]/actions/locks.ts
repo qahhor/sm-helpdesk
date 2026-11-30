@@ -1,11 +1,11 @@
 'use server';
 
 import { isHdkError } from '@/modules/hdk/api/errors';
-import { declineHandover, handOverDraft, heartbeatLock, type HeartbeatOutcome, type LockState, lockStatus, requestHandover } from '@/modules/hdk/api/locks';
+import { declineHandover, forceReleaseLock, handOverDraft, heartbeatLock, type HeartbeatOutcome, type LockState, lockStatus, requestHandover } from '@/modules/hdk/api/locks';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия блокировки черновика (веха K1, задача 3; KB-45): сигнал редактора, состояние, просьба передать, передача и
-// отказ. Права, данные и уровень в пространстве проверяет модуль hdk; страница получает итог кодом.
+// отказ, снятие чужой блокировки управляющим (решение 0209). Права, данные и уровень в пространстве проверяет модуль hdk; страница получает итог кодом.
 
 export type LockActionResult<T> = { ok: true; result: T } | { ok: false; code: string };
 
@@ -43,4 +43,9 @@ export async function handOverAction(input: Ref): Promise<LockActionResult<{ sta
 export async function declineHandoverAction(input: Ref): Promise<LockActionResult<{ status: 'declined' | 'not_holder' | 'no_request' }>> {
   const staff = await requireStaffActor();
   return attempt(() => declineHandover(staff, input));
+}
+
+export async function forceReleaseAction(input: Ref): Promise<LockActionResult<{ status: 'released' | 'free' | 'mine' }>> {
+  const staff = await requireStaffActor();
+  return attempt(() => forceReleaseLock(staff, input));
 }

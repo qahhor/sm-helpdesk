@@ -2,6 +2,7 @@ import { type Browser, expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
 
 // Решения с AI на заглушке модели (план M5, задачи 6 и 7; ТЗ S5, UX-W-06, UX-W-09). Сценарий S5: агент закрывает
 // обращение с отметкой "Опубликовать как решение", фоновый процесс готовит черновик (заглушка AI_STUB=1), сотрудник
@@ -78,6 +79,8 @@ test('S5: закрытие с отметкой "Опубликовать как 
   await page.keyboard.press('End');
   await page.keyboard.type(' Проверено сотрудником.');
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  // "Коротко" модель не пишет: его пишет сотрудник (KB-61; решение владельца 0220, пункт 6).
+  await fillSummary(page, number);
   await page.getByTestId('solution-review').getByRole('button', { name: 'Текст прочитан' }).click();
   await expect(page.getByTestId('solution-review').locator('[data-item="textRead"]')).toHaveCount(0);
   await l1.close();
@@ -105,6 +108,8 @@ test('перевод с AI рядом с оригиналом, публикац�
   const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
   await expect(page.getByTestId('machine-mark')).toBeVisible({ timeout: 30_000 });
   await page.getByTestId('solution-review').getByRole('button', { name: 'Текст прочитан' }).click();
+  // "Коротко" модель не пишет: его пишет сотрудник (KB-61; решение владельца 0220, пункт 6).
+  await fillSummary(page, number);
   await expect(page.getByTestId('solution-review')).toHaveAttribute('data-ready', 'yes', { timeout: 15_000 });
   await page.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
@@ -114,6 +119,8 @@ test('перевод с AI рядом с оригиналом, публикац�
   await page.getByRole('button', { name: 'Перевести с AI' }).click();
   await expect(page.getByTestId('solution-original')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('solution-original')).toContainText('Откройте настройки периода.');
+  // Машинный перевод приходит без "Коротко": сотрудник пишет его на языке перевода.
+  await fillSummary(page, number, 'Hujjat yopiq davr sababli o\'tkazilmaydi.', 'uz');
   const review = page.getByTestId('solution-review');
   await expect(review).toHaveAttribute('data-ready', 'yes', { timeout: 15_000 });
   await review.getByRole('button', { name: 'Опубликовать' }).click();

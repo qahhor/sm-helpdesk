@@ -36,7 +36,7 @@ async function member(role: Parameters<typeof staffWithRole>[0], level?: number)
 }
 
 async function submitted(author: Member, reviewer: Member, spaceCode: 'clients' | 'help' = 'clients') {
-  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, spaceCode, doc: READY });
+  const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, spaceCode, doc: READY });
   const state = await solutionEditorState(staffCtx(author), { number: d.number });
   await submitForReview(staffCtx(author), { number: d.number, locale: 'ru', versionId: d.versionId, revision: state!.current.revision, reviewerId: reviewer.userId });
   const reviewId = (await reviewOf(staffCtx(reviewer), { number: d.number }))!.reviews.at(-1)!.reviewId;

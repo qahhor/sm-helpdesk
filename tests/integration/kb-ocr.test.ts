@@ -129,6 +129,7 @@ test('public or clients article with an unreviewed finding needs confirmation to
     productVersion: '',
   });
   const a = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Почта в настройках',
     audience: 'clients',
@@ -150,6 +151,7 @@ test('public or clients article with an unreviewed finding needs confirmation to
   expect(await publishSolution(l2, { ...input, confirmFindings: true })).toMatchObject({ status: 'published' });
   // Внутренней статье подтверждение не нужно.
   const internal = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Почта в настройках, для своих',
     audience: 'internal',
@@ -194,6 +196,7 @@ test('blurred replacement is a new media row through quarantine and the original
   const used = await shot('phone');
   await recognizeMediaJob(system, used);
   await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Телефон в окне',
     audience: 'internal',
@@ -223,6 +226,7 @@ test('no image or recognised text is sent to the model stub', async () => {
     productVersion: '',
   });
   const a = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title: 'Почта в настройках',
     audience: 'clients',

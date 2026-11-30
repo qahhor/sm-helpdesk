@@ -45,7 +45,7 @@ test('default templates exist for five types in three languages', async () => {
 test('new article from a template gets the template blocks with new ids', async () => {
   const [template] = await listTemplates(staffCtx(f.l1), { type: 'instruction', locale: 'ru' });
   const detail = await templateDetail(staffCtx(f.l1), { templateId: template!.templateId });
-  const make = (title: string) => createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: 'clients', type: 'instruction', templateId: template!.templateId });
+  const make = (title: string) => createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: 'clients', type: 'instruction', templateId: template!.templateId });
   const first = await make('Как настроить склад');
   const second = await make('Как настроить кассу');
   const docOf = async (number: number) => (await solutionEditorState(staffCtx(f.l1), { number }))!.current.doc;
@@ -59,13 +59,13 @@ test('new article from a template gets the template blocks with new ids', async 
   expect(collectBlockIds(a).filter((id) => own.has(id))).toEqual([]);
   expect(collectBlockIds(a).filter((id) => collectBlockIds(b).includes(id))).toEqual([]);
   // Без выбора шаблона статья вида берёт шаблон по умолчанию своего языка.
-  const plain = await createDraftArticle(staffCtx(f.l1), { locale: 'en', title: 'Release 5.12', audience: 'clients', type: 'release_note', templateId: 'default' });
+  const plain = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'en', title: 'Release 5.12', audience: 'clients', type: 'release_note', templateId: 'default' });
   const [release] = await listTemplates(staffCtx(f.l1), { type: 'release_note', locale: 'en' });
   expect(shape(await docOf(plain.number))).toEqual(shape((await templateDetail(staffCtx(f.l1), { templateId: release!.templateId }))!.doc));
   // Шаблон другого вида или языка: неверный ввод; несуществующий: не найдено.
-  await expect(createDraftArticle(staffCtx(f.l1), { locale: 'uz', title: 'X', audience: 'clients', type: 'instruction', templateId: template!.templateId })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'X', audience: 'clients', type: 'faq', templateId: template!.templateId })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'X', audience: 'clients', type: 'faq', templateId: '019ad000-0000-7000-8000-0000000000ff' })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'uz', title: 'X', audience: 'clients', type: 'instruction', templateId: template!.templateId })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'X', audience: 'clients', type: 'faq', templateId: template!.templateId })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'X', audience: 'clients', type: 'faq', templateId: '019ad000-0000-7000-8000-0000000000ff' })).rejects.toMatchObject({ code: 'not_found' });
 });
 
 test('solution template keeps the three stage 1 headings', async () => {

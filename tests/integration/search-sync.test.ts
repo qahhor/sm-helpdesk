@@ -124,7 +124,7 @@ describe('решения и идеи', () => {
   const p = (id: string, text: string) => ({ type: 'paragraph' as const, attrs: { id }, content: [{ type: 'text' as const, text }] });
   const step = (id: string, text: string) => ({ type: 'step' as const, attrs: { id }, content: [p(`${id}p`, text)] });
   async function draft(title: string, audience: 'clients' | 'internal') {
-    return createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience, moduleId, doc: { version: 1, blocks: [p(newId(), 'Остаток не сходится'), step(newId(), 'Откройте склад и проверьте остаток')] } });
+    return createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, doc: { version: 1, blocks: [p(newId(), 'Остаток не сходится'), step(newId(), 'Откройте склад и проверьте остаток')] } });
   }
   async function publish(number: number) {
     const state = await solutionEditorState(staffCtx(f.l1), { number });

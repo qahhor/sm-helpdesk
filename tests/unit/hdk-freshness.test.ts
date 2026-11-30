@@ -2,8 +2,8 @@ import { expect, test } from 'vitest';
 import { addWorkingDays, followUpDueDate, localDate, type WorkDays } from '@/modules/hdk/freshness';
 import { FOLLOW_UP_WORKING_DAYS, REVIEW_PERIOD_DAYS_DEFAULT, VERIFY_ESCALATION_DAYS } from '@/modules/hdk/pref';
 
-// Веха K2, задача 5 (решение 0213): сроки последующей проверки по рабочему календарю и константы, которые ждут
-// подтверждения владельца.
+// Веха K2, задача 5 (решение 0213): сроки последующей проверки по рабочему календарю и константы, подтверждённые
+// владельцем (решение 0220, пункт 7).
 
 const WEEK: WorkDays = {
   timeZone: 'Asia/Tashkent',

@@ -225,6 +225,8 @@ export type SaveDraft = {
 
 /** Черновик языка держит живой блокировкой другой сотрудник (KB-45): ничего не записано. */
 export type Locked = { locked: LockRow };
+/** Блокировку держателя принудительно снял управляющий (решение 0209): ничего не записано, держатель узнаёт кто. */
+export type Released = { released: LockRow };
 
 /** Поля K1 для записи: только заданные (прежние точки входа их не передают и не стирают). */
 const fieldsOf = (input: VersionFields) => ({
@@ -233,11 +235,16 @@ const fieldsOf = (input: VersionFields) => ({
   ...(input.changeNote !== undefined ? { changeNote: input.changeNote } : {}),
 });
 
-/** Взять или продлить блокировку за держателем; живая чужая: Locked. Без держателя (система) блокировки нет. */
-async function holdTx(tx: Tx, articleId: string, locale: Locale, holderId: string | undefined): Promise<Locked | null> {
+/**
+ * Взять или продлить блокировку за держателем; живая чужая: Locked; свою сняли: Released (автосохранение не берёт её
+ * снова молча). Без держателя (система) блокировки нет. takeReleased: осознанное действие держателя (возврат версии).
+ */
+async function holdTx(tx: Tx, articleId: string, locale: Locale, holderId: string | undefined, opts: { takeReleased?: boolean } = {}): Promise<Locked | Released | null> {
   if (!holderId) return null;
-  const result = await acquireLockTx(tx, articleId, locale, holderId);
-  return result.status === 'locked' ? { locked: result.lock } : null;
+  const result = await acquireLockTx(tx, articleId, locale, holderId, opts);
+  if (result.status === 'locked') return { locked: result.lock };
+  if (result.status === 'released') return { released: result.lock };
+  return null;
 }
 
 /**
@@ -246,7 +253,7 @@ async function holdTx(tx: Tx, articleId: string, locale: Locale, holderId: strin
  * Веха K1, задача 3: сохранение берёт или продлевает блокировку языка; черновик держит другой сотрудник: Locked.
  * Конфликт версии строки проверяется раньше блокировки: устаревшей вкладке важнее узнать, что текст изменился.
  */
-export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | 'conflict' | Locked | null> {
+export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | 'conflict' | Locked | Released | null> {
   // Основа читается после идущей публикации: сохранение от вытесненной ею версии получает конфликт.
   await lockArticleTx(tx, input.articleId);
   const base = await versionByIdTx(tx, input.articleId, input.locale, input.baseVersionId);
@@ -296,8 +303,9 @@ export async function restoreVersionTx(tx: Tx, article: ArticleRow, locale: Loca
   const source = await versionByIdTx(tx, article.articleId, locale, versionId);
   if (!source || source.state === 'draft') return null;
   // Возврат меняет черновик: его держит тот, кто вернул (веха K1, задача 3).
-  const locked = await holdTx(tx, article.articleId, locale, holderId);
-  if (locked) return locked;
+  const locked = await holdTx(tx, article.articleId, locale, holderId, { takeReleased: true });
+  // С takeReleased снятая блокировка берётся снова: остаётся только чужая живая.
+  if (locked && 'locked' in locked) return locked;
   const [draft] = await tx
     .update(kbArticleVersions)
     .set({

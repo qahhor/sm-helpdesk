@@ -4,6 +4,7 @@ import { formatDateTime } from '../../src/i18n/format';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
 
 // Согласование (веха K2, задача 7; ТЗ 18.7, 18.9 строки 4562-4580, UX-W-10, UX-W-14, KB-20, KB-43; решение 0214):
 // автор отправляет решение на проверку со страницы рецензии, рецензент находит его в "Моих задачах", пишет замечание к
@@ -46,6 +47,8 @@ async function writeDraft(browser: Browser, title: string): Promise<number> {
   await editor.locator('.node-step p').first().click();
   await page.keyboard.type('Откройте раздел Склад и проведите документ');
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  // "Коротко" обязательно при публикации (решение владельца 0220, пункт 6): черновик готов к проверке и публикации.
+  await fillSummary(page, number);
   await context.close();
   return number;
 }
@@ -465,6 +468,7 @@ test('the bell opens the review page of a translation in its language', async ({
   await author.keyboard.press('End');
   await author.keyboard.type(' (uz)');
   await expect(author.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await fillSummary(author, number, 'Qoldiq hujjat o\'tkazilganda hisobdan chiqmaydi.', 'uz');
   await author.getByTestId('kb-flow-bar').getByLabel('Рецензент').selectOption(l2User!.id);
   await author.getByTestId('kb-flow-bar').getByRole('button', { name: 'На проверку' }).click();
   await expect(author).toHaveURL(/flowDone=submitted$/);

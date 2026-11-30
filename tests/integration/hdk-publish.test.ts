@@ -50,6 +50,7 @@ const l2 = () => staffWithRole('agent_l2').then(staffCtx);
 /** Черновик с текстом: создаёт первая линия, текст сохраняется автосохранением. */
 async function draft(content = READY, title = 'Остаток не списывается', opts: { audience?: 'clients' | 'internal'; withModule?: boolean } = {}) {
   const created = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
     locale: 'ru',
     title,
     audience: opts.audience ?? 'clients',

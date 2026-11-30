@@ -46,7 +46,7 @@ afterEach(() => {
 
 /** Опубликованное решение: черновик пишет первая линия, публикует вторая. */
 async function published(title: string, what: string, todo: string, audience: 'clients' | 'internal' = 'clients') {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience, moduleId, doc: doc(what, todo) });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, doc: doc(what, todo) });
   const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
   const outcome = await publishSolution(l2, { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false });
@@ -138,6 +138,8 @@ test('текст обращения не попадает в индекс ник
     revision: state!.current.revision,
     title: 'Документ не проводится',
     doc: doc('Документ не проводится из-за закрытого периода', 'Откройте настройки периода'),
+    // "Коротко" черновика из обращения пишет сотрудник (решение 0209).
+    summary: 'Документ не проводится в закрытом периоде.',
   });
   if (saved.status !== 'saved') throw new Error('черновик не сохранён');
   const l2 = staffCtx(await staffWithRole('agent_l2'));

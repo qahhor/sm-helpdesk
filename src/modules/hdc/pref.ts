@@ -285,6 +285,7 @@ export const AUDIT_ACTIONS = [
   'solution.edit_started',
   'solution.rolled_back',
   'kb.lock_handed_over',
+  'kb.lock_force_released',
   // Шаблоны статей (веха K1, задача 5; решение 0205): шаблон создан или изменён, удалён.
   'kb.template_saved',
   'kb.template_deleted',

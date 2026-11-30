@@ -58,7 +58,7 @@ async function thirdClient() {
 async function publishedSolution(title: string, what: string) {
   // Панель готовности требует модуль (UX-W-07).
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('sig-${Date.now()}-${Math.random()}', '{"ru": "Заказы"}') returning module_id`)).rows[0].module_id as string;
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: 'clients', moduleId, doc: { version: 1, blocks: [p(what), step('Откройте настройки периода')] } });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: 'clients', moduleId, doc: { version: 1, blocks: [p(what), step('Откройте настройки периода')] } });
   const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
   const outcome = await publishSolution(l2, { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false });
@@ -145,8 +145,8 @@ test('подсказка: строка ошибки в описании даёт
 });
 
 test('редактор: привязка по тексту и по строке списка, чужая привязка, отвязка, журнал; product и клиент не могут', async () => {
-  const one = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Документ не найден', audience: 'clients', doc: { version: 1, blocks: [p('x')] } });
-  const two = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Период закрыт', audience: 'clients', doc: { version: 1, blocks: [p('y')] } });
+  const one = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Документ не найден', audience: 'clients', doc: { version: 1, blocks: [p('x')] } });
+  const two = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Период закрыт', audience: 'clients', doc: { version: 1, blocks: [p('y')] } });
   // Код и текст отдельно и строка целиком дают одну сигнатуру; повтор не создаёт вторую строку и записи журнала.
   expect(await bindSolutionSignature(staffCtx(f.l1), { number: one.number, errorCode: 'ora-20001', errorText: 'Документ 12 не найден' })).toMatchObject({ status: 'bound' });
   expect(await bindSolutionSignature(staffCtx(f.l1), { number: one.number, errorText: 'ORA-20001: Документ 99 не найден' })).toMatchObject({ status: 'bound' });

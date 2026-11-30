@@ -1,7 +1,24 @@
 // Политика CSP портала (ТЗ, раздел 14.4). Встроенные скрипты и стили разрешены только
 // с одноразовым кодом запроса (nonce), unsafe-inline нет.
 
+// Относительный путь: файл читает и next.config.ts, где псевдонима @/ нет.
+import { LOCALES } from '../i18n/locales';
+
 const TURNSTILE = 'https://challenges.cloudflare.com';
+/**
+ * Кадр видео в статье (решение владельца 0220, пункт 3; решение 0209): YouTube без cookie и плеер Vimeo. Только
+ * frame-src и только на страницах статей (isVideoPagePath); скрипты, рисунки и запросы к этим узлам не разрешаются.
+ * Тот же список строит адрес кадра (src/modules/hdk/video.ts, VIDEO_FRAME_ORIGINS; тест сверяет).
+ */
+export const VIDEO_FRAME_SRC = ['https://www.youtube-nocookie.com', 'https://player.vimeo.com'] as const;
+const LOCALE_PART = `(?:${LOCALES.join('|')})`;
+/** Страницы статей: решение клиента /help/a/{номер}-{slug}, решение на рабочем месте и его предпросмотр. */
+const VIDEO_PAGE = new RegExp(`^/${LOCALE_PART}/(?:help/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/solutions/[0-9]{1,12}(?:/preview)?)$`);
+
+/** Страница статьи, на которой читатель может открыть кадр видео: только ей политика даёт frame-src сайтов видео. */
+export function isVideoPagePath(pathname: string): boolean {
+  return VIDEO_PAGE.test(pathname);
+}
 /** Адрес приёма отчётов о нарушениях: src/app/api/csp-report/route.ts. */
 export const CSP_REPORT_PATH = '/api/csp-report';
 const NONCE = /^[A-Za-z0-9+/_-]+={0,2}$/;
@@ -48,6 +65,7 @@ export function createNonce(): string {
  *   чей ключ встраивания стоит в адресе страницы (решение 6 плана M6). Без параметра встраивание запрещено.
  * @param opts.allowLoopbackAncestors портал работает на localhost: в frameAncestors допускается http для localhost
  *   и 127.0.0.1.
+ * @param opts.videoFrames страница статьи (isVideoPagePath): frame-src получает узлы кадра видео (VIDEO_FRAME_SRC).
  */
 export function buildCsp(opts: {
   nonce: string;
@@ -55,6 +73,7 @@ export function buildCsp(opts: {
   storageOrigin?: string;
   frameAncestors?: readonly string[];
   allowLoopbackAncestors?: boolean;
+  videoFrames?: boolean;
 }): string {
   if (!NONCE.test(opts.nonce)) throw new Error('CSP: недопустимый одноразовый код');
   const nonce = `'nonce-${opts.nonce}'`;
@@ -71,7 +90,7 @@ export function buildCsp(opts: {
     // blob: миниатюры выбранных файлов до отправки (URL.createObjectURL), только из памяти страницы.
     `img-src 'self' data: blob:${storage}`,
     `connect-src 'self'${storage}`,
-    `frame-src ${TURNSTILE}`,
+    `frame-src ${TURNSTILE}${opts.videoFrames ? ` ${VIDEO_FRAME_SRC.join(' ')}` : ''}`,
     `frame-ancestors ${ancestors}`,
     "base-uri 'none'",
     "form-action 'self'",

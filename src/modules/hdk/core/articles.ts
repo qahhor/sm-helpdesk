@@ -27,6 +27,8 @@ export type NewDraft = {
   type?: ArticleType;
   spaceId?: string;
   sectionId?: string | null;
+  /** Поле "Коротко" первого черновика (решение 0209); нет: пустое. */
+  summary?: string;
 } & (
   | { doc: SolutionDoc; templateId?: 'default' }
   /**
@@ -75,7 +77,7 @@ export async function createDraftTx(tx: Tx, input: NewDraft): Promise<{ articleI
     .returning({ articleId: kbArticles.articleId, number: kbArticles.number });
   const [version] = await tx
     .insert(kbArticleVersions)
-    .values({ articleId: article!.articleId, locale: input.locale, number: 1, title: input.title, doc })
+    .values({ articleId: article!.articleId, locale: input.locale, number: 1, title: input.title, doc, ...(input.summary ? { summary: input.summary } : {}) })
     .returning({ versionId: kbArticleVersions.versionId });
   await tx.insert(kbArticleTranslations).values({ articleId: article!.articleId, locale: input.locale, draftVersionId: version!.versionId, status: 'reviewed' });
   return { articleId: article!.articleId, number: article!.number, versionId: version!.versionId };

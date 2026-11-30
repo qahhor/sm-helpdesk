@@ -5,6 +5,7 @@ import { callOk, e2eMcpClient, seedAgentForE2e } from './helpers/agent';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
 
 // Сценарий S11 раздела 6 и сценарий 20 раздела 15.3 на отчёте-примере (веха M8c, задача 9; строка приёмки M8c
 // раздела 16.2). AI-сотрудник передаёт отчёт о сканировании через сервер MCP, вторая линия утверждает запись;
@@ -151,6 +152,7 @@ test('сценарий S11: отчёт о сканировании, утверж
   await dbRows(`insert into hdr_product_modules (code, name) values ('code-s11', '{"ru": "Заказы (знания из кода)"}') on conflict (code) do nothing`);
   await dbRows(`update hdk_articles set audience = 'clients', module_id = (select module_id from hdr_product_modules where code = 'code-s11') where number = $1`, [solution]);
   await page.reload();
+  await fillSummary(page, solution);
   const review = page.getByTestId('solution-review');
   const untrusted = review.getByTestId('solution-untrusted');
   if (await untrusted.count()) for (const box of await untrusted.getByRole('checkbox').all()) await box.check();

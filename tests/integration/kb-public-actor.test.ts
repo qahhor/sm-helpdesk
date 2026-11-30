@@ -56,7 +56,7 @@ afterEach(() => {
 
 /** Опубликованное и проиндексированное решение через службы этапа 1; public ставит только суперпользователь в обход запрета базы (решения 0190 и 0199). */
 async function solution(title: string, what: string, todo: string, audience: 'clients' | 'internal' | 'public' = 'clients') {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title, audience: audience === 'public' ? 'clients' : audience, moduleId, doc: { version: 1, blocks: [p(what), step(todo)] } });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: audience === 'public' ? 'clients' : audience, moduleId, doc: { version: 1, blocks: [p(what), step(todo)] } });
   const l2 = staffCtx(await staffWithRole('agent_l2'));
   const state = await solutionEditorState(staffCtx(f.l1), { number: created.number });
   const outcome = await publishSolution(l2, { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false });

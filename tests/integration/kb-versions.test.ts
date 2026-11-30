@@ -46,7 +46,7 @@ async function state(number: number, ctx = author()) {
 
 /** Статья, опубликованная версией 1 с полем "коротко" и версией Smartup. */
 async function published(fields: { summary?: string; productVersion?: string } = { summary: 'Остаток пересчитывается ночью.', productVersion: '5.12' }) {
-  const created = await createDraftArticle(author(), { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: V1 });
+  const created = await createDraftArticle(author(), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: V1 });
   const s = await state(created.number);
   const saved = await saveSolutionDraft(author(), { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, title: 'Остаток не списывается', doc: V1, ...fields });
   if (saved.status !== 'saved') throw new Error('не сохранено');
@@ -95,7 +95,7 @@ test('start edit creates a draft based on the published version and clients stil
   expect(JSON.stringify(page.solution.doc)).toContain('Остаток не списывается при проведении');
   expect(JSON.stringify(page.solution.doc)).not.toContain('Новый текст');
   // Статья без опубликованной версии: черновика поверх нечего создавать.
-  const fresh = await createDraftArticle(author(), { locale: 'ru', title: 'Без публикации', audience: 'clients', doc: V1 });
+  const fresh = await createDraftArticle(author(), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Без публикации', audience: 'clients', doc: V1 });
   expect(await startEdit(author(), { number: fresh.number, locale: 'ru' })).toMatchObject({ status: 'existing' });
   void articleId;
 });
@@ -183,7 +183,7 @@ test('rollback needs a second staff member for the follow-up review', async () =
 test('rollback that does not pass readiness changes nothing', async () => {
   // Первая версия со ссылкой на разрешённый тогда домен.
   const linked = doc({ type: 'paragraph', attrs: { id: 'plink00001' }, content: [{ type: 'text', text: 'см. справку', marks: [{ type: 'link', attrs: { href: 'https://smartup.uz/help' } }] }] }, step('step000001', 'Шаг'));
-  const created = await createDraftArticle(author(), { locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, doc: linked });
+  const created = await createDraftArticle(author(), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Ссылка', audience: 'clients', moduleId, doc: linked });
   const s = await state(created.number);
   await publishSolution(publisher(), { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, confirmFindings: false });
   await republish(created.number, 'Второй текст');
@@ -229,18 +229,37 @@ test('summary and product version reach hdk_published and the help page', async 
   await expect(saveSolutionDraft(author(), { number, locale: 'ru', versionId: v1, revision: (await state(number)).current.revision, title: 'x', doc: V1, productVersion: 'v5' })).rejects.toMatchObject({ code: 'invalid_input' });
 });
 
-test('summary readiness: empty is a warning, three sentences close publishing', async () => {
+test('summary readiness: empty or three sentences close publishing (SUMMARY_REQUIRED)', async () => {
+  // Решение владельца 0220, пункт 6: "Коротко" обязательно при публикации, пустое поле закрывает её.
   const created = await createDraftArticle(author(), { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: V1 });
   const s = await state(created.number);
   const item = (review: typeof s.review) => review.readiness.extra?.find((e) => e.key === 'summary');
-  expect(item(s.review)).toEqual({ key: 'summary', ok: false, blocking: false });
-  expect(s.review.readiness.ready).toBe(true);
-  const saved = await saveSolutionDraft(author(), { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, title: 'Остаток не списывается', doc: V1, summary: 'Раз. Два. Три.' });
+  expect(item(s.review)).toEqual({ key: 'summary', ok: false, blocking: true });
+  expect(s.review.readiness.ready).toBe(false);
+  expect((await publishSolution(publisher(), { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, confirmFindings: false })).status).toBe('not_ready');
+  // Поле из одних пробелов тоже пустое.
+  const blank = await saveSolutionDraft(author(), { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, title: 'Остаток не списывается', doc: V1, summary: '   ' });
+  if (blank.status !== 'saved') throw new Error('не сохранено');
+  expect(item(blank.review)).toEqual({ key: 'summary', ok: false, blocking: true });
+  expect((await publishSolution(publisher(), { number: created.number, locale: 'ru', versionId: blank.versionId, revision: blank.revision, confirmFindings: false })).status).toBe('not_ready');
+  const saved = await saveSolutionDraft(author(), { number: created.number, locale: 'ru', versionId: blank.versionId, revision: blank.revision, title: 'Остаток не списывается', doc: V1, summary: 'Раз. Два. Три.' });
   if (saved.status !== 'saved') throw new Error('не сохранено');
   expect(item(saved.review)).toEqual({ key: 'summary', ok: false, blocking: true });
   expect(saved.review.readiness.ready).toBe(false);
   const outcome = await publishSolution(publisher(), { number: created.number, locale: 'ru', versionId: saved.versionId, revision: saved.revision, confirmFindings: false });
   expect(outcome.status).toBe('not_ready');
+  // Заполненное поле открывает публикацию.
+  const filled = await saveSolutionDraft(author(), { number: created.number, locale: 'ru', versionId: saved.versionId, revision: saved.revision, title: 'Остаток не списывается', doc: V1, summary: 'Остаток пересчитывается ночью.' });
+  if (filled.status !== 'saved') throw new Error('не сохранено');
+  expect(item(filled.review)).toEqual({ key: 'summary', ok: true, blocking: false });
+  expect((await publishSolution(publisher(), { number: created.number, locale: 'ru', versionId: filled.versionId, revision: filled.revision, confirmFindings: false })).status).toBe('published');
+
+  // "Коротко" можно задать сразу при создании статьи; лишнее и длинное отклоняется схемой.
+  const withSummary = await createDraftArticle(author(), { locale: 'ru', title: 'С полем сразу', audience: 'clients', moduleId, doc: V1, summary: '  Остаток пересчитывается ночью.  ' });
+  const ready = await state(withSummary.number);
+  expect(ready.current.summary).toBe('Остаток пересчитывается ночью.');
+  expect(item(ready.review)).toEqual({ key: 'summary', ok: true, blocking: false });
+  await expect(createDraftArticle(author(), { locale: 'ru', title: 'Длинное', audience: 'clients', moduleId, doc: V1, summary: 'я'.repeat(301) })).rejects.toMatchObject({ code: 'invalid_input' });
 });
 
 test('drafts from the system and the AI staff have no summary', async () => {

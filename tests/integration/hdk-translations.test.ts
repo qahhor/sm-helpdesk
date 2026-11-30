@@ -14,6 +14,7 @@ import { defaultStubResponse } from '@/modules/hda/testing';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+import { writeSummary } from './helpers/kb-flow';
 
 // Переводы решения (план M5, задача 6; FR-SOL-06, 18, UX-W-06, FR-I18N-07, решение 9, поправка 101). "На что смотреть
 // при проверке", пункт 2: машинный перевод с дописанной ссылкой или телефоном и перевод с другим числом шагов не
@@ -59,7 +60,7 @@ async function state(number: number, locale: 'ru' | 'uz' | 'en') {
 
 /** Опубликованное русское решение. */
 async function published() {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Отчёт не строится', audience: 'clients', moduleId, doc: ORIGINAL });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Отчёт не строится', audience: 'clients', moduleId, doc: ORIGINAL });
   const s = await state(created.number, 'ru');
   expect((await publishSolution(await l2(), { number: created.number, locale: 'ru', versionId: s.current.versionId, revision: s.current.revision, confirmFindings: false })).status).toBe('published');
   return created;
@@ -71,6 +72,8 @@ async function machine(number: number, articleId: string, respond?: (call: StubC
   expect(await requestMachineTranslation(staffCtx(f.l1), { number, locale: 'uz' })).toBe('started');
   expect(jobs.sent.at(-1)).toEqual({ name: 'kb.translate', data: { articleId, locale: 'uz' } });
   await runTranslationJob(SYSTEM, { articleId, locale: 'uz' });
+  // "Коротко" модель не переводит: его пишет сотрудник (решение 0209). Документ машинного черновика не меняется.
+  await writeSummary(staffCtx(f.l1), number, 'uz', 'Hisobot qisqacha.');
   return state(number, 'uz');
 }
 
@@ -166,7 +169,7 @@ test('изменение оригинала делает перевод уста
 });
 
 test('перевести самому: черновик копией оригинала; без опубликованного оригинала перевод не начинается; читатель не переводит', async () => {
-  const draftOnly = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Черновик', audience: 'clients', moduleId, doc: ORIGINAL });
+  const draftOnly = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Черновик', audience: 'clients', moduleId, doc: ORIGINAL });
   expect(await requestMachineTranslation(staffCtx(f.l1), { number: draftOnly.number, locale: 'en' })).toBe('no_original');
   expect(jobs.sent).toHaveLength(0);
   await expect(requestMachineTranslation(staffCtx(f.l1), { number: draftOnly.number, locale: 'ru' })).rejects.toMatchObject({ code: 'invalid_input' });
@@ -247,6 +250,7 @@ test('M5m: перевод сотрудника, начатый со старог
   const saved = await saveSolutionDraft(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: ru.current.versionId, revision: ru.current.revision, title: ru.current.title, doc: changed });
   if (saved.status !== 'saved') throw new Error('не сохранено');
   expect((await publishSolution(await l2(), { number: a.number, locale: 'ru', versionId: saved.versionId, revision: saved.revision, confirmFindings: false })).status).toBe('published');
+  await writeSummary(staffCtx(f.l1), a.number, 'en', 'The report is built for one period.');
   const en = await state(a.number, 'en');
   // Пункт панели готовности "переводы актуальны" (UX-W-07): справочный, публикацию не закрывает.
   expect(en.review.translationsCurrent).toBe(false);

@@ -61,7 +61,7 @@ async function current(number: number, locale: 'ru' | 'en') {
 }
 
 test('copy built by buildCopyTx equals the copy before the refactor', async () => {
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: doc(p('pwhat00001', 'Текст')) });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток не списывается', audience: 'clients', moduleId, doc: doc(p('pwhat00001', 'Текст')) });
   const file = (
     await pools.root.query(
       // С вехи K1 (задача 4) изображение это строка медиатеки в пространстве статьи.
@@ -92,7 +92,7 @@ test('copy built by buildCopyTx equals the copy before the refactor', async () =
     step('step000001', 'Open the Warehouse section', [{ type: 'image', attrs: { id: 'image00001', fileId: file, alt: 'Warehouse' } }]),
     step('step000002', 'Click Post'),
   );
-  const enSaved = await saveSolutionDraft(staffCtx(f.l1), { number: created.number, locale: 'en', versionId: en.versionId, revision: en.revision, title: 'Stock is not written off', doc: enDoc });
+  const enSaved = await saveSolutionDraft(staffCtx(f.l1), { number: created.number, locale: 'en', versionId: en.versionId, revision: en.revision, title: 'Stock is not written off', doc: enDoc, summary: 'Stock is recalculated at night.' });
   if (enSaved.status !== 'saved') throw new Error('не сохранено');
   expect(await publishSolution(l2, { number: created.number, locale: 'en', versionId: enSaved.versionId, revision: enSaved.revision, confirmFindings: true })).toMatchObject({ status: 'published' });
   steps.translation = await snapshotCopies(created.articleId, created.number);

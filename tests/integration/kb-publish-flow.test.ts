@@ -238,7 +238,7 @@ test('scheduled publication assembles reusable blocks like publication now', asy
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'blockpara01' }, content: [{ type: 'text', text: 'Перезапустите кассу' }] }] } });
   await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
   const doc = { version: 1 as const, blocks: [...READY.blocks, { type: 'reusableBlock' as const, attrs: { id: 'reuse00001', blockId } }] };
-  const d = await createDraftArticle(staffCtx(author), { locale: 'ru', title: 'Касса по дате', audience: 'clients', moduleId, doc });
+  const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Касса по дате', audience: 'clients', moduleId, doc });
   await approve(author, d, d.versionId, { first: await member('agent_l1', 3) });
   await publish(publisher, d, d.versionId, { mode: 'schedule', scheduledAt: later(30).toISOString() });
   expect(await publishDue(SYSTEM, later(31))).toEqual({ published: 1, stale: 0 });

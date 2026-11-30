@@ -13,6 +13,12 @@ import { contextTokenUrl, HOST, HUB, openHost, useMockContextKeys, widgetFrame, 
 // страницы по одной и больше на каждую группу маршрутов в светлой и тёмной теме и ловит нарушения политики.
 
 const NO_ID = '00000000-0000-7000-8000-000000000000';
+/**
+ * Страницы статей, чья политика пускает кадр видео YouTube без cookie и Vimeo (решение 0209): решение клиента, решение
+ * на рабочем месте и предпросмотр. Остальным страницам frame-src сайтов видео не даётся.
+ */
+const VIDEO_PAGE_ROUTES = new Set(['[locale]/(portal)/help/a/[ref]', '[locale]/(agent)/agent/solutions/[number]', '[locale]/(agent)/agent/solutions/[number]/preview']);
+const VIDEO_FRAME_SRC = 'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com;';
 const STATE: Record<CspWho, string | undefined> = { guest: undefined, client: CLIENT_STATE, admin: storageStateOf('admin') };
 
 test.describe.configure({ mode: 'serial' });
@@ -113,6 +119,9 @@ test('каждая страница: политика с одноразовым 
     expect(csp, label).toMatch(/style-src 'self' 'nonce-/);
     expect(csp, label).toContain("form-action 'self'");
     expect(csp, label).toContain('report-uri /api/csp-report');
+    // Кадр видео только на страницах статей и только двух узлов (решение 0209).
+    if (VIDEO_PAGE_ROUTES.has(page.route)) expect(csp, label).toContain(VIDEO_FRAME_SRC);
+    else expect(csp, label).not.toMatch(/youtube|vimeo/);
     // Страница с данными не остаётся в кеше браузера и промежуточных узлов (ASVS 5.0.0, требование 14.3.2).
     if (response.status() !== 307) expect(response.headers()['cache-control'], label).toContain('no-store');
     const ancestors = cspOf(response).map((value) => /frame-ancestors ([^;]+)/.exec(value)?.[1]).filter(Boolean);
@@ -133,7 +142,8 @@ test('каждый обработчик: статическая политика
     const path = fill(handler.path);
     const label = `${handler.route} ${path}`;
     const response = await by[handler.who].get(path, { maxRedirects: 0 });
-    expectCommon(response, label);
+    const csp = expectCommon(response, label);
+    expect(csp, label).not.toMatch(/youtube|vimeo/);
     const ancestors = cspOf(response).map((value) => /frame-ancestors ([^;]+)/.exec(value)?.[1]).filter(Boolean);
     expect(new Set(ancestors), label).toEqual(new Set(["'none'"]));
   }

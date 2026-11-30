@@ -92,7 +92,7 @@ test('подсказка на портале и в виджете, баннер 
   expect((await resolveErrorSignature({ text: 'Просто вопрос без ошибки' }))?.signature ?? null).toBeNull();
 
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Заказы"}') returning module_id`, [`code-sig-${Date.now()}-${Math.random()}`])).rows[0].module_id as string;
-  const created = await createDraftArticle(staffCtx(f.l1), { locale: 'ru', title: 'Не хватает остатка при сохранении заказа', audience: 'clients', moduleId, doc: { version: 1, blocks: [p('При сохранении заказа не хватает товара'), step('Проверьте остаток')] } });
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Не хватает остатка при сохранении заказа', audience: 'clients', moduleId, doc: { version: 1, blocks: [p('При сохранении заказа не хватает товара'), step('Проверьте остаток')] } });
   // Привязка сотрудником по тексту ошибки даёт сигнатуру записи.
   expect(await bindSolutionSignature(staffCtx(f.l1), { number: created.number, errorText: `ORA-20001: ${stockLine('Кофе', 'Центр')}` })).toEqual({ status: 'bound' });
   const [bound] = (await pools.root.query(`select signature from hdk_error_signatures where article_id = $1`, [created.articleId])).rows;

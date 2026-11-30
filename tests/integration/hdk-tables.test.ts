@@ -240,14 +240,14 @@ test('база держит инварианты: одна опубликова�
 test('черновик создаёт сотрудник с правом записи; клиент читает решение только после публикации', async () => {
   const product = staffCtx(await staffWithRole('product'));
   const l1 = staffCtx(f.l1);
-  const created = await createDraftArticle(l1, { locale: 'ru', title: 'Документ не проводится', audience: 'clients', doc: DOC });
+  const created = await createDraftArticle(l1, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Документ не проводится', audience: 'clients', doc: DOC });
   expect(created.number).toBeGreaterThan(0);
   const stored = (await pools.root.query(`select v.state, v.title, v.created_by, t.draft_version_id = v.version_id as linked from hdk_article_versions v join hdk_article_translations t using (article_id, locale) where v.article_id = $1`, [created.articleId])).rows;
   expect(stored).toEqual([{ state: 'draft', title: 'Документ не проводится', created_by: f.l1.userId, linked: true }]);
   // product с K2 автор "Для клиентов" (решение 0211), во "Внутреннем" читатель: отказ кода.
-  await expect(createDraftArticle(product, { locale: 'ru', title: 'Нельзя', audience: 'internal', doc: DOC })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(createDraftArticle(product, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Нельзя', audience: 'internal', doc: DOC })).rejects.toMatchObject({ code: 'forbidden' });
   // Документ проверяет схема: скрипт как блок и javascript: не сохраняются.
-  await expect(createDraftArticle(l1, { locale: 'ru', title: 'x', audience: 'clients', doc: { version: 1, blocks: [{ type: 'script', attrs: { id: 'script00001' } }] } })).rejects.toMatchObject({
+  await expect(createDraftArticle(l1, { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'x', audience: 'clients', doc: { version: 1, blocks: [{ type: 'script', attrs: { id: 'script00001' } }] } })).rejects.toMatchObject({
     code: 'invalid_input',
   });
   // Черновик клиенту не виден.

@@ -43,7 +43,8 @@ export async function runSearchEval(dir: string = EVAL_DIR, opts: { typesense?: 
   const refOf = new Map<string, string>();
   for (const s of set.solutions) {
     const doc = { version: 1 as const, blocks: [paragraph(s.what), ...s.steps.map((text) => ({ type: 'step' as const, attrs: { id: id() }, content: [paragraph(text)] }))] };
-    const created = await createDraftArticle(writer, { locale: s.locale, title: s.title, audience: 'clients', moduleId, doc });
+    // "Коротко" обязательно при публикации (решение 0209): в проверочном наборе это заголовок решения.
+    const created = await createDraftArticle(writer, { locale: s.locale, title: s.title, audience: 'clients', moduleId, doc, summary: s.title });
     const state = await solutionEditorState(writer, { number: created.number });
     if (!state) throw new Error(`Решение ${s.ref} не создано`);
     const outcome = await publishSolution(publisher, { number: created.number, locale: s.locale, versionId: state.current.versionId, revision: state.current.revision, confirmFindings: true });

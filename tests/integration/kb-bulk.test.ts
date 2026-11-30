@@ -44,7 +44,7 @@ async function section(code: string, name: string): Promise<string> {
 
 async function draft(author: Member, spaceCode: 'help' | 'clients' | 'internal' = 'clients', title = 'Остаток не списывается'): Promise<number> {
   const audience = spaceCode === 'internal' ? 'internal' : 'clients';
-  return (await createDraftArticle(staffCtx(author), { locale: 'ru', title, audience, moduleId, spaceCode, doc: READY })).number;
+  return (await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience, moduleId, spaceCode, doc: READY })).number;
 }
 
 async function published(publisher: Member): Promise<number> {

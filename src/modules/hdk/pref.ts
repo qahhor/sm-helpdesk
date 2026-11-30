@@ -112,8 +112,21 @@ export const KB_LEVEL_MAX = 5;
 /** Роли сотрудников, у которых есть запись уровня в пространстве (hdk_space_members_c2). */
 export const KB_SPACE_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const;
 export type KbSpaceRole = (typeof KB_SPACE_ROLES)[number];
-/** Уровни ролей по умолчанию: в K0 как права этапа 1 (решение 0188, пункт 4). Те же числа пишет миграция 0144. */
-export const DEFAULT_ROLE_LEVELS: Record<KbSpaceRole, KbLevel> = { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 };
+/** Уровни ролей K0, одинаковые во всех пространствах (права этапа 1, решение 0188, пункт 4; миграция 0144). */
+export const K0_ROLE_LEVELS: Record<KbSpaceRole, KbLevel> = { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 };
+/**
+ * Уровни ролей по умолчанию с вехи K2 (ТЗ 18.5, строки 4229-4236; решение владельца 0220, пункт 2, вариант Б;
+ * решение 0211): по таблице 18.5, но agent_l1 во "Внутреннем" остаётся автором. Те же числа пишет миграция 0163.
+ */
+export const DEFAULT_ROLE_LEVELS: Record<SpaceCode, Record<KbSpaceRole, KbLevel>> = {
+  help: { agent_l1: 2, agent_l2: 3, care: 4, product: 3, admin: 5 },
+  clients: { agent_l1: 2, agent_l2: 4, care: 4, product: 3, admin: 5 },
+  internal: { agent_l1: 2, agent_l2: 4, care: 4, product: 1, admin: 5 },
+};
+/** Уровни ролей нового пространства: как у пространства по умолчанию с той же аудиторией (решение 0211). */
+export function defaultRoleLevels(maxAudience: SpaceAudience): Record<KbSpaceRole, KbLevel> {
+  return DEFAULT_ROLE_LEVELS[maxAudience === 'public' ? 'help' : maxAudience];
+}
 /** Разделы до трёх уровней вложенности (KB-33, триггер t_hdk_sections_guard). */
 export const SECTION_DEPTH_MAX = 3;
 /** Название пространства и раздела до 120 знаков, описание пространства до 500. */

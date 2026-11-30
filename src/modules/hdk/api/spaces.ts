@@ -37,7 +37,7 @@ import { policyFormSchema, policyFromForm, reviewPeriodSchema } from '../policy'
 import type { ApprovalPolicy } from '../schema';
 import {
   APPROVAL_STEPS_MAX,
-  DEFAULT_ROLE_LEVELS,
+  defaultRoleLevels,
   KB_LEVEL_MAX,
   KB_LEVELS,
   KB_SPACE_ROLES,
@@ -250,7 +250,9 @@ export async function saveSpace(ctx: StaffContext, input: unknown): Promise<{ sp
           position: data.position ?? (await nextSpacePositionTx(tx)),
         });
         await saveSpaceTextsTx(tx, spaceId, data.names, data.descriptions);
-        for (const role of KB_SPACE_ROLES) await setLevelTx(tx, spaceId, { role }, DEFAULT_ROLE_LEVELS[role]);
+        // Уровни ролей как у пространства по умолчанию с той же аудиторией (ТЗ 18.5, решение 0211).
+        const levels = defaultRoleLevels(data.maxAudience);
+        for (const role of KB_SPACE_ROLES) await setLevelTx(tx, spaceId, { role }, levels[role]);
         await writeAudit(tx, { action: 'kb.space_created', objectType: 'kb_space', objectId: spaceId, diff: { code: data.code, maxAudience: data.maxAudience } });
         return { spaceId, created: true };
       }

@@ -32,7 +32,7 @@ import {
   Video,
   type LucideIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import { ARTICLE_LINK_MAX, CAPTION_MAX, docMeasures, isAllowedHref, parseVideoUrl, stripInvisible, VIDEO_PROVIDERS } from '@/modules/hdk/api/doc-rules';
 import { cn } from '@/ui/cn';
@@ -459,28 +459,11 @@ export function SolutionEditor({
     };
   }, [editor, exposeForTests]);
 
-  // Редактор готов к вводу (отметка data-editor-ready, как data-ready у форм): Tiptap отправил событие create (оно идёт
-  // через setTimeout после монтирования, с ним транзакция идентификаторов блоков), эффекты выше отправили свои
-  // транзакции. Щелчок раньше мог потерять выделение: транзакция возвращала курсор в начало документа.
-  const onCreated = useCallback(
-    (notify: () => void) => {
-      if (!editor) return () => {};
-      // Tiptap ставит isInitialized сразу после события create, поэтому снимок читается следующей микрозадачей.
-      const created = () => queueMicrotask(notify);
-      editor.on('create', created);
-      return () => {
-        editor.off('create', created);
-      };
-    },
-    [editor],
-  );
-  const ready = useSyncExternalStore(onCreated, () => Boolean(editor?.isInitialized), () => false);
-
   if (!editor) return <div className="min-h-row rounded-card border border-border bg-card" aria-busy="true" />;
   const groups = stageOneTools(labels, actions);
   if (blocks) groups.splice(3, 0, blockTools(blocks, actions));
   return (
-    <div className="relative rounded-card border border-border bg-card" data-editor-ready={ready ? '' : undefined}>
+    <div className="relative rounded-card border border-border bg-card">
       {editable && <Toolbar editor={editor} labels={labels} groups={groups} />}
       {/* Что вставка или кнопка не перенесли в документ: объявляется экранному чтению. */}
       <p aria-live="polite" className={cn('px-4 text-sm text-secondary-foreground', notice ? 'pt-2' : 'sr-only')} data-testid="editor-notice">

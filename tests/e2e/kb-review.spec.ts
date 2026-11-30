@@ -185,7 +185,8 @@ test('a publisher who publishes a Help draft from the editor is told to send it 
   const number = await writeDraft(browser, title);
   await dbRows(`update hdk_articles set space_id = (select space_id from hdk_spaces where code = 'help'), section_id = null where number = $1`, [number]);
   await releaseLock(number);
-  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  // Публикующий Справки: Customer Care (вторая линия там с K2 рецензент, ТЗ 18.5, решение 0211).
+  const context = await browser.newContext({ storageState: storageStateOf('care') });
   const page = await context.newPage();
   await page.goto(`/ru/agent/solutions/${number}`);
   await expect(page.getByTestId('save-status')).toBeVisible();

@@ -7,7 +7,7 @@ import { formatTime } from '@/i18n/format';
 import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
-import type { LockHolder } from '@/modules/hdk/api/locks';
+import type { LockHolder, LockReleasedBy } from '@/modules/hdk/api/locks';
 import { type ArticleType, AUTOSAVE_INTERVAL_MS } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -271,7 +271,7 @@ function WorkspaceBody({
    */
   reusable?: { choices: ReusableChoice[]; names: Record<string, string>; blockPath: string; labels: ReusablePickerLabels };
   /** Веха K1, задача 3: живая блокировка другого сотрудника при открытии и подписи баннера. */
-  lock: { holder: LockHolder | null; labels: LockLabels };
+  lock: { holder: LockHolder | null; canForceRelease?: boolean; labels: LockLabels };
   /** Веха K1, задача 2: подписи версий, есть ли опубликованная версия языка (разница в окне публикации), слоты. */
   versionLabels: VersionLabels;
   hasPublished: boolean;
@@ -305,6 +305,8 @@ function WorkspaceBody({
   const [title, setTitle] = useState(start.title);
   const [fields, setFields] = useState(start.fields);
   const [lockHolder, setLockHolder] = useState<LockHolder | null>(lock.holder);
+  // Блокировку держателя снял управляющий пространством (решение 0209): кто снял.
+  const [releasedBy, setReleasedBy] = useState<LockReleasedBy | null>(null);
   const [status, setStatus] = useState<Status>(start.restored ? 'dirty' : 'saved');
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -394,6 +396,12 @@ function WorkspaceBody({
         setStatus('locked');
         return;
       }
+      if (response.result.status === 'released') {
+        stopped.current = true;
+        setReleasedBy(response.result.by);
+        setStatus('locked');
+        return;
+      }
       version.current = {
         versionId: response.result.versionId,
         revision: response.result.revision,
@@ -452,6 +460,11 @@ function WorkspaceBody({
   const onLockLost = useCallback((holder: LockHolder) => {
     stopped.current = true;
     setLockHolder(holder);
+    setStatus('locked');
+  }, []);
+  const onLockReleased = useCallback((by: LockReleasedBy) => {
+    stopped.current = true;
+    setReleasedBy(by);
     setStatus('locked');
   }, []);
 
@@ -731,10 +744,25 @@ function WorkspaceBody({
           changed({ fields: value });
         }}
       />
-      <LockBanner number={number} locale={locale} holder={lockHolder} active={canWrite && status !== 'conflict'} labels={lock.labels} beforeHandOver={flush} onLost={onLockLost} />
+      <LockBanner
+        number={number}
+        locale={locale}
+        holder={lockHolder}
+        canForceRelease={lock.canForceRelease ?? false}
+        active={canWrite && status !== 'conflict' && !releasedBy}
+        labels={lock.labels}
+        beforeHandOver={flush}
+        onLost={onLockLost}
+        onReleased={onLockReleased}
+      />
       {status === 'locked' && lockHolder && (
         <Alert tone="info">
           <span data-testid="lock-lost">{lock.labels.lost.replace('{name}', lockHolder.name)}</span>
+        </Alert>
+      )}
+      {status === 'locked' && !lockHolder && releasedBy && (
+        <Alert tone="info">
+          <span data-testid="lock-released">{lock.labels.released.replace('{name}', releasedBy.name)}</span>
         </Alert>
       )}
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}

@@ -6,7 +6,7 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
 import { staffRoster } from '@/modules/hdu/api/automation';
 import { articleByNumberTx, type ArticleRow } from '../core/editor';
-import { declineHandoverTx, handOverTx, heartbeatTx, type LockRow, lockRowTx, requestHandoverTx } from '../core/locks';
+import { declineHandoverTx, forceReleaseTx, handOverTx, heartbeatTx, type LockRow, lockRowTx, requestHandoverTx } from '../core/locks';
 import { levelTx } from '../core/spaces';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS } from '../pref';
@@ -14,12 +14,24 @@ import { ARTICLE_NUMBER_MAX, KB_LEVELS } from '../pref';
 // Модуль hdk, слой api: блокировка черновика (веха K1, задача 3; KB-45; решение 0203). Новые точки входа K1
 // проверяют уровень в пространстве статьи: состояние блокировки видит сотрудник, которому видна статья (уровень 1,
 // RLS), сигнал, просьбу и передачу делает автор (уровень 2) в коде и в базе. Пользователь только из актора: держатель
-// и просивший это всегда сам сотрудник запроса. Принудительного снятия нет (вопрос 4 плана K1 ждёт владельца).
+// и просивший это всегда сам сотрудник запроса. Принудительно снять чужую блокировку может управляющий пространством
+// (уровень 5; решение владельца 0220, пункт 5; решение 0209), журнал kb.lock_force_released.
 
 /** Держатель блокировки для экрана: имя из справочника, с какого времени правит, это ли сам сотрудник. */
 export type LockHolder = { userId: string; name: string; since: string; mine: boolean };
-export type LockState = { holder: LockHolder | null; requested: { userId: string; name: string; on: string } | null };
-export type HeartbeatOutcome = { status: 'held'; requested: { userId: string; name: string } | null } | { status: 'locked'; holder: LockHolder } | { status: 'free' };
+export type LockState = {
+  holder: LockHolder | null;
+  requested: { userId: string; name: string; on: string } | null;
+  /** Чужую живую блокировку может снять сотрудник запроса: управляющий пространством статьи (уровень 5). */
+  canForceRelease: boolean;
+};
+/** Кто снял блокировку держателя (решение 0209). */
+export type LockReleasedBy = { userId: string; name: string };
+export type HeartbeatOutcome =
+  | { status: 'held'; requested: { userId: string; name: string } | null }
+  | { status: 'locked'; holder: LockHolder }
+  | { status: 'released'; by: LockReleasedBy }
+  | { status: 'free' };
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -59,18 +71,24 @@ export async function lockHolderOf(ctx: StaffContext, row: LockRow | null): Prom
   return { userId: row.userId, name: names.get(row.userId) ?? '', since: row.lockedOn.toISOString(), mine: row.userId === ctx.actor.userId };
 }
 
-/** Кто правит черновик языка и есть ли просьба передать (экран редактора). */
+/** Кто правит черновик языка, есть ли просьба передать и может ли сотрудник снять чужую блокировку (экран редактора). */
 export async function lockStatus(ctx: StaffContext, input: unknown): Promise<LockState> {
   requireStaff(ctx);
   const data = parse(ref, input);
-  const row = await withActor(ctx.actor, async (tx) => {
+  const { row, level } = await withActor(ctx.actor, async (tx) => {
     const article = await articleAtTx(tx, data.number, KB_LEVELS.reader);
-    return lockRowTx(tx, article.articleId, data.locale);
+    return { row: await lockRowTx(tx, article.articleId, data.locale), level: await levelTx(tx, article.spaceId) };
   });
   const holder = await lockHolderOf(ctx, row);
-  if (!holder || !row?.requestedBy || !row.requestedOn) return { holder, requested: null };
+  const canForceRelease = Boolean(holder && !holder.mine && level >= KB_LEVELS.manager);
+  if (!holder || !row?.requestedBy || !row.requestedOn) return { holder, requested: null, canForceRelease };
   const names = await staffNames([row.requestedBy]);
-  return { holder, requested: { userId: row.requestedBy, name: names.get(row.requestedBy) ?? '', on: row.requestedOn.toISOString() } };
+  return { holder, requested: { userId: row.requestedBy, name: names.get(row.requestedBy) ?? '', on: row.requestedOn.toISOString() }, canForceRelease };
+}
+
+/** Кто снял блокировку: имя из справочника. */
+export async function releasedByOf(userId: string): Promise<LockReleasedBy> {
+  return { userId, name: (await staffNames([userId])).get(userId) ?? '' };
 }
 
 /** Сигнал открытого редактора раз в 30 секунд: продлевает свою блокировку и приносит просьбу передать. */
@@ -83,6 +101,7 @@ export async function heartbeatLock(ctx: StaffContext, input: unknown): Promise<
   });
   if (result.status === 'free') return result;
   if (result.status === 'locked') return { status: 'locked', holder: (await lockHolderOf(ctx, result.lock))! };
+  if (result.status === 'released') return { status: 'released', by: await releasedByOf(result.lock.releasedBy!) };
   const by = result.lock.requestedBy;
   return { status: 'held', requested: by ? { userId: by, name: (await staffNames([by])).get(by) ?? '' } : null };
 }
@@ -126,4 +145,25 @@ export async function declineHandover(ctx: StaffContext, input: unknown): Promis
       return declineHandoverTx(tx, article.articleId, data.locale, ctx.actor.userId);
     }),
   };
+}
+
+/**
+ * "Снять блокировку" (решение владельца 0220, пункт 5; решение 0209): управляющий пространством статьи (уровень 5)
+ * снимает живую чужую блокировку, журнал kb.lock_force_released той же транзакцией. Держатель узнаёт об этом при
+ * следующем сигнале или сохранении. Блокировки нет или она истекла: free; своя: mine.
+ */
+export async function forceReleaseLock(ctx: StaffContext, input: unknown): Promise<{ status: 'released' | 'free' | 'mine' }> {
+  requireStaff(ctx);
+  const data = parse(ref, input);
+  try {
+    return {
+      status: await withActor(ctx.actor, async (tx) => {
+        const article = await articleAtTx(tx, data.number, KB_LEVELS.manager);
+        return forceReleaseTx(tx, article, data.locale as Locale, ctx.actor.userId);
+      }),
+    };
+  } catch (error) {
+    if (pgCode(error) === '55P03' || pgCode(error) === '42501') throw new HdkError('forbidden');
+    throw error;
+  }
 }

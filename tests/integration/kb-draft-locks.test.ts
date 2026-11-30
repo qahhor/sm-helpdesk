@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
-import { declineHandover, handOverDraft, heartbeatLock, lockStatus, requestHandover } from '@/modules/hdk/api/locks';
+import { declineHandover, forceReleaseLock, handOverDraft, heartbeatLock, lockStatus, requestHandover } from '@/modules/hdk/api/locks';
 import { publishSolution } from '@/modules/hdk/api/publish';
 import { startEdit } from '@/modules/hdk/api/versions';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
@@ -193,4 +193,69 @@ test('a second author cannot reject or submit a locked draft', async () => {
   expect((await pools.root.query(`select state from hdk_article_versions where version_id = $1`, [versionId])).rows[0].state).toBe('draft');
   // Держатель отклоняет свой черновик сам.
   await expect(asActor(pools.app, f.l1.actor, (c) => c.query(`update hdk_article_versions set state = 'rejected' where version_id = $1`, [versionId]))).resolves.toMatchObject({ rowCount: 1 });
+});
+
+// Решение владельца 0220, пункт 5; решение 0209. Управляющий пространством (уровень 5) снимает чужую живую блокировку,
+// журнал kb.lock_force_released пишется той же транзакцией. Держатель узнаёт об этом при следующем сигнале или
+// сохранении (ответ released с именем снявшего), его сохранение ничего не пишет. Остальные снять не могут ни кодом,
+// ни запросом в обход.
+test('space manager force-releases a live lock with an audit row; the holder learns it on the next heartbeat or save', async () => {
+  const { number, articleId, versionId, saved } = await heldDraft();
+  const manager = staffCtx(await staffWithRole('admin'));
+  const author = await other();
+  const publisher = staffCtx(await staffWithRole('agent_l2'));
+  // Кнопку видит только управляющий; сам держатель и другие авторы её не видят.
+  expect(await lockStatus(manager, { number, locale: 'ru' })).toMatchObject({ holder: { userId: f.l1.userId, mine: false }, canForceRelease: true });
+  expect((await lockStatus(author, { number, locale: 'ru' })).canForceRelease).toBe(false);
+  expect((await lockStatus(holder(), { number, locale: 'ru' })).canForceRelease).toBe(false);
+  // Автор и публикующий снять не могут: код отказывает, запрос в обход отклоняет база.
+  for (const ctx of [author, publisher]) await expect(forceReleaseLock(ctx, { number, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(
+    asActor(pools.app, author.actor, (c) => c.query(`update hdk_draft_locks set expires_at = now() - interval '1 second', released_by = $2, released_on = now() where article_id = $1`, [articleId, second.userId])),
+  ).rejects.toMatchObject({ code: '55P03' });
+  expect((await asActor(pools.app, author.actor, (c) => c.query(`delete from hdk_draft_locks where article_id = $1`, [articleId]))).rowCount).toBe(0);
+  // Управляющий не может отметить снятие чужим именем и не может продлить чужую блокировку себе.
+  await expect(
+    asActor(pools.app, manager.actor, (c) => c.query(`update hdk_draft_locks set expires_at = now() - interval '1 second', released_by = $2, released_on = now() where article_id = $1`, [articleId, second.userId])),
+  ).rejects.toMatchObject({ code: '55P03' });
+  await expect(asActor(pools.app, manager.actor, (c) => c.query(`update hdk_draft_locks set user_id = $2 where article_id = $1`, [articleId, manager.actor.userId]))).rejects.toMatchObject({ code: '55P03' });
+  expect(await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'kb.lock_force_released'`).then((r) => r.rows[0].n)).toBe(0);
+
+  expect(await forceReleaseLock(manager, { number, locale: 'ru' })).toEqual({ status: 'released' });
+  const audit = (await pools.root.query(`select diff, object_id, actor_id from hdc_audit_log where action = 'kb.lock_force_released'`)).rows;
+  expect(audit).toEqual([{ object_id: articleId, actor_id: manager.actor.userId, diff: { number, locale: 'ru', holder: f.l1.userId } }]);
+  // Блокировки больше нет: второй автор видит черновик свободным и может сохранить.
+  expect((await lockStatus(author, { number, locale: 'ru' })).holder).toBeNull();
+  // Снимать уже нечего.
+  expect(await forceReleaseLock(manager, { number, locale: 'ru' })).toEqual({ status: 'free' });
+
+  // Держатель сохраняет: ничего не записано, ответ называет снявшего. Следующий сигнал уже ничего не помнит.
+  const after = await saveSolutionDraft(holder(), { number, locale: 'ru', versionId, revision: saved.revision, title: 'После снятия', doc: doc('Текст после снятия') });
+  expect(after).toEqual({ status: 'released', by: { userId: manager.actor.userId, name: 'Сотрудник' } });
+  expect((await state(number)).current.title).toBe('Остаток');
+  expect(await heartbeatLock(holder(), { number, locale: 'ru' })).toEqual({ status: 'free' });
+  // После обновления страницы держатель снова может взять свободный черновик.
+  expect((await saveSolutionDraft(holder(), { number, locale: 'ru', versionId, revision: saved.revision, title: 'Снова мой', doc: doc('Снова') })).status).toBe('saved');
+});
+
+test('the holder heartbeat reports the release; the manager then takes the draft and the holder sees the new holder', async () => {
+  const { number, versionId } = await heldDraft();
+  const manager = staffCtx(await staffWithRole('admin'));
+  expect(await forceReleaseLock(manager, { number, locale: 'ru' })).toEqual({ status: 'released' });
+  expect(await heartbeatLock(holder(), { number, locale: 'ru' })).toEqual({ status: 'released', by: { userId: manager.actor.userId, name: 'Сотрудник' } });
+  // Отметка о снятии одна: второй сигнал её уже не приносит.
+  expect(await heartbeatLock(holder(), { number, locale: 'ru' })).toEqual({ status: 'free' });
+  await forceReleaseLock(manager, { number, locale: 'ru' }).then((r) => expect(r).toEqual({ status: 'free' }));
+  // Снова держит первый автор, управляющий снимает и сразу правит сам: держатель видит нового держателя.
+  const s = await state(number);
+  expect((await saveSolutionDraft(holder(), { number, locale: 'ru', versionId, revision: s.current.revision, title: 'Остаток', doc: doc('Текст') })).status).toBe('saved');
+  expect(await forceReleaseLock(manager, { number, locale: 'ru' })).toEqual({ status: 'released' });
+  const m = await state(number, 'ru', manager);
+  expect((await saveSolutionDraft(manager, { number, locale: 'ru', versionId, revision: m.current.revision, title: 'Правка управляющего', doc: doc('Текст управляющего') })).status).toBe('saved');
+  expect(await heartbeatLock(holder(), { number, locale: 'ru' })).toMatchObject({ status: 'locked', holder: { userId: manager.actor.userId } });
+  // Своя блокировка: снимать нечего.
+  expect(await forceReleaseLock(manager, { number, locale: 'ru' })).toEqual({ status: 'mine' });
+  // Неверный ввод.
+  await expect(forceReleaseLock(manager, { number, locale: 'ru', holder: f.l1.userId })).rejects.toMatchObject({ code: 'invalid_input' });
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'kb.lock_force_released'`)).rows[0].n).toBe(2);
 });

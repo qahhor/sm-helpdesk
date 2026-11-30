@@ -1588,6 +1588,7 @@
             "owner_changed": "Maqola egasi o'zgartirildi",
             "bulk_action": "Maqolalar bilan ommaviy amal",
             "lock_handed_over": "Maqola qoralamasi boshqa muallifga berildi",
+            "lock_force_released": "Maqola qoralamasi qulfini boshqaruvchi olib tashladi",
             "media_saved": "Media kutubxonasi rasmi tavsifi saqlandi",
             "media_deleted": "Media kutubxonasi rasmi o'chirildi",
             "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi"
@@ -5642,7 +5643,10 @@
         "failed": "Bo'lmadi. Qayta urinib ko'ring.",
         "saveStopped": "Qoralamani boshqa xodim tahrirlamoqda: saqlash to'xtatildi, matn sahifada qoladi.",
         "restoreLocked": "Bu tildagi qoralamani boshqa xodim tahrirlamoqda: versiyani hozir qaytarib bo'lmaydi.",
-        "lost": "Qoralamani endi {name} tahrirlamoqda, shuning uchun muharrir faqat o'qish uchun ochiq. Serverga yetib bormagan tahrirlar faqat shu brauzerda saqlangan: qoralamani topshirishni so'rang va ularni ko'chiring."
+        "lost": "Qoralamani endi {name} tahrirlamoqda, shuning uchun muharrir faqat o'qish uchun ochiq. Serverga yetib bormagan tahrirlar faqat shu brauzerda saqlangan: qoralamani topshirishni so'rang va ularni ko'chiring.",
+        "forceRelease": "Qulfni olib tashlash",
+        "forceConfirm": "{name} qulfini olib tashlaysizmi? Serverga yetib bormagan tahrirlar faqat uning brauzerida qoladi.",
+        "released": "Qoralama qulfini {name} olib tashladi, shuning uchun muharrir faqat o'qish uchun ochiq. Serverga yetib bormagan tahrirlar faqat shu brauzerda saqlangan: davom etish uchun sahifani yangilang."
       },
       "blocks": {
         "codeBlock": "Xato matni yoki kod",

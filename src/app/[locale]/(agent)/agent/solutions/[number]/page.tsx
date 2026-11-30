@@ -461,6 +461,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     keep: k('lock.keep'),
     failed: k('lock.failed'),
     lost: k('lock.lost', { name: '{name}' }),
+    forceRelease: k('lock.forceRelease'),
+    forceConfirm: k('lock.forceConfirm', { name: '{name}' }),
+    released: k('lock.released', { name: '{name}' }),
   };
   const basedOn = state.current.state === 'draft' && state.current.basedOnVersionId ? state.versions.find((version) => version.versionId === state.current.basedOnVersionId) : undefined;
 
@@ -582,7 +585,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               fields: { summary: state.current.summary, productVersion: state.current.productVersion ?? '', changeNote: state.current.changeNote },
             }}
             canWrite={!readOnlyPublished && !otherHolder}
-            lock={{ holder: otherHolder, labels: lockLabels }}
+            lock={{ holder: otherHolder, canForceRelease: lock?.canForceRelease ?? false, labels: lockLabels }}
             versionLabels={versionLabels}
             hasPublished={published}
             actions={

@@ -401,6 +401,9 @@ export const kbDraftLocks = pgTable('hdk_draft_locks', {
   requestedBy: uuid('requested_by'),
   requestedOn: timestamp('requested_on', { withTimezone: true }),
   ...stampColumns,
+  // Решение владельца 0220, пункт 5 (миграция 0155, решение 0209): кто и когда принудительно снял блокировку.
+  releasedBy: uuid('released_by'),
+  releasedOn: timestamp('released_on', { withTimezone: true }),
 });
 
 // --- Веха K1, задачи 4 и 8: медиатека и поиск персональных данных на снимках (KB-41, UX-W-18; миграции 0150, 0154,

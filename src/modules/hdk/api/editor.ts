@@ -8,7 +8,7 @@ import { originalPublishedTx, type Review, reviewTx } from '../core/publish';
 import { changedSinceTx, languagesTx, type LanguageRow } from '../core/translations';
 import { MAX_BLOCKS, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
-import { type LockHolder, lockHolderOf } from './locks';
+import { type LockHolder, lockHolderOf, type LockReleasedBy, releasedByOf } from './locks';
 import { readAllowedDomains } from './publish';
 import { assertBlocksUsableTx } from '../core/reusable';
 import { assertArticleLinksVisibleTx, publishedLinkTargetsTx } from '../core/article-links';
@@ -247,7 +247,12 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
   });
 }
 
-export type SaveResult = { status: 'saved'; versionId: string; revision: string; review: Review } | { status: 'conflict' } | { status: 'locked'; holder: LockHolder };
+export type SaveResult =
+  | { status: 'saved'; versionId: string; revision: string; review: Review }
+  | { status: 'conflict' }
+  | { status: 'locked'; holder: LockHolder }
+  // Решение 0209: блокировку держателя снял управляющий пространством, ничего не записано.
+  | { status: 'released'; by: LockReleasedBy };
 
 /**
  * Автосохранение черновика (UX-W-04) с проверкой версии строки. Изменили в другой вкладке: конфликт, текст на
@@ -285,12 +290,14 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
       if (saved === null) throw new HdkError('not_found');
       if (saved === 'conflict') return { status: 'conflict' } as const;
       if ('locked' in saved) return { status: 'locked', lock: saved.locked } as const;
+      if ('released' in saved) return { status: 'released', releasedBy: saved.released.releasedBy! } as const;
       // Находки и готовность по сохранённому тексту: редактор подсвечивает их после каждого сохранения.
       const savedVersion = await versionByIdTx(tx, article.articleId, data.locale, saved.versionId);
       const original = data.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
       const content = { title: data.title, doc: data.doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
       return { status: 'saved', ...saved, review: await reviewTx(tx, article, content, allowedDomains, original) } as const;
     });
+    if (result.status === 'released') return { status: 'released', by: await releasedByOf(result.releasedBy) };
     if (result.status !== 'locked') return result;
     // Имя держателя из справочника после транзакции: справочник читается своей.
     const holder = await lockHolderOf(ctx, result.lock);

@@ -1588,6 +1588,7 @@
             "owner_changed": "Article owner changed",
             "bulk_action": "Bulk action on articles",
             "lock_handed_over": "Article draft handed over to another author",
+            "lock_force_released": "Article draft lock released by a space manager",
             "media_saved": "Media library image description saved",
             "media_deleted": "Media library image deleted",
             "ocr_blurred": "Screenshot replaced with a blurred copy"
@@ -5642,7 +5643,10 @@
         "failed": "That did not work. Try again.",
         "saveStopped": "Another staff member is editing the draft: saving has stopped, your text stays on the page.",
         "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now.",
-        "lost": "{name} is now editing the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: ask for the draft and move them over."
+        "lost": "{name} is now editing the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: ask for the draft and move them over.",
+        "forceRelease": "Release lock",
+        "forceConfirm": "Release the lock held by {name}? Edits that did not reach the server stay only in their browser.",
+        "released": "{name} released your lock on the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: reload the page to continue."
       },
       "blocks": {
         "codeBlock": "Error text or code",

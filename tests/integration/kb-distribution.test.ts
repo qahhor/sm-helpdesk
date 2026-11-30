@@ -323,8 +323,10 @@ test('audience toggle moves the article between For clients and Internal in one 
   await expect(saveSolutionMeta(l1, { number: published.number, moduleId, audience: 'clients' })).rejects.toMatchObject({ code: 'forbidden' });
   await saveSolutionMeta(l2, { number: published.number, moduleId, audience: 'clients' });
   expect(await q(`select space_id, section_id from hdk_published where article_id = $1`, [published.articleId])).toEqual([{ space_id: clients, section_id: await sectionIn(clients) }]);
-  // Аудиторию public сотрудник не ставит (решение 10 плана K0).
-  await expect(saveSolutionMeta(l2, { number: published.number, moduleId, audience: 'public' })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Аудиторию public сотрудник метаданными не ставит: у статьи, которая ещё не публичная, это "нет прав" (решения 0212,
+  // п. 11, и 0217, п. 6; публичной её делает только публикующий флагом makePublic). Статья остаётся "Для клиентов".
+  await expect(saveSolutionMeta(l2, { number: published.number, moduleId, audience: 'public' })).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await q(`select audience from hdk_articles where article_id = $1`, [published.articleId])).toEqual([{ audience: 'clients' }]);
 });
 
 test('drafts from candidate, code and AI staff land in Internal, from ticket in For clients', async () => {

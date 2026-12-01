@@ -5,7 +5,7 @@ import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
-import { type ContactDirectory, contacts, enqueue } from '@/modules/hdc/api';
+import { type ContactDirectory, contacts, enqueue, mailAccessAllowed } from '@/modules/hdc/api';
 import { replyAddress, replyConfigOf } from '../inbound/reply-address';
 import { type MailData, type MailPayload, type MailTemplate, renderMail } from '../mail/render';
 import { type DeliveryEvent, type EmailProvider, getEmailProvider } from '../provider';
@@ -181,6 +181,9 @@ function runMemo(oncall: OncallSender | null | undefined): RunMemo {
 
 async function deliver(row: Row, provider: EmailProvider, run: RunMemo): Promise<Outcome> {
   const env = getEnv();
+  // Письмо ждало в очереди: получатель мог потерять доступ к тому, о чём оно (W15, строка A2.2). Правило даёт модуль
+  // объекта через hdc; шаблон без проверки идёт как раньше. Отказ это пропуск строки, а не ошибка с повтором.
+  if (row.recipientKind === 'user' && row.recipientUserId && !(await mailAccessAllowed({ template: row.template, userId: row.recipientUserId, payload: row.payload }))) return { kind: 'skipped' };
   if (row.channel === 'telegram' && row.recipientKind === 'user') return deliverTelegram(row, run);
   if (row.channel === 'telegram') {
     const oncall = await run.oncall();

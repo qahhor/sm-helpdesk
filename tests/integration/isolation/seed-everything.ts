@@ -127,6 +127,12 @@ export async function seedEverything() {
       [block],
     );
     await pools.root.query(`insert into hdk_reusable_block_usages (block_id, version_id, article_id, locale) values ($1, $2, $3, 'ru')`, [block, v, a.article_id]);
+    // Запрос на проверку версии блока (W15, строка A2.1): клиенту закрыт и у блока для клиентов.
+    await pools.root.query(
+      `insert into hdk_reusable_block_reviews (block_id, version_id, reviewer_id, round, step, doc_hash)
+       select block_id, version_id, $2, 1, 1, repeat('0', 64) from hdk_reusable_block_versions where block_id = $1`,
+      [block, f.l1.userId],
+    );
     // Рецензия и замечание с ответом (веха K2, задача 2): клиенту закрыты и у статьи для клиентов.
     await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [a.article_id, v, f.l1.userId]);
     const comment = (

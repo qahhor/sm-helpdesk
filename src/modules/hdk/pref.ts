@@ -220,6 +220,9 @@ export type ReviewKind = (typeof REVIEW_KINDS)[number];
 /** Состояние строки рецензии (hdk_reviews_c2). */
 export const REVIEW_STATES = ['requested', 'approved', 'changes_requested', 'reset', 'cancelled'] as const;
 export type ReviewState = (typeof REVIEW_STATES)[number];
+/** Состояние строки рецензии блока публичной статьи (hdk_reusable_block_reviews_c1; W15, решение 0225). */
+export const BLOCK_REVIEW_STATES = ['requested', 'approved', 'changes_requested', 'cancelled'] as const;
+export type BlockReviewState = (typeof BLOCK_REVIEW_STATES)[number];
 /** Замечание и ответ рецензии до 2000 знаков (hdk_review_comments_c1). */
 export const REVIEW_COMMENT_MAX = 2000;
 /** Правило Справки по умолчанию (миграция 0161; решение 0220): два шага, последний утверждает care (решение 80 ТЗ). */
@@ -250,6 +253,8 @@ export const SCHEDULE_MAX_AHEAD_MS = 2 * 366 * 24 * 60 * 60_000;
 export const FOLLOW_UP_WORKING_DAYS = 3;
 /** Задача актуальности, не закрытая 14 суток, уходит управляющим пространства один раз (SK7, ТЗ 4306). */
 export const VERIFY_ESCALATION_DAYS = 14;
+/** Сколько просроченных статей задача kb.freshness помечает одной транзакцией (W15, строка A2.4; долг K2 B12). */
+export const FRESHNESS_BATCH = 200;
 /** Причины пометки "требует проверки" (hdk_articles_c14): срок истёк, релиз модуля (K6), отзывы (K3), вручную. */
 export const NEEDS_REVIEW_REASONS = ['expired', 'release', 'feedback', 'manual'] as const;
 export type NeedsReviewReason = (typeof NEEDS_REVIEW_REASONS)[number];

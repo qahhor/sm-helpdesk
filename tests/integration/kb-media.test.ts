@@ -9,7 +9,7 @@ import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor
 import { completeMedia, deleteMedia, listMedia, mediaStatus, presignMedia, saveMediaMeta, scanMedia, staffMediaFileResponse } from '@/modules/hdk/api/media';
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
 import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
-import { approve, member, publish as publishAs } from './helpers/kb-flow';
+import { approve, approveBlock, member, publish as publishAs } from './helpers/kb-flow';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools, system } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -550,6 +550,8 @@ test('a public article with an image and a block keeps its copy through rebuild,
   // Пересборка блоком той же версией: новый текст блока, описание прежнее.
   await saveMediaMeta(staffCtx(author), { mediaId, alt: { ru: 'Новое описание' }, productVersion: '' });
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену и обмен') });
+  // Блок уже стоит в публичной статье: его текст проходит шаги правила Справки (W15, строка A2.1; решение 0225).
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), care);
   expect(await publishBlock(staffCtx(care), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
   expect((await copy()).body_text).toContain('и обмен');
   expect((await copy()).doc).toContain('Окно склада');

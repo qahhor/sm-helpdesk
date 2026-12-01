@@ -109,7 +109,10 @@
         "kb_follow_up_requested": "Urgent edit of article {number} is waiting for your review",
         "kb_schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
         "kb_verify_due": "Article {number}: confirm that it is up to date",
-        "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days"
+        "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days",
+        "kb_block_review_requested": "A reusable block is waiting for your review",
+        "kb_block_review_returned": "A reusable block was returned to you for changes",
+        "kb_block_review_approved": "A reusable block passed its review"
       },
       "settings": {
         "title": "Emails",
@@ -1570,6 +1573,9 @@
             "reusable_saved": "Reusable block saved",
             "reusable_published": "Reusable block published",
             "reusable_archived": "Reusable block archived",
+            "reusable_review_requested": "Reusable block sent for review",
+            "reusable_review_approved": "Reusable block review step approved",
+            "reusable_review_returned": "Reusable block returned to the author",
             "review_requested": "Article sent for review",
             "review_approved": "Article review step approved",
             "review_returned": "Article returned to the author",
@@ -5551,14 +5557,51 @@
           "created": "Block created. Write the text and save the draft.",
           "saved": "Block saved.",
           "published": "Block published, its articles are updated.",
-          "archived": "Block archived."
+          "archived": "Block archived.",
+          "review_requested": "The block was sent for review.",
+          "review_approved": "The review step is approved.",
+          "review_returned": "The block was returned to the author."
         },
         "errors": {
-          "forbidden": "No rights. A staff member with the Publisher level in every space where the block is used publishes it.",
-          "invalid_input": "Check the fields. A block must not contain images or another block.",
+          "forbidden": "No permission. A block used in an article open to everyone is published after a review by the space policy; it is published by a staff member with the \"Publisher\" level in every space where the block is used, not by the author of the text.",
+          "invalid_input": "Check the fields. A block cannot contain images or another block. For a review, choose a reviewer from the list; on the last step confirm that there is no customer data.",
           "not_found": "Block or its draft not found.",
-          "conflict": "The block is used in articles visible more widely, or it is archived.",
+          "conflict": "The action was not done: the block is used in articles with a wider audience, it is archived, it needs no review or the text changed after it was sent for review.",
           "failed": "Could not save the block. Try again."
+        },
+        "review": {
+          "title": "Review before publishing",
+          "intro": "The block is used in an article open to everyone. Its text goes through a review, like an article: {steps, plural, one {# step} other {# steps}}.",
+          "noDraft": "There is no draft in this language. A review will be needed after the text is edited.",
+          "none": "The draft has not been sent for review yet.",
+          "step": "Step {step}",
+          "unknown": "Staff member",
+          "states": {
+            "requested": "waiting for a decision",
+            "approved": "approved",
+            "changes_requested": "returned to the author",
+            "cancelled": "cancelled"
+          },
+          "stale": "the text changed after the review",
+          "note": "Reason for return: {note}",
+          "cleared": "All steps are passed. The block is published by a staff member with the \"Publisher\" level who did not edit this text.",
+          "chooseReviewer": "Choose a reviewer",
+          "request": {
+            "form": "Send the block for review",
+            "reviewer": "Reviewer of the first step",
+            "hint": "The reviewer is not an author of this text. After the draft is edited, the review starts again.",
+            "again": "The previous request will be cancelled and the review will start again.",
+            "submit": "Send for review"
+          },
+          "decide": {
+            "approveForm": "Approve the block review step",
+            "returnForm": "Return the block to the author",
+            "next": "Next reviewer",
+            "customerData": "The block has no customer data",
+            "approve": "Approve",
+            "note": "Reason for return",
+            "return": "Return to the author"
+          }
         }
       },
       "versions": {

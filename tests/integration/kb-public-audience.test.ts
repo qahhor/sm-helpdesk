@@ -10,7 +10,7 @@ import { solutionSlug } from '@/modules/hdk/slug';
 import everyBlock from '../fixtures/doc/every-block.json';
 import { staffCtx } from './helpers/auth';
 import { asActor, clientA, pools } from './helpers/db';
-import { approve, copies, draft, editPublished, member, publish, READY } from './helpers/kb-flow';
+import { approve, approveBlock, copies, draft, editPublished, member, publish, READY } from './helpers/kb-flow';
 
 // Веха K2, задача 4 (ТЗ 18.8 строка 4426 "Публичной статья становится только по решению публикующего, после повторной
 // проверки на данные клиентов"; K-I1, K-I2; решение 13 плана K2). Запрет 0147 снят, вместо него инвариант базы
@@ -132,7 +132,7 @@ test('translation of a public article publishes without a second person', async 
   ]);
 });
 
-test('a reusable block used in a public article is published only by a second publisher', async () => {
+test('a reusable block used in a public article is published by a second publisher only after the policy steps', async () => {
   // Находка B1 проверки K1 и K2 (решение 0216): публикация блока пересобирает публичные копии статей с ним той же версией
   // статьи. Свой черновик блока, использованного в публичной статье, публикующий не публикует: публикует другой
   // сотрудник с уровнем 4 во всех пространствах блока. Держит и код, и база.
@@ -160,13 +160,15 @@ test('a reusable block used in a public article is published only by a second pu
   expect((await body()).body_text).not.toContain('8600');
   expect((await body()).body_text).toContain('Перезапустите кассу');
 
-  // Другой публикующий публикует черновик коллеги: копия пересобирается и остаётся публичной.
+  // Одного второго сотрудника мало (W15, строка A2.1; решение 0225): черновик коллеги без шагов правила Справки не
+  // публикует и другой публикующий.
+  await expect(publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
+  expect((await body()).body_text).not.toContain('8600');
+  // Правка автора блока, оба шага правила Справки и публикация не автором: копия пересобирается и остаётся публичной.
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), publisher);
   expect(await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
   expect(await body()).toMatchObject({ audience: 'public' });
-  expect((await body()).body_text).toContain('8600');
-  // Правка автора блока и публикация вторым сотрудником проходят как раньше.
-  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
-  expect(await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
   expect((await body()).body_text).toContain('и обмен');
 });
 

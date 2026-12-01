@@ -109,7 +109,10 @@
         "kb_follow_up_requested": "{number} maqolaning shoshilinch tuzatishi tekshiruvingizni kutmoqda",
         "kb_schedule_stale": "{number} maqolaning rejalashtirilgan nashri bo'lmadi: amaldagi versiya o'zgardi",
         "kb_verify_due": "{number} maqola: dolzarbligini tasdiqlang",
-        "kb_verify_escalated": "{number} maqola 14 kundan ortiq dolzarblik tekshiruvini kutmoqda"
+        "kb_verify_escalated": "{number} maqola 14 kundan ortiq dolzarblik tekshiruvini kutmoqda",
+        "kb_block_review_requested": "Qayta ishlatiladigan blok tekshiruvingizni kutmoqda",
+        "kb_block_review_returned": "Qayta ishlatiladigan blok sizga qayta ishlash uchun qaytarildi",
+        "kb_block_review_approved": "Qayta ishlatiladigan blok tekshiruvdan o'tdi"
       },
       "settings": {
         "title": "Xatlar",
@@ -1570,6 +1573,9 @@
             "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
             "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
             "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi",
+            "reusable_review_requested": "Qayta ishlatiladigan blok tekshiruvga yuborildi",
+            "reusable_review_approved": "Qayta ishlatiladigan blok tekshiruvi bosqichi tasdiqlandi",
+            "reusable_review_returned": "Qayta ishlatiladigan blok muallifga qaytarildi",
             "review_requested": "Maqola tekshiruvga yuborildi",
             "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
             "review_returned": "Maqola muallifga qaytarildi",
@@ -5551,14 +5557,51 @@
           "created": "Blok yaratildi. Matnni yozing va qoralamani saqlang.",
           "saved": "Blok saqlandi.",
           "published": "Blok e'lon qilindi, u turgan maqolalar yangilandi.",
-          "archived": "Blok arxivda."
+          "archived": "Blok arxivda.",
+          "review_requested": "Blok tekshiruvga yuborildi.",
+          "review_approved": "Tekshiruv bosqichi tasdiqlandi.",
+          "review_returned": "Blok muallifga qaytarildi."
         },
         "errors": {
-          "forbidden": "Huquq yo'q. Blokni u ishlatilgan barcha makonlarda \"E'lon qiluvchi\" darajasidagi xodim e'lon qiladi.",
-          "invalid_input": "Maydonlarni tekshiring. Blokda rasm va boshqa blok bo'lmasligi kerak.",
+          "forbidden": "Huquq yo'q. Hammaga ochiq maqoladagi blok makon qoidasi bo'yicha tekshiruvdan keyin e'lon qilinadi; uni blok ishlatilgan barcha makonlarda \"E'lon qiluvchi\" darajasidagi, matn muallifi bo'lmagan xodim e'lon qiladi.",
+          "invalid_input": "Maydonlarni tekshiring. Blokda rasm va boshqa blok bo'lmasligi kerak. Tekshiruv uchun ro'yxatdan taqrizchini tanlang; oxirgi bosqichda mijozlar ma'lumoti yo'qligini belgilang.",
           "not_found": "Blok yoki uning qoralamasi topilmadi.",
-          "conflict": "Blok kengroq ko'rinadigan maqolalarda ishlatilgan yoki arxivda.",
+          "conflict": "Amal bajarilmadi: blok kengroq ko'rinadigan maqolalarda ishlatilgan, arxivda, unga tekshiruv kerak emas yoki matn tekshiruvga yuborilgandan keyin o'zgargan.",
           "failed": "Blokni saqlab bo'lmadi. Yana urinib ko'ring."
+        },
+        "review": {
+          "title": "E'lon qilishdan oldingi tekshiruv",
+          "intro": "Blok hammaga ochiq maqolada turibdi. Uning matni maqola kabi tekshiruvdan o'tadi: {steps, plural, one {# bosqich} other {# bosqich}}.",
+          "noDraft": "Bu tilda qoralama yo'q. Matn tahrirlangandan keyin tekshiruv kerak bo'ladi.",
+          "none": "Qoralama hali tekshiruvga yuborilmagan.",
+          "step": "{step}-bosqich",
+          "unknown": "Xodim",
+          "states": {
+            "requested": "qarorni kutmoqda",
+            "approved": "tasdiqlangan",
+            "changes_requested": "muallifga qaytarilgan",
+            "cancelled": "bekor qilingan"
+          },
+          "stale": "matn tekshiruvdan keyin o'zgargan",
+          "note": "Qaytarish sababi: {note}",
+          "cleared": "Barcha bosqichlar o'tildi. Blokni bu matnni tahrirlamagan \"E'lon qiluvchi\" darajasidagi xodim e'lon qiladi.",
+          "chooseReviewer": "Taqrizchini tanlang",
+          "request": {
+            "form": "Blokni tekshiruvga yuborish",
+            "reviewer": "Birinchi bosqich taqrizchisi",
+            "hint": "Taqrizchi bu matn muallifi emas. Qoralama tahrirlansa, tekshiruv qaytadan boshlanadi.",
+            "again": "Avvalgi so'rov bekor qilinadi, tekshiruv qaytadan boshlanadi.",
+            "submit": "Tekshiruvga yuborish"
+          },
+          "decide": {
+            "approveForm": "Blok tekshiruvi bosqichini tasdiqlash",
+            "returnForm": "Blokni muallifga qaytarish",
+            "next": "Keyingi taqrizchi",
+            "customerData": "Blokda mijozlar ma'lumoti yo'q",
+            "approve": "Tasdiqlash",
+            "note": "Qaytarish sababi",
+            "return": "Muallifga qaytarish"
+          }
         }
       },
       "versions": {

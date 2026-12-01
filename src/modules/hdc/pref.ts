@@ -297,6 +297,11 @@ export const AUDIT_ACTIONS = [
   'kb.reusable_saved',
   'kb.reusable_published',
   'kb.reusable_archived',
+  // Согласование блока публичной статьи по шагам правила пространства (W15, строка A2.1; решение 0225): отправка на
+  // проверку, утверждение шага, возврат автору. Без текста блока и причины возврата.
+  'kb.reusable_review_requested',
+  'kb.reusable_review_approved',
+  'kb.reusable_review_returned',
   // Медиатека и снимки (веха K1, задачи 4 и 8; решения 0204, 0208): описание и версия Smartup сохранены (без текста
   // описания), изображение удалено, снимок с находкой заменён размытым.
   'kb.media_saved',

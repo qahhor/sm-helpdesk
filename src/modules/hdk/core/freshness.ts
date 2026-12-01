@@ -52,7 +52,7 @@ type Marked = { articleId: string; number: number; spaceId: string; ownerId: str
  */
 export async function markNeedsReviewTx(
   tx: Tx,
-  input: { reason: NeedsReviewReason; moduleIds?: readonly string[]; articleIds?: readonly string[]; expiredBefore?: string },
+  input: { reason: NeedsReviewReason; moduleIds?: readonly string[]; articleIds?: readonly string[]; expiredBefore?: string; /** Не больше стольких статей за вызов (порция задачи kb.freshness). */ limit?: number },
   actorId: string | null = null,
 ): Promise<number> {
   const scope = [
@@ -67,7 +67,18 @@ export async function markNeedsReviewTx(
   const rows: Marked[] = await tx
     .update(kbArticles)
     .set({ needsReviewReason: input.reason, needsReviewSince: sql`now()`, reviewEscalatedOn: null })
-    .where(and(...scope))
+    .where(
+      input.limit === undefined
+        ? and(...scope)
+        : // Порция: строки, которые держит другая транзакция, остаются следующей порции.
+          sql`${kbArticles.articleId} in (${tx
+            .select({ articleId: kbArticles.articleId })
+            .from(kbArticles)
+            .where(and(...scope))
+            .orderBy(kbArticles.verifiedUntil, kbArticles.number)
+            .limit(input.limit)
+            .for('update', { skipLocked: true })})`,
+    )
     .returning({ articleId: kbArticles.articleId, number: kbArticles.number, spaceId: kbArticles.spaceId, ownerId: kbArticles.ownerId });
   for (const row of rows) {
     await writeAudit(tx, { action: 'kb.needs_review_marked', objectType: 'solution', objectId: row.articleId, diff: { number: row.number, reason: input.reason } });
@@ -96,13 +107,22 @@ export async function setOwnerTx(tx: Tx, article: ArticleRow, ownerId: string): 
 export type SweepReport = { marked: number; escalated: number; reminded: number };
 
 /**
+ * Шаг 1 задачи kb.freshness: статьи с истёкшим сроком получают пометку expired. С limit это одна порция: слой api
+ * ведёт порции в своих транзакциях (W15, строка A2.4; долг K2 B12), чтобы день с большим числом истёкших статей не
+ * шёл одной длинной транзакцией.
+ */
+export function markExpiredTx(tx: Tx, now: Date, limit?: number): Promise<number> {
+  return markNeedsReviewTx(tx, { reason: 'expired', expiredBefore: localDate(now, KB_DAY_TIME_ZONE), ...(limit === undefined ? {} : { limit }) });
+}
+
+/**
  * Ежедневная задача kb.freshness (от system). 1) Срок истёк: пометка expired и задача владельцу. 2) Пометка старше 14
  * суток: задача один раз уходит управляющим (SK7), журнал kb.verify_escalated. 3) Последующая проверка срочной правки,
  * срок которой (3 рабочих дня) наступил сегодня: напоминание второму сотруднику. Запуск раз в сутки: напоминание одно.
  */
 export async function freshnessSweepTx(tx: Tx, now: Date, calendar: WorkDays): Promise<SweepReport> {
   const today = localDate(now, KB_DAY_TIME_ZONE);
-  const marked = await markNeedsReviewTx(tx, { reason: 'expired', expiredBefore: today });
+  const marked = await markExpiredTx(tx, now);
 
   const stale = new Date(now.getTime() - VERIFY_ESCALATION_DAYS * 24 * 60 * 60_000);
   const escalated = await tx

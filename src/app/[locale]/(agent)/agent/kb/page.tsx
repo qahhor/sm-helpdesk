@@ -106,6 +106,11 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
               {l('links.spaces')}
             </Link>
           )}
+          {canCreate && (
+            <Link href="/agent/kb/gaps" className="text-link underline-offset-2 hover:underline">
+              {l('links.gaps')}
+            </Link>
+          )}
           <Link href="/agent/solutions" className="text-link underline-offset-2 hover:underline">
             {l('links.solutions')}
           </Link>

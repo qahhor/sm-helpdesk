@@ -112,7 +112,9 @@
         "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days",
         "kb_block_review_requested": "A reusable block is waiting for your review",
         "kb_block_review_returned": "A reusable block was returned to you for changes",
-        "kb_block_review_approved": "A reusable block passed its review"
+        "kb_block_review_approved": "A reusable block passed its review",
+        "kb_feedback_bad": "Article {number}: a reader gave a bad rating",
+        "kb_comment_pending": "Article {number}: a client comment is awaiting review"
       },
       "settings": {
         "title": "Emails",
@@ -1338,7 +1340,8 @@
             "signed_in": "Client signed in",
             "anonymized": "Account anonymized",
             "mail_anonymized": "Mail traces of the anonymized account removed",
-            "ideas_anonymized": "Idea author name anonymized"
+            "ideas_anonymized": "Idea author name anonymized",
+            "comments_anonymized": "Article comment author name anonymized"
           },
           "session": {
             "revoked": "Session ended",
@@ -1573,6 +1576,7 @@
             "template_deleted": "Article template deleted",
             "staff_note_saved": "Staff note saved",
             "staff_note_deleted": "Staff note deleted",
+            "gap_status_changed": "Knowledge gap status changed",
             "reusable_saved": "Reusable block saved",
             "reusable_published": "Reusable block published",
             "reusable_archived": "Reusable block archived",
@@ -1606,7 +1610,9 @@
             "lock_force_released": "Article draft lock released by a space manager",
             "media_saved": "Media library image description saved",
             "media_deleted": "Media library image deleted",
-            "ocr_blurred": "Screenshot replaced with a blurred copy"
+            "ocr_blurred": "Screenshot replaced with a blurred copy",
+            "comment_published": "Client comment on an article published",
+            "comment_rejected": "Client comment on an article declined"
           }
         },
         "words": {
@@ -5442,7 +5448,8 @@
           "templates": "Article templates",
           "spaces": "Spaces",
           "solutions": "All solutions",
-          "blocks": "Reusable blocks"
+          "blocks": "Reusable blocks",
+          "gaps": "Knowledge gaps"
         },
         "listLabel": "Knowledge base articles",
         "columns": {
@@ -5878,7 +5885,103 @@
           "failed": "Data search failed"
         }
       },
-      "gaps": {}
+      "gaps": {
+        "title": "Knowledge gaps",
+        "kb": "Knowledge base",
+        "intro": "Topics customers found no answer to: searches without results, requests solved without an article and questions the AI assistant handed over to staff. Counts cover the last 90 days, the list is updated once a day.",
+        "filters": {
+          "label": "Gap filters",
+          "source": "Source",
+          "module": "Module",
+          "period": "Period",
+          "status": "Status",
+          "any": "Any",
+          "apply": "Show"
+        },
+        "sources": {
+          "search": "Search without results",
+          "ticket": "Requests",
+          "ai_handoff": "AI handoff"
+        },
+        "statuses": {
+          "open": "Open",
+          "planned": "Article created",
+          "closed": "Closed"
+        },
+        "periods": {
+          "7": "7 days",
+          "30": "30 days",
+          "90": "90 days"
+        },
+        "tableLabel": "Topics by frequency",
+        "columns": {
+          "topic": "Topic",
+          "source": "Source",
+          "count": "Times",
+          "lastSeen": "Last seen",
+          "action": "Action"
+        },
+        "actions": {
+          "create": "Create",
+          "dismiss": "Not needed",
+          "reopen": "Reopen"
+        },
+        "draft": "Draft №{number}",
+        "draftHidden": "Draft created",
+        "empty": "No gaps match these filters.",
+        "readOnly": "Creating a draft and closing a topic takes the reviewer level in at least one space.",
+        "forbidden": "The list of gaps is open to staff with the author level in at least one space.",
+        "limit": "The first {count} topics are shown.",
+        "done": {
+          "closed": "Topic closed: no article is needed for it.",
+          "open": "Topic reopened."
+        },
+        "errors": {
+          "forbidden": "This action takes the reviewer level and the author level in the \"For clients\" space.",
+          "not_found": "Topic not found: refresh the list.",
+          "invalid_input": "Could not complete the action: refresh the page.",
+          "conflict": "A draft already exists for this topic or it is closed: refresh the list."
+        },
+        "noteLead": "Searches and questions that found no answer:"
+      },
+      "comments": {
+        "nav": "Client comments",
+        "title": "Client comments",
+        "kb": "Knowledge base",
+        "intro": "Client comments on articles are awaiting review. Once published, clients see a comment in the portal without the name of the author organization. Links in a comment lead to external sites: check them before publishing.",
+        "empty": "No comments awaiting review.",
+        "count": "{count, plural, one {# comment} other {# comments}}",
+        "article": "Article No. {number}",
+        "untitled": "Untitled",
+        "author": "Author: {name}",
+        "anonymous": "Author: anonymized",
+        "language": "Language: {language}",
+        "locales": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "publish": "Publish",
+        "reject": "Decline",
+        "reasonLabel": "Reason for declining",
+        "reasonHint": "Optional, up to {max} characters. The comment author will see the reason.",
+        "done": {
+          "published": "The comment has been published.",
+          "rejected": "The comment has been declined."
+        },
+        "errors": {
+          "forbidden": "Comments are moderated by staff with the reviewer level in the article space.",
+          "not_found": "The comment was not found or is no longer available.",
+          "conflict": "A decision on this comment has already been made.",
+          "invalid_input": "Check the reason: up to {max} characters."
+        },
+        "limit": "The first {count} are shown.",
+        "tasks": {
+          "title": "Client comments awaiting review",
+          "empty": "No comments awaiting review.",
+          "open": "Open the comment queue"
+        }
+      }
     }
   },
   "auth": {
@@ -6594,6 +6697,46 @@
       "replacement": "Read this instead:"
     }
   },
-  "kbFeedback": {},
-  "kbComments": {}
+  "kbFeedback": {
+    "question": "Was this article helpful?",
+    "yes": "Yes",
+    "no": "No",
+    "reasonLegend": "What is wrong with the article?",
+    "reasons": {
+      "outdated": "It is outdated",
+      "unclear": "It is unclear",
+      "not_my_case": "It is not about my case",
+      "did_not_help": "I followed the steps and it did not help"
+    },
+    "commentLabel": "What should we fix (optional)",
+    "commentHint": "Up to {max} characters. Do not include passwords or personal data.",
+    "send": "Send",
+    "back": "Back",
+    "thanks": "Thank you for your feedback.",
+    "thanksBad": "Thank you. We will review the article.",
+    "already": "You have already rated this article.",
+    "failed": "Could not send. Please try again.",
+    "limited": "Too many ratings. Please try again later.",
+    "newRequest": "Create a request"
+  },
+  "kbComments": {
+    "title": "Comments",
+    "intro": "Smartup clients will see your comment after a moderator reviews it. Your organization name is not shown.",
+    "empty": "No comments yet.",
+    "label": "Your comment",
+    "hint": "Up to {max} characters, plain text. Do not include passwords or personal data.",
+    "send": "Send for review",
+    "sent": "Your comment has been sent. It will appear after review.",
+    "pending": "Awaiting review",
+    "rejected": "Declined",
+    "rejectedReason": "Reason: {reason}",
+    "mine": "You",
+    "anonymous": "Smartup client",
+    "errors": {
+      "invalid": "Check the text: 1 to {max} characters.",
+      "limited": "Too many comments in an hour. Please try again later.",
+      "not_found": "The article is no longer available.",
+      "failed": "Could not send. Please try again."
+    }
+  }
 }

@@ -32,6 +32,19 @@ const PUBLISHED_OR_OWN: Record<string, { column: string; violations: string }> =
     violations: `select x.attachment_id from hdi_attachments x left join hdi_ideas i on i.idea_id = x.idea_id
                   where x.attachment_id = any($1::uuid[]) and not (x.uploader_id = $2::uuid or (x.scan_status = 'clean' and i.published_on is not null))`,
   },
+  // Комментарии к статьям (веха K3, задача В2; K-I12): из таблицы только свои; в представлении только опубликованные
+  // к статье, копия которой на языке комментария видна клиенту.
+  hdk_comments: {
+    column: 'comment_id as id',
+    violations: `select x.comment_id from hdk_comments x where x.comment_id = any($1::uuid[]) and x.author_id <> $2::uuid`,
+  },
+  hdk_comments_shown: {
+    column: 'comment_id as id',
+    violations: `select x.comment_id from hdk_comments x
+                  where x.comment_id = any($1::uuid[]) and $2::uuid is not null
+                    and not (x.status = 'published'
+                             and exists (select 1 from hdk_published p where p.article_id = x.article_id and p.locale = x.locale and p.audience in ('public', 'clients')))`,
+  },
 };
 
 const rowsOrDenied = (query: Promise<{ rows: Record<string, unknown>[] }>) =>

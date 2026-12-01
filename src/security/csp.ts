@@ -140,11 +140,21 @@ export function staticHeaderRules(locales: readonly string[]): { source: string;
   // Страницы виджета и мобильного приложения (план M6, задачи 4 и 7): без Referer. Правило стоит ниже общего, и Next.js
   // берёт его значение того же заголовка. Загрузчик виджета: кеш 5 минут, данных клиентов в нём нет (решение 9).
   const widgetPages = `(?:${locales.join('|')})/(?:embed|m)(?:/.*)?`;
+  // Открытая справка (веха K3, задача Г4; решение 0233): /{язык}/kb и всё под ним, кроме поиска /kb/search (K4, ответ
+  // зависит от запроса, 18.10, п. 7).
+  const publicHelp = `(?:${locales.join('|')})/kb(?:/(?!search(?:/|$)).*)?`;
   return [
     { source: '/:path*', headers: [...common] },
     { source: `/:path((?!${embed}$).*)`, headers: [csp] },
     { source: `/:path(${embed})`, headers: [EMBED_STATIC_CSP] },
     { source: `/:path(${widgetPages})`, headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
     { source: '/widget/v1/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }] },
+    // API отвечает данными пользователя или по запросу: ни браузер, ни Cloudflare их не хранят (K-T4).
+    { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+    // Кеш Cloudflare только для открытой справки и только на 5 минут: заголовок читает только Cloudflare (раньше
+    // Cache-Control) и браузеру его не передаёт, браузер получает обычный ответ страницы без хранения. Кешировать ли
+    // ответ вообще, решает правило Cloudflare по перечню путей и коду ответа (только 200): docs/ops/cloudflare-kb-cache.md.
+    // Ключ "не кешировать" у всего остального двойной: заголовка нет, и правило путей их не называет.
+    { source: `/:path(${publicHelp})`, headers: [{ key: 'Cloudflare-CDN-Cache-Control', value: 'max-age=300' }] },
   ];
 }

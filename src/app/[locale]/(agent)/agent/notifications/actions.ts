@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { FLOW_NOTICE_KINDS, type FlowNoticeKind, flowNoticePath } from '@/modules/hdk/api/approval';
+import { BLOCK_NOTICE_KINDS, blockNoticePath } from '@/modules/hdk/api/reusable-reviews';
 import { markRead, openNotification, unreadCount } from '@/modules/hdn/api/notifications';
 import { requireStaffActor } from '@/modules/hdu/api';
 
@@ -28,6 +29,9 @@ export async function openStaffNotificationAction(formData: FormData): Promise<v
   // Согласование статьи (веха K2, задача 6): страница рецензии или редактор по номеру статьи.
   if (row && (FLOW_NOTICE_KINDS as readonly string[]).includes(row.kind) && typeof row.payload.number === 'number')
     redirect(`/${locale}${flowNoticePath(row.kind as FlowNoticeKind, row.payload.number, typeof row.payload.locale === 'string' && isLocale(row.payload.locale) ? row.payload.locale : undefined)}`);
+  // Согласование блока публичной статьи (W15, строка A2.1): страница блока, раздел языка.
+  if (row && (BLOCK_NOTICE_KINDS as readonly string[]).includes(row.kind) && typeof row.payload.block === 'string' && /^[0-9a-f-]{36}$/i.test(row.payload.block))
+    redirect(`/${locale}${blockNoticePath(row.payload.block, typeof row.payload.locale === 'string' && isLocale(row.payload.locale) ? row.payload.locale : undefined)}`);
   if (row && typeof row.payload.idea === 'number') redirect(`/${locale}/agent/ideas/${row.payload.idea}`);
   redirect(row?.ticketNumber ? `/${locale}/agent/tickets/SUP-${row.ticketNumber}` : `/${locale}/agent/notifications`);
 }

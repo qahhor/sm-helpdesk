@@ -70,3 +70,51 @@ test('без ключа области нет; AI-сотрудник и сист
   // Строка, похожая на ключ, ключом области не считается: функция вызова её не примет.
   expect(isScopedKey({ value: 'abc', purpose: 'tickets', collections: ['tickets'] })).toBe(false);
 });
+
+// --- Веха K4, поток А, задача 2: поиск по справке (цель kb), ключ посетителя и пространства сотрудника ---
+
+const SPACE_A = '00000000-0000-7000-8000-0000000000c1';
+const SPACE_B = '00000000-0000-7000-8000-0000000000c2';
+// В коде портала актора посетителя строит только src/modules/hdk/api/public.ts.
+const visitor = { type: 'public' } as const;
+
+test('справка, посетитель: только статьи для всех, ключ от родительского ключа клиента', () => {
+  const scope = scopeFor(visitor, 'kb', keys, now);
+  expect(isScopedKey(scope)).toBe(true);
+  expect(scope.collections).toEqual(['solutions']);
+  expect(embedded(scope.value)).toEqual({
+    filter_by: 'audience:=public',
+    include_fields: 'id',
+    highlight_fields: 'none',
+    use_cache: false,
+    filter_curated_hits: true,
+    expires_at: Math.floor(now.getTime() / 1000) + SCOPED_KEY_TTL_SEC,
+  });
+  expect(Buffer.from(scope.value, 'base64').toString('utf8').slice(44, 48)).toBe(keys.client.slice(0, 4));
+});
+
+test('посетитель получает ключ только для справки: обращения, решения подсказки, идеи и справочники ему закрыты', () => {
+  for (const purpose of ['tickets', 'solutions', 'ideas', 'directory'] as const) expect(() => scopeFor(visitor, purpose, keys, now), purpose).toThrow();
+});
+
+test('справка, клиент: статьи для всех и для клиентов, пространства клиенту не задаются', () => {
+  expect(embedded(scopeFor(client, 'kb', keys, now).value).filter_by).toBe('audience:=[public,clients]');
+  expect(embedded(scopeFor(client, 'kb', keys, now, { spaceIds: [SPACE_A] }).value).filter_by).toBe('audience:=[public,clients]');
+});
+
+test('справка, сотрудник: фильтр пространств с уровнем не ниже 1, любая аудитория', () => {
+  expect(embedded(scopeFor(staff, 'kb', keys, now, { spaceIds: [SPACE_A, SPACE_B] }).value).filter_by).toBe(`space_id:=[${SPACE_A},${SPACE_B}]`);
+  // Подсказка и связанные решения (цель solutions): прежний отбор аудитории плюс пространства.
+  expect(embedded(scopeFor(staff, 'solutions', keys, now, { spaceIds: [SPACE_A] }).value).filter_by).toBe(`audience:=[clients,internal] && space_id:=[${SPACE_A}]`);
+});
+
+test('пустой список пространств и список без пространств дают пустую выдачу, а не выдачу без фильтра', () => {
+  const none = 'space_id:=[00000000-0000-0000-0000-000000000000]';
+  expect(embedded(scopeFor(staff, 'kb', keys, now, { spaceIds: [] }).value).filter_by).toBe(none);
+  expect(embedded(scopeFor(staff, 'kb', keys, now).value).filter_by).toBe(none);
+  expect(embedded(scopeFor(staff, 'solutions', keys, now, { spaceIds: [] }).value).filter_by).toBe(`audience:=[clients,internal] && ${none}`);
+});
+
+test('пространство не похоже на идентификатор: ключ не выдаётся', () => {
+  expect(() => scopeFor(staff, 'kb', keys, now, { spaceIds: ['x] || audience:=[internal'] })).toThrow();
+});

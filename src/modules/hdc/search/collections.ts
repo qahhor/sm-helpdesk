@@ -97,11 +97,18 @@ export const COLLECTION_SCHEMAS: Record<SearchCollection, CollectionSchema> = {
     ],
     synonym_sets: [SYNONYM_SET],
   },
+  // Документ на часть статьи (веха K4, решение 4): идентификатор <статья>_<язык>_<часть>. Выдача группируется по
+  // статье и языку (group_by, поэтому оба поля с facet): в список идёт лучшая часть. space_id нужен фильтру ключа
+  // сотрудника, article_type отбору видов, которых нет в выдаче (UNLISTED_TYPES модуля hdk).
   solutions: {
     fields: [
       { name: 'article_id', type: 'string', facet: true },
-      { name: 'locale', type: 'string' },
+      { name: 'locale', type: 'string', facet: true },
       { name: 'audience', type: 'string' },
+      // Необязательные: у документа без пространства фильтр ключа сотрудника не находит ничего.
+      { name: 'space_id', type: 'string', optional: true },
+      { name: 'part', type: 'int64', optional: true },
+      { name: 'article_type', type: 'string', optional: true },
       { name: 'module_ids', type: 'string[]', optional: true },
       ...localized('title', { uzDictionary: true }),
       ...localized('body', { uzDictionary: true }),

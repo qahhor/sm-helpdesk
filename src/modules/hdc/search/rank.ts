@@ -7,7 +7,7 @@ import type { SearchHitId } from './types';
 export const RRF_K = 60;
 
 /** Ожидание ответа Typesense по месту вызова, мс (решение 14): дольше, и поиск идёт прежним путём PostgreSQL. */
-export const SEARCH_TIMEOUT_MS = { staffQueues: 60, client: 100, directory: 100, suggest: 120, ideas: 120 } as const;
+export const SEARCH_TIMEOUT_MS = { staffQueues: 60, client: 100, directory: 100, suggest: 120, ideas: 120, kb: 120 } as const;
 
 /** Вес свёрнутого списка относительно прямого (решение 8, подбор в задаче 9). */
 export const FOLD_WEIGHT = 0.7;

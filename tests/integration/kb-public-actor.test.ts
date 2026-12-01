@@ -72,8 +72,10 @@ test('public actor reads only public rows of hdk_published (K-I1)', async () => 
   const pub = await seedPublicArticle();
   const rows = await read(pools.app, 'select article_number, audience from hdk_published');
   expect(rows).toEqual([{ article_number: String(pub.number), audience: 'public' }]);
-  // Индекс поиска посетителю закрыт до K4, статьи и версии закрыты всегда.
-  for (const table of ['hdk_search_documents', 'hdk_articles', 'hdk_article_versions', 'hdk_article_translations']) expect(await read(pools.app, `select 1 from ${table}`), table).toEqual([]);
+  // Индекс поиска посетитель читает с вехи K4 (миграция 0201, решение владельца 0229, п. 2): только строки статей для
+  // всех. Статьи и версии закрыты всегда.
+  expect(await read(pools.app, `select ref_id, audience, kind from hdk_search_documents`)).toEqual([{ ref_id: pub.articleId, audience: 'public', kind: 'article' }]);
+  for (const table of ['hdk_articles', 'hdk_article_versions', 'hdk_article_translations']) expect(await read(pools.app, `select 1 from ${table}`), table).toEqual([]);
 });
 
 test('client reads public and clients rows, no internal (K-I2)', async () => {

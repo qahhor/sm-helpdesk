@@ -2,7 +2,9 @@ import type { ClientActor, PublicActor, StaffActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { readPublishedSolution } from '@/modules/hdk/api/articles';
 import { clientArticleLinks, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
-import { publicArticleFileResponse, publicArticleLinks, publicArticlePage, publicHome, publicPublishedArticle, publicRedirect, publicSection } from '@/modules/hdk/api/public';
+import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';
+import { handleKbSearchRequest } from '@/modules/hdk/api/kb-search-http';
+import { publicArticleFileResponse, publicArticleLinks, publicArticlePage, publicHome, publicPublishedArticle, publicRedirect, publicSearchKb, publicSection, publicSuggestTitles } from '@/modules/hdk/api/public';
 import { clientHelpArticle, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
 import { HdkError } from '@/modules/hdk/error';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
@@ -82,6 +84,19 @@ const sectionRefOf = (probe: LeakProbe) => (probe.sectionNumber === null ? '' : 
 const help = (actor: LeakReader) => ({ actor }) as unknown as ClientContext;
 
 /**
+ * GET /api/kb/search по фразе пробы (веха K4, поток А). Зона site сессию не читает: зависимость сессии роняет путь,
+ * если её спросили. Зона portal получает сессию из актора теста.
+ */
+function kbSearchRoute(actor: LeakReader, locale: Locale, probe: LeakProbe, zone: 'site' | 'portal', mode: 'search' | 'suggest'): Promise<string> {
+  const url = `${process.env.HUB_URL}/api/kb/search?${new URLSearchParams({ q: probe.phrase, locale, zone, mode })}`;
+  const currentClient = async () => {
+    if (zone === 'site') throw new Error('зона site прочитала сессию');
+    return help(actor);
+  };
+  return answer(() => handleKbSearchRequest(new Request(url), { currentClient }));
+}
+
+/**
  * Прежние адреса для путей перенаправления: тест перед проверкой кладёт в hdk_redirects две строки на каждую статью
  * пробы, с целью-статьёй и с целью-путём /kb/a/{номер} (leakRedirectPaths).
  */
@@ -108,4 +123,15 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'readPublishedSolution', zone: 'help', fetch: (actor, locale, probe) => answer(() => readPublishedSolution(help(actor), { number: probe.articleNumber, locale })) },
   { name: 'clientArticleLinks', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientArticleLinks(help(actor), { numbers: [probe.articleNumber], locale })) },
   { name: 'clientSolutionFileResponse', zone: 'help', fetch: (actor, _locale, probe) => answer(() => clientSolutionFileResponse(help(actor), { ref: articleRefOf(probe), fileId: probe.fileId ?? '' })) },
+  // --- Веха K4, поток А: поиск и подсказки по справке (api/public.ts, api/kb-search.ts, GET /api/kb/search). Ищут по
+  // уникальной фразе пробы; статья попадает в индекс задачей kb.index (тест строит индекс после публикации). ---
+  { name: 'publicSearchKb', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSearchKb({ text: probe.phrase, locale })) },
+  { name: 'publicSuggestTitles', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSuggestTitles({ prefix: probe.phrase, locale })) },
+  { name: 'GET /api/kb/search zone=site', zone: 'public', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'site', 'search') },
+  { name: 'GET /api/kb/search zone=site mode=suggest', zone: 'public', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'site', 'suggest') },
+  { name: 'searchKb', zone: 'help', fetch: (actor, locale, probe) => answer(() => searchKb(actor as ClientActor, { text: probe.phrase, locale })) },
+  { name: 'searchKb includeUnlisted', zone: 'help', fetch: (actor, locale, probe) => answer(() => searchKb(actor as ClientActor, { text: probe.phrase, locale, includeUnlisted: true })) },
+  { name: 'suggestTitles', zone: 'help', fetch: (actor, locale, probe) => answer(() => suggestTitles(actor as ClientActor, { prefix: probe.phrase, locale })) },
+  { name: 'GET /api/kb/search zone=portal', zone: 'help', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'portal', 'search') },
+  { name: 'GET /api/kb/search zone=portal mode=suggest', zone: 'help', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'portal', 'suggest') },
 ];

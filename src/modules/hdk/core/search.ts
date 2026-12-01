@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { SEARCH_LIST_LIMIT, SEMANTIC_MAX_DISTANCE, TRIGRAM_MIN_SIMILARITY } from '../pref';
-import type { KbAudience, SearchKind } from '../pref';
+import type { ArticleType, KbAudience, SearchKind } from '../pref';
 
 // Модуль hdk, слой core: гибридный поиск решений (ТЗ 11.6, FR-SOL-08; план M5, задача 10, решение 17). Три списка:
 // полнотекстовый (слова запроса по конфигурации языка документа, любое из слов), триграммы по заголовку и смысловой
@@ -28,6 +28,12 @@ export type SearchHit = {
   allWords: boolean;
   /** Косинусное расстояние до вектора запроса, если документ попал в смысловой список. */
   distance: number | null;
+  /** Вид статьи строки индекса (веха K4): по нему выдача скрывает виды из UNLISTED_TYPES. */
+  type: ArticleType;
+  /** Лучшая часть статьи на этом языке (веха K4, решение 3): номер, заголовок раздела и блоки копии. */
+  part: number;
+  heading: string | null;
+  blockIds: string[];
 };
 
 export type SearchQuery = {
@@ -37,15 +43,21 @@ export type SearchQuery = {
   locales: readonly Locale[];
   audiences: readonly KbAudience[];
   /**
-   * Список слов из Typesense (план W6, решение 6): документы <решение, язык> по месту, признак "все слова". Есть: он
-   * заменяет полнотекстовый и триграммный списки, смысловой остаётся в pgvector. Нет: прежние списки SQL.
+   * Список слов из Typesense (план W6, решение 6): документы <решение, язык, часть> по месту, признак "все слова".
+   * Есть: он заменяет полнотекстовый и триграммный списки, смысловой остаётся в pgvector. Нет: прежние списки SQL.
+   * part не задан (идеи, документы до вехи K4): часть 0.
    */
-  words?: readonly { refId: string; locale: Locale; allWords: boolean }[];
+  words?: readonly { refId: string; locale: Locale; allWords: boolean; part?: number }[];
 };
 
 /**
- * Общая часть гибридного запроса 11.6 для одного вида документов индекса: CTE q, docs, fts, trg, vec. Решения и
+ * Общая часть гибридного запроса 11.6 для одного вида документов индекса: CTE q, docs, fts, trg, vec, hits. Решения и
  * похожие идеи (план M7, решение 23) ищутся одним и тем же запросом; различается только итоговая выборка.
+ *
+ * Веха K4, решение 3: строк индекса у статьи несколько (части). Каждый список ранжирует части, но место в списке
+ * получает статья на языке: из её частей в список идёт лучшая. Очки, число списков и признаки уверенности считаются
+ * по статье, как на этапе 1, поэтому короткая статья с одной частью получает те же очки, что раньше. Триграммы
+ * сравнивают запрос с заголовком статьи и читают только части 0.
  */
 function hybridCte(query: SearchQuery, kind: SearchKind) {
   const vector = query.vector ? `[${query.vector.join(',')}]` : null;
@@ -64,7 +76,7 @@ function hybridCte(query: SearchQuery, kind: SearchKind) {
     -- Векторы в docs не берутся: docs читается четырежды и копируется во временный файл, а вектор нужен только
     -- смысловому списку, он читает те же строки индекса с теми же условиями сам (замер подготовки M9, задача 4).
     docs as (
-      select d.search_document_id as id, d.ref_id, d.locale, d.module_id, d.audience, d.published_id, d.title, d.tsv,
+      select d.search_document_id as id, d.ref_id, d.locale, d.part, d.module_id, d.audience, d.published_id, d.title, d.tsv,
              case d.locale when 'ru' then q.ru_any when 'en' then q.en_any else q.uz_any end as any_words,
              case d.locale when 'ru' then q.ru_all when 'en' then q.en_all else q.uz_all end as all_words
         from hdk_search_documents d, q
@@ -72,33 +84,38 @@ function hybridCte(query: SearchQuery, kind: SearchKind) {
     ),
     ${query.words ? wordsLists(query.words) : sqlLists(query.text)},
     vec as (
-      select id, row_number() over (order by dist, id) as r, dist
-        from (select v.search_document_id as id, v.embedding <=> ${vector}::vector as dist
-                from hdk_search_documents v
-               where v.kind = ${kind} and v.audience = any(${sql.param(query.audiences)}::text[]) and v.locale = any(${sql.param(query.locales)}::text[])
-                 and ${vector}::text is not null and v.embedding is not null) s
-       where dist < ${SEMANTIC_MAX_DISTANCE}
+      select id, ref_id, locale, part, row_number() over (order by dist, id) as r, dist
+        from (select distinct on (s.ref_id, s.locale) s.id, s.ref_id, s.locale, s.part, s.dist
+                from (select v.search_document_id as id, v.ref_id, v.locale, v.part, v.embedding <=> ${vector}::vector as dist
+                        from hdk_search_documents v
+                       where v.kind = ${kind} and v.audience = any(${sql.param(query.audiences)}::text[]) and v.locale = any(${sql.param(query.locales)}::text[])
+                         and ${vector}::text is not null and v.embedding is not null) s
+               where s.dist < ${SEMANTIC_MAX_DISTANCE}
+               order by s.ref_id, s.locale, s.dist, s.part) best
        order by r
        limit ${SEARCH_LIST_LIMIT}
     ),
-    hits as (select id from fts union select id from trg union select id from vec)`;
+    hits as (select ref_id, locale from fts union select ref_id, locale from trg union select ref_id, locale from vec)`;
 }
 
 /** Полнотекстовый и триграммный списки SQL (ТЗ 11.6): путь без Typesense. */
 function sqlLists(text: string) {
   return sql`fts as (
-      select id, row_number() over (order by ts_rank(tsv, any_words) desc, id) as r,
-             numnode(all_words) >= 3 and tsv @@ all_words as every_word
-        from docs
-       where any_words is not null and tsv @@ any_words
+      select id, ref_id, locale, part, row_number() over (order by rank desc, id) as r, every_word
+        from (select distinct on (ref_id, locale) id, ref_id, locale, part, ts_rank(tsv, any_words) as rank,
+                     numnode(all_words) >= 3 and tsv @@ all_words as every_word
+                from docs
+               where any_words is not null and tsv @@ any_words
+               order by ref_id, locale, (numnode(all_words) >= 3 and tsv @@ all_words) desc, ts_rank(tsv, any_words) desc, part) best
        order by r
        limit ${SEARCH_LIST_LIMIT}
     ),
     trg as (
-      select id, row_number() over (order by sim desc, id) as r
-        from (select id,
+      select id, ref_id, locale, row_number() over (order by sim desc, id) as r
+        from (select id, ref_id, locale,
                      case when char_length(title) >= ${text.length} then word_similarity(${text}, title) else word_similarity(title, ${text}) end as sim
-                from docs) s
+                from docs
+               where part = 0) s
        where sim >= ${TRIGRAM_MIN_SIMILARITY}
        order by r
        limit ${SEARCH_LIST_LIMIT}
@@ -108,18 +125,20 @@ function sqlLists(text: string) {
 /**
  * Список слов из Typesense вместо fts и trg (план W6, решение 6): место документа в списке Typesense, строки индекса
  * берутся из docs, то есть под тем же отбором аудитории и языка и под RLS актора. Триграммный список пуст: опечатки и
- * начало слова уже учёл Typesense.
+ * начало слова уже учёл Typesense. Части, которой в индексе базы уже нет, в списке не будет.
  */
 function wordsLists(words: NonNullable<SearchQuery['words']>) {
   const top = words.slice(0, SEARCH_LIST_LIMIT);
   return sql`ts as (
-      select * from unnest(${sql.param(top.map((w) => w.refId))}::uuid[], ${sql.param(top.map((w) => w.locale))}::text[], ${sql.param(top.map((w) => w.allWords))}::boolean[])
-        with ordinality as t(ref_id, locale, every_word, r)
+      select * from unnest(${sql.param(top.map((w) => w.refId))}::uuid[], ${sql.param(top.map((w) => w.locale))}::text[], ${sql.param(top.map((w) => w.part ?? 0))}::int[], ${sql.param(top.map((w) => w.allWords))}::boolean[])
+        with ordinality as t(ref_id, locale, part, every_word, r)
     ),
     fts as (
-      select d.id, ts.r, ts.every_word from ts join docs d on d.ref_id = ts.ref_id and d.locale = ts.locale
+      select distinct on (d.ref_id, d.locale) d.id, d.ref_id, d.locale, d.part, ts.r, ts.every_word
+        from ts join docs d on d.ref_id = ts.ref_id and d.locale = ts.locale and d.part = ts.part
+       order by d.ref_id, d.locale, ts.r
     ),
-    trg as (select null::uuid as id, null::bigint as r where false)`;
+    trg as (select null::uuid as id, null::uuid as ref_id, null::text as locale, null::bigint as r where false)`;
 }
 
 /** Очки и признаки уверенности документа по трём спискам (RRF). */
@@ -130,14 +149,20 @@ const scoreColumns = sql`
            vec.dist::float8 as distance`;
 
 /**
- * Строки выдачи: только документы хотя бы одного из трёх списков (hits, до 60 строк), а не все документы с проверкой
+ * Строки выдачи: только статьи хотя бы одного из трёх списков (hits, до 60 строк), а не все документы с проверкой
  * "есть ли в списке". Иначе планировщик соединяет каждый документ вида с каждым списком вложенным циклом: на 3000
  * строк индекса это 40 из 110 мс запроса (замер подготовки M9, задача 4).
  */
 const scoreJoins = sql`
-      left join fts on fts.id = d.id
-      left join trg on trg.id = d.id
-      left join vec on vec.id = d.id`;
+      left join fts on fts.ref_id = h.ref_id and fts.locale = h.locale
+      left join trg on trg.ref_id = h.ref_id and trg.locale = h.locale
+      left join vec on vec.ref_id = h.ref_id and vec.locale = h.locale`;
+
+/**
+ * Лучшая часть статьи (решение 3 плана K4): часть из списка слов или смыслового, у которой место в своём списке выше;
+ * при равенстве часть списка слов. Совпал только заголовок: часть 0.
+ */
+const bestPart = sql`case when fts.id is not null and (vec.id is null or fts.r <= vec.r) then fts.id when vec.id is not null then vec.id else d.id end`;
 
 export async function hybridSearchTx(tx: Tx, query: SearchQuery): Promise<SearchHit[]> {
   const result = await tx.execute<{
@@ -152,12 +177,18 @@ export async function hybridSearchTx(tx: Tx, query: SearchQuery): Promise<Search
     lists: number;
     all_words: boolean;
     distance: number | null;
+    article_type: ArticleType;
+    part: number;
+    heading: string | null;
+    block_ids: string[];
   }>(sql`${hybridCte(query, 'article')}
-    select d.ref_id as article_id, d.locale, d.module_id, d.audience, p.article_number, p.slug, p.title, ${scoreColumns}
+    select d.ref_id as article_id, d.locale, d.module_id, d.audience, p.article_number, p.slug, p.title, p.type as article_type,
+           b.part, b.heading, b.block_ids, ${scoreColumns}
       from hits h
-      join docs d on d.id = h.id
+      join docs d on d.ref_id = h.ref_id and d.locale = h.locale and d.part = 0
       join hdk_published p on p.published_id = d.published_id
-      ${scoreJoins}`);
+      ${scoreJoins}
+      join hdk_search_documents b on b.search_document_id = ${bestPart}`);
   return result.rows.map((row) => ({
     articleId: row.article_id,
     locale: row.locale,
@@ -170,6 +201,10 @@ export async function hybridSearchTx(tx: Tx, query: SearchQuery): Promise<Search
     lists: Number(row.lists),
     allWords: row.all_words,
     distance: row.distance === null ? null : Number(row.distance),
+    type: row.article_type,
+    part: Number(row.part),
+    heading: row.heading,
+    blockIds: row.block_ids ?? [],
   }));
 }
 
@@ -182,9 +217,8 @@ export async function hybridIdeaSearchTx(tx: Tx, query: Omit<SearchQuery, 'audie
     { ...query, audiences: ['clients'] },
     'idea',
   )}
-    select d.ref_id, d.locale, ${scoreColumns}
+    select h.ref_id, h.locale, ${scoreColumns}
       from hits h
-      join docs d on d.id = h.id
       ${scoreJoins}`);
   return result.rows.map((row) => ({
     ideaId: row.ref_id,

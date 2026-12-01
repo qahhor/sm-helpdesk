@@ -25,6 +25,12 @@ import { maskQuery } from './misses';
 // (gap-topic.ts); модель не вызывается. Счёт темы это число появлений за окно 90 суток, задача пересчитывает его
 // заново: повтор задачи счёт не удваивает, а пропущенная ночь не теряет появлений. Читает сотрудник с уровнем 2 хотя
 // бы в одном пространстве, состояние меняет уровень 3; смена состояния пишет журнал аудита той же транзакцией. Кеша нет.
+//
+// Темы из заголовков обращений (источники ticket и ai_handoff) видит и меняет только сотрудник, которому открыто
+// чтение обращений (то же app.is_internal(), что политика hdt_tickets_internal_select, 0021), а не любой с уровнем 2
+// в базе знаний: маска данных не снимает имена людей и названия компаний, написанные словами (решение 0234, п. 22).
+// Сейчас обращения читает каждая роль сотрудника, поэтому правило никого не отрезает; оно следует за правом чтения
+// обращений, если его сузят. Правило держат список, смена состояния и черновик из темы.
 
 export { GAP_SOURCES, GAP_STATUSES, type GapSource, type GapStatus } from '../pref';
 
@@ -80,18 +86,39 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 
 const toLocale = (value: string): Locale => (isLocale(value) ? value : 'ru');
 
-/** Права сотрудника в транзакции актора: тем же app.kb_spaces, что политики hdk_gaps. */
-async function rightsTx(tx: Tx): Promise<{ read: boolean; decide: boolean }> {
-  const rows = await tx.execute<{ read: boolean | null; decide: boolean | null }>(
-    sql`select cardinality(app.kb_spaces(${KB_LEVELS.author})) > 0 as read, cardinality(app.kb_spaces(${KB_LEVELS.reviewer})) > 0 as decide`,
+/** Источники, темы которых взяты из заголовков обращений. */
+const TICKET_SOURCES: readonly GapSource[] = ['ticket', 'ai_handoff'];
+
+type Rights = { read: boolean; decide: boolean; sources: GapSource[] };
+
+/**
+ * Права сотрудника в транзакции актора: уровни тем же app.kb_spaces, что политики hdk_gaps; право читать обращения
+ * тем же app.is_internal(), что политика hdt_tickets_internal_select (0021). sources: источники тем, которые ему видны.
+ */
+async function rightsTx(tx: Tx): Promise<Rights> {
+  const rows = await tx.execute<{ read: boolean | null; decide: boolean | null; tickets: boolean | null }>(
+    sql`select cardinality(app.kb_spaces(${KB_LEVELS.author})) > 0 as read, cardinality(app.kb_spaces(${KB_LEVELS.reviewer})) > 0 as decide, app.is_internal() as tickets`,
   );
-  return { read: rows.rows[0]?.read === true, decide: rows.rows[0]?.decide === true };
+  const read = rows.rows[0]?.read === true;
+  const tickets = rows.rows[0]?.tickets === true;
+  const sources = read ? GAP_SOURCES.filter((source) => tickets || !TICKET_SOURCES.includes(source)) : [];
+  return { read, decide: rows.rows[0]?.decide === true, sources };
 }
 
 /** Видит ли сотрудник список пробелов (уровень 2 хотя бы в одном пространстве) и меняет ли состояние (уровень 3). */
 export async function gapRights(ctx: StaffContext): Promise<{ read: boolean; decide: boolean }> {
   if (ctx?.actor?.type !== 'staff') return { read: false, decide: false };
-  return withActor(ctx.actor, rightsTx);
+  const { read, decide } = await withActor(ctx.actor, rightsTx);
+  return { read, decide };
+}
+
+/**
+ * Источники тем, видимые сотруднику, в порядке GAP_SOURCES: без уровня 2 пусто; темы из заголовков обращений только
+ * у того, кто читает обращения. Экран показывает фильтр только по ним.
+ */
+export async function gapSources(ctx: StaffContext): Promise<GapSource[]> {
+  if (ctx?.actor?.type !== 'staff') return [];
+  return (await withActor(ctx.actor, rightsTx)).sources;
 }
 
 /** Появления тем за окно из трёх источников, текст уже после маски данных. */
@@ -171,7 +198,8 @@ export async function listGaps(ctx: StaffContext, input: unknown): Promise<GapRo
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
   const data = parse(listInput, input ?? {});
   return withActor(ctx.actor, async (tx) => {
-    if (!(await rightsTx(tx)).read) throw new HdkError('forbidden');
+    const rights = await rightsTx(tx);
+    if (!rights.read) throw new HdkError('forbidden');
     const since = sql`now() - make_interval(days => ${data.periodDays})`;
     const rows = await tx
       .select({
@@ -189,16 +217,30 @@ export async function listGaps(ctx: StaffContext, input: unknown): Promise<GapRo
       .from(kbGaps)
       // Статья темы видна по политикам статей: в пространстве с уровнем 0 номера нет.
       .leftJoin(kbArticles, eq(kbArticles.articleId, kbGaps.articleId))
-      .where(and(eq(kbGaps.status, data.status), gte(kbGaps.lastSeenOn, since), data.source ? eq(kbGaps.source, data.source) : undefined, data.moduleId ? eq(kbGaps.moduleId, data.moduleId) : undefined))
+      .where(
+        and(
+          eq(kbGaps.status, data.status),
+          gte(kbGaps.lastSeenOn, since),
+          inArray(kbGaps.source, rights.sources),
+          data.source ? eq(kbGaps.source, data.source) : undefined,
+          data.moduleId ? eq(kbGaps.moduleId, data.moduleId) : undefined,
+        ),
+      )
       .orderBy(desc(kbGaps.count), desc(kbGaps.lastSeenOn), kbGaps.gapId)
       .limit(GAPS_LIST_MAX);
     return rows;
   });
 }
 
-/** Строка темы под блокировкой. Нет строки или прав на чтение: "не найдено". */
-async function lockGapTx(tx: Tx, gapId: string) {
-  const [gap] = await tx.select().from(kbGaps).where(eq(kbGaps.gapId, gapId)).limit(1).for('update');
+/** Строка темы под блокировкой. Нет строки, прав на чтение или тема источника, который сотруднику не виден: "не найдено". */
+async function lockGapTx(tx: Tx, gapId: string, sources: readonly GapSource[]) {
+  if (sources.length === 0) throw new HdkError('not_found');
+  const [gap] = await tx
+    .select()
+    .from(kbGaps)
+    .where(and(eq(kbGaps.gapId, gapId), inArray(kbGaps.source, [...sources])))
+    .limit(1)
+    .for('update');
   if (!gap) throw new HdkError('not_found');
   return gap;
 }
@@ -211,8 +253,9 @@ export async function setGapStatus(ctx: StaffContext, input: unknown): Promise<v
   if (ctx?.actor?.type !== 'staff') throw new HdkError('forbidden');
   const data = parse(statusInput, input);
   await withActor(ctx.actor, async (tx) => {
-    if (!(await rightsTx(tx)).decide) throw new HdkError('forbidden');
-    const gap = await lockGapTx(tx, data.gapId);
+    const rights = await rightsTx(tx);
+    if (!rights.decide) throw new HdkError('forbidden');
+    const gap = await lockGapTx(tx, data.gapId, rights.sources);
     if (gap.status === data.status) return;
     // Возврат в открытые снимает статью темы: по теме снова можно создать черновик.
     const changed = await tx
@@ -235,8 +278,9 @@ export async function draftFromGap(ctx: StaffContext, input: unknown): Promise<{
   const actor = ctx.actor;
   const data = parse(draftInput, input);
   return withActor(actor, async (tx) => {
-    if (!(await rightsTx(tx)).decide) throw new HdkError('forbidden');
-    const gap = await lockGapTx(tx, data.gapId);
+    const rights = await rightsTx(tx);
+    if (!rights.decide) throw new HdkError('forbidden');
+    const gap = await lockGapTx(tx, data.gapId, rights.sources);
     if (gap.status !== 'open') throw new HdkError('conflict');
     await requireLevelInDefault(tx, 'clients', KB_LEVELS.author);
     const article = await createDraftTx(tx, {

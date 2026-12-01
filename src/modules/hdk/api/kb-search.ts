@@ -1,0 +1,181 @@
+import 'server-only';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
+import { containsText } from '@/db/contains';
+import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
+import { withActor } from '@/db/with-actor';
+import type { Locale } from '@/i18n/locales';
+import { noteIsolationDrop, pendingEntities, type SearchActor } from '@/modules/hdc/api';
+import { hybridSearchTx, type SearchHit } from '../core/search';
+import { typesenseWords, type WordHit } from '../core/word-search';
+import type { KbArticleHit, KbSearchHit } from '../kb-search-types';
+import { CLIENT_AUDIENCES, isListedType, KB_AUDIENCES, type KbAudience, UNLISTED_TYPES } from '../pref';
+import { isConfident } from '../ranking';
+import { kbPublished, kbSearchDocuments } from '../schema';
+import { localeChain, queryVector, type SearchMode } from './suggest';
+
+// Модуль hdk, слой api: поиск и подсказки по справке (веха K4, поток А, задача 3; ТЗ KB-07, KB-65, 18.10, 18.11;
+// решения 3, 5, 6, 16 плана K4; решение владельца 0229, п. 2 и 3).
+//
+// Поиск идёт в транзакции спрашивающего: посетителю политики отдают только строки индекса и копии с аудиторией
+// public, клиенту public и clients, сотруднику статьи пространств с уровнем не ниже 1. Слова ищет Typesense с ключом
+// спрашивающего, смысл pgvector, итог и права остаются за базой. Ранжируются части статьи, в выдачу идёт статья с
+// лучшей частью. Текст запроса за пределы сервера не уходит и здесь не хранится: журнал поиска ведёт поток Б своим
+// вызовом из маршрута. Подсказки при вводе строятся только из заголовков статей, видимых спрашивающему: ни журнал,
+// ни чужие запросы в них не участвуют. Виды статей из UNLISTED_TYPES (фрагмент для AI) в выдаче и подсказках скрыты.
+//
+// Актора посетителя этот файл не строит и снаружи не принимает: searchKb и suggestTitles берут клиента или
+// сотрудника, посетителя передаёт только src/modules/hdk/api/public.ts (searchKbAs, suggestTitlesAs).
+
+/** Длина запроса поиска по справке, знаков: короче двух не ищем, длиннее 200 обрезаем. */
+export const KB_SEARCH_QUERY_MIN = 2;
+export const KB_SEARCH_QUERY_MAX = 200;
+/** Статей в выдаче: по умолчанию и самое большее. */
+export const KB_SEARCH_LIMIT = 10;
+export const KB_SEARCH_LIMIT_MAX = 20;
+/** Подсказок при вводе: до шести (KB-65). */
+export const KB_SUGGEST_LIMIT = 6;
+/** Пределы частоты (решение 14 плана K4): поиск 30 в минуту, подсказки 60 в минуту. Ключ считает маршрут. */
+export const KB_SEARCH_RATE = { limit: 30, windowSec: 60 } as const;
+export const KB_SUGGEST_RATE = { limit: 60, windowSec: 60 } as const;
+
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.search' };
+
+export type KbSearchInput = {
+  text: string;
+  locale: Locale;
+  limit?: number;
+  /**
+   * Вернуть среди найденных частей и виды из UNLISTED_TYPES: так ищут помощник первой линии и ответ AI (решение 16
+   * плана K4). В перечень статей выдачи такие виды не попадают никогда.
+   */
+  includeUnlisted?: boolean;
+};
+export type KbSearchResult = { hits: KbSearchHit[]; articles: KbArticleHit[]; mode: SearchMode };
+export type KbTitleSuggestion = { number: number; slug: string; title: string };
+
+function audiencesOf(actor: SearchActor): readonly KbAudience[] {
+  if (actor.type === 'public') return ['public'];
+  return actor.type === 'client' ? CLIENT_AUDIENCES : KB_AUDIENCES;
+}
+
+/**
+ * Проверка после (план W6, решение 2): статья, которую Typesense дал посетителю или клиенту, а запрос под RLS не
+ * отдал. Если её копия шире аудитории спрашивающего и строка очереди индекса по ней не ждёт, фильтр ключа сломан:
+ * событие и сигнал search_isolation. Статья, суженная секунды назад (очередь ещё не разобрана), сигналом не считается.
+ */
+async function noteDrops(actor: SearchActor, words: readonly WordHit[], hits: readonly SearchHit[]): Promise<void> {
+  if (actor.type === 'staff') return;
+  const seen = new Set(hits.map((hit) => `${hit.articleId}_${hit.locale}`));
+  const dropped = [...new Set(words.filter((word) => !seen.has(`${word.refId}_${word.locale}`)).map((word) => word.refId))];
+  if (dropped.length === 0) return;
+  const hidden = await withActor(SYSTEM, (tx) =>
+    tx
+      .selectDistinct({ articleId: kbPublished.articleId })
+      .from(kbPublished)
+      .where(and(inArray(kbPublished.articleId, dropped), notInArray(kbPublished.audience, [...audiencesOf(actor)]))),
+  );
+  if (hidden.length === 0) return;
+  const pending = await pendingEntities(SYSTEM, 'solution', hidden.map((row) => row.articleId));
+  await noteIsolationDrop('solutions', hidden.filter((row) => !pending.has(row.articleId)).length);
+}
+
+/**
+ * Поиск по справке от имени спрашивающего. hits: лучшая часть каждой найденной статьи (по ним готовится ответ);
+ * articles: те же статьи для выдачи, "Коротко" читается из копии, видимой спрашивающему. Порядок: по убыванию очков.
+ */
+export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Promise<KbSearchResult> {
+  const text = input.text.trim().slice(0, KB_SEARCH_QUERY_MAX);
+  const limit = Math.min(KB_SEARCH_LIMIT_MAX, Math.max(1, input.limit ?? KB_SEARCH_LIMIT));
+  if (text.length < KB_SEARCH_QUERY_MIN) return { hits: [], articles: [], mode: 'words' };
+  const locales = localeChain(input.locale);
+  const audiences = audiencesOf(actor);
+  const vector = await queryVector(text);
+  const words = await typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted });
+  const found = await withActor(actor, (tx) => hybridSearchTx(tx, { text, vector, locales, audiences, ...(words ? { words } : {}) }));
+  if (words) await noteDrops(actor, words, found);
+
+  // Статья один раз: из её языков строка с большей оценкой, при равной язык, стоящий раньше в цепочке.
+  const order = (locale: Locale) => locales.indexOf(locale);
+  const best = new Map<string, SearchHit>();
+  for (const hit of found) {
+    if (!input.includeUnlisted && !isListedType(hit.type)) continue;
+    const prev = best.get(hit.articleId);
+    if (!prev || hit.rrf > prev.rrf || (hit.rrf === prev.rrf && order(hit.locale) < order(prev.locale))) best.set(hit.articleId, hit);
+  }
+  const ranked = [...best.values()].sort((a, b) => b.rrf - a.rrf || a.number - b.number).slice(0, limit);
+  if (ranked.length === 0) return { hits: [], articles: [], mode: vector ? 'hybrid' : 'words' };
+
+  // "Коротко" и поля выдачи из копии для читателей запросом спрашивающего: копия не видна, значит статьи в ответе нет.
+  const copies = await withActor(actor, (tx) =>
+    tx
+      .select({ articleId: kbPublished.articleId, locale: kbPublished.locale, number: kbPublished.articleNumber, slug: kbPublished.slug, title: kbPublished.title, summary: kbPublished.summary, type: kbPublished.type, audience: kbPublished.audience })
+      .from(kbPublished)
+      .where(and(inArray(kbPublished.articleId, ranked.map((hit) => hit.articleId)), inArray(kbPublished.audience, [...audiences]))),
+  );
+  const copyOf = new Map(copies.map((copy) => [`${copy.articleId}_${copy.locale}`, copy]));
+  const hits: KbSearchHit[] = [];
+  const articles: KbArticleHit[] = [];
+  for (const hit of ranked) {
+    const copy = copyOf.get(`${hit.articleId}_${hit.locale}`);
+    if (!copy) continue;
+    hits.push({ articleId: hit.articleId, number: copy.number, slug: copy.slug, title: copy.title, locale: copy.locale, type: copy.type, audience: copy.audience, part: hit.part, heading: hit.heading, blockIds: hit.blockIds, confident: isConfident(hit) });
+    if (isListedType(copy.type)) articles.push({ articleId: hit.articleId, number: copy.number, slug: copy.slug, title: copy.title, summary: copy.summary, locale: copy.locale, type: copy.type, audience: copy.audience });
+  }
+  return { hits, articles, mode: vector ? 'hybrid' : 'words' };
+}
+
+/** Поиск по справке для клиента и сотрудника (страницы кабинета, виджет, рабочее место, ответ AI, первая линия). */
+export async function searchKb(actor: ClientActor | StaffActor, input: KbSearchInput): Promise<KbSearchResult> {
+  return searchKbAs(actor, input);
+}
+
+/**
+ * Подсказки при вводе (KB-65; решение 6 плана K4): заголовки статей, видимых спрашивающему, в которых есть набранный
+ * текст. Источник один: заголовки частей 0 индекса под RLS спрашивающего. Сначала заголовки, которые с набранного
+ * начинаются, затем остальные; статья один раз, на языке страницы или следующем по цепочке языков. До шести.
+ */
+export async function suggestTitlesAs(actor: SearchActor, input: { prefix: string; locale: Locale }): Promise<KbTitleSuggestion[]> {
+  const prefix = input.prefix.trim().slice(0, KB_SEARCH_QUERY_MAX);
+  if (prefix.length < KB_SEARCH_QUERY_MIN) return [];
+  const locales = localeChain(input.locale);
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({
+        number: kbPublished.articleNumber,
+        slug: kbPublished.slug,
+        title: kbPublished.title,
+        locale: kbPublished.locale,
+        at: sql<number>`strpos(lower(${kbSearchDocuments.title}), lower(${prefix}))`,
+      })
+      .from(kbSearchDocuments)
+      .innerJoin(kbPublished, eq(kbPublished.publishedId, kbSearchDocuments.publishedId))
+      .where(
+        and(
+          eq(kbSearchDocuments.kind, 'article'),
+          eq(kbSearchDocuments.part, 0),
+          inArray(kbSearchDocuments.audience, [...audiencesOf(actor)]),
+          inArray(kbSearchDocuments.locale, locales),
+          notInArray(kbSearchDocuments.articleType, [...UNLISTED_TYPES]),
+          notInArray(kbPublished.type, [...UNLISTED_TYPES]),
+          containsText(kbSearchDocuments.title, prefix),
+        ),
+      )
+      .orderBy(sql`strpos(lower(${kbSearchDocuments.title}), lower(${prefix}))`, sql`char_length(${kbSearchDocuments.title})`, kbSearchDocuments.title, kbPublished.articleNumber)
+      .limit(KB_SUGGEST_LIMIT * locales.length * 4),
+  );
+  const order = (locale: Locale) => locales.indexOf(locale);
+  const byArticle = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) {
+    const prev = byArticle.get(row.number);
+    if (!prev || order(row.locale) < order(prev.locale)) byArticle.set(row.number, row);
+  }
+  return [...byArticle.values()]
+    .sort((a, b) => Number(a.at) - Number(b.at) || a.title.length - b.title.length || a.title.localeCompare(b.title) || a.number - b.number)
+    .slice(0, KB_SUGGEST_LIMIT)
+    .map(({ number, slug, title }) => ({ number, slug, title }));
+}
+
+/** Подсказки при вводе для клиента и сотрудника. */
+export async function suggestTitles(actor: ClientActor | StaffActor, input: { prefix: string; locale: Locale }): Promise<KbTitleSuggestion[]> {
+  return suggestTitlesAs(actor, input);
+}

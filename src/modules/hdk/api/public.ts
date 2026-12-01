@@ -19,6 +19,7 @@ import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS } from '../pref';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
 import { type AnswerDeps, type AnswerView, type AskResult, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, readAs } from './answer';
+import { KB_SEARCH_LIMIT_MAX, KB_SEARCH_QUERY_MAX, type KbSearchResult, type KbTitleSuggestion, searchKbAs, suggestTitlesAs } from './kb-search';
 import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api для открытых страниц (веха K0, задача 1; ТЗ KB-01, 18.10; решение 0190). Единственное место,
@@ -242,6 +243,32 @@ export async function publicFeedback(input: unknown, visitor: { hash: string }):
   return withActor(VISITOR, (tx) => addFeedbackTx(tx, { articleNumber: number, locale, helpful, ...(reason ? { reason } : {}), visitorHash: who.data.hash }));
 }
 
+// --- Веха K4, поток А, задача 3: поиск и подсказки по справке для посетителя (KB-07, KB-65, K-I7; решения 5 и 6
+// плана K4; решение владельца 0229, п. 2). Актор посетителя наружу не выходит: функции принимают только запрос.
+// Строки индекса посетителю отдаёт политика hdk_search_documents_public_select (миграция 0201), копии политика
+// hdk_published_public_select: только audience = 'public'. Журнал поиска и пределы частоты ведёт маршрут. ---
+
+export type { KbSearchResult, KbTitleSuggestion } from './kb-search';
+
+const kbSearchInput = z.strictObject({ text: z.string().max(KB_SEARCH_QUERY_MAX), locale: z.enum(LOCALES), limit: z.int().min(1).max(KB_SEARCH_LIMIT_MAX).optional() });
+const kbSuggestInput = z.strictObject({ prefix: z.string().max(KB_SEARCH_QUERY_MAX), locale: z.enum(LOCALES) });
+
+/**
+ * Поиск по открытой справке: статьи для всех. Виды статей, которых нет в выдаче (фрагмент для AI), не возвращаются:
+ * поля includeUnlisted в схеме нет.
+ */
+export async function publicSearchKb(input: unknown): Promise<KbSearchResult> {
+  const parsed = kbSearchInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const { text, locale, limit } = parsed.data;
+  return searchKbAs(VISITOR, { text, locale, ...(limit ? { limit } : {}) });
+}
+
+/** Подсказки при вводе в открытой справке: заголовки статей для всех, до шести. */
+export async function publicSuggestTitles(input: unknown): Promise<KbTitleSuggestion[]> {
+  const parsed = kbSuggestInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  return suggestTitlesAs(VISITOR, parsed.data);
 // --- Веха K4, поток В, задачи 6 и 7: ответ AI посетителю (KB-14, KB-46, KB-48, K-T8; решения 10-14 плана K4; решение
 // 0236). Актор посетителя наружу не выходит. Проверка "не робот" обязательна: не пройдена или сервис проверки не
 // ответил, значит ответа нет (каждый вызов модели стоит денег), поиск при этом работает. Пределы: 5 вопросов за 10

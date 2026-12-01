@@ -1,13 +1,13 @@
 import 'server-only';
 import { and, eq, gt } from 'drizzle-orm';
-import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
+import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { env, parseSearchWriteEnv } from '@/env';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit } from '../rate-limit';
 import { rateLimits } from '../schema';
 import { createPostgresReader } from './postgres';
-import { type ParentSearchKeys, scopeFor } from './scoped-key';
+import { type ParentSearchKeys, type ScopeOptions, type SearchActor, scopeFor } from './scoped-key';
 import { createStubSearch, type StubSearch } from './stub';
 import { createTypesenseReader, createTypesenseWriter } from './typesense';
 import type { SearchCollection, SearchFallback, SearchIds, SearchIndexWriter, SearchPurpose, SearchReader, SearchSpec } from './types';
@@ -75,20 +75,20 @@ async function count(code: string): Promise<void> {
 
 /**
  * Поиск от имени актора: ключ с областью из актора, ожидание по вызову, откат с событием search.fallback без текста
- * (коллекция, причина, время). Отключённый поиск (SEARCH_PROVIDER=postgres) откатом не считается.
+ * (коллекция, причина, время). spaceIds: пространства знаний сотрудника для фильтра ключа (веха K4), их читает вызывающий. Отключённый поиск (SEARCH_PROVIDER=postgres) откатом не считается.
  */
 export async function searchAs(
-  actor: ClientActor | StaffActor,
+  actor: SearchActor,
   purpose: SearchPurpose,
   searches: readonly SearchSpec[],
-  opts: { timeoutMs: number },
+  opts: { timeoutMs: number } & ScopeOptions,
 ): Promise<SearchIds | SearchFallback> {
   const reader = getSearchReader();
   if (reader.name === 'postgres') return { kind: 'fallback', reason: 'disabled' };
   const keys = keysOverride ?? parentKeys();
   if (!keys.client || !keys.staff) return { kind: 'fallback', reason: 'no_key' };
   const started = performance.now();
-  const result = await reader.searchIds(scopeFor(actor, purpose, keys), searches, opts);
+  const result = await reader.searchIds(scopeFor(actor, purpose, keys, new Date(), { ...(opts.spaceIds ? { spaceIds: opts.spaceIds } : {}) }), searches, { timeoutMs: opts.timeoutMs });
   if (result.kind === 'fallback') {
     // Открытый выключатель уже сосчитан сбоями, которые его открыли: ни записи счётчика в базу, ни строки журнала на
     // каждый поиск (иначе откат стоил бы лишней транзакции, решение 14: "не больше прежнего плюс 2 мс").
@@ -121,7 +121,7 @@ export async function searchCounters(actor: SystemActor = SYSTEM, now: Date = ne
 }
 
 export { foldText } from './fold';
-export { HIDDEN_IDEA_STATUSES, isScopedKey, scopeFor } from './scoped-key';
+export { HIDDEN_IDEA_STATUSES, isScopedKey, type ScopeOptions, type SearchActor, scopeFor } from './scoped-key';
 export { createStubSearch, type StubSearch } from './stub';
 export { COLLECTION_SCHEMAS, localeField, localizedFields, STOPWORD_SETS, TEXT_LIMITS } from './collections';
 export { filterValues } from './typesense';

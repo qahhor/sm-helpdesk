@@ -78,6 +78,8 @@ export const QUEUES = {
   'kb.freshness': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Оценки статей (веха K3, задача В1): раз в минуту, без повторов, следующая минута догонит.
   'kb.feedback_apply': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  // Сброс кеша справки (веха K3, задача Г1): запуск раз в минуту, повтор задачи не нужен: строки очереди ждут в базе.
+  'kb.cdn_purge': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Задачи модели (план M5, задачи 6 и 7, решение 3): машинный перевод языка решения и черновик из обращения. Повтор
   // при сбое модели с растущей паузой; повторную постановку при уже поставленной задаче отсекает состояние ai_status.
   'kb.translate': { policy: 'standard', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },

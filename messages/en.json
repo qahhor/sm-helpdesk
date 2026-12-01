@@ -776,6 +776,9 @@
       "emptyText": "Planned work, outages and portal news will appear here.",
       "activeUntil": "Active: {start} - {end}",
       "ended": "Was: {start} - {end}"
+    },
+    "help": {
+      "link": "Help"
     }
   },
   "agent": {
@@ -6502,7 +6505,8 @@
       "search_isolation": "Smartup Hub: search returned another organization's ids to a client, the database check dropped them: {count} in the last hour. Check the search key filter.",
       "host_pressure": "Smartup Hub: the server is 80% or more busy: {kinds}. disk: database or backup volume, mem: memory, cpu: processor. See the on-call runbook, section 6.",
       "host_mark_stale": "Smartup Hub: no server resource marks for over 15 minutes (servers: {count}). Check the host-watch timer on the server.",
-      "broadcast_stuck": "Smartup Hub: known problem updates not delivered to every recipient within 30 minutes: {count}."
+      "broadcast_stuck": "Smartup Hub: known problem updates not delivered to every recipient within 30 minutes: {count}.",
+      "cdn_purge_failed": "Smartup Hub: help addresses that could not be purged from the Cloudflare cache after five attempts: {count}. The pages will update within 5 minutes."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",
@@ -6786,6 +6790,16 @@
     },
     "archived": {
       "replacement": "Read this instead:"
+    },
+    "feed": {
+      "title": "Smartup Help: new articles",
+      "description": "New and updated articles of Smartup Help"
+    },
+    "print": {
+      "link": "Print version",
+      "button": "Print",
+      "address": "Article address",
+      "title": "{title} - print version"
     }
   },
   "kbFeedback": {

@@ -188,6 +188,8 @@ export async function seedEverything() {
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
   // Прежний адрес справки (веха K3, миграция 0182): строку видит только система.
   await pools.root.query(`insert into hdk_redirects (from_path, to_path) values ('/kb/old/page', '/kb')`);
+  // Очередь сброса кеша (веха K3, задача Г1, миграция 0194): строку видит только система.
+  await pools.root.query(`insert into hdk_cdn_purges (kind, locale, article_number, slug) values ('article', 'ru', 1, 'reshenie')`);
   // Журнал поиска по справке (веха K4, задача 4): строка клиента и строка посетителя.
   await pools.root.query(`insert into hdk_search_log (query_clean, locale, actor_kind, zone, results_count) values ('отчёт не открывается', 'ru', 'client', 'portal', 0), ('как закрыть смену', 'ru', 'public', 'site', 2)`);
   // Пробелы в знаниях (веха K4, задача 5): открытая тема поиска без результата.

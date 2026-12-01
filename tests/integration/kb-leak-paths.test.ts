@@ -116,8 +116,9 @@ test('every path returns the phrase of an article open to the reader', async () 
 });
 
 test('every read function of the public and help api has a row in the registry', () => {
-  // Построители адресов текста не читают; publicFeedback пишет оценку; publicFeed получает строку в потоке Г (Г2).
-  const NOT_A_READ_PATH = new Set(['absoluteUrl', 'articleRef', 'helpArticlePath', 'helpSectionPath', 'parseSectionRef', 'publicArticlePath', 'publicFeedPath', 'publicHomePath', 'publicPrintPath', 'publicSectionPath', 'publicFeedback', 'publicFeed']);
+  // Построители адресов текста не читают; publicFeedback пишет оценку. Лента (publicFeed, publicFeedResponse) со строкой
+  // реестра потока Г (Г2).
+  const NOT_A_READ_PATH = new Set(['absoluteUrl', 'articleRef', 'helpArticlePath', 'helpPrintPath', 'helpSectionPath', 'parseSectionRef', 'publicArticlePath', 'publicFeedPath', 'publicHomePath', 'publicPrintPath', 'publicSectionPath', 'publicFeedback']);
   const names = [...Object.entries(publicApi), ...Object.entries(readerApi)].filter(([name, value]) => typeof value === 'function' && !NOT_A_READ_PATH.has(name)).map(([name]) => name);
   const missing = names.filter((name) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)));
   expect(missing, 'функция чтения без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (K-T2)').toEqual([]);

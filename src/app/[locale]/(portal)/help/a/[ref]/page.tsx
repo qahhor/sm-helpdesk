@@ -5,7 +5,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { clientSolutionPage } from '@/modules/hdk/api/client';
-import { clientHelpArticle, clientHelpArticleLinks, helpArticlePath, helpSectionPath } from '@/modules/hdk/api/reader';
+import { clientHelpArticle, clientHelpArticleLinks, helpArticlePath, helpPrintPath, helpSectionPath } from '@/modules/hdk/api/reader';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -148,6 +148,12 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           />
         </CardContent>
       </Card>
+      {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
+      <p>
+        <ReaderLink href={helpPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+          {tr('print.link')}
+        </ReaderLink>
+      </p>
       {/* Оценка статьи (поток В, решения 0231 и 0232): "Да" и "Нет" с причиной, язык показанной копии, исход сессии
           подсказки (?s=) обновляется вместе с оценкой. */}
       <Card>

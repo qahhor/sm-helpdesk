@@ -17,7 +17,7 @@
 | Плановая смена | Раз в год: `BETTER_AUTH_SECRET`, `ENCRYPTION_KEY` (через `ENCRYPTION_KEY_PREVIOUS` и `hub secrets:reseal`), `REPLY_HMAC_SECRET` (через `REPLY_HMAC_SECRET_PREVIOUS`), пароли ролей базы, ключи R2, ключ `age` копий |
 | Уход сотрудника, у которого был доступ к серверу | В тот же день: все секреты из файлов `.env`, пароли базы, ключи R2 и Resend |
 | Подозрение на утечку | Сразу: порядок и последствия каждого секрета в `docs/runbooks/incident.md`, раздел 3 |
-| Ключи внешних сервисов (Resend, Telegram, Anthropic, Cloudflare Turnstile) | При утечке и при смене ответственного; новый ключ в кабинете сервиса, прежний отозвать |
+| Ключи внешних сервисов (Resend, Telegram, Anthropic, Cloudflare Turnstile, токен сброса кеша Cloudflare) | При утечке и при смене ответственного; новый ключ в кабинете сервиса, прежний отозвать |
 
 Новое значение генерируется командой из `docs/runbooks/launch.md`, раздел 8 (`openssl rand`), и сразу записывается в менеджер паролей. Смена `ENCRYPTION_KEY` без простоя проверена тестом `tests/integration/key-rotation.test.ts`.
 
@@ -61,6 +61,7 @@
 | `api.telegram.org` | Портал и фоновый процесс | Бот Telegram: уведомления и запасной вход |
 | `TELEGRAM_API_URL` | Портал и фоновый процесс | Адрес Bot API; на сервере не задаётся, по умолчанию `api.telegram.org` |
 | `api.anthropic.com` | Только фоновый процесс | Claude API: первая линия, разбор, черновики, переводы |
+| `api.cloudflare.com` | Только фоновый процесс | Сброс кеша открытой справки по адресам (задача `kb.cdn_purge`, решение 0233); только при паре `CLOUDFLARE_ZONE_ID` и `CLOUDFLARE_PURGE_TOKEN` в `.env.worker`, без неё заглушка |
 | `challenges.cloudflare.com` | Браузер посетителя | Проверка "не робот" Cloudflare Turnstile на формах входа |
 | `t.me` | Браузер посетителя | Ссылка на бота в профиле; сам портал туда запросов не шлёт |
 | `www.youtube.com` | Браузер читателя | Ссылка на страницу видео в статье (KB-37, решение 0201): переход только по нажатию ссылки |

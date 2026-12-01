@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
-import type { Locale } from '@/i18n/locales';
+import { isLocale, type Locale } from '@/i18n/locales';
+import { publicFeedPath } from '@/modules/hdk/api/public';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { ReaderShell } from '@/ui/reader/ReaderShell';
@@ -15,7 +16,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('meta.title') };
 }
 
+// Ссылка на ленту RSS языка (задача Г2, KB-30): элементом <link> в разметке, React поднимает его в <head>. Через
+// metadata.alternates её стёрли бы страницы, которые задают свой canonical (alternates заменяется целиком).
 export default async function KbLayout({ children }: LayoutProps<'/[locale]/kb'>) {
   const locale = (await getLocale()) as Locale;
-  return <ReaderShell search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} />}>{children}</ReaderShell>;
+  const t = await getTranslations('kbReader');
+  return (
+    <ReaderShell search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} />}>
+      {isLocale(locale) ? <link rel="alternate" type="application/rss+xml" href={publicFeedPath(locale)} title={t('feed.title')} /> : null}
+      {children}
+    </ReaderShell>
+  );
 }

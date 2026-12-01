@@ -12,6 +12,8 @@ import {
   publicArticleLinks,
   publicArticlePage,
   publicAskQuestion,
+  publicFeed,
+  publicFeedResponse,
   publicHome,
   publicPrepareAnswer,
   publicPublishedArticle,
@@ -181,4 +183,12 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicPrepareAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
   { name: 'publicReadAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
   { name: 'askQuestion и readAnswer', zone: 'help', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'help') },
+  // --- Веха K3, поток Г, задача Г2: лента /kb/feed.xml (api/public.ts). Путь без цели: свежие публичные копии языка. Ответ
+  // маршрута проверяется целиком (заголовки и XML), тексты канала подставляет маршрут. ---
+  { name: 'publicFeed', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeed({ locale })) },
+  { name: 'publicFeedResponse GET /kb/feed.xml', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeedResponse({ locale }, { title: 'Справка', description: 'Лента' })) },
+  // --- Веха K3, поток Г, задача Г3: версия для печати (/kb/a/{ref}/print, /help/a/{ref}/print). Страницы читают те же
+  // функции, что страница статьи; сама страница проверена браузерным тестом kb-print.spec.ts. ---
+  { name: 'publicArticlePage печать', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },
+  { name: 'clientHelpArticle печать', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
 ];

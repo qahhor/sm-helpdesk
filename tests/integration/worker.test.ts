@@ -344,6 +344,8 @@ test('собранный worker.mjs запускается без каталог
     { name: 'ideas.moderation_digest', cron: '30 9 * * *', timezone: 'Asia/Tashkent' },
     // Публикация и архив по дате, актуальность статей (веха K2, задачи 4 и 5).
     { name: 'kb.archive_due', cron: '* * * * *', timezone: 'UTC' },
+    // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1): очередь раз в минуту.
+    { name: 'kb.cdn_purge', cron: '* * * * *', timezone: 'UTC' },
     // Оценки статей (веха K3, задача В1): учёт оценок и порог "требует проверки" раз в минуту.
     { name: 'kb.feedback_apply', cron: '* * * * *', timezone: 'UTC' },
     { name: 'kb.freshness', cron: '12 7 * * *', timezone: 'Asia/Tashkent' },

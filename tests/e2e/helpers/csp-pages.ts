@@ -142,6 +142,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(portal)/help', path: '/ru/help', who: 'client', walk: true },
   { route: '[locale]/(portal)/help/s/[ref]', path: '/ru/help/s/{helpSectionRef}', who: 'client' },
   { route: '[locale]/(portal)/help/a/[ref]', path: '/ru/help/a/{helpRef}', who: 'client', walk: true },
+  { route: '[locale]/(portal)/help/a/[ref]/print', path: '/ru/help/a/{helpRef}/print', who: 'client' },
   // Поиск справки в кабинете (веха K4, поток Д): выдача и ответ AI приходят из API в браузере.
   { route: '[locale]/(portal)/help/search', path: '/ru/help/search?q=%D1%81%D0%BC%D0%B5%D0%BD%D0%B0', who: 'client', walk: true },
   { route: '[locale]/(portal)/ideas', path: '/ru/ideas', who: 'client', walk: true },
@@ -167,6 +168,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(public)/kb', path: '/ru/kb', who: 'guest', walk: true },
   { route: '[locale]/(public)/kb/s/[ref]', path: '/ru/kb/s/{publicSectionRef}', who: 'guest' },
   { route: '[locale]/(public)/kb/a/[ref]', path: '/ru/kb/a/{publicRef}', who: 'guest', walk: true },
+  // Версия для печати (веха K3, задача Г3).
+  { route: '[locale]/(public)/kb/a/[ref]/print', path: '/ru/kb/a/{publicRef}/print', who: 'guest' },
   // Поиск открытой справки (веха K4, поток Д): оболочка без данных, выдачу и ответ AI браузер берёт из API.
   { route: '[locale]/(public)/kb/search', path: '/ru/kb/search?q=%D1%81%D0%BC%D0%B5%D0%BD%D0%B0', who: 'guest', walk: true },
   { route: '[locale]/(public)/kb/[...rest]', path: '/ru/kb/net-takoy-stranitsy', who: 'guest', status: 404 },
@@ -184,6 +187,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(dev)/dev/editor/sample-image', path: '/ru/dev/editor/sample-image', who: 'admin' },
   { route: '[locale]/(portal)/help/a/[ref]/files/[id]', path: `/ru/help/a/{helpRef}/files/${NO_ID}`, who: 'client' },
   { route: '[locale]/(public)/kb/a/[ref]/files/[id]', path: `/ru/kb/a/{publicRef}/files/${NO_ID}`, who: 'guest' },
+  // Лента RSS открытой справки (веха K3, задача Г2): XML без страницы.
+  { route: '[locale]/(public)/kb/feed.xml', path: '/ru/kb/feed.xml', who: 'guest' },
   { route: '[locale]/(portal)/ideas/[number]/files/[id]', path: `/ru/ideas/{idea}/files/${NO_ID}`, who: 'client' },
   // Код привязки Telegram создаётся только по переходу со страницы портала: без входа здесь перенаправление.
   { route: '[locale]/(portal)/settings/telegram', path: '/ru/settings/telegram', who: 'guest' },

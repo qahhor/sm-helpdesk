@@ -44,6 +44,7 @@ import { sendTeamChatMessages } from '@/modules/hda/api/digests';
 import { syncDevTasks } from '@/modules/hdw/api/dev-task-jobs';
 import { cleanupWebhookDeliveries, dispatchWebhooks, handleWebhookEvent, hasDueDeliveries, wakeWebhooks } from '@/modules/hdw/api/webhook-jobs';
 import { cleanupAuthRows } from '@/modules/hdu/api/maintenance';
+import { runCdnPurgeJob } from './cdn-jobs';
 import { opsWatch } from './ops-watch';
 import { registerSearch } from './search';
 import { runSearchReindexJob, searchReconcile, searchSyncTick } from './search-jobs';
@@ -102,6 +103,8 @@ export const SCHEDULES = [
   { name: 'kb.gaps', cron: '50 4 * * *', tz: 'Asia/Tashkent' },
   // Оценки статей (веха K3, задача В1; KB-62): учёт оценок и порог "требует проверки" раз в минуту.
   { name: 'kb.feedback_apply', cron: '* * * * *', tz: 'UTC' },
+  // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 0233): очередь раз в минуту.
+  { name: 'kb.cdn_purge', cron: '* * * * *', tz: 'UTC' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
@@ -297,6 +300,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   // организация. Модель вызывается только здесь (решение 0050); любой сбой даёт "ответа нет".
   await boss.work('kb.answer', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('kb.answer', async () => {
     await runAnswerJob(actor('kb.answer'), job?.data);
+  }));
+  // Сброс кеша Cloudflare (веха K3, задача Г1): адреса из очереди hdk_cdn_purges, после пяти неудач сигнал дежурным.
+  await boss.work('kb.cdn_purge', polling, () => timedJob('kb.cdn_purge', async () => {
+    const { purged, failed } = await runCdnPurgeJob(actor('kb.cdn_purge'));
+    if (purged > 0 || failed > 0) console.info(`Сброс кеша справки: адресов ${purged}, неудачных строк ${failed}`);
   }));
   await boss.work('kb.feedback_apply', polling, () => timedJob('kb.feedback_apply', async () => {
     const { applied, marked } = await feedbackApply(actor('kb.feedback_apply'));

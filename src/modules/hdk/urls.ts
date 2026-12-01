@@ -88,3 +88,8 @@ export function publicSearchPath(locale: Locale, query?: string): string {
 export function helpSearchPath(locale: Locale, query?: string): string {
   return `/${locale}/help/search${query ? `?${new URLSearchParams({ q: query })}` : ''}`;
 }
+
+/** Версия статьи для печати в кабинете клиента (веха K3, задача Г3). */
+export function helpPrintPath(locale: Locale, number: number, slug: string): string {
+  return `${helpArticlePath(locale, number, slug)}/print`;
+}

@@ -12,6 +12,8 @@ import { DocView } from '@/ui/doc/DocView';
 import { ArticleHeader } from '@/ui/reader/ArticleHeader';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
+import { FeedbackForm } from '@/ui/reader/FeedbackForm';
+import { feedbackLabels } from '@/ui/reader/labels';
 
 // Статья открытой справки /{язык}/kb/a/{номер}-{slug} (веха K3, задача Б1; ТЗ 18.9; KB-42, KB-64). Текст только из
 // hdk_published от посетителя (publicArticlePage). Статья ищется по номеру, slug сверяется: прежний и пропущенный slug
@@ -100,9 +102,13 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           />
         </CardContent>
       </Card>
-      {/* МЕСТО ПОТОКА В (K3): блок оценки статьи "Статья помогла?" (src/ui/reader/FeedbackForm.tsx), актор public,
-          POST /api/kb/feedback с номером article.number и языком article.locale. Комментариев на открытой странице
-          нет (KB-60). Вставляется координатором при слиянии, отдельной карточкой на этом месте. */}
+      {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
+          язык показанной копии. Комментариев на открытой странице нет (KB-60). */}
+      <Card>
+        <CardContent className="pt-6">
+          <FeedbackForm number={article.number} locale={article.locale} labels={await feedbackLabels()} />
+        </CardContent>
+      </Card>
       {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
       {article.more.length > 0 && (
         <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">

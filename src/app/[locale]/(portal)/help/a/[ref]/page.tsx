@@ -16,10 +16,11 @@ import { DocView } from '@/ui/doc/DocView';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
-import { Feedback } from './Feedback';
+import { ArticleComments } from '../../_reader/ArticleComments';
+import { ArticleFeedback } from '../../_reader/ArticleFeedback';
 
 // Страница решения для вошедшего клиента (ТЗ 8.3 "Страница решения"; план M5, задача 4; FR-SOL-15, 17, решения 9, 11,
-// 12, 16). Текст только из hdk_published (CLAUDE.md): модуль, пометки перевода, "Помогло" и "Не помогло". Черновик,
+// 12, 16). Текст только из hdk_published (CLAUDE.md): модуль, пометки перевода, оценка и комментарии. Черновик,
 // внутреннее и несуществующее решение неразличимы: "не найдено". Снятое решение: "Решение больше не действует" с
 // кнопкой нового обращения. Документ рисуется компонентами (DocView), HTML из него не вставляется.
 //
@@ -147,27 +148,19 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           />
         </CardContent>
       </Card>
-      {/* МЕСТО ПОТОКА В (K3): блок оценки. Сейчас здесь кнопки этапа 1 (Feedback, исход сессии подсказки сохраняется);
-          поток В заменяет их формой src/ui/reader/FeedbackForm.tsx с причиной плохой оценки. */}
+      {/* Оценка статьи (поток В, решения 0231 и 0232): "Да" и "Нет" с причиной, язык показанной копии, исход сессии
+          подсказки (?s=) обновляется вместе с оценкой. */}
       <Card>
         <CardContent className="pt-6">
-          <Feedback
-            number={solution.number}
-            sessionId={sessionId}
-            labels={{
-              question: t('feedback.question'),
-              helped: t('feedback.helped'),
-              notHelped: t('feedback.notHelped'),
-              thanks: t('feedback.thanks'),
-              sorry: t('feedback.sorry'),
-              newRequest: t('newRequest'),
-              failed: t('feedback.failed'),
-            }}
-          />
+          <ArticleFeedback number={article.number} locale={article.locale} sessionId={sessionId} />
         </CardContent>
       </Card>
-      {/* МЕСТО ПОТОКА В (K3): блок комментариев клиентов (src/ui/reader/Comments.tsx; KB-60: только в кабинете, после
-          модерации) для статьи article.number на языке article.locale. Вставляется координатором при слиянии. */}
+      {/* Комментарии клиентов (поток В; KB-60: только в кабинете, после модерации) на языке показанной копии. */}
+      <Card>
+        <CardContent className="pt-6">
+          <ArticleComments client={client} number={article.number} locale={article.locale} />
+        </CardContent>
+      </Card>
       {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
       {article.more.length > 0 && (
         <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">

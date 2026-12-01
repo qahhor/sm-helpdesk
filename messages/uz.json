@@ -112,7 +112,9 @@
         "kb_verify_escalated": "{number} maqola 14 kundan ortiq dolzarblik tekshiruvini kutmoqda",
         "kb_block_review_requested": "Qayta ishlatiladigan blok tekshiruvingizni kutmoqda",
         "kb_block_review_returned": "Qayta ishlatiladigan blok sizga qayta ishlash uchun qaytarildi",
-        "kb_block_review_approved": "Qayta ishlatiladigan blok tekshiruvdan o'tdi"
+        "kb_block_review_approved": "Qayta ishlatiladigan blok tekshiruvdan o'tdi",
+        "kb_feedback_bad": "{number}-maqola: o'quvchi salbiy baho qo'ydi",
+        "kb_comment_pending": "{number}-maqola: mijoz izohi tekshiruvni kutmoqda"
       },
       "settings": {
         "title": "Xatlar",
@@ -1337,7 +1339,8 @@
             "signed_in": "Mijoz kirdi",
             "anonymized": "Hisob shaxssizlantirildi",
             "mail_anonymized": "Shaxssizlantirilgan hisobning pochta izlari tozalandi",
-            "ideas_anonymized": "G'oyalar muallifining ismi shaxssizlantirildi"
+            "ideas_anonymized": "G'oyalar muallifining ismi shaxssizlantirildi",
+            "comments_anonymized": "Maqolalarga izohlar muallifining ismi shaxssizlantirildi"
           },
           "session": {
             "revoked": "Sessiya yakunlandi",
@@ -1605,7 +1608,9 @@
             "lock_force_released": "Maqola qoralamasi qulfini boshqaruvchi olib tashladi",
             "media_saved": "Media kutubxonasi rasmi tavsifi saqlandi",
             "media_deleted": "Media kutubxonasi rasmi o'chirildi",
-            "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi"
+            "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi",
+            "comment_published": "Mijozning maqolaga izohi e'lon qilindi",
+            "comment_rejected": "Mijozning maqolaga izohi rad etildi"
           }
         },
         "words": {
@@ -5877,7 +5882,45 @@
           "failed": "Ma'lumotlar qidiruvi muvaffaqiyatsiz"
         }
       },
-      "gaps": {}
+      "gaps": {},
+      "comments": {
+        "nav": "Mijozlar izohlari",
+        "title": "Mijozlar izohlari",
+        "kb": "Bilimlar bazasi",
+        "intro": "Mijozlarning maqolalarga izohlari tekshiruvni kutmoqda. E'lon qilingach, izohni mijozlar kabinetda muallif tashkilotining nomisiz ko'radi. Izohdagi havolalar tashqi saytlarga olib boradi: e'lon qilishdan oldin ularni tekshiring.",
+        "empty": "Tekshiruvdagi izohlar yo'q.",
+        "count": "{count, plural, one {# ta izoh} other {# ta izoh}}",
+        "article": "{number}-maqola",
+        "untitled": "Nomsiz",
+        "author": "Muallif: {name}",
+        "anonymous": "Muallif: shaxssizlantirilgan",
+        "language": "Til: {language}",
+        "locales": {
+          "ru": "rus",
+          "uz": "o'zbek",
+          "en": "ingliz"
+        },
+        "publish": "E'lon qilish",
+        "reject": "Rad etish",
+        "reasonLabel": "Rad etish sababi",
+        "reasonHint": "Ixtiyoriy, {max} belgigacha. Sababni izoh muallifi ko'radi.",
+        "done": {
+          "published": "Izoh e'lon qilindi.",
+          "rejected": "Izoh rad etildi."
+        },
+        "errors": {
+          "forbidden": "Izohlarni maqola makonida taqrizchi darajasiga ega xodim moderatsiya qiladi.",
+          "not_found": "Izoh topilmadi yoki endi mavjud emas.",
+          "conflict": "Izoh bo'yicha qaror allaqachon qabul qilingan.",
+          "invalid_input": "Sababni tekshiring: {max} belgigacha."
+        },
+        "limit": "Dastlabki {count} tasi ko'rsatilgan.",
+        "tasks": {
+          "title": "Tekshiruvdagi mijoz izohlari",
+          "empty": "Tekshiruvdagi izohlar yo'q.",
+          "open": "Izohlar navbatini ochish"
+        }
+      }
     }
   },
   "auth": {
@@ -6525,6 +6568,46 @@
     "answer": {}
   },
   "kbReader": {},
-  "kbFeedback": {},
-  "kbComments": {}
+  "kbFeedback": {
+    "question": "Maqola foydali bo'ldimi?",
+    "yes": "Ha",
+    "no": "Yo'q",
+    "reasonLegend": "Maqolada nima noto'g'ri?",
+    "reasons": {
+      "outdated": "Eskirgan",
+      "unclear": "Tushunarsiz yozilgan",
+      "not_my_case": "Mening holatimga to'g'ri kelmaydi",
+      "did_not_help": "Qadamlarni bajardim, yordam bermadi"
+    },
+    "commentLabel": "Nimani tuzatish kerak (ixtiyoriy)",
+    "commentHint": "{max} belgigacha. Parol va shaxsiy ma'lumotlarni yozmang.",
+    "send": "Yuborish",
+    "back": "Orqaga",
+    "thanks": "Bahoyingiz uchun rahmat.",
+    "thanksBad": "Rahmat. Maqolani tekshiramiz.",
+    "already": "Siz bu maqolani allaqachon baholagansiz.",
+    "failed": "Yuborib bo'lmadi. Qayta urinib ko'ring.",
+    "limited": "Juda ko'p baho. Keyinroq urinib ko'ring.",
+    "newRequest": "Murojaat yaratish"
+  },
+  "kbComments": {
+    "title": "Izohlar",
+    "intro": "Izohni Smartup mijozlari moderator tekshiruvidan keyin ko'radi. Tashkilotingiz nomi ko'rsatilmaydi.",
+    "empty": "Hozircha izohlar yo'q.",
+    "label": "Izohingiz",
+    "hint": "{max} belgigacha, formatlashsiz. Parol va shaxsiy ma'lumotlarni yozmang.",
+    "send": "Tekshiruvga yuborish",
+    "sent": "Izoh yuborildi. U tekshiruvdan keyin paydo bo'ladi.",
+    "pending": "Tekshiruvni kutmoqda",
+    "rejected": "Rad etilgan",
+    "rejectedReason": "Sabab: {reason}",
+    "mine": "Siz",
+    "anonymous": "Smartup mijozi",
+    "errors": {
+      "invalid": "Matnni tekshiring: 1 dan {max} belgigacha.",
+      "limited": "Bir soatda juda ko'p izoh. Keyinroq urinib ko'ring.",
+      "not_found": "Maqola endi mavjud emas.",
+      "failed": "Yuborib bo'lmadi. Qayta urinib ko'ring."
+    }
+  }
 }

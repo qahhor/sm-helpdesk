@@ -95,6 +95,10 @@ export const NOTIFICATION_KINDS = [
   'kb_block_review_requested',
   'kb_block_review_returned',
   'kb_block_review_approved',
+  // Оценки и комментарии читателей (веха K3, поток В; KB-62, KB-60; решение 0232): плохая оценка статьи с причиной
+  // владельцу; комментарий клиента ждёт модерации (сотрудникам с уровнем 3 в пространстве статьи). Текста нет.
+  'kb_feedback_bad',
+  'kb_comment_pending',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

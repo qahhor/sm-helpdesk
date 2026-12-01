@@ -589,3 +589,54 @@ export const kbReviewComments = pgTable('hdk_review_comments', {
   resolvedOn: timestamp('resolved_on', { withTimezone: true }),
   ...stampColumns,
 });
+
+// Веха K3, поток В (миграции 0188 и 0189; решение 0232): оценки статей и комментарии клиентов.
+
+/**
+ * Оценка статьи читателем (KB-03, KB-62). Клиент добавляет строку сам, посетитель через функцию базы
+ * app.kb_feedback_add_public; читают сотрудники по уровню 1 в пространстве статьи и система.
+ */
+export const kbFeedback = pgTable('hdk_feedback', {
+  feedbackId: uuid('feedback_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  /** Вошедший клиент; у посетителя пусто. */
+  userId: uuid('user_id'),
+  articleNumber: bigint('article_number', { mode: 'number' }).notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  /** Посетитель: HMAC адреса и строки браузера с суточной солью; у клиента пусто. */
+  visitorHash: text('visitor_hash'),
+  helpful: boolean('helpful').notNull(),
+  reason: text('reason').$type<import('./pref').FeedbackReason>(),
+  comment: text('comment'),
+  /** Учтена в счётчиках статьи: ставит система. */
+  appliedOn: timestamp('applied_on', { withTimezone: true }),
+  /** Учтена в пометке "требует проверки": ставит система. */
+  markedOn: timestamp('marked_on', { withTimezone: true }),
+  createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Комментарий клиента к статье (KB-04, KB-60). Клиент видит из таблицы только свои строки, чужие опубликованные
+ * читает через представление hdk_comments_shown; модерирует сотрудник с уровнем 3 в пространстве статьи.
+ */
+export const kbComments = pgTable('hdk_comments', {
+  orgId: uuid('org_id').notNull(),
+  commentId: uuid('comment_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  authorId: uuid('author_id').notNull(),
+  moderatedBy: uuid('moderated_by'),
+  articleNumber: bigint('article_number', { mode: 'number' }).notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  /** Имя автора на момент комментария, без организации; у обезличенного автора пусто. */
+  authorName: text('author_name'),
+  body: text('body').notNull(),
+  rejectReason: text('reject_reason'),
+  moderatedOn: timestamp('moderated_on', { withTimezone: true }),
+  status: text('status').$type<import('./pref').CommentState>().notNull().default('pending'),
+  createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
+});

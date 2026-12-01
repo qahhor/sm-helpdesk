@@ -317,6 +317,21 @@ export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
 /** Состояние комментария клиента (KB-04, KB-60; hdk_comments, миграция 0189): ждёт модерации, опубликован, отклонён. */
 export const COMMENT_STATES = ['pending', 'published', 'rejected'] as const;
 export type CommentState = (typeof COMMENT_STATES)[number];
+/** Свободный текст клиента к оценке (решение 9 плана K3; hdk_feedback_c3). */
+export const FEEDBACK_COMMENT_MAX = 500;
+/** Плохих оценок разных читателей за FEEDBACK_WINDOW_DAYS суток, после которых статья "требует проверки" (KB-62). */
+export const FEEDBACK_BAD_THRESHOLD = 3;
+export const FEEDBACK_WINDOW_DAYS = 30;
+/** Сколько оценок задача kb.feedback_apply учитывает одной транзакцией. */
+export const FEEDBACK_APPLY_BATCH = 500;
+/** Длина комментария клиента к статье (KB-60; hdk_comments_c1). */
+export const COMMENT_BODY_MAX = 2000;
+/** Длина причины отклонения комментария модератором (hdk_comments_c3). */
+export const COMMENT_REJECT_REASON_MAX = 500;
+/** Уровень в пространстве статьи, с которого сотрудник модерирует комментарии (ТЗ 18.8, kb_comments). */
+export const COMMENT_MODERATION_LEVEL = 3;
+/** Сколько комментариев показывает страница статьи и очередь модерации. */
+export const COMMENTS_PAGE_LIMIT = 100;
 
 // --- Веха K4 "Поиск и ответы AI", задача 0: договор потоков (решения 7, 9, 16 плана K4; ТЗ 18.8). Потоки берут
 // перечни отсюда и не правят блок; своё добавляют в конец файла. ---

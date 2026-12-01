@@ -111,6 +111,43 @@ test('без уровня автора в пространстве статьи:
   await expect(flagArticle(await clientCtx(f.aUser) as never, { number: guide.number, ticketId, comment: COMMENT, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
 });
 
+test('сбой после заметки не оставляет заметку без пометки: заметка, пометка, журнал и уведомление одной транзакцией', async () => {
+  // Задача координатора прохода исправлений K3 и K4 (решение 0237 п. 14 заменено решением 0239): сбой на уведомлении
+  // владельцу откатывает и заметку, и пометку.
+  const guide = await article('Закрытие кассовой смены', 'Смена закрывается кнопкой Закрыть смену.');
+  const { ticketId } = await ticket('Не могу закрыть кассовую смену, кнопки нет');
+  const flagger = await staffWithRole('agent_l1');
+  await pools.root.query(`create or replace function public.k34_fail_notice() returns trigger language plpgsql as $$ begin if new.kind = 'kb_verify_due' then raise exception 'сбой уведомления'; end if; return new; end $$`);
+  await pools.root.query(`create trigger t_k34_fail_notice before insert on hdn_notifications for each row execute function public.k34_fail_notice()`);
+  try {
+    await expect(flagArticle(staffCtx(flagger), { number: guide.number, ticketId, comment: COMMENT, locale: 'ru' })).rejects.toThrow(/сбой уведомления/);
+  } finally {
+    await pools.root.query(`drop trigger t_k34_fail_notice on hdn_notifications`);
+    await pools.root.query(`drop function public.k34_fail_notice()`);
+  }
+  expect(await notes(guide.articleId)).toHaveLength(0);
+  expect(await reason(guide.articleId)).toBeNull();
+  expect(await audit('kb.flagged_from_ticket')).toHaveLength(0);
+  // Без сбоя: пометка и её журнал от имени сотрудника, в той же транзакции, что заметка.
+  expect(await flagArticle(staffCtx(flagger), { number: guide.number, ticketId, comment: COMMENT, locale: 'ru' })).toEqual({ marked: true });
+  expect((await audit('kb.needs_review_marked')).map((r) => [r.actor_id, r.diff])).toEqual([[flagger.userId, { number: guide.number, reason: 'feedback' }]]);
+});
+
+test('функция пометки в базе: только сотрудник с уровнем 2 в пространстве статьи, только эта пометка', async () => {
+  const guide = await article('Закрытие кассовой смены', 'Смена закрывается кнопкой Закрыть смену.');
+  const call = (actor: Parameters<typeof asActor>[1]) => asActor(pools.app, actor, (c) => c.query(`select * from app.kb_flag_needs_fix($1)`, [guide.articleId]));
+  const reader = await member('agent_l2', 1, ['clients']);
+  for (const actor of [reader.actor, f.aUser.actor, { type: 'system', job: 'test' } as const]) await expect(call(actor), actor.type).rejects.toThrow(/уровень автора|только сотрудник/);
+  expect(await reason(guide.articleId)).toBeNull();
+  // Прямое изменение пометки сотрудником ниже публикующего по-прежнему отклоняет сторож свежести.
+  await expect(asActor(pools.app, f.l1.actor, (c) => c.query(`update hdk_articles set needs_review_reason = 'feedback', needs_review_since = now() where article_id = $1`, [guide.articleId]))).rejects.toThrow(/актуальность/);
+  const author = await staffWithRole('agent_l1');
+  expect((await call(author.actor)).rows).toEqual([expect.objectContaining({ article_number: String(guide.number) })]);
+  expect(await reason(guide.articleId)).toBe('feedback');
+  // Повтор: пометка уже стоит, строк нет.
+  expect((await call(author.actor)).rows).toEqual([]);
+});
+
 test('комментарий пометки клиенту не виден ни в обращении, ни в статье', async () => {
   const guide = await article('Закрытие кассовой смены', 'Смена закрывается кнопкой Закрыть смену.');
   const { ticketId } = await ticket('Не могу закрыть кассовую смену, кнопки нет');

@@ -80,11 +80,31 @@ export async function markNeedsReviewTx(
             .for('update', { skipLocked: true })})`,
     )
     .returning({ articleId: kbArticles.articleId, number: kbArticles.number, spaceId: kbArticles.spaceId, ownerId: kbArticles.ownerId });
+  await afterMarkTx(tx, rows, input.reason, actorId);
+  return rows.length;
+}
+
+/**
+ * Журнал kb.needs_review_marked и задача владельцу по отмеченным статьям, в транзакции пометки. Общая для пометок
+ * системы и пометки из обращения (app.kb_flag_needs_fix, решение 0239).
+ */
+export async function afterMarkTx(tx: Tx, rows: readonly Marked[], reason: NeedsReviewReason, actorId: string | null): Promise<void> {
   for (const row of rows) {
-    await writeAudit(tx, { action: 'kb.needs_review_marked', objectType: 'solution', objectId: row.articleId, diff: { number: row.number, reason: input.reason } });
+    await writeAudit(tx, { action: 'kb.needs_review_marked', objectType: 'solution', objectId: row.articleId, diff: { number: row.number, reason } });
     await notifyFlowTx(tx, { kind: 'kb_verify_due', to: await addresseesTx(tx, row), actorId, article: row, title: '' });
   }
-  return rows.length;
+}
+
+/**
+ * Пометка "статью нужно исправить" из обращения от имени сотрудника (решение 0239): функция базы app.kb_flag_needs_fix
+ * проверяет уровень 2 в пространстве статьи и ставит только пометку feedback; журнал и задача владельцу в той же
+ * транзакции. true: статья отмечена сейчас; false: пометка уже стоит или статья не опубликована.
+ */
+export async function flagNeedsFixTx(tx: Tx, articleId: string, actorId: string): Promise<boolean> {
+  const result = await tx.execute<{ article_id: string; article_number: string; space_id: string; owner_id: string | null }>(sql`select * from app.kb_flag_needs_fix(${articleId}::uuid)`);
+  const rows: Marked[] = result.rows.map((row) => ({ articleId: row.article_id, number: Number(row.article_number), spaceId: row.space_id, ownerId: row.owner_id }));
+  await afterMarkTx(tx, rows, 'feedback', actorId);
+  return rows.length > 0;
 }
 
 /** Подтверждение актуальности одним действием: срок продлевается, пометка снимается. Журнал kb.verified. */

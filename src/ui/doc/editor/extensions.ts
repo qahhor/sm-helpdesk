@@ -16,6 +16,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/s
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { CALLOUT_TONES, CAPTION_MAX, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId } from '@/modules/hdk/api/doc-rules';
 import { InternalCopy } from './internal-copy';
+import { PendingSelection } from './pending-selection';
 import { ReusableBlock } from './reusable-block';
 import { moveBlock } from './commands';
 import { assignMissingIds, stableIdsPlugin } from './stable-ids';
@@ -477,6 +478,8 @@ export function createSolutionExtensions(options: SolutionExtensionOptions = {})
     InternalCopy,
     StableIds,
     Findings,
+    // Клавиша сразу после щелчка правит место щелчка, а не прежнее место курсора.
+    PendingSelection,
     UndoRedo,
     Dropcursor,
     Gapcursor,

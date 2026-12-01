@@ -8,6 +8,7 @@ import { activeAnnouncements } from '@/modules/hdp/api/announcements';
 import { isLocale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
+import { ticketQuestion } from '@/ui/kb/search-client';
 import { acceptOf } from '../status';
 import { NewTicketForm } from './NewTicketForm';
 
@@ -15,7 +16,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Новое обращение (ТЗ 8.3): описание, подсказка решений, затем поля. Сессию формы для исходов подсказки выдаёт сервер
 // (план M5, решение 12); со страницы решения после "Не помогло" она возвращается в адресе (?s=, open=1, FR-SOL-11).
-export default async function NewTicketPage({ searchParams }: { searchParams: Promise<{ related?: string; s?: string; open?: string; error?: string }> }) {
+// Из поиска по справке без ответа форма приходит с вопросом читателя (?q=, до 500 знаков; веха K4, SK4, шаг 4): он
+// становится описанием, если в браузере нет черновика этой формы.
+export default async function NewTicketPage({ searchParams }: { searchParams: Promise<{ related?: string; s?: string; open?: string; error?: string; q?: string | string[] }> }) {
   const client = await requireClientActor();
   const locale = await getLocale();
   const t = await getTranslations('client.tickets');
@@ -48,6 +51,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
         announcements={moduleAnnouncements.map((a) => ({ id: a.announcementId, moduleId: a.moduleId!, kind: a.kind, kindLabel: ta(`kinds.${a.kind}`), title: a.title, body: a.body }))}
         sessionId={sessionId}
         initialOpen={search.open === '1'}
+        question={ticketQuestion(search.q)}
         relatedNumber={related}
         modules={modules.map((m) => ({ value: m.moduleId, label: m.name }))}
         moduleCodes={Object.fromEntries(modules.map((m) => [m.moduleId, m.code]))}

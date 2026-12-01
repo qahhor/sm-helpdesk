@@ -89,8 +89,9 @@ export default defineConfig({
   globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: true,
   // Число воркеров решает Playwright (половина ядер); PW_WORKERS задаёт своё (план W14, мера 4). Три воркера на четырёх
-  // ядрах дают 13 минут вместо 15, но по умолчанию не включены: тесты делят одну базу и один портал, и при большем
-  // числе воркеров тесты одного файла чаще видят строки друг друга (mail-queue.spec.ts упал так в одном прогоне из двух).
+  // ядрах дают 13 минут вместо 15. Тесты делят одну базу и один портал: mail-queue.spec.ts, упавший так в одном прогоне
+  // из двух, с волны W15 идёт по очереди внутри файла (решение 0227). По умолчанию три воркера включаются после двух
+  // зелёных полных прогонов с PW_WORKERS=3.
   ...(process.env.PW_WORKERS ? { workers: Number(process.env.PW_WORKERS) } : {}),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

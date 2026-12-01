@@ -191,8 +191,11 @@ export const AI_USER_HOURLY_PURPOSES: readonly AiPurpose[] = ['first_line', 'tri
 export const AI_THANKS_PER_TICKET_DAY = 1;
 /** Повтор того же текста в организации ищется за столько часов (решение 12). */
 export const AI_REPEAT_HOURS = 24;
-/** Причины отключения организации от помощника (hda_org_cutoffs.reason): budget_share у организации, budget_total у всех. */
-export const AI_CUTOFF_REASONS = ['budget_share', 'budget_total'] as const;
+/**
+ * Причины отключения (hda_org_cutoffs.reason): budget_share у организации, budget_total у всех; kb_public: исчерпан
+ * месячный предел ответов справки посетителям, отключены только они (веха K4, миграция 0214).
+ */
+export const AI_CUTOFF_REASONS = ['budget_share', 'budget_total', 'kb_public'] as const;
 export type AiCutoffReason = (typeof AI_CUTOFF_REASONS)[number];
 
 // --- Тексты помощника по идентификаторам (план M5b, решение 10) ---
@@ -359,3 +362,14 @@ export const CODE_ANALYSIS_RULE_COOLDOWN_HOURS = 6;
 export const CODE_MAX_LINES = 10;
 /** Место в коде ссылкой (FR-CODE-12). */
 export type CodeLocation = { object: string; path: string; line: number | null };
+
+// --- Веха K4, поток В: ответы по справке (решение 14 плана K4, решение ТЗ 81; решение 0236) ---
+
+/** Цели ответа по справке: не входят в суточный предел 300 черновиков и переводов. */
+export const AI_KB_PURPOSES: readonly AiPurpose[] = ['kb_answer', 'kb_answer_public'];
+/**
+ * Месячный предел расходов на ответы посетителям (цель kb_answer_public), долларов. Считается отдельно от общего
+ * предела: расход посетителей не выключает помощника в обращениях, и наоборот.
+ */
+export const AI_KB_PUBLIC_BUDGET_SETTING = 'ai.kb_public_budget_usd';
+export const AI_KB_PUBLIC_BUDGET_DEFAULT_USD = 100;

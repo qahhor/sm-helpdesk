@@ -25,6 +25,8 @@ import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
 import { collectGaps } from '@/modules/hdk/api/gaps';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
+import { cleanupAnswers } from '@/modules/hdk/api/answer';
+import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
 import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
 import { feedbackApply } from '@/modules/hdk/api/feedback';
@@ -291,6 +293,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const { search, ticket, aiHandoff } = await collectGaps(actor('kb.gaps'));
     if (search + ticket + aiHandoff > 0) console.info(`Пробелы в знаниях за 90 суток: тем поиска ${search}, обращений ${ticket}, передач помощника ${aiHandoff}`);
   }));
+  // Ответ AI по справке (веха K4, задача 6): в задании идентификатор строки ответа, у клиента его пользователь и
+  // организация. Модель вызывается только здесь (решение 0050); любой сбой даёт "ответа нет".
+  await boss.work('kb.answer', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('kb.answer', async () => {
+    await runAnswerJob(actor('kb.answer'), job?.data);
+  }));
   await boss.work('kb.feedback_apply', polling, () => timedJob('kb.feedback_apply', async () => {
     const { applied, marked } = await feedbackApply(actor('kb.feedback_apply'));
     if (applied > 0) console.info(`Оценки статей: учтено ${applied}, помечено "требует проверки" ${marked}`);
@@ -327,6 +334,7 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const removed = await cleanupMessageTranslations(actor('ai.budget'));
     if (removed > 0) console.info(`AI: удалено переводов сообщений старше суток ${removed}`);
     if (result.orgsCut > 0 || result.allCut) console.info(`AI: расход ${result.spentUsd} из ${result.budgetUsd} долларов, отключено организаций ${result.orgsCut}${result.allCut ? ', помощник отключён для всех' : ''}`);
+    if (result.publicCut) console.info('AI: исчерпан месячный предел ответов справки посетителям, ответы выключены до конца месяца');
   }));
   await boss.work('ai.first_line', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('ai.first_line', async () => {
     // Ответ первой линии (план M5b, задача 4): в задании только идентификатор обращения. Сбой внутри ведёт к передаче.
@@ -486,6 +494,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('suggest_misses', 'запросы подсказки без результата старше 90 суток', () => cleanupSuggestMisses(system)),
       // Журнал поиска по справке хранится 13 месяцев (веха K4, решение 7 плана).
       step('search_log', 'строки журнала поиска старше 13 месяцев', () => cleanupSearchLog(system)),
+      // Ответы AI по справке хранятся 13 месяцев, сохранённые ответы посетителям 7 суток (веха K4, поток В).
+      step('kb_answers', 'ответы AI старше 13 месяцев и истёкшие сохранённые ответы', async () => {
+        const { answers, cache } = await cleanupAnswers(system);
+        return answers + cache;
+      }),
       // Отметки ресурсов снятых серверов хранятся 7 суток (независимая проверка M9, M2; решение 0145).
       step('host_marks', 'отметки ресурсов серверов старше 7 суток', () => cleanupHostMarks(system)),
       // Журнал аудита хранится 3 года (ТЗ 14.6, решение владельца 24.11.2026).

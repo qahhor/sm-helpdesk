@@ -189,6 +189,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/kb/search', path: '/api/kb/search?q=test&locale=ru&zone=site', who: 'guest' },
   // Отметка выбранной статьи в журнале поиска: только POST, GET отвечает 405 (веха K4, задача 4).
   { route: 'api/kb/search/click', path: '/api/kb/search/click', who: 'guest' },
+  // Ответ AI по справке (веха K4, задача 7): GET без токена опроса отвечает 400, POST ставит вопрос.
+  { route: 'api/kb/answer', path: '/api/kb/answer?zone=site', who: 'guest' },
   // Оценка статьи посетителем (веха K3, задача В1): только POST, GET отвечает 405.
   { route: 'api/kb/feedback', path: '/api/kb/feedback', who: 'guest' },
   // Сервер MCP: только POST по токену AI-сотрудника, GET отвечает 405 (план M8b, решение 4).

@@ -1,10 +1,26 @@
+import { randomUUID } from 'node:crypto';
 import type { ClientActor, PublicActor, StaffActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
+import { askQuestion, readAnswer } from '@/modules/hdk/api/answer';
+import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { readPublishedSolution } from '@/modules/hdk/api/articles';
 import { clientArticleLinks, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
 import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';
 import { handleKbSearchRequest } from '@/modules/hdk/api/kb-search-http';
-import { publicArticleFileResponse, publicArticleLinks, publicArticlePage, publicHome, publicPublishedArticle, publicRedirect, publicSearchKb, publicSection, publicSuggestTitles } from '@/modules/hdk/api/public';
+import {
+  publicArticleFileResponse,
+  publicArticleLinks,
+  publicArticlePage,
+  publicAskQuestion,
+  publicHome,
+  publicPrepareAnswer,
+  publicPublishedArticle,
+  publicReadAnswer,
+  publicRedirect,
+  publicSearchKb,
+  publicSection,
+  publicSuggestTitles,
+} from '@/modules/hdk/api/public';
 import { clientHelpArticle, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
 import { HdkError } from '@/modules/hdk/error';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
@@ -102,6 +118,29 @@ function kbSearchRoute(actor: LeakReader, locale: Locale, probe: LeakProbe, zone
  */
 export const leakRedirectPaths = (articleNumber: number) => ({ byArticle: `/kb/leak-probe/${articleNumber}`, byPath: `/kb/leak-probe-path/${articleNumber}` });
 
+/**
+ * Ответ AI по фразе пробы (веха K4, поток В): вопрос, задача kb.answer (её делает фоновый процесс, здесь вызов
+ * напрямую) и опрос. Отдано читателю всё: итог вопроса со статьями и состояние ответа с блоками и источниками.
+ * Посетитель: функции api/public.ts, адрес для предела частоты свой на каждый вызов. Клиент: api/answer.ts.
+ */
+async function answerFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, zone: LeakZone): Promise<string> {
+  const question = { question: `Как найти ${probe.phrase}`, locale };
+  const system = { type: 'system', job: 'kb.answer' } as const;
+  return answer(async () => {
+    if (zone === 'public') {
+      const asked = await publicAskQuestion(question, { rateKey: `leak-probe:${randomUUID()}`, botToken: null });
+      if (asked.status !== 'pending') return asked;
+      await publicPrepareAnswer(system, asked.answerId);
+      return [asked, await publicReadAnswer({ answerId: asked.answerId, pollToken: asked.pollToken })];
+    }
+    const client = actor as ClientActor;
+    const asked = await askQuestion(client, question);
+    if (asked.status !== 'pending') return asked;
+    await runAnswerJob(system, { answerId: asked.answerId, userId: client.userId, orgId: client.orgId });
+    return [asked, await readAnswer(client, { answerId: asked.answerId, pollToken: asked.pollToken })];
+  });
+}
+
 export const KB_LEAK_PATHS: LeakPath[] = [
   // --- Веха K3, поток А: открытая зона (api/public.ts). Читает всегда посетитель, актор не используется. ---
   { name: 'publicHome', zone: 'public', fetch: (_actor, locale) => answer(() => publicHome({ locale })) },
@@ -134,4 +173,10 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'suggestTitles', zone: 'help', fetch: (actor, locale, probe) => answer(() => suggestTitles(actor as ClientActor, { prefix: probe.phrase, locale })) },
   { name: 'GET /api/kb/search zone=portal', zone: 'help', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'portal', 'search') },
   { name: 'GET /api/kb/search zone=portal mode=suggest', zone: 'help', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'portal', 'suggest') },
+  // --- Веха K4, поток В: ответ AI по справке (api/public.ts, api/answer.ts). Вопрос фразой пробы, задача ответа и опрос
+  // одним путём: publicPrepareAnswer и publicReadAnswer проверяются в нём же. ---
+  { name: 'publicAskQuestion', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
+  { name: 'publicPrepareAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
+  { name: 'publicReadAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
+  { name: 'askQuestion и readAnswer', zone: 'help', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'help') },
 ];

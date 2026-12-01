@@ -363,3 +363,17 @@ export type GapStatus = (typeof GAP_STATUSES)[number];
  */
 export const ANSWER_LEAD_IDS = ['direct_answer', 'steps', 'closest_match'] as const;
 export type AnswerLeadId = (typeof ANSWER_LEAD_IDS)[number];
+
+// --- Веха K4, поток В: ответ AI по справке (задачи 6 и 7; решения 10-14 плана K4; решение 0236). ---
+
+/**
+ * Итог ответа (hdk_answers.status): готовится, готов (выбор прошёл сверку), ответа нет (показываются статьи), предел
+ * частоты или расходов.
+ */
+export const ANSWER_STATUSES = ['pending', 'answered', 'no_answer', 'limited'] as const;
+export type AnswerStatus = (typeof ANSWER_STATUSES)[number];
+/**
+ * Включение ответа AI (hdc_settings, решение владельца 0229): пока значение не true, ответ не готовится и модель не
+ * вызывается, читатель получает статьи.
+ */
+export const KB_ANSWER_ENABLED_SETTING = 'kb.answer_enabled';

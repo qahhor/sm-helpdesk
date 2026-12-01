@@ -192,6 +192,16 @@ export async function seedEverything() {
   await pools.root.query(`insert into hdk_search_log (query_clean, locale, actor_kind, zone, results_count) values ('отчёт не открывается', 'ru', 'client', 'portal', 0), ('как закрыть смену', 'ru', 'public', 'site', 2)`);
   // Пробелы в знаниях (веха K4, задача 5): открытая тема поиска без результата.
   await pools.root.query(`insert into hdk_gaps (topic, topic_key, source, locale, count, last_seen_on) values ('отчёт не открывается', 'не открывается отчет', 'search', 'ru', 1, now())`);
+  // Ответы AI по справке (веха K4, поток В, миграции 0210 и 0211): ответ посетителю без выбора и сохранённый ответ.
+  // Текста статей, пользователя и организации в строках нет.
+  await pools.root.query(
+    `insert into hdk_answers (poll_token_hash, question_clean, locale, actor_kind, status, offered, answered_on) values (repeat('a', 64), 'как закрыть смену', 'ru', 'public', 'no_answer', '[]'::jsonb, now())`,
+  );
+  await pools.root.query(
+    `insert into hdk_answer_cache (question_hash, locale, lead_id, block_refs, article_ids, expires_on)
+     select repeat('b', 64), 'ru', 'direct_answer', jsonb_build_array(jsonb_build_object('articleId', a, 'locale', 'ru', 'versionId', gen_random_uuid(), 'blockIds', jsonb_build_array('seedpublic1'))), array[a], now() + interval '7 days'
+     from gen_random_uuid() a`,
+  );
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).

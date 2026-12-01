@@ -17,6 +17,10 @@ test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'сценарий рабочего места на ноутбуке');
 });
 
+// Рецензент выбирается по идентификатору, а не по имени: на базе, где браузерные тесты уже шли, есть сотрудники прошлого
+// прогона с теми же именами, и выбор по имени отправлял запрос одному из них (второй прогон на той же базе).
+const userId = async (key: StaffKey) => (await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount(key).email]))[0]!.id;
+
 async function as(browser: Browser, key: StaffKey, path: string): Promise<Page> {
   const context = await browser.newContext({ storageState: storageStateOf(key) });
   const page = await context.newPage();
@@ -58,7 +62,7 @@ test('block of a public article goes through both Help steps on the block page a
   await draft.getByRole('button', { name: 'Сохранить черновик' }).click();
   await expect(draft.getByText('Черновик сохранён')).toBeVisible();
   await author.reload();
-  await panel(author).getByLabel('Рецензент первого шага').selectOption({ label: staffAccount('l2').name });
+  await panel(author).getByLabel('Рецензент первого шага').selectOption(await userId('l2'));
   await panel(author).getByRole('button', { name: 'Отправить на проверку' }).click();
   await expect(author.getByText('Блок отправлен на проверку.')).toBeVisible();
   await expect(panel(author).getByText('ждёт решения')).toBeVisible();
@@ -77,7 +81,7 @@ test('block of a public article goes through both Help steps on the block page a
   await expect(tech).toHaveURL(new RegExp(`/ru/agent/kb/blocks/${blockId}`));
   // Вторая линия утверждает шаг, но не публикует.
   await expect(tech.getByRole('button', { name: 'Опубликовать черновик: Русский' })).toHaveCount(0);
-  await panel(tech).getByLabel('Следующий рецензент').selectOption({ label: staffAccount('care').name });
+  await panel(tech).getByLabel('Следующий рецензент').selectOption(await userId('care'));
   await panel(tech).getByRole('button', { name: 'Утвердить' }).click();
   await expect(tech.getByText('Шаг проверки утверждён.')).toBeVisible();
   await expect(tech.getByRole('button', { name: 'Опубликовать черновик: Русский' })).toHaveCount(0);
@@ -164,7 +168,7 @@ test('reviewer without the author level in the space of the block reads the draf
   };
   const send = async (page: Page) => {
     await page.reload();
-    await panel(page).getByLabel('Рецензент первого шага').selectOption({ label: staffAccount('l2').name });
+    await panel(page).getByLabel('Рецензент первого шага').selectOption(await userId('l2'));
     await panel(page).getByRole('button', { name: 'Отправить на проверку' }).click();
     await expect(page.getByText('Блок отправлен на проверку.')).toBeVisible();
   };

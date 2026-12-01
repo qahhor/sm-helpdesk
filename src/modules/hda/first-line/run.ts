@@ -5,7 +5,7 @@ import { logEvent } from '@/lib/log';
 import { enqueue } from '@/modules/hdc/api';
 import { type AssistantSolution, assistantSolution } from '@/modules/hdk/api/assistant';
 import { type FoundSolution, searchSolutions } from '@/modules/hdk/api/suggest';
-import { CLIENT_AUDIENCES } from '@/modules/hdk/pref';
+import { CLIENT_AUDIENCES, isListedType } from '@/modules/hdk/pref';
 import { isActiveProblem, problemRef } from '@/modules/hdp/api';
 import { activeOutage, clientAnnouncement } from '@/modules/hdp/api/announcements';
 import { type PublicProblemCard, publicProblemOfTicket } from '@/modules/hdp/api/client';
@@ -336,8 +336,9 @@ async function answer(
       expectReplyCount: t.aiReplyCount,
       // Клиент написал, пока модель думала: ответ на старый текст не уходит, новое задание ответит с его сообщением (I2).
       expectLastClientMessageId: t.lastClientMessageId,
-      // Письмо повторяет то, что клиент видит в обращении: статью целиком, а не часть из входа модели.
-      mail: { solutionTitle: chosen.title, lines: chosen.fullText.split('\n') },
+      // Письмо повторяет то, что клиент видит в обращении: статью целиком, а не часть из входа модели. Фрагмент для AI
+      // страницей не открывается: его текст в письме без ссылки (веха K4, задача 10).
+      mail: { solutionTitle: chosen.title, lines: chosen.fullText.split('\n'), ...(isListedType(chosen.type) ? {} : { linked: false }) },
       ...(opts.thenHandoff ? { thenHandoff: opts.thenHandoff } : {}),
     });
   } catch (error) {

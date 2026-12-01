@@ -14,7 +14,7 @@ import { HUB } from './helpers/widget';
 const STATE: Record<CspWho, string | undefined> = { guest: undefined, client: CLIENT_STATE, admin: storageStateOf('admin') };
 const EDGE = 'cloudflare-cdn-cache-control';
 const NO_ID = '00000000-0000-7000-8000-000000000000';
-/** Открытая справка без поиска: только она получает заголовок для Cloudflare (src/security/csp.ts, staticHeaderRules). */
+/** Открытая справка без поиска: только она получает заголовок для Cloudflare (src/security/csp.ts, staticHeaderRules); у файлов статьи он no-store. */
 const PUBLIC_HELP = /^\/(?:ru|uz|en)\/kb(?:\/(?!search(?:\/|$)).*)?$/;
 
 test.describe.configure({ mode: 'serial' });
@@ -81,10 +81,31 @@ test('public zone answers carry no set-cookie with and without a session', async
       const response = await contexts[who].get(path, { maxRedirects: 0 });
       const label = `${path} (${who}) ${response.status()}`;
       expect(setCookies(response), label).toEqual([]);
-      // Для Cloudflare срок 5 минут; браузер ответ не хранит.
-      expect(response.headers()[EDGE], label).toBe('max-age=300');
+      // Для Cloudflare срок 5 минут; браузер ответ не хранит. Файл статьи в кеш не кладётся: сброс по адресу страницы
+      // его не снимает (решение 0239).
+      expect(response.headers()[EDGE], label).toBe(/\/kb\/a\/[^/]+\/files\//.test(path) ? 'no-store' : 'max-age=300');
       expect(response.headers()['cache-control'] ?? '', label).not.toMatch(/\bpublic\b|s-maxage/);
     }
+});
+
+test('edge cache only for public help pages without a query string, never for router data or article files', async () => {
+  // Проход исправлений K3 и K4, находка B-I1 (решение 0239): сброс кеша идёт адресом страницы и печати. Ключ со строкой
+  // запроса, запрос данных маршрутизатора и файл статьи сброс не снимает, поэтому в кеш они не кладутся.
+  const page = `/ru/kb/a/${article.ref}`;
+  const edge = async (path: string, headers: Record<string, string> = {}) => (await contexts.guest.get(path, { headers, maxRedirects: 0 })).headers()[EDGE];
+  expect(await edge(page)).toBe('max-age=300');
+  expect(await edge(`${page}/print`)).toBe('max-age=300');
+  expect(await edge('/ru/kb/feed.xml')).toBe('max-age=300');
+  for (const [path, headers] of [
+    [`${page}?utm_source=mail`, {}],
+    [`${page}?_rsc=probe`, {}],
+    [`${page}?_rsc=probe`, { rsc: '1' }],
+    [page, { rsc: '1' }],
+    [page, { 'next-router-prefetch': '1', rsc: '1' }],
+    [`/ru/kb/s/${section.ref}?page=2`, {}],
+    ['/ru/kb/feed.xml?x=1', {}],
+  ] as const)
+    expect(await edge(path, headers), `${path} ${JSON.stringify(headers)}`).toBe('no-store');
 });
 
 test('feed is well-formed XML and lists the public article', async ({ page }) => {

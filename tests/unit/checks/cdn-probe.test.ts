@@ -7,13 +7,13 @@ import { runProbe } from '../../../scripts/checks/cdn-probe.mjs';
 type Probe = { status: number; headers: Headers; body: string };
 
 /** Ложный Cloudflare: открытая справка из кеша со второго раза, остальное мимо кеша; поломки включаются флагами. */
-function fakeCdn(broken: { cachePrivate?: boolean; cookieOnPublic?: boolean; cache404?: boolean; byCookie?: boolean } = {}) {
+function fakeCdn(broken: { cachePrivate?: boolean; cookieOnPublic?: boolean; cache404?: boolean; byCookie?: boolean; cacheVariants?: boolean } = {}) {
   const seen = new Map<string, number>();
   return async (path: string, init: { headers?: Record<string, string> } = {}): Promise<Probe> => {
     const count = (seen.get(path) ?? 0) + 1;
     seen.set(path, count);
     const url = new URL(path, 'https://hub.example.com');
-    const publicHelp = /^\/(ru|uz|en)\/kb(\/(?!search).*)?$/.test(url.pathname) && !url.search.includes('_rsc');
+    const publicHelp = /^\/(ru|uz|en)\/kb(\/(?!search).*)?$/.test(url.pathname) && (url.search === '' || broken.cacheVariants === true);
     const missing = /999999999|net-takoy|^\/ru\/kb\/a\/\d+$/.test(url.pathname);
     const status = missing ? (/\/a\/\d+$/.test(url.pathname) && !url.pathname.includes('999') ? 308 : 404) : 200;
     const cached = count > 1 && ((publicHelp && status === 200) || (broken.cachePrivate && !publicHelp) || (broken.cache404 && status !== 200));
@@ -38,6 +38,9 @@ test('cached private pages, cookies, cached 404 and a body that depends on the c
     [{ cookieOnPublic: true }, '/ru/kb: кук в ответах нет'],
     [{ cache404: true }, '/ru/kb/a/999999999: не из кеша'],
     [{ byCookie: true }, '/ru/kb: тело одинаково для всех'],
+    // Находка B-I1 (решение 0239): запрос данных маршрутизатора и адрес со строкой запроса в кеше, сброс их не снимет.
+    [{ cacheVariants: true }, '/ru/kb/a/12-ostatki?_rsc=cdnprobe: не из кеша'],
+    [{ cacheVariants: true }, '/ru/kb/a/12-ostatki?utm_source=cdnprobe: не из кеша'],
   ] as const) {
     const result = await runProbe(fakeCdn(broken), { article: '/ru/kb/a/12-ostatki' });
     expect(result.ok, expected).toBe(false);

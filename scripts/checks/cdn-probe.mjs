@@ -13,6 +13,8 @@
 //      (K-I16).
 //   4. Запрос данных маршрутизатора (заголовок RSC и строка _rsc) не подменяет страницу: страница после него остаётся
 //      HTML.
+//   5. Запрос данных маршрутизатора и адрес со строкой запроса статьи (--article) не из кеша даже со второго раза: сброс
+//      идёт только адресом страницы и печати, такие ключи он бы не снял (решение 0239).
 // Код выхода 1, если хоть одна проверка не прошла. Сетевые запросы только к названному адресу.
 
 /** @typedef {{ status: number; headers: Headers; body: string }} Probe */
@@ -69,6 +71,15 @@ export async function runProbe(get, opts = {}) {
     check(first.status !== 200 && again.status !== 200, `${path}: не 200 (${first.status}, ${again.status})`);
     check(cacheStatus(again) !== 'HIT', `${path}: не из кеша (cf-cache-status ${cacheStatus(again) || 'нет'})`);
   }
+  if (opts.article)
+    for (const [path, headers] of [
+      [`${opts.article}?_rsc=cdnprobe`, { rsc: '1' }],
+      [`${opts.article}?utm_source=cdnprobe`, {}],
+    ]) {
+      await get(path, { headers });
+      const again = await get(path, { headers });
+      check(cacheStatus(again) !== 'HIT', `${path}: не из кеша (cf-cache-status ${cacheStatus(again) || 'нет'})`);
+    }
   await get('/ru/kb?_rsc=cdnprobe', { headers: { rsc: '1' } });
   const page = await get('/ru/kb');
   check((page.headers.get('content-type') ?? '').startsWith('text/html'), '/ru/kb: после запроса данных маршрутизатора страница остаётся HTML');

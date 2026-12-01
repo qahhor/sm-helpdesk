@@ -35,3 +35,18 @@ test('public zone response sets no cookie even with a session cookie in the requ
   const response = await proxy(new NextRequest('http://localhost:3100/ru/kb/a/12-ostatki', { headers: { cookie: COOKIE } }));
   expect(response.headers.get('set-cookie')).toBeNull();
 });
+
+test('public help page with a query string or a router data request is marked no-store for the edge cache', async () => {
+  // Проход исправлений K3 и K4, находка B-I1 (решение 0239): адрес со строкой запроса (?utm_source=...) лежал бы в кеше
+  // Cloudflare под своим ключом, а сброс снимает только адрес страницы. Параметр _rsc Next.js прокси не показывает,
+  // его закрывает правило next.config.ts (staticHeaderRules).
+  const edge = async (path: string, headers: Record<string, string> = {}) =>
+    (await proxy(new NextRequest(`http://localhost:3100${path}`, { headers }))).headers.get('cloudflare-cdn-cache-control');
+  expect(await edge('/ru/kb/a/12-ostatki?utm_source=mail')).toBe('no-store');
+  expect(await edge('/ru/kb?x=1')).toBe('no-store');
+  for (const header of ['rsc', 'next-router-prefetch', 'next-router-state-tree', 'next-router-segment-prefetch']) expect(await edge('/ru/kb/a/12-ostatki', { [header]: '1' }), header).toBe('no-store');
+  // Страница без строки запроса: срок ставит правило next.config.ts, прокси его не трогает.
+  expect(await edge('/ru/kb/a/12-ostatki')).toBeNull();
+  // Вне открытой справки прокси заголовка не ставит.
+  expect(await edge('/ru/help/a/12-ostatki?x=1')).toBeNull();
+});

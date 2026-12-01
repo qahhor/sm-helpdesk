@@ -4,7 +4,7 @@ import { localeFromCookies } from '@/i18n/locales';
 import { localizedPath, resolveLocale } from '@/i18n/resolve-locale';
 import { routing } from '@/i18n/routing';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
-import { buildCsp, createNonce, CSP_HEADER, isVideoPagePath, storageOriginOf } from '@/security/csp';
+import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, storageOriginOf } from '@/security/csp';
 import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isWidgetPath } from '@/security/embed-frame';
 import { isPublicPath } from '@/security/public-paths';
 
@@ -104,6 +104,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const response = withLocale(request);
   response.headers.set(CSP_HEADER, csp);
+  // Открытая справка со строкой запроса или запрос данных маршрутизатора: в кеш Cloudflare не кладётся, сброс по адресу
+  // страницы такой ключ не снимает (решение 0239). Значение прокси заменяет значение next.config.ts.
+  const edge = edgeCacheOverride(request.nextUrl.pathname, request.nextUrl.search, request.headers);
+  if (edge) response.headers.set(EDGE_CACHE_HEADER, edge);
   // Только чтение страницы: ответ на серверное действие (POST) может как раз удалять куку при выходе.
   if (request.method === 'GET' && !open && !widget) {
     const refresh = sessionCookieRefresh(request.headers.get('cookie'));

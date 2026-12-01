@@ -110,6 +110,8 @@ export {
   processStub,
   SEARCH_COLLECTIONS,
   type SearchCollection,
+  type ScopeOptions,
+  type SearchActor,
   searchAs,
   searchCounters,
   type SearchDocument,

@@ -13,8 +13,9 @@ export const aliasOf = (collection: SearchCollection) => `hub_${collection}`;
 /**
  * Для чего ищем. От цели зависят коллекции и вложенный в ключ фильтр (решение 2): клиенту обращения только своей
  * организации и решения только для клиентов, переписка и справочники только сотруднику (решение 0070, пункт 3).
+ * kb (веха K4, решение 4): поиск по справке в той же коллекции solutions; единственная цель, доступная посетителю.
  */
-export type SearchPurpose = 'tickets' | 'solutions' | 'ideas' | 'directory';
+export type SearchPurpose = 'tickets' | 'solutions' | 'ideas' | 'directory' | 'kb';
 
 /** Параметры, которые портал вкладывает в каждый ключ с областью: их нельзя переопределить запросом. */
 export type EmbeddedParams = {
@@ -51,7 +52,7 @@ export type SearchSpec = {
   filterBy?: string;
   /** Начало слова для последнего слова запроса; по полю или для всех. */
   prefix?: boolean;
-  /** Одна строка на значение поля (поле с facet). */
+  /** Одна строка на значение поля (поле с facet); несколько полей через запятую: одна строка на их сочетание. */
   groupBy?: string;
   perPage: number;
   numTypos?: number;

@@ -55,6 +55,9 @@ async function oncallRow(input: { ticketId: string; status: string; lastError: s
 }
 
 test('admin opens mail queue from mail settings and sees a bounced letter with its reason', async ({ page, browser }) => {
+  // Шесть ширин с перезагрузкой и проверкой axe на каждой: 10-20 с на двух воркерах, 30,3 с на трёх рядом с чужой
+  // сборкой, и тест выходил за общий предел 30 с на смене ширины (волна W15, B2.4; так же раньше в решении 0222).
+  test.setTimeout(90_000);
   const number = await createClientTicket(browser, 'Письмо об ответе не дошло');
   const ticketId = await ticketIdOf(number);
   const bounced = await oncallRow({ ticketId, status: 'failed', lastError: 'bounced: Mailbox <b>does not</b> exist', sentOn: true });
@@ -113,6 +116,7 @@ test('admin opens mail queue from mail settings and sees a bounced letter with i
 // надо снять.
 test('reason stays inside the window when the failed tab has a letter to send again', async ({ page, browser }) => {
   test.fail(true, 'столбец "Выбрать" выталкивает причину за край окна на ширине 1280: ошибка вёрстки, решение 0227');
+  test.setTimeout(90_000);
   const number = await createClientTicket(browser, 'Письмо для повтора рядом с длинной причиной');
   const ticketId = await ticketIdOf(number);
   const long = await oncallRow({

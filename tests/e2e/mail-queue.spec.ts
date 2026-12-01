@@ -22,9 +22,11 @@ test.describe.configure({ mode: 'default' });
 // Письма для повтора, оставшиеся от прерванных прогонов этого файла, уходят из вкладки ошибок: иначе тест ширины
 // зависел бы от того, чем кончился прошлый прогон. Только свои адреса. Тесты файла идут по очереди, поэтому писем
 // идущего теста в этот момент нет (кроме запуска с --repeat-each на нескольких воркерах: так файл не запускают).
-test.beforeAll(async () => {
-  await dbRows(`update hdn_outbox set status = 'skipped' where recipient like 'duty-%@queue-e2e.test' and status = 'failed' and sent_on is null`);
-});
+const sweep = () => dbRows(`update hdn_outbox set status = 'skipped' where recipient like 'duty-%@queue-e2e.test' and status = 'failed' and sent_on is null`);
+test.beforeAll(sweep);
+// И после тестов файла: письмо теста повтора фоновый процесс мог вернуть в ошибки доставки уже после проверок, и оно
+// осталось бы письмом для повтора в общей вкладке до следующего прогона этого файла (проверка W15, M8).
+test.afterAll(sweep);
 
 const SHOTS = process.env.MAIL_QUEUE_SHOTS;
 const main = (page: Page) => page.getByRole('main');
@@ -110,12 +112,10 @@ test('admin opens mail queue from mail settings and sees a bounced letter with i
 });
 
 // Та же проверка ширины, когда во вкладке есть письмо для повтора и у таблицы появился столбец "Выбрать" (волна W15,
-// B2.4). Письмо для повтора ставит сам тест, поэтому итог не зависит от соседей. Сейчас причина на ширине 1280 уходит
-// за правый край окна: это ошибка вёрстки таблицы (QueueTable.tsx), а не теста; исправление вне потока B2 (решение
-// 0227). Тест помечен ожидаемым падением: когда таблицу исправят, Playwright сообщит о неожиданном успехе, и пометку
-// надо снять.
+// B2.4). Письмо для повтора ставит сам тест, поэтому итог не зависит от соседей. Раньше причина на ширине 1280
+// уходила за правый край окна (решение 0227, пункт 10); таблица исправлена проходом исправлений W15 (решение 0228,
+// пункт 3), пометка ожидаемого падения снята: тест падает при любой поломке, а не "ожидаемо".
 test('reason stays inside the window when the failed tab has a letter to send again', async ({ page, browser }) => {
-  test.fail(true, 'столбец "Выбрать" выталкивает причину за край окна на ширине 1280: ошибка вёрстки, решение 0227');
   test.setTimeout(90_000);
   const number = await createClientTicket(browser, 'Письмо для повтора рядом с длинной причиной');
   const ticketId = await ticketIdOf(number);

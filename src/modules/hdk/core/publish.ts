@@ -374,7 +374,10 @@ export async function markTextReadTx(tx: Tx, article: ArticleRow, input: { local
   return { revision: row.revision };
 }
 
-/** Было ли решение для клиентов и снято в архив: для страницы "Решение больше не действует". Читает система. */
+/**
+ * Была ли статья открыта клиентам (аудитория clients или public, веха K3, задача А2) и снята в архив: для страницы
+ * "Решение больше не действует" кабинета. Читает система.
+ */
 export async function wasArchivedForClientsTx(tx: Tx, number: number): Promise<boolean> {
   const [row] = await tx
     .select({ articleId: kbArticles.articleId })
@@ -383,7 +386,7 @@ export async function wasArchivedForClientsTx(tx: Tx, number: number): Promise<b
       and(
         eq(kbArticles.number, number),
         eq(kbArticles.status, 'archived'),
-        eq(kbArticles.audience, 'clients'),
+        sql`${kbArticles.audience} in ('public', 'clients')`,
         sql`exists (select 1 from hdk_article_versions v where v.article_id = ${kbArticles.articleId} and v.state in ('published', 'superseded'))`,
       ),
     )

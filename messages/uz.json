@@ -4040,7 +4040,9 @@
           "review": "Bu makonda maqola avval tekshiriladi: uni «Kelishuv» panelida tekshiruvga yuboring.",
           "four_eyes": "Maqola muallifi uni o'zi e'lon qilmaydi: boshqa e'lon qiluvchi e'lon qilishi kerak.",
           "public": "Hammaga faqat makon qoidasi bo'yicha muallif bo'lmagan xodim kelishgan versiyani ochish mumkin.",
-          "urgent_first": "Faqat allaqachon e'lon qilingan maqolaning tuzatishi shoshilinch bo'ladi: birinchi versiyani tekshiruvga yuboring."
+          "urgent_first": "Faqat allaqachon e'lon qilingan maqolaning tuzatishi shoshilinch bo'ladi: birinchi versiyani tekshiruvga yuboring.",
+          "block_review": "Maqolada matni makon qoidasi bo'yicha tekshiruvdan o'tmagan qayta ishlatiladigan blok bor. Blokni uning sahifasida tekshiruvga yuboring, e'lon qiling va qayta urinib ko'ring.",
+          "address": "Maqola manzili sarlavhadan hosil bo'lmadi. Sarlavhani qisqartiring yoki o'zgartiring va maqolani qayta tekshiruvga yuboring."
         },
         "urgent": {
           "label": "Shoshilinch tuzatish: e'lon qilishdan oldin tekshiruvsiz darhol e'lon qilish",
@@ -5245,6 +5247,8 @@
           "publish_four_eyes": "Maqola muallifi uni o'zi e'lon qilmaydi: boshqa e'lon qiluvchi e'lon qilishi kerak.",
           "publish_public": "Hammaga faqat makon qoidasi bo'yicha muallif bo'lmagan xodim tasdiqlagan versiyani ochish mumkin.",
           "publish_urgent_first": "Shoshilinch faqat allaqachon e'lon qilingan maqolaning tuzatishi bo'ladi.",
+          "publish_block_review": "Maqolada matni makon qoidasi bo'yicha tekshiruvdan o'tmagan qayta ishlatiladigan blok bor. Blokni uning sahifasida tekshiruvga yuboring, e'lon qiling va qayta urinib ko'ring.",
+          "publish_address": "Maqola manzili sarlavhadan hosil bo'lmadi. Sarlavhani qisqartiring yoki o'zgartiring va maqolani qayta tekshiruvga yuboring.",
           "unsaved": "Oxirgi tahrir hali saqlanmagan: \"Saqlandi\" yozuvini kuting va qayta yuboring."
         }
       },

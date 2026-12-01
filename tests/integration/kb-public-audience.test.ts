@@ -142,9 +142,12 @@ test('a reusable block used in a public article is published by a second publish
   await pools.root.query(`update hdk_reusable_blocks set audience = 'public' where block_id = $1`, [blockId]);
   const blockDoc = (text: string) => ({ version: 1 as const, blocks: [{ type: 'paragraph' as const, attrs: { id: 'blockpara01' }, content: [{ type: 'text' as const, text }] }] });
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу') });
-  await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
   const doc = { version: 1 as const, blocks: [...READY.blocks, { type: 'reusableBlock' as const, attrs: { id: 'reuse00001', blockId } }] };
   const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Касса с блоком', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  // Блок с аудиторией public стоит в статье Справки: его текст проходит шаги правила до того, как статья откроется
+  // всем (проверка W15, I1; решение 0228). Раньше заготовка публиковала блок одним сотрудником, пока он нигде не стоял.
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), publisher);
+  await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
   await approve(author, d, d.versionId, { first: await member('agent_l1', 3, ['help']), final: publisher });
   expect(await publish(publisher, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const body = () => pools.root.query(`select audience, body_text from hdk_published where article_id = $1`, [d.articleId]).then((r) => r.rows[0]);
@@ -359,6 +362,15 @@ test('the database builds the same address from a title as the portal', async ()
     'Українська і є ї, қазақша ә ө',
     'ẞ straße Σίσυφος',
     '',
+    // Проверка W15, I2 (решение 0228): знаки, которые NFKD раскладывает в заглавную латиницу. Код приводил к строчным
+    // только до разложения, база после: адреса расходились, и публикация такой статьи всем отклонялась.
+    'Ошибка №5 при проведении',
+    'Приказ № 12',
+    'Smartup™ касса',
+    'Температура 25℃',
+    'Частота 50㎑ и 2㎒',
+    'Множество ℝ, телефон ℡, марка ℳ',
+    'ᴬ 🄰 𝐀 Ⅻ ㏂',
   ];
   const fromDb = (await pools.root.query(`select app.kb_slug(t) as slug from unnest($1::text[]) with ordinality as x(t, n) order by n`, [titles])).rows.map((r) => r.slug as string);
   expect(fromDb).toEqual(titles.map((title) => solutionSlug(title)));

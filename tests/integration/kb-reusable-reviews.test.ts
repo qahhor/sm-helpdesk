@@ -36,10 +36,12 @@ async function publicBlock() {
   const { blockId } = await createBlock(staffCtx(author), { spaceCode: 'help', name: 'Блок кассы', audience: 'clients', locale: 'ru' });
   await pools.root.query(`update hdk_reusable_blocks set audience = 'public' where block_id = $1`, [blockId]);
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу') });
-  // Блок ещё не стоит в публичной статье: проверка не нужна, публикует второй сотрудник (решение 0216).
-  await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   const doc = { version: 1 as const, blocks: [...READY.blocks, { type: 'reusableBlock' as const, attrs: { id: 'reuse00001', blockId } }] };
   const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Касса с блоком', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  // Блок с аудиторией public стоит в статье Справки: его текст проходит шаги правила до того, как статья откроется
+  // всем (проверка W15, I1; решение 0228). Раньше заготовка публиковала блок одним сотрудником, пока он нигде не стоял.
+  await approveBlock(blockId, author, tech, care);
+  await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   await approve(author, d, d.versionId, { first: tech, final: care });
   expect(await publish(care, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   return { blockId, author, care, tech, articleId: d.articleId };
@@ -86,9 +88,10 @@ test('a reusable block of a public article is published only after the steps of 
   expect(await publishBlock(staffCtx(care), { blockId, locale: 'ru' })).toMatchObject({ versionNumber: 2, copies: 1 });
   expect(await body(articleId)).toContain('Перезапустите кассу и обмен');
 
-  // Журнал: запрос, два утверждения, публикация.
-  expect((await audit('kb.reusable_review_requested')).map((r) => r.diff)).toEqual([{ locale: 'ru', version: 2, round: 1, step: 1, reviewerId: tech.userId }]);
-  expect((await audit('kb.reusable_review_approved')).map((r) => r.diff)).toMatchObject([
+  // Журнал: запрос, два утверждения, публикация. Строки версии 1 писала заготовка: её текст тоже прошёл шаги.
+  const ofVersion2 = (rows: { diff: { version?: number } }[]) => rows.filter((r) => r.diff.version === 2);
+  expect(ofVersion2(await audit('kb.reusable_review_requested')).map((r) => r.diff)).toEqual([{ locale: 'ru', version: 2, round: 1, step: 1, reviewerId: tech.userId }]);
+  expect(ofVersion2(await audit('kb.reusable_review_approved')).map((r) => r.diff)).toMatchObject([
     { locale: 'ru', version: 2, round: 1, step: 1, final: false, nextReviewerId: care.userId },
     { locale: 'ru', version: 2, round: 1, step: 2, final: true, customerDataChecked: true },
   ]);
@@ -228,7 +231,15 @@ test('a refused second request keeps the pending one, a successful one cancels i
 
   // Автор назначает себя: отказ, прежний запрос ждёт решения, рецензент может его решить.
   await expect(requestBlockReview(staffCtx(author), { blockId, locale: 'ru', reviewerId: author.userId })).rejects.toMatchObject({ code: 'invalid_input' });
-  const rows = () => pools.root.query(`select round, step, state from hdk_reusable_block_reviews where block_id = $1 order by round, step`, [blockId]).then((r) => r.rows);
+  // Только рецензии черновика: у опубликованной версии 1 свои строки (её текст прошёл шаги в заготовке).
+  const rows = () =>
+    pools.root
+      .query(
+        `select r.round, r.step, r.state from hdk_reusable_block_reviews r join hdk_reusable_block_versions v on v.version_id = r.version_id
+          where r.block_id = $1 and v.state = 'draft' order by r.round, r.step`,
+        [blockId],
+      )
+      .then((r) => r.rows);
   expect(await rows()).toEqual([{ round: 1, step: 1, state: 'requested' }]);
   expect((await audit('kb.reusable_review_cancelled')).length).toBe(0);
   expect((await pending(tech, blockId)).reviewId).toBe(first.reviewId);

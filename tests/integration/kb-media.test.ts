@@ -554,9 +554,12 @@ test('a public article with an image and a block keeps its copy through rebuild,
   await pools.root.query(`update hdk_reusable_blocks set audience = 'public' where block_id = $1`, [blockId]);
   const blockDoc = (text: string) => ({ version: 1 as const, blocks: [{ type: 'callout' as const, attrs: { id: 'calloutpub1', tone: 'warning' as const }, content: [p(text)] }] });
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
-  await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
   const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  // Блок с аудиторией public стоит в статье Справки: его текст проходит шаги правила до того, как статья откроется
+  // всем (проверка W15, I1; решение 0228). Раньше заготовка публиковала блок одним сотрудником, пока он нигде не стоял.
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), care);
+  await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   await approve(author, d, d.versionId, { first: await member('agent_l2', 3, ['help']), final: care });
   expect(await publishAs(care, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const copy = () => pools.root.query(`select audience, doc::text as doc, body_text from hdk_published where article_id = $1 and locale = 'ru'`, [d.articleId]).then((r) => r.rows[0]);

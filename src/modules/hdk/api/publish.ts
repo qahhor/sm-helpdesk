@@ -62,6 +62,14 @@ const publishInput = z
   .refine((data) => !(data.makePublic && data.mode === 'schedule'));
 
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
+/** Имя правила в отказе сторожа базы (RAISE ... USING CONSTRAINT). Ошибку драйвера drizzle оборачивает: смотрим и причину. */
+const pgConstraint = (error: unknown): string | undefined => {
+  for (const item of [error, error && typeof error === 'object' && 'cause' in error ? (error as { cause: unknown }).cause : undefined])
+    if (item && typeof item === 'object' && 'constraint' in item && typeof (item as { constraint: unknown }).constraint === 'string') return (item as { constraint: string }).constraint;
+  return undefined;
+};
+/** Отказы сторожа публичной копии, у которых есть понятная сотруднику причина (миграция 0180, решение 0228). */
+const COPY_GUARD_REASONS = { hdk_published_block_steps: 'block_review', hdk_published_slug: 'address' } as const;
 
 /** Время в окне от 5 минут до двух лет вперёд. */
 function inWindow(at: Date): boolean {
@@ -112,6 +120,9 @@ export async function publishSolution(ctx: StaffContext, input: unknown): Promis
     if (error instanceof UrgentRollback) return error.outcome;
     // Второй черновик или вторая опубликованная версия языка (обогнали другой вкладкой): конфликт, а не ошибка (0057).
     if (pgCode(error) === '23505') return { status: 'conflict' };
+    // Сторож публичной копии назвал правило: в статье блок, текст которого не прошёл шаги, или адрес не из заголовка.
+    const guard = pgConstraint(error);
+    if (pgCode(error) === '42501' && guard && guard in COPY_GUARD_REASONS) return { status: 'not_allowed', reason: COPY_GUARD_REASONS[guard as keyof typeof COPY_GUARD_REASONS] };
     // Отказ триггера версии, копии или политики: нет прав.
     if (pgCode(error) === '42501') throw new HdkError('forbidden');
     throw error;

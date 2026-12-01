@@ -4040,7 +4040,9 @@
           "review": "In this space an article is reviewed first: send it for review in the \"Approval\" panel.",
           "four_eyes": "The author does not publish their own article: another publisher must publish it.",
           "public": "Only a version approved by the space policy by someone other than the author can be opened to everyone.",
-          "urgent_first": "Only an edit of an already published article can be urgent: send the first version for review."
+          "urgent_first": "Only an edit of an already published article can be urgent: send the first version for review.",
+          "block_review": "The article has a reusable block whose text has not passed the review required by the space. Send the block for review on its page, publish it and try again.",
+          "address": "The article address could not be built from the title. Shorten or change the title and send the article for review again."
         },
         "urgent": {
           "label": "Urgent edit: publish now, without review before publishing",
@@ -5245,6 +5247,8 @@
           "publish_four_eyes": "The author does not publish their own article: another publisher must do it.",
           "publish_public": "Only a version approved under the space rule by someone other than the author can be opened to everyone.",
           "publish_urgent_first": "Only a fix of an already published article can be urgent.",
+          "publish_block_review": "The article has a reusable block whose text has not passed the review required by the space. Send the block for review on its page, publish it and try again.",
+          "publish_address": "The article address could not be built from the title. Shorten or change the title and send the article for review again.",
           "unsaved": "Your last edit is not saved yet: wait for \"Saved\" and send again."
         }
       },

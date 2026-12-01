@@ -137,6 +137,19 @@ export async function solutionSignatures(ctx: StaffContext, input: unknown): Pro
   });
 }
 
+/**
+ * Может ли сотрудник привязывать сигнатуры к этому решению: право app.kb_can_bind в пространстве решения (решения 0221
+ * и 0224). Для страницы редактора: форма привязки есть ровно у того, чью запись база примет. Нет решения: ложь.
+ */
+export async function canBindSolutionSignatures(ctx: StaffContext, input: unknown): Promise<boolean> {
+  requireStaff(ctx);
+  const data = parse(z.strictObject({ number }), input);
+  return withActor(ctx.actor, async (tx) => {
+    const article = await articleByNumberTx(tx, data.number);
+    return article ? canBindInSpaceTx(tx, article.spaceId) : false;
+  });
+}
+
 export type BindOutcome = { status: 'bound' } | { status: 'taken'; number: number };
 
 /**

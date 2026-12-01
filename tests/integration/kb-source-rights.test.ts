@@ -5,7 +5,7 @@ import { candidateCard, listCandidates, rejectCandidate } from '@/modules/hda/ap
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { canCreateSolutionFromTicket, createSolutionFromTicket } from '@/modules/hdk/api/from-ticket';
 import { getKnowledgeMetrics } from '@/modules/hdk/api/metrics';
-import { bindSolutionSignature, unbindSolutionSignature } from '@/modules/hdk/api/signatures';
+import { bindSolutionSignature, canBindSolutionSignatures, unbindSolutionSignature } from '@/modules/hdk/api/signatures';
 import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { createTicket } from '@/modules/hdt/api';
@@ -74,12 +74,15 @@ test('the right follows the space of the article: reviewer of one space binds no
   const product = await staffWithRole('product');
   const internal = await draft(await staffWithRole('agent_l1'), moduleId, 'internal');
   await expect(bindSolutionSignature(staffCtx(product), { number: internal.number, errorText: 'ORA-20003: Нет доступа' })).rejects.toMatchObject({ code: 'forbidden' });
+  // Форма привязки в редакторе есть ровно там, где запись примет база.
+  expect(await canBindSolutionSignatures(staffCtx(product), { number: internal.number })).toBe(false);
   // База отвечает так же: вставка с решением "Внутреннего" и привязка свободной сигнатуры к нему отклонены.
   await expect(run(product.actor, `insert into hdk_error_signatures (article_id, signature) values ($1, $2)`, [internal.articleId, hex('a')])).rejects.toThrow(/row-level security/);
   await pools.root.query(`insert into hdk_error_signatures (signature) values ($1)`, [hex('b')]);
   await expect(run(product.actor, `update hdk_error_signatures set article_id = $1 where signature = $2`, [internal.articleId, hex('b')])).rejects.toThrow(/row-level security/);
   // В своём пространстве та же строка привязывается.
   const clients = await draft(await staffWithRole('agent_l1'), moduleId, 'clients');
+  expect(await canBindSolutionSignatures(staffCtx(product), { number: clients.number })).toBe(true);
   expect(await run(product.actor, `update hdk_error_signatures set article_id = $1 where signature = $2`, [clients.articleId, hex('b')])).toBe(1);
   // Сигнатуру решения чужого пространства сотрудник не отвязывает и не меняет.
   await pools.root.query(`insert into hdk_error_signatures (article_id, signature) values ($1, $2)`, [internal.articleId, hex('c')]);

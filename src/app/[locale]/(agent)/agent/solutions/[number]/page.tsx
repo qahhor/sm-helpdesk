@@ -10,7 +10,7 @@ import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/mod
 import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
-import { solutionSignatures } from '@/modules/hdk/api/signatures';
+import { canBindSolutionSignatures, solutionSignatures } from '@/modules/hdk/api/signatures';
 import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
@@ -224,6 +224,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const threads = translation ? [] : await solutionSourceThreads(staff, { number: state.number });
   // Сигнатуры ошибок решения (задача 8): у статьи, а не у языка, поэтому только на экране оригинала.
   const signatures = translation ? [] : await solutionSignatures(staff, { number: state.number });
+  // Привязка сигнатур идёт от уровня в пространстве решения, а не от права черновика (волна W15, решения 0221 и 0224).
+  const canBind = translation ? false : await canBindSolutionSignatures(staff, { number: state.number });
   const takenNumber = taken && /^\d{1,12}$/.test(taken) ? taken : null;
   // Заметки для сотрудников (веха K1, задача 7): у статьи, а не у языка; имена авторов из справочника сотрудников.
   const [notes, directory] = await Promise.all([listNotes(staff, { number: state.number }), listStaffDirectory(staff)]);
@@ -714,7 +716,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                       <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.code')}</th>
                       <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.sample')}</th>
                       <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.seen')}</th>
-                      {state.canWrite && <th scope="col" className="px-3 py-2" />}
+                      {canBind && <th scope="col" className="px-3 py-2" />}
                     </tr>
                   </thead>
                   <tbody>
@@ -723,7 +725,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                         <td className="px-3 py-3 font-mono whitespace-nowrap">{row.sampleCode ?? s('signatures.noCode')}</td>
                         <td className="px-3 py-3 break-words">{row.sampleMessage ?? s('signatures.noSample')}</td>
                         <td className="px-3 py-3">{s('signatures.seenValue', { orgs: row.orgCount, times: row.occurrences })}</td>
-                        {state.canWrite && (
+                        {canBind && (
                           <td className="px-3 py-3">
                             <form action={unbindSignatureAction}>
                               <input type="hidden" name="number" value={state.number} />
@@ -740,7 +742,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                 </table>
               </Card>
             )}
-            {state.canWrite && !state.archived && (
+            {canBind && !state.archived && (
               <Card>
                 <CardContent className="pt-4">
                   <form action={bindSignatureAction} className="flex flex-col gap-3" aria-label={s('signatures.addTitle')}>

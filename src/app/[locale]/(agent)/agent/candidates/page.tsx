@@ -1,8 +1,9 @@
+import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { listCandidates } from '@/modules/hda/api/candidate-actions';
+import { canWorkCandidates, listCandidates } from '@/modules/hda/api/candidate-actions';
 import { CANDIDATE_STATUSES, type CandidateStatus } from '@/modules/hda/api/constants';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -15,13 +16,15 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 
 // Очередь кандидатов в решения (ТЗ 8.12 "Кандидаты", FR-CAND-04; план M5c, задача 10): по умолчанию новые, больше
-// источников и организаций сверху, фильтр модуля и поиск обычной формой GET. Видят роли с правом черновика решения.
+// источников и организаций сверху, фильтр модуля и поиск обычной формой GET. Видят сотрудники с правом на очередь (уровень во "Внутреннем").
 // Кандидат не в поиске решений и не у клиентов. Таблица прокручивается вбок внутри карточки (360, 768, 1280).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function AgentCandidatesPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; q?: string }> }) {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor();
+  // Право на очередь идёт от уровня во "Внутреннем", а не от роли (волна W15, решения 0221 и 0224). Нет права: как нет страницы.
+  if (!(await canWorkCandidates(staff))) notFound();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.candidates');
   const locale = await getLocale();

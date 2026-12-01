@@ -11,8 +11,8 @@ import { articleOfTicketTx, insertSourceTx, sourceTicketIdsTx } from '../core/fr
 import { bindSignatureTx } from '../core/signatures';
 import { setAiStatusTx } from '../core/translations';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, KB_WRITER_ROLES, TITLE_MAX } from '../pref';
-import { canWriteSolutions } from './levels';
+import { ARTICLE_NUMBER_MAX, TITLE_MAX } from '../pref';
+import { canBindSolutions } from './levels';
 import { solutionTemplate, type TemplateLabels } from '../template';
 
 // Модуль hdk, слой api: решение из закрытого обращения (ТЗ FR-SOL-02, 03, UX-W-09, сценарий S5; план M5, задача 7,
@@ -30,12 +30,12 @@ const input = z.strictObject({ number: z.coerce.number().int().positive().max(AR
 export type FromTicketResult = { number: number; created: boolean };
 
 /**
- * Может ли сотрудник создать решение из обращения. Решение ложится в "Для клиентов": нужен уровень автора там (ТЗ 18.5,
- * решение 0211). Сигнатуру обращения привязывает та же транзакция, а сигнатуры вне пространств пишутся по роли
- * (политики app.kb_can_write): нужна и роль черновика.
+ * Может ли сотрудник создать решение из обращения. Решение ложится в "Для клиентов", и та же транзакция привязывает
+ * сигнатуру обращения: нужно право app.kb_can_bind там (уровень 3 или уровень автора с ролью черновика этапа 1; уровень
+ * пространства вместо роли: решения 0221 и 0224).
  */
 export async function canCreateSolutionFromTicket(ctx: StaffContext): Promise<boolean> {
-  return ctx.actor.type === 'staff' && (KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole) && (await canWriteSolutions(ctx, 'clients'));
+  return canBindSolutions(ctx, 'clients');
 }
 
 /**

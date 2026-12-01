@@ -16,6 +16,7 @@ export async function AgentShell({
   bell,
   role = null,
   kbManager = false,
+  kbCandidates = false,
 }: {
   children: ReactNode;
   userMenu?: ReactNode;
@@ -25,6 +26,7 @@ export async function AgentShell({
   role?: StaffRole | null;
   /** Уровень 5 хотя бы в одном пространстве базы знаний: пункт "Пространства базы знаний" (веха K0). */
   kbManager?: boolean;
+  kbCandidates?: boolean;
 }) {
   const t = await getTranslations('common');
   const ta = await getTranslations('agent');
@@ -50,7 +52,7 @@ export async function AgentShell({
       >
         {t('skipToContent')}
       </a>
-      <TopBar userMenu={userMenu} bell={bell} role={role} kbManager={kbManager} />
+      <TopBar userMenu={userMenu} bell={bell} role={role} kbManager={kbManager} kbCandidates={kbCandidates} />
       {role && (
         <AgentHotkeys
           locale={await getLocale()}

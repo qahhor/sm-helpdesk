@@ -13,6 +13,8 @@ export type AgentNavItem = {
   roles?: readonly StaffRole[];
   /** Пункт только для управляющего пространством (уровень 5 хотя бы в одном), а не по роли (веха K0, задача 5). */
   kbManager?: boolean;
+  /** Пункт только для сотрудника с правом на очередь кандидатов: уровень во "Внутреннем", а не роль (решения 0221, 0224). */
+  kbCandidates?: boolean;
   /** Ключ подписи вместо agent.nav.items.<key>. */
   labelKey?: string;
 };
@@ -31,8 +33,8 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
       { key: 'kb', href: '/agent/kb', availableFrom: 'K1' },
       // "Мои задачи" базы знаний (веха K2, задача 7; UX-W-10): каждому сотруднику, строки только видимых пространств.
       { key: 'kbTasks', href: '/agent/kb/tasks', availableFrom: 'K2', labelKey: 'agent.kb.tasks.nav' },
-      // Кандидаты в решения (веха M5c, решение 29): роли с правом черновика решения, product нет.
-      { key: 'candidates', href: '/agent/candidates', availableFrom: 'M5c', roles: ['agent_l1', 'agent_l2', 'care', 'admin'] },
+      // Кандидаты в решения (веха M5c, решение 29): право на очередь по уровню во "Внутреннем" (волна W15, решение 0224).
+      { key: 'candidates', href: '/agent/candidates', availableFrom: 'M5c', kbCandidates: true },
       { key: 'problems', href: '/agent/problems', availableFrom: 'M5c' },
       // Знания из кода (веха M8c, FR-CODE-11): agent_l2, care, admin. Первая линия видит только блок в обращении.
       { key: 'codeKnowledge', href: '/agent/code-knowledge', availableFrom: 'M8c', roles: ['agent_l2', 'care', 'admin'] },
@@ -64,10 +66,14 @@ export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2'
 
 /**
  * Пункты группы, чьи вехи включены и которые доступны роли сотрудника. Без роли (витрина): только общие пункты.
- * kbManager: у сотрудника уровень 5 хотя бы в одном пространстве базы знаний.
+ * kbManager: у сотрудника уровень 5 хотя бы в одном пространстве базы знаний. kbCandidates: право на очередь кандидатов.
  */
-export function visibleItems(group: AgentNavGroup, enabled: ReadonlySet<string>, role: StaffRole | null, opts: { kbManager?: boolean } = {}): readonly AgentNavItem[] {
+export function visibleItems(group: AgentNavGroup, enabled: ReadonlySet<string>, role: StaffRole | null, opts: { kbManager?: boolean; kbCandidates?: boolean } = {}): readonly AgentNavItem[] {
   return group.items.filter(
-    (item) => enabled.has(item.availableFrom) && (!item.roles || (role !== null && item.roles.includes(role))) && (!item.kbManager || (role !== null && opts.kbManager === true)),
+    (item) =>
+      enabled.has(item.availableFrom) &&
+      (!item.roles || (role !== null && item.roles.includes(role))) &&
+      (!item.kbManager || (role !== null && opts.kbManager === true)) &&
+      (!item.kbCandidates || (role !== null && opts.kbCandidates === true)),
   );
 }

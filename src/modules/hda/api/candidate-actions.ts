@@ -6,7 +6,7 @@ import { withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { addSolutionSourcesTx, createSolutionFromCandidateTx } from '@/modules/hdk/api/from-candidate';
 import { bumpStaffUseful, nearestPublished } from '@/modules/hdk/api/similar';
-import { KB_WRITER_ROLES } from '@/modules/hdk/pref';
+import { canBindSolutions } from '@/modules/hdk/api/levels';
 import type { TemplateLabels } from '@/modules/hdk/api/doc';
 import { ticketNumbersTx } from '@/modules/hdt/api/dev-tasks';
 import { HdaError } from '../error';
@@ -14,12 +14,15 @@ import { CANDIDATE_REJECT_REASONS, CANDIDATE_STATUSES, type CandidateRejectReaso
 import { type CandidateFinding, candidateSources, solutionCandidates } from '../schema';
 
 // Модуль hda, слой api: очередь кандидатов и решение из кандидата (ТЗ FR-CAND-04, 06, 09; план M5c, задача 10,
-// решение 29). Читают и решают роли с правом черновика решения (все, кроме product), каждое действие с записью журнала
-// аудита. Источники кандидата видят только сотрудники. Кандидат не попадает в поиск: подсказка и помощник находят
+// решение 29). Читают и решают сотрудники с правом app.kb_can_bind во "Внутреннем", куда ложится черновик из кандидата
+// (уровень пространства вместо роли: решения 0221 и 0224), каждое действие с записью журнала аудита. Источники кандидата видят только сотрудники. Кандидат не попадает в поиск: подсказка и помощник находят
 // решение только после публикации обычным порядком.
 
-function requireWriter(ctx: StaffContext): void {
-  if (ctx.actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdaError('forbidden');
+/** Право на очередь кандидатов: тот же ответ базы, что в политиках hda_solution_candidates. */
+export const canWorkCandidates = (ctx: StaffContext): Promise<boolean> => canBindSolutions(ctx, 'internal');
+
+async function requireWriter(ctx: StaffContext): Promise<void> {
+  if (!(await canWorkCandidates(ctx))) throw new HdaError('forbidden');
 }
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -34,7 +37,7 @@ const listInput = z.strictObject({ moduleId: z.uuid().optional(), q: z.string().
 
 /** Очередь (8.12): по умолчанию новые; больше источников и организаций сверху (FR-CAND-04). */
 export async function listCandidates(ctx: StaffContext, input: unknown): Promise<CandidateRow[]> {
-  requireWriter(ctx);
+  await requireWriter(ctx);
   const data = parse(listInput, input ?? {});
   const where: SQL[] = [eq(solutionCandidates.status, data.status ?? 'new')];
   if (data.moduleId) where.push(eq(solutionCandidates.moduleId, data.moduleId));
@@ -74,7 +77,7 @@ const idInput = z.strictObject({ id: z.uuid() });
 
 /** Карточка кандидата: текст с находками, источники, похожее решение. Нет кандидата: null. */
 export async function candidateCard(ctx: StaffContext, input: unknown): Promise<CandidateCard | null> {
-  requireWriter(ctx);
+  await requireWriter(ctx);
   const { id } = parse(idInput, input);
   const loaded = await withActor(ctx.actor, async (tx) => {
     const [row] = await tx.select().from(solutionCandidates).where(eq(solutionCandidates.candidateId, id)).limit(1);
@@ -119,7 +122,7 @@ async function openCandidateTx(tx: Parameters<Parameters<typeof withActor>[1]>[0
  * всеми источниками и признаком недоверенного текста; кандидат accepted. Одна транзакция с журналом.
  */
 export async function candidateToDraft(ctx: StaffContext, input: unknown, labels: TemplateLabels, newId: () => string): Promise<{ articleNumber: number }> {
-  requireWriter(ctx);
+  await requireWriter(ctx);
   const { id } = parse(idInput, input);
   return withActor(ctx.actor, async (tx) => {
     const { row, sources } = await openCandidateTx(tx, id);
@@ -141,7 +144,7 @@ const mergeInput = z.strictObject({ id: z.uuid(), articleNumber: z.int().positiv
 
 /** "Объединить с решением" (решение 29): источники к решению, кандидат merged, "пригодилось сотрудникам" растёт. */
 export async function mergeCandidate(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  await requireWriter(ctx);
   const data = parse(mergeInput, input);
   const { articleId, count } = await withActor(ctx.actor, async (tx) => {
     const { sources } = await openCandidateTx(tx, data.id);
@@ -159,7 +162,7 @@ const rejectInput = z.strictObject({ id: z.uuid(), reason: z.enum(CANDIDATE_REJE
 
 /** "Отклонить" с причиной из списка (решение 29): запоминается число источников, на пятом новом кандидат вернётся. */
 export async function rejectCandidate(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  await requireWriter(ctx);
   const data = parse(rejectInput, input);
   await withActor(ctx.actor, async (tx) => {
     const { row } = await openCandidateTx(tx, data.id);

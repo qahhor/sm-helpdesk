@@ -1,7 +1,6 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutStaffAction, staffActivityAction } from '@/app/[locale]/session-actions';
-import { myLevels } from '@/modules/hdk/api/spaces';
-import { KB_LEVEL_MAX } from '@/modules/hdk/api/constants';
+import { knowledgeNavRights } from '@/modules/hdk/api/levels';
 import { unreadCount } from '@/modules/hdn/api/notifications';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { ErrorTextsProvider } from '@/ui/errors/ErrorScreen';
@@ -20,12 +19,14 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
   const t = await getTranslations('common.userMenu');
   const e = await getTranslations('common.error');
   const locale = await getLocale();
-  // Пункт "Пространства базы знаний" (веха K0): уровень "Управляющий" хотя бы в одном пространстве.
-  const kbManager = Object.values(await myLevels(staff)).some((level) => level >= KB_LEVEL_MAX);
+  // Пункт "Пространства базы знаний" (веха K0): уровень "Управляющий" хотя бы в одном пространстве. Пункт "Кандидаты":
+  // право на очередь по уровню во "Внутреннем", а не по роли (волна W15, решения 0221 и 0224).
+  const nav = await knowledgeNavRights(staff);
   return (
     <AgentShell
       role={staff.actor.staffRole}
-      kbManager={kbManager}
+      kbManager={nav.manager}
+      kbCandidates={nav.candidates}
       bell={<NotificationBell href="/agent/notifications" initialCount={await unreadCount(staff.actor)} labels={await bellLabels()} refresh={staffUnreadAction} />}
       userMenu={
         <UserMenu

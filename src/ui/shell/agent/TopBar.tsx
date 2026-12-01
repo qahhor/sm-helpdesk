@@ -19,12 +19,24 @@ import { type NavGroupView, SectionsMenu } from './SectionsMenu';
  * (волна 5, задача 1). Логотип не сжимается. Промежутки меньше и до ширины ноутбука: на 600 px узбекские подписи языка и
  * меню иначе выводили панель за край на 3 px (проверка K1-K2, F15).
  */
-export async function TopBar({ userMenu, bell, role, kbManager = false }: { userMenu?: ReactNode; bell?: ReactNode; role: StaffRole | null; kbManager?: boolean }) {
+export async function TopBar({
+  userMenu,
+  bell,
+  role,
+  kbManager = false,
+  kbCandidates = false,
+}: {
+  userMenu?: ReactNode;
+  bell?: ReactNode;
+  role: StaffRole | null;
+  kbManager?: boolean;
+  kbCandidates?: boolean;
+}) {
   const t = await getTranslations();
   const groups: NavGroupView[] = AGENT_NAV_GROUPS.map((group) => ({
     key: group.key,
     label: t(`agent.nav.groups.${group.key}`),
-    items: visibleItems(group, ENABLED_MILESTONES, role, { kbManager }).map((item) => ({
+    items: visibleItems(group, ENABLED_MILESTONES, role, { kbManager, kbCandidates }).map((item) => ({
       key: item.key,
       href: item.href,
       label: t(item.labelKey ?? `agent.nav.items.${item.key}`),

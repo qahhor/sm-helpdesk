@@ -105,7 +105,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
   const knowledge: KnowledgeMetrics = await getKnowledgeMetrics(staff, { from: view.period.from, to: view.period.to });
   // Известные проблемы и кандидаты в решения (план M5c, задача 11; FR-MET-08, 09, FR-CAND-08).
   const problemsBlock: ProblemMetrics = await problemMetrics(staff, { from: view.period.from, to: view.period.to });
-  const candidatesBlock: CandidateMetrics | null = canSeeCandidateMetrics(staff) ? await candidateMetrics(staff, { from: view.period.from, to: view.period.to }) : null;
+  const candidatesBlock: CandidateMetrics | null = (await canSeeCandidateMetrics(staff)) ? await candidateMetrics(staff, { from: view.period.from, to: view.period.to }) : null;
   // Показатели AI-помощника (план M5b, задача 10; FR-MET-06, FR-AI-18): по обращениям периода и журналу вызовов.
   const [assistant, runs] = await Promise.all([getAssistantMetrics(staff, invalid ? {} : input), assistantRunStats(staff, { from: view.period.from, to: view.period.to })]);
   // Что клиенты ищут и не находят (план W6, решение 17): администратор и роли публикации решений.

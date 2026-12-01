@@ -10,7 +10,8 @@ import { requireLevelInDefault } from '../core/levels';
 import { bindSignatureTx } from '../core/signatures';
 import { draftIntoTemplate } from '../draft';
 import { HdkError } from '../error';
-import { KB_LEVELS, KB_WRITER_ROLES } from '../pref';
+import { KB_LEVELS } from '../pref';
+import { canBindSolutionsTx } from './levels';
 import { kbArticles } from '../schema';
 import { solutionTemplate, type TemplateLabels } from '../template';
 
@@ -38,10 +39,11 @@ export type CodeSolutionOutcome = { articleId: string; number: number; signature
 
 /** Черновик решения из записи одной транзакцией вызывающего. Сигнатура другого решения не перехватывается. */
 export async function createSolutionFromCodeEntryTx(tx: Tx, actor: StaffActor, input: z.input<typeof draftInput>, labels: TemplateLabels, newId: () => string): Promise<CodeSolutionOutcome> {
-  // Сигнатуру записи привязывает та же транзакция, а сигнатуры вне пространств и пишутся по роли (app.kb_can_write).
-  if (actor.type !== 'staff' || !(KB_WRITER_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdkError('forbidden');
-  // Черновик ложится во "Внутреннее" (аудитория internal): нужен уровень автора там (ТЗ 18.5, решение 0211).
+  if (actor.type !== 'staff') throw new HdkError('forbidden');
+  // Черновик ложится во "Внутреннее" (аудитория internal): нужен уровень автора там (ТЗ 18.5, решение 0211). Сигнатуру
+  // записи привязывает та же транзакция: нужно и право app.kb_can_bind там (решения 0221 и 0224).
   await requireLevelInDefault(tx, 'internal', KB_LEVELS.author);
+  if (!(await canBindSolutionsTx(tx, 'internal'))) throw new HdkError('forbidden');
   const parsed = draftInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   const data = parsed.data;

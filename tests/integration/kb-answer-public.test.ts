@@ -87,6 +87,23 @@ test('sixth question in ten minutes from one address is limited', async () => {
   expect((await ask('Как закрыть смену сегодня?', found(shift), `${rateKey}:other`)).status).toBe('pending');
 });
 
+test('the address limit comes before the bot check: the sixth question does not reach the check service', async () => {
+  // Проход исправлений K3 и K4, находка B-M3: каждый вызов проверки "не робот" это запрос к Cloudflare.
+  const shift = await article(staff, { title: 'Закрытие смены', doc: docWith({ text: 'Смена закрывается в разделе Касса' }) });
+  let verified = 0;
+  setBotCheckForTests({
+    enabled: true,
+    verify: async () => {
+      verified += 1;
+      return 'failed';
+    },
+  });
+  for (let i = 1; i <= 5; i++) expect((await ask(`Как закрыть смену ${i}?`, found(shift), rateKey, 'junk')).status, String(i)).toBe('bot_check');
+  expect(verified).toBe(5);
+  expect(await ask('Как закрыть смену 6?', found(shift), rateKey, 'junk')).toEqual({ status: 'limited', articles: [] });
+  expect(verified).toBe(5);
+});
+
 test('visitor budget reached: limited, one audit record and one notice, the assistant is not touched', async () => {
   const shift = await article(staff, { title: 'Закрытие смены', doc: docWith({ text: 'Смена закрывается в разделе Касса' }) });
   const clientArticle = await article(staff, { title: 'Закрытие смены для клиентов', audience: 'clients', doc: docWith({ text: 'Смена клиента закрывается в разделе Касса' }) });

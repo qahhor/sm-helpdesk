@@ -308,11 +308,11 @@ export async function publicAskQuestion(input: unknown, guard: { rateKey: string
   const parsed = askInput.safeParse(input);
   const who = answerGuard.safeParse(guard);
   if (!parsed.success || !who.success) throw new HdkError('invalid_input');
+  // Короткий предел адреса до проверки "не робот": каждая проверка это запрос к сервису Cloudflare (находка B-M3).
+  // Неудачная проверка расходует место предела, как и вопрос.
+  if (!(await consumeRateLimit(`${who.data.rateKey}:short`, KB_ANSWER_PUBLIC_RATE)).allowed) return { status: 'limited', articles: [] };
   if ((await getBotCheck().verify(who.data.botToken, who.data.ip ?? null)) !== 'passed') return { status: 'bot_check', articles: [] };
-  for (const [suffix, rule] of [['short', KB_ANSWER_PUBLIC_RATE], ['day', KB_ANSWER_PUBLIC_DAY_RATE]] as const) {
-    const limit = await consumeRateLimit(`${who.data.rateKey}:${suffix}`, rule);
-    if (!limit.allowed) return { status: 'limited', articles: [] };
-  }
+  if (!(await consumeRateLimit(`${who.data.rateKey}:day`, KB_ANSWER_PUBLIC_DAY_RATE)).allowed) return { status: 'limited', articles: [] };
   const spend = await publicAnswerSpend(SYSTEM);
   if (spend.spentUsd >= spend.budgetUsd) return { status: 'limited', articles: [] };
   return askAs(VISITOR, parsed.data, deps);

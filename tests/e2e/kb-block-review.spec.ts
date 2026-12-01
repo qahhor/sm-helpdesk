@@ -31,10 +31,12 @@ test('block of a public article goes through both Help steps on the block page a
     `insert into hdk_reusable_blocks (space_id, name, audience, original_locale) select space_id, $1, 'public', 'ru' from hdk_spaces where code = 'help' returning block_id`,
     [blockName],
   );
-  await dbRows(`insert into hdk_reusable_block_versions (block_id, locale, number, doc, state) values ($1, 'ru', 1, $2, 'published')`, [
-    blockId,
-    JSON.stringify({ version: 1, blocks: [paragraph('blockpara01', 'Перезапустите кассу')] }),
-  ]);
+  // Опубликованную версию триггер пускает от системы и публикующего: суперпользователь ставит актора system.
+  await dbRows(
+    `with actor as (select set_config('app.actor_type', 'system', true))
+     insert into hdk_reusable_block_versions (block_id, locale, number, doc, state) select $1, 'ru', 1, $2, 'published' from actor`,
+    [blockId, JSON.stringify({ version: 1, blocks: [paragraph('blockpara01', 'Перезапустите кассу')] })],
+  );
   const [{ article_id: articleId }] = await dbRows<{ article_id: string }>(
     `insert into hdk_articles (audience, original_locale, space_id) select 'public', 'ru', space_id from hdk_spaces where code = 'help' returning article_id`,
   );

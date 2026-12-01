@@ -272,6 +272,32 @@ test('6. страница занята: щелчок и Enter, пришедши�
   ]);
 });
 
+test('7. набор текста не пересобирает настройки редактора на каждую отрисовку страницы', async ({ page }) => {
+  // Страница решения отрисовывается заново на каждую правку документа (состояние автосохранения). Пока редактор собирал
+  // расширения, content и editorProps на каждой отрисовке, useEditor видел новые объекты и на каждое нажатие звал
+  // setOptions: новые свойства вида и updateState (решение 0222, пункт 4). Настройки редактора постоянны между
+  // отрисовками, пока не сменились подписи.
+  await open(page);
+  await page.evaluate(() => {
+    const target = window as unknown as { __solutionEditor: { setOptions(options: unknown): void }; __setOptionsCalls: number };
+    const original = target.__solutionEditor.setOptions.bind(target.__solutionEditor);
+    target.__setOptionsCalls = 0;
+    target.__solutionEditor.setOptions = (options) => {
+      target.__setOptionsCalls += 1;
+      original(options);
+    };
+  });
+  await page.locator('.doc-editor > p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' набор', { delay: 30 });
+  // Страница пробы отрисовалась на каждую правку, как страница решения.
+  await expect.poll(async () => Number(await page.locator('[data-changes]').getAttribute('data-changes'))).toBeGreaterThanOrEqual(6);
+  // Эффект useEditor идёт после отрисовки: ждём её конца двумя кадрами.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+  expect(await page.evaluate(() => (window as unknown as { __setOptionsCalls: number }).__setOptionsCalls)).toBe(0);
+  expect(textOf((await savedDoc(page)).blocks[1])).toMatch(/ набор$/);
+});
+
 test('документ, не прошедший схему, не показывается', async ({ page }) => {
   const bad = Buffer.from(JSON.stringify({ version: 1, blocks: [{ type: 'script', attrs: { id: 'script00001' } }] })).toString('base64url');
   await open(page, `/ru/dev/editor?doc=${bad}`);

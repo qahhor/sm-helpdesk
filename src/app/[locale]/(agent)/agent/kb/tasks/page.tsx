@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
+import { listPendingComments } from '@/modules/hdk/api/comments';
 import { TASKS_GROUP_LIMIT } from '@/modules/hdk/api/constants';
 import { blockNoticePath } from '@/modules/hdk/api/reusable-reviews';
 import { type MyTasks, myTasks, type TaskRow, type VerificationTaskRow } from '@/modules/hdk/api/tasks';
@@ -33,8 +34,11 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb.tasks');
   const f = await getTranslations('agent.kb.flow');
+  const c = await getTranslations('agent.kb.comments');
   const d = await getDates();
   const tasks = await myTasks(staff);
+  // Комментарии клиентов на проверке (веха K3, задача В2): только пространства, где у сотрудника уровень 3.
+  const pendingComments = (await listPendingComments(staff)).length;
 
   // Шаг рецензии, число открытых замечаний и язык строки одной строкой.
   const meta = (row: TaskRow) => {
@@ -152,6 +156,17 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
             </Fragment>
           );
         })}
+        {pendingComments > 0 && (
+          <section id="tasks-comments" aria-labelledby="tasks-comments-title" className="flex scroll-mt-header flex-col gap-3" data-group="comments">
+            <h2 id="tasks-comments-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+              {c('tasks.title')}
+              <span className="text-sm font-normal text-secondary-foreground">{c('count', { count: pendingComments })}</span>
+            </h2>
+            <Link href="/agent/kb/comments" className="self-start font-semibold text-link underline-offset-2 hover:underline">
+              {c('tasks.open')}
+            </Link>
+          </section>
+        )}
       </div>
     </>
   );

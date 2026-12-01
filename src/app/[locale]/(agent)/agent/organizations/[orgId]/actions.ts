@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { anonymizeIdeaAuthor } from '@/modules/hdi/api/anonymize';
+import { anonymizeCommentAuthor } from '@/modules/hdk/api/comments';
 import { isHdtError, setPilotOrg } from '@/modules/hdt/api';
 import {
   addOrgDomain,
@@ -100,6 +101,8 @@ export async function anonymizeMemberAction(formData: FormData): Promise<void> {
       const { name } = await anonymizeAccount(staff, { userId });
       // Снимок имени автора в идеях получает то же обезличенное имя (повтор действия доделывает этот шаг).
       await anonymizeIdeaAuthor(staff, { userId, name });
+      // Имя автора в комментариях к статьям снимается, сами комментарии остаются (веха K3, задача В2).
+      await anonymizeCommentAuthor(staff, { userId });
     },
     'anonymized',
   );

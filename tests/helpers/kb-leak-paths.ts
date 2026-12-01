@@ -1,5 +1,11 @@
 import type { ClientActor, PublicActor, StaffActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
+import { readPublishedSolution } from '@/modules/hdk/api/articles';
+import { clientArticleLinks, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
+import { publicArticleFileResponse, publicArticleLinks, publicArticlePage, publicHome, publicPublishedArticle, publicRedirect, publicSection } from '@/modules/hdk/api/public';
+import { clientHelpArticle, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
+import { HdkError } from '@/modules/hdk/error';
+import type { ClientContext } from '@/modules/hdu/api/orgs';
 
 // Реестр путей K-T2 (веха K3, задача 0; тест tests/integration/kb-leak-paths.test.ts потока А). Каждая строка это
 // один путь, которым текст статьи или её часть выходит к читателю: функция api, маршрут, лента, печать, поиск. Тест
@@ -59,4 +65,47 @@ export async function leakResponseText(response: Response): Promise<string> {
   return `${response.status}\n${leakText([...response.headers.entries()])}\n${await response.text()}`;
 }
 
-export const KB_LEAK_PATHS: LeakPath[] = [];
+/** Отказ точки входа (нет прав, неверный ввод, не найдено) это ответ пути, а не падение теста. */
+async function answer(run: () => Promise<unknown>): Promise<string> {
+  try {
+    const value = await run();
+    return value instanceof Response ? await leakResponseText(value) : leakText(value);
+  } catch (error) {
+    if (error instanceof HdkError) return `отказ: ${error.code}`;
+    throw error;
+  }
+}
+
+const articleRefOf = (probe: LeakProbe) => `${probe.articleNumber}-${probe.articleSlug}`;
+const sectionRefOf = (probe: LeakProbe) => (probe.sectionNumber === null ? '' : `${probe.sectionNumber}-${probe.sectionSlug}`);
+/** Контекст кабинета из актора теста: точки входа кабинета читают из него только актора. */
+const help = (actor: LeakReader) => ({ actor }) as unknown as ClientContext;
+
+/**
+ * Прежние адреса для путей перенаправления: тест перед проверкой кладёт в hdk_redirects две строки на каждую статью
+ * пробы, с целью-статьёй и с целью-путём /kb/a/{номер} (leakRedirectPaths).
+ */
+export const leakRedirectPaths = (articleNumber: number) => ({ byArticle: `/kb/leak-probe/${articleNumber}`, byPath: `/kb/leak-probe-path/${articleNumber}` });
+
+export const KB_LEAK_PATHS: LeakPath[] = [
+  // --- Веха K3, поток А: открытая зона (api/public.ts). Читает всегда посетитель, актор не используется. ---
+  { name: 'publicHome', zone: 'public', fetch: (_actor, locale) => answer(() => publicHome({ locale })) },
+  { name: 'publicSection', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: sectionRefOf(probe), locale })) },
+  { name: 'publicSection по номеру', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: String(probe.sectionNumber ?? ''), locale })) },
+  { name: 'publicArticlePage', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },
+  { name: 'publicArticlePage по номеру', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: String(probe.articleNumber), locale })) },
+  { name: 'publicPublishedArticle', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicPublishedArticle({ number: probe.articleNumber, locale })) },
+  { name: 'publicArticleLinks', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticleLinks({ numbers: [probe.articleNumber], locale })) },
+  { name: 'publicArticleFileResponse', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicArticleFileResponse({ ref: articleRefOf(probe), fileId: probe.fileId ?? '' })) },
+  { name: 'publicRedirect к статье', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicRedirect({ path: `/${locale}${leakRedirectPaths(probe.articleNumber).byArticle}` })) },
+  { name: 'publicRedirect к пути статьи', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicRedirect({ path: `/${locale}${leakRedirectPaths(probe.articleNumber).byPath}` })) },
+  // --- Веха K3, поток А: кабинет (api/reader.ts) и пути этапа 1 (api/client.ts, api/articles.ts). ---
+  { name: 'clientHelpHome', zone: 'help', fetch: (actor, locale) => answer(() => clientHelpHome(help(actor), { locale })) },
+  { name: 'clientHelpSection', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpSection(help(actor), { ref: sectionRefOf(probe), locale })) },
+  { name: 'clientHelpArticle', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
+  { name: 'clientHelpArticle по номеру', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: String(probe.articleNumber), locale })) },
+  { name: 'clientSolutionPage', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientSolutionPage(help(actor), { ref: articleRefOf(probe), locale })) },
+  { name: 'readPublishedSolution', zone: 'help', fetch: (actor, locale, probe) => answer(() => readPublishedSolution(help(actor), { number: probe.articleNumber, locale })) },
+  { name: 'clientArticleLinks', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientArticleLinks(help(actor), { numbers: [probe.articleNumber], locale })) },
+  { name: 'clientSolutionFileResponse', zone: 'help', fetch: (actor, _locale, probe) => answer(() => clientSolutionFileResponse(help(actor), { ref: articleRefOf(probe), fileId: probe.fileId ?? '' })) },
+];

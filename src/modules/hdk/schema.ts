@@ -10,7 +10,11 @@ import type {
   DeflectionZone,
   FileMime,
   FileScanStatus,
+  GapSource,
+  GapStatus,
+  KbActorKind,
   KbAudience,
+  KbSearchZone,
   KbSpaceRole,
   MediaAlt,
   NeedsReviewReason,
@@ -599,4 +603,123 @@ export const kbReviewComments = pgTable('hdk_review_comments', {
   body: text('body').notNull(),
   resolvedOn: timestamp('resolved_on', { withTimezone: true }),
   ...stampColumns,
+});
+
+// Веха K3, поток А, задача А2 (миграция 0182, решение 0230).
+
+/** Прежние адреса справки, которые не найти по номеру (KB-42). Читает и пишет только система. */
+export const kbRedirects = pgTable('hdk_redirects', {
+  redirectId: uuid('redirect_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  /** Цель: статья. Пусто, если цель это путь. */
+  toArticleId: uuid('to_article_id'),
+  /** Прежний путь без языка, под /kb/. */
+  fromPath: text('from_path').notNull(),
+  /** Цель: внутренний путь справки без языка. Пусто, если цель это статья. */
+  toPath: text('to_path'),
+  hits: bigint('hits', { mode: 'number' }).notNull().default(0),
+  ...stampColumns,
+});
+
+// --- Журнал поиска по справке (веха K4, задача 4; миграция 0205) ---
+
+/**
+ * Журнал поиска (KB-49): запрос после маски данных, язык, вид спрашивающего, зона, число результатов, выбранная
+ * статья, ответ AI и его оценка. Пользователя, организации, адреса и сессии нет. Пишет система, читает сотрудник с
+ * уровнем 2 хотя бы в одном пространстве; хранится 13 месяцев.
+ */
+export const kbSearchLog = pgTable('hdk_search_log', {
+  /** Случайный идентификатор (не uuidv7): уходит в браузер вместе с выдачей. */
+  logId: uuid('log_id')
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  clickedArticleId: uuid('clicked_article_id'),
+  queryClean: text('query_clean').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  actorKind: text('actor_kind').$type<KbActorKind>().notNull(),
+  zone: text('zone').$type<KbSearchZone>().notNull(),
+  resultsCount: integer('results_count').notNull(),
+  clickedOn: timestamp('clicked_on', { withTimezone: true }),
+  aiAnswered: boolean('ai_answered'),
+  /** Истина: ответ помог; ложь: не помог. */
+  aiRating: boolean('ai_rating'),
+  ...stampColumns,
+});
+
+// --- Пробелы в знаниях (веха K4, задача 5; миграция 0206) ---
+
+/**
+ * Пробелы в знаниях (KB-26): тема, по которой нет статьи. Строка на источник, модуль и ключ темы; текст после маски
+ * данных, без пользователя, организации и обращения. Пишет ночная задача kb.gaps, читает сотрудник с уровнем 2,
+ * состояние и статью меняет уровень 3 (остальные колонки сотруднику закрывает триггер).
+ */
+export const kbGaps = pgTable('hdk_gaps', {
+  gapId: uuid('gap_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  moduleId: uuid('module_id'),
+  articleId: uuid('article_id'),
+  topic: text('topic').notNull(),
+  /** Свёрнутый текст без стоп-слов (gap-topic.ts). */
+  topicKey: text('topic_key').notNull(),
+  source: text('source').$type<GapSource>().notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  examples: text('examples').array().notNull().default(sql`'{}'`),
+  /** Сколько раз тема встретилась за окно сборки (90 суток). */
+  count: integer('count').notNull(),
+  lastSeenOn: timestamp('last_seen_on', { withTimezone: true }).notNull(),
+  status: text('status').$type<GapStatus>().notNull().default('open'),
+  ...stampColumns,
+});
+
+// Веха K3, поток В (миграции 0188 и 0189; решение 0232): оценки статей и комментарии клиентов.
+
+/**
+ * Оценка статьи читателем (KB-03, KB-62). Клиент добавляет строку сам, посетитель через функцию базы
+ * app.kb_feedback_add_public; читают сотрудники по уровню 1 в пространстве статьи и система.
+ */
+export const kbFeedback = pgTable('hdk_feedback', {
+  feedbackId: uuid('feedback_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  /** Вошедший клиент; у посетителя пусто. */
+  userId: uuid('user_id'),
+  articleNumber: bigint('article_number', { mode: 'number' }).notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  /** Посетитель: HMAC адреса и строки браузера с суточной солью; у клиента пусто. */
+  visitorHash: text('visitor_hash'),
+  helpful: boolean('helpful').notNull(),
+  reason: text('reason').$type<import('./pref').FeedbackReason>(),
+  comment: text('comment'),
+  /** Учтена в счётчиках статьи: ставит система. */
+  appliedOn: timestamp('applied_on', { withTimezone: true }),
+  /** Учтена в пометке "требует проверки": ставит система. */
+  markedOn: timestamp('marked_on', { withTimezone: true }),
+  createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * Комментарий клиента к статье (KB-04, KB-60). Клиент видит из таблицы только свои строки, чужие опубликованные
+ * читает через представление hdk_comments_shown; модерирует сотрудник с уровнем 3 в пространстве статьи.
+ */
+export const kbComments = pgTable('hdk_comments', {
+  orgId: uuid('org_id').notNull(),
+  commentId: uuid('comment_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  authorId: uuid('author_id').notNull(),
+  moderatedBy: uuid('moderated_by'),
+  articleNumber: bigint('article_number', { mode: 'number' }).notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  /** Имя автора на момент комментария, без организации; у обезличенного автора пусто. */
+  authorName: text('author_name'),
+  body: text('body').notNull(),
+  rejectReason: text('reject_reason'),
+  moderatedOn: timestamp('moderated_on', { withTimezone: true }),
+  status: text('status').$type<import('./pref').CommentState>().notNull().default('pending'),
+  createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
 });

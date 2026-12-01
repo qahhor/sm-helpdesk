@@ -81,7 +81,7 @@ async function runJobs(): Promise<number> {
 
 async function askAndRead(actor: ClientActor, deps: AnswerDeps, question = 'Как закрыть кассовую смену в конце дня?'): Promise<AnswerView & { answerId?: string; pollToken?: string }> {
   const asked = await askQuestion(actor, { question, locale: 'ru' }, deps);
-  if (asked.status !== 'pending') return asked;
+  if (asked.status !== 'pending') return { status: asked.status === 'limited' ? 'limited' : 'no_answer', articles: asked.articles };
   await runJobs();
   return { ...(await readAnswer(actor, { answerId: asked.answerId, pollToken: asked.pollToken })), answerId: asked.answerId, pollToken: asked.pollToken };
 }

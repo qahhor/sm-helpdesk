@@ -2620,7 +2620,7 @@
           "budget": "Tashrif buyuruvchilarga javoblarning oylik chegarasi, dollar",
           "budgetHint": "Xarajat chegaraga yetganda tashrif buyuruvchilarga javoblar oy oxirigacha o'chadi, qidiruv ishlaydi. Kabinetdagi mijozlarga javoblar umumiy chegarada hisoblanadi.",
           "spend": "Tashrif buyuruvchilarga javoblarga sarflangan: {spent} / {budget}.",
-          "save": "Javob sozlamalarini saqlash"
+          "save": "Saqlash"
         }
       },
       "agents": {
@@ -6682,14 +6682,14 @@
   "kb": {
     "search": {
       "box": {
-        "label": "Ma'lumotnoma bo'yicha qidiruv",
+        "label": "Yordam bo'yicha qidiruv",
         "placeholder": "Masalan: smenani qanday yopish",
         "submit": "Topish",
         "suggestions": "Takliflar"
       },
       "page": {
-        "title": "Ma'lumotnoma bo'yicha qidiruv",
-        "meta": "Qidiruv - Smartup ma'lumotnomasi",
+        "title": "Yordam bo'yicha qidiruv",
+        "meta": "Qidiruv - Smartup yordami",
         "query": "Siz qidirdingiz:",
         "enterQuery": "Savolni yoki undagi bir necha so'zni kiriting.",
         "loading": "Maqolalarni qidiryapmiz.",
@@ -6698,7 +6698,7 @@
         "articles": "Maqolalar",
         "empty": {
           "title": "Hech narsa topilmadi",
-          "text": "Boshqa so'zlarni sinab ko'ring yoki savolni murojaatda bering: biz javob beramiz, kerakli maqolani esa ma'lumotnomaga qo'shamiz."
+          "text": "Boshqa so'zlarni sinab ko'ring yoki savolni murojaatda bering: biz javob beramiz, kerakli maqolani esa yordamga qo'shamiz."
         },
         "ask": {
           "title": "Javob topilmadimi?",
@@ -6719,7 +6719,7 @@
     },
     "answer": {
       "lead": {
-        "direct_answer": "Mana ma'lumotnoma maqolasidan javob.",
+        "direct_answer": "Mana yordam maqolasidan javob.",
         "steps": "Mana nima qilish kerak.",
         "closest_match": "Aniq javob yo'q, lekin bu savolingizga eng yaqini."
       },
@@ -6841,7 +6841,7 @@
     "empty": "Hozircha izohlar yo'q.",
     "label": "Izohingiz",
     "hint": "{max} belgigacha, formatlashsiz. Parol va shaxsiy ma'lumotlarni yozmang.",
-    "send": "Tekshiruvga yuborish",
+    "send": "Yuborish",
     "sent": "Izoh yuborildi. U tekshiruvdan keyin paydo bo'ladi.",
     "pending": "Tekshiruvni kutmoqda",
     "rejected": "Rad etilgan",

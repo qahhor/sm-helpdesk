@@ -6,6 +6,7 @@ import type { Locale } from '@/i18n/locales';
 import { FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, type FeedbackReason } from '@/modules/hdk/api/constants';
 import { Button } from '@/ui/components/button';
 import { Textarea } from '@/ui/components/textarea';
+import { useAnnounce } from './LiveStatus';
 
 // Оценка статьи читателем (веха K3, задача В1; KB-03, KB-62; решение 0232): "Да" или "Нет", при "Нет" одна из четырёх
 // причин. Одна форма на обе зоны. В открытой справке действия нет: форма шлёт POST /api/kb/feedback, сервер пишет
@@ -73,6 +74,7 @@ export function FeedbackForm({
   after?: ReactNode;
 }) {
   const id = useId();
+  const announce = useAnnounce();
   const [step, setStep] = useState<'ask' | 'reason' | 'good' | 'bad' | 'already'>('ask');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<'limited' | 'failed' | null>(null);
@@ -94,18 +96,23 @@ export function FeedbackForm({
     const result = await (action ?? sendPublic)(input).catch((): FeedbackResult => ({ ok: false, code: 'failed' }));
     setBusy(false);
     if (!result.ok) setError(result.code);
-    else setStep(!result.counted ? 'already' : helpful ? 'good' : 'bad');
+    else {
+      const next = !result.counted ? 'already' : helpful ? 'good' : 'bad';
+      setStep(next);
+      // Общая живая область страницы статьи (LiveStatus), если она есть (находка U-M1).
+      announce?.(next === 'good' ? labels.thanks : next === 'already' ? labels.already : labels.thanksBad);
+    }
   };
 
   if (step === 'good' || step === 'already')
     return (
-      <p role="status" className="font-medium" data-testid="article-feedback-done">
+      <p role={announce ? undefined : 'status'} className="font-medium" data-testid="article-feedback-done">
         {step === 'good' ? labels.thanks : labels.already}
       </p>
     );
   if (step === 'bad')
     return (
-      <div role="status" className="flex flex-col items-start gap-2" data-testid="article-feedback-done">
+      <div role={announce ? undefined : 'status'} className="flex flex-col items-start gap-2" data-testid="article-feedback-done">
         <p className="font-medium">{labels.thanksBad}</p>
         {after}
       </div>

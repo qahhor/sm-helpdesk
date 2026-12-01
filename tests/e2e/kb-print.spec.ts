@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
+import { dbRows } from './helpers/db';
 import { kbArticle, kbSection, paragraph, runMark } from './helpers/kb-reader';
 
 // Версия статьи для печати (веха K3, задача Г3; решение 15 плана K3): отдельная страница /print у статьи в открытой зоне
@@ -101,4 +102,17 @@ test('print page of a client article requires sign-in', async ({ page, browser }
   await client.goto(`/ru/help/a/${article.ref}`);
   await expect(client.getByRole('link', { name: 'Версия для печати' })).toHaveAttribute('href', path);
   await context.close();
+});
+
+test('print of a machine translation keeps the machine and outdated notes with the address of the original', async ({ page }) => {
+  // Проход исправлений K3 и K4, находка U-M7 (KB-64): на бумаге видно, что перевод машинный, и где оригинал.
+  const mark = runMark();
+  const article = await kbArticle({ title: `Машинный перевод ${mark}`, section: await kbSection('help', { ru: `Перевод ${mark}` }), copies: { ru: `Машинный перевод ${mark}`, uz: `Mashina tarjimasi ${mark}` } });
+  await dbRows(`update hdk_published set is_machine = true, is_outdated = true where article_id = $1 and locale = 'uz'`, [article.articleId]);
+  const slug = (await dbRows<{ slug: string }>(`select slug from hdk_published where article_id = $1 and locale = 'uz'`, [article.articleId]))[0]!.slug;
+  await page.goto(`/uz/kb/a/${article.number}-${slug}/print`);
+  const print = page.getByTestId('print-article');
+  await expect(print).toContainText('Mashina tarjimasi.');
+  await expect(print).toContainText('Tarjima asl nusxadan orqada qolishi mumkin.');
+  await expect(print).toContainText(`${BASE}/ru/kb/a/${article.number}`);
 });

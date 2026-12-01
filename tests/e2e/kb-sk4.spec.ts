@@ -191,7 +191,7 @@ test('admin sees and saves the help answer settings next to the AI settings', as
     await expect(card.getByLabel('Показывать ответ AI в поиске по справке')).toBeChecked();
     await expect(card.getByTestId('kb-answer-spend')).toContainText('Израсходовано на ответы посетителям');
     await card.getByLabel('Месячный предел ответов посетителям, долларов').fill('120');
-    await card.getByRole('button', { name: 'Сохранить настройки ответов' }).click();
+    await card.getByRole('button', { name: 'Сохранить', exact: true }).click();
     await expect(page.getByText('Настройки ответов справки сохранены.')).toBeVisible();
     await expect(page.getByTestId('kb-answer-settings').getByLabel('Месячный предел ответов посетителям, долларов')).toHaveValue('120');
     expect((await dbRows<{ n: number }>(`select count(*)::int as n from hdc_audit_log where object_id = 'ai.kb_public_budget_usd' and diff->>'to' = '120'`))[0]!.n).toBeGreaterThan(0);

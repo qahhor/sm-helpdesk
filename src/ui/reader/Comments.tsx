@@ -7,6 +7,7 @@ import { Button } from '@/ui/components/button';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { COMMENT_LINK_REL, commentParts } from './comment-text';
+import { useAnnounce } from './LiveStatus';
 
 // Комментарии клиентов к статье в кабинете (веха K3, задача В2; KB-04, KB-60, K-T9; решение 0232). Только для
 // вошедшего клиента: на открытой странице компонента нет. Чужой комментарий показан после модерации, с именем автора
@@ -86,6 +87,8 @@ export function Comments({
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<keyof CommentsLabels['errors'] | null>(null);
+  // Общая живая область страницы статьи (LiveStatus): итог отправки объявляется там (находка U-M1).
+  const announce = useAnnounce();
   const all = [...items, ...added.filter((item) => !items.some((known) => known.id === item.id))];
 
   const submit = async () => {
@@ -103,6 +106,7 @@ export function Comments({
     setAdded((list) => [...list, result.item]);
     setBody('');
     setSent(true);
+    announce?.(labels.sent);
   };
 
   return (
@@ -123,7 +127,7 @@ export function Comments({
                 {item.status === 'rejected' && <StatusLabel tone="danger">{labels.rejected}</StatusLabel>}
               </div>
               <CommentBody body={item.body} />
-              {item.status === 'rejected' && item.rejectReason && <p className="text-sm text-secondary-foreground">{labels.rejectedReason.replace('{reason}', item.rejectReason)}</p>}
+              {item.status === 'rejected' && item.rejectReason && <p className="text-sm text-secondary-foreground">{labels.rejectedReason.replace('{reason}', () => item.rejectReason ?? '')}</p>}
             </li>
           ))}
         </ul>
@@ -146,7 +150,7 @@ export function Comments({
           {labels.send}
         </Button>
         {sent && (
-          <p role="status" className="text-sm font-medium">
+          <p role={announce ? undefined : 'status'} className="text-sm font-medium">
             {labels.sent}
           </p>
         )}

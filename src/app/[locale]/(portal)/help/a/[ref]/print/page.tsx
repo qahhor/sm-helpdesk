@@ -39,6 +39,7 @@ export default async function HelpPrintPage({ params }: PageProps<'/[locale]/hel
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
   const links = await clientHelpArticleLinks(client, { numbers, locale });
   const path = helpArticlePath(locale, article.number, article.slug);
+  const original = `${t('article.original', { language: t(`languages.${article.originalLocale}`) })} (${absoluteUrl(getEnv().HUB_URL, helpArticlePath(article.originalLocale, article.number, ''))})`;
   return (
     <PrintArticle
       title={article.title}
@@ -46,7 +47,26 @@ export default async function HelpPrintPage({ params }: PageProps<'/[locale]/hel
       meta={[t('article.updated', { date: d.date(article.publishedOn) }), ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : [])]}
       summary={article.summary}
       summaryLabel={t('article.summary')}
-      notices={article.isFallback ? <Alert tone="info">{t('article.notTranslated', { language: t(`languages.${article.locale}`) })}</Alert> : null}
+      notices={
+        <>
+          {article.isFallback && (
+            <Alert tone="info" live={false}>
+              {t('article.notTranslated', { language: t(`languages.${article.locale}`) })}
+            </Alert>
+          )}
+          {/* Машинный и отстающий перевод на бумаге тоже помечен, адрес оригинала полный (находка U-M7, KB-64). */}
+          {article.isMachine && (
+            <Alert tone="info" live={false}>
+              {t('article.machine')} {original}
+            </Alert>
+          )}
+          {article.isOutdated && (
+            <Alert tone="info" live={false}>
+              {t('article.outdated')} {original}
+            </Alert>
+          )}
+        </>
+      }
       address={absoluteUrl(getEnv().HUB_URL, helpArticlePath(article.locale, article.number, article.slug))}
       addressLabel={t('print.address')}
       printLabel={t('print.button')}

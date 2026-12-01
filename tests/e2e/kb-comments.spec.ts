@@ -14,7 +14,20 @@ test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'сценарий рабочего места на ноутбуке');
 });
 
-const tag = () => Math.random().toString(36).slice(2, 8);
+/** Метки комментариев этого прогона: ждущие комментарии с ними убираются после теста (находка U-M13). */
+const marks: string[] = [];
+const tag = () => {
+  const mark = Math.random().toString(36).slice(2, 8);
+  marks.push(mark);
+  return mark;
+};
+
+// База браузерных тестов не очищается: прерванный тест оставил бы ждущие комментарии, а очередь модерации показывает
+// 100 самых старых. Свои ждущие комментарии тест убирает при любом исходе.
+test.afterEach(async () => {
+  if (marks.length === 0) return;
+  await dbRows(`delete from hdk_comments where status = 'pending' and body like any($1::text[])`, [marks.splice(0).map((mark) => `%${mark}%`)]);
+});
 const main = (page: Page) => page.getByRole('main');
 
 async function staffPage(browser: Browser, key: 'l1' | 'admin'): Promise<Page> {
@@ -119,7 +132,7 @@ test('client writes, sees pending, moderator publishes, another client sees it',
   await expect(block.getByRole('heading', { level: 2, name: 'Комментарии' })).toBeVisible();
   await expect(block).toContainText('Комментариев пока нет.');
   await block.getByLabel('Ваш комментарий').fill(text);
-  await block.getByRole('button', { name: 'Отправить на проверку' }).click();
+  await block.getByRole('button', { name: 'Отправить', exact: true }).click();
   await expect(block.getByText('Комментарий отправлен. Он появится после проверки.')).toBeVisible();
   const pending = block.locator('li[data-status="pending"]').filter({ hasText: text });
   await expect(pending).toContainText('Ждёт проверки');

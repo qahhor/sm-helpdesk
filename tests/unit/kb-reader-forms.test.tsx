@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 import { COMMENT_BODY_MAX, COMMENT_REJECT_REASON_MAX, FEEDBACK_BAD_THRESHOLD, FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, FEEDBACK_WINDOW_DAYS, READER_TYPES } from '@/modules/hdk/pref';
 import { CommentBody, Comments, type CommentItem, type CommentsLabels } from '@/ui/reader/Comments';
+import { Alert } from '@/ui/components/alert';
 import { FeedbackForm, type FeedbackLabels } from '@/ui/reader/FeedbackForm';
+import { LiveStatus } from '@/ui/reader/LiveStatus';
 
 // Веха K3, поток В: формы читателя на экране (K-T9 "ссылки с nofollow"; KB-60 "автор показан без названия
 // организации"; KB-62 четыре причины) и сверка перечней кода с миграциями 0188 и 0189.
@@ -107,4 +109,26 @@ test('migrations 0188 and 0189 carry the lists and limits of pref.ts', () => {
   expect(comments).toContain(`char_length(body) BETWEEN 1 AND ${COMMENT_BODY_MAX}`);
   expect(comments).toContain(`char_length(reject_reason) BETWEEN 1 AND ${COMMENT_REJECT_REASON_MAX}`);
   expect([FEEDBACK_BAD_THRESHOLD, FEEDBACK_WINDOW_DAYS]).toEqual([3, 30]);
+});
+
+test('a reject reason is shown as written, replacement patterns of String.replace stay text', () => {
+  // Проход исправлений K3 и K4, находка U-M11.
+  const html = renderToStaticMarkup(<Comments number={12} locale="ru" action={noop} labels={commentsLabels} items={[item({ id: 'c5', mine: true, status: 'rejected', rejectReason: "Ссылка на $& и $$ и $' не принимается" })]} />);
+  expect(html).toContain('Причина: Ссылка на $&amp; и $$ и $&#x27; не принимается');
+});
+
+test('static notes of an article are not live regions, the reader page has one shared live region', () => {
+  // Проход исправлений K3 и K4, находка U-M1: пометки о языке это постоянный текст, итог оценки и комментария пишется в
+  // одну общую область страницы.
+  expect(renderToStaticMarkup(<Alert tone="info" live={false}>Машинный перевод</Alert>)).not.toMatch(/role=|aria-live/);
+  expect(renderToStaticMarkup(<Alert tone="info">Сохранено</Alert>)).toContain('role="status"');
+  const html = renderToStaticMarkup(
+    <LiveStatus>
+      <Alert tone="info" live={false}>
+        Машинный перевод
+      </Alert>
+      <Comments number={12} locale="ru" action={noop} labels={commentsLabels} items={[]} />
+    </LiveStatus>,
+  );
+  expect((html.match(/role="status"|aria-live=/g) ?? []).length).toBe(1);
 });

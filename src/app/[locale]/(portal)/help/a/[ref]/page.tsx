@@ -15,6 +15,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { DocView } from '@/ui/doc/DocView';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
+import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { ArticleComments } from '../../_reader/ArticleComments';
 import { ArticleFeedback } from '../../_reader/ArticleFeedback';
@@ -96,94 +97,97 @@ export default async function SolutionPage({ params, searchParams }: { params: P
   const languageName = (code: string) => t(`languages.${code}`);
 
   return (
-    <article className="flex flex-col gap-4" data-testid="solution-page" data-locale={solution.locale}>
-      <Breadcrumbs
-        label={tr('breadcrumbs.label')}
-        items={[{ label: tr('breadcrumbs.home'), href: `/${locale}/help` }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: helpSectionPath(locale, crumb.number, crumb.slug) }))]}
-      />
-      <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold wrap-anywhere">{solution.title}</h1>
-        <p className="text-sm text-secondary-foreground">
-          {moduleNames.length > 0 && <span>{t('module', { module: moduleNames.join(', ') })} · </span>}
-          {t('updated', { date: d.date(solution.publishedOn) })}
-          {solution.productVersion && <span> · {t('productVersion', { version: solution.productVersion })}</span>}
+    // Одна живая область страницы: итог оценки и комментария (находка U-M1); пометки о языке живыми не являются.
+    <LiveStatus>
+      <article className="flex flex-col gap-4" data-testid="solution-page" data-locale={solution.locale}>
+        <Breadcrumbs
+          label={tr('breadcrumbs.label')}
+          items={[{ label: tr('breadcrumbs.home'), href: `/${locale}/help` }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: helpSectionPath(locale, crumb.number, crumb.slug) }))]}
+        />
+        <header className="flex flex-col gap-2">
+          <h1 className="text-2xl font-bold wrap-anywhere">{solution.title}</h1>
+          <p className="text-sm text-secondary-foreground">
+            {moduleNames.length > 0 && <span>{t('module', { module: moduleNames.join(', ') })} · </span>}
+            {t('updated', { date: d.date(solution.publishedOn) })}
+            {solution.productVersion && <span> · {t('productVersion', { version: solution.productVersion })}</span>}
+          </p>
+        </header>
+        {/* "Коротко" первым блоком (KB-61, веха K1, задача 2): ответ одним-двумя предложениями из опубликованной копии. */}
+        {solution.summary && (
+          <section aria-labelledby="solution-summary" className="flex flex-col gap-1 rounded-card border border-border bg-card-soft p-4" data-testid="solution-summary" lang={solution.locale}>
+            <h2 id="solution-summary" className="text-sm font-semibold text-secondary-foreground">
+              {t('summary')}
+            </h2>
+            <p className="wrap-anywhere">{solution.summary}</p>
+          </section>
+        )}
+        {page.notTranslated && <Alert tone="info" live={false}>{t('notTranslated', { language: languageName(solution.locale) })}</Alert>}
+        {solution.isMachine && (
+          <Alert tone="info" live={false}>
+            {t('machine')}{' '}
+            <a href={original} className="font-semibold underline" lang={solution.originalLocale}>
+              {t('original', { language: languageName(solution.originalLocale) })}
+            </a>
+          </Alert>
+        )}
+        {solution.isOutdated && (
+          <Alert tone="info" live={false}>
+            {t('outdated')}{' '}
+            <a href={original} className="font-semibold underline" lang={solution.originalLocale}>
+              {t('original', { language: languageName(solution.originalLocale) })}
+            </a>
+          </Alert>
+        )}
+        <Card>
+          <CardContent className="pt-6" lang={solution.locale}>
+            <DocView
+              doc={solution.doc}
+              hideEmptySections
+              labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
+              // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
+              videoFrames
+              articleLinks={(n) => links.get(n) ?? null}
+              imageSrc={(fileId) => (files.has(fileId.toLowerCase()) ? `/${locale}/help/a/${page.canonicalRef}/files/${fileId.toLowerCase()}` : null)}
+            />
+          </CardContent>
+        </Card>
+        {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
+        <p>
+          <ReaderLink href={helpPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+            {tr('print.link')}
+          </ReaderLink>
         </p>
-      </header>
-      {/* "Коротко" первым блоком (KB-61, веха K1, задача 2): ответ одним-двумя предложениями из опубликованной копии. */}
-      {solution.summary && (
-        <section aria-labelledby="solution-summary" className="flex flex-col gap-1 rounded-card border border-border bg-card-soft p-4" data-testid="solution-summary" lang={solution.locale}>
-          <h2 id="solution-summary" className="text-sm font-semibold text-secondary-foreground">
-            {t('summary')}
-          </h2>
-          <p className="wrap-anywhere">{solution.summary}</p>
-        </section>
-      )}
-      {page.notTranslated && <Alert tone="info">{t('notTranslated', { language: languageName(solution.locale) })}</Alert>}
-      {solution.isMachine && (
-        <Alert tone="info">
-          {t('machine')}{' '}
-          <a href={original} className="font-semibold underline" lang={solution.originalLocale}>
-            {t('original', { language: languageName(solution.originalLocale) })}
-          </a>
-        </Alert>
-      )}
-      {solution.isOutdated && (
-        <Alert tone="info">
-          {t('outdated')}{' '}
-          <a href={original} className="font-semibold underline" lang={solution.originalLocale}>
-            {t('original', { language: languageName(solution.originalLocale) })}
-          </a>
-        </Alert>
-      )}
-      <Card>
-        <CardContent className="pt-6" lang={solution.locale}>
-          <DocView
-            doc={solution.doc}
-            hideEmptySections
-            labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
-            // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
-            videoFrames
-            articleLinks={(n) => links.get(n) ?? null}
-            imageSrc={(fileId) => (files.has(fileId.toLowerCase()) ? `/${locale}/help/a/${page.canonicalRef}/files/${fileId.toLowerCase()}` : null)}
-          />
-        </CardContent>
-      </Card>
-      {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
-      <p>
-        <ReaderLink href={helpPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
-          {tr('print.link')}
-        </ReaderLink>
-      </p>
-      {/* Оценка статьи (поток В, решения 0231 и 0232): "Да" и "Нет" с причиной, язык показанной копии, исход сессии
-          подсказки (?s=) обновляется вместе с оценкой. */}
-      <Card>
-        <CardContent className="pt-6">
-          <ArticleFeedback number={article.number} locale={article.locale} sessionId={sessionId} />
-        </CardContent>
-      </Card>
-      {/* Комментарии клиентов (поток В; KB-60: только в кабинете, после модерации) на языке показанной копии. */}
-      <Card>
-        <CardContent className="pt-6">
-          <ArticleComments client={client} number={article.number} locale={article.locale} />
-        </CardContent>
-      </Card>
-      {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
-      {article.more.length > 0 && (
-        <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
-          <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">
-            {tr('article.related')}
-          </h2>
-          <ArticleList
-            testId="reader-related-list"
-            items={article.more.map((card) => ({
-              href: helpArticlePath(locale, card.number, card.slug),
-              title: card.title,
-              summary: card.summary,
-              ...(card.locale !== locale ? { lang: card.locale } : {}),
-            }))}
-          />
-        </section>
-      )}
-    </article>
+        {/* Оценка статьи (поток В, решения 0231 и 0232): "Да" и "Нет" с причиной, язык показанной копии, исход сессии
+            подсказки (?s=) обновляется вместе с оценкой. */}
+        <Card>
+          <CardContent className="pt-6">
+            <ArticleFeedback number={article.number} locale={article.locale} sessionId={sessionId} />
+          </CardContent>
+        </Card>
+        {/* Комментарии клиентов (поток В; KB-60: только в кабинете, после модерации) на языке показанной копии. */}
+        <Card>
+          <CardContent className="pt-6">
+            <ArticleComments client={client} number={article.number} locale={article.locale} />
+          </CardContent>
+        </Card>
+        {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
+        {article.more.length > 0 && (
+          <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
+            <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">
+              {tr('article.related')}
+            </h2>
+            <ArticleList
+              testId="reader-related-list"
+              items={article.more.map((card) => ({
+                href: helpArticlePath(locale, card.number, card.slug),
+                title: card.title,
+                summary: card.summary,
+                ...(card.locale !== locale ? { lang: card.locale } : {}),
+              }))}
+            />
+          </section>
+        )}
+      </article>
+    </LiveStatus>
   );
 }

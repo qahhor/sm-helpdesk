@@ -39,6 +39,7 @@ export default async function KbPrintPage({ params }: PageProps<'/[locale]/kb/a/
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
   const links = numbers.length > 0 ? await publicArticleLinks({ numbers, locale }) : new Map<number, { title: string; href: string }>();
   const path = publicArticlePath(locale, article.number, article.slug);
+  const original = `${t('article.original', { language: t(`languages.${article.originalLocale}`) })} (${absoluteUrl(getEnv().HUB_URL, publicArticlePath(article.originalLocale, article.number, ''))})`;
   return (
     <PrintArticle
       title={article.title}
@@ -46,7 +47,26 @@ export default async function KbPrintPage({ params }: PageProps<'/[locale]/kb/a/
       meta={[t('article.updated', { date: formatDate(article.publishedOn, locale) }), ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : [])]}
       summary={article.summary}
       summaryLabel={t('article.summary')}
-      notices={article.isFallback ? <Alert tone="info">{t('article.notTranslated', { language: t(`languages.${article.locale}`) })}</Alert> : null}
+      notices={
+        <>
+          {article.isFallback && (
+            <Alert tone="info" live={false}>
+              {t('article.notTranslated', { language: t(`languages.${article.locale}`) })}
+            </Alert>
+          )}
+          {/* Машинный и отстающий перевод на бумаге тоже помечен, адрес оригинала полный (находка U-M7, KB-64). */}
+          {article.isMachine && (
+            <Alert tone="info" live={false}>
+              {t('article.machine')} {original}
+            </Alert>
+          )}
+          {article.isOutdated && (
+            <Alert tone="info" live={false}>
+              {t('article.outdated')} {original}
+            </Alert>
+          )}
+        </>
+      }
       address={absoluteUrl(getEnv().HUB_URL, publicArticlePath(article.locale, article.number, article.slug))}
       addressLabel={t('print.address')}
       printLabel={t('print.button')}

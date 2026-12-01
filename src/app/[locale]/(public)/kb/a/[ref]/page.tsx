@@ -13,6 +13,7 @@ import { ArticleHeader } from '@/ui/reader/ArticleHeader';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { FeedbackForm } from '@/ui/reader/FeedbackForm';
+import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { feedbackLabels } from '@/ui/reader/labels';
 
@@ -58,81 +59,84 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   );
 
   return (
-    <article className="flex flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
-      <Breadcrumbs
-        label={t('breadcrumbs.label')}
-        items={[{ label: t('breadcrumbs.home'), href: publicHomePath(locale) }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: publicSectionPath(locale, crumb.number, crumb.slug) }))]}
-      />
-      <ArticleHeader
-        title={article.title}
-        locale={article.locale}
-        meta={[t('article.updated', { date: formatDate(article.publishedOn, locale) }), ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : [])]}
-        summary={article.summary}
-        summaryLabel={t('article.summary')}
-        notices={
-          <>
-            {article.isFallback && (
-              <Alert tone="info">
-                <span data-testid="reader-fallback-note">{t('article.notTranslated', { language: languageName(article.locale) })}</span>
-              </Alert>
-            )}
-            {article.isMachine && (
-              <Alert tone="info">
-                {t('article.machine')} {originalLink}
-              </Alert>
-            )}
-            {article.isOutdated && (
-              <Alert tone="info">
-                {t('article.outdated')} {originalLink}
-              </Alert>
-            )}
-          </>
-        }
-      />
-      <Card>
-        <CardContent className="pt-6" lang={article.locale}>
-          <DocView
-            doc={article.doc}
-            hideEmptySections
-            labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
-            // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
-            videoFrames
-            articleLinks={(n) => links.get(n) ?? null}
-            // Файл отдаёт маршрут files/[id] после проверки, что он упомянут в копии, видимой посетителю (решение 7).
-            imageSrc={(fileId) => `${address}/files/${fileId.toLowerCase()}`}
-          />
-        </CardContent>
-      </Card>
-      {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
-      <p>
-        <ReaderLink href={publicPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
-          {t('print.link')}
-        </ReaderLink>
-      </p>
-      {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
-          язык показанной копии. Комментариев на открытой странице нет (KB-60). */}
-      <Card>
-        <CardContent className="pt-6">
-          <FeedbackForm number={article.number} locale={article.locale} labels={await feedbackLabels()} />
-        </CardContent>
-      </Card>
-      {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
-      {article.more.length > 0 && (
-        <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
-          <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">
-            {t('article.related')}
-          </h2>
-          <ArticleList
-            testId="reader-related-list"
-            items={article.more.map((card) => ({
-              href: publicArticlePath(locale, card.number, card.slug),
-              title: card.title,
-              summary: card.summary,
-              ...(card.locale !== locale ? { lang: card.locale } : {}),
-            }))}
-          />
-        </section>
-      )}
-    </article>
+    // Одна живая область страницы: итог оценки и комментария (находка U-M1); пометки о языке живыми не являются.
+    <LiveStatus>
+      <article className="flex flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
+        <Breadcrumbs
+          label={t('breadcrumbs.label')}
+          items={[{ label: t('breadcrumbs.home'), href: publicHomePath(locale) }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: publicSectionPath(locale, crumb.number, crumb.slug) }))]}
+        />
+        <ArticleHeader
+          title={article.title}
+          locale={article.locale}
+          meta={[t('article.updated', { date: formatDate(article.publishedOn, locale) }), ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : [])]}
+          summary={article.summary}
+          summaryLabel={t('article.summary')}
+          notices={
+            <>
+              {article.isFallback && (
+                <Alert tone="info" live={false}>
+                  <span data-testid="reader-fallback-note">{t('article.notTranslated', { language: languageName(article.locale) })}</span>
+                </Alert>
+              )}
+              {article.isMachine && (
+                <Alert tone="info" live={false}>
+                  {t('article.machine')} {originalLink}
+                </Alert>
+              )}
+              {article.isOutdated && (
+                <Alert tone="info" live={false}>
+                  {t('article.outdated')} {originalLink}
+                </Alert>
+              )}
+            </>
+          }
+        />
+        <Card>
+          <CardContent className="pt-6" lang={article.locale}>
+            <DocView
+              doc={article.doc}
+              hideEmptySections
+              labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
+              // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
+              videoFrames
+              articleLinks={(n) => links.get(n) ?? null}
+              // Файл отдаёт маршрут files/[id] после проверки, что он упомянут в копии, видимой посетителю (решение 7).
+              imageSrc={(fileId) => `${address}/files/${fileId.toLowerCase()}`}
+            />
+          </CardContent>
+        </Card>
+        {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
+        <p>
+          <ReaderLink href={publicPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+            {t('print.link')}
+          </ReaderLink>
+        </p>
+        {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
+            язык показанной копии. Комментариев на открытой странице нет (KB-60). */}
+        <Card>
+          <CardContent className="pt-6">
+            <FeedbackForm number={article.number} locale={article.locale} labels={await feedbackLabels()} />
+          </CardContent>
+        </Card>
+        {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
+        {article.more.length > 0 && (
+          <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
+            <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">
+              {t('article.related')}
+            </h2>
+            <ArticleList
+              testId="reader-related-list"
+              items={article.more.map((card) => ({
+                href: publicArticlePath(locale, card.number, card.slug),
+                title: card.title,
+                summary: card.summary,
+                ...(card.locale !== locale ? { lang: card.locale } : {}),
+              }))}
+            />
+          </section>
+        )}
+      </article>
+    </LiveStatus>
   );
 }

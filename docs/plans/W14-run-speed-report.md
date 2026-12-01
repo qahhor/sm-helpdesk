@@ -1,6 +1,6 @@
 # Волна 14 "Скорость полного прогона": отчёт
 
-План: `docs/plans/W14-run-speed.md`. Решение: `docs/decisions/0222-w14-run-speed.md`. Ветка `w14-speed` от `main` (`580be10`). Продуктовый код (`src/`) не менялся, новых пакетов нет, пороги Lighthouse и бюджеты прежние.
+План: `docs/plans/W14-run-speed.md`. Решение: `docs/decisions/0223-w14-run-speed.md`. Ветка `w14-speed` от `main` (`580be10`). Продуктовый код (`src/`) не менялся, новых пакетов нет, пороги Lighthouse и бюджеты прежние.
 
 Машина замеров: 4 ядра, 15 ГБ памяти. Все замеры шли при работающем соседнем исполнителе (его проверка типов и браузерные тесты), средняя нагрузка системы во время прогонов от 3 до 9. Поэтому у шагов указан разброс, а не одно число.
 
@@ -33,7 +33,7 @@
 | 1б | `dist/hub.mjs` и `dist/worker.mjs` пишутся переименованием | `5f18bdc` | `scripts/build-cli.mjs` |
 | 4 | число воркеров браузерных тестов: `PW_WORKERS`, значение по умолчанию прежнее | `b16b32a`, `78c0e50` | `playwright.config.ts` |
 | 5, 6 | `pnpm full` и `pnpm affected` | `aed5762`, `78c0e50` | `scripts/full-run.mjs`, `scripts/full-run/affected.mjs`, `package.json`, `.gitignore`, `README.md`, тест `tests/unit/full-run-affected.test.ts` |
-| 5а | сценарий бюджета принимает `PW_CHROMIUM_PATH` | следующий коммит | `scripts/checks/bundle-budget.mjs` |
+| 5а | сценарий бюджета принимает `PW_CHROMIUM_PATH` | `c14abf5` | `scripts/checks/bundle-budget.mjs` |
 
 ## Проверка мер: до и после
 

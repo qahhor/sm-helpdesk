@@ -3291,7 +3291,8 @@
         "title": "Related solutions",
         "exact": "Exact match for the error",
         "internal": "Staff only: explain it to the client in your own words",
-        "insert": "Insert link into reply"
+        "insert": "Insert link into reply",
+        "aiFragment": "Fragment for the AI assistant: no link for the client"
       },
       "context": {
         "moduleCode": "Module in Smartup: {value}",
@@ -3433,7 +3434,21 @@
         "open": "Open the regulation",
         "noItems": "The regulation has no list items. Open it and check everything against the text."
       },
-      "articleFlag": {}
+      "articleFlag": {
+        "noteBody": "Needs a fix after request {ticket}: {comment}",
+        "open": "The article needs a fix",
+        "label": "What to fix",
+        "hint": "Staff see the comment in the article notes, the client does not. The article owner gets a task to check it.",
+        "submit": "Flag the article",
+        "done": "The article is flagged. The owner gets a task to check it.",
+        "doneNoMark": "The note is added. The article is already waiting for a check.",
+        "errors": {
+          "forbidden": "Staff with author rights in the article space can flag it.",
+          "not_found": "The article or the request was not found.",
+          "invalid_input": "Write what to fix: up to 1000 characters.",
+          "other": "The article was not flagged. Try again."
+        }
+      }
     },
     "playbooks": {
       "title": "First-line playbooks",

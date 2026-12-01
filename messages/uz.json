@@ -3291,7 +3291,8 @@
         "title": "Tegishli yechimlar",
         "exact": "Xato bo'yicha aniq moslik",
         "internal": "Faqat xodim orqali: mijozga o'z so'zlaringiz bilan tushuntiring",
-        "insert": "Havolani javobga qo'yish"
+        "insert": "Havolani javobga qo'yish",
+        "aiFragment": "AI yordamchi uchun parcha: mijozga havola yuborib bo'lmaydi"
       },
       "context": {
         "moduleCode": "Smartup'dagi modul: {value}",
@@ -3433,7 +3434,21 @@
         "open": "Reglamentni ochish",
         "noItems": "Reglamentda ro'yxat bandlari yo'q. Uni oching va matn bo'yicha tekshiring."
       },
-      "articleFlag": {}
+      "articleFlag": {
+        "noteBody": "{ticket} murojaati bo'yicha tuzatish kerak: {comment}",
+        "open": "Maqolani tuzatish kerak",
+        "label": "Nimani tuzatish kerak",
+        "hint": "Izohni xodimlar maqola eslatmalarida ko'radi, mijoz uni ko'rmaydi. Maqola egasi uni tekshirish vazifasini oladi.",
+        "submit": "Maqolani belgilash",
+        "done": "Maqola belgilandi. Egasi uni tekshirish vazifasini oladi.",
+        "doneNoMark": "Eslatma qo'shildi. Maqola allaqachon tekshiruvni kutmoqda.",
+        "errors": {
+          "forbidden": "Maqolani uning makonida muallif huquqi bor xodim belgilashi mumkin.",
+          "not_found": "Maqola yoki murojaat topilmadi.",
+          "invalid_input": "Nimani tuzatish kerakligini yozing: 1000 belgigacha.",
+          "other": "Maqolani belgilab bo'lmadi. Yana urinib ko'ring."
+        }
+      }
     },
     "playbooks": {
       "title": "Birinchi liniya eslatmalari",

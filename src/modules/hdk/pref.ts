@@ -301,3 +301,50 @@ export type OcrFinding = { kind: OcrFindingKind; box: OcrBox };
 export const OCR_FINDINGS_MAX = 200;
 /** Заменённый размытым снимок без использований удаляет уборка через сутки. */
 export const MEDIA_REPLACED_TTL_MS = 24 * 60 * 60 * 1000;
+
+// --- Веха K3 "Чтение", задача 0: договор потоков (решения 5, 8-10 плана K3). Потоки берут перечни отсюда и не правят
+// блок; своё добавляют в конец файла. ---
+
+/**
+ * Виды статей, которые читатель открывает страницей справки и кабинета (решение 5 плана K3): без фрагмента для AI
+ * (KB-28) и регламента. Фильтр стоит в функциях чтения ядра (core/reader.ts), а не в страницах.
+ */
+export const READER_TYPES = ['solution', 'instruction', 'faq', 'release_note'] as const satisfies readonly ArticleType[];
+export type ReaderType = (typeof READER_TYPES)[number];
+/** Причина плохой оценки статьи (KB-62; hdk_feedback, миграция 0188): устарела, непонятно, не мой случай, не помогло. */
+export const FEEDBACK_REASONS = ['outdated', 'unclear', 'not_my_case', 'did_not_help'] as const;
+export type FeedbackReason = (typeof FEEDBACK_REASONS)[number];
+/** Состояние комментария клиента (KB-04, KB-60; hdk_comments, миграция 0189): ждёт модерации, опубликован, отклонён. */
+export const COMMENT_STATES = ['pending', 'published', 'rejected'] as const;
+export type CommentState = (typeof COMMENT_STATES)[number];
+
+// --- Веха K4 "Поиск и ответы AI", задача 0: договор потоков (решения 7, 9, 16 плана K4; ТЗ 18.8). Потоки берут
+// перечни отсюда и не правят блок; своё добавляют в конец файла. ---
+
+/**
+ * Виды, которых нет в списках, выдаче, подсказках и которые не открываются страницей клиенту и посетителю (KB-28,
+ * решение 16 плана K4, решение владельца 0229, п. 3). В поиске помощника первой линии и ответа AI они участвуют.
+ */
+export const UNLISTED_TYPES = ['ai_fragment'] as const satisfies readonly ArticleType[];
+/** Вид показывается в списках и выдаче. K3 применяет в списках, разделах, ленте, карте сайта и на странице статьи. */
+export function isListedType(type: ArticleType): boolean {
+  return !(UNLISTED_TYPES as readonly ArticleType[]).includes(type);
+}
+/** Зона поиска по справке в журнале поиска (ТЗ 18.8, kb_search_log.zone): открытая справка, кабинет, виджет. */
+export const KB_SEARCH_ZONES = ['site', 'portal', 'widget'] as const;
+export type KbSearchZone = (typeof KB_SEARCH_ZONES)[number];
+/** Вид спрашивающего в журнале поиска и ответах: посетитель или клиент. Пользователя и организации в строке нет. */
+export const KB_ACTOR_KINDS = ['public', 'client'] as const;
+export type KbActorKind = (typeof KB_ACTOR_KINDS)[number];
+/** Источник пробела в знаниях (ТЗ 18.8, kb_gaps.source; решение 9 плана K4): поиск без результата, обращение, передача помощника. */
+export const GAP_SOURCES = ['search', 'ticket', 'ai_handoff'] as const;
+export type GapSource = (typeof GAP_SOURCES)[number];
+/** Состояние пробела (ТЗ 18.8, kb_gaps.status): открыт, статья запланирована, закрыт. */
+export const GAP_STATUSES = ['open', 'planned', 'closed'] as const;
+export type GapStatus = (typeof GAP_STATUSES)[number];
+/**
+ * Связующая фраза ответа по справке (решение 0229: модель выбирает только идентификатор утверждённого шаблона, своего
+ * текста читателю не пишет). Тексты в messages/*.json, пространство kb.answer: ключ lead.<идентификатор>.
+ */
+export const ANSWER_LEAD_IDS = ['direct_answer', 'steps', 'closest_match'] as const;
+export type AnswerLeadId = (typeof ANSWER_LEAD_IDS)[number];

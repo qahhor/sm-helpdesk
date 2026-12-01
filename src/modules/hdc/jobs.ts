@@ -47,6 +47,9 @@ export const JOB_NAMES = [
   'kb.ocr',
   'kb.scan',
   'kb.translate',
+  // Поиск и ответы AI (веха K4, задача 0): ночной сбор пробелов в знаниях и подготовка ответа по справке.
+  'kb.gaps',
+  'kb.answer',
   'maintenance.cleanup',
   // Сроки хранения данных клиентов (ТЗ 14.6; волна 7, T2): выключена настройкой, без неё только считает.
   'retention.client_data',

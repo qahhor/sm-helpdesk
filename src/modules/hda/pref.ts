@@ -8,7 +8,7 @@ import { AI_NEW_ORG_DEFAULT_SETTING } from '@/modules/hdu/pref';
  * M5c: перевод публичного текста известной проблемы и рассылки (problem_translation) и объявления
  * (announcement_translation), написанного сотрудником.
  */
-export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate'] as const;
+export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public'] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 
 /**
@@ -70,6 +70,9 @@ export const PURPOSE_TIER: Readonly<Record<AiPurpose, AiTier>> = {
   announcement_translation: 'fast',
   // Кандидат в решение (веха M5c, решение 26): черновик всё равно проверяет человек.
   candidate: 'fast',
+  // Ответ по справке клиенту и посетителю (веха K4, задача 0; решение ТЗ 51): модель только выбирает блоки статей.
+  kb_answer: 'fast',
+  kb_answer_public: 'fast',
 };
 
 /** Модель уровня, если ни настройка, ни окружение её не задали (решение 1, раздел 9.2 ТЗ). */

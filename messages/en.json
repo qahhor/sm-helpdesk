@@ -2549,7 +2549,9 @@
           "thanks": "Thanks check",
           "problem_translation": "Known problem translation",
           "announcement_translation": "Announcement translation",
-          "candidate": "Solution candidate"
+          "candidate": "Solution candidate",
+          "kb_answer": "Help answer for a client",
+          "kb_answer_public": "Help answer for a visitor"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3416,7 +3418,9 @@
           "mark": "Mark the solution",
           "dismiss": "Not in the knowledge base"
         }
-      }
+      },
+      "regulation": {},
+      "articleFlag": {}
     },
     "playbooks": {
       "title": "First-line playbooks",
@@ -5872,7 +5876,8 @@
           "skipped": "Data search was not run",
           "failed": "Data search failed"
         }
-      }
+      },
+      "gaps": {}
     }
   },
   "auth": {
@@ -6514,5 +6519,12 @@
       "already": "You have already reported this problem: {number}",
       "failed": "Could not send. Please try again."
     }
-  }
+  },
+  "kb": {
+    "search": {},
+    "answer": {}
+  },
+  "kbReader": {},
+  "kbFeedback": {},
+  "kbComments": {}
 }

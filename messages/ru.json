@@ -2549,7 +2549,9 @@
           "thanks": "Проверка благодарности",
           "problem_translation": "Перевод известной проблемы",
           "announcement_translation": "Перевод объявления",
-          "candidate": "Кандидат в решение"
+          "candidate": "Кандидат в решение",
+          "kb_answer": "Ответ по справке клиенту",
+          "kb_answer_public": "Ответ по справке посетителю"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3416,7 +3418,9 @@
           "mark": "Отметить решение",
           "dismiss": "Не было в знаниях"
         }
-      }
+      },
+      "regulation": {},
+      "articleFlag": {}
     },
     "playbooks": {
       "title": "Памятки первой линии",
@@ -5872,7 +5876,8 @@
           "skipped": "Поиск данных не выполнялся",
           "failed": "Поиск данных не удался"
         }
-      }
+      },
+      "gaps": {}
     }
   },
   "auth": {
@@ -6514,5 +6519,12 @@
       "already": "Вы уже сообщили об этой проблеме: {number}",
       "failed": "Не получилось отправить. Попробуйте ещё раз."
     }
-  }
+  },
+  "kb": {
+    "search": {},
+    "answer": {}
+  },
+  "kbReader": {},
+  "kbFeedback": {},
+  "kbComments": {}
 }

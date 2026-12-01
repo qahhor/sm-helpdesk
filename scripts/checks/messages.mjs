@@ -144,7 +144,8 @@ const CLIENT_ONLY = {
   en: [...whole('SLA'), ...prefix('ticket', 'escalat', 'queue')],
   uz: [...whole('SLA'), ...prefix('tiket', 'eskalatsiya')],
 };
-const CLIENT_NAMESPACES = new Set(['common', 'client', 'auth', 'mail', 'bot']);
+// Справку читают посетитель и клиент (вехи K3 и K4, задача 0): её пространства имён подчиняются тем же правилам слов.
+const CLIENT_NAMESPACES = new Set(['common', 'client', 'auth', 'mail', 'bot', 'kb', 'kbReader', 'kbFeedback', 'kbComments']);
 
 const LETTER = '[\\p{L}\\p{N}_]';
 const escape = (/** @type {string} */ text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

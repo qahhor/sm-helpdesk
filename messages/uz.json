@@ -2549,7 +2549,9 @@
           "thanks": "Minnatdorchilikni tekshirish",
           "problem_translation": "Ma'lum muammo tarjimasi",
           "announcement_translation": "E'lon tarjimasi",
-          "candidate": "Yechim nomzodi"
+          "candidate": "Yechim nomzodi",
+          "kb_answer": "Ma'lumotnoma bo'yicha mijozga javob",
+          "kb_answer_public": "Ma'lumotnoma bo'yicha mehmonga javob"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -3416,7 +3418,9 @@
           "mark": "Yechimni belgilash",
           "dismiss": "Bilimlarda yo'q edi"
         }
-      }
+      },
+      "regulation": {},
+      "articleFlag": {}
     },
     "playbooks": {
       "title": "Birinchi liniya eslatmalari",
@@ -5872,7 +5876,8 @@
           "skipped": "Ma'lumotlar qidiruvi bajarilmadi",
           "failed": "Ma'lumotlar qidiruvi muvaffaqiyatsiz"
         }
-      }
+      },
+      "gaps": {}
     }
   },
   "auth": {
@@ -6514,5 +6519,12 @@
       "already": "Siz bu muammo haqida allaqachon xabar bergansiz: {number}",
       "failed": "Yuborib bo'lmadi. Yana urinib ko'ring."
     }
-  }
+  },
+  "kb": {
+    "search": {},
+    "answer": {}
+  },
+  "kbReader": {},
+  "kbFeedback": {},
+  "kbComments": {}
 }

@@ -90,13 +90,18 @@ export async function requestBlockReviewTx(tx: Tx, block: Pick<BlockRow, 'blockI
   const draft = await draftTx(tx, block.blockId, input.locale, { lock: true });
   if (!draft) return { status: 'no_draft' };
   if (draft.steps === 0) return { status: 'not_required' };
-  await tx
-    .update(kbReusableBlockReviews)
-    .set({ state: 'cancelled' })
-    .where(and(eq(kbReusableBlockReviews.versionId, draft.versionId), eq(kbReusableBlockReviews.state, 'requested')));
   const round = draft.round + 1;
+  // Рецензент проверяется до отмены прежнего запроса: отказ не должен оставить блок без ждущего запроса (проверка
+  // W15, I3; решение 0228). Правило от ждущей строки не зависит: раунд новый.
   const allowed = await allowedBlockReviewersTx(tx, { versionId: draft.versionId, round, step: 1, requestedBy: input.userId, candidates: [input.reviewerId] });
   if (!allowed.has(input.reviewerId)) return { status: 'reviewer_not_allowed' };
+  const cancelled = await tx
+    .update(kbReusableBlockReviews)
+    .set({ state: 'cancelled' })
+    .where(and(eq(kbReusableBlockReviews.versionId, draft.versionId), eq(kbReusableBlockReviews.state, 'requested')))
+    .returning({ round: kbReusableBlockReviews.round, step: kbReusableBlockReviews.step, reviewerId: kbReusableBlockReviews.reviewerId });
+  for (const row of cancelled)
+    await writeAudit(tx, { action: 'kb.reusable_review_cancelled', ...OBJECT, objectId: block.blockId, diff: { locale: input.locale, version: draft.number, round: row.round, step: row.step, reviewerId: row.reviewerId } });
   // Блок и отпечаток текста ставит база (триггер t_hdk_reusable_block_reviews_guard): значения здесь только по форме.
   await tx.insert(kbReusableBlockReviews).values({ blockId: block.blockId, versionId: draft.versionId, reviewerId: input.reviewerId, round, step: 1, docHash: '0'.repeat(64) });
   await writeAudit(tx, { action: 'kb.reusable_review_requested', ...OBJECT, objectId: block.blockId, diff: { locale: input.locale, version: draft.number, round, step: 1, reviewerId: input.reviewerId } });

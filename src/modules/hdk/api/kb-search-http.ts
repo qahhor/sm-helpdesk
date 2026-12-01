@@ -9,6 +9,7 @@ import type { KbArticleHit } from '../kb-search-types';
 import { KB_SEARCH_ZONES } from '../pref';
 import { KB_SEARCH_QUERY_MAX, KB_SEARCH_QUERY_MIN, KB_SEARCH_RATE, KB_SUGGEST_RATE, type KbSearchResult, type KbTitleSuggestion, searchKb, suggestTitles } from './kb-search';
 import { publicSearchKb, publicSuggestTitles } from './public';
+import { logSearch } from './search-log';
 
 // Модуль hdk, слой api: обработчик GET /api/kb/search (веха K4, поток А, задача 3; ТЗ 18.11, KB-07, KB-65; решения 5,
 // 6 и 14 плана K4). Параметры: q (запрос), locale, zone (site, portal, widget), mode (search по умолчанию или suggest:
@@ -20,7 +21,10 @@ import { publicSearchKb, publicSuggestTitles } from './public';
 // только из сессии или токена, параметров для них нет. Пределы: поиск 30 в минуту, подсказки 60 в минуту, на адрес
 // посетителя или на пользователя. Ответ не кешируется: Cache-Control: private, no-store.
 //
-// Журнал поиска (KB-49) ведёт поток Б: его вызов logSearch встаёт в searched() одной строкой после слияния.
+// Журнал поиска (KB-49, задача 4, решение 0235): после выдачи поиска маршрут пишет строку журнала (logSearch: маска
+// данных, без пользователя, организации и адреса) и отдаёт её идентификатор logId, чтобы страница отметила выбранную
+// статью (POST /api/kb/search/click). Подсказки при вводе не журналируются. Запрос, который журнал не пишет (одно
+// слово, короче трёх знаков, одни замаскированные данные), и сбой журнала дают logId: null, выдача не меняется.
 
 const NO_CACHE = { 'Cache-Control': 'private, no-store' };
 
@@ -44,8 +48,16 @@ function readQuery(request: Request): Query | null {
 /** Статья в ответе браузеру: то, что нужно строке выдачи и адресу. Идентификатора и аудитории нет. */
 const card = ({ number, slug, title, summary, locale, type }: KbArticleHit) => ({ number, slug, title, summary, locale, type });
 
-function searched(result: KbSearchResult): Response {
-  return Response.json({ articles: result.articles.map(card), mode: result.mode }, { headers: NO_CACHE });
+type Zone = Query['zone'];
+
+/** Вид спрашивающего для журнала: открытая справка это посетитель, кабинет и виджет клиент. */
+const actorKindOf = (zone: Zone) => (zone === 'site' ? 'public' : 'client');
+
+/** Выдача поиска браузеру и строка журнала поиска по ней. */
+async function searched(result: KbSearchResult, input: Query): Promise<Response> {
+  const { articles, mode } = result;
+  const logId = await logSearch({ text: input.q, locale: input.locale, actorKind: actorKindOf(input.zone), zone: input.zone, resultsCount: articles.length });
+  return Response.json({ articles: articles.map(card), mode, logId }, { headers: NO_CACHE });
 }
 
 function suggested(items: KbTitleSuggestion[]): Response {
@@ -62,7 +74,7 @@ async function forClient(ctx: Pick<ClientContext, 'actor'>, input: Query, mode: 
   const over = await limited(rateKey(`kb-${mode}:user`, ctx.actor.userId), mode);
   if (over) return over;
   if (mode === 'suggest') return suggested(await suggestTitles(ctx.actor, { prefix: input.q, locale: input.locale }));
-  return searched(await searchKb(ctx.actor, { text: input.q, locale: input.locale }));
+  return searched(await searchKb(ctx.actor, { text: input.q, locale: input.locale }), input);
 }
 
 export type KbSearchDeps = { currentClient: () => Promise<ClientContext | null> };
@@ -72,14 +84,14 @@ export async function handleKbSearchRequest(request: Request, deps: KbSearchDeps
   if (!input) return problemResponse(400, 'invalid_input', NO_CACHE);
   const mode = input.mode ?? 'search';
   // Слишком короткий запрос ничего не ищет и предел не расходует: поле поиска шлёт его при каждом знаке.
-  if (input.q.trim().length < KB_SEARCH_QUERY_MIN) return mode === 'suggest' ? suggested([]) : searched({ hits: [], articles: [], mode: 'words' });
+  if (input.q.trim().length < KB_SEARCH_QUERY_MIN) return mode === 'suggest' ? suggested([]) : Response.json({ articles: [], mode: 'words', logId: null }, { headers: NO_CACHE });
   try {
     if (input.zone === 'site') {
       // Только адрес посетителя для счётчика (в ключе его хеш; IPv6 по сети /64) и функции public.ts. Сессия не читается.
       const over = await limited(ipRateKey(`kb-${mode}:ip`, request.headers), mode);
       if (over) return over;
       if (mode === 'suggest') return suggested(await publicSuggestTitles({ prefix: input.q, locale: input.locale }));
-      return searched(await publicSearchKb({ text: input.q, locale: input.locale }));
+      return searched(await publicSearchKb({ text: input.q, locale: input.locale }), input);
     }
     if (input.zone === 'widget') return await withEmbedRequest(request, (ctx) => forClient(ctx, input, mode));
     // Кабинет: запрос с токеном виджета сюда не принимается, как у остальных обработчиков по сессии.

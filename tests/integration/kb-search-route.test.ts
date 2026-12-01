@@ -130,7 +130,7 @@ test('предел частоты: поиск 30 в минуту, подсказ
   expect((await get({ q: 'накладная', locale: 'ru', zone: 'portal' }, {}, { currentClient: async () => other })).status).toBe(200);
   // Слишком короткий запрос предел не расходует и ничего не ищет.
   await pools.root.query(`delete from hdc_rate_limits`);
-  expect(await (await get({ q: ' н ', locale: 'ru', zone: 'site' })).json()).toEqual({ articles: [], mode: 'words' });
+  expect(await (await get({ q: ' н ', locale: 'ru', zone: 'site' })).json()).toEqual({ articles: [], mode: 'words', logId: null });
   expect((await pools.root.query(`select 1 from hdc_rate_limits`)).rowCount).toBe(0);
 });
 
@@ -157,4 +157,33 @@ test('отказ схемы: нет запроса, языка или зоны, 
   expect(twice.status).toBe(400);
   // Отказ схемы предел не расходует.
   expect((await pools.root.query(`select 1 from hdc_rate_limits`)).rowCount).toBe(0);
+});
+
+// Журнал поиска (веха K4, задача 4; KB-49; решения 7 и 8 плана K4; решение 0235): маршрут после выдачи пишет строку
+// журнала и отдаёт её идентификатор, чтобы страница отметила выбранную статью. Подсказки при вводе не журналируются.
+test('журнал поиска: строка после выдачи, logId в ответе; подсказки и короткий запрос не пишутся', async () => {
+  const logRows = () => pools.root.query(`select log_id, query_clean, locale, actor_kind, zone, results_count from hdk_search_log order by created_on, log_id`).then((r) => r.rows);
+  await pools.root.query(`delete from hdk_search_log`);
+  const site = await get({ q: 'печать накладной', locale: 'ru', zone: 'site' }, { cookie: 'better-auth.session_token=x' });
+  const siteBody = (await site.json()) as { articles: { number: number }[]; logId: string | null };
+  expect(siteBody.articles.map((a) => a.number)).toEqual([pub.number]);
+  expect(siteBody.logId).toEqual(expect.any(String));
+  expect(await logRows()).toEqual([{ log_id: siteBody.logId, query_clean: 'печать накладной', locale: 'ru', actor_kind: 'public', zone: 'site', results_count: 1 }]);
+
+  const client = await clientCtx(f.aUser);
+  const portal = (await (await get({ q: 'печать накладной', locale: 'ru', zone: 'portal' }, {}, { currentClient: async () => client })).json()) as { articles: unknown[]; logId: string | null };
+  const token = await signEmbedToken({ userId: f.aUser.userId, orgId: f.orgA.orgId, serverId: f.server.serverId, platform: 'web' }, { secret: SECRET, issuer: HUB });
+  const widget = (await (await get({ q: 'склад без ответа', locale: 'ru', zone: 'widget' }, { authorization: `Bearer ${token}` })).json()) as { articles: unknown[]; logId: string | null };
+  expect(widget.articles).toEqual([]);
+  const rows = await logRows();
+  expect(rows.slice(1)).toEqual([
+    { log_id: portal.logId, query_clean: 'печать накладной', locale: 'ru', actor_kind: 'client', zone: 'portal', results_count: portal.articles.length },
+    { log_id: widget.logId, query_clean: 'склад без ответа', locale: 'ru', actor_kind: 'client', zone: 'widget', results_count: 0 },
+  ]);
+
+  // Подсказки при вводе, запрос из одного слова и слишком короткий запрос строки не дают.
+  expect(await (await get({ q: 'печать накл', locale: 'ru', zone: 'site', mode: 'suggest' })).json()).not.toHaveProperty('logId');
+  expect(((await (await get({ q: 'накладная', locale: 'ru', zone: 'site' })).json()) as { logId: string | null }).logId).toBeNull();
+  expect(((await (await get({ q: ' н ', locale: 'ru', zone: 'site' })).json()) as { logId: string | null }).logId).toBeNull();
+  expect(await logRows()).toHaveLength(3);
 });

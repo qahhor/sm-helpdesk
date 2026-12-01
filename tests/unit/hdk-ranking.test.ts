@@ -19,6 +19,10 @@ const hit = (over: Partial<SearchHit>): SearchHit => ({
   lists: 1,
   allWords: false,
   distance: null,
+  type: 'solution',
+  part: 0,
+  heading: null,
+  blockIds: [],
   ...over,
 });
 const ids = (list: { articleId: string }[]) => list.map((h) => h.articleId);

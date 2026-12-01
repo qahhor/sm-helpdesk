@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { GAP_PERIODS, GAP_SOURCES, GAP_STATUSES, GAPS_LIST_MAX, type GapPeriod, gapRights, type GapSource, type GapStatus, listGaps } from '@/modules/hdk/api/gaps';
+import { GAP_PERIODS, GAP_STATUSES, GAPS_LIST_MAX, type GapPeriod, gapRights, type GapSource, gapSources, type GapStatus, listGaps } from '@/modules/hdk/api/gaps';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -16,7 +16,8 @@ import { draftFromGapAction, setGapStatusAction } from './actions';
 // "Пробелы в знаниях" (веха K4, задача 5; KB-26, SK4 шаг 5; ТЗ 18.9, строки 4598-4612, образец "Список"; решение
 // 0235). Темы, по которым клиенты не нашли ответа, по частоте: фильтры источника, модуля, периода и состояния обычной
 // формой GET. Список видит сотрудник с уровнем 2 хотя бы в одном пространстве; "Создать" и "Не нужно" есть у уровня 3.
-// Права, данные и журнал проверяет модуль hdk. Кеша нет: страница читает базу на каждый запрос.
+// Права, данные и журнал проверяет модуль hdk. Кеша нет: страница читает базу на каждый запрос. Темы из заголовков
+// обращений (источники ticket и ai_handoff) и фильтр по ним есть только у того, кто ведёт обращения (решение 0234).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DONE = ['closed', 'open'];
@@ -31,7 +32,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
   const g = await getTranslations('agent.kb.gaps');
   const d = await getDates();
   const locale = await getLocale();
-  const rights = await gapRights(staff);
+  const [rights, sources] = await Promise.all([gapRights(staff), gapSources(staff)]);
   const header = <PageHeader title={g('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: g('kb'), href: '/agent/kb' }, { label: g('title') }]} breadcrumbsLabel={t('breadcrumbs')} />;
   if (!rights.read) {
     return (
@@ -42,7 +43,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
     );
   }
 
-  const source = (GAP_SOURCES as readonly string[]).includes(query.source ?? '') ? (query.source as GapSource) : undefined;
+  const source = (sources as readonly string[]).includes(query.source ?? '') ? (query.source as GapSource) : undefined;
   const moduleId = query.module && UUID.test(query.module) ? query.module : undefined;
   const period = (GAP_PERIODS as readonly number[]).includes(Number(query.period)) ? (Number(query.period) as GapPeriod) : 30;
   const status = (GAP_STATUSES as readonly string[]).includes(query.status ?? '') ? (query.status as GapStatus) : 'open';
@@ -70,7 +71,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
             <Label htmlFor="gaps-source">{g('filters.source')}</Label>
             <Select id="gaps-source" name="source" defaultValue={source ?? ''}>
               <option value="">{g('filters.any')}</option>
-              {GAP_SOURCES.map((value) => (
+              {sources.map((value) => (
                 <option key={value} value={value}>
                   {g(`sources.${value}`)}
                 </option>

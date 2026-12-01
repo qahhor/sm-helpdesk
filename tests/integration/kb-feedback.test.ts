@@ -53,24 +53,24 @@ const rows = (articleId: string) =>
     .then((r) => r.rows);
 const counts = (articleId: string) => pools.root.query(`select helped_count, not_helped_count, needs_review_reason from hdk_articles where article_id = $1`, [articleId]).then((r) => r.rows[0]);
 const notices = (kind: string) => pools.root.query(`select user_id, payload from hdn_notifications where kind = $1 order by created_on`, [kind]).then((r) => r.rows);
-const bad = (number: number, n: number) => publicFeedback({ number, locale: 'ru', helpful: false, reason: 'outdated' }, { hash: hash(n) });
+const bad = (number: number, n: number) => publicFeedback({ number, locale: 'ru', helpful: false, reason: 'outdated' }, { hash: hash(n), reader: hash(n) });
 
 test('visitor adds a row only for a visible public copy', async () => {
   const d = await article('public');
-  expect(await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1) })).toEqual({ counted: true });
+  expect(await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1), reader: hash(1) })).toEqual({ counted: true });
   expect(await rows(d.articleId)).toEqual([
     { user_id: null, visitor_hash: hash(1), helpful: true, reason: null, comment: null, version_id: d.versionId, locale: 'ru', number: d.number, applied: false },
   ]);
   // Копии на этом языке нет: голосовать не за что.
-  await expect(publicFeedback({ number: d.number, locale: 'en', helpful: true }, { hash: hash(1) })).rejects.toMatchObject({ code: 'not_found' });
-  await expect(publicFeedback({ number: 999_999, locale: 'ru', helpful: true }, { hash: hash(1) })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(publicFeedback({ number: d.number, locale: 'en', helpful: true }, { hash: hash(1), reader: hash(1) })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(publicFeedback({ number: 999_999, locale: 'ru', helpful: true }, { hash: hash(1), reader: hash(1) })).rejects.toMatchObject({ code: 'not_found' });
 });
 
 test('visitor cannot vote for a client article by number', async () => {
   const closed = await article('clients');
   const inner = await article('internal', 'Только для сотрудников');
   for (const d of [closed, inner]) {
-    await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1) })).rejects.toMatchObject({ code: 'not_found' });
+    await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1), reader: hash(1) })).rejects.toMatchObject({ code: 'not_found' });
     expect(await rows(d.articleId)).toEqual([]);
   }
   // Дверь посетителя в базе не открывается другому актору и не принимает чужого читателя.
@@ -89,7 +89,7 @@ test('visitor cannot vote for a client article by number', async () => {
 
 test('visitor and client cannot read feedback', async () => {
   const d = await article('public');
-  await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1) });
+  await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1), reader: hash(1) });
   await recordClientFeedback(await clientCtx(f.aUser), { number: d.number, locale: 'ru', helpful: false, reason: 'unclear', comment: 'Шаг 2 непонятен' });
   const read = (actor: Parameters<typeof asActor>[1]) => asActor(pools.app, actor, (c) => c.query(`select feedback_id from hdk_feedback`)).then((r) => r.rowCount);
   expect(await read(VISITOR)).toBe(0);
@@ -112,8 +112,8 @@ test('second vote for the same version is not counted', async () => {
   const client = await clientCtx(f.aUser);
   expect(await recordClientFeedback(client, { number: d.number, locale: 'ru', helpful: true })).toEqual({ counted: true });
   expect(await recordClientFeedback(client, { number: d.number, locale: 'ru', helpful: false, reason: 'unclear' })).toEqual({ counted: false });
-  expect(await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1) })).toEqual({ counted: true });
-  expect(await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1) })).toEqual({ counted: false });
+  expect(await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1), reader: hash(1) })).toEqual({ counted: true });
+  expect(await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1), reader: hash(1) })).toEqual({ counted: false });
   expect(await rows(d.articleId)).toHaveLength(2);
   // Другой читатель голосует сам за себя; новая версия статьи принимает голос того же читателя заново.
   expect(await recordClientFeedback(await clientCtx(f.bUser), { number: d.number, locale: 'ru', helpful: true })).toEqual({ counted: true });
@@ -128,9 +128,9 @@ test('second vote for the same version is not counted', async () => {
 test('reason is required for a bad rating and refused for a good one', async () => {
   const d = await article('public');
   const client = await clientCtx(f.aUser);
-  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: false }, { hash: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: true, reason: 'outdated' }, { hash: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
-  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: false, reason: 'boring' }, { hash: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: false }, { hash: hash(1), reader: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: true, reason: 'outdated' }, { hash: hash(1), reader: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: false, reason: 'boring' }, { hash: hash(1), reader: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(recordClientFeedback(client, { number: d.number, locale: 'ru', helpful: false })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(recordClientFeedback(client, { number: d.number, locale: 'ru', helpful: true, reason: 'unclear' })).rejects.toMatchObject({ code: 'invalid_input' });
   expect(await rows(d.articleId)).toEqual([]);
@@ -147,7 +147,7 @@ test('reason is required for a bad rating and refused for a good one', async () 
 
 test('comment from a visitor is refused', async () => {
   const d = await article('public');
-  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: false, reason: 'unclear', comment: 'текст' }, { hash: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(publicFeedback({ number: d.number, locale: 'ru', helpful: false, reason: 'unclear', comment: 'текст' }, { hash: hash(1), reader: hash(1) })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(withActor(VISITOR, (tx) => addFeedbackTx(tx, { articleNumber: d.number, locale: 'ru', helpful: false, reason: 'unclear', comment: 'текст', visitorHash: hash(1) }))).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(
     pools.root.query(`insert into hdk_feedback (article_id, version_id, article_number, locale, visitor_hash, helpful, reason, comment) values ($1, $2, $3, 'ru', $4, false, 'unclear', 'текст')`, [d.articleId, d.versionId, d.number, hash(1)]),
@@ -200,6 +200,42 @@ test('three bad ratings from different readers in 30 days mark needs review, wri
   expect((await counts(d.articleId)).needs_review_reason).toBeNull();
 });
 
+test('one address with three browsers is one reader for the threshold, IPv6 counted by its /64 network', async () => {
+  // Проход исправлений K3 и K4, находка B-I2 (решение 0239): строку браузера посетитель задаёт сам, поэтому порог
+  // "три разных читателя" различает посетителей только по адресу (IPv6 по сети /64) с суточной солью.
+  const d = await article('public');
+  const post = (ua: string, ip: string) =>
+    handlePublicFeedback(
+      new Request('http://localhost/api/kb/feedback', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, 'user-agent': ua },
+        body: JSON.stringify({ number: d.number, locale: 'ru', helpful: false, reason: 'outdated' }),
+      }),
+    );
+  for (const [ua, ip] of [
+    ['Probe/1', '203.0.113.7'],
+    ['Probe/2', '203.0.113.7'],
+    ['Probe/3', '203.0.113.7'],
+  ] as const)
+    expect(await (await post(ua, ip)).json()).toEqual({ counted: true });
+  expect(await feedbackApply(SYSTEM)).toEqual({ applied: 3, marked: 0 });
+  expect((await counts(d.articleId)).needs_review_reason).toBeNull();
+  expect(await notices('kb_verify_due')).toEqual([]);
+  // Другой адрес в той же сети /64 тот же читатель; отдельный адрес IPv4 второй читатель.
+  expect(await (await post('Probe/4', '2001:db8:1:2::7')).json()).toEqual({ counted: true });
+  expect(await (await post('Probe/5', '2001:db8:1:2::8')).json()).toEqual({ counted: true });
+  expect(await feedbackApply(SYSTEM)).toEqual({ applied: 2, marked: 0 });
+  expect((await counts(d.articleId)).needs_review_reason).toBeNull();
+  // Третий адрес: три разных читателя, пометка ставится.
+  expect(await (await post('Probe/1', '198.51.100.20')).json()).toEqual({ counted: true });
+  expect(await feedbackApply(SYSTEM)).toEqual({ applied: 1, marked: 1 });
+  expect((await counts(d.articleId)).needs_review_reason).toBe('feedback');
+  // Отпечаток читателя не содержит адреса и меняется по суткам, как отпечаток повторного голоса.
+  const readers = (await pools.root.query(`select distinct reader_hash from hdk_feedback where article_id = $1`, [d.articleId])).rows.map((r) => r.reader_hash as string);
+  expect(readers).toHaveLength(3);
+  for (const reader of readers) expect(reader).toMatch(/^[0-9a-f]{64}$/);
+});
+
 test('two bad and one old rating do not mark', async () => {
   const d = await article('public');
   await bad(d.number, 1);
@@ -207,7 +243,7 @@ test('two bad and one old rating do not mark', async () => {
   await bad(d.number, 2);
   await bad(d.number, 3);
   // Хорошая оценка в счёт не идёт.
-  await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(4) });
+  await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(4), reader: hash(4) });
   expect(await feedbackApply(SYSTEM)).toEqual({ applied: 4, marked: 0 });
   expect(await counts(d.articleId)).toEqual({ helped_count: 1, not_helped_count: 3, needs_review_reason: null });
   expect(await audit('kb.needs_review_marked')).toEqual([]);
@@ -218,14 +254,14 @@ test('two bad and one old rating do not mark', async () => {
 
 test('apply is idempotent', async () => {
   const d = await article('public');
-  await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1) });
+  await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(1), reader: hash(1) });
   await bad(d.number, 2);
   expect(await feedbackApply(SYSTEM)).toEqual({ applied: 2, marked: 0 });
   expect(await feedbackApply(SYSTEM)).toEqual({ applied: 0, marked: 0 });
   expect(await counts(d.articleId)).toEqual({ helped_count: 1, not_helped_count: 1, needs_review_reason: null });
   expect(await notices('kb_feedback_bad')).toHaveLength(1);
   // Порции: каждая в своей транзакции, итог тот же.
-  for (let n = 10; n < 15; n += 1) await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(n) });
+  for (let n = 10; n < 15; n += 1) await publicFeedback({ number: d.number, locale: 'ru', helpful: true }, { hash: hash(n), reader: hash(n) });
   expect(await feedbackApply(SYSTEM, new Date(), { batch: 2 })).toEqual({ applied: 5, marked: 0 });
   expect((await counts(d.articleId)).helped_count).toBe(6);
   // Оценка клиента учитывается сразу, как на этапе 1; задача её второй раз не считает.

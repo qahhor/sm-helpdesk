@@ -702,6 +702,8 @@ export const kbFeedback = pgTable('hdk_feedback', {
   /** Учтена в пометке "требует проверки": ставит система. */
   markedOn: timestamp('marked_on', { withTimezone: true }),
   createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
+  /** Посетитель для порога "требует проверки": HMAC только адреса (IPv6 по /64) с суточной солью (миграция 0216). */
+  readerHash: text('reader_hash'),
 });
 
 /**

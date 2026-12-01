@@ -247,19 +247,20 @@ const feedbackInput = z.strictObject({
   helpful: z.boolean(),
   reason: z.enum(FEEDBACK_REASONS).optional(),
 });
-const visitorInput = z.strictObject({ hash: z.string().regex(/^[0-9a-f]{64}$/) });
+const visitorInput = z.strictObject({ hash: z.string().regex(/^[0-9a-f]{64}$/), reader: z.string().regex(/^[0-9a-f]{64}$/) });
 
 /**
  * Оценка статьи посетителем (POST /api/kb/feedback, сессию не читает). visitor.hash считает маршрут: HMAC адреса и
- * строки браузера с суточной солью, 64 шестнадцатеричных знака; адрес не хранится. Правила причины и повторного
- * голоса держат ядро и база (поток В, задача В1).
+ * строки браузера с суточной солью, 64 шестнадцатеричных знака; адрес не хранится. visitor.reader: HMAC только адреса
+ * (IPv6 по /64) с той же солью, по нему порог "требует проверки" различает читателей (решение 0239). Правила причины и
+ * повторного голоса держат ядро и база (поток В, задача В1).
  */
-export async function publicFeedback(input: unknown, visitor: { hash: string }): Promise<{ counted: boolean }> {
+export async function publicFeedback(input: unknown, visitor: { hash: string; reader: string }): Promise<{ counted: boolean }> {
   const parsed = feedbackInput.safeParse(input);
   const who = visitorInput.safeParse(visitor);
   if (!parsed.success || !who.success) throw new HdkError('invalid_input');
   const { number, locale, helpful, reason } = parsed.data;
-  return withActor(VISITOR, (tx) => addFeedbackTx(tx, { articleNumber: number, locale, helpful, ...(reason ? { reason } : {}), visitorHash: who.data.hash }));
+  return withActor(VISITOR, (tx) => addFeedbackTx(tx, { articleNumber: number, locale, helpful, ...(reason ? { reason } : {}), visitorHash: who.data.hash, readerHash: who.data.reader }));
 }
 
 // --- Веха K4, поток А, задача 3: поиск и подсказки по справке для посетителя (KB-07, KB-65, K-I7; решения 5 и 6

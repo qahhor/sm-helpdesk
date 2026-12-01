@@ -6,7 +6,7 @@ import type { ClientActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { env } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
-import { clientIp, consumeRateLimit, ipRateKey, problemResponse, rateKey, readLimited } from '@/modules/hdc/api';
+import { clientIp, consumeRateLimit, ipBucket, ipRateKey, problemResponse, rateKey, readLimited } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { addFeedbackTx, applyFeedbackTx } from '../core/feedback';
@@ -99,10 +99,23 @@ export async function recordClientFeedback(ctx: Pick<ClientContext, 'actor'>, in
  * из ENCRYPTION_KEY. Адрес не хранится; на следующий день отпечаток другой, связать оценки разных дней нельзя.
  */
 export function visitorHash(request: Request, now: Date = new Date()): string {
-  const key = createHmac('sha256', Buffer.from(env.ENCRYPTION_KEY, 'base64')).update('hdk:feedback-visitor').digest();
-  const salt = createHmac('sha256', key).update(now.toISOString().slice(0, 10)).digest();
   const ip = clientIp(request.headers) ?? 'unknown';
-  return createHmac('sha256', salt).update(`${ip}\n${request.headers.get('user-agent') ?? ''}`).digest('hex');
+  return createHmac('sha256', daySalt(now)).update(`${ip}\n${request.headers.get('user-agent') ?? ''}`).digest('hex');
+}
+
+/** Суточная соль отпечатков посетителя: ключ выведен из ENCRYPTION_KEY, на следующий день соль другая. */
+function daySalt(now: Date): Buffer {
+  const key = createHmac('sha256', Buffer.from(env.ENCRYPTION_KEY, 'base64')).update('hdk:feedback-visitor').digest();
+  return createHmac('sha256', key).update(now.toISOString().slice(0, 10)).digest();
+}
+
+/**
+ * Отпечаток читателя для порога "требует проверки" (проход исправлений K3 и K4, находка B-I2; решение 0239): HMAC только
+ * адреса (IPv4 целиком, IPv6 по сети /64, как счётчики частоты) с той же суточной солью. Строку браузера посетитель
+ * задаёт сам, поэтому в порог она не входит: три строки браузера с одного адреса это один читатель.
+ */
+export function readerHash(request: Request, now: Date = new Date()): string {
+  return createHmac('sha256', daySalt(now)).update(`reader\n${ipBucket(clientIp(request.headers))}`).digest('hex');
 }
 
 const BODY_LIMIT = 2048;
@@ -142,7 +155,7 @@ export async function handlePublicFeedback(request: Request): Promise<Response> 
     return Response.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
   try {
-    const { counted } = await publicFeedback(body, { hash: visitorHash(request) });
+    const { counted } = await publicFeedback(body, { hash: visitorHash(request), reader: readerHash(request) });
     return Response.json({ counted }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (!isHdkError(error)) throw error;

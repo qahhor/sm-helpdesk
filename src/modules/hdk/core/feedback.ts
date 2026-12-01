@@ -22,6 +22,8 @@ export type AddFeedbackInput = {
   comment?: string;
   /** Посетитель: HMAC адреса и строки браузера с суточной солью. У клиента нет: читателя задаёт актор транзакции. */
   visitorHash?: string;
+  /** Посетитель: HMAC только адреса с суточной солью, по нему порог различает читателей. Обязателен вместе с visitorHash. */
+  readerHash?: string;
 };
 
 /**
@@ -36,9 +38,10 @@ export async function addFeedbackTx(tx: Tx, input: AddFeedbackInput): Promise<{ 
   if (!reasonOk || !commentOk) throw new HdkError('invalid_input');
 
   if (input.visitorHash !== undefined) {
+    if (input.readerHash === undefined) throw new HdkError('invalid_input');
     // Посетитель таблицу не пишет: строку добавляет функция базы, она же ищет копию с аудиторией public.
     const rows = await tx.execute<{ added: boolean | null }>(
-      sql`select app.kb_feedback_add_public(${input.articleNumber}::bigint, ${input.locale}, ${input.helpful}, ${input.reason ?? null}, ${input.visitorHash}) as added`,
+      sql`select app.kb_feedback_add_public(${input.articleNumber}::bigint, ${input.locale}, ${input.helpful}, ${input.reason ?? null}, ${input.visitorHash}, ${input.readerHash}) as added`,
     );
     const added = rows.rows[0]?.added ?? null;
     if (added === null) throw new HdkError('not_found');
@@ -117,7 +120,9 @@ export async function applyFeedbackTx(tx: Tx, now: Date, scope: { articleId?: st
 
     const since = new Date(now.getTime() - FEEDBACK_WINDOW_DAYS * 24 * 60 * 60_000).toISOString();
     const fresh = sql`article_id = ${articleId}::uuid and not helpful and applied_on is not null and marked_on is null and created_on > ${since}::timestamptz`;
-    const readers = await tx.execute<{ readers: number }>(sql`select count(distinct coalesce(user_id::text, visitor_hash))::int as readers from hdk_feedback where ${fresh}`);
+    // Читатель: клиент или адрес посетителя (reader_hash, решение 0239). Строки прежнего кода без reader_hash считаются
+    // по отпечатку повторного голоса, как до миграции 0216.
+    const readers = await tx.execute<{ readers: number }>(sql`select count(distinct coalesce(user_id::text, reader_hash, visitor_hash))::int as readers from hdk_feedback where ${fresh}`);
     if (Number(readers.rows[0]?.readers ?? 0) >= FEEDBACK_BAD_THRESHOLD && (await markNeedsReviewTx(tx, { reason: 'feedback', articleIds: [articleId] })) > 0) {
       // Оценки вошли в пометку: после подтверждения владельца следующую пометку ставят три новые.
       await tx.execute(sql`update hdk_feedback set marked_on = ${at}::timestamptz where ${fresh}`);

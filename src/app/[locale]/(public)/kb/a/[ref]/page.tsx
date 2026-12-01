@@ -1,0 +1,125 @@
+import type { Metadata } from 'next';
+import { notFound, permanentRedirect } from 'next/navigation';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { cache } from 'react';
+import { getEnv } from '@/env';
+import { formatDate } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
+import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicSectionPath } from '@/modules/hdk/api/public';
+import { Alert } from '@/ui/components/alert';
+import { Card, CardContent } from '@/ui/components/card';
+import { DocView } from '@/ui/doc/DocView';
+import { ArticleHeader } from '@/ui/reader/ArticleHeader';
+import { ArticleList } from '@/ui/reader/ArticleList';
+import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
+
+// Статья открытой справки /{язык}/kb/a/{номер}-{slug} (веха K3, задача Б1; ТЗ 18.9; KB-42, KB-64). Текст только из
+// hdk_published от посетителя (publicArticlePage). Статья ищется по номеру, slug сверяется: прежний и пропущенный slug
+// и архивная статья с видимой заменой отвечают 308. Клиентская, внутренняя, архивная статья, черновик и неверный номер
+// неотличимы: "не найдено" (решение 4 плана K3). Запасной язык и машинный перевод закрыты от индексации, canonical
+// стоит на адрес показанного языка (решение 6). Документ рисуется компонентами (DocView), HTML из него не вставляется.
+
+// Одно чтение на запрос для заголовка страницы и самой страницы (память запроса React, не кеш данных).
+const load = cache((ref: string, locale: Locale) => publicArticlePage({ ref, locale }));
+
+export async function generateMetadata({ params }: PageProps<'/[locale]/kb/a/[ref]'>): Promise<Metadata> {
+  const locale = (await getLocale()) as Locale;
+  const found = await load((await params).ref, locale);
+  if (found?.kind !== 'article') return {};
+  const t = await getTranslations('kbReader');
+  return {
+    title: t('meta.page', { title: found.title }),
+    ...(found.summary ? { description: found.summary } : {}),
+    alternates: { canonical: absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug)) },
+    ...(found.isFallback || found.isMachine ? { robots: { index: false, follow: true } } : {}),
+  };
+}
+
+export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/a/[ref]'>) {
+  const locale = (await getLocale()) as Locale;
+  const found = await load((await params).ref, locale);
+  if (!found) notFound();
+  if (found.kind === 'moved') permanentRedirect(found.to);
+  const article = found;
+  const t = await getTranslations('kbReader');
+  // Ссылки на статьи (K-T3): заголовок и адрес только у статей, копия которых видна посетителю.
+  const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
+  const links = numbers.length > 0 ? await publicArticleLinks({ numbers, locale }) : new Map<number, { title: string; href: string }>();
+  const address = publicArticlePath(locale, article.number, article.slug);
+  const original = publicArticlePath(article.originalLocale, article.number, '');
+  const languageName = (code: Locale) => t(`languages.${code}`);
+  const originalLink = (
+    <a href={original} className="font-semibold underline" hrefLang={article.originalLocale}>
+      {t('article.original', { language: languageName(article.originalLocale) })}
+    </a>
+  );
+
+  return (
+    <article className="flex flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
+      <Breadcrumbs
+        label={t('breadcrumbs.label')}
+        items={[{ label: t('breadcrumbs.home'), href: publicHomePath(locale) }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: publicSectionPath(locale, crumb.number, crumb.slug) }))]}
+      />
+      <ArticleHeader
+        title={article.title}
+        locale={article.locale}
+        meta={[t('article.updated', { date: formatDate(article.publishedOn, locale) }), ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : [])]}
+        summary={article.summary}
+        summaryLabel={t('article.summary')}
+        notices={
+          <>
+            {article.isFallback && (
+              <Alert tone="info">
+                <span data-testid="reader-fallback-note">{t('article.notTranslated', { language: languageName(article.locale) })}</span>
+              </Alert>
+            )}
+            {article.isMachine && (
+              <Alert tone="info">
+                {t('article.machine')} {originalLink}
+              </Alert>
+            )}
+            {article.isOutdated && (
+              <Alert tone="info">
+                {t('article.outdated')} {originalLink}
+              </Alert>
+            )}
+          </>
+        }
+      />
+      <Card>
+        <CardContent className="pt-6" lang={article.locale}>
+          <DocView
+            doc={article.doc}
+            hideEmptySections
+            labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
+            // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
+            videoFrames
+            articleLinks={(n) => links.get(n) ?? null}
+            // Файл отдаёт маршрут files/[id] после проверки, что он упомянут в копии, видимой посетителю (решение 7).
+            imageSrc={(fileId) => `${address}/files/${fileId.toLowerCase()}`}
+          />
+        </CardContent>
+      </Card>
+      {/* МЕСТО ПОТОКА В (K3): блок оценки статьи "Статья помогла?" (src/ui/reader/FeedbackForm.tsx), актор public,
+          POST /api/kb/feedback с номером article.number и языком article.locale. Комментариев на открытой странице
+          нет (KB-60). Вставляется координатором при слиянии, отдельной карточкой на этом месте. */}
+      {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
+      {article.more.length > 0 && (
+        <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
+          <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">
+            {t('article.related')}
+          </h2>
+          <ArticleList
+            testId="reader-related-list"
+            items={article.more.map((card) => ({
+              href: publicArticlePath(locale, card.number, card.slug),
+              title: card.title,
+              summary: card.summary,
+              ...(card.locale !== locale ? { lang: card.locale } : {}),
+            }))}
+          />
+        </section>
+      )}
+    </article>
+  );
+}

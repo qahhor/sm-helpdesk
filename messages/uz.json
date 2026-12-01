@@ -173,6 +173,7 @@
       "tickets": "Murojaatlar",
       "ideas": "G'oyalar",
       "profile": "Profil",
+      "help": "Yordam",
       "label": "Asosiy menyu"
     },
     "tickets": {
@@ -6524,7 +6525,75 @@
     "search": {},
     "answer": {}
   },
-  "kbReader": {},
+  "kbReader": {
+    "brand": "Yordam",
+    "meta": {
+      "title": "Smartup yordami",
+      "page": "{title} - Smartup yordami"
+    },
+    "home": {
+      "title": "Qanday yordam kerak?",
+      "lead": "Smartup bo'yicha yo'riqnomalar va ko'p beriladigan savollarga javoblar.",
+      "sections": "Bo'limlar",
+      "empty": {
+        "title": "Hozircha maqolalar yo'q",
+        "text": "Birinchi maqolalarni tayyorlayapmiz. Yordam hozir kerakmi? Murojaat yarating."
+      }
+    },
+    "count": "{count, plural, other {# ta maqola}}",
+    "section": {
+      "children": "Ichki bo'limlar",
+      "articles": "Maqolalar"
+    },
+    "breadcrumbs": {
+      "label": "Sahifaga yo'l",
+      "home": "Yordam"
+    },
+    "article": {
+      "updated": "Yangilangan: {date}",
+      "productVersion": "Smartup {version} versiyasi uchun dolzarb",
+      "summary": "Qisqacha",
+      "notTranslated": "Maqola hali tilingizga tarjima qilinmagan. Matn shu tilda ko'rsatilgan: {language}.",
+      "machine": "Mashina tarjimasi.",
+      "outdated": "Tarjima asl nusxadan orqada qolishi mumkin.",
+      "original": "Asl nusxa: {language}",
+      "related": "Shu bo'limda yana",
+      "fallback": "Shu tilda ko'rsatilgan: {language}"
+    },
+    "languages": {
+      "ru": "rus tili",
+      "uz": "o'zbek tili",
+      "en": "ingliz tili"
+    },
+    "view": {
+      "warning": "Diqqat",
+      "info": "Eslatma",
+      "step": "{n}-qadam",
+      "articleUnavailable": "Maqola mavjud emas",
+      "video": "Video saytida koʻrish",
+      "videoPlay": "Videoni koʻrish"
+    },
+    "ask": {
+      "title": "Javob topilmadimi?",
+      "button": "Murojaat yaratish"
+    },
+    "account": {
+      "signIn": "Kabinetga kirish",
+      "cabinet": "Kabinetga",
+      "workplace": "Ish joyiga"
+    },
+    "language": {
+      "label": "Sahifa tili"
+    },
+    "notFound": {
+      "title": "Sahifa topilmadi",
+      "text": "Ochiq yordamda bunday sahifa yo'q. Maqola mijozlar uchun bo'lsa, kabinetga kiring.",
+      "home": "Yordamga"
+    },
+    "archived": {
+      "replacement": "Uning o'rniga o'qing:"
+    }
+  },
   "kbFeedback": {},
   "kbComments": {}
 }

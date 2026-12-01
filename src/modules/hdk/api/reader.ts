@@ -75,3 +75,6 @@ export async function clientHelpArticleLinks(ctx: Pick<ClientContext, 'actor'>, 
   const targets = await withActor(zone.reader, (tx) => readerLinkTargetsTx(tx, numbers, locale));
   return new Map([...targets].map(([number, target]) => [number, { title: target.title, href: helpArticlePath(locale, number, target.slug) }]));
 }
+
+// Адреса кабинета строит только urls.ts: страницы кабинета берут построитель отсюда (как открытая зона из api/public).
+export { helpArticlePath, helpSectionPath } from '../urls';

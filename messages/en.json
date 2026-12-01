@@ -173,6 +173,7 @@
       "tickets": "Requests",
       "ideas": "Ideas",
       "profile": "Profile",
+      "help": "Help",
       "label": "Main menu"
     },
     "tickets": {
@@ -6524,7 +6525,75 @@
     "search": {},
     "answer": {}
   },
-  "kbReader": {},
+  "kbReader": {
+    "brand": "Help",
+    "meta": {
+      "title": "Smartup Help",
+      "page": "{title} - Smartup Help"
+    },
+    "home": {
+      "title": "How can we help?",
+      "lead": "Guides and answers to common questions about Smartup.",
+      "sections": "Sections",
+      "empty": {
+        "title": "No articles yet",
+        "text": "We are preparing the first articles. Need help now? Create a request."
+      }
+    },
+    "count": "{count, plural, one {# article} other {# articles}}",
+    "section": {
+      "children": "Subsections",
+      "articles": "Articles"
+    },
+    "breadcrumbs": {
+      "label": "Path to this page",
+      "home": "Help"
+    },
+    "article": {
+      "updated": "Updated {date}",
+      "productVersion": "Applies to Smartup version {version}",
+      "summary": "In short",
+      "notTranslated": "This article is not translated into your language yet. Shown in: {language}.",
+      "machine": "Machine translation.",
+      "outdated": "The translation may lag behind the original.",
+      "original": "Original: {language}",
+      "related": "More in this section",
+      "fallback": "Shown in: {language}"
+    },
+    "languages": {
+      "ru": "Russian",
+      "uz": "Uzbek",
+      "en": "English"
+    },
+    "view": {
+      "warning": "Warning",
+      "info": "Note",
+      "step": "Step {n}",
+      "articleUnavailable": "Article unavailable",
+      "video": "Watch on the video site",
+      "videoPlay": "Play video"
+    },
+    "ask": {
+      "title": "Did not find an answer?",
+      "button": "Create a request"
+    },
+    "account": {
+      "signIn": "Sign in to the portal",
+      "cabinet": "To the portal",
+      "workplace": "To workspace"
+    },
+    "language": {
+      "label": "Page language"
+    },
+    "notFound": {
+      "title": "Page not found",
+      "text": "There is no such page in the open help. If the article is for customers, sign in to the portal.",
+      "home": "To help"
+    },
+    "archived": {
+      "replacement": "Read this instead:"
+    }
+  },
   "kbFeedback": {},
   "kbComments": {}
 }

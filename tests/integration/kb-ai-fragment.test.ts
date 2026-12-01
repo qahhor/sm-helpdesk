@@ -9,6 +9,7 @@ import { assistantSolution } from '@/modules/hdk/api/assistant';
 import { clientAssistantArticle, clientSolutionPage } from '@/modules/hdk/api/client';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
 import { searchKb } from '@/modules/hdk/api/kb-search';
+import { clientHelpArticle } from '@/modules/hdk/api/reader';
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { relatedSolutions, suggestForClient, suggestForWidget } from '@/modules/hdk/api/suggest';
@@ -93,6 +94,9 @@ test('фрагмент не виден клиенту в подсказке фо
   expect((await clientSolutionPage(ctx, { ref: String(faq.number), locale: 'ru' }))?.kind).toBe('archived');
   await archiveSolution(staffCtx(f.care), { number: fragment.number });
   expect(await clientSolutionPage(ctx, { ref: String(fragment.number), locale: 'ru' })).toBeNull();
+  // Страница статьи кабинета K3 (/help/a): то же правило (находка B-M1 прохода исправлений).
+  expect((await clientHelpArticle(ctx, { ref: String(faq.number), locale: 'ru' }))?.kind).toBe('archived');
+  expect(await clientHelpArticle(ctx, { ref: String(fragment.number), locale: 'ru' })).toBeNull();
 });
 
 test('помощник отвечает утверждённым текстом фрагмента: в сообщении и письме без ссылки на страницу', async () => {

@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import type { KbAudience } from '../pref';
+import { type KbAudience, READER_TYPES } from '../pref';
 import { kbArticles, kbRedirects } from '../schema';
 
 // Модуль hdk, слой core: прежние адреса справки (веха K3, задача А2; KB-42, K-T3, K-I14; решения 2-4 плана K3,
@@ -34,7 +34,8 @@ export async function countHitTx(tx: Tx, redirectId: string): Promise<void> {
  * Архивная статья с номером number, которая была опубликована с одной из аудиторий audiences: её замена (KB-24,
  * решение 0212, пункт 15) или null, если статьи с таким прошлым нет. Открытая зона передаёт только public: номер
  * клиентской и внутренней статьи не должен выдавать себя перенаправлением. Статья, у которой не было опубликованной
- * версии, не считается. Читает система; видна ли замена запросившему, проверяет вызывающий его актором.
+ * версии, и статья вида не для чтения (фрагмент для AI) не считаются. Читает система; видна ли замена запросившему,
+ * проверяет вызывающий его актором.
  */
 export async function archivedArticleTx(tx: Tx, number: number, audiences: readonly KbAudience[]): Promise<{ replacedById: string | null } | null> {
   if (audiences.length === 0) return null;
@@ -46,6 +47,8 @@ export async function archivedArticleTx(tx: Tx, number: number, audiences: reado
         eq(kbArticles.number, number),
         eq(kbArticles.status, 'archived'),
         inArray(kbArticles.audience, [...audiences]),
+        // Только вид для чтения: архивный фрагмент для AI читателю "не найдено", как живой (решение 0237, п. 4).
+        inArray(kbArticles.type, [...READER_TYPES]),
         sql`exists (select 1 from hdk_article_versions v where v.article_id = ${kbArticles.articleId} and v.state in ('published', 'superseded'))`,
       ),
     )

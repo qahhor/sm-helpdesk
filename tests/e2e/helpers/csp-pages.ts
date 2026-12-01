@@ -105,6 +105,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/templates/[id]`, path: '/ru/agent/kb/templates/019ad000-0000-7000-8000-000000000001', who: 'admin', walk: true },
   // Согласование (веха K2, задача 7): "Мои задачи" и страница рецензии решения.
   { route: `${A}/kb/tasks`, path: '/ru/agent/kb/tasks', who: 'admin' },
+  // Очередь модерации комментариев клиентов к статьям (веха K3, задача В2).
+  { route: `${A}/kb/comments`, path: '/ru/agent/kb/comments', who: 'admin' },
   { route: `${A}/kb/review/[number]`, path: '/ru/agent/kb/review/{solution}', who: 'admin', walk: true },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
@@ -181,6 +183,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/tickets/[number]', path: '/api/embed/tickets/{clientTicket}', who: 'guest' },
   { route: 'api/health', path: '/api/health', who: 'guest' },
   { route: 'api/ideas/similar', path: '/api/ideas/similar', who: 'client' },
+  // Оценка статьи посетителем (веха K3, задача В1): только POST, GET отвечает 405.
+  { route: 'api/kb/feedback', path: '/api/kb/feedback', who: 'guest' },
   // Сервер MCP: только POST по токену AI-сотрудника, GET отвечает 405 (план M8b, решение 4).
   { route: 'api/mcp', path: '/api/mcp', who: 'guest' },
   { route: 'api/ready', path: '/api/ready', who: 'guest' },

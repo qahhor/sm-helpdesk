@@ -254,3 +254,39 @@ test('level change without a fresh sign-in is refused', async () => {
   // Не управляющий пространством уровни не меняет даже со свежим входом.
   await expect(setRoleLevel(staffCtx(await staffWithRole('care')), { code: 'internal', role: 'product', level: 1 })).rejects.toMatchObject({ code: 'forbidden' });
 });
+
+// Волна W15, строка A1.5 (долг K0 B6; решение 0224): смена max_audience пространства каскадом (hdk_articles_f5) меняет
+// у его статей только повтор space_max_audience. Это не правка статьи: "обновлено" и автор последней правки остаются,
+// иначе у всех статей пространства разом менялась бы дата и порядок выдачи агенту. Обычная правка метит строку, как раньше.
+test('changing max_audience of a space does not rewrite modified_on and modified_by of its articles and copies', async () => {
+  const admin = staffCtx(await staffWithRole('admin'));
+  const author = await staffWithRole('agent_l1');
+  const article = (await asActor(pools.app, author.actor, (c) => c.query(`insert into hdk_articles (audience, original_locale) values ('internal', 'ru') returning article_id, number`))).rows[0];
+  const doc = { version: 1, blocks: [{ type: 'paragraph', attrs: { id: 'stamp00001' }, content: [{ type: 'text', text: 'Текст' }] }] };
+  const version = (
+    await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, 'Статья', $2, 'published') returning version_id`, [article.article_id, doc])
+  ).rows[0].version_id;
+  await pools.root.query(
+    `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale) values ($1, $2, 'ru', $3, 'internal', 'Статья', $4, 'Текст', 'statya', 'ru')`,
+    [article.article_id, article.number, version, doc],
+  );
+  const stamps = async () => ({
+    article: (await pools.root.query(`select modified_on::text as on, modified_by as by, space_max_audience as max from hdk_articles where article_id = $1`, [article.article_id])).rows[0],
+    copy: (await pools.root.query(`select modified_on::text as on, modified_by as by from hdk_published where article_id = $1`, [article.article_id])).rows[0],
+  });
+  const before = await stamps();
+  expect(before.article).toMatchObject({ by: author.userId, max: 'internal' });
+
+  await saveSpace(admin, { code: 'internal', names: { ru: 'Внутреннее' }, maxAudience: 'clients' });
+
+  const after = await stamps();
+  // Каскад дошёл: повтор аудитории пространства новый, а отметки правки прежние.
+  expect(after.article.max).toBe('clients');
+  expect({ on: after.article.on, by: after.article.by }).toEqual({ on: before.article.on, by: before.article.by });
+  expect(after.copy).toEqual(before.copy);
+  // Правка самой статьи (модуль, аудитория, архив) метит строку, как раньше, даже вместе с каскадной колонкой.
+  await asActor(pools.app, admin.actor, (c) => c.query(`update hdk_articles set staff_useful_count = staff_useful_count + 1 where article_id = $1`, [article.article_id]));
+  const edited = await stamps();
+  expect(edited.article.by).toBe(admin.actor.userId);
+  expect(edited.article.on).not.toBe(before.article.on);
+});

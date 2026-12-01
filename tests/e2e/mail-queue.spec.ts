@@ -15,6 +15,16 @@ test.beforeEach(({}, testInfo) => {
 });
 // Повтор отправки требует свежего входа: тест входит сам.
 test.use({ storageState: { cookies: [], origins: [] } });
+// Тесты файла идут по очереди в одном воркере (волна W15, B2.4; решение 0227): вкладка "Ошибки доставки" одна на всю
+// базу, а столбец "Выбрать" появляется у всей таблицы, когда в ней есть хоть одно письмо для повтора. При трёх воркерах
+// письмо теста повтора попадало в таблицу теста ширины и меняло её столбцы (отчёт W14, находка 4).
+test.describe.configure({ mode: 'default' });
+// Письма для повтора, оставшиеся от прерванных прогонов этого файла, уходят из вкладки ошибок: иначе тест ширины
+// зависел бы от того, чем кончился прошлый прогон. Только свои адреса. Тесты файла идут по очереди, поэтому писем
+// идущего теста в этот момент нет (кроме запуска с --repeat-each на нескольких воркерах: так файл не запускают).
+test.beforeAll(async () => {
+  await dbRows(`update hdn_outbox set status = 'skipped' where recipient like 'duty-%@queue-e2e.test' and status = 'failed' and sent_on is null`);
+});
 
 const SHOTS = process.env.MAIL_QUEUE_SHOTS;
 const main = (page: Page) => page.getByRole('main');
@@ -93,6 +103,42 @@ test('admin opens mail queue from mail settings and sees a bounced letter with i
     }
     expect(await seriousAxe(page), `ширина ${width}`).toEqual([]);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/mail-queue-${width}.png`, fullPage: true });
+  }
+});
+
+// Та же проверка ширины, когда во вкладке есть письмо для повтора и у таблицы появился столбец "Выбрать" (волна W15,
+// B2.4). Письмо для повтора ставит сам тест, поэтому итог не зависит от соседей. Сейчас причина на ширине 1280 уходит
+// за правый край окна: это ошибка вёрстки таблицы (QueueTable.tsx), а не теста; исправление вне потока B2 (решение
+// 0227). Тест помечен ожидаемым падением: когда таблицу исправят, Playwright сообщит о неожиданном успехе, и пометку
+// надо снять.
+test('reason stays inside the window when the failed tab has a letter to send again', async ({ page, browser }) => {
+  test.fail(true, 'столбец "Выбрать" выталкивает причину за край окна на ширине 1280: ошибка вёрстки, решение 0227');
+  const number = await createClientTicket(browser, 'Письмо для повтора рядом с длинной причиной');
+  const ticketId = await ticketIdOf(number);
+  const long = await oncallRow({
+    ticketId,
+    status: 'failed',
+    lastError: `bounced: 550 5.1.1 <ivan.petrov@client-e2e.uz>: Recipient address rejected. ${'Mailbox temporarily unavailable, please try again later. '.repeat(4)}`,
+    sentOn: true,
+  });
+  const again = await oncallRow({ ticketId, status: 'failed', lastError: 'код 503' });
+  try {
+    await signInStaff(page, staffAccount('admin'));
+    for (const width of [360, 600, 768, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/ru/agent/settings/mail/queue?tab=failed');
+      // Столбец выбора есть: письмо для повтора с флажком в таблице или в узкой карточке.
+      await expect(entry(page, again.address).getByRole('checkbox')).toBeVisible();
+      expect.soft(await fits(page), `ширина ${width}`).toBe(true);
+      const layout = await reasonLayout(page, long.address);
+      expect.soft(layout.left, `ширина ${width}`).toBeGreaterThanOrEqual(0);
+      expect.soft(layout.right, `ширина ${width}`).toBeLessThanOrEqual(layout.viewport);
+      expect.soft(layout.width, `ширина ${width}`).toBeGreaterThanOrEqual(240);
+      expect.soft(layout.height, `ширина ${width}`).toBeLessThanOrEqual(400);
+    }
+  } finally {
+    // Письмо для повтора не остаётся во вкладке ошибок для следующих тестов и прогонов.
+    await dbRows(`update hdn_outbox set status = 'skipped' where outbox_id = $1`, [again.id]);
   }
 });
 

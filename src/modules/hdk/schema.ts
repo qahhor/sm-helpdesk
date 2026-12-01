@@ -10,7 +10,9 @@ import type {
   DeflectionZone,
   FileMime,
   FileScanStatus,
+  KbActorKind,
   KbAudience,
+  KbSearchZone,
   KbSpaceRole,
   MediaAlt,
   NeedsReviewReason,
@@ -587,5 +589,30 @@ export const kbReviewComments = pgTable('hdk_review_comments', {
   blockId: text('block_id'),
   body: text('body').notNull(),
   resolvedOn: timestamp('resolved_on', { withTimezone: true }),
+  ...stampColumns,
+});
+
+// --- Журнал поиска по справке (веха K4, задача 4; миграция 0205) ---
+
+/**
+ * Журнал поиска (KB-49): запрос после маски данных, язык, вид спрашивающего, зона, число результатов, выбранная
+ * статья, ответ AI и его оценка. Пользователя, организации, адреса и сессии нет. Пишет система, читает сотрудник с
+ * уровнем 2 хотя бы в одном пространстве; хранится 13 месяцев.
+ */
+export const kbSearchLog = pgTable('hdk_search_log', {
+  /** Случайный идентификатор (не uuidv7): уходит в браузер вместе с выдачей. */
+  logId: uuid('log_id')
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  clickedArticleId: uuid('clicked_article_id'),
+  queryClean: text('query_clean').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  actorKind: text('actor_kind').$type<KbActorKind>().notNull(),
+  zone: text('zone').$type<KbSearchZone>().notNull(),
+  resultsCount: integer('results_count').notNull(),
+  clickedOn: timestamp('clicked_on', { withTimezone: true }),
+  aiAnswered: boolean('ai_answered'),
+  /** Истина: ответ помог; ложь: не помог. */
+  aiRating: boolean('ai_rating'),
   ...stampColumns,
 });

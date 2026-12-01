@@ -181,6 +181,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/tickets/[number]', path: '/api/embed/tickets/{clientTicket}', who: 'guest' },
   { route: 'api/health', path: '/api/health', who: 'guest' },
   { route: 'api/ideas/similar', path: '/api/ideas/similar', who: 'client' },
+  // Отметка выбранной статьи в журнале поиска: только POST, GET отвечает 405 (веха K4, задача 4).
+  { route: 'api/kb/search/click', path: '/api/kb/search/click', who: 'guest' },
   // Сервер MCP: только POST по токену AI-сотрудника, GET отвечает 405 (план M8b, решение 4).
   { route: 'api/mcp', path: '/api/mcp', who: 'guest' },
   { route: 'api/ready', path: '/api/ready', who: 'guest' },

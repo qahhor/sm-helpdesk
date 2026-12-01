@@ -23,6 +23,7 @@ import { runAnnouncementTranslationJob, runProblemTranslationJob } from '@/modul
 import { runBroadcastJob, runBroadcastTranslationJob, sweepBroadcasts } from '@/modules/hdp/api/broadcast-jobs';
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
+import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
 import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
 import { freshnessSweep } from '@/modules/hdk/api/freshness';
@@ -468,6 +469,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('webhook_deliveries', 'доставки вебхуков старше 30 суток', () => cleanupWebhookDeliveries(system)),
       // Тексты запросов подсказки без результата хранятся 90 суток (план W6, ответ владельца 0070, пункт 5).
       step('suggest_misses', 'запросы подсказки без результата старше 90 суток', () => cleanupSuggestMisses(system)),
+      // Журнал поиска по справке хранится 13 месяцев (веха K4, решение 7 плана).
+      step('search_log', 'строки журнала поиска старше 13 месяцев', () => cleanupSearchLog(system)),
       // Отметки ресурсов снятых серверов хранятся 7 суток (независимая проверка M9, M2; решение 0145).
       step('host_marks', 'отметки ресурсов серверов старше 7 суток', () => cleanupHostMarks(system)),
       // Журнал аудита хранится 3 года (ТЗ 14.6, решение владельца 24.11.2026).

@@ -49,7 +49,7 @@ export async function TopBar({
         <Logo onDark withProductName className="max-tablet:[&>span]:sr-only" />
       </Link>
       <nav aria-label={t('agent.nav.sections')} className="flex items-center">
-        <SectionsMenu groups={groups} sectionsLabel={t('agent.nav.sections')} emptyLabel={t('agent.nav.soon')} />
+        <SectionsMenu groups={groups} sectionsLabel={t('agent.nav.sections')} emptyLabel={t('agent.nav.soon')} loadingLabel={t('agent.nav.menuLoading')} failedLabel={t('agent.nav.menuFailed')} />
       </nav>
       <div className="ms-auto flex items-center">
         <LanguageSwitcher

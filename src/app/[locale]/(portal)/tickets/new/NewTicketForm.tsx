@@ -97,10 +97,24 @@ export function NewTicketForm(props: FormProps) {
     startTransition(() => setClient(next));
   }, [key]);
   const ready = client !== null;
+  // Клиент начал печатать раньше, чем подставился черновик (переход уступает вводу, на медленном телефоне это сотни
+  // миллисекунд): поля не пересоздаются, набранное остаётся и само становится черновиком. Подсказки виджета при этом
+  // всё равно уходят с формой (проверка W15, M1; решение 0228). После подстановки признак больше не меняется.
+  const [typedEarly, setTypedEarly] = useState(false);
   // Поля пересоздаются уже с черновиком и подсказками, но только когда есть что подставить. Без них поля те же, что
   // отрисовал сервер: вторая полная отрисовка формы не нужна (tests/e2e/new-ticket-form.spec.ts).
-  const restored = client !== null && (client.draft !== null || client.handoff !== null);
-  return <Fields key={restored ? 'client' : 'server'} {...props} draftKey={key} hydrated={ready} draft={client?.draft ?? null} handoff={client?.handoff ?? null} />;
+  const restored = client !== null && !typedEarly && (client.draft !== null || client.handoff !== null);
+  return (
+    <Fields
+      key={restored ? 'client' : 'server'}
+      {...props}
+      draftKey={key}
+      hydrated={ready}
+      draft={client?.draft ?? null}
+      handoff={client?.handoff ?? null}
+      onEarlyInput={() => setTypedEarly(true)}
+    />
+  );
 }
 
 /** Подсказки режима B в поля контекста обращения: те же имена, что у обращения из панели виджета. */
@@ -132,7 +146,8 @@ function Fields({
   hydrated,
   draft,
   handoff,
-}: FormProps & { draftKey: string; hydrated: boolean; draft: Draft | null; handoff: WidgetHandoff | null }) {
+  onEarlyInput,
+}: FormProps & { draftKey: string; hydrated: boolean; draft: Draft | null; handoff: WidgetHandoff | null; onEarlyInput: () => void }) {
   const [state, action, pending] = useActionState(createTicketAction, INITIAL);
   // "Меня это тоже затронуло" идёт своим действием и только по нажатию на саму кнопку (проверка интерфейса, F1).
   const [reporting, startReport] = useTransition();
@@ -265,6 +280,7 @@ function Fields({
           ref={descriptionRef}
           value={description}
           onChange={(event) => {
+            if (!hydrated) onEarlyInput();
             setDescription(event.target.value);
             if (state.field === 'description') setAnswered(state);
           }}
@@ -311,6 +327,7 @@ function Fields({
           maxLength={200}
           value={subject}
           onChange={(event) => {
+            if (!hydrated) onEarlyInput();
             setTitle(event.target.value);
             setTitleEdited(true);
           }}

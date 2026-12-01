@@ -142,13 +142,17 @@ export function SectionsMenu({
           </div>
         </>
       )}
-      {/* Одна область объявлений: загрузка слышна программе экранного доступа, отказ виден под панелью. */}
-      <span
-        role="status"
-        className={failed ? 'absolute start-0 top-full z-50 mt-2 w-max max-w-xs rounded-control border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-card' : 'sr-only'}
-      >
-        {failed ? failedLabel : pending !== null ? loadingLabel : ''}
-      </span>
+      {/* Область объявлений есть, только пока есть что сказать: загрузка слышна программе экранного доступа, отказ
+          виден под панелью. Пустая постоянная область с ролью status была бы второй такой областью на каждой
+          странице рабочего места рядом с итогом действия самой страницы. */}
+      {(failed || pending !== null) && (
+        <span
+          role="status"
+          className={failed ? 'absolute start-0 top-full z-50 mt-2 w-max max-w-xs rounded-control border border-border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-card' : 'sr-only'}
+        >
+          {failed ? failedLabel : loadingLabel}
+        </span>
+      )}
     </div>
   );
 }

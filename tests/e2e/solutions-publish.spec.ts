@@ -174,8 +174,9 @@ test.describe('клиент', () => {
     expect(await fits(page)).toBe(true);
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations).toEqual([]);
-    await page.getByRole('button', { name: 'Помогло', exact: true }).click();
-    await expect(page.getByText('Спасибо! Рады, что получилось.')).toBeVisible();
+    // Оценка статьи веха K3 (решения 0231, 0232): "Да" вместо "Помогло" этапа 1, счётчик тот же.
+    await page.getByRole('button', { name: 'Да', exact: true }).click();
+    await expect(page.getByText('Спасибо за оценку.')).toBeVisible();
     const [row] = await dbRows<{ helped_count: number }>(`select helped_count from hdk_articles where number = $1`, [number]);
     expect(row?.helped_count).toBe(1);
   });

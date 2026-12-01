@@ -17,7 +17,7 @@ const NO_ID = '00000000-0000-7000-8000-000000000000';
  * Страницы статей, чья политика пускает кадр видео YouTube без cookie и Vimeo (решение 0209): решение клиента, решение
  * на рабочем месте и предпросмотр. Остальным страницам frame-src сайтов видео не даётся.
  */
-const VIDEO_PAGE_ROUTES = new Set(['[locale]/(portal)/help/a/[ref]', '[locale]/(agent)/agent/solutions/[number]', '[locale]/(agent)/agent/solutions/[number]/preview']);
+const VIDEO_PAGE_ROUTES = new Set(['[locale]/(portal)/help/a/[ref]', '[locale]/(public)/kb/a/[ref]', '[locale]/(agent)/agent/solutions/[number]', '[locale]/(agent)/agent/solutions/[number]/preview']);
 const VIDEO_FRAME_SRC = 'frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com https://player.vimeo.com;';
 const STATE: Record<CspWho, string | undefined> = { guest: undefined, client: CLIENT_STATE, admin: storageStateOf('admin') };
 
@@ -50,6 +50,11 @@ test.beforeAll(async ({ browser }, info) => {
     if (value === undefined) missing.add(name);
     return value ?? fallback;
   };
+  const READER = `('solution', 'instruction', 'faq', 'release_note')`;
+  const sectionOf = (audiences: string) =>
+    `select s.number || '-' || t.slug as v from hdk_published p join hdk_sections s on s.section_id = p.section_id
+       join hdk_section_translations t on t.section_id = s.section_id and t.locale = 'ru'
+      where p.audience in (${audiences}) and p.type in ${READER} order by s.number desc`;
   values = {
     embedKey,
     org: acme ?? NO_ID,
@@ -61,6 +66,11 @@ test.beforeAll(async ({ browser }, info) => {
     solution: await found('solution', `select number as v from hdk_articles order by number desc`, '999999999'),
     // Адрес решения с slug: без него страница перенаправляет на полный адрес.
     helpRef: await found('helpRef', `select article_number || '-' || slug as v from hdk_published where audience = 'clients' and locale = 'ru' order by article_number desc`, '999999999'),
+    // Открытая справка и справка кабинета (веха K3): статья вида для чтения с публичной копией и разделы, в которых есть
+    // статья, видимая читателю (раздел без неё отвечает 404, решение 0231).
+    publicRef: await found('publicRef', `select article_number || '-' || slug as v from hdk_published where audience = 'public' and locale = 'ru' and type in ${READER} order by article_number desc`, '999999999'),
+    publicSectionRef: await found('publicSectionRef', sectionOf(`'public'`), '999999999'),
+    helpSectionRef: await found('helpSectionRef', sectionOf(`'public', 'clients'`), '999999999'),
     macro: await found('macro', `select macro_id as v from hdw_macros order by created_on desc`, NO_ID),
     rule: await found('rule', `select rule_id as v from hdw_rules order by created_on desc`, NO_ID),
     webhook: await found('webhook', `select endpoint_id as v from hdw_webhook_endpoints order by created_on desc`, NO_ID),

@@ -10,3 +10,11 @@ test('страницы политики относятся к открытой �
   for (const path of ['/ru', '/ru/login', '/ru/settings', '/ru/legalese', '/legal/privacy', '/ru/x/legal/privacy'])
     expect(isPublicPath(path), path).toBe(false);
 });
+
+// Веха K3, задача Б1: открытая справка /{язык}/kb целиком в открытой зоне; кабинет (/help) и рабочее место нет.
+test('kb pages are public, help and agent are not', () => {
+  for (const path of ['/ru/kb', '/uz/kb/', '/en/kb/s/3-sklad', '/ru/kb/a/12-ostatki', '/ru/kb/a/12-ostatki/files/019ab8c0-0000-7000-8000-0000000000aa', '/ru/kb/old/page', '/ru/kb/search'])
+    expect(isPublicPath(path), path).toBe(true);
+  for (const path of ['/ru/help', '/ru/help/a/12-ostatki', '/ru/help/s/3-sklad', '/ru/agent', '/ru/agent/kb', '/ru/kbase', '/kb', '/ru/x/kb', '/ru/tickets/kb'])
+    expect(isPublicPath(path), path).toBe(false);
+});

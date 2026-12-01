@@ -1,12 +1,14 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
+import { CLIENT_STATE, signInAsCustom, uniqueSub, withOwnAddress } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { kbArticle, kbComment, kbSection } from './helpers/kb-reader';
 import { staffAccount, storageStateOf } from './helpers/staff';
 
 // Комментарии клиентов к статьям: очередь модерации сотрудника (веха K3, задача В2; KB-04, KB-60, K-T9; решение
-// 0232). Комментарии клиента кладутся в базу напрямую: блок комментариев на странице статьи кабинета ставит поток Б
-// вехи, и сценарии "клиент пишет и видит свой комментарий" и "на открытой странице нет комментариев и формы"
-// добавляются сюда после этого. Здесь: очередь видит только сотрудник с уровнем 3 в пространстве статьи, текст
-// комментария остаётся текстом, решение пишет журнал.
+// 0232). Первый сценарий кладёт комментарии в базу напрямую: очередь видит только сотрудник с уровнем 3 в пространстве
+// статьи, текст комментария остаётся текстом, решение пишет журнал. Два последних (поток Б, решение 0231) идут через
+// страницы статьи: клиент пишет в кабинете, другой клиент видит комментарий после модерации; на открытой странице
+// комментариев и формы нет.
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'сценарий рабочего места на ноутбуке');
@@ -102,4 +104,98 @@ test('moderator publishes and declines client comments, the text stays plain tex
   expect(shown.map((row) => row.comment_id)).toEqual([risky]);
   expect(Object.keys(shown[0]!).sort()).toEqual(['article_number', 'author_name', 'body', 'comment_id', 'created_on', 'is_mine', 'locale']);
   await admin.context().close();
+});
+
+test('client writes, sees pending, moderator publishes, another client sees it', async ({ browser }) => {
+  const mark = tag();
+  const section = await kbSection('clients', { ru: `Комментарии ${mark}` });
+  const a = await kbArticle({ title: `Остаток в отчёте ${mark}`, section, space: 'clients' });
+  const text = `Помог пересчёт остатка ${mark}`;
+
+  // Автор: клиент ACME Trade в кабинете.
+  const author = await (await browser.newContext({ storageState: CLIENT_STATE })).newPage();
+  await author.goto(`/ru/help/a/${a.ref}`);
+  const block = author.getByTestId('article-comments');
+  await expect(block.getByRole('heading', { level: 2, name: 'Комментарии' })).toBeVisible();
+  await expect(block).toContainText('Комментариев пока нет.');
+  await block.getByLabel('Ваш комментарий').fill(text);
+  await block.getByRole('button', { name: 'Отправить на проверку' }).click();
+  await expect(block.getByText('Комментарий отправлен. Он появится после проверки.')).toBeVisible();
+  const pending = block.locator('li[data-status="pending"]').filter({ hasText: text });
+  await expect(pending).toContainText('Ждёт проверки');
+  await expect(pending).toContainText('Вы');
+  const commentId = (await pending.getAttribute('data-comment'))!;
+  await author.reload();
+  await expect(author.getByTestId('article-comments').locator(`li[data-comment="${commentId}"]`)).toHaveAttribute('data-status', 'pending');
+
+  // Клиент другой организации до модерации комментария не видит.
+  const other = await (await browser.newContext()).newPage();
+  const sub = uniqueSub();
+  await signInAsCustom(other, { sub, name: 'Читатель справки', company_id: `8${sub.slice(-6)}`, company_name: `Другая организация ${sub.slice(-4)}` });
+  await other.goto(`/ru/help/a/${a.ref}`);
+  await expect(other.getByRole('heading', { level: 1, name: a.title })).toBeVisible();
+  await expect(other.getByTestId('article-comments')).not.toContainText(text);
+
+  // Модератор публикует из очереди.
+  const admin = await staffPage(browser, 'admin');
+  await admin.goto('/ru/agent/kb/comments');
+  await main(admin).locator(`[data-comment="${commentId}"]`).getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(main(admin).getByText('Комментарий опубликован.')).toBeVisible();
+  await admin.context().close();
+
+  // Другой клиент видит комментарий с именем автора, без организации и без признака "ждёт проверки".
+  const name = (await dbRows<{ name: string }>(`select author_name as name from hdk_comments where comment_id = $1`, [commentId]))[0]!.name;
+  await other.reload();
+  const shown = other.getByTestId('article-comments').locator(`li[data-comment="${commentId}"]`);
+  await expect(shown).toHaveAttribute('data-status', 'published');
+  await expect(shown).toContainText(text);
+  await expect(shown).toContainText(name);
+  await expect(shown).not.toContainText('Вы');
+  await expect(shown).not.toContainText('Ждёт проверки');
+  await expect(other.getByTestId('article-comments')).not.toContainText('ACME Trade');
+  // У автора тот же комментарий теперь без пометки.
+  await author.reload();
+  await expect(author.getByTestId('article-comments').locator(`li[data-comment="${commentId}"]`)).toHaveAttribute('data-status', 'published');
+  await Promise.all([author.context().close(), other.context().close()]);
+});
+
+test('public page has no comments and no form', async ({ browser }) => {
+  const mark = tag();
+  const section = await kbSection('help', { ru: `Открытые комментарии ${mark}` });
+  const a = await kbArticle({ title: `Открытая статья с отзывами ${mark}`, section });
+  const text = `Опубликованный комментарий ${mark}`;
+  await kbComment(a, text);
+
+  // Даже вошедший клиент на открытой странице видит только оценку: комментарии есть только в кабинете (KB-60).
+  const page = await (await browser.newContext({ storageState: CLIENT_STATE })).newPage();
+  await withOwnAddress(page);
+  const html = await (await page.request.get(`/ru/kb/a/${a.ref}`)).text();
+  expect(html).not.toContain(text);
+  expect(html).not.toContain('Ваш комментарий');
+  await page.goto(`/ru/kb/a/${a.ref}`);
+  await expect(page.getByRole('heading', { level: 1, name: a.title })).toBeVisible();
+  await expect(page.getByTestId('article-comments')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Комментарии' })).toHaveCount(0);
+  await expect(page.locator('textarea')).toHaveCount(0);
+  await expect(page.getByText(text)).toHaveCount(0);
+
+  // Оценка на открытой странице идёт от посетителя, без сессии и свободного текста.
+  const feedback = page.getByTestId('article-feedback');
+  await expect(feedback.getByText('Статья помогла?')).toBeVisible();
+  await feedback.getByRole('button', { name: 'Нет' }).click();
+  await expect(feedback.locator('textarea')).toHaveCount(0);
+  await feedback.getByLabel('Устарела').check();
+  await feedback.getByRole('button', { name: 'Отправить' }).click();
+  await expect(page.getByTestId('article-feedback-done')).toContainText('Спасибо. Мы проверим статью.');
+  const votes = await dbRows<{ uid: string | null; visitor: boolean; reason: string; locale: string }>(
+    `select user_id as uid, visitor_hash is not null as visitor, reason, locale from hdk_feedback where article_id = $1`,
+    [a.articleId],
+  );
+  expect(votes).toEqual([{ uid: null, visitor: true, reason: 'outdated', locale: 'ru' }]);
+
+  // В кабинете та же статья показывает комментарий и форму.
+  await page.goto(`/ru/help/a/${a.ref}`);
+  await expect(page.getByTestId('article-comments')).toContainText(text);
+  await expect(page.getByTestId('article-comments').getByLabel('Ваш комментарий')).toBeVisible();
+  await page.context().close();
 });

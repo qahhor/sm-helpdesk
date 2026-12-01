@@ -144,6 +144,28 @@ export async function bindRegulation(ctx: StaffContext, input: unknown): Promise
   }
 }
 
+/** Привязка на экране памяток: регламент, его охват, опубликован ли он и из какой памятки перенесён. */
+export type RegulationBinding = { number: number; title: string; published: boolean; moduleId: string | null; type: (typeof TICKET_TYPES)[number]; sourcePlaybookId: string | null };
+
+/**
+ * Привязки регламентов, видимые сотруднику (экран "Памятки первой линии"). Заголовок из копии, иначе из последней
+ * версии; статья, которую сотрудник не видит, в список не попадает (политики привязок и статей).
+ */
+export async function listRegulations(ctx: StaffContext): Promise<RegulationBinding[]> {
+  if (ctx.actor.type !== 'staff') throw new HdkError('forbidden');
+  const rows = await withActor(ctx.actor, (tx) =>
+    tx.execute<{ number: string; title: string | null; published: boolean; module_id: string | null; ticket_type: (typeof TICKET_TYPES)[number]; source_playbook_id: string | null }>(sql`
+      select a.number, b.module_id, b.ticket_type, b.source_playbook_id,
+             exists (select 1 from hdk_published p where p.article_id = a.article_id) as published,
+             coalesce((select p.title from hdk_published p where p.article_id = a.article_id order by p.locale = a.original_locale desc limit 1),
+                      (select v.title from hdk_article_versions v where v.article_id = a.article_id order by v.locale = a.original_locale desc, v.created_on desc limit 1)) as title
+        from hdk_regulation_bindings b
+        join hdk_articles a on a.article_id = b.article_id
+       order by b.ticket_type, b.module_id nulls first`),
+  );
+  return rows.rows.map((r) => ({ number: Number(r.number), title: r.title ?? '', published: r.published, moduleId: r.module_id, type: r.ticket_type, sourcePlaybookId: r.source_playbook_id }));
+}
+
 // --- Перенос памяток (hub kb:playbooks-transfer) ---
 
 const newBlockId = () => randomBytes(12).toString('base64url');

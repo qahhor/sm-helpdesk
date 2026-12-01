@@ -3,7 +3,7 @@ import { runCli } from '@/cli/commands';
 import type { SystemActor } from '@/db/with-actor';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle, readPublishedSolution } from '@/modules/hdk/api/articles';
-import { bindRegulation, regulationForTicket, transferPlaybooks } from '@/modules/hdk/api/regulations';
+import { bindRegulation, listRegulations, regulationForTicket, transferPlaybooks } from '@/modules/hdk/api/regulations';
 import { getPlaybook, savePlaybook } from '@/modules/hdr/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -72,6 +72,12 @@ test('перенос: черновик регламента на каждую п
   // Черновик не опубликован: копии для читателей нет.
   expect((await pools.root.query(`select count(*)::int as n from hdk_published where type = 'regulation'`)).rows[0].n).toBe(0);
   expect(await audit('kb.regulation_bound')).toHaveLength(2);
+  // Экран памяток: привязки с заголовком черновика, не опубликованы, с памяткой-источником.
+  const listed = await listRegulations(staffCtx(f.l1));
+  expect(listed).toEqual([
+    { number: Number(bug.number), title: bug.title, published: false, moduleId: reports, type: 'bug', sourcePlaybookId: bug.source_playbook_id },
+    { number: Number(question.number), title: question.title, published: false, moduleId: null, type: 'question', sourcePlaybookId: question.source_playbook_id },
+  ]);
 
   expect(await transferPlaybooks(SYSTEM)).toEqual({ created: 0, skipped: 2 });
   expect(await drafts()).toHaveLength(2);

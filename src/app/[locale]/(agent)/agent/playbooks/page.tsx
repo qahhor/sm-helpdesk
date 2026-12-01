@@ -1,5 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
+import { Link } from '@/i18n/navigation';
+import { listRegulations, type RegulationBinding } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listPlaybooks, PLAYBOOK_KEEPERS } from '@/modules/hdr/api';
 import { TICKET_TYPES } from '@/modules/hdt/api';
 import { namesOf, requireStaffActor } from '@/modules/hdu/api';
@@ -7,24 +9,40 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
-import { Textarea } from '@/ui/components/textarea';
-import { savePlaybookAction } from './actions';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { bindRegulationAction } from './actions';
 
-// Памятки первой линии (FR-LINE-10): "что проверить до передачи" по модулю и типу обращения. Читают все
-// сотрудники, ведут вторая линия, care и admin (10.5). На этапе 2 памятки переедут во внутреннюю базу знаний (KB-54).
+// Памятки первой линии (FR-LINE-10) и регламенты поддержки (веха K4, поток Г, задача 11; KB-54; решение 0237).
+// Памятки этапа 1 переносятся в черновики регламентов во "Внутреннем" (hub kb:playbooks-transfer) и здесь только
+// читаются: у каждой ссылка на её регламент. Пока регламент не опубликован, окно передачи показывает памятку. Таблица
+// памяток остаётся до следующего выпуска (откат на один выпуск, решение 0228). Привязку регламента к модулю и типу
+// обращения меняет сотрудник с уровнем 4 в пространстве регламента: проверяет модуль знаний и политика базы.
+
+const ERRORS = ['forbidden', 'invalid_input', 'not_found'] as const;
 
 export default async function PlaybooksPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const d = await getDates();
   const { done, error } = await searchParams;
-  const [list, modules] = await Promise.all([listPlaybooks(staff), listActiveModules(staff.actor, await getLocale())]);
+  const [list, modules, regulations] = await Promise.all([listPlaybooks(staff), listActiveModules(staff.actor, await getLocale()), listRegulations(staff)]);
   const owners = await namesOf(staff.actor, list.map((p) => p.ownerId));
-  const canEdit = (PLAYBOOK_KEEPERS as readonly string[]).includes(staff.actor.staffRole);
+  const canBind = (PLAYBOOK_KEEPERS as readonly string[]).includes(staff.actor.staffRole);
   const moduleName = (id: string | null) => (id ? (modules.find((m) => m.moduleId === id)?.name ?? '') : t('playbooks.anyModule'));
+  const byPlaybook = new Map(regulations.flatMap((r) => (r.sourcePlaybookId ? [[r.sourcePlaybookId, r] as const] : [])));
+  const errorCode = ERRORS.find((code) => code === error);
+  const regulationLink = (r: RegulationBinding) => (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Link href={`/agent/solutions/${r.number}`} className="break-words text-link underline-offset-2 hover:underline">
+        {r.title || `#${r.number}`}
+      </Link>
+      <StatusLabel tone={r.published ? 'green' : 'gray'}>{t(`playbooks.states.${r.published ? 'published' : 'draft'}`)}</StatusLabel>
+    </span>
+  );
 
   return (
     <>
@@ -34,42 +52,76 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <div className="flex max-w-3xl flex-col gap-4">
-        {done === 'saved' && <Alert tone="success">{t('playbooks.saved')}</Alert>}
-        {error && <Alert tone="danger">{t(error === 'forbidden' ? 'playbooks.errors.forbidden' : 'playbooks.errors.invalid_input')}</Alert>}
+        {done === 'bound' && <Alert tone="success">{t('playbooks.bound')}</Alert>}
+        {errorCode && <Alert tone="danger">{t(`playbooks.bindErrors.${errorCode}`)}</Alert>}
         <p className="text-secondary-foreground">{t('playbooks.intro')}</p>
         {list.length === 0 ? (
           <Card>
             <EmptyState title={t('playbooks.emptyTitle')} text={t('playbooks.emptyText')} />
           </Card>
         ) : (
-          list.map((playbook) => (
-            <Card key={playbook.playbookId}>
-              <CardContent className="flex flex-col gap-2 pt-6">
-                <h2 className="font-semibold">
-                  {moduleName(playbook.moduleId)} / {t(`ticket.types.${playbook.type}`)}
-                </h2>
-                <ul className="list-disc ps-5 text-sm">
-                  {playbook.items.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-                <p className="text-xs text-muted-foreground">
-                  {t('playbooks.owner', { name: owners.get(playbook.ownerId) ?? '', time: d.date(playbook.updatedOn) })}
-                </p>
-              </CardContent>
-            </Card>
-          ))
+          list.map((playbook) => {
+            const regulation = byPlaybook.get(playbook.playbookId);
+            return (
+              <Card key={playbook.playbookId} data-playbook={playbook.playbookId}>
+                <CardContent className="flex flex-col gap-2 pt-6">
+                  <h2 className="font-semibold">
+                    {moduleName(playbook.moduleId)} / {t(`ticket.types.${playbook.type}`)}
+                  </h2>
+                  <ul className="list-disc ps-5 text-sm">
+                    {playbook.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-muted-foreground">
+                    {t('playbooks.owner', { name: owners.get(playbook.ownerId) ?? '', time: d.date(playbook.updatedOn) })}
+                  </p>
+                  {regulation ? (
+                    <p className="flex flex-wrap items-center gap-2 text-sm">
+                      <span>{t('playbooks.transferred')}</span>
+                      {regulationLink(regulation)}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-secondary-foreground">{t('playbooks.notTransferred')}</p>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })
         )}
-        {canEdit && (
+        <Card>
+          <CardContent className="flex flex-col gap-3 pt-6">
+            <h2 className="text-lg font-semibold">{t('playbooks.regulationsTitle')}</h2>
+            {regulations.length === 0 ? (
+              <p className="text-sm text-secondary-foreground">{t('playbooks.regulationsEmpty')}</p>
+            ) : (
+              <ul className="flex flex-col gap-2 text-sm" data-testid="regulations">
+                {regulations.map((r) => (
+                  <li key={`${r.moduleId ?? ''}-${r.type}`} className="flex flex-col gap-1">
+                    <span className="font-medium">
+                      {moduleName(r.moduleId)} / {t(`ticket.types.${r.type}`)}
+                    </span>
+                    {regulationLink(r)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+        {canBind && (
           <Card>
             <CardContent className="pt-6">
-              <form action={savePlaybookAction} className="flex flex-col gap-3">
-                <h2 className="text-lg font-semibold">{t('playbooks.editTitle')}</h2>
-                <p className="text-sm text-secondary-foreground">{t('playbooks.editHint')}</p>
-                <div className="grid gap-3 tablet:grid-cols-2">
+              <form action={bindRegulationAction} className="flex flex-col gap-3">
+                <h2 className="text-lg font-semibold">{t('playbooks.bindTitle')}</h2>
+                <p className="text-sm text-secondary-foreground">{t('playbooks.bindHint')}</p>
+                <div className="grid gap-3 tablet:grid-cols-3">
                   <div className="flex flex-col gap-1">
-                    <Label htmlFor="playbook-module">{t('playbooks.module')}</Label>
-                    <Select id="playbook-module" name="moduleId" defaultValue="">
+                    <Label htmlFor="regulation-number">{t('playbooks.articleNumber')}</Label>
+                    <Input id="regulation-number" name="number" inputMode="numeric" pattern="[0-9]{1,12}" required />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="regulation-module">{t('playbooks.module')}</Label>
+                    <Select id="regulation-module" name="moduleId" defaultValue="">
                       <option value="">{t('playbooks.anyModule')}</option>
                       {modules.map((m) => (
                         <option key={m.moduleId} value={m.moduleId}>
@@ -79,8 +131,8 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
                     </Select>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <Label htmlFor="playbook-type">{t('playbooks.type')}</Label>
-                    <Select id="playbook-type" name="type" defaultValue="bug">
+                    <Label htmlFor="regulation-type">{t('playbooks.type')}</Label>
+                    <Select id="regulation-type" name="type" defaultValue="bug">
                       {TICKET_TYPES.map((type) => (
                         <option key={type} value={type}>
                           {t(`ticket.types.${type}`)}
@@ -89,10 +141,8 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
                     </Select>
                   </div>
                 </div>
-                <Label htmlFor="playbook-body">{t('playbooks.body')}</Label>
-                <Textarea id="playbook-body" name="body" required maxLength={10000} className="min-h-32" />
                 <Button type="submit" className="self-end">
-                  {t('playbooks.save')}
+                  {t('playbooks.bind')}
                 </Button>
               </form>
             </CardContent>

@@ -2,20 +2,23 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdrError, savePlaybook } from '@/modules/hdr/api';
+import { HdkError } from '@/modules/hdk/api/errors';
+import { bindRegulation } from '@/modules/hdk/api/regulations';
 import { requireStaffActor } from '@/modules/hdu/api';
 
-// Сохранение памятки первой линии (FR-LINE-10). Права и данные проверяет модуль hdr, итог показывается кодом в адресе.
+// Привязка регламента к модулю и типу обращения (веха K4, поток Г, задача 11; KB-54). Права (уровень 4 в пространстве
+// регламента) и данные проверяет модуль знаний, итог показывается кодом в адресе. Памятки с вехи K4 только читаются:
+// они переносятся в регламенты (решение 0237).
 
-export async function savePlaybookAction(form: FormData): Promise<void> {
+export async function bindRegulationAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const page = `/${await getLocale()}/agent/playbooks`;
   const moduleId = String(form.get('moduleId') ?? '').trim();
   try {
-    await savePlaybook(staff, { moduleId: moduleId || null, type: String(form.get('type') ?? ''), body: String(form.get('body') ?? '') });
+    await bindRegulation(staff, { number: Number(String(form.get('number') ?? '').trim()), moduleId: moduleId || null, type: String(form.get('type') ?? '') });
   } catch (error) {
-    if (!isHdrError(error)) throw error;
-    redirect(`${page}?error=${error.code}`);
+    if (!(error instanceof HdkError)) throw error;
+    redirect(`${page}?error=${error.code === 'forbidden' || error.code === 'not_found' ? error.code : 'invalid_input'}`);
   }
-  redirect(`${page}?done=saved`);
+  redirect(`${page}?done=bound`);
 }

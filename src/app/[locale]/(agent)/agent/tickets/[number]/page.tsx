@@ -34,6 +34,7 @@ import { loadTicketPage, type TicketPageSearch } from './loader';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
 import { TicketTimeline } from './Timeline';
+import { RegulationBlock } from './RegulationBlock';
 import { TransferDialog } from './TransferDialog';
 
 // Обращение у сотрудника (раздел 8.4 "Обращение у агента", FR-AG-04, FR-AG-05, UX-A-14, UX-A-15).
@@ -287,12 +288,17 @@ export default async function AgentTicketPage({ params, searchParams }: { params
                   number={ticket.number}
                   reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
                   items={playbook?.items ?? []}
+                  regulation={
+                    playbook?.kind === 'regulation' ? (
+                      <RegulationBlock number={playbook.number} locale={playbook.locale} labels={{ open: t('ticket.regulation.open'), noItems: playbook.items.length === 0 ? t('ticket.regulation.noItems') : null }} />
+                    ) : null
+                  }
                   labels={{
                     open: t('ticket.transfer.open'),
                     title: t('ticket.transfer.title'),
                     reason: t('ticket.transfer.reason'),
                     reasonHint: t('ticket.transfer.reasonHint'),
-                    playbook: playbookScope ? t('ticket.transfer.playbook', { scope: playbookScope }) : null,
+                    playbook: playbook?.kind === 'regulation' ? t('ticket.regulation.heading', { title: playbook.title }) : playbookScope ? t('ticket.transfer.playbook', { scope: playbookScope }) : null,
                     noPlaybook: t('ticket.transfer.noPlaybook'),
                     playbooksLink: t('ticket.transfer.playbooksLink'),
                     checked: t('ticket.transfer.checked'),

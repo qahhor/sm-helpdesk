@@ -1,0 +1,39 @@
+import 'server-only';
+import { getTranslations } from 'next-intl/server';
+import { ANSWER_LEAD_IDS, type AnswerLeadId } from '@/modules/hdk/api/search-paths';
+import type { SearchBoxLabels } from './SearchBox';
+import type { SearchResultsLabels } from './SearchResults';
+
+// Тексты строки и страницы поиска справки из messages/*.json (пространства kb.search, kb.answer и kbReader.view) для
+// обеих зон (веха K4, поток Д). Сессию не читает: язык берётся из адреса страницы, поэтому годится и открытой справке.
+
+export async function searchBoxLabels(): Promise<SearchBoxLabels> {
+  const t = await getTranslations('kb.search.box');
+  return { label: t('label'), placeholder: t('placeholder'), submit: t('submit'), suggestions: t('suggestions') };
+}
+
+export async function searchResultsLabels(): Promise<SearchResultsLabels> {
+  const t = await getTranslations('kb.search.page');
+  const a = await getTranslations('kb.answer');
+  const v = await getTranslations('kbReader.view');
+  return {
+    title: t('title'),
+    query: t('query'),
+    enterQuery: t('enterQuery'),
+    loading: t('loading'),
+    preparing: t('preparing'),
+    failed: t('failed'),
+    articles: t('articles'),
+    empty: { title: t('empty.title'), text: t('empty.text') },
+    ask: { title: t('ask.title'), button: t('ask.button') },
+    rating: { question: a('rating.question'), yes: a('rating.yes'), no: a('rating.no'), thanks: a('rating.thanks') },
+    answer: {
+      title: a('title'),
+      badge: a('badge'),
+      source: a('source'),
+      leads: Object.fromEntries(ANSWER_LEAD_IDS.map((id) => [id, a(`lead.${id}`)])) as Record<AnswerLeadId, string>,
+      // Функция в браузер не передаётся: уходит шаблон подписи шага, номер подставляет страница.
+      view: { warning: v('warning'), info: v('info'), step: v.raw('step') as string },
+    },
+  };
+}

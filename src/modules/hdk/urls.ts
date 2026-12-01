@@ -77,6 +77,18 @@ export function absoluteUrl(base: string, path: string): string {
   return `${base.replace(/\/+$/, '')}/${pathname.replace(/^\/+/, '').replace(/\/{2,}/g, '/')}${rest}`;
 }
 
+// --- Веха K4, поток Д: страницы поиска по справке ---
+
+/** Поиск открытой справки; запрос в строке ?q=. */
+export function publicSearchPath(locale: Locale, query?: string): string {
+  return `${publicHomePath(locale)}/search${query ? `?${new URLSearchParams({ q: query })}` : ''}`;
+}
+
+/** Поиск справки в кабинете клиента; запрос в строке ?q=. */
+export function helpSearchPath(locale: Locale, query?: string): string {
+  return `/${locale}/help/search${query ? `?${new URLSearchParams({ q: query })}` : ''}`;
+}
+
 /** Версия статьи для печати в кабинете клиента (веха K3, задача Г3). */
 export function helpPrintPath(locale: Locale, number: number, slug: string): string {
   return `${helpArticlePath(locale, number, slug)}/print`;

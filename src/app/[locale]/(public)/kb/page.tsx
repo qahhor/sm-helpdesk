@@ -2,6 +2,8 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import { publicHome, publicSectionPath } from '@/modules/hdk/api/public';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { searchBoxLabels } from '@/ui/kb/labels';
+import { SearchBox } from '@/ui/kb/SearchBox';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 
@@ -18,8 +20,9 @@ export default async function KbHomePage() {
       <section className="flex flex-col gap-3" data-testid="reader-hero">
         <h1 className="text-3xl font-bold wrap-anywhere">{t('home.title')}</h1>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
-        {/* Место строки поиска справки (поток Д вехи K4): <SearchSlot><KbSearchBox /></SearchSlot>. */}
-        <SearchSlot />
+        <SearchSlot>
+          <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} />
+        </SearchSlot>
       </section>
       {spaces.length === 0 ? (
         <EmptyState title={t('home.empty.title')} text={t('home.empty.text')} />

@@ -2504,7 +2504,8 @@
           "topics": "Mandatory topics saved.",
           "field_on": "Triage field turned on again.",
           "candidates": "Candidate settings saved.",
-          "spikes": "Spike settings saved"
+          "spikes": "Spike settings saved",
+          "kb_answer": "Help answer settings saved."
         },
         "errors": {
           "stale_session": "Sign in again to change settings.",
@@ -2608,6 +2609,16 @@
           "orgCount": "At least organizations",
           "windowMinutes": "Within minutes",
           "save": "Save spike settings"
+        },
+        "kbAnswer": {
+          "title": "AI answers in help",
+          "intro": "Above help search results, AI builds an answer from blocks of published articles and shows the source. The model does not write its own text.",
+          "enabled": "Show the AI answer in help search",
+          "enabledHint": "Off: readers see only the list of articles, the model is not called.",
+          "budget": "Monthly limit for visitor answers, dollars",
+          "budgetHint": "When spending reaches the limit, visitor answers are off until the end of the month, search keeps working. Client answers in the cabinet count toward the general limit.",
+          "spend": "Spent on visitor answers: {spent} of {budget}.",
+          "save": "Save answer settings"
         }
       },
       "agents": {
@@ -6629,12 +6640,46 @@
     }
   },
   "kb": {
-    "search": {},
+    "search": {
+      "box": {
+        "label": "Search help",
+        "placeholder": "For example: how to close a shift",
+        "submit": "Search",
+        "suggestions": "Suggestions"
+      },
+      "page": {
+        "title": "Search help",
+        "meta": "Search - Smartup Help",
+        "query": "You searched for:",
+        "enterQuery": "Enter a question or a few words from it.",
+        "loading": "Looking for articles.",
+        "preparing": "Preparing an answer from the articles.",
+        "failed": "Could not search. Please try again.",
+        "articles": "Articles",
+        "empty": {
+          "title": "Nothing found",
+          "text": "Try other words or ask in a request: we will answer and add the article you need to help."
+        },
+        "ask": {
+          "title": "Did not find an answer?",
+          "button": "Create a request"
+        }
+      }
+    },
     "answer": {
       "lead": {
         "direct_answer": "Here is the answer from a help article.",
         "steps": "Here is what to do.",
         "closest_match": "There is no exact answer, but this is the closest to your question."
+      },
+      "title": "Answer",
+      "badge": "prepared by AI from articles",
+      "source": "Source",
+      "rating": {
+        "question": "Did this answer help?",
+        "yes": "Yes",
+        "no": "No",
+        "thanks": "Thank you for your feedback."
       }
     }
   },

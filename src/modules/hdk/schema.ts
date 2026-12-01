@@ -773,3 +773,27 @@ export const kbAnswerCache = pgTable('hdk_answer_cache', {
   expiresOn: timestamp('expires_on', { withTimezone: true }).notNull(),
   ...stampColumns,
 });
+
+// --- Очередь сброса кеша Cloudflare (веха K3, задача Г1; миграция 0194, решение 0233) ---
+
+/**
+ * Адрес открытой справки, который нужно сбросить в кеше Cloudflare: статья, раздел или главная. Пишут только триггеры
+ * базы в транзакции изменения; читает, отмечает и чистит система (задача kb.cdn_purge).
+ */
+export const kbCdnPurges = pgTable('hdk_cdn_purges', {
+  purgeId: uuid('purge_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  kind: text('kind').$type<'article' | 'section' | 'home'>().notNull(),
+  /** Язык копии или названия раздела, от которого взят slug; у главной пусто. */
+  locale: text('locale').$type<Locale>(),
+  articleNumber: bigint('article_number', { mode: 'number' }),
+  slug: text('slug'),
+  sectionNumber: bigint('section_number', { mode: 'number' }),
+  sectionSlug: text('section_slug'),
+  /** Неудачи сброса; на пятой строка брошена. */
+  attempts: smallint('attempts').notNull().default(0),
+  doneOn: timestamp('done_on', { withTimezone: true }),
+  failedOn: timestamp('failed_on', { withTimezone: true }),
+  ...stampColumns,
+});

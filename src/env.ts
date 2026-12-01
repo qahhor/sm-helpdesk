@@ -499,6 +499,41 @@ export function parseSearchWriteEnv(source: Record<string, string | undefined>):
   return { mode: value.SEARCH_PROVIDER === 'stub' ? 'stub' : 'postgres' };
 }
 
+// --- Сброс кеша Cloudflare: только фоновый процесс (веха K3, задача Г1; решение 0233) ---
+//
+// Идентификатор зоны и токен с правом только на сброс кеша зоны задаются контейнеру worker (файл .env.worker), парой.
+// Без них очередь сброса отдаёт адреса заглушке (решение владельца 0229, п. 4: K3 принимается на заглушке). Схема портала
+// токена не содержит: веб-процесс его не читает.
+
+const cdnSchema = z
+  .object({
+    CLOUDFLARE_ZONE_ID: z.string().trim().regex(/^[0-9a-f]{32}$/, { error: 'ожидается идентификатор зоны Cloudflare: 32 шестнадцатеричных знака' }).optional(),
+    CLOUDFLARE_PURGE_TOKEN: z
+      .string()
+      .trim()
+      .regex(/^[\x21-\x7e]{20,256}$/, { error: 'ожидается токен API: от 20 до 256 печатных знаков без пробелов' })
+      .optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.CLOUDFLARE_ZONE_ID && !value.CLOUDFLARE_PURGE_TOKEN)
+      ctx.addIssue({ code: 'custom', path: ['CLOUDFLARE_PURGE_TOKEN'], message: 'не задан, а CLOUDFLARE_ZONE_ID задан: задаются парой' });
+    if (value.CLOUDFLARE_PURGE_TOKEN && !value.CLOUDFLARE_ZONE_ID)
+      ctx.addIssue({ code: 'custom', path: ['CLOUDFLARE_ZONE_ID'], message: 'не задан, а CLOUDFLARE_PURGE_TOKEN задан: задаются парой' });
+  });
+
+/** Куда фоновый процесс отправляет сброс кеша: в заглушку или в Cloudflare. */
+export type CdnEnv = { mode: 'stub' } | { mode: 'cloudflare'; zoneId: string; apiToken: string };
+
+export function parseCdnEnv(source: Record<string, string | undefined>): CdnEnv {
+  const result = cdnSchema.safeParse(source);
+  // Значение переменной в текст ошибки не попадает: только имя и причина.
+  if (!result.success)
+    throw new EnvError(result.error.issues.map((issue) => ({ name: String(issue.path[0] ?? 'окружение'), reason: issue.message })));
+  const value = result.data;
+  if (value.CLOUDFLARE_ZONE_ID && value.CLOUDFLARE_PURGE_TOKEN) return { mode: 'cloudflare', zoneId: value.CLOUDFLARE_ZONE_ID, apiToken: value.CLOUDFLARE_PURGE_TOKEN };
+  return { mode: 'stub' };
+}
+
 let cached: Env | undefined;
 
 /** Разбирает `process.env` при первом обращении и запоминает результат. */

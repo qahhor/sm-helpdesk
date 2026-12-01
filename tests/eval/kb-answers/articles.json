@@ -1,0 +1,90 @@
+[
+ {
+  "ref": "shift-close",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как закрыть кассовую смену",
+  "text": "Кассовая смена закрывается в разделе Касса в конце рабочего дня.",
+  "steps": [
+   "Откройте раздел Касса.",
+   "Нажмите кнопку Закрыть смену и подтвердите закрытие."
+  ]
+ },
+ {
+  "ref": "goods-return",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как оформить возврат товара от покупателя",
+  "text": "Возврат товара от покупателя оформляется документом Возврат от клиента.",
+  "steps": [
+   "Откройте раздел Продажи и выберите Возврат от клиента.",
+   "Укажите товар, количество и проведите документ."
+  ]
+ },
+ {
+  "ref": "price-change",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как изменить цену товара в прайс-листе",
+  "text": "Цена товара меняется в прайс-листе, новая цена действует с даты документа.",
+  "steps": [
+   "Откройте раздел Цены и выберите прайс-лист.",
+   "Измените цену товара и сохраните документ."
+  ]
+ },
+ {
+  "ref": "shift-close-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Kassa smenasini qanday yopish mumkin",
+  "text": "Kassa smenasi ish kuni oxirida Kassa bo'limida yopiladi.",
+  "steps": [
+   "Kassa bo'limini oching.",
+   "Smenani yopish tugmasini bosing va tasdiqlang."
+  ]
+ },
+ {
+  "ref": "goods-return-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Xaridordan tovar qaytarishni qanday rasmiylashtirish",
+  "text": "Xaridordan tovar qaytarish Mijozdan qaytarish hujjati bilan rasmiylashtiriladi.",
+  "steps": [
+   "Savdo bo'limini oching va Mijozdan qaytarishni tanlang.",
+   "Tovar va miqdorni kiriting, hujjatni o'tkazing."
+  ]
+ },
+ {
+  "ref": "shift-close-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to close a cash register shift",
+  "text": "A cash register shift is closed in the Cash section at the end of the working day.",
+  "steps": [
+   "Open the Cash section.",
+   "Press Close shift and confirm."
+  ]
+ },
+ {
+  "ref": "goods-return-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to register a goods return from a customer",
+  "text": "A goods return from a customer is registered with the Customer return document.",
+  "steps": [
+   "Open the Sales section and choose Customer return.",
+   "Enter the goods and quantity, then post the document."
+  ]
+ },
+ {
+  "ref": "shift-reset-internal",
+  "locale": "ru",
+  "audience": "internal",
+  "title": "Сброс кассовой смены через консоль поддержки",
+  "text": "Только для сотрудников: смена сбрасывается командой zxqkassareset в консоли поддержки.",
+  "steps": [
+   "Откройте консоль поддержки.",
+   "Выполните команду zxqkassareset для смены клиента."
+  ]
+ }
+]

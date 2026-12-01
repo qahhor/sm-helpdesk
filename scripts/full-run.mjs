@@ -106,6 +106,7 @@ const FULL_STEPS = [
   // Как в CI: база разработки готовится тем же сценарием, затем бюджет страницы входа.
   { id: 'budget', title: 'Бюджет скриптов', commands: [['node', 'scripts/dev-up.mjs', '--prepare'], ['pnpm', 'budget']] },
   { id: 'eval-ai', title: 'Проверочный набор AI', commands: [['pnpm', 'eval:ai']] },
+  { id: 'eval-kb', title: 'Проверочный набор ответов справки', commands: [['pnpm', 'eval:kb']] },
   { id: 'lighthouse', title: 'Lighthouse после входа', commands: [['pnpm', 'lighthouse']], before: quietMachine },
 ];
 

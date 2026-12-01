@@ -18,6 +18,7 @@
     "test:integration": "vitest run --project integration",
     "eval:search": "vitest run --project eval --silent=false tests/eval/search.test.ts",
     "eval:ai": "vitest run --project eval --silent=false tests/eval/ai.test.ts",
+    "eval:kb": "vitest run --project eval --silent=false tests/eval/kb-answers.test.ts",
     "db:bootstrap": "node --env-file-if-exists=.env scripts/db/bootstrap.mjs",
     "db:migrate": "node --env-file-if-exists=.env scripts/db/migrate.mjs",
     "test:e2e": "playwright test --trace off",

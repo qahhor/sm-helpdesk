@@ -1,0 +1,115 @@
+import { randomUUID } from 'node:crypto';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import type { SystemActor } from '@/db/with-actor';
+import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
+import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { type AnswerDeps, offeredParts } from '@/modules/hdk/api/answer';
+import { handleKbAnswerRequest, type KbAnswerDeps } from '@/modules/hdk/api/answer-http';
+import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
+import type { ClientContext } from '@/modules/hdu/api/orgs';
+import { pools } from './helpers/db';
+import type { Draft } from './helpers/kb-flow';
+import { article, docWith, readerStaff } from './helpers/kb-reader';
+import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+
+// Веха K4, задача 7 (ТЗ 18.11, KB-14; решение 0236): POST и GET /api/kb/answer. Схема, сессия кабинета, чужой токен
+// опроса, зона site без чтения сессии, ответ без кеша. Поиск по частям подставлен посевом.
+
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.answer' };
+const URL_BASE = `${process.env.HUB_URL ?? 'http://localhost:3000'}/api/kb/answer`;
+let f: Fixture;
+let jobs: MemoryJobQueue;
+let shift: Draft;
+let clients: Draft;
+
+beforeEach(async () => {
+  f = await seedTwoOrgs();
+  jobs = new MemoryJobQueue();
+  setJobQueueForTests(jobs);
+  setAiClientForTests(new StubAiClient());
+  await pools.root.query(`delete from hdc_rate_limits`);
+  await pools.root.query(`delete from hdc_settings where code like 'kb.%'`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'true'::jsonb), ('kb.allowed_domains', '["smartup.uz"]'::jsonb)`);
+  const staff = await readerStaff();
+  shift = await article(staff, { title: 'Закрытие смены', doc: docWith({ text: 'Смена закрывается в разделе Касса' }) });
+  clients = await article(staff, { title: 'Клиентская касса', audience: 'clients', doc: docWith({ text: 'Клиентский текст кассы' }) });
+});
+afterEach(() => {
+  setAiClientForTests();
+  setJobQueueForTests(null);
+});
+
+const blockIds = async (a: Draft) => ((await pools.root.query(`select doc from hdk_published where article_id = $1`, [a.articleId])).rows[0].doc.blocks as { attrs: { id: string } }[]).map((b) => b.attrs.id);
+const finder: AnswerDeps = {
+  findParts: async (reader) => ({ parts: await offeredParts(reader, await Promise.all([shift, clients].map(async (a) => ({ articleId: a.articleId, locale: 'ru' as const, part: 0, blockIds: await blockIds(a) })))) }),
+};
+const deps = (client: ClientContext | null, onSession?: () => void): KbAnswerDeps => ({
+  ...finder,
+  currentClient: async () => {
+    onSession?.();
+    return client;
+  },
+});
+const asClient = () => ({ actor: f.aUser.actor }) as unknown as ClientContext;
+const post = (zone: string, body: unknown, headers: Record<string, string> = {}) =>
+  new Request(`${URL_BASE}?zone=${zone}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const get = (params: Record<string, string>) => new Request(`${URL_BASE}?${new URLSearchParams(params)}`);
+
+async function runJobs(): Promise<void> {
+  const queued = jobs.sent.filter((job) => job.name === 'kb.answer');
+  jobs.sent.length = 0;
+  for (const job of queued) await runAnswerJob(SYSTEM, job.data);
+}
+
+test('site zone never reads the session and answers from public articles only', async () => {
+  let read = false;
+  const site = deps(asClient(), () => {
+    read = true;
+  });
+  const asked = await handleKbAnswerRequest(post('site', { question: 'Как закрыть смену в кассе?', locale: 'ru' }, { cookie: 'hub_session=client' }), site);
+  expect(asked.status).toBe(200);
+  expect(asked.headers.get('cache-control')).toBe('private, no-store');
+  const body = (await asked.json()) as { status: string; answerId: string; pollToken: string };
+  expect(body.status).toBe('pending');
+  await runJobs();
+  const view = await handleKbAnswerRequest(get({ zone: 'site', answerId: body.answerId, pollToken: body.pollToken }), site);
+  expect(view.status).toBe(200);
+  const text = await view.text();
+  expect(text).toContain('"status":"answered"');
+  expect(text).not.toContain('Клиентский текст');
+  // Идентификатора статьи и аудитории в ответе браузеру нет: номер и адрес.
+  expect(text).not.toContain(shift.articleId);
+  expect(read).toBe(false);
+});
+
+test('portal zone needs the client session, a token of another answer or zone is not found', async () => {
+  expect((await handleKbAnswerRequest(post('portal', { question: 'Как закрыть смену в кассе?', locale: 'ru' }), deps(null))).status).toBe(401);
+  const asked = await handleKbAnswerRequest(post('portal', { question: 'Как закрыть смену в кассе?', locale: 'ru' }), deps(asClient()));
+  const body = (await asked.json()) as { status: string; answerId: string; pollToken: string };
+  expect(body.status).toBe('pending');
+  await runJobs();
+  const ok = await handleKbAnswerRequest(get({ zone: 'portal', answerId: body.answerId, pollToken: body.pollToken }), deps(asClient()));
+  expect(ok.status).toBe(200);
+  // Чужой токен, чужой ответ, ответ клиента в зоне посетителя: 404.
+  for (const params of [
+    { zone: 'portal', answerId: body.answerId, pollToken: 'A'.repeat(43) },
+    { zone: 'portal', answerId: randomUUID(), pollToken: body.pollToken },
+    { zone: 'site', answerId: body.answerId, pollToken: body.pollToken },
+  ])
+    expect((await handleKbAnswerRequest(get(params), deps(asClient()))).status, JSON.stringify(params)).toBe(404);
+  // Токен виджета в кабинете не принимается.
+  expect((await handleKbAnswerRequest(post('portal', { question: 'Как закрыть смену?', locale: 'ru' }, { authorization: 'Bearer x' }), deps(asClient()))).status).toBe(403);
+});
+
+test('schema, method, media type and body size', async () => {
+  const d = deps(asClient());
+  for (const body of [{ question: 'Как?', locale: 'xx' }, { question: 'Как закрыть смену?', locale: 'ru', userId: f.aUser.userId }, { question: 'x'.repeat(2001), locale: 'ru' }, { locale: 'ru' }])
+    expect((await handleKbAnswerRequest(post('portal', body), d)).status, JSON.stringify(body).slice(0, 60)).toBe(400);
+  expect((await handleKbAnswerRequest(post('portal', '{oops'), d)).status).toBe(400);
+  expect((await handleKbAnswerRequest(post('nowhere', { question: 'Как закрыть смену?', locale: 'ru' }), d)).status).toBe(400);
+  expect((await handleKbAnswerRequest(post('site', { question: 'Как закрыть смену?', locale: 'ru' }, { 'content-type': 'text/plain' }), d)).status).toBe(415);
+  expect((await handleKbAnswerRequest(post('site', { question: 'Как закрыть смену?', locale: 'ru', botToken: 'x'.repeat(5000) }), d)).status).toBe(413);
+  expect((await handleKbAnswerRequest(new Request(`${URL_BASE}?zone=site`, { method: 'DELETE' }), d)).status).toBe(405);
+  expect((await handleKbAnswerRequest(get({ zone: 'site' }), d)).status).toBe(400);
+  expect((await handleKbAnswerRequest(get({ zone: 'site', answerId: 'nope', pollToken: 'nope' }), d)).status).toBe(400);
+});

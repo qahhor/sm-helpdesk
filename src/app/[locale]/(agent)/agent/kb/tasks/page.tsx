@@ -1,7 +1,9 @@
+import { Fragment } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { TASKS_GROUP_LIMIT } from '@/modules/hdk/api/constants';
+import { blockNoticePath } from '@/modules/hdk/api/reusable-reviews';
 import { type MyTasks, myTasks, type TaskRow, type VerificationTaskRow } from '@/modules/hdk/api/tasks';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -17,8 +19,11 @@ import { confirmVerifiedAction } from './actions';
 // публикация ведут на страницу рецензии, черновики и возвраты в редактор. "Проверка актуальности" (задача 5, решение
 // 0213) ведёт в редактор, "Проверено" продлевает срок одним действием.
 
-type GroupKey = keyof MyTasks;
+// Запросы на проверку повторно используемых блоков публичных статей (решения 0225 и 0228) идут своей группой сразу
+// после проверки статей: у блока нет номера и состояния версии, строка ведёт на страницу блока, к разделу языка.
+type GroupKey = Exclude<keyof MyTasks, 'blockReviews'>;
 const GROUPS: readonly GroupKey[] = ['waitingReview', 'followUp', 'returned', 'drafts', 'waitingPublish', 'verification', 'outcomes'];
+const NAV: readonly (keyof MyTasks)[] = ['waitingReview', 'blockReviews', 'followUp', 'returned', 'drafts', 'waitingPublish', 'verification', 'outcomes'];
 /** Куда ведёт строка группы: страница рецензии или редактор. */
 const TO_REVIEW: ReadonlySet<GroupKey> = new Set(['waitingReview', 'followUp', 'waitingPublish']);
 
@@ -55,7 +60,7 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
         {(query.error === 'forbidden' || query.error === 'not_found' || query.error === 'invalid_input') && <Alert tone="danger">{k(`verification.errors.${query.error}`)}</Alert>}
         <nav aria-label={k('groupsLabel')}>
           <ul className="flex flex-wrap gap-2 text-sm">
-            {GROUPS.map((group) => (
+            {NAV.map((group) => (
               <li key={group}>
                 <a href={`#tasks-${group}`} className="inline-flex min-h-control-small items-center gap-2 rounded-control border border-border bg-card px-3 text-link underline-offset-2 hover:underline">
                   {k(`groups.${group}.title`)}
@@ -68,7 +73,8 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
         {GROUPS.map((group) => {
           const rows: TaskRow[] = tasks[group];
           return (
-            <section key={group} id={`tasks-${group}`} aria-labelledby={`tasks-${group}-title`} className="flex scroll-mt-header flex-col gap-3" data-group={group}>
+            <Fragment key={group}>
+            <section id={`tasks-${group}`} aria-labelledby={`tasks-${group}-title`} className="flex scroll-mt-header flex-col gap-3" data-group={group}>
               <h2 id={`tasks-${group}-title`} className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
                 {k(`groups.${group}.title`)}
                 <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
@@ -111,6 +117,39 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
               )}
               {rows.length >= TASKS_GROUP_LIMIT && <p className="text-sm text-secondary-foreground">{k('limit', { count: TASKS_GROUP_LIMIT })}</p>}
             </section>
+            {group === 'waitingReview' && (
+              <section id="tasks-blockReviews" aria-labelledby="tasks-blockReviews-title" className="flex scroll-mt-header flex-col gap-3" data-group="blockReviews">
+                <h2 id="tasks-blockReviews-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+                  {k('groups.blockReviews.title')}
+                  <span className="text-sm font-normal text-secondary-foreground">{k('blocksCount', { count: tasks.blockReviews.length })}</span>
+                </h2>
+                {tasks.blockReviews.length === 0 ? (
+                  <p className="text-sm text-secondary-foreground">{k('groups.blockReviews.empty')}</p>
+                ) : (
+                  <Card>
+                    <ul className="divide-y divide-border">
+                      {tasks.blockReviews.map((row) => (
+                        <li key={row.reviewId} data-block-task={row.blockId} className="flex flex-col gap-1 px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-secondary-foreground">{k('block')}</span>
+                            <Link href={blockNoticePath(row.blockId, row.locale)} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
+                              {row.name}
+                            </Link>
+                          </div>
+                          <p className="text-sm text-secondary-foreground">
+                            {k('step', { step: row.step, steps: row.steps })} · {k('language', { language: k(`locales.${row.locale}`) })} ·{' '}
+                            <time dateTime={new Date(row.since).toISOString()} title={d.dateTime(row.since)}>
+                              {d.relative(row.since)}
+                            </time>
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                )}
+              </section>
+            )}
+            </Fragment>
           );
         })}
       </div>

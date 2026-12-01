@@ -22,6 +22,9 @@ export type TaskRow = {
 export type ReviewTaskRow = TaskRow & { reviewId: string; step: number; steps: number };
 export type ReturnedTaskRow = TaskRow & { openComments: number };
 
+/** Запрос на проверку текста повторно используемого блока публичной статьи (решения 0225 и 0228). */
+export type BlockReviewTaskRow = { blockId: string; name: string; locale: Locale; reviewId: string; step: number; steps: number; since: Date };
+
 export type MyTasks = {
   /** Ждут моей проверки: шаг согласования назначен мне. */
   waitingReview: ReviewTaskRow[];
@@ -37,6 +40,8 @@ export type MyTasks = {
   outcomes: TaskRow[];
   /** Проверка актуальности (KB-21, SK7): пометка "требует проверки"; escalated: задача передана управляющим. */
   verification: VerificationTaskRow[];
+  /** Ждут моей проверки: шаг согласования блока публичной статьи назначен мне, текст с отправки не менялся. */
+  blockReviews: BlockReviewTaskRow[];
 };
 
 export type VerificationTaskRow = TaskRow & { reason: NeedsReviewReason; verifiedUntil: string | null; escalated: boolean };
@@ -58,6 +63,23 @@ async function reviewsOnMeTx(tx: Tx, userId: string, kind: 'step' | 'follow_up')
      order by r.created_on
      limit ${TASKS_GROUP_LIMIT}`);
   return rows.rows.map((row) => ({ ...base(row), reviewId: row.review_id, step: Number(row.step), steps: Number(row.steps) }));
+}
+
+/**
+ * Запросы на проверку блоков на мне. Запрос, текст которого автор правил после отправки, утвердить нельзя: в задачи он
+ * не идёт до новой отправки. Блок, которого сотрудник больше не видит, политики не отдают.
+ */
+async function blockReviewsOnMeTx(tx: Tx, userId: string): Promise<BlockReviewTaskRow[]> {
+  const rows = await tx.execute<{ block_id: string; name: string; locale: Locale; review_id: string; step: number; steps: number; since: Date | string }>(sql`
+    select r.block_id, b.name, v.locale, r.review_id, r.step, app.kb_block_review_steps(r.block_id) as steps, r.created_on as since
+      from hdk_reusable_block_reviews r
+      join hdk_reusable_blocks b on b.block_id = r.block_id
+      join hdk_reusable_block_versions v on v.version_id = r.version_id
+     where r.reviewer_id = ${userId}::uuid and r.state = 'requested' and b.status = 'active' and v.state = 'draft'
+       and r.doc_hash = app.kb_doc_hash(v.doc)
+     order by r.created_on
+     limit ${TASKS_GROUP_LIMIT}`);
+  return rows.rows.map((row) => ({ blockId: row.block_id, name: row.name, locale: row.locale, reviewId: row.review_id, step: Number(row.step), steps: Number(row.steps), since: new Date(row.since) }));
 }
 
 export async function myTasksTx(tx: Tx, userId: string): Promise<MyTasks> {
@@ -118,5 +140,5 @@ export async function myTasksTx(tx: Tx, userId: string): Promise<MyTasks> {
      order by a.needs_review_since
      limit ${TASKS_GROUP_LIMIT}`);
   const verification = verificationRows.rows.map((row) => ({ ...base(row), reason: row.reason, verifiedUntil: row.verified_until, escalated: row.escalated === true }));
-  return { waitingReview, followUp, returned, drafts, waitingPublish: publishRows.rows.map(base), outcomes: outcomeRows.rows.map(base), verification };
+  return { waitingReview, followUp, returned, drafts, waitingPublish: publishRows.rows.map(base), outcomes: outcomeRows.rows.map(base), verification, blockReviews: await blockReviewsOnMeTx(tx, userId) };
 }

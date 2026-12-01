@@ -86,7 +86,9 @@ async function article(opts: { audience: 'clients' | 'internal'; moduleId: strin
 // scheduled_at, is_urgent: колонки версии из миграции 0160 (веха K2, задача 1), у всех версий пусто и false.
 // archive_at, replaced_by_id, verified_until, needs_review_*, review_escalated_on: колонки статьи из миграций 0164 и
 // 0165 (веха K2, задачи 4 и 5): дата архива и замена пусты, срок актуальности ставит миграция 0165 от даты выкладки.
-const NEW_COLUMNS = `- 'space_id' - 'section_id' - 'space_max_audience' - 'section_key' - 'tag_ids' - 'reusable_block_ids' - 'scheduled_at' - 'is_urgent' - 'archive_at' - 'replaced_by_id' - 'verified_until' - 'needs_review_reason' - 'needs_review_since' - 'review_escalated_on' - 'summary' - 'product_version' - 'change_note' - 'based_on_version_id'`;
+// part, heading, block_ids, source_hash: колонки строки индекса из миграции 0200 (веха K4, индекс по частям): у прежних
+// строк часть 0, без заголовка раздела, блоков и отпечатка.
+const NEW_COLUMNS = `- 'part' - 'heading' - 'block_ids' - 'source_hash' - 'space_id' - 'section_id' - 'space_max_audience' - 'section_key' - 'tag_ids' - 'reusable_block_ids' - 'scheduled_at' - 'is_urgent' - 'archive_at' - 'replaced_by_id' - 'verified_until' - 'needs_review_reason' - 'needs_review_since' - 'review_escalated_on' - 'summary' - 'product_version' - 'change_note' - 'based_on_version_id'`;
 const STAMPS = `- 'modified_on' - 'modified_by'`;
 /** Строки знаний и привязки обращений без новых колонок вехи. stamps: без отметок изменения (каскад раздела). */
 async function contentSnapshot(withoutStamps = false): Promise<Record<string, unknown[]>> {

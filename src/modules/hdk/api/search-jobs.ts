@@ -40,15 +40,15 @@ async function indexArticle(system: SystemActor, articleId: string): Promise<Ind
   return { indexed, removed, embedded };
 }
 
-/** kb.index: строки индекса статьи по её копиям для читателей и векторы к ним. */
+/** kb.index: строки индекса статьи по её копиям для читателей, строка на язык и часть (веха K4), и векторы к ним. */
 export async function runIndexJob(system: SystemActor, data: unknown): Promise<IndexResult> {
   const { articleId } = indexJob.parse(data);
   return indexArticle(system, articleId);
 }
 
 /**
- * kb.reconcile, ночью: статьи, индекс которых расходится с копиями для читателей (нет строки, нет вектора, другой
- * текст), и исходы подсказки старше 13 месяцев. Сбой векторов у одной статьи не останавливает остальные.
+ * kb.reconcile, ночью: статьи, индекс которых расходится с копиями для читателей (нет строки или части, нет вектора,
+ * другой отпечаток разбиения на части), и исходы подсказки старше 13 месяцев. Сбой векторов у одной статьи не останавливает остальные.
  */
 export async function reconcileSearchIndex(system: SystemActor, now: Date = new Date()): Promise<{ articles: number; failed: number; deflections: number }> {
   const ids = await withActor(system, (tx) => articlesOutOfSyncTx(tx, RECONCILE_BATCH));

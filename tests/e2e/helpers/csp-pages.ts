@@ -185,6 +185,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/tickets/[number]', path: '/api/embed/tickets/{clientTicket}', who: 'guest' },
   { route: 'api/health', path: '/api/health', who: 'guest' },
   { route: 'api/ideas/similar', path: '/api/ideas/similar', who: 'client' },
+  // Поиск по справке (веха K4): зона site отвечает посетителю без входа.
+  { route: 'api/kb/search', path: '/api/kb/search?q=test&locale=ru&zone=site', who: 'guest' },
   // Отметка выбранной статьи в журнале поиска: только POST, GET отвечает 405 (веха K4, задача 4).
   { route: 'api/kb/search/click', path: '/api/kb/search/click', who: 'guest' },
   // Оценка статьи посетителем (веха K3, задача В1): только POST, GET отвечает 405.

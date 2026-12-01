@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Locale } from '@/i18n/locales';
+import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { createStubScanner } from '@/modules/hdc/antivirus/stub';
 import { MemoryJobQueue, MemoryStorage, setJobQueueForTests, setScannerForTests, setStorageForTests } from '@/modules/hdc/testing';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
@@ -32,6 +33,10 @@ beforeEach(async () => {
   setScannerForTests(createStubScanner());
   staff = await readerStaff();
   await pools.root.query(`insert into hdc_settings (code, value) values ('kb.allowed_domains', '["smartup.uz"]')`);
+  // Ответ AI (веха K4, поток В) включён, модель это заглушка: путь ответа проходит до вызова модели и сборки блоков.
+  await pools.root.query(`delete from hdc_settings where code = 'kb.answer_enabled'`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'true'::jsonb)`);
+  setAiClientForTests(new StubAiClient());
   const s = await section(staff, 'help', { ru: 'Склад' });
   const made = {} as Record<Kind, LeakProbe>;
   for (const kind of ['public', 'clients', 'internal'] as const) {
@@ -63,6 +68,7 @@ afterEach(() => {
   setStorageForTests(null);
   setScannerForTests(null);
   setJobQueueForTests(null);
+  setAiClientForTests();
 });
 
 const has = (text: string, kind: Kind) => text.toLowerCase().includes(PHRASE[kind]);

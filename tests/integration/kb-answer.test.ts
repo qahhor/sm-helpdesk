@@ -9,6 +9,7 @@ import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
+import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { logSearch } from '@/modules/hdk/api/search-log';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -65,7 +66,9 @@ async function published(audience: 'clients' | 'internal', title: string, texts:
 }
 
 /** Поиск по частям посевом: каждая статья одной частью 0 со всеми блоками; текст читается от имени спрашивающего. */
-const found = (...articles: Seeded[]): AnswerDeps => ({ findParts: (reader) => offeredParts(reader, articles.map((a) => ({ articleId: a.articleId, locale: 'ru' as const, part: 0, blockIds: a.blockIds }))) });
+const found = (...articles: Seeded[]): AnswerDeps => ({
+  findParts: async (reader) => ({ parts: await offeredParts(reader, articles.map((a) => ({ articleId: a.articleId, locale: 'ru' as const, part: 0, blockIds: a.blockIds }))) }),
+});
 const plan = (picks: { articleId: string; blockIds: string[] }[], leadId = 'direct_answer') => ({ action: 'answer', picks, leadId });
 
 /** Задачи kb.answer из очереди, как их выполнит фоновый процесс. */
@@ -245,4 +248,25 @@ test('answers are read by staff from level 2 and the system only, tokens are not
   await expect(readAnswer(f.aUser.actor, { answerId: randomUUID(), pollToken: view.pollToken })).rejects.toMatchObject({ code: 'not_found' });
   // Итог ставится один раз: даже система не переписывает выбор.
   await expect(asActor(pools.app, SYSTEM, (c) => c.query(`update hdk_answers set status = 'no_answer', lead_id = null, block_refs = null, article_ids = '{}'`))).rejects.toMatchObject({ code: '42501' });
+});
+
+test('answer from parts found by the real search over the built index (stream A)', async () => {
+  const shift = await published('clients', 'Закрытие кассовой смены', ['Кассовая смена закрывается кнопкой в разделе Касса.', 'Откройте раздел Касса и нажмите кнопку закрытия.']);
+  const internal = await published('internal', 'Закрытие кассовой смены через консоль', ['Кассовая смена закрывается консолью поддержки kxsecret.']);
+  for (const a of [shift, internal]) await runIndexJob({ type: 'system', job: 'kb.index' }, { articleId: a.articleId });
+  // Поиск по умолчанию (searchKbAs с фрагментами, уверенные части), модель по умолчанию выбирает первый блок.
+  const asked = await askQuestion(f.aUser.actor, { question: 'кассовая смена закрывается', locale: 'ru' });
+  expect(asked.status).toBe('pending');
+  if (asked.status !== 'pending') return;
+  await runJobs();
+  expect(stub.calls).toHaveLength(1);
+  expect(stub.calls[0]!.data).toContain(shift.articleId);
+  expect(stub.calls[0]!.data).not.toContain(internal.articleId);
+  expect(stub.calls[0]!.data).not.toContain('kxsecret');
+  const view = await readAnswer(f.aUser.actor, { answerId: asked.answerId, pollToken: asked.pollToken });
+  expect(view.status).toBe('answered');
+  if (view.status !== 'answered') return;
+  const doc = await publishedDoc(shift.articleId);
+  expect(view.blocks.map((b) => b.block)).toEqual([doc.blocks[0]]);
+  expect(view.sources.map((source) => source.number)).toEqual([shift.number]);
 });

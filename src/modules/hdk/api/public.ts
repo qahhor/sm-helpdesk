@@ -269,6 +269,8 @@ export async function publicSuggestTitles(input: unknown): Promise<KbTitleSugges
   const parsed = kbSuggestInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   return suggestTitlesAs(VISITOR, parsed.data);
+}
+
 // --- Веха K4, поток В, задачи 6 и 7: ответ AI посетителю (KB-14, KB-46, KB-48, K-T8; решения 10-14 плана K4; решение
 // 0236). Актор посетителя наружу не выходит. Проверка "не робот" обязательна: не пройдена или сервис проверки не
 // ответил, значит ответа нет (каждый вызов модели стоит денег), поиск при этом работает. Пределы: 5 вопросов за 10

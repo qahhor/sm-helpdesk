@@ -11,12 +11,13 @@ import { callAi } from '@/modules/hda/api/run';
 import { AI_FIRST_LINE_TIMEOUT_MS } from '@/modules/hda/pref';
 import { consumeRateLimit, enqueue, rateKey, readSetting } from '@/modules/hdc/api';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
-import { ANSWER_SYSTEM, answerPlan, buildAnswerData, checkPlan, cleanQuestion, limitOffered } from '../answer-plan';
+import { ANSWER_PARTS_MAX, ANSWER_SYSTEM, answerPlan, buildAnswerData, checkPlan, cleanQuestion, limitOffered } from '../answer-plan';
 import { type AnswerBlock, answerByTokenTx, articleHitsTx, cleanupAnswersTx, loadPublishedBlocksTx, offeredPartsTx } from '../core/answers';
 import { HdkError } from '../error';
 import type { AnswerPick, KbArticleHit, OfferedPart } from '../kb-search-types';
 import { type AnswerLeadId, type AnswerStatus, KB_ANSWER_ENABLED_SETTING, type KbActorKind } from '../pref';
 import { type AnswerOfferedRef, kbAnswerCache, kbAnswers } from '../schema';
+import { searchKbAs } from './kb-search';
 import { markSearchAnswer, rateSearchAnswer } from './search-log';
 
 // Модуль hdk, слой api: ответ AI по справке (веха K4, задачи 6 и 7; ТЗ KB-14, KB-46, KB-47, KB-48, K-T7, K-T8, 18.10
@@ -30,14 +31,17 @@ import { markSearchAnswer, rateSearchAnswer } from './search-log';
 // "ответа нет" и список статей. Текста модели читатель не видит никогда: только блоки статей и связующую фразу из
 // утверждённых шаблонов по идентификатору.
 //
-// Части для ответа даёт узкий интерфейс AnswerPartsFinder (поиск по частям потока А): точка входа получает его
-// параметром, тесты подставляют посев. Актора посетителя этот файл не строит: функции посетителя в api/public.ts.
+// Части для ответа даёт узкий интерфейс AnswerPartsFinder: по умолчанию поиск по частям потока А (findAnswerParts),
+// тесты могут подставить посев. Актора посетителя этот файл не строит: функции посетителя в api/public.ts.
 
 /** Кто спрашивает: клиент или посетитель. Сотрудник ответов AI по справке не получает. */
 export type AnswerReader = Extract<Actor, { type: 'client' | 'public' }>;
 
-/** Найденные части статей для вопроса, видимые спрашивающему (поиск по частям, решение 3 плана K4). */
-export type AnswerPartsFinder = (reader: AnswerReader, input: { text: string; locale: Locale }) => Promise<OfferedPart[]>;
+/**
+ * Найденное для вопроса от имени спрашивающего (поиск по частям, решение 3 плана K4): части для модели (только
+ * уверенные совпадения) и статьи выдачи для "ответа нет". Без articles статьи берутся из частей.
+ */
+export type AnswerPartsFinder = (reader: AnswerReader, input: { text: string; locale: Locale }) => Promise<{ parts: OfferedPart[]; articles?: KbArticleHit[] }>;
 export type AnswerDeps = { findParts: AnswerPartsFinder };
 
 export type { AnswerBlock } from '../core/answers';
@@ -48,10 +52,14 @@ export type AnswerView =
 export type AskResult = { status: 'pending'; answerId: string; pollToken: string } | { status: 'no_answer' | 'limited' | 'bot_check'; articles: KbArticleHit[] };
 
 /**
- * Поиск по частям до слияния потока А: ничего не найдено, ответа нет. При слиянии координатор заменяет тело одной
- * строкой (поиск searchKbAs с includeUnlisted, уверенные части, offeredParts).
+ * Поиск по частям (поток А, решения 3, 13 и 16 плана K4): гибридный поиск от имени спрашивающего вместе с фрагментами
+ * для AI, лучшая часть каждой статьи; ответ готовится только по уверенным совпадениям. Текст частей читается из копий,
+ * видимых спрашивающему.
  */
-export const findAnswerParts: AnswerPartsFinder = async () => [];
+export const findAnswerParts: AnswerPartsFinder = async (reader, input) => {
+  const { hits, articles } = await searchKbAs(reader, { text: input.text, locale: input.locale, limit: ANSWER_PARTS_MAX, includeUnlisted: true });
+  return { parts: await offeredParts(reader, hits.filter((hit) => hit.confident)), articles };
+};
 export const DEFAULT_ANSWER_DEPS: AnswerDeps = { findParts: findAnswerParts };
 
 /** Сколько часов после вопроса действует токен опроса (опрос и оценка). */
@@ -120,8 +128,9 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
     return { status: 'no_answer', articles };
   };
   if ([...question].length < QUESTION_MIN) return none([]);
-  const offered = limitOffered(await deps.findParts(reader, { text: question, locale: input.locale }));
-  const articles = offered.length > 0 ? await withActor(reader, (tx) => articleHitsTx(tx, offered)) : [];
+  const found = await deps.findParts(reader, { text: question, locale: input.locale });
+  const offered = limitOffered(found.parts);
+  const articles = found.articles ?? (offered.length > 0 ? await withActor(reader, (tx) => articleHitsTx(tx, offered)) : []);
   if (offered.length === 0 || !(await answerEnabled()) || !(await orgAllowsAi(reader))) return none(articles);
   const pollToken = randomBytes(32).toString('base64url');
   const row = { pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered: refsOf(offered), searchLogId: logId };

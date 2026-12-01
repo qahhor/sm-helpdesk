@@ -3,7 +3,7 @@ import type { Locale } from '@/i18n/locales';
 import { readPublishedSolution } from '@/modules/hdk/api/articles';
 import { clientArticleLinks, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
 import { publicArticleFileResponse, publicArticleLinks, publicArticlePage, publicHome, publicPublishedArticle, publicRedirect, publicSection } from '@/modules/hdk/api/public';
-import { clientHelpArticle, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
+import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
 import { HdkError } from '@/modules/hdk/error';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 
@@ -104,6 +104,8 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'clientHelpSection', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpSection(help(actor), { ref: sectionRefOf(probe), locale })) },
   { name: 'clientHelpArticle', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
   { name: 'clientHelpArticle по номеру', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: String(probe.articleNumber), locale })) },
+  // Веха K3, поток Б (решение 0231): ссылки-блоки страницы кабинета, только виды для чтения.
+  { name: 'clientHelpArticleLinks', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticleLinks(help(actor), { numbers: [probe.articleNumber], locale })) },
   { name: 'clientSolutionPage', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientSolutionPage(help(actor), { ref: articleRefOf(probe), locale })) },
   { name: 'readPublishedSolution', zone: 'help', fetch: (actor, locale, probe) => answer(() => readPublishedSolution(help(actor), { number: probe.articleNumber, locale })) },
   { name: 'clientArticleLinks', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientArticleLinks(help(actor), { numbers: [probe.articleNumber], locale })) },

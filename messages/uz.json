@@ -1591,6 +1591,7 @@
             "ai_visibility_changed": "AI-xodimning makonga kirishi o'zgartirildi",
             "review_period_changed": "Makon maqolalarining dolzarblik muddati o'zgartirildi",
             "role_levels_migrated": "Rollar darajalari 2-bosqich huquqlariga o'tkazildi",
+            "source_rights_migrated": "Xato signaturalari va nomzodlarga huquqlar makon darajasiga o'tkazildi",
             "lock_handed_over": "Maqola qoralamasi boshqa muallifga berildi",
             "lock_force_released": "Maqola qoralamasi qulfini boshqaruvchi olib tashladi",
             "media_saved": "Media kutubxonasi rasmi tavsifi saqlandi",

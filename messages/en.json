@@ -1591,6 +1591,7 @@
             "ai_visibility_changed": "AI staff access to a space changed",
             "review_period_changed": "Space article review period changed",
             "role_levels_migrated": "Role levels moved to the stage 2 rights",
+            "source_rights_migrated": "Rights to error signatures and candidates moved to the space level",
             "lock_handed_over": "Article draft handed over to another author",
             "lock_force_released": "Article draft lock released by a space manager",
             "media_saved": "Media library image description saved",

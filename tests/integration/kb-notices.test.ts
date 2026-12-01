@@ -4,7 +4,9 @@ import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { addReviewComment, decideReview, FLOW_NOTICE_KINDS, flowNoticePath, reviewOf, submitForReview } from '@/modules/hdk/api/approval';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
 import { decideTx } from '@/modules/hdk/core/approval';
+import { dispatchOutbox } from '@/modules/hdn/api/outbox';
 import { NOTIFICATION_KINDS } from '@/modules/hdn/schema';
+import { createMemoryEmailProvider } from '@/modules/hdn/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
@@ -90,6 +92,41 @@ test('letters go out only when the space policy asks for them', async () => {
   const d = await submitted(author, reviewer);
   const mail = (await pools.root.query(`select recipient_user_id, payload from hdn_outbox where template = 'staff_kb_flow'`)).rows;
   expect(mail).toEqual([{ recipient_user_id: reviewer.userId, payload: expect.objectContaining({ event: 'review_requested', number: d.number, url: `/agent/kb/review/${d.number}?locale=ru` }) }]);
+});
+
+test('author without access to the space gets no bell and no letter', async () => {
+  // W15, строка A2.2 (долг K2 B10): авторы версии и второй сотрудник получают событие согласования, только если в
+  // момент события у них есть уровень 1 в пространстве статьи. Иначе название статьи ушло бы человеку без доступа.
+  await pools.root.query(`update hdk_spaces set approval_policy = approval_policy || '{"notify_email": true}' where code = 'clients'`);
+  const author = await member('agent_l1');
+  const reviewer = await member('agent_l1', 3);
+  const d = await submitted(author, reviewer);
+  await addReviewComment(staffCtx(reviewer), { number: d.number, versionId: d.versionId, blockId: 'step000001', body: 'Какой раздел?' });
+  // Автор потерял доступ к пространству (личный уровень 0), пока версия была на проверке.
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 0)`, [await spaceId('clients'), author.userId]);
+  await decideReview(staffCtx(reviewer), { reviewId: d.reviewId, decision: 'return' });
+  expect(await bell(author.userId)).toEqual([]);
+  expect((await pools.root.query(`select count(*)::int as n from hdn_outbox where template = 'staff_kb_flow' and recipient_user_id = $1`, [author.userId])).rows[0].n).toBe(0);
+});
+
+test('a queued letter is not sent to a recipient who lost access before dispatch', async () => {
+  // Письмо ждёт в очереди: доступ получателя сверяется ещё раз перед отправкой (W15, строка A2.2).
+  await pools.root.query(`update hdk_spaces set approval_policy = approval_policy || '{"notify_email": true}' where code = 'clients'`);
+  const author = await member('agent_l1');
+  const reviewer = await member('agent_l1', 3);
+  const other = await member('agent_l1', 3);
+  const lost = await submitted(author, reviewer);
+  const kept = await submitted(author, other);
+  const queued = (userId: string) => pools.root.query(`select status, payload from hdn_outbox where template = 'staff_kb_flow' and recipient_user_id = $1`, [userId]).then((r) => r.rows);
+  expect(await queued(reviewer.userId)).toEqual([{ status: 'queued', payload: expect.objectContaining({ number: lost.number, title: 'Остаток не списывается' }) }]);
+  // Первый рецензент потерял доступ к пространству до отправки, второй нет.
+  await pools.root.query(`update hdk_space_members set level = 0 where space_id = $1 and user_id = $2`, [await spaceId('clients'), reviewer.userId]);
+  const provider = createMemoryEmailProvider();
+  expect(await dispatchOutbox({ type: 'system', job: 'outbox' }, new Date(Date.now() + 1000), provider)).toEqual({ sent: 1, failed: 0, skipped: 1 });
+  expect(provider.sent.map((m) => m.message.subject).join('\n')).toContain(String(kept.number));
+  expect(provider.sent).toHaveLength(1);
+  expect(await queued(reviewer.userId)).toEqual([{ status: 'skipped', payload: expect.anything() }]);
+  expect(await queued(other.userId)).toEqual([{ status: 'sent', payload: expect.anything() }]);
 });
 
 test('notification opens the review page or the editor', () => {

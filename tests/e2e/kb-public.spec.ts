@@ -46,9 +46,9 @@ test('visitor opens home, section and article without sign-in', async ({ page })
 
   expect((await page.goto('/ru/kb'))!.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: 'Чем помочь?' })).toBeVisible();
-  // Шапка без входа: "Войти в кабинет"; поиска в K3 нет, его место пустое (K4).
+  // Шапка без входа: "Войти в кабинет". Строка поиска (K4, поток Д) в шапке и под заголовком главной.
   await expect(page.getByTestId('reader-sign-in').first()).toBeAttached();
-  await expect(page.locator('[data-slot="kb-search"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="kb-search"]')).toHaveCount(2);
   const card = page.getByTestId('reader-sections').getByRole('link', { name: new RegExp(`Склад ${mark}`) });
   await expect(card).toContainText('2 статьи');
   await card.click();

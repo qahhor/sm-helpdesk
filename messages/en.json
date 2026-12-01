@@ -4947,7 +4947,7 @@
         "existing": "This tag already exists: it is ticked",
         "errorConflict": "A tag with this name already exists",
         "errorForbidden": "You do not have permission for this action",
-        "errorInvalid": "Check the name: 1 to 60 characters"
+        "errorInvalid": "The tag was not saved. Check the name (1 to 60 characters) or choose another one"
       },
       "spaces": {
         "nav": "Knowledge base spaces",

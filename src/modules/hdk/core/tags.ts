@@ -39,6 +39,16 @@ export async function insertTagTx(tx: Tx, name: TagName): Promise<string> {
   return row!.tagId;
 }
 
+/**
+ * Занято ли русское название тегом, который актор видит (без учёта регистра, как индекс hdk_tags_u1). Тег статей
+ * закрытого пространства политика не отдаёт: про него вызывающий не узнаёт (волна W15, строка A1.3).
+ */
+export async function visibleTagNameTakenTx(tx: Tx, ru: string, exceptTagId?: string): Promise<boolean> {
+  const rows = await tx.execute<{ tag_id: string }>(sql`select tag_id from hdk_tags where lower(name ->> 'ru') = lower(${ru}) limit 1`);
+  const found = rows.rows[0]?.tag_id;
+  return found !== undefined && found !== exceptTagId;
+}
+
 export async function renameTagTx(tx: Tx, tagId: string, name: TagName): Promise<boolean> {
   const rows = await tx.update(kbTags).set({ name }).where(eq(kbTags.tagId, tagId)).returning({ tagId: kbTags.tagId });
   return rows.length > 0;

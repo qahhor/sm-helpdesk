@@ -4947,7 +4947,7 @@
         "existing": "Bunday teg allaqachon bor: u belgilandi",
         "errorConflict": "Bunday nomli teg allaqachon bor",
         "errorForbidden": "Bu amal uchun huquq yetarli emas",
-        "errorInvalid": "Nomni tekshiring: 1 dan 60 belgigacha"
+        "errorInvalid": "Teg saqlanmadi. Nomni tekshiring (1 dan 60 belgigacha) yoki boshqasini tanlang"
       },
       "spaces": {
         "nav": "Bilimlar bazasi makonlari",

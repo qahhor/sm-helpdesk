@@ -197,3 +197,32 @@ test('list filter by module and by tag returns the expected solutions', async ()
   expect(await numbers({ tagId: stock.tagId })).toEqual([a.number, b.number]);
   await expect(listSolutions(author, { tagId: 'not-a-uuid' })).rejects.toMatchObject({ code: 'invalid_input' });
 });
+
+// Волна W15, строка A1.3 (долг K0 B4; решение владельца в плане W15, пункт 3; решение 0224): название тега уникально
+// среди всех тегов, и ответ "такой тег уже есть" выдавал бы тег статей закрытого пространства. Совпадение с видимым
+// тегом по-прежнему конфликт (редактор ставит найденный тег); совпадение с невидимым: тот же ответ, что на любой
+// отклонённый ввод, без причины.
+test('a name taken by a tag of a closed space is refused without a reason', async () => {
+  const author = staffCtx(f.l1);
+  const inner = await draft('Внутренняя проверка склада', { audience: 'internal' });
+  const hidden = await saveTag(author, { name: { ru: 'Ревизия' } });
+  await setArticleTags(author, { number: inner.number, tagIds: [hidden.tagId] });
+  const open = await saveTag(author, { name: { ru: 'Склад' } });
+  // Сотрудник без доступа к "Внутреннему": тег "Ревизия" ему не виден.
+  const outsider = await staffWithRole('agent_l2');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 0)`, [await spaceId('internal'), outsider.userId]);
+  expect((await listTags(staffCtx(outsider))).map((t) => t.tagId)).toEqual([open.tagId]);
+  const refused = await saveTag(staffCtx(outsider), { name: { ru: 'ревизия' } }).catch((e) => e);
+  const invalid = await saveTag(staffCtx(outsider), { name: { ru: '  ' } }).catch((e) => e);
+  expect({ code: refused.code, message: refused.message }).toEqual({ code: invalid.code, message: invalid.message });
+  expect(refused.code).toBe('invalid_input');
+  // Видимый тег с тем же названием: причина называется, как раньше.
+  await expect(saveTag(staffCtx(outsider), { name: { ru: 'склад' } })).rejects.toMatchObject({ code: 'conflict' });
+  // Переименование управляющим в название невидимого тега: тоже без причины.
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 5)`, [await spaceId('clients'), outsider.userId]);
+  await expect(saveTag(staffCtx(outsider), { tagId: open.tagId, name: { ru: 'Ревизия' } })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(saveTag(staffCtx(outsider), { tagId: open.tagId, name: { ru: 'СКЛАД' } })).resolves.toMatchObject({ created: false });
+  // Тот, кто тег видит, получает конфликт.
+  await expect(saveTag(author, { name: { ru: 'ревизия' } })).rejects.toMatchObject({ code: 'conflict' });
+  expect((await pools.root.query(`select count(*)::int as n from hdk_tags`)).rows[0].n).toBe(2);
+});

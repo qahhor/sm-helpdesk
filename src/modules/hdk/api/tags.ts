@@ -4,7 +4,7 @@ import { withActor } from '@/db/with-actor';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { articleByNumberTx } from '../core/editor';
 import { levelTx } from '../core/spaces';
-import { addArticleTagsTx, articleTagIdsTx, deleteTagTx, hasLevelAnywhereTx, insertTagTx, removeArticleTagsTx, renameTagTx, syncPublishedTagsTx, type TagRow, tagsTx } from '../core/tags';
+import { addArticleTagsTx, articleTagIdsTx, deleteTagTx, hasLevelAnywhereTx, insertTagTx, removeArticleTagsTx, renameTagTx, syncPublishedTagsTx, type TagRow, tagsTx, visibleTagNameTakenTx } from '../core/tags';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, ARTICLE_TAGS_MAX, KB_LEVELS, TAG_NAME_MAX } from '../pref';
 import type { TagName } from '../schema';
@@ -29,11 +29,16 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 /** Код ошибки PostgreSQL: withActor бросает ошибку драйвера с полем code. */
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
-/** Повтор названия: конфликт; нарушение ограничения или ключа: неверный ввод; отказ политики: нет прав. */
-function mapDbError(error: unknown): never {
+/**
+ * Повтор ключа: конфликт; нарушение ограничения или ключа: неверный ввод; отказ политики: нет прав. hiddenName: повтор
+ * названия тега, который дошёл до индекса базы, значит, что название занято тегом, которого сотрудник не видит (тег
+ * статей закрытого пространства): видимый повтор saveTag находит сам и отвечает конфликтом. Причина не называется,
+ * ответ тот же, что на любой отклонённый ввод (волна W15, строка A1.3; долг K0 B4; решение 0224).
+ */
+function mapDbError(error: unknown, opts: { hiddenName?: boolean } = {}): never {
   if (error instanceof HdkError) throw error;
   const pg = pgCode(error);
-  if (pg === '23505') throw new HdkError('conflict');
+  if (pg === '23505') throw new HdkError(opts.hiddenName ? 'invalid_input' : 'conflict');
   if (pg === '23514' || pg === '23503' || pg === '22P02') throw new HdkError('invalid_input');
   if (pg === '42501') throw new HdkError('forbidden');
   throw error;
@@ -66,7 +71,10 @@ export async function listTags(ctx: StaffContext): Promise<TagRow[]> {
   return withActor(ctx.actor, (tx) => tagsTx(tx));
 }
 
-/** Новый тег (автор) или новое название тега (управляющий). Повтор русского названия без учёта регистра: конфликт. */
+/**
+ * Новый тег (автор) или новое название тега (управляющий). Повтор русского названия видимого тега без учёта регистра:
+ * конфликт; название занято невидимым тегом: неверный ввод без причины.
+ */
 export async function saveTag(ctx: StaffContext, input: unknown): Promise<{ tagId: string; created: boolean }> {
   requireStaff(ctx);
   const data = parse(saveInput, input);
@@ -75,6 +83,7 @@ export async function saveTag(ctx: StaffContext, input: unknown): Promise<{ tagI
     return await withActor(ctx.actor, async (tx) => {
       if (!data.tagId) {
         if (!(await hasLevelAnywhereTx(tx, KB_LEVELS.author))) throw new HdkError('forbidden');
+        if (await visibleTagNameTakenTx(tx, value.ru)) throw new HdkError('conflict');
         const tagId = await insertTagTx(tx, value);
         await writeAudit(tx, { action: 'kb.tag_saved', objectType: 'kb_tag', objectId: tagId, diff: { name: value, created: true } });
         return { tagId, created: true };
@@ -82,12 +91,13 @@ export async function saveTag(ctx: StaffContext, input: unknown): Promise<{ tagI
       const [tag] = await tagsTx(tx, [data.tagId]);
       if (!tag) throw new HdkError('not_found');
       if (!(await hasLevelAnywhereTx(tx, KB_LEVELS.manager))) throw new HdkError('forbidden');
+      if (await visibleTagNameTakenTx(tx, value.ru, tag.tagId)) throw new HdkError('conflict');
       if (!(await renameTagTx(tx, tag.tagId, value))) throw new HdkError('forbidden');
       await writeAudit(tx, { action: 'kb.tag_saved', objectType: 'kb_tag', objectId: tag.tagId, diff: { name: value, from: tag.name, created: false } });
       return { tagId: tag.tagId, created: false };
     });
   } catch (error) {
-    mapDbError(error);
+    mapDbError(error, { hiddenName: true });
   }
 }
 

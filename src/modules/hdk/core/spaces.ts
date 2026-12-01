@@ -260,6 +260,47 @@ export async function setSectionParentTx(tx: Tx, section: { sectionId: string; s
   return true;
 }
 
+/**
+ * Очередь правок названий и мест разделов одного пространства до конца транзакции: проверка "название свободно" и
+ * запись идут подряд, две вкладки не создают два раздела с одним названием (долг 0193, пункт 9).
+ */
+export async function lockSectionNamesTx(tx: Tx, spaceId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hdk.section_names:${spaceId}`}))`);
+}
+
+/** Названия раздела по языкам. */
+export async function sectionNamesTx(tx: Tx, sectionId: string): Promise<Names> {
+  const rows = await tx.select({ locale: kbSectionTranslations.locale, name: kbSectionTranslations.name }).from(kbSectionTranslations).where(eq(kbSectionTranslations.sectionId, sectionId));
+  return Object.fromEntries(rows.map((row) => [row.locale, row.name]));
+}
+
+/**
+ * Есть ли у родителя другой раздел с таким же названием на том же языке. Регистр и пробелы по краям не различаются:
+ * читатель видит такие разделы одинаковыми. exceptSectionId: сам раздел при правке и переносе.
+ */
+export async function siblingNameTakenTx(tx: Tx, input: { spaceId: string; parentId: string | null; exceptSectionId?: string | undefined; names: Names }): Promise<boolean> {
+  const wanted = (Object.entries(input.names) as [Locale, string | undefined][]).filter((entry): entry is [Locale, string] => Boolean(entry[1]?.trim()));
+  if (wanted.length === 0) return false;
+  const same = sql.join(
+    wanted.map(([locale, name]) => sql`(${kbSectionTranslations.locale} = ${locale} and lower(btrim(${kbSectionTranslations.name})) = lower(${name.trim()}))`),
+    sql` or `,
+  );
+  const [row] = await tx
+    .select({ sectionId: kbSections.sectionId })
+    .from(kbSections)
+    .innerJoin(kbSectionTranslations, eq(kbSectionTranslations.sectionId, kbSections.sectionId))
+    .where(
+      and(
+        eq(kbSections.spaceId, input.spaceId),
+        input.parentId === null ? isNull(kbSections.parentId) : eq(kbSections.parentId, input.parentId),
+        input.exceptSectionId ? sql`${kbSections.sectionId} <> ${input.exceptSectionId}::uuid` : undefined,
+        sql`(${same})`,
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
+}
+
 export async function setSectionModuleTx(tx: Tx, sectionId: string, moduleId: string | null): Promise<void> {
   await tx.update(kbSections).set({ moduleId }).where(eq(kbSections.sectionId, sectionId));
 }

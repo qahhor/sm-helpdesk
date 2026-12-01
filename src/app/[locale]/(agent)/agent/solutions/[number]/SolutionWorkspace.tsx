@@ -103,6 +103,8 @@ export type WorkspaceLabels = {
     regulationHint: string;
     space: string;
     spaceHint: string;
+    /** Строка выбора, когда пространство статьи сотруднику не видно: первое пространство списка текущим не показывается. */
+    spaceHidden: string;
     section: string;
     noSection: string;
     /** Кнопка переноса: пространство и раздел меняются только по ней (проверка K0, F2). */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Link } from '@/i18n/navigation';
 import { titleFromDescription } from '@/lib/subject';
 import { Alert } from '@/ui/components/alert';
@@ -11,7 +11,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { RadioGroup, type RadioOption } from '@/ui/components/radio-group';
 import { Textarea } from '@/ui/components/textarea';
-import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft } from '@/ui/drafts';
+import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, loadDraft, rememberSent, saveDraft } from '@/ui/drafts';
 import { submitKept } from '@/ui/submit-kept';
 import { handoffDescription, takeBrowserHandoff, type WidgetHandoff } from '@/ui/widget/handoff';
 import { createTicketAction, type NewTicketState, reportAffectedAction, type SuggestResult } from './actions';
@@ -87,16 +87,20 @@ type FormProps = {
 
 export function NewTicketForm(props: FormProps) {
   const key = useMemo(() => draftKey(props.userId, props.relatedNumber ? `new-ticket-${props.relatedNumber}` : 'new-ticket'), [props.userId, props.relatedNumber]);
-  const { hydrated, draft } = useDraft(key);
-  // Подсказки режима B забираются один раз после гидратации: фрагмент убирается из адреса, запись из sessionStorage.
-  const [handoff, setHandoff] = useState<WidgetHandoff | null | undefined>(undefined);
+  // Черновик и подсказки режима B читаются один раз после гидратации: хранилище есть только в браузере, фрагмент
+  // убирается из адреса, запись из sessionStorage. Итог приходит переходом (startTransition): React отрисовывает форму
+  // заново частями и уступает вводу, а не одной долгой задачей сразу после загрузки (TBT страницы на телефоне; план
+  // W15, B1.5). useDraft здесь не подходит: его признак гидратации React применяет срочной отрисовкой всей формы.
+  const [client, setClient] = useState<{ draft: Draft | null; handoff: WidgetHandoff | null } | null>(null);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- хранилище вкладки есть только в браузере, а запись забирается один раз
-    setHandoff(takeBrowserHandoff());
-  }, []);
-  const ready = hydrated && handoff !== undefined;
-  // После гидратации поля пересоздаются уже с черновиком и подсказками.
-  return <Fields key={ready ? 'client' : 'server'} {...props} draftKey={key} hydrated={ready} draft={draft} handoff={handoff ?? null} />;
+    const next = { draft: loadDraft(browserDrafts(), key), handoff: takeBrowserHandoff() };
+    startTransition(() => setClient(next));
+  }, [key]);
+  const ready = client !== null;
+  // Поля пересоздаются уже с черновиком и подсказками, но только когда есть что подставить. Без них поля те же, что
+  // отрисовал сервер: вторая полная отрисовка формы не нужна (tests/e2e/new-ticket-form.spec.ts).
+  const restored = client !== null && (client.draft !== null || client.handoff !== null);
+  return <Fields key={restored ? 'client' : 'server'} {...props} draftKey={key} hydrated={ready} draft={client?.draft ?? null} handoff={client?.handoff ?? null} />;
 }
 
 /** Подсказки режима B в поля контекста обращения: те же имена, что у обращения из панели виджета. */

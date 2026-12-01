@@ -3,7 +3,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
-import { consumeRateLimit, contentDisposition, enqueue, getStorage, problemResponse, rateKey, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, contentDisposition, enqueue, getStorage, problemResponse, rateKey, type StaffContext, StorageObjectMissingError, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { articleByNumberTx } from '../core/editor';
 import { scanFile } from '../core/files';
@@ -323,11 +323,19 @@ export async function markMediaReplaced(ctx: StaffContext, input: unknown): Prom
 
 /**
  * Файл из хранилища потоком: тип задаёт портал, показ на странице, без угадывания типа браузером и без кеша. Только
- * чистое изображение с постоянным ключом.
+ * чистое изображение с постоянным ключом. Файла в хранилище нет: 404.
  */
 export async function streamMediaResponse(row: MediaRow): Promise<Response> {
   if (row.scanStatus !== 'clean' || !MEDIA_STORED_PREFIXES.some((prefix) => row.storageKey.startsWith(prefix))) return problemResponse(404, 'not_found');
-  const { body } = await getStorage().stream(row.storageKey);
+  let body: ReadableStream<Uint8Array>;
+  try {
+    ({ body } = await getStorage().stream(row.storageKey));
+  } catch (error) {
+    // Строка есть, а файла в хранилище нет (старая база, потерянный том): изображения нет, а не сбой портала (долг K1).
+    // Другой сбой хранилища уходит дальше как ошибка.
+    if (error instanceof StorageObjectMissingError) return problemResponse(404, 'not_found');
+    throw error;
+  }
   return new Response(body, {
     status: 200,
     headers: {

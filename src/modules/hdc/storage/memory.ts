@@ -1,4 +1,4 @@
-import { assertKey, contentDisposition, type DownloadOptions, type MoveOptions, type Storage } from './types';
+import { assertKey, contentDisposition, type DownloadOptions, type MoveOptions, type Storage, StorageObjectMissingError } from './types';
 
 // Хранилище в памяти для тестов (CLAUDE.md: интерфейс, настоящая реализация и заглушка).
 
@@ -54,7 +54,7 @@ export class MemoryStorage implements Storage {
 
   async stream(key: string) {
     const bytes = this.objects.get(key);
-    if (!bytes) throw new Error('хранилище: объекта нет');
+    if (!bytes) throw new StorageObjectMissingError();
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(bytes);

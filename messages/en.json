@@ -4159,6 +4159,7 @@
         "byAudience": "By visibility: \"{clients}\" or \"{internal}\"",
         "place": "{space} / {section}",
         "spaceHint": "The list shows the spaces where you can write.",
+        "spaceHidden": "The article's space is not available to you",
         "regulationHint": "Only staff see a regulation: the \"Staff only\" flag stays on.",
         "moved": "The solution is now in the \"{space}\" space.",
         "conflict": "The space does not accept articles visible this widely. Turn on \"Staff only\" first.",
@@ -5068,7 +5069,8 @@
           "not_found": "Not found: the page may have changed. Refresh it.",
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
-          "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+          "conflict_section": "The section cannot be deleted: it has articles or nested sections.",
+          "duplicate_section": "A section with this name already exists at this level: nothing was saved."
         },
         "policy": {
           "title": "Approval rule",

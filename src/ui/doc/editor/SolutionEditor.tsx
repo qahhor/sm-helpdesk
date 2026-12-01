@@ -1,6 +1,6 @@
 'use client';
 
-import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, useEditorState, type Editor } from '@tiptap/react';
+import { EditorContent, NodeViewContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, useEditorState, type Editor, type UseEditorOptions } from '@tiptap/react';
 import {
   ArrowDown,
   ArrowUp,
@@ -259,6 +259,22 @@ function Toolbar({ editor, labels, groups }: { editor: Editor; labels: SolutionE
   );
 }
 
+/**
+ * Последнее значение для кода, который создаётся один раз и живёт дольше отрисовки (расширения редактора): значение
+ * кладёт эффект после отрисовки, читают обработчики событий.
+ */
+function latestValue<T>(initial: T): { get: () => T; set: (next: T) => void } {
+  let current = initial;
+  return {
+    get: () => current,
+    set: (next) => {
+      current = next;
+    },
+  };
+}
+
+const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
+
 export type SolutionEditorProps = {
   initial: SolutionDoc;
   labels: SolutionEditorLabels;
@@ -308,18 +324,18 @@ export function SolutionEditor({
   onChange,
   exposeForTests,
 }: SolutionEditorProps) {
-  const pasteImage = useRef(onPasteImage);
-  const pasteImages = useRef(onPasteImages);
+  // Свойства страницы, которые читают расширения и обработчики редактора. Страница решения отрисовывается на каждую
+  // правку документа и каждый раз передаёт новые функции; настройки редактора при этом одни и те же объекты (ниже), а
+  // свежие свойства берутся отсюда в момент события.
+  const [live] = useState(() => latestValue({ labels, imageSrc, reusableBlock, onPasteImage, onPasteImages, onChange }));
   // Блоки, выбранные в этом сеансе: заставка показывает название и до перезагрузки страницы.
   const [picked] = useState(() => new Map<string, PickedReusable>());
   const pasteReport = useRef<PasteReport | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
-    pasteImage.current = onPasteImage;
-    pasteImages.current = onPasteImages;
-  }, [onPasteImage, onPasteImages]);
+    live.set({ labels, imageSrc, reusableBlock, onPasteImage, onPasteImages, onChange });
+  }, [live, labels, imageSrc, reusableBlock, onPasteImage, onPasteImages, onChange]);
   const blocks = labels.blocks;
-  const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
 
   const actions = useMemo<BlockActions>(() => {
     const at = (e: Editor) => e.state.selection.from;
@@ -370,40 +386,53 @@ export function SolutionEditor({
   }, [blocks, pickImage, pickReusable, picked]);
   const items = useMemo(() => (blocks ? slashItems(labels, blocks, actions) : []), [labels, blocks, actions]);
 
-  const nodeLabels: NodeLabels | undefined = blocks
-    ? {
-        video: blocks.video,
-        articleLink: (number) => fill(blocks.articleLinkLabel, { number }),
-        reusable: blocks.reusableBlock,
-        reusableOpen: blocks.reusableOpen,
-        reusableBlock: (blockId) => {
-          // Список блоков страница передаёт один раз: редактор создаётся с ним и не пересоздаётся.
-          const known = reusableBlock?.(blockId);
-          if (known) return known;
-          const fresh = picked.get(blockId.toLowerCase());
-          return fresh ? { name: fresh.name, href: '' } : null;
-        },
-      }
-    : undefined;
-
-  const editor = useEditor({
-    editable,
-    extensions: createSolutionExtensions({
+  // Настройки редактора постоянны между отрисовками (находка 01.12.2026, решение 0222, пункт 4). useEditor сравнивает
+  // расширения, content и editorProps с прежними по ссылке и при любом отличии зовёт setOptions: новые свойства вида и
+  // updateState. Пока эти объекты собирались при каждой отрисовке, так было на каждое нажатие клавиши. Расширения и
+  // начальный документ Tiptap читает один раз при создании редактора, поэтому они собираются один раз; подписи и
+  // функции страницы расширения берут из live в момент показа узла или события.
+  const [extensions] = useState(() => {
+    const blockLabels = () => live.get().labels.blocks;
+    const nodeLabels: NodeLabels = {
+      get video() {
+        return blockLabels()?.video ?? '';
+      },
+      articleLink: (number) => fill(blockLabels()?.articleLinkLabel ?? '{number}', { number }),
+      get reusable() {
+        return blockLabels()?.reusableBlock ?? '';
+      },
+      get reusableOpen() {
+        return blockLabels()?.reusableOpen ?? '';
+      },
+      reusableBlock: (blockId) => {
+        const known = live.get().reusableBlock?.(blockId);
+        if (known) return known;
+        const fresh = picked.get(blockId.toLowerCase());
+        return fresh ? { name: fresh.name, href: '' } : null;
+      },
+    };
+    return createSolutionExtensions({
       stepView: ReactNodeViewRenderer(StepView),
-      imageSrc,
-      ...(nodeLabels ? { nodeLabels } : {}),
+      imageSrc: (fileId) => live.get().imageSrc(fileId),
+      // Без подписей блоков K1 (страница пробы этапа 1) узлы рисуются без подписей, как раньше.
+      ...(blocks ? { nodeLabels } : {}),
       extra: [
         // Команда "/": пункты кладёт эффект ниже (setSlashItems), расширение читает их при каждом нажатии.
         SlashMenuExtension,
         // Пределы KB-59 и 400 блоков при вставке: вставка сверх предела не применяется, автор видит почему.
-        pasteLimits(() => blocks && setNotice(blocks.pasteTooLarge)),
+        pasteLimits(() => {
+          const current = blockLabels();
+          if (current) setNotice(current.pasteTooLarge);
+        }),
       ],
-    }),
-    content: toEditorJson(initial),
-    immediatelyRender: false,
-    injectCSS: false,
-    editorProps: {
-      attributes: { class: 'doc-editor', 'aria-label': labels.area, 'aria-multiline': 'true', role: 'textbox' },
+    });
+  });
+  const [content] = useState(() => toEditorJson(initial));
+  const area = labels.area;
+  // Свойства вида меняются только вместе с подписью области; обработчики вставки читают страницу через live.
+  const editorProps = useMemo<NonNullable<UseEditorOptions['editorProps']>>(
+    () => ({
+      attributes: { class: 'doc-editor', 'aria-label': area, 'aria-multiline': 'true', role: 'textbox' },
       transformPastedHTML: (html) =>
         cleanPastedHtml(html, (report) => {
           pasteReport.current = report;
@@ -412,24 +441,35 @@ export function SolutionEditor({
       transformPastedText: (text) => stripInvisible(text),
       // Снимок экрана из буфера: файл, а не HTML. Его забирает окно разметки страницы.
       handlePaste: (view, event) => {
+        const page = live.get();
         const report = pasteReport.current;
         pasteReport.current = null;
         const file = [...(event.clipboardData?.files ?? [])].find((item) => item.type.startsWith('image/'));
-        if (file && pasteImage.current) {
-          pasteImage.current(file);
+        if (file && page.onPasteImage) {
+          page.onPasteImage(file);
           return true;
         }
         if (report && (report.dataImages.length > 0 || report.dropped > 0)) {
           const existing = docMeasures({ blocks: view.state.doc.toJSON().content ?? [] }).images;
-          const plan = pasteImages.current ? planPastedImages(report.dataImages, existing) : { files: [], refused: report.dataImages.length };
+          const plan = page.onPasteImages ? planPastedImages(report.dataImages, existing) : { files: [], refused: report.dataImages.length };
           const notInserted = report.dropped + plan.refused;
-          if (plan.files.length > 0) queueMicrotask(() => pasteImages.current?.(plan.files));
-          if (notInserted > 0 && labels.blocks) setNotice(fill(labels.blocks.pasteDropped, { count: notInserted }));
+          if (plan.files.length > 0) queueMicrotask(() => live.get().onPasteImages?.(plan.files));
+          if (notInserted > 0 && page.labels.blocks) setNotice(fill(page.labels.blocks.pasteDropped, { count: notInserted }));
         }
         return false;
       },
-    },
-    onUpdate: ({ editor: e }) => onChange?.(fromEditorJson(e.getJSON())),
+    }),
+    [area, live],
+  );
+
+  const editor = useEditor({
+    editable,
+    extensions,
+    content,
+    immediatelyRender: false,
+    injectCSS: false,
+    editorProps,
+    onUpdate: ({ editor: e }) => live.get().onChange?.(fromEditorJson(e.getJSON())),
   });
 
   // Смена права правки после создания редактора (блокировку взял другой сотрудник, проверка K1-K2, F5).

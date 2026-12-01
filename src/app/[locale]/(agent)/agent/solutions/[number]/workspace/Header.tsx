@@ -90,6 +90,13 @@ export function Header(props: HeaderProps) {
           <Label htmlFor="solution-space">{labels.place.space}</Label>
           {/* Выбор только меняет значение: просмотр списка стрелками не переносит статью. Перенос по кнопке (F2). */}
           <Select id="solution-space" value={spaceCode} disabled={!editable} aria-describedby="solution-space-hint" onChange={(event) => props.onSpace(event.target.value)}>
+            {/* Пространство статьи сотруднику не видно (долг 0193, пункт 12): текущим стоит эта строка, а не первое
+                пространство списка. Выбрать её нельзя, пространства ниже остаются для переноса. */}
+            {!currentSpace && (
+              <option value={spaceCode} disabled>
+                {labels.place.spaceHidden}
+              </option>
+            )}
             {spaces.map((space) => (
               <option key={space.code} value={space.code}>
                 {space.name}

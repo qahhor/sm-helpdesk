@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { createLocalHandler, createLocalStorage, verifyLocalUrl } from '@/modules/hdc/storage/local';
+import { MemoryStorage } from '@/modules/hdc/storage/memory';
+import { StorageObjectMissingError } from '@/modules/hdc/storage/types';
 
 // Локальная заглушка хранилища (решение 0027): файлы в каталоге, ссылки подписаны HMAC и ведут на обработчик портала.
 
@@ -108,4 +110,10 @@ test('запись файла порталом кладёт файл в ката
   await storage.put('quarantine/0192-b', new TextEncoder().encode('mail'), 'text/plain');
   expect(readFileSync(join(dir, 'quarantine/0192-b'), 'utf8')).toBe('mail');
   await expect(storage.put('../escape', new Uint8Array([1]), 'text/plain')).rejects.toThrow('недопустимый ключ');
+});
+
+test('чтение файла, которого нет, бросает ошибку "объекта нет" и в каталоге, и в памяти тестов', async () => {
+  const { storage } = setup();
+  await expect(storage.stream('files/kb/media/0192-a')).rejects.toBeInstanceOf(StorageObjectMissingError);
+  await expect(new MemoryStorage().stream('files/kb/media/0192-a')).rejects.toBeInstanceOf(StorageObjectMissingError);
 });

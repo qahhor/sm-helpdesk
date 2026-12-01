@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import { Button } from '@/ui/components/button';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
@@ -36,8 +36,11 @@ export function TrialEditor({
 }) {
   const router = useRouter();
   const latest = useRef<{ version: 1; blocks: unknown[] }>(initial);
+  // Как страница решения: каждая правка документа меняет состояние страницы, и редактор отрисовывается заново с новыми
+  // функциями в свойствах. Число отрисовок от правок читает браузерный тест (tests/e2e/editor-trial.spec.ts, проверка 7).
+  const [changes, setChanges] = useState(0);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" data-changes={changes}>
       <SolutionEditor
         initial={initial}
         labels={labels}
@@ -47,7 +50,10 @@ export function TrialEditor({
         onPasteImages={(files) => {
           (window as unknown as { __pastedImages?: number }).__pastedImages = files.length;
         }}
-        onChange={(doc) => (latest.current = doc)}
+        onChange={(doc) => {
+          latest.current = doc;
+          setChanges((count) => count + 1);
+        }}
         exposeForTests
       />
       <div>

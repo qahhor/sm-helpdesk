@@ -290,3 +290,39 @@ test('changing max_audience of a space does not rewrite modified_on and modified
   expect(edited.article.by).toBe(admin.actor.userId);
   expect(edited.article.on).not.toBe(before.article.on);
 });
+
+test('a section name that a sibling already has is refused; another parent or space may repeat it', async () => {
+  // Долг K0 (решение 0193, пункт 9): дубль названия среди разделов одного родителя сервер не отклонял.
+  const admin = staffCtx(await staffWithRole('admin'));
+  const orders = await saveSection(admin, { code: 'clients', parentId: null, names: { ru: 'Заказы', uz: 'Buyurtmalar' } });
+  const stock = await saveSection(admin, { code: 'clients', parentId: null, names: { ru: 'Склад' } });
+  const before = (await audit('kb.section_saved')).length;
+  // То же название, другой регистр и пробелы по краям: тот же раздел для читателя.
+  await expect(saveSection(admin, { code: 'clients', parentId: null, names: { ru: 'Заказы' } })).rejects.toMatchObject({ code: 'conflict' });
+  await expect(saveSection(admin, { code: 'clients', parentId: null, names: { ru: '  заказы ' } })).rejects.toMatchObject({ code: 'conflict' });
+  // Совпадение на любом языке раздела.
+  await expect(saveSection(admin, { code: 'clients', parentId: null, names: { ru: 'Покупки', uz: 'buyurtmalar' } })).rejects.toMatchObject({ code: 'conflict' });
+  // Переименование в название соседа.
+  await expect(saveSection(admin, { code: 'clients', sectionId: stock.sectionId, parentId: null, names: { ru: 'Заказы' } })).rejects.toMatchObject({ code: 'conflict' });
+  expect((await audit('kb.section_saved')).length).toBe(before);
+  expect((await pools.root.query(`select count(*)::int as n from hdk_sections where space_id = $1`, [await spaceId('clients')])).rows[0].n).toBe(2);
+  // Своё название раздел сохраняет; под другим родителем и в другом пространстве название свободно.
+  await saveSection(admin, { code: 'clients', sectionId: orders.sectionId, parentId: null, names: { ru: 'Заказы', uz: 'Buyurtmalar' } });
+  const nested = await saveSection(admin, { code: 'clients', parentId: stock.sectionId, names: { ru: 'Заказы' } });
+  await saveSection(admin, { code: 'internal', parentId: null, names: { ru: 'Заказы' } });
+  // Перенос под родителя, где такое название уже есть: отказ, раздел остаётся на месте.
+  const moves = (await audit('kb.section_moved')).length;
+  await expect(moveSection(admin, { sectionId: nested.sectionId, parentId: null })).rejects.toMatchObject({ code: 'conflict' });
+  await expect(saveSection(admin, { code: 'clients', sectionId: nested.sectionId, parentId: null, names: { ru: 'Заказы' } })).rejects.toMatchObject({ code: 'conflict' });
+  expect((await pools.root.query(`select parent_id from hdk_sections where section_id = $1`, [nested.sectionId])).rows[0].parent_id).toBe(stock.sectionId);
+  expect((await audit('kb.section_moved')).length).toBe(moves);
+});
+
+test('two tabs saving the same new section name at once create one section', async () => {
+  const admin = staffCtx(await staffWithRole('admin'));
+  const results = await Promise.allSettled(Array.from({ length: 4 }, () => saveSection(admin, { code: 'clients', parentId: null, names: { ru: 'Возвраты' } })));
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+  for (const r of results) if (r.status === 'rejected') expect(r.reason).toMatchObject({ code: 'conflict' });
+  const rows = await pools.root.query(`select count(*)::int as n from hdk_section_translations t join hdk_sections s using (section_id) where s.space_id = $1 and t.name = 'Возвраты'`, [await spaceId('clients')]);
+  expect(rows.rows[0].n).toBe(1);
+});

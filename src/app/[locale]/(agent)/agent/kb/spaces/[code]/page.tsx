@@ -23,7 +23,7 @@ import { SectionsTree } from './SectionsTree';
 // языках, аудитория, уровни ролей, личные уровни и дерево разделов. Только управляющий (уровень 5), остальным
 // "не найдено". Аудитория public не предлагается (решение 0188, пункт 5): у Справки она показана текстом.
 
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_section', 'not_found', 'conflict_space', 'conflict_section']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'invalid_section', 'not_found', 'conflict_space', 'conflict_section', 'duplicate_section']);
 /** Части страницы, где стоит итог действия (at в адресе, проверка K0, F1); без at итог вверху страницы. */
 const AREAS = ['levels', 'members', 'sections'] as const;
 type Area = (typeof AREAS)[number] | 'top';

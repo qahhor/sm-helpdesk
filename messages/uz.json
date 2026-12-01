@@ -4159,6 +4159,7 @@
         "byAudience": "Ko'rinish bo'yicha: \"{clients}\" yoki \"{internal}\"",
         "place": "{space} / {section}",
         "spaceHint": "Ro'yxatda siz yoza oladigan makonlar.",
+        "spaceHidden": "Maqola makoni sizga ochiq emas",
         "regulationHint": "Reglamentni faqat xodimlar ko'radi: \"Faqat xodim orqali\" belgisi olib tashlanmaydi.",
         "moved": "Yechim endi \"{space}\" makonida.",
         "conflict": "Makon bunday keng ko'rinadigan maqolalarni qabul qilmaydi. Avval \"Faqat xodim orqali\"ni yoqing.",
@@ -5068,7 +5069,8 @@
           "not_found": "Topilmadi: sahifa o'zgargan bo'lishi mumkin. Uni yangilang.",
           "conflict_space": "Auditoriyani toraytirib bo'lmaydi: makonda kengroq ko'rinadigan maqolalar bor.",
           "exists": "Bunday kodli makon allaqachon bor.",
-          "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor."
+          "conflict_section": "Bo'limni o'chirib bo'lmaydi: unda maqolalar yoki ichki bo'limlar bor.",
+          "duplicate_section": "Bu darajada shunday nomli bo'lim allaqachon bor: hech narsa saqlanmadi."
         },
         "policy": {
           "title": "Kelishuv qoidasi",

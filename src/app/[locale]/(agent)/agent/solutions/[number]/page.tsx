@@ -314,6 +314,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       regulationHint: s('space.regulationHint'),
       space: s('space.space'),
       spaceHint: s('space.spaceHint'),
+      spaceHidden: s('space.spaceHidden'),
       section: s('space.section'),
       noSection: s('space.noSection'),
       apply: s('space.apply'),

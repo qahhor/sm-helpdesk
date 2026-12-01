@@ -90,21 +90,21 @@ export async function setMemberLevelAction(form: FormData): Promise<void> {
   await run(code, 'memberSaved', () => setMemberLevel(staff, { code, userId: text(form, 'userId'), level }), 'conflict_space', 'members');
 }
 
-/** Новый раздел или новое название раздела. */
+/** Новый раздел или новое название раздела. Название, занятое разделом того же родителя: отказ (долг 0193, пункт 9). */
 export async function saveSectionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   const sectionId = text(form, 'sectionId');
-  await run(code, 'sectionSaved', () => saveSection(staff, { code, ...(sectionId ? { sectionId } : {}), parentId: nullable(text(form, 'parentId')), names: namesOf(form) }), 'conflict_section', 'sections');
+  await run(code, 'sectionSaved', () => saveSection(staff, { code, ...(sectionId ? { sectionId } : {}), parentId: nullable(text(form, 'parentId')), names: namesOf(form) }), 'duplicate_section', 'sections');
 }
 
-/** Раздел выше или ниже среди соседей, либо под другого родителя. */
+/** Раздел выше или ниже среди соседей, либо под другого родителя; под родителя с разделом того же названия: отказ. */
 export async function moveSectionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   const sectionId = text(form, 'sectionId');
   const direction = text(form, 'direction');
-  await run(code, 'sectionMoved', () => moveSection(staff, direction ? { sectionId, direction } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'conflict_section', 'sections');
+  await run(code, 'sectionMoved', () => moveSection(staff, direction ? { sectionId, direction } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'duplicate_section', 'sections');
 }
 
 /** Пустой раздел удаляется; со статьями или вложенными разделами: отказ. */

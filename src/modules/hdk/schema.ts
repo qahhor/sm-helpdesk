@@ -10,6 +10,8 @@ import type {
   DeflectionZone,
   FileMime,
   FileScanStatus,
+  GapSource,
+  GapStatus,
   KbActorKind,
   KbAudience,
   KbSearchZone,
@@ -614,5 +616,31 @@ export const kbSearchLog = pgTable('hdk_search_log', {
   aiAnswered: boolean('ai_answered'),
   /** Истина: ответ помог; ложь: не помог. */
   aiRating: boolean('ai_rating'),
+  ...stampColumns,
+});
+
+// --- Пробелы в знаниях (веха K4, задача 5; миграция 0206) ---
+
+/**
+ * Пробелы в знаниях (KB-26): тема, по которой нет статьи. Строка на источник, модуль и ключ темы; текст после маски
+ * данных, без пользователя, организации и обращения. Пишет ночная задача kb.gaps, читает сотрудник с уровнем 2,
+ * состояние и статью меняет уровень 3 (остальные колонки сотруднику закрывает триггер).
+ */
+export const kbGaps = pgTable('hdk_gaps', {
+  gapId: uuid('gap_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  moduleId: uuid('module_id'),
+  articleId: uuid('article_id'),
+  topic: text('topic').notNull(),
+  /** Свёрнутый текст без стоп-слов (gap-topic.ts). */
+  topicKey: text('topic_key').notNull(),
+  source: text('source').$type<GapSource>().notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  examples: text('examples').array().notNull().default(sql`'{}'`),
+  /** Сколько раз тема встретилась за окно сборки (90 суток). */
+  count: integer('count').notNull(),
+  lastSeenOn: timestamp('last_seen_on', { withTimezone: true }).notNull(),
+  status: text('status').$type<GapStatus>().notNull().default('open'),
   ...stampColumns,
 });

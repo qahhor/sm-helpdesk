@@ -1572,6 +1572,7 @@
             "template_deleted": "Maqola shabloni o'chirildi",
             "staff_note_saved": "Xodimlar uchun eslatma saqlandi",
             "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi",
+            "gap_status_changed": "Bilimlardagi bo'shliq holati o'zgartirildi",
             "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
             "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
             "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi",

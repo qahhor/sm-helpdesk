@@ -1572,6 +1572,7 @@
             "template_deleted": "Article template deleted",
             "staff_note_saved": "Staff note saved",
             "staff_note_deleted": "Staff note deleted",
+            "gap_status_changed": "Knowledge gap status changed",
             "reusable_saved": "Reusable block saved",
             "reusable_published": "Reusable block published",
             "reusable_archived": "Reusable block archived",

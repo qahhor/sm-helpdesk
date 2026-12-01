@@ -129,3 +129,32 @@ test('актор public вне api/public модуля hdk запрещён', ()
   // Сравнение вида актора не строит актора.
   expect(findForbiddenApis('src/db/with-actor.ts', "if (actor.type === 'public') throw new Error('x');")).toEqual([]);
 });
+
+// Волна W15, строка A1.7 (долг K0 B10; решение 0224): правило разбирает код, а не ищет литерал в одной строке. Запись
+// вида актора с переносом строки, ключом в кавычках, шаблонной строкой, склейкой, константой файла, присваиванием поля,
+// в типе и любое упоминание типа PublicActor вне двух разрешённых файлов отмечаются.
+test('актор public: правило ловит не только литерал в одной строке', () => {
+  const lines = (text: string, path = 'src/modules/hdk/api/suggest.ts') => findForbiddenApis(path, text).filter((v) => v.rule === 'public-actor').map((v) => v.line);
+  expect(lines("const v = {\n  type:\n    'public',\n};")).toEqual([2]);
+  expect(lines("const v = { 'type': 'public' };")).toEqual([1]);
+  expect(lines("const v = { ['type']: 'public' };")).toEqual([1]);
+  expect(lines('const v = { type: `public` };')).toEqual([1]);
+  expect(lines("const v = { type: 'pub' + 'lic' };")).toEqual([1]);
+  expect(lines("const v = { type: ('public' as const) };")).toEqual([1]);
+  expect(lines("const KIND = 'public' as const;\nconst v = { type: KIND };")).toEqual([2]);
+  expect(lines("const type = 'public' as const;\nconst v = { type };")).toEqual([2]);
+  expect(lines("const v = { type: 'staff' } as { type: string };\nv.type = 'public';")).toEqual([2]);
+  expect(lines("const v: Record<string, string> = {};\nv['type'] = 'public';")).toEqual([2]);
+  expect(lines("import type { PublicActor } from '@/db/with-actor';\nconst v = {} as PublicActor;")).toEqual([1, 2]);
+  expect(lines("type Fake = { type: 'public' };")).toEqual([1]);
+  expect(lines("const v = { type: 'x' } as unknown as { type: 'public' };")).toEqual([1]);
+  expect(lines("export default function Page() {\n  return <Box actor={{ type: 'public' }} />;\n}", 'src/app/[locale]/(public)/kb/page.tsx')).toEqual([2]);
+  // Не актор: сравнение вида, аудитория public, другой вид узла, комментарий и текст.
+  expect(lines("if (actor.type === 'public') throw new Error('x');")).toEqual([]);
+  expect(lines("const audience = 'public';\nconst copy = { audience, kind: 'public' };")).toEqual([]);
+  expect(lines("const node = { type: 'paragraph' };\nconst KIND = 'system';\nconst a = { type: KIND };")).toEqual([]);
+  expect(lines("// withActor({ type: 'public' }, fn)\nconst text = \"{ type: 'public' }\";")).toEqual([]);
+  // Разрешённые файлы остаются разрешёнными.
+  expect(lines("const VISITOR: PublicActor = Object.freeze({ type: 'public' });", 'src/modules/hdk/api/public.ts')).toEqual([]);
+  expect(lines("export type PublicActor = { type: 'public' };", 'src/db/with-actor.ts')).toEqual([]);
+});

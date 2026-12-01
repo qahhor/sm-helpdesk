@@ -1,6 +1,6 @@
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { AI_MODELS, AI_PURPOSES, RESTRICTED_TOPICS, TRIAGE_FIELDS } from '@/modules/hda/api/constants';
-import { aiSettingsView, candidateSettingsView } from '@/modules/hda/api/settings';
+import { aiSettingsView, candidateSettingsView, kbAnswerSettingsView } from '@/modules/hda/api/settings';
 import { spikeSettingsView } from '@/modules/hda/api/agent-jobs';
 import { triageFieldOffs } from '@/modules/hda/api/triage';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -14,13 +14,13 @@ import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveRestrictedTopicsAction, saveSpikeSettingsAction } from './actions';
+import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveKbAnswerSettingsAction, saveRestrictedTopicsAction, saveSpikeSettingsAction } from './actions';
 
 // "AI-помощник" (план M5b, задача 1; FR-ADM-09, FR-AI-17, FR-TRI-04, 9.2): общий переключатель, разбор, порог
-// уверенности, пределы и расход за месяц, отключённые организации, модели по целям, отключённые поля разбора. Меняет
-// только администратор со свежим входом; каждое изменение пишется в журнал аудита.
+// уверенности, пределы и расход за месяц, отключённые организации, ответы AI в справке (веха K4), модели по целям,
+// отключённые поля разбора. Меняет только администратор со свежим входом; каждое изменение пишется в журнал аудита.
 
-const DONE = new Set(['saved', 'models', 'models_changed', 'lifted', 'topics', 'field_on', 'candidates', 'spikes']);
+const DONE = new Set(['saved', 'models', 'models_changed', 'lifted', 'topics', 'field_on', 'candidates', 'spikes', 'kb_answer']);
 const LANGS = ['ru', 'uz', 'en'] as const;
 const ERRORS = new Set(['forbidden', 'invalid_input']);
 
@@ -38,6 +38,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
   const candidates = await candidateSettingsView(staff);
   // Всплеск сигнатуры для AI-сотрудника (веха M8b, задача 8): порог организаций и окно.
   const spikes = await spikeSettingsView(staff);
+  // Ответ AI по справке (веха K4, поток Д; решение 0238): включение и месячный предел посетителей.
+  const kbAnswer = await kbAnswerSettingsView(staff);
   const money = (usd: number) => format.number(usd, { style: 'currency', currency: 'USD' });
   const reauth = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/ai`)}`;
   return (
@@ -170,6 +172,35 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                 </ul>
               </section>
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-6">
+            <form action={saveKbAnswerSettingsAction} className="flex flex-col gap-4" data-testid="kb-answer-settings">
+              <h2 className="text-lg font-semibold">{a('kbAnswer.title')}</h2>
+              <p className="text-sm text-secondary-foreground">{a('kbAnswer.intro')}</p>
+              <div className="flex flex-col gap-1">
+                <label className="inline-flex min-h-control items-center gap-3">
+                  <input type="checkbox" name="enabled" defaultChecked={kbAnswer.enabled} aria-describedby="kb-answer-enabled-hint" className="size-5 accent-primary" />
+                  {a('kbAnswer.enabled')}
+                </label>
+                <p id="kb-answer-enabled-hint" className="text-sm text-secondary-foreground">
+                  {a('kbAnswer.enabledHint')}
+                </p>
+              </div>
+              <div className="flex flex-col gap-1 tablet:max-w-sm">
+                <Label htmlFor="kb-answer-budget">{a('kbAnswer.budget')}</Label>
+                <Input id="kb-answer-budget" name="publicBudgetUsd" type="number" min={0} max={100000} step="any" required defaultValue={kbAnswer.publicBudgetUsd} aria-describedby="kb-answer-budget-hint" />
+                <p id="kb-answer-budget-hint" className="text-sm text-secondary-foreground">
+                  {a('kbAnswer.budgetHint')}
+                </p>
+              </div>
+              <p data-testid="kb-answer-spend">{a('kbAnswer.spend', { spent: money(kbAnswer.publicSpentUsd), budget: money(kbAnswer.publicBudgetUsd) })}</p>
+              <Button type="submit" variant="secondary" className="self-start">
+                {a('kbAnswer.save')}
+              </Button>
+            </form>
           </CardContent>
         </Card>
 

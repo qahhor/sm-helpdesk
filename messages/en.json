@@ -2501,7 +2501,8 @@
           "topics": "Mandatory topics saved.",
           "field_on": "Triage field turned on again.",
           "candidates": "Candidate settings saved.",
-          "spikes": "Spike settings saved"
+          "spikes": "Spike settings saved",
+          "kb_answer": "Help answer settings saved."
         },
         "errors": {
           "stale_session": "Sign in again to change settings.",
@@ -2605,6 +2606,16 @@
           "orgCount": "At least organizations",
           "windowMinutes": "Within minutes",
           "save": "Save spike settings"
+        },
+        "kbAnswer": {
+          "title": "AI answers in help",
+          "intro": "Above help search results, AI builds an answer from blocks of published articles and shows the source. The model does not write its own text.",
+          "enabled": "Show the AI answer in help search",
+          "enabledHint": "Off: readers see only the list of articles, the model is not called.",
+          "budget": "Monthly limit for visitor answers, dollars",
+          "budgetHint": "When spending reaches the limit, visitor answers are off until the end of the month, search keeps working. Client answers in the cabinet count toward the general limit.",
+          "spend": "Spent on visitor answers: {spent} of {budget}.",
+          "save": "Save answer settings"
         }
       },
       "agents": {

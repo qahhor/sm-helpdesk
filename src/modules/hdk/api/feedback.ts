@@ -13,6 +13,7 @@ import { addFeedbackTx, applyFeedbackTx } from '../core/feedback';
 import { HdkError, isHdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, FEEDBACK_APPLY_BATCH, FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, type FeedbackReason, READER_TYPES } from '../pref';
 import { kbDeflectionEvents, kbPublished } from '../schema';
+import { rateAnswer } from './answer';
 import { publicFeedback } from './public';
 
 // Модуль hdk, слой api: оценки статей (веха K3, задача В1; KB-03, KB-62; решения 8 и 9 плана K3, решение 0232).
@@ -106,10 +107,16 @@ export function visitorHash(request: Request, now: Date = new Date()): string {
 
 const BODY_LIMIT = 2048;
 
+/** Тело оценки ответа AI: { kind: 'answer', answerId, pollToken, helpful }. Токен проверяет rateAnswer. */
+const answerRatingInput = z.strictObject({ kind: z.literal('answer'), answerId: z.uuid(), pollToken: z.string().max(100), helpful: z.boolean() });
+/** Ветка answer выбирается полем kind; у оценки статьи этого поля нет, любое другое значение отклоняет её схема. */
+const isAnswerRating = (body: unknown): boolean => typeof body === 'object' && body !== null && 'kind' in body;
+
 /**
  * POST /api/kb/feedback: оценка статьи посетителем без входа. Сессию и куки не читает: строка всегда от актора public.
  * Не POST 405, не JSON 415 и 400, тело больше 2 КБ 413, частота с адреса 429, неверные данные 400, статья посетителю
- * не видна 404, иначе 200 и { counted }.
+ * не видна 404, иначе 200 и { counted }. Тело с полем kind это оценка ответа AI (ветка answer, веха K4): 200 и
+ * { ok: true } при верной схеме, предел частоты общий.
  */
 export async function handlePublicFeedback(request: Request): Promise<Response> {
   if (request.method !== 'POST') return problemResponse(405, 'method_not_allowed', { Allow: 'POST' });
@@ -124,6 +131,15 @@ export async function handlePublicFeedback(request: Request): Promise<Response> 
     body = JSON.parse(text);
   } catch {
     return problemResponse(400, 'invalid_json');
+  }
+  if (isAnswerRating(body)) {
+    // Ветка answer (веха K4, поток Д; решения 0236, п. 15, и 0238): оценка ответа AI по токену опроса, без сессии.
+    // Чужой или устаревший токен и повтор ничего не меняют, а ответ тот же: по нему не узнать, был ли такой ответ.
+    const parsed = answerRatingInput.safeParse(body);
+    if (!parsed.success) return problemResponse(400, 'invalid_input');
+    const { answerId, pollToken, helpful } = parsed.data;
+    await rateAnswer({ answerId, pollToken, helpful });
+    return Response.json({ ok: true }, { headers: { 'Cache-Control': 'private, no-store' } });
   }
   try {
     const { counted } = await publicFeedback(body, { hash: visitorHash(request) });

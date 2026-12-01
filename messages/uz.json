@@ -2501,7 +2501,8 @@
           "topics": "Majburiy mavzular saqlandi.",
           "field_on": "Saralash maydoni qayta yoqildi.",
           "candidates": "Nomzodlar sozlamalari saqlandi.",
-          "spikes": "Keskin oshish sozlamalari saqlandi"
+          "spikes": "Keskin oshish sozlamalari saqlandi",
+          "kb_answer": "Ma'lumotnoma javoblari sozlamalari saqlandi."
         },
         "errors": {
           "stale_session": "Sozlamalarni o'zgartirish uchun qayta kiring.",
@@ -2605,6 +2606,16 @@
           "orgCount": "Kamida tashkilotlar",
           "windowMinutes": "Daqiqa ichida",
           "save": "Keskin oshish sozlamalarini saqlash"
+        },
+        "kbAnswer": {
+          "title": "Ma'lumotnomada AI javoblari",
+          "intro": "Ma'lumotnoma qidiruvi natijalari ustida AI e'lon qilingan maqolalar bloklaridan javob yig'adi va manbani ko'rsatadi. Model o'z matnini yozmaydi.",
+          "enabled": "Ma'lumotnoma qidiruvida AI javobini ko'rsatish",
+          "enabledHint": "O'chirilgan: o'quvchi faqat maqolalar ro'yxatini ko'radi, model chaqirilmaydi.",
+          "budget": "Tashrif buyuruvchilarga javoblarning oylik chegarasi, dollar",
+          "budgetHint": "Xarajat chegaraga yetganda tashrif buyuruvchilarga javoblar oy oxirigacha o'chadi, qidiruv ishlaydi. Kabinetdagi mijozlarga javoblar umumiy chegarada hisoblanadi.",
+          "spend": "Tashrif buyuruvchilarga javoblarga sarflangan: {spent} / {budget}.",
+          "save": "Javob sozlamalarini saqlash"
         }
       },
       "agents": {

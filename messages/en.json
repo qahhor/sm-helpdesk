@@ -6703,7 +6703,18 @@
         "ask": {
           "title": "Did not find an answer?",
           "button": "Create a request"
-        }
+        },
+        "status": {
+          "answerReady": "The answer is ready.",
+          "noAnswer": "No answer, the articles for your query are below.",
+          "found": {
+            "one": "Found {n} article.",
+            "few": "Found {n} articles.",
+            "many": "Found {n} articles.",
+            "other": "Found {n} articles."
+          }
+        },
+        "updated": "updated {date}"
       }
     },
     "answer": {

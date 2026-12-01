@@ -4,8 +4,8 @@ import { ANSWER_LEAD_IDS, type AnswerLeadId } from '@/modules/hdk/api/search-pat
 import type { SearchBoxLabels } from './SearchBox';
 import type { SearchResultsLabels } from './SearchResults';
 
-// Тексты строки и страницы поиска справки из messages/*.json (пространства kb.search, kb.answer и kbReader.view) для
-// обеих зон (веха K4, поток Д). Сессию не читает: язык берётся из адреса страницы, поэтому годится и открытой справке.
+// Тексты строки и страницы поиска справки из messages/*.json (пространства kb.search, kb.answer, kbReader.view и
+// kbFeedback) для обеих зон (веха K4, поток Д). Сессию не читает: язык берётся из адреса страницы, поэтому годится и открытой справке.
 
 export async function searchBoxLabels(): Promise<SearchBoxLabels> {
   const t = await getTranslations('kb.search.box');
@@ -16,6 +16,7 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
   const t = await getTranslations('kb.search.page');
   const a = await getTranslations('kb.answer');
   const v = await getTranslations('kbReader.view');
+  const f = await getTranslations('kbFeedback');
   return {
     title: t('title'),
     query: t('query'),
@@ -24,9 +25,16 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
     preparing: t('preparing'),
     failed: t('failed'),
     articles: t('articles'),
+    // Шаблоны с {date} и {n}: значения подставляет браузер (число и дата известны только там).
+    updated: t.raw('updated') as string,
     empty: { title: t('empty.title'), text: t('empty.text') },
     ask: { title: t('ask.title'), button: t('ask.button') },
-    rating: { question: a('rating.question'), yes: a('rating.yes'), no: a('rating.no'), thanks: a('rating.thanks') },
+    status: {
+      answerReady: t('status.answerReady'),
+      noAnswer: t('status.noAnswer'),
+      found: { one: t.raw('status.found.one') as string, few: t.raw('status.found.few') as string, many: t.raw('status.found.many') as string, other: t.raw('status.found.other') as string },
+    },
+    rating: { question: a('rating.question'), yes: a('rating.yes'), no: a('rating.no'), thanks: a('rating.thanks'), failed: f('failed'), limited: f('limited') },
     answer: {
       title: a('title'),
       badge: a('badge'),

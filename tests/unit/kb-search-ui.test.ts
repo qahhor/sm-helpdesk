@@ -16,7 +16,7 @@ import {
 // Веха K4, поток Д, задача 13 (решение 0238): страница поиска справки читает ответы API в браузере. Здесь чистые
 // функции: адреса страниц поиска, разбор ответов /api/kb/search и /api/kb/answer и вопрос для формы обращения.
 
-const card = { number: 12, slug: 'zakrytie-smeny', title: 'Закрытие смены', summary: 'Коротко', locale: 'ru', type: 'instruction' };
+const card = { number: 12, slug: 'zakrytie-smeny', title: 'Закрытие смены', summary: 'Коротко', locale: 'ru', type: 'instruction', section: 'Касса', updatedOn: '2026-11-02T09:00:00.000Z' };
 
 test('search page addresses: one builder, the query in ?q=', () => {
   expect(publicSearchPath('ru')).toBe('/ru/kb/search');
@@ -35,6 +35,8 @@ test('search payload: articles and the log id, anything else is not a payload', 
   // Строка без номера или заголовка отбрасывается, лишние поля не переносятся.
   expect(readSearchPayload({ articles: [{ ...card, number: '12' }, { ...card, articleId: 'x', audience: 'internal' }], logId: null })).toEqual({ articles: [card], logId: null });
   for (const bad of [null, 'x', { articles: 'x' }, { logId: null }]) expect(readSearchPayload(bad)).toBeNull();
+  // Раздел и дата обновления (макет 18.9): неверные значения становятся пустыми, строка остаётся.
+  expect(readSearchPayload({ articles: [{ ...card, section: 7, updatedOn: 'вчера' }], logId: null })).toEqual({ articles: [{ ...card, section: null, updatedOn: null }], logId: null });
 });
 
 test('suggestions: number, slug and title only', () => {

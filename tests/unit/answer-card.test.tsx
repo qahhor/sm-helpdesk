@@ -15,7 +15,7 @@ const labels: AnswerCardLabels = {
   view: { warning: 'Внимание', info: 'Заметка', step: (n) => `Шаг ${n}` },
 };
 
-const card = (number: number, title: string): KbCard => ({ number, slug: `a${number}`, title, summary: '', locale: 'ru', type: 'instruction' });
+const card = (number: number, title: string): KbCard => ({ number, slug: `a${number}`, title, summary: '', locale: 'ru', type: 'instruction', section: null, updatedOn: null });
 const paragraph = (id: string, text: string): KbAnswerBlock['block'] => ({ type: 'paragraph', attrs: { id }, content: [{ type: 'text', text }] });
 const image = (id: string, fileId: string): KbAnswerBlock['block'] => ({ type: 'image', attrs: { id, fileId, alt: 'Снимок', caption: null } });
 
@@ -77,4 +77,12 @@ test('an answer only from a fragment has no source line; an empty answer renders
   expect(only).toContain('Фрагмент');
   expect(only).not.toContain('Источник');
   expect(render({ leadId: 'steps', blocks: [], sources: [card(12, 'Статья')] })).toBe('');
+});
+
+test('blocks of an article carry the language of its copy, source links are tap targets of 44 px', () => {
+  // Проход исправлений K3 и K4, находки U-M3 и U-M4: узбекская страница, ответ из русской копии (запасной язык).
+  const html = render({ leadId: 'steps', blocks: [{ article: 12, block: paragraph('p1', 'Откройте раздел Касса') }], sources: [card(12, 'Закрытие смены')] });
+  expect(html).toMatch(/<div lang="ru"[^>]*>[\s\S]*Откройте раздел Касса/);
+  const source = /<a [^>]*href="\/ru\/kb\/a\/12-a12"[^>]*>/.exec(html)?.[0] ?? '';
+  expect(source).toContain('min-h-11');
 });

@@ -27,6 +27,10 @@ const EDGE = 'Cloudflare-CDN-Cache-Control';
 test('api answers private, no-store', () => {
   for (const path of ['/api/me', '/api/kb/search', '/api/kb/feedback', '/api/health', '/api/embed/session', '/api/mcp', '/api/kb/answer', '/api/kb/search/click'])
     expect(last(path, 'Cache-Control'), path).toBe('private, no-store');
+  // Проверки готовности ставят Cache-Control сами (no-store, этап 1): правило конфигурации его не перетирает
+  // (решение 0239, Часть 4). Что ответ всё равно no-store, проверяют ready-worker.spec.ts и kb-cache.spec.ts.
+  for (const path of ['/api/ready', '/api/ready/worker']) expect(last(path, 'Cache-Control'), path).toBeUndefined();
+  expect(last('/api/readyz', 'Cache-Control')).toBe('private, no-store');
   // Загрузчик виджета остаётся в кеше 5 минут (план M6, решение 9): данных клиентов в нём нет.
   expect(last('/widget/v1/hub-widget.js', 'Cache-Control')).toBe('public, max-age=300');
 });

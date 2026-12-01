@@ -45,8 +45,20 @@ function readQuery(request: Request): Query | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** Статья в ответе браузеру: то, что нужно строке выдачи и адресу. Идентификатора и аудитории нет. */
-const card = ({ number, slug, title, summary, locale, type }: KbArticleHit) => ({ number, slug, title, summary, locale, type });
+/**
+ * Статья в ответе браузеру: то, что нужно строке выдачи и адресу, с разделом и датой обновления (макет 18.9).
+ * Идентификатора и аудитории нет.
+ */
+const card = ({ number, slug, title, summary, locale, type, section, updatedOn }: KbArticleHit) => ({
+  number,
+  slug,
+  title,
+  summary,
+  locale,
+  type,
+  section: section ?? null,
+  updatedOn: updatedOn ? updatedOn.toISOString() : null,
+});
 
 type Zone = Query['zone'];
 

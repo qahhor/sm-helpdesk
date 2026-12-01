@@ -54,6 +54,9 @@ export function AnswerCard({
 }) {
   if (answer.blocks.length === 0) return null;
   const lead = (ANSWER_LEAD_IDS as readonly string[]).includes(answer.leadId) ? labels.leads[answer.leadId] : null;
+  // Язык блоков: язык копии статьи-источника (запасной язык читается своим голосом; находка U-M4). У фрагмента для AI
+  // источника нет, его блоки на языке страницы.
+  const localeOf = new Map(answer.sources.map((card) => [card.number, card.locale]));
   return (
     <section aria-labelledby="kb-answer-title" className="flex flex-col gap-3 rounded-card border border-border bg-card p-4" data-testid="kb-answer">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -66,20 +69,22 @@ export function AnswerCard({
       </div>
       {lead && <p className="font-medium">{lead}</p>}
       {groups(answer.blocks).map((group, index) => (
-        <DocView
-          key={`${group.article ?? 'fragment'}-${index}`}
-          doc={{ version: 1, blocks: group.blocks } as unknown as SolutionDoc}
-          hideEmptySections
-          labels={labels.view}
-          imageSrc={(fileId) => (group.article === null ? null : imageHref(group.article, fileId))}
-        />
+        <div key={`${group.article ?? 'fragment'}-${index}`} lang={group.article === null ? undefined : localeOf.get(group.article)}>
+          <DocView
+            doc={{ version: 1, blocks: group.blocks } as unknown as SolutionDoc}
+            hideEmptySections
+            labels={labels.view}
+            imageSrc={(fileId) => (group.article === null ? null : imageHref(group.article, fileId))}
+          />
+        </div>
       ))}
       {answer.sources.length > 0 && (
-        <p className="flex flex-wrap gap-x-2 text-sm" data-testid="kb-answer-sources">
+        <p className="flex flex-wrap items-center gap-x-2 text-sm" data-testid="kb-answer-sources">
           <span className="text-secondary-foreground">{labels.source}:</span>
           {answer.sources.map((card, index) => (
-            <span key={card.number}>
-              <a href={articleHref(card)} onClick={() => onOpen?.(card)} className="font-semibold text-link underline-offset-2 hover:underline" lang={card.locale}>
+            <span key={card.number} className="inline-flex items-center">
+              {/* Цель нажатия не меньше 44 px, как у остальных ссылок зоны клиента (находка U-M3). */}
+              <a href={articleHref(card)} onClick={() => onOpen?.(card)} className="inline-flex min-h-11 items-center font-semibold text-link underline-offset-2 hover:underline" lang={card.locale}>
                 {card.title}
               </a>
               {index < answer.sources.length - 1 ? ',' : ''}

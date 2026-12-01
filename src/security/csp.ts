@@ -179,8 +179,11 @@ export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
     { source: `/:path(${embed})`, headers: [EMBED_STATIC_CSP] },
     { source: `/:path(${widgetPages})`, headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
     { source: '/widget/v1/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }] },
-    // API отвечает данными пользователя или по запросу: ни браузер, ни Cloudflare их не хранят (K-T4).
-    { source: '/api/:path*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+    // API отвечает данными пользователя или по запросу: ни браузер, ни Cloudflare их не хранят (K-T4). Значение правила
+    // сильнее заголовка, который поставил обработчик, поэтому проверки готовности /api/ready и /api/ready/worker из него
+    // исключены: их обработчики сами отвечают no-store (этап 1, ready-worker.spec.ts), и значение для внешней проверки
+    // доступности остаётся прежним (решение 0239). Что каждый адрес API отвечает no-store, сверяет kb-cache.spec.ts.
+    { source: '/api/:path((?!ready(?:/worker)?$).*)', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
     // Кеш Cloudflare только для страниц открытой справки и только на 5 минут: заголовок читает только Cloudflare (раньше
     // Cache-Control) и браузеру его не передаёт, браузер получает обычный ответ страницы без хранения. Кешировать ли
     // ответ вообще, решает правило Cloudflare по перечню путей и коду ответа (только 200): docs/ops/cloudflare-kb-cache.md.

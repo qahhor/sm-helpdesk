@@ -1,0 +1,78 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test } from 'vitest';
+import { type AnswerState, type RatingState, ResultRow, type ResultsState, SearchResultsView, type SearchResultsLabels, updatedLabel } from '@/ui/kb/SearchResults';
+import type { KbCard } from '@/ui/kb/search-client';
+
+// Страница поиска справки без браузера (проход исправлений K3 и K4): одна живая область с коротким состоянием (U-I1),
+// итог оценки ответа без ложного "спасибо" (U-M5), раздел и дата обновления в строке выдачи (макет 18.9).
+
+const labels: SearchResultsLabels = {
+  title: 'Поиск по справке',
+  query: 'Вы искали:',
+  enterQuery: 'Введите вопрос.',
+  loading: 'Ищем статьи.',
+  preparing: 'Готовим ответ по статьям.',
+  failed: 'Не получилось.',
+  articles: 'Статьи',
+  updated: 'обновлено {date}',
+  empty: { title: 'Ничего не нашлось', text: 'Попробуйте другие слова.' },
+  ask: { title: 'Не нашли ответ?', button: 'Создать обращение' },
+  status: { answerReady: 'Ответ готов.', noAnswer: 'Ответа нет.', found: { one: 'Найдена {n} статья.', few: 'Найдено {n} статьи.', many: 'Найдено {n} статей.', other: 'Найдено {n} статьи.' } },
+  rating: { question: 'Ответ помог?', yes: 'Да', no: 'Нет', thanks: 'Спасибо за оценку.', failed: 'Не получилось отправить.', limited: 'Слишком много оценок.' },
+  answer: { title: 'Ответ', badge: 'подготовлен AI', source: 'Источник', leads: { direct_answer: 'Вот ответ.', steps: 'Вот шаги.', closest_match: 'Ближе всего.' }, view: { warning: 'Внимание', info: 'Заметка', step: 'Шаг {n}' } },
+};
+
+const card = (number: number, over: Partial<KbCard> = {}): KbCard => ({ number, slug: `a${number}`, title: `Статья ${number}`, summary: '', locale: 'ru', type: 'faq', section: null, updatedOn: null, ...over });
+const done = (n: number): ResultsState => ({ state: 'done', articles: Array.from({ length: n }, (_, i) => card(i + 1)), logId: null });
+const answered: AnswerState = {
+  state: 'answered',
+  answerId: '019ab8c0-0000-7000-8000-000000000001',
+  pollToken: 'token',
+  data: { leadId: 'steps', blocks: [{ article: 1, block: { type: 'paragraph', attrs: { id: 'p1' }, content: [{ type: 'text', text: 'Откройте Кассу' }] } }], sources: [card(1)] },
+};
+
+const render = (results: ResultsState, answer: AnswerState, rating: RatingState = 'idle', locale: 'ru' | 'uz' = 'ru') =>
+  renderToStaticMarkup(<SearchResultsView q="как закрыть смену" zone="site" locale={locale} labels={labels} results={results} answer={answer} rating={rating} botSlot={<div data-testid="kb-bot-check" />} />);
+const liveRegions = (html: string) => (html.match(/role="status"|aria-live=/g) ?? []).length;
+const status = (html: string) => /<p role="status"[^>]*>([^<]*)<\/p>/.exec(html)?.[1];
+
+test('one live region in every state, with a short phrase and never the answer itself', () => {
+  for (const [results, answer, rating, phrase] of [
+    [done(3), { state: 'waiting' }, 'idle', 'Найдено 3 статьи. Готовим ответ по статьям.'],
+    [done(3), answered, 'idle', 'Ответ готов.'],
+    [done(3), answered, 'done', 'Спасибо за оценку.'],
+    [done(5), { state: 'missing' }, 'idle', 'Ответа нет. Найдено 5 статей.'],
+    [done(1), { state: 'none' }, 'idle', 'Найдена 1 статья.'],
+    [done(0), { state: 'none' }, 'idle', 'Ничего не нашлось'],
+  ] as const) {
+    const html = render(results, answer, rating);
+    expect(liveRegions(html), phrase).toBe(1);
+    expect(status(html), phrase).toBe(phrase);
+  }
+  // Место проверки "не робот" и сам ответ вне живой области.
+  const html = render(done(3), answered);
+  expect(html).toContain('Откройте Кассу');
+  expect(status(html)).not.toContain('Откройте Кассу');
+});
+
+test('a failed rating keeps the buttons and says so, a limit says so, only an accepted rating thanks', () => {
+  const failed = render(done(1), answered, 'failed');
+  expect(failed).toContain('data-testid="kb-answer-rating"');
+  expect(failed).toContain('Не получилось отправить.');
+  expect(failed).not.toContain('Спасибо за оценку.');
+  expect(render(done(1), answered, 'limited')).toContain('Слишком много оценок.');
+  const thanked = render(done(1), answered, 'done');
+  expect(thanked).not.toContain('data-testid="kb-answer-rating"');
+  expect(thanked).toContain('data-testid="kb-answer-rated"');
+});
+
+test('a result row shows the section and the update date of the copy (layout 18.9)', () => {
+  const now = new Date('2026-12-01T10:00:00Z');
+  expect(updatedLabel('2026-11-02T09:00:00.000Z', 'ru', 'обновлено {date}', now)).toBe('обновлено 02.11');
+  expect(updatedLabel('2025-09-30T09:00:00.000Z', 'ru', 'обновлено {date}', now)).toBe('обновлено 30.09.2025');
+  const html = renderToStaticMarkup(<ResultRow card={card(7, { section: 'Маршруты', updatedOn: new Date().toISOString() })} href="/ru/kb/a/7-a7" locale="ru" labels={labels} />);
+  expect(html).toContain('Статья 7');
+  expect(html).toMatch(/data-testid="kb-search-row-meta"[^>]*>.*Маршруты.*обновлено \d\d\.\d\d/);
+  // Без раздела и даты строки метаданных нет.
+  expect(renderToStaticMarkup(<ResultRow card={card(8)} href="/ru/kb/a/8-a8" locale="ru" labels={labels} />)).not.toContain('kb-search-row-meta');
+});

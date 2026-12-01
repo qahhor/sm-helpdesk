@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { CLIENT_STATE, withOwnAddress } from './helpers/client';
+import { signInAsCustom, uniqueSub, withOwnAddress } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { type KbArticle, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
@@ -84,6 +84,11 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   // 3. Оценка ответа и переход к статье из списка: оба отмечены в журнале поиска без пользователя.
   await answer.getByRole('button', { name: 'Да' }).click();
   await expect(answer.getByTestId('kb-answer-rated')).toHaveText('Спасибо за оценку.');
+  // Одна живая область на странице, с короткой фразой, а не весь ответ (находка U-I1).
+  await expect(page.locator('[role=status], [aria-live]')).toHaveCount(1);
+  await expect(page.getByTestId('kb-search-status')).toHaveText('Спасибо за оценку.');
+  // Один блок "Создать обращение" на странице поиска (находка U-M12).
+  await expect(page.getByRole('link', { name: 'Создать обращение' })).toHaveCount(1);
   const logOf = async () =>
     (await dbRows<{ ai_answered: boolean | null; ai_rating: boolean | null; clicked_article_id: string | null; rating: boolean | null }>(
       `select l.ai_answered, l.ai_rating, l.clicked_article_id, a.rating from hdk_search_log l left join hdk_answers a on a.search_log_id = l.log_id
@@ -95,7 +100,24 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   await expect(page.getByRole('heading', { level: 1, name: article.title })).toBeVisible();
   await expect.poll(async () => (await logOf())?.clicked_article_id).toBe(article.articleId);
 
+  // Уход со страницы, пока ответ готовится: опрос ответа останавливается (находка U-I3). Новый вопрос с заглушкой модели,
+  // которая не отвечает быстрее теста, не нужен: опрос идёт, пока строка ответа pending, поэтому переход делается сразу.
+  const polls: string[] = [];
+  page.on('request', (req) => {
+    if (req.method() === 'GET' && new URL(req.url()).pathname === '/api/kb/answer') polls.push(req.url());
+  });
+  await page.goto(`/ru/kb/search?${new URLSearchParams({ q: `права агента ${mark}` })}`);
+  await expect(page.getByTestId('kb-search-results')).toHaveAttribute('data-answer', /waiting|answered|missing/);
+  await page.getByTestId('kb-search-articles').getByRole('link').first().click();
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Поиск по справке');
+  const afterLeave = polls.length;
+  await page.waitForTimeout(3000);
+  expect(polls.length).toBe(afterLeave);
+
   // 4. Запрос без результата: статей и ответа нет, "Создать обращение" ведёт на вход и в форму с вопросом.
+  // Язык профиля общего клиента меняют другие тесты (locales.spec.ts): язык этого устройства закрепляется явно, как во
+  // входе helpers/client.ts (решение 0160: выбор на устройстве важнее профиля).
+  await page.context().addCookies([{ name: 'hub_locale', value: 'ru', url: new URL(page.url()).origin }]);
   // Только слова, которых нет ни в одной статье базы браузерных тестов: выдача пуста при любых данных других тестов.
   const gap = letters();
   const nothing = `${gap} ${letters()} ${letters()}`;
@@ -118,9 +140,11 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
     .toContain('search');
 });
 
-// Кабинет: клиент находит статью "Для клиентов". У организации базы браузерных тестов AI-обработка выключена, поэтому
-// ответа AI нет и модель не вызывается (решение 15 плана K4, ТЗ 14.3), а статьи и "Создать обращение" есть. Готовый
-// ответ клиенту проверяют тесты с базой (kb-answer-route.test.ts).
+// Кабинет: клиент находит статью "Для клиентов". У его организации AI-обработка выключена, поэтому ответа AI нет и
+// модель не вызывается (решение 15 плана K4, ТЗ 14.3), а статьи и "Создать обращение" есть. Готовый ответ клиенту
+// проверяют тесты с базой (kb-answer-route.test.ts). Клиент и организация свои: AI-обработку общей организации ACME
+// Trade включают другие тесты (ai-first-line, solutions-ai и другие), а тесты идут параллельно (решение 0239, Часть 4).
+
 test('client searches in the cabinet: the client article is found, no answer for an organization without AI processing', async ({ browser }, info) => {
   test.skip(info.project.name !== 'desktop', 'кабинет проверяется на ноутбуке');
   const mark = letters();
@@ -132,9 +156,12 @@ test('client searches in the cabinet: the client article is found, no answer for
     blocks: [paragraph(`Остатки ${mark} выгружаются из раздела Склад.`)],
   });
   await indexed(article);
-  const context = await browser.newContext({ storageState: CLIENT_STATE });
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const page = await context.newPage();
-  await withOwnAddress(page);
+  const company = `Без AI ${mark}`;
+  await signInAsCustom(page, { sub: uniqueSub(), name: `Клиент ${mark}`, company_id: `noai-${mark}`, company_name: company });
+  await dbRows(`update hdu_organizations set is_ai_enabled = false where name = $1`, [company]);
+  expect((await dbRows<{ ai: boolean }>(`select is_ai_enabled as ai from hdu_organizations where name = $1`, [company])).map((r) => r.ai)).toEqual([false]);
   await page.goto('/ru/help');
   await hero(page).getByRole('combobox', { name: 'Поиск по справке' }).fill(`выгрузка остатков ${mark}`);
   await hero(page).getByRole('button', { name: 'Найти' }).click();

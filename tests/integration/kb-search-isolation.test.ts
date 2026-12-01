@@ -115,7 +115,7 @@ test('выдача: статья один раз с лучшей частью, "
   const client = (await clientCtx(f.aUser)).actor;
   await bothPaths(async (path) => {
     const found = await searchKb(client, { text: 'рекламация поставщику', locale: 'ru' });
-    expect(found.articles, path).toEqual([{ articleId: a.articleId, number: a.number, slug: expect.any(String), title: 'Работа со складом', summary: 'Ответ коротко.', locale: 'ru', type: 'faq', audience: 'clients' }]);
+    expect(found.articles, path).toEqual([{ articleId: a.articleId, number: a.number, slug: expect.any(String), title: 'Работа со складом', summary: 'Ответ коротко.', locale: 'ru', type: 'faq', audience: 'clients', section: null, updatedOn: expect.any(Date) }]);
     expect(found.hits, path).toHaveLength(1);
     const copy = (await pools.root.query(`select doc from hdk_published where article_id = $1`, [a.articleId])).rows[0].doc as { blocks: { attrs: { id: string } }[] };
     expect(found.hits[0], path).toMatchObject({ articleId: a.articleId, number: a.number, part: 2, heading: 'Возврат поставщику', blockIds: copy.blocks.slice(3).map((b) => b.attrs.id), confident: true, type: 'faq', audience: 'clients' });

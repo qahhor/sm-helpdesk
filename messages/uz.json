@@ -6703,7 +6703,18 @@
         "ask": {
           "title": "Javob topilmadimi?",
           "button": "Murojaat yaratish"
-        }
+        },
+        "status": {
+          "answerReady": "Javob tayyor.",
+          "noAnswer": "Javob yo'q, quyida so'rov bo'yicha maqolalar.",
+          "found": {
+            "one": "{n} ta maqola topildi.",
+            "few": "{n} ta maqola topildi.",
+            "many": "{n} ta maqola topildi.",
+            "other": "{n} ta maqola topildi."
+          }
+        },
+        "updated": "yangilangan {date}"
       }
     },
     "answer": {

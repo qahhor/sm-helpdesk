@@ -15,8 +15,11 @@ export const TICKET_QUESTION_MAX = 500;
 /** Зона поиска: открытая справка без входа или кабинет клиента. */
 export type KbZone = 'site' | 'portal';
 
-/** Статья выдачи: то, что отдаёт API (номер, slug, заголовок, "коротко", язык копии, вид). */
-export type KbCard = { number: number; slug: string; title: string; summary: string; locale: Locale; type: string };
+/**
+ * Статья выдачи: то, что отдаёт API (номер, slug, заголовок, "коротко", язык копии, вид), раздел и дата обновления
+ * копии для строки выдачи (макет 18.9; у источника ответа их может не быть).
+ */
+export type KbCard = { number: number; slug: string; title: string; summary: string; locale: Locale; type: string; section: string | null; updatedOn: string | null };
 export type KbSuggestion = { number: number; slug: string; title: string };
 /** Блок статьи в ответе: номер статьи (null у фрагмента для AI, у него нет страницы) и сам блок документа. */
 export type KbAnswerBlock = { article: number | null; block: { type: string; attrs: { id: string } & Record<string, unknown> } & Record<string, unknown> };
@@ -34,9 +37,10 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 
 function cardOf(value: unknown): KbCard | null {
   if (!isObject(value)) return null;
-  const { number, slug, title, summary, locale, type } = value;
+  const { number, slug, title, summary, locale, type, section, updatedOn } = value;
   if (!isNumber(number) || !isString(slug) || !isString(title) || !isString(type) || !(LOCALES as readonly unknown[]).includes(locale)) return null;
-  return { number, slug, title, summary: isString(summary) ? summary : '', locale: locale as Locale, type };
+  const date = isString(updatedOn) && !Number.isNaN(Date.parse(updatedOn)) ? updatedOn : null;
+  return { number, slug, title, summary: isString(summary) ? summary : '', locale: locale as Locale, type, section: isString(section) && section !== '' ? section : null, updatedOn: date };
 }
 
 const cardsOf = (value: unknown): KbCard[] | null => (Array.isArray(value) ? value.map(cardOf).filter((card): card is KbCard => card !== null) : null);

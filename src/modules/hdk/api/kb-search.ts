@@ -10,7 +10,7 @@ import { typesenseWords, type WordHit } from '../core/word-search';
 import type { KbArticleHit, KbSearchHit } from '../kb-search-types';
 import { CLIENT_AUDIENCES, isListedType, KB_AUDIENCES, type KbAudience, UNLISTED_TYPES } from '../pref';
 import { isConfident } from '../ranking';
-import { kbPublished, kbSearchDocuments } from '../schema';
+import { kbPublished, kbSearchDocuments, kbSectionTranslations } from '../schema';
 import { localeChain, queryVector, type SearchMode } from './suggest';
 
 // Модуль hdk, слой api: поиск и подсказки по справке (веха K4, поток А, задача 3; ТЗ KB-07, KB-65, 18.10, 18.11;
@@ -106,12 +106,42 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
   if (ranked.length === 0) return { hits: [], articles: [], mode: vector ? 'hybrid' : 'words' };
 
   // "Коротко" и поля выдачи из копии для читателей запросом спрашивающего: копия не видна, значит статьи в ответе нет.
-  const copies = await withActor(actor, (tx) =>
-    tx
-      .select({ articleId: kbPublished.articleId, locale: kbPublished.locale, number: kbPublished.articleNumber, slug: kbPublished.slug, title: kbPublished.title, summary: kbPublished.summary, type: kbPublished.type, audience: kbPublished.audience })
+  // Раздел и дата обновления строки выдачи (макет 18.9) читаются тем же актором: название раздела под RLS спрашивающего.
+  const { copies, sectionNames } = await withActor(actor, async (tx) => {
+    const copies = await tx
+      .select({
+        articleId: kbPublished.articleId,
+        locale: kbPublished.locale,
+        number: kbPublished.articleNumber,
+        slug: kbPublished.slug,
+        title: kbPublished.title,
+        summary: kbPublished.summary,
+        type: kbPublished.type,
+        audience: kbPublished.audience,
+        sectionId: kbPublished.sectionId,
+        publishedOn: kbPublished.publishedOn,
+      })
       .from(kbPublished)
-      .where(and(inArray(kbPublished.articleId, ranked.map((hit) => hit.articleId)), inArray(kbPublished.audience, [...audiences]))),
-  );
+      .where(and(inArray(kbPublished.articleId, ranked.map((hit) => hit.articleId)), inArray(kbPublished.audience, [...audiences])));
+    const sectionIds = [...new Set(copies.flatMap((copy) => (copy.sectionId ? [copy.sectionId] : [])))];
+    const sectionNames =
+      sectionIds.length === 0
+        ? []
+        : await tx
+            .select({ sectionId: kbSectionTranslations.sectionId, locale: kbSectionTranslations.locale, name: kbSectionTranslations.name })
+            .from(kbSectionTranslations)
+            .where(inArray(kbSectionTranslations.sectionId, sectionIds));
+    return { copies, sectionNames };
+  });
+  /** Название раздела на языке копии, иначе по цепочке языков копии; раздела нет или название не видно: null. */
+  const sectionOf = (sectionId: string | null, locale: Locale): string | null => {
+    if (!sectionId) return null;
+    for (const candidate of localeChain(locale)) {
+      const name = sectionNames.find((row) => row.sectionId === sectionId && row.locale === candidate)?.name;
+      if (name) return name;
+    }
+    return null;
+  };
   const copyOf = new Map(copies.map((copy) => [`${copy.articleId}_${copy.locale}`, copy]));
   const hits: KbSearchHit[] = [];
   const articles: KbArticleHit[] = [];
@@ -119,7 +149,19 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
     const copy = copyOf.get(`${hit.articleId}_${hit.locale}`);
     if (!copy) continue;
     hits.push({ articleId: hit.articleId, number: copy.number, slug: copy.slug, title: copy.title, locale: copy.locale, type: copy.type, audience: copy.audience, part: hit.part, heading: hit.heading, blockIds: hit.blockIds, confident: isConfident(hit) });
-    if (isListedType(copy.type)) articles.push({ articleId: hit.articleId, number: copy.number, slug: copy.slug, title: copy.title, summary: copy.summary, locale: copy.locale, type: copy.type, audience: copy.audience });
+    if (isListedType(copy.type))
+      articles.push({
+        articleId: hit.articleId,
+        number: copy.number,
+        slug: copy.slug,
+        title: copy.title,
+        summary: copy.summary,
+        locale: copy.locale,
+        type: copy.type,
+        audience: copy.audience,
+        section: sectionOf(copy.sectionId, copy.locale),
+        updatedOn: copy.publishedOn,
+      });
   }
   return { hits, articles, mode: vector ? 'hybrid' : 'words' };
 }

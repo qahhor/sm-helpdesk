@@ -14,6 +14,7 @@ import { clientCtx, staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 import { withPublicAudience } from './isolation/seed-everything';
+import { article as kbArticle, docWith, readerStaff, section } from './helpers/kb-reader';
 
 // GET /api/kb/search (веха K4, поток А, задача 3; ТЗ 18.11, KB-07, KB-65; решение 14 плана K4; "На что смотреть",
 // п. 3). zone=site не читает сессию вовсе и отвечает публичной выдачей, даже если с запросом пришла кука клиента;
@@ -78,7 +79,7 @@ test('zone=site с кукой клиента получает публичную
   expect(response.headers.get('cache-control')).toBe('private, no-store');
   expect(response.headers.get('set-cookie')).toBeNull();
   const body = (await response.json()) as { articles: Record<string, unknown>[]; mode: string };
-  expect(body.articles).toEqual([{ number: pub.number, slug: expect.any(String), title: 'Печать накладной', summary: 'Ответ коротко.', locale: 'ru', type: 'faq' }]);
+  expect(body.articles).toEqual([{ number: pub.number, slug: expect.any(String), title: 'Печать накладной', summary: 'Ответ коротко.', locale: 'ru', type: 'faq', section: null, updatedOn: expect.any(String) }]);
   // Уникальные слова закрытых статей публичной зоне ничего не дают.
   for (const q of ['берилловый порядок', 'циркониевый обход', 'Накладная в кабинете']) expect(await numbersOf(await get({ q, locale: 'ru', zone: 'site' }, { cookie: 'better-auth.session_token=x' })), q).not.toContain(cli.number);
   // Токен виджета зоне site тоже ничего не добавляет.
@@ -186,4 +187,21 @@ test('журнал поиска: строка после выдачи, logId в 
   expect(((await (await get({ q: 'накладная', locale: 'ru', zone: 'site' })).json()) as { logId: string | null }).logId).toBeNull();
   expect(((await (await get({ q: ' н ', locale: 'ru', zone: 'site' })).json()) as { logId: string | null }).logId).toBeNull();
   expect(await logRows()).toHaveLength(3);
+});
+
+test('a result row carries the section name and the update date of the copy the reader sees (layout 18.9)', async () => {
+  // Задача координатора прохода исправлений K3 и K4: раздел и дата обновления в строке выдачи, как в макете ТЗ 18.9.
+  // Поля берутся из hdk_published и названий раздела под RLS спрашивающего.
+  const staff = await readerStaff();
+  const shelf = await section(staff, 'help', { ru: 'Склад и остатки', uz: 'Ombor' });
+  const placed = await kbArticle(staff, { title: 'Списание остатков со склада', sectionId: shelf.sectionId, doc: docWith({ text: 'Остатки списываются актом списания' }) });
+  await runIndexJob(INDEX, { articleId: placed.articleId });
+  const response = await get({ q: 'списание остатков', locale: 'ru', zone: 'site' });
+  const body = (await response.json()) as { articles: { number: number; section: string | null; updatedOn: string }[] };
+  const row = body.articles.find((a) => a.number === placed.number);
+  expect(row).toMatchObject({ section: 'Склад и остатки' });
+  const published = (await pools.root.query(`select published_on from hdk_published where article_id = $1 and locale = 'ru'`, [placed.articleId])).rows[0].published_on as Date;
+  expect(row!.updatedOn).toBe(published.toISOString());
+  // Статья без раздела: поле пусто.
+  expect(((await (await get({ q: 'накладная', locale: 'ru', zone: 'site' })).json()) as { articles: { section: string | null }[] }).articles[0]!.section).toBeNull();
 });

@@ -232,12 +232,12 @@ export async function hybridIdeaSearchTx(tx: Tx, query: Omit<SearchQuery, 'audie
 
 /** Опубликованная копия решения на одном из языков: для точного совпадения сигнатуры (решение 17). */
 export async function publishedForArticleTx(tx: Tx, articleId: string, locales: readonly Locale[], audiences: readonly KbAudience[]) {
-  const result = await tx.execute<{ locale: Locale; module_id: string | null; audience: KbAudience; article_number: string; slug: string; title: string }>(sql`
-    select p.locale, p.module_ids[1] as module_id, p.audience, p.article_number, p.slug, p.title
+  const result = await tx.execute<{ locale: Locale; module_id: string | null; audience: KbAudience; article_number: string; slug: string; title: string; type: ArticleType }>(sql`
+    select p.locale, p.module_ids[1] as module_id, p.audience, p.article_number, p.slug, p.title, p.type
       from hdk_published p
      where p.article_id = ${articleId}::uuid and p.audience = any(${sql.param(audiences)}::text[]) and p.locale = any(${sql.param(locales)}::text[])
      order by array_position(${sql.param(locales)}::text[], p.locale)
      limit 1`);
   const row = result.rows[0];
-  return row ? { articleId, locale: row.locale, moduleId: row.module_id, audience: row.audience, number: Number(row.article_number), slug: row.slug, title: row.title } : null;
+  return row ? { articleId, locale: row.locale, moduleId: row.module_id, audience: row.audience, number: Number(row.article_number), slug: row.slug, title: row.title, type: row.type } : null;
 }

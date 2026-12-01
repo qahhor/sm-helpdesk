@@ -9,7 +9,7 @@ import { defaultSpaceFor, requireLevel, requireLevelInDefault } from '../core/le
 import { spaceByCodeTx } from '../core/spaces';
 import { safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, KB_LEVELS, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, SUMMARY_MAX, TITLE_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, ARTICLE_TYPE_RULES, ARTICLE_TYPES, type ArticleType, KB_LEVELS, type KbAudience, SPACE_CODE_PATTERN, STAFF_AUDIENCES, SUMMARY_MAX, TITLE_MAX } from '../pref';
 
 // Модуль hdk, слой api: черновик решения и чтение опубликованного решения (план M5, задача 2). Редактор, автосохранение,
 // публикация и страницы появятся в задачах 3 и 4 и будут строиться на этих функциях.
@@ -104,6 +104,8 @@ export type PublishedSolution = {
   /** Веха K1, задача 2: "коротко" и версия Smartup опубликованной версии. */
   summary: string;
   productVersion: string | null;
+  /** Веха K4, поток Г: вид статьи. Виды из UNLISTED_TYPES клиенту страницей не показываются (решение 0229, п. 3). */
+  type: ArticleType;
 };
 
 /**
@@ -132,5 +134,6 @@ export async function readPublishedSolution(ctx: Pick<ClientContext, 'actor'> | 
     publishedOn: row.publishedOn,
     summary: row.summary,
     productVersion: row.productVersion,
+    type: row.type,
   };
 }

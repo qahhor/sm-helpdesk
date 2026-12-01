@@ -2620,7 +2620,7 @@
           "budget": "Monthly limit for visitor answers, dollars",
           "budgetHint": "When spending reaches the limit, visitor answers are off until the end of the month, search keeps working. Client answers in the cabinet count toward the general limit.",
           "spend": "Spent on visitor answers: {spent} of {budget}.",
-          "save": "Save"
+          "save": "Save answers"
         }
       },
       "agents": {
@@ -6850,7 +6850,7 @@
     "empty": "No comments yet.",
     "label": "Your comment",
     "hint": "Up to {max} characters, plain text. Do not include passwords or personal data.",
-    "send": "Send",
+    "send": "Send comment",
     "sent": "Your comment has been sent. It will appear after review.",
     "pending": "Awaiting review",
     "rejected": "Declined",

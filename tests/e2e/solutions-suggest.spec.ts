@@ -74,7 +74,8 @@ test('S1: подсказка, решение открыто, "Помогло" з
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
   // Оценка статьи веха K3 (решения 0231, 0232): "Да" вместо "Помогло" этапа 1, исход сессии тот же.
   await page.getByRole('button', { name: 'Да', exact: true }).click();
-  await expect(page.getByText('Спасибо за оценку.')).toBeVisible();
+  // Видимый итог оценки; ту же фразу объявляет скрытая живая область страницы (решение 0239, U-M1).
+  await expect(page.getByTestId('article-feedback-done')).toHaveText('Спасибо за оценку.');
   expect((await outcomeOf(session))?.outcome).toBe('helped');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

@@ -2620,7 +2620,7 @@
           "budget": "Tashrif buyuruvchilarga javoblarning oylik chegarasi, dollar",
           "budgetHint": "Xarajat chegaraga yetganda tashrif buyuruvchilarga javoblar oy oxirigacha o'chadi, qidiruv ishlaydi. Kabinetdagi mijozlarga javoblar umumiy chegarada hisoblanadi.",
           "spend": "Tashrif buyuruvchilarga javoblarga sarflangan: {spent} / {budget}.",
-          "save": "Saqlash"
+          "save": "Javoblarni saqlash"
         }
       },
       "agents": {
@@ -6850,7 +6850,7 @@
     "empty": "Hozircha izohlar yo'q.",
     "label": "Izohingiz",
     "hint": "{max} belgigacha, formatlashsiz. Parol va shaxsiy ma'lumotlarni yozmang.",
-    "send": "Yuborish",
+    "send": "Izohni yuborish",
     "sent": "Izoh yuborildi. U tekshiruvdan keyin paydo bo'ladi.",
     "pending": "Tekshiruvni kutmoqda",
     "rejected": "Rad etilgan",

@@ -132,7 +132,7 @@ test('client writes, sees pending, moderator publishes, another client sees it',
   await expect(block.getByRole('heading', { level: 2, name: 'Комментарии' })).toBeVisible();
   await expect(block).toContainText('Комментариев пока нет.');
   await block.getByLabel('Ваш комментарий').fill(text);
-  await block.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await block.getByRole('button', { name: 'Отправить комментарий' }).click();
   await expect(block.getByText('Комментарий отправлен. Он появится после проверки.')).toBeVisible();
   const pending = block.locator('li[data-status="pending"]').filter({ hasText: text });
   await expect(pending).toContainText('Ждёт проверки');

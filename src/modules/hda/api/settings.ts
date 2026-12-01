@@ -2,16 +2,17 @@ import 'server-only';
 import { and, eq, isNull } from 'drizzle-orm';
 import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
-import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
+import { FRESH_SIGN_IN_SEC, isFresh, readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { orgFactsTx } from '@/modules/hdu/api/automation';
-import { currentMonth, monthSpendTx } from '../core/runs';
+import { KB_ANSWER_ENABLED_SETTING } from '@/modules/hdk/pref';
+import { currentMonth, monthSpendTx, publicAnswerSpendTx } from '../core/runs';
 import { HdaError } from '../error';
 import { type CandidateConfig, candidateConfig, candidateConfigSchemas } from '../candidates/run';
-import { AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_MODELS, AI_PURPOSES, AI_SETTINGS, CANDIDATE_SETTINGS, type AiCutoffReason, type AiModel, type AiPurpose, TRIAGE_FIELDS } from '../pref';
-import { aiOrgCutoffs } from '../schema';
+import { AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_KB_PUBLIC_BUDGET_SETTING, AI_MODELS, AI_PURPOSES, AI_SETTINGS, CANDIDATE_SETTINGS, type AiCutoffReason, type AiModel, type AiPurpose, TRIAGE_FIELDS } from '../pref';
+import { aiOrgCutoffs, aiPublicCutoffs } from '../schema';
 import { RESTRICTED_TOPICS } from '../topics';
 import { type AiConfig, aiConfig, aiConfigSchemas } from './config';
-import { aiDailyLimit, aiModelsFor } from './run';
+import { aiDailyLimit, aiModelsFor, kbPublicBudgetUsd } from './run';
 
 // Модуль hda, слой api: настройки AI (план M5, решение 13; план M5b, задача 1, FR-ADM-09, FR-AI-17). Меняет только
 // администратор портала со входом не старше 15 минут, каждое изменение пишется в журнал аудита той же транзакцией
@@ -55,10 +56,16 @@ export async function aiSettingsView(ctx: StaffContext): Promise<AiSettingsView>
   const effectiveModels = await aiModelsFor(AI_PURPOSES);
   const { spentUsd, cutoffs } = await withActor(ctx.actor, async (tx) => {
     const spend = await monthSpendTx(tx);
-    const rows = await tx
+    const orgRows = await tx
       .select({ cutoffId: aiOrgCutoffs.cutoffId, orgId: aiOrgCutoffs.orgId, reason: aiOrgCutoffs.reason, createdOn: aiOrgCutoffs.createdOn })
       .from(aiOrgCutoffs)
       .where(and(eq(aiOrgCutoffs.month, currentMonth), isNull(aiOrgCutoffs.liftedOn)));
+    // Отметка посетителей в своей таблице (миграция 0217, решение 0239); на экране она строка с причиной kb_public.
+    const publicRows = await tx
+      .select({ cutoffId: aiPublicCutoffs.cutoffId, createdOn: aiPublicCutoffs.createdOn })
+      .from(aiPublicCutoffs)
+      .where(and(eq(aiPublicCutoffs.month, currentMonth), isNull(aiPublicCutoffs.liftedOn)));
+    const rows = [...orgRows, ...publicRows.map((r) => ({ ...r, orgId: null, reason: 'kb_public' as const }))];
     const facts = await orgFactsTx(tx, rows.flatMap((r) => (r.orgId ? [r.orgId] : [])));
     return {
       spentUsd: Math.round(spend.total * 100) / 100,
@@ -126,11 +133,21 @@ export async function liftAiCutoff(ctx: StaffContext, input: unknown): Promise<v
   const parsed = z.strictObject({ cutoffId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
   await withActor(ctx.actor, async (tx) => {
-    const [row] = await tx
+    const lifted = { liftedOn: new Date(), liftedBy: ctx.actor.userId };
+    const [orgRow] = await tx
       .update(aiOrgCutoffs)
-      .set({ liftedOn: new Date(), liftedBy: ctx.actor.userId })
+      .set(lifted)
       .where(and(eq(aiOrgCutoffs.cutoffId, parsed.data.cutoffId), isNull(aiOrgCutoffs.liftedOn)))
       .returning({ orgId: aiOrgCutoffs.orgId, reason: aiOrgCutoffs.reason });
+    // Отметка посетителей (миграция 0217): тот же идентификатор uuidv7 не встречается в двух таблицах.
+    const [publicRow] = orgRow
+      ? []
+      : await tx
+          .update(aiPublicCutoffs)
+          .set(lifted)
+          .where(and(eq(aiPublicCutoffs.cutoffId, parsed.data.cutoffId), isNull(aiPublicCutoffs.liftedOn)))
+          .returning({ cutoffId: aiPublicCutoffs.cutoffId });
+    const row = orgRow ?? (publicRow ? { orgId: null, reason: 'kb_public' as const } : undefined);
     if (!row) throw new HdaError('invalid_input');
     await writeAudit(tx, { action: 'settings.changed', objectType: 'setting', objectId: 'ai.cutoff', ...(row.orgId ? { orgId: row.orgId } : {}), diff: { lifted: parsed.data.cutoffId, reason: row.reason } });
   });
@@ -180,5 +197,46 @@ export async function saveCandidateSettings(ctx: StaffContext, input: unknown): 
   const current = await candidateConfig();
   await withActor(ctx.actor, async (tx) => {
     for (const key of Object.keys(next) as (keyof CandidateConfig)[]) if (current[key] !== next[key]) await writeSettingTx(tx, CANDIDATE_SETTINGS[key], next[key]);
+  });
+}
+
+// --- Ответ AI по справке (веха K4, поток Д; решение 0238) ---
+
+/** Наибольший месячный предел расходов посетителей, как у чтения настройки (kbPublicBudgetUsd). */
+const KB_PUBLIC_BUDGET_MAX = 100_000;
+
+const kbAnswerInput = z.strictObject({
+  enabled: flag,
+  publicBudgetUsd: z.coerce.number().min(0).max(KB_PUBLIC_BUDGET_MAX),
+});
+
+export type KbAnswerSettingsView = { enabled: boolean; publicBudgetUsd: number; publicSpentUsd: number };
+
+/** Экран настроек ответа AI по справке: включение, месячный предел посетителей и их расход за текущий месяц. */
+export async function kbAnswerSettingsView(ctx: StaffContext): Promise<KbAnswerSettingsView> {
+  requireAdmin(ctx);
+  const [enabled, publicBudgetUsd, spent] = await Promise.all([
+    readSetting(KB_ANSWER_ENABLED_SETTING),
+    kbPublicBudgetUsd(),
+    withActor(ctx.actor, (tx) => publicAnswerSpendTx(tx)),
+  ]);
+  return { enabled: enabled === true, publicBudgetUsd, publicSpentUsd: Math.round(spent * 100) / 100 };
+}
+
+/**
+ * Включение ответа AI по справке (kb.answer_enabled) и месячный предел расходов посетителей (ai.kb_public_budget_usd):
+ * только администратор со свежим входом. Каждое изменённое значение пишет запись журнала аудита той же транзакцией
+ * (writeSettingTx); без изменений записей нет. Снятая отметка выключает ответ и для клиентов, и для посетителей.
+ */
+export async function saveKbAnswerSettings(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const parsed = kbAnswerInput.safeParse(input);
+  if (!parsed.success) throw new HdaError('invalid_input');
+  const current = await kbAnswerSettingsView(ctx);
+  const enabled = parsed.data.enabled !== undefined;
+  const budget = parsed.data.publicBudgetUsd;
+  await withActor(ctx.actor, async (tx) => {
+    if (budget !== current.publicBudgetUsd) await writeSettingTx(tx, AI_KB_PUBLIC_BUDGET_SETTING, budget);
+    if (enabled !== current.enabled) await writeSettingTx(tx, KB_ANSWER_ENABLED_SETTING, enabled);
   });
 }

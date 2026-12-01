@@ -13,12 +13,14 @@ const TONES: Record<AlertTone, { box: string; icon: typeof Info; iconClass: stri
 /**
  * Сообщение над формой: ошибка, успех или пояснение. Смысл несёт значок и текст, а не только цвет.
  * Ошибка объявляется программой экранного доступа сразу (role="alert"), остальное вежливо (role="status").
+ * live={false}: постоянная пометка страницы (язык копии, машинный перевод), а не сообщение о событии: без роли живой
+ * области.
  */
-export function Alert({ tone = 'info', children, className }: { tone?: AlertTone; children: ReactNode; className?: string }) {
+export function Alert({ tone = 'info', children, className, live = true }: { tone?: AlertTone; children: ReactNode; className?: string; live?: boolean }) {
   const { box, icon: Icon, iconClass } = TONES[tone];
   return (
     <div
-      role={tone === 'danger' ? 'alert' : 'status'}
+      role={live ? (tone === 'danger' ? 'alert' : 'status') : undefined}
       className={cn('flex items-start gap-2 rounded-control border px-3 py-2 text-sm', box, className)}
     >
       <Icon className={cn('mt-0.5 size-5 shrink-0', iconClass)} aria-hidden />

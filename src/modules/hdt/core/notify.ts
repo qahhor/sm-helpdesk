@@ -65,7 +65,7 @@ export type TicketNotice = {
   /** Низкая оценка: сама оценка. Получатели в leads. */
   score?: number;
   /** Ответ Теза решением (план M5b, задача 6): вступление и решение из hdk_published, без слов модели. */
-  aiAnswer?: { introId: string; solutionTitle: string; lines: string[]; articleNumber: number };
+  aiAnswer?: { introId: string; solutionTitle: string; lines: string[]; articleNumber: number; linked?: boolean };
   /** Рассылка по известной проблеме (веха M5c, FR-NT-12): номер и статус проблемы, итог закрытия. */
   problemUpdate?: { problemRef: string; problemStatus: string; closing: boolean };
   /**
@@ -288,7 +288,8 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         introId: e.aiAnswer.introId,
         solutionTitle: e.aiAnswer.solutionTitle,
         lines: e.aiAnswer.lines.slice(0, 30),
-        solutionUrl: `/help/a/${e.aiAnswer.articleNumber}`,
+        // Фрагмент для AI страницей не открывается (веха K4, задача 10): письмо без ссылки на статью.
+        ...(e.aiAnswer.linked === false ? {} : { solutionUrl: `/help/a/${e.aiAnswer.articleNumber}` }),
         ...signed,
       }, e.messageId);
     }

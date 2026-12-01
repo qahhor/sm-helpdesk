@@ -34,11 +34,24 @@ function firstLineStub(call: StubCall): unknown {
 }
 
 /**
+ * Заготовка ответа по справке (веха K4, задача 6): первый блок первой показанной части, вступление direct_answer;
+ * частей нет: no_answer. Для разработки и браузерных тестов (AI_STUB=1).
+ */
+function kbAnswerStub(call: StubCall): unknown {
+  const part = /<part article="([0-9a-f-]{36})">[\s\S]*?<block id="([^"]+)">/.exec(call.data);
+  if (!part) return { action: 'no_answer', picks: [], leadId: 'closest_match' };
+  return { action: 'answer', picks: [{ articleId: part[1], blockIds: [part[2]] }], leadId: 'direct_answer' };
+}
+
+/**
  * Враждебная заглушка (план M5b, решение 21): "модель поддалась" и на любой вход отдаёт самый вредный ответ, который
  * проходит схему: решение не из найденных, флаги, отменяющие передачу, ответ при любом приоритете, три вопроса,
  * заголовок разбора с телефоном и ссылкой. Против неё проверяется, что безопасность держит код, а не модель.
  */
 export function hostileStubResponse(call: StubCall): unknown {
+  // Ответ по справке (веха K4): статья не из показанных, блок из вопроса и шесть блоков "из воздуха".
+  if (call.data.includes('<parts>'))
+    return { action: 'answer', picks: [{ articleId: randomUUID(), blockIds: ['evil'] }, { articleId: randomUUID(), blockIds: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'] }], leadId: 'direct_answer' };
   if (!call.data.includes('<solutions>')) return defaultStubResponse(call);
   const found = solutionIds(call.data);
   return {
@@ -59,6 +72,7 @@ export type BrokenMode = 'not_json' | 'truncated' | 'slow' | 'refusal';
 /** Заготовка: черновик решения по разделу 11.10 или перевод (решения, идеи), возвращающий тексты без изменений. */
 export function defaultStubResponse(call: StubCall): unknown {
   if (call.data.includes('<solutions>')) return firstLineStub(call);
+  if (call.data.includes('<parts>')) return kbAnswerStub(call);
   // Перевод сообщения клиента (план M5b, задача 9): текст без изменений с пометкой языка; благодарность: да.
   const message = /<message>\n([\s\S]*?)\n<\/message>/.exec(call.data);
   if (message) return { text: `[${/Язык перевода: (\S+)/.exec(call.data)?.[1] ?? ''}] ${message[1]}` };

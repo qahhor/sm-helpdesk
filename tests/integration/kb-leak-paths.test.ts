@@ -1,0 +1,125 @@
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import type { Locale } from '@/i18n/locales';
+import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
+import { createStubScanner } from '@/modules/hdc/antivirus/stub';
+import { MemoryJobQueue, MemoryStorage, setJobQueueForTests, setScannerForTests, setStorageForTests } from '@/modules/hdc/testing';
+import { runIndexJob } from '@/modules/hdk/api/search-jobs';
+import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
+import * as publicApi from '@/modules/hdk/api/public';
+import * as readerApi from '@/modules/hdk/api/reader';
+import { KB_LEAK_PATHS, type LeakProbe, leakRedirectPaths } from '../helpers/kb-leak-paths';
+import { staffCtx } from './helpers/auth';
+import { asActor, clientA, pools } from './helpers/db';
+import { article, docWith, type ReaderStaff, readerStaff, section, SYSTEM, uploadImage, VISITOR } from './helpers/kb-reader';
+
+// Веха K3, задача А3 (K-T2; план K3, "На что смотреть при проверке", пункт 3): обходные пути. Внутренняя и клиентская
+// статья несут уникальную фразу в заголовке (и потому в адресе), в "коротко", тексте, подписи изображения и теге. Для
+// каждой строки реестра tests/helpers/kb-leak-paths.ts фраза закрытой статьи не встречается у посетителя, фраза
+// внутренней не встречается у клиента. Публичная статья с такой же фразой рядом это контроль: путь, который отдаёт
+// текст, её фразу отдаёт, иначе проверка ничего бы не значила.
+
+const PHRASE = { internal: 'zxqinternal7k', clients: 'zxqclients9m', public: 'zxqpublic3p' } as const;
+type Kind = keyof typeof PHRASE;
+const LOCALES_CHECKED: Locale[] = ['ru', 'uz'];
+
+let staff: ReaderStaff;
+let storage: MemoryStorage;
+let probes: Record<Kind, LeakProbe>;
+
+beforeEach(async () => {
+  setJobQueueForTests(new MemoryJobQueue());
+  storage = new MemoryStorage();
+  setStorageForTests(storage);
+  setScannerForTests(createStubScanner());
+  staff = await readerStaff();
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.allowed_domains', '["smartup.uz"]')`);
+  // Ответ AI (веха K4, поток В) включён, модель это заглушка: путь ответа проходит до вызова модели и сборки блоков.
+  await pools.root.query(`delete from hdc_settings where code = 'kb.answer_enabled'`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'true'::jsonb)`);
+  setAiClientForTests(new StubAiClient());
+  const s = await section(staff, 'help', { ru: 'Склад' });
+  const made = {} as Record<Kind, LeakProbe>;
+  for (const kind of ['public', 'clients', 'internal'] as const) {
+    const phrase = PHRASE[kind];
+    const image = await uploadImage(staff, storage);
+    const d = await article(staff, {
+      title: `Памятка ${phrase}`,
+      audience: kind,
+      sectionId: s.sectionId,
+      summary: `Коротко ${phrase}.`,
+      doc: docWith({ text: `Текст статьи ${phrase} про остатки`, images: [{ fileId: image.mediaId, caption: `Подпись ${phrase}` }] }),
+    });
+    const tag = await saveTag(staffCtx(staff.admin), { name: { ru: `Тег ${phrase}` } });
+    await setArticleTags(staffCtx(staff.admin), { number: d.number, tagIds: [tag.tagId] });
+    for (const [fromPath, articleId, toPath] of [
+      [leakRedirectPaths(d.number).byArticle, d.articleId, null],
+      [leakRedirectPaths(d.number).byPath, null, `/kb/a/${d.number}`],
+    ] as const)
+      await asActor(pools.app, SYSTEM, (c) => c.query(`insert into hdk_redirects (from_path, to_article_id, to_path) values ($1, $2, $3)`, [fromPath, articleId, toPath]));
+    // Пути поиска (веха K4) читают индекс: строки частей пишет задача kb.index, очередь в тесте её не запускает.
+    await runIndexJob({ type: 'system', job: 'kb.index' }, { articleId: d.articleId });
+    made[kind] = { articleNumber: d.number, articleSlug: `pamyatka-${phrase}`, sectionNumber: s.number, sectionSlug: 'sklad', fileId: image.mediaId, phrase };
+  }
+  probes = made;
+  // Публичная статья ссылается на обе закрытые блоком-ссылкой: вложенное тоже на пути чтения.
+  await article(staff, { title: 'Статья со ссылками', sectionId: s.sectionId, doc: docWith({ links: [made.clients.articleNumber, made.internal.articleNumber] }) });
+});
+afterEach(() => {
+  setStorageForTests(null);
+  setScannerForTests(null);
+  setJobQueueForTests(null);
+  setAiClientForTests();
+});
+
+const has = (text: string, kind: Kind) => text.toLowerCase().includes(PHRASE[kind]);
+
+test('closed article phrase never reaches a visitor, internal phrase never reaches a client', async () => {
+  // Фраза действительно лежит в копии во всех пяти местах: иначе тест проверял бы пустоту.
+  const copy = (await pools.root.query(`select title, slug, summary, body_text, doc::text as doc, tag_ids from hdk_published where article_number = $1`, [probes.internal.articleNumber])).rows[0];
+  for (const field of ['title', 'slug', 'summary', 'body_text'] as const) expect(copy[field], field).toContain(PHRASE.internal);
+  expect(copy.doc).toContain(`Подпись ${PHRASE.internal}`);
+  expect(copy.tag_ids).toHaveLength(1);
+
+  expect(KB_LEAK_PATHS.length).toBeGreaterThan(0);
+  for (const locale of LOCALES_CHECKED) {
+    for (const path of KB_LEAK_PATHS) {
+      const reader = path.zone === 'public' ? VISITOR : clientA;
+      for (const kind of ['internal', 'clients'] as const) {
+        const out = await path.fetch(reader, locale, probes[kind]);
+        const label = `${path.name}, ${locale}, проба ${kind}`;
+        expect(has(out, 'internal'), `${label}: фраза внутренней статьи`).toBe(false);
+        if (path.zone === 'public') expect(has(out, 'clients'), `${label}: фраза клиентской статьи`).toBe(false);
+      }
+    }
+  }
+});
+
+// Пути, которые текста статьи не отдают и при открытой статье: у них контроль свой.
+const HOME = new Set(['publicHome', 'clientHelpHome']);
+const FILE = new Set(['publicArticleFileResponse', 'clientSolutionFileResponse']);
+// Адрес без slug отвечает перенаправлением на действующий адрес раздела: в нём только адрес раздела.
+const MOVED = new Set(['publicSection по номеру']);
+
+test('every path returns the phrase of an article open to the reader', async () => {
+  for (const path of KB_LEAK_PATHS) {
+    const reader = path.zone === 'public' ? VISITOR : clientA;
+    // Открытая читателю статья: публичная для обеих зон, клиентская ещё и для кабинета.
+    for (const kind of path.zone === 'public' ? (['public'] as const) : (['public', 'clients'] as const)) {
+      const out = await path.fetch(reader, 'ru', probes[kind]);
+      const label = `${path.name}, проба ${kind}`;
+      if (HOME.has(path.name)) expect(out, label).toContain('Склад');
+      else if (FILE.has(path.name)) expect(out.startsWith('200\n'), label).toBe(true);
+      else if (MOVED.has(path.name)) expect(out, label).toContain('"kind":"moved"');
+      else expect(has(out, kind), `${label}: ${out.slice(0, 200)}`).toBe(true);
+    }
+  }
+});
+
+test('every read function of the public and help api has a row in the registry', () => {
+  // Построители адресов текста не читают; publicFeedback пишет оценку. Лента (publicFeed, publicFeedResponse) со строкой
+  // реестра потока Г (Г2).
+  const NOT_A_READ_PATH = new Set(['absoluteUrl', 'articleRef', 'helpArticlePath', 'helpPrintPath', 'helpSectionPath', 'parseSectionRef', 'publicArticlePath', 'publicFeedPath', 'publicHomePath', 'publicPrintPath', 'publicSectionPath', 'publicFeedback']);
+  const names = [...Object.entries(publicApi), ...Object.entries(readerApi)].filter(([name, value]) => typeof value === 'function' && !NOT_A_READ_PATH.has(name)).map(([name]) => name);
+  const missing = names.filter((name) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)));
+  expect(missing, 'функция чтения без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (K-T2)').toEqual([]);
+});

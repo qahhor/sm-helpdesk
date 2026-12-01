@@ -1,20 +1,21 @@
 import 'server-only';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
-import { consumeRateLimit, problemResponse, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { problemResponse } from '@/modules/hdc/api';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { publishedLinkTargetsTx } from '../core/article-links';
 import { mediaByIdTx } from '../core/media';
 import { wasArchivedForClientsTx } from '../core/publish';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
-import { kbArticles, kbDeflectionEvents, kbPublished } from '../schema';
+import { ARTICLE_NUMBER_MAX, isListedType, UNLISTED_TYPES } from '../pref';
+import { kbArticles, kbPublished } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { type PublishedSolution, readPublishedSolution } from './articles';
+import { recordFeedbackOf } from './feedback';
 import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api: страница решения для вошедшего клиента (план M5, задача 4; FR-SOL-15, 17; решения 9, 11, 12,
@@ -35,17 +36,61 @@ export type ClientSolutionPage =
   | { kind: 'archived'; number: number }
   | null;
 
-/** Решение по адресу /help/a/{ref} на языке страницы или по цепочке языков; архивное: страница "больше не действует". */
+/** Копия статьи по номеру на языке страницы или по цепочке языков (FR-SOL-10), от имени клиента. */
+async function visibleCopy(ctx: Pick<ClientContext, 'actor'>, number: number, requested: Locale): Promise<{ solution: PublishedSolution; notTranslated: boolean } | null> {
+  for (const locale of [requested, ...FALLBACK.filter((l) => l !== requested)]) {
+    const solution = await readPublishedSolution(ctx, { number, locale });
+    if (solution) return { solution, notTranslated: locale !== requested };
+  }
+  return null;
+}
+
+/**
+ * Решение по адресу /help/a/{ref} на языке страницы или по цепочке языков; архивное: страница "больше не действует".
+ * Вид из UNLISTED_TYPES (фрагмент для AI; веха K4, задача 10, решение владельца 0229, п. 3) страницей не открывается:
+ * "не найдено", как несуществующая статья, в том числе в архиве. Его текст клиент видит только в ответе помощника
+ * (clientAssistantArticle).
+ */
 export async function clientSolutionPage(ctx: Pick<ClientContext, 'actor'>, input: { ref: string; locale: string }): Promise<ClientSolutionPage> {
   const ref = parseSolutionRef(input.ref);
   const requested = z.enum(LOCALES).safeParse(input.locale);
   if (!ref || !requested.success) return null;
-  for (const locale of [requested.data, ...FALLBACK.filter((l) => l !== requested.data)]) {
-    const solution = await readPublishedSolution(ctx, { number: ref.number, locale });
-    if (solution)
-      return { kind: 'solution', solution, requestedLocale: requested.data, notTranslated: locale !== requested.data, canonicalRef: `${solution.number}-${solution.slug}` };
+  const found = await visibleCopy(ctx, ref.number, requested.data);
+  if (found) {
+    if (!isListedType(found.solution.type)) return null;
+    return { kind: 'solution', solution: found.solution, requestedLocale: requested.data, notTranslated: found.notTranslated, canonicalRef: `${found.solution.number}-${found.solution.slug}` };
   }
-  return (await withActor(SYSTEM, (tx) => wasArchivedForClientsTx(tx, ref.number))) ? { kind: 'archived', number: ref.number } : null;
+  const archived = await withActor(SYSTEM, async (tx) => {
+    if (!(await wasArchivedForClientsTx(tx, ref.number))) return false;
+    const [unlisted] = await tx
+      .select({ articleId: kbArticles.articleId })
+      .from(kbArticles)
+      .where(and(eq(kbArticles.number, ref.number), inArray(kbArticles.type, [...UNLISTED_TYPES])))
+      .limit(1);
+    return !unlisted;
+  });
+  return archived ? { kind: 'archived', number: ref.number } : null;
+}
+
+/** Статья в ответе помощника: canonicalRef только у вида, который открывается страницей. */
+export type ClientAssistantArticle = { solution: PublishedSolution; notTranslated: boolean; canonicalRef: string | null };
+
+const assistantArticleInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale: z.string() });
+
+/**
+ * Статья, которой ответил помощник первой линии (сообщение Теза на портале и в виджете; веха K4, задача 10). Текст
+ * только из hdk_published от имени клиента, на языке страницы или по цепочке языков. Фрагмент для AI с аудиторией
+ * clients или public клиенту виден здесь (решение владельца 0229, п. 3: известная цена), но без адреса страницы:
+ * canonicalRef null, сообщение показывает текст без ссылки. Внутренний фрагмент клиенту не виден (политика). Архивная
+ * и снятая статья: null, сообщение "больше не действует".
+ */
+export async function clientAssistantArticle(ctx: Pick<ClientContext, 'actor'>, input: { number: number; locale: string }): Promise<ClientAssistantArticle | null> {
+  const parsed = assistantArticleInput.safeParse(input);
+  if (!parsed.success) return null;
+  const requested = z.enum(LOCALES).catch('ru').parse(parsed.data.locale);
+  const found = await visibleCopy(ctx, parsed.data.number, requested);
+  if (!found) return null;
+  return { ...found, canonicalRef: isListedType(found.solution.type) ? `${found.solution.number}-${found.solution.slug}` : null };
 }
 
 const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
@@ -69,6 +114,7 @@ export async function clientArticleLinks(ctx: Pick<ClientContext, 'actor'>, inpu
  */
 export async function clientSolutionFileResponse(ctx: ClientContext | null, input: { ref: string; fileId: string }): Promise<Response> {
   if (!ctx) return problemResponse(401, 'unauthenticated');
+  // Файл фрагмента для AI по адресу страницы не отдаётся: страница фрагмента не открывается (веха K4, задача 10).
   const ref = parseSolutionRef(input.ref);
   const fileId = z.uuid().safeParse(input.fileId);
   if (!ref || !fileId.success) return problemResponse(404, 'not_found');
@@ -77,7 +123,7 @@ export async function clientSolutionFileResponse(ctx: ClientContext | null, inpu
     tx
       .select({ articleId: kbPublished.articleId })
       .from(kbPublished)
-      .where(and(eq(kbPublished.articleNumber, ref.number), sql`${id}::uuid = any(${kbPublished.fileIds})`))
+      .where(and(eq(kbPublished.articleNumber, ref.number), sql`${id}::uuid = any(${kbPublished.fileIds})`, notInArray(kbPublished.type, [...UNLISTED_TYPES])))
       .limit(1),
   );
   if (!published) return problemResponse(404, 'not_found');
@@ -88,49 +134,21 @@ export async function clientSolutionFileResponse(ctx: ClientContext | null, inpu
 }
 
 const feedbackInput = z.strictObject({
-  number: z.coerce.number().int().positive(),
+  number: z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX),
   outcome: z.enum(['helped', 'not_helped']),
   sessionId: z.uuid().optional(),
 });
 
 /**
- * "Помогло" или "Не помогло" на странице решения (решение 12): счётчик решения пишет система, один голос в сутки на
- * решение и пользователя. Пришли с подсказки (сессия формы): исход этой сессии обновляется, если решение было в
- * показанных. Без сессии строка исходов не создаётся: она про показы подсказки, а не про чтение страницы.
+ * "Помогло" или "Не помогло" на странице решения (решение 12 плана M5) и в виджете. С вехи K3 это оценка статьи
+ * (api/feedback.ts, решение 0232): строка hdk_feedback под актором клиента, счётчик пишет система, один голос на
+ * версию статьи и пользователя. Кнопка "Не помогло" причины не спрашивает: записывается причина did_not_help. Пришли
+ * с подсказки (сессия формы): исход этой сессии обновляется, если решение было в показанных. Без сессии строка исходов
+ * не создаётся: она про показы подсказки, а не про чтение страницы.
  */
 export async function recordSolutionFeedback(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<{ counted: boolean }> {
   const parsed = feedbackInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  const data = parsed.data;
-  const perUser = await consumeRateLimit(rateKey('kb-feedback:user', ctx.actor.userId), RATE_RULES.kbFeedbackPerUser);
-  if (!perUser.allowed) throw new HdkError('rate_limited', { retryAfterSec: perUser.retryAfterSec });
-  // Решение видно клиенту: иначе голосовать не за что (внутреннее, черновик и архивное неразличимы).
-  const [visible] = await withActor(ctx.actor, (tx) =>
-    tx.select({ articleId: kbPublished.articleId }).from(kbPublished).where(eq(kbPublished.articleNumber, data.number)).limit(1),
-  );
-  if (!visible) throw new HdkError('not_found');
-  const once = await consumeRateLimit(rateKey('kb-feedback:vote', `${ctx.actor.userId}:${data.number}`), RATE_RULES.kbFeedbackOnce);
-  await withActor(SYSTEM, async (tx) => {
-    if (once.allowed) {
-      const column = data.outcome === 'helped' ? kbArticles.helpedCount : kbArticles.notHelpedCount;
-      await tx
-        .update(kbArticles)
-        .set(data.outcome === 'helped' ? { helpedCount: sql`${column} + 1` } : { notHelpedCount: sql`${column} + 1` })
-        .where(eq(kbArticles.articleId, visible.articleId));
-    }
-    if (data.sessionId)
-      await tx
-        .update(kbDeflectionEvents)
-        .set({ outcome: data.outcome })
-        .where(
-          and(
-            eq(kbDeflectionEvents.sessionId, data.sessionId),
-            eq(kbDeflectionEvents.userId, ctx.actor.userId),
-            eq(kbDeflectionEvents.orgId, ctx.actor.orgId),
-            sql`${visible.articleId}::uuid = any(${kbDeflectionEvents.shownArticleIds})`,
-            sql`${kbDeflectionEvents.outcome} <> 'ticket_created'`,
-          ),
-        );
-  });
-  return { counted: once.allowed };
+  const { number, outcome, sessionId } = parsed.data;
+  return recordFeedbackOf(ctx.actor, { number, helpful: outcome === 'helped', ...(outcome === 'helped' ? {} : { reason: 'did_not_help' as const }), ...(sessionId ? { sessionId } : {}) });
 }

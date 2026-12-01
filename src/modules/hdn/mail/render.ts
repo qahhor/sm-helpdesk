@@ -104,7 +104,8 @@ export type MailPayload =
       introId: string;
       solutionTitle: string;
       lines: string[];
-      solutionUrl: string;
+      /** Нет у статьи без страницы (фрагмент для AI, веха K4): строки "Открыть" в письме нет. */
+      solutionUrl?: string;
       helpedUrl?: string;
       staffUrl?: string;
       helpedData?: string;
@@ -344,7 +345,7 @@ function body(payload: MailPayload, t: ReturnType<typeof translatorOf>, locale: 
       const introKey = (INTRO_KEYS as readonly string[]).includes(payload.introId) ? (payload.introId as (typeof INTRO_KEYS)[number]) : 'likely_solution';
       const intro = t(`tezAnswer.intro.${introKey}`);
       const links = [payload.helpedUrl ? `${t('tezAnswer.helped')}: ${payload.helpedUrl}` : null, payload.staffUrl ? `${t('tezAnswer.needStaff')}: ${payload.staffUrl}` : null].filter(Boolean);
-      const text = [t('tezAnswer.signature'), intro, noLinks(payload.solutionTitle, TITLE_MAX), lines.map((line, i) => `${i + 1}. ${line}`).join('\n'), `${t('tezAnswer.open')}: ${payload.solutionUrl}`, links.join('\n'), t('tezAnswer.caption')]
+      const text = [t('tezAnswer.signature'), intro, noLinks(payload.solutionTitle, TITLE_MAX), lines.map((line, i) => `${i + 1}. ${line}`).join('\n'), payload.solutionUrl ? `${t('tezAnswer.open')}: ${payload.solutionUrl}` : null, links.join('\n'), t('tezAnswer.caption')]
         .filter(Boolean)
         .join('\n\n');
       const html = [
@@ -352,7 +353,7 @@ function body(payload: MailPayload, t: ReturnType<typeof translatorOf>, locale: 
         `<p style="${PARAGRAPH}">${esc(intro)}</p>`,
         `<p style="${PARAGRAPH}"><strong>${esc(noLinks(payload.solutionTitle, TITLE_MAX))}</strong></p>`,
         `<ol style="${PARAGRAPH}">${lines.map((line) => `<li>${esc(line)}</li>`).join('')}</ol>`,
-        `<p style="${PARAGRAPH}">${link(payload.solutionUrl, t('tezAnswer.open'), LINK_COLOR)}</p>`,
+        payload.solutionUrl ? `<p style="${PARAGRAPH}">${link(payload.solutionUrl, t('tezAnswer.open'), LINK_COLOR)}</p>` : '',
         payload.helpedUrl && payload.staffUrl
           ? `<p style="${PARAGRAPH}">${link(payload.helpedUrl, t('tezAnswer.helped'), LINK_COLOR)} &nbsp; ${link(payload.staffUrl, t('tezAnswer.needStaff'), LINK_COLOR)}</p>`
           : '',

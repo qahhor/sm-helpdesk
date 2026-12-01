@@ -7,6 +7,7 @@ import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { solutionBodyText } from '@/modules/hdk/checks';
 import { parseSolutionDoc } from '@/modules/hdk/doc-schema';
 import { solutionSlug } from '@/modules/hdk/slug';
+import { KB_SLUG_TITLES } from '../helpers/kb-slug-titles';
 import everyBlock from '../fixtures/doc/every-block.json';
 import { staffCtx } from './helpers/auth';
 import { asActor, clientA, pools } from './helpers/db';
@@ -343,35 +344,7 @@ test('the address of a public copy is checked when the copy is widened and when 
 });
 
 test('the database builds the same address from a title as the portal', async () => {
-  const titles = [
-    'Как открыть отчёт',
-    'ЁЖ и ёлка: Щётка, Объём, Съезд',
-    'Ўзбекистон Қарши Ғалла Ҳисоб',
-    "O'zbekiston: to‘lov va g‘azna, Oʻrnatish ʼ ` ’",
-    'Crème brûlée À LA carte',
-    'İstanbul ǅ ﬁnal Ａ１',
-    'Й и й (составная: й)',
-    'Смарт-ап 2026: v1.2.3 / build #45',
-    '   ---   ',
-    '🙂🙂🙂',
-    'Таб\tи\nперенос  строки',
-    'snake_case и CamelCase',
-    `${'Очень длинное название '.repeat(8)}конец`,
-    `${'a'.repeat(79)}-b`,
-    `${'a'.repeat(78)}--b`,
-    'Українська і є ї, қазақша ә ө',
-    'ẞ straße Σίσυφος',
-    '',
-    // Проверка W15, I2 (решение 0228): знаки, которые NFKD раскладывает в заглавную латиницу. Код приводил к строчным
-    // только до разложения, база после: адреса расходились, и публикация такой статьи всем отклонялась.
-    'Ошибка №5 при проведении',
-    'Приказ № 12',
-    'Smartup™ касса',
-    'Температура 25℃',
-    'Частота 50㎑ и 2㎒',
-    'Множество ℝ, телефон ℡, марка ℳ',
-    'ᴬ 🄰 𝐀 Ⅻ ㏂',
-  ];
+  const titles = [...KB_SLUG_TITLES];
   const fromDb = (await pools.root.query(`select app.kb_slug(t) as slug from unnest($1::text[]) with ordinality as x(t, n) order by n`, [titles])).rows.map((r) => r.slug as string);
   expect(fromDb).toEqual(titles.map((title) => solutionSlug(title)));
   // Заглавные и строчные дают один адрес, адрес не длиннее 80 знаков и подходит под ограничение hdk_published_c6.

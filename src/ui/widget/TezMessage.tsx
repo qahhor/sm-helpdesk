@@ -14,7 +14,8 @@ import { fill, useWidget } from './session';
 // только из данных проекции (GET /api/embed/tickets/{номер}): текст клиента этого вида не получает. Ни одного слова
 // модели: вступление и вопросы по идентификаторам из текстов виджета, заголовок и шаги из опубликованного решения.
 
-type Solution = { title: string; doc: unknown; locale: string; isMachine: boolean; notTranslated: boolean; updated: boolean; ref: string };
+/** ref null: статья без страницы (фрагмент для AI, веха K4): текст без ссылки на портал. */
+type Solution = { title: string; doc: unknown; locale: string; isMachine: boolean; notTranslated: boolean; updated: boolean; ref: string | null };
 export type TezAi = { actionable: boolean; canResolve: boolean } & (
   | { kind: 'answer'; introId: string; solution: Solution | null }
   | { kind: 'clarify'; options: { articleId: string; title: string }[] | null }
@@ -72,7 +73,7 @@ export function TezMessage({ messageId, ai, createdOn, timeZone, busy, onFeedbac
           <div lang={s.locale} data-testid="tez-steps">
             <DocView doc={s.doc as SolutionDoc} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />
           </div>
-          {portalLink(s.ref, text('openFull'))}
+          {s.ref && portalLink(s.ref, text('openFull'))}
         </>
       );
       choices = [...(ai.canResolve ? [{ choice: 'helped' as const, label: text('actions.helped') }] : []), { choice: 'not_helped' as const, label: text('actions.notHelped') }];

@@ -133,6 +133,24 @@ export async function seedEverything() {
        select block_id, version_id, $2, 1, 1, repeat('0', 64) from hdk_reusable_block_versions where block_id = $1`,
       [block, f.l1.userId],
     );
+    // Оценки (веха K3, задача В1): клиента и посетителя у каждой статьи; клиент не читает ни одной, и свою.
+    await pools.root.query(`insert into hdk_feedback (article_id, version_id, article_number, locale, user_id, helpful) values ($1, $2, $3, 'ru', $4, true)`, [a.article_id, v, a.number, f.aUser.userId]);
+    await pools.root.query(`insert into hdk_feedback (article_id, version_id, article_number, locale, visitor_hash, helpful, reason) values ($1, $2, $3, 'ru', repeat('a', 64), false, 'unclear')`, [a.article_id, v, a.number]);
+    // Комментарии (веха K3, задача В2; K-I12) у каждой статьи: свой ждущий и чужой ждущий, чужой опубликованный и чужой
+    // отклонённый. Клиент А видит из таблицы только свой, через представление только опубликованный у статьи для
+    // клиентов; опубликованный комментарий внутренней статьи (суперпользователь вставил в обход политики) ему закрыт.
+    for (const [org, user, status] of [
+      [f.orgA.orgId, f.aUser.userId, 'pending'],
+      [f.orgA.orgId, f.aAdmin.userId, 'pending'],
+      [f.orgB.orgId, f.bUser.userId, 'pending'],
+      [f.orgB.orgId, f.bUser.userId, 'published'],
+      [f.orgB.orgId, f.bAdmin.userId, 'rejected'],
+    ] as const)
+      await pools.root.query(
+        `insert into hdk_comments (org_id, article_id, author_id, article_number, locale, author_name, body, status, moderated_on)
+         values ($1, $2, $3, $4, 'ru', 'Автор', $5, $6, case when $6 <> 'pending' then now() end)`,
+        [org, a.article_id, user, a.number, `Комментарий ${status}: ${audience}`, status],
+      );
     // Рецензия и замечание с ответом (веха K2, задача 2): клиенту закрыты и у статьи для клиентов.
     await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [a.article_id, v, f.l1.userId]);
     const comment = (
@@ -168,10 +186,33 @@ export async function seedEverything() {
   // Отметка распределения по разделам модулей (решение 0199): её видит только система.
   await pools.root.query(`insert into hdk_space_distributions (space_id) select space_id from hdk_spaces where code = 'clients'`);
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
+  // Прежний адрес справки (веха K3, миграция 0182): строку видит только система.
+  await pools.root.query(`insert into hdk_redirects (from_path, to_path) values ('/kb/old/page', '/kb')`);
+  // Очередь сброса кеша (веха K3, задача Г1, миграция 0194): строку видит только система.
+  await pools.root.query(`insert into hdk_cdn_purges (kind, locale, article_number, slug) values ('article', 'ru', 1, 'reshenie')`);
+  // Журнал поиска по справке (веха K4, задача 4): строка клиента и строка посетителя.
+  await pools.root.query(`insert into hdk_search_log (query_clean, locale, actor_kind, zone, results_count) values ('отчёт не открывается', 'ru', 'client', 'portal', 0), ('как закрыть смену', 'ru', 'public', 'site', 2)`);
+  // Пробелы в знаниях (веха K4, задача 5): открытая тема поиска без результата.
+  await pools.root.query(`insert into hdk_gaps (topic, topic_key, source, locale, count, last_seen_on) values ('отчёт не открывается', 'не открывается отчет', 'search', 'ru', 1, now())`);
+  // Ответы AI по справке (веха K4, поток В, миграции 0210 и 0211): ответ посетителю без выбора и сохранённый ответ.
+  // Текста статей, пользователя и организации в строках нет.
+  await pools.root.query(
+    `insert into hdk_answers (poll_token_hash, question_clean, locale, actor_kind, status, offered, answered_on) values (repeat('a', 64), 'как закрыть смену', 'ru', 'public', 'no_answer', '[]'::jsonb, now())`,
+  );
+  await pools.root.query(
+    `insert into hdk_answer_cache (question_hash, locale, lead_id, block_refs, article_ids, expires_on)
+     select repeat('b', 64), 'ru', 'direct_answer', jsonb_build_array(jsonb_build_object('articleId', a, 'locale', 'ru', 'versionId', gen_random_uuid(), 'blockIds', jsonb_build_array('seedpublic1'))), array[a], now() + interval '7 days'
+     from gen_random_uuid() a`,
+  );
+  // Регламент поддержки и его привязка к типу обращения (веха K4, поток Г, задача 11): клиенту ни одной строки.
+  const regulation = (await pools.root.query(`insert into hdk_articles (audience, original_locale, type) values ('internal', 'ru', 'regulation') returning article_id`)).rows[0].article_id;
+  await pools.root.query(`insert into hdk_regulation_bindings (article_id, ticket_type) values ($1, 'bug')`, [regulation]);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).
   await pools.root.query(`insert into hda_org_cutoffs (org_id, month, reason) values ($1, date_trunc('month', now())::date, 'budget_share')`, [f.orgA.orgId]);
+  // Отметка посетителей (миграция 0217): клиент её не видит.
+  await pools.root.query(`insert into hda_public_cutoffs (month) values (date_trunc('month', now())::date)`);
   // Предложение разбора по обращению организации A и отключённое поле разбора (веха M5b, задача 7).
   const triageRun = (await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome, ticket_id) values ($1, 'first_line', 'stub-model', 'ok', $2) returning run_id`, [f.orgA.orgId, f.tickets.aOrg.ticketId])).rows[0].run_id;
   await pools.root.query(`insert into hda_triage_suggestions (org_id, ticket_id, run_id, field, value) values ($1, $2, $3, 'summary', 'Резюме для сотрудника')`, [f.orgA.orgId, f.tickets.aOrg.ticketId, triageRun]);

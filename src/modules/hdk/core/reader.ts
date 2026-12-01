@@ -1,0 +1,371 @@
+import 'server-only';
+import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import type { Locale } from '@/i18n/locales';
+import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
+import { type KbAudience, READER_TYPES, type ReaderType } from '../pref';
+import { kbPublished, kbSections, kbSectionTranslations, kbSpaces, kbSpaceTranslations } from '../schema';
+
+// Модуль hdk, слой core: чтение справки (веха K3; задача 0 даёт сигнатуры и типы, поток А пишет тела, задача А1).
+// Одна реализация для открытой зоны и кабинета: зону задаёт только актор транзакции, политики hdk_published отдают
+// посетителю копии с audience = 'public', клиенту ещё и 'clients'. Текст статьи только из hdk_published. Функции
+// отдают только виды READER_TYPES (решение 5 плана K3): фильтр стоит здесь, а не в страницах.
+//
+// Типы Reader* это договор потоков: страницы потока Б, лента и печать потока Г пишутся против них. Поток А поля не
+// убирает и не переименовывает; новое поле добавляет в конец типа.
+
+/** Звено хлебных крошек и карточка раздела: адрес строит urls.ts из number и slug. */
+export type ReaderCrumb = { number: number; slug: string; name: string };
+
+/** Раздел в списке: счётчик считает только копии, видимые актору (счётчик не выдаёт число закрытых статей). */
+export type ReaderSectionCard = ReaderCrumb & { articleCount: number };
+
+/** Статья в списке раздела, в блоке "Ещё в разделе" и на главной. */
+export type ReaderArticleCard = {
+  number: number;
+  slug: string;
+  title: string;
+  summary: string;
+  type: ReaderType;
+  /** Язык показанной копии: при запасном языке отличается от языка страницы. */
+  locale: Locale;
+  publishedOn: Date;
+};
+
+/** Главная справки: пространства, видимые актору, с разделами верхнего уровня. */
+export type ReaderHome = {
+  spaces: { code: string; name: string; description: string; sections: ReaderSectionCard[]; articleCount: number }[];
+};
+
+/** Страница раздела. sectionId и sectionKey нужны только ядру (breadcrumbsTx, articlesOfSectionTx), наружу не уходят в разметку. */
+export type ReaderSection = {
+  kind: 'section';
+  sectionId: string;
+  number: number;
+  /** Действующий slug раздела на языке страницы: адрес с другим slug перенаправляется на него. */
+  slug: string;
+  name: string;
+  /** От пространства к родителю раздела, без самого раздела. */
+  crumbs: ReaderCrumb[];
+  children: ReaderSectionCard[];
+  /** По заголовку (решение 0229: ручной порядок KB-33 отдельной задачей). */
+  articles: ReaderArticleCard[];
+  /** Пространство раздела: начало хлебных крошек (поток А, решение 0230). */
+  space: ReaderSpaceRef;
+};
+
+/** Страница статьи. Полей пользователя, счётчиков оценок, модулей и тегов сотрудников нет. */
+export type ReaderArticle = {
+  kind: 'article';
+  articleId: string;
+  number: number;
+  /** Действующий slug показанной копии: адрес с другим slug перенаправляется на него. */
+  slug: string;
+  /** Язык показанной копии. */
+  locale: Locale;
+  /** Копия показана на запасном языке (KB-64): страница ставит пометку, canonical на адрес показанного языка и noindex. */
+  isFallback: boolean;
+  originalLocale: Locale;
+  type: ReaderType;
+  audience: KbAudience;
+  title: string;
+  summary: string;
+  productVersion: string | null;
+  doc: SolutionDoc;
+  /** Машинный перевод: noindex (задел KB-63). */
+  isMachine: boolean;
+  isOutdated: boolean;
+  publishedOn: Date;
+  /** От пространства к разделу статьи; у статьи без раздела пусто. */
+  crumbs: ReaderCrumb[];
+  /** "Ещё в разделе": место related страницы статьи, K4 заменит источник на похожие статьи. */
+  more: ReaderArticleCard[];
+  /** Пространство статьи: начало хлебных крошек (поток А, решение 0230). */
+  space: ReaderSpaceRef;
+};
+
+/** Пространство раздела или статьи для хлебных крошек: код и название на языке страницы. Адреса у пространства нет. */
+export type ReaderSpaceRef = { code: string; name: string };
+
+/** Порядок языков, если копии нет на языке страницы (FR-SOL-10, KB-64): узбекский, русский, английский. */
+const FALLBACK: readonly Locale[] = ['uz', 'ru', 'en'];
+
+/** Языки чтения по порядку: язык страницы, затем цепочка запасных. Первый язык списка это язык страницы. */
+export function readerLocales(locale: Locale): Locale[] {
+  return [locale, ...FALLBACK.filter((item) => item !== locale)];
+}
+
+const NO_SECTION = '00000000-0000-0000-0000-000000000000';
+const isReaderType = (type: string): type is ReaderType => (READER_TYPES as readonly string[]).includes(type);
+/** Условие "вид для чтения" (решение 5 плана K3): стоит в каждом запросе копий этого файла. */
+const readerType = () => inArray(kbPublished.type, [...READER_TYPES]);
+
+const cardColumns = {
+  articleId: kbPublished.articleId,
+  number: kbPublished.articleNumber,
+  slug: kbPublished.slug,
+  title: kbPublished.title,
+  summary: kbPublished.summary,
+  type: kbPublished.type,
+  locale: kbPublished.locale,
+  publishedOn: kbPublished.publishedOn,
+};
+type CardRow = { articleId: string; number: number; slug: string; title: string; summary: string; type: string; locale: Locale; publishedOn: Date };
+
+/** Одна копия на статью: первая по порядку языков. */
+function pickByLocale<T extends { number: number; locale: Locale }>(rows: readonly T[], locales: readonly Locale[]): T[] {
+  const out = new Map<number, T>();
+  for (const locale of locales) for (const row of rows) if (row.locale === locale && !out.has(row.number)) out.set(row.number, row);
+  return [...out.values()];
+}
+
+/** Карточки статей по условию: видимые актору копии видов для чтения, одна на статью, по заголовку. */
+async function cardsTx(tx: Tx, where: SQL | undefined, locale: Locale): Promise<(ReaderArticleCard & { articleId: string })[]> {
+  const rows: CardRow[] = await tx.select(cardColumns).from(kbPublished).where(and(readerType(), where));
+  return pickByLocale(rows, readerLocales(locale))
+    .filter((row) => isReaderType(row.type))
+    .map((row) => ({ articleId: row.articleId, number: row.number, slug: row.slug, title: row.title, summary: row.summary, type: row.type as ReaderType, locale: row.locale, publishedOn: row.publishedOn }))
+    .sort((a, b) => a.title.localeCompare(b.title, locale) || a.number - b.number);
+}
+
+const toCard = (card: ReaderArticleCard & { articleId: string }): ReaderArticleCard => ({
+  number: card.number,
+  slug: card.slug,
+  title: card.title,
+  summary: card.summary,
+  type: card.type,
+  locale: card.locale,
+  publishedOn: card.publishedOn,
+});
+
+/** Сколько статей в блоке "Ещё в разделе" страницы статьи. */
+export const MORE_LIMIT = 5;
+
+/** Копии раздела; с пространством запрос идёт по индексу hdk_published_i5. */
+const inSection = (sectionKey: string, spaceId?: string) => and(spaceId ? eq(kbPublished.spaceId, spaceId) : undefined, eq(kbPublished.sectionKey, sectionKey));
+
+/** Другие статьи раздела, видимые актору. У статьи без раздела пусто. */
+async function moreOfTx(tx: Tx, section: { sectionKey: string; spaceId: string }, articleId: string, locale: Locale, limit: number): Promise<ReaderArticleCard[]> {
+  if (section.sectionKey === NO_SECTION) return [];
+  return (await cardsTx(tx, inSection(section.sectionKey, section.spaceId), locale))
+    .filter((card) => card.articleId !== articleId)
+    .slice(0, Math.max(0, limit))
+    .map(toCard);
+}
+
+/** Текст на языке страницы; нет: русский (обязателен у раздела и пространства), затем любой. */
+function textFor<T>(texts: Partial<Record<Locale, T>>, locale: Locale): T | undefined {
+  return texts[locale] ?? texts.ru ?? texts.uz ?? texts.en;
+}
+
+type SectionNode = { sectionId: string; spaceId: string; parentId: string | null; number: number; name: string; slug: string; own: number; total: number };
+type SpaceNode = { spaceId: string; code: string; name: string; description: string; total: number };
+type Tree = { spaces: SpaceNode[]; sections: Map<string, SectionNode>; childrenOf(spaceId: string, parentId: string | null): SectionNode[] };
+
+/**
+ * Пространства (все видимые актору или перечисленные), их разделы с названиями на языке и счётчики статей. Счётчик
+ * считает статьи (не копии) видов для чтения, копия которых видна актору на любом языке: политики hdk_published
+ * отсекают закрытое, поэтому число закрытых статей в счётчик не попадает. total раздела: он сам и вложенные.
+ */
+async function treeTx(tx: Tx, locale: Locale, onlySpaceId?: string): Promise<Tree> {
+  const spaceRows = await tx
+    .select({ spaceId: kbSpaces.spaceId, code: kbSpaces.code })
+    .from(kbSpaces)
+    .where(onlySpaceId ? eq(kbSpaces.spaceId, onlySpaceId) : undefined)
+    .orderBy(asc(kbSpaces.position), asc(kbSpaces.code));
+  const empty: Tree = { spaces: [], sections: new Map(), childrenOf: () => [] };
+  if (spaceRows.length === 0) return empty;
+  const spaceIds = spaceRows.map((row) => row.spaceId);
+  const [spaceTexts, sectionRows, copies] = [
+    await tx
+      .select({ spaceId: kbSpaceTranslations.spaceId, locale: kbSpaceTranslations.locale, name: kbSpaceTranslations.name, description: kbSpaceTranslations.description })
+      .from(kbSpaceTranslations)
+      .where(inArray(kbSpaceTranslations.spaceId, spaceIds)),
+    await tx
+      .select({ sectionId: kbSections.sectionId, spaceId: kbSections.spaceId, parentId: kbSections.parentId, number: kbSections.number })
+      .from(kbSections)
+      .where(inArray(kbSections.spaceId, spaceIds))
+      .orderBy(asc(kbSections.position), asc(kbSections.number)),
+    await tx
+      .selectDistinct({ spaceId: kbPublished.spaceId, sectionKey: kbPublished.sectionKey, number: kbPublished.articleNumber })
+      .from(kbPublished)
+      .where(and(readerType(), inArray(kbPublished.spaceId, spaceIds))),
+  ];
+  const sectionTexts =
+    sectionRows.length === 0
+      ? []
+      : await tx
+          .select({ sectionId: kbSectionTranslations.sectionId, locale: kbSectionTranslations.locale, name: kbSectionTranslations.name, slug: kbSectionTranslations.slug })
+          .from(kbSectionTranslations)
+          .where(
+            inArray(
+              kbSectionTranslations.sectionId,
+              sectionRows.map((row) => row.sectionId),
+            ),
+          );
+
+  const ownBySection = new Map<string, number>();
+  const totalBySpace = new Map<string, number>();
+  for (const copy of copies) {
+    ownBySection.set(copy.sectionKey, (ownBySection.get(copy.sectionKey) ?? 0) + 1);
+    totalBySpace.set(copy.spaceId, (totalBySpace.get(copy.spaceId) ?? 0) + 1);
+  }
+  const namesBySection = new Map<string, Partial<Record<Locale, { name: string; slug: string }>>>();
+  for (const text of sectionTexts) namesBySection.set(text.sectionId, { ...namesBySection.get(text.sectionId), [text.locale]: { name: text.name, slug: text.slug } });
+  const sections = new Map<string, SectionNode>();
+  const children = new Map<string, SectionNode[]>();
+  const key = (spaceId: string, parentId: string | null) => `${spaceId}:${parentId ?? ''}`;
+  for (const row of sectionRows) {
+    const text = textFor(namesBySection.get(row.sectionId) ?? {}, locale);
+    // Раздел без названия читателю не показывается: адреса у него нет.
+    if (!text) continue;
+    const node: SectionNode = { ...row, name: text.name, slug: text.slug, own: ownBySection.get(row.sectionId) ?? 0, total: 0 };
+    sections.set(row.sectionId, node);
+    children.set(key(row.spaceId, row.parentId), [...(children.get(key(row.spaceId, row.parentId)) ?? []), node]);
+  }
+  const childrenOf = (spaceId: string, parentId: string | null) => children.get(key(spaceId, parentId)) ?? [];
+  // Глубже трёх уровней база не пускает; предел обхода защищает от цикла в данных.
+  const sum = (node: SectionNode, depth: number): number => {
+    node.total = node.own + (depth < 10 ? childrenOf(node.spaceId, node.sectionId).reduce((acc, child) => acc + sum(child, depth + 1), 0) : 0);
+    return node.total;
+  };
+  for (const spaceId of spaceIds) for (const node of childrenOf(spaceId, null)) sum(node, 1);
+
+  const textsBySpace = new Map<string, Partial<Record<Locale, { name: string; description: string }>>>();
+  for (const text of spaceTexts) textsBySpace.set(text.spaceId, { ...textsBySpace.get(text.spaceId), [text.locale]: { name: text.name, description: text.description } });
+  const spaces = spaceRows.map((row) => {
+    const text = textFor(textsBySpace.get(row.spaceId) ?? {}, locale);
+    return { spaceId: row.spaceId, code: row.code, name: text?.name ?? row.code, description: text?.description ?? '', total: totalBySpace.get(row.spaceId) ?? 0 };
+  });
+  return { spaces, sections, childrenOf };
+}
+
+const crumbOf = (node: SectionNode): ReaderCrumb => ({ number: node.number, slug: node.slug, name: node.name });
+/** Карточки разделов: раздел без единой видимой актору статьи (в нём и во вложенных) в списке не стоит. */
+const sectionCards = (nodes: readonly SectionNode[]): ReaderSectionCard[] => nodes.filter((node) => node.total > 0).map((node) => ({ ...crumbOf(node), articleCount: node.total }));
+
+/** От верхнего раздела к разделу включительно. */
+function pathTo(tree: Tree, sectionId: string): SectionNode[] {
+  const path: SectionNode[] = [];
+  for (let node = tree.sections.get(sectionId); node && path.length < 10; node = node.parentId ? tree.sections.get(node.parentId) : undefined) path.unshift(node);
+  return path;
+}
+
+/** Главная: пространства и разделы верхнего уровня со счётчиками видимых актору копий на языке и по цепочке языков. */
+export async function homeTx(tx: Tx, locale: Locale): Promise<ReaderHome> {
+  const tree = await treeTx(tx, locale);
+  return {
+    spaces: tree.spaces.map((space) => ({ code: space.code, name: space.name, description: space.description, sections: sectionCards(tree.childrenOf(space.spaceId, null)), articleCount: space.total })),
+  };
+}
+
+/**
+ * Раздел по номеру: название и slug на языке, крошки, дочерние разделы, статьи. Раздел не виден актору: null. Раздел
+ * без единой статьи, видимой актору (в нём и во вложенных), тоже null (решение 0231): название раздела, в котором пока
+ * только закрытые статьи, не читается по его номеру, а главная и так ведёт только в разделы со статьями (sectionCards).
+ */
+export async function sectionByNumberTx(tx: Tx, number: number, locale: Locale): Promise<ReaderSection | null> {
+  const [row] = await tx.select({ sectionId: kbSections.sectionId, spaceId: kbSections.spaceId }).from(kbSections).where(eq(kbSections.number, number)).limit(1);
+  if (!row) return null;
+  const tree = await treeTx(tx, locale, row.spaceId);
+  const node = tree.sections.get(row.sectionId);
+  const space = tree.spaces[0];
+  if (!node || !space || node.total === 0) return null;
+  return {
+    kind: 'section',
+    sectionId: node.sectionId,
+    number: node.number,
+    slug: node.slug,
+    name: node.name,
+    crumbs: pathTo(tree, node.sectionId).slice(0, -1).map(crumbOf),
+    children: sectionCards(tree.childrenOf(node.spaceId, node.sectionId)),
+    articles: (await cardsTx(tx, inSection(node.sectionId, node.spaceId), locale)).map(toCard),
+    space: { code: space.code, name: space.name },
+  };
+}
+
+/** Статьи раздела (section_key копии), видимые актору, по заголовку. */
+export async function articlesOfSectionTx(tx: Tx, sectionKey: string, locale: Locale): Promise<ReaderArticleCard[]> {
+  return (await cardsTx(tx, inSection(sectionKey), locale)).map(toCard);
+}
+
+/**
+ * Статья по номеру: первая видимая актору копия по порядку locales (язык страницы, затем цепочка uz, ru, en);
+ * isFallback, если показан не первый язык. Копии нет, вид не из READER_TYPES или документ не прошёл схему: null.
+ */
+export async function articleByNumberTx(tx: Tx, number: number, locales: readonly Locale[]): Promise<ReaderArticle | null> {
+  const rows = await tx
+    .select()
+    .from(kbPublished)
+    .where(and(readerType(), eq(kbPublished.articleNumber, number)));
+  const row = locales.map((locale) => rows.find((item) => item.locale === locale)).find((item) => item !== undefined);
+  if (!row || !isReaderType(row.type)) return null;
+  const doc = safeParseSolutionDoc(row.doc);
+  if (!doc.success) return null;
+  const pageLocale = locales[0] ?? row.locale;
+  const tree = await treeTx(tx, pageLocale, row.spaceId);
+  const space = tree.spaces[0];
+  if (!space) return null;
+  return {
+    kind: 'article',
+    articleId: row.articleId,
+    number: row.articleNumber,
+    slug: row.slug,
+    locale: row.locale,
+    isFallback: row.locale !== pageLocale,
+    originalLocale: row.originalLocale,
+    type: row.type,
+    audience: row.audience,
+    title: row.title,
+    summary: row.summary,
+    productVersion: row.productVersion,
+    doc: doc.data,
+    isMachine: row.isMachine,
+    isOutdated: row.isOutdated,
+    publishedOn: row.publishedOn,
+    crumbs: row.sectionId ? pathTo(tree, row.sectionId).map(crumbOf) : [],
+    more: await moreOfTx(tx, row, row.articleId, pageLocale, MORE_LIMIT),
+    space: { code: space.code, name: space.name },
+  };
+}
+
+/** Хлебные крошки раздела: от верхнего раздела к самому разделу, только видимое актору. */
+export async function breadcrumbsTx(tx: Tx, sectionId: string, locale: Locale): Promise<ReaderCrumb[]> {
+  const [row] = await tx.select({ spaceId: kbSections.spaceId }).from(kbSections).where(eq(kbSections.sectionId, sectionId)).limit(1);
+  if (!row) return [];
+  return pathTo(await treeTx(tx, locale, row.spaceId), sectionId).map(crumbOf);
+}
+
+/** "Ещё в разделе": другие статьи раздела статьи, видимые актору, не больше limit. У статьи без раздела пусто. */
+export async function moreInSectionTx(tx: Tx, article: Pick<ReaderArticle, 'articleId' | 'locale'>, limit: number): Promise<ReaderArticleCard[]> {
+  const [own] = await tx.select({ sectionKey: kbPublished.sectionKey, spaceId: kbPublished.spaceId }).from(kbPublished).where(eq(kbPublished.articleId, article.articleId)).limit(1);
+  return own ? moreOfTx(tx, own, article.articleId, article.locale, limit) : [];
+}
+
+export type ReaderLinkTarget = { number: number; locale: Locale; title: string; slug: string };
+
+/**
+ * Цели ссылок-блоков для страницы читателя (K-T3): копии статей по номерам, видимые актору, видов для чтения, одна на
+ * статью по порядку языков. Невидимой статьи и статьи скрытого вида в ответе нет.
+ */
+export async function readerLinkTargetsTx(tx: Tx, numbers: readonly number[], locale: Locale): Promise<Map<number, ReaderLinkTarget>> {
+  if (numbers.length === 0) return new Map();
+  const cards = await cardsTx(tx, inArray(kbPublished.articleNumber, [...numbers]), locale);
+  return new Map(cards.map((card) => [card.number, { number: card.number, locale: card.locale, title: card.title, slug: card.slug }]));
+}
+
+/** Действующий адрес статьи по идентификатору для читателя: копия не видна актору или вид скрыт: null. */
+export async function readerAddressByIdTx(tx: Tx, articleId: string, locale: Locale): Promise<{ number: number; slug: string; title: string } | null> {
+  const [card] = await cardsTx(tx, eq(kbPublished.articleId, articleId), locale);
+  return card ? { number: card.number, slug: card.slug, title: card.title } : null;
+}
+
+/** Упомянут ли файл в file_ids копии статьи с этим номером, видимой актору (решение 7 плана K3; K-T3, K-I11). */
+export async function readerHasFileTx(tx: Tx, number: number, fileId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ articleId: kbPublished.articleId })
+    .from(kbPublished)
+    .where(and(readerType(), eq(kbPublished.articleNumber, number), sql`${fileId}::uuid = any(${kbPublished.fileIds})`))
+    .limit(1);
+  return Boolean(row);
+}

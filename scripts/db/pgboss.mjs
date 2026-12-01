@@ -76,10 +76,19 @@ export const QUEUES = {
   'kb.archive_due': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Актуальность (веха K2, задача 5): ежедневно, без повторов, следующий день догонит.
   'kb.freshness': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
+  // Оценки статей (веха K3, задача В1): раз в минуту, без повторов, следующая минута догонит.
+  'kb.feedback_apply': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
+  // Сброс кеша справки (веха K3, задача Г1): запуск раз в минуту, повтор задачи не нужен: строки очереди ждут в базе.
+  'kb.cdn_purge': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   // Задачи модели (план M5, задачи 6 и 7, решение 3): машинный перевод языка решения и черновик из обращения. Повтор
   // при сбое модели с растущей паузой; повторную постановку при уже поставленной задаче отсекает состояние ai_status.
   'kb.translate': { policy: 'standard', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
   'kb.draft': { policy: 'standard', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
+  // Поиск и ответы AI (веха K4, задача 0; решения 9 и 10 плана K4). Пробелы в знаниях собирает ночная задача: без
+  // повторов, следующая ночь догонит. Ответ по справке: без повторов, сбой даёт читателю статьи вместо ответа; страница
+  // ждёт ответ недолго, поэтому срок выполнения 120 секунд, как у первой линии.
+  'kb.gaps': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
+  'kb.answer': { policy: 'standard', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
   // Идеи (веха M7): проверка изображения как у решений; индекс похожих и машинный перевод после публикации и правки.
   // stately: на идею одна ждущая и одна выполняемая задача, правка во время выполнения не теряется.
   'ideas.scan': { policy: 'exclusive', retryLimit: 5, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },

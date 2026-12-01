@@ -16,7 +16,7 @@ import { typesenseWords } from '../core/word-search';
 import { noteSuggestOutcome } from './misses';
 import { EmbeddingUnavailableError, getEmbedder } from '../embeddings';
 import { HdkError } from '../error';
-import { CLIENT_AUDIENCES, type KbAudience, ORG_COUNT_MIN, QUERY_EMBED_TIMEOUT_MS, SHOWN_PER_SESSION_MAX, SUGGEST_QUERY_MAX, SUGGEST_QUERY_MIN } from '../pref';
+import { type ArticleType, CLIENT_AUDIENCES, isListedType, KB_AUDIENCES, type KbAudience, ORG_COUNT_MIN, QUERY_EMBED_TIMEOUT_MS, SHOWN_PER_SESSION_MAX, SUGGEST_QUERY_MAX, SUGGEST_QUERY_MIN } from '../pref';
 import { type ExactHit, rankHits, type RankedHit } from '../ranking';
 import { kbArticles, kbDeflectionEvents, kbErrorSignatures, kbPublished, kbSignatureOrgs } from '../schema';
 import { resolveErrorSignature } from './signature-text';
@@ -40,7 +40,11 @@ export function localeChain(locale: Locale): Locale[] {
 export type SearchMode = 'hybrid' | 'words';
 export type FoundSolution = RankedHit & { orgCount: number | null };
 
-type SearchInput = { text: string; signature: string | null; moduleId: string | null; locale: Locale; audiences: readonly KbAudience[] };
+/**
+ * listedOnly: без видов из UNLISTED_TYPES (фрагмент для AI; веха K4, решение владельца 0229, п. 3). Так ищут подсказки
+ * клиента в форме и виджете; первая линия и связанные решения сотрудника видят все виды.
+ */
+type SearchInput = { text: string; signature: string | null; moduleId: string | null; locale: Locale; audiences: readonly KbAudience[]; listedOnly?: boolean };
 
 /** Вектор запроса не дольше 150 мс; иначе null и событие в журнале без текста (решение 5). */
 export async function queryVector(text: string): Promise<number[] | null> {
@@ -115,11 +119,22 @@ export async function searchSolutions(actor: ClientActor | StaffActor, input: Se
   const exact = input.signature ? await exactMatch(actor, input.signature, locales, input.audiences) : { hit: null, orgCount: 0 };
   // Слова ищет Typesense (план W6, задача 6): опечатки, синонимы, свёртка письменности; смысл остаётся в pgvector.
   // Не ответил: прежние списки SQL (полнотекстовый и триграммы).
-  const tsWords = words < 2 ? null : await typesenseWords(actor, 'solutions', input.text, locales);
+  // Ключ сотрудника цели solutions ограничен аудиториями clients и internal; связанные статьи сотрудника ищут и
+  // публичные (веха K4, задача 12), поэтому берут ключ цели kb: пространства сотрудника без отбора аудитории.
+  // Аудиторию всё равно отбирает запрос под RLS (hybridSearchTx).
+  const purpose = actor.type === 'staff' && input.audiences.includes('public') ? 'kb' : 'solutions';
+  // Скрытые виды (фрагмент для AI) отбирает уже Typesense: иначе они занимают места списка слов (находка B-M6).
+  const tsWords = words < 2 ? null : await typesenseWords(actor, purpose, input.text, locales, { listedOnly: input.listedOnly === true });
   const hits =
     words < 2 ? [] : await withActor(actor, (tx) => hybridSearchTx(tx, { text: input.text, vector, locales, audiences: input.audiences, ...(tsWords ? { words: tsWords } : {}) }));
   if (actor.type === 'client' && tsWords) await noteSolutionDrops(tsWords, hits);
-  const ranked = rankHits(hits, { exact: exact.hit, moduleId: input.moduleId, locales });
+  // Скрытые виды отбрасываются до отбора трёх: фрагмент не занимает место статьи для чтения в подсказке.
+  const listed = (type: ArticleType | undefined) => !input.listedOnly || (type !== undefined && isListedType(type));
+  const exactHit = exact.hit && listed(exact.hit.type) ? exact.hit : null;
+  const ranked = rankHits(
+    hits.filter((hit) => listed(hit.type)),
+    { exact: exactHit, moduleId: input.moduleId, locales },
+  );
   return {
     items: ranked.map((item) => ({ ...item, orgCount: item.exact && exact.orgCount >= ORG_COUNT_MIN ? exact.orgCount : null })),
     mode: vector ? 'hybrid' : 'words',
@@ -196,7 +211,7 @@ export async function suggestForClient(ctx: Pick<ClientContext, 'actor'>, input:
   const perOrg = perUser.allowed ? await consumeRateLimit(rateKey('kb-suggest:org', ctx.actor.orgId), RATE_RULES.kbSuggestPerOrg) : perUser;
   if (!perUser.allowed || !perOrg.allowed) return { items: [], limited: true };
   const signature = (await resolveErrorSignature({ text }))?.signature ?? null;
-  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: parsed.data.moduleId ?? null, locale: parsed.data.locale, audiences: CLIENT_AUDIENCES });
+  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: parsed.data.moduleId ?? null, locale: parsed.data.locale, audiences: CLIENT_AUDIENCES, listedOnly: true });
   if (items.length > 0) await noteShown(ctx.actor, parsed.data.sessionId, { text, signature, articleIds: items.map((i) => i.articleId) });
   await noteSuggestOutcome(ctx.actor, { sessionId: parsed.data.sessionId, text, locale: parsed.data.locale, moduleId: parsed.data.moduleId ?? null, found: items.length > 0 });
   return { items: items.map(({ number, slug, title, exact, orgCount }) => ({ number, slug, title, exact, orgCount })), limited: false };
@@ -233,7 +248,7 @@ export async function suggestForWidget(ctx: Pick<ClientContext, 'actor'>, input:
   if (!perUser.allowed || !perOrg.allowed) return { items: [], limited: true };
   const signature = (await resolveErrorSignature({ text: described, errorCode: data.errorCode, errorText: data.errorText }))?.signature ?? null;
   if (text.length < SUGGEST_QUERY_MIN && !signature) return { items: [], limited: false };
-  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: data.moduleId ?? null, locale: data.locale, audiences: CLIENT_AUDIENCES });
+  const { items } = await searchSolutions(ctx.actor, { text, signature, moduleId: data.moduleId ?? null, locale: data.locale, audiences: CLIENT_AUDIENCES, listedOnly: true });
   if (items.length > 0) await noteShown(ctx.actor, data.sessionId, { text, signature, articleIds: items.map((i) => i.articleId), zone: 'widget' });
   await noteSuggestOutcome(ctx.actor, { sessionId: data.sessionId, text, locale: data.locale, moduleId: data.moduleId ?? null, found: items.length > 0 });
   return { items: items.map(({ number, slug, title, exact, orgCount }) => ({ number, slug, title, exact, orgCount })), limited: false };
@@ -274,9 +289,14 @@ export async function recordSuggestTicket(ctx: Pick<ClientContext, 'actor'>, inp
 
 // --- Связанные решения на странице обращения сотрудника (FR-AG-05) ---
 
-export type RelatedSolution = { number: number; slug: string; title: string; locale: Locale; audience: KbAudience; exact: boolean };
+/** type: вид статьи (веха K4, задача 12): фрагмент для AI сотрудник видит с пометкой, ссылку на него клиенту не вставить. */
+export type RelatedSolution = { number: number; slug: string; title: string; locale: Locale; audience: KbAudience; exact: boolean; type: ArticleType };
 
-/** Решения по сигнатуре и теме обращения среди решений для клиентов и "только через сотрудника". */
+/**
+ * Статьи по сигнатуре и теме обращения (KB-23; веха K4, задача 12): аудитории public, clients и "только через
+ * сотрудника", все виды, включая фрагмент для AI (KB-28: фрагменты видны сотрудникам). Пространства без уровня 1 у
+ * сотрудника отсекает политика индекса.
+ */
 export async function relatedSolutions(ctx: StaffContext, input: unknown): Promise<RelatedSolution[]> {
   const parsed = z.strictObject({ ticketId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
@@ -288,7 +308,7 @@ export async function relatedSolutions(ctx: StaffContext, input: unknown): Promi
     signature: key.errorSignature,
     moduleId: key.moduleId,
     locale,
-    audiences: ['internal', 'clients'],
+    audiences: KB_AUDIENCES,
   });
-  return items.map(({ number, slug, title, locale: l, audience, exact }) => ({ number, slug, title, locale: l, audience, exact }));
+  return items.map(({ number, slug, title, locale: l, audience, exact, type }) => ({ number, slug, title, locale: l, audience, exact, type: type ?? 'solution' }));
 }

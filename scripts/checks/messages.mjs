@@ -144,7 +144,15 @@ const CLIENT_ONLY = {
   en: [...whole('SLA'), ...prefix('ticket', 'escalat', 'queue')],
   uz: [...whole('SLA'), ...prefix('tiket', 'eskalatsiya')],
 };
-const CLIENT_NAMESPACES = new Set(['common', 'client', 'auth', 'mail', 'bot']);
+// Справку читают посетитель и клиент (вехи K3 и K4, задача 0): её пространства имён подчиняются тем же правилам слов.
+const CLIENT_NAMESPACES = new Set(['common', 'client', 'auth', 'mail', 'bot', 'kb', 'kbReader', 'kbFeedback', 'kbComments']);
+/**
+ * Экраны читателя справки: одно понятие одним словом (голос 8.13). Справка по-узбекски Yordam (glossary.csv; проход
+ * исправлений K3 и K4, находка U-M9). В рабочем месте ma'lumotnoma значит справочник модулей и там допустимо.
+ * @type {Record<string, WordRule[]>}
+ */
+const READER_ONLY = { uz: [...prefix("ma'lumotnoma")] };
+const READER_NAMESPACES = new Set(['kb', 'kbReader', 'kbFeedback', 'kbComments']);
 
 const LETTER = '[\\p{L}\\p{N}_]';
 const escape = (/** @type {string} */ text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -191,6 +199,7 @@ export function checkWords(sources) {
         ...EVERYWHERE,
         ...(BY_LOCALE[locale] ?? []),
         ...(CLIENT_NAMESPACES.has(namespace) ? (CLIENT_ONLY[locale] ?? []) : []),
+        ...(READER_NAMESPACES.has(namespace) ? (READER_ONLY[locale] ?? []) : []),
       ];
       for (const rule of rules)
         if (toRegExp(rule).test(value))

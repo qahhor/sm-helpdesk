@@ -82,7 +82,8 @@ export async function postAiMessage(
     now?: Date;
     expectReplyCount?: number;
     expectLastClientMessageId?: string | null;
-    mail?: { solutionTitle: string; lines: string[] };
+    /** linked: false у статьи, которая не открывается страницей (фрагмент для AI, веха K4): письмо без ссылки на неё. */
+    mail?: { solutionTitle: string; lines: string[]; linked?: boolean };
     /** Передача сразу после ответа в той же транзакции (точный ответ при P1; долг M5b M4). */
     thenHandoff?: ThenHandoff;
   },
@@ -98,7 +99,9 @@ export async function postAiMessage(
       now: input.now ?? new Date(),
       ...(input.expectReplyCount !== undefined ? { expectReplyCount: input.expectReplyCount } : {}),
       ...(input.expectLastClientMessageId !== undefined ? { expectLastClientMessageId: input.expectLastClientMessageId === null ? null : uuid.parse(input.expectLastClientMessageId) } : {}),
-      ...(input.mail ? { mail: { solutionTitle: input.mail.solutionTitle.slice(0, 200), lines: input.mail.lines.slice(0, 30).map((l) => l.slice(0, 500)) } } : {}),
+      ...(input.mail
+        ? { mail: { solutionTitle: input.mail.solutionTitle.slice(0, 200), lines: input.mail.lines.slice(0, 30).map((l) => l.slice(0, 500)), ...(input.mail.linked === false ? { linked: false } : {}) } }
+        : {}),
       ...(thenHandoff ? { thenHandoff } : {}),
     }),
   );

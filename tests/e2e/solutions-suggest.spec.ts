@@ -72,8 +72,10 @@ test('S1: подсказка, решение открыто, "Помогло" з
   const session = new URL(page.url()).searchParams.get('s')!;
   expect(await outcomeOf(session)).toEqual({ outcome: 'left', ticket_id: null });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
-  await page.getByRole('button', { name: 'Помогло', exact: true }).click();
-  await expect(page.getByText('Спасибо! Рады, что получилось.')).toBeVisible();
+  // Оценка статьи веха K3 (решения 0231, 0232): "Да" вместо "Помогло" этапа 1, исход сессии тот же.
+  await page.getByRole('button', { name: 'Да', exact: true }).click();
+  // Видимый итог оценки; ту же фразу объявляет скрытая живая область страницы (решение 0239, U-M1).
+  await expect(page.getByTestId('article-feedback-done')).toHaveText('Спасибо за оценку.');
   expect((await outcomeOf(session))?.outcome).toBe('helped');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -88,7 +90,10 @@ test('S1: "Не помогло" возвращает к форме с описа
   await page.getByTestId('suggestions').getByRole('link', { name: title }).click();
   await expect(page).toHaveURL(/\/ru\/help\/a\/\d+-[a-z0-9-]+\?s=[0-9a-f-]{36}$/);
   const session = new URL(page.url()).searchParams.get('s')!;
-  await page.getByRole('button', { name: 'Не помогло', exact: true }).click();
+  // Оценка статьи веха K3 (решения 0231, 0232): "Нет" с причиной вместо "Не помогло" этапа 1, дальше та же ссылка.
+  await page.getByRole('button', { name: 'Нет', exact: true }).click();
+  await page.getByLabel('Шаги из статьи не помогли').check();
+  await page.getByRole('button', { name: 'Отправить', exact: true }).click();
   await page.getByRole('link', { name: 'Создать обращение' }).click();
   await expect(page).toHaveURL(new RegExp(`/ru/tickets/new\\?s=${session}&open=1$`));
   // Описание сохранено, поля раскрыты сразу (FR-SOL-11).

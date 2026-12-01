@@ -6,6 +6,7 @@ import type { Locale } from '@/i18n/locales';
 import { localeNames } from '@/i18n/messages';
 import { Logo } from '@/ui/brand/Logo';
 import { TezMark } from '@/ui/brand/TezMark';
+import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
@@ -13,7 +14,11 @@ import { Input } from '@/ui/components/input';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/ui/components/sheet';
 import { Skeleton } from '@/ui/components/skeleton';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
+import { ResultRow } from '@/ui/kb/SearchResults';
 import { LanguageSwitcher } from '@/ui/LanguageSwitcher';
+import { ArticleList } from '@/ui/reader/ArticleList';
+import { FeedbackForm } from '@/ui/reader/FeedbackForm';
+import { feedbackLabels } from '@/ui/reader/labels';
 import { showcaseEnabled } from '@/ui/showcase';
 import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
 
@@ -39,6 +44,7 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
   const t = await getTranslations();
   const names = await localeNames();
   const locale = (await getLocale()) as Locale;
+  const readerFeedback = await feedbackLabels();
   const themeLabels = {
     label: t('common.theme.label'),
     light: t('common.theme.light'),
@@ -163,6 +169,29 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
             <TezMark size={24} onDark />
             <TezMark size={40} onDark />
           </div>
+        </div>
+      ),
+    },
+    {
+      // Чтение справки (веха K3, задача Б3; проход исправлений K3 и K4): строка выдачи поиска с разделом и датой, список
+      // статей, постоянная пометка и форма оценки. Снимки витрины ловят изменения их вида.
+      id: 'reader',
+      title: t('dev.sections.reader'),
+      body: () => (
+        <div className="flex flex-col gap-3">
+          <Alert tone="info" live={false}>
+            {t('kbReader.article.machine')}
+          </Alert>
+          <div className="rounded-card border border-border bg-card">
+            <ResultRow
+              card={{ number: 12, slug: 'a12', title: t('dev.reader.title1'), summary: t('dev.reader.summary1'), locale, type: 'instruction', section: t('dev.reader.section'), updatedOn: '2026-11-02T09:00:00.000Z' }}
+              href="#reader"
+              locale={locale}
+              labels={{ updated: t.raw('kb.search.page.updated') as string }}
+            />
+          </div>
+          <ArticleList testId="showcase-articles" items={[{ href: '#reader', title: t('dev.reader.title2'), summary: t('dev.reader.summary2') }]} />
+          <FeedbackForm number={12} locale={locale} labels={readerFeedback} />
         </div>
       ),
     },

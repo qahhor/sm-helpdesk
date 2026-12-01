@@ -12,8 +12,11 @@ const TURNSTILE = 'https://challenges.cloudflare.com';
  */
 export const VIDEO_FRAME_SRC = ['https://www.youtube-nocookie.com', 'https://player.vimeo.com'] as const;
 const LOCALE_PART = `(?:${LOCALES.join('|')})`;
-/** Страницы статей: решение клиента /help/a/{номер}-{slug}, решение на рабочем месте и его предпросмотр. */
-const VIDEO_PAGE = new RegExp(`^/${LOCALE_PART}/(?:help/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/solutions/[0-9]{1,12}(?:/preview)?)$`);
+/**
+ * Страницы статей: статья кабинета /help/a/{номер}-{slug}, статья открытой справки /kb/a/{номер}-{slug} (веха K3,
+ * задача Б1), решение на рабочем месте и его предпросмотр.
+ */
+const VIDEO_PAGE = new RegExp(`^/${LOCALE_PART}/(?:(?:help|kb)/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/solutions/[0-9]{1,12}(?:/preview)?)$`);
 
 /** Страница статьи, на которой читатель может открыть кадр видео: только ей политика даёт frame-src сайтов видео. */
 export function isVideoPagePath(pathname: string): boolean {
@@ -127,7 +130,31 @@ export const EMBED_STATIC_CSP = { key: 'Content-Security-Policy', value: "base-u
  * а все остальные адреса, включая /api/embed/* и /{язык}/m/*, сохраняют запрет. X-Frame-Options портал не ставит
  * нигде: он не умеет списка адресов и спорил бы с frame-ancestors.
  */
-export function staticHeaderRules(locales: readonly string[]): { source: string; headers: { key: string; value: string }[] }[] {
+/** Заголовок срока для Cloudflare: Cloudflare читает его раньше Cache-Control и браузеру не передаёт. */
+export const EDGE_CACHE_HEADER = 'Cloudflare-CDN-Cache-Control';
+/** Срок открытой справки в кеше Cloudflare (решение 0233). */
+export const EDGE_CACHE_PUBLIC = 'max-age=300';
+/**
+ * Заголовки запроса данных маршрутизатора Next.js (переход по ссылке, предзагрузка Link). Такой ответ лежал бы в кеше под
+ * адресом с ?_rsc=..., а сброс снимает только адрес страницы (находка B-I1, решение 0239).
+ */
+export const ROUTER_DATA_HEADERS = ['rsc', 'next-router-prefetch', 'next-router-state-tree', 'next-router-segment-prefetch'] as const;
+
+type HeaderCondition = { type: 'header' | 'query'; key: string };
+type HeaderRule = { source: string; has?: HeaderCondition[]; missing?: HeaderCondition[]; headers: { key: string; value: string }[] };
+
+/**
+ * Решение прокси для открытой справки: адрес со строкой запроса или запрос данных маршрутизатора получает no-store для
+ * Cloudflare (значение прокси заменяет значение next.config.ts). Параметр _rsc прокси не видит: Next.js убирает его из
+ * адреса до прокси, его закрывает правило staticHeaderRules. Остальное: null, прокси заголовок не трогает.
+ */
+export function edgeCacheOverride(pathname: string, search: string, headers: Headers): string | null {
+  // Поиск /kb/search в кеш не попадает вовсе (заголовка у него нет): его прокси не трогает.
+  if (!/^\/[a-z]{2}\/kb(?:\/|$)/.test(pathname) || /^\/[a-z]{2}\/kb\/search(?:\/|$)/.test(pathname)) return null;
+  return search !== '' || ROUTER_DATA_HEADERS.some((name) => headers.has(name)) ? 'no-store' : null;
+}
+
+export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
   if (!locales.every((locale) => /^[a-z]{2}$/.test(locale))) throw new Error('CSP: код языка из двух строчных букв');
   // Без точки после embed: адрес с расширением файла прокси не обрабатывает (matcher в src/proxy.ts), frame-ancestors
   // по ключу ему никто не поставит, поэтому он сохраняет статический запрет (замечание M4 проверки M6). У страниц
@@ -137,11 +164,34 @@ export function staticHeaderRules(locales: readonly string[]): { source: string;
   // Страницы виджета и мобильного приложения (план M6, задачи 4 и 7): без Referer. Правило стоит ниже общего, и Next.js
   // берёт его значение того же заголовка. Загрузчик виджета: кеш 5 минут, данных клиентов в нём нет (решение 9).
   const widgetPages = `(?:${locales.join('|')})/(?:embed|m)(?:/.*)?`;
+  // Открытая справка (веха K3, задача Г4; решение 0233): /{язык}/kb и всё под ним. Срок в кеше получают только страницы
+  // (HTML): без поиска /kb/search (K4, ответ зависит от запроса, 18.10, п. 7), без файлов статьи /kb/a/*/files/* и без
+  // ленты feed.xml (решение 0239, находка B-I1). Файлы статьи сброс по адресу страницы не снимает; ленте срок ставит её
+  // обработчик, только адресу без строки запроса.
+  const languages = `(?:${locales.join('|')})`;
+  const publicHelp = `${languages}/kb(?:/.*)?`;
+  const publicHelpPages = `${languages}/kb(?:/(?!search(?:/|$)|feed\\.xml$|a/[^/]+/files(?:/|$)).*)?`;
+  const articleFiles = `${languages}/kb/a/[^/]+/files(?:/.*)?`;
+  const routerData: HeaderCondition[] = [...ROUTER_DATA_HEADERS.map((key) => ({ type: 'header' as const, key })), { type: 'query', key: '_rsc' }];
+  const noEdge = [{ key: EDGE_CACHE_HEADER, value: 'no-store' }];
   return [
     { source: '/:path*', headers: [...common] },
     { source: `/:path((?!${embed}$).*)`, headers: [csp] },
     { source: `/:path(${embed})`, headers: [EMBED_STATIC_CSP] },
     { source: `/:path(${widgetPages})`, headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
     { source: '/widget/v1/:file*', headers: [{ key: 'Cache-Control', value: 'public, max-age=300' }] },
+    // API отвечает данными пользователя или по запросу: ни браузер, ни Cloudflare их не хранят (K-T4). Значение правила
+    // сильнее заголовка, который поставил обработчик, поэтому проверки готовности /api/ready и /api/ready/worker из него
+    // исключены: их обработчики сами отвечают no-store (этап 1, ready-worker.spec.ts), и значение для внешней проверки
+    // доступности остаётся прежним (решение 0239). Что каждый адрес API отвечает no-store, сверяет kb-cache.spec.ts.
+    { source: '/api/:path((?!ready(?:/worker)?$).*)', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+    // Кеш Cloudflare только для страниц открытой справки и только на 5 минут: заголовок читает только Cloudflare (раньше
+    // Cache-Control) и браузеру его не передаёт, браузер получает обычный ответ страницы без хранения. Кешировать ли
+    // ответ вообще, решает правило Cloudflare по перечню путей и коду ответа (только 200): docs/ops/cloudflare-kb-cache.md.
+    // Ключ "не кешировать" у всего остального двойной: заголовка нет, и правило путей их не называет. Запрос данных
+    // маршрутизатора, файл статьи: явный no-store. Адрес со строкой запроса: no-store ставит прокси (edgeCacheOverride).
+    { source: `/:path(${publicHelpPages})`, missing: routerData, headers: [{ key: EDGE_CACHE_HEADER, value: EDGE_CACHE_PUBLIC }] },
+    ...routerData.map((condition) => ({ source: `/:path(${publicHelp})`, has: [condition], headers: noEdge })),
+    { source: `/:path(${articleFiles})`, headers: noEdge },
   ];
 }

@@ -30,7 +30,7 @@ export async function refreshVerifiedTx(tx: Tx, articleId: string): Promise<stri
 }
 
 /** Адресаты задачи статьи: владелец с уровнем автора в её пространстве, иначе управляющие пространства. */
-async function addresseesTx(tx: Tx, article: { spaceId: string; ownerId: string | null }): Promise<string[]> {
+export async function addresseesTx(tx: Tx, article: { spaceId: string; ownerId: string | null }): Promise<string[]> {
   if (article.ownerId) {
     const rows = await tx.execute<{ level: number }>(sql`select app.kb_user_level(${article.spaceId}::uuid, ${article.ownerId}::uuid) as level`);
     if (Number(rows.rows[0]?.level ?? 0) >= 2) return [article.ownerId];

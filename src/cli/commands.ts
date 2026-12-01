@@ -15,6 +15,7 @@ import { registerSearch } from '@/worker/search';
 import { resealWebhookSecrets } from '@/modules/hdw/api/webhook-jobs';
 import { importModules } from '@/modules/hdr/api/import';
 import { type CorpusEntry, groupCorpus, parseCorpus } from '@/modules/hdk/api/signatures';
+import { transferPlaybooks } from '@/modules/hdk/api/regulations';
 import { distributeToModuleSections } from '@/modules/hdk/api/spaces';
 import { runIdeaCycle } from '@/modules/hdi/api/cycle-job';
 import { type MessageTree, parseGlossary, pretranslateMessages, uiTranslationClient } from '@/modules/hda/api/ui-translate';
@@ -128,6 +129,13 @@ const HELP = `Использование: hub <команда> [ключи]
       повторный запуск его пропускает (удалённые разделы не создаёт снова, статьи без раздела не трогает).
       Пишет kb.spaces_distributed в журнал аудита.
 
+  kb:playbooks-transfer
+      Перенести памятки первой линии в регламенты поддержки (веха K4, KB-54; решение 0237): из каждой памятки
+      черновик статьи вида "регламент" во "Внутреннем" с автором, равным владельцу памятки, и привязка к тем же
+      модулю и типу обращения. "Коротко" пишет и публикует человек; пока регламент не опубликован, обращение
+      показывает памятку. Памятки не удаляются. Повторный запуск переносит только новые памятки. Пишет
+      kb.regulation_bound в журнал аудита на каждую привязку.
+
   maintenance:cleanup
       Удалить просроченные служебные строки: счётчики частоты, номера событий Telegram, сессии
       и одноразовые значения входа. Запускать раз в сутки, пока нет фоновых задач (решение 0023).
@@ -185,6 +193,7 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   'telegram:set-webhook': { options: {}, required: [] },
   'telegram:info': { options: {}, required: [] },
   'kb:distribute': { options: {}, required: [] },
+  'kb:playbooks-transfer': { options: {}, required: [] },
   'maintenance:cleanup': { options: {}, required: [] },
   'sessions:revoke': { options: { user: { type: 'string' }, staff: { type: 'boolean' }, all: { type: 'boolean' } }, required: [] },
   'ops:backup-mark': { options: { kind: { type: 'string' }, bytes: { type: 'string' } }, required: ['kind'] },
@@ -410,6 +419,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         const result = await distributeToModuleSections(ACTOR);
         io.out(`Разделов модулей создано: ${result.sectionsCreated}. Решений разложено: "Для клиентов" ${result.placed.clients}, "Внутреннее" ${result.placed.internal}.`);
         if (result.alreadyDistributed.length) io.out(`Уже разложены раньше, пропущены: ${result.alreadyDistributed.join(', ')}.`);
+        return 0;
+      }
+      case 'kb:playbooks-transfer': {
+        const result = await transferPlaybooks(ACTOR);
+        io.out(`Черновиков регламентов создано: ${result.created}. Памяток пропущено (уже перенесены или пара привязана): ${result.skipped}.`);
         return 0;
       }
       case 'maintenance:cleanup': {

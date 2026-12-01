@@ -4,7 +4,7 @@ import { localeFromCookies } from '@/i18n/locales';
 import { localizedPath, resolveLocale } from '@/i18n/resolve-locale';
 import { routing } from '@/i18n/routing';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
-import { buildCsp, createNonce, CSP_HEADER, isVideoPagePath, storageOriginOf } from '@/security/csp';
+import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, storageOriginOf } from '@/security/csp';
 import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isWidgetPath } from '@/security/embed-frame';
 import { isPublicPath } from '@/security/public-paths';
 
@@ -13,7 +13,8 @@ import { isPublicPath } from '@/security/public-paths';
 // 2. Для страницы создаётся одноразовый код и политика CSP (ТЗ 14.4).
 // 3. Приложению передаётся путь запроса: по нему страница входа знает, куда вернуть человека.
 // 4. На запросе страницы кука сессии ставится заново на 30 дней (FR-ID-10). В базу прокси не ходит:
-//    действительна ли сессия, решает только база. На страницах открытой зоны кука не трогается (ТЗ 18.10).
+//    действительна ли сессия, решает только база. На страницах открытой зоны кука не трогается (ТЗ 18.10), а запрос
+//    уходит странице без заголовка cookie (решение 12 плана K3).
 // 5. Страницы виджета /{язык}/embed встраиваются только адресами сервера Smartup, чей ключ встраивания стоит в адресе
 //    (план M6, задача 3, решение 6); остальные страницы нигде. Страницы виджета и мобильного приложения (/{язык}/m)
 //    сессию портала не используют: прокси не продлевает её куку и не передаёт куки странице (решение 1 плана M6).
@@ -86,8 +87,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const nonce = createNonce();
   const csp = await pageCsp(request, nonce);
   const widget = isWidgetPath(request.nextUrl.pathname);
+  const open = isPublicPath(request.nextUrl.pathname);
   // Страница виджета не видит сессию портала, даже если кука есть в браузере (раздел "На что смотреть", пункт 6).
-  if (widget) request.headers.delete('cookie');
+  // Страница открытой зоны не получает кук вовсе (решение 12 плана K3): ответ не может зависеть от сессии, даже если
+  // в страницу по ошибке попадёт её чтение, и в кеш Cloudflare не ляжет страница одного человека. Язык и тему
+  // открытая страница берёт из адреса и из браузера.
+  if (widget || open) request.headers.delete('cookie');
 
   // Приложение получает код только от прокси: значения, присланные клиентом, затираются.
   // Next.js берёт код для своих скриптов из заголовка политики в запросе.
@@ -99,8 +104,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const response = withLocale(request);
   response.headers.set(CSP_HEADER, csp);
+  // Открытая справка со строкой запроса или запрос данных маршрутизатора: в кеш Cloudflare не кладётся, сброс по адресу
+  // страницы такой ключ не снимает (решение 0239). Значение прокси заменяет значение next.config.ts.
+  const edge = edgeCacheOverride(request.nextUrl.pathname, request.nextUrl.search, request.headers);
+  if (edge) response.headers.set(EDGE_CACHE_HEADER, edge);
   // Только чтение страницы: ответ на серверное действие (POST) может как раз удалять куку при выходе.
-  if (request.method === 'GET' && !isPublicPath(request.nextUrl.pathname) && !widget) {
+  if (request.method === 'GET' && !open && !widget) {
     const refresh = sessionCookieRefresh(request.headers.get('cookie'));
     if (refresh) response.headers.append('set-cookie', refresh);
   }

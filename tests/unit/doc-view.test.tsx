@@ -189,3 +189,10 @@ test('articleLink to an invisible article shows no title', () => {
   // Без карты видимых статей (страница её не передала) ссылка тоже недоступна.
   expect(renderToStaticMarkup(<DocView doc={doc} labels={k1Labels} />)).toMatch(/data-block="alink000001"[^>]*>Статья недоступна/);
 });
+
+test('collapsed blocks are expanded in print', () => {
+  // Веха K3, задача Г3: страница печати раскрывает свёрнутые блоки, браузер не печатает содержимое закрытого details.
+  expect(html).toMatch(/<details(?![^>]*\bopen\b)[^>]*data-block="details0001"/);
+  const printed = renderToStaticMarkup(<DocView doc={doc} labels={labels} imageSrc={imageSrc} expandDetails />);
+  expect(printed).toMatch(/<details[^>]*\bopen=""[^>]*data-block="details0001"|<details[^>]*data-block="details0001"[^>]*\bopen=""/);
+});

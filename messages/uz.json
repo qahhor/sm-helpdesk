@@ -100,7 +100,7 @@
         "idea_cycle": "Oy g'oyasi saralash beshligi tayyor",
         "idea_moderation_due": "Ikki ish kunidan ortiq moderatsiya kutayotgan g'oyalar: {count}",
         "idea_dev_task_closed": "I-{idea} g'oyasining ishlab chiqish vazifasi yopildi",
-        "ai_budget": "{percent, select, 100 {AI xarajatlari chegarasi tugadi: yordamchi oy oxirigacha o'chirildi} other {AI xarajati chegaraning 80%: o'chirilgan tashkilotlar {orgs}}}",
+        "ai_budget": "{percent, select, 100 {AI xarajatlari chegarasi tugadi: yordamchi oy oxirigacha o'chirildi} kb_public {Mehmonlarga ma'lumotnoma javoblari xarajati chegarasi tugadi: javoblar oy oxirigacha o'chirildi, yordamchi ishlayapti} other {AI xarajati chegaraning 80%: o'chirilgan tashkilotlar {orgs}}}",
         "problem_update": "SUP-{number} da ma'lum muammo bo'yicha yangilanish",
         "problem_dev_task": "{ref} ishlab chiqish vazifasi holati o'zgardi: KP-{problem} muammosi holatini yangilang",
         "kb_review_requested": "{number} maqola tekshiruvingizni kutmoqda",
@@ -112,7 +112,9 @@
         "kb_verify_escalated": "{number} maqola 14 kundan ortiq dolzarblik tekshiruvini kutmoqda",
         "kb_block_review_requested": "Qayta ishlatiladigan blok tekshiruvingizni kutmoqda",
         "kb_block_review_returned": "Qayta ishlatiladigan blok sizga qayta ishlash uchun qaytarildi",
-        "kb_block_review_approved": "Qayta ishlatiladigan blok tekshiruvdan o'tdi"
+        "kb_block_review_approved": "Qayta ishlatiladigan blok tekshiruvdan o'tdi",
+        "kb_feedback_bad": "{number}-maqola: o'quvchi salbiy baho qo'ydi",
+        "kb_comment_pending": "{number}-maqola: mijoz izohi tekshiruvni kutmoqda"
       },
       "settings": {
         "title": "Xatlar",
@@ -774,6 +776,9 @@
       "emptyText": "Bu yerda rejali ishlar, nosozliklar va portal yangiliklari paydo bo'ladi.",
       "activeUntil": "Amalda: {start} - {end}",
       "ended": "Bo'lgan: {start} - {end}"
+    },
+    "help": {
+      "link": "Yordam"
     }
   },
   "agent": {
@@ -1337,7 +1342,8 @@
             "signed_in": "Mijoz kirdi",
             "anonymized": "Hisob shaxssizlantirildi",
             "mail_anonymized": "Shaxssizlantirilgan hisobning pochta izlari tozalandi",
-            "ideas_anonymized": "G'oyalar muallifining ismi shaxssizlantirildi"
+            "ideas_anonymized": "G'oyalar muallifining ismi shaxssizlantirildi",
+            "comments_anonymized": "Maqolalarga izohlar muallifining ismi shaxssizlantirildi"
           },
           "session": {
             "revoked": "Sessiya yakunlandi",
@@ -1572,6 +1578,7 @@
             "template_deleted": "Maqola shabloni o'chirildi",
             "staff_note_saved": "Xodimlar uchun eslatma saqlandi",
             "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi",
+            "gap_status_changed": "Bilimlardagi bo'shliq holati o'zgartirildi",
             "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
             "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
             "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi",
@@ -1605,7 +1612,11 @@
             "lock_force_released": "Maqola qoralamasi qulfini boshqaruvchi olib tashladi",
             "media_saved": "Media kutubxonasi rasmi tavsifi saqlandi",
             "media_deleted": "Media kutubxonasi rasmi o'chirildi",
-            "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi"
+            "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi",
+            "comment_published": "Mijozning maqolaga izohi e'lon qilindi",
+            "comment_rejected": "Mijozning maqolaga izohi rad etildi",
+            "regulation_bound": "Reglament modul va murojaat turiga bog'landi",
+            "flagged_from_ticket": "Maqola murojaatdan belgilandi: tuzatish kerak"
           }
         },
         "words": {
@@ -2495,7 +2506,8 @@
           "topics": "Majburiy mavzular saqlandi.",
           "field_on": "Saralash maydoni qayta yoqildi.",
           "candidates": "Nomzodlar sozlamalari saqlandi.",
-          "spikes": "Keskin oshish sozlamalari saqlandi"
+          "spikes": "Keskin oshish sozlamalari saqlandi",
+          "kb_answer": "Ma'lumotnoma javoblari sozlamalari saqlandi."
         },
         "errors": {
           "stale_session": "Sozlamalarni o'zgartirish uchun qayta kiring.",
@@ -2508,6 +2520,7 @@
           "noCutoffs": "O'chirilgan tashkilotlar yo'q.",
           "cutOrg": "Oy oxirigacha o'chirilgan: {name}",
           "cutAll": "Yordamchi oy oxirigacha hammaga o'chirilgan",
+          "cutPublic": "Mehmonlarga ma'lumotnoma javoblari oy oxirigacha o'chirilgan",
           "lift": "Bekor qilish"
         },
         "general": {
@@ -2549,7 +2562,9 @@
           "thanks": "Minnatdorchilikni tekshirish",
           "problem_translation": "Ma'lum muammo tarjimasi",
           "announcement_translation": "E'lon tarjimasi",
-          "candidate": "Yechim nomzodi"
+          "candidate": "Yechim nomzodi",
+          "kb_answer": "Ma'lumotnoma bo'yicha mijozga javob",
+          "kb_answer_public": "Ma'lumotnoma bo'yicha mehmonga javob"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -2596,6 +2611,16 @@
           "orgCount": "Kamida tashkilotlar",
           "windowMinutes": "Daqiqa ichida",
           "save": "Keskin oshish sozlamalarini saqlash"
+        },
+        "kbAnswer": {
+          "title": "Ma'lumotnomada AI javoblari",
+          "intro": "Ma'lumotnoma qidiruvi natijalari ustida AI e'lon qilingan maqolalar bloklaridan javob yig'adi va manbani ko'rsatadi. Model o'z matnini yozmaydi.",
+          "enabled": "Ma'lumotnoma qidiruvida AI javobini ko'rsatish",
+          "enabledHint": "O'chirilgan: o'quvchi faqat maqolalar ro'yxatini ko'radi, model chaqirilmaydi.",
+          "budget": "Tashrif buyuruvchilarga javoblarning oylik chegarasi, dollar",
+          "budgetHint": "Xarajat chegaraga yetganda tashrif buyuruvchilarga javoblar oy oxirigacha o'chadi, qidiruv ishlaydi. Kabinetdagi mijozlarga javoblar umumiy chegarada hisoblanadi.",
+          "spend": "Tashrif buyuruvchilarga javoblarga sarflangan: {spent} / {budget}.",
+          "save": "Javoblarni saqlash"
         }
       },
       "agents": {
@@ -3281,7 +3306,8 @@
         "title": "Tegishli yechimlar",
         "exact": "Xato bo'yicha aniq moslik",
         "internal": "Faqat xodim orqali: mijozga o'z so'zlaringiz bilan tushuntiring",
-        "insert": "Havolani javobga qo'yish"
+        "insert": "Havolani javobga qo'yish",
+        "aiFragment": "AI yordamchi uchun parcha: mijozga havola yuborib bo'lmaydi"
       },
       "context": {
         "moduleCode": "Smartup'dagi modul: {value}",
@@ -3416,14 +3442,35 @@
           "mark": "Yechimni belgilash",
           "dismiss": "Bilimlarda yo'q edi"
         }
+      },
+      "regulation": {
+        "draftTitle": "Birinchi liniya reglamenti: {module}, {type}",
+        "heading": "Birinchi liniya reglamenti: {title}",
+        "open": "Reglamentni ochish",
+        "noItems": "Reglamentda ro'yxat bandlari yo'q. Uni oching va matn bo'yicha tekshiring."
+      },
+      "articleFlag": {
+        "noteBody": "{ticket} murojaati bo'yicha tuzatish kerak: {comment}",
+        "open": "Maqolani tuzatish kerak",
+        "label": "Nimani tuzatish kerak",
+        "hint": "Izohni xodimlar maqola eslatmalarida ko'radi, mijoz uni ko'rmaydi. Maqola egasi uni tekshirish vazifasini oladi.",
+        "submit": "Maqolani belgilash",
+        "done": "Maqola belgilandi. Egasi uni tekshirish vazifasini oladi.",
+        "doneNoMark": "Eslatma qo'shildi. Maqola allaqachon tekshiruvni kutmoqda.",
+        "errors": {
+          "forbidden": "Maqolani uning makonida muallif huquqi bor xodim belgilashi mumkin.",
+          "not_found": "Maqola yoki murojaat topilmadi.",
+          "invalid_input": "Nimani tuzatish kerakligini yozing: 1000 belgigacha.",
+          "other": "Maqolani belgilab bo'lmadi. Yana urinib ko'ring."
+        }
       }
     },
     "playbooks": {
       "title": "Birinchi liniya eslatmalari",
-      "intro": "Ikkinchi liniyaga o'tkazishdan oldin nimani tekshirish kerak: modul va murojaat turi bo'yicha. Eslatma agentga o'tkazish oynasida ko'rinadi.",
+      "intro": "Birinchi liniya eslatmalari \"Ichki\" bo'limidagi qo'llab-quvvatlash reglamentlariga ko'chiriladi. Reglament e'lon qilinmaguncha, uzatish oynasida eslatma ko'rsatiladi.",
       "anyModule": "Barcha modullar",
       "emptyTitle": "Hozircha eslatmalar yo'q",
-      "emptyText": "Ikkinchi liniya birinchi eslatmani shu yerga qo'shadi.",
+      "emptyText": "Qo'llab-quvvatlash reglamentlari \"Ichki\" bo'limida yuritiladi.",
       "owner": "Mas'ul: {name}, o'zgartirilgan: {time}",
       "editTitle": "Eslatma qo'shish yoki o'zgartirish",
       "editHint": "Har qatorda bitta band. Xuddi shu modul va tur uchun eslatma almashtiriladi.",
@@ -3435,6 +3482,24 @@
       "errors": {
         "forbidden": "Eslatmalarni ikkinchi liniya, Customer Care va administrator yuritadi.",
         "invalid_input": "Kamida bitta band yozing."
+      },
+      "transferred": "Reglamentga ko'chirildi:",
+      "notTransferred": "Hali reglamentga ko'chirilmagan.",
+      "regulationsTitle": "Qo'llab-quvvatlash reglamentlari",
+      "regulationsEmpty": "Bog'langan reglamentlar hali yo'q.",
+      "states": {
+        "draft": "qoralama",
+        "published": "e'lon qilingan"
+      },
+      "bindTitle": "Reglamentni bog'lash",
+      "bindHint": "\"Reglament\" turidagi maqola, modul va murojaat turi. Bog'lashni reglament makonida e'lon qilish huquqi bor xodim o'zgartiradi. Xuddi shu modul va tur jufti yangi maqolaga o'tadi.",
+      "articleNumber": "Maqola raqami",
+      "bind": "Bog'lash",
+      "bound": "Reglament bog'landi",
+      "bindErrors": {
+        "forbidden": "Bog'lashni reglament makonida e'lon qilish huquqi bor xodim o'zgartiradi.",
+        "invalid_input": "\"Reglament\" turidagi maqola va murojaat turi kerak.",
+        "not_found": "Bunday raqamli maqola topilmadi."
       }
     },
     "newTicket": {
@@ -5437,7 +5502,8 @@
           "templates": "Maqola shablonlari",
           "spaces": "Makonlar",
           "solutions": "Barcha yechimlar",
-          "blocks": "Qayta ishlatiladigan bloklar"
+          "blocks": "Qayta ishlatiladigan bloklar",
+          "gaps": "Bilimlardagi bo'shliqlar"
         },
         "listLabel": "Bilimlar bazasi maqolalari",
         "columns": {
@@ -5871,6 +5937,103 @@
           "found": "Shaxsiy ma'lumotlarga o'xshash matn topildi",
           "skipped": "Ma'lumotlar qidiruvi bajarilmadi",
           "failed": "Ma'lumotlar qidiruvi muvaffaqiyatsiz"
+        }
+      },
+      "gaps": {
+        "title": "Bilimlardagi bo'shliqlar",
+        "kb": "Bilimlar bazasi",
+        "intro": "Mijozlar javob topa olmagan mavzular: natijasiz qidiruv, maqolasiz hal qilingan murojaatlar va AI-yordamchi xodimga uzatgan savollar. Hisob oxirgi 90 kun uchun, ro'yxat kuniga bir marta yangilanadi.",
+        "filters": {
+          "label": "Bo'shliqlar filtrlari",
+          "source": "Manba",
+          "module": "Modul",
+          "period": "Davr",
+          "status": "Holat",
+          "any": "Istalgan",
+          "apply": "Ko'rsatish"
+        },
+        "sources": {
+          "search": "Natijasiz qidiruv",
+          "ticket": "Murojaatlar",
+          "ai_handoff": "AI uzatgan savol"
+        },
+        "statuses": {
+          "open": "Ochiq",
+          "planned": "Maqola yaratilgan",
+          "closed": "Yopilgan"
+        },
+        "periods": {
+          "7": "7 kun",
+          "30": "30 kun",
+          "90": "90 kun"
+        },
+        "tableLabel": "Mavzular takrorlanish soni bo'yicha",
+        "columns": {
+          "topic": "Mavzu",
+          "source": "Manba",
+          "count": "Marta",
+          "lastSeen": "Oxirgi",
+          "action": "Amal"
+        },
+        "actions": {
+          "create": "Yaratish",
+          "dismiss": "Kerak emas",
+          "reopen": "Ochiqlarga qaytarish"
+        },
+        "draft": "Qoralama №{number}",
+        "draftHidden": "Qoralama yaratilgan",
+        "empty": "Bunday shartlarga mos bo'shliqlar yo'q.",
+        "readOnly": "Qoralama yaratish va mavzuni yopish uchun kamida bitta makonda taqrizchi darajasi kerak.",
+        "forbidden": "Bo'shliqlar ro'yxati kamida bitta makonda muallif darajasiga ega xodimlarga ochiq.",
+        "limit": "Dastlabki {count} ta mavzu ko'rsatilgan.",
+        "done": {
+          "closed": "Mavzu yopildi: u bo'yicha maqola kerak emas.",
+          "open": "Mavzu ochiqlarga qaytarildi."
+        },
+        "errors": {
+          "forbidden": "Bu amal uchun taqrizchi darajasi va «Mijozlar uchun» makonida muallif darajasi kerak.",
+          "not_found": "Mavzu topilmadi: ro'yxatni yangilang.",
+          "invalid_input": "Amalni bajarib bo'lmadi: sahifani yangilang.",
+          "conflict": "Bu mavzu bo'yicha qoralama yaratilgan yoki mavzu yopilgan: ro'yxatni yangilang."
+        },
+        "noteLead": "Javob topilmagan so'rovlar va savollar:"
+      },
+      "comments": {
+        "nav": "Mijozlar izohlari",
+        "title": "Mijozlar izohlari",
+        "kb": "Bilimlar bazasi",
+        "intro": "Mijozlarning maqolalarga izohlari tekshiruvni kutmoqda. E'lon qilingach, izohni mijozlar kabinetda muallif tashkilotining nomisiz ko'radi. Izohdagi havolalar tashqi saytlarga olib boradi: e'lon qilishdan oldin ularni tekshiring.",
+        "empty": "Tekshiruvdagi izohlar yo'q.",
+        "count": "{count, plural, one {# ta izoh} other {# ta izoh}}",
+        "article": "{number}-maqola",
+        "untitled": "Nomsiz",
+        "author": "Muallif: {name}",
+        "anonymous": "Muallif: shaxssizlantirilgan",
+        "language": "Til: {language}",
+        "locales": {
+          "ru": "rus",
+          "uz": "o'zbek",
+          "en": "ingliz"
+        },
+        "publish": "E'lon qilish",
+        "reject": "Rad etish",
+        "reasonLabel": "Rad etish sababi",
+        "reasonHint": "Ixtiyoriy, {max} belgigacha. Sababni izoh muallifi ko'radi.",
+        "done": {
+          "published": "Izoh e'lon qilindi.",
+          "rejected": "Izoh rad etildi."
+        },
+        "errors": {
+          "forbidden": "Izohlarni maqola makonida taqrizchi darajasiga ega xodim moderatsiya qiladi.",
+          "not_found": "Izoh topilmadi yoki endi mavjud emas.",
+          "conflict": "Izoh bo'yicha qaror allaqachon qabul qilingan.",
+          "invalid_input": "Sababni tekshiring: {max} belgigacha."
+        },
+        "limit": "Dastlabki {count} tasi ko'rsatilgan.",
+        "tasks": {
+          "title": "Tekshiruvdagi mijoz izohlari",
+          "empty": "Tekshiruvdagi izohlar yo'q.",
+          "open": "Izohlar navbatini ochish"
         }
       }
     }
@@ -6342,7 +6505,8 @@
       "search_isolation": "Smartup Hub: qidiruv mijozga boshqa tashkilot identifikatorlarini qaytardi, ularni baza tekshiruvi tashlab yubordi: bir soatda {count}. Qidiruv kaliti filtrini tekshiring.",
       "host_pressure": "Smartup Hub: server 80% va undan ko'p band: {kinds}. disk: baza yoki nusxalar tomi, mem: xotira, cpu: protsessor. Navbatchi eslatmasining 6-bo'limiga qarang.",
       "host_mark_stale": "Smartup Hub: server resurslari belgisi 15 daqiqadan ortiq yo'q (serverlar: {count}). Serverdagi host-watch taymerini tekshiring.",
-      "broadcast_stuck": "Smartup Hub: 30 daqiqa ichida barcha oluvchilarga yetib bormagan ma'lum muammolar bo'yicha xabarnomalar: {count}."
+      "broadcast_stuck": "Smartup Hub: 30 daqiqa ichida barcha oluvchilarga yetib bormagan ma'lum muammolar bo'yicha xabarnomalar: {count}.",
+      "cdn_purge_failed": "Smartup Hub: besh urinishdan keyin Cloudflare keshidan tozalanmagan ma'lumotnoma manzillari: {count}. Sahifalar 5 daqiqa ichida yangilanadi."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
@@ -6367,7 +6531,8 @@
       "skeleton": "Skelet",
       "empty-state": "Bo'sh holat",
       "brand": "Logotip va Tez belgisi",
-      "text": "Matn namunasi"
+      "text": "Matn namunasi",
+      "reader": "Yordam"
     },
     "tones": {
       "gray": "Qoralama",
@@ -6431,6 +6596,13 @@
         "code": "ORA-20001",
         "meaning": "Qoldiq yetishmaydi"
       }
+    },
+    "reader": {
+      "title1": "Kassa smenasini qanday yopish",
+      "summary1": "Smena qoldiq tekshirilgandan keyin Kassa bo'limida yopiladi.",
+      "title2": "Buyurtma uchun tovar zaxirasi",
+      "summary2": "Buyurtma bekor qilinganda zaxira olib tashlanadi.",
+      "section": "Kassa"
     }
   },
   "widget": {
@@ -6513,6 +6685,183 @@
       "created": "{number} murojaati yaratildi. Tuzatishimiz bilan xabar beramiz.",
       "already": "Siz bu muammo haqida allaqachon xabar bergansiz: {number}",
       "failed": "Yuborib bo'lmadi. Yana urinib ko'ring."
+    }
+  },
+  "kb": {
+    "search": {
+      "box": {
+        "label": "Yordam bo'yicha qidiruv",
+        "placeholder": "Masalan: smenani qanday yopish",
+        "submit": "Topish",
+        "suggestions": "Takliflar"
+      },
+      "page": {
+        "title": "Yordam bo'yicha qidiruv",
+        "meta": "Qidiruv - Smartup yordami",
+        "query": "Siz qidirdingiz:",
+        "enterQuery": "Savolni yoki undagi bir necha so'zni kiriting.",
+        "loading": "Maqolalarni qidiryapmiz.",
+        "preparing": "Maqolalar asosida javob tayyorlayapmiz.",
+        "failed": "Qidirib bo'lmadi. Qayta urinib ko'ring.",
+        "articles": "Maqolalar",
+        "empty": {
+          "title": "Hech narsa topilmadi",
+          "text": "Boshqa so'zlarni sinab ko'ring yoki savolni murojaatda bering: biz javob beramiz, kerakli maqolani esa yordamga qo'shamiz."
+        },
+        "ask": {
+          "title": "Javob topilmadimi?",
+          "button": "Murojaat yaratish"
+        },
+        "status": {
+          "answerReady": "Javob tayyor.",
+          "noAnswer": "Javob yo'q, quyida so'rov bo'yicha maqolalar.",
+          "found": {
+            "one": "{n} ta maqola topildi.",
+            "few": "{n} ta maqola topildi.",
+            "many": "{n} ta maqola topildi.",
+            "other": "{n} ta maqola topildi."
+          }
+        },
+        "updated": "yangilangan {date}"
+      }
+    },
+    "answer": {
+      "lead": {
+        "direct_answer": "Mana yordam maqolasidan javob.",
+        "steps": "Mana nima qilish kerak.",
+        "closest_match": "Aniq javob yo'q, lekin bu savolingizga eng yaqini."
+      },
+      "title": "Javob",
+      "badge": "AI maqolalar asosida tayyorlagan",
+      "source": "Manba",
+      "rating": {
+        "question": "Javob yordam berdimi?",
+        "yes": "Ha",
+        "no": "Yo'q",
+        "thanks": "Bahoyingiz uchun rahmat."
+      }
+    }
+  },
+  "kbReader": {
+    "brand": "Yordam",
+    "meta": {
+      "title": "Smartup yordami",
+      "page": "{title} - Smartup yordami"
+    },
+    "home": {
+      "title": "Qanday yordam kerak?",
+      "lead": "Smartup bo'yicha yo'riqnomalar va ko'p beriladigan savollarga javoblar.",
+      "sections": "Bo'limlar",
+      "empty": {
+        "title": "Hozircha maqolalar yo'q",
+        "text": "Birinchi maqolalarni tayyorlayapmiz. Yordam hozir kerakmi? Murojaat yarating."
+      }
+    },
+    "count": "{count, plural, other {# ta maqola}}",
+    "section": {
+      "children": "Ichki bo'limlar",
+      "articles": "Maqolalar"
+    },
+    "breadcrumbs": {
+      "label": "Sahifaga yo'l",
+      "home": "Yordam"
+    },
+    "article": {
+      "updated": "Yangilangan: {date}",
+      "productVersion": "Smartup {version} versiyasi uchun dolzarb",
+      "summary": "Qisqacha",
+      "notTranslated": "Maqola hali tilingizga tarjima qilinmagan. Matn shu tilda ko'rsatilgan: {language}.",
+      "machine": "Mashina tarjimasi.",
+      "outdated": "Tarjima asl nusxadan orqada qolishi mumkin.",
+      "original": "Asl nusxa: {language}",
+      "related": "Shu bo'limda yana",
+      "fallback": "Shu tilda ko'rsatilgan: {language}",
+      "similar": "O'xshash maqolalar"
+    },
+    "languages": {
+      "ru": "rus tili",
+      "uz": "o'zbek tili",
+      "en": "ingliz tili"
+    },
+    "view": {
+      "warning": "Diqqat",
+      "info": "Eslatma",
+      "step": "{n}-qadam",
+      "articleUnavailable": "Maqola mavjud emas",
+      "video": "Video saytida koʻrish",
+      "videoPlay": "Videoni koʻrish"
+    },
+    "ask": {
+      "title": "Javob topilmadimi?",
+      "button": "Murojaat yaratish"
+    },
+    "account": {
+      "signIn": "Kabinetga kirish",
+      "cabinet": "Kabinetga",
+      "workplace": "Ish joyiga"
+    },
+    "language": {
+      "label": "Sahifa tili"
+    },
+    "notFound": {
+      "title": "Sahifa topilmadi",
+      "text": "Ochiq yordamda bunday sahifa yo'q. Maqola mijozlar uchun bo'lsa, kabinetga kiring.",
+      "home": "Yordamga"
+    },
+    "archived": {
+      "replacement": "Uning o'rniga o'qing:"
+    },
+    "feed": {
+      "title": "Smartup yordami: yangi maqolalar",
+      "description": "Smartup yordamidagi yangi va yangilangan maqolalar"
+    },
+    "print": {
+      "link": "Bosib chiqarish uchun versiya",
+      "button": "Bosib chiqarish",
+      "address": "Maqola manzili",
+      "title": "{title} - bosib chiqarish uchun versiya"
+    }
+  },
+  "kbFeedback": {
+    "question": "Maqola foydali bo'ldimi?",
+    "yes": "Ha",
+    "no": "Yo'q",
+    "reasonLegend": "Maqolada nima noto'g'ri?",
+    "reasons": {
+      "outdated": "Eskirgan",
+      "unclear": "Tushunarsiz yozilgan",
+      "not_my_case": "Mening holatimga to'g'ri kelmaydi",
+      "did_not_help": "Qadamlarni bajardim, yordam bermadi"
+    },
+    "commentLabel": "Nimani tuzatish kerak (ixtiyoriy)",
+    "commentHint": "{max} belgigacha. Parol va shaxsiy ma'lumotlarni yozmang.",
+    "send": "Yuborish",
+    "back": "Orqaga",
+    "thanks": "Bahoyingiz uchun rahmat.",
+    "thanksBad": "Rahmat. Maqolani tekshiramiz.",
+    "already": "Siz bu maqolani allaqachon baholagansiz.",
+    "failed": "Yuborib bo'lmadi. Qayta urinib ko'ring.",
+    "limited": "Juda ko'p baho. Keyinroq urinib ko'ring.",
+    "newRequest": "Murojaat yaratish"
+  },
+  "kbComments": {
+    "title": "Izohlar",
+    "intro": "Izohni Smartup mijozlari moderator tekshiruvidan keyin ko'radi. Tashkilotingiz nomi ko'rsatilmaydi.",
+    "empty": "Hozircha izohlar yo'q.",
+    "label": "Izohingiz",
+    "hint": "{max} belgigacha, formatlashsiz. Parol va shaxsiy ma'lumotlarni yozmang.",
+    "send": "Izohni yuborish",
+    "sent": "Izoh yuborildi. U tekshiruvdan keyin paydo bo'ladi.",
+    "pending": "Tekshiruvni kutmoqda",
+    "rejected": "Rad etilgan",
+    "rejectedReason": "Sabab: {reason}",
+    "mine": "Siz",
+    "anonymous": "Smartup mijozi",
+    "errors": {
+      "invalid": "Matnni tekshiring: 1 dan {max} belgigacha.",
+      "limited": "Bir soatda juda ko'p izoh. Keyinroq urinib ko'ring.",
+      "not_found": "Maqola endi mavjud emas.",
+      "failed": "Yuborib bo'lmadi. Qayta urinib ko'ring."
     }
   }
 }

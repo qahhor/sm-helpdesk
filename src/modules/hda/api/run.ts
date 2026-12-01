@@ -7,8 +7,8 @@ import { readSetting } from '@/modules/hdc/api';
 import { aiEnvModels, getAiClient } from '../client';
 import { STUB_MODEL } from '../client/stub';
 import { type AiRequest, AiResponseError, AiUnavailableError } from '../client/types';
-import { activeCutoffTx, callsTodayTx, firstLineCallsTodayTx, insertRunTx, monthSpendTx, type PriorRun, priorRunTx } from '../core/runs';
-import { AI_DAILY_LIMIT_DEFAULT, AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_USER_HOURLY_LIMIT, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_SETTINGS, type AiPurpose, modelForPurpose } from '../pref';
+import { activeCutoffTx, callsTodayTx, firstLineCallsTodayTx, insertRunTx, monthSpendTx, type PriorRun, priorRunTx, publicAnswerSpendTx } from '../core/runs';
+import { AI_DAILY_LIMIT_DEFAULT, AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_KB_PUBLIC_BUDGET_DEFAULT_USD, AI_KB_PUBLIC_BUDGET_SETTING, AI_USER_HOURLY_LIMIT, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_SETTINGS, type AiPurpose, modelForPurpose } from '../pref';
 import { costUsd, echoesSystemPrompt, inputHash } from '../util';
 import { aiConfig } from './config';
 
@@ -65,9 +65,32 @@ export async function aiModelsFor<P extends AiPurpose>(purposes: readonly P[]): 
   return Object.fromEntries(purposes.map((p) => [p, modelForPurpose(p, models, env)] as const)) as Record<P, string>;
 }
 
+/**
+ * Месячный предел ответов справки посетителям из настройки администратора; нет настройки или она неверна: 100
+ * долларов (решение ТЗ 81).
+ */
+export async function kbPublicBudgetUsd(): Promise<number> {
+  const value = await readSetting(AI_KB_PUBLIC_BUDGET_SETTING);
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100_000 ? value : AI_KB_PUBLIC_BUDGET_DEFAULT_USD;
+}
+
 /** Какой предел исчерпан для этого вызова; null: можно вызывать (решение 11). */
 async function exhausted(system: SystemActor, input: { purpose: AiPurpose; orgId: string | null; userId: string | null }): Promise<LimitKind | null> {
+  // Ответ посетителю (веха K4, решение 14 плана K4): только свой месячный предел, общий предел и отключения помощника
+  // его не касаются. Частоту держит точка входа.
+  if (input.purpose === 'kb_answer_public') {
+    const budget = await kbPublicBudgetUsd();
+    return withActor(system, async (tx) => ((await publicAnswerSpendTx(tx)) >= budget ? 'budget' : null));
+  }
   const config = await aiConfig();
+  // Ответ клиенту по справке: общий месячный предел и отключения, без суточных пределов (частоту 20 в час держит
+  // точка входа).
+  if (input.purpose === 'kb_answer')
+    return withActor(system, async (tx) => {
+      const cutoff = await activeCutoffTx(tx, input.orgId);
+      if (cutoff === 'all' || (await monthSpendTx(tx)).total >= config.monthlyBudgetUsd) return 'budget';
+      return cutoff === 'org' ? 'cutoff' : null;
+    });
   const firstLine = AI_USER_LIMIT_PURPOSES.includes(input.purpose);
   // Суточный предел читается до транзакции (проверка качества, Q11): чтение настройки открывает свою транзакцию.
   const dailyLimit = firstLine ? 0 : await aiDailyLimit();

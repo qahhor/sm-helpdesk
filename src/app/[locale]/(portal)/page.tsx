@@ -63,6 +63,11 @@ export default async function ClientHomePage() {
         <Link href="/announcements" className={cn(TAP_LINK, 'text-sm text-link underline underline-offset-2')}>
           {tp('announcementsLink')}
         </Link>
+        {/* Справка кабинета (веха K3, задача Г5; решение 0233): ссылкой здесь и в меню пользователя, пятого пункта
+            основного меню нет (решение 0231, пункт 12). */}
+        <Link href="/help" className={cn(TAP_LINK, 'text-sm text-link underline underline-offset-2')}>
+          {t('help.link')}
+        </Link>
       </div>
       <Card>
         {items.length === 0 ? (

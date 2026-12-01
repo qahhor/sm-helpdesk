@@ -79,6 +79,11 @@ test.each([
   // Публикация по-узбекски одним словом: e'lon qilish (glossary.csv; проверка K1-K2, F18).
   ['uz', 'agent.x', "Maqola chop etildi", "forbidden:chop et"],
   ['uz', 'agent.x', "Maqola e'lon qilindi", null],
+  // Справка по-узбекски Yordam: одно понятие одним словом на экранах читателя (glossary.csv; находка U-M9). В рабочем
+  // месте ma'lumotnoma значит справочник модулей, там слово остаётся.
+  ['uz', 'kb.x', "Ma'lumotnoma bo'yicha qidiruv", "forbidden:ma'lumotnoma"],
+  ['uz', 'kbReader.x', "Smartup ma'lumotnomasi", "forbidden:ma'lumotnoma"],
+  ['uz', 'agent.x', "Modullar ma'lumotnomasi", null],
 ])('слова: %s %s "%s"', (locale, key, value, expected) => {
   const got = checkWords({ [locale]: nest(key, value) }).map((p) => p.problem);
   expect(got).toEqual(expected ? [expected] : []);

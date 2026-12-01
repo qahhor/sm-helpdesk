@@ -2,7 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { storageStateOf } from './helpers/staff';
+import { fillSummary } from './helpers/kb';
+import { staffAccount, storageStateOf } from './helpers/staff';
 
 // Рабочее место агента (план M3): очереди, обращение, действия. Проверяется на ноутбуке.
 // Сотрудник первой линии из сохранённой сессии, клиент Алишер (ACME Trade) из своей.
@@ -203,14 +204,19 @@ test('обращение изменилось, пока агент писал: �
 });
 
 test('передача на вторую линию: кнопка неактивна без трёх полей, памятка с флажками, возврат с пояснением; клиент линий не видит', async ({ page, browser }) => {
-  // Вторая линия (care) ведёт общую памятку для ошибок.
+  // Общая памятка для ошибок, как её вела вторая линия (care) на этапе 1. С вехи K4 памятки только читаются и
+  // переносятся в регламенты (KB-54, решение 0237): памятка кладётся в базу, а экран показывает её без формы правки.
+  const [careUser] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('care').email]);
+  await dbRows(
+    `insert into hdr_l1_playbooks (module_id, ticket_type, body, owner_id) values (null, 'bug', $1, $2)
+     on conflict (module_id, ticket_type) do update set body = excluded.body, owner_id = excluded.owner_id`,
+    ['- Уточнён период отчёта\n- Проверено на другом пользователе', careUser!.id],
+  );
   const care = await browser.newContext({ storageState: storageStateOf('care') });
   const carePage = await care.newPage();
   await carePage.goto('/ru/agent/playbooks');
-  await carePage.getByLabel('Тип обращения').selectOption('bug');
-  await carePage.getByLabel('Пункты памятки').fill('- Уточнён период отчёта\n- Проверено на другом пользователе');
-  await carePage.getByRole('button', { name: 'Сохранить памятку' }).click();
-  await expect(carePage.getByRole('status').filter({ hasText: 'Памятка сохранена' })).toBeVisible();
+  await expect(carePage.getByRole('main')).toContainText('Проверено на другом пользователе');
+  await expect(carePage.getByLabel('Пункты памятки')).toHaveCount(0);
 
   const number = await clientTicket(browser, `Передача ${Date.now()}`);
   await page.goto(`/ru/agent/tickets/SUP-${number}`);
@@ -249,6 +255,57 @@ test('передача на вторую линию: кнопка неактив
   await expect(client.getByRole('main')).not.toContainText(/линия|эскалац/i);
   await expect(client.getByRole('main')).not.toContainText('Права в порядке');
   await clientContext.close();
+});
+
+test('регламент первой линии (KB-54): опубликованный регламент модуля в окне передачи вместо памятки, со ссылкой на статью', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  // Свой модуль: регламент этого модуля не трогает общую памятку теста выше.
+  const code = `e2e-reg-${Date.now().toString(36)}`;
+  const moduleName = `Регламент ${code}`;
+  await dbRows(`insert into hdr_product_modules (code, name) values ($1, jsonb_build_object('ru', $2::text, 'uz', $2::text, 'en', $2::text))`, [code, moduleName]);
+  const title = `Что проверить до передачи: ${code}`;
+
+  // Регламент пишет и публикует care (уровень 4 во "Внутреннем"), "Коротко" пишет человек.
+  const care = await browser.newContext({ storageState: storageStateOf('care') });
+  const carePage = await care.newPage();
+  await carePage.goto('/ru/agent/solutions/new');
+  await carePage.getByLabel('Заголовок').fill(title);
+  await carePage.getByLabel('Модуль').selectOption({ label: moduleName });
+  await carePage.getByLabel('Вид статьи').selectOption('regulation');
+  await carePage.getByRole('checkbox', { name: /Только через сотрудника/ }).check();
+  await carePage.getByRole('button', { name: 'Создать' }).click();
+  await expect(carePage).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
+  const number = Number(/solutions\/(\d+)/.exec(carePage.url())?.[1]);
+  // Пункт регламента это элемент списка: из него окно передачи делает флажок.
+  await carePage.locator('.doc-editor > p').first().click();
+  await carePage.getByRole('toolbar', { name: 'Оформление текста' }).getByRole('button', { name: 'Список', exact: true }).click();
+  await carePage.keyboard.type('Уточнён склад и период документа');
+  await expect(carePage.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await fillSummary(carePage, number, 'Что проверить до передачи ошибки на вторую линию.');
+  await carePage.getByTestId('solution-review').getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(carePage.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
+
+  // Привязка к модулю и типу на экране памяток.
+  await carePage.goto('/ru/agent/playbooks');
+  const bind = carePage.locator('form').filter({ has: carePage.getByRole('button', { name: 'Привязать' }) });
+  await bind.getByLabel('Номер статьи').fill(String(number));
+  await bind.getByLabel('Модуль').selectOption({ label: moduleName });
+  await bind.getByLabel('Тип обращения').selectOption('bug');
+  await bind.getByRole('button', { name: 'Привязать' }).click();
+  await expect(carePage.getByRole('status').filter({ hasText: 'Регламент привязан' })).toBeVisible();
+  await expect(carePage.getByTestId('regulations')).toContainText(title);
+  await care.close();
+
+  // Обращение этого модуля на первой линии: в окне передачи регламент, флажок из его пункта и ссылка на статью.
+  const ticket = await clientTicket(browser, `Регламент ${code}`);
+  await dbRows(`update hdt_tickets set module_id = (select module_id from hdr_product_modules where code = $1), type = 'bug' where number = $2`, [code, ticket]);
+  await page.goto(`/ru/agent/tickets/SUP-${ticket}`);
+  await page.getByRole('button', { name: 'Передать на вторую линию' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Передать на вторую линию' });
+  await expect(dialog).toContainText(`Регламент первой линии: ${title}`);
+  await expect(dialog.getByLabel('Уточнён склад и период документа')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Открыть регламент' })).toHaveAttribute('href', new RegExp(`/agent/solutions/${number}`));
+  expect((await new AxeBuilder({ page }).include('[role="dialog"]').analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 });
 
 test('шаблоны: администратор добавляет, агент набирает "/код" и вставляет текст на языке обращения', async ({ page, browser }) => {

@@ -5,6 +5,7 @@ import { type BrowserContext, chromium, expect, type Page, test } from '@playwri
 import { lighthouseConfig } from '../../scripts/lighthouse-assertions.mjs';
 import { signInAs } from './helpers/client';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { createClientTicket } from './helpers/tickets';
 
 // Lighthouse после входа (план W10-ux, задача 7; ТЗ 8.9, UX-C-16; решение 0197). Вход делает Playwright: клиент через
@@ -20,7 +21,7 @@ const REPORT_DIR = resolve('test-results/lighthouse');
 const LHCI = resolve('node_modules/.bin/lhci');
 const REMOVED = '[removed]';
 
-type SetName = 'login' | 'client' | 'agent';
+type SetName = 'login' | 'help' | 'client' | 'agent';
 type MeasureSet = { name: SetName; level: 'client' | 'agent'; paths: string[]; cookie?: string };
 type Lhr = {
   requestedUrl: string;
@@ -153,6 +154,14 @@ test('замер Lighthouse страниц клиента и рабочего м
   rmSync(WORK_DIR, { recursive: true, force: true });
 
   const number = await createClientTicket(browser);
+  // Открытая справка (веха K3 и K4; проход исправлений, задача координатора 3): статья для всех и страница поиска с
+  // запросом, без входа, на телефоне (набор клиента). Пороги те же, что у кабинета.
+  const mark = `lh${Date.now().toString(36)}`.replace(/\d/g, '');
+  const help = await kbArticle({
+    title: `Закрытие кассовой смены ${mark}`,
+    section: await kbSection('help', { ru: `Касса ${mark}` }),
+    blocks: [paragraph(`Смена ${mark} закрывается в разделе Касса.`), paragraph('Откройте Кассу, нажмите "Закрыть смену" и подтвердите остаток.')],
+  });
   const clientContext = await browser.newContext();
   const agentContext = await browser.newContext();
   const clientPage = await clientContext.newPage();
@@ -164,9 +173,9 @@ test('замер Lighthouse страниц клиента и рабочего м
     await signInStaff(agentPage, staffAccount('l1'));
     await expect(agentPage).toHaveURL(/\/ru\/agent/);
 
-    // Публичная статья этапа 2 (ТЗ 18.15) добавляется в набор клиента сюда же, своим адресом.
     const sets: MeasureSet[] = [
       { name: 'login', level: 'client', paths: ['/ru/login'] },
+      { name: 'help', level: 'client', paths: [`/ru/kb/a/${help.ref}`, `/ru/kb/search?${new URLSearchParams({ q: `закрыть смену ${mark}` })}`] },
       {
         name: 'client',
         level: 'client',
@@ -201,7 +210,7 @@ test('замер Lighthouse страниц клиента и рабочего м
     throw measureError;
   }
 
-  for (const set of ['login', 'client', 'agent'] as const) {
+  for (const set of ['login', 'help', 'client', 'agent'] as const) {
     checkLanding(set);
     describeMedians(set);
     runAssert(set);

@@ -19,6 +19,7 @@ export { contentDisposition, getStorage, handleLocalStorage, type Storage, Stora
 // Фоновые задачи: постановка для портала, настройки и очередь pg-boss для фонового процесса (решение 0028).
 export { bossOptions, createPgBossQueue, enqueue, JOB_NAMES, type JobName, type JobOptions, setJobQueue } from './jobs';
 export { type AntivirusScanner, getScanner } from './antivirus';
+export { type CdnPurger, getCdnPurger, type PurgeResult } from './cdn';
 export { type DetectedType, SNIFF_BYTES, sniffFileType } from './filetype';
 export { type QuarantineResult, scanQuarantinedImage } from './scan';
 // Настройки портала (hdc_settings).
@@ -110,6 +111,8 @@ export {
   processStub,
   SEARCH_COLLECTIONS,
   type SearchCollection,
+  type ScopeOptions,
+  type SearchActor,
   searchAs,
   searchCounters,
   type SearchDocument,

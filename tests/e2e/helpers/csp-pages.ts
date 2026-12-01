@@ -105,7 +105,11 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/templates/[id]`, path: '/ru/agent/kb/templates/019ad000-0000-7000-8000-000000000001', who: 'admin', walk: true },
   // Согласование (веха K2, задача 7): "Мои задачи" и страница рецензии решения.
   { route: `${A}/kb/tasks`, path: '/ru/agent/kb/tasks', who: 'admin' },
+  // Очередь модерации комментариев клиентов к статьям (веха K3, задача В2).
+  { route: `${A}/kb/comments`, path: '/ru/agent/kb/comments', who: 'admin' },
   { route: `${A}/kb/review/[number]`, path: '/ru/agent/kb/review/{solution}', who: 'admin', walk: true },
+  // Пробелы в знаниях (веха K4, задача 5): список по частоте с фильтрами.
+  { route: `${A}/kb/gaps`, path: '/ru/agent/kb/gaps', who: 'admin' },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
   // Вход и одноразовые ссылки.
@@ -134,7 +138,13 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(gate)/welcome', path: '/ru/welcome', who: 'client', status: 307 },
   // Кабинет клиента.
   { route: '[locale]/(portal)', path: '/ru', who: 'client', walk: true },
+  // Справка в кабинете (веха K3, задача Б2): главная, раздел со статьёй, видимой клиенту, и статья.
+  { route: '[locale]/(portal)/help', path: '/ru/help', who: 'client', walk: true },
+  { route: '[locale]/(portal)/help/s/[ref]', path: '/ru/help/s/{helpSectionRef}', who: 'client' },
   { route: '[locale]/(portal)/help/a/[ref]', path: '/ru/help/a/{helpRef}', who: 'client', walk: true },
+  { route: '[locale]/(portal)/help/a/[ref]/print', path: '/ru/help/a/{helpRef}/print', who: 'client' },
+  // Поиск справки в кабинете (веха K4, поток Д): выдача и ответ AI приходят из API в браузере.
+  { route: '[locale]/(portal)/help/search', path: '/ru/help/search?q=%D1%81%D0%BC%D0%B5%D0%BD%D0%B0', who: 'client', walk: true },
   { route: '[locale]/(portal)/ideas', path: '/ru/ideas', who: 'client', walk: true },
   { route: '[locale]/(portal)/ideas/[number]', path: '/ru/ideas/{idea}', who: 'client', walk: true },
   // Править можно только свою идею на модерации: чужая опубликованная не найдена.
@@ -153,6 +163,16 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Открытая зона и неизвестный адрес.
   // Пока политика обработки данных не утверждена, страницы нет (tests/e2e/legal.spec.ts).
   { route: '[locale]/(public)/legal/privacy', path: '/ru/legal/privacy', who: 'guest', walk: true, status: 404 },
+  // Открытая справка (веха K3, задача Б1): главная, раздел и статья с публичной копией; прочий адрес под /kb без
+  // строки перенаправления: "не найдено".
+  { route: '[locale]/(public)/kb', path: '/ru/kb', who: 'guest', walk: true },
+  { route: '[locale]/(public)/kb/s/[ref]', path: '/ru/kb/s/{publicSectionRef}', who: 'guest' },
+  { route: '[locale]/(public)/kb/a/[ref]', path: '/ru/kb/a/{publicRef}', who: 'guest', walk: true },
+  // Версия для печати (веха K3, задача Г3).
+  { route: '[locale]/(public)/kb/a/[ref]/print', path: '/ru/kb/a/{publicRef}/print', who: 'guest' },
+  // Поиск открытой справки (веха K4, поток Д): оболочка без данных, выдачу и ответ AI браузер берёт из API.
+  { route: '[locale]/(public)/kb/search', path: '/ru/kb/search?q=%D1%81%D0%BC%D0%B5%D0%BD%D0%B0', who: 'guest', walk: true },
+  { route: '[locale]/(public)/kb/[...rest]', path: '/ru/kb/net-takoy-stranitsy', who: 'guest', status: 404 },
   { route: '[locale]/[...rest]', path: '/en/no-such-page', who: 'guest', walk: true, status: 404 },
 ];
 
@@ -166,6 +186,9 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(auth)/login/smartup', path: '/ru/login/smartup', who: 'guest' },
   { route: '[locale]/(dev)/dev/editor/sample-image', path: '/ru/dev/editor/sample-image', who: 'admin' },
   { route: '[locale]/(portal)/help/a/[ref]/files/[id]', path: `/ru/help/a/{helpRef}/files/${NO_ID}`, who: 'client' },
+  { route: '[locale]/(public)/kb/a/[ref]/files/[id]', path: `/ru/kb/a/{publicRef}/files/${NO_ID}`, who: 'guest' },
+  // Лента RSS открытой справки (веха K3, задача Г2): XML без страницы.
+  { route: '[locale]/(public)/kb/feed.xml', path: '/ru/kb/feed.xml', who: 'guest' },
   { route: '[locale]/(portal)/ideas/[number]/files/[id]', path: `/ru/ideas/{idea}/files/${NO_ID}`, who: 'client' },
   // Код привязки Telegram создаётся только по переходу со страницы портала: без входа здесь перенаправление.
   { route: '[locale]/(portal)/settings/telegram', path: '/ru/settings/telegram', who: 'guest' },
@@ -181,6 +204,15 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/tickets/[number]', path: '/api/embed/tickets/{clientTicket}', who: 'guest' },
   { route: 'api/health', path: '/api/health', who: 'guest' },
   { route: 'api/ideas/similar', path: '/api/ideas/similar', who: 'client' },
+  // Поиск по справке (веха K4): зона site отвечает посетителю без входа.
+  { route: 'api/kb/search', path: '/api/kb/search?q=test&locale=ru&zone=site', who: 'guest' },
+  // Отметка выбранной статьи в журнале поиска: только POST, GET отвечает 405 (веха K4, задача 4).
+  { route: 'api/kb/search/click', path: '/api/kb/search/click', who: 'guest' },
+  // Ответ AI по справке (веха K4, задача 7): GET без токена опроса отвечает 400, POST ставит вопрос.
+  { route: 'api/kb/answer', path: '/api/kb/answer?zone=site', who: 'guest' },
+  // Оценка статьи посетителем (веха K3, задача В1): только POST, GET отвечает 405.
+  { route: 'api/kb/feedback', path: '/api/kb/feedback', who: 'guest' },
+  { route: 'api/me', path: '/api/me', who: 'guest' },
   // Сервер MCP: только POST по токену AI-сотрудника, GET отвечает 405 (план M8b, решение 4).
   { route: 'api/mcp', path: '/api/mcp', who: 'guest' },
   { route: 'api/ready', path: '/api/ready', who: 'guest' },

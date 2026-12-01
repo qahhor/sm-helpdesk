@@ -1,0 +1,45 @@
+import type { Metadata } from 'next';
+import { getLocale, getTranslations } from 'next-intl/server';
+import type { Locale } from '@/i18n/locales';
+import { clientHelpHome, helpSectionPath } from '@/modules/hdk/api/reader';
+import { requireClientActor } from '@/modules/hdu/api';
+import { EmptyState } from '@/ui/components/EmptyState';
+import { searchBoxLabels } from '@/ui/kb/labels';
+import { SearchBox } from '@/ui/kb/SearchBox';
+import { SearchSlot } from '@/ui/reader/SearchSlot';
+import { SectionGrid } from '@/ui/reader/SectionGrid';
+
+// Главная справки в кабинете (веха K3, задача Б2): пространства, открытые клиенту (публичные и клиентские), и их
+// разделы со счётчиками статей, видимых ему. Страница кабинета: только после входа, в поиск не попадает.
+export const metadata: Metadata = { robots: { index: false, follow: false } };
+
+export default async function HelpHomePage() {
+  const client = await requireClientActor();
+  const locale = (await getLocale()) as Locale;
+  const t = await getTranslations('kbReader');
+  const home = await clientHelpHome(client, { locale });
+  const spaces = home.spaces.filter((space) => space.sections.length > 0);
+  return (
+    <>
+      <section className="flex flex-col gap-3" data-testid="reader-hero">
+        <h1 className="text-2xl font-bold wrap-anywhere">{t('brand')}</h1>
+        <p className="text-secondary-foreground">{t('home.lead')}</p>
+        <SearchSlot>
+          <SearchBox zone="portal" locale={locale} labels={await searchBoxLabels()} />
+        </SearchSlot>
+      </section>
+      {spaces.length === 0 ? (
+        <EmptyState title={t('home.empty.title')} text={t('home.empty.text')} />
+      ) : (
+        spaces.map((space) => (
+          <section key={space.code} aria-labelledby={`space-${space.code}`} className="flex flex-col gap-3" data-testid="reader-space">
+            <h2 id={`space-${space.code}`} className="text-sm font-semibold uppercase text-secondary-foreground">
+              {spaces.length > 1 ? space.name : t('home.sections')}
+            </h2>
+            <SectionGrid items={space.sections.map((card) => ({ href: helpSectionPath(locale, card.number, card.slug), name: card.name, count: t('count', { count: card.articleCount }) }))} />
+          </section>
+        ))
+      )}
+    </>
+  );
+}

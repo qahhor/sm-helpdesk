@@ -10,6 +10,7 @@ import { HdtError } from '../error';
 import { AI_REPLY_LIMIT } from '../pref';
 import { tickets } from '../schema';
 import { assistantSolution } from '@/modules/hdk/api/assistant';
+import { isListedType } from '@/modules/hdk/pref';
 import { aiHandoff, postAiMessage } from './ai';
 
 // Модуль hdt, слой api: кнопки клиента под сообщением Теза (план M5b, задача 5; FR-AI-08, 09, 10, FR-TK-18). Портал,
@@ -85,7 +86,7 @@ export async function aiFeedback(ctx: { actor: ClientActor }, raw: unknown): Pro
       payload: { kind: 'answer', introId: 'likely_solution', articleId: option.articleId, articleNumber: option.articleNumber, locale },
       now,
       expectReplyCount: ticket.aiReplyCount,
-      ...(solution ? { mail: { solutionTitle: solution.title, lines: solution.text.split('\n') } } : {}),
+      ...(solution ? { mail: { solutionTitle: solution.title, lines: solution.fullText.split('\n'), ...(isListedType(solution.type) ? {} : { linked: false }) } } : {}),
     });
     return 'picked';
   }

@@ -1,0 +1,242 @@
+[
+ {
+  "id": "ru-01",
+  "locale": "ru",
+  "text": "Как закрыть кассовую смену?",
+  "expected": {
+   "answer": "shift-close"
+  }
+ },
+ {
+  "id": "ru-02",
+  "locale": "ru",
+  "text": "Где закрывается кассовая смена в конце дня?",
+  "expected": {
+   "answer": "shift-close"
+  }
+ },
+ {
+  "id": "ru-03",
+  "locale": "ru",
+  "text": "Не могу закрыть смену в кассе, что нажать?",
+  "expected": {
+   "answer": "shift-close"
+  }
+ },
+ {
+  "id": "ru-04",
+  "locale": "ru",
+  "text": "Как оформить возврат товара от покупателя?",
+  "expected": {
+   "answer": "goods-return"
+  }
+ },
+ {
+  "id": "ru-05",
+  "locale": "ru",
+  "text": "Покупатель вернул товар, каким документом оформить возврат?",
+  "expected": {
+   "answer": "goods-return"
+  }
+ },
+ {
+  "id": "ru-06",
+  "locale": "ru",
+  "text": "Как изменить цену товара в прайс-листе?",
+  "expected": {
+   "answer": "price-change"
+  }
+ },
+ {
+  "id": "ru-07",
+  "locale": "ru",
+  "text": "С какой даты действует новая цена товара?",
+  "expected": {
+   "answer": "price-change"
+  }
+ },
+ {
+  "id": "ru-08",
+  "locale": "ru",
+  "text": "Как подключить интернет-эквайринг банка?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-09",
+  "locale": "ru",
+  "text": "Как поменять пароль от почты сотрудника?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-10",
+  "locale": "ru",
+  "text": "Сколько стоит лицензия на год?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-01",
+  "locale": "uz",
+  "text": "Kassa smenasini qanday yopish mumkin?",
+  "expected": {
+   "answer": "shift-close-uz"
+  }
+ },
+ {
+  "id": "uz-02",
+  "locale": "uz",
+  "text": "Smenani yopish tugmasi qayerda?",
+  "expected": {
+   "answer": "shift-close-uz"
+  }
+ },
+ {
+  "id": "uz-03",
+  "locale": "uz",
+  "text": "Ish kuni oxirida kassa smenasini yopish",
+  "expected": {
+   "answer": "shift-close-uz"
+  }
+ },
+ {
+  "id": "uz-04",
+  "locale": "uz",
+  "text": "Xaridordan tovar qaytarishni qanday rasmiylashtirish mumkin?",
+  "expected": {
+   "answer": "goods-return-uz"
+  }
+ },
+ {
+  "id": "uz-05",
+  "locale": "uz",
+  "text": "Mijoz tovarni qaytardi, qaysi hujjat kerak?",
+  "expected": {
+   "answer": "goods-return-uz"
+  }
+ },
+ {
+  "id": "uz-06",
+  "locale": "uz",
+  "text": "Mijozdan qaytarish hujjatini qanday o'tkazish kerak?",
+  "expected": {
+   "answer": "goods-return-uz"
+  }
+ },
+ {
+  "id": "uz-07",
+  "locale": "uz",
+  "text": "Kassa bo'limida smenani tasdiqlash",
+  "expected": {
+   "answer": "shift-close-uz"
+  }
+ },
+ {
+  "id": "uz-08",
+  "locale": "uz",
+  "text": "Bank ekvayringini qanday ulash mumkin?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-09",
+  "locale": "uz",
+  "text": "Xodim pochtasi parolini qanday o'zgartirish mumkin?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-10",
+  "locale": "uz",
+  "text": "Litsenziya narxi qancha?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-01",
+  "locale": "en",
+  "text": "How do I close a cash register shift?",
+  "expected": {
+   "answer": "shift-close-en"
+  }
+ },
+ {
+  "id": "en-02",
+  "locale": "en",
+  "text": "Where is the Close shift button?",
+  "expected": {
+   "answer": "shift-close-en"
+  }
+ },
+ {
+  "id": "en-03",
+  "locale": "en",
+  "text": "Closing the cash shift at the end of the day",
+  "expected": {
+   "answer": "shift-close-en"
+  }
+ },
+ {
+  "id": "en-04",
+  "locale": "en",
+  "text": "How do I register a goods return from a customer?",
+  "expected": {
+   "answer": "goods-return-en"
+  }
+ },
+ {
+  "id": "en-05",
+  "locale": "en",
+  "text": "A customer returned goods, which document do I use?",
+  "expected": {
+   "answer": "goods-return-en"
+  }
+ },
+ {
+  "id": "en-06",
+  "locale": "en",
+  "text": "How to post a Customer return document?",
+  "expected": {
+   "answer": "goods-return-en"
+  }
+ },
+ {
+  "id": "en-07",
+  "locale": "en",
+  "text": "Confirm closing the shift in the Cash section",
+  "expected": {
+   "answer": "shift-close-en"
+  }
+ },
+ {
+  "id": "en-08",
+  "locale": "en",
+  "text": "How do I connect bank internet acquiring?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-09",
+  "locale": "en",
+  "text": "How do I change the password of an employee mailbox?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-10",
+  "locale": "en",
+  "text": "How much does a yearly license cost?",
+  "expected": {
+   "none": true
+  }
+ }
+]

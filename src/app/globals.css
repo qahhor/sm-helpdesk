@@ -7,3 +7,18 @@
     @apply bg-background font-sans text-base text-foreground antialiased;
   }
 }
+
+/* Страница печати статьи (веха K3, задача Г3): оболочка зоны (шапка, меню, подвал, объявления) не показывается ни на
+   экране, ни на бумаге. Признак data-print-article ставит только src/ui/doc/PrintArticle.tsx. Вне слоёв: правило сильнее
+   классов отображения оболочки. */
+[data-zone]:has([data-print-article]) > :not(main),
+main:has(> [data-print-article]) > :not([data-print-article]) {
+  display: none;
+}
+
+@media print {
+  /* На бумаге без фона темы: браузер и так его не печатает, а пустые поля страницы остаются белыми. */
+  body {
+    background: none;
+  }
+}

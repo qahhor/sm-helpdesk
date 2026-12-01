@@ -87,8 +87,11 @@ export async function postAiMessageTx(
      * (независимая проверка M5b, I2). Не задано: не проверяется (выбор клиента в вопросе помощника).
      */
     expectLastClientMessageId?: string | null;
-    /** Заголовок и строки опубликованного решения для письма и Telegram (задача 6). */
-    mail?: { solutionTitle: string; lines: string[] };
+    /**
+     * Заголовок и строки опубликованного решения для письма и Telegram (задача 6). linked: false у статьи без страницы
+     * (фрагмент для AI, веха K4): письмо без ссылки на неё.
+     */
+    mail?: { solutionTitle: string; lines: string[]; linked?: boolean };
     /**
      * Передача сотруднику сразу после ответа в той же транзакции (точный ответ при P1, FR-AI-07; долг M5b M4): статус
      * "Ждём вашего ответа" не ставится, обращение у сотрудника. Сбой между ответом и передачей невозможен.
@@ -125,7 +128,13 @@ export async function postAiMessageTx(
       kind: 'ai_answer',
       actorUserId: null,
       messageId: message!.messageId,
-      aiAnswer: { introId: input.payload.introId, solutionTitle: input.mail.solutionTitle, lines: input.mail.lines, articleNumber: input.payload.articleNumber },
+      aiAnswer: {
+        introId: input.payload.introId,
+        solutionTitle: input.mail.solutionTitle,
+        lines: input.mail.lines,
+        articleNumber: input.payload.articleNumber,
+        ...(input.mail.linked === false ? { linked: false } : {}),
+      },
     });
   if (input.thenHandoff) await handoffTx(tx, { ticketId: t.ticketId, now: input.now, ...input.thenHandoff });
   return message!.messageId;

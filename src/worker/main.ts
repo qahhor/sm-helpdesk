@@ -23,8 +23,13 @@ import { runAnnouncementTranslationJob, runProblemTranslationJob } from '@/modul
 import { runBroadcastJob, runBroadcastTranslationJob, sweepBroadcasts } from '@/modules/hdp/api/broadcast-jobs';
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
+import { collectGaps } from '@/modules/hdk/api/gaps';
+import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
+import { cleanupAnswers } from '@/modules/hdk/api/answer';
+import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
 import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
+import { feedbackApply } from '@/modules/hdk/api/feedback';
 import { freshnessSweep } from '@/modules/hdk/api/freshness';
 import { dispatchOutbox, outboxState, wakeOutbox } from '@/modules/hdn/api/outbox';
 import { intakeEmail } from '@/modules/hdt/api/email-intake';
@@ -39,6 +44,7 @@ import { sendTeamChatMessages } from '@/modules/hda/api/digests';
 import { syncDevTasks } from '@/modules/hdw/api/dev-task-jobs';
 import { cleanupWebhookDeliveries, dispatchWebhooks, handleWebhookEvent, hasDueDeliveries, wakeWebhooks } from '@/modules/hdw/api/webhook-jobs';
 import { cleanupAuthRows } from '@/modules/hdu/api/maintenance';
+import { runCdnPurgeJob } from './cdn-jobs';
 import { opsWatch } from './ops-watch';
 import { registerSearch } from './search';
 import { runSearchReindexJob, searchReconcile, searchSyncTick } from './search-jobs';
@@ -93,6 +99,12 @@ export const SCHEDULES = [
   { name: 'kb.archive_due', cron: '* * * * *', tz: 'UTC' },
   // Актуальность статей (веха K2, задача 5; KB-21, SK7): ежедневно в 07:12 по Ташкенту.
   { name: 'kb.freshness', cron: '12 7 * * *', tz: 'Asia/Tashkent' },
+  // Пробелы в знаниях (веха K4, задача 5; KB-26): ночью после сверок индекса, в 04:50 по Ташкенту.
+  { name: 'kb.gaps', cron: '50 4 * * *', tz: 'Asia/Tashkent' },
+  // Оценки статей (веха K3, задача В1; KB-62): учёт оценок и порог "требует проверки" раз в минуту.
+  { name: 'kb.feedback_apply', cron: '* * * * *', tz: 'UTC' },
+  // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 0233): очередь раз в минуту.
+  { name: 'kb.cdn_purge', cron: '* * * * *', tz: 'UTC' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
@@ -279,6 +291,25 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const { marked, escalated, reminded } = await freshnessSweep(actor('kb.freshness'));
     if (marked + escalated + reminded > 0) console.info(`Актуальность: помечено ${marked}, передано управляющим ${escalated}, напоминаний о последующей проверке ${reminded}`);
   }));
+  // Пробелы в знаниях (веха K4, задача 5): темы из поиска без результата, обращений без статьи и передач помощника.
+  await boss.work('kb.gaps', polling, () => timedJob('kb.gaps', async () => {
+    const { search, ticket, aiHandoff } = await collectGaps(actor('kb.gaps'));
+    if (search + ticket + aiHandoff > 0) console.info(`Пробелы в знаниях за 90 суток: тем поиска ${search}, обращений ${ticket}, передач помощника ${aiHandoff}`);
+  }));
+  // Ответ AI по справке (веха K4, задача 6): в задании идентификатор строки ответа, у клиента его пользователь и
+  // организация. Модель вызывается только здесь (решение 0050); любой сбой даёт "ответа нет".
+  await boss.work('kb.answer', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('kb.answer', async () => {
+    await runAnswerJob(actor('kb.answer'), job?.data);
+  }));
+  // Сброс кеша Cloudflare (веха K3, задача Г1): адреса из очереди hdk_cdn_purges, после пяти неудач сигнал дежурным.
+  await boss.work('kb.cdn_purge', polling, () => timedJob('kb.cdn_purge', async () => {
+    const { purged, failed } = await runCdnPurgeJob(actor('kb.cdn_purge'));
+    if (purged > 0 || failed > 0) console.info(`Сброс кеша справки: адресов ${purged}, неудачных строк ${failed}`);
+  }));
+  await boss.work('kb.feedback_apply', polling, () => timedJob('kb.feedback_apply', async () => {
+    const { applied, marked } = await feedbackApply(actor('kb.feedback_apply'));
+    if (applied > 0) console.info(`Оценки статей: учтено ${applied}, помечено "требует проверки" ${marked}`);
+  }));
   // Номер попытки и предел повторов нужны задачам модели: failed ставится только после последней попытки (0057).
   await boss.work('kb.translate', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.translate', async () => {
     // Машинный перевод решения (план M5, задача 6): модель вызывает только фоновый процесс (решение 3).
@@ -311,6 +342,7 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const removed = await cleanupMessageTranslations(actor('ai.budget'));
     if (removed > 0) console.info(`AI: удалено переводов сообщений старше суток ${removed}`);
     if (result.orgsCut > 0 || result.allCut) console.info(`AI: расход ${result.spentUsd} из ${result.budgetUsd} долларов, отключено организаций ${result.orgsCut}${result.allCut ? ', помощник отключён для всех' : ''}`);
+    if (result.publicCut) console.info('AI: исчерпан месячный предел ответов справки посетителям, ответы выключены до конца месяца');
   }));
   await boss.work('ai.first_line', { ...polling, localConcurrency: 2 }, ([job]) => timedJob('ai.first_line', async () => {
     // Ответ первой линии (план M5b, задача 4): в задании только идентификатор обращения. Сбой внутри ведёт к передаче.
@@ -468,6 +500,13 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('webhook_deliveries', 'доставки вебхуков старше 30 суток', () => cleanupWebhookDeliveries(system)),
       // Тексты запросов подсказки без результата хранятся 90 суток (план W6, ответ владельца 0070, пункт 5).
       step('suggest_misses', 'запросы подсказки без результата старше 90 суток', () => cleanupSuggestMisses(system)),
+      // Журнал поиска по справке хранится 13 месяцев (веха K4, решение 7 плана).
+      step('search_log', 'строки журнала поиска старше 13 месяцев', () => cleanupSearchLog(system)),
+      // Ответы AI по справке хранятся 13 месяцев, сохранённые ответы посетителям 7 суток (веха K4, поток В).
+      step('kb_answers', 'ответы AI старше 13 месяцев и истёкшие сохранённые ответы', async () => {
+        const { answers, cache } = await cleanupAnswers(system);
+        return answers + cache;
+      }),
       // Отметки ресурсов снятых серверов хранятся 7 суток (независимая проверка M9, M2; решение 0145).
       step('host_marks', 'отметки ресурсов серверов старше 7 суток', () => cleanupHostMarks(system)),
       // Журнал аудита хранится 3 года (ТЗ 14.6, решение владельца 24.11.2026).

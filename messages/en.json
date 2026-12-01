@@ -100,7 +100,7 @@
         "idea_cycle": "The idea of the month shortlist is ready",
         "idea_moderation_due": "Ideas waiting for review over two working days: {count}",
         "idea_dev_task_closed": "The development task of idea I-{idea} is closed",
-        "ai_budget": "{percent, select, 100 {AI spending limit reached: the assistant is off until the end of the month} other {AI spending at 80% of the limit: organisations cut off {orgs}}}",
+        "ai_budget": "{percent, select, 100 {AI spending limit reached: the assistant is off until the end of the month} kb_public {Spending limit for help answers to visitors reached: answers are off until the end of the month, the assistant works} other {AI spending at 80% of the limit: organisations cut off {orgs}}}",
         "problem_update": "Known problem update in SUP-{number}",
         "problem_dev_task": "Development task {ref} changed status: update the status of problem KP-{problem}",
         "kb_review_requested": "Article {number} is waiting for your review",
@@ -112,7 +112,9 @@
         "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days",
         "kb_block_review_requested": "A reusable block is waiting for your review",
         "kb_block_review_returned": "A reusable block was returned to you for changes",
-        "kb_block_review_approved": "A reusable block passed its review"
+        "kb_block_review_approved": "A reusable block passed its review",
+        "kb_feedback_bad": "Article {number}: a reader gave a bad rating",
+        "kb_comment_pending": "Article {number}: a client comment is awaiting review"
       },
       "settings": {
         "title": "Emails",
@@ -774,6 +776,9 @@
       "emptyText": "Planned work, outages and portal news will appear here.",
       "activeUntil": "Active: {start} - {end}",
       "ended": "Was: {start} - {end}"
+    },
+    "help": {
+      "link": "Help"
     }
   },
   "agent": {
@@ -1337,7 +1342,8 @@
             "signed_in": "Client signed in",
             "anonymized": "Account anonymized",
             "mail_anonymized": "Mail traces of the anonymized account removed",
-            "ideas_anonymized": "Idea author name anonymized"
+            "ideas_anonymized": "Idea author name anonymized",
+            "comments_anonymized": "Article comment author name anonymized"
           },
           "session": {
             "revoked": "Session ended",
@@ -1572,6 +1578,7 @@
             "template_deleted": "Article template deleted",
             "staff_note_saved": "Staff note saved",
             "staff_note_deleted": "Staff note deleted",
+            "gap_status_changed": "Knowledge gap status changed",
             "reusable_saved": "Reusable block saved",
             "reusable_published": "Reusable block published",
             "reusable_archived": "Reusable block archived",
@@ -1605,7 +1612,11 @@
             "lock_force_released": "Article draft lock released by a space manager",
             "media_saved": "Media library image description saved",
             "media_deleted": "Media library image deleted",
-            "ocr_blurred": "Screenshot replaced with a blurred copy"
+            "ocr_blurred": "Screenshot replaced with a blurred copy",
+            "comment_published": "Client comment on an article published",
+            "comment_rejected": "Client comment on an article declined",
+            "regulation_bound": "Regulation bound to a module and request type",
+            "flagged_from_ticket": "Article flagged from a request: needs a fix"
           }
         },
         "words": {
@@ -2495,7 +2506,8 @@
           "topics": "Mandatory topics saved.",
           "field_on": "Triage field turned on again.",
           "candidates": "Candidate settings saved.",
-          "spikes": "Spike settings saved"
+          "spikes": "Spike settings saved",
+          "kb_answer": "Help answer settings saved."
         },
         "errors": {
           "stale_session": "Sign in again to change settings.",
@@ -2508,6 +2520,7 @@
           "noCutoffs": "No organisations are cut off.",
           "cutOrg": "Cut off until the end of the month: {name}",
           "cutAll": "Assistant off for everyone until the end of the month",
+          "cutPublic": "Help answers to visitors are off until the end of the month",
           "lift": "Lift"
         },
         "general": {
@@ -2549,7 +2562,9 @@
           "thanks": "Thanks check",
           "problem_translation": "Known problem translation",
           "announcement_translation": "Announcement translation",
-          "candidate": "Solution candidate"
+          "candidate": "Solution candidate",
+          "kb_answer": "Help answer for a client",
+          "kb_answer_public": "Help answer for a visitor"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -2596,6 +2611,16 @@
           "orgCount": "At least organizations",
           "windowMinutes": "Within minutes",
           "save": "Save spike settings"
+        },
+        "kbAnswer": {
+          "title": "AI answers in help",
+          "intro": "Above help search results, AI builds an answer from blocks of published articles and shows the source. The model does not write its own text.",
+          "enabled": "Show the AI answer in help search",
+          "enabledHint": "Off: readers see only the list of articles, the model is not called.",
+          "budget": "Monthly limit for visitor answers, dollars",
+          "budgetHint": "When spending reaches the limit, visitor answers are off until the end of the month, search keeps working. Client answers in the cabinet count toward the general limit.",
+          "spend": "Spent on visitor answers: {spent} of {budget}.",
+          "save": "Save answers"
         }
       },
       "agents": {
@@ -3281,7 +3306,8 @@
         "title": "Related solutions",
         "exact": "Exact match for the error",
         "internal": "Staff only: explain it to the client in your own words",
-        "insert": "Insert link into reply"
+        "insert": "Insert link into reply",
+        "aiFragment": "Fragment for the AI assistant: no link for the client"
       },
       "context": {
         "moduleCode": "Module in Smartup: {value}",
@@ -3416,14 +3442,35 @@
           "mark": "Mark the solution",
           "dismiss": "Not in the knowledge base"
         }
+      },
+      "regulation": {
+        "draftTitle": "First line regulation: {module}, {type}",
+        "heading": "First line regulation: {title}",
+        "open": "Open the regulation",
+        "noItems": "The regulation has no list items. Open it and check everything against the text."
+      },
+      "articleFlag": {
+        "noteBody": "Needs a fix after request {ticket}: {comment}",
+        "open": "The article needs a fix",
+        "label": "What to fix",
+        "hint": "Staff see the comment in the article notes, the client does not. The article owner gets a task to check it.",
+        "submit": "Flag the article",
+        "done": "The article is flagged. The owner gets a task to check it.",
+        "doneNoMark": "The note is added. The article is already waiting for a check.",
+        "errors": {
+          "forbidden": "Staff with author rights in the article space can flag it.",
+          "not_found": "The article or the request was not found.",
+          "invalid_input": "Write what to fix: up to 1000 characters.",
+          "other": "The article was not flagged. Try again."
+        }
       }
     },
     "playbooks": {
       "title": "First-line playbooks",
-      "intro": "What to check before handing over to the second line, by module and ticket type. The agent sees the playbook in the transfer window.",
+      "intro": "First line checklists move to support regulations in \"Internal\". Until a regulation is published, the handover window shows the checklist.",
       "anyModule": "All modules",
       "emptyTitle": "No playbooks yet",
-      "emptyText": "The second line will add the first playbook here.",
+      "emptyText": "Support regulations are kept in \"Internal\".",
       "owner": "Kept by {name}, changed {time}",
       "editTitle": "Add or change a playbook",
       "editHint": "One item per line. A playbook for the same module and type is replaced.",
@@ -3435,6 +3482,24 @@
       "errors": {
         "forbidden": "Playbooks are kept by the second line, Customer Care and the administrator.",
         "invalid_input": "Write at least one item."
+      },
+      "transferred": "Moved to the regulation:",
+      "notTransferred": "Not moved to a regulation yet.",
+      "regulationsTitle": "Support regulations",
+      "regulationsEmpty": "No regulations are bound yet.",
+      "states": {
+        "draft": "draft",
+        "published": "published"
+      },
+      "bindTitle": "Bind a regulation",
+      "bindHint": "An article of the \"regulation\" type, a module and a request type. Staff who can publish in the regulation space change the binding. The same module and type pair moves to the new article.",
+      "articleNumber": "Article number",
+      "bind": "Bind",
+      "bound": "Regulation bound",
+      "bindErrors": {
+        "forbidden": "Staff who can publish in the regulation space change the binding.",
+        "invalid_input": "A \"regulation\" article and a request type are needed.",
+        "not_found": "No article with this number."
       }
     },
     "newTicket": {
@@ -5437,7 +5502,8 @@
           "templates": "Article templates",
           "spaces": "Spaces",
           "solutions": "All solutions",
-          "blocks": "Reusable blocks"
+          "blocks": "Reusable blocks",
+          "gaps": "Knowledge gaps"
         },
         "listLabel": "Knowledge base articles",
         "columns": {
@@ -5871,6 +5937,103 @@
           "found": "Text that looks like personal data found",
           "skipped": "Data search was not run",
           "failed": "Data search failed"
+        }
+      },
+      "gaps": {
+        "title": "Knowledge gaps",
+        "kb": "Knowledge base",
+        "intro": "Topics customers found no answer to: searches without results, requests solved without an article and questions the AI assistant handed over to staff. Counts cover the last 90 days, the list is updated once a day.",
+        "filters": {
+          "label": "Gap filters",
+          "source": "Source",
+          "module": "Module",
+          "period": "Period",
+          "status": "Status",
+          "any": "Any",
+          "apply": "Show"
+        },
+        "sources": {
+          "search": "Search without results",
+          "ticket": "Requests",
+          "ai_handoff": "AI handoff"
+        },
+        "statuses": {
+          "open": "Open",
+          "planned": "Article created",
+          "closed": "Closed"
+        },
+        "periods": {
+          "7": "7 days",
+          "30": "30 days",
+          "90": "90 days"
+        },
+        "tableLabel": "Topics by frequency",
+        "columns": {
+          "topic": "Topic",
+          "source": "Source",
+          "count": "Times",
+          "lastSeen": "Last seen",
+          "action": "Action"
+        },
+        "actions": {
+          "create": "Create",
+          "dismiss": "Not needed",
+          "reopen": "Reopen"
+        },
+        "draft": "Draft №{number}",
+        "draftHidden": "Draft created",
+        "empty": "No gaps match these filters.",
+        "readOnly": "Creating a draft and closing a topic takes the reviewer level in at least one space.",
+        "forbidden": "The list of gaps is open to staff with the author level in at least one space.",
+        "limit": "The first {count} topics are shown.",
+        "done": {
+          "closed": "Topic closed: no article is needed for it.",
+          "open": "Topic reopened."
+        },
+        "errors": {
+          "forbidden": "This action takes the reviewer level and the author level in the \"For clients\" space.",
+          "not_found": "Topic not found: refresh the list.",
+          "invalid_input": "Could not complete the action: refresh the page.",
+          "conflict": "A draft already exists for this topic or it is closed: refresh the list."
+        },
+        "noteLead": "Searches and questions that found no answer:"
+      },
+      "comments": {
+        "nav": "Client comments",
+        "title": "Client comments",
+        "kb": "Knowledge base",
+        "intro": "Client comments on articles are awaiting review. Once published, clients see a comment in the portal without the name of the author organization. Links in a comment lead to external sites: check them before publishing.",
+        "empty": "No comments awaiting review.",
+        "count": "{count, plural, one {# comment} other {# comments}}",
+        "article": "Article No. {number}",
+        "untitled": "Untitled",
+        "author": "Author: {name}",
+        "anonymous": "Author: anonymized",
+        "language": "Language: {language}",
+        "locales": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "publish": "Publish",
+        "reject": "Decline",
+        "reasonLabel": "Reason for declining",
+        "reasonHint": "Optional, up to {max} characters. The comment author will see the reason.",
+        "done": {
+          "published": "The comment has been published.",
+          "rejected": "The comment has been declined."
+        },
+        "errors": {
+          "forbidden": "Comments are moderated by staff with the reviewer level in the article space.",
+          "not_found": "The comment was not found or is no longer available.",
+          "conflict": "A decision on this comment has already been made.",
+          "invalid_input": "Check the reason: up to {max} characters."
+        },
+        "limit": "The first {count} are shown.",
+        "tasks": {
+          "title": "Client comments awaiting review",
+          "empty": "No comments awaiting review.",
+          "open": "Open the comment queue"
         }
       }
     }
@@ -6342,7 +6505,8 @@
       "search_isolation": "Smartup Hub: search returned another organization's ids to a client, the database check dropped them: {count} in the last hour. Check the search key filter.",
       "host_pressure": "Smartup Hub: the server is 80% or more busy: {kinds}. disk: database or backup volume, mem: memory, cpu: processor. See the on-call runbook, section 6.",
       "host_mark_stale": "Smartup Hub: no server resource marks for over 15 minutes (servers: {count}). Check the host-watch timer on the server.",
-      "broadcast_stuck": "Smartup Hub: known problem updates not delivered to every recipient within 30 minutes: {count}."
+      "broadcast_stuck": "Smartup Hub: known problem updates not delivered to every recipient within 30 minutes: {count}.",
+      "cdn_purge_failed": "Smartup Hub: help addresses that could not be purged from the Cloudflare cache after five attempts: {count}. The pages will update within 5 minutes."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",
@@ -6367,7 +6531,8 @@
       "skeleton": "Skeleton",
       "empty-state": "Empty state",
       "brand": "Logo and Tez mark",
-      "text": "Text sample"
+      "text": "Text sample",
+      "reader": "Help"
     },
     "tones": {
       "gray": "Draft",
@@ -6431,6 +6596,13 @@
         "code": "ORA-20001",
         "meaning": "Not enough stock"
       }
+    },
+    "reader": {
+      "title1": "How to close a cash shift",
+      "summary1": "The shift is closed in the Cash section after the balance check.",
+      "title2": "Reserving goods for an order",
+      "summary2": "The reserve is removed when the order is cancelled.",
+      "section": "Cash"
     }
   },
   "widget": {
@@ -6512,6 +6684,183 @@
       "sending": "Sending...",
       "created": "Request {number} created. We will let you know as soon as it is fixed.",
       "already": "You have already reported this problem: {number}",
+      "failed": "Could not send. Please try again."
+    }
+  },
+  "kb": {
+    "search": {
+      "box": {
+        "label": "Search help",
+        "placeholder": "For example: how to close a shift",
+        "submit": "Search",
+        "suggestions": "Suggestions"
+      },
+      "page": {
+        "title": "Search help",
+        "meta": "Search - Smartup Help",
+        "query": "You searched for:",
+        "enterQuery": "Enter a question or a few words from it.",
+        "loading": "Looking for articles.",
+        "preparing": "Preparing an answer from the articles.",
+        "failed": "Could not search. Please try again.",
+        "articles": "Articles",
+        "empty": {
+          "title": "Nothing found",
+          "text": "Try other words or ask in a request: we will answer and add the article you need to help."
+        },
+        "ask": {
+          "title": "Did not find an answer?",
+          "button": "Create a request"
+        },
+        "status": {
+          "answerReady": "The answer is ready.",
+          "noAnswer": "No answer, the articles for your query are below.",
+          "found": {
+            "one": "Found {n} article.",
+            "few": "Found {n} articles.",
+            "many": "Found {n} articles.",
+            "other": "Found {n} articles."
+          }
+        },
+        "updated": "updated {date}"
+      }
+    },
+    "answer": {
+      "lead": {
+        "direct_answer": "Here is the answer from a help article.",
+        "steps": "Here is what to do.",
+        "closest_match": "There is no exact answer, but this is the closest to your question."
+      },
+      "title": "Answer",
+      "badge": "prepared by AI from articles",
+      "source": "Source",
+      "rating": {
+        "question": "Did this answer help?",
+        "yes": "Yes",
+        "no": "No",
+        "thanks": "Thank you for your feedback."
+      }
+    }
+  },
+  "kbReader": {
+    "brand": "Help",
+    "meta": {
+      "title": "Smartup Help",
+      "page": "{title} - Smartup Help"
+    },
+    "home": {
+      "title": "How can we help?",
+      "lead": "Guides and answers to common questions about Smartup.",
+      "sections": "Sections",
+      "empty": {
+        "title": "No articles yet",
+        "text": "We are preparing the first articles. Need help now? Create a request."
+      }
+    },
+    "count": "{count, plural, one {# article} other {# articles}}",
+    "section": {
+      "children": "Subsections",
+      "articles": "Articles"
+    },
+    "breadcrumbs": {
+      "label": "Path to this page",
+      "home": "Help"
+    },
+    "article": {
+      "updated": "Updated {date}",
+      "productVersion": "Applies to Smartup version {version}",
+      "summary": "In short",
+      "notTranslated": "This article is not translated into your language yet. Shown in: {language}.",
+      "machine": "Machine translation.",
+      "outdated": "The translation may lag behind the original.",
+      "original": "Original: {language}",
+      "related": "More in this section",
+      "fallback": "Shown in: {language}",
+      "similar": "Similar articles"
+    },
+    "languages": {
+      "ru": "Russian",
+      "uz": "Uzbek",
+      "en": "English"
+    },
+    "view": {
+      "warning": "Warning",
+      "info": "Note",
+      "step": "Step {n}",
+      "articleUnavailable": "Article unavailable",
+      "video": "Watch on the video site",
+      "videoPlay": "Play video"
+    },
+    "ask": {
+      "title": "Did not find an answer?",
+      "button": "Create a request"
+    },
+    "account": {
+      "signIn": "Sign in to the portal",
+      "cabinet": "To the portal",
+      "workplace": "To workspace"
+    },
+    "language": {
+      "label": "Page language"
+    },
+    "notFound": {
+      "title": "Page not found",
+      "text": "There is no such page in the open help. If the article is for customers, sign in to the portal.",
+      "home": "To help"
+    },
+    "archived": {
+      "replacement": "Read this instead:"
+    },
+    "feed": {
+      "title": "Smartup Help: new articles",
+      "description": "New and updated articles of Smartup Help"
+    },
+    "print": {
+      "link": "Print version",
+      "button": "Print",
+      "address": "Article address",
+      "title": "{title} - print version"
+    }
+  },
+  "kbFeedback": {
+    "question": "Was this article helpful?",
+    "yes": "Yes",
+    "no": "No",
+    "reasonLegend": "What is wrong with the article?",
+    "reasons": {
+      "outdated": "It is outdated",
+      "unclear": "It is unclear",
+      "not_my_case": "It is not about my case",
+      "did_not_help": "I followed the steps and it did not help"
+    },
+    "commentLabel": "What should we fix (optional)",
+    "commentHint": "Up to {max} characters. Do not include passwords or personal data.",
+    "send": "Send",
+    "back": "Back",
+    "thanks": "Thank you for your feedback.",
+    "thanksBad": "Thank you. We will review the article.",
+    "already": "You have already rated this article.",
+    "failed": "Could not send. Please try again.",
+    "limited": "Too many ratings. Please try again later.",
+    "newRequest": "Create a request"
+  },
+  "kbComments": {
+    "title": "Comments",
+    "intro": "Smartup clients will see your comment after a moderator reviews it. Your organization name is not shown.",
+    "empty": "No comments yet.",
+    "label": "Your comment",
+    "hint": "Up to {max} characters, plain text. Do not include passwords or personal data.",
+    "send": "Send comment",
+    "sent": "Your comment has been sent. It will appear after review.",
+    "pending": "Awaiting review",
+    "rejected": "Declined",
+    "rejectedReason": "Reason: {reason}",
+    "mine": "You",
+    "anonymous": "Smartup client",
+    "errors": {
+      "invalid": "Check the text: 1 to {max} characters.",
+      "limited": "Too many comments in an hour. Please try again later.",
+      "not_found": "The article is no longer available.",
       "failed": "Could not send. Please try again."
     }
   }

@@ -68,13 +68,14 @@ export async function solutionSourceOf(actor: StaffActor | SystemActor, where: {
   });
 }
 
-export type TicketSearchKey = { title: string; errorSignature: string | null; moduleId: string | null; locale: string };
+/** number: номер обращения для заметки "статью нужно исправить" (веха K4, задача 12). */
+export type TicketSearchKey = { title: string; errorSignature: string | null; moduleId: string | null; locale: string; number: number };
 
 /** Ключ поиска связанных решений: без описания и переписки, они в поиск не нужны. */
 export async function ticketSearchKeyOf(actor: StaffActor, ticketId: string): Promise<TicketSearchKey | null> {
   return withActor(actor, async (tx) => {
     const [row] = await tx
-      .select({ title: tickets.title, errorSignature: tickets.errorSignature, moduleId: tickets.moduleId, locale: tickets.locale })
+      .select({ title: tickets.title, errorSignature: tickets.errorSignature, moduleId: tickets.moduleId, locale: tickets.locale, number: tickets.number })
       .from(tickets)
       .where(eq(tickets.ticketId, ticketId))
       .limit(1);

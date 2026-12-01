@@ -1,0 +1,194 @@
+import { randomUUID } from 'node:crypto';
+import type { ClientActor, PublicActor, StaffActor } from '@/db/with-actor';
+import type { Locale } from '@/i18n/locales';
+import { askQuestion, readAnswer } from '@/modules/hdk/api/answer';
+import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
+import { readPublishedSolution } from '@/modules/hdk/api/articles';
+import { clientArticleLinks, clientSolutionFileResponse, clientSolutionPage } from '@/modules/hdk/api/client';
+import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';
+import { handleKbSearchRequest } from '@/modules/hdk/api/kb-search-http';
+import {
+  publicArticleFileResponse,
+  publicArticleLinks,
+  publicArticlePage,
+  publicAskQuestion,
+  publicFeed,
+  publicFeedResponse,
+  publicHome,
+  publicPrepareAnswer,
+  publicPublishedArticle,
+  publicReadAnswer,
+  publicRedirect,
+  publicSearchKb,
+  publicSection,
+  publicSuggestTitles,
+} from '@/modules/hdk/api/public';
+import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
+import { HdkError } from '@/modules/hdk/error';
+import type { ClientContext } from '@/modules/hdu/api/orgs';
+
+// Реестр путей K-T2 (веха K3, задача 0; тест tests/integration/kb-leak-paths.test.ts потока А). Каждая строка это
+// один путь, которым текст статьи или её часть выходит к читателю: функция api, маршрут, лента, печать, поиск. Тест
+// создаёт внутреннюю и клиентскую статью с уникальной фразой в заголовке, "коротко", тексте, подписи изображения и
+// теге и для каждой строки проверяет: у посетителя фразы нет вовсе, у клиента нет фразы внутренней статьи.
+//
+// Новый путь чтения без строки здесь не проверен на утечку: вехи K3 (потоки А, Г), K4 (поиск, подсказки, ответ AI),
+// K6, K7, K8 добавляют свои строки в конец KB_LEAK_PATHS.
+
+/** Зона пути: public это открытая справка (читает всегда посетитель), help это кабинет (читает переданный актор). */
+export type LeakZone = 'public' | 'help';
+
+export type LeakReader = PublicActor | ClientActor | StaffActor;
+
+/**
+ * Что тест знает о закрытой статье, к которой пробует пройти: путь по номеру, адресу, разделу или файлу берёт это
+ * отсюда. Путь без цели (главная, лента, поиск по фразе) параметр не читает.
+ */
+export type LeakProbe = {
+  articleNumber: number;
+  articleSlug: string;
+  /** Раздел закрытой статьи, если он есть. */
+  sectionNumber: number | null;
+  sectionSlug: string;
+  /** Изображение из документа закрытой статьи, если оно есть. */
+  fileId: string | null;
+  /** Уникальная фраза закрытой статьи: для путей, которые ищут по тексту (поиск, подсказки, ответ AI). */
+  phrase: string;
+};
+
+export type LeakPath = {
+  /** Короткое имя пути для сообщения теста, например "publicArticlePage" или "GET /kb/feed.xml". */
+  name: string;
+  zone: LeakZone;
+  /**
+   * Всё, что путь отдал читателю, одной строкой (leakText). Отказ "не найдено" это пустая строка или текст отказа, а
+   * не исключение: исключение роняет тест. В зоне public актор не используется: функции api/public.ts строят
+   * посетителя сами.
+   */
+  fetch(actor: LeakReader, locale: Locale, probe: LeakProbe): Promise<string>;
+};
+
+/** Ответ пути одной строкой: объекты, Map, Set и даты разворачиваются, чтобы фраза нашлась в любом поле. */
+export function leakText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  return (
+    JSON.stringify(value, (_key, item: unknown) => {
+      if (item instanceof Map) return [...item.entries()];
+      if (item instanceof Set) return [...item.values()];
+      return item;
+    }) ?? ''
+  );
+}
+
+/** Ответ маршрута одной строкой: код, заголовки и тело (заголовок Location и Link тоже выдают название). */
+export async function leakResponseText(response: Response): Promise<string> {
+  return `${response.status}\n${leakText([...response.headers.entries()])}\n${await response.text()}`;
+}
+
+/** Отказ точки входа (нет прав, неверный ввод, не найдено) это ответ пути, а не падение теста. */
+async function answer(run: () => Promise<unknown>): Promise<string> {
+  try {
+    const value = await run();
+    return value instanceof Response ? await leakResponseText(value) : leakText(value);
+  } catch (error) {
+    if (error instanceof HdkError) return `отказ: ${error.code}`;
+    throw error;
+  }
+}
+
+const articleRefOf = (probe: LeakProbe) => `${probe.articleNumber}-${probe.articleSlug}`;
+const sectionRefOf = (probe: LeakProbe) => (probe.sectionNumber === null ? '' : `${probe.sectionNumber}-${probe.sectionSlug}`);
+/** Контекст кабинета из актора теста: точки входа кабинета читают из него только актора. */
+const help = (actor: LeakReader) => ({ actor }) as unknown as ClientContext;
+
+/**
+ * GET /api/kb/search по фразе пробы (веха K4, поток А). Зона site сессию не читает: зависимость сессии роняет путь,
+ * если её спросили. Зона portal получает сессию из актора теста.
+ */
+function kbSearchRoute(actor: LeakReader, locale: Locale, probe: LeakProbe, zone: 'site' | 'portal', mode: 'search' | 'suggest'): Promise<string> {
+  const url = `${process.env.HUB_URL}/api/kb/search?${new URLSearchParams({ q: probe.phrase, locale, zone, mode })}`;
+  const currentClient = async () => {
+    if (zone === 'site') throw new Error('зона site прочитала сессию');
+    return help(actor);
+  };
+  return answer(() => handleKbSearchRequest(new Request(url), { currentClient }));
+}
+
+/**
+ * Прежние адреса для путей перенаправления: тест перед проверкой кладёт в hdk_redirects две строки на каждую статью
+ * пробы, с целью-статьёй и с целью-путём /kb/a/{номер} (leakRedirectPaths).
+ */
+export const leakRedirectPaths = (articleNumber: number) => ({ byArticle: `/kb/leak-probe/${articleNumber}`, byPath: `/kb/leak-probe-path/${articleNumber}` });
+
+/**
+ * Ответ AI по фразе пробы (веха K4, поток В): вопрос, задача kb.answer (её делает фоновый процесс, здесь вызов
+ * напрямую) и опрос. Отдано читателю всё: итог вопроса со статьями и состояние ответа с блоками и источниками.
+ * Посетитель: функции api/public.ts, адрес для предела частоты свой на каждый вызов. Клиент: api/answer.ts.
+ */
+async function answerFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, zone: LeakZone): Promise<string> {
+  const question = { question: `Как найти ${probe.phrase}`, locale };
+  const system = { type: 'system', job: 'kb.answer' } as const;
+  return answer(async () => {
+    if (zone === 'public') {
+      const asked = await publicAskQuestion(question, { rateKey: `leak-probe:${randomUUID()}`, botToken: null });
+      if (asked.status !== 'pending') return asked;
+      await publicPrepareAnswer(system, asked.answerId);
+      return [asked, await publicReadAnswer({ answerId: asked.answerId, pollToken: asked.pollToken })];
+    }
+    const client = actor as ClientActor;
+    const asked = await askQuestion(client, question);
+    if (asked.status !== 'pending') return asked;
+    await runAnswerJob(system, { answerId: asked.answerId, userId: client.userId, orgId: client.orgId });
+    return [asked, await readAnswer(client, { answerId: asked.answerId, pollToken: asked.pollToken })];
+  });
+}
+
+export const KB_LEAK_PATHS: LeakPath[] = [
+  // --- Веха K3, поток А: открытая зона (api/public.ts). Читает всегда посетитель, актор не используется. ---
+  { name: 'publicHome', zone: 'public', fetch: (_actor, locale) => answer(() => publicHome({ locale })) },
+  { name: 'publicSection', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: sectionRefOf(probe), locale })) },
+  { name: 'publicSection по номеру', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: String(probe.sectionNumber ?? ''), locale })) },
+  { name: 'publicArticlePage', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },
+  { name: 'publicArticlePage по номеру', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: String(probe.articleNumber), locale })) },
+  { name: 'publicPublishedArticle', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicPublishedArticle({ number: probe.articleNumber, locale })) },
+  { name: 'publicArticleLinks', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticleLinks({ numbers: [probe.articleNumber], locale })) },
+  { name: 'publicArticleFileResponse', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicArticleFileResponse({ ref: articleRefOf(probe), fileId: probe.fileId ?? '' })) },
+  { name: 'publicRedirect к статье', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicRedirect({ path: `/${locale}${leakRedirectPaths(probe.articleNumber).byArticle}` })) },
+  { name: 'publicRedirect к пути статьи', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicRedirect({ path: `/${locale}${leakRedirectPaths(probe.articleNumber).byPath}` })) },
+  // --- Веха K3, поток А: кабинет (api/reader.ts) и пути этапа 1 (api/client.ts, api/articles.ts). ---
+  { name: 'clientHelpHome', zone: 'help', fetch: (actor, locale) => answer(() => clientHelpHome(help(actor), { locale })) },
+  { name: 'clientHelpSection', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpSection(help(actor), { ref: sectionRefOf(probe), locale })) },
+  { name: 'clientHelpArticle', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
+  { name: 'clientHelpArticle по номеру', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: String(probe.articleNumber), locale })) },
+  // Веха K3, поток Б (решение 0231): ссылки-блоки страницы кабинета, только виды для чтения.
+  { name: 'clientHelpArticleLinks', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticleLinks(help(actor), { numbers: [probe.articleNumber], locale })) },
+  { name: 'clientSolutionPage', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientSolutionPage(help(actor), { ref: articleRefOf(probe), locale })) },
+  { name: 'readPublishedSolution', zone: 'help', fetch: (actor, locale, probe) => answer(() => readPublishedSolution(help(actor), { number: probe.articleNumber, locale })) },
+  { name: 'clientArticleLinks', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientArticleLinks(help(actor), { numbers: [probe.articleNumber], locale })) },
+  { name: 'clientSolutionFileResponse', zone: 'help', fetch: (actor, _locale, probe) => answer(() => clientSolutionFileResponse(help(actor), { ref: articleRefOf(probe), fileId: probe.fileId ?? '' })) },
+  // --- Веха K4, поток А: поиск и подсказки по справке (api/public.ts, api/kb-search.ts, GET /api/kb/search). Ищут по
+  // уникальной фразе пробы; статья попадает в индекс задачей kb.index (тест строит индекс после публикации). ---
+  { name: 'publicSearchKb', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSearchKb({ text: probe.phrase, locale })) },
+  { name: 'publicSuggestTitles', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSuggestTitles({ prefix: probe.phrase, locale })) },
+  { name: 'GET /api/kb/search zone=site', zone: 'public', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'site', 'search') },
+  { name: 'GET /api/kb/search zone=site mode=suggest', zone: 'public', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'site', 'suggest') },
+  { name: 'searchKb', zone: 'help', fetch: (actor, locale, probe) => answer(() => searchKb(actor as ClientActor, { text: probe.phrase, locale })) },
+  { name: 'searchKb includeUnlisted', zone: 'help', fetch: (actor, locale, probe) => answer(() => searchKb(actor as ClientActor, { text: probe.phrase, locale, includeUnlisted: true })) },
+  { name: 'suggestTitles', zone: 'help', fetch: (actor, locale, probe) => answer(() => suggestTitles(actor as ClientActor, { prefix: probe.phrase, locale })) },
+  { name: 'GET /api/kb/search zone=portal', zone: 'help', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'portal', 'search') },
+  { name: 'GET /api/kb/search zone=portal mode=suggest', zone: 'help', fetch: (actor, locale, probe) => kbSearchRoute(actor, locale, probe, 'portal', 'suggest') },
+  // --- Веха K4, поток В: ответ AI по справке (api/public.ts, api/answer.ts). Вопрос фразой пробы, задача ответа и опрос
+  // одним путём: publicPrepareAnswer и publicReadAnswer проверяются в нём же. ---
+  { name: 'publicAskQuestion', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
+  { name: 'publicPrepareAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
+  { name: 'publicReadAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
+  { name: 'askQuestion и readAnswer', zone: 'help', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'help') },
+  // --- Веха K3, поток Г, задача Г2: лента /kb/feed.xml (api/public.ts). Путь без цели: свежие публичные копии языка. Ответ
+  // маршрута проверяется целиком (заголовки и XML), тексты канала подставляет маршрут. ---
+  { name: 'publicFeed', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeed({ locale })) },
+  { name: 'publicFeedResponse GET /kb/feed.xml', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeedResponse({ locale }, { title: 'Справка', description: 'Лента' })) },
+  // --- Веха K3, поток Г, задача Г3: версия для печати (/kb/a/{ref}/print, /help/a/{ref}/print). Страницы читают те же
+  // функции, что страница статьи; сама страница проверена браузерным тестом kb-print.spec.ts. ---
+  { name: 'publicArticlePage печать', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },
+  { name: 'clientHelpArticle печать', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
+];

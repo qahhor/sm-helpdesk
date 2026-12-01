@@ -148,7 +148,7 @@ export function createStubSearch(): StubSearch {
     const seen = new Set<string>();
     const grouped = spec.groupBy
       ? ordered.filter((s) => {
-          const key = String(s.doc[spec.groupBy!]);
+          const key = spec.groupBy!.split(',').map((field) => String(s.doc[field.trim()])).join('\u0000');
           if (seen.has(key)) return false;
           seen.add(key);
           return true;

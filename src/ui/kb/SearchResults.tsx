@@ -1,0 +1,305 @@
+'use client';
+
+import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { formatDate } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
+import { helpArticlePath, publicArticlePath } from '@/modules/hdk/api/search-paths';
+import { Button, buttonVariants } from '@/ui/components/button';
+import { Skeleton } from '@/ui/components/skeleton';
+import { ReaderLink } from '@/ui/reader/ReaderLink';
+import { AnswerCard, type AnswerCardLabels } from './AnswerCard';
+import { useBotToken } from './bot-token';
+import { KB_QUERY_MIN, type KbCard, type KbZone, newTicketPath } from './search-client';
+import { type FlowAnswer, type FlowResults, searchFlow } from './search-flow';
+
+// Выдача поиска по справке с ответом AI (веха K4, поток Д, задача 13; KB-07, KB-14, KB-47, SK4; ТЗ 18.9, строки
+// 4493-4516; решения 0234-0236, 0238 и 0239). Страница сама данных не несёт: выдачу и ответ браузер берёт из API, поэтому
+// страница открытой справки одинакова для всех и кешируется как оболочка.
+//
+// Ход запросов в search-flow.ts: GET /api/kb/search -> POST /api/kb/answer -> опрос GET /api/kb/answer. Уход со страницы
+// и новый запрос отменяют ход (AbortController). Выбранная статья (из списка или источник ответа) отмечается POST
+// /api/kb/search/click { logId, number }. Открытая справка шлёт запросы без кук (credentials: 'omit').
+//
+// Программа экранного доступа слышит одну живую область страницы (role="status", скрытую): короткое состояние "Найдено N
+// статей", "Готовим ответ", "Ответ готов", "Ответа нет" и итог оценки ответа. Сам ответ, место проверки "не робот" и
+// список статей в живую область не входят (находка U-I1).
+
+export type SearchResultsLabels = {
+  title: string;
+  query: string;
+  enterQuery: string;
+  loading: string;
+  preparing: string;
+  failed: string;
+  articles: string;
+  /** Шаблон "обновлено {date}" строки выдачи. */
+  updated: string;
+  empty: { title: string; text: string };
+  ask: { title: string; button: string };
+  status: { answerReady: string; noAnswer: string; found: Record<'one' | 'few' | 'many' | 'other', string> };
+  rating: { question: string; yes: string; no: string; thanks: string; failed: string; limited: string };
+  /** Подпись шага в view.step это шаблон с {n}: функция из серверной страницы в браузер не передаётся. */
+  answer: Omit<AnswerCardLabels, 'view'> & { view: { warning: string; info: string; step: string } };
+};
+
+export type ResultsState = { state: 'idle' } | { state: 'loading' } | FlowResults;
+export type AnswerState = FlowAnswer;
+/** Оценка ответа: ждёт, отправляется, принята, отклонена пределом частоты, не ушла. */
+export type RatingState = 'idle' | 'busy' | 'done' | 'limited' | 'failed';
+
+const json = { 'content-type': 'application/json' };
+
+/** Состояние выдачи и ответа для одного запроса: состояние другого запроса на экране не показывается. */
+type Run = { q: string; results: ResultsState; answer: AnswerState };
+
+/** "Найдено N статей" по правилам числа языка страницы. */
+function foundText(count: number, locale: Locale, forms: SearchResultsLabels['status']['found']): string {
+  const form = new Intl.PluralRules(locale).select(count);
+  const template = form === 'one' || form === 'few' || form === 'many' ? forms[form] : forms.other;
+  return template.replace('{n}', String(count));
+}
+
+/** Фраза единственной живой области страницы: короткое состояние, а не содержимое ответа. */
+export function liveStatus(view: { results: ResultsState; answer: AnswerState; rating: RatingState }, locale: Locale, labels: SearchResultsLabels): string {
+  const { results, answer, rating } = view;
+  if (results.state !== 'done') return '';
+  if (answer.state === 'answered') {
+    if (rating === 'done') return labels.rating.thanks;
+    if (rating === 'failed') return labels.rating.failed;
+    if (rating === 'limited') return labels.rating.limited;
+    return labels.status.answerReady;
+  }
+  if (results.articles.length === 0) return labels.empty.title;
+  const found = foundText(results.articles.length, locale, labels.status.found);
+  if (answer.state === 'waiting') return `${found} ${labels.preparing}`;
+  if (answer.state === 'missing') return `${labels.status.noAnswer} ${found}`;
+  return found;
+}
+
+/** Дата обновления строки выдачи: общий формат дат портала (src/i18n/format.ts, решение 0194), как "Обновлено" статьи. */
+export function updatedLabel(iso: string, locale: Locale, template: string): string {
+  return template.replace('{date}', formatDate(new Date(iso), locale));
+}
+
+/** Строка выдачи (макет 18.9): заголовок, "коротко", раздел и дата обновления копии. */
+export function ResultRow({ card, href, locale, labels, onOpen }: { card: KbCard; href: string; locale: Locale; labels: Pick<SearchResultsLabels, 'updated'>; onOpen?: () => void }) {
+  const lang = card.locale !== locale ? card.locale : undefined;
+  return (
+    <ReaderLink
+      href={href}
+      onClick={onOpen}
+      className="flex min-h-11 flex-col justify-center gap-0.5 px-4 py-3 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <span className="font-semibold text-link wrap-anywhere" lang={lang}>
+        {card.title}
+      </span>
+      {card.summary && (
+        <span className="text-sm text-secondary-foreground wrap-anywhere" lang={lang}>
+          {card.summary}
+        </span>
+      )}
+      {(card.section || card.updatedOn) && (
+        <span className="flex flex-wrap gap-x-3 text-sm text-muted-foreground" data-testid="kb-search-row-meta">
+          {card.section && (
+            <span className="wrap-anywhere" lang={lang}>
+              {card.section}
+            </span>
+          )}
+          {card.updatedOn && <span>{updatedLabel(card.updatedOn, locale, labels.updated)}</span>}
+        </span>
+      )}
+    </ReaderLink>
+  );
+}
+
+export type SearchResultsViewProps = {
+  q: string;
+  zone: KbZone;
+  locale: Locale;
+  labels: SearchResultsLabels;
+  results: ResultsState;
+  answer: AnswerState;
+  rating: RatingState;
+  onRate?: (helpful: boolean) => void;
+  /** Место виджета проверки "не робот" (только открытая справка с ключом сайта). */
+  botSlot?: ReactNode;
+  onOpen?: (logId: string | null, card: KbCard) => void;
+};
+
+/** Разметка страницы поиска по состоянию: без запросов и эффектов, проверяется без браузера. */
+export function SearchResultsView({ q, zone, locale, labels, results, answer, rating, onRate, botSlot, onOpen }: SearchResultsViewProps) {
+  const articleHref = (card: KbCard) => (zone === 'site' ? publicArticlePath(locale, card.number, card.slug) : helpArticlePath(locale, card.number, card.slug));
+  const logId = results.state === 'done' ? results.logId : null;
+  const { view, ...answerLabels } = labels.answer;
+  const cardLabels: AnswerCardLabels = { ...answerLabels, view: { warning: view.warning, info: view.info, step: (n) => view.step.replace('{n}', String(n)) } };
+  const sources = answer.state === 'answered' ? new Map(answer.data.sources.map((card) => [card.number, card])) : new Map<number, KbCard>();
+
+  return (
+    <div className="flex flex-col gap-6" data-testid="kb-search-results" data-state={results.state} data-answer={answer.state}>
+      <p role="status" className="sr-only" data-testid="kb-search-status">
+        {liveStatus({ results, answer, rating }, locale, labels)}
+      </p>
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
+        {q.length >= KB_QUERY_MIN ? (
+          <p className="text-secondary-foreground wrap-anywhere">
+            {labels.query} <span className="font-semibold text-foreground">{q}</span>
+          </p>
+        ) : (
+          <p className="text-secondary-foreground">{labels.enterQuery}</p>
+        )}
+      </div>
+
+      {botSlot}
+      {answer.state === 'waiting' && (
+        <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-4" data-testid="kb-answer-waiting">
+          <p className="text-sm text-secondary-foreground">{labels.preparing}</p>
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-1/2" />
+        </div>
+      )}
+      {answer.state === 'answered' && (
+        <AnswerCard
+          answer={answer.data}
+          labels={cardLabels}
+          articleHref={articleHref}
+          imageHref={(number, fileId) => {
+            const card = sources.get(number);
+            const base = zone === 'site' ? publicArticlePath(locale, number, card?.slug ?? '') : helpArticlePath(locale, number, card?.slug ?? '');
+            return `${base}/files/${fileId.toLowerCase()}`;
+          }}
+          onOpen={(card) => onOpen?.(logId, card)}
+          rating={<AnswerRating state={rating} labels={labels.rating} {...(onRate ? { onRate } : {})} />}
+        />
+      )}
+
+      {results.state === 'loading' && <p className="text-secondary-foreground">{labels.loading}</p>}
+      {results.state === 'failed' && (
+        <p role="alert" className="text-destructive-on-bg">
+          {labels.failed}
+        </p>
+      )}
+      {results.state === 'done' &&
+        (results.articles.length > 0 ? (
+          <section aria-labelledby="kb-search-articles" className="flex flex-col gap-3">
+            <h2 id="kb-search-articles" className="text-sm font-semibold uppercase text-secondary-foreground">
+              {labels.articles} ({results.articles.length})
+            </h2>
+            <ul className="flex flex-col divide-y divide-border rounded-card border border-border bg-card" data-testid="kb-search-articles">
+              {results.articles.map((card) => (
+                <li key={card.number} className="min-w-0">
+                  <ResultRow card={card} href={articleHref(card)} locale={locale} labels={labels} onOpen={() => onOpen?.(results.logId, card)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
+          <div className="flex flex-col items-center gap-2 px-4 py-8 text-center" data-testid="kb-search-empty">
+            <h2 className="text-lg font-semibold">{labels.empty.title}</h2>
+            <p className="max-w-prose text-secondary-foreground">{labels.empty.text}</p>
+          </div>
+        ))}
+
+      {q.length >= KB_QUERY_MIN && results.state !== 'loading' && (
+        <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="kb-search-ask" data-own-ask="">
+          <p className="font-semibold">{labels.ask.title}</p>
+          <a href={newTicketPath(locale, q)} className={buttonVariants({ variant: 'primary' })}>
+            {labels.ask.button}
+          </a>
+        </section>
+      )}
+    </div>
+  );
+}
+
+export function SearchResults({ zone, locale, labels, botSiteKey }: { zone: KbZone; locale: Locale; labels: SearchResultsLabels; botSiteKey?: string }) {
+  const q = (useSearchParams().get('q') ?? '').trim();
+  const [run, setRun] = useState<Run>({ q: '', results: { state: 'idle' }, answer: { state: 'none' } });
+  const [rating, setRating] = useState<{ answerId: string; state: RatingState } | null>(null);
+  const credentials: RequestCredentials = zone === 'site' ? 'omit' : 'same-origin';
+  const { request: botToken, setSlot: botSlot } = useBotToken(zone === 'site' ? botSiteKey : undefined, locale);
+
+  // Пока запрос не выполнен, состояние выводится из него самого: короткий запрос ничего не ищет, новый ищется.
+  const current: Run = run.q === q ? run : { q, results: q.length < KB_QUERY_MIN ? { state: 'idle' } : { state: 'loading' }, answer: { state: 'none' } };
+  const { results, answer } = current;
+  const ratingState: RatingState = answer.state === 'answered' && rating?.answerId === answer.answerId ? rating.state : 'idle';
+
+  /** Отметка выбранной статьи в журнале поиска: запрос переживает переход на статью (keepalive). */
+  const opened = useCallback((logId: string | null, card: KbCard) => {
+    if (!logId) return;
+    void fetch('/api/kb/search/click', { method: 'POST', headers: json, credentials: 'omit', keepalive: true, body: JSON.stringify({ logId, number: card.number }) }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (q.length < KB_QUERY_MIN) return;
+    // Уход со страницы и новый запрос отменяют ход: запросы обрываются, опрос останавливается (находка U-I3).
+    const controller = new AbortController();
+    void searchFlow({ q, locale, zone, credentials, botToken: zone === 'site' && botSiteKey ? botToken : null }, { fetch: window.fetch.bind(window), signal: controller.signal }, (results, answer) =>
+      setRun({ q, results, answer }),
+    );
+    return () => controller.abort();
+  }, [q, locale, zone, credentials, botSiteKey, botToken]);
+
+  /** "Ответ помог?": одна оценка на ответ по токену опроса, ветка answer маршрута POST /api/kb/feedback. */
+  const rate = async (helpful: boolean) => {
+    if (answer.state !== 'answered') return;
+    const { answerId, pollToken } = answer;
+    setRating({ answerId, state: 'busy' });
+    let next: RatingState = 'failed';
+    try {
+      const response = await fetch('/api/kb/feedback', { method: 'POST', headers: json, credentials: 'omit', body: JSON.stringify({ kind: 'answer', answerId, pollToken, helpful }) });
+      // Портал не сообщает об успехе, которого не было (голос 8.13; находка U-M5).
+      next = response.ok ? 'done' : response.status === 429 ? 'limited' : 'failed';
+    } catch {
+      next = 'failed';
+    }
+    setRating({ answerId, state: next });
+  };
+
+  return (
+    <SearchResultsView
+      q={q}
+      zone={zone}
+      locale={locale}
+      labels={labels}
+      results={results}
+      answer={answer}
+      rating={ratingState}
+      onRate={(helpful) => void rate(helpful)}
+      botSlot={zone === 'site' && botSiteKey ? <div ref={botSlot} data-testid="kb-bot-check" /> : undefined}
+      onOpen={opened}
+    />
+  );
+}
+
+/** "Ответ помог?": кнопки, пока оценка не принята; итог видим текстом, а объявляет его живая область страницы. */
+function AnswerRating({ state, labels, onRate }: { state: RatingState; labels: SearchResultsLabels['rating']; onRate?: (helpful: boolean) => void }) {
+  if (state === 'done')
+    return (
+      <p className="text-sm font-medium" data-testid="kb-answer-rated">
+        {labels.thanks}
+      </p>
+    );
+  return (
+    <div className="flex flex-col gap-2" data-testid="kb-answer-rating">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-medium">{labels.question}</p>
+        <Button variant="secondary" disabled={state === 'busy'} onClick={() => onRate?.(true)}>
+          <ThumbsUp className="size-4" aria-hidden="true" />
+          {labels.yes}
+        </Button>
+        <Button variant="secondary" disabled={state === 'busy'} onClick={() => onRate?.(false)}>
+          <ThumbsDown className="size-4" aria-hidden="true" />
+          {labels.no}
+        </Button>
+      </div>
+      {(state === 'failed' || state === 'limited') && (
+        <p className="text-sm text-destructive-on-bg" data-testid="kb-answer-rating-error">
+          {state === 'limited' ? labels.limited : labels.failed}
+        </p>
+      )}
+    </div>
+  );
+}

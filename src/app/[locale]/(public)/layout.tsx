@@ -1,7 +1,6 @@
-import { AuthShell } from '@/ui/shell/AuthShell';
-
-// Открытые страницы: политика обработки данных и другие тексты для всех. Сессию не читают,
-// в базу не ходят (правило линтера для группы (public), CLAUDE.md).
+// Открытые страницы: политика обработки данных и открытая справка. Сессию не читают, кук не получают и не ставят
+// (правило линтера для группы (public), CLAUDE.md; прокси убирает заголовок cookie, решение 12 плана K3). Оболочка у
+// разделов своя: legal/layout.tsx (страницы без входа) и kb/layout.tsx (справка).
 export default function PublicLayout({ children }: LayoutProps<'/[locale]'>) {
-  return <AuthShell wide>{children}</AuthShell>;
+  return children;
 }

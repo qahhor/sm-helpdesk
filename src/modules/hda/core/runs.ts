@@ -1,8 +1,8 @@
 import 'server-only';
-import { and, eq, gte, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { AI_DAY_TIME_ZONE, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_REPEAT_HOURS, type AiDecision, type AiHandoffReason, type AiOutcome, type AiPurpose } from '../pref';
-import { aiOrgCutoffs, aiRuns } from '../schema';
+import { AI_DAY_TIME_ZONE, AI_KB_PURPOSES, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_REPEAT_HOURS, type AiDecision, type AiHandoffReason, type AiOutcome, type AiPurpose } from '../pref';
+import { aiOrgCutoffs, aiPublicCutoffs, aiRuns } from '../schema';
 
 // Модуль hda, слой core: журнал вызовов модели (план M5, задача 5, решения 2 и 13; план M5b, задача 1, решения 11, 12).
 // Работает под системным актором: пишет только фоновый процесс. Текста запроса и ответа здесь нет (поправка 101).
@@ -24,9 +24,12 @@ export type RunRow = {
 };
 
 export async function insertRunTx(tx: Tx, row: RunRow): Promise<string> {
+  // Ответ справки посетителю расходует свой предел: стоимость в visitor_cost_usd, cost_usd ноль (миграция 0217,
+  // решение 0239). Так её не сложит в общий предел и код выпуска до K4 после отката.
+  const visitor = row.purpose === 'kb_answer_public';
   const [inserted] = await tx
     .insert(aiRuns)
-    .values({ ...row, costUsd: row.costUsd.toFixed(6) })
+    .values({ ...row, costUsd: (visitor ? 0 : row.costUsd).toFixed(6), visitorCostUsd: (visitor ? row.costUsd : 0).toFixed(6) })
     .returning({ runId: aiRuns.runId });
   return inserted!.runId;
 }
@@ -39,12 +42,15 @@ export const currentMonth = sql<string>`date_trunc('month', now() at time zone $
 /** Вызовом считается строка, где модель могла быть вызвана: отказ по пределу и повтор не считаются. */
 const NOT_CALLS: AiOutcome[] = ['limited', 'repeated'];
 
-/** Вызовы модели за текущие сутки по Ташкенту на черновики и переводы (решение 13 M5). Первая линия считается отдельно. */
+/**
+ * Вызовы модели за текущие сутки по Ташкенту на черновики и переводы (решение 13 M5). Первая линия и ответы по
+ * справке (веха K4) считаются отдельно.
+ */
 export async function callsTodayTx(tx: Tx): Promise<number> {
   const [row] = await tx
     .select({ count: sql<number>`count(*)::int` })
     .from(aiRuns)
-    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES])));
+    .where(and(gte(aiRuns.createdOn, dayStart), notInArray(aiRuns.outcome, NOT_CALLS), notInArray(aiRuns.purpose, [...AI_USER_LIMIT_PURPOSES, ...AI_KB_PURPOSES])));
   return row?.count ?? 0;
 }
 
@@ -72,29 +78,55 @@ export async function thanksCallsTodayTx(tx: Tx, ticketId: string): Promise<numb
   return row?.count ?? 0;
 }
 
-/** Расход за текущий месяц по Ташкенту: всего и по организациям (все цели вместе, решение 11). */
+/**
+ * Расход за текущий месяц по Ташкенту: всего и по организациям (все цели вместе, решение 11), кроме ответов справки
+ * посетителям: у них свой предел (веха K4, решение 14 плана K4).
+ */
 export async function monthSpendTx(tx: Tx): Promise<{ total: number; byOrg: { orgId: string; usd: number }[] }> {
   const rows = await tx
     .select({ orgId: aiRuns.orgId, usd: sql<string>`sum(${aiRuns.costUsd})` })
     .from(aiRuns)
-    .where(gte(aiRuns.createdOn, monthStart))
+    .where(and(gte(aiRuns.createdOn, monthStart), ne(aiRuns.purpose, 'kb_answer_public')))
     .groupBy(aiRuns.orgId);
   const byOrg = rows.flatMap((r) => (r.orgId ? [{ orgId: r.orgId, usd: Number(r.usd) }] : []));
   return { total: rows.reduce((sum, r) => sum + Number(r.usd), 0), byOrg };
 }
 
-/** Действующие отключения этого месяца: всех (null) или организации. */
+/**
+ * Расход ответов справки посетителям за текущий месяц по Ташкенту (цель kb_answer_public, веха K4). Стоимость в
+ * visitor_cost_usd; строки, записанные до миграции 0217, хранят её в cost_usd, поэтому складываются оба столбца.
+ */
+export async function publicAnswerSpendTx(tx: Tx): Promise<number> {
+  const [row] = await tx
+    .select({ usd: sql<string>`coalesce(sum(${aiRuns.costUsd} + ${aiRuns.visitorCostUsd}), 0)` })
+    .from(aiRuns)
+    .where(and(gte(aiRuns.createdOn, monthStart), eq(aiRuns.purpose, 'kb_answer_public')));
+  return Number(row?.usd ?? 0);
+}
+
+/**
+ * Действующие отключения помощника этого месяца: всех (null) или организации. Отметка ответов посетителям живёт в
+ * hda_public_cutoffs и помощника не отключает; строки kb_public в hda_org_cutoffs остались только в базах, где K4 работал
+ * до миграции 0217, они тоже не считаются.
+ */
 export async function activeCutoffTx(tx: Tx, orgId: string | null): Promise<'all' | 'org' | null> {
   const rows = await tx
     .select({ orgId: aiOrgCutoffs.orgId })
     .from(aiOrgCutoffs)
-    .where(and(eq(aiOrgCutoffs.month, currentMonth), isNull(aiOrgCutoffs.liftedOn)));
+    .where(and(eq(aiOrgCutoffs.month, currentMonth), isNull(aiOrgCutoffs.liftedOn), ne(aiOrgCutoffs.reason, 'kb_public')));
   if (rows.some((r) => r.orgId === null)) return 'all';
   return orgId && rows.some((r) => r.orgId === orgId) ? 'org' : null;
 }
 
-/** Отключение ставится один раз на организацию и месяц: true, если строка новая. */
-export async function insertCutoffTx(tx: Tx, orgId: string | null): Promise<boolean> {
+/**
+ * Отключение ставится один раз на организацию и месяц: true, если строка новая. kbPublic: отметка "ответы справки
+ * посетителям отключены" (одна на месяц, веха K4) в своей таблице hda_public_cutoffs (решение 0239).
+ */
+export async function insertCutoffTx(tx: Tx, orgId: string | null, opts: { kbPublic?: boolean } = {}): Promise<boolean> {
+  if (opts.kbPublic) {
+    const marked = await tx.insert(aiPublicCutoffs).values({ month: currentMonth }).onConflictDoNothing().returning({ id: aiPublicCutoffs.cutoffId });
+    return marked.length > 0;
+  }
   const inserted = await tx
     .insert(aiOrgCutoffs)
     .values({ orgId, month: currentMonth, reason: orgId ? 'budget_share' : 'budget_total' })

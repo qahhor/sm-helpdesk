@@ -5,7 +5,7 @@ import { logEvent } from '@/lib/log';
 import { enqueue } from '@/modules/hdc/api';
 import { type AssistantSolution, assistantSolution } from '@/modules/hdk/api/assistant';
 import { type FoundSolution, searchSolutions } from '@/modules/hdk/api/suggest';
-import { CLIENT_AUDIENCES } from '@/modules/hdk/pref';
+import { CLIENT_AUDIENCES, isListedType } from '@/modules/hdk/pref';
 import { isActiveProblem, problemRef } from '@/modules/hdp/api';
 import { activeOutage, clientAnnouncement } from '@/modules/hdp/api/announcements';
 import { type PublicProblemCard, publicProblemOfTicket } from '@/modules/hdp/api/client';
@@ -30,8 +30,8 @@ import { saveTriage } from './triage';
 //   3. известная проблема (M5c, решение 22): обращение привязано к активной показанной проблеме - ответ её публичным
 //      текстом и передача known_problem (при P1 - p1) одной транзакцией, модель не вызывается, решения не ищутся;
 //      затем действующее объявление "сбой" аудитории обращения (решение 23) - сообщение о сбое и передача outage;
-//   4. поиск тем же searchSolutions от имени автора обращения с аудиторией clients, порог уверенности; P1 без точного
-//      совпадения сигнатуры: передача сразу;
+//   4. поиск тем же searchSolutions от имени автора обращения с аудиториями public и clients, статьи любого вида
+//      (веха K4, KB-32), порог уверенности; P1 без точного совпадения сигнатуры: передача сразу;
 //   5. один вызов модели: вход только перечня 14.3, ответ схемы 11.12 с идентификаторами, повтор входа модель не вызывает;
 //   6. правила кода сильнее ответа модели: флаги модели только добавляют передачу, решение обязано быть из найденных,
 //      вопрос только с парой из найденных и не позже второго ответа, машинный перевод только с теми же инвариантами.
@@ -173,7 +173,11 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
   const exact = confident.find((s) => s.exact) ?? null;
   // P1 без точного совпадения: передача сразу (FR-AI-07).
   if (t.priority === 'p1' && !exact) return withTriage(t, () => handoff('p1', [], lang));
-  const solutions = (await Promise.all(confident.map((s) => assistantSolution(author, { number: s.number, locale: s.locale })))).filter((s): s is AssistantSolution => s !== null);
+  // Во вход модели идёт найденная часть статьи, а не начало (веха K4, задача 9; KB-32): часть из выдачи поиска. У
+  // точного совпадения сигнатуры части нет: статья целиком.
+  const solutions = (await Promise.all(confident.map((s) => assistantSolution(author, { number: s.number, locale: s.locale, ...(s.part === undefined ? {} : { part: s.part }) })))).filter(
+    (s): s is AssistantSolution => s !== null,
+  );
   const known = new Map(solutions.map((s) => [s.articleId, s]));
   const scoreOf = new Map<string, FoundSolution>(confident.map((s) => [s.articleId, s]));
 
@@ -332,7 +336,9 @@ async function answer(
       expectReplyCount: t.aiReplyCount,
       // Клиент написал, пока модель думала: ответ на старый текст не уходит, новое задание ответит с его сообщением (I2).
       expectLastClientMessageId: t.lastClientMessageId,
-      mail: { solutionTitle: chosen.title, lines: chosen.text.split('\n') },
+      // Письмо повторяет то, что клиент видит в обращении: статью целиком, а не часть из входа модели. Фрагмент для AI
+      // страницей не открывается: его текст в письме без ссылки (веха K4, задача 10).
+      mail: { solutionTitle: chosen.title, lines: chosen.fullText.split('\n'), ...(isListedType(chosen.type) ? {} : { linked: false }) },
       ...(opts.thenHandoff ? { thenHandoff: opts.thenHandoff } : {}),
     });
   } catch (error) {

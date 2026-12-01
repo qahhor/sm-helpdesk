@@ -7,6 +7,7 @@ import { listSolutions } from '@/modules/hdk/api/editor';
 import { getKnowledgeMetrics } from '@/modules/hdk/api/metrics';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
+import { member } from './helpers/kb-flow';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Показатели знаний на странице "Показатели" (план M5, задача 11; FR-MET-02, 05, FR-SOL-19; решения 8, 12, 18).
@@ -122,7 +123,7 @@ test('частые сигнатуры без решения: без решени
   expect(JSON.stringify(result.unsolved)).not.toContain(f.orgA.name);
 });
 
-test('права как у страницы показателей M8: срез по организациям только тем, кому положены срезы; "Создать решение" ролям черновиков; клиенту ничего', async () => {
+test('права как у страницы показателей M8: срез по организациям только тем, кому положены срезы; "Создать решение" по уровню в пространстве; клиенту ничего', async () => {
   await seedEvents();
   const lead = (member: { userId: string; name: string; actor: StaffContext['actor'] }): StaffContext => ({ ...staffCtx(member), isLead: true });
   const l1 = await getKnowledgeMetrics(staffCtx(f.l1), range);
@@ -132,7 +133,10 @@ test('права как у страницы показателей M8: срез 
   expect((await getKnowledgeMetrics(lead(f.l1), range)).byOrg).toHaveLength(2);
   const product = await getKnowledgeMetrics(staffCtx(await staffWithRole('product')), range);
   expect(product.byOrg).toHaveLength(2);
-  expect(product.canCreate).toBe(false);
+  // Волна W15, A1.1 (решения 0221 и 0224): право идёт от уровня в пространстве, product по умолчанию рецензент (3) в
+  // "Для клиентов" и получает его; отказ проверяется на уровне ниже права: product с личным уровнем автора (2).
+  expect(product.canCreate).toBe(true);
+  expect((await getKnowledgeMetrics(staffCtx(await member('product', 2)), range)).canCreate).toBe(false);
   expect((await getKnowledgeMetrics(staffCtx(f.adminStaff), range)).byOrg).toHaveLength(2);
   expect((await getKnowledgeMetrics(staffCtx(await staffWithRole('agent_l2')), range)).byOrg).toBeNull();
   await expect(getKnowledgeMetrics((await clientCtx(f.aUser)) as never, range)).rejects.toMatchObject({ code: 'forbidden' });

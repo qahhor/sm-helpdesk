@@ -44,13 +44,22 @@ test('веха M8 включает "Показатели", M5b "Разбор о�
   for (const group of AGENT_NAV_GROUPS) for (const item of visibleItems(group, ENABLED_MILESTONES, 'admin')) expect(['M1', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2'], item.key).toContain(item.availableFrom);
 });
 
-test('веха M5c: "Известные проблемы" всем сотрудникам, "Кандидаты" ролям с правом черновика решения (не product); веха M8c: "Знания из кода" agent_l2, care, admin (FR-CODE-11)', () => {
+// Волна W15, A1.1 (решения 0221 и 0224): "Кандидаты" видит сотрудник с правом на очередь (уровень во "Внутреннем"), роль
+// не важна: без права пункта нет ни у кого, с правом он есть и у product.
+test('веха M5c: "Известные проблемы" всем сотрудникам, "Кандидаты" по праву на очередь, роль не важна; веха M8c: "Знания из кода" agent_l2, care, admin (FR-CODE-11)', () => {
   const knowledge = AGENT_NAV_GROUPS.find((g) => g.key === 'knowledge')!;
+  const can = { kbCandidates: true };
   for (const role of ['agent_l2', 'care', 'admin'] as const)
-    expect(visibleItems(knowledge, ENABLED_MILESTONES, role).map((i) => i.href), role).toEqual(['/agent/solutions', '/agent/kb', '/agent/kb/tasks', '/agent/candidates', '/agent/problems', '/agent/code-knowledge']);
+    expect(visibleItems(knowledge, ENABLED_MILESTONES, role, can).map((i) => i.href), role).toEqual(['/agent/solutions', '/agent/kb', '/agent/kb/tasks', '/agent/candidates', '/agent/problems', '/agent/code-knowledge']);
   // Веха K1, задача 9: "База знаний" видит любой сотрудник, статьи в списке по уровню в пространстве.
-  expect(visibleItems(knowledge, ENABLED_MILESTONES, 'agent_l1').map((i) => i.href)).toEqual(['/agent/solutions', '/agent/kb', '/agent/kb/tasks', '/agent/candidates', '/agent/problems']);
+  expect(visibleItems(knowledge, ENABLED_MILESTONES, 'agent_l1', can).map((i) => i.href)).toEqual(['/agent/solutions', '/agent/kb', '/agent/kb/tasks', '/agent/candidates', '/agent/problems']);
   expect(visibleItems(knowledge, ENABLED_MILESTONES, 'product').map((i) => i.href)).toEqual(['/agent/solutions', '/agent/kb', '/agent/kb/tasks', '/agent/problems']);
+  expect(visibleItems(knowledge, ENABLED_MILESTONES, 'product', can).map((i) => i.href)).toContain('/agent/candidates');
+  for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) {
+    expect(visibleItems(knowledge, ENABLED_MILESTONES, role).map((i) => i.href), role).not.toContain('/agent/candidates');
+    expect(visibleItems(knowledge, ENABLED_MILESTONES, role, { kbCandidates: false }).map((i) => i.href), role).not.toContain('/agent/candidates');
+  }
+  expect(visibleItems(knowledge, ENABLED_MILESTONES, null, can).map((i) => i.href)).not.toContain('/agent/candidates');
 });
 
 test('веха K0: "Пространства базы знаний" видит только сотрудник с уровнем "Управляющий" хотя бы в одном пространстве, роль не важна', () => {

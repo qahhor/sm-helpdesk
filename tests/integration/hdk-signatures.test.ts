@@ -14,6 +14,7 @@ import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { createTicket, getTicket } from '@/modules/hdt/api';
 import { addMembership, clientCtx, ensureOrg, staffCtx, staffWithRole, verifiedClientFixture } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
+import { member } from './helpers/kb-flow';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Сигнатуры ошибок (план M5, задача 8; ТЗ 11.5, FR-SOL-07, 12; решения 7 и 8). Сигнатуру обращения считает сервер
@@ -144,7 +145,7 @@ test('подсказка: строка ошибки в описании даёт
   expect(JSON.stringify(shown)).not.toContain(f.orgA.name);
 });
 
-test('редактор: привязка по тексту и по строке списка, чужая привязка, отвязка, журнал; product и клиент не могут', async () => {
+test('редактор: привязка по тексту и по строке списка, чужая привязка, отвязка, журнал; автор без роли этапа 1 и клиент не могут', async () => {
   const one = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Документ не найден', audience: 'clients', doc: { version: 1, blocks: [p('x')] } });
   const two = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Период закрыт', audience: 'clients', doc: { version: 1, blocks: [p('y')] } });
   // Код и текст отдельно и строка целиком дают одну сигнатуру; повтор не создаёт вторую строку и записи журнала.
@@ -167,8 +168,10 @@ test('редактор: привязка по тексту и по строке 
   expect((await signatureRow(fromTicket.signature)).article_id).toBeNull();
   const audit = (await pools.root.query(`select action from hdc_audit_log where object_id = $1 order by created_on`, [one.articleId])).rows.map((r) => r.action);
   expect(audit.filter((a) => a.startsWith('solution.signature_'))).toEqual(['solution.signature_bound', 'solution.signature_bound', 'solution.signature_unbound']);
-  // product только читает; клиенту функции не даны.
-  const product = staffCtx(await staffWithRole('product'));
+  // Волна W15, A1.1 (решения 0221 и 0224): право идёт от уровня в пространстве, product по умолчанию рецензент (3) в
+  // "Для клиентов" и получает его; отказ проверяется на уровне ниже права: product с личным уровнем автора (2).
+  // Он только читает; клиенту функции не даны. Что product по умолчанию привязывает, проверяет kb-source-rights.test.ts.
+  const product = staffCtx(await member('product', 2));
   expect((await solutionSignatures(product, { number: one.number })).length).toBe(1);
   await expect(bindSolutionSignature(product, { number: two.number, errorText: 'ORA-20002: x y' })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(unbindSolutionSignature(product, { number: one.number, signatureId: list[0]!.signatureId })).rejects.toMatchObject({ code: 'forbidden' });

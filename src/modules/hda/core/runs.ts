@@ -2,7 +2,7 @@ import 'server-only';
 import { and, eq, gte, inArray, isNotNull, isNull, ne, notInArray, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { AI_DAY_TIME_ZONE, AI_KB_PURPOSES, AI_USER_HOURLY_PURPOSES, AI_USER_LIMIT_PURPOSES, AI_REPEAT_HOURS, type AiDecision, type AiHandoffReason, type AiOutcome, type AiPurpose } from '../pref';
-import { aiOrgCutoffs, aiRuns } from '../schema';
+import { aiOrgCutoffs, aiPublicCutoffs, aiRuns } from '../schema';
 
 // Модуль hda, слой core: журнал вызовов модели (план M5, задача 5, решения 2 и 13; план M5b, задача 1, решения 11, 12).
 // Работает под системным актором: пишет только фоновый процесс. Текста запроса и ответа здесь нет (поправка 101).
@@ -24,9 +24,12 @@ export type RunRow = {
 };
 
 export async function insertRunTx(tx: Tx, row: RunRow): Promise<string> {
+  // Ответ справки посетителю расходует свой предел: стоимость в visitor_cost_usd, cost_usd ноль (миграция 0217,
+  // решение 0239). Так её не сложит в общий предел и код выпуска до K4 после отката.
+  const visitor = row.purpose === 'kb_answer_public';
   const [inserted] = await tx
     .insert(aiRuns)
-    .values({ ...row, costUsd: row.costUsd.toFixed(6) })
+    .values({ ...row, costUsd: (visitor ? 0 : row.costUsd).toFixed(6), visitorCostUsd: (visitor ? row.costUsd : 0).toFixed(6) })
     .returning({ runId: aiRuns.runId });
   return inserted!.runId;
 }
@@ -89,18 +92,22 @@ export async function monthSpendTx(tx: Tx): Promise<{ total: number; byOrg: { or
   return { total: rows.reduce((sum, r) => sum + Number(r.usd), 0), byOrg };
 }
 
-/** Расход ответов справки посетителям за текущий месяц по Ташкенту (цель kb_answer_public, веха K4). */
+/**
+ * Расход ответов справки посетителям за текущий месяц по Ташкенту (цель kb_answer_public, веха K4). Стоимость в
+ * visitor_cost_usd; строки, записанные до миграции 0217, хранят её в cost_usd, поэтому складываются оба столбца.
+ */
 export async function publicAnswerSpendTx(tx: Tx): Promise<number> {
   const [row] = await tx
-    .select({ usd: sql<string>`coalesce(sum(${aiRuns.costUsd}), 0)` })
+    .select({ usd: sql<string>`coalesce(sum(${aiRuns.costUsd} + ${aiRuns.visitorCostUsd}), 0)` })
     .from(aiRuns)
     .where(and(gte(aiRuns.createdOn, monthStart), eq(aiRuns.purpose, 'kb_answer_public')));
   return Number(row?.usd ?? 0);
 }
 
 /**
- * Действующие отключения помощника этого месяца: всех (null) или организации. Отключение ответов посетителям
- * (kb_public) помощника не отключает.
+ * Действующие отключения помощника этого месяца: всех (null) или организации. Отметка ответов посетителям живёт в
+ * hda_public_cutoffs и помощника не отключает; строки kb_public в hda_org_cutoffs остались только в базах, где K4 работал
+ * до миграции 0217, они тоже не считаются.
  */
 export async function activeCutoffTx(tx: Tx, orgId: string | null): Promise<'all' | 'org' | null> {
   const rows = await tx
@@ -112,13 +119,17 @@ export async function activeCutoffTx(tx: Tx, orgId: string | null): Promise<'all
 }
 
 /**
- * Отключение ставится один раз на организацию и месяц: true, если строка новая. kbPublic: отключение ответов справки
- * посетителям (одно на месяц, веха K4).
+ * Отключение ставится один раз на организацию и месяц: true, если строка новая. kbPublic: отметка "ответы справки
+ * посетителям отключены" (одна на месяц, веха K4) в своей таблице hda_public_cutoffs (решение 0239).
  */
 export async function insertCutoffTx(tx: Tx, orgId: string | null, opts: { kbPublic?: boolean } = {}): Promise<boolean> {
+  if (opts.kbPublic) {
+    const marked = await tx.insert(aiPublicCutoffs).values({ month: currentMonth }).onConflictDoNothing().returning({ id: aiPublicCutoffs.cutoffId });
+    return marked.length > 0;
+  }
   const inserted = await tx
     .insert(aiOrgCutoffs)
-    .values({ orgId: opts.kbPublic ? null : orgId, month: currentMonth, reason: opts.kbPublic ? 'kb_public' : orgId ? 'budget_share' : 'budget_total' })
+    .values({ orgId, month: currentMonth, reason: orgId ? 'budget_share' : 'budget_total' })
     .onConflictDoNothing()
     .returning({ id: aiOrgCutoffs.cutoffId });
   return inserted.length > 0;

@@ -90,7 +90,7 @@ test('sixth question in ten minutes from one address is limited', async () => {
 test('visitor budget reached: limited, one audit record and one notice, the assistant is not touched', async () => {
   const shift = await article(staff, { title: 'Закрытие смены', doc: docWith({ text: 'Смена закрывается в разделе Касса' }) });
   const clientArticle = await article(staff, { title: 'Закрытие смены для клиентов', audience: 'clients', doc: docWith({ text: 'Смена клиента закрывается в разделе Касса' }) });
-  await pools.root.query(`insert into hda_runs (purpose, model, outcome, cost_usd) values ('kb_answer_public', 'claude-haiku-5-5', 'ok', 100)`);
+  await pools.root.query(`insert into hda_runs (purpose, model, outcome, visitor_cost_usd) values ('kb_answer_public', 'claude-haiku-5-5', 'ok', 100)`);
   expect(await ask('Как закрыть смену?', found(shift))).toEqual({ status: 'limited', articles: [] });
   const audit = () => pools.root.query(`select count(*)::int as n from hdc_audit_log where object_id = 'ai.cutoff' and diff->>'cut' = 'kb_public'`).then((r) => r.rows[0].n as number);
   const notices = () => pools.root.query(`select count(*)::int as n from hdn_notifications where kind = 'ai_budget' and payload->>'percent' = 'kb_public'`).then((r) => r.rows[0].n as number);

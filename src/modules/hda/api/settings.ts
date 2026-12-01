@@ -9,7 +9,7 @@ import { currentMonth, monthSpendTx, publicAnswerSpendTx } from '../core/runs';
 import { HdaError } from '../error';
 import { type CandidateConfig, candidateConfig, candidateConfigSchemas } from '../candidates/run';
 import { AI_DAILY_LIMIT_MAX, AI_DAILY_LIMIT_SETTING, AI_KB_PUBLIC_BUDGET_SETTING, AI_MODELS, AI_PURPOSES, AI_SETTINGS, CANDIDATE_SETTINGS, type AiCutoffReason, type AiModel, type AiPurpose, TRIAGE_FIELDS } from '../pref';
-import { aiOrgCutoffs } from '../schema';
+import { aiOrgCutoffs, aiPublicCutoffs } from '../schema';
 import { RESTRICTED_TOPICS } from '../topics';
 import { type AiConfig, aiConfig, aiConfigSchemas } from './config';
 import { aiDailyLimit, aiModelsFor, kbPublicBudgetUsd } from './run';
@@ -56,10 +56,16 @@ export async function aiSettingsView(ctx: StaffContext): Promise<AiSettingsView>
   const effectiveModels = await aiModelsFor(AI_PURPOSES);
   const { spentUsd, cutoffs } = await withActor(ctx.actor, async (tx) => {
     const spend = await monthSpendTx(tx);
-    const rows = await tx
+    const orgRows = await tx
       .select({ cutoffId: aiOrgCutoffs.cutoffId, orgId: aiOrgCutoffs.orgId, reason: aiOrgCutoffs.reason, createdOn: aiOrgCutoffs.createdOn })
       .from(aiOrgCutoffs)
       .where(and(eq(aiOrgCutoffs.month, currentMonth), isNull(aiOrgCutoffs.liftedOn)));
+    // Отметка посетителей в своей таблице (миграция 0217, решение 0239); на экране она строка с причиной kb_public.
+    const publicRows = await tx
+      .select({ cutoffId: aiPublicCutoffs.cutoffId, createdOn: aiPublicCutoffs.createdOn })
+      .from(aiPublicCutoffs)
+      .where(and(eq(aiPublicCutoffs.month, currentMonth), isNull(aiPublicCutoffs.liftedOn)));
+    const rows = [...orgRows, ...publicRows.map((r) => ({ ...r, orgId: null, reason: 'kb_public' as const }))];
     const facts = await orgFactsTx(tx, rows.flatMap((r) => (r.orgId ? [r.orgId] : [])));
     return {
       spentUsd: Math.round(spend.total * 100) / 100,
@@ -127,11 +133,21 @@ export async function liftAiCutoff(ctx: StaffContext, input: unknown): Promise<v
   const parsed = z.strictObject({ cutoffId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdaError('invalid_input');
   await withActor(ctx.actor, async (tx) => {
-    const [row] = await tx
+    const lifted = { liftedOn: new Date(), liftedBy: ctx.actor.userId };
+    const [orgRow] = await tx
       .update(aiOrgCutoffs)
-      .set({ liftedOn: new Date(), liftedBy: ctx.actor.userId })
+      .set(lifted)
       .where(and(eq(aiOrgCutoffs.cutoffId, parsed.data.cutoffId), isNull(aiOrgCutoffs.liftedOn)))
       .returning({ orgId: aiOrgCutoffs.orgId, reason: aiOrgCutoffs.reason });
+    // Отметка посетителей (миграция 0217): тот же идентификатор uuidv7 не встречается в двух таблицах.
+    const [publicRow] = orgRow
+      ? []
+      : await tx
+          .update(aiPublicCutoffs)
+          .set(lifted)
+          .where(and(eq(aiPublicCutoffs.cutoffId, parsed.data.cutoffId), isNull(aiPublicCutoffs.liftedOn)))
+          .returning({ cutoffId: aiPublicCutoffs.cutoffId });
+    const row = orgRow ?? (publicRow ? { orgId: null, reason: 'kb_public' as const } : undefined);
     if (!row) throw new HdaError('invalid_input');
     await writeAudit(tx, { action: 'settings.changed', objectType: 'setting', objectId: 'ai.cutoff', ...(row.orgId ? { orgId: row.orgId } : {}), diff: { lifted: parsed.data.cutoffId, reason: row.reason } });
   });

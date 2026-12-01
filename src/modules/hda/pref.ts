@@ -192,8 +192,9 @@ export const AI_THANKS_PER_TICKET_DAY = 1;
 /** Повтор того же текста в организации ищется за столько часов (решение 12). */
 export const AI_REPEAT_HOURS = 24;
 /**
- * Причины отключения (hda_org_cutoffs.reason): budget_share у организации, budget_total у всех; kb_public: исчерпан
- * месячный предел ответов справки посетителям, отключены только они (веха K4, миграция 0214).
+ * Причины отключения: budget_share у организации, budget_total у всех (hda_org_cutoffs.reason); kb_public: исчерпан
+ * месячный предел ответов справки посетителям, отключены только они (веха K4; с миграции 0217 строка hda_public_cutoffs,
+ * решение 0239).
  */
 export const AI_CUTOFF_REASONS = ['budget_share', 'budget_total', 'kb_public'] as const;
 export type AiCutoffReason = (typeof AI_CUTOFF_REASONS)[number];

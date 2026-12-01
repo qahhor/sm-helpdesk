@@ -68,6 +68,8 @@ export const aiRuns = pgTable('hda_runs', {
   found: jsonb('found').$type<FoundRef[]>(),
   // Миграция 0094 (веха M5b, задача 8): комментарий сотрудника к отметке "неверно".
   flagComment: text('flag_comment'),
+  // Миграция 0217 (решение 0239): стоимость ответа справки посетителю, у остальных целей ноль. cost_usd у него ноль.
+  visitorCostUsd: usd('visitor_cost_usd').notNull().default('0'),
 });
 
 /** Найденное решение в строке журнала: идентификатор, номер и оценка ранжирования. */
@@ -83,6 +85,21 @@ export const aiOrgCutoffs = pgTable('hda_org_cutoffs', {
   /** Первое число месяца по Ташкенту. */
   month: date('month').notNull(),
   reason: text('reason').$type<AiCutoffReason>().notNull(),
+  liftedOn: moment('lifted_on'),
+  liftedBy: uuid('lifted_by'),
+  ...stampColumns,
+});
+
+/**
+ * Ответы справки посетителям отключены до конца месяца: исчерпан их месячный предел (веха K4, KB-48; миграция 0217,
+ * решение 0239). Помощника в обращениях не отключает; отдельно от hda_org_cutoffs, чтобы прежний код её не видел.
+ */
+export const aiPublicCutoffs = pgTable('hda_public_cutoffs', {
+  cutoffId: uuid('cutoff_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  /** Первое число месяца по Ташкенту. */
+  month: date('month').notNull(),
   liftedOn: moment('lifted_on'),
   liftedBy: uuid('lifted_by'),
   ...stampColumns,

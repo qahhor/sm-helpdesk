@@ -22,7 +22,7 @@ const audited = async () =>
   (await pools.root.query(`select object_id, diff from hdc_audit_log where action = 'settings.changed' and object_id in ('kb.answer_enabled', 'ai.kb_public_budget_usd') order by created_on, object_id`)).rows;
 
 test('defaults: answers off, budget 100 dollars, spend of visitor answers this month', async () => {
-  await pools.root.query(`insert into hda_runs (purpose, model, cost_usd, outcome) values ('kb_answer_public', 'claude-haiku-5-5', 1.25, 'ok'), ('first_line', 'claude-sonnet-5-5', 7, 'ok')`);
+  await pools.root.query(`insert into hda_runs (purpose, model, visitor_cost_usd, cost_usd, outcome) values ('kb_answer_public', 'claude-haiku-5-5', 1.25, 0, 'ok'), ('first_line', 'claude-sonnet-5-5', 0, 7, 'ok')`);
   const view = await kbAnswerSettingsView(staffCtx(f.adminStaff));
   // Общий расход помощника в расход посетителей не входит.
   expect(view).toEqual({ enabled: false, publicBudgetUsd: 100, publicSpentUsd: 1.25 });

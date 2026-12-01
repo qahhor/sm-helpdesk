@@ -340,6 +340,8 @@ export const AUDIT_ACTIONS = [
   'kb.role_levels_migrated',
   // Волна W15, строка A1.1 (решения 0221 и 0224): миграция 0170 перевела права на сигнатуры и кандидатов на уровень пространства.
   'kb.source_rights_migrated',
+  // Пробелы в знаниях (веха K4, задача 5; решение 0235): смена состояния темы (закрыта, открыта снова, создан черновик).
+  'kb.gap_status_changed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

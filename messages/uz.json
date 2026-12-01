@@ -1572,6 +1572,7 @@
             "template_deleted": "Maqola shabloni o'chirildi",
             "staff_note_saved": "Xodimlar uchun eslatma saqlandi",
             "staff_note_deleted": "Xodimlar uchun eslatma o'chirildi",
+            "gap_status_changed": "Bilimlardagi bo'shliq holati o'zgartirildi",
             "reusable_saved": "Qayta ishlatiladigan blok saqlandi",
             "reusable_published": "Qayta ishlatiladigan blok e'lon qilindi",
             "reusable_archived": "Qayta ishlatiladigan blok arxivga olindi",
@@ -5441,7 +5442,8 @@
           "templates": "Maqola shablonlari",
           "spaces": "Makonlar",
           "solutions": "Barcha yechimlar",
-          "blocks": "Qayta ishlatiladigan bloklar"
+          "blocks": "Qayta ishlatiladigan bloklar",
+          "gaps": "Bilimlardagi bo'shliqlar"
         },
         "listLabel": "Bilimlar bazasi maqolalari",
         "columns": {
@@ -5877,7 +5879,65 @@
           "failed": "Ma'lumotlar qidiruvi muvaffaqiyatsiz"
         }
       },
-      "gaps": {}
+      "gaps": {
+        "title": "Bilimlardagi bo'shliqlar",
+        "kb": "Bilimlar bazasi",
+        "intro": "Mijozlar javob topa olmagan mavzular: natijasiz qidiruv, maqolasiz hal qilingan murojaatlar va AI-yordamchi xodimga uzatgan savollar. Hisob oxirgi 90 kun uchun, ro'yxat kuniga bir marta yangilanadi.",
+        "filters": {
+          "label": "Bo'shliqlar filtrlari",
+          "source": "Manba",
+          "module": "Modul",
+          "period": "Davr",
+          "status": "Holat",
+          "any": "Istalgan",
+          "apply": "Ko'rsatish"
+        },
+        "sources": {
+          "search": "Natijasiz qidiruv",
+          "ticket": "Murojaatlar",
+          "ai_handoff": "AI uzatgan savol"
+        },
+        "statuses": {
+          "open": "Ochiq",
+          "planned": "Maqola yaratilgan",
+          "closed": "Yopilgan"
+        },
+        "periods": {
+          "7": "7 kun",
+          "30": "30 kun",
+          "90": "90 kun"
+        },
+        "tableLabel": "Mavzular takrorlanish soni bo'yicha",
+        "columns": {
+          "topic": "Mavzu",
+          "source": "Manba",
+          "count": "Marta",
+          "lastSeen": "Oxirgi",
+          "action": "Amal"
+        },
+        "actions": {
+          "create": "Yaratish",
+          "dismiss": "Kerak emas",
+          "reopen": "Ochiqlarga qaytarish"
+        },
+        "draft": "Qoralama №{number}",
+        "draftHidden": "Qoralama yaratilgan",
+        "empty": "Bunday shartlarga mos bo'shliqlar yo'q.",
+        "readOnly": "Qoralama yaratish va mavzuni yopish uchun kamida bitta makonda taqrizchi darajasi kerak.",
+        "forbidden": "Bo'shliqlar ro'yxati kamida bitta makonda muallif darajasiga ega xodimlarga ochiq.",
+        "limit": "Dastlabki {count} ta mavzu ko'rsatilgan.",
+        "done": {
+          "closed": "Mavzu yopildi: u bo'yicha maqola kerak emas.",
+          "open": "Mavzu ochiqlarga qaytarildi."
+        },
+        "errors": {
+          "forbidden": "Bu amal uchun taqrizchi darajasi va «Mijozlar uchun» makonida muallif darajasi kerak.",
+          "not_found": "Mavzu topilmadi: ro'yxatni yangilang.",
+          "invalid_input": "Amalni bajarib bo'lmadi: sahifani yangilang.",
+          "conflict": "Bu mavzu bo'yicha qoralama yaratilgan yoki mavzu yopilgan: ro'yxatni yangilang."
+        },
+        "noteLead": "Javob topilmagan so'rovlar va savollar:"
+      }
     }
   },
   "auth": {

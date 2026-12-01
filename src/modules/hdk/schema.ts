@@ -10,7 +10,11 @@ import type {
   DeflectionZone,
   FileMime,
   FileScanStatus,
+  GapSource,
+  GapStatus,
+  KbActorKind,
   KbAudience,
+  KbSearchZone,
   KbSpaceRole,
   MediaAlt,
   NeedsReviewReason,
@@ -604,5 +608,56 @@ export const kbRedirects = pgTable('hdk_redirects', {
   /** Цель: внутренний путь справки без языка. Пусто, если цель это статья. */
   toPath: text('to_path'),
   hits: bigint('hits', { mode: 'number' }).notNull().default(0),
+  ...stampColumns,
+});
+
+// --- Журнал поиска по справке (веха K4, задача 4; миграция 0205) ---
+
+/**
+ * Журнал поиска (KB-49): запрос после маски данных, язык, вид спрашивающего, зона, число результатов, выбранная
+ * статья, ответ AI и его оценка. Пользователя, организации, адреса и сессии нет. Пишет система, читает сотрудник с
+ * уровнем 2 хотя бы в одном пространстве; хранится 13 месяцев.
+ */
+export const kbSearchLog = pgTable('hdk_search_log', {
+  /** Случайный идентификатор (не uuidv7): уходит в браузер вместе с выдачей. */
+  logId: uuid('log_id')
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  clickedArticleId: uuid('clicked_article_id'),
+  queryClean: text('query_clean').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  actorKind: text('actor_kind').$type<KbActorKind>().notNull(),
+  zone: text('zone').$type<KbSearchZone>().notNull(),
+  resultsCount: integer('results_count').notNull(),
+  clickedOn: timestamp('clicked_on', { withTimezone: true }),
+  aiAnswered: boolean('ai_answered'),
+  /** Истина: ответ помог; ложь: не помог. */
+  aiRating: boolean('ai_rating'),
+  ...stampColumns,
+});
+
+// --- Пробелы в знаниях (веха K4, задача 5; миграция 0206) ---
+
+/**
+ * Пробелы в знаниях (KB-26): тема, по которой нет статьи. Строка на источник, модуль и ключ темы; текст после маски
+ * данных, без пользователя, организации и обращения. Пишет ночная задача kb.gaps, читает сотрудник с уровнем 2,
+ * состояние и статью меняет уровень 3 (остальные колонки сотруднику закрывает триггер).
+ */
+export const kbGaps = pgTable('hdk_gaps', {
+  gapId: uuid('gap_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  moduleId: uuid('module_id'),
+  articleId: uuid('article_id'),
+  topic: text('topic').notNull(),
+  /** Свёрнутый текст без стоп-слов (gap-topic.ts). */
+  topicKey: text('topic_key').notNull(),
+  source: text('source').$type<GapSource>().notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  examples: text('examples').array().notNull().default(sql`'{}'`),
+  /** Сколько раз тема встретилась за окно сборки (90 суток). */
+  count: integer('count').notNull(),
+  lastSeenOn: timestamp('last_seen_on', { withTimezone: true }).notNull(),
+  status: text('status').$type<GapStatus>().notNull().default('open'),
   ...stampColumns,
 });

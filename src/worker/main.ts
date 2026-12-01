@@ -23,6 +23,8 @@ import { runAnnouncementTranslationJob, runProblemTranslationJob } from '@/modul
 import { runBroadcastJob, runBroadcastTranslationJob, sweepBroadcasts } from '@/modules/hdp/api/broadcast-jobs';
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
+import { collectGaps } from '@/modules/hdk/api/gaps';
+import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
 import { archiveDue, publishDue } from '@/modules/hdk/api/publish-jobs';
 import { freshnessSweep } from '@/modules/hdk/api/freshness';
@@ -93,6 +95,8 @@ export const SCHEDULES = [
   { name: 'kb.archive_due', cron: '* * * * *', tz: 'UTC' },
   // Актуальность статей (веха K2, задача 5; KB-21, SK7): ежедневно в 07:12 по Ташкенту.
   { name: 'kb.freshness', cron: '12 7 * * *', tz: 'Asia/Tashkent' },
+  // Пробелы в знаниях (веха K4, задача 5; KB-26): ночью после сверок индекса, в 04:50 по Ташкенту.
+  { name: 'kb.gaps', cron: '50 4 * * *', tz: 'Asia/Tashkent' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
@@ -278,6 +282,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.freshness', polling, () => timedJob('kb.freshness', async () => {
     const { marked, escalated, reminded } = await freshnessSweep(actor('kb.freshness'));
     if (marked + escalated + reminded > 0) console.info(`Актуальность: помечено ${marked}, передано управляющим ${escalated}, напоминаний о последующей проверке ${reminded}`);
+  }));
+  // Пробелы в знаниях (веха K4, задача 5): темы из поиска без результата, обращений без статьи и передач помощника.
+  await boss.work('kb.gaps', polling, () => timedJob('kb.gaps', async () => {
+    const { search, ticket, aiHandoff } = await collectGaps(actor('kb.gaps'));
+    if (search + ticket + aiHandoff > 0) console.info(`Пробелы в знаниях за 90 суток: тем поиска ${search}, обращений ${ticket}, передач помощника ${aiHandoff}`);
   }));
   // Номер попытки и предел повторов нужны задачам модели: failed ставится только после последней попытки (0057).
   await boss.work('kb.translate', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.translate', async () => {
@@ -468,6 +477,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('webhook_deliveries', 'доставки вебхуков старше 30 суток', () => cleanupWebhookDeliveries(system)),
       // Тексты запросов подсказки без результата хранятся 90 суток (план W6, ответ владельца 0070, пункт 5).
       step('suggest_misses', 'запросы подсказки без результата старше 90 суток', () => cleanupSuggestMisses(system)),
+      // Журнал поиска по справке хранится 13 месяцев (веха K4, решение 7 плана).
+      step('search_log', 'строки журнала поиска старше 13 месяцев', () => cleanupSearchLog(system)),
       // Отметки ресурсов снятых серверов хранятся 7 суток (независимая проверка M9, M2; решение 0145).
       step('host_marks', 'отметки ресурсов серверов старше 7 суток', () => cleanupHostMarks(system)),
       // Журнал аудита хранится 3 года (ТЗ 14.6, решение владельца 24.11.2026).

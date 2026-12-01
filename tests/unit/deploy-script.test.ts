@@ -11,8 +11,20 @@ import { expect, test } from 'vitest';
 const SCRIPT = join(process.cwd(), 'scripts/ops/deploy.sh');
 const OLD_ID = `sha256:${'a'.repeat(64)}`;
 const NEW_ID = `sha256:${'b'.repeat(64)}`;
+const OLDEST_ID = `sha256:${'d'.repeat(64)}`;
+const REBUILT_ID = `sha256:${'e'.repeat(64)}`;
 
-type Opts = { buildFails?: boolean; migrateFails?: boolean; bumpPgboss?: boolean; badReady?: string[]; composeChanged?: boolean };
+type Opts = {
+  buildFails?: boolean;
+  migrateFails?: boolean;
+  bumpPgboss?: boolean;
+  badReady?: string[];
+  composeChanged?: boolean;
+  /** Образы, которых на сервере нет (docker image inspect отвечает ошибкой). */
+  missingImages?: string[];
+  /** Теги истории репозитория от старого к новому: у каждого свой коммит, git merge-base знает порядок. */
+  tagOrder?: string[];
+};
 
 function sandbox(opts: Opts = {}) {
   const root = mkdtempSync(join(tmpdir(), 'hub-deploy-'));
@@ -36,7 +48,14 @@ function sandbox(opts: Opts = {}) {
     'git',
     `echo "git $*" >> "${log}"
 case "$*" in
-  *rev-parse*) echo ${'c'.repeat(40)};;
+  *rev-parse*) ${
+      opts.tagOrder
+        ? `n=0; for t in ${opts.tagOrder.join(' ')}; do n=$((n+1)); case "$*" in *"refs/tags/$t^"*) printf '%040d\\n' "$n"; exit 0;; esac; done; exit 1`
+        : `echo ${'c'.repeat(40)}`
+    };;
+  *"merge-base --is-ancestor"*) a="\${@: -2:1}"; b="\${@: -1}"; [ "$((10#$a))" -le "$((10#$b))" ];;
+  *"show refs/tags/v0.9.0:compose.prod.yaml"*) echo 'services: {} # v1';;
+  *"show refs/tags/v0.9.0:Caddyfile"*) echo 'caddy v1';;
   *"show refs/tags/v1.0.0:compose.prod.yaml"*) echo 'services: {} # v1';;
   *"show refs/tags/v1.0.0:Caddyfile"*) echo 'caddy v1';;
   *"show refs/tags/v1.1.0:"*) last="\${@: -1}"; cat "${src}/\${last#*:}";;
@@ -47,7 +66,8 @@ esac`,
     `case "$*" in
   build*) echo "docker $*" >> "${log}"; ${opts.buildFails ? 'exit 1' : 'exit 0'};;
   "image inspect --format {{.Id}} smartup-hub:v1.1.0") echo ${NEW_ID};;
-  "image inspect"*) exit 0;;
+  "image inspect --format {{.Id}} smartup-hub:v0.9.0") echo ${REBUILT_ID};;
+  "image inspect"*) for id in ${(opts.missingImages ?? []).join(' ')}; do [ "\${@: -1}" = "$id" ] && exit 1; done; exit 0;;
   *"exec -T postgres psql"*) cat "${root}/pgboss-version";;
   *"run --rm -T migrate"*) echo "migrate HUB_IMAGE=$HUB_IMAGE" >> "${log}"; ${opts.bumpPgboss ? `echo 47 > "${root}/pgboss-version";` : ''} ${opts.migrateFails ? 'exit 1' : 'exit 0'};;
   *" up -d"*) echo "up HUB_IMAGE=$HUB_IMAGE \${*##*up -d}" >> "${log}"; echo "$HUB_IMAGE" > "${root}/running";;
@@ -193,4 +213,100 @@ test('record записывает выпуск, запущенный вручн�
   const result = box.run(['record', 'v1.0.0', OLD_ID]);
   expect(result.status, result.stderr).toBe(0);
   expect(box.read('releases/current').trim()).toBe(`v1.0.0 ${OLD_ID} 46`);
+});
+
+// Откат дальше одного выпуска (решение 0228, пункт 2): прежний код свои миграции уже применил, а его migrate на базе с
+// более новыми миграциями отказывает. Поэтому выкладка старого тега через deploy не проходит, а rollback <тег>
+// возвращает выпуск из журнала history.log без миграций.
+const threeReleases = (box: ReturnType<typeof sandbox>) => {
+  writeFileSync(join(box.root, 'releases/current'), `v1.1.0 ${NEW_ID} 46\n`);
+  writeFileSync(join(box.root, 'releases/previous'), `v1.0.0 ${OLD_ID} 46\n`);
+  writeFileSync(join(box.root, 'running'), `${NEW_ID}\n`);
+  writeFileSync(
+    join(box.root, 'releases/history.log'),
+    [
+      `2026-11-01T10:00:00Z record v0.9.0 ${'sha256:' + '9'.repeat(64)} pgboss=46`,
+      `2026-11-05T10:00:00Z deploy v0.9.0 ${OLDEST_ID} pgboss=46`,
+      `2026-11-10T10:00:00Z deploy v1.0.0 ${OLD_ID} pgboss=46`,
+      `2026-11-20T10:00:00Z deploy v1.1.0 ${NEW_ID} pgboss=46`,
+      '',
+    ].join('\n'),
+  );
+};
+
+test('откат на названный выпуск дальше одного: образ из журнала, без сборки и миграций, выпуск записан', () => {
+  const box = sandbox();
+  threeReleases(box);
+  const result = box.run(['rollback', 'v0.9.0']);
+  expect(result.status, result.stderr).toBe(0);
+  const calls = box.calls();
+  // Берётся последняя запись выпуска в журнале, а не первая.
+  expect(calls.filter((line) => line.startsWith('up ')).map((line) => line.split(' ')[1])).toEqual([`HUB_IMAGE=${OLDEST_ID}`]);
+  expect(calls.some((line) => line.startsWith('migrate'))).toBe(false);
+  expect(calls.some((line) => line.startsWith('docker build'))).toBe(false);
+  expect(box.read('running').trim()).toBe(OLDEST_ID);
+  expect(box.read('releases/current').trim()).toBe(`v0.9.0 ${OLDEST_ID} 46`);
+  expect(box.read('releases/previous').trim()).toBe(`v1.1.0 ${NEW_ID} 46`);
+  expect(box.read('releases/history.log')).toMatch(new RegExp(`rollback to v0\\.9\\.0 ${OLDEST_ID}\\n$`));
+});
+
+test('откат на названный выпуск: нет в журнале, тег не по образцу или это текущий выпуск - отказ без перезапуска', () => {
+  for (const tag of ['v0.8.0', 'main', 'v1.1.0']) {
+    const box = sandbox();
+    threeReleases(box);
+    const result = box.run(['rollback', tag]);
+    expect(result.status, tag).not.toBe(0);
+    expect(box.calls().filter((line) => line.startsWith('up ')), tag).toEqual([]);
+    expect(box.read('releases/current').trim(), tag).toBe(`v1.1.0 ${NEW_ID} 46`);
+  }
+});
+
+test('откат на названный выпуск после смены схемы pg-boss отказывает, как откат на один выпуск', () => {
+  const box = sandbox();
+  threeReleases(box);
+  writeFileSync(join(box.root, 'pgboss-version'), '47\n');
+  const result = box.run(['rollback', 'v0.9.0']);
+  expect(result.status).toBe(2);
+  expect(box.calls().filter((line) => line.startsWith('up '))).toEqual([]);
+  expect(result.stderr).toContain('getRollbackPlans');
+});
+
+test('названный выпуск не ответил на /api/ready: возвращается текущий образ, выпуски не меняются, ссылка на откат базы', () => {
+  const box = sandbox({ badReady: [OLDEST_ID] });
+  threeReleases(box);
+  const result = box.run(['rollback', 'v0.9.0']);
+  expect(result.status).toBe(1);
+  expect(box.calls().filter((line) => line.startsWith('up ')).map((line) => line.split(' ')[1])).toEqual([`HUB_IMAGE=${OLDEST_ID}`, `HUB_IMAGE=${NEW_ID}`]);
+  expect(box.read('running').trim()).toBe(NEW_ID);
+  expect(box.read('releases/current').trim()).toBe(`v1.1.0 ${NEW_ID} 46`);
+  expect(box.read('releases/previous').trim()).toBe(`v1.0.0 ${OLD_ID} 46`);
+  expect(result.stderr).toContain('docs/runbooks/rollback.md');
+  expect(result.stderr).toContain('раздел 5');
+});
+
+test('образа названного выпуска на сервере нет: тег собирается заново, миграции не запускаются', () => {
+  const box = sandbox({ missingImages: [OLDEST_ID] });
+  threeReleases(box);
+  const result = box.run(['rollback', 'v0.9.0']);
+  expect(result.status, result.stderr).toBe(0);
+  const calls = box.calls();
+  expect(calls.find((line) => line.startsWith('docker build'))).toContain('--tag smartup-hub:v0.9.0');
+  expect(calls.some((line) => line.startsWith('migrate'))).toBe(false);
+  expect(box.read('releases/current').trim()).toBe(`v0.9.0 ${REBUILT_ID} 46`);
+});
+
+test('выкладка тега старее текущего отказывает до сборки и называет rollback <тег>', () => {
+  const box = sandbox({ tagOrder: ['v0.9.0', 'v1.0.0', 'v1.1.0'] });
+  threeReleases(box);
+  const result = box.run(['deploy', 'v0.9.0']);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain('deploy.sh rollback v0.9.0');
+  const calls = box.calls();
+  expect(calls.some((line) => line.startsWith('docker build'))).toBe(false);
+  expect(calls.some((line) => line.startsWith('migrate'))).toBe(false);
+  expect(calls.filter((line) => line.startsWith('up '))).toEqual([]);
+  // Тег новее текущего при той же истории выкладывается как обычно.
+  const forward = sandbox({ tagOrder: ['v0.9.0', 'v1.0.0', 'v1.1.0'] });
+  const ok = forward.run(['deploy', 'v1.1.0']);
+  expect(ok.status, ok.stderr).toBe(0);
 });

@@ -21,7 +21,8 @@ export default async function KbHomePage() {
         <h1 className="text-3xl font-bold wrap-anywhere">{t('home.title')}</h1>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
         <SearchSlot>
-          <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} />
+          {/* Ориентир "поиск" на странице один: строка в шапке (находка U-M2). */}
+          <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} landmark={false} />
         </SearchSlot>
       </section>
       {spaces.length === 0 ? (

@@ -87,6 +87,8 @@ test('client article by the public address is not found and offers sign-in', asy
   const notFound = page.getByTestId('reader-not-found');
   await expect(notFound.getByRole('heading', { level: 1, name: 'Страница не найдена' })).toBeVisible();
   await expect(notFound.getByRole('link', { name: 'Создать обращение' })).toHaveAttribute('href', '/ru/tickets/new');
+  // Блок "Создать обращение" на странице один: подвал оболочки скрыт (находка U-M12).
+  await expect(page.getByRole('link', { name: 'Создать обращение' })).toHaveCount(1);
   const signIn = notFound.getByRole('link', { name: 'Войти в кабинет' });
   await expect(signIn).toHaveAttribute('href', `/ru/login?next=${encodeURIComponent(`/ru/help/a/${closed.ref}`)}`);
 

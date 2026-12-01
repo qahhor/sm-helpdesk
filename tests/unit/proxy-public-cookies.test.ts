@@ -47,6 +47,7 @@ test('public help page with a query string or a router data request is marked no
   for (const header of ['rsc', 'next-router-prefetch', 'next-router-state-tree', 'next-router-segment-prefetch']) expect(await edge('/ru/kb/a/12-ostatki', { [header]: '1' }), header).toBe('no-store');
   // Страница без строки запроса: срок ставит правило next.config.ts, прокси его не трогает.
   expect(await edge('/ru/kb/a/12-ostatki')).toBeNull();
-  // Вне открытой справки прокси заголовка не ставит.
+  // Поиск справки и всё вне открытой справки: прокси заголовка не ставит.
+  expect(await edge('/ru/kb/search?q=smena')).toBeNull();
   expect(await edge('/ru/help/a/12-ostatki?x=1')).toBeNull();
 });

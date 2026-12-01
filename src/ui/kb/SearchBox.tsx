@@ -19,20 +19,30 @@ export type SearchBoxLabels = { label: string; placeholder: string; submit: stri
 
 const SUGGEST_DELAY_MS = 200;
 
-export function SearchBox(props: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string }) {
-  // На странице поиска поле показывает текущий запрос: новый запрос в адресе создаёт поле заново с ним.
-  const current = useSearchParams().get('q') ?? '';
-  return <SearchField key={current} initial={current} {...props} />;
-}
-
-function SearchField({ zone, locale, labels, className, initial }: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string; initial: string }) {
+/**
+ * landmark: false у второй строки на одной странице (первый экран главной справки рядом со строкой в шапке): ориентир
+ * "поиск" один, программа экранного доступа не показывает два одинаковых (находка U-M2).
+ */
+export function SearchBox({ zone, locale, labels, className, landmark = true }: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string; landmark?: boolean }) {
   const id = useId();
   const router = useRouter();
   const searchPath = zone === 'site' ? publicSearchPath(locale) : helpSearchPath(locale);
   const articlePath = (item: KbSuggestion) => (zone === 'site' ? publicArticlePath(locale, item.number, item.slug) : helpArticlePath(locale, item.number, item.slug));
-  const [value, setValue] = useState(initial);
+  // На странице поиска поле показывает текущий запрос из адреса. Поле не создаётся заново при новом запросе: фокус
+  // остаётся в нём (находка U-M6); значение из адреса подставляется, только если поле не в фокусе.
+  const current = useSearchParams().get('q') ?? '';
+  const [value, setValue] = useState(current);
+  const [focused, setFocused] = useState(false);
   // Подсказки показываются только для того текста, по которому получены, и только после ввода (не для запроса из адреса).
   const [typed, setTyped] = useState(false);
+  const [shown, setShown] = useState(current);
+  if (shown !== current) {
+    setShown(current);
+    if (!focused) {
+      setValue(current);
+      setTyped(false);
+    }
+  }
   const [suggest, setSuggest] = useState<{ text: string; items: KbSuggestion[] }>({ text: '', items: [] });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -67,7 +77,15 @@ function SearchField({ zone, locale, labels, className, initial }: { zone: KbZon
   };
 
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (!open || items.length === 0) return;
+    if (items.length === 0) return;
+    // Закрытый список с подсказками: стрелка открывает его и выбирает первую (вниз) или последнюю (вверх) подсказку.
+    if (!open) {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      setOpen(true);
+      setActive(event.key === 'ArrowDown' ? 0 : items.length - 1);
+      return;
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
@@ -80,6 +98,9 @@ function SearchField({ zone, locale, labels, className, initial }: { zone: KbZon
       return;
     }
     if (event.key === 'Escape') {
+      // Поле type="search" по Escape стирает значение: первый Escape только закрывает подсказки (находка U-I2),
+      // повторный при закрытом списке стирает запрос, как обычно.
+      event.preventDefault();
       setOpen(false);
       setActive(-1);
       return;
@@ -93,7 +114,7 @@ function SearchField({ zone, locale, labels, className, initial }: { zone: KbZon
 
   const listId = `${id}-list`;
   return (
-    <form role="search" action={searchPath} method="get" onSubmit={submit} className={cn('relative flex min-w-0 items-center gap-2', className)} data-testid="kb-search-box">
+    <form role={landmark ? 'search' : undefined} action={searchPath} method="get" onSubmit={submit} className={cn('relative flex min-w-0 items-center gap-2', className)} data-testid="kb-search-box">
       <label htmlFor={`${id}-q`} className="sr-only">
         {labels.label}
       </label>
@@ -118,8 +139,14 @@ function SearchField({ zone, locale, labels, className, initial }: { zone: KbZon
             setValue(event.target.value);
           }}
           onKeyDown={onKey}
-          onBlur={() => setTimeout(() => setOpen(false), SUGGEST_DELAY_MS)}
-          onFocus={() => setOpen(items.length > 0)}
+          onBlur={() => {
+            setFocused(false);
+            setTimeout(() => setOpen(false), SUGGEST_DELAY_MS);
+          }}
+          onFocus={() => {
+            setFocused(true);
+            setOpen(items.length > 0);
+          }}
           className="ps-9"
         />
         <ul

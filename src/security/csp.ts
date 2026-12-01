@@ -149,7 +149,8 @@ type HeaderRule = { source: string; has?: HeaderCondition[]; missing?: HeaderCon
  * адреса до прокси, его закрывает правило staticHeaderRules. Остальное: null, прокси заголовок не трогает.
  */
 export function edgeCacheOverride(pathname: string, search: string, headers: Headers): string | null {
-  if (!/^\/[a-z]{2}\/kb(?:\/|$)/.test(pathname)) return null;
+  // Поиск /kb/search в кеш не попадает вовсе (заголовка у него нет): его прокси не трогает.
+  if (!/^\/[a-z]{2}\/kb(?:\/|$)/.test(pathname) || /^\/[a-z]{2}\/kb\/search(?:\/|$)/.test(pathname)) return null;
   return search !== '' || ROUTER_DATA_HEADERS.some((name) => headers.has(name)) ? 'no-store' : null;
 }
 

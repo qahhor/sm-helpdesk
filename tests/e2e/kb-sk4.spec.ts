@@ -85,7 +85,8 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   await answer.getByRole('button', { name: 'Да' }).click();
   await expect(answer.getByTestId('kb-answer-rated')).toHaveText('Спасибо за оценку.');
   // Одна живая область на странице, с короткой фразой, а не весь ответ (находка U-I1).
-  await expect(page.locator('[role=status], [aria-live]')).toHaveCount(1);
+  // Область объявлений переходов Next.js (next-route-announcer) стоит вне main и считается отдельно.
+  await expect(page.getByRole('main').locator('[role=status], [aria-live]')).toHaveCount(1);
   await expect(page.getByTestId('kb-search-status')).toHaveText('Спасибо за оценку.');
   // Один блок "Создать обращение" на странице поиска (находка U-M12).
   await expect(page.getByRole('link', { name: 'Создать обращение' })).toHaveCount(1);
@@ -169,7 +170,8 @@ test('client searches in the cabinet: the client article is found, no answer for
   await expect(page.getByTestId('kb-search-articles').getByRole('link', { name: new RegExp(article.title) })).toHaveAttribute('href', `/ru/help/a/${article.ref}`);
   // Вопрос задан и закрыт без ответа: отметка "AI не ответил" в журнале поиска, на странице нет блока ответа.
   await expect.poll(async () => (await dbRows<{ ai_answered: boolean | null }>(`select ai_answered from hdk_search_log where query_clean like '%' || $1 || '%'`, [mark]))[0]?.ai_answered).toBe(false);
-  await expect(page.getByTestId('kb-search-results')).toHaveAttribute('data-answer', 'none');
+  // Вопрос задан, ответа нет (состояние missing; none значит, что вопрос не задавался вовсе).
+  await expect(page.getByTestId('kb-search-results')).toHaveAttribute('data-answer', 'missing');
   await expect(page.getByTestId('kb-answer')).toHaveCount(0);
   await expect(page.getByTestId('kb-search-ask').getByRole('link', { name: 'Создать обращение' })).toHaveAttribute('href', /\/ru\/tickets\/new\?q=/);
   expect(await dbRows(`select 1 from hdk_answers a join hdk_search_log l on l.log_id = a.search_log_id where l.query_clean like '%' || $1 || '%'`, [mark])).toEqual([]);

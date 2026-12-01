@@ -11,7 +11,7 @@ export default async function KbNotFound() {
   const t = await getTranslations('kbReader');
   const locale = await getLocale();
   return (
-    <div data-testid="reader-not-found">
+    <div data-testid="reader-not-found" data-own-ask="">
       <EmptyState
         withTez
         heading="h1"

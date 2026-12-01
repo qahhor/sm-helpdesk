@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { withOwnAddress } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { kbArticle, paragraph } from './helpers/kb-reader';
+import { kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 
 // Строка поиска справки с клавиатуры (проход исправлений K3 и K4, находки U-I2, U-M2 и U-M6; образец combobox WAI-ARIA
 // APG): первый Escape только закрывает подсказки и не стирает запрос, стрелка вниз открывает их снова, Enter открывает
@@ -17,7 +17,7 @@ test.beforeEach(({}, info) => {
 test('keyboard: Escape keeps the query, ArrowDown reopens the suggestions, Enter opens the article', async ({ page }) => {
   test.setTimeout(90_000);
   const mark = letters();
-  const article = await kbArticle({ title: `Закрытие кассовой смены ${mark}`, blocks: [paragraph(`Смена ${mark} закрывается в разделе Касса.`)] });
+  const article = await kbArticle({ title: `Закрытие кассовой смены ${mark}`, section: await kbSection('help', { ru: `Касса ${mark}` }), blocks: [paragraph(`Смена ${mark} закрывается в разделе Касса.`)] });
   await dbRows(`insert into pgboss.job (name, data, policy, singleton_key) values ('kb.index', $1::jsonb, 'stately', $2) on conflict do nothing`, [
     JSON.stringify({ articleId: article.articleId }),
     article.articleId,

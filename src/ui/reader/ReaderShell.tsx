@@ -25,7 +25,7 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
   const names = await localeNames();
   const languageLabel = t('kbReader.language.label');
   return (
-    <div data-zone="client" data-reader="public" className="flex min-h-dvh flex-col bg-background text-base text-foreground">
+    <div data-zone="client" data-reader="public" className="group/reader flex min-h-dvh flex-col bg-background text-base text-foreground">
       <a href="#main" className="sr-only z-50 rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2">
         {t('common.skipToContent')}
       </a>
@@ -47,7 +47,12 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
       <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
         {children}
       </main>
-      <footer className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-6" data-testid="reader-ask">
+      {/* Страница со своим блоком "Создать обращение" (поиск с вопросом, "не найдено") помечает его data-own-ask: подвал
+          тогда скрыт, блок на странице один (находка U-M12). */}
+      <footer
+        className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-6 group-has-[[data-own-ask]]/reader:hidden"
+        data-testid="reader-ask"
+      >
         <p className="font-semibold">{t('kbReader.ask.title')}</p>
         <a href={`/${locale}/tickets/new`} className={buttonVariants({ variant: 'secondary' })}>
           {t('kbReader.ask.button')}

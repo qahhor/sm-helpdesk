@@ -206,7 +206,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
         ))}
 
       {q.length >= KB_QUERY_MIN && results.state !== 'loading' && (
-        <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="kb-search-ask">
+        <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="kb-search-ask" data-own-ask="">
           <p className="font-semibold">{labels.ask.title}</p>
           <a href={newTicketPath(locale, q)} className={buttonVariants({ variant: 'primary' })}>
             {labels.ask.button}

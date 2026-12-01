@@ -80,3 +80,27 @@ export async function flowMailAllowedTx(tx: Tx, input: { userId: string; payload
     select app.kb_user_level(a.space_id, ${input.userId}::uuid) >= 1 as ok from hdk_articles a where a.number = ${number}`);
   return rows.rows[0]?.ok === true;
 }
+
+export const BLOCK_NOTICE_KINDS = ['kb_block_review_requested', 'kb_block_review_returned', 'kb_block_review_approved'] as const;
+export type BlockNoticeKind = (typeof BLOCK_NOTICE_KINDS)[number];
+
+/** Куда ведёт уведомление о согласовании блока: страница блока, раздел языка. */
+export function blockNoticePath(blockId: string, locale?: Locale): string {
+  return locale ? `/agent/kb/blocks/${blockId}#block-${locale}` : `/agent/kb/blocks/${blockId}`;
+}
+
+/**
+ * Колокольчик о согласовании блока публичной статьи (W15, строка A2.1; решение 0225) адресатам, кроме самого актора.
+ * Только идентификатор блока и язык, без названия и текста. Адресат получает событие, если блок ему виден сейчас:
+ * уровень 1 в пространстве блока или в пространствах его публичных статей. Писем нет (решение 0225, п. 6).
+ */
+export async function notifyBlockReviewTx(tx: Tx, notice: { kind: BlockNoticeKind; to: readonly (string | null)[]; actorId: string | null; blockId: string; locale: Locale }): Promise<number> {
+  const asked = [...new Set(notice.to)].filter((id): id is string => typeof id === 'string' && UUID.test(id) && id !== notice.actorId);
+  if (asked.length === 0) return 0;
+  const rows = await tx.execute<{ id: string }>(sql`
+    select u::text as id from unnest(${`{${asked.join(',')}}`}::uuid[]) as u
+     where app.kb_block_reviewer_level(${notice.blockId}::uuid, u) >= 1
+        or exists (select 1 from hdk_reusable_blocks b where b.block_id = ${notice.blockId}::uuid and app.kb_user_level(b.space_id, u) >= 1)`);
+  for (const row of rows.rows) await notifyTx(tx, { userId: row.id, kind: notice.kind, payload: { block: notice.blockId, locale: notice.locale } });
+  return rows.rows.length;
+}

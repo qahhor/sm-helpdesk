@@ -19,6 +19,7 @@ import {
   usageCountsTx,
 } from '../core/reusable';
 import { assertArticleLinksVisibleTx } from '../core/article-links';
+import { blockClearedTx, blockReviewStepsTx } from '../core/reusable-reviews';
 import { levelTx, spaceByCodeTx, spacesTx } from '../core/spaces';
 import { collectImageFileIds, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
@@ -37,7 +38,8 @@ export type { BlockRow, UsageRow } from '../core/reusable';
 
 export type BlockSummary = BlockRow & { spaceCode: string; usages: number; languages: Record<Locale, { draft: boolean; published: boolean }> };
 export type BlockVersion = { versionId: string; locale: Locale; number: number; state: VersionState; doc: SolutionDoc | null; modifiedOn: Date };
-export type BlockDetail = BlockSummary & { level: number; canPublish: boolean; versions: BlockVersion[]; usageList: UsageRow[] };
+/** review: блок стоит в публичной статье и его текст проходит шаги правила пространства (решение 0225); steps 0: нет. */
+export type BlockDetail = BlockSummary & { level: number; canPublish: boolean; versions: BlockVersion[]; usageList: UsageRow[]; review: { required: boolean; steps: number } };
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
@@ -111,6 +113,7 @@ export async function blockDetail(ctx: StaffContext, input: unknown): Promise<Bl
     const versions = await blockVersionsTx(tx, row.blockId);
     const codes = new Map((await spacesTx(tx)).map((space) => [space.spaceId, space.code]));
     const base = summary(row, codes, await usageCountsTx(tx, [row.blockId]), versions);
+    const steps = await blockReviewStepsTx(tx, row.blockId);
     return {
       ...base,
       level: await levelTx(tx, row.spaceId),
@@ -120,6 +123,7 @@ export async function blockDetail(ctx: StaffContext, input: unknown): Promise<Bl
         return { versionId: v.versionId, locale: v.locale, number: v.number, state: v.state, doc: doc.success ? doc.data : null, modifiedOn: v.modifiedOn };
       }),
       usageList: await blockUsagesTx(tx, row.blockId),
+      review: { required: steps > 0, steps },
     };
   });
 }
@@ -182,7 +186,8 @@ export async function saveBlockDraft(ctx: StaffContext, input: unknown): Promise
 
 /**
  * Публикация черновика языка блока: уровень 4 в пространстве-владельце и во всех пространствах статей с блоком; блок,
- * использованный в публичной статье, публикует не автор черновика (правило четырёх глаз, решение 0216).
+ * использованный в публичной статье, публикует не автор черновика (правило четырёх глаз, решение 0216) и только после
+ * шагов правила пространств этих статей (api/reusable-reviews.ts, решение 0225).
  * Копии всех статей с блоком на этом языке пересобираются той же транзакцией, задачи индекса после фиксации.
  */
 export async function publishBlock(ctx: StaffContext, input: unknown): Promise<{ versionNumber: number; copies: number }> {
@@ -197,6 +202,8 @@ export async function publishBlock(ctx: StaffContext, input: unknown): Promise<{
       if (!(await canPublishBlockTx(tx, row.blockId))) throw new HdkError('forbidden');
       // Блок публичной статьи публикует второй сотрудник, а не автор черновика (находка B1, решение 0216).
       if (!(await blockFourEyesTx(tx, row.blockId, data.locale))) throw new HdkError('forbidden');
+      // И только после шагов правила пространств его публичных статей, как статью (W15, строка A2.1; решение 0225).
+      if (!(await blockClearedTx(tx, row.blockId, data.locale))) throw new HdkError('forbidden');
       const published = await publishBlockTx(tx, row.blockId, data.locale);
       if (!published) throw new HdkError('not_found');
       await writeAudit(tx, {

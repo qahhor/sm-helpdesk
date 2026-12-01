@@ -2,6 +2,7 @@ import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { decideReview, reviewOf, submitForReview } from '@/modules/hdk/api/approval';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
 import { publishSolution } from '@/modules/hdk/api/publish';
+import { blockReviewOf, decideBlockReview, requestBlockReview } from '@/modules/hdk/api/reusable-reviews';
 import { staffCtx, staffWithRole } from './auth';
 import { pools } from './db';
 
@@ -72,4 +73,15 @@ export async function writeSummary(ctx: ReturnType<typeof staffCtx>, number: num
 /** Публикация версии точкой входа с текущей версией строки. */
 export async function publish(who: Member, d: Draft, versionId: string, extra: Record<string, unknown> = {}) {
   return publishSolution(staffCtx(who), { number: d.number, locale: 'ru', versionId, revision: await revisionOf(versionId), confirmFindings: false, ...extra });
+}
+
+/**
+ * Оба шага правила Справки для черновика блока публичной статьи (W15, строка A2.1; решение 0225): рецензент
+ * технической точности, затем Customer Care с отметкой "нет данных клиентов". После этого блок публикует не автор.
+ */
+export async function approveBlock(blockId: string, author: Member, tech: Member, care: Member, locale: 'ru' | 'uz' | 'en' = 'ru'): Promise<void> {
+  const pending = async (who: Member) => (await blockReviewOf(staffCtx(who), { blockId, locale }))!.reviews.find((r) => r.state === 'requested')!;
+  await requestBlockReview(staffCtx(author), { blockId, locale, reviewerId: tech.userId });
+  await decideBlockReview(staffCtx(tech), { reviewId: (await pending(tech)).reviewId, decision: 'approve', nextReviewerId: care.userId });
+  await decideBlockReview(staffCtx(care), { reviewId: (await pending(care)).reviewId, decision: 'approve', customerDataChecked: true });
 }

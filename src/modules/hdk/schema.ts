@@ -18,6 +18,7 @@ import type {
   OcrStatus,
   ReviewKind,
   ReviewState,
+  BlockReviewState,
   SearchKind,
   SpaceAudience,
   TranslationStatus,
@@ -515,6 +516,32 @@ export const kbReusableBlockUsages = pgTable('hdk_reusable_block_usages', {
   versionId: uuid('version_id').notNull(),
   articleId: uuid('article_id').notNull(),
   locale: text('locale').$type<Locale>().notNull(),
+  ...stampColumns,
+});
+
+/**
+ * Запросы на проверку версии блока публичной статьи и решения рецензентов по шагам правила пространства (W15, строка
+ * A2.1; миграция 0175, решение 0225). Видят сотрудники, которым виден блок, и система.
+ */
+export const kbReusableBlockReviews = pgTable('hdk_reusable_block_reviews', {
+  reviewId: uuid('review_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  /** Блок версии. Ставит база по версии. */
+  blockId: uuid('block_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  reviewerId: uuid('reviewer_id').notNull(),
+  /** Кто назначил. Ставит база по актору. */
+  requestedBy: uuid('requested_by'),
+  round: integer('round').notNull(),
+  step: smallint('step').notNull(),
+  /** Отпечаток документа версии на момент запроса. Ставит база. */
+  docHash: text('doc_hash').notNull(),
+  customerDataChecked: boolean('customer_data_checked').notNull().default(false),
+  /** Причина возврата автору. */
+  note: text('note'),
+  decidedOn: timestamp('decided_on', { withTimezone: true }),
+  state: text('state').$type<BlockReviewState>().notNull().default('requested'),
   ...stampColumns,
 });
 

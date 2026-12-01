@@ -225,6 +225,9 @@ export type ReviewKind = (typeof REVIEW_KINDS)[number];
 /** Состояние строки рецензии (hdk_reviews_c2). */
 export const REVIEW_STATES = ['requested', 'approved', 'changes_requested', 'reset', 'cancelled'] as const;
 export type ReviewState = (typeof REVIEW_STATES)[number];
+/** Состояние строки рецензии блока публичной статьи (hdk_reusable_block_reviews_c1; W15, решение 0225). */
+export const BLOCK_REVIEW_STATES = ['requested', 'approved', 'changes_requested', 'cancelled'] as const;
+export type BlockReviewState = (typeof BLOCK_REVIEW_STATES)[number];
 /** Замечание и ответ рецензии до 2000 знаков (hdk_review_comments_c1). */
 export const REVIEW_COMMENT_MAX = 2000;
 /** Правило Справки по умолчанию (миграция 0161; решение 0220): два шага, последний утверждает care (решение 80 ТЗ). */

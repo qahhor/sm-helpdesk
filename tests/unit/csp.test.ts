@@ -175,3 +175,11 @@ test('страница статьи для кадра видео: решение
   ])
     expect(isVideoPagePath(path), path).toBe(false);
 });
+
+// Веха K3, задача Б1: страница статьи открытой справки тоже пускает кадр видео; главная, раздел, файл и прежний адрес нет.
+test('public article page allows video frames, other kb pages do not', async () => {
+  const { isVideoPagePath } = await import('@/security/csp');
+  for (const path of ['/ru/kb/a/12-ostatki', '/uz/kb/a/12', '/en/kb/a/7-x']) expect(isVideoPagePath(path), path).toBe(true);
+  for (const path of ['/ru/kb', '/ru/kb/a', '/ru/kb/s/12-sklad', '/ru/kb/a/12-ostatki/files/019ab8c0-0000-7000-8000-0000000000aa', '/ru/kb/a/12-ostatki/print', '/ru/kb/a/12-ostatki/', '/ru/kb/a/012', '/ru/kb/a/12.md', '/de/kb/a/12', '/ru/kb/a/12%2F..%2Fx', '/ru/kb/old/12'])
+    expect(isVideoPagePath(path), path).toBe(false);
+});

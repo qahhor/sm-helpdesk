@@ -12,8 +12,11 @@ const TURNSTILE = 'https://challenges.cloudflare.com';
  */
 export const VIDEO_FRAME_SRC = ['https://www.youtube-nocookie.com', 'https://player.vimeo.com'] as const;
 const LOCALE_PART = `(?:${LOCALES.join('|')})`;
-/** Страницы статей: решение клиента /help/a/{номер}-{slug}, решение на рабочем месте и его предпросмотр. */
-const VIDEO_PAGE = new RegExp(`^/${LOCALE_PART}/(?:help/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/solutions/[0-9]{1,12}(?:/preview)?)$`);
+/**
+ * Страницы статей: статья кабинета /help/a/{номер}-{slug}, статья открытой справки /kb/a/{номер}-{slug} (веха K3,
+ * задача Б1), решение на рабочем месте и его предпросмотр.
+ */
+const VIDEO_PAGE = new RegExp(`^/${LOCALE_PART}/(?:(?:help|kb)/a/[1-9][0-9]{0,11}(?:-[a-z0-9]+(?:-[a-z0-9]+)*)?|agent/solutions/[0-9]{1,12}(?:/preview)?)$`);
 
 /** Страница статьи, на которой читатель может открыть кадр видео: только ей политика даёт frame-src сайтов видео. */
 export function isVideoPagePath(pathname: string): boolean {

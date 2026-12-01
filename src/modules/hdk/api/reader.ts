@@ -3,8 +3,9 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
-import { homeTx, type ReaderArticle, type ReaderHome, type ReaderSection } from '../core/reader';
+import { homeTx, type ReaderArticle, type ReaderHome, readerLinkTargetsTx, type ReaderSection } from '../core/reader';
 import { type ReaderZone, resolveArticle, resolveSection } from '../core/reader-pages';
+import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { CLIENT_AUDIENCES } from '../pref';
 import { helpArticlePath, helpSectionPath } from '../urls';
@@ -58,3 +59,22 @@ export async function clientHelpArticle(ctx: Pick<ClientContext, 'actor'>, input
   const replacement = found.replacement;
   return { kind: 'archived', number: found.number, replacement: replacement ? { title: replacement.title, href: helpArticlePath(locale, replacement.number, replacement.slug) } : null };
 }
+
+const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
+
+/**
+ * Ссылки-блоки на статьи в документе страницы кабинета (веха K3, поток Б; решение 0231): вход { numbers, locale },
+ * заголовок и адрес только у статей вида для чтения, копия которых видна клиенту. Невидимой статьи и статьи скрытого
+ * вида (фрагмент для AI, решение 0229, пункт 3) в ответе нет: страница показывает "Статья недоступна" без заголовка.
+ */
+export async function clientHelpArticleLinks(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<Map<number, { title: string; href: string }>> {
+  const zone = helpZone(ctx);
+  const parsed = linksInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const { numbers, locale } = parsed.data;
+  const targets = await withActor(zone.reader, (tx) => readerLinkTargetsTx(tx, numbers, locale));
+  return new Map([...targets].map(([number, target]) => [number, { title: target.title, href: helpArticlePath(locale, number, target.slug) }]));
+}
+
+// Адреса кабинета строит только urls.ts: страницы кабинета берут построитель отсюда (как открытая зона из api/public).
+export { helpArticlePath, helpSectionPath } from '../urls';

@@ -259,14 +259,18 @@ export async function homeTx(tx: Tx, locale: Locale): Promise<ReaderHome> {
   };
 }
 
-/** Раздел по номеру: название и slug на языке, крошки, дочерние разделы, статьи. Раздел не виден актору: null. */
+/**
+ * Раздел по номеру: название и slug на языке, крошки, дочерние разделы, статьи. Раздел не виден актору: null. Раздел
+ * без единой статьи, видимой актору (в нём и во вложенных), тоже null (решение 0231): название раздела, в котором пока
+ * только закрытые статьи, не читается по его номеру, а главная и так ведёт только в разделы со статьями (sectionCards).
+ */
 export async function sectionByNumberTx(tx: Tx, number: number, locale: Locale): Promise<ReaderSection | null> {
   const [row] = await tx.select({ sectionId: kbSections.sectionId, spaceId: kbSections.spaceId }).from(kbSections).where(eq(kbSections.number, number)).limit(1);
   if (!row) return null;
   const tree = await treeTx(tx, locale, row.spaceId);
   const node = tree.sections.get(row.sectionId);
   const space = tree.spaces[0];
-  if (!node || !space) return null;
+  if (!node || !space || node.total === 0) return null;
   return {
     kind: 'section',
     sectionId: node.sectionId,

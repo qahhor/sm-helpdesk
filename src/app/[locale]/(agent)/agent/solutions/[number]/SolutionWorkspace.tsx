@@ -109,6 +109,8 @@ export type WorkspaceLabels = {
     noSection: string;
     /** Кнопка переноса: пространство и раздел меняются только по ней (проверка K0, F2). */
     apply: string;
+    /** Отмена выбора: пространство и раздел возвращаются к сохранённому месту (проверка W15, M7). */
+    cancel: string;
     pending: string;
     moved: string;
     conflict: string;
@@ -719,6 +721,7 @@ function WorkspaceBody({
         internal={internal}
         type={type}
         spaceCode={spaceCode}
+        savedSpaceCode={savedPlace.spaceCode}
         sectionId={sectionId}
         internalLocked={internal && (type === 'regulation' || (savedSpace?.maxAudience === 'internal' && savedSpace.code !== 'internal'))}
         placeChanged={placeChanged}
@@ -740,6 +743,10 @@ function WorkspaceBody({
         }}
         onSection={setSectionId}
         onApplyPlace={() => void applyPlace()}
+        onCancelPlace={() => {
+          setSpaceCode(savedPlace.spaceCode);
+          setSectionId(savedPlace.sectionId);
+        }}
       />
       <VersionFields
         values={fields}

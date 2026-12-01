@@ -91,6 +91,7 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
           locale,
           {
             review,
+            mine: Boolean(mine),
             firstReviewers: askFirst ? await blockReviewersFor(staff, { blockId: block.blockId, locale, step: 1 }) : [],
             nextReviewers: review && mine && mine.step < review.steps ? await blockReviewersFor(staff, { blockId: block.blockId, locale, step: mine.step + 1 }) : [],
           },
@@ -171,7 +172,20 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
                   <DocView doc={published.doc} labels={viewLabels} imageSrc={() => ''} />
                 </Card>
               )}
-              {canWrite && <BlockDraftForm blockId={block.blockId} locale={locale} initial={start} labels={{ editor, save: r('draft.save'), saving: r('draft.saving'), saved: r('draft.saved'), dirty: r('draft.dirty'), errors: { forbidden: r('errors.forbidden'), invalid_input: r('errors.invalid_input'), not_found: r('errors.not_found'), conflict: r('errors.conflict'), failed: r('errors.failed') } }} />}
+              {/* Черновик на проверке читает каждый, кому показана панель проверки (проверка W15, I1; решение 0228):
+                  рецензента правило берёт по пространствам публичных статей блока, уровня автора в пространстве блока у
+                  него может не быть. Назначенный рецензент видит текст только для чтения, даже с уровнем автора:
+                  случайное сохранение сделало бы его автором текста и сняло бы право утверждать. */}
+              {draft?.doc && reviews.get(locale)?.review?.versionId && (!canWrite || reviews.get(locale)!.mine) && (
+                <div className="flex flex-col gap-2" data-testid={`block-draft-view-${locale}`}>
+                  <h3 className="font-semibold">{r('review.draftView', { number: draft.number })}</h3>
+                  <p className="text-sm text-secondary-foreground">{r('review.draftViewHint')}</p>
+                  <Card className="p-4" lang={locale}>
+                    <DocView doc={draft.doc} labels={viewLabels} imageSrc={() => ''} />
+                  </Card>
+                </div>
+              )}
+              {canWrite && !reviews.get(locale)?.mine && <BlockDraftForm blockId={block.blockId} locale={locale} initial={start} labels={{ editor, save: r('draft.save'), saving: r('draft.saving'), saved: r('draft.saved'), dirty: r('draft.dirty'), errors: { forbidden: r('errors.forbidden'), invalid_input: r('errors.invalid_input'), not_found: r('errors.not_found'), conflict: r('errors.conflict'), failed: r('errors.failed') } }} />}
               {reviews.get(locale)?.review && (
                 <BlockReviewPanel
                   blockId={block.blockId}

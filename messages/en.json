@@ -801,7 +801,9 @@
         "aiReview": "AI answer review",
         "all": "All settings",
         "kb": "Knowledge base"
-      }
+      },
+      "menuFailed": "The menu did not load. Check the connection and press again.",
+      "menuLoading": "The menu is loading"
     },
     "breadcrumbs": "Path",
     "home": {
@@ -1576,6 +1578,7 @@
             "reusable_review_requested": "Reusable block sent for review",
             "reusable_review_approved": "Reusable block review step approved",
             "reusable_review_returned": "Reusable block returned to the author",
+            "reusable_review_cancelled": "The review request for the reusable block was cancelled: the block was sent again",
             "review_requested": "Article sent for review",
             "review_approved": "Article review step approved",
             "review_returned": "Article returned to the author",
@@ -4163,7 +4166,8 @@
         "regulationHint": "Only staff see a regulation: the \"Staff only\" flag stays on.",
         "moved": "The solution is now in the \"{space}\" space.",
         "conflict": "The space does not accept articles visible this widely. Turn on \"Staff only\" first.",
-        "error": "Could not save the space and section. Try again."
+        "error": "Could not save the space and section. Try again.",
+        "cancel": "Do not move"
       },
       "flowLocked": "The article is \"{state}\": while approval is in progress the text does not change. Approval actions are below.",
       "verification": "Needs verification",
@@ -5132,6 +5136,10 @@
           "verification": {
             "title": "Verification",
             "empty": "No articles need verification."
+          },
+          "blockReviews": {
+            "title": "Blocks waiting for my review",
+            "empty": "No blocks are waiting for your review."
           }
         },
         "groupsLabel": "Task groups",
@@ -5163,7 +5171,9 @@
             "not_found": "Article not found.",
             "invalid_input": "Could not confirm: refresh the page."
           }
-        }
+        },
+        "blocksCount": "{count, plural, one {# block} other {# blocks}}",
+        "block": "Reusable block"
       },
       "flow": {
         "states": {
@@ -5603,7 +5613,12 @@
             "approve": "Approve",
             "note": "Reason for return",
             "return": "Return to the author"
-          }
+          },
+          "staleRequest": "The author changed the text after sending it. Only the text of the request can be approved: wait for it to be sent again or return the block to the author.",
+          "noNextReviewers": "There is no suitable reviewer for the next step: contact the manager of the space. You can return the block to the author.",
+          "noFirstReviewers": "There is no suitable reviewer: it must be a staff member with the \"Reviewer\" level in the spaces of the articles with this block who did not edit this text. Contact the manager of the space.",
+          "draftView": "Draft under review, version {number}",
+          "draftViewHint": "The text is read-only. The decision on it is in the panel below."
         }
       },
       "versions": {

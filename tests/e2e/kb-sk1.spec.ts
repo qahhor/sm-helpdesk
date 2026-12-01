@@ -94,6 +94,7 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   // Автор не публикует сам: в "Справке" у первой линии уровень автора, кнопки публикации у него нет.
   const flow = author.getByTestId('kb-flow-bar');
   await expect(flow).toHaveAttribute('data-state', 'draft');
+  await expect(author.getByRole('main').getByRole('button', { name: /Опубликовать/ })).toHaveCount(0);
 
   // Шаг 4: "На проверку" с выбором рецензента.
   await flow.getByLabel('Рецензент').selectOption(l2Id);
@@ -214,7 +215,21 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   await expect(suggestions.getByRole('link', { name: title })).toBeVisible({ timeout: 15_000 });
   await client.close();
 
-  // Журнал: отправка, возврат, два утверждения, назначение и публикация записаны.
-  const actions = (await dbRows<{ action: string }>(`select action from hdc_audit_log where (diff->>'number')::bigint = $1 and action like 'kb.%' order by created_on`, [number])).map((r) => r.action);
-  for (const action of ['kb.review_requested', 'kb.review_returned', 'kb.review_approved']) expect(actions, action).toContain(action);
+  // Журнал: две отправки, возврат, два утверждения, назначение даты и публикация задачей записаны (проверка W15, M6).
+  const actions = (
+    await dbRows<{ action: string }>(
+      `select l.action from hdc_audit_log l
+        where ((l.diff->>'number')::bigint = $1 or l.object_id = (select article_id::text from hdk_articles where number = $1))
+          and (l.action like 'kb.%' or l.action like 'solution.%') order by l.created_on`,
+      [number],
+    )
+  ).map((r) => r.action);
+  const count = (action: string) => actions.filter((a) => a === action).length;
+  expect({ requested: count('kb.review_requested'), returned: count('kb.review_returned'), approved: count('kb.review_approved'), scheduled: count('kb.version_scheduled'), published: count('solution.published') }, actions.join(', ')).toEqual({
+    requested: 2,
+    returned: 1,
+    approved: 2,
+    scheduled: 1,
+    published: 1,
+  });
 });

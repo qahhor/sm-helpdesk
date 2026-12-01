@@ -24,6 +24,8 @@ export type HeaderProps = {
   internal: boolean;
   type: ArticleType;
   spaceCode: string;
+  /** Сохранённое пространство статьи; пустая строка, если сотруднику оно не видно. */
+  savedSpaceCode: string;
   sectionId: string;
   /** Флаг "только через сотрудника" не снимается: регламент или пространство только для сотрудников. */
   internalLocked: boolean;
@@ -38,11 +40,16 @@ export type HeaderProps = {
   onSpace: (value: string) => void;
   onSection: (value: string) => void;
   onApplyPlace: () => void;
+  /** Вернуть выбор пространства и раздела к сохранённому месту статьи. */
+  onCancelPlace: () => void;
 };
 
 export function Header(props: HeaderProps) {
   const { labels, canWrite, editable, modules, spaces, title, moduleId, internal, type, spaceCode, sectionId } = props;
   const currentSpace = spaces.find((space) => space.code === spaceCode);
+  // Строка скрытого пространства стоит по сохранённому месту статьи, а не по текущему выбору (проверка W15, M7):
+  // сотрудник, выбравший другое пространство, видит, где статья лежит сейчас, и возвращает выбор кнопкой отмены.
+  const savedHidden = !spaces.some((space) => space.code === props.savedSpaceCode);
   return (
     <>
       <div className="grid gap-3 laptop:grid-cols-3">
@@ -92,8 +99,8 @@ export function Header(props: HeaderProps) {
           <Select id="solution-space" value={spaceCode} disabled={!editable} aria-describedby="solution-space-hint" onChange={(event) => props.onSpace(event.target.value)}>
             {/* Пространство статьи сотруднику не видно (долг 0193, пункт 12): текущим стоит эта строка, а не первое
                 пространство списка. Выбрать её нельзя, пространства ниже остаются для переноса. */}
-            {!currentSpace && (
-              <option value={spaceCode} disabled>
+            {(savedHidden || !currentSpace) && (
+              <option value={savedHidden ? props.savedSpaceCode : spaceCode} disabled>
                 {labels.place.spaceHidden}
               </option>
             )}
@@ -122,6 +129,9 @@ export function Header(props: HeaderProps) {
           <div className="flex flex-wrap items-center gap-2 laptop:col-span-3">
             <Button variant="secondary" size="small" onClick={props.onApplyPlace}>
               {labels.place.apply}
+            </Button>
+            <Button variant="ghost" size="small" onClick={props.onCancelPlace}>
+              {labels.place.cancel}
             </Button>
             <span className="text-xs text-secondary-foreground">{labels.place.pending}</span>
           </div>

@@ -801,7 +801,9 @@
         "aiReview": "AI javoblari tahlili",
         "all": "Barcha sozlamalar",
         "kb": "Bilimlar bazasi"
-      }
+      },
+      "menuFailed": "Menyu yuklanmadi. Aloqani tekshirib, yana bosing.",
+      "menuLoading": "Menyu yuklanmoqda"
     },
     "breadcrumbs": "Yo'l",
     "home": {
@@ -1576,6 +1578,7 @@
             "reusable_review_requested": "Qayta ishlatiladigan blok tekshiruvga yuborildi",
             "reusable_review_approved": "Qayta ishlatiladigan blok tekshiruvi bosqichi tasdiqlandi",
             "reusable_review_returned": "Qayta ishlatiladigan blok muallifga qaytarildi",
+            "reusable_review_cancelled": "Qayta ishlatiladigan blokni tekshirish so'rovi bekor qilindi: blok qayta yuborildi",
             "review_requested": "Maqola tekshiruvga yuborildi",
             "review_approved": "Maqola tekshiruv bosqichi tasdiqlandi",
             "review_returned": "Maqola muallifga qaytarildi",
@@ -4163,7 +4166,8 @@
         "regulationHint": "Reglamentni faqat xodimlar ko'radi: \"Faqat xodim orqali\" belgisi olib tashlanmaydi.",
         "moved": "Yechim endi \"{space}\" makonida.",
         "conflict": "Makon bunday keng ko'rinadigan maqolalarni qabul qilmaydi. Avval \"Faqat xodim orqali\"ni yoqing.",
-        "error": "Makon va bo'limni saqlab bo'lmadi. Yana urinib ko'ring."
+        "error": "Makon va bo'limni saqlab bo'lmadi. Yana urinib ko'ring.",
+        "cancel": "Ko'chirmaslik"
       },
       "flowLocked": "Maqola «{state}» holatida: kelishuv davomida matn o'zgarmaydi. Kelishuv amallari quyida.",
       "verification": "Dolzarblikni tekshirish kerak",
@@ -5132,6 +5136,10 @@
           "verification": {
             "title": "Dolzarblikni tekshirish",
             "empty": "Dolzarbligini tekshirish kerak bo'lgan maqolalar yo'q."
+          },
+          "blockReviews": {
+            "title": "Bloklar mening tekshiruvimni kutmoqda",
+            "empty": "Tekshiruvingizni kutayotgan blok yo'q."
           }
         },
         "groupsLabel": "Vazifa guruhlari",
@@ -5163,7 +5171,9 @@
             "not_found": "Maqola topilmadi.",
             "invalid_input": "Tasdiqlab bo'lmadi: sahifani yangilang."
           }
-        }
+        },
+        "blocksCount": "{count, plural, one {# blok} other {# blok}}",
+        "block": "Qayta ishlatiladigan blok"
       },
       "flow": {
         "states": {
@@ -5603,7 +5613,12 @@
             "approve": "Tasdiqlash",
             "note": "Qaytarish sababi",
             "return": "Muallifga qaytarish"
-          }
+          },
+          "staleRequest": "Muallif matnni yuborgandan keyin o'zgartirgan. Faqat so'rovdagi matnni tasdiqlash mumkin: yangi yuborishni kuting yoki blokni muallifga qaytaring.",
+          "noNextReviewers": "Keyingi bosqich uchun mos taqrizchi yo'q: makon boshqaruvchisiga murojaat qiling. Blokni muallifga qaytarish mumkin.",
+          "noFirstReviewers": "Mos taqrizchi yo'q: blokli maqolalar makonlarida \"Taqrizchi\" darajasidagi, bu matnni tahrirlamagan xodim kerak. Makon boshqaruvchisiga murojaat qiling.",
+          "draftView": "Tekshiruvdagi qoralama, {number}-versiya",
+          "draftViewHint": "Matn faqat o'qish uchun. U bo'yicha qaror quyidagi panelda."
         }
       },
       "versions": {

@@ -26,6 +26,7 @@ const labels = {
     pending: 'Ещё не перенесено',
     moved: 'Перенесено',
     conflict: 'Не перенесено',
+    cancel: 'Не переносить',
   },
 } as unknown as WorkspaceLabels;
 
@@ -34,7 +35,7 @@ const spaces = [
   { code: 'internal', name: 'Внутреннее', maxAudience: 'internal' as const, sections: [] },
 ];
 
-const render = (spaceCode: string) =>
+const render = (spaceCode: string, saved: { savedSpaceCode?: string; placeChanged?: boolean; onCancelPlace?: () => void } = {}) =>
   renderToStaticMarkup(
     <Header
       labels={labels}
@@ -47,9 +48,10 @@ const render = (spaceCode: string) =>
       internal={false}
       type="solution"
       spaceCode={spaceCode}
+      savedSpaceCode={saved.savedSpaceCode ?? spaceCode}
       sectionId=""
       internalLocked={false}
-      placeChanged={false}
+      placeChanged={saved.placeChanged ?? false}
       moved={null}
       metaError={null}
       onTitle={() => {}}
@@ -59,6 +61,7 @@ const render = (spaceCode: string) =>
       onSpace={() => {}}
       onSection={() => {}}
       onApplyPlace={() => {}}
+      onCancelPlace={saved.onCancelPlace ?? (() => {})}
     />,
   );
 
@@ -87,4 +90,21 @@ test('a visible space is current and the list has no extra row', () => {
     { value: 'clients', label: 'Для клиентов', selected: false, disabled: false },
     { value: 'internal', label: 'Внутреннее', selected: true, disabled: false },
   ]);
+});
+
+// Проверка W15, M7 (решение 0228): сотрудник выбрал другое пространство и передумал. Строка скрытого пространства
+// стоит по сохранённому месту статьи, а не по текущему выбору, и выбор отменяется кнопкой рядом с "Перенести".
+test('the row of the hidden space stays after another space is chosen, and the choice can be cancelled', () => {
+  const html = render('clients', { savedSpaceCode: '', placeChanged: true });
+  expect(spaceOptions(html)).toEqual([
+    { value: '', label: 'Пространство недоступно вам', selected: false, disabled: true },
+    { value: 'clients', label: 'Для клиентов', selected: true, disabled: false },
+    { value: 'internal', label: 'Внутреннее', selected: false, disabled: false },
+  ]);
+  expect(html).toContain('>Перенести</button>');
+  expect(html).toContain('>Не переносить</button>');
+  // Выбор не менялся: кнопок переноса и отмены нет.
+  const idle = render('', { savedSpaceCode: '' });
+  expect(idle).not.toContain('Не переносить');
+  expect(idle).not.toContain('>Перенести</button>');
 });

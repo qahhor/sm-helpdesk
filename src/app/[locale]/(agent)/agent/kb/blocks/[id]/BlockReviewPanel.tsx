@@ -63,7 +63,7 @@ export async function BlockReviewPanel({
                       {r('step', { step: row.step })}: {name(row.reviewerId)}
                     </span>
                     <StatusLabel tone={TONES[row.state]}>{r(`states.${row.state}`)}</StatusLabel>
-                    {row.state === 'approved' && !row.current && <StatusLabel tone="orange">{r('stale')}</StatusLabel>}
+                    {(row.state === 'approved' || row.state === 'requested') && !row.current && <StatusLabel tone="orange">{r('stale')}</StatusLabel>}
                   </span>
                   {row.note && <span className="text-secondary-foreground">{r('note', { note: row.note })}</span>}
                 </li>
@@ -74,6 +74,13 @@ export async function BlockReviewPanel({
 
           {mine && (
             <div className="flex flex-col gap-3">
+              {/* Утверждается только текст запроса: правка после отправки требует новой отправки (проверка W15, M3).
+                  Следующего рецензента назначить некому: причина на экране вместо пустого списка (M4). */}
+              {!mine.current ? (
+                <p className="text-sm">{r('staleRequest')}</p>
+              ) : mine.step < review.steps && nextReviewers.length === 0 ? (
+                <p className="text-sm">{r('noNextReviewers')}</p>
+              ) : (
               <form action={decideBlockReviewAction} className="flex flex-col gap-3" aria-label={r('decide.approveForm')}>
                 <input type="hidden" name="blockId" value={blockId} />
                 <input type="hidden" name="reviewId" value={mine.reviewId} />
@@ -101,6 +108,7 @@ export async function BlockReviewPanel({
                   {r('decide.approve')}
                 </SubmitButton>
               </form>
+              )}
               <form action={decideBlockReviewAction} className="flex flex-col gap-2" aria-label={r('decide.returnForm')}>
                 <input type="hidden" name="blockId" value={blockId} />
                 <input type="hidden" name="reviewId" value={mine.reviewId} />
@@ -114,7 +122,8 @@ export async function BlockReviewPanel({
             </div>
           )}
 
-          {canRequest && !review.cleared && !mine && (
+          {canRequest && !review.cleared && !mine && firstReviewers.length === 0 && <p className="text-sm">{r('noFirstReviewers')}</p>}
+          {canRequest && !review.cleared && !mine && firstReviewers.length > 0 && (
             <form action={requestBlockReviewAction} className="flex flex-col gap-2" aria-label={r('request.form')}>
               <input type="hidden" name="blockId" value={blockId} />
               <input type="hidden" name="locale" value={locale} />

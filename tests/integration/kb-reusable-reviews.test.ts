@@ -185,3 +185,63 @@ test('a block that is not in a public article keeps the short path and takes no 
   expect(await publishBlock(staffCtx(care), { blockId, locale: 'ru' })).toMatchObject({ versionNumber: 1 });
   expect((await blockDetail(staffCtx(author), { blockId }))!.review).toMatchObject({ required: false, steps: 0 });
 });
+
+// Проход исправлений W15 (решение 0228, пункт 4; долг решения 0225): запрос на проверку блока виден рецензенту в
+// "Мои задачи", как задача проверки статьи.
+test('a request to review a block is in my tasks of the reviewer until it is decided or the text changes', async () => {
+  const { myTasks } = await import('@/modules/hdk/api/tasks');
+  const { blockId, author, care, tech } = await publicBlock();
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
+  expect((await myTasks(staffCtx(tech))).blockReviews).toEqual([]);
+
+  await requestBlockReview(staffCtx(author), { blockId, locale: 'ru', reviewerId: tech.userId });
+  const review = await pending(tech, blockId);
+  expect((await myTasks(staffCtx(tech))).blockReviews).toEqual([{ blockId, name: 'Блок кассы', locale: 'ru', reviewId: review.reviewId, step: 1, steps: 2, since: expect.any(Date) }]);
+  // Задача только у назначенного рецензента.
+  for (const who of [author, care]) expect((await myTasks(staffCtx(who))).blockReviews, who.actor.staffRole).toEqual([]);
+
+  // Автор правил текст после отправки: утверждать нечего, задача уходит до новой отправки.
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу, обмен и принтер') });
+  expect((await myTasks(staffCtx(tech))).blockReviews).toEqual([]);
+  await requestBlockReview(staffCtx(author), { blockId, locale: 'ru', reviewerId: tech.userId });
+  expect((await myTasks(staffCtx(tech))).blockReviews).toHaveLength(1);
+
+  // Шаг 1 утверждён: задача переходит к рецензенту шага 2.
+  await decideBlockReview(staffCtx(tech), { reviewId: (await pending(tech, blockId)).reviewId, decision: 'approve', nextReviewerId: care.userId });
+  expect((await myTasks(staffCtx(tech))).blockReviews).toEqual([]);
+  expect((await myTasks(staffCtx(care))).blockReviews).toEqual([expect.objectContaining({ blockId, step: 2, steps: 2 })]);
+
+  // Рецензент потерял доступ к блоку: задачи нет (политика базы, а не фильтр страницы).
+  await pools.root.query(`update hdk_space_members set level = 0 where user_id = $1`, [care.userId]);
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces on conflict (space_id, user_id) do update set level = 0`, [care.userId]);
+  expect((await myTasks(staffCtx(care))).blockReviews).toEqual([]);
+});
+
+// Проверка W15 (решение 0228; находка I3): повторная отправка с недопустимым рецензентом отменяла ждущий запрос
+// раньше, чем проверяла рецензента, и отвечала отказом: запроса не оставалось. Отмена прежнего запроса при удачной
+// повторной отправке не писалась в журнал.
+test('a refused second request keeps the pending one, a successful one cancels it with an audit record', async () => {
+  const { blockId, author, care, tech } = await publicBlock();
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
+  await requestBlockReview(staffCtx(author), { blockId, locale: 'ru', reviewerId: tech.userId });
+  const first = await pending(tech, blockId);
+
+  // Автор назначает себя: отказ, прежний запрос ждёт решения, рецензент может его решить.
+  await expect(requestBlockReview(staffCtx(author), { blockId, locale: 'ru', reviewerId: author.userId })).rejects.toMatchObject({ code: 'invalid_input' });
+  const rows = () => pools.root.query(`select round, step, state from hdk_reusable_block_reviews where block_id = $1 order by round, step`, [blockId]).then((r) => r.rows);
+  expect(await rows()).toEqual([{ round: 1, step: 1, state: 'requested' }]);
+  expect((await audit('kb.reusable_review_cancelled')).length).toBe(0);
+  expect((await pending(tech, blockId)).reviewId).toBe(first.reviewId);
+
+  // Удачная повторная отправка другому рецензенту: прежний запрос отменён, отмена в журнале той же транзакцией.
+  const other = await member('agent_l2', 3, ['help']);
+  expect(await requestBlockReview(staffCtx(author), { blockId, locale: 'ru', reviewerId: other.userId })).toEqual({ round: 2 });
+  expect(await rows()).toEqual([
+    { round: 1, step: 1, state: 'cancelled' },
+    { round: 2, step: 1, state: 'requested' },
+  ]);
+  const cancelled = await audit('kb.reusable_review_cancelled');
+  expect(cancelled).toHaveLength(1);
+  expect(cancelled[0]).toMatchObject({ object_id: blockId, diff: { locale: 'ru', round: 1, step: 1, reviewerId: tech.userId } });
+  void care;
+});

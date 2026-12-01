@@ -318,6 +318,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       section: s('space.section'),
       noSection: s('space.noSection'),
       apply: s('space.apply'),
+      cancel: s('space.cancel'),
       pending: s('space.pending'),
       moved: s('space.moved', { space: '{space}' }),
       conflict: s('space.conflict'),

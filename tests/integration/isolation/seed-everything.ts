@@ -1,5 +1,6 @@
 import type { QueryResult } from 'pg';
 import type { AgentActor } from '@/db/with-actor';
+import { solutionSlug } from '@/modules/hdk/slug';
 import { pools } from '../helpers/db';
 import { SEALED, seedTwoOrgs } from './fixture';
 
@@ -318,12 +319,14 @@ export async function seedPublicArticle(phrase = 'Публичная справ�
   const v = (
     await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, $2, $3, 'published') returning version_id`, [a.article_id, phrase, doc])
   ).rows[0].version_id;
-  await pools.root.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug) values ($1, 'ru', $2, 'publichnaya')`, [a.article_id, v]);
+  // Адрес публичной копии равен адресу из заголовка (триггер t_hdk_published_content_guard, волна W15, решение 0224).
+  const slug = solutionSlug(phrase);
+  await pools.root.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug) values ($1, 'ru', $2, $3)`, [a.article_id, v, slug]);
   const p = (
     await withPublicAudience(
       `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale)
-       values ($1, $2, 'ru', $3, 'public', $4, $5, $4, 'publichnaya', 'ru') returning published_id`,
-      [a.article_id, a.number, v, phrase, doc],
+       values ($1, $2, 'ru', $3, 'public', $4, $5, $4, $6, 'ru') returning published_id`,
+      [a.article_id, a.number, v, phrase, doc, slug],
     )
   )[0]!.published_id;
   await pools.root.query(

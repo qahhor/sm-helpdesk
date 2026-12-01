@@ -24,12 +24,14 @@ test.beforeEach(({}, info) => {
 
 let article: KbArticle;
 let section: KbSection;
+let sectionName: string;
 let contexts: Record<CspWho, APIRequestContext>;
 
 test.beforeAll(async ({}, info) => {
   if (info.project.name !== 'desktop') return;
   const mark = runMark();
-  section = await kbSection('help', { ru: `Кеш ${mark}` });
+  sectionName = `Кеш ${mark}`;
+  section = await kbSection('help', { ru: sectionName });
   article = await kbArticle({ title: `Кеш справки ${mark}`, section });
   const make = (who: CspWho) => request.newContext({ baseURL: HUB, storageState: STATE[who] });
   contexts = { guest: await make('guest'), client: await make('client'), admin: await make('admin') };
@@ -109,7 +111,7 @@ test('data request of the router to a public address differs from the page reque
     if (req.headers()['rsc'] === '1' && new URL(req.url()).pathname === `/ru/kb/s/${section.ref}`) data.push(req.url());
   });
   await page.goto('/ru/kb');
-  await page.getByTestId('reader-sections').getByRole('link', { name: new RegExp(`Кеш `) }).first().click();
+  await page.getByTestId('reader-sections').getByRole('link', { name: new RegExp(sectionName) }).click();
   await expect(page).toHaveURL(`/ru/kb/s/${section.ref}`);
   expect(data.length).toBeGreaterThan(0);
   for (const url of data) {

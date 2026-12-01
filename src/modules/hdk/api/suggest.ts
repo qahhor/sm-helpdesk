@@ -123,7 +123,8 @@ export async function searchSolutions(actor: ClientActor | StaffActor, input: Se
   // публичные (веха K4, задача 12), поэтому берут ключ цели kb: пространства сотрудника без отбора аудитории.
   // Аудиторию всё равно отбирает запрос под RLS (hybridSearchTx).
   const purpose = actor.type === 'staff' && input.audiences.includes('public') ? 'kb' : 'solutions';
-  const tsWords = words < 2 ? null : await typesenseWords(actor, purpose, input.text, locales);
+  // Скрытые виды (фрагмент для AI) отбирает уже Typesense: иначе они занимают места списка слов (находка B-M6).
+  const tsWords = words < 2 ? null : await typesenseWords(actor, purpose, input.text, locales, { listedOnly: input.listedOnly === true });
   const hits =
     words < 2 ? [] : await withActor(actor, (tx) => hybridSearchTx(tx, { text: input.text, vector, locales, audiences: input.audiences, ...(tsWords ? { words: tsWords } : {}) }));
   if (actor.type === 'client' && tsWords) await noteSolutionDrops(tsWords, hits);

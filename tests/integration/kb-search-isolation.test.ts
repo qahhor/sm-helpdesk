@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
-import { createStubSearch, runSearchSync, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/api';
+import { createStubSearch, runSearchSync, type SearchReader, setSearchForTests, setSearchKeysForTests, type StubSearch } from '@/modules/hdc/api';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { solutionEditorState } from '@/modules/hdk/api/editor';
@@ -8,6 +9,7 @@ import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';
 import { publicSearchKb, publicSuggestTitles } from '@/modules/hdk/api/public';
 import { publishSolution } from '@/modules/hdk/api/publish';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
+import { suggestForClient, suggestForWidget } from '@/modules/hdk/api/suggest';
 import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import type { ArticleType } from '@/modules/hdk/pref';
@@ -199,4 +201,27 @@ test('посетитель читает строки индекса только
   // Записи у посетителя нет.
   await expect(asActor(pools.app, { type: 'public' }, (c) => c.query(`update hdk_search_documents set title = 'x'`))).resolves.toMatchObject({ rowCount: 0 });
   await expect(asActor(pools.app, { type: 'public' }, (c) => c.query(`delete from hdk_search_documents`))).resolves.toMatchObject({ rowCount: 0 });
+});
+
+test('client suggestion asks the word search without AI fragments, so they do not take the list places', async () => {
+  // Проход исправлений K3 и K4, находка B-M6: подсказка формы и виджета отбрасывала фрагменты только после списка слов
+  // Typesense (20 мест), и статья для чтения ниже двадцатого места в подсказку не попадала.
+  await article('Сброс кеша отчётов', [p('Кеш отчётов сбрасывается кнопкой обновить данные')], 'clients');
+  await runSearchSync(system, stub);
+  const filters: string[] = [];
+  const reader: SearchReader = {
+    name: 'stub',
+    searchIds: (scope, searches, opts) => {
+      for (const search of searches) if (search.collection === 'solutions') filters.push(search.filterBy ?? '');
+      return stub.searchIds(scope, searches, opts);
+    },
+  };
+  setSearchForTests(reader);
+  setSearchKeysForTests({ client: 'stub-client-search-key', staff: 'stub-staff-search-key' });
+  for (const suggest of [suggestForClient, suggestForWidget]) {
+    filters.length = 0;
+    await suggest(await clientCtx(f.aUser), { text: 'Кеш отчётов сбрасывается кнопкой', sessionId: randomUUID(), locale: 'ru' });
+    expect(filters.length, suggest.name).toBeGreaterThan(0);
+    for (const filter of filters) expect(filter, suggest.name).toContain('article_type:!=');
+  }
 });

@@ -6706,6 +6706,12 @@
     "feed": {
       "title": "Smartup yordami: yangi maqolalar",
       "description": "Smartup yordamidagi yangi va yangilangan maqolalar"
+    },
+    "print": {
+      "link": "Bosib chiqarish uchun versiya",
+      "button": "Bosib chiqarish",
+      "address": "Maqola manzili",
+      "title": "{title} - bosib chiqarish uchun versiya"
     }
   },
   "kbFeedback": {

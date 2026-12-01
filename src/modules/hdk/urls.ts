@@ -76,3 +76,8 @@ export function absoluteUrl(base: string, path: string): string {
   const rest = cut < 0 ? '' : path.slice(cut);
   return `${base.replace(/\/+$/, '')}/${pathname.replace(/^\/+/, '').replace(/\/{2,}/g, '/')}${rest}`;
 }
+
+/** Версия статьи для печати в кабинете клиента (веха K3, задача Г3). */
+export function helpPrintPath(locale: Locale, number: number, slug: string): string {
+  return `${helpArticlePath(locale, number, slug)}/print`;
+}

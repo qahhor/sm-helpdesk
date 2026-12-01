@@ -6706,6 +6706,12 @@
     "feed": {
       "title": "Smartup Help: new articles",
       "description": "New and updated articles of Smartup Help"
+    },
+    "print": {
+      "link": "Print version",
+      "button": "Print",
+      "address": "Article address",
+      "title": "{title} - print version"
     }
   },
   "kbFeedback": {

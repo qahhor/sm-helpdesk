@@ -5,7 +5,7 @@ import { cache } from 'react';
 import { getEnv } from '@/env';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicSectionPath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSectionPath } from '@/modules/hdk/api/public';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { DocView } from '@/ui/doc/DocView';
@@ -13,6 +13,7 @@ import { ArticleHeader } from '@/ui/reader/ArticleHeader';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { FeedbackForm } from '@/ui/reader/FeedbackForm';
+import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { feedbackLabels } from '@/ui/reader/labels';
 
 // Статья открытой справки /{язык}/kb/a/{номер}-{slug} (веха K3, задача Б1; ТЗ 18.9; KB-42, KB-64). Текст только из
@@ -102,6 +103,12 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           />
         </CardContent>
       </Card>
+      {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
+      <p>
+        <ReaderLink href={publicPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+          {t('print.link')}
+        </ReaderLink>
+      </p>
       {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
           язык показанной копии. Комментариев на открытой странице нет (KB-60). */}
       <Card>

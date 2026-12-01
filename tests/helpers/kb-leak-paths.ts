@@ -187,4 +187,8 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   // маршрута проверяется целиком (заголовки и XML), тексты канала подставляет маршрут. ---
   { name: 'publicFeed', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeed({ locale })) },
   { name: 'publicFeedResponse GET /kb/feed.xml', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeedResponse({ locale }, { title: 'Справка', description: 'Лента' })) },
+  // --- Веха K3, поток Г, задача Г3: версия для печати (/kb/a/{ref}/print, /help/a/{ref}/print). Страницы читают те же
+  // функции, что страница статьи; сама страница проверена браузерным тестом kb-print.spec.ts. ---
+  { name: 'publicArticlePage печать', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },
+  { name: 'clientHelpArticle печать', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
 ];

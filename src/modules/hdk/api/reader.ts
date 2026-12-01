@@ -77,4 +77,4 @@ export async function clientHelpArticleLinks(ctx: Pick<ClientContext, 'actor'>, 
 }
 
 // Адреса кабинета строит только urls.ts: страницы кабинета берут построитель отсюда (как открытая зона из api/public).
-export { helpArticlePath, helpSectionPath } from '../urls';
+export { absoluteUrl, helpArticlePath, helpPrintPath, helpSectionPath } from '../urls';

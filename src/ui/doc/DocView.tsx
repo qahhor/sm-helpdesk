@@ -66,7 +66,7 @@ export type DocReusableBlocks = (blockId: string) => { name: string; href: strin
 /** Адрес файла решения по его идентификатору; null: файл показать нельзя. */
 export type DocImageSrc = (fileId: string) => string | null;
 
-type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean };
+type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean; expandDetails?: boolean };
 
 function TextRun({ node }: { node: TextNode }) {
   let out: ReactNode = node.text;
@@ -222,7 +222,7 @@ function CodeBlock({ node }: { node: CodeBlockNode }) {
 function Details({ node, ctx }: { node: DetailsNode; ctx: Ctx }) {
   const [summary, ...body] = node.content;
   return (
-    <details data-block={node.attrs.id} className="flex flex-col gap-2 rounded-control border border-border p-3">
+    <details data-block={node.attrs.id} open={ctx.expandDetails || undefined} className="flex flex-col gap-2 rounded-control border border-border p-3">
       <summary className="cursor-pointer font-semibold">{summary.content?.[0]?.text ?? ''}</summary>
       <div className="mt-2 flex flex-col gap-3">
         {group(body as Block[]).map((item) =>
@@ -364,6 +364,7 @@ export function DocView({
   className,
   hideEmptySections = false,
   videoFrames = false,
+  expandDetails = false,
 }: {
   doc: SolutionDoc;
   labels: DocViewLabels;
@@ -377,8 +378,10 @@ export function DocView({
   hideEmptySections?: boolean;
   /** Страница статьи, чья политика CSP пускает кадр видео (src/security/csp.ts, isVideoPagePath): кадр по нажатию. */
   videoFrames?: boolean;
+  /** Страница печати (веха K3, задача Г3): свёрнутые блоки раскрыты, браузер не печатает содержимое закрытого details. */
+  expandDetails?: boolean;
 }) {
-  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks, videoFrames };
+  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks, videoFrames, expandDetails };
   const blocks = hideEmptySections ? withoutEmptySections(doc.blocks) : doc.blocks;
   return (
     <div className={cn('flex flex-col gap-3 break-words [&_a]:text-link [&_a]:underline [&_code]:rounded-control [&_code]:bg-card-soft [&_code]:px-1', className)}>

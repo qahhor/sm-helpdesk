@@ -6706,6 +6706,12 @@
     "feed": {
       "title": "Справка Smartup: новые статьи",
       "description": "Новые и обновлённые статьи справки Smartup"
+    },
+    "print": {
+      "link": "Версия для печати",
+      "button": "Печать",
+      "address": "Адрес статьи",
+      "title": "{title} - версия для печати"
     }
   },
   "kbFeedback": {

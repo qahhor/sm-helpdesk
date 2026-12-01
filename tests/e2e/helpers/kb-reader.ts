@@ -84,6 +84,8 @@ export type KbArticleOptions = {
   copies?: Partial<Record<'ru' | 'uz' | 'en', string>>;
   /** Статья в архиве: опубликованная версия была, копии нет. */
   archived?: { replacedBy?: KbArticle };
+  /** Версия Smartup копии ("Версия Smartup 5.12"), по умолчанию нет (поток Г, печать). */
+  productVersion?: string;
 };
 
 /** Статья с опубликованными копиями (или архивная, без копий). */
@@ -128,9 +130,9 @@ export async function kbArticle(options: KbArticleOptions): Promise<KbArticle> {
       ]);
       if (options.archived) continue;
       await db.query(
-        `insert into hdk_published (article_id, article_number, locale, version_id, type, audience, title, doc, body_text, slug, original_locale, space_id, section_key, summary)
-         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, space_id, $12, $13 from hdk_spaces where code = $14`,
-        [a.article_id, a.number, locale, version.version_id, type, audience, title, doc, `${title} ${summary}`, version.slug, original, options.section.sectionId, summary, space],
+        `insert into hdk_published (article_id, article_number, locale, version_id, type, audience, title, doc, body_text, slug, original_locale, space_id, section_key, summary, product_version)
+         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, space_id, $12, $13, $15 from hdk_spaces where code = $14`,
+        [a.article_id, a.number, locale, version.version_id, type, audience, title, doc, `${title} ${summary}`, version.slug, original, options.section.sectionId, summary, space, options.productVersion ?? null],
       );
     }
     return { articleId: a.article_id, number: Number(a.number), slug, ref: `${a.number}-${slug}`, title: options.title };

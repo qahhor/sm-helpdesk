@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { AI_PURPOSES, RESTRICTED_TOPICS } from '@/modules/hda/api/constants';
-import { isHdaError, liftAiCutoff, saveAiModels, saveAiSettings, saveCandidateSettings, saveRestrictedTopics } from '@/modules/hda/api/settings';
+import { isHdaError, liftAiCutoff, saveAiModels, saveAiSettings, saveCandidateSettings, saveKbAnswerSettings, saveRestrictedTopics } from '@/modules/hda/api/settings';
 import { liftTriageFieldOff } from '@/modules/hda/api/triage';
 import { saveSpikeSettings } from '@/modules/hda/api/agent-jobs';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -83,4 +83,15 @@ export async function saveCandidateSettingsAction(form: FormData): Promise<void>
 export async function saveSpikeSettingsAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   await run('spikes', () => saveSpikeSettings(staff, { orgCount: String(form.get('orgCount') ?? ''), windowMinutes: String(form.get('windowMinutes') ?? '') }));
+}
+
+/** Ответ AI по справке (веха K4, поток Д; решение 0238): включение и месячный предел расходов посетителей. */
+export async function saveKbAnswerSettingsAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  await run('kb_answer', () =>
+    saveKbAnswerSettings(staff, {
+      ...(form.get('enabled') ? { enabled: 'on' } : {}),
+      publicBudgetUsd: String(form.get('publicBudgetUsd') ?? ''),
+    }),
+  );
 }

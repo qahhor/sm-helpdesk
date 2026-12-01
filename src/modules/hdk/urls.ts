@@ -76,3 +76,15 @@ export function absoluteUrl(base: string, path: string): string {
   const rest = cut < 0 ? '' : path.slice(cut);
   return `${base.replace(/\/+$/, '')}/${pathname.replace(/^\/+/, '').replace(/\/{2,}/g, '/')}${rest}`;
 }
+
+// --- Веха K4, поток Д: страницы поиска по справке ---
+
+/** Поиск открытой справки; запрос в строке ?q=. */
+export function publicSearchPath(locale: Locale, query?: string): string {
+  return `${publicHomePath(locale)}/search${query ? `?${new URLSearchParams({ q: query })}` : ''}`;
+}
+
+/** Поиск справки в кабинете клиента; запрос в строке ?q=. */
+export function helpSearchPath(locale: Locale, query?: string): string {
+  return `/${locale}/help/search${query ? `?${new URLSearchParams({ q: query })}` : ''}`;
+}

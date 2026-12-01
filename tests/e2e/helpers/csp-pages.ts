@@ -142,6 +142,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(portal)/help', path: '/ru/help', who: 'client', walk: true },
   { route: '[locale]/(portal)/help/s/[ref]', path: '/ru/help/s/{helpSectionRef}', who: 'client' },
   { route: '[locale]/(portal)/help/a/[ref]', path: '/ru/help/a/{helpRef}', who: 'client', walk: true },
+  // Поиск справки в кабинете (веха K4, поток Д): выдача и ответ AI приходят из API в браузере.
+  { route: '[locale]/(portal)/help/search', path: '/ru/help/search?q=%D1%81%D0%BC%D0%B5%D0%BD%D0%B0', who: 'client', walk: true },
   { route: '[locale]/(portal)/ideas', path: '/ru/ideas', who: 'client', walk: true },
   { route: '[locale]/(portal)/ideas/[number]', path: '/ru/ideas/{idea}', who: 'client', walk: true },
   // Править можно только свою идею на модерации: чужая опубликованная не найдена.
@@ -165,6 +167,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(public)/kb', path: '/ru/kb', who: 'guest', walk: true },
   { route: '[locale]/(public)/kb/s/[ref]', path: '/ru/kb/s/{publicSectionRef}', who: 'guest' },
   { route: '[locale]/(public)/kb/a/[ref]', path: '/ru/kb/a/{publicRef}', who: 'guest', walk: true },
+  // Поиск открытой справки (веха K4, поток Д): оболочка без данных, выдачу и ответ AI браузер берёт из API.
+  { route: '[locale]/(public)/kb/search', path: '/ru/kb/search?q=%D1%81%D0%BC%D0%B5%D0%BD%D0%B0', who: 'guest', walk: true },
   { route: '[locale]/(public)/kb/[...rest]', path: '/ru/kb/net-takoy-stranitsy', who: 'guest', status: 404 },
   { route: '[locale]/[...rest]', path: '/en/no-such-page', who: 'guest', walk: true, status: 404 },
 ];

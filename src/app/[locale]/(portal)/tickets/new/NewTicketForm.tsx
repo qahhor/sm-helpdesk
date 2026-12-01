@@ -73,6 +73,8 @@ type FormProps = {
   sessionId: string;
   /** Поля раскрыты сразу: возврат после "Не помогло". */
   initialOpen: boolean;
+  /** Вопрос из поиска по справке (?q=, веха K4): описание по умолчанию, если черновика и подсказок виджета нет. */
+  question?: string;
   relatedNumber: number | null;
   modules: RadioOption[];
   /** Код модуля из справочника по идентификатору: подсказка режима B называет модуль кодом. */
@@ -133,6 +135,7 @@ function Fields({
   announcements,
   sessionId,
   initialOpen,
+  question,
   relatedNumber,
   modules,
   moduleCodes,
@@ -153,7 +156,7 @@ function Fields({
   const [reporting, startReport] = useTransition();
   const hints = handoff?.hints;
   // Черновик клиента важнее: ошибка подставляется только в пустое описание, контекст уходит в любом случае.
-  const [description, setDescription] = useState(draft?.description || (hints ? handoffDescription(hints) : ''));
+  const [description, setDescription] = useState(draft?.description || (hints ? handoffDescription(hints) : '') || question || '');
   const [title, setTitle] = useState(draft?.title ?? '');
   const [titleEdited, setTitleEdited] = useState(Boolean(draft?.title));
   const [type, setType] = useState(pick(draft?.type, types, types[0]?.value ?? 'bug'));

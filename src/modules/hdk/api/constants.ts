@@ -22,3 +22,5 @@ export { REVIEW_PERIOD_DAYS_MAX, REVIEW_PERIOD_DAYS_MIN } from '../pref';
 export { FILE_MIMES, MEDIA_MAX_BYTES, type FileMime, KB_AUDIENCES } from '../pref';
 // Веха K3, поток В: причины плохой оценки и пределы текста оценки и комментария (решение 0232).
 export { COMMENT_BODY_MAX, COMMENT_REJECT_REASON_MAX, COMMENTS_PAGE_LIMIT, FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, type FeedbackReason } from '../pref';
+// Веха K4, поток Г: вид статьи, который показывается клиенту страницей (фрагмент для AI нет; решение 0229, п. 3).
+export { isListedType } from '../pref';

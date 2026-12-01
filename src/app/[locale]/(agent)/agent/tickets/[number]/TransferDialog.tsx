@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Link } from '@/i18n/navigation';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { Button } from '@/ui/components/button';
@@ -12,7 +12,8 @@ import { transferAction } from './actions';
 
 // Передача на вторую линию (FR-LINE-03, 8.12): окно поверх обращения, три обязательных поля, без них кнопка
 // неактивна. Памятка первой линии для модуля и типа с флажками (FR-LINE-10), срок перед клиентом не меняется
-// (FR-LINE-05). Сервис проверяет те же поля сам.
+// (FR-LINE-05). Сервис проверяет те же поля сам. С вехи K4 (KB-54) на месте памятки опубликованный регламент: ссылка
+// на статью и флажки из его пунктов; пока регламент не опубликован, прежняя памятка.
 
 export type TransferLabels = {
   open: string;
@@ -41,9 +42,11 @@ type Props = {
   labels: TransferLabels;
   /** Последняя записка второй линии AI-сотрудника: только показ, поля передачи она не заполняет. */
   agentMemo?: string | null;
+  /** Опубликованный регламент вместо памятки (KB-54, веха K4): ссылка на статью; флажки из его пунктов в items. */
+  regulation?: ReactNode;
 };
 
-export function TransferDialog({ number, reasons, items, labels, agentMemo }: Props) {
+export function TransferDialog({ number, reasons, items, labels, agentMemo, regulation }: Props) {
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState('');
   const [needed, setNeeded] = useState('');
@@ -82,6 +85,7 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo }: Pr
           </div>
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-1 text-sm font-medium">{labels.playbook ?? labels.noPlaybook}</legend>
+            {regulation}
             {items.map((item) => (
               <label key={item} className="inline-flex min-h-control items-center gap-3 text-sm">
                 <input type="checkbox" name="checklist" value={item} className="size-5 accent-primary" />

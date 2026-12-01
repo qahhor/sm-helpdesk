@@ -202,6 +202,9 @@ export async function seedEverything() {
      select repeat('b', 64), 'ru', 'direct_answer', jsonb_build_array(jsonb_build_object('articleId', a, 'locale', 'ru', 'versionId', gen_random_uuid(), 'blockIds', jsonb_build_array('seedpublic1'))), array[a], now() + interval '7 days'
      from gen_random_uuid() a`,
   );
+  // Регламент поддержки и его привязка к типу обращения (веха K4, поток Г, задача 11): клиенту ни одной строки.
+  const regulation = (await pools.root.query(`insert into hdk_articles (audience, original_locale, type) values ('internal', 'ru', 'regulation') returning article_id`)).rows[0].article_id;
+  await pools.root.query(`insert into hdk_regulation_bindings (article_id, ticket_type) values ($1, 'bug')`, [regulation]);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).

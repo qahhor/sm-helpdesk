@@ -1,7 +1,7 @@
 import 'server-only';
 import type { ClientActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
-import { clientSolutionPage } from '@/modules/hdk/api/client';
+import { clientAssistantArticle } from '@/modules/hdk/api/client';
 import { clientAnnouncement } from '@/modules/hdp/api/announcements';
 import { publicProblemOfTicket } from '@/modules/hdp/api/client';
 import type { AiPayload } from '../pref';
@@ -16,8 +16,11 @@ export type EmbedAiView =
   | {
       kind: 'answer';
       introId: string;
-      /** null: решение снято с публикации. doc: документ опубликованной копии, его рисует DocView. */
-      solution: { title: string; doc: unknown; locale: string; isMachine: boolean; notTranslated: boolean; updated: boolean; ref: string } | null;
+      /**
+       * null: решение снято с публикации. doc: документ опубликованной копии, его рисует DocView. ref null: статья без
+       * страницы (фрагмент для AI, веха K4), текст показывается без ссылки.
+       */
+      solution: { title: string; doc: unknown; locale: string; isMachine: boolean; notTranslated: boolean; updated: boolean; ref: string | null } | null;
     }
   | { kind: 'clarify'; options: { articleId: string; title: string }[] | null }
   | { kind: 'handoff'; questionIds: string[]; dueOn: string | null; startOn: string | null }
@@ -31,8 +34,8 @@ type Ctx = { actor: ClientActor };
 export async function embedAiView(ctx: Ctx, input: { payload: AiPayload; ticketNumber: number; createdOn: Date; locale: Locale }): Promise<EmbedAiView> {
   const { payload, locale } = input;
   if (payload.kind === 'answer') {
-    const page = await clientSolutionPage(ctx, { ref: String(payload.articleNumber), locale });
-    if (!page || page.kind === 'archived') return { kind: 'answer', introId: payload.introId, solution: null };
+    const page = await clientAssistantArticle(ctx, { number: payload.articleNumber, locale });
+    if (!page) return { kind: 'answer', introId: payload.introId, solution: null };
     const s = page.solution;
     return {
       kind: 'answer',
@@ -41,8 +44,8 @@ export async function embedAiView(ctx: Ctx, input: { payload: AiPayload; ticketN
     };
   }
   if (payload.kind === 'clarify') {
-    const pages = await Promise.all(payload.options.map((o) => clientSolutionPage(ctx, { ref: String(o.articleNumber), locale })));
-    const titles = pages.map((p) => (p && p.kind === 'solution' ? p.solution.title : null));
+    const pages = await Promise.all(payload.options.map((o) => clientAssistantArticle(ctx, { number: o.articleNumber, locale })));
+    const titles = pages.map((p) => p?.solution.title ?? null);
     return { kind: 'clarify', options: titles.some((t) => t === null) ? null : payload.options.map((o, i) => ({ articleId: o.articleId, title: titles[i]! })) };
   }
   if (payload.kind === 'known_problem') {

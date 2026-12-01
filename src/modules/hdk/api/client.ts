@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
@@ -11,8 +11,8 @@ import { mediaByIdTx } from '../core/media';
 import { wasArchivedForClientsTx } from '../core/publish';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX } from '../pref';
-import { kbPublished } from '../schema';
+import { ARTICLE_NUMBER_MAX, isListedType, UNLISTED_TYPES } from '../pref';
+import { kbArticles, kbPublished } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { type PublishedSolution, readPublishedSolution } from './articles';
 import { recordFeedbackOf } from './feedback';
@@ -36,17 +36,61 @@ export type ClientSolutionPage =
   | { kind: 'archived'; number: number }
   | null;
 
-/** Решение по адресу /help/a/{ref} на языке страницы или по цепочке языков; архивное: страница "больше не действует". */
+/** Копия статьи по номеру на языке страницы или по цепочке языков (FR-SOL-10), от имени клиента. */
+async function visibleCopy(ctx: Pick<ClientContext, 'actor'>, number: number, requested: Locale): Promise<{ solution: PublishedSolution; notTranslated: boolean } | null> {
+  for (const locale of [requested, ...FALLBACK.filter((l) => l !== requested)]) {
+    const solution = await readPublishedSolution(ctx, { number, locale });
+    if (solution) return { solution, notTranslated: locale !== requested };
+  }
+  return null;
+}
+
+/**
+ * Решение по адресу /help/a/{ref} на языке страницы или по цепочке языков; архивное: страница "больше не действует".
+ * Вид из UNLISTED_TYPES (фрагмент для AI; веха K4, задача 10, решение владельца 0229, п. 3) страницей не открывается:
+ * "не найдено", как несуществующая статья, в том числе в архиве. Его текст клиент видит только в ответе помощника
+ * (clientAssistantArticle).
+ */
 export async function clientSolutionPage(ctx: Pick<ClientContext, 'actor'>, input: { ref: string; locale: string }): Promise<ClientSolutionPage> {
   const ref = parseSolutionRef(input.ref);
   const requested = z.enum(LOCALES).safeParse(input.locale);
   if (!ref || !requested.success) return null;
-  for (const locale of [requested.data, ...FALLBACK.filter((l) => l !== requested.data)]) {
-    const solution = await readPublishedSolution(ctx, { number: ref.number, locale });
-    if (solution)
-      return { kind: 'solution', solution, requestedLocale: requested.data, notTranslated: locale !== requested.data, canonicalRef: `${solution.number}-${solution.slug}` };
+  const found = await visibleCopy(ctx, ref.number, requested.data);
+  if (found) {
+    if (!isListedType(found.solution.type)) return null;
+    return { kind: 'solution', solution: found.solution, requestedLocale: requested.data, notTranslated: found.notTranslated, canonicalRef: `${found.solution.number}-${found.solution.slug}` };
   }
-  return (await withActor(SYSTEM, (tx) => wasArchivedForClientsTx(tx, ref.number))) ? { kind: 'archived', number: ref.number } : null;
+  const archived = await withActor(SYSTEM, async (tx) => {
+    if (!(await wasArchivedForClientsTx(tx, ref.number))) return false;
+    const [unlisted] = await tx
+      .select({ articleId: kbArticles.articleId })
+      .from(kbArticles)
+      .where(and(eq(kbArticles.number, ref.number), inArray(kbArticles.type, [...UNLISTED_TYPES])))
+      .limit(1);
+    return !unlisted;
+  });
+  return archived ? { kind: 'archived', number: ref.number } : null;
+}
+
+/** Статья в ответе помощника: canonicalRef только у вида, который открывается страницей. */
+export type ClientAssistantArticle = { solution: PublishedSolution; notTranslated: boolean; canonicalRef: string | null };
+
+const assistantArticleInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale: z.string() });
+
+/**
+ * Статья, которой ответил помощник первой линии (сообщение Теза на портале и в виджете; веха K4, задача 10). Текст
+ * только из hdk_published от имени клиента, на языке страницы или по цепочке языков. Фрагмент для AI с аудиторией
+ * clients или public клиенту виден здесь (решение владельца 0229, п. 3: известная цена), но без адреса страницы:
+ * canonicalRef null, сообщение показывает текст без ссылки. Внутренний фрагмент клиенту не виден (политика). Архивная
+ * и снятая статья: null, сообщение "больше не действует".
+ */
+export async function clientAssistantArticle(ctx: Pick<ClientContext, 'actor'>, input: { number: number; locale: string }): Promise<ClientAssistantArticle | null> {
+  const parsed = assistantArticleInput.safeParse(input);
+  if (!parsed.success) return null;
+  const requested = z.enum(LOCALES).catch('ru').parse(parsed.data.locale);
+  const found = await visibleCopy(ctx, parsed.data.number, requested);
+  if (!found) return null;
+  return { ...found, canonicalRef: isListedType(found.solution.type) ? `${found.solution.number}-${found.solution.slug}` : null };
 }
 
 const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
@@ -70,6 +114,7 @@ export async function clientArticleLinks(ctx: Pick<ClientContext, 'actor'>, inpu
  */
 export async function clientSolutionFileResponse(ctx: ClientContext | null, input: { ref: string; fileId: string }): Promise<Response> {
   if (!ctx) return problemResponse(401, 'unauthenticated');
+  // Файл фрагмента для AI по адресу страницы не отдаётся: страница фрагмента не открывается (веха K4, задача 10).
   const ref = parseSolutionRef(input.ref);
   const fileId = z.uuid().safeParse(input.fileId);
   if (!ref || !fileId.success) return problemResponse(404, 'not_found');
@@ -78,7 +123,7 @@ export async function clientSolutionFileResponse(ctx: ClientContext | null, inpu
     tx
       .select({ articleId: kbPublished.articleId })
       .from(kbPublished)
-      .where(and(eq(kbPublished.articleNumber, ref.number), sql`${id}::uuid = any(${kbPublished.fileIds})`))
+      .where(and(eq(kbPublished.articleNumber, ref.number), sql`${id}::uuid = any(${kbPublished.fileIds})`, notInArray(kbPublished.type, [...UNLISTED_TYPES])))
       .limit(1),
   );
   if (!published) return problemResponse(404, 'not_found');

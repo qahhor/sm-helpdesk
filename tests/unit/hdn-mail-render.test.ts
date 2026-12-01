@@ -234,3 +234,15 @@ test('tez_ack due in ru, uz, en uses dd.mm.yyyy, hh:mm and no today word', async
   expect((await renderMail('tez_ack', 'uz', start)).text).toContain('30.11.2026 (dushanba) soat 08:00 dan keyin javob beramiz.');
   expect((await renderMail('tez_ack', 'en', start)).text).toContain('We will answer on 30 Nov 2026 (Monday) after 08:00.');
 });
+
+test('ответ Теза фрагментом для AI (веха K4, задача 10): строки фрагмента без ссылки на страницу статьи', async () => {
+  const fragment: Partial<Extract<MailData, { template: 'tez_answer' }>> = { ...(SAMPLES.tez_answer as Extract<MailData, { template: 'tez_answer' }>) };
+  delete fragment.solutionUrl;
+  for (const locale of ['ru', 'uz', 'en'] as const) {
+    const mail = await renderMail('tez_answer', locale, { ...fragment, ...common } as MailData);
+    expect(mail.text).toContain('Выберите шаблон');
+    expect(mail.text).not.toContain('/help/a/');
+    expect(mail.html).not.toContain('/help/a/');
+    expect(mail.text).not.toContain('undefined');
+  }
+});

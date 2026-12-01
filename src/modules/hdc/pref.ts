@@ -347,6 +347,10 @@ export const AUDIT_ACTIONS = [
   // Модерация комментариев клиентов к статьям (веха K3, задача В2; KB-60, решение 0232): опубликован, отклонён.
   'kb.comment_published',
   'kb.comment_rejected',
+  // Регламенты и статьи в обращении (веха K4, поток Г, задачи 11 и 12; решение 0237): привязка регламента к модулю и
+  // типу обращения (сотрудник или перенос памяток системой); пометка "статью нужно исправить" из обращения.
+  'kb.regulation_bound',
+  'kb.flagged_from_ticket',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

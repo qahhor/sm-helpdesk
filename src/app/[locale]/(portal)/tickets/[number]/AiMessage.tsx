@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import type { AiPayload } from '@/modules/hdt/api';
-import { clientSolutionPage } from '@/modules/hdk/api/client';
+import { clientAssistantArticle } from '@/modules/hdk/api/client';
 import { clientAnnouncement } from '@/modules/hdp/api/announcements';
 import { publicProblemOfTicket } from '@/modules/hdp/api/client';
 import { isLocale } from '@/i18n/locales';
@@ -34,8 +34,12 @@ type Props = {
   timeZone: string;
 };
 
+/**
+ * Статья ответа от имени клиента (веха K4, задача 10). У фрагмента для AI нет страницы: canonicalRef null, текст
+ * показывается без ссылки "Открыть полностью".
+ */
 async function solutionOf(client: Props['client'], articleNumber: number, locale: string) {
-  return clientSolutionPage(client, { ref: String(articleNumber), locale });
+  return clientAssistantArticle(client, { number: articleNumber, locale });
 }
 
 function Buttons({
@@ -99,7 +103,7 @@ export async function AiMessage({ client, number, messageId, payload, createdOn,
   let actions: React.ReactNode = null;
   if (payload.kind === 'answer') {
     const page = await solutionOf(client, payload.articleNumber, locale);
-    if (!page || page.kind === 'archived') {
+    if (!page) {
       body = <p data-testid="tez-withdrawn">{t('withdrawn')}</p>;
       if (actionable) actions = <Buttons number={number} messageId={messageId} labels={buttons} extra={[]} />;
     } else {
@@ -116,16 +120,18 @@ export async function AiMessage({ client, number, messageId, payload, createdOn,
           <div lang={solution.locale} data-testid="tez-steps">
             <DocView doc={solution.doc} labels={{ warning: s('view.warning'), info: s('view.info'), step: (n) => s('view.step', { n }) }} imageSrc={() => null} hideEmptySections />
           </div>
-          <Link href={`/help/a/${page.canonicalRef}`} className="self-start text-link underline underline-offset-2">
-            {t('openFull')}
-          </Link>
+          {page.canonicalRef && (
+            <Link href={`/help/a/${page.canonicalRef}`} className="self-start text-link underline underline-offset-2">
+              {t('openFull')}
+            </Link>
+          )}
         </>
       );
       if (actionable) actions = <Buttons number={number} messageId={messageId} labels={buttons} canResolve={canResolve} />;
     }
   } else if (payload.kind === 'clarify') {
     const pages = await Promise.all(payload.options.map((o) => solutionOf(client, o.articleNumber, locale)));
-    const titles = pages.map((p) => (p && p.kind === 'solution' ? p.solution.title : null));
+    const titles = pages.map((p) => p?.solution.title ?? null);
     if (titles.some((x) => x === null)) body = <p data-testid="tez-withdrawn">{t('withdrawn')}</p>;
     else {
       body = <p>{t('clarify', { a: titles[0]!, b: titles[1]! })}</p>;

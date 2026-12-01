@@ -1,8 +1,10 @@
-import { getPlaybook, listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
+import { regulationForTicket } from '@/modules/hdk/api/regulations';
+import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
 import { DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, QUEUE_KEYS, QUEUE_SORTS, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
 import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
 import { DEV_TASK_ERROR_CODES, devTrackerMode, listRunnableMacros, readDevTaskForTicket } from '@/modules/hdw/api';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
+import { isLocale } from '@/i18n/locales';
 
 // Данные страницы обращения у сотрудника: обращение с историей, справочники для действий, права на передачу
 // между линиями, итог прошлого действия из адреса. Вынесено из страницы (аудит 23.11.2026, находка A8): загрузка
@@ -41,7 +43,9 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   const canTransfer = canWrite && ticket.line === 'l1' && TRANSFERABLE_STATUSES.includes(ticket.status);
   const canReturn =
     (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole) && ticket.line !== 'l1' && ticket.status !== 'resolved' && ticket.status !== 'closed';
-  const playbook = canTransfer ? await getPlaybook(staff.actor, { moduleId: ticket.moduleId, type: ticket.type }) : null;
+  // Регламент или памятка первой линии для модуля и типа (KB-54, веха K4): опубликованный регламент модуля, памятка
+  // модуля, общий регламент типа, общая памятка. Пока регламент не опубликован, видна прежняя памятка.
+  const playbook = canTransfer ? await regulationForTicket(staff, { moduleId: ticket.moduleId, type: ticket.type, locale: isLocale(locale) ? locale : 'ru' }) : null;
   // Задача разработки (FR-DEV): блок читают все сотрудники; передать, отвязать и сменить статус задачи могут вторая
   // линия, care и admin. Кнопка "Передать в разработку" есть, когда переход разрешён (из "В работе") или обращение
   // уже "В разработке", но ещё без задачи.

@@ -773,3 +773,21 @@ export const kbAnswerCache = pgTable('hdk_answer_cache', {
   expiresOn: timestamp('expires_on', { withTimezone: true }).notNull(),
   ...stampColumns,
 });
+
+// Веха K4, поток Г (миграция 0215; решение 0237): регламенты поддержки вместо памяток первой линии (KB-54).
+
+/**
+ * Привязка регламента (статья вида regulation) к модулю и типу обращения. Модуль пуст: общий регламент типа. Читают
+ * сотрудники, которым видна статья, пишет уровень 4 в её пространстве и система при переносе памяток.
+ */
+export const kbRegulationBindings = pgTable('hdk_regulation_bindings', {
+  bindingId: uuid('binding_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  moduleId: uuid('module_id'),
+  ticketType: text('ticket_type').$type<'bug' | 'question' | 'service_request'>().notNull(),
+  /** Памятка первой линии, из которой перенесён регламент (hub kb:playbooks-transfer). */
+  sourcePlaybookId: uuid('source_playbook_id'),
+  ...stampColumns,
+});

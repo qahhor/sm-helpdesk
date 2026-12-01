@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
@@ -83,20 +82,16 @@ const TAIL_SPECS = [AI_SPEC, RULES_SPEC];
 const LIGHTHOUSE_SPEC = /lighthouse\.spec\.ts$/;
 const SKIP_IN_MAIN = [...TAIL_SPECS, LIGHTHOUSE_SPEC];
 
-// Половина ядер, как у Playwright по умолчанию, но не меньше трёх там, где ядер хватает.
-const cores = availableParallelism();
-const LOCAL_WORKERS = Math.max(Math.floor(cores / 2), Math.min(3, cores - 1), 1);
-
 export default defineConfig({
   testDir: 'tests/e2e',
   // Эталонные снимки лежат в одной папке, без деления по проектам и системам.
   snapshotPathTemplate: 'tests/e2e/__screenshots__/{arg}{ext}',
   globalSetup: './tests/e2e/global-setup.ts',
   fullyParallel: true,
-  // Число воркеров (план W14, мера 4). В CI решает Playwright (половина ядер). На машине разработчика с четырьмя
-  // ядрами три воркера вместо двух: полный набор проходит за 13 минут вместо 15. Четыре воркера упираются в один
-  // процесс портала: тесты идут дольше каждый, запаса по времени ожиданий не остаётся. PW_WORKERS задаёт своё число.
-  ...(process.env.PW_WORKERS ? { workers: Number(process.env.PW_WORKERS) } : process.env.CI ? {} : { workers: LOCAL_WORKERS }),
+  // Число воркеров решает Playwright (половина ядер); PW_WORKERS задаёт своё (план W14, мера 4). Три воркера на четырёх
+  // ядрах дают 13 минут вместо 15, но по умолчанию не включены: тесты делят одну базу и один портал, и при большем
+  // числе воркеров тесты одного файла чаще видят строки друг друга (mail-queue.spec.ts упал так в одном прогоне из двух).
+  ...(process.env.PW_WORKERS ? { workers: Number(process.env.PW_WORKERS) } : {}),
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',

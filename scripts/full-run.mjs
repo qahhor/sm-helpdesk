@@ -156,6 +156,10 @@ const clock = (/** @type {number} */ ms) => {
   return total < 60 ? `${seconds(ms)} с` : `${Math.floor(total / 60)} мин ${String(total % 60).padStart(2, '0')} с`;
 };
 
+// Журналы шагов читают глазами и ищут по ним: без управляющих кодов цвета. FORCE_COLOR из окружения перебил бы NO_COLOR.
+const stepEnv = { ...process.env, NO_COLOR: '1' };
+delete stepEnv.FORCE_COLOR;
+
 /**
  * @param {Step} step @param {string} logFile
  * @returns {Promise<{ code: number; ms: number; note: string | null }>}
@@ -176,7 +180,7 @@ async function runStep(step, logFile) {
   for (const [command, ...args] of step.commands) {
     log.write(`$ ${[command, ...args].join(' ')}\n`);
     code = await new Promise((done) => {
-      const child = spawn(/** @type {string} */ (command), args, { cwd: root, env: { ...process.env, FORCE_COLOR: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const child = spawn(/** @type {string} */ (command), args, { cwd: root, env: stepEnv, stdio: ['ignore', 'pipe', 'pipe'] });
       child.stdout.pipe(log, { end: false });
       child.stderr.pipe(log, { end: false });
       child.once('error', (error) => {

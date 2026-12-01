@@ -127,7 +127,8 @@ async function sourceUrlFromTarget(): Promise<string> {
   const ip = [6, 4, 2, 0].map((i) => parseInt(gateway.slice(i, i + 2), 16)).join('.');
   const source = new URL(process.env.DATABASE_URL_SUPERUSER!);
   source.hostname = ip;
-  source.pathname = '/hub';
+  // База воркера (setup/worker-env.ts): у первого воркера hub, у остальных её копия.
+  source.pathname = `/${process.env.HUB_DB_NAME ?? 'hub'}`;
   return source.toString();
 }
 

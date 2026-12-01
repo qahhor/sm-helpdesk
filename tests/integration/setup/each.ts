@@ -5,17 +5,15 @@ import { closeAuthPool } from '@/db/auth-client';
 import { closeAppPool } from '@/db/client';
 import { pools } from '../helpers/db';
 import { nestedSite, setBaseNestedHook } from '../helpers/tx';
+import { cleanTables, cleanupCounts } from './cleanup';
 import { NESTED_TX_ALLOWED } from './nested-tx-allowed';
 
-// Перед каждым тестом таблицы предметной области очищаются под ролью владельца.
+// Перед каждым тестом таблицы предметной области и библиотеки входа пусты, счётчики номеров идут с начала. Перед первым
+// тестом файла это TRUNCATE всех таблиц под ролью владельца, между тестами файла удаление строк затронутых таблиц
+// (setup/cleanup.ts, план W14).
 beforeEach(async () => {
-  // Таблицы библиотеки входа лежат в схеме auth и очищаются вместе с остальными.
-  const tables = await pools.owner.query(
-    "select schemaname, tablename from pg_tables where schemaname in ('public', 'auth')",
-  );
-  if (tables.rows.length === 0) return;
-  const names = tables.rows.map((row) => `"${row.schemaname}"."${row.tablename}"`).join(', ');
-  await pools.owner.query(`TRUNCATE ${names} RESTART IDENTITY CASCADE`);
+  // Таблиц нет (тест миграций удалил схему): возвращать нечего и некуда.
+  if ((await cleanTables(pools.owner, pools.root)) === 'none') return;
   // Три пространства знаний по умолчанию и уровни ролей пишет миграция 0144 (веха K0): без них статья не получает
   // пространство. После очистки их возвращает та же функция базы, что вызывает миграция.
   await pools.root.query(`select app.hdk_default_spaces()`);
@@ -27,6 +25,8 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  // HUB_TEST_CLEANUP_REPORT=файл: сколько очисток файла прошло полным TRUNCATE и сколько удалением строк.
+  if (process.env.HUB_TEST_CLEANUP_REPORT) appendFileSync(process.env.HUB_TEST_CLEANUP_REPORT, `${cleanupCounts.full} ${cleanupCounts.rows}\n`);
   await closeAppPool();
   await closeAuthPool();
   await Promise.all(Object.values(pools).map((pool) => pool.end()));

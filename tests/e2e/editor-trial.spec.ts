@@ -225,6 +225,53 @@ test('5. сохранение и загрузка: сервер проверяе
   await shot(page, '5-saved');
 });
 
+test('6. страница занята: щелчок и Enter, пришедшие подряд, правят абзац, по которому щёлкнули', async ({ page, context }) => {
+  // Chromium сообщает редактору о новом месте курсора событием selectionchange отдельной задачей, а события ввода
+  // обрабатывает раньше других задач. Пока страница занята, щелчок и клавиша ждут в очереди и приходят подряд: клавиша
+  // обгоняет selectionchange своего щелчка. Без src/ui/doc/editor/pending-selection.ts ProseMirror в этот момент держал
+  // прежнее выделение (у только что открытого редактора: начало документа), и Enter делил первый заголовок, а не абзац
+  // под курсором. Так падал tests/e2e/kb-review.spec.ts в полном прогоне: там события подряд шлёт сам Playwright.
+  await open(page);
+  const before = await savedDoc(page);
+  const paragraph = page.locator('.doc-editor > p').first();
+  await paragraph.scrollIntoViewIfNeeded();
+  const box = (await paragraph.boundingBox())!;
+  // Правее текста: курсор встаёт в конец строки.
+  const x = box.x + box.width - 8;
+  const y = box.y + box.height / 2;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  // Долгая задача страницы начинается вместе с нажатием кнопки мыши: отпускание и Enter приходят, пока она идёт.
+  await page.evaluate(() => {
+    document.addEventListener(
+      'mousedown',
+      () => {
+        const end = performance.now() + 400;
+        while (performance.now() < end);
+      },
+      { capture: true, once: true },
+    );
+  });
+  const sent = [
+    cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 }),
+    cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 }),
+  ];
+  // Человек нажимает клавишу не раньше чем через 150 мс после щелчка.
+  await page.waitForTimeout(150);
+  sent.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' }));
+  sent.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }));
+  await Promise.all(sent);
+  await page.keyboard.type('МЕТКА');
+  const after = await savedDoc(page);
+  // Новый абзац встал сразу после абзаца, по которому щёлкнули; заголовок перед ним не тронут.
+  expect(after.blocks.map((block) => `${block.type}:${textOf(block)}`)).toEqual([
+    `heading:${textOf(before.blocks[0])}`,
+    `paragraph:${textOf(before.blocks[1])}`,
+    'paragraph:МЕТКА',
+    ...before.blocks.slice(2).map((block) => `${block.type}:${textOf(block)}`),
+  ]);
+});
+
 test('документ, не прошедший схему, не показывается', async ({ page }) => {
   const bad = Buffer.from(JSON.stringify({ version: 1, blocks: [{ type: 'script', attrs: { id: 'script00001' } }] })).toString('base64url');
   await open(page, `/ru/dev/editor?doc=${bad}`);

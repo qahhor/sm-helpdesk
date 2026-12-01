@@ -30,7 +30,9 @@ async function waitForServer() {
 
 async function measure() {
   const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch();
+  // PW_CHROMIUM_PATH: готовый Chromium машины, когда браузер версии Playwright скачать нельзя (закрытая сеть), как в
+  // playwright.config.ts. В CI переменная не задана, и Playwright берёт свой браузер.
+  const browser = await chromium.launch(process.env.PW_CHROMIUM_PATH ? { executablePath: process.env.PW_CHROMIUM_PATH } : {});
   try {
     const context = await browser.newContext({
       viewport: { width: 360, height: 740 },

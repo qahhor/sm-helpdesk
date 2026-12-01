@@ -26,7 +26,15 @@ export type MockServer = {
 
 const system: SystemActor = { type: 'system', job: 'test' };
 
-export async function startMockOidc(code: string, port: number): Promise<MockServer> {
+/**
+ * Сдвиг портов ложных серверов у воркера (план W14): файлы идут параллельно, и два файла с одним портом получили бы
+ * "адрес занят". Воркер 1 слушает названный порт, воркер 2 на 10 выше и так далее. Адрес сервера тест берёт из
+ * mock.url, а не пишет числом.
+ */
+const PORT_SHIFT = (Math.max(1, Number(process.env.VITEST_POOL_ID ?? '1')) - 1) * 10;
+
+export async function startMockOidc(code: string, basePort: number): Promise<MockServer> {
+  const port = basePort + PORT_SHIFT;
   const server = new OAuth2Server();
   await server.issuer.keys.generate('RS256');
   await server.start(port, '127.0.0.1');

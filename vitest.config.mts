@@ -1,5 +1,10 @@
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+
+// Воркеры интеграционных тестов: по одному на ядро, не больше четырёх (замеры в docs/plans/W14-run-speed-report.md).
+// HUB_TEST_WORKERS задаёт своё число; 1 возвращает прогон по одному файлу в одной базе.
+const integrationWorkers = Math.max(1, Number(process.env.HUB_TEST_WORKERS) || Math.min(4, availableParallelism()));
 
 export default defineConfig({
   resolve: {
@@ -25,10 +30,13 @@ export default defineConfig({
           name: 'integration',
           environment: 'node',
           include: ['tests/integration/**/*.test.ts'],
-          // Одна база на весь прогон: контейнер поднимает globalSetup, файлы идут по очереди.
+          // Один сервер PostgreSQL на весь прогон, своя база на каждого воркера (план W14): globalSetup применяет
+          // миграции один раз и создаёт базы воркеров копией, worker-env.ts выбирает базу воркера. Файлы идут
+          // параллельно, тесты внутри файла по очереди.
           globalSetup: ['tests/integration/setup/global-setup.ts'],
-          setupFiles: ['tests/integration/setup/each.ts'],
-          fileParallelism: false,
+          setupFiles: ['tests/integration/setup/worker-env.ts', 'tests/integration/setup/each.ts'],
+          sequence: { setupFiles: 'list' },
+          maxWorkers: integrationWorkers,
           testTimeout: 30_000,
           hookTimeout: 120_000,
         },
@@ -41,7 +49,8 @@ export default defineConfig({
           environment: 'node',
           include: ['tests/eval/**/*.test.ts'],
           globalSetup: ['tests/integration/setup/global-setup.ts'],
-          setupFiles: ['tests/integration/setup/each.ts'],
+          setupFiles: ['tests/integration/setup/worker-env.ts', 'tests/integration/setup/each.ts'],
+          sequence: { setupFiles: 'list' },
           fileParallelism: false,
           testTimeout: 600_000,
           hookTimeout: 900_000,
@@ -64,7 +73,8 @@ export default defineConfig({
             'tests/integration/hdi-notices.test.ts',
           ],
           globalSetup: ['tests/perf/global-setup.ts'],
-          setupFiles: ['tests/integration/setup/each.ts'],
+          setupFiles: ['tests/integration/setup/worker-env.ts', 'tests/integration/setup/each.ts'],
+          sequence: { setupFiles: 'list' },
           fileParallelism: false,
           testTimeout: 300_000,
           hookTimeout: 900_000,

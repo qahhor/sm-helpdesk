@@ -481,6 +481,9 @@ test('the bell opens the review page of a translation in its language', async ({
 });
 
 test('the client page names an article link the client cannot open "Article unavailable"', async ({ browser }) => {
+  // Пять ожиданий автосохранения (два черновика по два и правка публикующего, шаг автосохранения 5 секунд): в девяти
+  // прогонах тест шёл 27,6-30,0 с при пределе 30 с и под нагрузкой выходил за предел на публикации (решение 0222).
+  test.setTimeout(90_000);
   const hidden = await writeDraft(browser, `Скрытая статья ${tag()}`);
   const title = `Статья со ссылкой ${tag()}`;
   const number = await writeDraft(browser, title);

@@ -51,3 +51,6 @@ dist/
 
 # local file storage (FILE_STORAGE=local)
 /.storage/
+
+# Журналы полного прогона (pnpm full)
+/.full-run/

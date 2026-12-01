@@ -173,8 +173,9 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdk_error_signatures: { client: 'none', app: IU },
   // Организации сигнатуры и исходы подсказки пишет только система; исходы удаляет ночная очистка (13 месяцев).
   hdk_signature_orgs: { client: 'none', app: IU },
-  // Публичный поиск посетителя появится в K4: до тех пор индекс ему закрыт.
-  hdk_search_documents: { client: 'published-audience', app: IUD },
+  // Посетитель читает только строки индекса с audience = 'public' (веха K4, миграция 0201; решение владельца 0229,
+  // п. 2): политика hdk_search_documents_public_select. Записи у него нет. Клиент, сотрудник и система как раньше.
+  hdk_search_documents: { client: 'published-audience', public: 'public-audience', app: IUD },
   hdk_deflection_events: { client: 'none', app: IUD },
   // Запросы подсказки без результата (план W6, решение 17): текст после маски, 90 дней. Пишет и удаляет система,
   // читают администратор и роли публикации решений. Клиент не видит.

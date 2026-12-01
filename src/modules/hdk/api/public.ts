@@ -1,16 +1,22 @@
 import 'server-only';
 import * as z from 'zod';
-import { type PublicActor, withActor } from '@/db/with-actor';
+import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
+import { problemResponse } from '@/modules/hdc/api';
 import { publishedByNumberTx } from '../core/articles';
 import { addFeedbackTx } from '../core/feedback';
 import { type FeedItem, feedItemsTx } from '../core/feed';
-import { articleByNumberTx, homeTx, type ReaderArticle, type ReaderHome, type ReaderSection, sectionByNumberTx } from '../core/reader';
+import { mediaByIdTx } from '../core/media';
+import { homeTx, type ReaderArticle, readerAddressByIdTx, readerHasFileTx, type ReaderHome, readerLinkTargetsTx, type ReaderSection } from '../core/reader';
+import { type ReaderZone, resolveArticle, resolveSection } from '../core/reader-pages';
+import { countHitTx, redirectByPathTx } from '../core/redirects';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
+import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS } from '../pref';
 import { parseSolutionRef } from '../slug';
-import { parseSectionRef } from '../urls';
+import { publicArticlePath, publicSectionPath } from '../urls';
+import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api для открытых страниц (веха K0, задача 1; ТЗ KB-01, 18.10; решение 0190). Единственное место,
 // где строится актор public: функции файла актора параметром не принимают, поэтому страница не может передать
@@ -80,16 +86,20 @@ export {
 /** Статья или раздел найдены по номеру, но адрес устарел: страница отвечает перенаправлением на to (внутренний путь). */
 export type ReaderMoved = { kind: 'moved'; to: string };
 
-/** Порядок языков, если статьи нет на языке страницы (FR-SOL-10, KB-64): узбекский, русский, английский. */
-const READER_FALLBACK: readonly Locale[] = ['uz', 'ru', 'en'];
+/**
+ * Система читает только то, чего посетитель не видит и что не является текстом статьи (общие ограничения плана K3):
+ * строку перенаправления и файл после проверки видимой копии. Признак архивной статьи читает core/reader-pages.ts.
+ */
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.public' };
+
+/**
+ * Открытая зона: читает посетитель, адреса /{locale}/kb/..., архивной признаётся только статья, бывшая публичной
+ * (номер клиентской и внутренней статьи не выдаёт себя перенаправлением, решение 4 плана K3).
+ */
+const PUBLIC_ZONE: ReaderZone = Object.freeze({ reader: VISITOR, articlePath: publicArticlePath, sectionPath: publicSectionPath, archivedAudiences: ['public'] as const });
 
 const localeInput = z.strictObject({ locale: z.enum(LOCALES) });
 const refInput = z.strictObject({ ref: z.string().max(200), locale: z.enum(LOCALES) });
-
-function notImplemented(name: string, task: string, ...args: unknown[]): never {
-  void args;
-  throw new Error(`не реализовано: ${name} (веха K3, ${task})`);
-}
 
 /** Главная открытой справки: публичные пространства и их разделы. */
 export async function publicHome(input: { locale: Locale }): Promise<ReaderHome> {
@@ -99,51 +109,105 @@ export async function publicHome(input: { locale: Locale }): Promise<ReaderHome>
 }
 
 /**
- * Раздел по адресу /kb/s/{ref}. Не адрес раздела и раздел, не видимый посетителю: null. Перенаправление на
- * действующий адрес (другой slug, прежний адрес из hdk_redirects) добавляет поток А, задача А2.
+ * Раздел по адресу /kb/s/{ref}. Не адрес раздела и раздел, не видимый посетителю: null. Раздел найден по номеру, а
+ * slug в адресе другой (прежнее название, адрес без slug): moved на действующий адрес (KB-42).
  */
 export async function publicSection(input: { ref: string; locale: Locale }): Promise<ReaderSection | ReaderMoved | null> {
   const parsed = refInput.safeParse(input);
-  const ref = parsed.success ? parseSectionRef(parsed.data.ref) : null;
-  if (!parsed.success || !ref) return null;
-  return withActor(VISITOR, (tx) => sectionByNumberTx(tx, ref.number, parsed.data.locale));
+  if (!parsed.success) return null;
+  return resolveSection(PUBLIC_ZONE, parsed.data.ref, parsed.data.locale);
 }
 
 /**
  * Статья по адресу /kb/a/{ref} на языке страницы или по цепочке языков. Клиентская, внутренняя, архивная статья,
- * черновик и неверный номер неотличимы: null. Перенаправление на действующий адрес и на замену архивной статьи
- * добавляет поток А, задача А2.
+ * черновик и неверный номер неотличимы: null. Статья найдена по номеру, а slug в адресе другой (прежний заголовок,
+ * адрес без slug): moved на действующий адрес. Архивная публичная статья с заменой, видимой посетителю: moved на
+ * замену; без видимой замены null (страницы "больше не действует" в открытой зоне нет, решение 4 плана K3).
  */
 export async function publicArticlePage(input: { ref: string; locale: Locale }): Promise<ReaderArticle | ReaderMoved | null> {
   const parsed = refInput.safeParse(input);
-  const ref = parsed.success ? parseSolutionRef(parsed.data.ref) : null;
-  if (!parsed.success || !ref) return null;
-  const locales = [parsed.data.locale, ...READER_FALLBACK.filter((l) => l !== parsed.data.locale)];
-  return withActor(VISITOR, (tx) => articleByNumberTx(tx, ref.number, locales));
+  if (!parsed.success) return null;
+  const { ref, locale } = parsed.data;
+  const found = await resolveArticle(PUBLIC_ZONE, ref, locale);
+  if (found?.kind !== 'archived') return found;
+  return found.replacement ? { kind: 'moved', to: publicArticlePath(locale, found.replacement.number, found.replacement.slug) } : null;
 }
 
+const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
+
 /**
- * Ссылки-блоки на статьи в документе открытой страницы: заголовок и адрес только у статей, копия которых видна
- * посетителю. Невидимой статьи в ответе нет (K-T3). Тело: поток А, задача А3.
+ * Ссылки-блоки на статьи в документе открытой страницы: вход { numbers, locale }, заголовок и адрес только у статей,
+ * копия которых видна посетителю. Невидимой статьи и статьи скрытого вида в ответе нет: страница показывает "Статья
+ * недоступна" без заголовка (K-T3).
  */
 export async function publicArticleLinks(input: unknown): Promise<Map<number, { title: string; href: string }>> {
-  return notImplemented('publicArticleLinks', 'поток А, задача А3', input);
+  const parsed = linksInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const { numbers, locale } = parsed.data;
+  const targets = await withActor(VISITOR, (tx) => readerLinkTargetsTx(tx, numbers, locale));
+  return new Map([...targets].map(([number, target]) => [number, { title: target.title, href: publicArticlePath(locale, number, target.slug) }]));
 }
+
+const fileInput = z.strictObject({ ref: z.string().max(200), fileId: z.uuid() });
 
 /**
  * GET /kb/a/{ref}/files/{id}: файл, упомянутый в file_ids копии, видимой посетителю; иначе 404 (решение 7 плана K3).
- * Тело: поток А, задача А3.
+ * Файл клиентской и внутренней статьи, файл черновика, файл другой статьи и неверный адрес неразличимы (K-I11). Строку
+ * файла читает система после проверки копии посетителем, как в кабинете (api/client.ts). Заголовки кеша ответа
+ * ставит streamMediaResponse (без кеша); правило кеша открытой зоны задаёт поток Г.
  */
 export async function publicArticleFileResponse(input: { ref: string; fileId: string }): Promise<Response> {
-  return notImplemented('publicArticleFileResponse', 'поток А, задача А3', input);
+  const parsed = fileInput.safeParse(input);
+  const ref = parsed.success ? parseSolutionRef(parsed.data.ref) : null;
+  if (!parsed.success || !ref) return problemResponse(404, 'not_found');
+  const id = parsed.data.fileId.toLowerCase();
+  if (!(await withActor(VISITOR, (tx) => readerHasFileTx(tx, ref.number, id)))) return problemResponse(404, 'not_found');
+  const file = await withActor(SYSTEM, (tx) => mediaByIdTx(tx, id));
+  if (!file) return problemResponse(404, 'not_found');
+  return streamMediaResponse(file);
 }
 
+/** Путь запроса с языком: /{locale}/kb/... Отрезки тем же правилом, что from_path в базе (hdk_redirects_c2). */
+const REDIRECT_PATH = new RegExp(`^/(${LOCALES.join('|')})(/kb(?:/[a-z0-9][a-z0-9._-]*)+)$`);
+const REDIRECT_PATH_MAX = 300;
+const redirectInput = z.strictObject({ path: z.string().max(REDIRECT_PATH_MAX) });
+
 /**
- * Прежний адрес под /kb/ по таблице hdk_redirects: внутренний путь действующего адреса или null. Цель читает
- * посетитель: цель не видна, значит null без заголовка (K-I14). Тело: поток А, задача А2.
+ * Прежний адрес под /kb/ по таблице hdk_redirects. path: полный путь запроса с языком (/ru/kb/old/page), без строки
+ * запроса. Ответ: внутренний путь действующего адреса с тем же языком или null. В таблице пути лежат без языка.
+ * Строку читает система, цель читает посетитель: статья или раздел цели ему не видны, значит null без заголовка и без
+ * адреса из заголовка (K-I14). Путь не по правилу (нет языка, кодированная черта, строка запроса): null.
  */
 export async function publicRedirect(input: { path: string }): Promise<string | null> {
-  return notImplemented('publicRedirect', 'поток А, задача А2', input);
+  const parsed = redirectInput.safeParse(input);
+  const match = parsed.success ? REDIRECT_PATH.exec(parsed.data.path) : null;
+  if (!parsed.success || !match) return null;
+  const locale = match[1] as Locale;
+  const row = await withActor(SYSTEM, (tx) => redirectByPathTx(tx, match[2]!));
+  if (!row) return null;
+  const to = await redirectTarget(row, locale);
+  // Цель совпала с запросом: петли не отдаём.
+  if (!to || to === parsed.data.path) return null;
+  await withActor(SYSTEM, (tx) => countHitTx(tx, row.redirectId));
+  return to;
+}
+
+/** Действующий адрес цели строки для посетителя. Цель по адресу статьи или раздела проходит то же чтение, что страница. */
+async function redirectTarget(row: { toArticleId: string | null; toPath: string | null }, locale: Locale): Promise<string | null> {
+  if (row.toArticleId) {
+    const articleId = row.toArticleId;
+    const address = await withActor(VISITOR, (tx) => readerAddressByIdTx(tx, articleId, locale));
+    return address ? publicArticlePath(locale, address.number, address.slug) : null;
+  }
+  if (!row.toPath) return null;
+  const page = /^\/kb\/(a|s)\/([^/]+)$/.exec(row.toPath);
+  if (!page) return `/${locale}${row.toPath}`;
+  if (page[1] === 's') {
+    const section = await resolveSection(PUBLIC_ZONE, page[2]!, locale);
+    return section ? (section.kind === 'moved' ? section.to : publicSectionPath(locale, section.number, section.slug)) : null;
+  }
+  const article = await publicArticlePage({ ref: page[2]!, locale });
+  return article ? (article.kind === 'moved' ? article.to : publicArticlePath(locale, article.number, article.slug)) : null;
 }
 
 /** Записи ленты /kb/feed.xml на языке ленты: только публичные копии. */

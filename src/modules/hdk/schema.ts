@@ -589,3 +589,20 @@ export const kbReviewComments = pgTable('hdk_review_comments', {
   resolvedOn: timestamp('resolved_on', { withTimezone: true }),
   ...stampColumns,
 });
+
+// Веха K3, поток А, задача А2 (миграция 0182, решение 0230).
+
+/** Прежние адреса справки, которые не найти по номеру (KB-42). Читает и пишет только система. */
+export const kbRedirects = pgTable('hdk_redirects', {
+  redirectId: uuid('redirect_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  /** Цель: статья. Пусто, если цель это путь. */
+  toArticleId: uuid('to_article_id'),
+  /** Прежний путь без языка, под /kb/. */
+  fromPath: text('from_path').notNull(),
+  /** Цель: внутренний путь справки без языка. Пусто, если цель это статья. */
+  toPath: text('to_path'),
+  hits: bigint('hits', { mode: 'number' }).notNull().default(0),
+  ...stampColumns,
+});

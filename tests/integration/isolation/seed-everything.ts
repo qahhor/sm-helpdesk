@@ -168,6 +168,8 @@ export async function seedEverything() {
   // Отметка распределения по разделам модулей (решение 0199): её видит только система.
   await pools.root.query(`insert into hdk_space_distributions (space_id) select space_id from hdk_spaces where code = 'clients'`);
   await pools.root.query(`insert into hdk_suggest_misses (session_id, locale, query_text) values (uuidv7(), 'ru', 'отчёт не открывается')`);
+  // Прежний адрес справки (веха K3, миграция 0182): строку видит только система.
+  await pools.root.query(`insert into hdk_redirects (from_path, to_path) values ('/kb/old/page', '/kb')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).

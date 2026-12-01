@@ -16,7 +16,7 @@ import { type AnswerBlock, answerByTokenTx, articleHitsTx, cleanupAnswersTx, loa
 import { HdkError } from '../error';
 import type { AnswerPick, KbArticleHit, OfferedPart } from '../kb-search-types';
 import { type AnswerLeadId, type AnswerStatus, KB_ANSWER_ENABLED_SETTING, type KbActorKind } from '../pref';
-import { type AnswerOfferedRef, kbAnswerCache, kbAnswers } from '../schema';
+import { type AnswerOfferedRef, kbAnswerCache, kbAnswers, kbSearchLog } from '../schema';
 import { searchKbAs } from './kb-search';
 import { markSearchAnswer, rateSearchAnswer } from './search-log';
 
@@ -122,7 +122,8 @@ const refsOf = (offered: readonly OfferedPart[]): AnswerOfferedRef[] =>
  */
 export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerDeps): Promise<AskResult> {
   const question = cleanQuestion(input.question);
-  const logId = input.logId ?? null;
+  // Строки журнала поиска могло не быть или её удалила очистка: тогда ответ без ссылки на неё (находка B-M2).
+  const logId = input.logId ? await existingLogId(input.logId) : null;
   const none = async (articles: KbArticleHit[]): Promise<AskResult> => {
     if (logId) await markSearchAnswer({ logId, answered: false });
     return { status: 'no_answer', articles };
@@ -152,6 +153,12 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
   // Идентификаторы клиента живут только в данных задачи (решение 11 плана K4): в строке ответа их нет.
   await enqueue('kb.answer', { answerId, ...(reader.type === 'client' ? { userId: reader.userId, orgId: reader.orgId } : {}) });
   return { status: 'pending', answerId, pollToken };
+}
+
+/** Идентификатор строки журнала поиска, если строка есть (читает система: у читателя чтения журнала нет). */
+async function existingLogId(logId: string): Promise<string | null> {
+  const [row] = await withActor(SYSTEM, (tx) => tx.select({ logId: kbSearchLog.logId }).from(kbSearchLog).where(eq(kbSearchLog.logId, logId)).limit(1));
+  return row?.logId ?? null;
 }
 
 /** Сохранённый ответ посетителю с действующими версиями: блоки читаются от имени посетителя. Устаревший удаляется. */

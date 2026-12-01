@@ -113,3 +113,32 @@ test('schema, method, media type and body size', async () => {
   expect((await handleKbAnswerRequest(get({ zone: 'site' }), d)).status).toBe(400);
   expect((await handleKbAnswerRequest(get({ zone: 'site', answerId: 'nope', pollToken: 'nope' }), d)).status).toBe(400);
 });
+
+test('cabinet: a question of a client whose organization has AI processing off never reaches the model', async () => {
+  // Проход исправлений K3 и K4, находка B-I3 (решение 0239): отказ организации от AI-обработки действует там, где клиент
+  // известен (кабинет, виджет, обращения). Открытая справка анонимна и подчиняется правилам посетителя.
+  const stub = new StubAiClient();
+  setAiClientForTests(stub);
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
+  const asked = await handleKbAnswerRequest(post('portal', { question: 'Как закрыть смену в кассе?', locale: 'ru' }), deps(asClient()));
+  expect(asked.status).toBe(200);
+  const body = (await asked.json()) as { status: string; articles: { number: number }[] };
+  expect(body.status).toBe('no_answer');
+  expect(body.articles.map((a) => a.number)).toContain(clients.number);
+  expect(jobs.sent.filter((job) => job.name === 'kb.answer')).toHaveLength(0);
+  await runJobs();
+  expect(stub.calls).toHaveLength(0);
+  expect((await pools.root.query(`select count(*)::int as n from hda_runs where purpose in ('kb_answer', 'kb_answer_public')`)).rows[0].n).toBe(0);
+  expect((await pools.root.query(`select count(*)::int as n from hdk_answers`)).rows[0].n).toBe(0);
+});
+
+test('a question with an unknown search log entry is answered as usual, without the link', async () => {
+  // Проход исправлений K3 и K4, находка B-M2: строка журнала поиска могла быть удалена очисткой или не существовать.
+  for (const zone of ['site', 'portal'] as const) {
+    await pools.root.query(`delete from hdc_rate_limits`);
+    const asked = await handleKbAnswerRequest(post(zone, { question: `Как закрыть смену в кассе ${zone}?`, locale: 'ru', logId: randomUUID() }), deps(asClient()));
+    expect(asked.status, zone).toBe(200);
+    expect(((await asked.json()) as { status: string }).status, zone).toBe('pending');
+  }
+  expect((await pools.root.query(`select count(*)::int as n from hdk_answers where search_log_id is null`)).rows[0].n).toBe(2);
+});

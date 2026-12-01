@@ -1,6 +1,7 @@
 import 'server-only';
 import { createTranslator } from 'next-intl';
 import * as z from 'zod';
+import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
 import { type StaffContext, writeAudit } from '@/modules/hdc/api';
@@ -10,7 +11,7 @@ import en from '../../../../messages/en.json';
 import ru from '../../../../messages/ru.json';
 import uz from '../../../../messages/uz.json';
 import { articleByNumberTx } from '../core/editor';
-import { flagNeedsFixTx } from '../core/freshness';
+import { markNeedsReviewTx } from '../core/freshness';
 import { levelTx } from '../core/spaces';
 import { insertNoteTx } from '../core/staff-notes';
 import { HdkError } from '../error';
@@ -23,10 +24,11 @@ import { ARTICLE_NUMBER_MAX, KB_LEVELS } from '../pref';
 // Новой таблицы нет. Клиент заметку не видит: политик клиента у заметок нет.
 //
 // Заметку пишет сотрудник от своего имени с уровнем автора (2) в пространстве статьи: так требует политика заметок
-// (миграция 0153). Пометку актуальности ниже уровня 4 сотрудник напрямую поставить не может (триггер
-// app.hdk_articles_freshness_guard), поэтому её ставит узкая функция базы app.kb_flag_needs_fix (миграция 0218) в той же
-// транзакции, что заметка; журнал kb.needs_review_marked и задача владельцу там же (решение 0239 вместо пункта 14 0237).
+// (миграция 0153). Пометку актуальности ниже уровня 4 сотрудник поставить не может (триггер
+// app.hdk_articles_freshness_guard), поэтому её ставит система следующей транзакцией, как пометку по оценкам читателей
+// (kb.feedback_apply); журнал kb.needs_review_marked пишет она же (решение 0237, пункт о двух транзакциях).
 
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.article_flag' };
 const MESSAGES = { ru, uz, en } as const;
 
 /** Комментарий пометки: до 1000 знаков (решение 18 плана K4). */
@@ -53,16 +55,15 @@ export async function flagArticle(ctx: StaffContext, input: unknown): Promise<{ 
   if (!ticket) throw new HdkError('not_found');
   const t = createTranslator({ locale: data.locale, messages: MESSAGES[data.locale], namespace: 'agent.ticket.articleFlag' });
   const body = t('noteBody', { ticket: `SUP-${ticket.number}`, comment: data.comment });
-  const actor = ctx.actor;
-  const marked = await withActor(actor, async (tx) => {
+  const article = await withActor(ctx.actor, async (tx) => {
     const found = await articleByNumberTx(tx, data.number);
     if (!found) throw new HdkError('not_found');
     if ((await levelTx(tx, found.spaceId)) < KB_LEVELS.author) throw new HdkError('forbidden');
     const noteId = await insertNoteTx(tx, found.articleId, body);
     // В журнале только номера статьи и обращения и заметка: текст комментария остаётся в заметке.
     await writeAudit(tx, { action: 'kb.flagged_from_ticket', objectType: 'article', objectId: found.articleId, diff: { number: found.number, ticket: ticket.number, noteId } });
-    // Пометка, её журнал и задача владельцу в той же транзакции (решение 0239): сбой не оставит заметку без пометки.
-    return flagNeedsFixTx(tx, found.articleId, actor.userId);
+    return found;
   });
-  return { marked };
+  const marked = await withActor(SYSTEM, (tx) => markNeedsReviewTx(tx, { reason: 'feedback', articleIds: [article.articleId] }, ctx.actor.userId));
+  return { marked: marked > 0 };
 }

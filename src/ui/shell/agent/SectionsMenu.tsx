@@ -1,30 +1,19 @@
 'use client';
 
 import { ChevronDown, Menu } from 'lucide-react';
-import { Link } from '@/i18n/navigation';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
-} from '@/ui/components/dropdown-menu';
+import { lazy, Suspense, useState } from 'react';
+import { SECTIONS_TRIGGER } from '@/ui/menu-trigger';
 
 export type NavGroupView = { key: string; label: string; items: { key: string; href: string; label: string }[] };
 
-const triggerClass =
-  'inline-flex h-control-small items-center gap-1 rounded-control px-3 text-sm font-medium outline-none ' +
-  'hover:bg-header-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-header-foreground/10';
+/** Свёрнутая кнопка "Разделы": одно меню со всеми группами. */
+export const ALL_SECTIONS = '*';
 
-function Items({ group, emptyLabel }: { group: NavGroupView; emptyLabel: string }) {
-  if (group.items.length === 0) return <DropdownMenuItem disabled>{emptyLabel}</DropdownMenuItem>;
-  return group.items.map((item) => (
-    <DropdownMenuItem key={item.key} asChild>
-      <Link href={item.href}>{item.label}</Link>
-    </DropdownMenuItem>
-  ));
-}
+// Сами меню (Radix с расчётом места на экране) в первый экран рабочего места не входят, как меню пользователя и
+// языка: код подгружается, когда сотрудник навёл указатель, перешёл на кнопку с клавиатуры или нажал её (план W15,
+// B1.3: запас бюджета скриптов первого экрана; tests/e2e/budget-agent.spec.ts).
+const loadMenus = () => import('./SectionsMenuContent');
+const SectionsMenuContent = lazy(loadMenus);
 
 /**
  * Группы разделов в верхней панели. Шире 1200 px пять кнопок, у каждой своё меню.
@@ -32,37 +21,42 @@ function Items({ group, emptyLabel }: { group: NavGroupView; emptyLabel: string 
  * значок, название читает программа экранного доступа.
  */
 export function SectionsMenu({ groups, sectionsLabel, emptyLabel }: { groups: NavGroupView[]; sectionsLabel: string; emptyLabel: string }) {
-  return (
+  // Ключ нажатой кнопки: с него меню загружены и остаются на странице, меню этой кнопки открыто сразу.
+  const [opened, setOpened] = useState<string | null>(null);
+  const trigger = (key: string) => ({
+    type: 'button' as const,
+    'aria-haspopup': 'menu' as const,
+    'aria-expanded': false,
+    'aria-busy': opened === key,
+    'data-state': 'closed',
+    className: SECTIONS_TRIGGER,
+    onPointerEnter: loadMenus,
+    onFocus: loadMenus,
+    onClick: () => setOpened(key),
+  });
+  const buttons = (
     <>
       <div className="hidden items-center gap-1 nav-full:flex">
         {groups.map((group) => (
-          <DropdownMenu key={group.key}>
-            <DropdownMenuTrigger className={triggerClass}>
-              {group.label}
-              <ChevronDown className="size-4" aria-hidden />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" aria-label={group.label}>
-              <Items group={group} emptyLabel={emptyLabel} />
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button key={group.key} {...trigger(group.key)}>
+            {group.label}
+            <ChevronDown className="size-4" aria-hidden />
+          </button>
         ))}
       </div>
       <div className="nav-full:hidden">
-        <DropdownMenu>
-          <DropdownMenuTrigger className={triggerClass}>
-            <Menu className="size-5" aria-hidden />
-            <span className="max-tablet:sr-only">{sectionsLabel}</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" aria-label={sectionsLabel}>
-            {groups.map((group) => (
-              <DropdownMenuGroup key={group.key}>
-                <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
-                <Items group={group} emptyLabel={emptyLabel} />
-              </DropdownMenuGroup>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <button {...trigger(ALL_SECTIONS)}>
+          <Menu className="size-5" aria-hidden />
+          <span className="max-tablet:sr-only">{sectionsLabel}</span>
+        </button>
       </div>
     </>
+  );
+
+  if (opened === null) return buttons;
+  return (
+    <Suspense fallback={buttons}>
+      <SectionsMenuContent groups={groups} sectionsLabel={sectionsLabel} emptyLabel={emptyLabel} opened={opened} />
+    </Suspense>
   );
 }

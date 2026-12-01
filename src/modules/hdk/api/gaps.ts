@@ -26,10 +26,11 @@ import { maskQuery } from './misses';
 // заново: повтор задачи счёт не удваивает, а пропущенная ночь не теряет появлений. Читает сотрудник с уровнем 2 хотя
 // бы в одном пространстве, состояние меняет уровень 3; смена состояния пишет журнал аудита той же транзакцией. Кеша нет.
 //
-// Темы из заголовков обращений (источники ticket и ai_handoff) видит и меняет только сотрудник, который ведёт
-// обращения (app.staff_can_write_tickets: agent_l1, agent_l2, care, admin), а не любой с уровнем 2 в базе знаний:
-// маска данных не снимает имена людей и названия компаний, написанные словами (решение координатора, 0234). Правило
-// держат список, смена состояния и черновик из темы; политика hdk_gaps его пока не держит (0234).
+// Темы из заголовков обращений (источники ticket и ai_handoff) видит и меняет только сотрудник, которому открыто
+// чтение обращений (то же app.is_internal(), что политика hdt_tickets_internal_select, 0021), а не любой с уровнем 2
+// в базе знаний: маска данных не снимает имена людей и названия компаний, написанные словами (решение 0234, п. 22).
+// Сейчас обращения читает каждая роль сотрудника, поэтому правило никого не отрезает; оно следует за правом чтения
+// обращений, если его сузят. Правило держат список, смена состояния и черновик из темы.
 
 export { GAP_SOURCES, GAP_STATUSES, type GapSource, type GapStatus } from '../pref';
 
@@ -91,12 +92,12 @@ const TICKET_SOURCES: readonly GapSource[] = ['ticket', 'ai_handoff'];
 type Rights = { read: boolean; decide: boolean; sources: GapSource[] };
 
 /**
- * Права сотрудника в транзакции актора: уровни тем же app.kb_spaces, что политики hdk_gaps; право вести обращения
- * той же app.staff_can_write_tickets, что политики обращений (0021). sources: источники тем, которые ему видны.
+ * Права сотрудника в транзакции актора: уровни тем же app.kb_spaces, что политики hdk_gaps; право читать обращения
+ * тем же app.is_internal(), что политика hdt_tickets_internal_select (0021). sources: источники тем, которые ему видны.
  */
 async function rightsTx(tx: Tx): Promise<Rights> {
   const rows = await tx.execute<{ read: boolean | null; decide: boolean | null; tickets: boolean | null }>(
-    sql`select cardinality(app.kb_spaces(${KB_LEVELS.author})) > 0 as read, cardinality(app.kb_spaces(${KB_LEVELS.reviewer})) > 0 as decide, app.staff_can_write_tickets() as tickets`,
+    sql`select cardinality(app.kb_spaces(${KB_LEVELS.author})) > 0 as read, cardinality(app.kb_spaces(${KB_LEVELS.reviewer})) > 0 as decide, app.is_internal() as tickets`,
   );
   const read = rows.rows[0]?.read === true;
   const tickets = rows.rows[0]?.tickets === true;
@@ -113,7 +114,7 @@ export async function gapRights(ctx: StaffContext): Promise<{ read: boolean; dec
 
 /**
  * Источники тем, видимые сотруднику, в порядке GAP_SOURCES: без уровня 2 пусто; темы из заголовков обращений только
- * у того, кто ведёт обращения. Экран показывает фильтр только по ним.
+ * у того, кто читает обращения. Экран показывает фильтр только по ним.
  */
 export async function gapSources(ctx: StaffContext): Promise<GapSource[]> {
   if (ctx?.actor?.type !== 'staff') return [];

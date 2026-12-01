@@ -27,3 +27,12 @@ export async function fillSummary(page: Page, number: number, text = SUMMARY, lo
     .toBe(text);
   await expect(page.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
 }
+
+/**
+ * Запуск фоновой задачи с расписанием раньше её часа (kb.freshness идёт раз в сутки): в очередь pg-boss ставится одна
+ * задача, её берёт фоновый процесс прогона. У таких очередей одна ждущая задача на очередь (policy short): если она
+ * уже стоит, новая не нужна. Итог ждёт вызывающий по своей строке в базе и при надобности зовёт помощника снова.
+ */
+export async function queueJob(name: 'kb.freshness'): Promise<void> {
+  await dbRows(`insert into pgboss.job (name, data, policy) values ($1, '{}', 'short') on conflict do nothing`, [name]);
+}

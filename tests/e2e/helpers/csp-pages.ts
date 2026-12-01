@@ -180,6 +180,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(dev)/dev/editor/sample-image', path: '/ru/dev/editor/sample-image', who: 'admin' },
   { route: '[locale]/(portal)/help/a/[ref]/files/[id]', path: `/ru/help/a/{helpRef}/files/${NO_ID}`, who: 'client' },
   { route: '[locale]/(public)/kb/a/[ref]/files/[id]', path: `/ru/kb/a/{publicRef}/files/${NO_ID}`, who: 'guest' },
+  // Лента RSS открытой справки (веха K3, задача Г2): XML без страницы.
+  { route: '[locale]/(public)/kb/feed.xml', path: '/ru/kb/feed.xml', who: 'guest' },
   { route: '[locale]/(portal)/ideas/[number]/files/[id]', path: `/ru/ideas/{idea}/files/${NO_ID}`, who: 'client' },
   // Код привязки Telegram создаётся только по переходу со страницы портала: без входа здесь перенаправление.
   { route: '[locale]/(portal)/settings/telegram', path: '/ru/settings/telegram', who: 'guest' },

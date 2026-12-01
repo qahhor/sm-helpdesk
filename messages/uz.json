@@ -6702,6 +6702,10 @@
     },
     "archived": {
       "replacement": "Uning o'rniga o'qing:"
+    },
+    "feed": {
+      "title": "Smartup yordami: yangi maqolalar",
+      "description": "Smartup yordamidagi yangi va yangilangan maqolalar"
     }
   },
   "kbFeedback": {

@@ -6702,6 +6702,10 @@
     },
     "archived": {
       "replacement": "Read this instead:"
+    },
+    "feed": {
+      "title": "Smartup Help: new articles",
+      "description": "New and updated articles of Smartup Help"
     }
   },
   "kbFeedback": {

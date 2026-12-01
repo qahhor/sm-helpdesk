@@ -18,6 +18,7 @@ export const DATE_FORMAT_ALLOWED = {
   'src/cli/seed-pilot-schema.ts': 'проверка имени часового пояса в настройках пилота',
   'src/app/[locale]/(agent)/agent/settings/audit/page.tsx': 'смещение пояса и значение поля ввода даты фильтра журнала (ГГГГ-ММ-ДД)',
   'src/app/[locale]/(agent)/agent/settings/sla/page.tsx': 'год и месяц по поясу календаря для выбора месяца праздников',
+  'src/modules/hdk/feed.ts': 'дата RFC 822 в ленте RSS (pubDate, lastBuildDate): машинная запись по формату RSS 2.0, читает программа ленты (веха K3, задача Г2)',
 };
 
 const RULE = 'date-format';

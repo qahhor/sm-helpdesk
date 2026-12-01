@@ -6702,6 +6702,10 @@
     },
     "archived": {
       "replacement": "Вместо неё читайте:"
+    },
+    "feed": {
+      "title": "Справка Smartup: новые статьи",
+      "description": "Новые и обновлённые статьи справки Smartup"
     }
   },
   "kbFeedback": {

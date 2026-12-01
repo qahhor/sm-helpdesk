@@ -1,6 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
+import { getEnv } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { publicAnswerSpend } from '@/modules/hda/api/budget';
 import { consumeRateLimit, problemResponse } from '@/modules/hdc/api';
@@ -15,6 +16,7 @@ import { countHitTx, redirectByPathTx } from '../core/redirects';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
+import { buildRss } from '../feed';
 import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS } from '../pref';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
@@ -220,6 +222,23 @@ export async function publicFeed(input: { locale: Locale }): Promise<FeedItem[]>
   if (!parsed.success) throw new HdkError('invalid_input');
   return withActor(VISITOR, (tx) => feedItemsTx(tx, parsed.data.locale));
 }
+
+/**
+ * GET /{locale}/kb/feed.xml (веха K3, задача Г2; KB-30, K-I10): лента RSS 2.0 на языке адреса. Тексты канала (название
+ * и описание) маршрут берёт из messages/*.json и передаёт сюда; записи читает посетитель (publicFeed). Неверный язык:
+ * 404. Сессию не читает, кук не ставит; заголовки кеша открытой зоны задаёт поток Г (Г4).
+ */
+export async function publicFeedResponse(input: { locale: string }, channel: { title: string; description: string }): Promise<Response> {
+  const parsed = localeInput.safeParse(input);
+  const texts = feedChannelInput.safeParse(channel);
+  if (!parsed.success || !texts.success) return problemResponse(404, 'not_found');
+  const { locale } = parsed.data;
+  const items = await publicFeed({ locale });
+  const xml = buildRss({ base: getEnv().HUB_URL, locale, ...texts.data }, items);
+  return new Response(xml, { status: 200, headers: { 'content-type': 'application/rss+xml; charset=utf-8' } });
+}
+
+const feedChannelInput = z.strictObject({ title: z.string().min(1).max(200), description: z.string().max(500) });
 
 // Свободного текста у посетителя нет (решение 9 плана K3): поля comment в схеме нет, strictObject его отклоняет.
 const feedbackInput = z.strictObject({

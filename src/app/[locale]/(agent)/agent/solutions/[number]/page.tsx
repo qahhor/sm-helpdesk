@@ -10,7 +10,7 @@ import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/mod
 import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
-import { solutionSignatures } from '@/modules/hdk/api/signatures';
+import { canBindSolutionSignatures, solutionSignatures } from '@/modules/hdk/api/signatures';
 import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
@@ -108,10 +108,10 @@ const SCREENSHOT_KEYS = [
 ] as const satisfies readonly (keyof ScreenshotLabels)[];
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'no_original']);
 const FLOW_DONE = new Set(['submitted', 'withdrawn', 'rejected', 'published', 'scheduled', 'replied', 'resolved']);
-const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first']);
+const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address']);
 const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
 // Список здесь, а не в ReviewPanel: значение из файла 'use client' сервер получает ссылкой, а не массивом.
-const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first'] as const satisfies readonly NotAllowedReason[];
+const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first', 'block_review', 'address'] as const satisfies readonly NotAllowedReason[];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'ai_phrase'] as const;
 
 export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string }> }) {
@@ -224,6 +224,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const threads = translation ? [] : await solutionSourceThreads(staff, { number: state.number });
   // Сигнатуры ошибок решения (задача 8): у статьи, а не у языка, поэтому только на экране оригинала.
   const signatures = translation ? [] : await solutionSignatures(staff, { number: state.number });
+  // Привязка сигнатур идёт от уровня в пространстве решения, а не от права черновика (волна W15, решения 0221 и 0224).
+  const canBind = translation ? false : await canBindSolutionSignatures(staff, { number: state.number });
   const takenNumber = taken && /^\d{1,12}$/.test(taken) ? taken : null;
   // Заметки для сотрудников (веха K1, задача 7): у статьи, а не у языка; имена авторов из справочника сотрудников.
   const [notes, directory] = await Promise.all([listNotes(staff, { number: state.number }), listStaffDirectory(staff)]);
@@ -312,9 +314,11 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       regulationHint: s('space.regulationHint'),
       space: s('space.space'),
       spaceHint: s('space.spaceHint'),
+      spaceHidden: s('space.spaceHidden'),
       section: s('space.section'),
       noSection: s('space.noSection'),
       apply: s('space.apply'),
+      cancel: s('space.cancel'),
       pending: s('space.pending'),
       moved: s('space.moved', { space: '{space}' }),
       conflict: s('space.conflict'),
@@ -714,7 +718,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                       <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.code')}</th>
                       <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.sample')}</th>
                       <th scope="col" className="px-3 py-2 text-start font-medium">{s('signatures.seen')}</th>
-                      {state.canWrite && <th scope="col" className="px-3 py-2" />}
+                      {canBind && <th scope="col" className="px-3 py-2" />}
                     </tr>
                   </thead>
                   <tbody>
@@ -723,7 +727,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                         <td className="px-3 py-3 font-mono whitespace-nowrap">{row.sampleCode ?? s('signatures.noCode')}</td>
                         <td className="px-3 py-3 break-words">{row.sampleMessage ?? s('signatures.noSample')}</td>
                         <td className="px-3 py-3">{s('signatures.seenValue', { orgs: row.orgCount, times: row.occurrences })}</td>
-                        {state.canWrite && (
+                        {canBind && (
                           <td className="px-3 py-3">
                             <form action={unbindSignatureAction}>
                               <input type="hidden" name="number" value={state.number} />
@@ -740,7 +744,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                 </table>
               </Card>
             )}
-            {state.canWrite && !state.archived && (
+            {canBind && !state.archived && (
               <Card>
                 <CardContent className="pt-4">
                   <form action={bindSignatureAction} className="flex flex-col gap-3" aria-label={s('signatures.addTitle')}>

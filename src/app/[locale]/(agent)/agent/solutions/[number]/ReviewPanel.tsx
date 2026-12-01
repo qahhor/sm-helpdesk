@@ -66,7 +66,7 @@ export type ReviewLabels = {
 };
 
 /** Причины отказа публикации по правилу пространства (core/publish.ts, итог not_allowed). */
-export type NotAllowedReason = 'review' | 'four_eyes' | 'public' | 'urgent_first';
+export type NotAllowedReason = 'review' | 'four_eyes' | 'public' | 'urgent_first' | 'block_review' | 'address';
 export type PublishResult = 'published' | 'not_ready' | 'conflict' | 'failed' | { notAllowed: NotAllowedReason };
 
 /** Разница с опубликованной версией перед подтверждением публикации (веха K1, задача 2). */

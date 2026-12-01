@@ -9,6 +9,7 @@ import {
   insertSectionTx,
   insertSpaceTx,
   levelsTx,
+  lockSectionNamesTx,
   markDistributedTx,
   levelTx,
   membersTx,
@@ -19,6 +20,7 @@ import {
   saveSectionTextsTx,
   saveSpaceTextsTx,
   sectionByIdTx,
+  sectionNamesTx,
   type SectionRow,
   sectionsTx,
   setLevelTx,
@@ -26,6 +28,7 @@ import {
   setSectionParentTx,
   setSpaceSettingTx,
   shiftSectionTx,
+  siblingNameTakenTx,
   spaceByCodeTx,
   type SpaceRow,
   spacesTx,
@@ -315,21 +318,31 @@ export async function setMemberLevel(ctx: StaffContext, input: unknown): Promise
   }
 }
 
-/** Новый раздел или правка: названия на языках, родитель, модуль. Глубину и пространство родителя проверяет база. */
+/**
+ * Новый раздел или правка: названия на языках, родитель, модуль. Глубину и пространство родителя проверяет база.
+ * Название, которое на том же языке уже носит другой раздел того же родителя: конфликт.
+ */
 export async function saveSection(ctx: StaffContext, input: unknown): Promise<{ sectionId: string; number: number }> {
   requireStaff(ctx);
   const data = parse(saveSectionInput, input);
   try {
     return await withActor(ctx.actor, async (tx) => {
       const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
+      // Одно название среди разделов одного родителя (долг 0193, пункт 9): проверка и запись под одной очередью.
+      await lockSectionNamesTx(tx, space.spaceId);
       let saved: { sectionId: string; number: number };
       if (data.sectionId) {
         const section = await sectionByIdTx(tx, data.sectionId);
         if (!section || section.spaceId !== space.spaceId) throw new HdkError('not_found');
+        if (await siblingNameTakenTx(tx, { spaceId: space.spaceId, parentId: data.parentId, exceptSectionId: section.sectionId, names: { ...(await sectionNamesTx(tx, section.sectionId)), ...data.names } }))
+          throw new HdkError('conflict');
         await setSectionParentTx(tx, section, data.parentId);
         if (data.moduleId !== undefined && data.moduleId !== section.moduleId) await setSectionModuleTx(tx, section.sectionId, data.moduleId);
         saved = { sectionId: section.sectionId, number: section.number };
-      } else saved = await insertSectionTx(tx, { spaceId: space.spaceId, parentId: data.parentId, moduleId: data.moduleId ?? null });
+      } else {
+        if (await siblingNameTakenTx(tx, { spaceId: space.spaceId, parentId: data.parentId, names: data.names })) throw new HdkError('conflict');
+        saved = await insertSectionTx(tx, { spaceId: space.spaceId, parentId: data.parentId, moduleId: data.moduleId ?? null });
+      }
       await saveSectionTextsTx(tx, saved.sectionId, data.names);
       await writeAudit(tx, {
         action: 'kb.section_saved',
@@ -345,7 +358,10 @@ export async function saveSection(ctx: StaffContext, input: unknown): Promise<{ 
   }
 }
 
-/** Раздел выше или ниже среди соседей или под другого родителя (кнопки экрана; перетаскивания нет). */
+/**
+ * Раздел выше или ниже среди соседей или под другого родителя (кнопки экрана; перетаскивания нет). Под родителя, где
+ * раздел с таким названием уже есть: конфликт.
+ */
 export async function moveSection(ctx: StaffContext, input: unknown): Promise<void> {
   requireStaff(ctx);
   const data = parse(moveSectionInput, input);
@@ -354,7 +370,15 @@ export async function moveSection(ctx: StaffContext, input: unknown): Promise<vo
       const section = await sectionByIdTx(tx, data.sectionId);
       if (!section) throw new HdkError('not_found');
       if ((await levelTx(tx, section.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
-      const moved = 'direction' in data ? await shiftSectionTx(tx, section, data.direction) : await setSectionParentTx(tx, section, data.parentId);
+      let moved: boolean;
+      if ('direction' in data) moved = await shiftSectionTx(tx, section, data.direction);
+      else {
+        // Под новым родителем название раздела должно быть свободно, как при сохранении.
+        await lockSectionNamesTx(tx, section.spaceId);
+        if (data.parentId !== section.parentId && (await siblingNameTakenTx(tx, { spaceId: section.spaceId, parentId: data.parentId, exceptSectionId: section.sectionId, names: await sectionNamesTx(tx, section.sectionId) })))
+          throw new HdkError('conflict');
+        moved = await setSectionParentTx(tx, section, data.parentId);
+      }
       if (!moved) return;
       await writeAudit(tx, {
         action: 'kb.section_moved',

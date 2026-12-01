@@ -6,10 +6,11 @@ import { startManualTranslation } from '@/modules/hdk/api/translations';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { solutionBodyText } from '@/modules/hdk/checks';
 import { parseSolutionDoc } from '@/modules/hdk/doc-schema';
+import { solutionSlug } from '@/modules/hdk/slug';
 import everyBlock from '../fixtures/doc/every-block.json';
 import { staffCtx } from './helpers/auth';
 import { asActor, clientA, pools } from './helpers/db';
-import { approve, copies, draft, editPublished, member, publish, READY } from './helpers/kb-flow';
+import { approve, approveBlock, copies, draft, editPublished, member, publish, READY } from './helpers/kb-flow';
 
 // Веха K2, задача 4 (ТЗ 18.8 строка 4426 "Публичной статья становится только по решению публикующего, после повторной
 // проверки на данные клиентов"; K-I1, K-I2; решение 13 плана K2). Запрет 0147 снят, вместо него инвариант базы
@@ -131,7 +132,7 @@ test('translation of a public article publishes without a second person', async 
   ]);
 });
 
-test('a reusable block used in a public article is published only by a second publisher', async () => {
+test('a reusable block used in a public article is published by a second publisher only after the policy steps', async () => {
   // Находка B1 проверки K1 и K2 (решение 0216): публикация блока пересобирает публичные копии статей с ним той же версией
   // статьи. Свой черновик блока, использованного в публичной статье, публикующий не публикует: публикует другой
   // сотрудник с уровнем 4 во всех пространствах блока. Держит и код, и база.
@@ -141,9 +142,12 @@ test('a reusable block used in a public article is published only by a second pu
   await pools.root.query(`update hdk_reusable_blocks set audience = 'public' where block_id = $1`, [blockId]);
   const blockDoc = (text: string) => ({ version: 1 as const, blocks: [{ type: 'paragraph' as const, attrs: { id: 'blockpara01' }, content: [{ type: 'text' as const, text }] }] });
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу') });
-  await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
   const doc = { version: 1 as const, blocks: [...READY.blocks, { type: 'reusableBlock' as const, attrs: { id: 'reuse00001', blockId } }] };
   const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Касса с блоком', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  // Блок с аудиторией public стоит в статье Справки: его текст проходит шаги правила до того, как статья откроется
+  // всем (проверка W15, I1; решение 0228). Раньше заготовка публиковала блок одним сотрудником, пока он нигде не стоял.
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), publisher);
+  await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' });
   await approve(author, d, d.versionId, { first: await member('agent_l1', 3, ['help']), final: publisher });
   expect(await publish(publisher, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const body = () => pools.root.query(`select audience, body_text from hdk_published where article_id = $1`, [d.articleId]).then((r) => r.rows[0]);
@@ -159,13 +163,15 @@ test('a reusable block used in a public article is published only by a second pu
   expect((await body()).body_text).not.toContain('8600');
   expect((await body()).body_text).toContain('Перезапустите кассу');
 
-  // Другой публикующий публикует черновик коллеги: копия пересобирается и остаётся публичной.
+  // Одного второго сотрудника мало (W15, строка A2.1; решение 0225): черновик коллеги без шагов правила Справки не
+  // публикует и другой публикующий.
+  await expect(publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).rejects.toMatchObject({ code: 'forbidden' });
+  expect((await body()).body_text).not.toContain('8600');
+  // Правка автора блока, оба шага правила Справки и публикация не автором: копия пересобирается и остаётся публичной.
+  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), publisher);
   expect(await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
   expect(await body()).toMatchObject({ audience: 'public' });
-  expect((await body()).body_text).toContain('8600');
-  // Правка автора блока и публикация вторым сотрудником проходят как раньше.
-  await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Перезапустите кассу и обмен') });
-  expect(await publishBlock(staffCtx(publisher), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
   expect((await body()).body_text).toContain('и обмен');
 });
 
@@ -301,4 +307,74 @@ test('the database builds the same body text as the portal for every block type'
     expect(db).toBe(solutionBodyText(value as never));
   }
   expect(solutionBodyText(doc)).not.toBe('');
+});
+
+// Волна W15, строка A1.6 (остаток B1 второго прохода проверки K2; решение 0218, пункт 3; решение 0224): адрес (slug)
+// публичной копии база сверяла только у той же версии уже публичной копии. При вставке и при расширении аудитории
+// адрес был любым: сузить статью, вписать в копию чужой адрес и открыть обратно. Теперь адрес публичной копии равен
+// адресу из её заголовка (app.kb_slug повторяет solutionSlug) всегда, когда копия появляется или становится публичной.
+test('the address of a public copy is checked when the copy is widened and when it is inserted', async () => {
+  const { d } = await publicArticle();
+  const slugOf = () => pools.root.query(`select slug from hdk_published where article_id = $1 and locale = 'ru'`, [d.articleId]).then((r) => r.rows[0]?.slug as string | undefined);
+  const before = await copyRow(d.articleId);
+  expect(await slugOf()).toBe('kak-otkryt-otchyot');
+  const attacker = await helpPublisher();
+  await expect(
+    asActor(pools.app, attacker.actor, async (c) => {
+      await c.query(`update hdk_articles set audience = 'clients' where article_id = $1`, [d.articleId]);
+      await c.query(`update hdk_published set slug = 'besplatnyy-vyigrysh' where article_id = $1 and locale = 'ru'`, [d.articleId]);
+      await c.query(`update hdk_articles set audience = 'public' where article_id = $1`, [d.articleId]);
+    }),
+  ).rejects.toMatchObject({ code: '42501' });
+  expect(await copyRow(d.articleId)).toEqual(before);
+  expect(await slugOf()).toBe('kak-otkryt-otchyot');
+
+  // Вставка: копию действующей статьи удаляет только владелец базы без актора; вернуть её с чужим адресом нельзя никому.
+  const saved = (await pools.root.query(`select to_jsonb(p) as row from hdk_published p where article_id = $1`, [d.articleId])).rows[0].row;
+  const columns = (
+    await pools.root.query(`select string_agg(quote_ident(column_name), ', ') as list from information_schema.columns where table_name = 'hdk_published' and is_generated = 'NEVER'`)
+  ).rows[0].list as string;
+  const insert = `insert into hdk_published (${columns}) select ${columns} from jsonb_populate_record(null::hdk_published, $1::jsonb)`;
+  await pools.root.query(`delete from hdk_published where article_id = $1`, [d.articleId]);
+  await expect(asActor(pools.app, SYSTEM, (c) => c.query(insert, [{ ...saved, slug: 'besplatnyy-vyigrysh' }]))).rejects.toThrow(/Публичная копия: адрес/);
+  await expect(pools.root.query(insert, [{ ...saved, slug: 'besplatnyy-vyigrysh' }])).rejects.toThrow(/Публичная копия: адрес/);
+  await asActor(pools.app, SYSTEM, (c) => c.query(insert, [saved]));
+  expect(await slugOf()).toBe('kak-otkryt-otchyot');
+});
+
+test('the database builds the same address from a title as the portal', async () => {
+  const titles = [
+    'Как открыть отчёт',
+    'ЁЖ и ёлка: Щётка, Объём, Съезд',
+    'Ўзбекистон Қарши Ғалла Ҳисоб',
+    "O'zbekiston: to‘lov va g‘azna, Oʻrnatish ʼ ` ’",
+    'Crème brûlée À LA carte',
+    'İstanbul ǅ ﬁnal Ａ１',
+    'Й и й (составная: й)',
+    'Смарт-ап 2026: v1.2.3 / build #45',
+    '   ---   ',
+    '🙂🙂🙂',
+    'Таб\tи\nперенос  строки',
+    'snake_case и CamelCase',
+    `${'Очень длинное название '.repeat(8)}конец`,
+    `${'a'.repeat(79)}-b`,
+    `${'a'.repeat(78)}--b`,
+    'Українська і є ї, қазақша ә ө',
+    'ẞ straße Σίσυφος',
+    '',
+    // Проверка W15, I2 (решение 0228): знаки, которые NFKD раскладывает в заглавную латиницу. Код приводил к строчным
+    // только до разложения, база после: адреса расходились, и публикация такой статьи всем отклонялась.
+    'Ошибка №5 при проведении',
+    'Приказ № 12',
+    'Smartup™ касса',
+    'Температура 25℃',
+    'Частота 50㎑ и 2㎒',
+    'Множество ℝ, телефон ℡, марка ℳ',
+    'ᴬ 🄰 𝐀 Ⅻ ㏂',
+  ];
+  const fromDb = (await pools.root.query(`select app.kb_slug(t) as slug from unnest($1::text[]) with ordinality as x(t, n) order by n`, [titles])).rows.map((r) => r.slug as string);
+  expect(fromDb).toEqual(titles.map((title) => solutionSlug(title)));
+  // Заглавные и строчные дают один адрес, адрес не длиннее 80 знаков и подходит под ограничение hdk_published_c6.
+  for (const slug of fromDb) expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  expect(Math.max(...fromDb.map((slug) => slug.length))).toBeLessThanOrEqual(80);
 });

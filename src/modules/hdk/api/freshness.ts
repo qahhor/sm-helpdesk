@@ -5,10 +5,10 @@ import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
 import { loadSlaConfig } from '@/modules/hdr/api';
 import { articleByNumberTx, type ArticleRow } from '../core/editor';
-import { confirmVerifiedTx, freshnessSweepTx, markNeedsReviewTx, setOwnerTx, type SweepReport } from '../core/freshness';
+import { confirmVerifiedTx, freshnessSweepTx, markExpiredTx, markNeedsReviewTx, setOwnerTx, type SweepReport } from '../core/freshness';
 import { levelTx } from '../core/spaces';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX } from '../pref';
+import { ARTICLE_NUMBER_MAX, FRESHNESS_BATCH } from '../pref';
 import type { Tx } from '@/db/client';
 
 // Модуль hdk, слой api: актуальность статьи (веха K2, задача 5; KB-21, SK7; решения 16, 17 плана K2, решение 0213).
@@ -71,8 +71,21 @@ export async function sendToVerification(ctx: StaffContext, input: unknown): Pro
   });
 }
 
-/** Ежедневная задача kb.freshness: рабочий календарь SLA для срока последующей проверки, остальное одной транзакцией. */
-export async function freshnessSweep(actor: SystemActor, now: Date = new Date()): Promise<SweepReport> {
+/**
+ * Ежедневная задача kb.freshness: рабочий календарь SLA для срока последующей проверки. Просроченные статьи помечаются
+ * порциями по FRESHNESS_BATCH, каждая в своей транзакции (W15, строка A2.4; долг K2 B12); передача управляющим и
+ * напоминания идут последней транзакцией. Сбой посреди дня оставляет помеченными готовые порции, следующий запуск
+ * продолжает с остальных.
+ */
+export async function freshnessSweep(actor: SystemActor, now: Date = new Date(), opts: { batch?: number } = {}): Promise<SweepReport> {
   const { calendar } = await loadSlaConfig(actor);
-  return withActor(actor, (tx) => freshnessSweepTx(tx, now, calendar));
+  const batch = Math.max(1, opts.batch ?? FRESHNESS_BATCH);
+  let marked = 0;
+  for (;;) {
+    const done = await withActor(actor, (tx) => markExpiredTx(tx, now, batch));
+    marked += done;
+    if (done < batch) break;
+  }
+  const rest = await withActor(actor, (tx) => freshnessSweepTx(tx, now, calendar));
+  return { ...rest, marked: marked + rest.marked };
 }

@@ -55,6 +55,77 @@ test('группа открывает своё меню', async ({ page }) => {
   await expect(page.getByRole('menu', { name: 'Знания' })).toBeVisible();
 });
 
+test('код меню разделов не загрузился: рабочее место на месте, второе нажатие открывает меню', async ({ page }) => {
+  // Проверка W15, I2 (решение 0228). Меню разделов подгружается по первому обращению к кнопке. Отказ загрузки (вышла
+  // новая сборка, оборвалась сеть) ронял весь макет рабочего места на экран ошибки, и повторное нажатие не помогало.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/ru/agent');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const heading = await page.getByRole('heading', { level: 1 }).innerText();
+  await page.waitForLoadState('networkidle');
+  // Всё, что страница запросит из скриптов после этого, это подгружаемый код: он не приходит.
+  let refused = 0;
+  await page.route('**/_next/static/**/*.js', (route) => {
+    refused += 1;
+    return route.abort();
+  });
+  const errors: string[] = [];
+  page.on('pageerror', (error) => void errors.push(String(error)));
+  const knowledge = page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Знания' });
+  await knowledge.click();
+  await expect(page.getByRole('navigation', { name: 'Разделы' }).getByRole('status')).toContainText('Меню не загрузилось');
+  expect(refused).toBeGreaterThan(0);
+  // Страница и панель те же: экрана ошибки нет, кнопки на месте.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(knowledge).toBeVisible();
+  expect(errors).toEqual([]);
+  // Сеть вернулась: то же нажатие открывает меню без перезагрузки страницы.
+  await page.unroute('**/_next/static/**/*.js');
+  await knowledge.click();
+  await expect(page.getByRole('menu', { name: 'Знания' })).toBeVisible();
+  // Открытое меню скрывает остальную страницу от программ экранного доступа: сообщение ищется по тексту.
+  await expect(page.getByText('Меню не загрузилось')).toHaveCount(0);
+});
+
+test('меню разделов с клавиатуры: Enter открывает и ставит фокус на первый пункт, Escape возвращает его на кнопку', async ({ page }) => {
+  // Проверка W15, M2 (решение 0228).
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/ru/agent');
+  const nav = page.getByRole('navigation', { name: 'Разделы' });
+  const knowledge = nav.getByRole('button', { name: 'Знания' });
+  // Первое открытие, код меню ещё не загружен: фокус с кнопки не теряется.
+  await knowledge.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Знания' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(knowledge).toBeFocused();
+  // Соседняя группа стрелкой вниз, как у меню: первый пункт в фокусе.
+  await page.keyboard.press('Tab');
+  const clients = nav.getByRole('button', { name: 'Клиенты' });
+  await expect(clients).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  const second = page.getByRole('menu', { name: 'Клиенты' });
+  await expect(second).toBeVisible();
+  await expect(second.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(clients).toBeFocused();
+});
+
+test('стрелка вниз открывает меню разделов и до первого нажатия', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/ru/agent');
+  const work = page.getByRole('navigation', { name: 'Разделы' }).getByRole('button', { name: 'Работа' });
+  await work.focus();
+  await page.keyboard.press('ArrowDown');
+  const menu = page.getByRole('menu', { name: 'Работа' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+});
+
 test('ниже 1024: упрощённый вид', async ({ page }) => {
   await page.setViewportSize({ width: 1023, height: 800 });
   await page.goto('/ru/agent');

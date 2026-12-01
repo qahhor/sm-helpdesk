@@ -90,6 +90,11 @@ export const NOTIFICATION_KINDS = [
   'kb_schedule_stale',
   'kb_verify_due',
   'kb_verify_escalated',
+  // Согласование повторно используемого блока публичной статьи (W15, строка A2.1; решение 0225): рецензенту запрос,
+  // авторам возврат и утверждение. Переход из колокольчика на страницу блока по payload.block; текста блока нет.
+  'kb_block_review_requested',
+  'kb_block_review_returned',
+  'kb_block_review_approved',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

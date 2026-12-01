@@ -13,7 +13,8 @@ import { articleByNumberTx } from '../core/editor';
 import { articleSignaturesTx, bindSignatureTx, type SignatureRow, noteSignatureTx, unbindSignatureTx } from '../core/signatures';
 import { HdkError } from '../error';
 import { kbErrorSignatures, kbSignatureOrgs } from '../schema';
-import { ARTICLE_NUMBER_MAX, KB_WRITER_ROLES } from '../pref';
+import { ARTICLE_NUMBER_MAX } from '../pref';
+import { canBindInSpaceTx } from './levels';
 import { normalizeErrorMessage, type TicketSignature } from '../signature';
 import { resolveErrorSignature, resolveStaffSignature } from './signature-text';
 
@@ -106,9 +107,17 @@ function requireStaff(ctx: StaffContext): void {
   if ((ctx?.actor as { type?: string } | undefined)?.type !== 'staff') throw new HdkError('forbidden');
 }
 
-function requireWriter(ctx: StaffContext): void {
-  requireStaff(ctx);
-  if (!(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdkError('forbidden');
+/**
+ * Решение по номеру под блокировкой для привязки сигнатуры. Право идёт от уровня в пространстве решения (решения 0221 и
+ * 0224), а не от роли: его проверяет та же функция базы, что и политики. Права нет: "нет прав" до блокировки строки.
+ */
+async function articleForBindTx(tx: Tx, number: number) {
+  const seen = await articleByNumberTx(tx, number);
+  if (!seen) throw new HdkError('not_found');
+  if (!(await canBindInSpaceTx(tx, seen.spaceId))) throw new HdkError('forbidden');
+  const article = await articleByNumberTx(tx, number, { lock: true });
+  if (!article) throw new HdkError('not_found');
+  return article;
 }
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -128,6 +137,19 @@ export async function solutionSignatures(ctx: StaffContext, input: unknown): Pro
   });
 }
 
+/**
+ * Может ли сотрудник привязывать сигнатуры к этому решению: право app.kb_can_bind в пространстве решения (решения 0221
+ * и 0224). Для страницы редактора: форма привязки есть ровно у того, чью запись база примет. Нет решения: ложь.
+ */
+export async function canBindSolutionSignatures(ctx: StaffContext, input: unknown): Promise<boolean> {
+  requireStaff(ctx);
+  const data = parse(z.strictObject({ number }), input);
+  return withActor(ctx.actor, async (tx) => {
+    const article = await articleByNumberTx(tx, data.number);
+    return article ? canBindInSpaceTx(tx, article.spaceId) : false;
+  });
+}
+
 export type BindOutcome = { status: 'bound' } | { status: 'taken'; number: number };
 
 /**
@@ -135,7 +157,7 @@ export type BindOutcome = { status: 'bound' } | { status: 'taken'; number: numbe
  * по строке списка "частые ошибки без решения". Сигнатура другого решения не перехватывается.
  */
 export async function bindSolutionSignature(ctx: StaffContext, input: unknown): Promise<BindOutcome> {
-  requireWriter(ctx);
+  requireStaff(ctx);
   const data = parse(bindInput, input);
   let target: { signatureId: string } | { signature: string; code: string; sample: string };
   if ('signatureId' in data) target = { signatureId: data.signatureId };
@@ -145,8 +167,7 @@ export async function bindSolutionSignature(ctx: StaffContext, input: unknown): 
     target = { signature: found.signature, code: found.code, sample: sampleOf(found) };
   }
   return withActor(ctx.actor, async (tx) => {
-    const article = await articleByNumberTx(tx, data.number, { lock: true });
-    if (!article) throw new HdkError('not_found');
+    const article = await articleForBindTx(tx, data.number);
     const result = await bindSignatureTx(tx, article.articleId, target);
     if (result.status === 'not_found') throw new HdkError('not_found');
     if (result.status === 'taken') return result;
@@ -158,11 +179,10 @@ export async function bindSolutionSignature(ctx: StaffContext, input: unknown): 
 
 /** Отвязка сигнатуры от решения. */
 export async function unbindSolutionSignature(ctx: StaffContext, input: unknown): Promise<void> {
-  requireWriter(ctx);
+  requireStaff(ctx);
   const data = parse(unbindInput, input);
   await withActor(ctx.actor, async (tx) => {
-    const article = await articleByNumberTx(tx, data.number, { lock: true });
-    if (!article) throw new HdkError('not_found');
+    const article = await articleForBindTx(tx, data.number);
     const signature = await unbindSignatureTx(tx, article.articleId, data.signatureId);
     if (signature) await writeAudit(tx, { action: 'solution.signature_unbound', objectType: 'solution', objectId: article.articleId, diff: { number: article.number, signature } });
   });

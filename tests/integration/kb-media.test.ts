@@ -9,7 +9,7 @@ import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor
 import { completeMedia, deleteMedia, listMedia, mediaStatus, presignMedia, saveMediaMeta, scanMedia, staffMediaFileResponse } from '@/modules/hdk/api/media';
 import { archiveSolution, publishSolution } from '@/modules/hdk/api/publish';
 import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reusable';
-import { approve, member, publish as publishAs } from './helpers/kb-flow';
+import { approve, approveBlock, member, publish as publishAs } from './helpers/kb-flow';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools, system } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -179,6 +179,23 @@ test('one image is used in two articles and stored once', async () => {
   const response = await staffMediaFileResponse(staffCtx(f.l1), { mediaId });
   expect(response.status).toBe(200);
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+});
+
+test('an image whose file is gone from storage answers 404, a storage failure is not hidden', async () => {
+  // Долг K1: строка медиатеки есть, а файла в хранилище уже нет (старая база, потерянный том). Раньше ошибка хранилища
+  // уходила наружу ответом 500; изображения нет, это 404, как у неизвестного идентификатора.
+  const { mediaId } = await upload(staffCtx(f.l1));
+  expect((await staffMediaFileResponse(staffCtx(f.l1), { mediaId })).status).toBe(200);
+  storage.objects.delete(`files/kb/media/${mediaId}`);
+  const missing = await staffMediaFileResponse(staffCtx(f.l1), { mediaId });
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get('content-type')).toContain('application/problem+json');
+  // Другой сбой хранилища (сеть, отказ бакета) 404 не становится: он должен быть виден в журнале ошибок.
+  const { mediaId: other } = await upload(staffCtx(f.l1));
+  storage.stream = async () => {
+    throw new Error('хранилище R2: GET ответило 503');
+  };
+  await expect(staffMediaFileResponse(staffCtx(f.l1), { mediaId: other })).rejects.toThrow('503');
 });
 
 test('staff without access to the upload space does not see the image unless it is in a visible article', async () => {
@@ -537,9 +554,12 @@ test('a public article with an image and a block keeps its copy through rebuild,
   await pools.root.query(`update hdk_reusable_blocks set audience = 'public' where block_id = $1`, [blockId]);
   const blockDoc = (text: string) => ({ version: 1 as const, blocks: [{ type: 'callout' as const, attrs: { id: 'calloutpub1', tone: 'warning' as const }, content: [p(text)] }] });
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену') });
-  await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   const doc = { ...withImage(mediaId), blocks: [...withImage(mediaId).blocks, { type: 'reusableBlock' as const, attrs: { id: newId(), blockId } }] };
   const d = await createDraftArticle(staffCtx(author), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Остаток и смена', audience: 'clients', moduleId, spaceCode: 'help', doc });
+  // Блок с аудиторией public стоит в статье Справки: его текст проходит шаги правила до того, как статья откроется
+  // всем (проверка W15, I1; решение 0228). Раньше заготовка публиковала блок одним сотрудником, пока он нигде не стоял.
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), care);
+  await publishBlock(staffCtx(care), { blockId, locale: 'ru' });
   await approve(author, d, d.versionId, { first: await member('agent_l2', 3, ['help']), final: care });
   expect(await publishAs(care, d, d.versionId, { makePublic: true })).toMatchObject({ status: 'published' });
   const copy = () => pools.root.query(`select audience, doc::text as doc, body_text from hdk_published where article_id = $1 and locale = 'ru'`, [d.articleId]).then((r) => r.rows[0]);
@@ -550,6 +570,8 @@ test('a public article with an image and a block keeps its copy through rebuild,
   // Пересборка блоком той же версией: новый текст блока, описание прежнее.
   await saveMediaMeta(staffCtx(author), { mediaId, alt: { ru: 'Новое описание' }, productVersion: '' });
   await saveBlockDraft(staffCtx(author), { blockId, locale: 'ru', doc: blockDoc('Сначала закройте смену и обмен') });
+  // Блок уже стоит в публичной статье: его текст проходит шаги правила Справки (W15, строка A2.1; решение 0225).
+  await approveBlock(blockId, author, await member('agent_l2', 3, ['help']), care);
   expect(await publishBlock(staffCtx(care), { blockId, locale: 'ru' })).toMatchObject({ copies: 1 });
   expect((await copy()).body_text).toContain('и обмен');
   expect((await copy()).doc).toContain('Окно склада');

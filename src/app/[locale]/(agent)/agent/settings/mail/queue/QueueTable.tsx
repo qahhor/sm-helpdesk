@@ -60,6 +60,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 // время, статус и причина сверху, остальное ниже. Флажок повтора есть в обоих видах, повторы значений убирает действие.
 const wide = 'hidden overflow-x-auto @3xl:block';
 const narrow = 'flex flex-col @3xl:hidden';
+// Со столбцом "Выбрать" (во вкладке есть письмо для повтора) таблице нужна карточка шире: на окне 1280 причина уходила
+// за правый край (решение 0227, пункт 10). Такая таблица показывается от 64rem, до этого строки идут блоками с
+// флажком в каждой (решение 0228, пункт 3).
+const wideSelectable = 'hidden overflow-x-auto @5xl:block';
+const narrowSelectable = 'flex flex-col @5xl:hidden';
 const entry = 'flex flex-col gap-2 border-b border-border px-3 py-3 text-sm last:border-b-0';
 
 export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: OutboxQueueRow[]; lookup: Lookup; tab: 'sent' | 'failed'; selectable?: boolean }) {
@@ -94,7 +99,7 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
   });
   return (
     <Card className="@container">
-      <ul className={narrow}>
+      <ul className={selectable ? narrowSelectable : narrow}>
         {view.map(({ row, time, box, recipient, text }) => (
           <li key={row.outboxId} data-queue-entry className={entry}>
             <div className="flex flex-wrap items-center gap-2">
@@ -119,7 +124,7 @@ export async function OutboxTable({ rows, lookup, tab, selectable }: { rows: Out
           </li>
         ))}
       </ul>
-      <div className={wide}>
+      <div className={selectable ? wideSelectable : wide}>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border">

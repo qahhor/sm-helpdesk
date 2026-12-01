@@ -8,6 +8,7 @@
 #   deploy.sh deploy <тег>            собрать образ тега, миграции от hub_owner, перезапуск, /api/ready; при неудаче
 #                                     вернуть прежний образ
 #   deploy.sh rollback                вернуть предыдущий выпуск из releases/previous
+#   deploy.sh rollback <тег>          вернуть более ранний выпуск из releases/history.log, без миграций (решение 0228)
 #   deploy.sh record <тег> <sha256:>  записать выпуск, запущенный вручную по памятке (первый запуск)
 #   deploy.sh status                  показать текущий и предыдущий выпуски
 #
@@ -102,8 +103,19 @@ start_app() {
   if [ "$full" = 1 ]; then HUB_IMAGE="$image" compose up -d; else HUB_IMAGE="$image" compose up -d $(app_services); fi
 }
 
+# Собирает образ тега $1 из коммита $2. Идентификатор образа кладёт в BUILT_ID.
+build_image() {
+  local tag="$1" commit="$2"
+  git -C "$HUB_SRC" checkout --quiet --detach "$commit"
+  docker build ${HUB_NODE_IMAGE:+--build-arg "NODE_IMAGE=$HUB_NODE_IMAGE"} --label "org.opencontainers.image.revision=$commit" --tag "smartup-hub:$tag" "$HUB_SRC" \
+    || fail "Сборка образа $tag не удалась: службы не перезапускались"
+  BUILT_ID=$(docker image inspect --format '{{.Id}}' "smartup-hub:$tag")
+  [[ "$BUILT_ID" =~ $ID_RE ]] || fail "Неожиданный идентификатор образа: $BUILT_ID"
+  echo "Образ $tag: $BUILT_ID (коммит $commit)"
+}
+
 cmd_deploy() {
-  local tag="${1:-}" commit new_id before after full
+  local tag="${1:-}" commit old_commit new_id before after full
   [[ "$tag" =~ $TAG_RE ]] || fail "Тег выпуска должен быть вида v1.2.3: '$tag'"
   read_release current || fail "Нет записи текущего выпуска $RELEASES/current: после первого запуска по памятке выполните deploy.sh record <тег> <идентификатор образа>"
   lock
@@ -111,12 +123,14 @@ cmd_deploy() {
 
   git -C "$HUB_SRC" fetch --quiet --force --tags origin
   commit=$(git -C "$HUB_SRC" rev-parse --verify "refs/tags/$tag^{commit}")
-  git -C "$HUB_SRC" checkout --quiet --detach "$commit"
-  docker build ${HUB_NODE_IMAGE:+--build-arg "NODE_IMAGE=$HUB_NODE_IMAGE"} --label "org.opencontainers.image.revision=$commit" --tag "smartup-hub:$tag" "$HUB_SRC" \
-    || fail "Сборка образа $tag не удалась: службы не перезапускались"
-  new_id=$(docker image inspect --format '{{.Id}}' "smartup-hub:$tag")
-  [[ "$new_id" =~ $ID_RE ]] || fail "Неожиданный идентификатор образа: $new_id"
-  echo "Образ $tag: $new_id (коммит $commit)"
+  # Тег старее текущего это откат: в базе уже есть миграции, файлов которых в старом образе нет, и его migrate
+  # отказывает ("применена к базе, но файла в каталоге нет"). Отказ здесь, до сборки образа (решение 0228).
+  old_commit=$(git -C "$HUB_SRC" rev-parse --verify "refs/tags/$old_tag^{commit}" 2> /dev/null || true)
+  if [ -n "$old_commit" ] && [ "$old_commit" != "$commit" ] && git -C "$HUB_SRC" merge-base --is-ancestor "$commit" "$old_commit"; then
+    fail "Тег $tag старее текущего выпуска $old_tag: это откат, а не выкладка. Миграции старого образа на этой базе не пройдут. Откат без миграций: deploy.sh rollback $tag (docs/runbooks/rollback.md, раздел 3)"
+  fi
+  build_image "$tag" "$commit"
+  new_id="$BUILT_ID"
 
   before=$(pgboss_version "$old_id")
   # Миграции отдельным одноразовым контейнером от hub_owner (.env.migrate), новым образом, до перезапуска.
@@ -171,6 +185,51 @@ cmd_rollback() {
   echo "Откат готов: работает $prev_tag ($prev_id)"
 }
 
+# Откат на названный выпуск из журнала выкладок: дальше чем на один выпуск. Миграции не запускаются: прежний код свои
+# миграции уже применил, а его migrate на базе с более новыми миграциями отказывает (решение 0228). Совместимость
+# миграций с кодом обещана на один выпуск назад (ТЗ 13.6): если более ранний код на этой базе не поднялся,
+# возвращается текущий образ, дальше откат базы (docs/runbooks/rollback.md, раздел 5).
+cmd_rollback_to() {
+  local tag="$1" line to_id to_pgboss now full commit
+  [[ "$tag" =~ $TAG_RE ]] || fail "Тег выпуска должен быть вида v1.2.3: '$tag'"
+  read_release current || fail "Нет записи текущего выпуска $RELEASES/current"
+  local cur_tag="$REL_TAG" cur_id="$REL_ID"
+  [ "$tag" != "$cur_tag" ] || fail "Выпуск $tag уже работает"
+  # Последняя запись выкладки этого тега: "<время> deploy|record <тег> <идентификатор> pgboss=<версия>".
+  line=$(awk -v tag="$tag" '($2 == "deploy" || $2 == "record") && $3 == tag { found = $0 } END { print found }' "$RELEASES/history.log" 2> /dev/null || true)
+  [ -n "$line" ] || fail "Выпуска $tag нет в журнале $RELEASES/history.log: на этом сервере он не работал, откатываться на него нельзя"
+  read -r _ _ _ to_id to_pgboss <<< "$line"
+  to_pgboss="${to_pgboss#pgboss=}"
+  [[ "$to_id" =~ $ID_RE ]] || fail "Запись выпуска $tag в журнале повреждена: $line"
+  lock
+  now=$(pgboss_version "$cur_id")
+  if [ -n "$to_pgboss" ] && [ "$now" != "$to_pgboss" ]; then
+    fail "Схема pg-boss в базе $now, выпуск $tag работал на $to_pgboss: его код на этой схеме не стартует (решение 0183). Сначала план отката библиотеки getRollbackPlans от hub_owner, docs/runbooks/rollback.md, раздел \"Откат после смены схемы pg-boss\"" 2
+  fi
+  if ! docker image inspect "$to_id" > /dev/null 2>&1; then
+    echo "Образа $to_id ($tag) на сервере нет: собираю тег заново, миграции не запускаются"
+    git -C "$HUB_SRC" fetch --quiet --force --tags origin
+    commit=$(git -C "$HUB_SRC" rev-parse --verify "refs/tags/$tag^{commit}")
+    build_image "$tag" "$commit"
+    to_id="$BUILT_ID"
+  fi
+  full=$(sync_deploy_files "$tag")
+  start_app "$to_id" "$full"
+  if wait_ready "$to_id"; then
+    cp "$RELEASES/current" "$RELEASES/previous"
+    echo "$tag $to_id $now" > "$RELEASES/current"
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) rollback to $tag $to_id" >> "$RELEASES/history.log"
+    echo "Откат готов: работает $tag ($to_id). Проверьте журналы web и worker: код старше одного выпуска на этой базе не проверялся"
+    return 0
+  fi
+  echo "Выпуск $tag не ответил на /api/ready: возвращаю текущий образ $cur_tag ($cur_id)" >&2
+  full=$(sync_deploy_files "$cur_tag")
+  start_app "$cur_id" "$full"
+  wait_ready "$cur_id" || fail "Текущий образ $cur_tag тоже не ответил на /api/ready: docs/runbooks/rollback.md"
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) failed rollback to $tag $to_id, back to $cur_tag" >> "$RELEASES/history.log"
+  fail "Откат на $tag отменён, работает $cur_tag: код этого выпуска на нынешней базе не поднимается. Остаётся откат базы: docs/runbooks/rollback.md, раздел 5"
+}
+
 cmd_record() {
   local tag="${1:-}" id="${2:-}" version
   [[ "$tag" =~ $TAG_RE ]] || fail "Тег выпуска должен быть вида v1.2.3: '$tag'"
@@ -185,10 +244,10 @@ cmd_record() {
 
 case "${1:-}" in
   deploy) cmd_deploy "${2:-}" ;;
-  rollback) cmd_rollback ;;
+  rollback) if [ -n "${2:-}" ]; then cmd_rollback_to "$2"; else cmd_rollback; fi ;;
   record) cmd_record "${2:-}" "${3:-}" ;;
   status)
     for name in current previous; do echo "$name: $(cat "$RELEASES/$name" 2> /dev/null || echo нет)"; done
     ;;
-  *) fail "Использование: deploy.sh deploy <тег> | rollback | record <тег> <sha256:...> | status" ;;
+  *) fail "Использование: deploy.sh deploy <тег> | rollback [тег] | record <тег> <sha256:...> | status" ;;
 esac

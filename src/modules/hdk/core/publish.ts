@@ -150,7 +150,8 @@ export type PublishOutcome =
   | { status: 'no_original' }
   // Веха K2: не пройдено правило пространства, автор версии, версия не согласована для публичной аудитории; первая
   // публикация срочной не бывает.
-  | { status: 'not_allowed'; reason: Exclude<Extract<PublishCheck, { ok: false }>['reason'], 'state'> | 'urgent_first' };
+  // block_review и address: отказ сторожа публичной копии (миграция 0180), причину называет точка входа.
+  | { status: 'not_allowed'; reason: Exclude<Extract<PublishCheck, { ok: false }>['reason'], 'state'> | 'urgent_first' | 'block_review' | 'address' };
 
 /**
  * Публикация версии по образцу ТЗ 18.10. Статья заблокирована на время транзакции. Черновик публикуется, только если

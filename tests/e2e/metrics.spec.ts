@@ -66,15 +66,18 @@ test.describe('первая линия', () => {
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 
+    // Точное имя (долг W14, находка 3): в общей базе повторного прогона любая таблица страницы длиннее десяти строк
+    // даёт вторую кнопку "Показать все строки: N", и поиск по части имени находил две кнопки.
+    const show = main(page).getByRole('button', { name: 'Показать', exact: true });
     await main(page).getByLabel('Период').selectOption('7');
-    await main(page).getByRole('button', { name: 'Показать' }).click();
+    await show.click();
     await expect(page).toHaveURL(/period=7/);
     await expect(main(page).getByLabel('Период')).toHaveValue('7');
     const created7 = Number((await stat(page, 'created').innerText()).replace(/\D/g, ''));
     expect(created7).toBeGreaterThan(0);
     // Неделя входит в 30 дней. Соседние тесты создают обращения, поэтому 30 дней читаются заново после недели.
     await main(page).getByLabel('Период').selectOption('30');
-    await main(page).getByRole('button', { name: 'Показать' }).click();
+    await show.click();
     await expect(page).toHaveURL(/period=30/);
     expect(Number((await stat(page, 'created').innerText()).replace(/\D/g, ''))).toBeGreaterThanOrEqual(created7);
 

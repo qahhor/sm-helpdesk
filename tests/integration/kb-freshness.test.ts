@@ -201,8 +201,69 @@ test('existing published articles get the migration date plus the period', async
   const live = await article('active', true);
   const draftOnly = await article('active', false);
   await migrate();
-  expect((await freshness(live)).verified_until).toBe(await plusDays(180));
+  // Дата выкладки плюс 180 суток (0165) и сдвиг 0..30 суток по номеру статьи (0178; W15, строка A2.4).
+  const number = Number((await pools.root.query(`select number from hdk_articles where article_id = $1`, [live])).rows[0].number);
+  expect((await freshness(live)).verified_until).toBe(await plusDays(180 + (number % 31)));
   expect((await freshness(draftOnly)).verified_until).toBeNull();
+});
+
+test('articles published before K2 get their term spread over 30 days by the article number', async () => {
+  // W15, строка A2.4 (долг K2 B12): 0165 дала всем статьям пилота один срок, и в один день все они стали бы "требует
+  // проверки". Миграция 0178 сдвигает этот срок вперёд на остаток номера статьи от деления на 31 (0..30 суток).
+  const upTo = async (prefix: string): Promise<void> => {
+    const dir = mkdtempSync(join(tmpdir(), 'hub-migrations-'));
+    for (const name of readdirSync('drizzle').filter((file) => file.endsWith('.sql') && file < prefix)) cpSync(join('drizzle', name), join(dir, name));
+    await migrate({ dir });
+  };
+  await dropMigratedObjects();
+  await upTo('0165');
+  const pilot: { article_id: string; number: string }[] = [];
+  for (let i = 0; i < 40; i++) {
+    const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale, status) values ('clients', 'ru', 'active') returning article_id, number`)).rows[0];
+    const v = (await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, 'Старая', '{"version":1,"blocks":[]}', 'published') returning version_id`, [a.article_id]))
+      .rows[0].version_id;
+    await pools.root.query(
+      `insert into hdk_published (article_id, article_number, locale, version_id, audience, title, doc, body_text, slug, original_locale)
+       values ($1, $2, 'ru', $3, 'clients', 'Старая', '{"version":1,"blocks":[]}', 'Старая', $4, 'ru')`,
+      [a.article_id, a.number, v, `staraya-${a.number}`],
+    );
+    pilot.push(a);
+  }
+  await upTo('0178');
+  const base = await plusDays(180);
+  // После 0165 срок у всех один; статья, опубликованная уже после K2 (свой срок), и статья без срока.
+  const later = (await pools.root.query(`insert into hdk_articles (audience, original_locale, status, verified_until) values ('clients', 'ru', 'active', $1::date + 7) returning article_id`, [base])).rows[0].article_id as string;
+  const none = (await pools.root.query(`insert into hdk_articles (audience, original_locale, status) values ('clients', 'ru', 'active') returning article_id`)).rows[0].article_id as string;
+  const before = (await pools.root.query(`select article_id, verified_until::text as d, modified_on::text as m from hdk_articles order by number`)).rows;
+  expect(new Set(before.filter((r) => pilot.some((a) => a.article_id === r.article_id)).map((r) => r.d))).toEqual(new Set([base]));
+  await migrate();
+  const after = new Map((await pools.root.query(`select article_id, (verified_until - $1::date) as shift, verified_until::text as d, modified_on::text as m from hdk_articles`, [base])).rows.map((r) => [r.article_id as string, r]));
+  for (const a of pilot) expect(after.get(a.article_id)!.shift, `статья ${a.number}`).toBe(Number(a.number) % 31);
+  // Сорок статей подряд дают все сдвиги от 0 до 30: в один день истекает не больше двух.
+  const perDay = new Map<number, number>();
+  for (const a of pilot) perDay.set(after.get(a.article_id)!.shift, (perDay.get(after.get(a.article_id)!.shift) ?? 0) + 1);
+  expect(perDay.size).toBe(31);
+  expect(Math.max(...perDay.values())).toBe(2);
+  // Срок, поставленный публикацией после K2, и пустой срок не тронуты; дата изменения строк прежняя.
+  expect(after.get(later)!.shift).toBe(7);
+  expect(after.get(none)!.d).toBeNull();
+  for (const row of before) expect(after.get(row.article_id)!.m).toBe(row.m);
+});
+
+test('the daily sweep marks expired articles in batches, each batch in its own transaction', async () => {
+  // W15, строка A2.4 (долг K2 B12): пометка просроченных не идёт одной транзакцией на все статьи.
+  const ids: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    const { d } = await published(`Статья ${i}`);
+    await expire(d.articleId);
+    ids.push(d.articleId);
+  }
+  expect(await freshnessSweep(SYSTEM, new Date(), { batch: 2 })).toEqual({ marked: 5, escalated: 0, reminded: 0 });
+  const rows = (await pools.root.query(`select needs_review_reason, xmin::text as tx from hdk_articles where article_id = any($1)`, [ids])).rows;
+  expect(rows.map((r) => r.needs_review_reason)).toEqual(Array(5).fill('expired'));
+  expect(new Set(rows.map((r) => r.tx)).size).toBe(3);
+  expect((await notices('kb_verify_due')).length).toBe(5);
+  expect((await audit('kb.needs_review_marked')).length).toBe(5);
 });
 
 test('bulk verification marks published articles and my tasks show the verification group', async () => {

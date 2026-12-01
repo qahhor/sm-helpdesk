@@ -312,6 +312,52 @@ test('staff without access to a space reads zero articles, versions, translation
   expect((await pools.root.query(`select article_id from hdk_error_signatures where signature = repeat('c', 32)`)).rows).toEqual([{ article_id: solution.articleId }]);
 });
 
+// Волна W15, строка A1.1 (решение владельца 0221; решение 0224): сигнатуры ошибок и очередь кандидатов идут от уровня в
+// пространстве, а не от роли этапа 1. Расширение: рецензент (3) без роли черновика пишет сигнатуры своего пространства.
+// Всё остальное строже прежнего: роль без уровня автора в пространстве не даёт ничего.
+test('error signatures and solution candidates follow the space level, not the stage 1 role (0221)', async () => {
+  const f = await seedTwoOrgs();
+  const clients = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('clients', 'ru') returning article_id`)).rows[0].article_id as string;
+  const internal = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('internal', 'ru') returning article_id`)).rows[0].article_id as string;
+  const candidate = (await pools.root.query(`insert into hda_solution_candidates (locale, title) values ('ru', 'Кандидат') returning candidate_id`)).rows[0].candidate_id as string;
+  await pools.root.query(`insert into hda_candidate_sources (org_id, candidate_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, candidate, f.tickets.aOrg.ticketId]);
+  const insert = `insert into hdk_error_signatures (article_id, signature) values ($1, repeat($2, 32))`;
+  const QUEUE = ['select 1 from hda_solution_candidates', 'select 1 from hda_candidate_sources'];
+
+  // product: рецензент (3) в "Для клиентов", читатель (1) во "Внутреннем".
+  const product = (await staffWithRole('product')).actor;
+  expect(await run(product, insert, [clients, '1'])).toBe(1);
+  await expect(run(product, insert, [internal, '2'])).rejects.toThrow(/row-level security/);
+  expect(await run(product, `update hdk_error_signatures set article_id = null where signature = repeat('1', 32)`)).toBe(1);
+  await expect(run(product, `update hdk_error_signatures set article_id = $1 where signature = repeat('1', 32)`, [internal])).rejects.toThrow(/row-level security/);
+  for (const sql of QUEUE) expect(await rows(product, sql), `${sql} product`).toEqual([]);
+  expect(await run(product, `update hda_solution_candidates set title = 'x'`)).toBe(0);
+
+  // Первая линия: автор (2) с ролью этапа 1, права прежние.
+  expect(await run(f.l1.actor, insert, [internal, '3'])).toBe(1);
+  for (const sql of QUEUE) expect(await rows(f.l1.actor, sql), `${sql} первая линия`).toHaveLength(1);
+
+  // Автор без роли этапа 1 (product с личным уровнем 2 во всех пространствах): ни сигнатур, ни очереди.
+  const author = await staffWithRole('product');
+  for (const code of ['help', 'clients', 'internal']) await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 2)`, [await knowledgeSpace(code), author.userId]);
+  await expect(run(author.actor, insert, [clients, '4'])).rejects.toThrow(/row-level security/);
+  await expect(run(author.actor, `insert into hdk_error_signatures (signature) values (repeat('5', 32))`)).rejects.toThrow(/row-level security/);
+  expect(await run(author.actor, `update hdk_error_signatures set sample_code = 'x' where signature = repeat('1', 32)`)).toBe(0);
+  for (const sql of QUEUE) expect(await rows(author.actor, sql), `${sql} автор без роли`).toEqual([]);
+
+  // Роль этапа 1 с личным уровнем читателя (1): до миграции писала по роли, теперь нет.
+  const reader = await staffWithRole('care');
+  for (const code of ['clients', 'internal']) await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 1)`, [await knowledgeSpace(code), reader.userId]);
+  await expect(run(reader.actor, insert, [clients, '6'])).rejects.toThrow(/row-level security/);
+  for (const sql of QUEUE) expect(await rows(reader.actor, sql), `${sql} читатель с ролью`).toEqual([]);
+  expect(await run(reader.actor, `update hda_solution_candidates set title = 'x'`)).toBe(0);
+
+  // Клиент и посетитель не видят и не пишут ничего, как раньше.
+  for (const sql of [...QUEUE, 'select 1 from hdk_error_signatures']) expect(await rows(f.aUser.actor, sql), `${sql} клиент`).toEqual([]);
+  await expect(run(f.aUser.actor, insert, [clients, '7'])).rejects.toThrow(/row-level security/);
+  expect((await pools.root.query(`select title from hda_solution_candidates`)).rows).toEqual([{ title: 'Кандидат' }]);
+});
+
 test('author level cannot publish (K-I5)', async () => {
   const f = await seedTwoOrgs();
   const clients = await knowledgeSpace('clients');

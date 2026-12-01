@@ -9,6 +9,7 @@ import { createSolutionFromTicket, solutionOfTicket, solutionSourceThreads } fro
 import { markSolutionTextRead, publishSolution } from '@/modules/hdk/api/publish';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
+import { member } from './helpers/kb-flow';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Черновик решения из закрытого обращения (план M5, задача 7; ТЗ 11.10, FR-SOL-02, 03, UX-W-09, S5, решение 15).
@@ -136,7 +137,10 @@ test('из незакрытого обращения решение не соз�
   const again = await create(open.number, f.care);
   expect(again).toEqual({ number: first.number, created: false });
   expect(await solutionOfTicket(staffCtx(f.l1), open.ticketId)).toBe(first.number);
-  await expect(create(open.number, await staffWithRole('product'))).rejects.toMatchObject({ code: 'forbidden' });
+  // Волна W15, A1.1 (решения 0221 и 0224): право идёт от уровня в пространстве, product по умолчанию рецензент (3) в
+  // "Для клиентов" и получает его; отказ проверяется на уровне ниже права: product с личным уровнем автора (2).
+  await expect(create(open.number, await member('product', 2))).rejects.toMatchObject({ code: 'forbidden' });
+  expect(await create(open.number, await staffWithRole('product'))).toEqual({ number: first.number, created: false });
   const threads = await solutionSourceThreads(staffCtx(f.l1), { number: first.number });
   expect(threads).toHaveLength(1);
   const text = JSON.stringify(threads);

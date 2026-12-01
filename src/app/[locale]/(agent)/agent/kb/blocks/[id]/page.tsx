@@ -5,6 +5,8 @@ import { Link } from '@/i18n/navigation';
 import { LOCALES } from '@/i18n/locales';
 import { KB_LEVELS, REUSABLE_NAME_MAX, STAFF_AUDIENCES } from '@/modules/hdk/api/constants';
 import { blockDetail } from '@/modules/hdk/api/reusable';
+import { blockReviewersFor, blockReviewOf } from '@/modules/hdk/api/reusable-reviews';
+import { listStaffDirectory } from '@/modules/hdu/api/staff-lookup';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -21,11 +23,13 @@ import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../actions';
 import { BlockDraftForm } from './BlockDraftForm';
+import { BlockReviewPanel } from './BlockReviewPanel';
 
 // Повторно используемый блок (веха K1, задача 6; KB-27, KB-66; решение 0206): название и аудитория, черновик и
 // опубликованная версия на каждом языке, статьи, где блок использован. Пишет автор (уровень 2) пространства-владельца,
 // публикует сотрудник с уровнем 4 в пространстве-владельце и во всех пространствах статей с блоком. Публикация
-// обновляет копии всех статей с блоком на этом языке.
+// обновляет копии всех статей с блоком на этом языке. Текст блока, который стоит в публичной статье, сначала проходит
+// шаги правила пространства (панель BlockReviewPanel; W15, строка A2.1, решение 0225).
 
 const TOOLBAR_KEYS = [
   'area',
@@ -55,7 +59,7 @@ const TOOLBAR_KEYS = [
 ] as const satisfies readonly (keyof SolutionEditorLabels)[];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
-const DONE = new Set(['created', 'saved', 'published', 'archived']);
+const DONE = new Set(['created', 'saved', 'published', 'archived', 'review_requested', 'review_approved', 'review_returned']);
 
 export default async function KbBlockPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; error?: string }> }) {
   const staff = await requireStaffActor();
@@ -74,6 +78,27 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
   const kbBlocks = await getTranslations('agent.kb.blocks');
   const kbPaste = await getTranslations('agent.kb.paste');
   // Веха K1, задача 1: кнопки и команда "/" новых блоков (в блоке нет изображений и другого блока: их не будет и в выборе).
+  // Блок стоит в публичной статье: его текст проходит шаги правила пространства (W15, строка A2.1; решение 0225).
+  const names = block.review.required ? new Map((await listStaffDirectory(staff)).map((member) => [member.userId, member.name])) : new Map<string, string>();
+  const userId = staff.actor.type === 'staff' ? staff.actor.userId : '';
+  const reviews = new Map(
+    await Promise.all(
+      (block.review.required ? LOCALES : []).map(async (locale) => {
+        const review = await blockReviewOf(staff, { blockId: block.blockId, locale });
+        const mine = review?.reviews.find((row) => row.state === 'requested' && row.reviewerId === userId);
+        const askFirst = review && review.versionId !== null && canWrite && !review.cleared && !mine;
+        return [
+          locale,
+          {
+            review,
+            mine: Boolean(mine),
+            firstReviewers: askFirst ? await blockReviewersFor(staff, { blockId: block.blockId, locale, step: 1 }) : [],
+            nextReviewers: review && mine && mine.step < review.steps ? await blockReviewersFor(staff, { blockId: block.blockId, locale, step: mine.step + 1 }) : [],
+          },
+        ] as const;
+      }),
+    ),
+  );
   const editor: SolutionEditorLabels = { ...(Object.fromEntries(TOOLBAR_KEYS.map((key) => [key, toolbar(key)])) as Omit<SolutionEditorLabels, 'blocks'>), blocks: editorBlockLabels(kbBlocks, kbPaste) };
 
   return (
@@ -147,8 +172,33 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
                   <DocView doc={published.doc} labels={viewLabels} imageSrc={() => ''} />
                 </Card>
               )}
-              {canWrite && <BlockDraftForm blockId={block.blockId} locale={locale} initial={start} labels={{ editor, save: r('draft.save'), saving: r('draft.saving'), saved: r('draft.saved'), dirty: r('draft.dirty'), errors: { forbidden: r('errors.forbidden'), invalid_input: r('errors.invalid_input'), not_found: r('errors.not_found'), conflict: r('errors.conflict'), failed: r('errors.failed') } }} />}
-              {block.canPublish && block.status === 'active' && (
+              {/* Черновик на проверке читает каждый, кому показана панель проверки (проверка W15, I1; решение 0228):
+                  рецензента правило берёт по пространствам публичных статей блока, уровня автора в пространстве блока у
+                  него может не быть. Назначенный рецензент видит текст только для чтения, даже с уровнем автора:
+                  случайное сохранение сделало бы его автором текста и сняло бы право утверждать. */}
+              {draft?.doc && reviews.get(locale)?.review?.versionId && (!canWrite || reviews.get(locale)!.mine) && (
+                <div className="flex flex-col gap-2" data-testid={`block-draft-view-${locale}`}>
+                  <h3 className="font-semibold">{r('review.draftView', { number: draft.number })}</h3>
+                  <p className="text-sm text-secondary-foreground">{r('review.draftViewHint')}</p>
+                  <Card className="p-4" lang={locale}>
+                    <DocView doc={draft.doc} labels={viewLabels} imageSrc={() => ''} />
+                  </Card>
+                </div>
+              )}
+              {canWrite && !reviews.get(locale)?.mine && <BlockDraftForm blockId={block.blockId} locale={locale} initial={start} labels={{ editor, save: r('draft.save'), saving: r('draft.saving'), saved: r('draft.saved'), dirty: r('draft.dirty'), errors: { forbidden: r('errors.forbidden'), invalid_input: r('errors.invalid_input'), not_found: r('errors.not_found'), conflict: r('errors.conflict'), failed: r('errors.failed') } }} />}
+              {reviews.get(locale)?.review && (
+                <BlockReviewPanel
+                  blockId={block.blockId}
+                  locale={locale}
+                  review={reviews.get(locale)!.review!}
+                  userId={userId}
+                  canRequest={canWrite}
+                  names={names}
+                  firstReviewers={reviews.get(locale)!.firstReviewers}
+                  nextReviewers={reviews.get(locale)!.nextReviewers}
+                />
+              )}
+              {block.canPublish && block.status === 'active' && reviews.get(locale)?.review?.cleared !== false && (
                 <form action={publishBlockAction} className="flex flex-wrap items-center gap-3">
                   <input type="hidden" name="blockId" value={block.blockId} />
                   <input type="hidden" name="locale" value={locale} />

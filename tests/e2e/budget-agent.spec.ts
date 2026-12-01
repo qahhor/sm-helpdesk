@@ -78,3 +78,28 @@ test('редактор решения: первый экран без файла
   console.log(`Скрипты редактора решения: первый экран ${Math.round(firstScreen / 1024)} КБ из ${Math.round(AGENT_BUDGET_BYTES / 1024)}, редактор ${Math.round(sumScriptBytes(editor) / 1024)} КБ`);
   expect(firstScreen).toBeLessThanOrEqual(AGENT_BUDGET_BYTES);
 });
+
+// Запас бюджета (план W15, B1.3; долг K1: первый экран редактора 211 КБ из 212). Меню разделов верхней панели
+// открывается по действию, а его код (выпадающее меню Radix с расчётом места на экране) входил в первый экран каждой
+// страницы рабочего места. Теперь он подгружается, когда сотрудник навёл указатель, перешёл на кнопку с клавиатуры или
+// нажал её, как меню пользователя и языка. Код меню узнаётся по имени компонента DropdownMenuContent.
+const MENU_MARKER = 'DropdownMenuContent';
+
+test('меню разделов рабочего места подгружается по действию и в первый экран не входит', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке');
+  const bodies: Promise<string>[] = [];
+  page.on('requestfinished', (request) => {
+    if (request.resourceType() === 'script') bodies.push((async () => (await (await request.response())?.text()) ?? '')());
+  });
+  await page.goto('/ru/agent/queues?queue=all', { waitUntil: 'networkidle' });
+  await expect(page.getByRole('main')).toBeVisible();
+  const first = await Promise.all(bodies);
+  expect(first.length).toBeGreaterThan(0);
+  expect(first.filter((body) => body.includes(MENU_MARKER))).toHaveLength(0);
+  // По нажатию меню открывается сразу, без второго нажатия, и его код к этому моменту загружен.
+  const nav = page.getByRole('navigation', { name: 'Разделы' });
+  await nav.getByRole('button', { name: 'Знания' }).click();
+  await expect(page.getByRole('menu', { name: 'Знания' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'Знания' }).getByRole('menuitem').first()).toBeVisible();
+  expect((await Promise.all(bodies)).filter((body) => body.includes(MENU_MARKER)).length).toBeGreaterThan(0);
+});

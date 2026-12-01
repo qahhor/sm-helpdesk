@@ -109,7 +109,10 @@
         "kb_follow_up_requested": "Urgent edit of article {number} is waiting for your review",
         "kb_schedule_stale": "Scheduled publication of article {number} did not happen: the current version changed",
         "kb_verify_due": "Article {number}: confirm that it is up to date",
-        "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days"
+        "kb_verify_escalated": "Article {number} has been waiting for verification for more than 14 days",
+        "kb_block_review_requested": "A reusable block is waiting for your review",
+        "kb_block_review_returned": "A reusable block was returned to you for changes",
+        "kb_block_review_approved": "A reusable block passed its review"
       },
       "settings": {
         "title": "Emails",
@@ -798,7 +801,9 @@
         "aiReview": "AI answer review",
         "all": "All settings",
         "kb": "Knowledge base"
-      }
+      },
+      "menuFailed": "The menu did not load. Check the connection and press again.",
+      "menuLoading": "The menu is loading"
     },
     "breadcrumbs": "Path",
     "home": {
@@ -1570,6 +1575,10 @@
             "reusable_saved": "Reusable block saved",
             "reusable_published": "Reusable block published",
             "reusable_archived": "Reusable block archived",
+            "reusable_review_requested": "Reusable block sent for review",
+            "reusable_review_approved": "Reusable block review step approved",
+            "reusable_review_returned": "Reusable block returned to the author",
+            "reusable_review_cancelled": "The review request for the reusable block was cancelled: the block was sent again",
             "review_requested": "Article sent for review",
             "review_approved": "Article review step approved",
             "review_returned": "Article returned to the author",
@@ -1591,6 +1600,7 @@
             "ai_visibility_changed": "AI staff access to a space changed",
             "review_period_changed": "Space article review period changed",
             "role_levels_migrated": "Role levels moved to the stage 2 rights",
+            "source_rights_migrated": "Rights to error signatures and candidates moved to the space level",
             "lock_handed_over": "Article draft handed over to another author",
             "lock_force_released": "Article draft lock released by a space manager",
             "media_saved": "Media library image description saved",
@@ -4030,7 +4040,9 @@
           "review": "In this space an article is reviewed first: send it for review in the \"Approval\" panel.",
           "four_eyes": "The author does not publish their own article: another publisher must publish it.",
           "public": "Only a version approved by the space policy by someone other than the author can be opened to everyone.",
-          "urgent_first": "Only an edit of an already published article can be urgent: send the first version for review."
+          "urgent_first": "Only an edit of an already published article can be urgent: send the first version for review.",
+          "block_review": "The article has a reusable block whose text has not passed the review required by the space. Send the block for review on its page, publish it and try again.",
+          "address": "The article address could not be built from the title. Shorten or change the title and send the article for review again."
         },
         "urgent": {
           "label": "Urgent edit: publish now, without review before publishing",
@@ -4152,10 +4164,12 @@
         "byAudience": "By visibility: \"{clients}\" or \"{internal}\"",
         "place": "{space} / {section}",
         "spaceHint": "The list shows the spaces where you can write.",
+        "spaceHidden": "The article's space is not available to you",
         "regulationHint": "Only staff see a regulation: the \"Staff only\" flag stays on.",
         "moved": "The solution is now in the \"{space}\" space.",
         "conflict": "The space does not accept articles visible this widely. Turn on \"Staff only\" first.",
-        "error": "Could not save the space and section. Try again."
+        "error": "Could not save the space and section. Try again.",
+        "cancel": "Do not move"
       },
       "flowLocked": "The article is \"{state}\": while approval is in progress the text does not change. Approval actions are below.",
       "verification": "Needs verification",
@@ -4947,7 +4961,7 @@
         "existing": "This tag already exists: it is ticked",
         "errorConflict": "A tag with this name already exists",
         "errorForbidden": "You do not have permission for this action",
-        "errorInvalid": "Check the name: 1 to 60 characters"
+        "errorInvalid": "The tag was not saved. Check the name (1 to 60 characters) or choose another one"
       },
       "spaces": {
         "nav": "Knowledge base spaces",
@@ -5061,7 +5075,8 @@
           "not_found": "Not found: the page may have changed. Refresh it.",
           "conflict_space": "The audience cannot be narrowed: the space has articles visible more widely.",
           "exists": "A space with this code already exists.",
-          "conflict_section": "The section cannot be deleted: it has articles or nested sections."
+          "conflict_section": "The section cannot be deleted: it has articles or nested sections.",
+          "duplicate_section": "A section with this name already exists at this level: nothing was saved."
         },
         "policy": {
           "title": "Approval rule",
@@ -5123,6 +5138,10 @@
           "verification": {
             "title": "Verification",
             "empty": "No articles need verification."
+          },
+          "blockReviews": {
+            "title": "Blocks waiting for my review",
+            "empty": "No blocks are waiting for your review."
           }
         },
         "groupsLabel": "Task groups",
@@ -5154,7 +5173,9 @@
             "not_found": "Article not found.",
             "invalid_input": "Could not confirm: refresh the page."
           }
-        }
+        },
+        "blocksCount": "{count, plural, one {# block} other {# blocks}}",
+        "block": "Reusable block"
       },
       "flow": {
         "states": {
@@ -5226,6 +5247,8 @@
           "publish_four_eyes": "The author does not publish their own article: another publisher must do it.",
           "publish_public": "Only a version approved under the space rule by someone other than the author can be opened to everyone.",
           "publish_urgent_first": "Only a fix of an already published article can be urgent.",
+          "publish_block_review": "The article has a reusable block whose text has not passed the review required by the space. Send the block for review on its page, publish it and try again.",
+          "publish_address": "The article address could not be built from the title. Shorten or change the title and send the article for review again.",
           "unsaved": "Your last edit is not saved yet: wait for \"Saved\" and send again."
         }
       },
@@ -5550,14 +5573,56 @@
           "created": "Block created. Write the text and save the draft.",
           "saved": "Block saved.",
           "published": "Block published, its articles are updated.",
-          "archived": "Block archived."
+          "archived": "Block archived.",
+          "review_requested": "The block was sent for review.",
+          "review_approved": "The review step is approved.",
+          "review_returned": "The block was returned to the author."
         },
         "errors": {
-          "forbidden": "No rights. A staff member with the Publisher level in every space where the block is used publishes it.",
-          "invalid_input": "Check the fields. A block must not contain images or another block.",
+          "forbidden": "No permission. A block used in an article open to everyone is published after a review by the space policy; it is published by a staff member with the \"Publisher\" level in every space where the block is used, not by the author of the text.",
+          "invalid_input": "Check the fields. A block cannot contain images or another block. For a review, choose a reviewer from the list; on the last step confirm that there is no customer data.",
           "not_found": "Block or its draft not found.",
-          "conflict": "The block is used in articles visible more widely, or it is archived.",
+          "conflict": "The action was not done: the block is used in articles with a wider audience, it is archived, it needs no review or the text changed after it was sent for review.",
           "failed": "Could not save the block. Try again."
+        },
+        "review": {
+          "title": "Review before publishing",
+          "intro": "The block is used in an article open to everyone. Its text goes through a review, like an article: {steps, plural, one {# step} other {# steps}}.",
+          "noDraft": "There is no draft in this language. A review will be needed after the text is edited.",
+          "none": "The draft has not been sent for review yet.",
+          "step": "Step {step}",
+          "unknown": "Staff member",
+          "states": {
+            "requested": "waiting for a decision",
+            "approved": "approved",
+            "changes_requested": "returned to the author",
+            "cancelled": "cancelled"
+          },
+          "stale": "the text changed after the review",
+          "note": "Reason for return: {note}",
+          "cleared": "All steps are passed. The block is published by a staff member with the \"Publisher\" level who did not edit this text.",
+          "chooseReviewer": "Choose a reviewer",
+          "request": {
+            "form": "Send the block for review",
+            "reviewer": "Reviewer of the first step",
+            "hint": "The reviewer is not an author of this text. After the draft is edited, the review starts again.",
+            "again": "The previous request will be cancelled and the review will start again.",
+            "submit": "Send for review"
+          },
+          "decide": {
+            "approveForm": "Approve the block review step",
+            "returnForm": "Return the block to the author",
+            "next": "Next reviewer",
+            "customerData": "The block has no customer data",
+            "approve": "Approve",
+            "note": "Reason for return",
+            "return": "Return to the author"
+          },
+          "staleRequest": "The author changed the text after sending it. Only the text of the request can be approved: wait for it to be sent again or return the block to the author.",
+          "noNextReviewers": "There is no suitable reviewer for the next step: contact the manager of the space. You can return the block to the author.",
+          "noFirstReviewers": "There is no suitable reviewer: it must be a staff member with the \"Reviewer\" level in the spaces of the articles with this block who did not edit this text. Contact the manager of the space.",
+          "draftView": "Draft under review, version {number}",
+          "draftViewHint": "The text is read-only. The decision on it is in the panel below."
         }
       },
       "versions": {

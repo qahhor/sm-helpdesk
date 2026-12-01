@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { archiveBlock, createBlock, publishBlock, saveBlockDraft, saveBlockMeta } from '@/modules/hdk/api/reusable';
+import { decideBlockReview, requestBlockReview } from '@/modules/hdk/api/reusable-reviews';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия экранов повторно используемых блоков (веха K1, задача 6; KB-27, KB-66; решение 0206). Права, данные и
@@ -72,4 +73,29 @@ export async function archiveBlockAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const blockId = text(form, 'blockId');
   await run(blockId, 'archived', () => archiveBlock(staff, { blockId }));
+}
+
+/** Автор отправляет черновик языка блока публичной статьи на проверку (W15, строка A2.1; решение 0225). */
+export async function requestBlockReviewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const blockId = text(form, 'blockId');
+  await run(blockId, 'review_requested', () => requestBlockReview(staff, { blockId, locale: text(form, 'locale'), reviewerId: text(form, 'reviewerId') }));
+}
+
+/** Решение назначенного рецензента по шагу проверки блока: утвердить или вернуть автору с причиной. */
+export async function decideBlockReviewAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const blockId = text(form, 'blockId');
+  const decision = text(form, 'decision');
+  const next = text(form, 'nextReviewerId');
+  const note = text(form, 'note');
+  await run(blockId, decision === 'return' ? 'review_returned' : 'review_approved', () =>
+    decideBlockReview(staff, {
+      reviewId: text(form, 'reviewId'),
+      decision,
+      ...(decision === 'approve' && next ? { nextReviewerId: next } : {}),
+      ...(decision === 'approve' && form.get('customerDataChecked') === 'on' ? { customerDataChecked: true } : {}),
+      ...(decision === 'return' && note ? { note } : {}),
+    }),
+  );
 }

@@ -8,8 +8,7 @@ import { applyModuleProposalTx, moduleScreensByCodesTx } from '@/modules/hdr/api
 import { createSolutionFromCodeEntryTx, solutionsFromCodeEntriesTx } from '@/modules/hdk/api/from-code';
 import type { TemplateLabels } from '@/modules/hdk/api/doc';
 import { templateCandidateLines, templateMatchCode } from '@/modules/hdk/api/signature-text';
-import { canWriteSolutions, canWriteSolutionsTx } from '@/modules/hdk/api/levels';
-import { KB_WRITER_ROLES } from '@/modules/hdk/pref';
+import { canBindSolutions, canBindSolutionsTx } from '@/modules/hdk/api/levels';
 import { signatureShareTx, ticketCodeFactsTx } from '@/modules/hdt/api/solution-source';
 import { LOCALES } from '@/i18n/locales';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
@@ -461,9 +460,9 @@ export async function ticketCodeKnowledge(ctx: StaffContext, input: unknown): Pr
       seen.add(row.key);
       entries.push({ key: row.key, code: row.code, status: row.status as 'draft' | 'approved', conditions: row.conditions, whatToCheck: row.whatToCheck, raisedIn: row.raisedIn, match });
     }
-    // Черновик из записи ложится во "Внутреннее": кнопка у автора (уровень 2) там (веха K2, задача 3, решение 0211); сигнатура
-    // записи пишется по роли черновика (политики app.kb_can_write).
-    return { view: 'full', entries, canCreateSolution: (KB_WRITER_ROLES as readonly string[]).includes(role) && (await canWriteSolutionsTx(tx, 'internal')) };
+    // Черновик из записи ложится во "Внутреннее" и привязывает сигнатуру записи: кнопка у того, у кого там есть право
+    // app.kb_can_bind (уровень пространства вместо роли: решения 0221 и 0224).
+    return { view: 'full', entries, canCreateSolution: await canBindSolutionsTx(tx, 'internal') };
   });
 }
 
@@ -478,7 +477,7 @@ const PLACEHOLDER_TEXT = '...';
  */
 export async function createSolutionFromCodeEntry(ctx: StaffContext, input: unknown, labels: TemplateLabels, newId: () => string): Promise<{ number: number; signature: 'bound' | 'taken' }> {
   requireReader(ctx);
-  if (!(KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole) || !(await canWriteSolutions(ctx, 'internal'))) throw new HdaError('forbidden');
+  if (!(await canBindSolutions(ctx, 'internal'))) throw new HdaError('forbidden');
   const data = parse(solutionInput, input);
   return withActor(ctx.actor, async (tx) => {
     const row = await entryByKeyTx(tx, data.key, { lock: true });

@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import { expect, test, vi } from 'vitest';
 import { createR2Storage } from '@/modules/hdc/storage/r2';
+import { StorageObjectMissingError } from '@/modules/hdc/storage/types';
 
 // Хранилище R2 (раздел 11.11, решение 0027): подписанные ссылки SigV4 и запросы к бакету.
 
@@ -154,4 +155,15 @@ test('запись файла порталом: подписанный PUT с т
   const failing = vi.fn(async () => new Response('denied', { status: 403 }));
   await expect(make(failing as unknown as typeof fetch).put('quarantine/0192-a', new Uint8Array([1]), 'image/png')).rejects.toThrow('PUT ответило 403');
   await expect(make().put('../etc/passwd', new Uint8Array([1]), 'text/plain')).rejects.toThrow('недопустимый ключ');
+});
+
+test('чтение объекта, которого нет в бакете, бросает свою ошибку; другой отказ бакета остаётся общей ошибкой', async () => {
+  const missing = vi.fn(async () => new Response('<Error><Code>NoSuchKey</Code></Error>', { status: 404 }));
+  await expect(make(missing as unknown as typeof fetch).stream('files/kb/media/0192-a')).rejects.toBeInstanceOf(StorageObjectMissingError);
+  const denied = vi.fn(async () => new Response('denied', { status: 403 }));
+  const failure = await make(denied as unknown as typeof fetch)
+    .stream('files/kb/media/0192-a')
+    .catch((error: unknown) => error);
+  expect(failure).not.toBeInstanceOf(StorageObjectMissingError);
+  expect(String(failure)).toContain('GET ответило 403');
 });

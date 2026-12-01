@@ -109,6 +109,15 @@ test('admin creates a section two levels deep and reorders it', async ({ page })
   };
   await addSection(parent);
   await addSection(first, parent);
+  // То же название под тем же родителем сервер отклоняет (долг 0193, пункт 9): раздел не появляется второй раз.
+  {
+    const form = page.getByRole('form', { name: 'Новый раздел' });
+    await form.getByLabel('Название: Русский').fill(first.toUpperCase());
+    await form.getByLabel('Родитель').selectOption({ label: parent });
+    await form.getByRole('button', { name: 'Добавить раздел' }).click();
+    await expect(main(page).getByRole('alert')).toContainText('уже есть раздел с таким названием');
+    expect(await dbRows(`select 1 from hdk_section_translations where lower(name) = lower($1)`, [first])).toHaveLength(1);
+  }
   await addSection(second, parent);
   const tree = page.getByTestId('space-sections');
   // Выбор родителя в каждом разделе перечисляет все разделы: раздел находится по своей кнопке, а не по тексту.

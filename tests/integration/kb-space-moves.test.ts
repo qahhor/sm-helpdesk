@@ -72,3 +72,27 @@ test('audience toggle of a published solution: an author narrows it, only a publ
   const publisher = await member('agent_l2');
   expect(await saveSolutionMeta(staffCtx(publisher), { number: d.number, moduleId, audience: 'clients' })).toMatchObject({ spaceCode: 'clients', audience: 'clients' });
 });
+
+// Волна W15, строка A1.2 (долг K0 B3; решение 0224): послабление "сузить аудиторию может автор" действует только для
+// переключателя "только через сотрудника", который сам ведёт статью из "Для клиентов" во "Внутреннее". Вместе с
+// сужением автор не выбирает пространство: иначе опубликованная статья уходила бы куда угодно с уровнем 2 в исходном.
+test('narrowing the audience does not let an author move a published article into a space of his choice', async () => {
+  const d = await publishedIn('clients');
+  const archive = (await pools.root.query(`insert into hdk_spaces (code, max_audience) values ('archive', 'internal') returning space_id`)).rows[0].space_id as string;
+  const author = await member('agent_l1');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 2)`, [archive, author.userId]);
+  await expect(saveSolutionMeta(staffCtx(author), { number: d.number, moduleId, audience: 'internal', spaceCode: 'archive' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(
+    asActor(pools.app, author.actor, (c) => c.query(`update hdk_articles set audience = 'internal', space_id = $2 where article_id = $1`, [d.articleId, archive])),
+  ).rejects.toThrow(/уровня публикующего/);
+  expect(await spaceOf(d.articleId)).toBe('clients');
+  // Публикующий исходного пространства с уровнем автора в целевом: тоже нет, нужен уровень 4 в обоих.
+  const half = await member('agent_l2');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 2)`, [archive, half.userId]);
+  await expect(saveSolutionMeta(staffCtx(half), { number: d.number, moduleId, audience: 'internal', spaceCode: 'archive' })).rejects.toMatchObject({ code: 'forbidden' });
+  // Публикующий в обоих переносит с сужением.
+  const full = await member('agent_l2');
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 4)`, [archive, full.userId]);
+  expect(await saveSolutionMeta(staffCtx(full), { number: d.number, moduleId, audience: 'internal', spaceCode: 'archive' })).toMatchObject({ spaceCode: 'archive', audience: 'internal' });
+  // Сам переключатель автору остаётся (FR-SOL-17): проверяет тест выше.
+});

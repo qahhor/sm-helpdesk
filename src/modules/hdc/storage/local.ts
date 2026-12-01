@@ -4,7 +4,7 @@ import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { problemResponse } from '../util';
-import { assertKey, contentDisposition, type Storage, UPLOAD_LINK_TTL_SEC } from './types';
+import { assertKey, contentDisposition, type Storage, StorageObjectMissingError, UPLOAD_LINK_TTL_SEC } from './types';
 
 // Локальная заглушка хранилища для машины разработчика (решение 0027): файлы в каталоге, ссылки ведут
 // на обработчик портала /api/uploads/local и подписаны HMAC. Работает только с адресом портала на localhost.
@@ -112,7 +112,7 @@ export function createLocalStorage(opts: LocalOptions): LocalStorage {
       await rename(pathOf(fromKey), target);
     },
     async stream(key) {
-      if ((await sizeOf(key)) === null) throw new Error('хранилище: объекта нет');
+      if ((await sizeOf(key)) === null) throw new StorageObjectMissingError();
       const etag = await etagOf(key);
       return { body: Readable.toWeb(createReadStream(pathOf(key))) as ReadableStream<Uint8Array>, etag };
     },

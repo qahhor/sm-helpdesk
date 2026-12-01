@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { candidateCard } from '@/modules/hda/api/candidate-actions';
+import { candidateCard, canWorkCandidates } from '@/modules/hda/api/candidate-actions';
 import { CANDIDATE_REJECT_REASONS } from '@/modules/hda/api/constants';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -48,7 +48,9 @@ function Highlighted({ text, marks }: { text: string; marks: readonly string[] }
 }
 
 export default async function AgentCandidatePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ done?: string; error?: string }> }) {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor();
+  // Право на очередь идёт от уровня во "Внутреннем", а не от роли (волна W15, решения 0221 и 0224). Нет права: как нет страницы.
+  if (!(await canWorkCandidates(staff))) notFound();
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const card = await candidateCard(staff, { id });

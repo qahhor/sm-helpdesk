@@ -4,22 +4,22 @@ import * as z from 'zod';
 import { withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdc/api';
 import { firstPublishedOn } from '@/modules/hdk/api/similar';
-import { KB_WRITER_ROLES } from '@/modules/hdk/pref';
 import { HdaError } from '../error';
 import { solutionCandidates } from '../schema';
+import { canWorkCandidates } from './candidate-actions';
 
 // Модуль hda, слой api: показатели кандидатов в решения для /agent/metrics (ТЗ FR-MET-09, FR-CAND-08; план M5c,
-// задача 11). Кандидатов видят роли с правом черновика решения, у остальных блока нет. Создано в периоде; принято,
+// задача 11). Кандидатов видят сотрудники с правом на очередь (уровень во "Внутреннем", решения 0221 и 0224), у остальных блока нет. Создано в периоде; принято,
 // объединено и отклонено решениями периода; среднее время от появления кандидата до публикации решения из него.
 
 const input = z.strictObject({ from: z.date(), to: z.date() });
 
 export type CandidateMetrics = { created: number; accepted: number; merged: number; rejected: number; averageHoursToPublish: number | null };
 
-export const canSeeCandidateMetrics = (ctx: StaffContext): boolean => ctx.actor.type === 'staff' && (KB_WRITER_ROLES as readonly string[]).includes(ctx.actor.staffRole);
+export const canSeeCandidateMetrics = (ctx: StaffContext): Promise<boolean> => canWorkCandidates(ctx);
 
 export async function candidateMetrics(ctx: StaffContext, value: unknown): Promise<CandidateMetrics> {
-  if (!canSeeCandidateMetrics(ctx)) throw new HdaError('forbidden');
+  if (!(await canSeeCandidateMetrics(ctx))) throw new HdaError('forbidden');
   const parsed = input.safeParse(value);
   if (!parsed.success) throw new HdaError('invalid_input');
   const { from, to } = parsed.data;

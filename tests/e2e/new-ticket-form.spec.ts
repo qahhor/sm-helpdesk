@@ -44,3 +44,66 @@ test('после неудачной отправки влияние, тип и �
   await expect(page.getByRole('radio', { name: 'Вопрос' })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Только я' })).toBeChecked();
 });
+
+test('без черновика форма после загрузки не пересоздаётся, с черновиком текст подставляется', async ({ page }) => {
+  // План W15, B1.5 (TBT страницы /ru/tickets/new). После гидратации форма пересоздавала все поля заново, чтобы
+  // подставить черновик и подсказки виджета, даже когда подставлять нечего: вторая полная отрисовка формы одной долгой
+  // задачей на телефоне. Теперь поля пересоздаются, только если есть черновик или подсказки.
+  await openForm(page);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('hub:draft:') && key.endsWith(':new-ticket')))).toEqual([]);
+  // Счётчик удалённых из документа форм: пересоздание полей заменяет элемент формы новым.
+  await page.addInitScript(() => {
+    const state = window as unknown as { __formsRemoved: number };
+    state.__formsRemoved = 0;
+    new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.removedNodes) if (node instanceof Element && (node.matches('form') || node.querySelector('form'))) state.__formsRemoved += 1;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.reload();
+  await expect(page.locator('form[data-ready]').first()).toBeAttached();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+  expect(await page.evaluate(() => (window as unknown as { __formsRemoved: number }).__formsRemoved)).toBe(0);
+  // Черновик есть: после загрузки он в поле, как раньше (FR-TK-16).
+  const description = page.getByLabel('Что случилось?');
+  await description.fill('Не проводится накладная, черновик B1.5');
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith('hub:draft:') && key.endsWith(':new-ticket')))).toBe(true);
+  await page.reload();
+  await expect(page.locator('form[data-ready]').first()).toBeAttached();
+  await expect(page.getByLabel('Что случилось?')).toHaveValue('Не проводится накладная, черновик B1.5');
+  await page.getByLabel('Что случилось?').fill('');
+});
+
+test('текст, начатый до подстановки черновика, не затирается черновиком', async ({ page }) => {
+  // Проверка W15, M1 (решение 0228). Черновик подставляется переходом после гидратации; пока переход не применён,
+  // клиент уже может печатать, и пересоздание полей с черновиком стирало набранное. Момент воспроизводится точно:
+  // когда форма читает черновик из хранилища (это и есть начало подстановки), в поле приходит ввод клиента.
+  await openForm(page);
+  const description = page.getByLabel('Что случилось?');
+  await description.fill('Старый черновик о накладной');
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith('hub:draft:') && key.endsWith(':new-ticket')))).toBe(true);
+  await page.addInitScript(() => {
+    const read = Storage.prototype.getItem;
+    let typed = false;
+    Storage.prototype.getItem = function (key: string) {
+      if (!typed && this === window.localStorage && key.startsWith('hub:draft:') && key.endsWith(':new-ticket')) {
+        const field = document.querySelector<HTMLTextAreaElement>('textarea[name="description"]');
+        if (field) {
+          typed = true;
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'Не печатается чек');
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      }
+      return read.call(this, key);
+    };
+  });
+  await page.reload();
+  await expect(page.locator('form[data-ready]').first()).toBeAttached();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))));
+  await expect(page.getByLabel('Что случилось?')).toHaveValue('Не печатается чек');
+  // Набранное становится черновиком, как любой ввод.
+  await expect
+    .poll(() => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('hub:draft:') && key.endsWith(':new-ticket')).map(([, value]) => (JSON.parse(value) as { description: string }).description)))
+    .toEqual(['Не печатается чек']);
+  await page.getByLabel('Что случилось?').fill('');
+});

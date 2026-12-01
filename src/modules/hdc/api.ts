@@ -15,7 +15,7 @@ export { clientIp, clientIpHeader, ipBucket, ipRateKey, isOwnNavigation, isSameO
 // Приём отчётов о нарушениях CSP (проверка main, S9).
 export { handleCspReport } from './csp-report';
 // Хранилище вложений и фоновые задачи (раздел 11.11, решение 0027).
-export { contentDisposition, getStorage, handleLocalStorage, type Storage, UPLOAD_LINK_TTL_SEC } from './storage';
+export { contentDisposition, getStorage, handleLocalStorage, type Storage, StorageObjectMissingError, UPLOAD_LINK_TTL_SEC } from './storage';
 // Фоновые задачи: постановка для портала, настройки и очередь pg-boss для фонового процесса (решение 0028).
 export { bossOptions, createPgBossQueue, enqueue, JOB_NAMES, type JobName, type JobOptions, setJobQueue } from './jobs';
 export { type AntivirusScanner, getScanner } from './antivirus';
@@ -71,6 +71,8 @@ export {
 export { getPolicy, getPolicyVersion, type Policy, type PolicyBlock } from './legal';
 // Общие понятия для модулей ниже hdu (аудит 23.11.2026, находка A1): справочник контактов и контекст сотрудника.
 export { type ContactDirectory, contacts, type MailContact, registerContactDirectory, type TelegramContact } from './contacts';
+// Повторная проверка доступа получателя перед отправкой письма (W15, строка A2.2): правило даёт модуль объекта.
+export { type MailAccessCheck, type MailAccessInput, mailAccessAllowed, registerMailAccessCheck } from './mail-access';
 export { recordTicketSignature, registerTicketSignatureRecorder, type TicketSignatureInput, type TicketSignatureRecorder } from './ticket-signatures';
 // Известная проблема по сигнатуре нового обращения (веха M5c): обращения в hdt, проблемы в hdp.
 export { type KnownProblemLinker, linkKnownProblem, registerKnownProblemLinker } from './known-problems';

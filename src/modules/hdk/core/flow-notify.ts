@@ -41,9 +41,18 @@ export async function notifyFlowTx(
   tx: Tx,
   notice: { kind: FlowNoticeKind; to: readonly (string | null)[]; actorId: string | null; article: { articleId: string; number: number }; title: string; locale?: Locale },
 ): Promise<number> {
-  const userIds = [...new Set(notice.to)].filter((id): id is string => typeof id === 'string' && UUID.test(id) && id !== notice.actorId);
+  const asked = [...new Set(notice.to)].filter((id): id is string => typeof id === 'string' && UUID.test(id) && id !== notice.actorId);
+  if (asked.length === 0) return 0;
+  // Доступ адресата сверяется в момент события (W15, строка A2.2; долг K2 B10): автор версии или второй сотрудник,
+  // у которого после переноса статьи или смены роли нет уровня 1 в её пространстве, не получает ни колокольчика, ни
+  // письма с названием статьи.
+  const rows = await tx.execute<{ policy: ApprovalPolicy | null; allowed: string[] | null }>(sql`
+    select app.kb_article_policy(a.article_id) as policy,
+           array(select u::text from unnest(${`{${asked.join(',')}}`}::uuid[]) as u where app.kb_user_level(a.space_id, u) >= 1) as allowed
+      from hdk_articles a where a.article_id = ${notice.article.articleId}::uuid`);
+  const allowed = new Set(rows.rows[0]?.allowed ?? []);
+  const userIds = asked.filter((id) => allowed.has(id));
   if (userIds.length === 0) return 0;
-  const rows = await tx.execute<{ policy: ApprovalPolicy | null }>(sql`select app.kb_article_policy(${notice.article.articleId}::uuid) as policy`);
   const email = rows.rows[0]?.policy?.notify_email === true;
   const url = flowNoticePath(notice.kind, notice.article.number, notice.locale);
   for (const userId of userIds) {
@@ -58,4 +67,40 @@ export async function notifyFlowTx(
       });
   }
   return userIds.length;
+}
+
+/**
+ * Можно ли сейчас отправить получателю письмо согласования, которое ждало в очереди (W15, строка A2.2): у него всё ещё
+ * есть уровень 1 в пространстве статьи. Статьи нет или номера в письме нет: нельзя. Читает система.
+ */
+export async function flowMailAllowedTx(tx: Tx, input: { userId: string; payload: Record<string, unknown> }): Promise<boolean> {
+  const number = input.payload.number;
+  if (typeof number !== 'number' || !Number.isSafeInteger(number) || !UUID.test(input.userId)) return false;
+  const rows = await tx.execute<{ ok: boolean }>(sql`
+    select app.kb_user_level(a.space_id, ${input.userId}::uuid) >= 1 as ok from hdk_articles a where a.number = ${number}`);
+  return rows.rows[0]?.ok === true;
+}
+
+export const BLOCK_NOTICE_KINDS = ['kb_block_review_requested', 'kb_block_review_returned', 'kb_block_review_approved'] as const;
+export type BlockNoticeKind = (typeof BLOCK_NOTICE_KINDS)[number];
+
+/** Куда ведёт уведомление о согласовании блока: страница блока, раздел языка. */
+export function blockNoticePath(blockId: string, locale?: Locale): string {
+  return locale ? `/agent/kb/blocks/${blockId}#block-${locale}` : `/agent/kb/blocks/${blockId}`;
+}
+
+/**
+ * Колокольчик о согласовании блока публичной статьи (W15, строка A2.1; решение 0225) адресатам, кроме самого актора.
+ * Только идентификатор блока и язык, без названия и текста. Адресат получает событие, если блок ему виден сейчас:
+ * уровень 1 в пространстве блока или в пространствах его публичных статей. Писем нет (решение 0225, п. 6).
+ */
+export async function notifyBlockReviewTx(tx: Tx, notice: { kind: BlockNoticeKind; to: readonly (string | null)[]; actorId: string | null; blockId: string; locale: Locale }): Promise<number> {
+  const asked = [...new Set(notice.to)].filter((id): id is string => typeof id === 'string' && UUID.test(id) && id !== notice.actorId);
+  if (asked.length === 0) return 0;
+  const rows = await tx.execute<{ id: string }>(sql`
+    select u::text as id from unnest(${`{${asked.join(',')}}`}::uuid[]) as u
+     where app.kb_block_reviewer_level(${notice.blockId}::uuid, u) >= 1
+        or exists (select 1 from hdk_reusable_blocks b where b.block_id = ${notice.blockId}::uuid and app.kb_user_level(b.space_id, u) >= 1)`);
+  for (const row of rows.rows) await notifyTx(tx, { userId: row.id, kind: notice.kind, payload: { block: notice.blockId, locale: notice.locale } });
+  return rows.rows.length;
 }

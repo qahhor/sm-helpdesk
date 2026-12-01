@@ -297,6 +297,12 @@ export const AUDIT_ACTIONS = [
   'kb.reusable_saved',
   'kb.reusable_published',
   'kb.reusable_archived',
+  // Согласование блока публичной статьи по шагам правила пространства (W15, строка A2.1; решение 0225): отправка на
+  // проверку, утверждение шага, возврат автору. Без текста блока и причины возврата.
+  'kb.reusable_review_requested',
+  'kb.reusable_review_approved',
+  'kb.reusable_review_returned',
+  'kb.reusable_review_cancelled',
   // Медиатека и снимки (веха K1, задачи 4 и 8; решения 0204, 0208): описание и версия Smartup сохранены (без текста
   // описания), изображение удалено, снимок с находкой заменён размытым.
   'kb.media_saved',
@@ -332,6 +338,8 @@ export const AUDIT_ACTIONS = [
   'kb.ai_visibility_changed',
   'kb.review_period_changed',
   'kb.role_levels_migrated',
+  // Волна W15, строка A1.1 (решения 0221 и 0224): миграция 0170 перевела права на сигнатуры и кандидатов на уровень пространства.
+  'kb.source_rights_migrated',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

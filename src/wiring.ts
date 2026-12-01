@@ -1,4 +1,4 @@
-import { registerContactDirectory, registerKnownProblemLinker, registerTezFeedback, registerTicketSignatureRecorder } from '@/modules/hdc/api';
+import { registerContactDirectory, registerKnownProblemLinker, registerMailAccessCheck, registerTezFeedback, registerTicketSignatureRecorder } from '@/modules/hdc/api';
 import { knownProblemLinker } from '@/modules/hdp/api/links';
 import { ticketSignatureRecorder } from '@/modules/hdk/api/signatures';
 import { contactDirectory } from '@/modules/hdu/api/contacts';
@@ -29,3 +29,6 @@ registerIdeaDevTaskClosed(async (tx, ideaIds, task) => (await import('@/modules/
 // Итог закрытия известной проблемы (план M5c, задача 8): версию задачи разработки знает hdw, который стоит над hdp.
 // Модуль задач разработки загружается при первом закрытии проблемы: сборка процесса не тянет его при запуске.
 registerProblemDevTaskVersion(async (tx, problemId) => (await import('@/modules/hdw/api/dev-tasks')).devTaskVersionOfProblemTx(tx, problemId));
+// Письмо согласования статьи (W15, строка A2.2): перед отправкой очередь писем сверяет доступ получателя к пространству
+// статьи. Правило знает модуль знаний hdk; он загружается при первом таком письме.
+registerMailAccessCheck('staff_kb_flow', async (input) => (await import('@/modules/hdk/api/flow-mail')).kbFlowMailAccess(input));

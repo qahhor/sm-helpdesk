@@ -1611,7 +1611,9 @@
             "media_deleted": "Media kutubxonasi rasmi o'chirildi",
             "ocr_blurred": "Skrinshot xiralashtirilgan nusxa bilan almashtirildi",
             "comment_published": "Mijozning maqolaga izohi e'lon qilindi",
-            "comment_rejected": "Mijozning maqolaga izohi rad etildi"
+            "comment_rejected": "Mijozning maqolaga izohi rad etildi",
+            "regulation_bound": "Reglament modul va murojaat turiga bog'landi",
+            "flagged_from_ticket": "Maqola murojaatdan belgilandi: tuzatish kerak"
           }
         },
         "words": {
@@ -3425,15 +3427,20 @@
           "dismiss": "Bilimlarda yo'q edi"
         }
       },
-      "regulation": {},
+      "regulation": {
+        "draftTitle": "Birinchi liniya reglamenti: {module}, {type}",
+        "heading": "Birinchi liniya reglamenti: {title}",
+        "open": "Reglamentni ochish",
+        "noItems": "Reglamentda ro'yxat bandlari yo'q. Uni oching va matn bo'yicha tekshiring."
+      },
       "articleFlag": {}
     },
     "playbooks": {
       "title": "Birinchi liniya eslatmalari",
-      "intro": "Ikkinchi liniyaga o'tkazishdan oldin nimani tekshirish kerak: modul va murojaat turi bo'yicha. Eslatma agentga o'tkazish oynasida ko'rinadi.",
+      "intro": "Birinchi liniya eslatmalari \"Ichki\" bo'limidagi qo'llab-quvvatlash reglamentlariga ko'chiriladi. Reglament e'lon qilinmaguncha, uzatish oynasida eslatma ko'rsatiladi.",
       "anyModule": "Barcha modullar",
       "emptyTitle": "Hozircha eslatmalar yo'q",
-      "emptyText": "Ikkinchi liniya birinchi eslatmani shu yerga qo'shadi.",
+      "emptyText": "Qo'llab-quvvatlash reglamentlari \"Ichki\" bo'limida yuritiladi.",
       "owner": "Mas'ul: {name}, o'zgartirilgan: {time}",
       "editTitle": "Eslatma qo'shish yoki o'zgartirish",
       "editHint": "Har qatorda bitta band. Xuddi shu modul va tur uchun eslatma almashtiriladi.",
@@ -3445,6 +3452,24 @@
       "errors": {
         "forbidden": "Eslatmalarni ikkinchi liniya, Customer Care va administrator yuritadi.",
         "invalid_input": "Kamida bitta band yozing."
+      },
+      "transferred": "Reglamentga ko'chirildi:",
+      "notTransferred": "Hali reglamentga ko'chirilmagan.",
+      "regulationsTitle": "Qo'llab-quvvatlash reglamentlari",
+      "regulationsEmpty": "Bog'langan reglamentlar hali yo'q.",
+      "states": {
+        "draft": "qoralama",
+        "published": "e'lon qilingan"
+      },
+      "bindTitle": "Reglamentni bog'lash",
+      "bindHint": "\"Reglament\" turidagi maqola, modul va murojaat turi. Bog'lashni reglament makonida e'lon qilish huquqi bor xodim o'zgartiradi. Xuddi shu modul va tur jufti yangi maqolaga o'tadi.",
+      "articleNumber": "Maqola raqami",
+      "bind": "Bog'lash",
+      "bound": "Reglament bog'landi",
+      "bindErrors": {
+        "forbidden": "Bog'lashni reglament makonida e'lon qilish huquqi bor xodim o'zgartiradi.",
+        "invalid_input": "\"Reglament\" turidagi maqola va murojaat turi kerak.",
+        "not_found": "Bunday raqamli maqola topilmadi."
       }
     },
     "newTicket": {

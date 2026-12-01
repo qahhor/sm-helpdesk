@@ -2,7 +2,7 @@ import 'server-only';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { type Actor, withActor } from '@/db/with-actor';
+import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
 import { createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
 import { listAllTemplatesTx, listTemplatesTx, type ReplyTemplate, saveTemplateTx } from './core/templates';
@@ -166,6 +166,12 @@ export function getPlaybook(actor: Actor, input: { moduleId: string | null; type
 
 export function listPlaybooks(ctx: StaffContext): Promise<Playbook[]> {
   return listPlaybooksTx(ctx.actor);
+}
+
+/** Все памятки для переноса в регламенты (веха K4, задача 11; hub kb:playbooks-transfer): только система. */
+export function playbooksForTransfer(actor: SystemActor): Promise<Playbook[]> {
+  if (actor.type !== 'system') throw new HdrError('forbidden');
+  return listPlaybooksTx(actor);
 }
 
 /** Сохранить памятку: вторая линия, care и admin (10.5). */

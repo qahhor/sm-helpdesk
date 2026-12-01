@@ -1,6 +1,6 @@
 import 'server-only';
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
-import { type Actor, type StaffActor, withActor } from '@/db/with-actor';
+import { type Actor, type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { HdrError } from '../error';
 import { type PlaybookTicketType, playbooks } from '../schema';
@@ -36,7 +36,8 @@ export async function findPlaybookTx(actor: Actor, moduleId: string | null, type
   return rows[0] ? view(rows[0]) : null;
 }
 
-export async function listPlaybooksTx(actor: StaffActor): Promise<Playbook[]> {
+/** Все памятки: экран памяток (сотрудник) и перенос памяток в регламенты (система, веха K4). */
+export async function listPlaybooksTx(actor: StaffActor | SystemActor): Promise<Playbook[]> {
   const rows = await withActor(actor, (tx) => tx.select().from(playbooks).orderBy(asc(playbooks.ticketType), asc(playbooks.moduleId)));
   return rows.map(view);
 }

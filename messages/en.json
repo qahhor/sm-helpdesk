@@ -1611,7 +1611,9 @@
             "media_deleted": "Media library image deleted",
             "ocr_blurred": "Screenshot replaced with a blurred copy",
             "comment_published": "Client comment on an article published",
-            "comment_rejected": "Client comment on an article declined"
+            "comment_rejected": "Client comment on an article declined",
+            "regulation_bound": "Regulation bound to a module and request type",
+            "flagged_from_ticket": "Article flagged from a request: needs a fix"
           }
         },
         "words": {
@@ -3425,15 +3427,20 @@
           "dismiss": "Not in the knowledge base"
         }
       },
-      "regulation": {},
+      "regulation": {
+        "draftTitle": "First line regulation: {module}, {type}",
+        "heading": "First line regulation: {title}",
+        "open": "Open the regulation",
+        "noItems": "The regulation has no list items. Open it and check everything against the text."
+      },
       "articleFlag": {}
     },
     "playbooks": {
       "title": "First-line playbooks",
-      "intro": "What to check before handing over to the second line, by module and ticket type. The agent sees the playbook in the transfer window.",
+      "intro": "First line checklists move to support regulations in \"Internal\". Until a regulation is published, the handover window shows the checklist.",
       "anyModule": "All modules",
       "emptyTitle": "No playbooks yet",
-      "emptyText": "The second line will add the first playbook here.",
+      "emptyText": "Support regulations are kept in \"Internal\".",
       "owner": "Kept by {name}, changed {time}",
       "editTitle": "Add or change a playbook",
       "editHint": "One item per line. A playbook for the same module and type is replaced.",
@@ -3445,6 +3452,24 @@
       "errors": {
         "forbidden": "Playbooks are kept by the second line, Customer Care and the administrator.",
         "invalid_input": "Write at least one item."
+      },
+      "transferred": "Moved to the regulation:",
+      "notTransferred": "Not moved to a regulation yet.",
+      "regulationsTitle": "Support regulations",
+      "regulationsEmpty": "No regulations are bound yet.",
+      "states": {
+        "draft": "draft",
+        "published": "published"
+      },
+      "bindTitle": "Bind a regulation",
+      "bindHint": "An article of the \"regulation\" type, a module and a request type. Staff who can publish in the regulation space change the binding. The same module and type pair moves to the new article.",
+      "articleNumber": "Article number",
+      "bind": "Bind",
+      "bound": "Regulation bound",
+      "bindErrors": {
+        "forbidden": "Staff who can publish in the regulation space change the binding.",
+        "invalid_input": "A \"regulation\" article and a request type are needed.",
+        "not_found": "No article with this number."
       }
     },
     "newTicket": {

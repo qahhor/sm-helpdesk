@@ -5,6 +5,8 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { clientSolutionPage } from '@/modules/hdk/api/client';
+import { searchKb } from '@/modules/hdk/api/kb-search';
+import { SIMILAR_MAX, similarTo } from '@/ui/reader/similar';
 import { clientHelpArticle, clientHelpArticleLinks, helpArticlePath, helpPrintPath, helpSectionPath } from '@/modules/hdk/api/reader';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireClientActor } from '@/modules/hdu/api';
@@ -83,6 +85,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
 
   const article = found;
   const page = await clientSolutionPage(client, { ref: `${article.number}-${article.slug}`, locale });
+  const similar = await similarTo(searchKb(client.actor, { text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length }), [article.number, ...article.more.map((card) => card.number)]);
   // Между двумя чтениями статью могли снять: тогда её нет.
   if (!page || page.kind !== 'solution') notFound();
   const { solution } = page;
@@ -170,7 +173,25 @@ export default async function SolutionPage({ params, searchParams }: { params: P
             <ArticleComments client={client} number={article.number} locale={article.locale} />
           </CardContent>
         </Card>
-        {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
+        {/* "Похожие статьи" (макет 18.9; находка U-M8): поиск по заголовку статьи от имени читателя, без новых данных в
+            модель; сама статья и статьи из "Ещё в разделе" не повторяются. Ничего не нашлось: блока нет. */}
+        {similar.length > 0 && (
+          <section aria-labelledby="reader-similar" className="flex flex-col gap-3" data-testid="reader-similar">
+            <h2 id="reader-similar" className="text-sm font-semibold uppercase text-secondary-foreground">
+              {tr('article.similar')}
+            </h2>
+            <ArticleList
+              testId="reader-similar-list"
+              items={similar.map((card) => ({
+                href: helpArticlePath(locale, card.number, card.slug),
+                title: card.title,
+                summary: card.summary,
+                ...(card.locale !== locale ? { lang: card.locale } : {}),
+              }))}
+            />
+          </section>
+        )}
+        {/* "Ещё в разделе" из article.more. */}
         {article.more.length > 0 && (
           <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
             <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">

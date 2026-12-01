@@ -6531,7 +6531,8 @@
       "skeleton": "Skelet",
       "empty-state": "Bo'sh holat",
       "brand": "Logotip va Tez belgisi",
-      "text": "Matn namunasi"
+      "text": "Matn namunasi",
+      "reader": "Yordam"
     },
     "tones": {
       "gray": "Qoralama",
@@ -6595,6 +6596,13 @@
         "code": "ORA-20001",
         "meaning": "Qoldiq yetishmaydi"
       }
+    },
+    "reader": {
+      "title1": "Kassa smenasini qanday yopish",
+      "summary1": "Smena qoldiq tekshirilgandan keyin Kassa bo'limida yopiladi.",
+      "title2": "Buyurtma uchun tovar zaxirasi",
+      "summary2": "Buyurtma bekor qilinganda zaxira olib tashlanadi.",
+      "section": "Kassa"
     }
   },
   "widget": {
@@ -6767,7 +6775,8 @@
       "outdated": "Tarjima asl nusxadan orqada qolishi mumkin.",
       "original": "Asl nusxa: {language}",
       "related": "Shu bo'limda yana",
-      "fallback": "Shu tilda ko'rsatilgan: {language}"
+      "fallback": "Shu tilda ko'rsatilgan: {language}",
+      "similar": "O'xshash maqolalar"
     },
     "languages": {
       "ru": "rus tili",

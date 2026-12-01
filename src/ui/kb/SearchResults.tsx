@@ -3,6 +3,7 @@
 import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { helpArticlePath, publicArticlePath } from '@/modules/hdk/api/search-paths';
 import { Button, buttonVariants } from '@/ui/components/button';
@@ -77,13 +78,9 @@ export function liveStatus(view: { results: ResultsState; answer: AnswerState; r
   return found;
 }
 
-/** Дата обновления строки выдачи: день и месяц, год только не текущего года; по Ташкенту, как остальные даты портала. */
-export function updatedLabel(iso: string, locale: Locale, template: string, now: Date = new Date()): string {
-  const date = new Date(iso);
-  const zone = 'Asia/Tashkent';
-  const year = (d: Date) => new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric' }).format(d);
-  const text = new Intl.DateTimeFormat(locale, { timeZone: zone, day: '2-digit', month: '2-digit', ...(year(date) === year(now) ? {} : { year: 'numeric' }) }).format(date);
-  return template.replace('{date}', text);
+/** Дата обновления строки выдачи: общий формат дат портала (src/i18n/format.ts, решение 0194), как "Обновлено" статьи. */
+export function updatedLabel(iso: string, locale: Locale, template: string): string {
+  return template.replace('{date}', formatDate(new Date(iso), locale));
 }
 
 /** Строка выдачи (макет 18.9): заголовок, "коротко", раздел и дата обновления копии. */

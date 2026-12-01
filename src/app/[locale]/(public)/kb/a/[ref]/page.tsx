@@ -5,7 +5,8 @@ import { cache } from 'react';
 import { getEnv } from '@/env';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSectionPath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSearchKb, publicSectionPath } from '@/modules/hdk/api/public';
+import { SIMILAR_MAX, similarTo } from '@/ui/reader/similar';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { DocView } from '@/ui/doc/DocView';
@@ -45,6 +46,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   if (!found) notFound();
   if (found.kind === 'moved') permanentRedirect(found.to);
   const article = found;
+  const similar = await similarTo(publicSearchKb({ text: article.title, locale, limit: SIMILAR_MAX + 1 + article.more.length }), [article.number, ...article.more.map((card) => card.number)]);
   const t = await getTranslations('kbReader');
   // Ссылки на статьи (K-T3): заголовок и адрес только у статей, копия которых видна посетителю.
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
@@ -119,7 +121,25 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
             <FeedbackForm number={article.number} locale={article.locale} labels={await feedbackLabels()} />
           </CardContent>
         </Card>
-        {/* МЕСТО related: "Ещё в разделе" из article.more; K4 заменит источник на похожие статьи (стык вех). */}
+        {/* "Похожие статьи" (макет 18.9; находка U-M8): поиск по заголовку статьи от имени читателя, без новых данных в
+          модель; сама статья и статьи из "Ещё в разделе" не повторяются. Ничего не нашлось: блока нет. */}
+      {similar.length > 0 && (
+        <section aria-labelledby="reader-similar" className="flex flex-col gap-3" data-testid="reader-similar">
+          <h2 id="reader-similar" className="text-sm font-semibold uppercase text-secondary-foreground">
+            {t('article.similar')}
+          </h2>
+          <ArticleList
+            testId="reader-similar-list"
+            items={similar.map((card) => ({
+              href: publicArticlePath(locale, card.number, card.slug),
+              title: card.title,
+              summary: card.summary,
+              ...(card.locale !== locale ? { lang: card.locale } : {}),
+            }))}
+          />
+        </section>
+      )}
+      {/* "Ещё в разделе" из article.more. */}
         {article.more.length > 0 && (
           <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
             <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">

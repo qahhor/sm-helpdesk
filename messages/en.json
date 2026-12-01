@@ -6531,7 +6531,8 @@
       "skeleton": "Skeleton",
       "empty-state": "Empty state",
       "brand": "Logo and Tez mark",
-      "text": "Text sample"
+      "text": "Text sample",
+      "reader": "Help"
     },
     "tones": {
       "gray": "Draft",
@@ -6595,6 +6596,13 @@
         "code": "ORA-20001",
         "meaning": "Not enough stock"
       }
+    },
+    "reader": {
+      "title1": "How to close a cash shift",
+      "summary1": "The shift is closed in the Cash section after the balance check.",
+      "title2": "Reserving goods for an order",
+      "summary2": "The reserve is removed when the order is cancelled.",
+      "section": "Cash"
     }
   },
   "widget": {
@@ -6767,7 +6775,8 @@
       "outdated": "The translation may lag behind the original.",
       "original": "Original: {language}",
       "related": "More in this section",
-      "fallback": "Shown in: {language}"
+      "fallback": "Shown in: {language}",
+      "similar": "Similar articles"
     },
     "languages": {
       "ru": "Russian",

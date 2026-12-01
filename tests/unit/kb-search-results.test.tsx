@@ -67,12 +67,11 @@ test('a failed rating keeps the buttons and says so, a limit says so, only an ac
 });
 
 test('a result row shows the section and the update date of the copy (layout 18.9)', () => {
-  const now = new Date('2026-12-01T10:00:00Z');
-  expect(updatedLabel('2026-11-02T09:00:00.000Z', 'ru', 'обновлено {date}', now)).toBe('обновлено 02.11');
-  expect(updatedLabel('2025-09-30T09:00:00.000Z', 'ru', 'обновлено {date}', now)).toBe('обновлено 30.09.2025');
+  expect(updatedLabel('2026-11-02T09:00:00.000Z', 'ru', 'обновлено {date}')).toBe('обновлено 02.11.2026');
+  expect(updatedLabel('2026-11-02T09:00:00.000Z', 'uz', 'yangilangan {date}')).toBe('yangilangan 02.11.2026');
   const html = renderToStaticMarkup(<ResultRow card={card(7, { section: 'Маршруты', updatedOn: new Date().toISOString() })} href="/ru/kb/a/7-a7" locale="ru" labels={labels} />);
   expect(html).toContain('Статья 7');
-  expect(html).toMatch(/data-testid="kb-search-row-meta"[^>]*>.*Маршруты.*обновлено \d\d\.\d\d/);
+  expect(html).toMatch(/data-testid="kb-search-row-meta"[^>]*>.*Маршруты.*обновлено \d\d\.\d\d\.\d{4}/);
   // Без раздела и даты строки метаданных нет.
   expect(renderToStaticMarkup(<ResultRow card={card(8)} href="/ru/kb/a/8-a8" locale="ru" labels={labels} />)).not.toContain('kb-search-row-meta');
 });

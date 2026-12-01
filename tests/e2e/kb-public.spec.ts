@@ -230,3 +230,20 @@ test.describe('signed-in reader', () => {
     await context.close();
   });
 });
+
+test('article shows similar articles found by its title, from other sections too (layout 18.9)', async ({ page }) => {
+  // Проход исправлений K3 и K4, находка U-M8: блок "Похожие статьи" ищет по заголовку статьи от имени читателя.
+  test.setTimeout(90_000);
+  const mark = runMark().replace(/\d/g, '');
+  const a = await kbArticle({ title: `Резерв товара ${mark} под заказ`, section: await kbSection('help', { ru: `Склад ${mark}` }) });
+  const b = await kbArticle({ title: `Снять резерв товара ${mark}`, section: await kbSection('help', { ru: `Продажи ${mark}` }) });
+  for (const article of [a, b]) {
+    await dbRows(`insert into pgboss.job (name, data, policy, singleton_key) values ('kb.index', $1::jsonb, 'stately', $2) on conflict do nothing`, [JSON.stringify({ articleId: article.articleId }), article.articleId]);
+    await expect.poll(async () => (await dbRows<{ n: number }>(`select count(*)::int as n from hdk_search_documents where ref_id = $1`, [article.articleId]))[0]!.n, { timeout: 30_000 }).toBeGreaterThan(0);
+  }
+  await page.goto(`/ru/kb/a/${a.ref}`);
+  const similar = page.getByTestId('reader-similar');
+  await expect(similar.getByRole('heading', { level: 2, name: 'Похожие статьи' })).toBeVisible();
+  await expect(similar.getByRole('link', { name: new RegExp(b.title) })).toHaveAttribute('href', `/ru/kb/a/${b.ref}`);
+  await expect(similar.getByRole('link', { name: new RegExp(a.title) })).toHaveCount(0);
+});

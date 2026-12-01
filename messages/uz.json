@@ -776,6 +776,9 @@
       "emptyText": "Bu yerda rejali ishlar, nosozliklar va portal yangiliklari paydo bo'ladi.",
       "activeUntil": "Amalda: {start} - {end}",
       "ended": "Bo'lgan: {start} - {end}"
+    },
+    "help": {
+      "link": "Yordam"
     }
   },
   "agent": {

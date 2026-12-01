@@ -776,6 +776,9 @@
       "emptyText": "Planned work, outages and portal news will appear here.",
       "activeUntil": "Active: {start} - {end}",
       "ended": "Was: {start} - {end}"
+    },
+    "help": {
+      "link": "Help"
     }
   },
   "agent": {

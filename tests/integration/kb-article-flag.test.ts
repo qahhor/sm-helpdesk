@@ -139,6 +139,8 @@ test('функция пометки в базе: только сотрудник
   const reader = await member('agent_l2', 1, ['clients']);
   for (const actor of [reader.actor, f.aUser.actor, { type: 'system', job: 'test' } as const]) await expect(call(actor), actor.type).rejects.toThrow(/уровень автора|только сотрудник/);
   expect(await reason(guide.articleId)).toBeNull();
+  // Внутреннюю функцию с актором system роль приложения вызвать не может никем.
+  await expect(asActor(pools.app, f.l1.actor, (c) => c.query(`select * from app.kb_flag_needs_fix_apply($1)`, [guide.articleId]))).rejects.toThrow(/permission denied/);
   // Прямое изменение пометки сотрудником ниже публикующего по-прежнему отклоняет сторож свежести.
   await expect(asActor(pools.app, f.l1.actor, (c) => c.query(`update hdk_articles set needs_review_reason = 'feedback', needs_review_since = now() where article_id = $1`, [guide.articleId]))).rejects.toThrow(/актуальность/);
   const author = await staffWithRole('agent_l1');

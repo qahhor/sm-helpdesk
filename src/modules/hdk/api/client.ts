@@ -4,17 +4,18 @@ import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
-import { consumeRateLimit, problemResponse, rateKey } from '@/modules/hdc/api';
-import { RATE_RULES } from '@/modules/hdc/pref';
+import { problemResponse } from '@/modules/hdc/api';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { publishedLinkTargetsTx } from '../core/article-links';
 import { mediaByIdTx } from '../core/media';
 import { wasArchivedForClientsTx } from '../core/publish';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
-import { kbArticles, kbDeflectionEvents, kbPublished } from '../schema';
+import { ARTICLE_NUMBER_MAX } from '../pref';
+import { kbPublished } from '../schema';
 import { parseSolutionRef } from '../slug';
 import { type PublishedSolution, readPublishedSolution } from './articles';
+import { recordFeedbackOf } from './feedback';
 import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api: страница решения для вошедшего клиента (план M5, задача 4; FR-SOL-15, 17; решения 9, 11, 12,
@@ -88,49 +89,21 @@ export async function clientSolutionFileResponse(ctx: ClientContext | null, inpu
 }
 
 const feedbackInput = z.strictObject({
-  number: z.coerce.number().int().positive(),
+  number: z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX),
   outcome: z.enum(['helped', 'not_helped']),
   sessionId: z.uuid().optional(),
 });
 
 /**
- * "Помогло" или "Не помогло" на странице решения (решение 12): счётчик решения пишет система, один голос в сутки на
- * решение и пользователя. Пришли с подсказки (сессия формы): исход этой сессии обновляется, если решение было в
- * показанных. Без сессии строка исходов не создаётся: она про показы подсказки, а не про чтение страницы.
+ * "Помогло" или "Не помогло" на странице решения (решение 12 плана M5) и в виджете. С вехи K3 это оценка статьи
+ * (api/feedback.ts, решение 0232): строка hdk_feedback под актором клиента, счётчик пишет система, один голос на
+ * версию статьи и пользователя. Кнопка "Не помогло" причины не спрашивает: записывается причина did_not_help. Пришли
+ * с подсказки (сессия формы): исход этой сессии обновляется, если решение было в показанных. Без сессии строка исходов
+ * не создаётся: она про показы подсказки, а не про чтение страницы.
  */
 export async function recordSolutionFeedback(ctx: Pick<ClientContext, 'actor'>, input: unknown): Promise<{ counted: boolean }> {
   const parsed = feedbackInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  const data = parsed.data;
-  const perUser = await consumeRateLimit(rateKey('kb-feedback:user', ctx.actor.userId), RATE_RULES.kbFeedbackPerUser);
-  if (!perUser.allowed) throw new HdkError('rate_limited', { retryAfterSec: perUser.retryAfterSec });
-  // Решение видно клиенту: иначе голосовать не за что (внутреннее, черновик и архивное неразличимы).
-  const [visible] = await withActor(ctx.actor, (tx) =>
-    tx.select({ articleId: kbPublished.articleId }).from(kbPublished).where(eq(kbPublished.articleNumber, data.number)).limit(1),
-  );
-  if (!visible) throw new HdkError('not_found');
-  const once = await consumeRateLimit(rateKey('kb-feedback:vote', `${ctx.actor.userId}:${data.number}`), RATE_RULES.kbFeedbackOnce);
-  await withActor(SYSTEM, async (tx) => {
-    if (once.allowed) {
-      const column = data.outcome === 'helped' ? kbArticles.helpedCount : kbArticles.notHelpedCount;
-      await tx
-        .update(kbArticles)
-        .set(data.outcome === 'helped' ? { helpedCount: sql`${column} + 1` } : { notHelpedCount: sql`${column} + 1` })
-        .where(eq(kbArticles.articleId, visible.articleId));
-    }
-    if (data.sessionId)
-      await tx
-        .update(kbDeflectionEvents)
-        .set({ outcome: data.outcome })
-        .where(
-          and(
-            eq(kbDeflectionEvents.sessionId, data.sessionId),
-            eq(kbDeflectionEvents.userId, ctx.actor.userId),
-            eq(kbDeflectionEvents.orgId, ctx.actor.orgId),
-            sql`${visible.articleId}::uuid = any(${kbDeflectionEvents.shownArticleIds})`,
-            sql`${kbDeflectionEvents.outcome} <> 'ticket_created'`,
-          ),
-        );
-  });
-  return { counted: once.allowed };
+  const { number, outcome, sessionId } = parsed.data;
+  return recordFeedbackOf(ctx.actor, { number, helpful: outcome === 'helped', ...(outcome === 'helped' ? {} : { reason: 'did_not_help' as const }), ...(sessionId ? { sessionId } : {}) });
 }

@@ -46,6 +46,8 @@ export const AUDIT_ACTIONS = [
   // Пишет система после user.anonymized (проверка W7, находки R3 и R11; решение 0162).
   'user.mail_anonymized',
   'user.ideas_anonymized',
+  // Имя автора в комментариях к статьям обезличенной учётной записи снято (веха K3, задача В2; решение 0232).
+  'user.comments_anonymized',
   // Удаление файлов вложений по сроку хранения ночной задачей (ТЗ 14.6; волна 7, T2).
   'retention.attachments_expired',
   'user.policy_acknowledged',
@@ -342,6 +344,9 @@ export const AUDIT_ACTIONS = [
   'kb.source_rights_migrated',
   // Пробелы в знаниях (веха K4, задача 5; решение 0235): смена состояния темы (закрыта, открыта снова, создан черновик).
   'kb.gap_status_changed',
+  // Модерация комментариев клиентов к статьям (веха K3, задача В2; KB-60, решение 0232): опубликован, отклонён.
+  'kb.comment_published',
+  'kb.comment_rejected',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -459,6 +464,10 @@ export const RATE_RULES = {
   kbFeedbackOnce: { limit: 1, windowSec: 86_400 },
   /** Те же кнопки: 30 нажатий в час на пользователя по всем решениям. */
   kbFeedbackPerUser: { limit: 30, windowSec: 3600 },
+  /** Оценка статьи посетителем без входа, POST /api/kb/feedback (веха K3, задача В1): 20 в час с адреса. */
+  kbFeedbackPerIp: { limit: 20, windowSec: 3600 },
+  /** Комментарий клиента к статье (веха K3, задача В2; K-T9): 5 в час на пользователя. */
+  kbCommentPerUser: { limit: 5, windowSec: 3600 },
   /** Подсказка решений на форме обращения: 30 запросов в минуту на пользователя (ТЗ 14.5; волна 7, T6, решение 0159). */
   kbSuggestPerUser: { limit: 30, windowSec: 60 },
   /** Та же подсказка: 600 в час на организацию, чтобы предел не обходился числом пользователей. */

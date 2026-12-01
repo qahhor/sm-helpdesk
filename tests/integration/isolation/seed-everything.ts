@@ -133,6 +133,24 @@ export async function seedEverything() {
        select block_id, version_id, $2, 1, 1, repeat('0', 64) from hdk_reusable_block_versions where block_id = $1`,
       [block, f.l1.userId],
     );
+    // Оценки (веха K3, задача В1): клиента и посетителя у каждой статьи; клиент не читает ни одной, и свою.
+    await pools.root.query(`insert into hdk_feedback (article_id, version_id, article_number, locale, user_id, helpful) values ($1, $2, $3, 'ru', $4, true)`, [a.article_id, v, a.number, f.aUser.userId]);
+    await pools.root.query(`insert into hdk_feedback (article_id, version_id, article_number, locale, visitor_hash, helpful, reason) values ($1, $2, $3, 'ru', repeat('a', 64), false, 'unclear')`, [a.article_id, v, a.number]);
+    // Комментарии (веха K3, задача В2; K-I12) у каждой статьи: свой ждущий и чужой ждущий, чужой опубликованный и чужой
+    // отклонённый. Клиент А видит из таблицы только свой, через представление только опубликованный у статьи для
+    // клиентов; опубликованный комментарий внутренней статьи (суперпользователь вставил в обход политики) ему закрыт.
+    for (const [org, user, status] of [
+      [f.orgA.orgId, f.aUser.userId, 'pending'],
+      [f.orgA.orgId, f.aAdmin.userId, 'pending'],
+      [f.orgB.orgId, f.bUser.userId, 'pending'],
+      [f.orgB.orgId, f.bUser.userId, 'published'],
+      [f.orgB.orgId, f.bAdmin.userId, 'rejected'],
+    ] as const)
+      await pools.root.query(
+        `insert into hdk_comments (org_id, article_id, author_id, article_number, locale, author_name, body, status, moderated_on)
+         values ($1, $2, $3, $4, 'ru', 'Автор', $5, $6, case when $6 <> 'pending' then now() end)`,
+        [org, a.article_id, user, a.number, `Комментарий ${status}: ${audience}`, status],
+      );
     // Рецензия и замечание с ответом (веха K2, задача 2): клиенту закрыты и у статьи для клиентов.
     await pools.root.query(`insert into hdk_reviews (article_id, version_id, locale, reviewer_id, round, step) values ($1, $2, 'ru', $3, 1, 1)`, [a.article_id, v, f.l1.userId]);
     const comment = (

@@ -32,6 +32,10 @@ export async function openStaffNotificationAction(formData: FormData): Promise<v
   // Согласование блока публичной статьи (W15, строка A2.1): страница блока, раздел языка.
   if (row && (BLOCK_NOTICE_KINDS as readonly string[]).includes(row.kind) && typeof row.payload.block === 'string' && /^[0-9a-f-]{36}$/i.test(row.payload.block))
     redirect(`/${locale}${blockNoticePath(row.payload.block, typeof row.payload.locale === 'string' && isLocale(row.payload.locale) ? row.payload.locale : undefined)}`);
+  // Оценки и комментарии читателей (веха K3, поток В): плохая оценка ведёт в редактор статьи, комментарий на проверке
+  // в очередь модерации. Без этих строк номер статьи был бы принят за номер обращения.
+  if (row?.kind === 'kb_feedback_bad' && typeof row.payload.number === 'number') redirect(`/${locale}/agent/solutions/${row.payload.number}`);
+  if (row?.kind === 'kb_comment_pending') redirect(`/${locale}/agent/kb/comments`);
   if (row && typeof row.payload.idea === 'number') redirect(`/${locale}/agent/ideas/${row.payload.idea}`);
   redirect(row?.ticketNumber ? `/${locale}/agent/tickets/SUP-${row.ticketNumber}` : `/${locale}/agent/notifications`);
 }

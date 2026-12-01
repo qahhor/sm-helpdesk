@@ -20,3 +20,5 @@ export { BULK_ACTIONS, BULK_MAX, type BulkAction, type BulkRefusal, APPROVAL_STE
 export { REVIEW_PERIOD_DAYS_MAX, REVIEW_PERIOD_DAYS_MIN } from '../pref';
 // Веха K1, задача 1: предел и виды изображения для вставки из буфера (KB-59, решение 0201).
 export { FILE_MIMES, MEDIA_MAX_BYTES, type FileMime, KB_AUDIENCES } from '../pref';
+// Веха K3, поток В: причины плохой оценки и пределы текста оценки и комментария (решение 0232).
+export { COMMENT_BODY_MAX, COMMENT_REJECT_REASON_MAX, COMMENTS_PAGE_LIMIT, FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, type FeedbackReason } from '../pref';

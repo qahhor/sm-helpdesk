@@ -6,6 +6,7 @@ import { startManualTranslation } from '@/modules/hdk/api/translations';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { solutionBodyText } from '@/modules/hdk/checks';
 import { parseSolutionDoc } from '@/modules/hdk/doc-schema';
+import { solutionSlug } from '@/modules/hdk/slug';
 import everyBlock from '../fixtures/doc/every-block.json';
 import { staffCtx } from './helpers/auth';
 import { asActor, clientA, pools } from './helpers/db';
@@ -301,4 +302,65 @@ test('the database builds the same body text as the portal for every block type'
     expect(db).toBe(solutionBodyText(value as never));
   }
   expect(solutionBodyText(doc)).not.toBe('');
+});
+
+// Волна W15, строка A1.6 (остаток B1 второго прохода проверки K2; решение 0218, пункт 3; решение 0224): адрес (slug)
+// публичной копии база сверяла только у той же версии уже публичной копии. При вставке и при расширении аудитории
+// адрес был любым: сузить статью, вписать в копию чужой адрес и открыть обратно. Теперь адрес публичной копии равен
+// адресу из её заголовка (app.kb_slug повторяет solutionSlug) всегда, когда копия появляется или становится публичной.
+test('the address of a public copy is checked when the copy is widened and when it is inserted', async () => {
+  const { d } = await publicArticle();
+  const slugOf = () => pools.root.query(`select slug from hdk_published where article_id = $1 and locale = 'ru'`, [d.articleId]).then((r) => r.rows[0]?.slug as string | undefined);
+  const before = await copyRow(d.articleId);
+  expect(await slugOf()).toBe('kak-otkryt-otchyot');
+  const attacker = await helpPublisher();
+  await expect(
+    asActor(pools.app, attacker.actor, async (c) => {
+      await c.query(`update hdk_articles set audience = 'clients' where article_id = $1`, [d.articleId]);
+      await c.query(`update hdk_published set slug = 'besplatnyy-vyigrysh' where article_id = $1 and locale = 'ru'`, [d.articleId]);
+      await c.query(`update hdk_articles set audience = 'public' where article_id = $1`, [d.articleId]);
+    }),
+  ).rejects.toMatchObject({ code: '42501' });
+  expect(await copyRow(d.articleId)).toEqual(before);
+  expect(await slugOf()).toBe('kak-otkryt-otchyot');
+
+  // Вставка: копию действующей статьи удаляет только владелец базы без актора; вернуть её с чужим адресом нельзя никому.
+  const saved = (await pools.root.query(`select to_jsonb(p) as row from hdk_published p where article_id = $1`, [d.articleId])).rows[0].row;
+  const columns = (
+    await pools.root.query(`select string_agg(quote_ident(column_name), ', ') as list from information_schema.columns where table_name = 'hdk_published' and is_generated = 'NEVER'`)
+  ).rows[0].list as string;
+  const insert = `insert into hdk_published (${columns}) select ${columns} from jsonb_populate_record(null::hdk_published, $1::jsonb)`;
+  await pools.root.query(`delete from hdk_published where article_id = $1`, [d.articleId]);
+  await expect(asActor(pools.app, SYSTEM, (c) => c.query(insert, [{ ...saved, slug: 'besplatnyy-vyigrysh' }]))).rejects.toThrow(/Публичная копия: адрес/);
+  await expect(pools.root.query(insert, [{ ...saved, slug: 'besplatnyy-vyigrysh' }])).rejects.toThrow(/Публичная копия: адрес/);
+  await asActor(pools.app, SYSTEM, (c) => c.query(insert, [saved]));
+  expect(await slugOf()).toBe('kak-otkryt-otchyot');
+});
+
+test('the database builds the same address from a title as the portal', async () => {
+  const titles = [
+    'Как открыть отчёт',
+    'ЁЖ и ёлка: Щётка, Объём, Съезд',
+    'Ўзбекистон Қарши Ғалла Ҳисоб',
+    "O'zbekiston: to‘lov va g‘azna, Oʻrnatish ʼ ` ’",
+    'Crème brûlée À LA carte',
+    'İstanbul ǅ ﬁnal Ａ１',
+    'Й и й (составная: й)',
+    'Смарт-ап 2026: v1.2.3 / build #45',
+    '   ---   ',
+    '🙂🙂🙂',
+    'Таб\tи\nперенос  строки',
+    'snake_case и CamelCase',
+    `${'Очень длинное название '.repeat(8)}конец`,
+    `${'a'.repeat(79)}-b`,
+    `${'a'.repeat(78)}--b`,
+    'Українська і є ї, қазақша ә ө',
+    'ẞ straße Σίσυφος',
+    '',
+  ];
+  const fromDb = (await pools.root.query(`select app.kb_slug(t) as slug from unnest($1::text[]) with ordinality as x(t, n) order by n`, [titles])).rows.map((r) => r.slug as string);
+  expect(fromDb).toEqual(titles.map((title) => solutionSlug(title)));
+  // Заглавные и строчные дают один адрес, адрес не длиннее 80 знаков и подходит под ограничение hdk_published_c6.
+  for (const slug of fromDb) expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+  expect(Math.max(...fromDb.map((slug) => slug.length))).toBeLessThanOrEqual(80);
 });

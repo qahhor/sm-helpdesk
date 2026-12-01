@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Locale } from '@/i18n/locales';
 import { createStubScanner } from '@/modules/hdc/antivirus/stub';
 import { MemoryJobQueue, MemoryStorage, setJobQueueForTests, setScannerForTests, setStorageForTests } from '@/modules/hdc/testing';
+import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
 import * as publicApi from '@/modules/hdk/api/public';
 import * as readerApi from '@/modules/hdk/api/reader';
@@ -50,6 +51,8 @@ beforeEach(async () => {
       [leakRedirectPaths(d.number).byPath, null, `/kb/a/${d.number}`],
     ] as const)
       await asActor(pools.app, SYSTEM, (c) => c.query(`insert into hdk_redirects (from_path, to_article_id, to_path) values ($1, $2, $3)`, [fromPath, articleId, toPath]));
+    // Пути поиска (веха K4) читают индекс: строки частей пишет задача kb.index, очередь в тесте её не запускает.
+    await runIndexJob({ type: 'system', job: 'kb.index' }, { articleId: d.articleId });
     made[kind] = { articleNumber: d.number, articleSlug: `pamyatka-${phrase}`, sectionNumber: s.number, sectionSlug: 'sklad', fileId: image.mediaId, phrase };
   }
   probes = made;

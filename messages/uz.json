@@ -6625,7 +6625,13 @@
   },
   "kb": {
     "search": {},
-    "answer": {}
+    "answer": {
+      "lead": {
+        "direct_answer": "Mana ma'lumotnoma maqolasidan javob.",
+        "steps": "Mana nima qilish kerak.",
+        "closest_match": "Aniq javob yo'q, lekin bu savolingizga eng yaqini."
+      }
+    }
   },
   "kbReader": {},
   "kbFeedback": {

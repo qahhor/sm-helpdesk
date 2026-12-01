@@ -6625,7 +6625,13 @@
   },
   "kb": {
     "search": {},
-    "answer": {}
+    "answer": {
+      "lead": {
+        "direct_answer": "Here is the answer from a help article.",
+        "steps": "Here is what to do.",
+        "closest_match": "There is no exact answer, but this is the closest to your question."
+      }
+    }
   },
   "kbReader": {},
   "kbFeedback": {

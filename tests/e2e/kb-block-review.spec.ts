@@ -151,9 +151,14 @@ test('reviewer without the author level in the space of the block reads the draf
   const publishButton = (page: Page) => page.getByRole('button', { name: 'Опубликовать черновик: Русский' });
   const edit = async (page: Page, text: string) => {
     const draft = page.getByTestId('block-draft-ru');
+    // Итог прошлого действия ("Блок отправлен на проверку") после загрузки страницы забирает фокус себе. Ввод, начатый
+    // раньше этого, ушёл бы мимо редактора: при трёх воркерах так упал второй прогон. Сначала фокус встаёт на итог.
+    const done = page.locator('[data-focus-notice]');
+    if ((await done.count()) > 0) await expect(done.first()).toBeFocused();
     await draft.locator('.doc-editor p').first().click();
     await page.keyboard.press('End');
     await page.keyboard.type(text);
+    await expect(draft.locator('.doc-editor')).toContainText(text.trim());
     await draft.getByRole('button', { name: 'Сохранить черновик' }).click();
     await expect(draft.getByText('Черновик сохранён')).toBeVisible();
   };

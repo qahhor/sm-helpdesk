@@ -15,7 +15,7 @@ export { clientIp, clientIpHeader, ipBucket, ipRateKey, isOwnNavigation, isSameO
 // Приём отчётов о нарушениях CSP (проверка main, S9).
 export { handleCspReport } from './csp-report';
 // Хранилище вложений и фоновые задачи (раздел 11.11, решение 0027).
-export { contentDisposition, getStorage, handleLocalStorage, type Storage, UPLOAD_LINK_TTL_SEC } from './storage';
+export { contentDisposition, getStorage, handleLocalStorage, type Storage, StorageObjectMissingError, UPLOAD_LINK_TTL_SEC } from './storage';
 // Фоновые задачи: постановка для портала, настройки и очередь pg-boss для фонового процесса (решение 0028).
 export { bossOptions, createPgBossQueue, enqueue, JOB_NAMES, type JobName, type JobOptions, setJobQueue } from './jobs';
 export { type AntivirusScanner, getScanner } from './antivirus';

@@ -1,5 +1,5 @@
 import { AwsV4Signer } from 'aws4fetch';
-import { assertKey, contentDisposition, DOWNLOAD_CACHE_CONTROL, type Storage, UPLOAD_LINK_TTL_SEC } from './types';
+import { assertKey, contentDisposition, DOWNLOAD_CACHE_CONTROL, type Storage, StorageObjectMissingError, UPLOAD_LINK_TTL_SEC } from './types';
 
 // Cloudflare R2 по протоколу S3 (решение 0027): подпись SigV4 библиотекой aws4fetch, адреса вида
 // {endpoint}/{bucket}/{key}. Ключ доступа в ссылки, ошибки и журнал не попадает: в ссылке только его идентификатор.
@@ -87,6 +87,10 @@ export function createR2Storage(opts: R2Options): Storage {
 
     async stream(key) {
       const response = await call('GET', key);
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => {});
+        throw new StorageObjectMissingError();
+      }
       if (!response.ok || !response.body) return fail('GET', response);
       // Без метки версии перенос из карантина нельзя привязать к прочитанному: читать такой объект не будем.
       const etag = response.headers.get('etag');

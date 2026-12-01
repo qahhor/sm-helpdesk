@@ -181,6 +181,23 @@ test('one image is used in two articles and stored once', async () => {
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 });
 
+test('an image whose file is gone from storage answers 404, a storage failure is not hidden', async () => {
+  // Долг K1: строка медиатеки есть, а файла в хранилище уже нет (старая база, потерянный том). Раньше ошибка хранилища
+  // уходила наружу ответом 500; изображения нет, это 404, как у неизвестного идентификатора.
+  const { mediaId } = await upload(staffCtx(f.l1));
+  expect((await staffMediaFileResponse(staffCtx(f.l1), { mediaId })).status).toBe(200);
+  storage.objects.delete(`files/kb/media/${mediaId}`);
+  const missing = await staffMediaFileResponse(staffCtx(f.l1), { mediaId });
+  expect(missing.status).toBe(404);
+  expect(missing.headers.get('content-type')).toContain('application/problem+json');
+  // Другой сбой хранилища (сеть, отказ бакета) 404 не становится: он должен быть виден в журнале ошибок.
+  const { mediaId: other } = await upload(staffCtx(f.l1));
+  storage.stream = async () => {
+    throw new Error('хранилище R2: GET ответило 503');
+  };
+  await expect(staffMediaFileResponse(staffCtx(f.l1), { mediaId: other })).rejects.toThrow('503');
+});
+
 test('staff without access to the upload space does not see the image unless it is in a visible article', async () => {
   const { mediaId } = await upload(staffCtx(f.l1), { spaceCode: 'internal' });
   const outsider = await member('agent_l1', 0, ['internal']);

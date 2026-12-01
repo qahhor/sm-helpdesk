@@ -43,4 +43,4 @@ export function handleLocalStorage(request: Request): Promise<Response> {
   return createLocalHandler({ storage: localStorage(), secret: localSecret(), enabled })(request);
 }
 
-export { contentDisposition, type Storage, UPLOAD_LINK_TTL_SEC } from './types';
+export { contentDisposition, type Storage, StorageObjectMissingError, UPLOAD_LINK_TTL_SEC } from './types';

@@ -17,7 +17,7 @@ export interface Storage {
    * остаётся только contentType, заголовки, с которыми браузер положил файл, не переносятся.
    */
   move(fromKey: string, toKey: string, opts: MoveOptions): Promise<void>;
-  /** Содержимое и метка версии объекта (ETag) на момент чтения. */
+  /** Содержимое и метка версии объекта (ETag) на момент чтения. Объекта нет: StorageObjectMissingError. */
   stream(key: string): Promise<{ body: ReadableStream<Uint8Array>; etag: string }>;
   /** Удаление. Отсутствующий объект ошибкой не считается. */
   remove(key: string): Promise<void>;
@@ -26,6 +26,17 @@ export interface Storage {
    * ссылке, этот путь только для файлов, которые фоновый процесс уже скачал и ограничил по размеру.
    */
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+}
+
+/**
+ * Объекта с таким ключом в хранилище нет. Своя ошибка, чтобы отдача файла ответила 404, а не 500 (долг K1): строка
+ * в базе есть, а файл пропал. Любой другой сбой хранилища остаётся общей ошибкой.
+ */
+export class StorageObjectMissingError extends Error {
+  constructor() {
+    super('хранилище: объекта нет');
+    this.name = 'StorageObjectMissingError';
+  }
 }
 
 export type DownloadOptions = { filename: string; contentType: string; ttlSeconds: number; inline?: boolean };

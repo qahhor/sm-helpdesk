@@ -140,7 +140,7 @@ test('system text holds rules only and lead templates exist in every language', 
   // Текста пользователей и статей в системном тексте нет: он постоянный.
   expect(ANSWER_SYSTEM).toContain('<question>');
   expect(ANSWER_SYSTEM).toContain('<parts>');
-  expect(ANSWER_SYSTEM).not.toMatch(/—|–/);
+  expect(ANSWER_SYSTEM).not.toMatch(/\u2014|\u2013/);
   for (const leadId of ANSWER_LEAD_IDS) expect(ANSWER_SYSTEM, leadId).toContain(leadId);
   for (const locale of LOCALES) {
     const messages = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));

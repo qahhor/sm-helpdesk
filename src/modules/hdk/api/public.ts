@@ -2,7 +2,9 @@ import 'server-only';
 import * as z from 'zod';
 import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
-import { problemResponse } from '@/modules/hdc/api';
+import { publicAnswerSpend } from '@/modules/hda/api/budget';
+import { consumeRateLimit, problemResponse } from '@/modules/hdc/api';
+import { getBotCheck } from '@/security/bot-check';
 import { publishedByNumberTx } from '../core/articles';
 import { addFeedbackTx } from '../core/feedback';
 import { type FeedItem, feedItemsTx } from '../core/feed';
@@ -16,6 +18,7 @@ import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS } from '../pref';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
+import { type AnswerDeps, type AnswerView, type AskResult, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, readAs } from './answer';
 import { streamMediaResponse } from './media';
 
 // Модуль hdk, слой api для открытых страниц (веха K0, задача 1; ТЗ KB-01, 18.10; решение 0190). Единственное место,
@@ -237,4 +240,42 @@ export async function publicFeedback(input: unknown, visitor: { hash: string }):
   if (!parsed.success || !who.success) throw new HdkError('invalid_input');
   const { number, locale, helpful, reason } = parsed.data;
   return withActor(VISITOR, (tx) => addFeedbackTx(tx, { articleNumber: number, locale, helpful, ...(reason ? { reason } : {}), visitorHash: who.data.hash }));
+}
+
+// --- Веха K4, поток В, задачи 6 и 7: ответ AI посетителю (KB-14, KB-46, KB-48, K-T8; решения 10-14 плана K4; решение
+// 0236). Актор посетителя наружу не выходит. Проверка "не робот" обязательна: не пройдена или сервис проверки не
+// ответил, значит ответа нет (каждый вызов модели стоит денег), поиск при этом работает. Пределы: 5 вопросов за 10
+// минут и 30 в сутки на адрес, месячный предел расходов посетителей. ---
+
+export type { AnswerView, AskResult } from './answer';
+
+const answerGuard = z.strictObject({ rateKey: z.string().min(1).max(200), botToken: z.string().max(4096).nullable(), ip: z.string().max(100).nullable().optional() });
+
+/**
+ * Вопрос посетителя (POST /api/kb/answer, zone=site). guard.rateKey считает маршрут из адреса (ipRateKey), botToken:
+ * токен виджета проверки "не робот" или null. deps: поиск по частям (параметр для тестов и стыка с потоком А).
+ */
+export async function publicAskQuestion(input: unknown, guard: { rateKey: string; botToken: string | null; ip?: string | null }, deps: AnswerDeps = DEFAULT_ANSWER_DEPS): Promise<AskResult> {
+  const parsed = askInput.safeParse(input);
+  const who = answerGuard.safeParse(guard);
+  if (!parsed.success || !who.success) throw new HdkError('invalid_input');
+  if ((await getBotCheck().verify(who.data.botToken, who.data.ip ?? null)) !== 'passed') return { status: 'bot_check', articles: [] };
+  for (const [suffix, rule] of [['short', KB_ANSWER_PUBLIC_RATE], ['day', KB_ANSWER_PUBLIC_DAY_RATE]] as const) {
+    const limit = await consumeRateLimit(`${who.data.rateKey}:${suffix}`, rule);
+    if (!limit.allowed) return { status: 'limited', articles: [] };
+  }
+  const spend = await publicAnswerSpend(SYSTEM);
+  if (spend.spentUsd >= spend.budgetUsd) return { status: 'limited', articles: [] };
+  return askAs(VISITOR, parsed.data, deps);
+}
+
+/** Состояние ответа посетителю (GET /api/kb/answer, zone=site): блоки только из копий для всех. */
+export async function publicReadAnswer(input: unknown): Promise<AnswerView> {
+  return readAs(VISITOR, input);
+}
+
+/** Задача kb.answer для вопроса посетителя: модель вызывается, блоки читаются от его имени. Только система. */
+export async function publicPrepareAnswer(system: SystemActor, answerId: string): Promise<void> {
+  if (system?.type !== 'system') throw new HdkError('forbidden');
+  await prepareAnswer(system, VISITOR, z.uuid().parse(answerId));
 }

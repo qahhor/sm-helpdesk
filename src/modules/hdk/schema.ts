@@ -2,7 +2,10 @@ import { sql } from 'drizzle-orm';
 import { bigint, boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
+import type { AnswerPick } from './kb-search-types';
 import type {
+  AnswerLeadId,
+  AnswerStatus,
   ArticleStatus,
   AiJobStatus,
   ArticleType,
@@ -711,4 +714,51 @@ export const kbComments = pgTable('hdk_comments', {
   moderatedOn: timestamp('moderated_on', { withTimezone: true }),
   status: text('status').$type<import('./pref').CommentState>().notNull().default('pending'),
   createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// --- Ответы AI по справке (веха K4, поток В, задачи 6 и 7; миграции 0210 и 0211) ---
+
+/** Найденная часть, показанная модели: только идентификаторы, без текста (hdk_answers.offered). */
+export type AnswerOfferedRef = { articleId: string; locale: Locale; versionId: string; part: number; blockIds: string[] };
+
+/**
+ * Ответы AI (KB-14, KB-46): вопрос после очистки, язык, вид спрашивающего, показанное модели, выбор после сверки и
+ * связующая фраза по шаблону. Без текста статей и без пользователя, организации, адреса и сессии: строку находит
+ * браузер по токену опроса (в базе хеш). Пишет система, читает сотрудник с уровнем 2.
+ */
+export const kbAnswers = pgTable('hdk_answers', {
+  /** Случайный идентификатор (не uuidv7): уходит в браузер. */
+  answerId: uuid('answer_id')
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  searchLogId: uuid('search_log_id'),
+  pollTokenHash: text('poll_token_hash').notNull(),
+  questionClean: text('question_clean').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  actorKind: text('actor_kind').$type<KbActorKind>().notNull(),
+  status: text('status').$type<AnswerStatus>().notNull().default('pending'),
+  offered: jsonb('offered').$type<AnswerOfferedRef[]>().notNull(),
+  leadId: text('lead_id').$type<AnswerLeadId>(),
+  blockRefs: jsonb('block_refs').$type<AnswerPick[]>(),
+  articleIds: uuid('article_ids').array().notNull().default(sql`'{}'`),
+  aiRunId: uuid('ai_run_id'),
+  fromCache: boolean('from_cache').notNull().default(false),
+  /** Истина: ответ помог; ложь: не помог. */
+  rating: boolean('rating'),
+  answeredOn: timestamp('answered_on', { withTimezone: true }),
+  ...stampColumns,
+});
+
+/** Сохранённые ответы посетителям (ТЗ 18.8, kb_answer_cache): HMAC вопроса и язык, выбор с версиями копий. Только система. */
+export const kbAnswerCache = pgTable('hdk_answer_cache', {
+  cacheId: uuid('cache_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  questionHash: text('question_hash').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  leadId: text('lead_id').$type<AnswerLeadId>().notNull(),
+  blockRefs: jsonb('block_refs').$type<AnswerPick[]>().notNull(),
+  articleIds: uuid('article_ids').array().notNull(),
+  expiresOn: timestamp('expires_on', { withTimezone: true }).notNull(),
+  ...stampColumns,
 });

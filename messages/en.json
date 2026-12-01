@@ -100,7 +100,7 @@
         "idea_cycle": "The idea of the month shortlist is ready",
         "idea_moderation_due": "Ideas waiting for review over two working days: {count}",
         "idea_dev_task_closed": "The development task of idea I-{idea} is closed",
-        "ai_budget": "{percent, select, 100 {AI spending limit reached: the assistant is off until the end of the month} other {AI spending at 80% of the limit: organisations cut off {orgs}}}",
+        "ai_budget": "{percent, select, 100 {AI spending limit reached: the assistant is off until the end of the month} kb_public {Spending limit for help answers to visitors reached: answers are off until the end of the month, the assistant works} other {AI spending at 80% of the limit: organisations cut off {orgs}}}",
         "problem_update": "Known problem update in SUP-{number}",
         "problem_dev_task": "Development task {ref} changed status: update the status of problem KP-{problem}",
         "kb_review_requested": "Article {number} is waiting for your review",
@@ -2514,6 +2514,7 @@
           "noCutoffs": "No organisations are cut off.",
           "cutOrg": "Cut off until the end of the month: {name}",
           "cutAll": "Assistant off for everyone until the end of the month",
+          "cutPublic": "Help answers to visitors are off until the end of the month",
           "lift": "Lift"
         },
         "general": {

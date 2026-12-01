@@ -70,7 +70,7 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
               <ul className="flex flex-col gap-2">
                 {view.cutoffs.map((cutoff) => (
                   <li key={cutoff.cutoffId} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="break-words">{cutoff.orgId ? a('spend.cutOrg', { name: cutoff.orgName ?? '' }) : a('spend.cutAll')}</span>
+                    <span className="break-words">{cutoff.orgId ? a('spend.cutOrg', { name: cutoff.orgName ?? '' }) : cutoff.reason === 'kb_public' ? a('spend.cutPublic') : a('spend.cutAll')}</span>
                     <form action={liftAiCutoffAction}>
                       <input type="hidden" name="cutoffId" value={cutoff.cutoffId} />
                       <Button type="submit" variant="secondary" size="small">

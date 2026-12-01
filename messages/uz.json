@@ -100,7 +100,7 @@
         "idea_cycle": "Oy g'oyasi saralash beshligi tayyor",
         "idea_moderation_due": "Ikki ish kunidan ortiq moderatsiya kutayotgan g'oyalar: {count}",
         "idea_dev_task_closed": "I-{idea} g'oyasining ishlab chiqish vazifasi yopildi",
-        "ai_budget": "{percent, select, 100 {AI xarajatlari chegarasi tugadi: yordamchi oy oxirigacha o'chirildi} other {AI xarajati chegaraning 80%: o'chirilgan tashkilotlar {orgs}}}",
+        "ai_budget": "{percent, select, 100 {AI xarajatlari chegarasi tugadi: yordamchi oy oxirigacha o'chirildi} kb_public {Mehmonlarga ma'lumotnoma javoblari xarajati chegarasi tugadi: javoblar oy oxirigacha o'chirildi, yordamchi ishlayapti} other {AI xarajati chegaraning 80%: o'chirilgan tashkilotlar {orgs}}}",
         "problem_update": "SUP-{number} da ma'lum muammo bo'yicha yangilanish",
         "problem_dev_task": "{ref} ishlab chiqish vazifasi holati o'zgardi: KP-{problem} muammosi holatini yangilang",
         "kb_review_requested": "{number} maqola tekshiruvingizni kutmoqda",
@@ -2514,6 +2514,7 @@
           "noCutoffs": "O'chirilgan tashkilotlar yo'q.",
           "cutOrg": "Oy oxirigacha o'chirilgan: {name}",
           "cutAll": "Yordamchi oy oxirigacha hammaga o'chirilgan",
+          "cutPublic": "Mehmonlarga ma'lumotnoma javoblari oy oxirigacha o'chirilgan",
           "lift": "Bekor qilish"
         },
         "general": {

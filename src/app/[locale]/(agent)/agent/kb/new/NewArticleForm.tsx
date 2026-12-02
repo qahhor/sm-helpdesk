@@ -58,7 +58,8 @@ export function NewArticleForm({
   templates: NewArticleTemplate[];
   types: { value: string; label: string }[];
   locales: { value: string; label: string }[];
-  initial: { spaceCode: string; type: string; locale: string };
+  /** Выбор автора; после отказа "Создать с Claude" и раздел, источник и номера (решение 0244, U-I10). */
+  initial: { spaceCode: string; type: string; locale: string; sectionId?: string | null; aiSource?: 'article' | 'release_note' | 'tickets' | null; aiArticle?: string; aiTickets?: string };
   titleMax: number;
   labels: NewArticleLabels;
   /** Создание с Claude включено настройкой kb.ai_authoring_enabled; null: раздела нет. */
@@ -68,7 +69,7 @@ export function NewArticleForm({
   const [type, setType] = useState(initial.type);
   const [locale, setLocale] = useState(initial.locale);
   const [internal, setInternal] = useState(false);
-  const [aiSource, setAiSource] = useState<'none' | 'article' | 'release_note' | 'tickets'>('none');
+  const [aiSource, setAiSource] = useState<'none' | 'article' | 'release_note' | 'tickets'>(initial.aiSource ?? 'none');
   const space = spaces.find((row) => row.code === spaceCode);
   const choices = templates.filter((row) => row.type === type && row.locale === locale);
   const forced = Boolean(space?.internalOnly) || type === 'regulation';
@@ -94,7 +95,7 @@ export function NewArticleForm({
       </div>
       <div className="flex flex-col gap-1">
         <Label htmlFor="kb-new-section">{labels.section}</Label>
-        <Select id="kb-new-section" name="sectionId" defaultValue="" key={spaceCode}>
+        <Select id="kb-new-section" name="sectionId" defaultValue={spaceCode === initial.spaceCode ? (initial.sectionId ?? '') : ''} key={spaceCode}>
           <option value="">{labels.noSection}</option>
           {(space?.sections ?? []).map((section) => (
             <option key={section.sectionId} value={section.sectionId}>
@@ -162,14 +163,14 @@ export function NewArticleForm({
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="kb-new-ai-article">{ai.articleNumber}</Label>
-            <Input id="kb-new-ai-article" name="aiArticle" inputMode="numeric" autoComplete="off" aria-describedby="kb-new-ai-article-hint" className="max-w-48" />
+            <Input id="kb-new-ai-article" name="aiArticle" inputMode="numeric" autoComplete="off" aria-describedby="kb-new-ai-article-hint" className="max-w-48" defaultValue={initial.aiArticle ?? ''} />
             <span id="kb-new-ai-article-hint" className="text-xs text-secondary-foreground">
               {aiSource === 'release_note' ? ai.releaseHint : ai.articleHint}
             </span>
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="kb-new-ai-tickets">{ai.tickets}</Label>
-            <Input id="kb-new-ai-tickets" name="aiTickets" autoComplete="off" aria-describedby="kb-new-ai-tickets-hint" />
+            <Input id="kb-new-ai-tickets" name="aiTickets" autoComplete="off" aria-describedby="kb-new-ai-tickets-hint" defaultValue={initial.aiTickets ?? ''} />
             <span id="kb-new-ai-tickets-hint" className="text-xs text-secondary-foreground">
               {ai.ticketsHint}
             </span>

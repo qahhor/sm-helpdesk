@@ -12,6 +12,7 @@ import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { sectionPaths, spaceName } from '../spaces/names';
 import { NewArticleForm } from './NewArticleForm';
+import { refusalInitial } from './refusal';
 
 // "Новая статья" (веха K1, задача 9; SK1, шаг 1 "Автор нажимает "Новая статья", выбирает пространство, раздел и
 // шаблон"; решение 18 плана K1). В выборе только пространства, где сотрудник автор и выше; шаблоны вида и языка из
@@ -21,7 +22,7 @@ const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 // Веха K5, задача 11: отказы "Создать с Claude" своим текстом, с номерами обращений.
 const AI_ERRORS = new Set(['disabled', 'ai_disabled', 'not_resolved', 'not_found', 'invalid_input', 'forbidden', 'conflict', 'rate_limited']);
 
-export default async function KbNewArticlePage({ searchParams }: { searchParams: Promise<{ error?: string; space?: string; type?: string; ai_error?: string; numbers?: string }> }) {
+export default async function KbNewArticlePage({ searchParams }: { searchParams: Promise<{ error?: string; space?: string; type?: string; ai_error?: string; numbers?: string; lang?: string; section?: string; source?: string; article?: string; tickets?: string }> }) {
   const staff = await requireStaffActor();
   const spaces = (await visibleSections(staff)).filter((space) => space.level >= KB_LEVELS.author);
   if (spaces.length === 0) notFound();
@@ -32,7 +33,10 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
   const s = await getTranslations('agent.solutions');
   const page = await getLocale();
   const place: Locale = isLocale(page) ? page : 'ru';
-  const { error, space: wanted, type: wantedType, ai_error: aiError, numbers } = await searchParams;
+  const query = await searchParams;
+  const { error, space: wanted, type: wantedType, ai_error: aiError, numbers } = query;
+  // Отказ "Создать с Claude": выбор автора из адреса (решение 0244, U-I10).
+  const back = aiError ? refusalInitial(query) : null;
   const aiEnabled = await aiAuthoringEnabled();
   const ad = await getTranslations('agent.kb.aiDraft');
   // Номера обращений из адреса: только цифры и запятые, показываются текстом.
@@ -69,7 +73,15 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
             templates={templates.map((row) => ({ templateId: row.templateId, type: row.type, locale: row.locale, name: row.name, isDefault: row.isDefault }))}
             types={ARTICLE_TYPES.map((value) => ({ value, label: k(`types.${value}`) }))}
             locales={LOCALES.map((value) => ({ value, label: s(`locales.${value}`) }))}
-            initial={{ spaceCode: initialSpace, type: initialType, locale: place }}
+            initial={{
+              spaceCode: initialSpace,
+              type: initialType,
+              locale: back?.locale ?? place,
+              sectionId: back?.sectionId ?? null,
+              aiSource: aiEnabled ? (back?.aiSource ?? null) : null,
+              aiArticle: back?.aiArticle ?? '',
+              aiTickets: back?.aiTickets ?? '',
+            }}
             titleMax={TITLE_MAX}
             labels={{
               title: s('fields.title'),

@@ -11,6 +11,7 @@ import { articleTemplate } from '@/modules/hdk/api/doc';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { refusalQuery } from './refusal';
 
 // "Новая статья" из списка /agent/kb (веха K1, задача 9; SK1, шаг 1): пространство, раздел, вид, язык и шаблон.
 // Права (уровень автора в пространстве), данные и раздел проверяют модуль hdk и база; после создания открывается
@@ -49,6 +50,9 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
       aiSource === 'tickets'
         ? { kind: 'tickets', numbers: field('aiTickets').split(/[\s,;]+/).filter(Boolean).slice(0, 10).map(numberOf) }
         : { kind: aiSource, number: numberOf(field('aiArticle')) };
+    // Отказ возвращает форму с выбором автора (решение 0244, U-I10).
+    const back = (reason: string, numbers?: readonly number[]) =>
+      `/${page}/agent/kb/new?${refusalQuery({ spaceCode, type, locale, sectionId, aiSource, aiArticle: field('aiArticle'), aiTickets: field('aiTickets'), reason, ...(numbers ? { numbers } : {}) })}`;
     let next: string;
     try {
       const result = await createAiDraft(
@@ -56,13 +60,10 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
         { source, spaceCode, ...(sectionId ? { sectionId } : {}), type, locale },
         { template: { what: labels('what'), why: labels('why'), do: labels('do') }, note: (number) => ai('note', { number }) },
       );
-      next =
-        result.status === 'created'
-          ? `/${page}/agent/solutions/${result.number}`
-          : `/${page}/agent/kb/new?space=${spaceCode}&type=${type}&ai_error=${result.reason}${result.numbers.length > 0 ? `&numbers=${result.numbers.join(',')}` : ''}`;
+      next = result.status === 'created' ? `/${page}/agent/solutions/${result.number}` : back(result.reason, result.numbers);
     } catch (error) {
       if (!isHdkError(error)) throw error;
-      next = `/${page}/agent/kb/new?space=${spaceCode}&type=${type}&ai_error=${error.code}`;
+      next = back(error.code);
     }
     redirect(next);
   }

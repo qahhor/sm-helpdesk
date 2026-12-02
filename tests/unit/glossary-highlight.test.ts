@@ -6,7 +6,7 @@ import type { SolutionDoc } from '@/modules/hdk/doc-schema';
 import { matchGlossary, type GlossaryTerm } from '@/modules/hdk/glossary-match';
 import { toEditorJson } from '@/ui/doc/editor/convert';
 import { createSolutionExtensions } from '@/ui/doc/editor/extensions';
-import { glossaryHitAt, glossaryHits, glossaryPlugin, glossaryPluginKey, replaceGlossaryHit, setGlossary } from '@/ui/doc/editor/glossary-highlight';
+import { GlossaryHighlight, glossaryHitAt, glossaryHits, glossaryPlugin, glossaryPluginKey, replaceGlossaryAtCursor, replaceGlossaryHit, setGlossary } from '@/ui/doc/editor/glossary-highlight';
 
 // Веха K5, поток Б, задача 6 (UX-W-15; решение 9 плана K5): подсветка терминов не по глоссарию в редакторе. Позиции
 // оформления берутся из matchGlossary (задача 0) по тексту блока: текст с отметкой code, блок кода и адреса не
@@ -131,4 +131,30 @@ test('U-I3: тот же глоссарий новым массивом (обно
   const other = state.apply(setGlossary(state.tr, { terms: [{ ...TERMS[0]!, forbidden: { ru: ['создайте'] } }], locale: 'ru' }));
   expect(glossaryPluginKey.getState(other)!.decorations).not.toBe(before);
   expect(decorated(other)).toEqual(['Создайте']);
+});
+
+test('U-I4: замена с клавиатуры (Alt+Enter) словом под курсором, в том числе в пункте списка', () => {
+  const list = { type: 'bulletList', attrs: { id: 'list000001' }, content: [{ type: 'listItem', content: [p('item000001', text('Создайте заявка'))] }] };
+  let state = stateOf(docOf(list));
+  const hit = glossaryHits(state.doc, 'ru', TERMS)[0]!;
+  state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, hit.from + 2)));
+  // Сочетание объявлено расширением: обработчик берёт состояние и отправляет транзакцию редактора.
+  const shortcuts = (GlossaryHighlight.config.addKeyboardShortcuts as unknown as (this: unknown) => Record<string, (props: unknown) => boolean>).call({
+    editor: { state, view: { dispatch: (tr: Parameters<EditorState['apply']>[0]) => (state = state.apply(tr)) } },
+  });
+  expect(Object.keys(shortcuts)).toContain('Alt-Enter');
+  expect(shortcuts['Alt-Enter']!({})).toBe(true);
+  expect(state.doc.textContent).toBe('Создайте заказ');
+  // Курсор не на находке: сочетание ничего не делает и не мешает другим.
+  expect(replaceGlossaryAtCursor(state, () => undefined)).toBe(false);
+});
+
+test('U-M1: отметка code на подсвеченном слове снимает подсветку, снятие отметки возвращает', () => {
+  let state = stateOf(docOf(p('p000000001', text('Создайте заявка сейчас'))));
+  const hit = glossaryHits(state.doc, 'ru', TERMS)[0]!;
+  const code = state.schema.marks.code!.create();
+  state = state.apply(state.tr.addMark(hit.from, hit.to, code));
+  expect(decorated(state)).toEqual([]);
+  state = state.apply(state.tr.removeMark(hit.from, hit.to, code));
+  expect(decorated(state)).toEqual(['заявка']);
 });

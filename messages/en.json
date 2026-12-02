@@ -6184,6 +6184,7 @@
           "term": "Term: \"{term}\".",
           "noTerm": "The glossary has no term in this language.",
           "replace": "Replace with \"{term}\"",
+          "shortcut": "or Alt+Enter in the text",
           "noReplace": "A word form with an ending: replace it by hand in the right form."
         },
         "readiness": "Terms follow the glossary"

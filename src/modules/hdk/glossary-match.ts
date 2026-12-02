@@ -195,9 +195,11 @@ function inlineText(content: readonly unknown[] | undefined): string {
  * (inlineText): у абзаца и заголовка свой идентификатор, в том числе внутри шагов, списков, предупреждений и ячеек;
  * подпись изображения и название видео относятся к своему блоку, заголовок сворачиваемого блока к нему самому. Не
  * ищутся: блок кода, текст с отметкой code, адреса ссылок, описание изображения для незрячих, повторно используемые
- * блоки (их текст живёт в своей статье).
+ * блоки (их текст живёт в своей статье). media: false не ищет и подписи изображений и названия видео: их редактор не
+ * подсвечивает, и пункт готовности не должен предупреждать о месте, которое автор не найдёт (решение 0244, U-M2).
  */
-export function glossaryInDoc(doc: SolutionDoc, locale: Locale, terms: readonly GlossaryTerm[]): (GlossaryHit & { blockId: string })[] {
+export function glossaryInDoc(doc: SolutionDoc, locale: Locale, terms: readonly GlossaryTerm[], opts: { media?: boolean } = {}): (GlossaryHit & { blockId: string })[] {
+  const media = opts.media ?? true;
   const out: (GlossaryHit & { blockId: string })[] = [];
   const add = (blockId: unknown, text: unknown) => {
     if (typeof blockId !== 'string' || typeof text !== 'string' || text === '') return;
@@ -216,10 +218,10 @@ export function glossaryInDoc(doc: SolutionDoc, locale: Locale, terms: readonly 
       case 'articleLink':
         return;
       case 'image':
-        add(node.attrs?.id, node.attrs?.caption);
+        if (media) add(node.attrs?.id, node.attrs?.caption);
         return;
       case 'video':
-        add(node.attrs?.id, node.attrs?.title);
+        if (media) add(node.attrs?.id, node.attrs?.title);
         return;
       case 'details': {
         const [summary, ...rest] = node.content ?? [];

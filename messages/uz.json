@@ -6184,6 +6184,7 @@
           "term": "Atama: «{term}».",
           "noTerm": "Bu tilda lug'atda atama yo'q.",
           "replace": "«{term}» bilan almashtirish",
+          "shortcut": "yoki matnda Alt+Enter",
           "noReplace": "Qo'shimchali so'z: kerakli shaklda qo'lda almashtiring."
         },
         "readiness": "Atamalar lug'atga mos"

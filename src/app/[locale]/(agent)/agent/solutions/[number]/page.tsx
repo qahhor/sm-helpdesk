@@ -466,7 +466,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const glossary = {
     terms: await glossaryForEditor(staff, { locale: state.locale }),
     locale: state.locale,
-    labels: { found: gl('hint.found', { found: '{found}' }), term: gl('hint.term', { term: '{term}' }), noTerm: gl('hint.noTerm'), replace: gl('hint.replace', { term: '{term}' }), noReplace: gl('hint.noReplace') },
+    labels: { found: gl('hint.found', { found: '{found}' }), term: gl('hint.term', { term: '{term}' }), noTerm: gl('hint.noTerm'), replace: gl('hint.replace', { term: '{term}' }), noReplace: gl('hint.noReplace'), shortcut: gl('hint.shortcut') },
   };
   // Веха K5, поток Г: ссылки статьи (задача 12) и снимки из старой версии Smartup (задача 13), оба предупреждением.
   // Поток В: проверка качества Claude, только пока она включена.

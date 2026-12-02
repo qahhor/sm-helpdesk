@@ -155,3 +155,9 @@ test('U-I3: 300 терминов и документ из 200 блоков пр�
   expect(glossaryInDoc(doc, 'ru', many)).toHaveLength(200);
   expect(bestMs(() => glossaryInDoc(doc, 'ru', many), 3)).toBeLessThan(200);
 });
+
+test('U-M2: пункт готовности ищет без подписей и названий видео (их редактор не подсвечивает), проверка качества с ними', () => {
+  const doc = { version: 1, blocks: [{ type: 'image', attrs: { id: 'imag000001', fileId: '0190f000-0000-7000-8000-000000000001', alt: null, caption: 'Окно заявка' } }] } as unknown as SolutionDoc;
+  expect(glossaryInDoc(doc, 'ru', TERMS)).toHaveLength(1);
+  expect(glossaryInDoc(doc, 'ru', TERMS, { media: false })).toEqual([]);
+});

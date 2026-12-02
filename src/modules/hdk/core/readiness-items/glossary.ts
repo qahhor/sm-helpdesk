@@ -20,7 +20,8 @@ export const glossaryItem: ReadinessItem = {
     const terms = await glossaryTermsTx(tx);
     if (terms.length === 0) return { ok: true, blocking: false };
     const locales = await docLocalesTx(tx, article, doc);
-    const ok = locales.every((locale) => glossaryInDoc(doc, locale, terms).length === 0);
+    // Подписи и названия видео редактор не подсвечивает: пункт о них не предупреждает (решение 0244, U-M2).
+    const ok = locales.every((locale) => glossaryInDoc(doc, locale, terms, { media: false }).length === 0);
     return { ok, blocking: false };
   },
 };

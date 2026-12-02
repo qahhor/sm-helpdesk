@@ -71,21 +71,25 @@ function fullSet(doc: PmNode, config: GlossaryConfig): DecorationSet {
   return DecorationSet.create(doc, glossaryHits(doc, config.locale, config.terms).map(decorationOf));
 }
 
-/** Текстовые блоки нового документа, которых коснулась транзакция: позиция и узел, без повторов. */
+/**
+ * Текстовые блоки нового документа, которых коснулась транзакция: позиция и узел, без повторов. Шаги отметок
+ * (AddMarkStep, RemoveMarkStep) карты позиций не дают, их диапазон берётся из самого шага (решение 0244, U-M1): отметка
+ * code на подсвеченном слове снимает подсветку, снятие отметки её возвращает.
+ */
 function touchedBlocks(tr: Transaction): { pos: number; node: PmNode }[] {
   const found = new Map<number, PmNode>();
   const size = tr.doc.content.size;
+  const collect = (start: number, end: number) =>
+    tr.doc.nodesBetween(Math.max(0, start - 1), Math.min(size, end + 1), (node, pos) => {
+      if (!node.isTextblock) return true;
+      found.set(pos, node);
+      return false;
+    });
   tr.mapping.maps.forEach((map, index) => {
     const rest = tr.mapping.slice(index + 1);
-    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
-      const from = Math.max(0, rest.map(newStart, -1) - 1);
-      const to = Math.min(size, rest.map(newEnd, 1) + 1);
-      tr.doc.nodesBetween(from, to, (node, pos) => {
-        if (!node.isTextblock) return true;
-        found.set(pos, node);
-        return false;
-      });
-    });
+    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => collect(rest.map(newStart, -1), rest.map(newEnd, 1)));
+    const step = tr.steps[index] as { from?: unknown; to?: unknown } | undefined;
+    if (step && typeof step.from === 'number' && typeof step.to === 'number') collect(rest.map(step.from, -1), rest.map(step.to, 1));
   });
   return [...found].map(([pos, node]) => ({ pos, node }));
 }
@@ -153,6 +157,19 @@ export function replaceGlossaryHit(state: EditorState, hit: Pick<GlossaryEditorH
   return state.tr.replaceWith(hit.from, hit.to, state.schema.text(hit.replacement, marks ?? [])).scrollIntoView();
 }
 
+/**
+ * Замена слова под курсором командой ProseMirror (решение 0244, U-I4): Alt+Enter в редакторе. Кнопка подсказки стоит
+ * над редактором, а в списке и таблице Shift+Tab меняет документ, а не уводит фокус: с клавиатуры замена доступна
+ * только так. Нет находки под курсором или замены у неё: false, клавиша достаётся другим.
+ */
+export function replaceGlossaryAtCursor(state: EditorState, dispatch?: (tr: Transaction) => void): boolean {
+  const hit = glossaryHitAt(state);
+  const tr = hit ? replaceGlossaryHit(state, hit) : null;
+  if (!tr) return false;
+  dispatch?.(tr);
+  return true;
+}
+
 export type GlossaryHighlightOptions = GlossaryConfig;
 
 /** Расширение Tiptap: GlossaryHighlight.configure({ terms, locale }). Без терминов оформления нет. */
@@ -163,5 +180,8 @@ export const GlossaryHighlight = Extension.create<GlossaryHighlightOptions>({
   },
   addProseMirrorPlugins() {
     return [glossaryPlugin({ terms: this.options.terms, locale: this.options.locale })];
+  },
+  addKeyboardShortcuts() {
+    return { 'Alt-Enter': () => replaceGlossaryAtCursor(this.editor.state, (tr) => this.editor.view.dispatch(tr)) };
   },
 });

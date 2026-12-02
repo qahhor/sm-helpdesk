@@ -290,10 +290,51 @@ export type GlossaryHintLabels = {
   replace: string;
   /** Форма слова с окончанием: замены одним нажатием нет. */
   noReplace: string;
+  /** Сочетание клавиш замены в тексте (Alt+Enter, решение 0244, U-I4). */
+  shortcut: string;
 };
 
 /** Глоссарий редактора (веха K5): термины с запрещёнными вариантами языка документа и подписи подсказки. */
 export type EditorGlossary = { terms: readonly GlossaryTerm[]; locale: Locale; labels: GlossaryHintLabels };
+
+/**
+ * Строка подсказки к подсвеченному слову. Живая область отдельная и короткая: термин и пояснение, без найденной формы
+ * слова, поэтому набор внутри слова и движение по нему не повторяют фразу (решение 0244, U-M11). Замена кнопкой или
+ * Alt+Enter в тексте (U-I4).
+ */
+export function GlossaryHintView({ hit, labels, onReplace }: { hit: GlossaryCursorHit | null; labels: GlossaryHintLabels; onReplace: () => void }) {
+  const announce = hit ? [hit.term ? fill(labels.term, { term: hit.term }) : labels.noTerm, hit.note ?? '', hit.replacement ? labels.shortcut : ''].filter(Boolean).join(' ') : '';
+  return (
+    <>
+      <p aria-live="polite" className="sr-only">
+        {announce}
+      </p>
+      {hit && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning bg-warning-bg px-4 py-2 text-sm" data-testid="glossary-hint" data-term={hit.termId}>
+          <span>{fill(labels.found, { found: hit.found })}</span>
+          <span className="font-semibold">{hit.term ? fill(labels.term, { term: hit.term }) : labels.noTerm}</span>
+          {hit.note && <span className="text-secondary-foreground">{hit.note}</span>}
+          {hit.replacement ? (
+            <>
+              <button
+                type="button"
+                aria-keyshortcuts="Alt+Enter"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onReplace}
+                className="inline-flex h-control-small items-center rounded-control border border-input bg-card px-3 text-foreground outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {fill(labels.replace, { term: hit.replacement })}
+              </button>
+              <span className="text-secondary-foreground">{labels.shortcut}</span>
+            </>
+          ) : (
+            hit.term && <span className="text-secondary-foreground">{labels.noReplace}</span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
 
 /** Подсказка к подсвеченному слову под курсором: термин, пояснение и замена. Кнопка не уводит курсор из текста. */
 function GlossaryHint({ editor, labels }: { editor: Editor; labels: GlossaryHintLabels }) {
@@ -308,29 +349,7 @@ function GlossaryHint({ editor, labels }: { editor: Editor; labels: GlossaryHint
     if (tr) editor.view.dispatch(tr);
     editor.commands.focus();
   };
-  return (
-    <div aria-live="polite">
-      {hit && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning bg-warning-bg px-4 py-2 text-sm" data-testid="glossary-hint" data-term={hit.termId}>
-          <span>{fill(labels.found, { found: hit.found })}</span>
-          <span className="font-semibold">{hit.term ? fill(labels.term, { term: hit.term }) : labels.noTerm}</span>
-          {hit.note && <span className="text-secondary-foreground">{hit.note}</span>}
-          {hit.replacement ? (
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={replace}
-              className="inline-flex h-control-small items-center rounded-control border border-input bg-card px-3 text-foreground outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {fill(labels.replace, { term: hit.replacement })}
-            </button>
-          ) : (
-            hit.term && <span className="text-secondary-foreground">{labels.noReplace}</span>
-          )}
-        </div>
-      )}
-    </div>
-  );
+  return <GlossaryHintView hit={hit} labels={labels} onReplace={replace} />;
 }
 
 export type SolutionEditorProps = {

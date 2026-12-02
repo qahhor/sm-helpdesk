@@ -12,11 +12,12 @@ import { safeParseSolutionDoc } from '../doc-schema';
 import { randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { sourceTicketIdsTx, untouchedDraftTx } from '../core/from-ticket';
-import { aiStatusTx, articleByIdTx, setAiStatusTx, writeMachineTranslationTx } from '../core/translations';
+import { aiStatusTx, articleByIdTx, type GlossarySource, glossaryTermsSource, setAiStatusTx, writeMachineTranslationTx } from '../core/translations';
 import { draftIntoTemplate } from '../draft';
 import { kbArticleVersions } from '../schema';
 import { TITLE_MAX } from '../pref';
 import { applySegments, textSegments } from '../translation';
+import { glossaryForSegments } from '../translation-glossary';
 
 // Модуль hdk, слой api: задачи фонового процесса, которые вызывают модель (план M5, задачи 6 и 7, решения 3, 9, 15).
 // Узкий файл: его тянет фоновый процесс, страниц и Next.js в нём нет. Задача выполняется, только если язык ждёт её
@@ -32,22 +33,26 @@ const isLastAttempt = (attempt: JobAttempt) => attempt.retryCount >= attempt.ret
 const translateJob = z.strictObject({ articleId: z.uuid(), locale: z.enum(LOCALES) });
 const TITLE_SEGMENT = 'title';
 
-/** kb.translate: перевод опубликованного оригинала в черновик языка с пометкой машинного. */
-export async function runTranslationJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT): Promise<void> {
+/**
+ * kb.translate: перевод опубликованного оригинала в черновик языка с пометкой машинного. Веха K5, задача 4: во вход
+ * идут термины глоссария, найденные в кусках оригинала (glossary: источник терминов, по умолчанию таблица потока Б).
+ */
+export async function runTranslationJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT, glossary: GlossarySource = glossaryTermsSource): Promise<void> {
   const { articleId, locale } = translateJob.parse(data);
   const source = await withActor(system, async (tx) => {
     const article = await articleByIdTx(tx, articleId);
     if (!article || article.status !== 'active' || locale === article.originalLocale) return null;
     if ((await aiStatusTx(tx, articleId, locale)) !== 'pending') return null;
     const original = await originalPublishedTx(tx, article);
-    return original ? { article, original } : null;
+    return original ? { article, original, terms: await glossary(tx) } : null;
   });
   if (!source) return;
-  const { article, original } = source;
+  const { article, original, terms } = source;
   const segments = [{ id: TITLE_SEGMENT, text: original.title }, ...textSegments(original.doc)];
+  const pairs = glossaryForSegments(segments, article.originalLocale, locale, terms);
   let outcome: Awaited<ReturnType<typeof requestTranslation>>;
   try {
-    outcome = await requestTranslation(system, { articleId, from: article.originalLocale, to: locale, segments });
+    outcome = await requestTranslation(system, { articleId, from: article.originalLocale, to: locale, segments, ...(pairs.length > 0 ? { glossary: pairs } : {}) });
   } catch (error) {
     if (isLastAttempt(attempt)) await withActor(system, (tx) => setAiStatusTx(tx, articleId, locale, 'failed'));
     throw error;

@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
-import { assembleIdeaTranslationData, assemblePublicTextData, assembleTranslationData, type TranslationSegment } from '../assemble';
+import { assembleIdeaTranslationData, assemblePublicTextData, assembleTranslationData, type GlossaryPair, type TranslationSegment } from '../assemble';
 import { unescapeData } from '../util';
 import { type RunOutcome, runAi } from './run';
 
@@ -17,7 +17,10 @@ export const TRANSLATION_SYSTEM = `Ты переводишь решения сл
 - Переведи каждый кусок <segment> на целевой язык. Сохрани идентификатор куска.
 - Не добавляй и не убирай шагов, ссылок, адресов, телефонов и чисел. Числа и коды ошибок оставь как есть.
 - Названия экранов и кнопок в кавычках переведи так, как они называются в Smartup на целевом языке.
+- Если есть тег <glossary>: термин из атрибута from переводи словом из атрибута to (с нужным окончанием), слова из <avoid> не используй.
 - Ответ строго в JSON: {"segments": [{"id": string, "text": string}]}`;
+
+export type { GlossaryPair } from '../assemble';
 
 export const translationSchema = z.object({
   segments: z.array(z.object({ id: z.string().min(1).max(80), text: z.string().max(10_000) })).max(3000),
@@ -28,9 +31,9 @@ const LOCALE_NAMES: Record<string, string> = { ru: 'русский', uz: 'узб
 /** Перевод кусков решения от имени системы. Сбой модели бросается: задача повторит вызов. */
 export async function requestTranslation(
   system: SystemActor,
-  input: { articleId: string; from: string; to: string; segments: readonly TranslationSegment[] },
+  input: { articleId: string; from: string; to: string; segments: readonly TranslationSegment[]; glossary?: readonly GlossaryPair[] },
 ): Promise<RunOutcome<Map<string, string>>> {
-  const data = assembleTranslationData({ from: LOCALE_NAMES[input.from] ?? input.from, to: LOCALE_NAMES[input.to] ?? input.to, segments: input.segments });
+  const data = assembleTranslationData({ from: LOCALE_NAMES[input.from] ?? input.from, to: LOCALE_NAMES[input.to] ?? input.to, segments: input.segments, ...(input.glossary ? { glossary: input.glossary } : {}) });
   const outcome = await runAi(system, {
     purpose: 'translation',
     orgId: null,

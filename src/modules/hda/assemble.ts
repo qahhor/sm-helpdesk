@@ -45,14 +45,28 @@ export function assembleDraftData(input: { locale: string; title: string; descri
 }
 
 export type TranslationSegment = { id: string; text: string };
+/** Пара глоссария (веха K5, задача 4): термин языка оригинала, термин языка перевода, запрещённые варианты перевода. */
+export type GlossaryPair = { from: string; to: string; avoid: readonly string[] };
+
+/** Значение атрибута тега: та же очистка, что у данных, и кавычка сущностью. */
+const attribute = (text: string) => escapeData(sanitizeForAi(text)).replace(/"/g, '&quot;');
 
 /**
  * Текст решения для перевода: заголовок и куски текста документа с идентификаторами внутри <solution>. Адреса ссылок
- * в модель не уходят: их ставит код из оригинала (поправка 101).
+ * в модель не уходят: их ставит код из оригинала (поправка 101). Веха K5, задача 4 (решение 6 плана K5, решение
+ * владельца 0245): после текста <glossary> с парами <term from to/> только найденных в кусках терминов и <avoid> с
+ * запрещёнными вариантами языка перевода; пояснений глоссария в типе нет. Нет пар: тега нет.
  */
-export function assembleTranslationData(input: { from: string; to: string; segments: readonly TranslationSegment[] }): string {
+export function assembleTranslationData(input: { from: string; to: string; segments: readonly TranslationSegment[]; glossary?: readonly GlossaryPair[] }): string {
   const body = input.segments.map((s) => `<segment id="${s.id}">${escapeData(sanitizeForAi(s.text))}</segment>`).join('\n');
-  return `Перевод с ${input.from} на ${input.to}\n<solution>\n${clip(body, 40_000)}\n</solution>`;
+  const pairs = input.glossary ?? [];
+  const glossary =
+    pairs.length === 0
+      ? ''
+      : `\n<glossary>\n${pairs
+          .map((pair) => [`<term from="${attribute(pair.from)}" to="${attribute(pair.to)}"/>`, ...pair.avoid.map((word) => `<avoid>${escapeData(sanitizeForAi(word))}</avoid>`)].join('\n'))
+          .join('\n')}\n</glossary>`;
+  return `Перевод с ${input.from} на ${input.to}\n<solution>\n${clip(body, 40_000)}\n</solution>${glossary}`;
 }
 
 /**

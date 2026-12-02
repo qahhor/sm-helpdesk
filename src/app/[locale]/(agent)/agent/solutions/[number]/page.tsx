@@ -7,14 +7,19 @@ import { ARTICLE_TYPES, KB_AUDIENCES, KB_LEVELS } from '@/modules/hdk/api/consta
 import { followUpReviewersFor, reviewersFor } from '@/modules/hdk/api/approval';
 import { reviewPage } from '@/modules/hdk/api/review-page';
 import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/modules/hdk/api/editor';
+import { translationView } from '@/modules/hdk/api/translations';
 import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { canBindSolutionSignatures, solutionSignatures } from '@/modules/hdk/api/signatures';
 import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
+import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
+import { isHdkError } from '@/modules/hdk/api/errors';
+import { qualityReport } from '@/modules/hdk/api/quality';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
+import { glossaryForEditor } from '@/modules/hdk/api/glossary';
 import { listActiveModules } from '@/modules/hdr/api';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -36,7 +41,9 @@ import { FlowBar } from '../../kb/_flow/FlowBar';
 import { ReviewNotes } from '../../kb/_flow/ReviewNotes';
 import type { NotAllowedReason, ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
-import { PendingRefresh } from './PendingRefresh';
+import { TranslationSideBySide } from './TranslationSideBySide';
+import { LinkChecks } from './LinkChecks';
+import { DraftAiWatch } from './DraftAiWatch';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
 import { TagsPicker } from './TagsPicker';
@@ -45,6 +52,8 @@ import { WhatChanged } from './workspace/actions/WhatChanged';
 import { History, type HistoryLabels } from './workspace/panels/History';
 import type { VersionLabels } from './workspace/version-labels';
 import { StaffNotes } from './workspace/panels/StaffNotes';
+import { QualityPanel, type QualityPanelLabels } from './workspace/panels/QualityPanel';
+import { plainQualityReport } from './workspace/panels/quality-report';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для
@@ -107,6 +116,7 @@ const SCREENSHOT_KEYS = [
   'canvas',
 ] as const satisfies readonly (keyof ScreenshotLabels)[];
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'no_original']);
+const TRANSLATION_ERRORS = new Set(['conflict', 'not_ready', 'forbidden', 'not_found', 'invalid_input']);
 const FLOW_DONE = new Set(['submitted', 'withdrawn', 'rejected', 'published', 'scheduled', 'replied', 'resolved']);
 const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address']);
 const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
@@ -114,11 +124,11 @@ const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
 const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first', 'block_review', 'address'] as const satisfies readonly NotAllowedReason[];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'ai_phrase'] as const;
 
-export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string }> }) {
+export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string; translationError?: string }> }) {
   const staff = await requireStaffActor();
   const { number } = await params;
   if (!/^\d{1,12}$/.test(number)) notFound();
-  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError } = await searchParams;
+  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError, translationError } = await searchParams;
   const lang = requested && isLocale(requested) ? requested : undefined;
   const state = await solutionEditorState(staff, { number, ...(lang ? { locale: lang } : {}) });
   const t = await getTranslations('agent');
@@ -220,6 +230,16 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
   const translation = state.locale !== state.originalLocale;
   const languageRow = state.languages.find((l) => l.locale === state.locale);
+  // Веха K5, задача 2: перевод рядом с оригиналом по блокам (экран 18.9) вместо колонки оригинала.
+  // Нет языка или прав: колонки нет; любой другой сбой не прячется молча (решение 0244, U-M12).
+  const side =
+    translation && state.original
+      ? await translationView(staff, { number: state.number, locale: state.locale }).catch((error: unknown) => {
+          if (isHdkError(error) && (error.code === 'not_found' || error.code === 'forbidden')) return null;
+          throw error;
+        })
+      : null;
+  const tk = await getTranslations('agent.kb.translations.side');
   // Исходная переписка обращения рядом с текстом модели (поправка 101, пункт 8; задача 7).
   const threads = translation ? [] : await solutionSourceThreads(staff, { number: state.number });
   // Сигнатуры ошибок решения (задача 8): у статьи, а не у языка, поэтому только на экране оригинала.
@@ -251,7 +271,34 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       {flow.review.comments.length > 0 && <ReviewNotes data={flow} names={flowNames} userId={staff.actor.userId} back="editor" />}
     </>
   ) : null;
+  // Веха K5, поток В, задача 10 (UX-W-08, SK1 шаг 3): панель "Замечания AI" после панелей согласования. Пока проверка
+  // выключена настройкой и отчётов у версии нет, панели и пункта готовности "проверка качества" нет.
+  const qualityOn = await aiAuthoringEnabled();
+  const qualityView = await qualityReport(staff, { number: state.number, locale: state.locale, versionId: state.current.versionId });
+  const qt = await getTranslations('agent.kb.quality');
+  const qualityPanel =
+    qualityOn || qualityView ? (
+      <QualityPanel
+        number={state.number}
+        locale={state.locale}
+        versionId={state.current.versionId}
+        revision={state.current.revision}
+        enabled={qualityOn}
+        canRequest={state.canWrite && !state.archived}
+        report={plainQualityReport(qualityView)}
+        labels={qt.raw('panel') as QualityPanelLabels}
+      />
+    ) : null;
+  const sidePanels =
+    flowPanels || qualityPanel ? (
+      <>
+        {flowPanels}
+        {qualityPanel}
+      </>
+    ) : null;
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
+  // Черновик статьи с Claude из статьи или заметки о релизе (веха K5, задача 11): без переписки обращений свои тексты.
+  const ad = await getTranslations('agent.kb.aiDraft');
   const viewLabels = {
     warning: s('view.warning'),
     info: s('view.info'),
@@ -334,7 +381,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       blocking: s('review.blocking'),
       filesNotClean: s('review.filesNotClean'),
       machine: translation ? s('translations.machineHint') : s('review.machine'),
-      textRead: translation ? s('translations.confirm') : s('review.textRead'),
+      textRead: translation ? tk('confirm') : s('review.textRead'),
+      ...(translation ? { confirmAndPublish: tk('confirmAndPublish') } : {}),
       confirm: s('review.confirm'),
       publish: s('review.publish'),
       publishing: s('review.publishing'),
@@ -421,7 +469,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Веха K2: отказ публикации по правилу пространства своей причиной, срочная правка со вторым сотрудником (KB-44).
   labels.review.notAllowed = Object.fromEntries(NOT_ALLOWED_REASONS.map((reason) => [reason, s(`review.notAllowed.${reason}`)])) as ReviewLabels['notAllowed'];
   labels.review.urgent = { label: s('review.urgent.label'), hint: s('review.urgent.hint'), reviewer: s('review.urgent.reviewer'), none: s('review.urgent.none'), choose: s('review.urgent.choose') };
-  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness') };
+  // Веха K5, поток Б (UX-W-15): термины глоссария языка версии для подсветки в редакторе и пункт готовности.
+  const gl = await getTranslations('agent.kb.glossary');
+  const glossary = {
+    terms: await glossaryForEditor(staff, { locale: state.locale }),
+    locale: state.locale,
+    labels: { found: gl('hint.found', { found: '{found}' }), term: gl('hint.term', { term: '{term}' }), noTerm: gl('hint.noTerm'), replace: gl('hint.replace', { term: '{term}' }), noReplace: gl('hint.noReplace'), shortcut: gl('hint.shortcut') },
+  };
+  // Веха K5, поток Г: ссылки статьи (задача 12) и снимки из старой версии Smartup (задача 13), оба предупреждением.
+  // Поток В: проверка качества Claude, только пока она включена.
+  const lk = await getTranslations('agent.kb.links');
+  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness'), glossary: gl('readiness'), links: lk('readiness.links'), screenshots: lk('readiness.screenshots'), ...(qualityOn ? { quality: qt('readiness') } : {}) };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
     title: s('versions.title'),
@@ -508,23 +566,35 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {done === 'archived' && <Alert tone="success">{s('archive.done')}</Alert>}
         {done === 'started' && <Alert tone="success">{s('translations.started')}</Alert>}
         {done === 'requested' && <Alert tone="success">{s('translations.requested')}</Alert>}
+        {/* Итог подтверждения перевода получает фокус: кнопка, которую нажимали, исчезает с обновлением (U-M9). */}
+        {done === 'translation_confirmed' && (
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="success">{tk('confirmed')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'translation_read' && (
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="success">{tk('read')}</Alert>
+          </FocusNotice>
+        )}
+        {translationError && TRANSLATION_ERRORS.has(translationError) && <Alert tone="danger">{tk(`errors.${translationError}`)}</Alert>}
         {done === 'from_ticket' && <Alert tone="success">{s('fromTicket.created')}</Alert>}
         {done === 'code_signature_taken' && <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>}
         <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
-        {draftAi === 'pending' && (
-          <>
-            <Alert tone="info">{s('fromTicket.pending')}</Alert>
-            <PendingRefresh />
-          </>
-        )}
+        {draftAi === 'pending' && <DraftAiWatch number={state.number} locale={state.locale} text={threads.length > 0 ? s('fromTicket.pending') : ad('pending')} />}
         {draftAi && ['not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'].includes(draftAi) && threads.length > 0 && (
           <Alert tone={draftAi === 'not_confident' || draftAi === 'failed' ? 'danger' : 'info'} data-testid="draft-ai-status">
             {s(`fromTicket.ai.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}
           </Alert>
         )}
+        {draftAi && ['not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'].includes(draftAi) && threads.length === 0 && (
+          <Alert tone={draftAi === 'not_confident' || draftAi === 'failed' ? 'danger' : 'info'} data-testid="draft-ai-status">
+            {ad(`status.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}
+          </Alert>
+        )}
         {!translation && state.current.isMachine && (
           <p data-testid="machine-mark">
-            <StatusLabel tone="purple">{s('versions.machine')}</StatusLabel> <span className="text-sm text-secondary-foreground">{s('fromTicket.machineHint')}</span>
+            <StatusLabel tone="purple">{s('versions.machine')}</StatusLabel> <span className="text-sm text-secondary-foreground">{threads.length > 0 ? s('fromTicket.machineHint') : ad('machineHint')}</span>
           </p>
         )}
         {translation && !state.archived && (
@@ -536,34 +606,13 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {state.archived && <Alert tone="info">{s('archivedNotice')}</Alert>}
         {!state.canWrite && <Alert tone="info">{s('readOnly')}</Alert>}
 
-        <div className={(translation && state.original) || threads.length > 0 ? 'grid gap-4 laptop:grid-cols-2' : 'contents'}>
-          {translation && state.original && (
-            <section aria-labelledby="solution-original" className="flex flex-col gap-2" data-testid="solution-original">
-              <h2 id="solution-original" className="text-lg font-semibold">
-                {s('translations.originalTitle', { language: s(`locales.${state.originalLocale}`) })}
-              </h2>
-              <p className="font-semibold break-words" lang={state.originalLocale}>
-                {state.original.title}
-              </p>
-              {state.original.changedBlockIds.length > 0 && <Alert tone="info">{s('translations.changedHint', { count: state.original.changedBlockIds.length })}</Alert>}
-              {/* По абзацам: каждый блок оригинала отдельно, изменившиеся с версии перевода подсвечены (UX-W-06). */}
-              <Card className="flex flex-col gap-2 p-4" lang={state.originalLocale}>
-                {state.original.doc.blocks.map((block) => {
-                  const changed = state.original!.changedBlockIds.includes(block.attrs.id);
-                  return (
-                    <div
-                      key={block.attrs.id}
-                      data-block-id={block.attrs.id}
-                      data-changed={changed ? 'yes' : 'no'}
-                      className={changed ? 'rounded-control border-s-4 border-warning bg-card-soft ps-2' : undefined}
-                    >
-                      {changed && <span className="text-xs font-medium text-secondary-foreground">{s('translations.changed')}</span>}
-                      <DocView doc={{ version: 1, blocks: [block] }} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
-                    </div>
-                  );
-                })}
-              </Card>
-            </section>
+        <div className={side || threads.length > 0 ? 'grid gap-4 laptop:grid-cols-2' : 'contents'}>
+          {side && (
+            <TranslationSideBySide
+              view={side}
+              canPublish={state.canPublish && !state.archived}
+              render={(doc) => <DocView doc={doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />}
+            />
           )}
         {inFlow && flow ? (
           // Версия на согласовании: только чтение (ТЗ 18.9 "Пока статья на проверке, текст не меняется").
@@ -573,7 +622,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               <h2 className="text-lg font-semibold break-words">{flow.version.title || s('untitled')}</h2>
               <DocView doc={flow.version.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
-            {flowPanels}
+            {sidePanels}
           </div>
         ) : state.canWrite ? (
           <SolutionWorkspace
@@ -615,6 +664,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             }}
             spaces={spaceChoices}
             reusable={reusable}
+            glossary={glossary}
             labels={labels}
             filePath={filePath}
             review={state.review}
@@ -622,7 +672,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             // Действующую версию публиковать нечего: кнопка остаётся у черновика и у возврата из архива.
             canPublish={state.canPublish && !readOnlyPublished}
             archived={state.archived}
-            panels={flowPanels}
+            panels={sidePanels}
             // Срочная правка только у черновика поверх опубликованной версии (первая публикация срочной не бывает).
             {...(state.canPublish && published && state.current.state === 'draft' && !state.archived ? { urgentReviewers: followUpReviewers.map((m) => ({ userId: m.userId, name: m.name })) } : {})}
           />
@@ -631,7 +681,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             <Card className="p-4">
               <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
-            {flowPanels}
+            {sidePanels}
           </>
         )}
           {threads.length > 0 && (
@@ -673,6 +723,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               {s('archive.submit')}
             </Button>
           </form>
+        )}
+
+        {state.canWrite && !state.archived && (
+          <LinkChecks staff={staff} number={state.number} locale={state.locale} versionId={state.current.versionId} />
         )}
 
         {!translation && (

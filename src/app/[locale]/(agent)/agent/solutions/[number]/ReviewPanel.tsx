@@ -43,6 +43,8 @@ export type ReviewLabels = {
   filesNotClean: string;
   machine: string;
   textRead: string;
+  /** Веха K5, задача 2: "Подтвердить и опубликовать" машинного перевода у публикующего. */
+  confirmAndPublish?: string;
   confirm: string;
   publish: string;
   publishing: string;
@@ -83,6 +85,7 @@ export function ReviewPanel({
   onShow,
   onPublish,
   onTextRead,
+  onConfirmAndPublish,
   whatChanged,
   urgentReviewers,
   revision,
@@ -103,6 +106,11 @@ export function ReviewPanel({
   onShow: (blockId: string | null) => void;
   onPublish: (confirmFindings: boolean, untrustedConfirmed: string[], followUpReviewerId?: string, revision?: string) => Promise<PublishResult>;
   onTextRead: () => Promise<boolean>;
+  /**
+   * Веха K5, задача 2: подтверждение и публикация машинного перевода одной транзакцией (решение 3 плана K5). По тем же
+   * правилам, что "Опубликовать": отмеченные находки недоверенного текста и показанная ревизия (решение 0244, U-I5).
+   */
+  onConfirmAndPublish?: (confirmFindings: boolean, untrustedConfirmed: string[], revision?: string) => Promise<PublishResult>;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(() => new Set(review.untrusted?.confirmed ?? []));
@@ -115,6 +123,13 @@ export function ReviewPanel({
   const { readiness, findings, filesNotClean, invariants } = review;
   const items = (['title', 'module', 'steps', 'checks', ...(isMachine ? (['textRead'] as const) : [])] as const).map((key) => ({ key, ok: readiness.items[key] }));
   const canSubmit = canPublish && saved && readiness.ready && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy && (!urgent || followUp !== '');
+  // "Подтвердить и опубликовать" (решение 0244, U-I5): те же условия, кроме пункта "Текст прочитан", который она и ставит.
+  const readyButTextRead =
+    readiness.items.title && readiness.items.module && readiness.items.steps && readiness.items.checks && !readiness.blocked && (readiness.extra ?? []).every((item) => item.ok || !item.blocking);
+  const confirmOffered = isMachine && canPublish && onConfirmAndPublish !== undefined && labels.confirmAndPublish !== undefined && !archived;
+  const canConfirmAndPublish = confirmOffered && saved && readyButTextRead && filesNotClean.length === 0 && (!readiness.needsConfirm || confirmed) && untrustedLeft.length === 0 && !busy;
+  // Что публикует кнопка окна "что изменилось": обычная публикация или подтверждение с публикацией.
+  const [mode, setMode] = useState<'publish' | 'confirm'>('publish');
   const extraItems = (readiness.extra ?? []).filter((item) => labels.extraItems?.[item.key]);
   // Окно публикации: null закрыто; 'none' разницы нет (опубликованной нет); иначе разница.
   const [preview, setPreview] = useState<VersionComparison | 'none' | null>(null);
@@ -130,8 +145,9 @@ export function ReviewPanel({
     focusAfter.current = null;
   }, [preview]);
 
-  const showChanges = async () => {
+  const showChanges = async (next: 'publish' | 'confirm' = 'publish') => {
     if (!whatChanged) return;
+    setMode(next);
     const at = revision;
     setBusy(true);
     const comparison = await whatChanged.load().catch(() => null);
@@ -142,13 +158,16 @@ export function ReviewPanel({
     setPreview(comparison ?? 'none');
   };
 
-  const publish = async () => {
+  const publish = async (how: 'publish' | 'confirm' = mode) => {
     // Из окна разницы публикуется показанная ревизия, а не последняя сохранённая.
     const at = preview !== null ? shownRevision : undefined;
     setPreview(null);
     setBusy(true);
     setMessage(null);
-    const result = await onPublish(readiness.needsConfirm && confirmed, [...checked], urgent && followUp ? followUp : undefined, at).catch(() => 'failed' as const);
+    const result =
+      how === 'confirm' && onConfirmAndPublish
+        ? await onConfirmAndPublish(readiness.needsConfirm && confirmed, [...checked], at).catch(() => 'failed' as const)
+        : await onPublish(readiness.needsConfirm && confirmed, [...checked], urgent && followUp ? followUp : undefined, at).catch(() => 'failed' as const);
     setBusy(false);
     if (result === 'published') return;
     if (typeof result === 'object') setMessage(labels.notAllowed?.[result.notAllowed] ?? labels.failed);
@@ -330,9 +349,17 @@ export function ReviewPanel({
           )}
           {!saved && <p className="text-sm text-secondary-foreground">{labels.saveFirst}</p>}
           {preview === null ? (
-            <Button ref={publishButton} className="self-start" disabled={!canSubmit} onClick={whatChanged && !archived ? () => void showChanges() : publish}>
-              {busy ? labels.publishing : archived ? labels.republish : labels.publish}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button ref={publishButton} disabled={!canSubmit} onClick={whatChanged && !archived ? () => void showChanges('publish') : () => void publish('publish')}>
+                {busy ? labels.publishing : archived ? labels.republish : labels.publish}
+              </Button>
+              {/* Рядом с "Опубликовать" и после флажков, от которых зависит (решение 0244, U-I5 и U-M10). */}
+              {confirmOffered && (
+                <Button variant="secondary" disabled={!canConfirmAndPublish} onClick={whatChanged ? () => void showChanges('confirm') : () => void publish('confirm')}>
+                  {labels.confirmAndPublish}
+                </Button>
+              )}
+            </div>
           ) : (
             whatChanged && (
               <section aria-labelledby="publish-changes" className="flex flex-col gap-3 rounded-card border border-border p-3" data-testid="publish-changes">
@@ -343,7 +370,7 @@ export function ReviewPanel({
                   <Alert tone="info">
                     <span className="flex flex-col gap-2" data-testid="publish-changes-stale">
                       <span>{whatChanged.labels.publish.stale}</span>
-                      <Button variant="secondary" size="small" className="self-start" disabled={!saved || busy} onClick={() => void showChanges()}>
+                      <Button variant="secondary" size="small" className="self-start" disabled={!saved || busy} onClick={() => void showChanges(mode)}>
                         {whatChanged.labels.publish.refresh}
                       </Button>
                     </span>
@@ -355,8 +382,8 @@ export function ReviewPanel({
                   <ComparisonView comparison={preview} labels={whatChanged.labels} filePath={whatChanged.filePath} />
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <Button disabled={!canSubmit || stale} onClick={publish}>
-                    {busy ? labels.publishing : whatChanged.labels.publish.confirm}
+                  <Button disabled={(mode === 'confirm' ? !canConfirmAndPublish : !canSubmit) || stale} onClick={() => void publish()}>
+                    {busy ? labels.publishing : mode === 'confirm' && labels.confirmAndPublish ? labels.confirmAndPublish : whatChanged.labels.publish.confirm}
                   </Button>
                   <Button
                     variant="secondary"

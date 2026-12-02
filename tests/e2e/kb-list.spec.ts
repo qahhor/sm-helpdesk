@@ -39,8 +39,8 @@ test('author creates an instruction from the list: space, section, template, and
     await form.getByLabel('Раздел').selectOption({ label: name });
     await form.getByLabel('Вид статьи').selectOption({ label: 'Инструкция' });
     // Шаблоны вида и языка: по умолчанию выбран шаблон по умолчанию.
-    await expect(form.getByLabel('Шаблон')).toHaveValue(/[0-9a-f-]{36}/);
-    await expect(form.getByLabel('Шаблон').locator('option:checked')).toHaveText('Инструкция');
+    await expect(form.getByLabel('Шаблон', { exact: true })).toHaveValue(/[0-9a-f-]{36}/);
+    await expect(form.getByLabel('Шаблон', { exact: true }).locator('option:checked')).toHaveText('Инструкция');
     await form.getByRole('button', { name: 'Создать статью' }).click();
     await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
     // В редакторе блоки шаблона инструкции.
@@ -73,6 +73,8 @@ test('knowledge base list and new article: axe without findings and no horizonta
     for (const path of ['/ru/agent/kb', '/ru/agent/kb/new', '/ru/agent/kb/templates', '/uz/agent/kb', '/en/agent/kb']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Раздел "Создать с Claude" включён на весь прогон (global-setup): он проверяется на каждой ширине (решение 0244, U-I8).
+      if (path === '/ru/agent/kb/new') await expect(page.getByTestId('kb-new-ai')).toBeVisible();
       expect(await fits(page), `${path} ${width}`).toBe(true);
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations, `${path} ${width}`).toEqual([]);

@@ -220,7 +220,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
               title={a.title}
               body={a.body}
               dismiss={
-                <Button variant="ghost" size="small" aria-label={fill(l['announcements.dismiss'] ?? '', { title: a.title })} onClick={() => dismiss(a.id)}>
+                <Button variant="ghost" size="icon" aria-label={fill(l['announcements.dismiss'] ?? '', { title: a.title })} onClick={() => dismiss(a.id)}>
                   <DismissIcon />
                 </Button>
               }

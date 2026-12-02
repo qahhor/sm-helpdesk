@@ -123,7 +123,7 @@ test('перевод с AI рядом с оригиналом, публикац�
   await fillSummary(page, number, 'Hujjat yopiq davr sababli o\'tkazilmaydi.', 'uz');
   const review = page.getByTestId('solution-review');
   await expect(review).toHaveAttribute('data-ready', 'yes', { timeout: 15_000 });
-  await review.getByRole('button', { name: 'Опубликовать' }).click();
+  await review.getByRole('button', { name: 'Опубликовать', exact: true }).click();
   await expect(page.getByText('Решение опубликовано.')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('solution-languages').locator('[data-locale="uz"]')).toContainText('Машинный');
   await l2.close();

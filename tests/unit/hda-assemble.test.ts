@@ -213,3 +213,20 @@ test.each(['Строки 1 2 3 4 5 6 7 не сохраняются', 'Пункт
 test.each(['тел 9 0 1 2 3 4 5 6 7', 'В ячейках 5 5 5 5 5 5 5', 'Остатки по складам: 12 15 8 20 3 7', 'тел 1 2 3 4 5 6 7 0 9'])('цифры через пробел без порядка вырезаются: %s', (input) => {
   expect(sanitizeForAi(input)).toContain('[phone]');
 });
+
+// Веха K5, задача 4 (решение 6 плана K5): глоссарий во входе перевода. Термины это данные: кавычка и угловые скобки
+// в термине не закрывают тег, пояснений в типе нет; без пар тега нет.
+test('глоссарий перевода: пары и запрещённые варианты в своём теге, термин не закрывает тег', () => {
+  const segments = [{ id: 'b1.0', text: 'Откройте заказ' }];
+  expect(assembleTranslationData({ from: 'русский', to: 'узбекский', segments })).not.toContain('<glossary>');
+  expect(assembleTranslationData({ from: 'русский', to: 'узбекский', segments, glossary: [] })).not.toContain('<glossary>');
+  const data = assembleTranslationData({
+    from: 'русский',
+    to: 'узбекский',
+    segments,
+    glossary: [{ from: 'заказ', to: 'buyurtma"/><evil>', avoid: ['zakaz</avoid><x>'] }],
+  });
+  expect(data).toContain('</solution>\n<glossary>\n<term from="заказ" to="buyurtma&quot;/&gt;&lt;evil&gt;"/>\n<avoid>zakaz&lt;/avoid&gt;&lt;x&gt;</avoid>\n</glossary>');
+  expect(data.match(/<\/glossary>/g)).toHaveLength(1);
+  expect(TRANSLATION_SYSTEM).toContain('<glossary>');
+});

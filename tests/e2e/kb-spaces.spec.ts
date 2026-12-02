@@ -202,6 +202,41 @@ test('double click adds one section and moves it one place', async ({ page }) =>
   }
 });
 
+test('the sections tree grows linearly: rename and move forms of a section open on demand', async ({ page }) => {
+  // Полный прогон K5 (решение 0244, часть 4): в общей базе прогонов у Справки накопилась сотня разделов, а у каждого
+  // раздела был свой выбор родителя со всеми разделами. Страница весила 4 МБ, итог действия раздела приходил позже 5
+  // секунд. Теперь варианты родителя строятся только у открытой формы раздела.
+  await signInStaff(page, staffAccount('admin'));
+  const id = unique();
+  const own = await sectionRow('help', `Линейный ${id}`);
+  try {
+    await page.goto('/ru/agent/kb/spaces/help');
+    const tree = page.getByTestId('space-sections');
+    await expect(tree.getByRole('button', { name: `Удалить раздел: Линейный ${id}` })).toBeVisible();
+    await expect(tree.locator('option')).toHaveCount(0);
+    await tree.locator('summary', { hasText: `Переименовать: Линейный ${id}` }).click();
+    const parent = page.getByLabel(`Родитель: Линейный ${id}`);
+    await expect(parent).toBeVisible();
+    // Разделы и варианты считаются по одной и той же отрисовке страницы, одним чтением: параллельные тесты добавляют и
+    // удаляют разделы Справки, и число из базы в другой момент с вариантами не сравнить (полный прогон K5, часть 5).
+    // Варианты есть только у открытой формы, их не больше, чем разделов: верхний уровень и разделы, кроме самого.
+    const counts = await tree.evaluate(
+      (root, sectionId) => ({
+        sections: root.querySelectorAll('li[data-section]').length,
+        options: root.querySelectorAll('option').length,
+        parent: root.querySelector(`select[id="parent-${sectionId}"]`)?.querySelectorAll('option').length ?? -1,
+      }),
+      own,
+    );
+    expect(counts.parent).toBeGreaterThan(0);
+    expect(counts.options).toBe(counts.parent);
+    expect(counts.parent).toBeLessThanOrEqual(counts.sections);
+    await expect(page.getByLabel('Название: Русский').and(page.locator(`[id^="rename-${own}"]`))).toHaveValue(`Линейный ${id}`);
+  } finally {
+    await dropSections([own]);
+  }
+});
+
 test('a section at depth three is never offered as a parent', async ({ page }) => {
   // Проверка K0, F4 (б), решение 0193 п. 4: родитель не глубже трёх уровней, ни при создании, ни при переносе.
   await signInStaff(page, staffAccount('admin'));
@@ -219,11 +254,18 @@ test('a section at depth three is never offered as a parent', async ({ page }) =
     expect(add.some((text) => text.includes(`Третий ${id}`))).toBe(false);
     // Путь от корня в тексте варианта: разделы с одинаковым названием различимы.
     expect(add).toContain(`Первый ${id} / Второй ${id}`);
-    const move = await options(page.getByLabel(`Родитель: Отдельный ${id}`));
+    // Выбор родителя раздела стоит в его форме "Переименовать": варианты появляются, когда форма открыта.
+    const parentOf = async (name: string) => {
+      await page.getByTestId('space-sections').locator('summary', { hasText: `Переименовать: ${name}` }).click();
+      const select = page.getByLabel(`Родитель: ${name}`);
+      await expect(select).toBeVisible();
+      return options(select);
+    };
+    const move = await parentOf(`Отдельный ${id}`);
     expect(move.some((text) => text.includes(`Второй ${id}`))).toBe(true);
     expect(move.some((text) => text.includes(`Третий ${id}`))).toBe(false);
     // Раздел с двумя уровнями вложенных переносится только на верхний уровень.
-    expect(await options(page.getByLabel(`Родитель: Первый ${id}`))).toEqual(['Верхний уровень']);
+    expect(await parentOf(`Первый ${id}`)).toEqual(['Верхний уровень']);
   } finally {
     await dropSections([one, two, three, loose]);
   }

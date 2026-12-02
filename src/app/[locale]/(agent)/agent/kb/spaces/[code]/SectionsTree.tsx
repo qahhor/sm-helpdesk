@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
-import { SECTION_DEPTH_MAX, SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
+import { SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -9,26 +9,14 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { deleteSectionAction, moveSectionAction, saveSectionAction } from '../actions';
 import { type Names, sectionPaths, spaceName } from '../names';
+import { SectionEditPanel, SectionTreeProvider, type TreeOption } from './SectionEditPanel';
+import { parentsFor } from './section-tree';
 
 // Дерево разделов пространства (веха K0, задача 5; KB-33): не глубже трёх уровней, порядок вручную кнопками "Выше" и
 // "Ниже", перенос выбором родителя (перетаскивания нет, план K0). Глубину, пространство родителя и пустоту раздела при
 // удалении проверяет база; экран не предлагает родителя, под которым раздел оказался бы глубже трёх уровней.
 
 export type SectionItem = { sectionId: string; parentId: string | null; depth: number; names: Names };
-
-/** Высота поддерева раздела: 1 у раздела без вложенных. */
-function heightOf(sections: SectionItem[], sectionId: string): number {
-  const children = sections.filter((s) => s.parentId === sectionId);
-  return 1 + Math.max(0, ...children.map((child) => heightOf(sections, child.sectionId)));
-}
-
-/** Раздел и все вложенные в него: под них раздел перенести нельзя. */
-function subtreeOf(sections: SectionItem[], sectionId: string): Set<string> {
-  const out = new Set([sectionId]);
-  for (const s of sections) if (s.parentId && out.has(s.parentId)) out.add(s.sectionId);
-  // Разделы идут деревом (родитель раньше вложенных), поэтому одного прохода достаточно.
-  return out;
-}
 
 export async function SectionsTree({ code, sections, locale, notice }: { code: string; sections: SectionItem[]; locale: Locale; notice?: ReactNode }) {
   const k = await getTranslations('agent.kb.spaces');
@@ -41,10 +29,13 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
       {sectionId && <input type="hidden" name="sectionId" value={sectionId} />}
     </>
   );
-  const parentsFor = (section: SectionItem | null) => {
-    const height = section ? heightOf(sections, section.sectionId) : 1;
-    const blocked = section ? subtreeOf(sections, section.sectionId) : new Set<string>();
-    return sections.filter((s) => !blocked.has(s.sectionId) && s.depth + height <= SECTION_DEPTH_MAX);
+  // Разделы с путём от корня приходят странице один раз: варианты родителя строит форма открытого раздела.
+  const items: TreeOption[] = sections.map((section) => ({ sectionId: section.sectionId, parentId: section.parentId, depth: section.depth, path: paths.get(section.sectionId)! }));
+  const treeLabels = {
+    root: k('sections.root'),
+    rename: k('sections.rename'),
+    move: k('sections.move'),
+    nameIn: { ru: k('nameIn', { language: k('languages.ru') }), uz: k('nameIn', { language: k('languages.uz') }), en: k('nameIn', { language: k('languages.en') }) },
   };
 
   const renderLevel = (parentId: string | null): ReactNode => {
@@ -81,49 +72,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
                   </SubmitButton>
                 </form>
               </div>
-              <details className="mt-1 ps-3">
-                <summary className="cursor-pointer text-sm text-link">{k('sections.renameOf', { name })}</summary>
-                <div className="mt-2 flex flex-col gap-3">
-                  <form action={saveSectionAction} className="flex flex-wrap items-end gap-2">
-                    {hidden(section.sectionId)}
-                    <input type="hidden" name="parentId" value={section.parentId ?? ''} />
-                    {(['ru', 'uz', 'en'] as const).map((lang) => (
-                      <div key={lang} className="flex min-w-0 flex-col gap-1">
-                        <Label htmlFor={`rename-${section.sectionId}-${lang}`}>{k('nameIn', { language: k(`languages.${lang}`) })}</Label>
-                        <Input
-                          id={`rename-${section.sectionId}-${lang}`}
-                          name={`name_${lang}`}
-                          defaultValue={section.names[lang] ?? ''}
-                          required={lang === 'ru'}
-                          maxLength={SPACE_NAME_MAX}
-                          autoComplete="off"
-                          lang={lang}
-                        />
-                      </div>
-                    ))}
-                    <SubmitButton variant="secondary" size="small">
-                      {k('sections.rename')}
-                    </SubmitButton>
-                  </form>
-                  <form action={moveSectionAction} className="flex flex-wrap items-end gap-2">
-                    {hidden(section.sectionId)}
-                    <div className="flex min-w-0 flex-col gap-1">
-                      <Label htmlFor={`parent-${section.sectionId}`}>{k('sections.parentOf', { name })}</Label>
-                      <Select id={`parent-${section.sectionId}`} name="parentId" defaultValue={section.parentId ?? ''}>
-                        <option value="">{k('sections.root')}</option>
-                        {parentsFor(section).map((parent) => (
-                          <option key={parent.sectionId} value={parent.sectionId}>
-                            {paths.get(parent.sectionId)}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
-                    <SubmitButton variant="secondary" size="small">
-                      {k('sections.move')}
-                    </SubmitButton>
-                  </form>
-                </div>
-              </details>
+              <SectionEditPanel sectionId={section.sectionId} parentId={section.parentId} names={section.names} summary={k('sections.renameOf', { name })} parentLabel={k('sections.parentOf', { name })} />
               {renderLevel(section.sectionId)}
             </li>
           );
@@ -141,7 +90,13 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
       <p className="text-sm text-secondary-foreground">{k('sections.intro')}</p>
       {/* Набор форм, а не навигация: группа с подписью (проверка K0, F11). */}
       <div role="group" aria-label={k('sections.treeLabel')} data-testid="space-sections">
-        {sections.length === 0 ? <p className="text-sm text-secondary-foreground">{k('sections.empty')}</p> : renderLevel(null)}
+        {sections.length === 0 ? (
+          <p className="text-sm text-secondary-foreground">{k('sections.empty')}</p>
+        ) : (
+          <SectionTreeProvider code={code} items={items} labels={treeLabels}>
+            {renderLevel(null)}
+          </SectionTreeProvider>
+        )}
       </div>
       <Card className="max-w-prose">
         <CardContent className="pt-6">
@@ -160,7 +115,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
               <Label htmlFor="section-parent">{k('sections.parent')}</Label>
               <Select id="section-parent" name="parentId" defaultValue="">
                 <option value="">{k('sections.root')}</option>
-                {parentsFor(null).map((parent) => (
+                {parentsFor(sections, null).map((parent) => (
                   <option key={parent.sectionId} value={parent.sectionId}>
                     {paths.get(parent.sectionId)}
                   </option>

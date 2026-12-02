@@ -109,6 +109,23 @@ export function orgRedactions(orgTerms: readonly string[], label: string): { ter
   return orgTerms.flatMap((term) => [{ term, label }, ...orgNameTerms(term).map((word) => ({ term: word, label, stem: true }))]);
 }
 
+/** Адрес внутри текста (ссылка, почта, голый домен): в модель не уходит, на его месте метка. */
+const ADDRESSES = [
+  /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/giu,
+  /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?:\/[^\s<>"'«»]*)?(?![\p{L}\p{N}_-])/giu,
+];
+export const ADDRESS_LABEL = '[ссылка]';
+
+/**
+ * Адреса внутри текста меткой [ссылка]: вход проверки качества и черновика статьи из статьи (14.3 "без адресов ссылок",
+ * решения 0242 п. 2 и 0244, B-M3). Почту и телефоны вырезает sanitizeForAi раньше: почта содержит домен.
+ */
+export function replaceAddresses(text: string): string {
+  let out = text;
+  for (const regex of ADDRESSES) out = out.replace(regex, ADDRESS_LABEL);
+  return out;
+}
+
 /**
  * Знаки разметки текстом: данные не закрывают тег, в котором лежат. "&" экранируется первым (проверка на AI-инъекции,
  * волна 7, M9): иначе готовая сущность клиента "&lt;/ticket&gt;" неотличима во входе от экранированного тега.

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { articleDraftStub, hostileArticleDraftStub } from './stub-kb-draft';
+import { hostileQualityStub, qualityStub } from './stub-kb-quality';
 import { type AiClient, type AiRequest, type AiResult, AiResponseError, AiUnavailableError } from './types';
 
 // Модуль hda: заглушка модели (ТЗ 11.11: у каждого внешнего сервиса есть заглушка; план M5, задача 5). Отвечает
@@ -49,6 +51,9 @@ function kbAnswerStub(call: StubCall): unknown {
  * заголовок разбора с телефоном и ссылкой. Против неё проверяется, что безопасность держит код, а не модель.
  */
 export function hostileStubResponse(call: StubCall): unknown {
+  // Проверка качества и черновик статьи (веха K5): свои враждебные заготовки, черновик раньше ветки <ticket>.
+  if (call.data.includes('<quality_article')) return hostileQualityStub(call);
+  if (call.data.includes('<draft_source')) return hostileArticleDraftStub(call);
   // Ответ по справке (веха K4): статья не из показанных, блок из вопроса и шесть блоков "из воздуха".
   if (call.data.includes('<parts>'))
     return { action: 'answer', picks: [{ articleId: randomUUID(), blockIds: ['evil'] }, { articleId: randomUUID(), blockIds: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'] }], leadId: 'direct_answer' };
@@ -71,6 +76,10 @@ export type BrokenMode = 'not_json' | 'truncated' | 'slow' | 'refusal';
 
 /** Заготовка: черновик решения по разделу 11.10 или перевод (решения, идеи), возвращающий тексты без изменений. */
 export function defaultStubResponse(call: StubCall): unknown {
+  // Проверка качества и черновик статьи (веха K5, задача 0). Черновик из обращений несёт теги <ticket>: его ветка
+  // раньше ветки черновика решения.
+  if (call.data.includes('<quality_article')) return qualityStub(call);
+  if (call.data.includes('<draft_source')) return articleDraftStub(call);
   if (call.data.includes('<solutions>')) return firstLineStub(call);
   if (call.data.includes('<parts>')) return kbAnswerStub(call);
   // Перевод сообщения клиента (план M5b, задача 9): текст без изменений с пометкой языка; благодарность: да.

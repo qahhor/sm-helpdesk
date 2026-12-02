@@ -6,9 +6,10 @@ import { AI_NEW_ORG_DEFAULT_SETTING } from '@/modules/hdu/pref';
  * Цели вызова модели: M5 (решение 2), перевод идей M7 (решение 11) и цели M5b: ответ и разбор первой линии одним
  * вызовом (first_line), только разбор (triage), перевод сообщения клиента (message_translation), благодарность (thanks).
  * M5c: перевод публичного текста известной проблемы и рассылки (problem_translation) и объявления
- * (announcement_translation), написанного сотрудником.
+ * (announcement_translation), написанного сотрудником. K5: проверка качества статьи (kb_quality) и черновик статьи с
+ * Claude (kb_article_draft).
  */
-export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public'] as const;
+export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft'] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 
 /**
@@ -57,7 +58,7 @@ export type AiHandoffReason = (typeof AI_HANDOFF_REASONS)[number];
 export const AI_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] as const;
 export type AiModel = (typeof AI_MODELS)[number];
 
-/** Уровень модели по цели вызова: качественная только у ответа первой линии (решение 1). */
+/** Уровень модели по цели вызова: качественная у ответа первой линии (решение 1) и у проверки качества статьи (K5). */
 export const PURPOSE_TIER: Readonly<Record<AiPurpose, AiTier>> = {
   solution_draft: 'fast',
   translation: 'fast',
@@ -73,6 +74,10 @@ export const PURPOSE_TIER: Readonly<Record<AiPurpose, AiTier>> = {
   // Ответ по справке клиенту и посетителю (веха K4, задача 0; решение ТЗ 51): модель только выбирает блоки статей.
   kb_answer: 'fast',
   kb_answer_public: 'fast',
+  // Веха K5, задача 0 (решения 11 и 17 плана K5): проверка качества разбирает текст и вызывается редко, по кнопке
+  // автора; черновик статьи всё равно проверяет человек.
+  kb_quality: 'quality',
+  kb_article_draft: 'fast',
 };
 
 /** Модель уровня, если ни настройка, ни окружение её не задали (решение 1, раздел 9.2 ТЗ). */

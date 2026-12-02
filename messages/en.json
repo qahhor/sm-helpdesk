@@ -1616,7 +1616,13 @@
             "comment_published": "Client comment on an article published",
             "comment_rejected": "Client comment on an article declined",
             "regulation_bound": "Regulation bound to a module and request type",
-            "flagged_from_ticket": "Article flagged from a request: needs a fix"
+            "flagged_from_ticket": "Article flagged from a request: needs a fix",
+            "glossary_term_saved": "Article glossary term saved",
+            "glossary_term_deleted": "Article glossary term deleted",
+            "glossary_imported": "Glossary imported from glossary.csv",
+            "ai_draft_requested": "Article draft requested from Claude",
+            "translation_confirmed": "Machine translation of an article confirmed",
+            "quality_finding_resolved": "Claude quality check finding applied or rejected"
           }
         },
         "words": {
@@ -2439,7 +2445,7 @@
         "intro": "A solution may link only to these domains and their subdomains. A link to any other address is not published; links inside the portal are always allowed.",
         "label": "Allowed domains",
         "hint": "One per line, separated by commas or spaces. An address works too: its domain is taken.",
-        "save": "Save",
+        "save": "Save domains",
         "saved": "Domain list saved.",
         "empty": "The list is empty: solutions with external links will not be published.",
         "reauth": "Sign in again",
@@ -2456,6 +2462,22 @@
           "save": "Set limit",
           "saved": "AI call limit saved.",
           "invalid": "Enter a whole number from 0 to 10,000."
+        },
+        "productVersion": {
+          "title": "Current Smartup version",
+          "intro": "A screenshot from an older Smartup version or without a version is flagged in article readiness: it is worth retaking. Empty: no reminders.",
+          "label": "Version",
+          "hint": "For example, 5.12 or 5.12.3.",
+          "save": "Save version",
+          "saved": "Current Smartup version saved.",
+          "invalid": "Enter a version like 5.12 or 5.12.3."
+        },
+        "aiAuthoring": {
+          "title": "Articles with Claude",
+          "intro": "Quality checks and article drafts with Claude. The model receives the article text without link addresses and images, and for a draft from requests the public conversation of organizations with AI processing enabled. A person always publishes.",
+          "label": "Turn on quality checks and drafts with Claude",
+          "save": "Save setting",
+          "saved": "Articles with Claude setting saved."
         }
       },
       "search": {
@@ -2564,7 +2586,9 @@
           "announcement_translation": "Announcement translation",
           "candidate": "Solution candidate",
           "kb_answer": "Help answer for a client",
-          "kb_answer_public": "Help answer for a visitor"
+          "kb_answer_public": "Help answer for a visitor",
+          "kb_quality": "Article quality check",
+          "kb_article_draft": "Article draft"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -5207,6 +5231,10 @@
           "blockReviews": {
             "title": "Blocks waiting for my review",
             "empty": "No blocks are waiting for your review."
+          },
+          "translations": {
+            "title": "Translations",
+            "empty": "Your articles are translated into all languages."
           }
         },
         "groupsLabel": "Task groups",
@@ -5503,7 +5531,8 @@
           "spaces": "Spaces",
           "solutions": "All solutions",
           "blocks": "Reusable blocks",
-          "gaps": "Knowledge gaps"
+          "gaps": "Knowledge gaps",
+          "glossary": "Article glossary"
         },
         "listLabel": "Knowledge base articles",
         "columns": {
@@ -6034,6 +6063,272 @@
           "title": "Client comments awaiting review",
           "empty": "No comments awaiting review.",
           "open": "Open the comment queue"
+        }
+      },
+      "translations": {
+        "kb": "Knowledge base",
+        "title": "Translations",
+        "intro": "Articles that need a translation and translations that fell behind the original or are not proofread yet. Open a row to translate next to the original.",
+        "kindsLabel": "Translation lists",
+        "kinds": {
+          "missing": "Needs translation",
+          "outdated": "Outdated",
+          "machine": "Machine"
+        },
+        "filters": "List filters",
+        "space": "Space",
+        "anySpace": "All spaces",
+        "language": "Translation language",
+        "anyLanguage": "All languages",
+        "apply": "Show",
+        "count": "{count, plural, one {# row} other {# rows}}",
+        "empty": {
+          "missing": "All published articles are translated.",
+          "outdated": "No outdated translations.",
+          "machine": "No machine translations waiting for proofreading."
+        },
+        "untitled": "Untitled",
+        "row": "Language: {language} · original, version {version}",
+        "changedBlocks": "{count, plural, one {# block changed} other {# blocks changed}}",
+        "limit": "The first {count} are shown. Narrow the filters.",
+        "openLists": "All translation lists",
+        "task": "Translation",
+        "side": {
+          "title": "Translation next to the original",
+          "original": "Original ({language}, version {version})",
+          "translation": "Translation ({language})",
+          "changedInOriginal": "changed after translation",
+          "removedFromOriginal": "removed from the original: remove it from the translation",
+          "goTo": "Go to the translation block",
+          "states": {
+            "outdated": "outdated: update this paragraph",
+            "machine": "machine, not checked",
+            "new": "missing in the translation: translate this block",
+            "edited": "translated",
+            "same": "same as the original"
+          },
+          "counter": "Blocks changed: {changed} of {total}",
+          "glossary": "The glossary translates «{from}» as «{to}»",
+          "summaryEmpty": "Write the summary in the translation language: AI does not write it, and the translation is not published without it.",
+          "sourceOld": "The translation was made from an earlier version of the original. Update the marked blocks.",
+          "confirmHint": "Read the translation next to the original and press \"Confirm translation\" in the readiness panel.",
+          "confirm": "Confirm translation",
+          "confirmAndPublish": "Confirm and publish",
+          "publishedMachine": "A machine translation is published. Confirm it after proofreading: readers will no longer see the mark.",
+          "confirmed": "The translation is confirmed and published.",
+          "read": "The translation is confirmed. The machine translation marks are removed; publish it when you are ready.",
+          "errors": {
+            "conflict": "The translation has changed or another employee is editing it. Reload the page.",
+            "not_ready": "The translation is not ready to publish: check the readiness panel.",
+            "forbidden": "An employee with the right to publish can publish the translation.",
+            "not_found": "Translation not found.",
+            "invalid_input": "Could not confirm the translation."
+          }
+        }
+      },
+      "glossary": {
+        "kb": "Knowledge base",
+        "title": "Article glossary",
+        "intro": "The glossary is shared by all spaces. The article editor highlights forbidden variants and suggests the term, and AI translation gets the terms of the language pair. Only staff see the notes.",
+        "introReader": "The glossary is shared by all spaces: the article editor highlights forbidden variants and suggests the term. A space manager can edit the glossary.",
+        "listLabel": "Glossary terms",
+        "columns": {
+          "term": "Term",
+          "forbidden": "Do not write",
+          "allowed": "Allowed",
+          "note": "Note",
+          "actions": "Actions"
+        },
+        "edit": "Edit",
+        "editOf": "Edit the term \"{term}\"",
+        "search": {
+          "label": "Search the glossary",
+          "submit": "Search",
+          "reset": "Clear search"
+        },
+        "empty": {
+          "title": "No terms yet",
+          "text": "Add the first term with the form below.",
+          "textReader": "A space manager adds terms.",
+          "searchTitle": "Nothing found",
+          "searchText": "Check the spelling or search in another language."
+        },
+        "form": {
+          "createTitle": "New term",
+          "editTitle": "Edit the term \"{term}\"",
+          "hint": "The Russian term is required. Write variants one per line, up to 10 per language. A variant does not repeat the term.",
+          "term": "Term",
+          "forbidden": "Forbidden variants",
+          "forbiddenHint": "The editor highlights them and suggests the term of this language.",
+          "allowed": "Allowed variants",
+          "allowedHint": "The editor does not highlight them, even when a forbidden word is inside.",
+          "note": "Note for staff",
+          "noteHint": "Shown in the editor hint. Not sent to AI.",
+          "create": "Add term",
+          "save": "Save term",
+          "cancel": "Cancel",
+          "delete": "Delete term",
+          "deleteConfirm": "Delete the term. Article text does not change, the highlight of this term goes away."
+        },
+        "done": {
+          "created": "Term added.",
+          "saved": "Term saved.",
+          "deleted": "Term deleted."
+        },
+        "errors": {
+          "forbidden": "Only a space manager edits the glossary.",
+          "invalid_input": "Check the term: Russian is required, up to 80 characters, up to 10 variants per language. A variant does not match the term and is never both allowed and forbidden.",
+          "not_found": "Term not found. It may have been deleted already.",
+          "conflict": "This Russian term is already in the glossary."
+        },
+        "hint": {
+          "found": "\"{found}\" does not follow the glossary.",
+          "term": "Term: \"{term}\".",
+          "noTerm": "The glossary has no term in this language.",
+          "replace": "Replace with \"{term}\"",
+          "shortcut": "or Alt+Enter in the text",
+          "noReplace": "A word form with an ending: replace it by hand in the right form."
+        },
+        "readiness": "Terms follow the glossary"
+      },
+      "quality": {
+        "readiness": "Claude quality check: no open findings",
+        "panel": {
+          "title": "AI findings",
+          "hint": "Claude reads the article and suggests edits to its blocks. The author decides: each finding can be applied or rejected.",
+          "run": "Check with Claude",
+          "rerun": "Check again",
+          "notRun": "The check has not been run yet.",
+          "disabled": "Checking with Claude is turned off by the administrator.",
+          "unsaved": "Saving the last edit, then you can check.",
+          "pending": "Claude is checking the article. Findings will appear here on their own.",
+          "overdue": "The check is taking longer than usual. Refresh the page later or run the check again.",
+          "empty": "Claude found nothing to fix.",
+          "states": {
+            "failed": "Claude's answer was not accepted. Try again later.",
+            "unavailable": "Claude is not available right now. Try again later.",
+            "limited": "The check limit is used up. Try again later.",
+            "refused": "Checking with Claude is not available for this article: its sources include a request of an organization without AI processing."
+          },
+          "aiMark": "AI, not reviewed",
+          "codeMark": "Glossary",
+          "kinds": {
+            "structure": "Structure",
+            "clarity": "Clarity",
+            "term": "Term",
+            "missing_step": "Missing step",
+            "outdated": "Outdated"
+          },
+          "blockTitle": "Title",
+          "blockSummary": "Summary",
+          "suggestion": "Suggestion",
+          "goTo": "Go to block",
+          "apply": "Apply",
+          "reject": "Reject",
+          "applied": "Applied",
+          "rejected": "Rejected",
+          "stale": "The block changed after the check",
+          "readonly": "The editor is read-only or still loading: the suggestion cannot be applied now.",
+          "notRecorded": "The text was inserted, but the decision was not saved. Undo the insertion or reject the finding.",
+          "open": "Open findings: {count}",
+          "dropped": "Findings for blocks that are not in the article were dropped: {count}",
+          "announce": {
+            "started": "The check has started.",
+            "ready": "The check is ready.",
+            "applied": "The suggestion is in the text.",
+            "rejected": "The finding is rejected.",
+            "stale": "The block changed after the check."
+          },
+          "errors": {
+            "conflict": "The block changed after the check, it cannot be applied.",
+            "invalid_input": "This suggestion cannot be applied: edit the text yourself.",
+            "forbidden": "You have no rights to decide on findings of this article.",
+            "not_found": "The finding was not found: the block was deleted.",
+            "limited": "The check limit is used up. Try again later.",
+            "refused": "Checking with Claude is not available for this article.",
+            "failed": "That did not work. Try again."
+          }
+        }
+      },
+      "aiDraft": {
+        "title": "Create with Claude",
+        "intro": "Claude prepares a draft from a source. The text appears in the editor marked \"AI, not reviewed\"; you write the summary, a person publishes.",
+        "source": "Text source",
+        "sources": {
+          "none": "Without Claude: empty template",
+          "article": "Published article",
+          "release_note": "Release note",
+          "tickets": "Resolved requests"
+        },
+        "articleNumber": "Article number",
+        "articleHint": "The article is published and visible to you. An internal article gives a draft only in a staff-only space.",
+        "releaseHint": "An article of the \"Release note\" type, published and visible to you.",
+        "tickets": "Request numbers",
+        "ticketsHint": "2 to 5 resolved or closed requests separated by commas, for example SUP-120, SUP-131. The organizations of the requests allow AI processing.",
+        "submit": "Create with Claude",
+        "note": "Draft prepared by AI from article {number}",
+        "pending": "Claude is preparing the article draft. The page will refresh by itself, and you can start writing now: then the Claude draft will not replace your text.",
+        "machineHint": "Claude prepared this text from the source. Compare it with the source, remove anything extra, write the summary and tick \"Text read\".",
+        "status": {
+          "not_confident": "Claude is not sure about the draft: the article is unclear from the source. Check every paragraph.",
+          "failed": "Claude did not prepare a draft. The portal will try again, or you can write the article yourself.",
+          "limited": "The AI call limit is used up: write the article yourself.",
+          "unavailable": "AI is not connected: write the article yourself.",
+          "disabled": "The source is no longer sent to Claude: write the article yourself.",
+          "skipped": "You started writing before Claude: the Claude draft did not replace your text."
+        },
+        "errors": {
+          "disabled": "Creating articles with Claude is turned off in settings.",
+          "ai_disabled": "Requests {numbers} are not sent to AI: processing is turned off for the organization.",
+          "not_resolved": "Requests {numbers} are not resolved yet.",
+          "not_found": "The source was not found or is not visible to you.",
+          "tickets_not_found": "Requests {numbers} were not found or are not visible to you.",
+          "invalid_input": "Enter an article number or 2 to 5 request numbers. A release note must be an article of that type.",
+          "forbidden": "No rights: you need author rights, and an internal article gives a draft only in a staff-only space.",
+          "conflict": "The space does not accept articles visible this widely.",
+          "rate_limited": "No more than 10 drafts with Claude per hour. Try again later."
+        }
+      },
+      "links": {
+        "title": "Article links",
+        "kb": "Knowledge",
+        "nav": "Article links",
+        "intro": "Broken links in published articles: page not found, the site did not answer twice in a row, the link leads to another address or the address was rejected. Links are checked at night and with the button in the article.",
+        "empty": "No broken links found.",
+        "space": "Space",
+        "anySpace": "All spaces",
+        "apply": "Show",
+        "tableLabel": "Broken links",
+        "columns": {
+          "article": "Article",
+          "url": "Link",
+          "state": "Result",
+          "checked": "Checked"
+        },
+        "states": {
+          "ok": "Works",
+          "redirect": "Leads to another address",
+          "broken": "Broken",
+          "unreachable": "Site did not answer",
+          "blocked": "Address rejected",
+          "skipped": "Not checked: the domain is not in the allowed list or external link checks are off"
+        },
+        "redirectTo": "leads to {host}",
+        "httpStatus": "code {status}",
+        "articleRef": "Article {number}",
+        "articleLink": "Link to article {number}",
+        "readiness": {
+          "links": "Article links work",
+          "screenshots": "Screenshots from the current Smartup version"
+        },
+        "panel": {
+          "title": "Links",
+          "hint": "Links to portal articles are checked at once, external links are requested only on allowed domains.",
+          "check": "Check links",
+          "requested": "The check has started. The result will appear here on its own.",
+          "updated": "The check is done, the results are updated.",
+          "never": "Links of this version have not been checked yet.",
+          "failed": "Could not start the check. Try again."
         }
       }
     }

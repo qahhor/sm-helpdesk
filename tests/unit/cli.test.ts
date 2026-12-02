@@ -143,3 +143,35 @@ test('i18n:pretranslate: черновик нового языка с теми ж
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// --- Перенос glossary.csv в глоссарий статей (веха K5, поток Б, задача 7; решение 0241) ---
+
+test('kb:glossary-import: справка, обязательный файл, нечитаемый и неверный файл без обращения к базе', async () => {
+  const help = fakeIo();
+  expect(await runCli(['--help'], help.io)).toBe(0);
+  expect(help.lines.join('\n')).toContain('kb:glossary-import --file <csv> [--dry-run]');
+  // Без файла: код 2 и справка.
+  const bare = fakeIo();
+  expect(await runCli(['kb:glossary-import'], bare.io)).toBe(2);
+  expect(bare.errors.join('\n')).toContain('hub <команда>');
+  // Файла нет: код 1, база не нужна.
+  const dir = mkdtempSync(join(tmpdir(), 'hub-glossary-'));
+  try {
+    const missing = fakeIo();
+    expect(await runCli(['kb:glossary-import', '--file', join(dir, 'nope.csv')], missing.io)).toBe(1);
+    expect(missing.errors.join('\n')).toContain('Файл не прочитан');
+    // Неверный заголовок и незакрытая кавычка: код 1 с номером строки, до записи в базу.
+    for (const [content, line] of [
+      ['term,lang\nзаказ,ru\n', 1],
+      ['ru,uz,en,note\nзаказ,buyurtma,order,"без конца\n', 2],
+    ] as const) {
+      const file = join(dir, `bad-${line}.csv`);
+      writeFileSync(file, content);
+      const bad = fakeIo();
+      expect(await runCli(['kb:glossary-import', '--file', file, '--dry-run'], bad.io), content).toBe(1);
+      expect(bad.errors.join('\n')).toContain(`строка ${line}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

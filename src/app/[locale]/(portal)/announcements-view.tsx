@@ -30,7 +30,7 @@ export async function AnnouncementBanners({ client, only }: { client: ClientCont
           dismiss={
             <form action={dismissAnnouncementAction}>
               <input type="hidden" name="announcementId" value={a.announcementId} />
-              <Button type="submit" variant="ghost" size="small" aria-label={t('dismiss', { title: a.title })}>
+              <Button type="submit" variant="ghost" size="icon" aria-label={t('dismiss', { title: a.title })}>
                 <DismissIcon />
               </Button>
             </form>

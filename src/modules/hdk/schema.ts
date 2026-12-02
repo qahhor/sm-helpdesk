@@ -3,6 +3,8 @@ import { bigint, boolean, customType, date, integer, jsonb, pgTable, smallint, t
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type { AnswerPick } from './kb-search-types';
+// Веха K5, поток В (миграции 0230, 0231): отчёты и замечания проверки качества.
+import type { QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
 import type {
   AnswerLeadId,
   AnswerStatus,
@@ -19,6 +21,8 @@ import type {
   KbAudience,
   KbSearchZone,
   KbSpaceRole,
+  LinkKind,
+  LinkState,
   MediaAlt,
   NeedsReviewReason,
   OcrFinding,
@@ -128,6 +132,8 @@ export const kbArticleVersions = pgTable('hdk_article_versions', {
   /** Веха K2, задача 1 (миграция 0160): время публикации запланированной версии (KB-24) и срочная правка (KB-44). */
   scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
   isUrgent: boolean('is_urgent').notNull().default(false),
+  /** Веха K5, задача 1 (миграция 0222): хеши блоков машинного перевода, пишет только система. */
+  machineHashes: jsonb('machine_hashes').$type<Record<string, string>>(),
 });
 
 /** Языки статьи: строка на каждый язык, включая оригинал. */
@@ -815,5 +821,107 @@ export const kbCdnPurges = pgTable('hdk_cdn_purges', {
   attempts: smallint('attempts').notNull().default(0),
   doneOn: timestamp('done_on', { withTimezone: true }),
   failedOn: timestamp('failed_on', { withTimezone: true }),
+  ...stampColumns,
+});
+
+// --- Веха K5, поток Б, задача 5: глоссарий статей (KB-40; миграция 0226, решение 0241) ---
+
+/** Строки термина по языкам: русский обязателен (ограничение hdk_glossary_terms_c1). */
+export type GlossaryTerms = { ru: string; uz?: string; en?: string };
+/** Варианты по языкам: только заданные языки, у каждого 1-10 строк. */
+export type GlossaryVariants = Partial<Record<Locale, string[]>>;
+
+/**
+ * Термин глоссария статей: общий для всех пространств. Читают сотрудники с уровнем 1 и система, пишут управляющий
+ * (уровень 5 хотя бы в одном пространстве) и система; клиенту, посетителю и AI-сотруднику закрыт.
+ */
+export const kbGlossaryTerms = pgTable('hdk_glossary_terms', {
+  termId: uuid('term_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  terms: jsonb('terms').$type<GlossaryTerms>().notNull(),
+  allowed: jsonb('allowed').$type<GlossaryVariants>().notNull().default({}),
+  forbidden: jsonb('forbidden').$type<GlossaryVariants>().notNull().default({}),
+  /** Пояснение для сотрудников; в модель не уходит. */
+  note: text('note'),
+  ...stampColumns,
+});
+
+// --- Проверка ссылок статей (веха K5, поток Г, задача 12; миграция 0234, решение 0243) ---
+
+/**
+ * Итог последней проверки одной ссылки блока версии статьи (UX-W-19, K-T6). Пишет только система (задача kb.links по
+ * кнопке и ночью), читает сотрудник с уровнем 1 в пространстве статьи.
+ */
+export const kbLinkChecks = pgTable('hdk_link_checks', {
+  checkId: uuid('check_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  versionId: uuid('version_id').notNull(),
+  blockId: text('block_id').notNull(),
+  /** Адрес как в документе; у блока "ссылка на статью" article:<номер>. */
+  url: text('url').notNull(),
+  kind: text('kind').$type<LinkKind>().notNull(),
+  state: text('state').$type<LinkState>().notNull(),
+  httpStatus: smallint('http_status'),
+  /** Узел назначения переадресации (по нему никто не идёт). */
+  locationHost: text('location_host'),
+  /** Неудач подряд; две дают broken. */
+  failCount: smallint('fail_count').notNull().default(0),
+  checkedOn: timestamp('checked_on', { withTimezone: true }).notNull().defaultNow(),
+  ...stampColumns,
+});
+
+/** Ночной обход ссылок: когда версия пройдена последний раз, в том числе без ссылок (миграция 0238, решение 0244). */
+export const kbLinkSweeps = pgTable('hdk_link_sweeps', {
+  versionId: uuid('version_id').primaryKey(),
+  sweptOn: timestamp('swept_on', { withTimezone: true }).notNull().defaultNow(),
+  ...stampColumns,
+});
+
+// Веха K5, поток В, задача 9 (миграции 0230, 0231; решение 0242): проверка качества Claude. Видят сотрудники по уровню в
+// пространстве статьи и система; клиенту, посетителю и AI-сотруднику закрыто.
+
+/** Блок, показанный модели: идентификатор и хеш узла на момент проверки, без текста. */
+export type QualityShownBlock = { id: string; hash: string };
+
+/** Отчёты проверки качества: запрос автора по версии (pending) и итог задачи kb.quality, один раз. */
+export const kbQualityReports = pgTable('hdk_quality_reports', {
+  reportId: uuid('report_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  aiRunId: uuid('ai_run_id'),
+  model: text('model'),
+  docHash: text('doc_hash'),
+  shown: jsonb('shown').$type<QualityShownBlock[]>(),
+  droppedCount: integer('dropped_count').notNull().default(0),
+  finishedOn: timestamp('finished_on', { withTimezone: true }),
+  state: text('state').$type<QualityReportState>().notNull().default('pending'),
+  ...stampColumns,
+});
+
+/** Замечания к блокам версии: модели после сверки кодом или кода (глоссарий). Меняется только состояние. */
+export const kbQualityFindings = pgTable('hdk_quality_findings', {
+  findingId: uuid('finding_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  reportId: uuid('report_id').notNull(),
+  articleId: uuid('article_id').notNull(),
+  /** Кто принял или отклонил. Время ставит база. */
+  resolvedBy: uuid('resolved_by'),
+  blockId: text('block_id').notNull(),
+  blockHash: text('block_hash').notNull(),
+  source: text('source').$type<QualitySource>().notNull(),
+  kind: text('kind').$type<QualityKind>().notNull(),
+  text: text('text').notNull(),
+  suggestion: text('suggestion'),
+  orderNo: smallint('order_no').notNull(),
+  resolvedOn: timestamp('resolved_on', { withTimezone: true }),
+  status: text('status').$type<QualityFindingState>().notNull().default('open'),
   ...stampColumns,
 });

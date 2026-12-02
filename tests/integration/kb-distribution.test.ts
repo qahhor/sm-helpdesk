@@ -79,34 +79,43 @@ async function article(opts: { audience: 'clients' | 'internal'; moduleId: strin
   return { articleId: a.article_id, number: Number(a.number), versionId, publishedId };
 }
 
-// tag_ids: колонка копии из миграции 0146 (теги, задача 4), её применяет тот же migrate(); у всех копий пусто.
-// summary, product_version, change_note, based_on_version_id: колонки версии и копии из миграции 0148 (веха K1, задача 2),
-// у прежних строк значения по умолчанию.
-// reusable_block_ids: колонка копии из миграции 0152 (повторно используемые блоки, веха K1, задача 6), у всех копий пусто.
-// scheduled_at, is_urgent: колонки версии из миграции 0160 (веха K2, задача 1), у всех версий пусто и false.
-// archive_at, replaced_by_id, verified_until, needs_review_*, review_escalated_on: колонки статьи из миграций 0164 и
-// 0165 (веха K2, задачи 4 и 5): дата архива и замена пусты, срок актуальности ставит миграция 0165 от даты выкладки.
-// part, heading, block_ids, source_hash: колонки строки индекса из миграции 0200 (веха K4, индекс по частям): у прежних
-// строк часть 0, без заголовка раздела, блоков и отпечатка.
-const NEW_COLUMNS = `- 'part' - 'heading' - 'block_ids' - 'source_hash' - 'space_id' - 'section_id' - 'space_max_audience' - 'section_key' - 'tag_ids' - 'reusable_block_ids' - 'scheduled_at' - 'is_urgent' - 'archive_at' - 'replaced_by_id' - 'verified_until' - 'needs_review_reason' - 'needs_review_since' - 'review_escalated_on' - 'summary' - 'product_version' - 'change_note' - 'based_on_version_id'`;
-const STAMPS = `- 'modified_on' - 'modified_by'`;
-/** Строки знаний и привязки обращений без новых колонок вехи. stamps: без отметок изменения (каскад раздела). */
-async function contentSnapshot(withoutStamps = false): Promise<Record<string, unknown[]>> {
-  const strip = (table: string) => (withoutStamps && (table === 'hdk_articles' || table === 'hdk_published') ? `${NEW_COLUMNS} ${STAMPS}` : NEW_COLUMNS);
-  const tables: [string, string][] = [
-    ['hdk_articles', 'number'],
-    ['hdk_article_versions', 'version_id'],
-    ['hdk_article_translations', 'translation_id'],
-    ['hdk_article_sources', 'source_id'],
-    ['hdk_published', 'published_id'],
-    ['hdk_article_files', 'file_id'],
-    ['hdk_error_signatures', 'signature_id'],
-    ['hdk_signature_orgs', 'signature_org_id'],
-    ['hdk_deflection_events', 'deflection_event_id'],
-    ['hdk_search_documents', 'search_document_id'],
-  ];
+const SNAPSHOT_TABLES: [string, string][] = [
+  ['hdk_articles', 'number'],
+  ['hdk_article_versions', 'version_id'],
+  ['hdk_article_translations', 'translation_id'],
+  ['hdk_article_sources', 'source_id'],
+  ['hdk_published', 'published_id'],
+  ['hdk_article_files', 'file_id'],
+  ['hdk_error_signatures', 'signature_id'],
+  ['hdk_signature_orgs', 'signature_org_id'],
+  ['hdk_deflection_events', 'deflection_event_id'],
+  ['hdk_search_documents', 'search_document_id'],
+];
+/** Колонки таблиц снимка на момент вызова: снимок "до" и "после" сравниваются по одному набору. */
+async function snapshotColumns(): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {};
+  for (const [table] of SNAPSHOT_TABLES) {
+    out[table] = (await q(`select column_name from information_schema.columns where table_schema = 'public' and table_name = $1 order by column_name`, [table])).map((r) => r.column_name as string);
+  }
+  return out;
+}
+const MISSING = '<колонки нет>';
+/**
+ * Строки знаний и привязки обращений по колонкам columns (набор колонок снимка "до"). Колонки, добавленные более
+ * поздними миграциями (space_id, section_id, machine_hashes и следующие), в снимок не входят: их значения тест проверяет
+ * отдельно. Прежняя колонка, которой больше нет, даёт MISSING, поэтому удаление или изменение значения любой прежней
+ * колонки снимок ловит (решение 0244, п. 1). stamps: без отметок изменения статьи и копии (каскад раздела).
+ */
+async function contentSnapshot(columns: Record<string, string[]>, withoutStamps = false): Promise<Record<string, unknown[]>> {
   const out: Record<string, unknown[]> = {};
-  for (const [table, key] of tables) out[table] = await q(`select to_jsonb(t) ${strip(table)} as row from ${table} t order by ${key}`);
+  for (const [table, key] of SNAPSHOT_TABLES) {
+    const keep = columns[table].filter((c) => !(withoutStamps && (table === 'hdk_articles' || table === 'hdk_published') && (c === 'modified_on' || c === 'modified_by')));
+    const rows = await q(`select to_jsonb(t) as row from ${table} t order by ${key}`);
+    out[table] = rows.map((r) => {
+      const row = r.row as Record<string, unknown>;
+      return { row: Object.fromEntries(keep.map((c) => [c, c in row ? row[c] : MISSING])) };
+    });
+  }
   out.hdt_tickets = await q(`select ticket_id, solution_id from hdt_tickets order by ticket_id`);
   return out;
 }
@@ -208,12 +217,13 @@ test('migration puts internal solutions into Internal and clients solutions into
   await q(`update hdt_tickets set solution_id = $2 where ticket_id = $1`, [f.tickets.aOrg.ticketId, a.articleId]);
   const ids: Ids = { a, b, c, ticketId: f.tickets.aOrg.ticketId, orgId: f.orgA.orgId };
 
-  const contentBefore = await contentSnapshot();
+  const columnsBefore = await snapshotColumns();
+  const contentBefore = await contentSnapshot(columnsBefore);
   const rightsBefore = await rightsSnapshot(actors, ids);
   // Права сверяются до миграции 0163: она по решению владельца меняет уровни ролей на ТЗ 18.5 (решения 0220, п. 2, и
   // 0211; product пишет "Для клиентов"), это проверяет kb-role-levels.test.ts. Остальные миграции применяются после.
   await upTo('0163');
-  expect(await contentSnapshot()).toEqual(contentBefore);
+  expect(await contentSnapshot(columnsBefore)).toEqual(contentBefore);
   expect(await rightsSnapshot(actors, ids)).toEqual(rightsBefore);
   await migrate();
   const rightsMigrated = await rightsSnapshot(actors, ids);
@@ -262,7 +272,7 @@ test('migration puts internal solutions into Internal and clients solutions into
   ]);
   // Копия получила раздел каскадом; адрес /help/a/{номер}-{slug} и остальное содержимое прежние.
   expect((await q(`select section_id from hdk_published where article_id = $1`, [a.articleId]))[0].section_id).toBe(await sectionOf(clients, m1));
-  expect(await contentSnapshot(true)).toEqual(
+  expect(await contentSnapshot(columnsBefore, true)).toEqual(
     Object.fromEntries(
       Object.entries(contentBefore).map(([table, rows]) => [
         table,

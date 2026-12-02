@@ -33,12 +33,15 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { Locale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
+import type { GlossaryTerm } from '@/modules/hdk/api/glossary-rules';
 import { ARTICLE_LINK_MAX, CAPTION_MAX, docMeasures, isAllowedHref, parseVideoUrl, stripInvisible, VIDEO_PROVIDERS } from '@/modules/hdk/api/doc-rules';
 import { cn } from '@/ui/cn';
 import type { EditorBlockLabels } from './block-labels';
 import { fromEditorJson, toEditorJson } from './convert';
 import { createSolutionExtensions, findingsKey, type ImageSrcResolver, type NodeLabels } from './extensions';
+import { type GlossaryCursorHit, glossaryHitAt, glossarySignature, replaceGlossaryHit, setGlossary } from './glossary-highlight';
 import { pasteLimits } from './paste-limits';
 import { planPastedImages } from './paste-images';
 import { SlashMenu } from './SlashMenu';
@@ -53,6 +56,10 @@ import './editor.css';
 //
 // Веха K1, задача 1 (KB-37, UX-W-13, KB-59; план K1, решения 16 и 17): кнопки и команда "/" для полного набора блоков,
 // подпись изображения, пределы документа при вставке, рисунки data: из вставки в загрузку через карантин страницы.
+//
+// Веха K5, поток Б, задача 6 (UX-W-15; решение 9 плана K5): термины не по глоссарию подсвечены (glossary-highlight.ts).
+// Курсор на подсвеченном слове показывает под панелью подсказку: термин, пояснение и "Заменить" одним нажатием у точной
+// формы; у формы с окончанием замены нет, автор правит слово сам.
 
 export type SolutionEditorLabels = {
   area: string;
@@ -275,6 +282,76 @@ function latestValue<T>(initial: T): { get: () => T; set: (next: T) => void } {
 
 const fill = (template: string, values: Record<string, string | number>) => template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''));
 
+/** Подписи подсказки глоссария (веха K5). Подстановки: {found} найденное слово, {term} термин. */
+export type GlossaryHintLabels = {
+  found: string;
+  term: string;
+  noTerm: string;
+  replace: string;
+  /** Форма слова с окончанием: замены одним нажатием нет. */
+  noReplace: string;
+  /** Сочетание клавиш замены в тексте (Alt+Enter, решение 0244, U-I4). */
+  shortcut: string;
+};
+
+/** Глоссарий редактора (веха K5): термины с запрещёнными вариантами языка документа и подписи подсказки. */
+export type EditorGlossary = { terms: readonly GlossaryTerm[]; locale: Locale; labels: GlossaryHintLabels };
+
+/**
+ * Строка подсказки к подсвеченному слову. Живая область отдельная и короткая: термин и пояснение, без найденной формы
+ * слова, поэтому набор внутри слова и движение по нему не повторяют фразу (решение 0244, U-M11). Замена кнопкой или
+ * Alt+Enter в тексте (U-I4).
+ */
+export function GlossaryHintView({ hit, labels, onReplace }: { hit: GlossaryCursorHit | null; labels: GlossaryHintLabels; onReplace: () => void }) {
+  const announce = hit ? [hit.term ? fill(labels.term, { term: hit.term }) : labels.noTerm, hit.note ?? '', hit.replacement ? labels.shortcut : ''].filter(Boolean).join(' ') : '';
+  return (
+    <>
+      <p aria-live="polite" className="sr-only">
+        {announce}
+      </p>
+      {hit && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning bg-warning-bg px-4 py-2 text-sm" data-testid="glossary-hint" data-term={hit.termId}>
+          <span>{fill(labels.found, { found: hit.found })}</span>
+          <span className="font-semibold">{hit.term ? fill(labels.term, { term: hit.term }) : labels.noTerm}</span>
+          {hit.note && <span className="text-secondary-foreground">{hit.note}</span>}
+          {hit.replacement ? (
+            <>
+              <button
+                type="button"
+                aria-keyshortcuts="Alt+Enter"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={onReplace}
+                className="inline-flex h-control-small items-center rounded-control border border-input bg-card px-3 text-foreground outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {fill(labels.replace, { term: hit.replacement })}
+              </button>
+              <span className="text-secondary-foreground">{labels.shortcut}</span>
+            </>
+          ) : (
+            hit.term && <span className="text-secondary-foreground">{labels.noReplace}</span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Подсказка к подсвеченному слову под курсором: термин, пояснение и замена. Кнопка не уводит курсор из текста. */
+function GlossaryHint({ editor, labels }: { editor: Editor; labels: GlossaryHintLabels }) {
+  const hit = useEditorState({
+    editor,
+    selector: ({ editor: e }) => glossaryHitAt(e.state),
+    equalityFn: (a: GlossaryCursorHit | null, b: GlossaryCursorHit | null) => JSON.stringify(a) === JSON.stringify(b),
+  });
+  const replace = () => {
+    if (!hit) return;
+    const tr = replaceGlossaryHit(editor.state, hit);
+    if (tr) editor.view.dispatch(tr);
+    editor.commands.focus();
+  };
+  return <GlossaryHintView hit={hit} labels={labels} onReplace={replace} />;
+}
+
 export type SolutionEditorProps = {
   initial: SolutionDoc;
   labels: SolutionEditorLabels;
@@ -299,6 +376,8 @@ export type SolutionEditorProps = {
   reusableBlock?: ((blockId: string) => { name: string; href: string } | null) | undefined;
   /** Блоки с находками проверки FR-SOL-04: подсвечиваются (задача 4). */
   findingIds?: readonly string[];
+  /** Веха K5: глоссарий языка документа для подсветки терминов и подсказки с заменой. Без него подсветки нет. */
+  glossary?: EditorGlossary | undefined;
   /** Готовый редактор: страница вставляет изображение после окна разметки. */
   onReady?: (api: { insertImage: (image: { fileId: string; alt: string }) => void }) => void;
   /** Только чтение: редактор показывает документ без правки. */
@@ -319,6 +398,7 @@ export function SolutionEditor({
   pickReusable,
   reusableBlock,
   findingIds,
+  glossary,
   onReady,
   editable = true,
   onChange,
@@ -416,6 +496,8 @@ export function SolutionEditor({
       imageSrc: (fileId) => live.get().imageSrc(fileId),
       // Без подписей блоков K1 (страница пробы этапа 1) узлы рисуются без подписей, как раньше.
       ...(blocks ? { nodeLabels } : {}),
+      // Веха K5: глоссарий на момент создания; смену терминов или языка передаёт эффект ниже метой.
+      ...(glossary ? { glossary: { terms: glossary.terms, locale: glossary.locale } } : {}),
       extra: [
         // Команда "/": пункты кладёт эффект ниже (setSlashItems), расширение читает их при каждом нажатии.
         SlashMenuExtension,
@@ -487,6 +569,19 @@ export function SolutionEditor({
     if (editor && !editor.isDestroyed) editor.commands.setSlashItems(items);
   }, [editor, items]);
 
+  // Глоссарий сменился после создания редактора (другие термины или язык): оформление пересчитывается, текст тот же.
+  // Сравнение по содержимому: обновление страницы приносит те же термины новым массивом (решение 0244, U-I3).
+  const glossaryTerms = glossary?.terms;
+  const glossaryLocale = glossary?.locale;
+  const glossaryKey = useMemo(() => glossarySignature({ terms: glossaryTerms ?? [], locale: glossaryLocale ?? 'ru' }), [glossaryTerms, glossaryLocale]);
+  const glossaryShown = useRef(glossaryKey);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    if (glossaryShown.current === glossaryKey) return;
+    glossaryShown.current = glossaryKey;
+    editor.view.dispatch(setGlossary(editor.state.tr, { terms: glossaryTerms ?? [], locale: glossaryLocale ?? 'ru' }));
+  }, [editor, glossaryKey, glossaryTerms, glossaryLocale]);
+
   useEffect(() => {
     if (editor && onReady) onReady({ insertImage: (image) => insertImageNode(editor, image) });
   }, [editor, onReady]);
@@ -505,6 +600,7 @@ export function SolutionEditor({
   return (
     <div className="relative rounded-card border border-border bg-card">
       {editable && <Toolbar editor={editor} labels={labels} groups={groups} />}
+      {editable && glossary && glossary.terms.length > 0 && <GlossaryHint editor={editor} labels={glossary.labels} />}
       {/* Что вставка или кнопка не перенесли в документ: объявляется экранному чтению. */}
       <p aria-live="polite" className={cn('px-4 text-sm text-secondary-foreground', notice ? 'pt-2' : 'sr-only')} data-testid="editor-notice">
         {notice}

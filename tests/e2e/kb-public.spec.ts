@@ -195,6 +195,39 @@ test('fallback language shows the note, canonical and noindex', async ({ page })
   await expect(page).toHaveURL(`/ru/kb/a/${both.ref}`);
 });
 
+// KB-63 (веха K5, поток А, задача 2; решение 3 плана K5): машинный перевод в открытой зоне виден с пометкой, ссылкой на
+// оригинал и noindex; публикующий подтверждает его на экране "перевод рядом", и страница индексируется без пометки.
+test('machine translation is marked and not indexed until a publisher confirms it', async ({ page, browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'подтверждение одно на прогон: страница статьи меняется');
+  const mark = runMark();
+  const section = await kbSection('help', { ru: `Склад ${mark}`, uz: `Ombor ${mark}` });
+  const article = await kbArticle({ title: `Остаток не списывается ${mark}`, section, type: 'faq', copies: { ru: `Остаток не списывается ${mark}`, uz: `Qoldiq hisobdan chiqarilmaydi ${mark}` }, machine: ['uz'] });
+  const moved = await page.request.get(`/uz/kb/a/${article.number}`, { maxRedirects: 0 });
+  const path = new URL(moved.headers().location!, BASE).pathname;
+  await page.goto(path);
+  await expect(page.getByRole('heading', { level: 1, name: `Qoldiq hisobdan chiqarilmaydi ${mark}` })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  // Пометка "машинный перевод" и ссылка на оригинал в шапке статьи.
+  await expect(page.getByTestId('reader-article')).toContainText('Mashina tarjimasi.');
+  await expect(page.getByRole('link', { name: 'Asl nusxa: rus tili' })).toHaveAttribute('href', `/ru/kb/a/${article.number}`);
+
+  // Публикующий Справки (Customer Care) подтверждает опубликованный машинный перевод рядом с оригиналом.
+  const care = await browser.newContext({ storageState: storageStateOf('care') });
+  const staff = await care.newPage();
+  await staff.goto(`/ru/agent/solutions/${article.number}?locale=uz`);
+  const side = staff.getByTestId('solution-original');
+  await expect(side).toContainText('Оригинал (RU, версия 1)');
+  await side.getByRole('button', { name: 'Подтвердить и опубликовать' }).click();
+  await expect(staff.getByText('Перевод подтверждён и опубликован.')).toBeVisible({ timeout: 15_000 });
+  await expect(staff.getByTestId('solution-languages').locator('[data-locale="uz"]')).toContainText('Проверен');
+  await care.close();
+
+  await page.goto(path);
+  await expect(page.getByRole('heading', { level: 1, name: `Qoldiq hisobdan chiqarilmaydi ${mark}` })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+  await expect(page.getByTestId('reader-article')).not.toContainText('Mashina tarjimasi.');
+});
+
 test.describe('signed-in reader', () => {
   test.use({ storageState: CLIENT_STATE });
 
@@ -231,12 +264,23 @@ test.describe('signed-in reader', () => {
   });
 });
 
+/** Слово из восьми русских букв, своё на каждый прогон: слоги согласная и гласная. */
+function uniqueWord(): string {
+  const consonants = 'бвгдзклмнпрстфх';
+  const vowels = 'аеиоу';
+  const pick = (letters: string) => letters[Math.floor(Math.random() * letters.length)]!;
+  return Array.from({ length: 4 }, () => pick(consonants) + pick(vowels)).join('');
+}
+
 test('article shows similar articles found by its title, from other sections too (layout 18.9)', async ({ page }) => {
   // Проход исправлений K3 и K4, находка U-M8: блок "Похожие статьи" ищет по заголовку статьи от имени читателя.
   test.setTimeout(90_000);
+  // База браузерных тестов копит статьи прошлых прогонов. Общие слова заголовков у статей теста свои на каждый прогон
+  // (не только хвост): иначе одноимённые статьи прошлых прогонов совпадают с запросом не хуже и занимают предел блока.
   const mark = runMark().replace(/\d/g, '');
-  const a = await kbArticle({ title: `Резерв товара ${mark} под заказ`, section: await kbSection('help', { ru: `Склад ${mark}` }) });
-  const b = await kbArticle({ title: `Снять резерв товара ${mark}`, section: await kbSection('help', { ru: `Продажи ${mark}` }) });
+  const [first, second] = [uniqueWord(), uniqueWord()];
+  const a = await kbArticle({ title: `Резерв ${first} ${second} под заказ`, section: await kbSection('help', { ru: `Склад ${mark}` }) });
+  const b = await kbArticle({ title: `Снять резерв ${first} ${second}`, section: await kbSection('help', { ru: `Продажи ${mark}` }) });
   for (const article of [a, b]) {
     await dbRows(`insert into pgboss.job (name, data, policy, singleton_key) values ('kb.index', $1::jsonb, 'stately', $2) on conflict do nothing`, [JSON.stringify({ articleId: article.articleId }), article.articleId]);
     await expect.poll(async () => (await dbRows<{ n: number }>(`select count(*)::int as n from hdk_search_documents where ref_id = $1`, [article.articleId]))[0]!.n, { timeout: 30_000 }).toBeGreaterThan(0);

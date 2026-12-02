@@ -1616,7 +1616,13 @@
             "comment_published": "Mijozning maqolaga izohi e'lon qilindi",
             "comment_rejected": "Mijozning maqolaga izohi rad etildi",
             "regulation_bound": "Reglament modul va murojaat turiga bog'landi",
-            "flagged_from_ticket": "Maqola murojaatdan belgilandi: tuzatish kerak"
+            "flagged_from_ticket": "Maqola murojaatdan belgilandi: tuzatish kerak",
+            "glossary_term_saved": "Maqolalar atamalar lug'atida atama saqlandi",
+            "glossary_term_deleted": "Maqolalar atamalar lug'atidan atama o'chirildi",
+            "glossary_imported": "Atamalar lug'ati glossary.csv faylidan ko'chirildi",
+            "ai_draft_requested": "Claude bilan maqola qoralamasi so'raldi",
+            "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi",
+            "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi"
           }
         },
         "words": {
@@ -2439,7 +2445,7 @@
         "intro": "Yechim faqat shu domenlar va ularning subdomenlariga havola qila oladi. Boshqa manzilga havola e'lon qilinmaydi, portal ichidagi havolalarga doim ruxsat bor.",
         "label": "Ruxsat etilgan domenlar",
         "hint": "Har birini alohida qatorda, vergul yoki bo'sh joy bilan. Manzil ham mos keladi: undan domen olinadi.",
-        "save": "Saqlash",
+        "save": "Domenlarni saqlash",
         "saved": "Domenlar ro'yxati saqlandi.",
         "empty": "Ro'yxat bo'sh: tashqi havolali yechimlar e'lon qilinmaydi.",
         "reauth": "Qayta kirish",
@@ -2456,6 +2462,22 @@
           "save": "Chegarani belgilash",
           "saved": "AI chaqiruvlari chegarasi saqlandi.",
           "invalid": "0 dan 10 000 gacha butun son kiriting."
+        },
+        "productVersion": {
+          "title": "Smartupning joriy versiyasi",
+          "intro": "Smartupning eskiroq versiyasidan yoki versiyasiz ekran surati maqola tayyorligida belgilanadi: uni qayta olish kerak. Bo'sh bo'lsa, eslatmalar yo'q.",
+          "label": "Versiya",
+          "hint": "Masalan, 5.12 yoki 5.12.3.",
+          "save": "Versiyani saqlash",
+          "saved": "Smartupning joriy versiyasi saqlandi.",
+          "invalid": "Versiyani 5.12 yoki 5.12.3 ko'rinishida kiriting."
+        },
+        "aiAuthoring": {
+          "title": "Claude bilan maqolalar",
+          "intro": "Claude bilan sifat tekshiruvi va maqola qoralamalari. Modelga havola manzillari va rasmlarsiz maqola matni, murojaatlardan qoralama uchun esa AI ishlovi yoqilgan tashkilotlarning ochiq yozishmasi yuboriladi. Har doim inson e'lon qiladi.",
+          "label": "Claude bilan sifat tekshiruvi va qoralamalarni yoqish",
+          "save": "Sozlamani saqlash",
+          "saved": "Claude bilan maqolalar sozlamasi saqlandi."
         }
       },
       "search": {
@@ -2564,7 +2586,9 @@
           "announcement_translation": "E'lon tarjimasi",
           "candidate": "Yechim nomzodi",
           "kb_answer": "Ma'lumotnoma bo'yicha mijozga javob",
-          "kb_answer_public": "Ma'lumotnoma bo'yicha mehmonga javob"
+          "kb_answer_public": "Ma'lumotnoma bo'yicha mehmonga javob",
+          "kb_quality": "Maqola sifatini tekshirish",
+          "kb_article_draft": "Maqola qoralamasi"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -5207,6 +5231,10 @@
           "blockReviews": {
             "title": "Bloklar mening tekshiruvimni kutmoqda",
             "empty": "Tekshiruvingizni kutayotgan blok yo'q."
+          },
+          "translations": {
+            "title": "Tarjimalar",
+            "empty": "Maqolalaringiz barcha tillarga tarjima qilingan."
           }
         },
         "groupsLabel": "Vazifa guruhlari",
@@ -5503,7 +5531,8 @@
           "spaces": "Makonlar",
           "solutions": "Barcha yechimlar",
           "blocks": "Qayta ishlatiladigan bloklar",
-          "gaps": "Bilimlardagi bo'shliqlar"
+          "gaps": "Bilimlardagi bo'shliqlar",
+          "glossary": "Maqolalar atamalar lug'ati"
         },
         "listLabel": "Bilimlar bazasi maqolalari",
         "columns": {
@@ -6034,6 +6063,272 @@
           "title": "Tekshiruvdagi mijoz izohlari",
           "empty": "Tekshiruvdagi izohlar yo'q.",
           "open": "Izohlar navbatini ochish"
+        }
+      },
+      "translations": {
+        "kb": "Bilimlar bazasi",
+        "title": "Tarjimalar",
+        "intro": "Tarjima kerak bo'lgan maqolalar va asl matndan ortda qolgan yoki hali o'qib chiqilmagan tarjimalar. Asl matn yonida tarjima qilish uchun qatorni oching.",
+        "kindsLabel": "Tarjimalar ro'yxatlari",
+        "kinds": {
+          "missing": "Tarjima kerak",
+          "outdated": "Eskirgan",
+          "machine": "Mashina tarjimasi"
+        },
+        "filters": "Ro'yxat filtrlari",
+        "space": "Makon",
+        "anySpace": "Barcha makonlar",
+        "language": "Tarjima tili",
+        "anyLanguage": "Barcha tillar",
+        "apply": "Ko'rsatish",
+        "count": "{count, plural, other {# ta qator}}",
+        "empty": {
+          "missing": "Barcha e'lon qilingan maqolalar tarjima qilingan.",
+          "outdated": "Eskirgan tarjimalar yo'q.",
+          "machine": "O'qib chiqilmagan mashina tarjimalari yo'q."
+        },
+        "untitled": "Sarlavhasiz",
+        "row": "Til: {language} · asl matn, {version}-versiya",
+        "changedBlocks": "{count, plural, other {# ta blok o'zgargan}}",
+        "limit": "Birinchi {count} tasi ko'rsatildi. Filtrlarni aniqlashtiring.",
+        "openLists": "Barcha tarjimalar ro'yxatlari",
+        "task": "Tarjima",
+        "side": {
+          "title": "Tarjima asl matn yonida",
+          "original": "Asl matn ({language}, {version}-versiya)",
+          "translation": "Tarjima ({language})",
+          "changedInOriginal": "tarjimadan keyin o'zgargan",
+          "removedFromOriginal": "asl matndan olib tashlangan: tarjimadan ham olib tashlang",
+          "goTo": "Tarjima blokiga o'tish",
+          "states": {
+            "outdated": "eskirgan: bu xatboshini yangilang",
+            "machine": "mashina tarjimasi, tekshirilmagan",
+            "new": "tarjimada yo'q: bu blokni tarjima qiling",
+            "edited": "tarjima qilingan",
+            "same": "asl matndagidek"
+          },
+          "counter": "O'zgargan bloklar: {changed} / {total}",
+          "glossary": "Glossariy bo'yicha «{from}» «{to}» deb tarjima qilinadi",
+          "summaryEmpty": "«Qisqacha» maydonini tarjima tilida yozing: AI uni yozmaydi, usiz tarjima e'lon qilinmaydi.",
+          "sourceOld": "Tarjima asl matnning oldingi versiyasidan qilingan. Belgilangan bloklarni yangilang.",
+          "confirmHint": "Tarjimani asl matn yonida o'qing va tayyorlik panelida «Tarjimani tasdiqlash» tugmasini bosing.",
+          "confirm": "Tarjimani tasdiqlash",
+          "confirmAndPublish": "Tasdiqlash va e'lon qilish",
+          "publishedMachine": "Mashina tarjimasi e'lon qilingan. O'qib chiqqach, uni tasdiqlang: o'quvchilar belgini ko'rmaydi.",
+          "confirmed": "Tarjima tasdiqlandi va e'lon qilindi.",
+          "read": "Tarjima tasdiqlandi. Mashina tarjimasi belgilari olib tashlandi, tayyor bo'lganingizda uni nashr qiling.",
+          "errors": {
+            "conflict": "Tarjima o'zgargan yoki uni boshqa xodim tahrirlamoqda. Sahifani yangilang.",
+            "not_ready": "Tarjima e'lon qilishga tayyor emas: tayyorlik panelini tekshiring.",
+            "forbidden": "Tarjimani e'lon qilish huquqi bor xodim e'lon qila oladi.",
+            "not_found": "Tarjima topilmadi.",
+            "invalid_input": "Tarjimani tasdiqlab bo'lmadi."
+          }
+        }
+      },
+      "glossary": {
+        "kb": "Bilimlar bazasi",
+        "title": "Maqolalar atamalar lug'ati",
+        "intro": "Atamalar lug'ati barcha makonlar uchun umumiy. Maqola muharriri taqiqlangan variantlarni ajratib ko'rsatadi va atamani taklif qiladi, AI tarjimasi til juftligi atamalarini oladi. Izohlarni faqat xodimlar ko'radi.",
+        "introReader": "Atamalar lug'ati barcha makonlar uchun umumiy: maqola muharriri taqiqlangan variantlarni ajratib ko'rsatadi va atamani taklif qiladi. Lug'atni makon boshqaruvchisi tahrirlaydi.",
+        "listLabel": "Lug'at atamalari",
+        "columns": {
+          "term": "Atama",
+          "forbidden": "Yozilmaydi",
+          "allowed": "Mumkin",
+          "note": "Izoh",
+          "actions": "Amallar"
+        },
+        "edit": "Tahrirlash",
+        "editOf": "«{term}» atamasini tahrirlash",
+        "search": {
+          "label": "Lug'at bo'yicha qidiruv",
+          "submit": "Topish",
+          "reset": "Qidiruvni tozalash"
+        },
+        "empty": {
+          "title": "Hozircha atamalar yo'q",
+          "text": "Birinchi atamani quyidagi shakl orqali qo'shing.",
+          "textReader": "Atamalarni makon boshqaruvchisi qo'shadi.",
+          "searchTitle": "Hech narsa topilmadi",
+          "searchText": "Yozilishini tekshiring yoki boshqa tilda qidiring."
+        },
+        "form": {
+          "createTitle": "Yangi atama",
+          "editTitle": "«{term}» atamasini tahrirlash",
+          "hint": "Ruscha atama majburiy. Variantlarni har qatorga bittadan yozing, har bir tilga 10 tagacha. Variant atamani takrorlamaydi.",
+          "term": "Atama",
+          "forbidden": "Taqiqlangan variantlar",
+          "forbiddenHint": "Muharrir ularni ajratib ko'rsatadi va shu tildagi atamani taklif qiladi.",
+          "allowed": "Mumkin bo'lgan variantlar",
+          "allowedHint": "Ichida taqiqlangan so'z bo'lsa ham, muharrir ularni ajratib ko'rsatmaydi.",
+          "note": "Xodimlar uchun izoh",
+          "noteHint": "Muharrir maslahatida ko'rinadi. AI ga yuborilmaydi.",
+          "create": "Atama qo'shish",
+          "save": "Atamani saqlash",
+          "cancel": "Bekor qilish",
+          "delete": "Atamani o'chirish",
+          "deleteConfirm": "Atamani o'chirish. Maqolalar matni o'zgarmaydi, bu atamaning ajratilishi yo'qoladi."
+        },
+        "done": {
+          "created": "Atama qo'shildi.",
+          "saved": "Atama saqlandi.",
+          "deleted": "Atama o'chirildi."
+        },
+        "errors": {
+          "forbidden": "Lug'atni faqat makon boshqaruvchisi tahrirlaydi.",
+          "invalid_input": "Atamani tekshiring: ruschasi majburiy, 80 belgigacha, har bir tilga 10 tagacha variant. Variant atamaga teng bo'lmaydi va bir vaqtda ham mumkin, ham taqiqlangan bo'lmaydi.",
+          "not_found": "Atama topilmadi. Ehtimol, u allaqachon o'chirilgan.",
+          "conflict": "Bunday ruscha atama lug'atda allaqachon bor."
+        },
+        "hint": {
+          "found": "«{found}» lug'atga mos emas.",
+          "term": "Atama: «{term}».",
+          "noTerm": "Bu tilda lug'atda atama yo'q.",
+          "replace": "«{term}» bilan almashtirish",
+          "shortcut": "yoki matnda Alt+Enter",
+          "noReplace": "Qo'shimchali so'z: kerakli shaklda qo'lda almashtiring."
+        },
+        "readiness": "Atamalar lug'atga mos"
+      },
+      "quality": {
+        "readiness": "Claude sifat tekshiruvi: ochiq izohlar yo'q",
+        "panel": {
+          "title": "AI izohlari",
+          "hint": "Claude maqola matnini o'qiydi va bloklarga tuzatish taklif qiladi. Qarorni muallif qabul qiladi: har bir izohni qo'llash yoki rad etish mumkin.",
+          "run": "Claude bilan tekshirish",
+          "rerun": "Qayta tekshirish",
+          "notRun": "Tekshiruv hali o'tkazilmagan.",
+          "disabled": "Claude bilan tekshirishni administrator o'chirgan.",
+          "unsaved": "Oxirgi tuzatish saqlanmoqda, keyin tekshirish mumkin.",
+          "pending": "Claude maqolani tekshirmoqda. Izohlar shu yerda o'zi paydo bo'ladi.",
+          "overdue": "Tekshirish odatdagidan uzoq davom etmoqda. Sahifani keyinroq yangilang yoki tekshirishni qayta ishga tushiring.",
+          "empty": "Claude tuzatadigan narsa topmadi.",
+          "states": {
+            "failed": "Claude javobi qabul qilinmadi. Keyinroq yana urinib ko'ring.",
+            "unavailable": "Claude hozir mavjud emas. Keyinroq urinib ko'ring.",
+            "limited": "Tekshiruvlar chegarasi tugadi. Keyinroq urinib ko'ring.",
+            "refused": "Bu maqola uchun Claude bilan tekshirish mumkin emas: manbalarda AI-ishlov o'chirilgan tashkilot murojaati bor."
+          },
+          "aiMark": "AI, tekshirilmagan",
+          "codeMark": "Glossariy",
+          "kinds": {
+            "structure": "Maqola tuzilishi",
+            "clarity": "Tushunarlilik",
+            "term": "Atama",
+            "missing_step": "Qadam tushib qolgan",
+            "outdated": "Eskirgan"
+          },
+          "blockTitle": "Sarlavha",
+          "blockSummary": "Qisqacha",
+          "suggestion": "Taklif",
+          "goTo": "Blokka o'tish",
+          "apply": "Qo'llash",
+          "reject": "Rad etish",
+          "applied": "Qo'llandi",
+          "rejected": "Rad etildi",
+          "stale": "Blok tekshiruvdan keyin o'zgargan",
+          "readonly": "Muharrir faqat o'qish uchun ochilgan yoki hali yuklanmoqda: hozir qo'llab bo'lmaydi.",
+          "notRecorded": "Matn qo'yildi, lekin qaror saqlanmadi. Qo'yishni bekor qiling yoki izohni rad eting.",
+          "open": "Ochiq izohlar: {count}",
+          "dropped": "Maqolada yo'q bloklarga izohlar tashlab yuborildi: {count}",
+          "announce": {
+            "started": "Tekshiruv boshlandi.",
+            "ready": "Tekshiruv tayyor.",
+            "applied": "Taklif matnga qo'yildi.",
+            "rejected": "Izoh rad etildi.",
+            "stale": "Blok tekshiruvdan keyin o'zgargan."
+          },
+          "errors": {
+            "conflict": "Blok tekshiruvdan keyin o'zgargan, qo'llab bo'lmaydi.",
+            "invalid_input": "Bu taklifni qo'llab bo'lmaydi: matnni o'zingiz tuzating.",
+            "forbidden": "Bu maqola izohlari bo'yicha qaror qabul qilishga huquq yo'q.",
+            "not_found": "Izoh topilmadi: blok o'chirilgan.",
+            "limited": "Tekshiruvlar chegarasi tugadi. Keyinroq urinib ko'ring.",
+            "refused": "Bu maqola uchun Claude bilan tekshirish mumkin emas.",
+            "failed": "Bo'lmadi. Yana urinib ko'ring."
+          }
+        }
+      },
+      "aiDraft": {
+        "title": "Claude bilan yaratish",
+        "intro": "Claude manba bo'yicha qoralama tayyorlaydi. Matn tahrirlagichda «AI, tekshirilmagan» belgisi bilan paydo bo'ladi; «Qisqacha»ni siz yozasiz, inson e'lon qiladi.",
+        "source": "Matn manbai",
+        "sources": {
+          "none": "Claudesiz: bo'sh shablon",
+          "article": "E'lon qilingan maqola",
+          "release_note": "Reliz haqida eslatma",
+          "tickets": "Hal qilingan murojaatlar"
+        },
+        "articleNumber": "Maqola raqami",
+        "articleHint": "Maqola e'lon qilingan va sizga ko'rinadi. Ichki maqola faqat xodimlar uchun makonda qoralama beradi.",
+        "releaseHint": "«Reliz haqida eslatma» turidagi, e'lon qilingan va sizga ko'rinadigan maqola.",
+        "tickets": "Murojaat raqamlari",
+        "ticketsHint": "Vergul bilan 2 tadan 5 tagacha hal qilingan yoki yopilgan murojaat, masalan SUP-120, SUP-131. Murojaat tashkilotlari AI ishloviga ruxsat bergan.",
+        "submit": "Claude bilan yaratish",
+        "note": "{number}-maqoladan AI tayyorlagan qoralama",
+        "pending": "Claude maqola qoralamasini tayyorlamoqda. Sahifa o'zi yangilanadi, hozirdan yozishingiz mumkin: shunda Claude qoralamasi matningizni almashtirmaydi.",
+        "machineHint": "Matnni Claude manba bo'yicha tayyorladi. Uni manba bilan solishtiring, ortiqchasini olib tashlang, «Qisqacha»ni yozing va «Matn o'qildi» belgisini qo'ying.",
+        "status": {
+          "not_confident": "Claude qoralamaga ishonchi komil emas: manbadan maqola aniq emas. Har bir xatboshini tekshiring.",
+          "failed": "Claude qoralama tayyorlamadi. Portal yana urinadi, maqolani o'zingiz ham yozishingiz mumkin.",
+          "limited": "AI chaqiruvlari chegarasi tugadi: maqolani o'zingiz yozing.",
+          "unavailable": "AI ulanmagan: maqolani o'zingiz yozing.",
+          "disabled": "Manba endi Claudega yuborilmaydi: maqolani o'zingiz yozing.",
+          "skipped": "Siz Claudedan oldin yozishni boshladingiz: Claude qoralamasi matningizni almashtirmadi."
+        },
+        "errors": {
+          "disabled": "Claude bilan maqola yaratish sozlamalarda o'chirilgan.",
+          "ai_disabled": "{numbers} murojaatlari AIga yuborilmaydi: tashkilot uchun ishlov o'chirilgan.",
+          "not_resolved": "{numbers} murojaatlari hali hal qilinmagan.",
+          "not_found": "Manba topilmadi yoki sizga ko'rinmaydi.",
+          "tickets_not_found": "{numbers} murojaatlari topilmadi yoki sizga ko'rinmaydi.",
+          "invalid_input": "Maqola raqamini yoki 2 tadan 5 tagacha murojaat raqamini kiriting. Reliz haqida eslatma shu turdagi maqola bo'lishi kerak.",
+          "forbidden": "Huquq yo'q: muallif huquqi kerak, ichki maqola esa faqat xodimlar uchun makonda qoralama beradi.",
+          "conflict": "Makon bunchalik keng ko'rinadigan maqolalarni qabul qilmaydi.",
+          "rate_limited": "Soatiga 10 tadan ortiq Claude qoralamasi bo'lmaydi. Keyinroq urinib ko'ring."
+        }
+      },
+      "links": {
+        "title": "Maqolalar havolalari",
+        "kb": "Bilimlar",
+        "nav": "Maqolalar havolalari",
+        "intro": "E'lon qilingan maqolalarning ishlamaydigan havolalari: sahifa topilmadi, sayt ketma-ket ikki marta javob bermadi, havola boshqa manzilga olib boradi yoki manzil rad etildi. Havolalar tunda va maqoladagi tugma bilan tekshiriladi.",
+        "empty": "Ishlamaydigan havolalar topilmadi.",
+        "space": "Makon",
+        "anySpace": "Barcha makonlar",
+        "apply": "Ko'rsatish",
+        "tableLabel": "Ishlamaydigan havolalar",
+        "columns": {
+          "article": "Maqola",
+          "url": "Havola",
+          "state": "Natija",
+          "checked": "Tekshirilgan"
+        },
+        "states": {
+          "ok": "Ishlaydi",
+          "redirect": "Boshqa manzilga olib boradi",
+          "broken": "Ishlamaydi",
+          "unreachable": "Sayt javob bermadi",
+          "blocked": "Manzil rad etildi",
+          "skipped": "Tekshirilmadi: domen ruxsat etilganlar ro'yxatida yo'q yoki tashqi havolalarni tekshirish o'chirilgan"
+        },
+        "redirectTo": "{host} ga olib boradi",
+        "httpStatus": "kod {status}",
+        "articleRef": "{number}-maqola",
+        "articleLink": "{number}-maqolaga havola",
+        "readiness": {
+          "links": "Maqola havolalari ishlaydi",
+          "screenshots": "Ekran suratlari Smartupning joriy versiyasidan"
+        },
+        "panel": {
+          "title": "Havolalar",
+          "hint": "Portal maqolalariga havolalar darhol solishtiriladi, tashqi havolalar faqat ruxsat etilgan domenlarda so'raladi.",
+          "check": "Havolalarni tekshirish",
+          "requested": "Tekshiruv boshlandi. Natija shu yerda o'zi paydo bo'ladi.",
+          "updated": "Tekshiruv tayyor, natijalar yangilandi.",
+          "never": "Bu versiya havolalari hali tekshirilmagan.",
+          "failed": "Tekshiruvni boshlab bo'lmadi. Yana urinib ko'ring."
         }
       }
     }

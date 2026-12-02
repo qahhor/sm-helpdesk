@@ -2,7 +2,7 @@ import '@/wiring';
 import { PgBoss } from 'pg-boss';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
-import { getEnv, parseAiEnv } from '@/env';
+import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
 import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHostMarks, cleanupRateLimits, createPgBossQueue, eventsState, JOB_NAMES, processEvents, setJobQueue } from '@/modules/hdc/api';
 import { cleanupInbound, cleanupOutbox, cleanupTelegramUpdates } from '@/modules/hdn/api/maintenance';
@@ -13,6 +13,9 @@ import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
+import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
+import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
+import { runQualityJob } from '@/modules/hdk/api/quality-jobs';
 import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
 import { recognizeMediaJob } from '@/modules/hdk/api/media';
 import { runIdeaIndexJob, runIdeaTranslationJob, scanIdeaAttachment } from '@/modules/hdi/api/jobs';
@@ -105,6 +108,9 @@ export const SCHEDULES = [
   { name: 'kb.feedback_apply', cron: '* * * * *', tz: 'UTC' },
   // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 0233): очередь раз в минуту.
   { name: 'kb.cdn_purge', cron: '* * * * *', tz: 'UTC' },
+  // Проверка ссылок опубликованных статей (веха K5, задача 12; решение 18 плана K5, ответ владельца 0245): ночью в 02:25
+  // по Ташкенту, до ночной очистки. По кнопке автора та же очередь получает задачу с версией.
+  { name: 'kb.links', cron: '25 2 * * *', tz: 'Asia/Tashkent' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
@@ -196,6 +202,9 @@ export async function automationTick(system: SystemActor, state: AutomationState
 }
 
 export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): Promise<void> }> {
+  // Неверное KB_LINK_CHECK (опечатка, другой регистр) останавливает запуск до подписки на очереди: иначе каждая задача
+  // kb.links падала бы без повтора и проверка ссылок молча не работала (решение 0244, B-M7).
+  parseLinkCheckEnv(process.env);
   let stopping = false;
   const boss = new PgBoss(bossOptions(opts.connectionString ?? getEnv().DATABASE_URL_APP, 'worker'));
   boss.on('error', (error) => console.error(`Фоновый процесс: ${error.message}`));
@@ -318,6 +327,25 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.draft', async () => {
     // Черновик решения из закрытого обращения (план M5, задача 7): модель вызывает только фоновый процесс.
     await runDraftJob(actor('kb.draft'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
+  }));
+  await boss.work('kb.article_draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.article_draft', async () => {
+    // Черновик статьи с Claude (веха K5, задача 11): последняя попытка ставит failed, раньше язык ждёт повтора.
+    await runArticleDraftJob(actor('kb.article_draft'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
+  }));
+  await boss.work('kb.links', polling, ([job]) => timedJob('kb.links', async () => {
+    // Проверка ссылок (веха K5, задача 12): с версией по кнопке автора, без неё ночной обход опубликованных копий.
+    // Повторов нет: неудачу считает сама проверка, следующий запуск её догонит.
+    const data = job?.data as Record<string, unknown> | undefined;
+    if (data && typeof data.versionId === 'string') await runLinkJob(actor('kb.links'), data);
+    else {
+      const { checked, broken } = await runNightlyLinks(actor('kb.links'));
+      if (broken > 0) console.info(`Ссылки статей: проверено ${checked}, нерабочих ${broken}`);
+    }
+  }));
+  // Проверка качества Claude (веха K5, поток В): модель вызывает только фоновый процесс, отчёт ждёт итога. Замечания
+  // "термин" задача находит сама по глоссарию статей.
+  await boss.work('kb.quality', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.quality', async () => {
+    await runQualityJob(actor('kb.quality'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
   }));
   await boss.work('email.inbound', polling, ([job]) => timedJob('email.inbound', async () => {
     // В задаче только идентификатор письма: сведения о нём в базе, текст и файлы у почтового сервиса.

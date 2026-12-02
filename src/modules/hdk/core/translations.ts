@@ -5,8 +5,12 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import type { AiJobStatus, TranslationStatus } from '../pref';
 import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
-import { type ArticleRow, insertDraftTx, lockArticleTx } from './editor';
+import { type ArticleRow, currentVersion, insertDraftTx, lockArticleTx, versionsTx } from './editor';
+import type { GlossaryTerm } from '../glossary-match';
+import { glossaryPairTx } from './glossary';
 import { changedBlockIds } from '../translation';
+import { glossaryMismatches } from '../translation-glossary';
+import { buildRows, machineHashesOf, type TranslationView } from '../translation-view';
 import { originalPublishedTx } from './publish';
 
 // Модуль hdk, слой core: переводы решения (план M5, задача 6; FR-SOL-06, 18, UX-W-06, решение 9). Перевод это строка
@@ -133,12 +137,17 @@ export async function writeMachineTranslationTx(tx: Tx, article: ArticleRow, loc
     return;
   }
   const row = await ensureLanguageTx(tx, article.articleId, locale);
+  // Хеши блоков текста модели (веха K5, задача 1): экран "перевод рядом" отличает машинный блок от правленого.
+  const machineHashes = machineHashesOf(content.doc);
   if (row.draftVersionId)
     await tx
       .update(kbArticleVersions)
-      .set({ title: content.title, doc: content.doc, isMachine: true, sourceVersionId: content.sourceVersionId })
+      .set({ title: content.title, doc: content.doc, isMachine: true, sourceVersionId: content.sourceVersionId, machineHashes })
       .where(and(eq(kbArticleVersions.versionId, row.draftVersionId), eq(kbArticleVersions.state, 'draft')));
-  else await insertDraftTx(tx, article.articleId, locale, { ...content, isMachine: true });
+  else {
+    const draft = await insertDraftTx(tx, article.articleId, locale, { ...content, isMachine: true });
+    await tx.update(kbArticleVersions).set({ machineHashes }).where(eq(kbArticleVersions.versionId, draft.versionId));
+  }
   await setAiStatusTx(tx, article.articleId, locale, 'ready');
 }
 
@@ -156,4 +165,61 @@ export async function changedSinceTx(tx: Tx, articleId: string, sourceVersionId:
     .limit(1);
   const parsed = safeParseSolutionDoc(source?.doc);
   return parsed.success ? changedBlockIds(parsed.data, current) : all;
+}
+
+/**
+ * Источник терминов глоссария для перевода (веха K5, задача 4): термины пары языков from и to без пояснений. По
+ * умолчанию таблица hdk_glossary_terms (glossaryPairTx потока Б); тесты могут передать свой источник параметром.
+ */
+export type GlossarySource = (tx: Tx, from: Locale, to: Locale) => Promise<readonly GlossaryTerm[]>;
+export const glossaryTermsSource: GlossarySource = glossaryPairTx;
+
+/**
+ * Экран "перевод рядом" (веха K5, задача 1; экран 18.9): действующий оригинал, открытая версия перевода (черновик,
+ * иначе опубликованная) и состояние каждого блока. Машинные хеши учитываются, только пока версия помечена машинной:
+ * подтверждённый перевод проверил человек. Нет оригинала, языка или версии перевода: null.
+ */
+export async function translationViewTx(tx: Tx, article: ArticleRow, locale: Locale, terms: readonly GlossaryTerm[] = []): Promise<TranslationView | null> {
+  if (locale === article.originalLocale) return null;
+  const original = await originalPublishedTx(tx, article);
+  if (!original) return null;
+  const current = currentVersion(await versionsTx(tx, article.articleId, locale));
+  const doc = current ? safeParseSolutionDoc(current.doc) : null;
+  if (!current || !doc?.success) return null;
+  const [extra] = await tx
+    .select({ machineHashes: kbArticleVersions.machineHashes })
+    .from(kbArticleVersions)
+    .where(eq(kbArticleVersions.versionId, current.versionId))
+    .limit(1);
+  const sourceDoc = current.sourceVersionId ? await versionDocTx(tx, article.articleId, current.sourceVersionId) : null;
+  const [originalRow] = await tx.select({ number: kbArticleVersions.number }).from(kbArticleVersions).where(eq(kbArticleVersions.versionId, original.versionId)).limit(1);
+  const built = buildRows({
+    original: original.doc,
+    source: sourceDoc,
+    translation: doc.data,
+    machineHashes: current.isMachine ? (extra?.machineHashes ?? null) : null,
+    glossary: glossaryMismatches(original.doc, doc.data, article.originalLocale, locale, terms).map((hit) => {
+      const term = terms.find((item) => item.termId === hit.termId);
+      return { ...hit, from: term?.terms[article.originalLocale] ?? '', to: term?.terms[locale] ?? '' };
+    }),
+  });
+  return {
+    number: article.number,
+    locale,
+    originalLocale: article.originalLocale,
+    original: { versionId: original.versionId, number: originalRow?.number ?? 0, title: original.title, doc: original.doc },
+    translation: { versionId: current.versionId, state: current.state, revision: current.revision, title: current.title, doc: doc.data, isMachine: current.isMachine, summary: current.summary },
+    ...built,
+    sourceCurrent: current.sourceVersionId === original.versionId,
+  };
+}
+
+async function versionDocTx(tx: Tx, articleId: string, versionId: string): Promise<SolutionDoc | null> {
+  const [row] = await tx
+    .select({ doc: kbArticleVersions.doc })
+    .from(kbArticleVersions)
+    .where(and(eq(kbArticleVersions.versionId, versionId), eq(kbArticleVersions.articleId, articleId)))
+    .limit(1);
+  const parsed = safeParseSolutionDoc(row?.doc);
+  return parsed.success ? parsed.data : null;
 }

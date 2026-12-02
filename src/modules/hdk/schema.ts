@@ -874,6 +874,13 @@ export const kbLinkChecks = pgTable('hdk_link_checks', {
   ...stampColumns,
 });
 
+/** Ночной обход ссылок: когда версия пройдена последний раз, в том числе без ссылок (миграция 0238, решение 0244). */
+export const kbLinkSweeps = pgTable('hdk_link_sweeps', {
+  versionId: uuid('version_id').primaryKey(),
+  sweptOn: timestamp('swept_on', { withTimezone: true }).notNull().defaultNow(),
+  ...stampColumns,
+});
+
 // Веха K5, поток В, задача 9 (миграции 0230, 0231; решение 0242): проверка качества Claude. Видят сотрудники по уровню в
 // пространстве статьи и система; клиенту, посетителю и AI-сотруднику закрыто.
 

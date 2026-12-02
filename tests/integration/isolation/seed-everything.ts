@@ -187,6 +187,7 @@ export async function seedEverything() {
       await pools.root.query(`insert into hdk_signature_orgs (org_id, signature_id) values ($1, $2)`, [f.orgA.orgId, sig]);
       // Итог проверки ссылки (веха K5, поток Г, задача 12, миграция 0234): только сотрудники и система.
       await pools.root.query(`insert into hdk_link_checks (article_id, locale, version_id, block_id, url, kind, state, http_status) values ($1, 'ru', $2, 'pblock0001', 'https://docs.smartup.uz/a', 'external', 'broken', 404)`, [a.article_id, v]);
+      await pools.root.query(`insert into hdk_link_sweeps (version_id) values ($1)`, [v]);
     }
   }
   await pools.root.query(`insert into hdk_deflection_events (org_id, user_id, session_id, query_hash) values ($1, $2, uuidv7(), repeat('f', 64))`, [f.orgA.orgId, f.aUser.userId]);

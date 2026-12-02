@@ -45,10 +45,10 @@ afterEach(() => {
   setLinkProbeForTests(null);
 });
 
-/** Опубликованная статья пространства с текстом-заготовкой. */
-async function publishedArticle(spaceCode: 'clients' | 'internal' | 'help', title: string) {
+/** Опубликованная статья пространства с текстом-заготовкой (и блоками extra). */
+async function publishedArticle(spaceCode: 'clients' | 'internal' | 'help', title: string, ...extra: Node[]) {
   const author = staffCtx(f.l1);
-  const created = await createDraftArticle(author, { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: spaceCode === 'internal' ? 'internal' : 'clients', moduleId, spaceCode, doc: doc() });
+  const created = await createDraftArticle(author, { summary: 'Ответ в одном предложении.', locale: 'ru', title, audience: spaceCode === 'internal' ? 'internal' : 'clients', moduleId, spaceCode, doc: doc(...extra) });
   const outcome = await publishSolution(staffCtx(f.care), { number: created.number, locale: 'ru', versionId: created.versionId, revision: await revisionOf(created.versionId), confirmFindings: false });
   expect(outcome.status).toBe('published');
   return created;
@@ -201,4 +201,91 @@ test('не больше 50 ссылок на версию; ночной обхо
 test('ночной обход ссылок в расписании фонового процесса', async () => {
   const { SCHEDULES } = await import('@/worker/main');
   expect(SCHEDULES).toContainEqual({ name: 'kb.links', cron: '25 2 * * *', tz: 'Asia/Tashkent' });
+});
+
+test('I3: ночной обход не упирается в копии без ссылок: при пределе в две копии копия со ссылкой проверена второй ночью', async () => {
+  for (const title of ['Без ссылок 1', 'Без ссылок 2', 'Без ссылок 3']) await publishedArticle('clients', title);
+  await publishedArticle('clients', 'Со ссылкой', p('plink00001', text('см. https://docs.smartup.uz/late')));
+  probe.calls.length = 0;
+  expect(await runNightlyLinks(SYSTEM, new Date(), { maxVersions: 2 })).toEqual({ checked: 0, broken: 0 });
+  expect(await runNightlyLinks(SYSTEM, new Date(), { maxVersions: 2 })).toEqual({ checked: 1, broken: 0 });
+  expect(probe.calls).toEqual(['https://docs.smartup.uz/late']);
+});
+
+test('I4: адрес длиннее предела строки и узел переадресации длиннее 253 знаков не роняют проверку и ночной обход', async () => {
+  const long = `https://docs.smartup.uz/${'a'.repeat(2100)}`;
+  const cyrillic = `https://docs.smartup.uz/${'я'.repeat(1500)}`;
+  const first = await publishedArticle('clients', 'Длинный адрес', p('plong00001', text(`см. ${long}`)), p('plong00002', text(`и ${cyrillic}`)));
+  await publishedArticle('clients', 'Переадресация', p('plink00001', text('см. https://docs.smartup.uz/moved')));
+  probe.set('https://docs.smartup.uz/moved', { state: 'redirect', httpStatus: 301, locationHost: `${'x'.repeat(296)}.uz` });
+  probe.calls.length = 0;
+  expect(await runNightlyLinks(SYSTEM, new Date())).toEqual({ checked: 3, broken: 0 });
+  // Слишком длинный адрес не запрашивается и пишется усечённым; переадресация записана без узла.
+  expect(probe.calls).toEqual(['https://docs.smartup.uz/moved']);
+  const saved = await rows(first.versionId);
+  expect(saved.map((row) => [row.block_id, row.state, row.http_status])).toEqual([
+    ['plong00001', 'skipped', null],
+    ['plong00002', 'skipped', null],
+  ]);
+  for (const row of saved) expect(Buffer.byteLength(row.url as string)).toBeLessThanOrEqual(2048);
+  const moved = (await pools.root.query(`select state, http_status, location_host from hdk_link_checks where url = 'https://docs.smartup.uz/moved'`)).rows;
+  expect(moved).toEqual([{ state: 'redirect', http_status: 301, location_host: null }]);
+});
+
+test('I4: сбой одной копии ночью пишется в журнал, обход идёт дальше', async () => {
+  const bad = await publishedArticle('clients', 'Сломанная копия', p('plink00001', text('см. https://docs.smartup.uz/first')));
+  await publishedArticle('clients', 'Вторая', p('plink00001', text('см. https://docs.smartup.uz/second')));
+  // Проба первой копии бросает (например, сбой базы при записи итогов).
+  setLinkProbeForTests({
+    probe: async (url) => {
+      probe.calls.push(url.href);
+      if (url.href.endsWith('/first')) throw new Error('сбой копии');
+      return { state: 'ok', httpStatus: 200, locationHost: null };
+    },
+  });
+  probe.calls.length = 0;
+  expect(await runNightlyLinks(SYSTEM, new Date())).toEqual({ checked: 1, broken: 0 });
+  expect(probe.calls).toEqual(['https://docs.smartup.uz/first', 'https://docs.smartup.uz/second']);
+  expect(await rows(bad.versionId)).toEqual([]);
+});
+
+test('I5: без KB_LINK_CHECK=external внешняя ссылка разрешённого домена не проверяется: skipped без кода ответа', async () => {
+  setLinkProbeForTests(null);
+  const created = await createDraftArticle(staffCtx(f.l1), { summary: 'Ответ в одном предложении.', locale: 'ru', title: 'Ссылки', audience: 'clients', moduleId, doc: doc(p('plink00001', text('см. https://docs.smartup.uz/maybe-dead'))) });
+  expect(await runLinkJob(SYSTEM, { versionId: created.versionId })).toEqual({ checked: 1, broken: 0 });
+  expect(await rows(created.versionId)).toEqual([{ block_id: 'plink00001', url: 'https://docs.smartup.uz/maybe-dead', kind: 'external', state: 'skipped', http_status: null, location_host: null, fail_count: 0 }]);
+});
+
+test('M5: адрес с портом, отличным от 443, не запрашивается', async () => {
+  const created = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
+    locale: 'ru',
+    title: 'Порты',
+    audience: 'clients',
+    moduleId,
+    doc: doc(p('plink00001', text('https://docs.smartup.uz:8443/a https://docs.smartup.uz:443/b https://docs.smartup.uz:22/c'))),
+  });
+  await runLinkJob(SYSTEM, { versionId: created.versionId });
+  expect(probe.calls).toEqual(['https://docs.smartup.uz/b']);
+  expect((await rows(created.versionId)).map((row) => [row.url, row.state])).toEqual([
+    ['https://docs.smartup.uz:22/c', 'skipped'],
+    ['https://docs.smartup.uz:443/b', 'ok'],
+    ['https://docs.smartup.uz:8443/a', 'skipped'],
+  ]);
+});
+
+test('M6: "Проверить ссылки" не чаще 20 раз в час у сотрудника и не для прежней версии', async () => {
+  const a = await publishedArticle('clients', 'Опубликованная', p('plink00001', text('см. https://docs.smartup.uz/a')));
+  const published = a.versionId;
+  const state = await solutionEditorState(staffCtx(f.l1), { number: a.number });
+  const saved = await saveSolutionDraft(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, title: 'Новая версия', doc: doc() });
+  if (saved.status !== 'saved') throw new Error('не сохранено');
+  const draftId = saved.versionId;
+  // Новая версия опубликована: прежняя стала superseded.
+  expect((await publishSolution(staffCtx(f.care), { number: a.number, locale: 'ru', versionId: draftId, revision: await revisionOf(draftId), confirmFindings: false })).status).toBe('published');
+  await expect(requestLinkCheck(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: published })).rejects.toMatchObject({ code: 'not_found' });
+  await pools.root.query(`delete from hdc_rate_limits`);
+  for (let i = 0; i < 20; i += 1) await requestLinkCheck(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: draftId });
+  await expect(requestLinkCheck(staffCtx(f.l1), { number: a.number, locale: 'ru', versionId: draftId })).rejects.toMatchObject({ code: 'rate_limited' });
+  expect(jobs.sent.filter((sent) => sent.name === 'kb.links')).toHaveLength(20);
 });

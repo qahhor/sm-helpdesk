@@ -4,7 +4,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
-import { enqueue, type StaffContext } from '@/modules/hdc/api';
+import { consumeRateLimit, enqueue, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { isAllowedDomain } from '../checks';
 import { articleByNumberTx, versionByIdTx } from '../core/editor';
 import { requireLevel } from '../core/levels';
@@ -16,6 +16,7 @@ import {
   type LinkCheckRow,
   type LinkResult,
   linkRowsTx,
+  markSweptTx,
   nightlyVersionsTx,
   portalHosts,
   priorResultsTx,
@@ -51,6 +52,31 @@ const VERSIONS_PER_NIGHT_MAX = 2000;
 const FAILS_TO_BROKEN = 2;
 /** Нерабочих ссылок в списке. */
 export const BROKEN_LINKS_LIST_MAX = 200;
+/**
+ * Длина адреса в строке итога, в байтах UTF-8 (решение 0244, B-I4): не больше предела колонки (2048 знаков) и с запасом
+ * под предел строки индекса hdk_link_checks_u1. Длиннее: адрес пишется усечённым, внешний не запрашивается (skipped).
+ */
+const URL_BYTES_MAX = 2048;
+/** Узел переадресации длиннее имени DNS не пишется (ограничение hdk_link_checks_c7). */
+const HOST_MAX = 253;
+/** "Проверить ссылки" у сотрудника: не чаще 20 раз в час (решение 0244, B-M6): очередь kb.links одна на всех. */
+const LINK_CHECK_HOURLY_RULE = { limit: 20, windowSec: 3600 } as const;
+/** Версии, у которых проверять ссылки незачем: прежняя и отклонённая (решение 0244, B-M6). */
+const CLOSED_VERSION_STATES: ReadonlySet<string> = new Set(['superseded', 'rejected']);
+
+/** Адрес для строки итога: целиком, если влезает в URL_BYTES_MAX, иначе усечённый по знакам с многоточием. */
+function storedUrl(href: string): { url: string; cut: boolean } {
+  const encoder = new TextEncoder();
+  if (encoder.encode(href).length <= URL_BYTES_MAX) return { url: href, cut: false };
+  let bytes = 3;
+  let out = '';
+  for (const char of href) {
+    bytes += encoder.encode(char).length;
+    if (bytes > URL_BYTES_MAX) break;
+    out += char;
+  }
+  return { url: `${out}...`, cut: true };
+}
 
 const number = z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX);
 const versionInput = z.strictObject({ number, locale: z.enum(LOCALES), versionId: z.uuid() });
@@ -67,9 +93,10 @@ export async function requestLinkCheck(ctx: StaffContext, input: unknown): Promi
     if (!article) throw new HdkError('not_found');
     await requireLevel(tx, article.spaceId, KB_LEVELS.author);
     const version = await versionByIdTx(tx, article.articleId, data.locale, data.versionId);
-    if (!version) throw new HdkError('not_found');
+    if (!version || CLOSED_VERSION_STATES.has(version.state)) throw new HdkError('not_found');
     return version.versionId;
   });
+  if (!(await consumeRateLimit(rateKey('kb-links:user', ctx.actor.userId), LINK_CHECK_HOURLY_RULE)).allowed) throw new HdkError('rate_limited');
   await enqueue('kb.links', { versionId });
 }
 
@@ -101,9 +128,15 @@ async function checkVersion(system: SystemActor, versionId: string, max: number,
   const { version, links, copies, prior } = loaded;
   const probe = getLinkProbe();
   const results: LinkResult[] = [];
+  const seen = new Set<string>();
   for (const link of links) {
-    const before = prior.get(`${link.blockId}\n${link.href}`);
-    const base = { blockId: link.blockId, url: link.href, kind: link.kind };
+    const stored = storedUrl(link.href);
+    const key = `${link.blockId}\n${stored.url}`;
+    // Два длинных адреса блока с общим началом после усечения дают одну строку.
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const before = prior.get(key);
+    const base = { blockId: link.blockId, url: stored.url, kind: link.kind };
     if (link.kind === 'internal') {
       results.push(withPrior({ ...base, state: internalLinkOk(link, version.audience, copies) ? 'ok' : 'broken', httpStatus: null, locationHost: null }, before));
       continue;
@@ -114,13 +147,15 @@ async function checkVersion(system: SystemActor, versionId: string, max: number,
     } catch {
       url = null;
     }
-    // Домен вне списка не запрашивается вовсе (ответ владельца 0245).
-    if (!url || !isAllowedDomain(url.hostname, allowedDomains)) {
+    // Домен вне списка не запрашивается вовсе (ответ владельца 0245); слишком длинный адрес и порт не по умолчанию тоже
+    // (решение 0244, B-I4 и B-M5): проба не перебирает порты узла из списка.
+    if (!url || stored.cut || (url.port !== '' && url.port !== '443') || !isAllowedDomain(url.hostname, allowedDomains)) {
       results.push({ ...base, state: 'skipped', httpStatus: null, locationHost: null, failCount: 0 });
       continue;
     }
     const outcome = await probe.probe(url, { signal: new AbortController().signal });
-    results.push(withPrior({ ...base, ...outcome }, before));
+    const locationHost = outcome.locationHost !== null && outcome.locationHost.length > HOST_MAX ? null : outcome.locationHost;
+    results.push(withPrior({ ...base, ...outcome, locationHost }, before));
   }
   await withActor(system, (tx) => saveLinkResultsTx(tx, version, results));
   return { checked: results.length, broken: results.filter((r) => r.state === 'broken').length };
@@ -133,31 +168,40 @@ export async function runLinkJob(system: SystemActor, data: unknown): Promise<Li
 }
 
 /**
- * Ночной обход kb.links: опубликованные копии действующих статей, дольше всего не проверенные первыми, пока не
- * исчерпан предел ссылок ночи (500). Копия, на которую предела не хватило, ждёт следующей ночи.
+ * Ночной обход kb.links: опубликованные копии действующих статей, дольше всего не обходившиеся первыми, пока не
+ * исчерпан предел ссылок ночи (500). Копия, на которую предела не хватило, ждёт следующей ночи. Пройденная копия
+ * (и без ссылок) получает отметку обхода, сбой одной копии пишется в журнал процесса и обход не останавливает
+ * (решение 0244, B-I3 и B-I4).
  */
-export async function runNightlyLinks(system: SystemActor, now: Date = new Date(), opts: { maxLinks?: number } = {}): Promise<LinkJobResult> {
+export async function runNightlyLinks(system: SystemActor, now: Date = new Date(), opts: { maxLinks?: number; maxVersions?: number } = {}): Promise<LinkJobResult> {
   const budget = Math.min(opts.maxLinks ?? LINKS_PER_NIGHT_MAX, LINKS_PER_NIGHT_MAX);
   const allowedDomains = await readAllowedDomains();
-  const versions = await withActor(system, (tx) => nightlyVersionsTx(tx, VERSIONS_PER_NIGHT_MAX));
-  const total = { checked: 0, broken: 0 };
+  const versions = await withActor(system, (tx) => nightlyVersionsTx(tx, Math.min(opts.maxVersions ?? VERSIONS_PER_NIGHT_MAX, VERSIONS_PER_NIGHT_MAX)));
+  const total = { checked: 0, broken: 0, failed: 0 };
   for (const versionId of versions) {
     const left = budget - total.checked;
     if (left <= 0) break;
-    // Копия, ссылки которой не помещаются в остаток предела, проверяется следующей ночью целиком.
-    const count = await withActor(system, async (tx) => {
-      const version = await versionForCheckTx(tx, versionId);
-      const doc = version ? safeParseSolutionDoc(version.doc) : null;
-      return doc?.success ? Math.min(extractLinks(doc.data, { portalHosts: portalHosts() }).length, LINKS_PER_VERSION_MAX) : 0;
-    });
-    if (count === 0) continue;
-    if (count > left) break;
-    const result = await checkVersion(system, versionId, LINKS_PER_VERSION_MAX, allowedDomains);
-    total.checked += result.checked;
-    total.broken += result.broken;
+    try {
+      // Копия, ссылки которой не помещаются в остаток предела, проверяется следующей ночью целиком.
+      const count = await withActor(system, async (tx) => {
+        const version = await versionForCheckTx(tx, versionId);
+        const doc = version ? safeParseSolutionDoc(version.doc) : null;
+        return doc?.success ? Math.min(extractLinks(doc.data, { portalHosts: portalHosts() }).length, LINKS_PER_VERSION_MAX) : 0;
+      });
+      if (count > left) break;
+      if (count > 0) {
+        const result = await checkVersion(system, versionId, LINKS_PER_VERSION_MAX, allowedDomains);
+        total.checked += result.checked;
+        total.broken += result.broken;
+      }
+    } catch (error) {
+      total.failed += 1;
+      logEvent('error', 'kb.links_version_failed', { versionId, error: error instanceof Error ? error.name : 'error' });
+    }
+    await withActor(system, (tx) => markSweptTx(tx, versionId)).catch((error: unknown) => logEvent('error', 'kb.links_sweep_mark_failed', { versionId, error: error instanceof Error ? error.name : 'error' }));
   }
-  if (total.broken > 0) logEvent('info', 'kb.links_nightly', { ...total, at: now.toISOString() });
-  return total;
+  if (total.broken > 0 || total.failed > 0) logEvent('info', 'kb.links_nightly', { ...total, at: now.toISOString() });
+  return { checked: total.checked, broken: total.broken };
 }
 
 /** Итоги проверки версии для экрана статьи: сотрудник с уровнем 1 в пространстве статьи. */

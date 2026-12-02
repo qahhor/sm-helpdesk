@@ -107,14 +107,14 @@ test('не чаще одного запроса за интервал на уз�
   expect(Date.now() - other).toBeLessThan(290);
 });
 
-test('KB_LINK_CHECK=external включает настоящую проверку, без переменной заглушка; заглушка запоминает адреса и отвечает заданным', async () => {
+test('KB_LINK_CHECK=external включает настоящую проверку, без переменной проба без сети отвечает skipped; заглушка тестов запоминает адреса и отвечает заданным', async () => {
   expect(parseLinkCheckEnv({})).toEqual({ mode: 'stub' });
   expect(parseLinkCheckEnv({ KB_LINK_CHECK: 'stub' })).toEqual({ mode: 'stub' });
   expect(parseLinkCheckEnv({ KB_LINK_CHECK: 'external' })).toEqual({ mode: 'external' });
   expect(() => parseLinkCheckEnv({ KB_LINK_CHECK: 'on' })).toThrow(/KB_LINK_CHECK/);
-  // По умолчанию проба это заглушка: ни одного соединения.
+  // По умолчанию ни одного соединения и ни одного "работает": ссылка не проверялась (решение 0244, B-I5).
   const fallback = getLinkProbe({});
-  expect(await fallback.probe(new URL('https://docs.smartup.uz/a'), { signal: signal() })).toEqual({ state: 'ok', httpStatus: 200, locationHost: null });
+  expect(await fallback.probe(new URL('https://docs.smartup.uz/a'), { signal: signal() })).toEqual({ state: 'skipped', httpStatus: null, locationHost: null });
   expect(getLinkProbe({ KB_LINK_CHECK: 'external' })).not.toBe(fallback);
   const stub = createStubLinkProbe(new Map([['https://docs.smartup.uz/gone', { state: 'broken' as const, httpStatus: 404, locationHost: null }]]));
   expect(await stub.probe(new URL('https://docs.smartup.uz/gone'), { signal: signal() })).toEqual({ state: 'broken', httpStatus: 404, locationHost: null });

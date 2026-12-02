@@ -5,7 +5,7 @@ import { env } from '@/env';
 import type { Locale } from '@/i18n/locales';
 import type { ExtractedLink } from '../link-extract';
 import { KB_AUDIENCES, type KbAudience, type LinkKind, type LinkState } from '../pref';
-import { kbArticles, kbArticleTranslations, kbArticleVersions, kbLinkChecks, kbPublished } from '../schema';
+import { kbArticles, kbArticleTranslations, kbArticleVersions, kbLinkChecks, kbLinkSweeps, kbPublished } from '../schema';
 
 // Модуль hdk, слой core: итоги проверки ссылок внутри withActor (веха K5, задача 12; UX-W-19, решение 18 плана K5).
 // Пишет только система (политики миграции 0234), читает сотрудник с уровнем 1 в пространстве статьи. Внутренние ссылки
@@ -129,18 +129,28 @@ export async function saveLinkResultsTx(tx: Tx, version: Pick<VersionForCheck, '
 }
 
 /**
- * Опубликованные версии для ночного обхода: дольше всего не проверенные первыми (без итогов раньше всех), затем по
- * времени публикации. Только действующие статьи.
+ * Опубликованные версии для ночного обхода: дольше всего не обходившиеся первыми (никогда не обходившиеся раньше всех),
+ * затем по времени публикации. Время обхода это отметка hdk_link_sweeps (пишется и при нуле ссылок, решение 0244,
+ * B-I3) или последний итог ссылки версии (проверка по кнопке), что позже. Только действующие статьи.
  */
 export async function nightlyVersionsTx(tx: Tx, limit: number): Promise<string[]> {
   const rows = await tx.execute<{ version_id: string }>(sql`
     select p.version_id::text
       from hdk_published p
       join hdk_articles a on a.article_id = p.article_id and a.status = 'active'
+      left join hdk_link_sweeps s on s.version_id = p.version_id
       left join lateral (select max(c.checked_on) as last from hdk_link_checks c where c.version_id = p.version_id) c on true
-     order by c.last asc nulls first, p.published_on asc, p.version_id
+     order by greatest(s.swept_on, c.last) asc nulls first, p.published_on asc, p.version_id
      limit ${limit}`);
   return rows.rows.map((row) => row.version_id);
+}
+
+/** Отметка ночного обхода версии: пройдена сейчас (в том числе без ссылок или со сбоем). */
+export async function markSweptTx(tx: Tx, versionId: string): Promise<void> {
+  await tx
+    .insert(kbLinkSweeps)
+    .values({ versionId, sweptOn: sql`now()` })
+    .onConflictDoUpdate({ target: kbLinkSweeps.versionId, set: { sweptOn: sql`now()` } });
 }
 
 /** Плохие итоги внешних ссылок статьи (последняя проверка каждого адреса любой версии) среди адресов urls. */

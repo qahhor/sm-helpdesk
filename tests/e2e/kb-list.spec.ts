@@ -39,8 +39,8 @@ test('author creates an instruction from the list: space, section, template, and
     await form.getByLabel('Раздел').selectOption({ label: name });
     await form.getByLabel('Вид статьи').selectOption({ label: 'Инструкция' });
     // Шаблоны вида и языка: по умолчанию выбран шаблон по умолчанию.
-    await expect(form.getByLabel('Шаблон')).toHaveValue(/[0-9a-f-]{36}/);
-    await expect(form.getByLabel('Шаблон').locator('option:checked')).toHaveText('Инструкция');
+    await expect(form.getByLabel('Шаблон', { exact: true })).toHaveValue(/[0-9a-f-]{36}/);
+    await expect(form.getByLabel('Шаблон', { exact: true }).locator('option:checked')).toHaveText('Инструкция');
     await form.getByRole('button', { name: 'Создать статью' }).click();
     await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+$/);
     // В редакторе блоки шаблона инструкции.

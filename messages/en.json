@@ -6308,7 +6308,7 @@
           "broken": "Broken",
           "unreachable": "Site did not answer",
           "blocked": "Address rejected",
-          "skipped": "Not checked: the domain is not in the allowed list"
+          "skipped": "Not checked: the domain is not in the allowed list or external link checks are off"
         },
         "redirectTo": "leads to {host}",
         "httpStatus": "code {status}",
@@ -6322,7 +6322,8 @@
           "title": "Links",
           "hint": "Links to portal articles are checked at once, external links are requested only on allowed domains.",
           "check": "Check links",
-          "requested": "The check has started. The result will appear here after you refresh the page.",
+          "requested": "The check has started. The result will appear here on its own.",
+          "updated": "The check is done, the results are updated.",
           "never": "Links of this version have not been checked yet.",
           "failed": "Could not start the check. Try again."
         }

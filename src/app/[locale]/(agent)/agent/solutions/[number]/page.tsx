@@ -42,7 +42,7 @@ import type { NotAllowedReason, ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
 import { TranslationSideBySide } from './TranslationSideBySide';
 import { LinkChecks } from './LinkChecks';
-import { PendingRefresh } from './PendingRefresh';
+import { DraftAiWatch } from './DraftAiWatch';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
 import { TagsPicker } from './TagsPicker';
@@ -563,12 +563,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {done === 'from_ticket' && <Alert tone="success">{s('fromTicket.created')}</Alert>}
         {done === 'code_signature_taken' && <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>}
         <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
-        {draftAi === 'pending' && (
-          <>
-            <Alert tone="info">{threads.length > 0 ? s('fromTicket.pending') : ad('pending')}</Alert>
-            <PendingRefresh />
-          </>
-        )}
+        {draftAi === 'pending' && <DraftAiWatch number={state.number} locale={state.locale} text={threads.length > 0 ? s('fromTicket.pending') : ad('pending')} />}
         {draftAi && ['not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'].includes(draftAi) && threads.length > 0 && (
           <Alert tone={draftAi === 'not_confident' || draftAi === 'failed' ? 'danger' : 'info'} data-testid="draft-ai-status">
             {s(`fromTicket.ai.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}

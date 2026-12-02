@@ -6308,7 +6308,7 @@
           "broken": "Ishlamaydi",
           "unreachable": "Sayt javob bermadi",
           "blocked": "Manzil rad etildi",
-          "skipped": "Tekshirilmadi: domen ruxsat etilganlar ro'yxatida yo'q"
+          "skipped": "Tekshirilmadi: domen ruxsat etilganlar ro'yxatida yo'q yoki tashqi havolalarni tekshirish o'chirilgan"
         },
         "redirectTo": "{host} ga olib boradi",
         "httpStatus": "kod {status}",
@@ -6322,7 +6322,8 @@
           "title": "Havolalar",
           "hint": "Portal maqolalariga havolalar darhol solishtiriladi, tashqi havolalar faqat ruxsat etilgan domenlarda so'raladi.",
           "check": "Havolalarni tekshirish",
-          "requested": "Tekshiruv boshlandi. Natija sahifa yangilangandan keyin shu yerda paydo bo'ladi.",
+          "requested": "Tekshiruv boshlandi. Natija shu yerda o'zi paydo bo'ladi.",
+          "updated": "Tekshiruv tayyor, natijalar yangilandi.",
           "never": "Bu versiya havolalari hali tekshirilmagan.",
           "failed": "Tekshiruvni boshlab bo'lmadi. Yana urinib ko'ring."
         }

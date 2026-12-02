@@ -7,6 +7,7 @@ import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { createSolutionFromTicket } from '@/modules/hdk/api/from-ticket';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
+import { publishSolution } from '@/modules/hdk/api/publish';
 import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
 import { qualityReport, requestQuality, resolveFinding } from '@/modules/hdk/api/quality';
 import { runQualityJob } from '@/modules/hdk/api/quality-jobs';
@@ -398,4 +399,24 @@ test('M9: два одновременных запроса одной верси
   expect(results.filter((result) => 'status' in result && result.status === 'pending')).toHaveLength(1);
   const hits = (await pools.root.query(`select hits from hdc_rate_limits where code = $1`, [rateKey('kb-quality:user', author.userId)])).rows;
   expect(hits).toEqual([{ hits: 1 }]);
+});
+
+test('M4: черновик опубликованной статьи с новым источником организации без AI-обработки: refused; опубликованная версия проверяется', async () => {
+  const care = await member('care');
+  const a = await article();
+  const published = await publishSolution(staffCtx(care), { number: a.number, locale: 'ru', versionId: a.versionId, revision: (await current(a.number)).current.revision, confirmFindings: false });
+  expect(published.status).toBe('published');
+  // После публикации к статье добавлено обращение организации, у которой потом выключили AI-обработку.
+  await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.articleId, f.tickets.aOrg.ticketId]);
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
+  // Опубликованный текст прошёл проверку FR-SOL-04: его проверка идёт.
+  const state = await current(a.number);
+  expect(state.current.versionId).toBe(a.versionId);
+  expect(await requestQuality(staffCtx(author), { number: a.number, locale: 'ru', versionId: a.versionId, revision: state.current.revision })).toHaveProperty('reportId');
+  // Новый черновик (в него автор мог перенести текст обращения): отказ, модель не вызывается.
+  const saved = await saveSolutionDraft(staffCtx(author), { number: a.number, locale: 'ru', versionId: a.versionId, revision: state.current.revision, title: 'Остаток не списывается', doc: DOC });
+  if (saved.status !== 'saved') throw new Error('не сохранено');
+  const draft = await current(a.number);
+  expect(draft.current.versionId).not.toBe(a.versionId);
+  expect(await requestQuality(staffCtx(author), { number: a.number, locale: 'ru', versionId: draft.current.versionId, revision: draft.current.revision })).toEqual({ status: 'refused' });
 });

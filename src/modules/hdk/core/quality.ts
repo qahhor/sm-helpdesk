@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import type { QualityFindingState, QualityReportState } from '../pref';
 import { type CheckedFinding, type QualityBlock, qualityBlocksOf, qualityNodeHash, suggestionAllowed } from '../quality-plan';
-import { kbArticleSources, kbArticleTranslations, kbArticleVersions, kbQualityFindings, kbQualityReports, type QualityShownBlock } from '../schema';
+import { kbArticleSources, kbArticleVersions, kbQualityFindings, kbQualityReports, type QualityShownBlock } from '../schema';
 
 // Модуль hdk, слой core: отчёты и замечания проверки качества Claude (веха K5, поток В, задача 9; миграции 0230, 0231;
 // решения 11-16 плана K5, решение 0242). Операции внутри withActor: права держат политики и триггеры базы, вид
@@ -150,16 +150,6 @@ export async function sourceOrgIdsTx(tx: Tx, articleId: string): Promise<string[
 /** Обращения-источники статьи с организацией (C1: из обращения берутся имена людей для вырезания). */
 export async function sourceTicketsTx(tx: Tx, articleId: string): Promise<{ orgId: string; ticketId: string }[]> {
   return tx.selectDistinct({ orgId: kbArticleSources.orgId, ticketId: kbArticleSources.ticketId }).from(kbArticleSources).where(eq(kbArticleSources.articleId, articleId));
-}
-
-/** Была ли у статьи публикация на каком-нибудь языке (опубликованный текст прошёл проверку FR-SOL-04). */
-export async function everPublishedTx(tx: Tx, articleId: string): Promise<boolean> {
-  const [row] = await tx
-    .select({ one: sql<number>`1` })
-    .from(kbArticleTranslations)
-    .where(and(eq(kbArticleTranslations.articleId, articleId), sql`${kbArticleTranslations.publishedVersionId} is not null`))
-    .limit(1);
-  return Boolean(row);
 }
 
 /** Версия статьи для задачи: язык, состояние и текст. */

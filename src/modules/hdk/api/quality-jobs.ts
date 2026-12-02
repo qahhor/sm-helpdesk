@@ -9,7 +9,7 @@ import { qualityFailureState, type QualityRunOutcome, qualitySourceRedaction, re
 import { articleByIdTx } from '../core/translations';
 import { glossaryPairTx } from '../core/glossary';
 import { aiAuthoringEnabled } from './ai-authoring';
-import { docHashOf, everPublishedTx, finishReportTx, reportByIdTx, sourceTicketsTx, versionTextTx, writeReadyReportTx } from '../core/quality';
+import { docHashOf, finishReportTx, reportByIdTx, sourceTicketsTx, versionTextTx, writeReadyReportTx } from '../core/quality';
 import type { GlossaryTerm } from '../glossary-match';
 import { PRODUCT_VERSION_PATTERN } from '../pref';
 import { buildQualityBlocks, checkQualityFindings, glossaryFindings, qualityBlocksOf } from '../quality-plan';
@@ -56,7 +56,8 @@ export async function runQualityJob(system: SystemActor, data: unknown, attempt:
     const version = await versionTextTx(tx, versionId);
     const article = version ? await articleByIdTx(tx, version.articleId) : null;
     if (!version || !article) return null;
-    const sources = (await everPublishedTx(tx, article.articleId)) ? [] : await sourceTicketsTx(tx, article.articleId);
+    // Решение 16 по версии (решение 0244, B-M4): источники сверяются у любого неопубликованного текста.
+    const sources = version.state === 'published' ? [] : await sourceTicketsTx(tx, article.articleId);
     return { report, version, article, sources };
   });
   if (!source) return;

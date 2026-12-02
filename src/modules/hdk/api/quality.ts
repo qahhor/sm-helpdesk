@@ -10,7 +10,6 @@ import { articleByNumberTx, type ArticleRow, versionByIdTx } from '../core/edito
 import {
   abandonStalePendingTx,
   docOf,
-  everPublishedTx,
   findingByIdTx,
   findingsTx,
   finishReportTx,
@@ -76,8 +75,8 @@ const reportInput = z.strictObject({ number, locale, versionId: z.uuid() });
 const resolveInput = z.strictObject({ findingId: z.uuid(), decision: z.enum(['applied', 'rejected']), blockHash: z.string().regex(/^[0-9a-f]{14}$/) });
 
 /**
- * Решение 16: неопубликованная статья, у которой в источниках обращение организации с выключенной AI-обработкой, в
- * модель не уходит (14.3 "никогда не уходит"). Опубликованный текст уже прошёл проверку FR-SOL-04.
+ * Решение 16: неопубликованный текст статьи, у которой в источниках обращение организации с выключенной AI-обработкой,
+ * в модель не уходит (14.3 "никогда не уходит"). Опубликованная версия уже прошла проверку FR-SOL-04.
  */
 async function sourcesAllowAi(actor: Parameters<typeof orgAiProfile>[0], orgIds: readonly string[]): Promise<boolean> {
   for (const orgId of orgIds) if ((await orgAiProfile(actor, { orgId, userIds: [] }))?.isAiEnabled !== true) return false;
@@ -101,7 +100,9 @@ export async function requestQuality(ctx: StaffContext, input: unknown): Promise
     const version = await versionByIdTx(tx, article.articleId, data.locale, data.versionId);
     if (!version) throw new HdkError('not_found');
     if (version.revision !== data.revision) throw new HdkError('conflict');
-    const orgIds = (await everPublishedTx(tx, article.articleId)) ? [] : await sourceOrgIdsTx(tx, article.articleId);
+    // Решение 16 по версии, а не по статье (решение 0244, B-M4): опубликованный текст прошёл FR-SOL-04, любой другой
+    // (и черновик опубликованной статьи, куда автор мог перенести текст нового обращения-источника) сверяется.
+    const orgIds = version.state === 'published' ? [] : await sourceOrgIdsTx(tx, article.articleId);
     return { article, orgIds, pending: await pendingReportIdTx(tx, data.versionId) };
   });
   if (!(await aiAuthoringEnabled()) || !(await sourcesAllowAi(ctx.actor, target.orgIds))) return { status: 'refused' };

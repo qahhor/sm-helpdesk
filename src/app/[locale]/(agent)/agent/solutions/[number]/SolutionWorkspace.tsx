@@ -702,8 +702,12 @@ function WorkspaceBody({
       const items = { ...current.readiness.items, textRead: true };
       return { ...current, readiness: { ...current.readiness, items, ready: items.title && items.module && items.steps && !current.readiness.blocked && !extraBlocked(current) } };
     });
-    // Перевод (веха K5): пометки "машинный, не проверен" в колонке рядом пересчитывает сервер.
-    if (labels.review.confirmAndPublish) router.refresh();
+    // Перевод (веха K5): пометки "машинный, не проверен" в колонке рядом пересчитывает сервер; итог получает фокус на
+    // странице (решение 0244, U-M9): кнопка "Подтвердить перевод" после обновления исчезает.
+    if (labels.review.confirmAndPublish) {
+      router.replace(`${pathname}?locale=${locale}&done=translation_read`);
+      router.refresh();
+    }
     return true;
   };
 

@@ -6099,6 +6099,7 @@
           "translation": "Translation ({language})",
           "changedInOriginal": "changed after translation",
           "removedFromOriginal": "removed from the original: remove it from the translation",
+          "goTo": "Go to the translation block",
           "states": {
             "outdated": "outdated: update this paragraph",
             "machine": "machine, not checked",
@@ -6115,6 +6116,7 @@
           "confirmAndPublish": "Confirm and publish",
           "publishedMachine": "A machine translation is published. Confirm it after proofreading: readers will no longer see the mark.",
           "confirmed": "The translation is confirmed and published.",
+          "read": "The translation is confirmed. The machine translation marks are removed; publish it when you are ready.",
           "errors": {
             "conflict": "The translation has changed or another employee is editing it. Reload the page.",
             "not_ready": "The translation is not ready to publish: check the readiness panel.",

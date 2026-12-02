@@ -83,3 +83,30 @@ test('опубликованный машинный перевод без чер
   expect(html).toContain('Подтвердить и опубликовать');
   expect(html).toContain('name="versionId" value="v-uz"');
 });
+
+test('U-I6: блок, удалённый из оригинала, показан текстом перевода; у отмеченных строк переход к блоку перевода', async () => {
+  const html = await render();
+  expect(html).toMatch(/data-block-id="p000000006"[\s\S]*?Eski xatboshi\./);
+  const goTo = html.match(/data-go-to-block="([^"]+)"/g) ?? [];
+  // Отмеченные строки: устарел (два), машинный, новый. Правленый и одинаковый без перехода.
+  expect(goTo.map((m) => m.slice(18, -1))).toEqual(['p000000001', 'p000000002', 'p000000005', 'p000000006']);
+  expect(html).toContain(ru.agent.kb.translations.side.goTo);
+});
+
+test('U-M6: постоянные пометки экрана не объявляются живыми областями', async () => {
+  const html = await render({ translation: { ...VIEW.translation, state: 'published' } });
+  expect(html).toContain('Перевод сделан с прежней версии оригинала');
+  expect(html).toContain('Напишите «Коротко»');
+  expect(html).toContain(ru.agent.kb.translations.side.publishedMachine);
+  expect(html).not.toContain('role="status"');
+});
+
+test('U-M7: версия оригинала, с которой сделан перевод, неизвестна или отмечать нечего: фразы "обновите отмеченные блоки" нет', async () => {
+  const html = await render({ changed: 0, sourceCurrent: false, rows: [row('p000000003', 'edited', 'Готово.', 'Tayyor.')] });
+  expect(html).not.toContain('прежней версии');
+});
+
+test('U-M8: пометки переносятся по словам, а не тянут колонку вбок на узком экране', async () => {
+  const html = await render();
+  for (const label of html.match(/<span class="[^"]*rounded-chip[^"]*"/g) ?? []) expect(label).toContain('whitespace-normal');
+});

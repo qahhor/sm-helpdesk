@@ -6099,6 +6099,7 @@
           "translation": "Tarjima ({language})",
           "changedInOriginal": "tarjimadan keyin o'zgargan",
           "removedFromOriginal": "asl matndan olib tashlangan: tarjimadan ham olib tashlang",
+          "goTo": "Tarjima blokiga o'tish",
           "states": {
             "outdated": "eskirgan: bu xatboshini yangilang",
             "machine": "mashina tarjimasi, tekshirilmagan",
@@ -6115,6 +6116,7 @@
           "confirmAndPublish": "Tasdiqlash va e'lon qilish",
           "publishedMachine": "Mashina tarjimasi e'lon qilingan. O'qib chiqqach, uni tasdiqlang: o'quvchilar belgini ko'rmaydi.",
           "confirmed": "Tarjima tasdiqlandi va e'lon qilindi.",
+          "read": "Tarjima tasdiqlandi. Mashina tarjimasi belgilari olib tashlandi, tayyor bo'lganingizda uni nashr qiling.",
           "errors": {
             "conflict": "Tarjima o'zgargan yoki uni boshqa xodim tahrirlamoqda. Sahifani yangilang.",
             "not_ready": "Tarjima e'lon qilishga tayyor emas: tayyorlik panelini tekshiring.",

@@ -15,6 +15,7 @@ import { canBindSolutionSignatures, solutionSignatures } from '@/modules/hdk/api
 import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
 import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
+import { isHdkError } from '@/modules/hdk/api/errors';
 import { qualityReport } from '@/modules/hdk/api/quality';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
@@ -230,7 +231,14 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const translation = state.locale !== state.originalLocale;
   const languageRow = state.languages.find((l) => l.locale === state.locale);
   // Веха K5, задача 2: перевод рядом с оригиналом по блокам (экран 18.9) вместо колонки оригинала.
-  const side = translation && state.original ? await translationView(staff, { number: state.number, locale: state.locale }).catch(() => null) : null;
+  // Нет языка или прав: колонки нет; любой другой сбой не прячется молча (решение 0244, U-M12).
+  const side =
+    translation && state.original
+      ? await translationView(staff, { number: state.number, locale: state.locale }).catch((error: unknown) => {
+          if (isHdkError(error) && (error.code === 'not_found' || error.code === 'forbidden')) return null;
+          throw error;
+        })
+      : null;
   const tk = await getTranslations('agent.kb.translations.side');
   // Исходная переписка обращения рядом с текстом модели (поправка 101, пункт 8; задача 7).
   const threads = translation ? [] : await solutionSourceThreads(staff, { number: state.number });
@@ -558,7 +566,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {done === 'archived' && <Alert tone="success">{s('archive.done')}</Alert>}
         {done === 'started' && <Alert tone="success">{s('translations.started')}</Alert>}
         {done === 'requested' && <Alert tone="success">{s('translations.requested')}</Alert>}
-        {done === 'translation_confirmed' && <Alert tone="success">{tk('confirmed')}</Alert>}
+        {/* Итог подтверждения перевода получает фокус: кнопка, которую нажимали, исчезает с обновлением (U-M9). */}
+        {done === 'translation_confirmed' && (
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="success">{tk('confirmed')}</Alert>
+          </FocusNotice>
+        )}
+        {done === 'translation_read' && (
+          <FocusNotice className="scroll-mt-header">
+            <Alert tone="success">{tk('read')}</Alert>
+          </FocusNotice>
+        )}
         {translationError && TRANSLATION_ERRORS.has(translationError) && <Alert tone="danger">{tk(`errors.${translationError}`)}</Alert>}
         {done === 'from_ticket' && <Alert tone="success">{s('fromTicket.created')}</Alert>}
         {done === 'code_signature_taken' && <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>}

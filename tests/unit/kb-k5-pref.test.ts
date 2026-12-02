@@ -157,3 +157,21 @@ test.runIf(sqlOf('0231'))('миграция 0231 перечисляет виды
 test.runIf(sqlOf('0234'))('миграция 0234 перечисляет виды и итоги проверки ссылок', () => {
   expect(missing(sqlOf('0234'), [...LINK_KINDS, ...LINK_STATES])).toEqual([]);
 });
+
+// Решение 0244, B-M1: ограничение CHECK к таблице, созданной раньше, добавляется NOT VALID, а проверяется VALIDATE в
+// следующей миграции (план K5, "Общие ограничения"): иначе миграция просматривает всю таблицу под ACCESS EXCLUSIVE.
+// 0222 уже применена на стендах (контрольная сумма), её колонка была новой и пустой: исключение записано в 0244.
+const CHECK_WITHOUT_NOT_VALID_APPLIED = new Set(['0222_hdk_machine_hashes.sql']);
+
+test('миграции с 0220: CHECK к таблице не из этой миграции добавляется NOT VALID', () => {
+  const offenders: string[] = [];
+  for (const file of readdirSync('drizzle').filter((name) => name.endsWith('.sql') && name >= '0220' && !CHECK_WITHOUT_NOT_VALID_APPLIED.has(name))) {
+    const sql = readFileSync(join('drizzle', file), 'utf8').replace(/--.*$/gm, '');
+    const created = new Set([...sql.matchAll(/CREATE TABLE\s+(\w+)/gi)].map((m) => m[1]!.toLowerCase()));
+    for (const statement of sql.split(';')) {
+      const match = /ALTER TABLE\s+(?:ONLY\s+)?(\w+)\s+ADD CONSTRAINT\s+(\w+)\s+CHECK/i.exec(statement);
+      if (match && !created.has(match[1]!.toLowerCase()) && !/NOT VALID\s*$/i.test(statement.trim())) offenders.push(`${file}: ${match[2]}`);
+    }
+  }
+  expect(offenders).toEqual([]);
+});

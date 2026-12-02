@@ -3,7 +3,7 @@ import type { ClientActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { splitParts } from '../parts';
 import type { ArticleType } from '../pref';
-import { compareInvariants, textSegments } from '../translation';
+import { compareInvariants, paragraphTexts } from '../translation';
 import { type PublishedSolution, readPublishedSolution } from './articles';
 
 // Модуль hdk, слой api: статьи для помощника первой линии (план M5b, задача 4, решения 7 и 9; FR-AI-02, FR-AI-12;
@@ -33,7 +33,7 @@ export type AssistantSolution = {
   invariantsOk: boolean;
 };
 
-const plainText = (solution: PublishedSolution) => textSegments(solution.doc).map((s) => s.text).join('\n');
+const plainText = (solution: PublishedSolution) => paragraphTexts(solution.doc).join('\n');
 
 /**
  * Статья по номеру и языку от имени клиента. part: номер части из выдачи поиска (решение 3 плана K4). Копия могла

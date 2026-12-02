@@ -189,14 +189,14 @@ export async function glossaryForEditor(ctx: StaffContext, input: unknown): Prom
 }
 
 /** Строки файла глоссария, проверенные тем же правилом, что и экран; неверная строка: её номер (заголовок 1). */
-function glossaryRows(csv: string): { ok: true; values: GlossaryValue[] } | { ok: false; line: number } {
+function glossaryRows(csv: string): { ok: true; values: (GlossaryValue & { line: number })[] } | { ok: false; line: number } {
   const parsed = parseGlossaryCsv(csv);
   if (!parsed.ok) return parsed;
-  const values: GlossaryValue[] = [];
+  const values: (GlossaryValue & { line: number })[] = [];
   for (const row of parsed.rows) {
     const value = normalize({ terms: { ru: row.ru, uz: row.uz, en: row.en }, note: row.note });
     if (!value) return { ok: false, line: row.line };
-    values.push(value);
+    values.push({ ...value, line: row.line });
   }
   return { ok: true, values };
 }
@@ -211,10 +211,16 @@ export function checkGlossaryCsv(csv: string): { ok: true; rows: number } | { ok
  * Перенос glossary.csv в глоссарий статей (задача 7; вопрос 6 плана K5, решение 0245): только система (команда hub
  * kb:glossary-import). Нового термина нет: создаётся. Термин уже есть (русский без учёта регистра): дописываются
  * только пустые языки и пустое пояснение, правки управляющего и варианты остаются; дописывать нечего: пропуск.
- * Повторный запуск ничего не меняет. Файл с неверным заголовком или строкой: неверный ввод, база не меняется.
+ * Повторный запуск ничего не меняет. Строка, термин которой спорит с вариантами управляющего (например, узбекский
+ * термин файла равен запрещённому варианту), не пишется и называется номером в conflicts (решение 0244, B-M11). Файл с
+ * неверным заголовком или строкой: неверный ввод, база не меняется.
  * dryRun считает те же числа без записи и без журнала. Журнал kb.glossary_imported одной записью на запуск.
  */
-export async function importGlossary(system: SystemActor, csv: string, opts: { dryRun?: boolean } = {}): Promise<{ created: number; updated: number; skipped: number }> {
+export async function importGlossary(
+  system: SystemActor,
+  csv: string,
+  opts: { dryRun?: boolean } = {},
+): Promise<{ created: number; updated: number; skipped: number; conflicts: number[] }> {
   if (system.type !== 'system') throw new HdkError('forbidden');
   const rows = glossaryRows(csv);
   if (!rows.ok) throw new HdkError('invalid_input');
@@ -222,7 +228,8 @@ export async function importGlossary(system: SystemActor, csv: string, opts: { d
     return await withActor(system, async (tx) => {
       const known = new Map((await glossaryTermsTx(tx)).map((term) => [glossaryKey(term.terms.ru ?? ''), term]));
       const counts = { created: 0, updated: 0, skipped: 0 };
-      for (const value of rows.values) {
+      const conflicts: number[] = [];
+      for (const { line, ...value } of rows.values) {
         const key = glossaryKey(value.terms.ru);
         const current = known.get(key);
         if (!current) {
@@ -239,7 +246,11 @@ export async function importGlossary(system: SystemActor, csv: string, opts: { d
         });
         // Порядок ключей jsonb из базы другой, поэтому сравнение по языкам.
         const changed = merged !== null && (LOCALES.some((locale) => merged.terms[locale] !== current.terms[locale]) || merged.note !== current.note);
-        if (!merged || !changed) {
+        if (!merged) {
+          conflicts.push(line);
+          continue;
+        }
+        if (!changed) {
           counts.skipped++;
           continue;
         }
@@ -247,8 +258,8 @@ export async function importGlossary(system: SystemActor, csv: string, opts: { d
         known.set(key, { termId: current.termId, ...merged });
         counts.updated++;
       }
-      if (!opts.dryRun) await writeAudit(tx, { action: 'kb.glossary_imported', objectType: 'kb_glossary_term', diff: { ...counts, rows: rows.values.length } });
-      return counts;
+      if (!opts.dryRun) await writeAudit(tx, { action: 'kb.glossary_imported', objectType: 'kb_glossary_term', diff: { ...counts, conflicts: conflicts.length, rows: rows.values.length } });
+      return { ...counts, conflicts };
     });
   } catch (error) {
     mapDbError(error);

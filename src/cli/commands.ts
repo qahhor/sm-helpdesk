@@ -452,6 +452,8 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         const result = await importGlossary(ACTOR, content, { dryRun });
         if (dryRun) io.out('Сухой прогон: ничего не записано. Так изменился бы глоссарий:');
         io.out(`Терминов в файле: ${checked.rows}. Создано: ${result.created}, дополнено: ${result.updated}, без изменений: ${result.skipped}.`);
+        // Строка спорит с вариантами управляющего: не записана, её правят на экране глоссария (решение 0244, B-M11).
+        if (result.conflicts.length > 0) io.out(`Не перенесены (термин спорит с вариантами в глоссарии): ${result.conflicts.length}, строки ${result.conflicts.join(', ')}.`);
         return 0;
       }
       case 'maintenance:cleanup': {

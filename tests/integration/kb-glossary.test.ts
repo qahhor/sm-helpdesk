@@ -146,11 +146,11 @@ test('glossary.csv import creates the terms once, a repeat changes nothing and f
   const csv = readFileSync('glossary.csv', 'utf8');
   const total = csv.trim().split('\n').length - 1;
   // Сухой прогон: числа те же, база не меняется.
-  expect(await importGlossary(SYSTEM, csv, { dryRun: true })).toEqual({ created: total, updated: 0, skipped: 0 });
+  expect(await importGlossary(SYSTEM, csv, { dryRun: true })).toEqual({ created: total, updated: 0, skipped: 0, conflicts: [] });
   expect((await pools.root.query(`select count(*)::int as n from hdk_glossary_terms`)).rows[0].n).toBe(0);
   expect(await audit('kb.glossary_imported')).toEqual([]);
 
-  expect(await importGlossary(SYSTEM, csv)).toEqual({ created: total, updated: 0, skipped: 0 });
+  expect(await importGlossary(SYSTEM, csv)).toEqual({ created: total, updated: 0, skipped: 0, conflicts: [] });
   const terms = await withActor(SYSTEM, (tx) => glossaryTermsTx(tx));
   expect(terms).toHaveLength(total);
   expect(terms.find((t) => t.terms.ru === 'на маршруте')).toMatchObject({ terms: { ru: 'на маршруте', uz: "yo'nalishda", en: 'on the route' }, note: 'термин бренда, заменяет "в поле"; черновик, сверить с доской 4.02' });
@@ -158,14 +158,14 @@ test('glossary.csv import creates the terms once, a repeat changes nothing and f
 
   // Повтор: ничего не меняется, одна запись журнала на запуск.
   const before = (await pools.root.query(`select term_id, terms, note, modified_on from hdk_glossary_terms order by term_id`)).rows;
-  expect(await importGlossary(SYSTEM, csv)).toEqual({ created: 0, updated: 0, skipped: total });
+  expect(await importGlossary(SYSTEM, csv)).toEqual({ created: 0, updated: 0, skipped: total, conflicts: [] });
   expect((await pools.root.query(`select term_id, terms, note, modified_on from hdk_glossary_terms order by term_id`)).rows).toEqual(before);
   expect(await audit('kb.glossary_imported')).toHaveLength(2);
 
   // Правку управляющего импорт не затирает: дописывает только пустой язык.
   const visit = terms.find((t) => t.terms.ru === 'визит')!;
   await saveGlossaryTerm(staffCtx(f.adminStaff), { termId: visit.termId, terms: { ru: 'визит', uz: 'tashrif buyurish' }, forbidden: { ru: ['посещение'] }, note: 'сверено' });
-  expect(await importGlossary(SYSTEM, csv)).toEqual({ created: 0, updated: 1, skipped: total - 1 });
+  expect(await importGlossary(SYSTEM, csv)).toEqual({ created: 0, updated: 1, skipped: total - 1, conflicts: [] });
   expect((await withActor(SYSTEM, (tx) => glossaryTermsTx(tx))).find((t) => t.termId === visit.termId)).toEqual({
     termId: visit.termId,
     terms: { ru: 'визит', uz: 'tashrif buyurish', en: 'visit' },
@@ -178,4 +178,12 @@ test('glossary.csv import creates the terms once, a repeat changes nothing and f
   await expect(importGlossary(SYSTEM, 'term,lang\nзаказ,ru\n')).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(importGlossary(f.adminStaff.actor as unknown as SystemActor, csv)).rejects.toMatchObject({ code: 'forbidden' });
   expect(await audit('kb.glossary_imported')).toHaveLength(3);
+});
+
+test('M11: строка файла, которая спорит с вариантами управляющего, считается конфликтом с номером строки, а не "без изменений"', async () => {
+  // Управляющий завёл "заказ" без узбекского термина и запретил узбекский вариант "zakaz".
+  await saveGlossaryTerm(staffCtx(f.adminStaff), { terms: { ru: 'заказ' }, forbidden: { uz: ['zakaz'] }, note: null });
+  const csv = 'ru,uz,en,note\nвизит,tashrif,visit,\nзаказ,zakaz,order,\n';
+  expect(await importGlossary(SYSTEM, csv)).toEqual({ created: 1, updated: 0, skipped: 0, conflicts: [3] });
+  expect(await audit('kb.glossary_imported')).toMatchObject([{ diff: { created: 1, updated: 0, skipped: 0, conflicts: 1 } }]);
 });

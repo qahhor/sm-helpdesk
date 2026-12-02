@@ -264,12 +264,23 @@ test.describe('signed-in reader', () => {
   });
 });
 
+/** Слово из восьми русских букв, своё на каждый прогон: слоги согласная и гласная. */
+function uniqueWord(): string {
+  const consonants = 'бвгдзклмнпрстфх';
+  const vowels = 'аеиоу';
+  const pick = (letters: string) => letters[Math.floor(Math.random() * letters.length)]!;
+  return Array.from({ length: 4 }, () => pick(consonants) + pick(vowels)).join('');
+}
+
 test('article shows similar articles found by its title, from other sections too (layout 18.9)', async ({ page }) => {
   // Проход исправлений K3 и K4, находка U-M8: блок "Похожие статьи" ищет по заголовку статьи от имени читателя.
   test.setTimeout(90_000);
+  // База браузерных тестов копит статьи прошлых прогонов. Общие слова заголовков у статей теста свои на каждый прогон
+  // (не только хвост): иначе одноимённые статьи прошлых прогонов совпадают с запросом не хуже и занимают предел блока.
   const mark = runMark().replace(/\d/g, '');
-  const a = await kbArticle({ title: `Резерв товара ${mark} под заказ`, section: await kbSection('help', { ru: `Склад ${mark}` }) });
-  const b = await kbArticle({ title: `Снять резерв товара ${mark}`, section: await kbSection('help', { ru: `Продажи ${mark}` }) });
+  const [first, second] = [uniqueWord(), uniqueWord()];
+  const a = await kbArticle({ title: `Резерв ${first} ${second} под заказ`, section: await kbSection('help', { ru: `Склад ${mark}` }) });
+  const b = await kbArticle({ title: `Снять резерв ${first} ${second}`, section: await kbSection('help', { ru: `Продажи ${mark}` }) });
   for (const article of [a, b]) {
     await dbRows(`insert into pgboss.job (name, data, policy, singleton_key) values ('kb.index', $1::jsonb, 'stately', $2) on conflict do nothing`, [JSON.stringify({ articleId: article.articleId }), article.articleId]);
     await expect.poll(async () => (await dbRows<{ n: number }>(`select count(*)::int as n from hdk_search_documents where ref_id = $1`, [article.articleId]))[0]!.n, { timeout: 30_000 }).toBeGreaterThan(0);

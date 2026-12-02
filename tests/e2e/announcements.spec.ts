@@ -98,5 +98,8 @@ test('виджет: баннер сбоя при модуле из подска�
   const banner = frame.getByTestId('widget-announcements');
   await expect(banner).toContainText(title);
   await banner.getByRole('button', { name: `Закрыть объявление «${title}»` }).click();
-  await expect(frame.getByTestId('widget-announcements')).toHaveCount(0);
+  // Уходит баннер своего объявления. Блок объявлений может остаться: база общая, в ней бывают объявления для всех
+  // от других тестов и прошлых прогонов.
+  await expect(frame.locator('[data-announcement]').filter({ hasText: title })).toHaveCount(0);
+  await expect(frame.getByText(title)).toHaveCount(0);
 });

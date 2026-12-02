@@ -214,12 +214,23 @@ test('the sections tree grows linearly: rename and move forms of a section open 
     const tree = page.getByTestId('space-sections');
     await expect(tree.getByRole('button', { name: `Удалить раздел: Линейный ${id}` })).toBeVisible();
     await expect(tree.locator('option')).toHaveCount(0);
-    const total = (await dbRows(`select 1 from hdk_sections where space_id = $1`, [await spaceId('help')])).length;
     await tree.locator('summary', { hasText: `Переименовать: Линейный ${id}` }).click();
     const parent = page.getByLabel(`Родитель: Линейный ${id}`);
     await expect(parent).toBeVisible();
-    // Верхний уровень и разделы пространства, кроме самого раздела.
-    expect(await parent.locator('option').count()).toBeLessThanOrEqual(total);
+    // Разделы и варианты считаются по одной и той же отрисовке страницы, одним чтением: параллельные тесты добавляют и
+    // удаляют разделы Справки, и число из базы в другой момент с вариантами не сравнить (полный прогон K5, часть 5).
+    // Варианты есть только у открытой формы, их не больше, чем разделов: верхний уровень и разделы, кроме самого.
+    const counts = await tree.evaluate(
+      (root, sectionId) => ({
+        sections: root.querySelectorAll('li[data-section]').length,
+        options: root.querySelectorAll('option').length,
+        parent: root.querySelector(`select[id="parent-${sectionId}"]`)?.querySelectorAll('option').length ?? -1,
+      }),
+      own,
+    );
+    expect(counts.parent).toBeGreaterThan(0);
+    expect(counts.options).toBe(counts.parent);
+    expect(counts.parent).toBeLessThanOrEqual(counts.sections);
     await expect(page.getByLabel('Название: Русский').and(page.locator(`[id^="rename-${own}"]`))).toHaveValue(`Линейный ${id}`);
   } finally {
     await dropSections([own]);

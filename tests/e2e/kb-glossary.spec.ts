@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
@@ -15,6 +16,8 @@ const editorArea = (page: Page) => page.locator('.doc-editor');
 const saveStatus = (page: Page) => page.getByTestId('save-status');
 /** Термин прошлого прерванного прогона: база браузерных тестов переживает прогоны. */
 const dropTerm = () => dbRows(`delete from hdk_glossary_terms where lower(terms ->> 'ru') = $1`, [TERM]);
+/** Серьёзные и критичные нарушения доступности страницы. */
+const seriousAxe = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'рабочее место на ноутбуке');
@@ -40,6 +43,7 @@ test('manager adds a term, the author replaces the highlighted variant in a link
   await form.getByRole('button', { name: 'Добавить термин' }).click();
   await expect(manager.getByText('Термин добавлен.')).toBeVisible();
   await expect(manager.getByTestId('kb-glossary')).toContainText(VARIANT);
+  expect(await seriousAxe(manager)).toEqual([]);
   await manager.context().close();
 
   // Автор (первая линия, уровень 2) пишет абзац со ссылкой на слове "заявка" и блок кода с тем же словом.
@@ -78,6 +82,7 @@ test('manager adds a term, the author replaces the highlighted variant in a link
   await expect(hint).toContainText(`«${VARIANT}» не по глоссарию.`);
   await expect(hint).toContainText(`Термин: «${TERM}».`);
   await expect(hint).toContainText('Документ клиента в Smartup');
+  expect(await seriousAxe(page)).toEqual([]);
   await hint.getByRole('button', { name: `Заменить на «${TERM}»` }).click();
   await expect(highlight).toHaveCount(0);
   await expect(editorArea(page).locator(`a[href="${HREF}"]`)).toHaveText(TERM);

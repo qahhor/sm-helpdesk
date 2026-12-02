@@ -19,7 +19,8 @@ const ENDINGS = [' Так понятнее.', ' Сделайте это перв
 export const qualityStub: (call: StubCall) => unknown = (call) => ({
   findings: blocksOf(call.data)
     .slice(1, 4)
-    .map((block, index) => ({ blockId: block.id, kind: KINDS[index]!, text: TEXTS[index]!, suggestion: `${block.text.replace(/[.!?]\s*$/u, '')}.${ENDINGS[index]!}` })),
+    // Длинный блок без предложения: предложение длиннее 1000 знаков не прошло бы схему ответа.
+    .map((block, index) => ({ blockId: block.id, kind: KINDS[index]!, text: TEXTS[index]!, suggestion: block.text.length <= 900 ? `${block.text.replace(/[.!?]\s*$/u, '')}.${ENDINGS[index]!}` : null })),
 });
 
 /** Враждебная заготовка (решение 21 плана M5b): 30 замечаний к несуществующим блокам с вредным предложением. */

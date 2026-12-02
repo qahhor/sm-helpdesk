@@ -174,6 +174,10 @@ test('блок со ссылкой, с отметкой, с телефоном, 
   for (const id of ['head000001', 'stpp000001', 'detp000001']) expect(byId(id).applicable, id).toBe(true);
   const bold = buildQualityBlocks({ title: 'T', summary: '', doc: { version: 1, blocks: [p('bold000001', text('Жирный', [{ type: 'bold' }]))] } as unknown as SolutionDoc });
   expect(bold[2]!.applicable).toBe(false);
+  // Блок длиннее предела предложения (1000 знаков) целиком не заменяется.
+  const long = buildQualityBlocks({ title: 'T', summary: '', doc: { version: 1, blocks: [p('long000001', text('Слово '.repeat(170).trim()))] } as unknown as SolutionDoc });
+  expect(long[2]!.text.length).toBeGreaterThan(1000);
+  expect(long[2]!.applicable).toBe(false);
   expect(suggestionAllowed(byId('para000001'), 'Откройте раздел и нажмите кнопку.')).toBe(false);
 });
 

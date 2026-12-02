@@ -6041,7 +6041,62 @@
       },
       "translations": {},
       "glossary": {},
-      "quality": {},
+      "quality": {
+        "readiness": "Claude quality check: no open findings",
+        "panel": {
+          "title": "AI findings",
+          "hint": "Claude reads the article and suggests edits to its blocks. The author decides: each finding can be applied or rejected.",
+          "run": "Check with Claude",
+          "rerun": "Check again",
+          "notRun": "The check has not been run yet.",
+          "disabled": "Checking with Claude is turned off by the administrator.",
+          "unsaved": "Saving the last edit, then you can check.",
+          "pending": "Claude is checking the article. Findings will appear here on their own.",
+          "empty": "Claude found nothing to fix.",
+          "states": {
+            "failed": "Claude's answer was not accepted. Try again later.",
+            "unavailable": "Claude is not available right now. Try again later.",
+            "limited": "The check limit is used up. Try again later.",
+            "refused": "Checking with Claude is not available for this article: its sources include a request of an organization without AI processing."
+          },
+          "aiMark": "AI, not reviewed",
+          "codeMark": "Glossary",
+          "kinds": {
+            "structure": "Structure",
+            "clarity": "Clarity",
+            "term": "Term",
+            "missing_step": "Missing step",
+            "outdated": "Outdated"
+          },
+          "blockTitle": "Title",
+          "blockSummary": "Summary",
+          "suggestion": "Suggestion",
+          "goTo": "Go to block",
+          "apply": "Apply",
+          "reject": "Reject",
+          "applied": "Applied",
+          "rejected": "Rejected",
+          "stale": "The block changed after the check",
+          "open": "Open findings: {count}",
+          "dropped": "Findings for blocks that are not in the article were dropped: {count}",
+          "announce": {
+            "started": "The check has started.",
+            "ready": "The check is ready.",
+            "applied": "The suggestion is in the text.",
+            "rejected": "The finding is rejected.",
+            "stale": "The block changed after the check."
+          },
+          "errors": {
+            "conflict": "The block changed after the check, it cannot be applied.",
+            "invalid_input": "This suggestion cannot be applied: edit the text yourself.",
+            "forbidden": "You have no rights to decide on findings of this article.",
+            "not_found": "The finding was not found: the block was deleted.",
+            "limited": "The check limit is used up. Try again later.",
+            "refused": "Checking with Claude is not available for this article.",
+            "failed": "That did not work. Try again."
+          }
+        }
+      },
       "aiDraft": {},
       "links": {}
     }

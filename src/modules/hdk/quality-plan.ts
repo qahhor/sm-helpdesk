@@ -18,8 +18,9 @@ import type { QualityKind } from './pref';
 //   текста. Замечание к идентификатору, которого не было в показанном, отбрасывается и считается.
 // - Хеш блока: устойчивый хеш узла документа с упорядоченными ключами. Блок изменён после проверки, если хеш его узла
 //   сейчас другой ("stale"); у заголовка и "Коротко" хеш текста.
-// - "Применить" (решение 14): абзац, заголовок или абзац шага без отметок, ссылок, переводов строки, адресов и находок
-//   проверки FR-SOL-04; предложение одной строкой без новых ссылок, адресов, чисел, контактов и находок findInText.
+// - "Применить" (решение 14): абзац, заголовок или абзац шага до 1000 знаков без отметок, ссылок, переводов строки,
+//   адресов и находок проверки FR-SOL-04; предложение одной строкой без новых ссылок, адресов, чисел, контактов и
+//   находок findInText.
 
 /** Вид блока проверки: атрибут kind во входе модели. */
 export const QUALITY_BLOCK_KINDS = ['title', 'summary', 'paragraph', 'heading', 'step', 'list', 'warning', 'tip', 'cell', 'details', 'caption', 'code'] as const;
@@ -115,7 +116,9 @@ const REDACTION_LABEL = /\[(?:email|phone|contact|ссылка|link)\]/iu;
 const APPLICABLE_KINDS: ReadonlySet<QualityBlockKind> = new Set(['paragraph', 'heading', 'step']);
 
 function block(id: string, kind: QualityBlockKind, text: string, node: unknown, plain: boolean): QualityBlock {
-  const applicable = plain && APPLICABLE_KINDS.has(kind) && text.trim() !== '' && !/[\n\r]/.test(text) && !hasAddress(text) && findInText(text).length === 0;
+  // Длина первой: блок длиннее предела предложения заменить нельзя, а поиск находок на длинном тексте дорогой.
+  const applicable =
+    plain && APPLICABLE_KINDS.has(kind) && text.trim() !== '' && text.length <= QUALITY_SUGGESTION_LEN && !/[\n\r]/.test(text) && !hasAddress(text) && findInText(text).length === 0;
   return { id, kind, text, hash: qualityNodeHash(node), applicable };
 }
 

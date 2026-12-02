@@ -3,6 +3,7 @@ import { formatDateTime } from '../../src/i18n/format';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary } from './helpers/kb';
+import { enableQualityCheck } from './helpers/quality';
 import { staffAccount, storageStateOf } from './helpers/staff';
 
 // Сценарий SK1 "Новая статья: от черновика до публикации" (ТЗ 18.6, строки 4257-4265; вехи K1 и K2, задача 9 плана K2;
@@ -16,8 +17,9 @@ import { staffAccount, storageStateOf } from './helpers/staff';
 // назначает дату. Шаг 7: в назначенное время фоновый процесс публикует, клиент видит страницу и находит статью
 // подсказкой по описанию.
 //
-// Вне сценария в этой вехе: шаг 3 (проверка качества моделью) это K5; сброс кеша адреса из шага 7 это K3; задачи
-// перевода из шага 7 это K5.
+// Шаг 3 (веха K5, поток В): проверка качества Claude на заглушке модели, замечания со второго блока; автор применяет
+// предложение к первому абзацу, отклоняет замечание к заголовку и сам правит шаг: замечание к шагу изменено после
+// проверки. Вне сценария: сброс кеша адреса из шага 7 это K3; задачи перевода из шага 7 это K5, поток А.
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'сценарий рабочего места на ноутбуке');
@@ -53,6 +55,7 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   const unique = word();
   const title = `Сверка ${unique} не закрывает период на складе`;
   const [l2Id, careId] = [await userId('l2'), await userId('care')];
+  await enableQualityCheck();
 
   // Шаг 1: "Новая статья" из списка базы знаний: пространство, вид и шаблон.
   const author = await staffPage(browser, 'l1');
@@ -90,6 +93,26 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   // Автосохранение записало текст в черновик: после перезагрузки он на месте.
   await author.reload();
   await expect(author.locator('.doc-editor')).toContainText('Откройте раздел Склад и проведите сверку');
+
+  // Шаг 3: проверка качества Claude из панели "Замечания AI" рядом с редактором; модель ничего не меняет сама.
+  const quality = author.getByTestId('quality-panel');
+  await quality.getByRole('button', { name: 'Проверить с Claude' }).click();
+  const findings = quality.locator('li[data-finding]');
+  await expect(findings).toHaveCount(3, { timeout: 60_000 });
+  await expect(findings.nth(0)).toContainText('AI, не проверено');
+  await expect(findings.nth(0)).toContainText(`Доступ к разделу Склад и документ сверки ${unique}. Так понятнее.`);
+  await findings.nth(0).getByRole('button', { name: 'Применить' }).click();
+  await expect(findings.nth(0)).toHaveAttribute('data-status', 'applied');
+  await expect(author.locator('.doc-editor > p').first()).toHaveText(`Доступ к разделу Склад и документ сверки ${unique}. Так понятнее.`);
+  await expect(author.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await findings.nth(1).getByRole('button', { name: 'Отклонить' }).click();
+  await expect(findings.nth(1)).toHaveAttribute('data-status', 'rejected');
+  await author.locator('.doc-editor .node-step p').first().click();
+  await author.keyboard.press('End');
+  await author.keyboard.type(' в конце дня');
+  await expect(author.getByTestId('save-status')).toHaveText(/Сохранено в/, { timeout: 15_000 });
+  await findings.nth(2).getByRole('button', { name: 'Применить' }).click();
+  await expect(findings.nth(2)).toContainText('Блок изменён после проверки');
 
   // Автор не публикует сам: в "Справке" у первой линии уровень автора, кнопки публикации у него нет.
   const flow = author.getByTestId('kb-flow-bar');

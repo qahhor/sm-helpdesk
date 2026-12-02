@@ -351,6 +351,11 @@ export const AUDIT_ACTIONS = [
   // типу обращения (сотрудник или перенос памяток системой); пометка "статью нужно исправить" из обращения.
   'kb.regulation_bound',
   'kb.flagged_from_ticket',
+  // Глоссарий статей (веха K5, поток Б, задачи 5 и 7; решение 0241): термин сохранён или удалён управляющим, перенос
+  // glossary.csv командой kb:glossary-import (одна запись на запуск).
+  'kb.glossary_term_saved',
+  'kb.glossary_term_deleted',
+  'kb.glossary_imported',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

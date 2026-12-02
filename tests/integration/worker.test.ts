@@ -371,3 +371,21 @@ test('собранный worker.mjs запускается без каталог
   expect(await exited).toBe(0);
   expect(output).not.toMatch(/permission denied|Фоновый процесс: /);
 }, 120_000);
+
+test('M7 (решение 0244): неверное KB_LINK_CHECK останавливает запуск фонового процесса и называет переменную', async () => {
+  const before = process.env.KB_LINK_CHECK;
+  process.env.KB_LINK_CHECK = 'External';
+  try {
+    const outcome = await startWorker({ connectionString: appUrl, pollingIntervalSeconds: 0.5, schedules: false }).then(
+      async (worker) => {
+        await worker.stop();
+        return 'запущен';
+      },
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+    expect(outcome).toMatch(/KB_LINK_CHECK/);
+  } finally {
+    if (before === undefined) delete process.env.KB_LINK_CHECK;
+    else process.env.KB_LINK_CHECK = before;
+  }
+});

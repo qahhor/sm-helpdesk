@@ -2,7 +2,7 @@ import '@/wiring';
 import { PgBoss } from 'pg-boss';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
-import { getEnv, parseAiEnv } from '@/env';
+import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
 import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHostMarks, cleanupRateLimits, createPgBossQueue, eventsState, JOB_NAMES, processEvents, setJobQueue } from '@/modules/hdc/api';
 import { cleanupInbound, cleanupOutbox, cleanupTelegramUpdates } from '@/modules/hdn/api/maintenance';
@@ -202,6 +202,9 @@ export async function automationTick(system: SystemActor, state: AutomationState
 }
 
 export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): Promise<void> }> {
+  // Неверное KB_LINK_CHECK (опечатка, другой регистр) останавливает запуск до подписки на очереди: иначе каждая задача
+  // kb.links падала бы без повтора и проверка ссылок молча не работала (решение 0244, B-M7).
+  parseLinkCheckEnv(process.env);
   let stopping = false;
   const boss = new PgBoss(bossOptions(opts.connectionString ?? getEnv().DATABASE_URL_APP, 'worker'));
   boss.on('error', (error) => console.error(`Фоновый процесс: ${error.message}`));

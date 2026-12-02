@@ -52,6 +52,19 @@ export const docOf = (value: unknown): SolutionDoc => {
 /** Хеш текста версии целиком: заголовок, "Коротко" и документ. */
 export const docHashOf = (text: VersionText) => qualityNodeHash({ title: text.title, summary: text.summary, doc: text.doc });
 
+/**
+ * Ждущий отчёт версии старше minutes минут считается брошенным (решение 0244, I2: задача потеряна, срок попытки истёк,
+ * процесс перезапущен): система ставит ему failed. Ответ: был ли такой отчёт.
+ */
+export async function abandonStalePendingTx(tx: Tx, versionId: string, minutes: number): Promise<boolean> {
+  const rows = await tx
+    .update(kbQualityReports)
+    .set({ state: 'failed', finishedOn: sql`now()` })
+    .where(and(eq(kbQualityReports.versionId, versionId), eq(kbQualityReports.state, 'pending'), sql`${kbQualityReports.createdOn} < now() - make_interval(mins => ${minutes})`))
+    .returning({ reportId: kbQualityReports.reportId });
+  return rows.length > 0;
+}
+
 export async function pendingReportIdTx(tx: Tx, versionId: string): Promise<string | null> {
   const [row] = await tx
     .select({ reportId: kbQualityReports.reportId })

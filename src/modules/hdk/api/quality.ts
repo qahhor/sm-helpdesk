@@ -2,16 +2,18 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
-import { withActor } from '@/db/with-actor';
+import { type SystemActor, withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
-import { consumeRateLimit, enqueue, rateKey, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, enqueue, peekRateLimit, rateKey, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { articleByNumberTx, type ArticleRow, versionByIdTx } from '../core/editor';
 import {
+  abandonStalePendingTx,
   docOf,
   everPublishedTx,
   findingByIdTx,
   findingsTx,
+  finishReportTx,
   insertReportTx,
   latestReportTx,
   pendingReportIdTx,
@@ -25,7 +27,7 @@ import { levelTx } from '../core/spaces';
 import { HdkError } from '../error';
 import { aiAuthoringEnabled } from './ai-authoring';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, REVISION_MAX } from '../pref';
-import { QUALITY_HOURLY_RULE, qualityBlocksOf, suggestionAllowed } from '../quality-plan';
+import { QUALITY_HOURLY_RULE, QUALITY_PENDING_STALE_MIN, qualityBlocksOf, suggestionAllowed } from '../quality-plan';
 
 // Модуль hdk, слой api: проверка качества Claude (веха K5, поток В, задача 9; KB-10, SK1 шаг 3; критерий 18.14
 // "Замечания AI привязаны к блокам"; решения 11-16 плана K5, решение 0242). Только сотрудник. Запускает автор (уровень
@@ -34,6 +36,9 @@ import { QUALITY_HOURLY_RULE, qualityBlocksOf, suggestionAllowed } from '../qual
 // транзакцией. "Применить" отдаёт новый текст блока: вставляет его редактор, сохраняет обычное автосохранение.
 
 export type { QualityFindingView, QualityReportView } from '../core/quality';
+
+/** Брошенный ждущий отчёт и итог отчёта, задачу которого не удалось поставить, закрывает система (решение 0244, I2). */
+const SYSTEM: SystemActor = { type: 'system', job: 'kb.quality' };
 
 const pgCode = (error: unknown): string | undefined => (error && typeof error === 'object' && 'code' in error ? String((error as { code: unknown }).code) : undefined);
 
@@ -84,7 +89,10 @@ export type QualityRequestResult = { reportId: string } | { status: 'limited' | 
 /**
  * "Проверить с Claude" (решения 11 и 16): автор (уровень 2), версия языка статьи с той версией строки, которую видит
  * автор (иначе conflict: проверялся бы другой текст). Выключенная настройка или источник без AI-обработки: refused,
- * модель не вызывается. Ждущая проверка версии уже есть: pending. Больше 10 проверок в час у сотрудника: limited.
+ * модель не вызывается. Ждущая проверка версии уже есть: pending; ждущая дольше QUALITY_PENDING_STALE_MIN минут
+ * брошена, ей ставится failed и запускается новая (решение 0244, I2). Больше 10 проверок в час у сотрудника: limited.
+ * Попытка предела тратится только запуском (0242, п. 6; решение 0244, M9): сначала проверка предела без учёта, затем
+ * ждущий отчёт (второй запрос той же версии получает pending и попытку не тратит), затем учёт попытки.
  */
 export async function requestQuality(ctx: StaffContext, input: unknown): Promise<QualityRequestResult> {
   const data = parse(requestInput, input);
@@ -97,9 +105,9 @@ export async function requestQuality(ctx: StaffContext, input: unknown): Promise
     return { article, orgIds, pending: await pendingReportIdTx(tx, data.versionId) };
   });
   if (!(await aiAuthoringEnabled()) || !(await sourcesAllowAi(ctx.actor, target.orgIds))) return { status: 'refused' };
-  if (target.pending) return { status: 'pending' };
-  const limit = await consumeRateLimit(rateKey('kb-quality:user', ctx.actor.userId), QUALITY_HOURLY_RULE);
-  if (!limit.allowed) return { status: 'limited' };
+  if (target.pending && !(await withActor(SYSTEM, (tx) => abandonStalePendingTx(tx, data.versionId, QUALITY_PENDING_STALE_MIN)))) return { status: 'pending' };
+  const key = rateKey('kb-quality:user', ctx.actor.userId);
+  if (!(await peekRateLimit(key, QUALITY_HOURLY_RULE)).allowed) return { status: 'limited' };
   let reportId: string;
   try {
     reportId = await run(ctx, (tx) => insertReportTx(tx, { articleId: target.article.articleId, versionId: data.versionId, locale: data.locale }));
@@ -108,6 +116,12 @@ export async function requestQuality(ctx: StaffContext, input: unknown): Promise
     if (error instanceof HdkError && error.code === 'conflict') return { status: 'pending' };
     throw error;
   }
+  // Предел закрылся между проверкой и учётом (одновременные запросы разных версий): отчёт закрывается итогом limited.
+  if (!(await consumeRateLimit(key, QUALITY_HOURLY_RULE)).allowed) {
+    await withActor(SYSTEM, (tx) => finishReportTx(tx, reportId, 'limited'));
+    return { status: 'limited' };
+  }
+  // Ошибку постановки enqueue пишет в журнал и не бросает: ждущий отчёт без задачи освобождает правило брошенного отчёта.
   await enqueue('kb.quality', { versionId: data.versionId, reportId });
   return { reportId };
 }

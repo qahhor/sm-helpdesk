@@ -40,6 +40,11 @@ export const QUALITY_SUGGESTION_LEN = 1000;
 export const QUALITY_CODE_FINDINGS_MAX = 30;
 /** Предел частоты: 10 проверок в час на сотрудника (решение 11 плана K5). */
 export const QUALITY_HOURLY_RULE = { limit: 10, windowSec: 3600 } as const;
+/**
+ * Через сколько минут ждущий отчёт считается брошенным (решение 0244, I2): три попытки задачи по 300 секунд с паузами
+ * укладываются в 15 минут; позже новый запрос ставит прежнему отчёту failed и проверяет заново.
+ */
+export const QUALITY_PENDING_STALE_MIN = 15;
 /** Идентификаторы заголовка и "Коротко" в замечаниях (решение 13). */
 export const QUALITY_TITLE_ID = 'title';
 export const QUALITY_SUMMARY_ID = 'summary';

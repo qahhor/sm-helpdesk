@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import type { Actor, SystemActor } from '@/db/with-actor';
 import { AGENT_READ_TOOLS } from '@/modules/hda/pref';
 import { hostileStubResponse, setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
+import { rateKey } from '@/modules/hdc/api';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { createSolutionFromTicket } from '@/modules/hdk/api/from-ticket';
@@ -329,4 +330,72 @@ test('C1: решение из обращения, черновик модели 
   expect(data).not.toMatch(/ACME|Алишер|Азиз/u);
   expect(data).toContain('<title>Организация: Клиент не может распечатать чек</title>');
   expect(data).toContain('Сотрудник проверил у Организация: чек не печатается, пишет Клиент');
+});
+
+/** Время запроса отчёта на час назад: триггер служебных колонок не даёт менять created_on, поэтому без триггеров. */
+async function backdate(reportId: string) {
+  const client = await pools.root.connect();
+  try {
+    await client.query('begin');
+    await client.query(`set local session_replication_role = replica`);
+    await client.query(`update hdk_quality_reports set created_on = now() - interval '1 hour' where report_id = $1`, [reportId]);
+    await client.query('commit');
+  } finally {
+    client.release();
+  }
+}
+
+test('I2: ждущий отчёт старше 15 минут не держит проверку версии: прежний failed, новый запрос ставит задачу', async () => {
+  const a = await article();
+  const state = await current(a.number);
+  const input = { number: a.number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision };
+  const first = await requestQuality(staffCtx(author), input);
+  expect(first).toHaveProperty('reportId');
+  // Свежий ждущий отчёт держит проверку.
+  expect(await requestQuality(staffCtx(author), input)).toEqual({ status: 'pending' });
+  // Задача потеряна (pg-boss недоступен, срок истёк, процесс перезапущен): отчёт ждёт час.
+  await backdate((first as { reportId: string }).reportId);
+  const second = await requestQuality(staffCtx(author), input);
+  expect(second).toHaveProperty('reportId');
+  expect((second as { reportId: string }).reportId).not.toBe((first as { reportId: string }).reportId);
+  expect((await reports()).map((row) => row.state)).toEqual(['failed', 'pending']);
+  expect(jobs.sent.filter((sent) => sent.name === 'kb.quality')).toHaveLength(2);
+});
+
+test('I2: постановка задачи не удалась (enqueue пишет ошибку в журнал и не бросает): через 15 минут проверку можно запустить снова', async () => {
+  const a = await article();
+  const state = await current(a.number);
+  const input = { number: a.number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision };
+  setJobQueueForTests({ send: async () => Promise.reject(new Error('pg-boss недоступен')) });
+  const lost = await requestQuality(staffCtx(author), input);
+  expect(lost).toHaveProperty('reportId');
+  setJobQueueForTests(jobs);
+  expect(await requestQuality(staffCtx(author), input)).toEqual({ status: 'pending' });
+  await backdate((lost as { reportId: string }).reportId);
+  expect(await requestQuality(staffCtx(author), input)).toHaveProperty('reportId');
+  expect((await reports()).map((row) => row.state)).toEqual(['failed', 'pending']);
+});
+
+test('I2: сбой после ответа модели (глоссарий) на последней попытке ставит failed, на прежней оставляет ждать', async () => {
+  const a = await article();
+  const state = await current(a.number);
+  expect(await requestQuality(staffCtx(author), { number: a.number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision })).toHaveProperty('reportId');
+  const data = jobs.sent.findLast((sent) => sent.name === 'kb.quality')!.data;
+  const broken = { glossary: async () => Promise.reject(new Error('глоссарий недоступен')) };
+  await expect(runQualityJob(SYSTEM, data, { retryCount: 0, retryLimit: 2 }, broken)).rejects.toThrow('глоссарий');
+  expect((await reports())[0].state).toBe('pending');
+  await expect(runQualityJob(SYSTEM, data, { retryCount: 2, retryLimit: 2 }, broken)).rejects.toThrow('глоссарий');
+  expect((await reports())[0]).toMatchObject({ state: 'failed', ai_run_id: null });
+});
+
+test('M9: два одновременных запроса одной версии тратят одну попытку предела', async () => {
+  const a = await article();
+  const state = await current(a.number);
+  const input = { number: a.number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision };
+  await pools.root.query(`delete from hdc_rate_limits where code = $1`, [rateKey('kb-quality:user', author.userId)]);
+  const results = await Promise.all([requestQuality(staffCtx(author), input), requestQuality(staffCtx(author), input)]);
+  expect(results.filter((result) => 'reportId' in result)).toHaveLength(1);
+  expect(results.filter((result) => 'status' in result && result.status === 'pending')).toHaveLength(1);
+  const hits = (await pools.root.query(`select hits from hdc_rate_limits where code = $1`, [rateKey('kb-quality:user', author.userId)])).rows;
+  expect(hits).toEqual([{ hits: 1 }]);
 });

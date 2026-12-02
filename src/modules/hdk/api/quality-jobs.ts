@@ -17,7 +17,8 @@ import { buildQualityBlocks, checkQualityFindings, glossaryFindings, qualityBloc
 // Модуль hdk, слой api: задача kb.quality фонового процесса (веха K5, поток В, задача 9; решения 11-13, 16 плана K5,
 // решение 0242). Узкий файл: его тянет фоновый процесс, страниц и Next.js в нём нет. Задача выполняется, только если
 // отчёт ждёт (pending): повтор после итога ничего не меняет и модель не вызывает. Сбой модели бросается дальше, и
-// pg-boss повторяет задачу; итог failed или unavailable ставится только после последней попытки.
+// pg-boss повторяет задачу; итог failed или unavailable ставится только после последней попытки. Так же любой сбой
+// после ответа модели (глоссарий, запись отчёта) после последней попытки ставит failed (решение 0244, I2).
 //
 // В модель уходит только вход assembleQualityData модуля hda (вид, язык, версия статьи и текущая версия Smartup,
 // заголовок, "Коротко", до 60 блоков текста). Замечания "термин" находит код по глоссарию: термины в модель не уходят.
@@ -60,24 +61,34 @@ export async function runQualityJob(system: SystemActor, data: unknown, attempt:
   });
   if (!source) return;
   const { report, version, article } = source;
-  const finish = (state: 'failed' | 'unavailable' | 'limited' | 'refused') => withActor(system, (tx) => finishReportTx(tx, reportId, state));
-  if (!(await aiAuthoringEnabled())) return finish('refused');
-  // Решение 16 ещё раз перед вызовом (AI-обработку организации могли выключить, пока задача ждала) и вырезание названия,
-  // ИНН и имён из текста неопубликованной статьи с обращениями-источниками (решение 0244, C1).
-  const sourceCheck = await qualitySourceRedaction(system, source.sources);
-  if (sourceCheck.status === 'refused') return finish('refused');
-
-  const shown = buildQualityBlocks(version);
-  const currentVersion = await currentProductVersion(system);
-  let outcome: QualityRunOutcome;
+  const finish = (state: 'failed' | 'unavailable' | 'limited' | 'refused'): Promise<void> => withActor(system, (tx) => finishReportTx(tx, reportId, state));
   try {
-    outcome = await requestQualityCheck(system, { articleId: article.articleId, type: article.type, locale: version.locale, productVersion: version.productVersion, currentVersion, blocks: shown, redaction: sourceCheck.redaction });
+    if (!(await aiAuthoringEnabled())) return await finish('refused');
+    // Решение 16 ещё раз перед вызовом (AI-обработку организации могли выключить, пока задача ждала) и вырезание
+    // названия, ИНН и имён из текста неопубликованной статьи с обращениями-источниками (решение 0244, C1).
+    const sourceCheck = await qualitySourceRedaction(system, source.sources);
+    if (sourceCheck.status === 'refused') return await finish('refused');
+    const shown = buildQualityBlocks(version);
+    const currentVersion = await currentProductVersion(system);
+    const outcome = await requestQualityCheck(system, { articleId: article.articleId, type: article.type, locale: version.locale, productVersion: version.productVersion, currentVersion, blocks: shown, redaction: sourceCheck.redaction });
+    if (outcome.status !== 'ok') return await finish(outcome.status);
+    await writeReport(system, { report, version, shown, outcome, deps });
   } catch (error) {
+    // Любой сбой хвоста задачи (модель, настройки, глоссарий, запись отчёта): после последней попытки итог failed или
+    // unavailable, иначе ждущий отчёт держал бы проверку версии (решение 0244, I2). До неё pg-boss повторит задачу.
     if (isLastAttempt(attempt)) await finish(qualityFailureState(error));
     throw error;
   }
-  if (outcome.status !== 'ok') return finish(outcome.status);
+}
 
+type Version = NonNullable<Awaited<ReturnType<typeof versionTextTx>>>;
+
+/** Замечания модели и кода и готовый отчёт одной транзакцией. */
+async function writeReport(
+  system: SystemActor,
+  input: { report: { reportId: string; articleId: string }; version: Version; shown: ReturnType<typeof buildQualityBlocks>; outcome: Extract<QualityRunOutcome, { status: 'ok' }>; deps: QualityDeps },
+): Promise<void> {
+  const { report, version, shown, outcome, deps } = input;
   const checked = checkQualityFindings(outcome.value, shown);
   const terms = await deps.glossary(system, version.locale);
   const code = glossaryFindings({ blocks: qualityBlocksOf(version), doc: version.doc, title: version.title, summary: version.summary, locale: version.locale, terms });
@@ -97,5 +108,5 @@ export async function runQualityJob(system: SystemActor, data: unknown, attempt:
       findings,
     }),
   );
-  if (checked.dropped > 0) logEvent('warn', 'kb.quality_dropped', { reportId, dropped: checked.dropped });
+  if (checked.dropped > 0) logEvent('warn', 'kb.quality_dropped', { reportId: report.reportId, dropped: checked.dropped });
 }

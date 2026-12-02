@@ -194,6 +194,16 @@ img.ProseMirror-separator {
   border-radius: var(--radius-control);
 }
 
+/* Веха K5, поток Б, задача 6 (UX-W-15): слово не по глоссарию. Фон и волнистое подчёркивание, текст своего цвета. */
+.doc-editor .doc-glossary {
+  background-color: var(--color-warning-bg);
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--color-warning);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
 /* Веха K1, задача 1: код, сворачиваемый блок и узлы без текста (видео, ссылка на статью, повторно используемый блок). */
 .doc-editor .doc-code {
   overflow-x: auto;

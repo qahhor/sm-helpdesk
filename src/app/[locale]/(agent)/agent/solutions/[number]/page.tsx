@@ -16,6 +16,7 @@ import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
+import { glossaryForEditor } from '@/modules/hdk/api/glossary';
 import { listActiveModules } from '@/modules/hdr/api';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -428,7 +429,14 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Веха K2: отказ публикации по правилу пространства своей причиной, срочная правка со вторым сотрудником (KB-44).
   labels.review.notAllowed = Object.fromEntries(NOT_ALLOWED_REASONS.map((reason) => [reason, s(`review.notAllowed.${reason}`)])) as ReviewLabels['notAllowed'];
   labels.review.urgent = { label: s('review.urgent.label'), hint: s('review.urgent.hint'), reviewer: s('review.urgent.reviewer'), none: s('review.urgent.none'), choose: s('review.urgent.choose') };
-  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness') };
+  // Веха K5, поток Б (UX-W-15): термины глоссария языка версии для подсветки в редакторе и пункт готовности.
+  const gl = await getTranslations('agent.kb.glossary');
+  const glossary = {
+    terms: await glossaryForEditor(staff, { locale: state.locale }),
+    locale: state.locale,
+    labels: { found: gl('hint.found', { found: '{found}' }), term: gl('hint.term', { term: '{term}' }), noTerm: gl('hint.noTerm'), replace: gl('hint.replace', { term: '{term}' }), noReplace: gl('hint.noReplace') },
+  };
+  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness'), glossary: gl('readiness') };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
     title: s('versions.title'),
@@ -603,6 +611,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             }}
             spaces={spaceChoices}
             reusable={reusable}
+            glossary={glossary}
             labels={labels}
             filePath={filePath}
             review={state.review}

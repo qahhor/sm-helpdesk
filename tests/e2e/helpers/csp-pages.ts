@@ -112,6 +112,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/gaps`, path: '/ru/agent/kb/gaps', who: 'admin' },
   // Списки переводов (веха K5, поток А, задача 3): "Нужен перевод", "Устарели", "Машинные".
   { route: `${A}/kb/translations`, path: '/ru/agent/kb/translations', who: 'admin' },
+  // Глоссарий статей (веха K5, поток Б, задача 5): список, поиск и форма термина управляющего.
+  { route: `${A}/kb/glossary`, path: '/ru/agent/kb/glossary', who: 'admin' },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
   // Вход и одноразовые ссылки.

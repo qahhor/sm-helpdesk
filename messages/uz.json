@@ -1617,6 +1617,9 @@
             "comment_rejected": "Mijozning maqolaga izohi rad etildi",
             "regulation_bound": "Reglament modul va murojaat turiga bog'landi",
             "flagged_from_ticket": "Maqola murojaatdan belgilandi: tuzatish kerak",
+            "glossary_term_saved": "Maqolalar atamalar lug'atida atama saqlandi",
+            "glossary_term_deleted": "Maqolalar atamalar lug'atidan atama o'chirildi",
+            "glossary_imported": "Atamalar lug'ati glossary.csv faylidan ko'chirildi",
             "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi"
           }
         },
@@ -5510,7 +5513,8 @@
           "spaces": "Makonlar",
           "solutions": "Barcha yechimlar",
           "blocks": "Qayta ishlatiladigan bloklar",
-          "gaps": "Bilimlardagi bo'shliqlar"
+          "gaps": "Bilimlardagi bo'shliqlar",
+          "glossary": "Maqolalar atamalar lug'ati"
         },
         "listLabel": "Bilimlar bazasi maqolalari",
         "columns": {
@@ -6102,7 +6106,70 @@
           }
         }
       },
-      "glossary": {},
+      "glossary": {
+        "kb": "Bilimlar bazasi",
+        "title": "Maqolalar atamalar lug'ati",
+        "intro": "Atamalar lug'ati barcha makonlar uchun umumiy. Maqola muharriri taqiqlangan variantlarni ajratib ko'rsatadi va atamani taklif qiladi, AI tarjimasi til juftligi atamalarini oladi. Izohlarni faqat xodimlar ko'radi.",
+        "introReader": "Atamalar lug'ati barcha makonlar uchun umumiy: maqola muharriri taqiqlangan variantlarni ajratib ko'rsatadi va atamani taklif qiladi. Lug'atni makon boshqaruvchisi tahrirlaydi.",
+        "listLabel": "Lug'at atamalari",
+        "columns": {
+          "term": "Atama",
+          "forbidden": "Yozilmaydi",
+          "allowed": "Mumkin",
+          "note": "Izoh",
+          "actions": "Amallar"
+        },
+        "edit": "Tahrirlash",
+        "editOf": "«{term}» atamasini tahrirlash",
+        "search": {
+          "label": "Lug'at bo'yicha qidiruv",
+          "submit": "Topish",
+          "reset": "Qidiruvni tozalash"
+        },
+        "empty": {
+          "title": "Hozircha atamalar yo'q",
+          "text": "Birinchi atamani quyidagi shakl orqali qo'shing.",
+          "textReader": "Atamalarni makon boshqaruvchisi qo'shadi.",
+          "searchTitle": "Hech narsa topilmadi",
+          "searchText": "Yozilishini tekshiring yoki boshqa tilda qidiring."
+        },
+        "form": {
+          "createTitle": "Yangi atama",
+          "editTitle": "«{term}» atamasini tahrirlash",
+          "hint": "Ruscha atama majburiy. Variantlarni har qatorga bittadan yozing, har bir tilga 10 tagacha. Variant atamani takrorlamaydi.",
+          "term": "Atama",
+          "forbidden": "Taqiqlangan variantlar",
+          "forbiddenHint": "Muharrir ularni ajratib ko'rsatadi va shu tildagi atamani taklif qiladi.",
+          "allowed": "Mumkin bo'lgan variantlar",
+          "allowedHint": "Ichida taqiqlangan so'z bo'lsa ham, muharrir ularni ajratib ko'rsatmaydi.",
+          "note": "Xodimlar uchun izoh",
+          "noteHint": "Muharrir maslahatida ko'rinadi. AI ga yuborilmaydi.",
+          "create": "Atama qo'shish",
+          "save": "Atamani saqlash",
+          "cancel": "Bekor qilish",
+          "delete": "Atamani o'chirish",
+          "deleteConfirm": "Atamani o'chirish. Maqolalar matni o'zgarmaydi, bu atamaning ajratilishi yo'qoladi."
+        },
+        "done": {
+          "created": "Atama qo'shildi.",
+          "saved": "Atama saqlandi.",
+          "deleted": "Atama o'chirildi."
+        },
+        "errors": {
+          "forbidden": "Lug'atni faqat makon boshqaruvchisi tahrirlaydi.",
+          "invalid_input": "Atamani tekshiring: ruschasi majburiy, 80 belgigacha, har bir tilga 10 tagacha variant. Variant atamaga teng bo'lmaydi va bir vaqtda ham mumkin, ham taqiqlangan bo'lmaydi.",
+          "not_found": "Atama topilmadi. Ehtimol, u allaqachon o'chirilgan.",
+          "conflict": "Bunday ruscha atama lug'atda allaqachon bor."
+        },
+        "hint": {
+          "found": "«{found}» lug'atga mos emas.",
+          "term": "Atama: «{term}».",
+          "noTerm": "Bu tilda lug'atda atama yo'q.",
+          "replace": "«{term}» bilan almashtirish",
+          "noReplace": "Qo'shimchali so'z: kerakli shaklda qo'lda almashtiring."
+        },
+        "readiness": "Atamalar lug'atga mos"
+      },
       "quality": {},
       "aiDraft": {},
       "links": {}

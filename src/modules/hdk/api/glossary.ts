@@ -188,6 +188,25 @@ export async function glossaryForEditor(ctx: StaffContext, input: unknown): Prom
   return withActor(ctx.actor, (tx) => glossaryForLocaleTx(tx, data.locale));
 }
 
+/** Строки файла глоссария, проверенные тем же правилом, что и экран; неверная строка: её номер (заголовок 1). */
+function glossaryRows(csv: string): { ok: true; values: GlossaryValue[] } | { ok: false; line: number } {
+  const parsed = parseGlossaryCsv(csv);
+  if (!parsed.ok) return parsed;
+  const values: GlossaryValue[] = [];
+  for (const row of parsed.rows) {
+    const value = normalize({ terms: { ru: row.ru, uz: row.uz, en: row.en }, note: row.note });
+    if (!value) return { ok: false, line: row.line };
+    values.push(value);
+  }
+  return { ok: true, values };
+}
+
+/** Проверка файла глоссария до записи (команда kb:glossary-import): число строк или номер неверной строки. */
+export function checkGlossaryCsv(csv: string): { ok: true; rows: number } | { ok: false; line: number } {
+  const result = glossaryRows(csv);
+  return result.ok ? { ok: true, rows: result.values.length } : result;
+}
+
 /**
  * Перенос glossary.csv в глоссарий статей (задача 7; вопрос 6 плана K5, решение 0245): только система (команда hub
  * kb:glossary-import). Нового термина нет: создаётся. Термин уже есть (русский без учёта регистра): дописываются
@@ -197,15 +216,13 @@ export async function glossaryForEditor(ctx: StaffContext, input: unknown): Prom
  */
 export async function importGlossary(system: SystemActor, csv: string, opts: { dryRun?: boolean } = {}): Promise<{ created: number; updated: number; skipped: number }> {
   if (system.type !== 'system') throw new HdkError('forbidden');
-  const parsed = parseGlossaryCsv(csv);
-  if (!parsed.ok) throw new HdkError('invalid_input');
-  const rows = parsed.rows.map((row) => ({ row, value: normalize({ terms: { ru: row.ru, uz: row.uz, en: row.en }, note: row.note }) }));
-  if (rows.some(({ value }) => value === null)) throw new HdkError('invalid_input');
+  const rows = glossaryRows(csv);
+  if (!rows.ok) throw new HdkError('invalid_input');
   try {
     return await withActor(system, async (tx) => {
       const known = new Map((await glossaryTermsTx(tx)).map((term) => [glossaryKey(term.terms.ru ?? ''), term]));
       const counts = { created: 0, updated: 0, skipped: 0 };
-      for (const { value } of rows as { value: GlossaryValue }[]) {
+      for (const value of rows.values) {
         const key = glossaryKey(value.terms.ru);
         const current = known.get(key);
         if (!current) {
@@ -230,7 +247,7 @@ export async function importGlossary(system: SystemActor, csv: string, opts: { d
         known.set(key, { termId: current.termId, ...merged });
         counts.updated++;
       }
-      if (!opts.dryRun) await writeAudit(tx, { action: 'kb.glossary_imported', objectType: 'kb_glossary_term', diff: { ...counts, rows: rows.length } });
+      if (!opts.dryRun) await writeAudit(tx, { action: 'kb.glossary_imported', objectType: 'kb_glossary_term', diff: { ...counts, rows: rows.values.length } });
       return counts;
     });
   } catch (error) {

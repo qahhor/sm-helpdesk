@@ -207,6 +207,8 @@ export async function seedEverything() {
   // Регламент поддержки и его привязка к типу обращения (веха K4, поток Г, задача 11): клиенту ни одной строки.
   const regulation = (await pools.root.query(`insert into hdk_articles (audience, original_locale, type) values ('internal', 'ru', 'regulation') returning article_id`)).rows[0].article_id;
   await pools.root.query(`insert into hdk_regulation_bindings (article_id, ticket_type) values ($1, 'bug')`, [regulation]);
+  // Глоссарий статей (веха K5, поток Б, миграция 0226): термин с вариантами; клиенту, посетителю и агенту ни одной строки.
+  await pools.root.query(`insert into hdk_glossary_terms (terms, forbidden, note) values ('{"ru": "заказ", "uz": "buyurtma", "en": "order"}', '{"ru": ["заявка"]}', 'Термин бренда')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).

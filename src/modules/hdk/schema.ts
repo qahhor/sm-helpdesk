@@ -817,3 +817,26 @@ export const kbCdnPurges = pgTable('hdk_cdn_purges', {
   failedOn: timestamp('failed_on', { withTimezone: true }),
   ...stampColumns,
 });
+
+// --- Веха K5, поток Б, задача 5: глоссарий статей (KB-40; миграция 0226, решение 0241) ---
+
+/** Строки термина по языкам: русский обязателен (ограничение hdk_glossary_terms_c1). */
+export type GlossaryTerms = { ru: string; uz?: string; en?: string };
+/** Варианты по языкам: только заданные языки, у каждого 1-10 строк. */
+export type GlossaryVariants = Partial<Record<Locale, string[]>>;
+
+/**
+ * Термин глоссария статей: общий для всех пространств. Читают сотрудники с уровнем 1 и система, пишут управляющий
+ * (уровень 5 хотя бы в одном пространстве) и система; клиенту, посетителю и AI-сотруднику закрыт.
+ */
+export const kbGlossaryTerms = pgTable('hdk_glossary_terms', {
+  termId: uuid('term_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  terms: jsonb('terms').$type<GlossaryTerms>().notNull(),
+  allowed: jsonb('allowed').$type<GlossaryVariants>().notNull().default({}),
+  forbidden: jsonb('forbidden').$type<GlossaryVariants>().notNull().default({}),
+  /** Пояснение для сотрудников; в модель не уходит. */
+  note: text('note'),
+  ...stampColumns,
+});

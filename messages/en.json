@@ -1616,7 +1616,10 @@
             "comment_published": "Client comment on an article published",
             "comment_rejected": "Client comment on an article declined",
             "regulation_bound": "Regulation bound to a module and request type",
-            "flagged_from_ticket": "Article flagged from a request: needs a fix"
+            "flagged_from_ticket": "Article flagged from a request: needs a fix",
+            "glossary_term_saved": "Article glossary term saved",
+            "glossary_term_deleted": "Article glossary term deleted",
+            "glossary_imported": "Glossary imported from glossary.csv"
           }
         },
         "words": {
@@ -5505,7 +5508,8 @@
           "spaces": "Spaces",
           "solutions": "All solutions",
           "blocks": "Reusable blocks",
-          "gaps": "Knowledge gaps"
+          "gaps": "Knowledge gaps",
+          "glossary": "Article glossary"
         },
         "listLabel": "Knowledge base articles",
         "columns": {
@@ -6039,7 +6043,70 @@
         }
       },
       "translations": {},
-      "glossary": {},
+      "glossary": {
+        "kb": "Knowledge base",
+        "title": "Article glossary",
+        "intro": "The glossary is shared by all spaces. The article editor highlights forbidden variants and suggests the term, and AI translation gets the terms of the language pair. Only staff see the notes.",
+        "introReader": "The glossary is shared by all spaces: the article editor highlights forbidden variants and suggests the term. A space manager can edit the glossary.",
+        "listLabel": "Glossary terms",
+        "columns": {
+          "term": "Term",
+          "forbidden": "Do not write",
+          "allowed": "Allowed",
+          "note": "Note",
+          "actions": "Actions"
+        },
+        "edit": "Edit",
+        "editOf": "Edit the term \"{term}\"",
+        "search": {
+          "label": "Search the glossary",
+          "submit": "Search",
+          "reset": "Clear search"
+        },
+        "empty": {
+          "title": "No terms yet",
+          "text": "Add the first term with the form below.",
+          "textReader": "A space manager adds terms.",
+          "searchTitle": "Nothing found",
+          "searchText": "Check the spelling or search in another language."
+        },
+        "form": {
+          "createTitle": "New term",
+          "editTitle": "Edit the term \"{term}\"",
+          "hint": "The Russian term is required. Write variants one per line, up to 10 per language. A variant does not repeat the term.",
+          "term": "Term",
+          "forbidden": "Forbidden variants",
+          "forbiddenHint": "The editor highlights them and suggests the term of this language.",
+          "allowed": "Allowed variants",
+          "allowedHint": "The editor does not highlight them, even when a forbidden word is inside.",
+          "note": "Note for staff",
+          "noteHint": "Shown in the editor hint. Not sent to AI.",
+          "create": "Add term",
+          "save": "Save term",
+          "cancel": "Cancel",
+          "delete": "Delete term",
+          "deleteConfirm": "Delete the term. Article text does not change, the highlight of this term goes away."
+        },
+        "done": {
+          "created": "Term added.",
+          "saved": "Term saved.",
+          "deleted": "Term deleted."
+        },
+        "errors": {
+          "forbidden": "Only a space manager edits the glossary.",
+          "invalid_input": "Check the term: Russian is required, up to 80 characters, up to 10 variants per language. A variant does not match the term and is never both allowed and forbidden.",
+          "not_found": "Term not found. It may have been deleted already.",
+          "conflict": "This Russian term is already in the glossary."
+        },
+        "hint": {
+          "found": "\"{found}\" does not follow the glossary.",
+          "term": "Term: \"{term}\".",
+          "noTerm": "The glossary has no term in this language.",
+          "replace": "Replace with \"{term}\"",
+          "noReplace": "A word form with an ending: replace it by hand in the right form."
+        },
+        "readiness": "Terms follow the glossary"
+      },
       "quality": {},
       "aiDraft": {},
       "links": {}

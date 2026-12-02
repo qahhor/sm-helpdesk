@@ -110,6 +110,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/review/[number]`, path: '/ru/agent/kb/review/{solution}', who: 'admin', walk: true },
   // Пробелы в знаниях (веха K4, задача 5): список по частоте с фильтрами.
   { route: `${A}/kb/gaps`, path: '/ru/agent/kb/gaps', who: 'admin' },
+  // Глоссарий статей (веха K5, поток Б, задача 5): список, поиск и форма термина управляющего.
+  { route: `${A}/kb/glossary`, path: '/ru/agent/kb/glossary', who: 'admin' },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
   // Вход и одноразовые ссылки.

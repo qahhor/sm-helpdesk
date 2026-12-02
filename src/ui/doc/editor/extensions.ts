@@ -15,6 +15,7 @@ import { Dropcursor, Gapcursor, UndoRedo } from '@tiptap/extensions';
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { CALLOUT_TONES, CAPTION_MAX, HEADING_LEVELS, ID_NODE_TYPES, isAllowedHref, isFileId } from '@/modules/hdk/api/doc-rules';
+import { type GlossaryConfig, GlossaryHighlight } from './glossary-highlight';
 import { InternalCopy } from './internal-copy';
 import { PendingSelection } from './pending-selection';
 import { ReusableBlock } from './reusable-block';
@@ -411,6 +412,8 @@ export type SolutionExtensionOptions = {
   nodeLabels?: NodeLabels;
   /** Веха K1: дополнительные расширения редактора (команда "/"). */
   extra?: Extensions;
+  /** Веха K5: глоссарий для подсветки терминов (UX-W-15). Без него подсветки нет, глоссарий можно задать метой позже. */
+  glossary?: GlossaryConfig;
 };
 
 // Подсветка находок проверки FR-SOL-04 (план M5, задача 4): блоки с находками получают класс doc-finding.
@@ -478,6 +481,8 @@ export function createSolutionExtensions(options: SolutionExtensionOptions = {})
     InternalCopy,
     StableIds,
     Findings,
+    // Веха K5, поток Б, задача 6: подсветка терминов не по глоссарию поверх текста (документ не меняется).
+    GlossaryHighlight.configure(options.glossary ?? { terms: [], locale: 'ru' }),
     // Клавиша сразу после щелчка правит место щелчка, а не прежнее место курсора.
     PendingSelection,
     UndoRedo,

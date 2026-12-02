@@ -6097,7 +6097,15 @@
           "invalid_input": "Atamani tekshiring: ruschasi majburiy, 80 belgigacha, har bir tilga 10 tagacha variant. Variant atamaga teng bo'lmaydi va bir vaqtda ham mumkin, ham taqiqlangan bo'lmaydi.",
           "not_found": "Atama topilmadi. Ehtimol, u allaqachon o'chirilgan.",
           "conflict": "Bunday ruscha atama lug'atda allaqachon bor."
-        }
+        },
+        "hint": {
+          "found": "«{found}» lug'atga mos emas.",
+          "term": "Atama: «{term}».",
+          "noTerm": "Bu tilda lug'atda atama yo'q.",
+          "replace": "«{term}» bilan almashtirish",
+          "noReplace": "Qo'shimchali so'z: kerakli shaklda qo'lda almashtiring."
+        },
+        "readiness": "Atamalar lug'atga mos"
       },
       "quality": {},
       "aiDraft": {},

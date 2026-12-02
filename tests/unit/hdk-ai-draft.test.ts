@@ -190,3 +190,14 @@ test('решение владельца 0245 п. 3: подпись изобра�
   expect(input).toContain('ВИДЕО-МЕТКА');
   for (const absent of ['ALT-МЕТКА', '0190f000-0000-7000-8000-0000000000c1', 'abcdefghijk']) expect(input, absent).not.toContain(absent);
 });
+
+test('M3: адрес внутри текста статьи-источника уходит в черновик меткой, как у проверки качества', () => {
+  const input = assembleArticleDraftData({
+    type: 'solution',
+    locale: 'ru',
+    source: { kind: 'article', title: 'Сервер https://srv.example.uz/x', summary: 'См. www.example.uz', blocks: [{ kind: 'paragraph', text: 'Откройте https://srv.example.uz/x или docs.example.uz/a' }] },
+  });
+  expect(input).not.toMatch(/srv\.example|www\.example|docs\.example/u);
+  expect(input).toContain('<title>Сервер [ссылка]</title>');
+  expect(input).toContain('<block kind="paragraph">Откройте [ссылка] или [ссылка]</block>');
+});

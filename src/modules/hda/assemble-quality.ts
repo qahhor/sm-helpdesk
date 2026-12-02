@@ -3,7 +3,7 @@ import type { ArticleType } from '@/modules/hdk/pref';
 import { scanText } from '@/modules/hdc/pref';
 import type { QualityBlock } from '@/modules/hdk/quality-plan';
 import type { Redaction } from './assemble';
-import { escapeData, orgRedactions, REDACTED, redactTerms, sanitizeForAi } from './util';
+import { escapeData, orgRedactions, REDACTED, redactTerms, replaceAddresses, sanitizeForAi } from './util';
 
 // Модуль hda: вход модели проверки качества статьи (веха K5, поток В, задача 8; цель kb_quality; ТЗ 14.3 с решением
 // владельца 0245: "текст версии статьи любого вида без адресов ссылок и изображений, её вид, язык и версия Smartup").
@@ -16,12 +16,6 @@ import { escapeData, orgRedactions, REDACTED, redactTerms, sanitizeForAi } from 
 // В типе входа нет заметок для сотрудников, замечаний рецензентов, комментариев и оценок читателей, автора, истории
 // версий, источников статьи и глоссария: их нельзя передать по ошибке.
 
-/** Адрес внутри текста (ссылка, почта, голый домен): в модель не уходит, на его месте метка. */
-const ADDRESSES = [
-  /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/giu,
-  /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?:\/[^\s<>"'«»]*)?(?![\p{L}\p{N}_-])/giu,
-];
-const ADDRESS_LABEL = '[ссылка]';
 /** Версия Smartup в атрибуте: только цифры и точки, не длиннее 20 знаков (как PRODUCT_VERSION_PATTERN). */
 const VERSION_MAX = 20;
 
@@ -40,9 +34,7 @@ function redactionTerms(redaction: Redaction): Term[] {
  * затем экранирование.
  */
 function text(value: string, terms: readonly Term[]): string {
-  let out = sanitizeForAi(terms.length > 0 ? redactTerms(scanText(value), terms) : value);
-  for (const regex of ADDRESSES) out = out.replace(regex, ADDRESS_LABEL);
-  return escapeData(out);
+  return escapeData(replaceAddresses(sanitizeForAi(terms.length > 0 ? redactTerms(scanText(value), terms) : value)));
 }
 
 const quoted = (value: string) => escapeData(value).replace(/"/g, '&quot;');

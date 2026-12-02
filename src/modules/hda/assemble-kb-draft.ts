@@ -1,7 +1,7 @@
 import { scanText } from '@/modules/hdc/pref';
 import type { DraftMessage, Redaction } from './assemble';
 import { AI_INPUT_MAX_CHARS } from './pref';
-import { clip, escapeData, messageTag, orgRedactions, REDACTED, redactTerms, sanitizeForAi } from './util';
+import { clip, escapeData, messageTag, orgRedactions, REDACTED, redactTerms, replaceAddresses, sanitizeForAi } from './util';
 
 // Модуль hda: вход модели для черновика статьи с Claude (веха K5, задача 11; KB-11, решение 17 плана K5; 14.3 ТЗ,
 // решение владельца 0245). В типах только разрешённое:
@@ -25,7 +25,8 @@ export type DraftSource =
 export const DRAFT_ARTICLE_LIMITS = { blocks: 60, chars: 20_000 } as const;
 const KIND = /^[a-z_]{1,20}$/;
 
-const plain = (text: string) => escapeData(sanitizeForAi(scanText(text)));
+/** Текст статьи-источника в том же виде, что у проверки качества: очистка, адреса меткой, экранирование (0244, B-M3). */
+const plain = (text: string) => escapeData(replaceAddresses(sanitizeForAi(scanText(text))));
 
 function cleanTicketText(text: string, redaction: Redaction): string {
   const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];

@@ -37,6 +37,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb');
   const l = await getTranslations('agent.kb.list');
+  const linksNav = await getTranslations('agent.kb.links');
   const media = await getTranslations('agent.kb.media');
   const translations = await getTranslations('agent.kb.translations');
   const s = await getTranslations('agent.solutions');
@@ -118,6 +119,10 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
               {l('links.gaps')}
             </Link>
           )}
+          {/* Веха K5, задача 12: нерабочие ссылки опубликованных статей видимых пространств. */}
+          <Link href="/agent/kb/links" className="text-link underline-offset-2 hover:underline">
+            {linksNav('nav')}
+          </Link>
           <Link href="/agent/solutions" className="text-link underline-offset-2 hover:underline">
             {l('links.solutions')}
           </Link>

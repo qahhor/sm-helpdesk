@@ -39,6 +39,7 @@ import { ReviewNotes } from '../../kb/_flow/ReviewNotes';
 import type { NotAllowedReason, ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
 import { TranslationSideBySide } from './TranslationSideBySide';
+import { LinkChecks } from './LinkChecks';
 import { PendingRefresh } from './PendingRefresh';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
@@ -259,6 +260,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     </>
   ) : null;
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
+  // Черновик статьи с Claude из статьи или заметки о релизе (веха K5, задача 11): без переписки обращений свои тексты.
+  const ad = await getTranslations('agent.kb.aiDraft');
   const viewLabels = {
     warning: s('view.warning'),
     info: s('view.info'),
@@ -436,7 +439,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     locale: state.locale,
     labels: { found: gl('hint.found', { found: '{found}' }), term: gl('hint.term', { term: '{term}' }), noTerm: gl('hint.noTerm'), replace: gl('hint.replace', { term: '{term}' }), noReplace: gl('hint.noReplace') },
   };
-  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness'), glossary: gl('readiness') };
+  // Веха K5, поток Г: ссылки статьи (задача 12) и снимки из старой версии Smartup (задача 13), оба предупреждением.
+  const lk = await getTranslations('agent.kb.links');
+  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness'), glossary: gl('readiness'), links: lk('readiness.links'), screenshots: lk('readiness.screenshots') };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
     title: s('versions.title'),
@@ -530,7 +535,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
         {draftAi === 'pending' && (
           <>
-            <Alert tone="info">{s('fromTicket.pending')}</Alert>
+            <Alert tone="info">{threads.length > 0 ? s('fromTicket.pending') : ad('pending')}</Alert>
             <PendingRefresh />
           </>
         )}
@@ -539,9 +544,14 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             {s(`fromTicket.ai.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}
           </Alert>
         )}
+        {draftAi && ['not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'].includes(draftAi) && threads.length === 0 && (
+          <Alert tone={draftAi === 'not_confident' || draftAi === 'failed' ? 'danger' : 'info'} data-testid="draft-ai-status">
+            {ad(`status.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}
+          </Alert>
+        )}
         {!translation && state.current.isMachine && (
           <p data-testid="machine-mark">
-            <StatusLabel tone="purple">{s('versions.machine')}</StatusLabel> <span className="text-sm text-secondary-foreground">{s('fromTicket.machineHint')}</span>
+            <StatusLabel tone="purple">{s('versions.machine')}</StatusLabel> <span className="text-sm text-secondary-foreground">{threads.length > 0 ? s('fromTicket.machineHint') : ad('machineHint')}</span>
           </p>
         )}
         {translation && !state.archived && (
@@ -670,6 +680,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               {s('archive.submit')}
             </Button>
           </form>
+        )}
+
+        {state.canWrite && !state.archived && (
+          <LinkChecks staff={staff} number={state.number} locale={state.locale} versionId={state.current.versionId} />
         )}
 
         {!translation && (

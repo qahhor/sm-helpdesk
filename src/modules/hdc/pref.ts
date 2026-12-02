@@ -358,6 +358,8 @@ export const AUDIT_ACTIONS = [
   'kb.glossary_term_saved',
   'kb.glossary_term_deleted',
   'kb.glossary_imported',
+  // Черновик статьи с Claude (веха K5, поток Г, задача 11; KB-11, решение 17 плана K5): запрос автора с источником.
+  'kb.ai_draft_requested',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

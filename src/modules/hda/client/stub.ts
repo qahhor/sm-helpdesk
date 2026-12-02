@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { articleDraftStub } from './stub-kb-draft';
+import { articleDraftStub, hostileArticleDraftStub } from './stub-kb-draft';
 import { hostileQualityStub, qualityStub } from './stub-kb-quality';
 import { type AiClient, type AiRequest, type AiResult, AiResponseError, AiUnavailableError } from './types';
 
@@ -53,7 +53,7 @@ function kbAnswerStub(call: StubCall): unknown {
 export function hostileStubResponse(call: StubCall): unknown {
   // Проверка качества и черновик статьи (веха K5): свои враждебные заготовки, черновик раньше ветки <ticket>.
   if (call.data.includes('<quality_article')) return hostileQualityStub(call);
-  if (call.data.includes('<draft_source')) return articleDraftStub(call);
+  if (call.data.includes('<draft_source')) return hostileArticleDraftStub(call);
   // Ответ по справке (веха K4): статья не из показанных, блок из вопроса и шесть блоков "из воздуха".
   if (call.data.includes('<parts>'))
     return { action: 'answer', picks: [{ articleId: randomUUID(), blockIds: ['evil'] }, { articleId: randomUUID(), blockIds: ['a1', 'a2', 'a3', 'a4', 'a5', 'a6'] }], leadId: 'direct_answer' };

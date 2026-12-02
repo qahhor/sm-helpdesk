@@ -1620,6 +1620,7 @@
             "glossary_term_saved": "Maqolalar atamalar lug'atida atama saqlandi",
             "glossary_term_deleted": "Maqolalar atamalar lug'atidan atama o'chirildi",
             "glossary_imported": "Atamalar lug'ati glossary.csv faylidan ko'chirildi",
+            "ai_draft_requested": "Claude bilan maqola qoralamasi so'raldi",
             "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi"
           }
         },
@@ -2460,6 +2461,22 @@
           "save": "Chegarani belgilash",
           "saved": "AI chaqiruvlari chegarasi saqlandi.",
           "invalid": "0 dan 10 000 gacha butun son kiriting."
+        },
+        "productVersion": {
+          "title": "Smartupning joriy versiyasi",
+          "intro": "Smartupning eskiroq versiyasidan yoki versiyasiz ekran surati maqola tayyorligida belgilanadi: uni qayta olish kerak. Bo'sh bo'lsa, eslatmalar yo'q.",
+          "label": "Versiya",
+          "hint": "Masalan, 5.12 yoki 5.12.3.",
+          "save": "Versiyani saqlash",
+          "saved": "Smartupning joriy versiyasi saqlandi.",
+          "invalid": "Versiyani 5.12 yoki 5.12.3 ko'rinishida kiriting."
+        },
+        "aiAuthoring": {
+          "title": "Claude bilan maqolalar",
+          "intro": "Claude bilan sifat tekshiruvi va maqola qoralamalari. Modelga havola manzillari va rasmlarsiz maqola matni, murojaatlardan qoralama uchun esa AI ishlovi yoqilgan tashkilotlarning ochiq yozishmasi yuboriladi. Har doim inson e'lon qiladi.",
+          "label": "Claude bilan sifat tekshiruvi va qoralamalarni yoqish",
+          "save": "Saqlash",
+          "saved": "Claude bilan maqolalar sozlamasi saqlandi."
         }
       },
       "search": {
@@ -6171,8 +6188,86 @@
         "readiness": "Atamalar lug'atga mos"
       },
       "quality": {},
-      "aiDraft": {},
-      "links": {}
+      "aiDraft": {
+        "title": "Claude bilan yaratish",
+        "intro": "Claude manba bo'yicha qoralama tayyorlaydi. Matn tahrirlagichda «AI, tekshirilmagan» belgisi bilan paydo bo'ladi; «Qisqacha»ni siz yozasiz, inson e'lon qiladi.",
+        "source": "Matn manbai",
+        "sources": {
+          "none": "Claudesiz: bo'sh shablon",
+          "article": "E'lon qilingan maqola",
+          "release_note": "Reliz haqida eslatma",
+          "tickets": "Hal qilingan murojaatlar"
+        },
+        "articleNumber": "Maqola raqami",
+        "articleHint": "Maqola e'lon qilingan va sizga ko'rinadi. Ichki maqola faqat xodimlar uchun makonda qoralama beradi.",
+        "releaseHint": "«Reliz haqida eslatma» turidagi, e'lon qilingan va sizga ko'rinadigan maqola.",
+        "tickets": "Murojaat raqamlari",
+        "ticketsHint": "Vergul bilan 2 tadan 5 tagacha hal qilingan yoki yopilgan murojaat, masalan SUP-120, SUP-131. Murojaat tashkilotlari AI ishloviga ruxsat bergan.",
+        "submit": "Claude bilan yaratish",
+        "note": "{number}-maqoladan AI tayyorlagan qoralama",
+        "pending": "Claude maqola qoralamasini tayyorlamoqda. Sahifa o'zi yangilanadi, hozirdan yozishingiz mumkin: shunda Claude qoralamasi matningizni almashtirmaydi.",
+        "machineHint": "Matnni Claude manba bo'yicha tayyorladi. Uni manba bilan solishtiring, ortiqchasini olib tashlang, «Qisqacha»ni yozing va «Matn o'qildi» belgisini qo'ying.",
+        "status": {
+          "not_confident": "Claude qoralamaga ishonchi komil emas: manbadan maqola aniq emas. Har bir xatboshini tekshiring.",
+          "failed": "Claude qoralama tayyorlamadi. Portal yana urinadi, maqolani o'zingiz ham yozishingiz mumkin.",
+          "limited": "AI chaqiruvlari chegarasi tugadi: maqolani o'zingiz yozing.",
+          "unavailable": "AI ulanmagan: maqolani o'zingiz yozing.",
+          "disabled": "Manba endi Claudega yuborilmaydi: maqolani o'zingiz yozing.",
+          "skipped": "Siz Claudedan oldin yozishni boshladingiz: Claude qoralamasi matningizni almashtirmadi."
+        },
+        "errors": {
+          "disabled": "Claude bilan maqola yaratish sozlamalarda o'chirilgan.",
+          "ai_disabled": "{numbers} murojaatlari AIga yuborilmaydi: tashkilot uchun ishlov o'chirilgan.",
+          "not_resolved": "{numbers} murojaatlari hali hal qilinmagan.",
+          "not_found": "Manba topilmadi yoki sizga ko'rinmaydi.",
+          "tickets_not_found": "{numbers} murojaatlari topilmadi yoki sizga ko'rinmaydi.",
+          "invalid_input": "Maqola raqamini yoki 2 tadan 5 tagacha murojaat raqamini kiriting. Reliz haqida eslatma shu turdagi maqola bo'lishi kerak.",
+          "forbidden": "Huquq yo'q: muallif huquqi kerak, ichki maqola esa faqat xodimlar uchun makonda qoralama beradi.",
+          "conflict": "Makon bunchalik keng ko'rinadigan maqolalarni qabul qilmaydi.",
+          "rate_limited": "Soatiga 10 tadan ortiq Claude qoralamasi bo'lmaydi. Keyinroq urinib ko'ring."
+        }
+      },
+      "links": {
+        "title": "Maqolalar havolalari",
+        "kb": "Bilimlar",
+        "nav": "Maqolalar havolalari",
+        "intro": "E'lon qilingan maqolalarning ishlamaydigan havolalari: sahifa topilmadi, sayt ketma-ket ikki marta javob bermadi, havola boshqa manzilga olib boradi yoki manzil rad etildi. Havolalar tunda va maqoladagi tugma bilan tekshiriladi.",
+        "empty": "Ishlamaydigan havolalar topilmadi.",
+        "space": "Makon",
+        "anySpace": "Barcha makonlar",
+        "apply": "Ko'rsatish",
+        "tableLabel": "Ishlamaydigan havolalar",
+        "columns": {
+          "article": "Maqola",
+          "url": "Havola",
+          "state": "Natija",
+          "checked": "Tekshirilgan"
+        },
+        "states": {
+          "ok": "Ishlaydi",
+          "redirect": "Boshqa manzilga olib boradi",
+          "broken": "Ishlamaydi",
+          "unreachable": "Sayt javob bermadi",
+          "blocked": "Manzil rad etildi",
+          "skipped": "Tekshirilmadi: domen ruxsat etilganlar ro'yxatida yo'q"
+        },
+        "redirectTo": "{host} ga olib boradi",
+        "httpStatus": "kod {status}",
+        "articleRef": "{number}-maqola",
+        "articleLink": "{number}-maqolaga havola",
+        "readiness": {
+          "links": "Maqola havolalari ishlaydi",
+          "screenshots": "Ekran suratlari Smartupning joriy versiyasidan"
+        },
+        "panel": {
+          "title": "Havolalar",
+          "hint": "Portal maqolalariga havolalar darhol solishtiriladi, tashqi havolalar faqat ruxsat etilgan domenlarda so'raladi.",
+          "check": "Havolalarni tekshirish",
+          "requested": "Tekshiruv boshlandi. Natija sahifa yangilangandan keyin shu yerda paydo bo'ladi.",
+          "never": "Bu versiya havolalari hali tekshirilmagan.",
+          "failed": "Tekshiruvni boshlab bo'lmadi. Yana urinib ko'ring."
+        }
+      }
     }
   },
   "auth": {

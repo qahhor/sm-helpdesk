@@ -350,6 +350,8 @@ test('собранный worker.mjs запускается без каталог
     { name: 'kb.feedback_apply', cron: '* * * * *', timezone: 'UTC' },
     { name: 'kb.freshness', cron: '12 7 * * *', timezone: 'Asia/Tashkent' },
     { name: 'kb.gaps', cron: '50 4 * * *', timezone: 'Asia/Tashkent' },
+    // Ночной обход ссылок опубликованных статей (веха K5, задача 12).
+    { name: 'kb.links', cron: '25 2 * * *', timezone: 'Asia/Tashkent' },
     { name: 'kb.publish_due', cron: '* * * * *', timezone: 'UTC' },
     { name: 'kb.reconcile', cron: '30 3 * * *', timezone: 'Asia/Tashkent' },
     { name: 'maintenance.cleanup', cron: '0 3 * * *', timezone: 'Asia/Tashkent' },

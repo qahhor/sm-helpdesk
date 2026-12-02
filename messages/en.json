@@ -1620,6 +1620,7 @@
             "glossary_term_saved": "Article glossary term saved",
             "glossary_term_deleted": "Article glossary term deleted",
             "glossary_imported": "Glossary imported from glossary.csv",
+            "ai_draft_requested": "Article draft requested from Claude",
             "translation_confirmed": "Machine translation of an article confirmed"
           }
         },
@@ -2460,6 +2461,22 @@
           "save": "Set limit",
           "saved": "AI call limit saved.",
           "invalid": "Enter a whole number from 0 to 10,000."
+        },
+        "productVersion": {
+          "title": "Current Smartup version",
+          "intro": "A screenshot from an older Smartup version or without a version is flagged in article readiness: it is worth retaking. Empty: no reminders.",
+          "label": "Version",
+          "hint": "For example, 5.12 or 5.12.3.",
+          "save": "Save version",
+          "saved": "Current Smartup version saved.",
+          "invalid": "Enter a version like 5.12 or 5.12.3."
+        },
+        "aiAuthoring": {
+          "title": "Articles with Claude",
+          "intro": "Quality checks and article drafts with Claude. The model receives the article text without link addresses and images, and for a draft from requests the public conversation of organizations with AI processing enabled. A person always publishes.",
+          "label": "Turn on quality checks and drafts with Claude",
+          "save": "Save",
+          "saved": "Articles with Claude setting saved."
         }
       },
       "search": {
@@ -6171,8 +6188,86 @@
         "readiness": "Terms follow the glossary"
       },
       "quality": {},
-      "aiDraft": {},
-      "links": {}
+      "aiDraft": {
+        "title": "Create with Claude",
+        "intro": "Claude prepares a draft from a source. The text appears in the editor marked \"AI, not reviewed\"; you write the summary, a person publishes.",
+        "source": "Text source",
+        "sources": {
+          "none": "Without Claude: empty template",
+          "article": "Published article",
+          "release_note": "Release note",
+          "tickets": "Resolved requests"
+        },
+        "articleNumber": "Article number",
+        "articleHint": "The article is published and visible to you. An internal article gives a draft only in a staff-only space.",
+        "releaseHint": "An article of the \"Release note\" type, published and visible to you.",
+        "tickets": "Request numbers",
+        "ticketsHint": "2 to 5 resolved or closed requests separated by commas, for example SUP-120, SUP-131. The organizations of the requests allow AI processing.",
+        "submit": "Create with Claude",
+        "note": "Draft prepared by AI from article {number}",
+        "pending": "Claude is preparing the article draft. The page will refresh by itself, and you can start writing now: then the Claude draft will not replace your text.",
+        "machineHint": "Claude prepared this text from the source. Compare it with the source, remove anything extra, write the summary and tick \"Text read\".",
+        "status": {
+          "not_confident": "Claude is not sure about the draft: the article is unclear from the source. Check every paragraph.",
+          "failed": "Claude did not prepare a draft. The portal will try again, or you can write the article yourself.",
+          "limited": "The AI call limit is used up: write the article yourself.",
+          "unavailable": "AI is not connected: write the article yourself.",
+          "disabled": "The source is no longer sent to Claude: write the article yourself.",
+          "skipped": "You started writing before Claude: the Claude draft did not replace your text."
+        },
+        "errors": {
+          "disabled": "Creating articles with Claude is turned off in settings.",
+          "ai_disabled": "Requests {numbers} are not sent to AI: processing is turned off for the organization.",
+          "not_resolved": "Requests {numbers} are not resolved yet.",
+          "not_found": "The source was not found or is not visible to you.",
+          "tickets_not_found": "Requests {numbers} were not found or are not visible to you.",
+          "invalid_input": "Enter an article number or 2 to 5 request numbers. A release note must be an article of that type.",
+          "forbidden": "No rights: you need author rights, and an internal article gives a draft only in a staff-only space.",
+          "conflict": "The space does not accept articles visible this widely.",
+          "rate_limited": "No more than 10 drafts with Claude per hour. Try again later."
+        }
+      },
+      "links": {
+        "title": "Article links",
+        "kb": "Knowledge",
+        "nav": "Article links",
+        "intro": "Broken links in published articles: page not found, the site did not answer twice in a row, the link leads to another address or the address was rejected. Links are checked at night and with the button in the article.",
+        "empty": "No broken links found.",
+        "space": "Space",
+        "anySpace": "All spaces",
+        "apply": "Show",
+        "tableLabel": "Broken links",
+        "columns": {
+          "article": "Article",
+          "url": "Link",
+          "state": "Result",
+          "checked": "Checked"
+        },
+        "states": {
+          "ok": "Works",
+          "redirect": "Leads to another address",
+          "broken": "Broken",
+          "unreachable": "Site did not answer",
+          "blocked": "Address rejected",
+          "skipped": "Not checked: the domain is not in the allowed list"
+        },
+        "redirectTo": "leads to {host}",
+        "httpStatus": "code {status}",
+        "articleRef": "Article {number}",
+        "articleLink": "Link to article {number}",
+        "readiness": {
+          "links": "Article links work",
+          "screenshots": "Screenshots from the current Smartup version"
+        },
+        "panel": {
+          "title": "Links",
+          "hint": "Links to portal articles are checked at once, external links are requested only on allowed domains.",
+          "check": "Check links",
+          "requested": "The check has started. The result will appear here after you refresh the page.",
+          "never": "Links of this version have not been checked yet.",
+          "failed": "Could not start the check. Try again."
+        }
+      }
     }
   },
   "auth": {

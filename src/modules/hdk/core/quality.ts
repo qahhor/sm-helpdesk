@@ -134,6 +134,11 @@ export async function sourceOrgIdsTx(tx: Tx, articleId: string): Promise<string[
   return rows.map((row) => row.orgId);
 }
 
+/** Обращения-источники статьи с организацией (C1: из обращения берутся имена людей для вырезания). */
+export async function sourceTicketsTx(tx: Tx, articleId: string): Promise<{ orgId: string; ticketId: string }[]> {
+  return tx.selectDistinct({ orgId: kbArticleSources.orgId, ticketId: kbArticleSources.ticketId }).from(kbArticleSources).where(eq(kbArticleSources.articleId, articleId));
+}
+
 /** Была ли у статьи публикация на каком-нибудь языке (опубликованный текст прошёл проверку FR-SOL-04). */
 export async function everPublishedTx(tx: Tx, articleId: string): Promise<boolean> {
   const [row] = await tx

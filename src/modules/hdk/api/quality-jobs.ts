@@ -5,12 +5,11 @@ import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
-import { qualityFailureState, type QualityRunOutcome, requestQualityCheck } from '@/modules/hda/api/kb-quality';
-import { orgAiProfile } from '@/modules/hdu/api/orgs';
+import { qualityFailureState, type QualityRunOutcome, qualitySourceRedaction, requestQualityCheck } from '@/modules/hda/api/kb-quality';
 import { articleByIdTx } from '../core/translations';
 import { glossaryPairTx } from '../core/glossary';
 import { aiAuthoringEnabled } from './ai-authoring';
-import { docHashOf, everPublishedTx, finishReportTx, reportByIdTx, sourceOrgIdsTx, versionTextTx, writeReadyReportTx } from '../core/quality';
+import { docHashOf, everPublishedTx, finishReportTx, reportByIdTx, sourceTicketsTx, versionTextTx, writeReadyReportTx } from '../core/quality';
 import type { GlossaryTerm } from '../glossary-match';
 import { PRODUCT_VERSION_PATTERN } from '../pref';
 import { buildQualityBlocks, checkQualityFindings, glossaryFindings, qualityBlocksOf } from '../quality-plan';
@@ -47,12 +46,6 @@ async function currentProductVersion(system: SystemActor): Promise<string | null
   return value !== null && PRODUCT_VERSION_PATTERN.test(value) ? value : null;
 }
 
-/** Решение 16 ещё раз перед вызовом: AI-обработку организации могли выключить, пока задача ждала. */
-async function sourcesAllowAi(system: SystemActor, orgIds: readonly string[]): Promise<boolean> {
-  for (const orgId of orgIds) if ((await orgAiProfile(system, { orgId, userIds: [] }))?.isAiEnabled !== true) return false;
-  return true;
-}
-
 /** kb.quality: проверка версии статьи моделью и запись отчёта с замечаниями к блокам. */
 export async function runQualityJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT, deps: QualityDeps = ARTICLE_GLOSSARY): Promise<void> {
   const { versionId, reportId } = qualityJob.parse(data);
@@ -62,19 +55,23 @@ export async function runQualityJob(system: SystemActor, data: unknown, attempt:
     const version = await versionTextTx(tx, versionId);
     const article = version ? await articleByIdTx(tx, version.articleId) : null;
     if (!version || !article) return null;
-    const orgIds = (await everPublishedTx(tx, article.articleId)) ? [] : await sourceOrgIdsTx(tx, article.articleId);
-    return { report, version, article, orgIds };
+    const sources = (await everPublishedTx(tx, article.articleId)) ? [] : await sourceTicketsTx(tx, article.articleId);
+    return { report, version, article, sources };
   });
   if (!source) return;
   const { report, version, article } = source;
   const finish = (state: 'failed' | 'unavailable' | 'limited' | 'refused') => withActor(system, (tx) => finishReportTx(tx, reportId, state));
-  if (!(await aiAuthoringEnabled()) || !(await sourcesAllowAi(system, source.orgIds))) return finish('refused');
+  if (!(await aiAuthoringEnabled())) return finish('refused');
+  // Решение 16 ещё раз перед вызовом (AI-обработку организации могли выключить, пока задача ждала) и вырезание названия,
+  // ИНН и имён из текста неопубликованной статьи с обращениями-источниками (решение 0244, C1).
+  const sourceCheck = await qualitySourceRedaction(system, source.sources);
+  if (sourceCheck.status === 'refused') return finish('refused');
 
   const shown = buildQualityBlocks(version);
   const currentVersion = await currentProductVersion(system);
   let outcome: QualityRunOutcome;
   try {
-    outcome = await requestQualityCheck(system, { articleId: article.articleId, type: article.type, locale: version.locale, productVersion: version.productVersion, currentVersion, blocks: shown });
+    outcome = await requestQualityCheck(system, { articleId: article.articleId, type: article.type, locale: version.locale, productVersion: version.productVersion, currentVersion, blocks: shown, redaction: sourceCheck.redaction });
   } catch (error) {
     if (isLastAttempt(attempt)) await finish(qualityFailureState(error));
     throw error;

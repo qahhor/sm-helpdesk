@@ -4,6 +4,9 @@ import type { SystemActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { type ArticleType, QUALITY_FINDINGS_MAX, QUALITY_KINDS } from '@/modules/hdk/pref';
 import type { QualityBlock } from '@/modules/hdk/quality-plan';
+import { ticketSolutionSource } from '@/modules/hdt/api/solution-source';
+import { orgAiProfile } from '@/modules/hdu/api/orgs';
+import type { Redaction } from '../assemble';
 import { assembleQualityData } from '../assemble-quality';
 import { AiUnavailableError } from '../client/types';
 import { callAi } from './run';
@@ -43,7 +46,7 @@ export type QualityRunOutcome = { status: 'ok'; value: QualityAnswer; runId: str
  */
 export async function requestQualityCheck(
   system: SystemActor,
-  input: { articleId: string; type: ArticleType; locale: Locale; productVersion: string | null; currentVersion: string | null; blocks: readonly QualityBlock[] },
+  input: { articleId: string; type: ArticleType; locale: Locale; productVersion: string | null; currentVersion: string | null; blocks: readonly QualityBlock[]; redaction?: Redaction },
 ): Promise<QualityRunOutcome> {
   const outcome = await callAi(system, {
     purpose: 'kb_quality',
@@ -58,6 +61,30 @@ export async function requestQualityCheck(
   if (outcome.status === 'ok') return { status: 'ok', value: outcome.value, runId: outcome.runId, model: outcome.model };
   if (outcome.status === 'repeated') throw new Error('hda: повтор без detectRepeat');
   return outcome.status === 'limited' ? { status: 'limited' } : { status: 'unavailable' };
+}
+
+/**
+ * Источники неопубликованной статьи перед вызовом модели (решение 16 плана K5 и решение 0244, C1): AI-обработка каждой
+ * организации включена (иначе refused) и что вырезать из текста: название и ИНН организаций, имена людей обращений
+ * (автор, исполнитель, авторы публичных сообщений) и участников организаций, как у черновика решения (requestSolutionDraft).
+ * Обращения, которого больше нет, даёт только организацию и её участников.
+ */
+export async function qualitySourceRedaction(system: SystemActor, sources: readonly { orgId: string; ticketId: string }[]): Promise<{ status: 'refused' } | { status: 'ok'; redaction: Redaction }> {
+  const clientNames: string[] = [];
+  const staffNames: string[] = [];
+  const orgTerms: string[] = [];
+  const split = (name: string) => [name, ...name.split(/\s+/)];
+  for (const source of sources) {
+    const ticket = await ticketSolutionSource(system, { ticketId: source.ticketId });
+    const userIds = ticket ? [ticket.authorId, ...(ticket.assigneeId ? [ticket.assigneeId] : []), ...ticket.messages.flatMap((m) => (m.authorId ? [m.authorId] : []))] : [];
+    const profile = await orgAiProfile(system, { orgId: source.orgId, userIds: [...new Set(userIds)] });
+    if (!profile || !profile.isAiEnabled) return { status: 'refused' };
+    for (const person of profile.people) (person.isStaff ? staffNames : clientNames).push(...split(person.name));
+    clientNames.push(...profile.memberNames.flatMap(split));
+    orgTerms.push(profile.name, ...(profile.inn ? [profile.inn] : []));
+  }
+  const unique = (values: string[]) => [...new Set(values.filter((value) => value.trim().length > 0))];
+  return { status: 'ok', redaction: { clientNames: unique(clientNames), staffNames: unique(staffNames), orgTerms: unique(orgTerms) } };
 }
 
 /** Итог отчёта после последней неудачной попытки: модель не ответила (unavailable) или ответ не принят (failed). */

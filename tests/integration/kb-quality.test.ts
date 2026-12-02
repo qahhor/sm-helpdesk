@@ -4,6 +4,7 @@ import { AGENT_READ_TOOLS } from '@/modules/hda/pref';
 import { hostileStubResponse, setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
+import { createSolutionFromTicket } from '@/modules/hdk/api/from-ticket';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
 import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
 import { qualityReport, requestQuality, resolveFinding } from '@/modules/hdk/api/quality';
@@ -301,4 +302,31 @@ test('глоссарий статей из таблицы потока Б даё
   expect(data).not.toContain('Хранилище');
   expect(data).not.toContain('Storage');
   await pools.root.query(`delete from hdc_settings where code = 'kb.current_product_version'`);
+});
+
+test('C1: решение из обращения, черновик модели не пришёл: название организации и имена людей обращения в модель не уходят', async () => {
+  // Тема обращения с названием организации и именем клиента; в переписке пишет клиент, исполнитель сотрудник.
+  const { ticketId, number } = f.tickets.aOrg;
+  await pools.root.query(`update hdt_tickets set status = 'resolved', title = $2 where ticket_id = $1`, [ticketId, `${f.orgA.name}: Алишер не может распечатать чек`]);
+  await pools.root.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal) values ($1, $2, $3, 'client', 'Чек не печатается', false), ($1, $2, $4, 'staff', 'Проверим', false)`, [
+    f.orgA.orgId,
+    ticketId,
+    f.aUser.userId,
+    f.l1.userId,
+  ]);
+  let serial = 0;
+  const created = await createSolutionFromTicket(staffCtx(author), { number }, () => ({ what: 'Что видит пользователь', why: 'Почему так происходит', do: 'Что сделать' }), () => `c1q${String(++serial).padStart(7, '0')}`);
+  expect(created.created).toBe(true);
+  // Задача kb.draft не выполнялась (предел, сбой или автор начал писать): заголовок равен теме обращения.
+  const state = await current(created.number);
+  expect(state.current.title).toBe(`${f.orgA.name}: Алишер не может распечатать чек`);
+  // Автор дописал имя сотрудника и организацию в текст.
+  const doc = { version: 1 as const, blocks: [p('c1par00001', `Азиз проверил у ACME: чек не печатается, пишет Алишер`)] };
+  const saved = await saveSolutionDraft(staffCtx(author), { number: created.number, locale: 'ru', versionId: state.current.versionId, revision: state.current.revision, title: state.current.title, doc });
+  expect(saved.status).toBe('saved');
+  await check(created.number);
+  const data = stub.calls[0]!.data;
+  expect(data).not.toMatch(/ACME|Алишер|Азиз/u);
+  expect(data).toContain('<title>Организация: Клиент не может распечатать чек</title>');
+  expect(data).toContain('Сотрудник проверил у Организация: чек не печатается, пишет Клиент');
 });

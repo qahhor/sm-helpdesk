@@ -6199,6 +6199,7 @@
           "disabled": "Claude bilan tekshirishni administrator o'chirgan.",
           "unsaved": "Oxirgi tuzatish saqlanmoqda, keyin tekshirish mumkin.",
           "pending": "Claude maqolani tekshirmoqda. Izohlar shu yerda o'zi paydo bo'ladi.",
+          "overdue": "Tekshirish odatdagidan uzoq davom etmoqda. Sahifani keyinroq yangilang yoki tekshirishni qayta ishga tushiring.",
           "empty": "Claude tuzatadigan narsa topmadi.",
           "states": {
             "failed": "Claude javobi qabul qilinmadi. Keyinroq yana urinib ko'ring.",
@@ -6224,6 +6225,8 @@
           "applied": "Qo'llandi",
           "rejected": "Rad etildi",
           "stale": "Blok tekshiruvdan keyin o'zgargan",
+          "readonly": "Muharrir faqat o'qish uchun ochilgan yoki hali yuklanmoqda: hozir qo'llab bo'lmaydi.",
+          "notRecorded": "Matn qo'yildi, lekin qaror saqlanmadi. Qo'yishni bekor qiling yoki izohni rad eting.",
           "open": "Ochiq izohlar: {count}",
           "dropped": "Maqolada yo'q bloklarga izohlar tashlab yuborildi: {count}",
           "announce": {

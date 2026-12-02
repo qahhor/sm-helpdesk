@@ -7,18 +7,22 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { editorBlockJson, focusEditorBlock, replaceBlockText } from '@/ui/doc/editor/block-text';
+import { editorBlockJson, editorStatus, focusEditorBlock, replaceBlockText } from '@/ui/doc/editor/block-text';
 import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../../../kb/_flow/LiveRevision';
-import { type QualityActionResult, type QualityPanelReport, qualityReportAction, requestQualityAction, resolveFindingAction } from '../../actions/quality';
+import { type QualityActionResult, qualityReportAction, requestQualityAction, resolveFindingAction } from '../../actions/quality';
+import { applyFinding } from './apply-finding';
+import type { QualityPanelReport } from './quality-report';
 
 // Панель "Замечания AI" (веха K5, поток В, задача 10; UX-W-08, SK1 шаг 3; решения 11-15 плана K5, решение 0242).
 // "Проверить с Claude" ставит проверку сохранённой версии (версия строки из события автосохранения, как у "На
 // проверку"); пока проверка готовится, панель сама опрашивает отчёт раз в 3 секунды, не дольше 3 минут, без обновления
 // страницы: обновление пересоздало бы редактор после автосохранения. Замечания по порядку блоков, каждое с пометкой
 // "AI, не проверено" (у замечаний кода "Глоссарий"), текст и предложение простым текстом: ссылки в нём не активны.
-// "Применить" сначала сравнивает блок в редакторе с блоком, который видела модель (тот же хеш, что на сервере), затем
-// сервер проверяет предложение и отдаёт новый текст блока; вставляет его редактор, сохраняет автосохранение.
+// "Применить" в два шага (apply-finding.ts, решение 0244, U-I1): сервер проверяет блок и предложение и отдаёт текст,
+// редактор вставляет его, только если блок не изменился за время запроса, и лишь затем записывается решение.
 // Изменённый блок назван, применить его нельзя, отклонить можно. Одна живая область role="status" с короткой фразой.
+// Проверка ждёт дольше 3 минут (задача потеряна или ждёт повтора): панель говорит об этом и даёт запустить снова
+// (решение 0244, U-I9; сервер считает ждущий отчёт старше 15 минут брошенным).
 
 export type QualityPanelLabels = {
   title: string;
@@ -29,6 +33,7 @@ export type QualityPanelLabels = {
   disabled: string;
   unsaved: string;
   pending: string;
+  overdue: string;
   empty: string;
   states: Record<'failed' | 'unavailable' | 'limited' | 'refused', string>;
   aiMark: string;
@@ -43,6 +48,8 @@ export type QualityPanelLabels = {
   applied: string;
   rejected: string;
   stale: string;
+  readonly: string;
+  notRecorded: string;
   open: string;
   dropped: string;
   announce: Record<'started' | 'ready' | 'applied' | 'rejected' | 'stale', string>;
@@ -84,6 +91,8 @@ export function QualityPanel({
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const pollStarted = useRef(0);
+  // Проверка ждёт дольше LIMIT_MS: опрос остановлен, панель предлагает запустить снова.
+  const [overdueLive, setOverdue] = useState(false);
 
   useEffect(() => {
     const listener = (event: Event) => {
@@ -96,11 +105,15 @@ export function QualityPanel({
   }, [number, locale, versionId]);
 
   const pending = report?.state === 'pending';
+  const overdue = pending && (overdueLive || (report?.pendingSec ?? 0) * 1000 > LIMIT_MS);
   useEffect(() => {
     if (!pending) return;
-    if (pollStarted.current === 0) pollStarted.current = Date.now();
+    if (pollStarted.current === 0) pollStarted.current = Date.now() - (report?.pendingSec ?? 0) * 1000;
     const timer = window.setInterval(async () => {
-      if (Date.now() - pollStarted.current > LIMIT_MS) return window.clearInterval(timer);
+      if (Date.now() - pollStarted.current > LIMIT_MS) {
+        setOverdue(true);
+        return window.clearInterval(timer);
+      }
       const response = await qualityReportAction({ number, locale, versionId }).catch(() => null);
       if (response?.ok && response.result && response.result.state !== 'pending') {
         window.clearInterval(timer);
@@ -110,7 +123,7 @@ export function QualityPanel({
       }
     }, EVERY_MS);
     return () => window.clearInterval(timer);
-  }, [pending, number, locale, versionId, labels.announce.ready]);
+  }, [pending, number, locale, versionId, labels.announce.ready, report?.pendingSec]);
 
   const failed = useCallback(
     (response: QualityActionResult<unknown> | null) => {
@@ -128,6 +141,8 @@ export function QualityPanel({
     if (!response?.ok) return failed(response);
     const result = response.result;
     if ('reportId' in result || result.status === 'pending') {
+      pollStarted.current = 0;
+      setOverdue(false);
       setReport(pendingReport(versionId, report?.canResolve ?? canRequest));
       setSaid(labels.announce.started);
       return;
@@ -145,23 +160,25 @@ export function QualityPanel({
 
   const apply = async (finding: QualityFindingView) => {
     setError(null);
-    // Блок в редакторе не тот, что видела модель (правка ещё не сохранена или блока нет): применять нельзя.
-    const node = editorBlockJson(finding.blockId);
-    if (!node || qualityNodeHash(node) !== finding.blockHash) {
+    setBusy(true);
+    const outcome = await applyFinding(finding, {
+      status: editorStatus,
+      blockJson: editorBlockJson,
+      hash: qualityNodeHash,
+      prepare: (blockHash) => resolveFindingAction({ findingId: finding.findingId, decision: 'prepare', blockHash }).catch(() => ({ ok: false as const, code: 'failed' })),
+      insert: replaceBlockText,
+      record: (blockHash) => resolveFindingAction({ findingId: finding.findingId, decision: 'applied', blockHash }).catch(() => ({ ok: false as const, code: 'failed' })),
+    });
+    setBusy(false);
+    if (outcome === 'applied') {
+      mark(finding.findingId, 'applied');
+      setSaid(labels.announce.applied);
+    } else if (outcome === 'stale') {
       mark(finding.findingId, 'stale');
       setSaid(labels.announce.stale);
-      return;
-    }
-    setBusy(true);
-    const response = await resolveFindingAction({ findingId: finding.findingId, decision: 'applied', blockHash: finding.blockHash }).catch(() => null);
-    setBusy(false);
-    if (!response?.ok) {
-      if (response?.code === 'conflict') mark(finding.findingId, 'stale');
-      return failed(response);
-    }
-    if (response.result.status !== 'applied' || !replaceBlockText(finding.blockId, response.result.text)) return failed(null);
-    mark(finding.findingId, 'applied');
-    setSaid(labels.announce.applied);
+    } else if (outcome === 'readonly') setError(labels.readonly);
+    else if (outcome === 'not_recorded') setError(labels.notRecorded);
+    else failed({ ok: false, code: outcome.error });
   };
 
   const reject = async (finding: QualityFindingView) => {
@@ -177,13 +194,16 @@ export function QualityPanel({
   const goTo = (blockId: string) => {
     if (blockId === 'title' || blockId === 'summary') return document.getElementById(blockId === 'title' ? 'solution-title' : 'version-summary')?.focus();
     if (focusEditorBlock(blockId)) return;
-    // Редактора нет (версия только для чтения): блок в показе документа.
+    // Редактора нет (версия только для чтения): блок в показе документа получает фокус (решение 0244, U-M15).
     const element = document.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(blockId)}"], [data-id="${CSS.escape(blockId)}"]`);
-    element?.scrollIntoView({ block: 'center' });
+    if (!element) return;
+    if (!element.hasAttribute('tabindex')) element.setAttribute('tabindex', '-1');
+    element.focus({ preventScroll: true });
+    element.scrollIntoView({ block: 'center' });
   };
 
   const unsaved = saved === '';
-  const canRun = enabled && canRequest && !pending;
+  const canRun = enabled && canRequest && (!pending || overdue);
   const resolvable = report?.canResolve ?? false;
 
   return (
@@ -192,7 +212,7 @@ export function QualityPanel({
       <p className="text-sm text-secondary-foreground">{labels.hint}</p>
       {!enabled && <p className="text-sm">{labels.disabled}</p>}
       {enabled && !report && <p className="text-sm">{labels.notRun}</p>}
-      {pending && <p className="text-sm">{labels.pending}</p>}
+      {pending && <p className="text-sm">{overdue ? labels.overdue : labels.pending}</p>}
       {report && report.state !== 'pending' && report.state !== 'ready' && <p className="text-sm">{labels.states[report.state]}</p>}
       {report?.state === 'ready' && (
         <>

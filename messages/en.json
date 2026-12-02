@@ -6199,6 +6199,7 @@
           "disabled": "Checking with Claude is turned off by the administrator.",
           "unsaved": "Saving the last edit, then you can check.",
           "pending": "Claude is checking the article. Findings will appear here on their own.",
+          "overdue": "The check is taking longer than usual. Refresh the page later or run the check again.",
           "empty": "Claude found nothing to fix.",
           "states": {
             "failed": "Claude's answer was not accepted. Try again later.",
@@ -6224,6 +6225,8 @@
           "applied": "Applied",
           "rejected": "Rejected",
           "stale": "The block changed after the check",
+          "readonly": "The editor is read-only or still loading: the suggestion cannot be applied now.",
+          "notRecorded": "The text was inserted, but the decision was not saved. Undo the insertion or reject the finding.",
           "open": "Open findings: {count}",
           "dropped": "Findings for blocks that are not in the article were dropped: {count}",
           "announce": {

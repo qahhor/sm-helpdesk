@@ -223,3 +223,11 @@ test('решение владельца 0245 п. 3: подпись изобра�
   expect(input).toContain('ВИДЕО-МЕТКА');
   for (const absent of ['ALT-МЕТКА', '0190f000-0000-7000-8000-0000000000c1', 'abcdefghijk']) expect(input, absent).not.toContain(absent);
 });
+
+test('U-M4: соседние текстовые узлы с одинаковыми отметками дают тот же хеш, что склеенный узел редактора', () => {
+  expect(qualityNodeHash(p('para000001', text('ab'), text('c')))).toBe(qualityNodeHash(p('para000001', text('abc'))));
+  const bold = [{ type: 'bold' }];
+  expect(qualityNodeHash(p('para000001', text('ab', bold), text('c', bold)))).toBe(qualityNodeHash(p('para000001', text('abc', bold))));
+  // Разные отметки не склеиваются.
+  expect(qualityNodeHash(p('para000001', text('ab', bold), text('c')))).not.toBe(qualityNodeHash(p('para000001', text('abc'))));
+});

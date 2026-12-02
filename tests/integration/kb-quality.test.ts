@@ -10,6 +10,7 @@ import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor
 import { publishSolution } from '@/modules/hdk/api/publish';
 import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
 import { qualityReport, requestQuality, resolveFinding } from '@/modules/hdk/api/quality';
+import { qualityNodeHash } from '@/modules/hdk/api/quality-hash';
 import { runQualityJob } from '@/modules/hdk/api/quality-jobs';
 import type { GlossaryTerm } from '@/modules/hdk/glossary-match';
 import { seedAgentToken } from './helpers/agent';
@@ -161,9 +162,17 @@ test('применение и отклонение: новый текст бло
   const { versionId } = await check(a.number);
   const [first, second] = (await view(a.number, versionId)).findings;
   // Хеш блока в редакторе не тот, что видела модель: правка ещё не сохранена, применять нельзя.
-  await expect(resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: '00000000000000' })).rejects.toMatchObject({ code: 'conflict' });
-  const applied = await resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: first!.blockHash });
-  expect(applied).toEqual({ status: 'applied', text: first!.suggestion });
+  await expect(resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'prepare', blockHash: '00000000000000' })).rejects.toMatchObject({ code: 'conflict' });
+  // Шаг 1 (решение 0244, U-I1): сервер проверяет предложение и отдаёт текст, решение ещё не записано.
+  const prepared = await resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'prepare', blockHash: first!.blockHash });
+  expect(prepared).toEqual({ status: 'prepared', text: first!.suggestion });
+  expect((await findingRows()).map((row) => row.status)).toEqual(['open', 'open', 'open']);
+  expect(await audit('kb.quality_finding_resolved')).toEqual([]);
+  // Шаг 2: редактор вставил текст; решение записывается с хешем блока после вставки. Хеш прежнего блока не подходит:
+  // так "applied" не записать, пока текст не вставлен.
+  await expect(resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: first!.blockHash })).rejects.toMatchObject({ code: 'conflict' });
+  const insertedHash = qualityNodeHash(p('qstp000001p', first!.suggestion!));
+  expect(await resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: insertedHash })).toEqual({ status: 'applied' });
   expect(await resolveFinding(staffCtx(author), { findingId: second!.findingId, decision: 'rejected', blockHash: second!.blockHash })).toEqual({ status: 'rejected' });
   // Решение принимается один раз.
   await expect(resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'rejected', blockHash: first!.blockHash })).rejects.toMatchObject({ code: 'conflict' });
@@ -181,6 +190,18 @@ test('применение и отклонение: новый текст бло
   const shown = await view(a.number, versionId);
   expect(shown.findings.map((finding) => finding.status)).toEqual(['applied', 'rejected', 'open']);
   expect(shown.openCount).toBe(1);
+});
+
+test('U-I1: автосохранение успело сохранить вставленный текст до записи решения: "applied" записывается', async () => {
+  const a = await article();
+  const { versionId } = await check(a.number);
+  const [first] = (await view(a.number, versionId)).findings;
+  expect(await resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'prepare', blockHash: first!.blockHash })).toMatchObject({ status: 'prepared' });
+  const state = await current(a.number);
+  const inserted = { ...DOC, blocks: [DOC.blocks[0]!, { ...DOC.blocks[1]!, content: [p('qstp000001p', first!.suggestion!)] }, ...DOC.blocks.slice(2)] };
+  const saved = await saveSolutionDraft(staffCtx(author), { number: a.number, locale: 'ru', versionId, revision: state.current.revision, title: state.current.title, doc: inserted });
+  expect(saved.status).toBe('saved');
+  expect(await resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: qualityNodeHash(p('qstp000001p', first!.suggestion!)) })).toEqual({ status: 'applied' });
 });
 
 test('уровень 1 читает отчёт, но не решает и не запускает; сотрудник без уровня не видит', async () => {

@@ -57,9 +57,26 @@ export type QualityAnswerLike = { findings: readonly { blockId: string; kind: Qu
 
 // --- Хеш ---
 
+type TextLike = { type: 'text'; text: string; marks?: unknown };
+const isText = (value: unknown): value is TextLike => !!value && typeof value === 'object' && (value as { type?: unknown }).type === 'text' && typeof (value as { text?: unknown }).text === 'string';
+
+/**
+ * Соседние текстовые узлы с одинаковыми отметками одним узлом, как их склеивает ProseMirror при разборе документа
+ * (решение 0244, U-M4): документ, собранный сервером из нескольких кусков, и тот же абзац в редакторе дают один хеш.
+ */
+function mergeTexts(items: readonly unknown[]): unknown[] {
+  const out: unknown[] = [];
+  for (const item of items) {
+    const last = out.at(-1);
+    if (isText(item) && isText(last) && canonical(last.marks ?? []) === canonical(item.marks ?? [])) out[out.length - 1] = { ...last, text: last.text + item.text };
+    else out.push(item);
+  }
+  return out;
+}
+
 /** JSON с ключами по алфавиту: узел из базы (jsonb переставляет ключи) и узел редактора дают одну строку. */
 function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (Array.isArray(value)) return `[${mergeTexts(value).map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, item]) => item !== undefined)
@@ -245,6 +262,26 @@ export function checkQualityFindings(answer: QualityAnswerLike, shown: readonly 
  * Можно ли применить предложение к блоку одним нажатием (решение 14): блок применимый, предложение одной строкой, не
  * пустое и не то же самое, без адресов, меток очистки и находок проверки FR-SOL-04, все его числа есть в блоке.
  */
+/**
+ * Хеш блока после "Применить" (решение 0244, U-I1): узел абзаца, заголовка или абзаца шага с тем же идентификатором и
+ * атрибутами, текст которого целиком заменён простым текстом, как это делает редактор. Блока нет: null.
+ */
+export function appliedBlockHash(doc: SolutionDoc, blockId: string, text: string): string | null {
+  let found: DocNode | null = null;
+  const walk = (value: unknown) => {
+    if (found || !value || typeof value !== 'object') return;
+    const node = value as DocNode;
+    if ((node.type === 'paragraph' || node.type === 'heading') && node.attrs?.id === blockId) {
+      found = node;
+      return;
+    }
+    (node.content ?? []).forEach(walk);
+  };
+  doc.blocks.forEach(walk);
+  if (!found) return null;
+  return qualityNodeHash({ ...(found as DocNode), content: [{ type: 'text', text }] });
+}
+
 export function suggestionAllowed(target: QualityBlock, suggestion: string): boolean {
   if (!target.applicable) return false;
   const text = suggestion.trim();

@@ -26,7 +26,7 @@ import { levelTx } from '../core/spaces';
 import { HdkError } from '../error';
 import { aiAuthoringEnabled } from './ai-authoring';
 import { ARTICLE_NUMBER_MAX, KB_LEVELS, REVISION_MAX } from '../pref';
-import { QUALITY_HOURLY_RULE, QUALITY_PENDING_STALE_MIN, qualityBlocksOf, suggestionAllowed } from '../quality-plan';
+import { appliedBlockHash, QUALITY_HOURLY_RULE, QUALITY_PENDING_STALE_MIN, qualityBlocksOf, suggestionAllowed } from '../quality-plan';
 
 // Модуль hdk, слой api: проверка качества Claude (веха K5, поток В, задача 9; KB-10, SK1 шаг 3; критерий 18.14
 // "Замечания AI привязаны к блокам"; решения 11-16 плана K5, решение 0242). Только сотрудник. Запускает автор (уровень
@@ -72,7 +72,7 @@ const number = z.coerce.number().int().positive().max(ARTICLE_NUMBER_MAX);
 const locale = z.enum(LOCALES);
 const requestInput = z.strictObject({ number, locale, versionId: z.uuid(), revision: z.string().min(1).max(REVISION_MAX) });
 const reportInput = z.strictObject({ number, locale, versionId: z.uuid() });
-const resolveInput = z.strictObject({ findingId: z.uuid(), decision: z.enum(['applied', 'rejected']), blockHash: z.string().regex(/^[0-9a-f]{14}$/) });
+const resolveInput = z.strictObject({ findingId: z.uuid(), decision: z.enum(['prepare', 'applied', 'rejected']), blockHash: z.string().regex(/^[0-9a-f]{14}$/) });
 
 /**
  * Решение 16: неопубликованный текст статьи, у которой в источниках обращение организации с выключенной AI-обработкой,
@@ -142,11 +142,15 @@ export async function qualityReport(ctx: StaffContext, input: unknown): Promise<
 }
 
 /**
- * Решение автора по замечанию (решение 14). Принять: блок тот же, что видела модель, и в редакторе (blockHash), и в
- * сохранённом черновике, предложение проходит проверку кода; ответ: новый текст блока. Блок изменён: conflict.
- * Отклонить можно и замечание к изменённому блоку. Состояние и журнал kb.quality_finding_resolved одной транзакцией.
+ * Решение автора по замечанию (решение 14) в два шага для "Применить" (решение 0244, U-I1):
+ * - prepare: блок тот же, что видела модель, и в редакторе (blockHash), и в сохранённом черновике, предложение проходит
+ *   проверку кода; ответ: новый текст блока. Ничего не записывается: вставку может не дать редактор (блок изменён за
+ *   время запроса, редактор стал только для чтения), и тогда решения нет;
+ * - applied: редактор вставил текст; blockHash это хеш блока в редакторе после вставки (иначе conflict), сохранённый
+ *   блок прежний или уже с вставленным текстом (автосохранение успело). Состояние и журнал одной транзакцией.
+ * Отклонить можно и замечание к изменённому блоку. Блок изменён иначе: conflict.
  */
-export async function resolveFinding(ctx: StaffContext, input: unknown): Promise<{ status: 'applied'; text: string } | { status: 'rejected' }> {
+export async function resolveFinding(ctx: StaffContext, input: unknown): Promise<{ status: 'prepared'; text: string } | { status: 'applied' } | { status: 'rejected' }> {
   const data = parse(resolveInput, input);
   return run(ctx, async (tx) => {
     const finding = await findingByIdTx(tx, data.findingId);
@@ -156,25 +160,33 @@ export async function resolveFinding(ctx: StaffContext, input: unknown): Promise
     const { article, level } = await articleAtId(tx, finding.articleId);
     if (level < KB_LEVELS.author) throw new HdkError('forbidden');
     if (finding.status !== 'open' && finding.status !== 'stale') throw new HdkError('conflict');
-    const version = await versionByIdTx(tx, article.articleId, report.locale, report.versionId, { lock: true });
+    const version = await versionByIdTx(tx, article.articleId, report.locale, report.versionId, { lock: data.decision !== 'prepare' });
     if (!version) throw new HdkError('not_found');
-    const block = qualityBlocksOf({ title: version.title, summary: version.summary, doc: docOf(version.doc) }).find((item) => item.id === finding.blockId);
+    const doc = docOf(version.doc);
+    const block = qualityBlocksOf({ title: version.title, summary: version.summary, doc }).find((item) => item.id === finding.blockId);
     // Блок удалён: замечание скрыто, решать нечего.
     if (!block) throw new HdkError('not_found');
-    let text: string | null = null;
-    if (data.decision === 'applied') {
-      if (block.hash !== finding.blockHash || data.blockHash !== finding.blockHash || version.state !== 'draft') throw new HdkError('conflict');
-      if (finding.suggestion === null || !suggestionAllowed(block, finding.suggestion)) throw new HdkError('invalid_input');
-      text = finding.suggestion.trim();
+    if (data.decision !== 'rejected') {
+      if (finding.status !== 'open' || version.state !== 'draft') throw new HdkError('conflict');
+      if (finding.suggestion === null) throw new HdkError('invalid_input');
+      const text = finding.suggestion.trim();
+      const inserted = appliedBlockHash(doc, finding.blockId, text);
+      if (data.decision === 'prepare') {
+        if (block.hash !== finding.blockHash || data.blockHash !== finding.blockHash) throw new HdkError('conflict');
+        if (!suggestionAllowed(block, finding.suggestion)) throw new HdkError('invalid_input');
+        return { status: 'prepared' as const, text };
+      }
+      if (inserted === null || data.blockHash !== inserted || (block.hash !== finding.blockHash && block.hash !== inserted)) throw new HdkError('conflict');
     }
-    if (!(await resolveFindingTx(tx, finding.findingId, data.decision, ctx.actor.userId))) throw new HdkError('conflict');
+    const decision = data.decision === 'rejected' ? 'rejected' : 'applied';
+    if (!(await resolveFindingTx(tx, finding.findingId, decision, ctx.actor.userId))) throw new HdkError('conflict');
     await writeAudit(tx, {
       action: 'kb.quality_finding_resolved',
       objectType: 'article',
       objectId: article.articleId,
-      diff: { number: article.number, locale: report.locale, findingId: finding.findingId, decision: data.decision, kind: finding.kind, source: finding.source, blockId: finding.blockId },
+      diff: { number: article.number, locale: report.locale, findingId: finding.findingId, decision, kind: finding.kind, source: finding.source, blockId: finding.blockId },
     });
-    return text === null ? { status: 'rejected' as const } : { status: 'applied' as const, text };
+    return { status: decision };
   });
 }
 

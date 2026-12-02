@@ -52,6 +52,7 @@ import { History, type HistoryLabels } from './workspace/panels/History';
 import type { VersionLabels } from './workspace/version-labels';
 import { StaffNotes } from './workspace/panels/StaffNotes';
 import { QualityPanel, type QualityPanelLabels } from './workspace/panels/QualityPanel';
+import { plainQualityReport } from './workspace/panels/quality-report';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для
@@ -276,7 +277,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         revision={state.current.revision}
         enabled={qualityOn}
         canRequest={state.canWrite && !state.archived}
-        report={qualityView}
+        report={plainQualityReport(qualityView)}
         labels={qt.raw('panel') as QualityPanelLabels}
       />
     ) : null;

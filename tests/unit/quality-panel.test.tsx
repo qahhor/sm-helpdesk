@@ -119,3 +119,97 @@ test('отброшенные замечания модели посчитаны;
   expect(html).toContain(labels.codeMark);
   expect(html).not.toContain(labels.aiMark);
 });
+
+// Решение 0244, U-I1, U-M3, U-M5: "Применить" в два шага. Сервер проверяет и отдаёт текст, панель вставляет его, только
+// если блок в редакторе тот же, и лишь затем записывает решение с хешем блока после вставки.
+const { applyFinding } = await import('@/app/[locale]/(agent)/agent/solutions/[number]/workspace/panels/apply-finding');
+
+type Calls = { prepare: string[]; record: string[]; inserted: string[] };
+function deps(over: Partial<Parameters<typeof applyFinding>[1]> = {}) {
+  const calls: Calls = { prepare: [], record: [], inserted: [] };
+  let block: unknown = { type: 'paragraph', attrs: { id: 'qstp000001p' }, content: [{ type: 'text', text: 'Откройте Склад' }] };
+  const all: Parameters<typeof applyFinding>[1] = {
+    status: () => 'ready',
+    blockJson: () => block,
+    // Хеш блока проверки "0000000000000a" только у исходного текста, у любого другого свой.
+    hash: (node) => {
+      const text = (node as { content: { text: string }[] }).content[0]!.text;
+      return text === 'Откройте Склад' ? '0000000000000a' : `h${text.length.toString(16).padStart(13, '0')}`;
+    },
+    prepare: async (hash) => {
+      calls.prepare.push(hash);
+      return { ok: true, result: { status: 'prepared', text: 'Откройте раздел Склад.' } };
+    },
+    insert: (_blockId, text, expected) => {
+      if (all.hash(block) !== expected) return false;
+      block = { type: 'paragraph', attrs: { id: 'qstp000001p' }, content: [{ type: 'text', text }] };
+      calls.inserted.push(text);
+      return true;
+    },
+    record: async (hash) => {
+      calls.record.push(hash);
+      return { ok: true, result: { status: 'applied' } };
+    },
+    ...over,
+  };
+  return { all, calls, edit: (text: string) => (block = { type: 'paragraph', attrs: { id: 'qstp000001p' }, content: [{ type: 'text', text }] }) };
+}
+
+test('U-I1: применить: сервер проверил, текст вставлен, решение записано с хешем блока после вставки', async () => {
+  const d = deps();
+  expect(await applyFinding(finding(), d.all)).toBe('applied');
+  expect(d.calls.prepare).toEqual(['0000000000000a']);
+  expect(d.calls.inserted).toEqual(['Откройте раздел Склад.']);
+  expect(d.calls.record).toHaveLength(1);
+  expect(d.calls.record[0]).not.toBe('0000000000000a');
+});
+
+test('U-I1: автор изменил блок, пока шёл запрос: его текст на месте, решение не записано', async () => {
+  let release: () => void = () => undefined;
+  const d = deps();
+  const waiting = new Promise<void>((resolve) => (release = resolve));
+  d.all.prepare = async () => {
+    await waiting;
+    return { ok: true, result: { status: 'prepared', text: 'Откройте раздел Склад.' } };
+  };
+  const outcome = applyFinding(finding(), d.all);
+  d.edit('Откройте Склад и правка автора');
+  release();
+  expect(await outcome).toBe('stale');
+  expect(d.calls.inserted).toEqual([]);
+  expect(d.calls.record).toEqual([]);
+});
+
+test('U-M3: редактор только для чтения или ещё не загружен: своя причина, а не "блок изменён"; сервер не вызывается', async () => {
+  for (const status of ['readonly', 'missing'] as const) {
+    const d = deps({ status: () => status, blockJson: () => null });
+    expect(await applyFinding(finding(), d.all)).toBe('readonly');
+    expect(d.calls.prepare).toEqual([]);
+  }
+});
+
+test('U-M5: хеш блока считается по редактору: блок изменён до нажатия, сервер не вызывается; запись решения несёт хеш вставленного блока', async () => {
+  const d = deps();
+  d.edit('Другой текст');
+  expect(await applyFinding(finding(), d.all)).toBe('stale');
+  expect(d.calls.prepare).toEqual([]);
+  const e = deps();
+  expect(await applyFinding(finding(), e.all)).toBe('applied');
+  expect(e.calls.record).toEqual([e.all.hash(e.all.blockJson('qstp000001p'))]);
+});
+
+test('U-I1: текст вставлен, а решение не записалось: панель говорит об этом отдельно', async () => {
+  const d = deps({ record: async () => ({ ok: false, code: 'failed' }) });
+  expect(await applyFinding(finding(), d.all)).toBe('not_recorded');
+  expect(d.calls.inserted).toHaveLength(1);
+});
+
+test('U-I9: проверка ждёт дольше 3 минут: сказано, что идёт дольше обычного, и есть "Проверить снова"', () => {
+  const fresh = render({ report: report([], { state: 'pending', pendingSec: 20 }) });
+  expect(fresh).toContain(labels.pending);
+  expect(fresh).not.toContain(labels.overdue);
+  expect(fresh).not.toContain(`>${labels.rerun}<`);
+  const late = render({ report: report([], { state: 'pending', pendingSec: 200 }) });
+  expect(late).toContain(labels.overdue);
+  expect(late).toContain(`>${labels.rerun}<`);
+});

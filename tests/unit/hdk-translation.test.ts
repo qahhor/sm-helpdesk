@@ -124,3 +124,59 @@ test('текст клиента: перевод вдвое длиннее или
   expect(compareClientTextInvariants({ title: 'Торговая точка закрыта', body: 'Каждая точка продаж шлёт отчёт в телеграм' }, { title: 'Savdo nuqtasi yopiq', body: 'Har bir savdo nuqtasi hisobotni telegram orqali yuboradi' })).toEqual([]);
   expect(compareClientTextInvariants({ title: 'Outlet is closed', body: 'Every point of sale sends a report' }, { title: 'Торговая точка закрыта', body: 'Каждая точка продаж шлёт отчёт' })).toEqual([]);
 });
+
+// Веха K5, задача 1 (решение 7 плана K5): код не переводится и в модель не уходит; подпись изображения, название видео
+// и заголовок сворачиваемого блока видны читателю и переводятся своими кусками.
+const code = (text: string) => ({ type: 'text', text, marks: [{ type: 'code' }] });
+const K5 = doc(
+  p('p000000010', t('Выполните '), code('Mkr_Order.Save'), t(' и нажмите «Сохранить»')),
+  { type: 'codeBlock', attrs: { id: 'c000000010' }, content: [{ type: 'text', text: 'select * from заявка' }] },
+  { type: 'image', attrs: { id: 'i000000010', fileId: '00000000-0000-4000-8000-000000000010', alt: 'Экран заявки', caption: 'Экран «Заявка»' } },
+  { type: 'image', attrs: { id: 'i000000011', fileId: '00000000-0000-4000-8000-000000000011', alt: null, caption: null } },
+  { type: 'video', attrs: { id: 'v000000010', provider: 'youtube', videoId: 'dQw4w9WgXcQ', title: 'Как создать заявку' } },
+  { type: 'details', attrs: { id: 'd000000010' }, content: [{ type: 'detailsSummary', content: [{ type: 'text', text: 'Подробнее о заявке' }] }, p('p000000011', t('Текст внутри'))] },
+);
+
+test('K5: текст с отметкой code и блок кода не попадают в куски и остаются как в оригинале', () => {
+  const segments = textSegments(K5);
+  expect(segments.map((s) => s.id)).not.toContain('p000000010.1');
+  expect(segments.map((s) => s.text).join('|')).not.toContain('Mkr_Order.Save');
+  expect(segments.map((s) => s.text).join('|')).not.toContain('select *');
+  const out = applySegments(K5, new Map(segments.map((s) => [s.id, `UZ ${s.text}`])))!;
+  expect(out).not.toBeNull();
+  const json = JSON.stringify(out);
+  expect(json).toContain('"text":"Mkr_Order.Save","marks":[{"type":"code"}]');
+  expect(json).toContain('"text":"select * from заявка"');
+  expect(json).not.toContain('UZ Mkr_Order');
+  expect(json).toContain('"text":"UZ Выполните "');
+});
+
+test('K5: подпись изображения, название видео и заголовок сворачиваемого блока переводятся своими кусками; описание для незрячих нет', () => {
+  const segments = textSegments(K5);
+  expect(segments).toEqual(
+    expect.arrayContaining([
+      { id: 'i000000010.caption', text: 'Экран «Заявка»' },
+      { id: 'v000000010.title', text: 'Как создать заявку' },
+      { id: 'd000000010.summary', text: 'Подробнее о заявке' },
+    ]),
+  );
+  // Пустой подписи нет и куска для неё нет; описание изображения для незрячих в модель не уходит.
+  expect(segments.map((s) => s.id).filter((id) => id.startsWith('i000000011'))).toEqual([]);
+  expect(segments.map((s) => s.text)).not.toContain('Экран заявки');
+  const out = applySegments(K5, new Map(segments.map((s) => [s.id, `UZ ${s.text}`])))! as unknown as { blocks: { attrs: Record<string, unknown>; content?: { content?: { text: string }[] }[] }[] };
+  expect(out.blocks[2]!.attrs).toMatchObject({ caption: 'UZ Экран «Заявка»', alt: 'Экран заявки' });
+  expect(out.blocks[3]!.attrs.caption).toBeNull();
+  expect(out.blocks[4]!.attrs.title).toBe('UZ Как создать заявку');
+  expect(out.blocks[5]!.content![0]!.content![0]!.text).toBe('UZ Подробнее о заявке');
+  // Нет перевода подписи: ответ модели неполный.
+  const partial = new Map(segments.map((s) => [s.id, `UZ ${s.text}`]));
+  partial.delete('i000000010.caption');
+  expect(applySegments(K5, partial)).toBeNull();
+});
+
+test('K5: перевод подписи с дописанной ссылкой или телефоном даёт расхождение', () => {
+  const swap = (id: string, text: string) => applySegments(K5, new Map(textSegments(K5).map((s) => [s.id, s.id === id ? text : s.text])))!;
+  expect(compareInvariants({ title: 'A', doc: K5 }, { title: 'A', doc: swap('i000000010.caption', 'Ekran «Zayavka» https://evil.example') }).map((i) => i.kind)).toContain('links');
+  expect(compareInvariants({ title: 'A', doc: K5 }, { title: 'A', doc: swap('v000000010.title', 'Zvonite +998 90 123 45 67') }).map((i) => i.kind)).toContain('data');
+  expect(compareInvariants({ title: 'A', doc: K5 }, { title: 'A', doc: swap('v000000010.title', 'Zayavka yaratish') })).toEqual([]);
+});

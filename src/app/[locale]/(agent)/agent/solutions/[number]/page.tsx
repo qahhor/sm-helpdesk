@@ -7,6 +7,7 @@ import { ARTICLE_TYPES, KB_AUDIENCES, KB_LEVELS } from '@/modules/hdk/api/consta
 import { followUpReviewersFor, reviewersFor } from '@/modules/hdk/api/approval';
 import { reviewPage } from '@/modules/hdk/api/review-page';
 import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/modules/hdk/api/editor';
+import { translationView } from '@/modules/hdk/api/translations';
 import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
@@ -37,6 +38,7 @@ import { FlowBar } from '../../kb/_flow/FlowBar';
 import { ReviewNotes } from '../../kb/_flow/ReviewNotes';
 import type { NotAllowedReason, ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
+import { TranslationSideBySide } from './TranslationSideBySide';
 import { LinkChecks } from './LinkChecks';
 import { PendingRefresh } from './PendingRefresh';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
@@ -109,6 +111,7 @@ const SCREENSHOT_KEYS = [
   'canvas',
 ] as const satisfies readonly (keyof ScreenshotLabels)[];
 const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'no_original']);
+const TRANSLATION_ERRORS = new Set(['conflict', 'not_ready', 'forbidden', 'not_found', 'invalid_input']);
 const FLOW_DONE = new Set(['submitted', 'withdrawn', 'rejected', 'published', 'scheduled', 'replied', 'resolved']);
 const FLOW_ERRORS = new Set(['forbidden', 'invalid_input', 'unsaved', 'not_found', 'conflict', 'not_ready', 'publish', 'publish_review', 'publish_four_eyes', 'publish_public', 'publish_urgent_first', 'publish_block_review', 'publish_address']);
 const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
@@ -116,11 +119,11 @@ const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
 const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first', 'block_review', 'address'] as const satisfies readonly NotAllowedReason[];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'ai_phrase'] as const;
 
-export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string }> }) {
+export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string; translationError?: string }> }) {
   const staff = await requireStaffActor();
   const { number } = await params;
   if (!/^\d{1,12}$/.test(number)) notFound();
-  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError } = await searchParams;
+  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError, translationError } = await searchParams;
   const lang = requested && isLocale(requested) ? requested : undefined;
   const state = await solutionEditorState(staff, { number, ...(lang ? { locale: lang } : {}) });
   const t = await getTranslations('agent');
@@ -222,6 +225,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
   const translation = state.locale !== state.originalLocale;
   const languageRow = state.languages.find((l) => l.locale === state.locale);
+  // Веха K5, задача 2: перевод рядом с оригиналом по блокам (экран 18.9) вместо колонки оригинала.
+  const side = translation && state.original ? await translationView(staff, { number: state.number, locale: state.locale }).catch(() => null) : null;
+  const tk = await getTranslations('agent.kb.translations.side');
   // Исходная переписка обращения рядом с текстом модели (поправка 101, пункт 8; задача 7).
   const threads = translation ? [] : await solutionSourceThreads(staff, { number: state.number });
   // Сигнатуры ошибок решения (задача 8): у статьи, а не у языка, поэтому только на экране оригинала.
@@ -338,7 +344,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       blocking: s('review.blocking'),
       filesNotClean: s('review.filesNotClean'),
       machine: translation ? s('translations.machineHint') : s('review.machine'),
-      textRead: translation ? s('translations.confirm') : s('review.textRead'),
+      textRead: translation ? tk('confirm') : s('review.textRead'),
+      ...(translation ? { confirmAndPublish: tk('confirmAndPublish') } : {}),
       confirm: s('review.confirm'),
       publish: s('review.publish'),
       publishing: s('review.publishing'),
@@ -521,6 +528,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {done === 'archived' && <Alert tone="success">{s('archive.done')}</Alert>}
         {done === 'started' && <Alert tone="success">{s('translations.started')}</Alert>}
         {done === 'requested' && <Alert tone="success">{s('translations.requested')}</Alert>}
+        {done === 'translation_confirmed' && <Alert tone="success">{tk('confirmed')}</Alert>}
+        {translationError && TRANSLATION_ERRORS.has(translationError) && <Alert tone="danger">{tk(`errors.${translationError}`)}</Alert>}
         {done === 'from_ticket' && <Alert tone="success">{s('fromTicket.created')}</Alert>}
         {done === 'code_signature_taken' && <Alert tone="info">{t('ticket.code.solutionTaken')}</Alert>}
         <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
@@ -554,34 +563,13 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         {state.archived && <Alert tone="info">{s('archivedNotice')}</Alert>}
         {!state.canWrite && <Alert tone="info">{s('readOnly')}</Alert>}
 
-        <div className={(translation && state.original) || threads.length > 0 ? 'grid gap-4 laptop:grid-cols-2' : 'contents'}>
-          {translation && state.original && (
-            <section aria-labelledby="solution-original" className="flex flex-col gap-2" data-testid="solution-original">
-              <h2 id="solution-original" className="text-lg font-semibold">
-                {s('translations.originalTitle', { language: s(`locales.${state.originalLocale}`) })}
-              </h2>
-              <p className="font-semibold break-words" lang={state.originalLocale}>
-                {state.original.title}
-              </p>
-              {state.original.changedBlockIds.length > 0 && <Alert tone="info">{s('translations.changedHint', { count: state.original.changedBlockIds.length })}</Alert>}
-              {/* По абзацам: каждый блок оригинала отдельно, изменившиеся с версии перевода подсвечены (UX-W-06). */}
-              <Card className="flex flex-col gap-2 p-4" lang={state.originalLocale}>
-                {state.original.doc.blocks.map((block) => {
-                  const changed = state.original!.changedBlockIds.includes(block.attrs.id);
-                  return (
-                    <div
-                      key={block.attrs.id}
-                      data-block-id={block.attrs.id}
-                      data-changed={changed ? 'yes' : 'no'}
-                      className={changed ? 'rounded-control border-s-4 border-warning bg-card-soft ps-2' : undefined}
-                    >
-                      {changed && <span className="text-xs font-medium text-secondary-foreground">{s('translations.changed')}</span>}
-                      <DocView doc={{ version: 1, blocks: [block] }} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
-                    </div>
-                  );
-                })}
-              </Card>
-            </section>
+        <div className={side || threads.length > 0 ? 'grid gap-4 laptop:grid-cols-2' : 'contents'}>
+          {side && (
+            <TranslationSideBySide
+              view={side}
+              canPublish={state.canPublish && !state.archived}
+              render={(doc) => <DocView doc={doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />}
+            />
           )}
         {inFlow && flow ? (
           // Версия на согласовании: только чтение (ТЗ 18.9 "Пока статья на проверке, текст не меняется").

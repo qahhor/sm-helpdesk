@@ -130,6 +130,8 @@ export const kbArticleVersions = pgTable('hdk_article_versions', {
   /** Веха K2, задача 1 (миграция 0160): время публикации запланированной версии (KB-24) и срочная правка (KB-44). */
   scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
   isUrgent: boolean('is_urgent').notNull().default(false),
+  /** Веха K5, задача 1 (миграция 0222): хеши блоков машинного перевода, пишет только система. */
+  machineHashes: jsonb('machine_hashes').$type<Record<string, string>>(),
 });
 
 /** Языки статьи: строка на каждый язык, включая оригинал. */

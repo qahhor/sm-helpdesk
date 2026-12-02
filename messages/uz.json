@@ -1620,7 +1620,8 @@
             "glossary_term_saved": "Maqolalar atamalar lug'atida atama saqlandi",
             "glossary_term_deleted": "Maqolalar atamalar lug'atidan atama o'chirildi",
             "glossary_imported": "Atamalar lug'ati glossary.csv faylidan ko'chirildi",
-            "ai_draft_requested": "Claude bilan maqola qoralamasi so'raldi"
+            "ai_draft_requested": "Claude bilan maqola qoralamasi so'raldi",
+            "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi"
           }
         },
         "words": {
@@ -5229,6 +5230,10 @@
           "blockReviews": {
             "title": "Bloklar mening tekshiruvimni kutmoqda",
             "empty": "Tekshiruvingizni kutayotgan blok yo'q."
+          },
+          "translations": {
+            "title": "Tarjimalar",
+            "empty": "Maqolalaringiz barcha tillarga tarjima qilingan."
           }
         },
         "groupsLabel": "Vazifa guruhlari",
@@ -6059,7 +6064,65 @@
           "open": "Izohlar navbatini ochish"
         }
       },
-      "translations": {},
+      "translations": {
+        "kb": "Bilimlar bazasi",
+        "title": "Tarjimalar",
+        "intro": "Tarjima kerak bo'lgan maqolalar va asl matndan ortda qolgan yoki hali o'qib chiqilmagan tarjimalar. Asl matn yonida tarjima qilish uchun qatorni oching.",
+        "kindsLabel": "Tarjimalar ro'yxatlari",
+        "kinds": {
+          "missing": "Tarjima kerak",
+          "outdated": "Eskirgan",
+          "machine": "Mashina tarjimasi"
+        },
+        "filters": "Ro'yxat filtrlari",
+        "space": "Makon",
+        "anySpace": "Barcha makonlar",
+        "language": "Tarjima tili",
+        "anyLanguage": "Barcha tillar",
+        "apply": "Ko'rsatish",
+        "count": "{count, plural, other {# ta qator}}",
+        "empty": {
+          "missing": "Barcha e'lon qilingan maqolalar tarjima qilingan.",
+          "outdated": "Eskirgan tarjimalar yo'q.",
+          "machine": "O'qib chiqilmagan mashina tarjimalari yo'q."
+        },
+        "untitled": "Sarlavhasiz",
+        "row": "Til: {language} · asl matn, {version}-versiya",
+        "changedBlocks": "{count, plural, other {# ta blok o'zgargan}}",
+        "limit": "Birinchi {count} tasi ko'rsatildi. Filtrlarni aniqlashtiring.",
+        "openLists": "Barcha tarjimalar ro'yxatlari",
+        "task": "Tarjima",
+        "side": {
+          "title": "Tarjima asl matn yonida",
+          "original": "Asl matn ({language}, {version}-versiya)",
+          "translation": "Tarjima ({language})",
+          "changedInOriginal": "tarjimadan keyin o'zgargan",
+          "removedFromOriginal": "asl matndan olib tashlangan: tarjimadan ham olib tashlang",
+          "states": {
+            "outdated": "eskirgan: bu xatboshini yangilang",
+            "machine": "mashina tarjimasi, tekshirilmagan",
+            "new": "tarjimada yo'q: bu blokni tarjima qiling",
+            "edited": "tarjima qilingan",
+            "same": "asl matndagidek"
+          },
+          "counter": "O'zgargan bloklar: {changed} / {total}",
+          "glossary": "Glossariy bo'yicha «{from}» «{to}» deb tarjima qilinadi",
+          "summaryEmpty": "«Qisqacha» maydonini tarjima tilida yozing: AI uni yozmaydi, usiz tarjima e'lon qilinmaydi.",
+          "sourceOld": "Tarjima asl matnning oldingi versiyasidan qilingan. Belgilangan bloklarni yangilang.",
+          "confirmHint": "Tarjimani asl matn yonida o'qing va tayyorlik panelida «Tarjimani tasdiqlash» tugmasini bosing.",
+          "confirm": "Tarjimani tasdiqlash",
+          "confirmAndPublish": "Tasdiqlash va e'lon qilish",
+          "publishedMachine": "Mashina tarjimasi e'lon qilingan. O'qib chiqqach, uni tasdiqlang: o'quvchilar belgini ko'rmaydi.",
+          "confirmed": "Tarjima tasdiqlandi va e'lon qilindi.",
+          "errors": {
+            "conflict": "Tarjima o'zgargan yoki uni boshqa xodim tahrirlamoqda. Sahifani yangilang.",
+            "not_ready": "Tarjima e'lon qilishga tayyor emas: tayyorlik panelini tekshiring.",
+            "forbidden": "Tarjimani e'lon qilish huquqi bor xodim e'lon qila oladi.",
+            "not_found": "Tarjima topilmadi.",
+            "invalid_input": "Tarjimani tasdiqlab bo'lmadi."
+          }
+        }
+      },
       "glossary": {
         "kb": "Bilimlar bazasi",
         "title": "Maqolalar atamalar lug'ati",

@@ -39,6 +39,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const l = await getTranslations('agent.kb.list');
   const linksNav = await getTranslations('agent.kb.links');
   const media = await getTranslations('agent.kb.media');
+  const translations = await getTranslations('agent.kb.translations');
   const s = await getTranslations('agent.solutions');
   const page = await getLocale();
   const place: Locale = isLocale(page) ? page : 'ru';
@@ -101,6 +102,9 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
           </Link>
           <Link href="/agent/kb/media" className="text-link underline-offset-2 hover:underline">
             {media('title')}
+          </Link>
+          <Link href="/agent/kb/translations" className="text-link underline-offset-2 hover:underline">
+            {translations('title')}
           </Link>
           <Link href="/agent/kb/glossary" className="text-link underline-offset-2 hover:underline">
             {l('links.glossary')}

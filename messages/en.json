@@ -1620,7 +1620,8 @@
             "glossary_term_saved": "Article glossary term saved",
             "glossary_term_deleted": "Article glossary term deleted",
             "glossary_imported": "Glossary imported from glossary.csv",
-            "ai_draft_requested": "Article draft requested from Claude"
+            "ai_draft_requested": "Article draft requested from Claude",
+            "translation_confirmed": "Machine translation of an article confirmed"
           }
         },
         "words": {
@@ -5229,6 +5230,10 @@
           "blockReviews": {
             "title": "Blocks waiting for my review",
             "empty": "No blocks are waiting for your review."
+          },
+          "translations": {
+            "title": "Translations",
+            "empty": "Your articles are translated into all languages."
           }
         },
         "groupsLabel": "Task groups",
@@ -6059,7 +6064,65 @@
           "open": "Open the comment queue"
         }
       },
-      "translations": {},
+      "translations": {
+        "kb": "Knowledge base",
+        "title": "Translations",
+        "intro": "Articles that need a translation and translations that fell behind the original or are not proofread yet. Open a row to translate next to the original.",
+        "kindsLabel": "Translation lists",
+        "kinds": {
+          "missing": "Needs translation",
+          "outdated": "Outdated",
+          "machine": "Machine"
+        },
+        "filters": "List filters",
+        "space": "Space",
+        "anySpace": "All spaces",
+        "language": "Translation language",
+        "anyLanguage": "All languages",
+        "apply": "Show",
+        "count": "{count, plural, one {# row} other {# rows}}",
+        "empty": {
+          "missing": "All published articles are translated.",
+          "outdated": "No outdated translations.",
+          "machine": "No machine translations waiting for proofreading."
+        },
+        "untitled": "Untitled",
+        "row": "Language: {language} · original, version {version}",
+        "changedBlocks": "{count, plural, one {# block changed} other {# blocks changed}}",
+        "limit": "The first {count} are shown. Narrow the filters.",
+        "openLists": "All translation lists",
+        "task": "Translation",
+        "side": {
+          "title": "Translation next to the original",
+          "original": "Original ({language}, version {version})",
+          "translation": "Translation ({language})",
+          "changedInOriginal": "changed after translation",
+          "removedFromOriginal": "removed from the original: remove it from the translation",
+          "states": {
+            "outdated": "outdated: update this paragraph",
+            "machine": "machine, not checked",
+            "new": "missing in the translation: translate this block",
+            "edited": "translated",
+            "same": "same as the original"
+          },
+          "counter": "Blocks changed: {changed} of {total}",
+          "glossary": "The glossary translates «{from}» as «{to}»",
+          "summaryEmpty": "Write the summary in the translation language: AI does not write it, and the translation is not published without it.",
+          "sourceOld": "The translation was made from an earlier version of the original. Update the marked blocks.",
+          "confirmHint": "Read the translation next to the original and press \"Confirm translation\" in the readiness panel.",
+          "confirm": "Confirm translation",
+          "confirmAndPublish": "Confirm and publish",
+          "publishedMachine": "A machine translation is published. Confirm it after proofreading: readers will no longer see the mark.",
+          "confirmed": "The translation is confirmed and published.",
+          "errors": {
+            "conflict": "The translation has changed or another employee is editing it. Reload the page.",
+            "not_ready": "The translation is not ready to publish: check the readiness panel.",
+            "forbidden": "An employee with the right to publish can publish the translation.",
+            "not_found": "Translation not found.",
+            "invalid_input": "Could not confirm the translation."
+          }
+        }
+      },
       "glossary": {
         "kb": "Knowledge base",
         "title": "Article glossary",

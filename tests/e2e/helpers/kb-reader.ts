@@ -86,6 +86,8 @@ export type KbArticleOptions = {
   archived?: { replacedBy?: KbArticle };
   /** Версия Smartup копии ("Версия Smartup 5.12"), по умолчанию нет (поток Г, печать). */
   productVersion?: string;
+  /** Языки копий с машинным переводом без вычитки (веха K5, KB-63): версия, язык и копия помечены машинными. */
+  machine?: ('uz' | 'en')[];
 };
 
 /** Статья с опубликованными копиями (или архивная, без копий). */
@@ -115,24 +117,26 @@ export async function kbArticle(options: KbArticleOptions): Promise<KbArticle> {
     const a = rows[0]!;
     let slug = '';
     for (const [locale, title] of Object.entries(copies)) {
+      const machine = (options.machine as string[] | undefined)?.includes(locale) === true;
       const { rows: v } = await db.query<{ version_id: string; slug: string }>(
-        `insert into hdk_article_versions (article_id, locale, number, title, doc, state, summary)
-         values ($1, $2, 1, $3, $4, $5, $6) returning version_id, app.kb_slug(title) as slug`,
-        [a.article_id, locale, title, doc, options.archived ? 'superseded' : 'published', summary],
+        `insert into hdk_article_versions (article_id, locale, number, title, doc, state, summary, is_machine)
+         values ($1, $2, 1, $3, $4, $5, $6, $7) returning version_id, app.kb_slug(title) as slug`,
+        [a.article_id, locale, title, doc, options.archived ? 'superseded' : 'published', summary, machine],
       );
       const version = v[0]!;
       if (locale === 'ru' || !slug) slug = version.slug;
-      await db.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug) values ($1, $2, $3, $4)`, [
+      await db.query(`insert into hdk_article_translations (article_id, locale, published_version_id, slug, status) values ($1, $2, $3, $4, $5)`, [
         a.article_id,
         locale,
         options.archived ? null : version.version_id,
         version.slug,
+        machine ? 'machine' : 'reviewed',
       ]);
       if (options.archived) continue;
       await db.query(
-        `insert into hdk_published (article_id, article_number, locale, version_id, type, audience, title, doc, body_text, slug, original_locale, space_id, section_key, summary, product_version)
-         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, space_id, $12, $13, $15 from hdk_spaces where code = $14`,
-        [a.article_id, a.number, locale, version.version_id, type, audience, title, doc, `${title} ${summary}`, version.slug, original, options.section.sectionId, summary, space, options.productVersion ?? null],
+        `insert into hdk_published (article_id, article_number, locale, version_id, type, audience, title, doc, body_text, slug, original_locale, space_id, section_key, summary, product_version, is_machine)
+         select $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, space_id, $12, $13, $15, $16 from hdk_spaces where code = $14`,
+        [a.article_id, a.number, locale, version.version_id, type, audience, title, doc, `${title} ${summary}`, version.slug, original, options.section.sectionId, summary, space, options.productVersion ?? null, machine],
       );
     }
     return { articleId: a.article_id, number: Number(a.number), slug, ref: `${a.number}-${slug}`, title: options.title };

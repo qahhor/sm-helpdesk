@@ -110,6 +110,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/review/[number]`, path: '/ru/agent/kb/review/{solution}', who: 'admin', walk: true },
   // Пробелы в знаниях (веха K4, задача 5): список по частоте с фильтрами.
   { route: `${A}/kb/gaps`, path: '/ru/agent/kb/gaps', who: 'admin' },
+  // Списки переводов (веха K5, поток А, задача 3): "Нужен перевод", "Устарели", "Машинные".
+  { route: `${A}/kb/translations`, path: '/ru/agent/kb/translations', who: 'admin' },
   // Глоссарий статей (веха K5, поток Б, задача 5): список, поиск и форма термина управляющего.
   { route: `${A}/kb/glossary`, path: '/ru/agent/kb/glossary', who: 'admin' },
   // Нерабочие ссылки опубликованных статей (веха K5, задача 12).

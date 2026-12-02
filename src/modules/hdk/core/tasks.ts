@@ -2,7 +2,8 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
-import { type NeedsReviewReason, REVIEW_MIN_OUTCOMES, REVIEW_NOT_HELPED_PERCENT, TASKS_GROUP_LIMIT, type VersionState } from '../pref';
+import { type NeedsReviewReason, REVIEW_MIN_OUTCOMES, REVIEW_NOT_HELPED_PERCENT, TASKS_GROUP_LIMIT, TRANSLATION_LIST_KINDS, type TranslationListKind, type VersionState } from '../pref';
+import { translationWorkTx } from './kb-list';
 
 // Модуль hdk, слой core: "Мои задачи" (веха K2, задача 7; UX-W-10, KB-20; ТЗ 18.6 SK1 шаг 4, 18.11 строка 4870;
 // решение 18 плана K2). Отдельной таблицы задач нет: группы строятся запросами из hdk_reviews, состояний версий и
@@ -42,7 +43,15 @@ export type MyTasks = {
   verification: VerificationTaskRow[];
   /** Ждут моей проверки: шаг согласования блока публичной статьи назначен мне, текст с отправки не менялся. */
   blockReviews: BlockReviewTaskRow[];
+  /**
+   * Переводы (веха K5, задача 3; SK1 шаг 7, SK2 шаг 3; решение 5 плана K5): мои статьи, где у меня уровень автора, на
+   * языки без опубликованного перевода, с устаревшим или машинным переводом. Модель сама не вызывается.
+   */
+  translations: TranslationTaskRow[];
 };
+
+/** Язык моей статьи, где нужен перевод: вид работы и язык. */
+export type TranslationTaskRow = { number: number; title: string; locale: Locale; kind: TranslationListKind; changedBlocks: number | null };
 
 export type VerificationTaskRow = TaskRow & { reason: NeedsReviewReason; verifiedUntil: string | null; escalated: boolean };
 
@@ -140,5 +149,16 @@ export async function myTasksTx(tx: Tx, userId: string): Promise<MyTasks> {
      order by a.needs_review_since
      limit ${TASKS_GROUP_LIMIT}`);
   const verification = verificationRows.rows.map((row) => ({ ...base(row), reason: row.reason, verifiedUntil: row.verified_until, escalated: row.escalated === true }));
-  return { waitingReview, followUp, returned, drafts, waitingPublish: publishRows.rows.map(base), outcomes: outcomeRows.rows.map(base), verification, blockReviews: await blockReviewsOnMeTx(tx, userId) };
+  const translations = (await translationWorkTx(tx, { kinds: TRANSLATION_LIST_KINDS, ownerId: userId, limit: TASKS_GROUP_LIMIT })).map(({ number, title, locale, kind, changedBlocks }) => ({ number, title, locale, kind, changedBlocks }));
+  return {
+    waitingReview,
+    followUp,
+    returned,
+    drafts,
+    waitingPublish: publishRows.rows.map(base),
+    outcomes: outcomeRows.rows.map(base),
+    verification,
+    blockReviews: await blockReviewsOnMeTx(tx, userId),
+    translations,
+  };
 }

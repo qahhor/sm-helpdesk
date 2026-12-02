@@ -12,7 +12,7 @@ import { isHdkError } from '@/modules/hdk/api/errors';
 import { archiveSolution, markSolutionTextRead, publishSolution, type PublishOutcome } from '@/modules/hdk/api/publish';
 import { completeSolutionFile, presignSolutionFile, type PresignedFile, solutionFileStatus } from '@/modules/hdk/api/files';
 import type { FileScanStatus } from '@/modules/hdk/pref';
-import { requestMachineTranslation, startManualTranslation } from '@/modules/hdk/api/translations';
+import { confirmAndPublishTranslation, requestMachineTranslation, startManualTranslation } from '@/modules/hdk/api/translations';
 import { bindSolutionSignature, unbindSolutionSignature } from '@/modules/hdk/api/signatures';
 import { listSpaces } from '@/modules/hdk/api/spaces';
 import { saveTag, setArticleTags } from '@/modules/hdk/api/tags';
@@ -229,4 +229,31 @@ export async function translationAction(form: FormData): Promise<void> {
     redirect(`${back}&error=${error.code}`);
   }
   redirect(`${back}&${done}`);
+}
+
+/**
+ * "Подтвердить и опубликовать" (веха K5, задача 2; решение 3 плана K5) из панели готовности черновика перевода: версия
+ * строки из редактора после автосохранения; итог кодом, как у публикации.
+ */
+export async function confirmAndPublishAction(input: unknown): Promise<ActionResult<{ version: number }>> {
+  const staff = await requireStaffActor();
+  return attempt(() => confirmAndPublishTranslation(staff, input));
+}
+
+/** То же для опубликованного машинного перевода без черновика (форма экрана "перевод рядом"): страница открывается заново. */
+export async function confirmAndPublishTranslationAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const page = await getLocale();
+  const number = String(form.get('number') ?? '');
+  const locale = String(form.get('locale') ?? '');
+  const safeNumber = /^\d{1,12}$/.test(number) ? number : '';
+  const safeLocale = isLocale(locale) ? locale : '';
+  const back = `/${page}/agent/solutions/${safeNumber}?locale=${safeLocale}`;
+  try {
+    await confirmAndPublishTranslation(staff, { number, locale, versionId: String(form.get('versionId') ?? ''), revision: String(form.get('revision') ?? '') });
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    redirect(`${back}&translationError=${error.code}`);
+  }
+  redirect(`${back}&done=translation_confirmed`);
 }

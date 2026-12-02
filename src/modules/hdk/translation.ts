@@ -1,6 +1,6 @@
 import { stripInvisible } from '@/modules/hdc/pref';
 import { findInText } from './checks';
-import type { SolutionDoc } from './doc-schema';
+import { CAPTION_MAX, type SolutionDoc, VIDEO_TITLE_MAX } from './doc-schema';
 
 // Перевод решения (ТЗ FR-SOL-06, 18, UX-W-06, поправка 101; план M5, задача 6, решение 9). Чистые функции без базы.
 //
@@ -14,19 +14,81 @@ import type { SolutionDoc } from './doc-schema';
 // перевод. Изменившиеся блоки оригинала подсвечиваются по идентификаторам (changedBlockIds).
 
 type Inline = { type: string; text?: string; marks?: { type: string; attrs?: { href?: string } }[] };
-type Node = { type: string; attrs?: { id?: string }; content?: unknown[] };
+type Node = { type: string; attrs?: { id?: string; caption?: string | null; title?: string }; content?: unknown[] };
 
 export type Segment = { id: string; text: string };
 
-/** Куски текста документа: каждый текстовый узел абзаца или заголовка, идентификатор "<блок>.<номер узла>". */
+/** Место текста для перевода: идентификатор куска, текст и запись перевода в копию документа. */
+type Slot = { id: string; text: string; set: (text: string) => void };
+
+const isCode = (inline: Inline) => (inline.marks ?? []).some((mark) => mark.type === 'code');
+
+/**
+ * Места текста документа по порядку обхода (решение 7 плана K5): текстовые узлы абзацев и заголовков без отметки code
+ * ("<блок>.<номер узла>"), подпись изображения ("<блок>.caption"), название видео ("<блок>.title") и заголовок
+ * сворачиваемого блока ("<блок>.summary"). Код (блок кода и текст с отметкой code), описание изображения для незрячих,
+ * повторно используемый блок и ссылка на статью не переводятся: код не переводят, остальное живёт отдельно.
+ */
+function textSlots(doc: SolutionDoc): Slot[] {
+  const out: Slot[] = [];
+  const walk = (node: Node) => {
+    const id = node.attrs?.id;
+    switch (node.type) {
+      case 'paragraph':
+      case 'heading':
+        if (!id) return;
+        (node.content ?? []).forEach((child, index) => {
+          const inline = child as Inline;
+          if (inline.type === 'text' && inline.text && inline.text.trim() !== '' && !isCode(inline))
+            out.push({ id: `${id}.${index}`, text: inline.text, set: (text) => (inline.text = text) });
+        });
+        return;
+      case 'codeBlock':
+      case 'reusableBlock':
+      case 'articleLink':
+        return;
+      case 'image': {
+        const attrs = node.attrs;
+        if (id && attrs && typeof attrs.caption === 'string' && attrs.caption.trim() !== '') out.push({ id: `${id}.caption`, text: attrs.caption, set: (text) => (attrs.caption = text.slice(0, CAPTION_MAX)) });
+        return;
+      }
+      case 'video': {
+        const attrs = node.attrs;
+        if (id && attrs && typeof attrs.title === 'string' && attrs.title.trim() !== '') out.push({ id: `${id}.title`, text: attrs.title, set: (text) => (attrs.title = text.slice(0, VIDEO_TITLE_MAX)) });
+        return;
+      }
+      case 'details': {
+        const [summary, ...rest] = (node.content ?? []) as Node[];
+        const inline = summary?.content?.[0] as Inline | undefined;
+        if (id && inline?.type === 'text' && inline.text && inline.text.trim() !== '') out.push({ id: `${id}.summary`, text: inline.text, set: (text) => (inline.text = text) });
+        rest.forEach((child) => child && typeof child === 'object' && walk(child));
+        return;
+      }
+      default:
+        for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as Node);
+    }
+  };
+  for (const block of doc.blocks) walk(block as unknown as Node);
+  return out;
+}
+
+/** Куски текста документа для перевода (textSlots): то, что уходит в модель. */
 export function textSegments(doc: SolutionDoc): Segment[] {
-  const out: Segment[] = [];
+  return textSlots(doc).map(({ id, text }) => ({ id, text }));
+}
+
+/**
+ * Текст абзацев и заголовков как есть, включая текст с отметкой code (помощник первой линии читает статью целиком;
+ * так было до вехи K5).
+ */
+export function paragraphTexts(doc: SolutionDoc): string[] {
+  const out: string[] = [];
   const walk = (node: Node) => {
     if ((node.type === 'paragraph' || node.type === 'heading') && node.attrs?.id) {
-      (node.content ?? []).forEach((child, index) => {
+      for (const child of node.content ?? []) {
         const inline = child as Inline;
-        if (inline.type === 'text' && inline.text && inline.text.trim() !== '') out.push({ id: `${node.attrs!.id}.${index}`, text: inline.text });
-      });
+        if (inline.type === 'text' && inline.text && inline.text.trim() !== '') out.push(inline.text);
+      }
       return;
     }
     for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as Node);
@@ -42,22 +104,13 @@ export function textSegments(doc: SolutionDoc): Segment[] {
 export function applySegments(doc: SolutionDoc, translated: ReadonlyMap<string, string>): SolutionDoc | null {
   const copy = structuredClone(doc);
   let complete = true;
-  const walk = (node: Node) => {
-    if ((node.type === 'paragraph' || node.type === 'heading') && node.attrs?.id) {
-      (node.content ?? []).forEach((child, index) => {
-        const inline = child as Inline;
-        if (inline.type !== 'text' || !inline.text || inline.text.trim() === '') return;
-        // Невидимые знаки ответа модели (знаки-теги, соединители) в документ не попадают (0057, M1s).
-        const raw = translated.get(`${node.attrs!.id}.${index}`);
-        const text = raw === undefined ? undefined : stripInvisible(raw).replace(/[\r\n]+/g, ' ');
-        if (!text || text.trim() === '') complete = false;
-        else inline.text = text;
-      });
-      return;
-    }
-    for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as Node);
-  };
-  for (const block of copy.blocks) walk(block as unknown as Node);
+  for (const slot of textSlots(copy)) {
+    // Невидимые знаки ответа модели (знаки-теги, соединители) в документ не попадают (0057, M1s).
+    const raw = translated.get(slot.id);
+    const text = raw === undefined ? undefined : stripInvisible(raw).replace(/[\r\n]+/g, ' ');
+    if (!text || text.trim() === '') complete = false;
+    else slot.set(text);
+  }
   return complete ? copy : null;
 }
 
@@ -97,6 +150,16 @@ function collect(content: { title: string; doc: SolutionDoc }) {
       step = stepNumbers.push([]) - 1;
       for (const child of node.content ?? []) if (child && typeof child === 'object') walk(child as Node);
       step = outer;
+      return;
+    }
+    // Подпись изображения, название видео и заголовок сворачиваемого блока тоже текст читателя (веха K5, решение 7).
+    const extra = node.type === 'image' ? node.attrs?.caption : node.type === 'video' ? node.attrs?.title : null;
+    if (typeof extra === 'string' && extra !== '') {
+      texts.push(extra);
+      if (step >= 0) stepNumbers[step]!.push(...numbersOf(extra));
+    }
+    if (node.type === 'detailsSummary') {
+      texts.push((node.content ?? []).map((child) => (child as Inline).text ?? '').join(''));
       return;
     }
     if (node.type === 'paragraph' || node.type === 'heading') {

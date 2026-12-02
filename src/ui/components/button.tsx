@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { cn } from '@/ui/cn';
 
 // Кнопка на основе shadcn/ui. Высота 40 px, в кабинете клиента 44 px (класс h-control).
+// Размер icon: квадрат со стороной h-control для кнопки из одного значка, в кабинете клиента 44x44 px.
 // Подпись кнопки: глагол, одно-два слова (правило голоса, ТЗ 8.13).
 export const buttonVariants = cva(
   'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control text-sm font-semibold outline-none ' +
@@ -20,6 +21,7 @@ export const buttonVariants = cva(
       size: {
         default: 'h-control px-4',
         small: 'h-control-small px-3',
+        icon: 'size-control',
       },
     },
     defaultVariants: { variant: 'primary', size: 'default' },

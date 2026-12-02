@@ -2445,7 +2445,7 @@
         "intro": "A solution may link only to these domains and their subdomains. A link to any other address is not published; links inside the portal are always allowed.",
         "label": "Allowed domains",
         "hint": "One per line, separated by commas or spaces. An address works too: its domain is taken.",
-        "save": "Save",
+        "save": "Save domains",
         "saved": "Domain list saved.",
         "empty": "The list is empty: solutions with external links will not be published.",
         "reauth": "Sign in again",
@@ -2476,7 +2476,7 @@
           "title": "Articles with Claude",
           "intro": "Quality checks and article drafts with Claude. The model receives the article text without link addresses and images, and for a draft from requests the public conversation of organizations with AI processing enabled. A person always publishes.",
           "label": "Turn on quality checks and drafts with Claude",
-          "save": "Save",
+          "save": "Save setting",
           "saved": "Articles with Claude setting saved."
         }
       },

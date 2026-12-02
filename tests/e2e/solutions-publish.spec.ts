@@ -137,12 +137,13 @@ test.describe('рабочее место', () => {
     await page.goto('/ru/agent/settings');
     await page.getByRole('navigation', { name: 'Разделы настроек' }).getByRole('link', { name: 'Решения' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Решения');
+    // У каждой формы экрана своя подпись кнопки (домены, предел, версия Smartup, статьи с Claude; решение 0244, часть 4).
     await page.getByLabel('Разрешённые домены').fill('https://Docs.Smartup.uz/stock\nsmartup.uz');
-    await page.getByRole('button', { name: 'Сохранить' }).click();
+    await page.getByRole('button', { name: 'Сохранить домены', exact: true }).click();
     await expect(page.getByText('Список доменов сохранён.')).toBeVisible();
     await expect(page.getByLabel('Разрешённые домены')).toHaveValue('docs.smartup.uz\nsmartup.uz');
     await page.getByLabel('Разрешённые домены').fill('smartup.uz 10.0.0.1');
-    await page.getByRole('button', { name: 'Сохранить' }).click();
+    await page.getByRole('button', { name: 'Сохранить домены', exact: true }).click();
     await expect(page.getByRole('alert').filter({ hasText: 'Это не домен' })).toContainText('Это не домен: 10.0.0.1');
     await expect(page.getByLabel('Разрешённые домены')).toHaveValue('docs.smartup.uz\nsmartup.uz');
     const axe = await new AxeBuilder({ page }).analyze();

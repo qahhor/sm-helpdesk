@@ -2445,7 +2445,7 @@
         "intro": "Yechim faqat shu domenlar va ularning subdomenlariga havola qila oladi. Boshqa manzilga havola e'lon qilinmaydi, portal ichidagi havolalarga doim ruxsat bor.",
         "label": "Ruxsat etilgan domenlar",
         "hint": "Har birini alohida qatorda, vergul yoki bo'sh joy bilan. Manzil ham mos keladi: undan domen olinadi.",
-        "save": "Saqlash",
+        "save": "Domenlarni saqlash",
         "saved": "Domenlar ro'yxati saqlandi.",
         "empty": "Ro'yxat bo'sh: tashqi havolali yechimlar e'lon qilinmaydi.",
         "reauth": "Qayta kirish",
@@ -2476,7 +2476,7 @@
           "title": "Claude bilan maqolalar",
           "intro": "Claude bilan sifat tekshiruvi va maqola qoralamalari. Modelga havola manzillari va rasmlarsiz maqola matni, murojaatlardan qoralama uchun esa AI ishlovi yoqilgan tashkilotlarning ochiq yozishmasi yuboriladi. Har doim inson e'lon qiladi.",
           "label": "Claude bilan sifat tekshiruvi va qoralamalarni yoqish",
-          "save": "Saqlash",
+          "save": "Sozlamani saqlash",
           "saved": "Claude bilan maqolalar sozlamasi saqlandi."
         }
       },

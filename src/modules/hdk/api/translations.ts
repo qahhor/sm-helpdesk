@@ -75,7 +75,7 @@ const versionRef = { ...viewInput.shape, versionId: z.uuid(), revision: z.string
 /**
  * Экран "перевод рядом": читает сотрудник, которому видна статья (уровень 1 в её пространстве). Чужое пространство,
  * язык оригинала, язык без версии или статья без опубликованного оригинала: not_found. glossary: источник терминов
- * (по умолчанию таблица глоссария потока Б).
+ * (по умолчанию таблица глоссария, термины пары языков).
  */
 export async function translationView(ctx: StaffContext, input: unknown, glossary: GlossarySource = glossaryTermsSource): Promise<TranslationView> {
   requireWriter(ctx);
@@ -84,7 +84,7 @@ export async function translationView(ctx: StaffContext, input: unknown, glossar
     const article = await articleByNumberTx(tx, data.number);
     if (!article) return null;
     await requireLevel(tx, article.spaceId, KB_LEVELS.reader);
-    const terms = await glossary(tx);
+    const terms = data.locale === article.originalLocale ? [] : await glossary(tx, article.originalLocale, data.locale);
     return translationViewTx(tx, article, data.locale, terms);
   });
   if (!view) throw new HdkError('not_found');

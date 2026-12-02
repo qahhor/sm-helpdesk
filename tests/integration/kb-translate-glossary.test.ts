@@ -110,3 +110,23 @@ test('без найденных терминов тега глоссария в�
   await runTranslationJob(SYSTEM, { articleId: a.articleId, locale: 'uz' });
   expect(stub.calls[1]!.data).not.toContain('<glossary>');
 });
+
+test('по умолчанию термины берутся из таблицы hdk_glossary_terms: пара языков без пояснения во входе, предупреждение у блока', async () => {
+  await pools.root.query(`delete from hdk_glossary_terms`);
+  await pools.root.query(
+    `insert into hdk_glossary_terms (terms, forbidden, note) values
+       ('{"ru": "заказ", "uz": "buyurtma", "en": "order"}', '{"uz": ["zakaz"]}', 'Пояснение из таблицы: не путать с заявкой'),
+       ('{"ru": "проведение"}', '{}', null)`,
+  );
+  const a = await published();
+  stub.respond = answer((text) => (text === 'Откройте заказ' ? 'Zakazni oching' : text.replace(/[Зз]аказ/g, 'buyurtma')));
+  await requestMachineTranslation(staffCtx(f.l1), { number: a.number, locale: 'uz' });
+  await runTranslationJob(SYSTEM, { articleId: a.articleId, locale: 'uz' });
+  const { data } = stub.calls[0]!;
+  expect(data).toContain('<term from="заказ" to="buyurtma"/>');
+  expect(data).toContain('<avoid>zakaz</avoid>');
+  expect(data).not.toContain('Пояснение');
+  expect(data).not.toContain('order');
+  const view = await translationView(staffCtx(f.l1), { number: a.number, locale: 'uz' });
+  expect(view.rows.filter((row) => row.glossary.length > 0).map((row) => [row.blockId, row.glossary.map((hit) => hit.to)])).toEqual([['step000001', ['buyurtma']]]);
+});

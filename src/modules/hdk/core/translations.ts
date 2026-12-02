@@ -7,6 +7,7 @@ import type { AiJobStatus, TranslationStatus } from '../pref';
 import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
 import { type ArticleRow, currentVersion, insertDraftTx, lockArticleTx, versionsTx } from './editor';
 import type { GlossaryTerm } from '../glossary-match';
+import { glossaryPairTx } from './glossary';
 import { changedBlockIds } from '../translation';
 import { glossaryMismatches } from '../translation-glossary';
 import { buildRows, machineHashesOf, type TranslationView } from '../translation-view';
@@ -167,12 +168,11 @@ export async function changedSinceTx(tx: Tx, articleId: string, sourceVersionId:
 }
 
 /**
- * Источник терминов глоссария для перевода (веха K5, задача 4). Таблицу hdk_glossary_terms и чтение glossaryTermsTx
- * пишет поток Б; до слияния потоков глоссарий пуст. Координатор подключает его здесь одной строкой
- * (glossaryTermsSource = glossaryTermsTx из ./glossary). Тесты передают свой источник параметром.
+ * Источник терминов глоссария для перевода (веха K5, задача 4): термины пары языков from и to без пояснений. По
+ * умолчанию таблица hdk_glossary_terms (glossaryPairTx потока Б); тесты могут передать свой источник параметром.
  */
-export type GlossarySource = (tx: Tx) => Promise<readonly GlossaryTerm[]>;
-export const glossaryTermsSource: GlossarySource = async () => [];
+export type GlossarySource = (tx: Tx, from: Locale, to: Locale) => Promise<readonly GlossaryTerm[]>;
+export const glossaryTermsSource: GlossarySource = glossaryPairTx;
 
 /**
  * Экран "перевод рядом" (веха K5, задача 1; экран 18.9): действующий оригинал, открытая версия перевода (черновик,

@@ -35,7 +35,7 @@ const TITLE_SEGMENT = 'title';
 
 /**
  * kb.translate: перевод опубликованного оригинала в черновик языка с пометкой машинного. Веха K5, задача 4: во вход
- * идут термины глоссария, найденные в кусках оригинала (glossary: источник терминов, по умолчанию таблица потока Б).
+ * идут термины глоссария, найденные в кусках оригинала (glossary: источник терминов, по умолчанию таблица глоссария).
  */
 export async function runTranslationJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT, glossary: GlossarySource = glossaryTermsSource): Promise<void> {
   const { articleId, locale } = translateJob.parse(data);
@@ -44,7 +44,7 @@ export async function runTranslationJob(system: SystemActor, data: unknown, atte
     if (!article || article.status !== 'active' || locale === article.originalLocale) return null;
     if ((await aiStatusTx(tx, articleId, locale)) !== 'pending') return null;
     const original = await originalPublishedTx(tx, article);
-    return original ? { article, original, terms: await glossary(tx) } : null;
+    return original ? { article, original, terms: await glossary(tx, article.originalLocale, locale) } : null;
   });
   if (!source) return;
   const { article, original, terms } = source;

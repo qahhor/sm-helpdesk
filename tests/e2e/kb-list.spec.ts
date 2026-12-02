@@ -73,6 +73,8 @@ test('knowledge base list and new article: axe without findings and no horizonta
     for (const path of ['/ru/agent/kb', '/ru/agent/kb/new', '/ru/agent/kb/templates', '/uz/agent/kb', '/en/agent/kb']) {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // Раздел "Создать с Claude" включён на весь прогон (global-setup): он проверяется на каждой ширине (решение 0244, U-I8).
+      if (path === '/ru/agent/kb/new') await expect(page.getByTestId('kb-new-ai')).toBeVisible();
       expect(await fits(page), `${path} ${width}`).toBe(true);
       const axe = await new AxeBuilder({ page }).analyze();
       expect(axe.violations, `${path} ${width}`).toEqual([]);

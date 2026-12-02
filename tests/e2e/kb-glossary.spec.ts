@@ -4,26 +4,29 @@ import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 
 // Глоссарий статей (веха K5, поток Б, задачи 5 и 6; KB-40, UX-W-15; решения 8-10 плана K5, решение 0241). Управляющий
-// добавляет термин "заказ" с запрещённым вариантом "заявка"; автор видит подсветку слова в тексте ссылки, заменяет его
-// термином одним нажатием, ссылка в абзаце сохраняется, в блоке кода подсветки нет. Пункт готовности предупреждает,
-// пока вариант в тексте, и выполнен после замены.
+// добавляет термин с запрещённым вариантом; автор видит подсветку слова в тексте ссылки, заменяет его термином одним
+// нажатием, ссылка в абзаце сохраняется, в блоке кода подсветки нет; в пункте списка заменяет вариант клавишами
+// Alt+Enter (решение 0244, U-I4). Пункт готовности предупреждает, пока вариант в тексте, и выполнен после замены.
+//
+// Термин и вариант свои на каждый прогон, тест удаляет только свою строку (решение 0244, U-I7): проекты phone и narrow
+// идут параллельно с desktop, а "заказ" из glossary.csv может быть в базе прогона.
 
-const TERM = 'заказ';
-const VARIANT = 'заявка';
+const cyrillic = () => Array.from({ length: 5 }, () => 'бвгджзклмнпрстфхцчшщ'[Math.floor(Math.random() * 20)]).join('');
+const SUFFIX = cyrillic();
+const TERM = `заказ${SUFFIX}`;
+const VARIANT = `заявка${SUFFIX}`;
 const HREF = 'https://smartup.uz/zayavka';
 const tag = () => Math.random().toString(36).slice(2, 8);
 const editorArea = (page: Page) => page.locator('.doc-editor');
 const saveStatus = (page: Page) => page.getByTestId('save-status');
-/** Термин прошлого прерванного прогона: база браузерных тестов переживает прогоны. */
-const dropTerm = () => dbRows(`delete from hdk_glossary_terms where lower(terms ->> 'ru') = $1`, [TERM]);
+/** Только своя строка этого прогона. */
+const dropTerm = () => dbRows(`delete from hdk_glossary_terms where terms ->> 'ru' = $1`, [TERM]);
 /** Серьёзные и критичные нарушения доступности страницы. */
 const seriousAxe = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'рабочее место на ноутбуке');
 });
-test.beforeAll(dropTerm);
-test.afterAll(dropTerm);
 
 async function open(browser: Browser, key: 'l1' | 'admin'): Promise<Page> {
   const context = await browser.newContext({ storageState: storageStateOf(key) });
@@ -32,6 +35,14 @@ async function open(browser: Browser, key: 'l1' | 'admin'): Promise<Page> {
 
 test('manager adds a term, the author replaces the highlighted variant in a link with one click, code stays as is', async ({ browser }) => {
   test.setTimeout(120_000);
+  try {
+    await addTermAndReplace(browser);
+  } finally {
+    await dropTerm();
+  }
+});
+
+async function addTermAndReplace(browser: Browser): Promise<void> {
   // Управляющий (admin, уровень 5) добавляет термин формой экрана глоссария.
   const manager = await open(browser, 'admin');
   await manager.goto('/ru/agent/kb/glossary');
@@ -101,5 +112,20 @@ test('manager adds a term, the author replaces the highlighted variant in a link
   const all = ((saved?.doc as { blocks: Node[] }).blocks ?? []).flatMap(texts);
   expect(all.find((node) => node.marks?.some((mark) => mark.type === 'link'))).toEqual({ type: 'text', text: TERM, marks: [{ type: 'link', attrs: { href: HREF } }] });
   expect(JSON.stringify(saved?.doc)).toContain(`select * from ${VARIANT}`);
+
+  // Пункт списка: Shift+Tab поднимает пункт, до кнопки подсказки с клавиатуры не дойти; замена клавишами Alt+Enter.
+  await editorArea(page).locator(':scope > p').first().click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.getByRole('toolbar', { name: 'Оформление текста' }).getByRole('button', { name: 'Список', exact: true }).click();
+  await page.keyboard.type(`Создайте ${VARIANT}`);
+  const inList = editorArea(page).locator('li .doc-glossary');
+  await expect(inList).toHaveCount(1);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect(hint).toContainText(`Термин: «${TERM}».`);
+  await page.keyboard.press('Alt+Enter');
+  await expect(inList).toHaveCount(0);
+  await expect(editorArea(page).locator('li')).toContainText(`Создайте ${TERM}`);
   await page.context().close();
-});
+}

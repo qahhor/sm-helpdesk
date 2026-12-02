@@ -3,7 +3,6 @@ import { formatDateTime } from '../../src/i18n/format';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary } from './helpers/kb';
-import { enableQualityCheck } from './helpers/quality';
 import { staffAccount, storageStateOf } from './helpers/staff';
 
 // Сценарий SK1 "Новая статья: от черновика до публикации" (ТЗ 18.6, строки 4257-4265; вехи K1 и K2, задача 9 плана K2;
@@ -55,7 +54,6 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   const unique = word();
   const title = `Сверка ${unique} не закрывает период на складе`;
   const [l2Id, careId] = [await userId('l2'), await userId('care')];
-  await enableQualityCheck();
 
   // Шаг 1: "Новая статья" из списка базы знаний: пространство, вид и шаблон.
   const author = await staffPage(browser, 'l1');

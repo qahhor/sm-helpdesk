@@ -16,6 +16,10 @@ export default async function globalSetup(config: FullConfig) {
   // Здесь, до первого теста, а не в самом тесте: параллельные тесты прогона проверяют свои идеи на модерации,
   // и отбор по возрасту пропускал остаток недавних прогонов. За один прогон таких идей меньше десяти.
   await dbRows(`update hdi_ideas set status = 'declined', decline_reason = 'e2e: осталась от прошлого прогона' where status = 'pending_review'`);
+  // Проверка качества и черновик с Claude (веха K5) включены на весь прогон одной записью до первого теста (решение 0244,
+  // U-I8): раньше их включали отдельные тесты и не выключали, и состав страниц редактора и формы "Новая статья" в
+  // проверках других файлов зависел от порядка. Модель в прогоне только заглушка (AI_STUB=1).
+  await dbRows(`insert into hdc_settings (code, value) values ('kb.ai_authoring_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
   await waitForEmbedOrigins(config.projects[0]?.use.baseURL ?? 'http://localhost:3100');
   // Срок бездействия сотрудника 30 минут (план M9, решение 8): сохранённые сессии ролей живут весь прогон.
   keepStoredStaffSessionsActive();

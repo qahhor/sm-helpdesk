@@ -1,13 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
-import { enableQualityCheck } from './helpers/quality';
 import { storageStateOf } from './helpers/staff';
 
 // Проверка качества Claude (веха K5, поток В, задача 10; KB-10, UX-W-08, SK1 шаг 3; решения 11-15 плана K5): автор
 // запускает проверку из панели "Замечания AI", фоновый процесс отвечает заглушкой модели (AI_STUB=1: замечания со
 // второго блока по четвёртый), автор применяет одно предложение, отклоняет другое, правит блок третьего и видит "Блок
-// изменён после проверки". Решения пишутся в журнал аудита. Настройку kb.ai_authoring_enabled включает помощник
-// helpers/quality.ts.
+// изменён после проверки". Решения пишутся в журнал аудита. Настройку kb.ai_authoring_enabled включает global-setup.ts
+// на весь прогон (решение 0244, U-I8).
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке');
@@ -37,7 +36,6 @@ async function writeSolution(page: Page, title: string): Promise<number> {
 
 test('author runs the quality check, applies one suggestion, rejects another and sees a block changed after the check', async ({ browser }) => {
   test.setTimeout(180_000);
-  await enableQualityCheck();
   const context = await browser.newContext({ storageState: storageStateOf('l1') });
   const page = await context.newPage();
   const number = await writeSolution(page, `Остаток не списывается ${tag()}`);

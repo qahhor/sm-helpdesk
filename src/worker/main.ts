@@ -13,6 +13,7 @@ import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
+import { runQualityJob } from '@/modules/hdk/api/quality-jobs';
 import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
 import { recognizeMediaJob } from '@/modules/hdk/api/media';
 import { runIdeaIndexJob, runIdeaTranslationJob, scanIdeaAttachment } from '@/modules/hdi/api/jobs';
@@ -318,6 +319,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.draft', async () => {
     // Черновик решения из закрытого обращения (план M5, задача 7): модель вызывает только фоновый процесс.
     await runDraftJob(actor('kb.draft'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
+  }));
+  // Проверка качества Claude (веха K5, поток В): модель вызывает только фоновый процесс, отчёт ждёт итога. Термины
+  // глоссария задача пока не получает (узкий параметр runQualityJob до слияния потока Б).
+  await boss.work('kb.quality', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.quality', async () => {
+    await runQualityJob(actor('kb.quality'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
   }));
   await boss.work('email.inbound', polling, ([job]) => timedJob('email.inbound', async () => {
     // В задаче только идентификатор письма: сведения о нём в базе, текст и файлы у почтового сервиса.

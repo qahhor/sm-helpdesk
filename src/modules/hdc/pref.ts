@@ -351,6 +351,8 @@ export const AUDIT_ACTIONS = [
   // типу обращения (сотрудник или перенос памяток системой); пометка "статью нужно исправить" из обращения.
   'kb.regulation_bound',
   'kb.flagged_from_ticket',
+  // Проверка качества Claude (веха K5, поток В; решение 14 плана K5): автор принял или отклонил замечание.
+  'kb.quality_finding_resolved',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

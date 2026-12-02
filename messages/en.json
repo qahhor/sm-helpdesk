@@ -1616,7 +1616,8 @@
             "comment_published": "Client comment on an article published",
             "comment_rejected": "Client comment on an article declined",
             "regulation_bound": "Regulation bound to a module and request type",
-            "flagged_from_ticket": "Article flagged from a request: needs a fix"
+            "flagged_from_ticket": "Article flagged from a request: needs a fix",
+            "quality_finding_resolved": "Claude quality check finding applied or rejected"
           }
         },
         "words": {

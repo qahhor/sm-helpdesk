@@ -1,7 +1,10 @@
 import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
-import { QUALITY_FINDINGS_MAX, QUALITY_KINDS } from '@/modules/hdk/pref';
+import type { Locale } from '@/i18n/locales';
+import { type ArticleType, QUALITY_FINDINGS_MAX, QUALITY_KINDS } from '@/modules/hdk/pref';
+import type { QualityBlock } from '@/modules/hdk/quality-plan';
+import { assembleQualityData } from '../assemble-quality';
 import { AiUnavailableError } from '../client/types';
 import { callAi } from './run';
 
@@ -33,17 +36,21 @@ export type QualityAnswer = z.infer<typeof qualityAnswer>;
 export type QualityRunOutcome = { status: 'ok'; value: QualityAnswer; runId: string; model: string } | { status: 'limited' } | { status: 'unavailable' };
 
 /**
- * Проверка качества от имени системы (задача kb.quality). Считается в суточном пределе 300 и месячном пределе;
+ * Проверка качества от имени системы (задача kb.quality): вход собирает assembleQualityData из блоков, которые выбрал
+ * модуль hdk, и больше ни из чего. Считается в суточном пределе 300 и месячном пределе;
  * частоту 10 в час на сотрудника держит точка входа. Сбой модели (не JSON, обрезка, отказ, срок) записывается в журнал
  * вызовов и бросается: задача повторит вызов.
  */
-export async function requestQualityCheck(system: SystemActor, input: { articleId: string; versionId: string; data: string }): Promise<QualityRunOutcome> {
+export async function requestQualityCheck(
+  system: SystemActor,
+  input: { articleId: string; type: ArticleType; locale: Locale; productVersion: string | null; currentVersion: string | null; blocks: readonly QualityBlock[] },
+): Promise<QualityRunOutcome> {
   const outcome = await callAi(system, {
     purpose: 'kb_quality',
     orgId: null,
     refId: input.articleId,
     system: KB_QUALITY_SYSTEM,
-    data: input.data,
+    data: assembleQualityData(input),
     schema: qualityAnswer,
     // 30 замечаний с предложением до 1000 знаков: предел с запасом, но конечный.
     maxTokens: 8000,

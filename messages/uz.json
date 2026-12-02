@@ -1616,7 +1616,8 @@
             "comment_published": "Mijozning maqolaga izohi e'lon qilindi",
             "comment_rejected": "Mijozning maqolaga izohi rad etildi",
             "regulation_bound": "Reglament modul va murojaat turiga bog'landi",
-            "flagged_from_ticket": "Maqola murojaatdan belgilandi: tuzatish kerak"
+            "flagged_from_ticket": "Maqola murojaatdan belgilandi: tuzatish kerak",
+            "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi"
           }
         },
         "words": {

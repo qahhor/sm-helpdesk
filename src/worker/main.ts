@@ -13,6 +13,7 @@ import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
+import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
 import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
 import { recognizeMediaJob } from '@/modules/hdk/api/media';
 import { runIdeaIndexJob, runIdeaTranslationJob, scanIdeaAttachment } from '@/modules/hdi/api/jobs';
@@ -105,6 +106,9 @@ export const SCHEDULES = [
   { name: 'kb.feedback_apply', cron: '* * * * *', tz: 'UTC' },
   // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 0233): очередь раз в минуту.
   { name: 'kb.cdn_purge', cron: '* * * * *', tz: 'UTC' },
+  // Проверка ссылок опубликованных статей (веха K5, задача 12; решение 18 плана K5, ответ владельца 0245): ночью в 02:25
+  // по Ташкенту, до ночной очистки. По кнопке автора та же очередь получает задачу с версией.
+  { name: 'kb.links', cron: '25 2 * * *', tz: 'Asia/Tashkent' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
@@ -318,6 +322,16 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.draft', async () => {
     // Черновик решения из закрытого обращения (план M5, задача 7): модель вызывает только фоновый процесс.
     await runDraftJob(actor('kb.draft'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
+  }));
+  await boss.work('kb.links', polling, ([job]) => timedJob('kb.links', async () => {
+    // Проверка ссылок (веха K5, задача 12): с версией по кнопке автора, без неё ночной обход опубликованных копий.
+    // Повторов нет: неудачу считает сама проверка, следующий запуск её догонит.
+    const data = job?.data as Record<string, unknown> | undefined;
+    if (data && typeof data.versionId === 'string') await runLinkJob(actor('kb.links'), data);
+    else {
+      const { checked, broken } = await runNightlyLinks(actor('kb.links'));
+      if (broken > 0) console.info(`Ссылки статей: проверено ${checked}, нерабочих ${broken}`);
+    }
   }));
   await boss.work('email.inbound', polling, ([job]) => timedJob('email.inbound', async () => {
     // В задаче только идентификатор письма: сведения о нём в базе, текст и файлы у почтового сервиса.

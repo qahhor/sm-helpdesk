@@ -5210,6 +5210,10 @@
           "blockReviews": {
             "title": "Blocks waiting for my review",
             "empty": "No blocks are waiting for your review."
+          },
+          "translations": {
+            "title": "Translations",
+            "empty": "Your articles are translated into all languages."
           }
         },
         "groupsLabel": "Task groups",
@@ -6040,6 +6044,33 @@
         }
       },
       "translations": {
+        "kb": "Knowledge base",
+        "title": "Translations",
+        "intro": "Articles that need a translation and translations that fell behind the original or are not proofread yet. Open a row to translate next to the original.",
+        "kindsLabel": "Translation lists",
+        "kinds": {
+          "missing": "Needs translation",
+          "outdated": "Outdated",
+          "machine": "Machine"
+        },
+        "filters": "List filters",
+        "space": "Space",
+        "anySpace": "All spaces",
+        "language": "Translation language",
+        "anyLanguage": "All languages",
+        "apply": "Show",
+        "count": "{count, plural, one {# row} other {# rows}}",
+        "empty": {
+          "missing": "All published articles are translated.",
+          "outdated": "No outdated translations.",
+          "machine": "No machine translations waiting for proofreading."
+        },
+        "untitled": "Untitled",
+        "row": "Language: {language} · original, version {version}",
+        "changedBlocks": "{count, plural, one {# block changed} other {# blocks changed}}",
+        "limit": "The first {count} are shown. Narrow the filters.",
+        "openLists": "All translation lists",
+        "task": "Translation",
         "side": {
           "title": "Translation next to the original",
           "original": "Original ({language}, version {version})",

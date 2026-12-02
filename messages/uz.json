@@ -5210,6 +5210,10 @@
           "blockReviews": {
             "title": "Bloklar mening tekshiruvimni kutmoqda",
             "empty": "Tekshiruvingizni kutayotgan blok yo'q."
+          },
+          "translations": {
+            "title": "Tarjimalar",
+            "empty": "Maqolalaringiz barcha tillarga tarjima qilingan."
           }
         },
         "groupsLabel": "Vazifa guruhlari",
@@ -6040,6 +6044,33 @@
         }
       },
       "translations": {
+        "kb": "Bilimlar bazasi",
+        "title": "Tarjimalar",
+        "intro": "Tarjima kerak bo'lgan maqolalar va asl matndan ortda qolgan yoki hali o'qib chiqilmagan tarjimalar. Asl matn yonida tarjima qilish uchun qatorni oching.",
+        "kindsLabel": "Tarjimalar ro'yxatlari",
+        "kinds": {
+          "missing": "Tarjima kerak",
+          "outdated": "Eskirgan",
+          "machine": "Mashina tarjimasi"
+        },
+        "filters": "Ro'yxat filtrlari",
+        "space": "Makon",
+        "anySpace": "Barcha makonlar",
+        "language": "Tarjima tili",
+        "anyLanguage": "Barcha tillar",
+        "apply": "Ko'rsatish",
+        "count": "{count, plural, other {# ta qator}}",
+        "empty": {
+          "missing": "Barcha e'lon qilingan maqolalar tarjima qilingan.",
+          "outdated": "Eskirgan tarjimalar yo'q.",
+          "machine": "O'qib chiqilmagan mashina tarjimalari yo'q."
+        },
+        "untitled": "Sarlavhasiz",
+        "row": "Til: {language} · asl matn, {version}-versiya",
+        "changedBlocks": "{count, plural, other {# ta blok o'zgargan}}",
+        "limit": "Birinchi {count} tasi ko'rsatildi. Filtrlarni aniqlashtiring.",
+        "openLists": "Barcha tarjimalar ro'yxatlari",
+        "task": "Tarjima",
         "side": {
           "title": "Tarjima asl matn yonida",
           "original": "Asl matn ({language}, {version}-versiya)",

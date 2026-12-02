@@ -22,9 +22,9 @@ import { confirmVerifiedAction } from './actions';
 
 // Запросы на проверку повторно используемых блоков публичных статей (решения 0225 и 0228) идут своей группой сразу
 // после проверки статей: у блока нет номера и состояния версии, строка ведёт на страницу блока, к разделу языка.
-type GroupKey = Exclude<keyof MyTasks, 'blockReviews'>;
+type GroupKey = Exclude<keyof MyTasks, 'blockReviews' | 'translations'>;
 const GROUPS: readonly GroupKey[] = ['waitingReview', 'followUp', 'returned', 'drafts', 'waitingPublish', 'verification', 'outcomes'];
-const NAV: readonly (keyof MyTasks)[] = ['waitingReview', 'blockReviews', 'followUp', 'returned', 'drafts', 'waitingPublish', 'verification', 'outcomes'];
+const NAV: readonly (keyof MyTasks)[] = ['waitingReview', 'blockReviews', 'followUp', 'returned', 'drafts', 'waitingPublish', 'verification', 'outcomes', 'translations'];
 /** Куда ведёт строка группы: страница рецензии или редактор. */
 const TO_REVIEW: ReadonlySet<GroupKey> = new Set(['waitingReview', 'followUp', 'waitingPublish']);
 
@@ -35,6 +35,7 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
   const k = await getTranslations('agent.kb.tasks');
   const f = await getTranslations('agent.kb.flow');
   const c = await getTranslations('agent.kb.comments');
+  const tr = await getTranslations('agent.kb.translations');
   const d = await getDates();
   const tasks = await myTasks(staff);
   // Комментарии клиентов на проверке (веха K3, задача В2): только пространства, где у сотрудника уровень 3.
@@ -156,6 +157,39 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
             </Fragment>
           );
         })}
+        {/* Переводы моих статей (веха K5, задача 3; SK1 шаг 7, SK2 шаг 3): строка ведёт в "перевод рядом". */}
+        <section id="tasks-translations" aria-labelledby="tasks-translations-title" className="flex scroll-mt-header flex-col gap-3" data-group="translations">
+          <h2 id="tasks-translations-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">
+            {k('groups.translations.title')}
+            <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: tasks.translations.length })}</span>
+          </h2>
+          {tasks.translations.length === 0 ? (
+            <p className="text-sm text-secondary-foreground">{k('groups.translations.empty')}</p>
+          ) : (
+            <Card>
+              <ul className="divide-y divide-border">
+                {tasks.translations.map((row) => (
+                  <li key={`${row.number}:${row.locale}`} data-task={row.number} data-locale={row.locale} className="flex flex-col gap-1 px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums text-secondary-foreground">№{row.number}</span>
+                      <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
+                        {row.title || k('untitled')}
+                      </Link>
+                      <StatusLabel tone={row.kind === 'missing' ? 'gray' : row.kind === 'machine' ? 'purple' : 'orange'}>{tr(`kinds.${row.kind}`)}</StatusLabel>
+                    </div>
+                    <p className="text-sm text-secondary-foreground">
+                      {k('language', { language: k(`locales.${row.locale}`) })}
+                      {row.changedBlocks !== null && ` · ${tr('changedBlocks', { count: row.changedBlocks })}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <Link href="/agent/kb/translations" className="self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
+            {tr('openLists')}
+          </Link>
+        </section>
         {pendingComments > 0 && (
           <section id="tasks-comments" aria-labelledby="tasks-comments-title" className="flex scroll-mt-header flex-col gap-3" data-group="comments">
             <h2 id="tasks-comments-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">

@@ -2,7 +2,8 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
-import { type ArticleStatus, type ArticleType, KB_LIST_LIMIT, type TranslationStatus } from '../pref';
+import { LOCALES } from '@/i18n/locales';
+import { type ArticleStatus, type ArticleType, KB_LIST_LIMIT, type TranslationListKind, type TranslationStatus } from '../pref';
 import { type FlowListColumns, flowListColumns, flowListSelectSql, type FlowListSqlRow, needsVerificationSql } from './flow-list';
 
 // Модуль hdk, слой core: список статей базы знаний /agent/kb внутри withActor (веха K1, задача 9; ТЗ 18.9 "Список
@@ -100,5 +101,72 @@ export async function kbListTx(tx: Tx, filters: KbListFilters): Promise<KbListRo
     languages: row.languages ?? [],
     hasDraft: row.has_draft,
     ...flowListColumns(row),
+  }));
+}
+
+// --- Списки работы переводчика (веха K5, поток А, задача 3; KB-22; решения 4 и 5 плана K5) ---
+
+/**
+ * Строка списка: статья с опубликованным оригиналом и язык, где нужна работа. missing: опубликованного перевода на
+ * язык нет; outdated: опубликованный перевод отстал от оригинала; machine: опубликован машинный перевод без вычитки.
+ * changedBlocks: у устаревшего перевода число блоков оригинала, изменившихся с версии, с которой он сделан.
+ */
+export type TranslationWorkRow = {
+  number: number;
+  title: string;
+  spaceCode: string;
+  locale: Locale;
+  kind: TranslationListKind;
+  originalVersion: number;
+  changedBlocks: number | null;
+};
+
+export type TranslationWorkFilters = {
+  kinds: readonly TranslationListKind[];
+  locale?: Locale;
+  spaceId?: string;
+  /** "Мои задачи": статьи владельца, где у него уровень автора (переводит сам). */
+  ownerId?: string;
+  limit: number;
+};
+
+/** Языки статей видимых пространств (политики hdk_articles), где нужен перевод. Действующие статьи, свежие сверху. */
+export async function translationWorkTx(tx: Tx, filters: TranslationWorkFilters): Promise<TranslationWorkRow[]> {
+  const where = [sql`a.status = 'active'`, sql`l.locale <> a.original_locale`];
+  if (filters.locale) where.push(sql`l.locale = ${filters.locale}`);
+  if (filters.spaceId) where.push(sql`a.space_id = ${filters.spaceId}::uuid`);
+  if (filters.ownerId) where.push(sql`a.owner_id = ${filters.ownerId}::uuid and app.kb_level(a.space_id) >= 2`);
+  const kinds = filters.kinds.map((kind) =>
+    kind === 'missing'
+      ? sql`t.published_version_id is null`
+      : sql`(t.published_version_id is not null and t.status = ${kind})`,
+  );
+  where.push(sql`(${sql.join(kinds, sql` or `)})`);
+  const result = await tx.execute<{ number: string; title: string; space_code: string; locale: Locale; kind: TranslationListKind; original_version: number; changed_blocks: number | null }>(sql`
+    select a.number, ov.title, s.code as space_code, l.locale, ov.number as original_version,
+           case when t.published_version_id is null then 'missing' else t.status end as kind,
+           case when t.published_version_id is not null and t.status = 'outdated' and sv.doc is not null then
+             (select count(*)::int from jsonb_array_elements(ov.doc->'blocks') ob
+               where not exists (select 1 from jsonb_array_elements(sv.doc->'blocks') sb where sb = ob))
+           end as changed_blocks
+      from hdk_articles a
+      join hdk_spaces s on s.space_id = a.space_id
+      join hdk_article_translations ot on ot.article_id = a.article_id and ot.locale = a.original_locale and ot.published_version_id is not null
+      join hdk_article_versions ov on ov.version_id = ot.published_version_id
+      cross join jsonb_array_elements_text(${JSON.stringify(LOCALES)}::jsonb) as l(locale)
+      left join hdk_article_translations t on t.article_id = a.article_id and t.locale = l.locale
+      left join hdk_article_versions tv on tv.version_id = t.published_version_id
+      left join hdk_article_versions sv on sv.version_id = tv.source_version_id
+     where ${sql.join(where, sql` and `)}
+     order by ov.modified_on desc, a.number desc, l.locale
+     limit ${filters.limit}`);
+  return result.rows.map((row) => ({
+    number: Number(row.number),
+    title: row.title,
+    spaceCode: row.space_code,
+    locale: row.locale,
+    kind: row.kind,
+    originalVersion: Number(row.original_version),
+    changedBlocks: row.changed_blocks === null ? null : Number(row.changed_blocks),
   }));
 }

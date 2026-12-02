@@ -9,6 +9,8 @@ import { createKbArticleAction } from './actions';
 
 // Форма "Новая статья" (веха K1, задача 9; SK1, шаг 1). Разделы показываются только выбранного пространства, шаблоны
 // только выбранного вида и языка; без скриптов форма работает так же, а неподходящий раздел или шаблон отклонит сервер.
+// Веха K5, задача 11 (KB-11): "Создать с Claude", если настройка включена. Источник текста выбирается переключателем,
+// поля номера статьи и номеров обращений видны всегда (форма работает и без скриптов), сервер берёт поле источника.
 
 export type NewArticleSpace = { code: string; name: string; internalOnly: boolean; sections: { sectionId: string; path: string }[] };
 export type NewArticleTemplate = { templateId: string; type: string; locale: string; name: string; isDefault: boolean };
@@ -29,6 +31,18 @@ export type NewArticleLabels = {
   internalForced: string;
   submit: string;
 };
+export type NewArticleAiLabels = {
+  title: string;
+  intro: string;
+  source: string;
+  sources: Record<'none' | 'article' | 'release_note' | 'tickets', string>;
+  articleNumber: string;
+  articleHint: string;
+  releaseHint: string;
+  tickets: string;
+  ticketsHint: string;
+  submit: string;
+};
 
 export function NewArticleForm({
   spaces,
@@ -38,6 +52,7 @@ export function NewArticleForm({
   initial,
   titleMax,
   labels,
+  ai,
 }: {
   spaces: NewArticleSpace[];
   templates: NewArticleTemplate[];
@@ -46,11 +61,14 @@ export function NewArticleForm({
   initial: { spaceCode: string; type: string; locale: string };
   titleMax: number;
   labels: NewArticleLabels;
+  /** Создание с Claude включено настройкой kb.ai_authoring_enabled; null: раздела нет. */
+  ai: NewArticleAiLabels | null;
 }) {
   const [spaceCode, setSpaceCode] = useState(initial.spaceCode);
   const [type, setType] = useState(initial.type);
   const [locale, setLocale] = useState(initial.locale);
   const [internal, setInternal] = useState(false);
+  const [aiSource, setAiSource] = useState<'none' | 'article' | 'release_note' | 'tickets'>('none');
   const space = spaces.find((row) => row.code === spaceCode);
   const choices = templates.filter((row) => row.type === type && row.locale === locale);
   const forced = Boolean(space?.internalOnly) || type === 'regulation';
@@ -130,7 +148,35 @@ export function NewArticleForm({
           <span className="block text-secondary-foreground">{forced ? labels.internalForced : labels.internalHint}</span>
         </span>
       </label>
-      <SubmitButton className="self-start">{labels.submit}</SubmitButton>
+      {ai && (
+        <fieldset className="flex flex-col gap-3 rounded-control border border-border p-3" data-testid="kb-new-ai">
+          <legend className="px-1 font-semibold">{ai.title}</legend>
+          <p className="text-sm text-secondary-foreground">{ai.intro}</p>
+          <div role="radiogroup" aria-label={ai.source} className="flex flex-col gap-1">
+            {(['none', 'article', 'release_note', 'tickets'] as const).map((value) => (
+              <label key={value} className="flex items-center gap-2 text-sm">
+                <input type="radio" name="aiSource" value={value} checked={aiSource === value} onChange={() => setAiSource(value)} className="size-4 accent-primary" />
+                {ai.sources[value]}
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="kb-new-ai-article">{ai.articleNumber}</Label>
+            <Input id="kb-new-ai-article" name="aiArticle" inputMode="numeric" autoComplete="off" aria-describedby="kb-new-ai-article-hint" className="max-w-48" />
+            <span id="kb-new-ai-article-hint" className="text-xs text-secondary-foreground">
+              {aiSource === 'release_note' ? ai.releaseHint : ai.articleHint}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="kb-new-ai-tickets">{ai.tickets}</Label>
+            <Input id="kb-new-ai-tickets" name="aiTickets" autoComplete="off" aria-describedby="kb-new-ai-tickets-hint" />
+            <span id="kb-new-ai-tickets-hint" className="text-xs text-secondary-foreground">
+              {ai.ticketsHint}
+            </span>
+          </div>
+        </fieldset>
+      )}
+      <SubmitButton className="self-start">{ai && aiSource !== 'none' ? ai.submit : labels.submit}</SubmitButton>
     </form>
   );
 }

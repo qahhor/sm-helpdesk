@@ -534,6 +534,26 @@ export function parseCdnEnv(source: Record<string, string | undefined>): CdnEnv 
   return { mode: 'stub' };
 }
 
+// --- Проверка внешних ссылок статей: только фоновый процесс (веха K5, задача 12; ответ владельца 0245, решение 0243) ---
+//
+// external: задача kb.links ходит на сайты из kb.allowed_domains через src/security/outbound.ts (HEAD, 5 секунд, один
+// запрос в секунду на узел, без переадресаций, внутренние адреса отклоняются). Не задана или stub: заглушка без сети,
+// внутренние ссылки проверяются по базе и так. Схема портала переменной не содержит: веб-процесс в сеть не ходит.
+
+const linkCheckSchema = z.object({
+  KB_LINK_CHECK: z.enum(['stub', 'external'], { error: 'ожидается stub или external' }).default('stub'),
+});
+
+/** Как фоновый процесс проверяет внешние ссылки: заглушкой или настоящими запросами. */
+export type LinkCheckEnv = { mode: 'stub' | 'external' };
+
+export function parseLinkCheckEnv(source: Record<string, string | undefined>): LinkCheckEnv {
+  const result = linkCheckSchema.safeParse(source);
+  if (!result.success)
+    throw new EnvError(result.error.issues.map((issue) => ({ name: String(issue.path[0] ?? 'окружение'), reason: issue.message })));
+  return { mode: result.data.KB_LINK_CHECK };
+}
+
 let cached: Env | undefined;
 
 /** Разбирает `process.env` при первом обращении и запоминает результат. */

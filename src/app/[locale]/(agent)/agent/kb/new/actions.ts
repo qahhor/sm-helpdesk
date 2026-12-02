@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
+import { createAiDraft } from '@/modules/hdk/api/ai-draft';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { ARTICLE_TYPES, type ArticleType, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { articleTemplate } from '@/modules/hdk/api/doc';
@@ -15,8 +16,15 @@ import { requireStaffActor } from '@/modules/hdu/api';
 // Права (уровень автора в пространстве), данные и раздел проверяют модуль hdk и база; после создания открывается
 // редактор статьи. Аудитории public нет (решение 0188, пункт 5): статья пространства только для сотрудников и
 // регламент внутренние, иначе для клиентов, если сотрудник не отметил "только через сотрудника".
+//
+// Веха K5, задача 11 (KB-11): источник текста "Опубликованная статья", "Заметка о релизе" или "Решённые обращения"
+// создаёт статью с Claude. Отказы, права и источник проверяет модуль hdk; аудиторию черновика задают пространство и
+// источник (внутренняя статья даёт только внутренний черновик). Отказ возвращает на форму с причиной и номерами.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const AI_SOURCES = new Set(['article', 'release_note', 'tickets']);
+/** Номер из строки вида "SUP-120", "№ 42" или "42"; не номер: 0 (схема модуля отклонит). */
+const numberOf = (raw: string) => Number(/^\D*(\d{1,12})$/.exec(raw.trim())?.[1] ?? 0);
 
 /** Идентификатор блока запасной заготовки: 16 знаков base64url. */
 const newBlockId = () => randomBytes(12).toString('base64url');
@@ -33,6 +41,31 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
   const sectionId = UUID.test(field('sectionId')) ? field('sectionId') : '';
   const templateId = UUID.test(field('templateId')) ? field('templateId') : 'default';
   if (!spaceCode) redirect(`/${page}/agent/kb/new?error=invalid_input`);
+  const aiSource = field('aiSource');
+  if (AI_SOURCES.has(aiSource)) {
+    const labels = await getTranslations({ locale, namespace: 'agent.solutions.template' });
+    const ai = await getTranslations('agent.kb.aiDraft');
+    const source =
+      aiSource === 'tickets'
+        ? { kind: 'tickets', numbers: field('aiTickets').split(/[\s,;]+/).filter(Boolean).slice(0, 10).map(numberOf) }
+        : { kind: aiSource, number: numberOf(field('aiArticle')) };
+    let next: string;
+    try {
+      const result = await createAiDraft(
+        staff,
+        { source, spaceCode, ...(sectionId ? { sectionId } : {}), type, locale },
+        { template: { what: labels('what'), why: labels('why'), do: labels('do') }, note: (number) => ai('note', { number }) },
+      );
+      next =
+        result.status === 'created'
+          ? `/${page}/agent/solutions/${result.number}`
+          : `/${page}/agent/kb/new?space=${spaceCode}&type=${type}&ai_error=${result.reason}${result.numbers.length > 0 ? `&numbers=${result.numbers.join(',')}` : ''}`;
+    } catch (error) {
+      if (!isHdkError(error)) throw error;
+      next = `/${page}/agent/kb/new?space=${spaceCode}&type=${type}&ai_error=${error.code}`;
+    }
+    redirect(next);
+  }
   const space = (await visibleSections(staff)).find((row) => row.code === spaceCode);
   const internal = form.get('internal') === 'on' || type === 'regulation' || space?.maxAudience === 'internal';
   // Запасная заготовка вида из подписей на языке статьи: если строки шаблона по умолчанию нет.

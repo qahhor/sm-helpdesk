@@ -161,6 +161,18 @@ export async function seedEverything() {
       ])
     ).rows[0].comment_id;
     await pools.root.query(`insert into hdk_review_comments (article_id, version_id, locale, parent_id, body) values ($1, $2, 'ru', $3, 'Ответ')`, [a.article_id, v, comment]);
+    // Отчёт проверки качества с замечанием модели (веха K5, поток В): клиенту закрыты и у статьи для клиентов.
+    const qualityReport = (
+      await pools.root.query(
+        `insert into hdk_quality_reports (article_id, version_id, locale, ai_run_id, model, doc_hash, shown, finished_on, state)
+         values ($1, $2, 'ru', uuidv7(), 'stub-model', '0000000000000a', '[]'::jsonb, now(), 'ready') returning report_id`,
+        [a.article_id, v],
+      )
+    ).rows[0].report_id;
+    await pools.root.query(
+      `insert into hdk_quality_findings (report_id, article_id, block_id, block_hash, source, kind, text, order_no) values ($1, $2, 'pblock0001', '0000000000000a', 'model', 'clarity', 'Замечание модели', 0)`,
+      [qualityReport, a.article_id],
+    );
     if (audience === 'clients') {
       await pools.root.query(`insert into hdk_article_sources (org_id, article_id, ticket_id) values ($1, $2, $3)`, [f.orgA.orgId, a.article_id, f.tickets.aOrg.ticketId]);
       await pools.root.query(`insert into hdk_article_files (article_id, storage_key, file_name, mime, size) values ($1, 'kb/1', 'a.png', 'image/png', 10)`, [a.article_id]);

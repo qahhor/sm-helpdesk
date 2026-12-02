@@ -15,6 +15,7 @@ import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } fr
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
 import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
 import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
+import { runQualityJob } from '@/modules/hdk/api/quality-jobs';
 import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
 import { recognizeMediaJob } from '@/modules/hdk/api/media';
 import { runIdeaIndexJob, runIdeaTranslationJob, scanIdeaAttachment } from '@/modules/hdi/api/jobs';
@@ -337,6 +338,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       const { checked, broken } = await runNightlyLinks(actor('kb.links'));
       if (broken > 0) console.info(`Ссылки статей: проверено ${checked}, нерабочих ${broken}`);
     }
+  }));
+  // Проверка качества Claude (веха K5, поток В): модель вызывает только фоновый процесс, отчёт ждёт итога. Замечания
+  // "термин" задача находит сама по глоссарию статей.
+  await boss.work('kb.quality', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.quality', async () => {
+    await runQualityJob(actor('kb.quality'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
   }));
   await boss.work('email.inbound', polling, ([job]) => timedJob('email.inbound', async () => {
     // В задаче только идентификатор письма: сведения о нём в базе, текст и файлы у почтового сервиса.

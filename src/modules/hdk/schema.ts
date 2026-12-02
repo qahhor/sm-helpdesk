@@ -3,6 +3,8 @@ import { bigint, boolean, customType, date, integer, jsonb, pgTable, smallint, t
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type { AnswerPick } from './kb-search-types';
+// Веха K5, поток В (миграции 0230, 0231): отчёты и замечания проверки качества.
+import type { QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
 import type {
   AnswerLeadId,
   AnswerStatus,
@@ -869,5 +871,50 @@ export const kbLinkChecks = pgTable('hdk_link_checks', {
   /** Неудач подряд; две дают broken. */
   failCount: smallint('fail_count').notNull().default(0),
   checkedOn: timestamp('checked_on', { withTimezone: true }).notNull().defaultNow(),
+  ...stampColumns,
+});
+
+// Веха K5, поток В, задача 9 (миграции 0230, 0231; решение 0242): проверка качества Claude. Видят сотрудники по уровню в
+// пространстве статьи и система; клиенту, посетителю и AI-сотруднику закрыто.
+
+/** Блок, показанный модели: идентификатор и хеш узла на момент проверки, без текста. */
+export type QualityShownBlock = { id: string; hash: string };
+
+/** Отчёты проверки качества: запрос автора по версии (pending) и итог задачи kb.quality, один раз. */
+export const kbQualityReports = pgTable('hdk_quality_reports', {
+  reportId: uuid('report_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  versionId: uuid('version_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  aiRunId: uuid('ai_run_id'),
+  model: text('model'),
+  docHash: text('doc_hash'),
+  shown: jsonb('shown').$type<QualityShownBlock[]>(),
+  droppedCount: integer('dropped_count').notNull().default(0),
+  finishedOn: timestamp('finished_on', { withTimezone: true }),
+  state: text('state').$type<QualityReportState>().notNull().default('pending'),
+  ...stampColumns,
+});
+
+/** Замечания к блокам версии: модели после сверки кодом или кода (глоссарий). Меняется только состояние. */
+export const kbQualityFindings = pgTable('hdk_quality_findings', {
+  findingId: uuid('finding_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  reportId: uuid('report_id').notNull(),
+  articleId: uuid('article_id').notNull(),
+  /** Кто принял или отклонил. Время ставит база. */
+  resolvedBy: uuid('resolved_by'),
+  blockId: text('block_id').notNull(),
+  blockHash: text('block_hash').notNull(),
+  source: text('source').$type<QualitySource>().notNull(),
+  kind: text('kind').$type<QualityKind>().notNull(),
+  text: text('text').notNull(),
+  suggestion: text('suggestion'),
+  orderNo: smallint('order_no').notNull(),
+  resolvedOn: timestamp('resolved_on', { withTimezone: true }),
+  status: text('status').$type<QualityFindingState>().notNull().default('open'),
   ...stampColumns,
 });

@@ -14,6 +14,8 @@ import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { canBindSolutionSignatures, solutionSignatures } from '@/modules/hdk/api/signatures';
 import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
+import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
+import { qualityReport } from '@/modules/hdk/api/quality';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { glossaryForEditor } from '@/modules/hdk/api/glossary';
@@ -49,6 +51,7 @@ import { WhatChanged } from './workspace/actions/WhatChanged';
 import { History, type HistoryLabels } from './workspace/panels/History';
 import type { VersionLabels } from './workspace/version-labels';
 import { StaffNotes } from './workspace/panels/StaffNotes';
+import { QualityPanel, type QualityPanelLabels } from './workspace/panels/QualityPanel';
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для
@@ -259,6 +262,31 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       {flow.review.comments.length > 0 && <ReviewNotes data={flow} names={flowNames} userId={staff.actor.userId} back="editor" />}
     </>
   ) : null;
+  // Веха K5, поток В, задача 10 (UX-W-08, SK1 шаг 3): панель "Замечания AI" после панелей согласования. Пока проверка
+  // выключена настройкой и отчётов у версии нет, панели и пункта готовности "проверка качества" нет.
+  const qualityOn = await aiAuthoringEnabled();
+  const qualityView = await qualityReport(staff, { number: state.number, locale: state.locale, versionId: state.current.versionId });
+  const qt = await getTranslations('agent.kb.quality');
+  const qualityPanel =
+    qualityOn || qualityView ? (
+      <QualityPanel
+        number={state.number}
+        locale={state.locale}
+        versionId={state.current.versionId}
+        revision={state.current.revision}
+        enabled={qualityOn}
+        canRequest={state.canWrite && !state.archived}
+        report={qualityView}
+        labels={qt.raw('panel') as QualityPanelLabels}
+      />
+    ) : null;
+  const sidePanels =
+    flowPanels || qualityPanel ? (
+      <>
+        {flowPanels}
+        {qualityPanel}
+      </>
+    ) : null;
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
   // Черновик статьи с Claude из статьи или заметки о релизе (веха K5, задача 11): без переписки обращений свои тексты.
   const ad = await getTranslations('agent.kb.aiDraft');
@@ -440,8 +468,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     labels: { found: gl('hint.found', { found: '{found}' }), term: gl('hint.term', { term: '{term}' }), noTerm: gl('hint.noTerm'), replace: gl('hint.replace', { term: '{term}' }), noReplace: gl('hint.noReplace') },
   };
   // Веха K5, поток Г: ссылки статьи (задача 12) и снимки из старой версии Smartup (задача 13), оба предупреждением.
+  // Поток В: проверка качества Claude, только пока она включена.
   const lk = await getTranslations('agent.kb.links');
-  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness'), glossary: gl('readiness'), links: lk('readiness.links'), screenshots: lk('readiness.screenshots') };
+  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness'), glossary: gl('readiness'), links: lk('readiness.links'), screenshots: lk('readiness.screenshots'), ...(qualityOn ? { quality: qt('readiness') } : {}) };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
     title: s('versions.title'),
@@ -579,7 +608,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               <h2 className="text-lg font-semibold break-words">{flow.version.title || s('untitled')}</h2>
               <DocView doc={flow.version.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
-            {flowPanels}
+            {sidePanels}
           </div>
         ) : state.canWrite ? (
           <SolutionWorkspace
@@ -629,7 +658,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             // Действующую версию публиковать нечего: кнопка остаётся у черновика и у возврата из архива.
             canPublish={state.canPublish && !readOnlyPublished}
             archived={state.archived}
-            panels={flowPanels}
+            panels={sidePanels}
             // Срочная правка только у черновика поверх опубликованной версии (первая публикация срочной не бывает).
             {...(state.canPublish && published && state.current.state === 'draft' && !state.archived ? { urgentReviewers: followUpReviewers.map((m) => ({ userId: m.userId, name: m.name })) } : {})}
           />
@@ -638,7 +667,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             <Card className="p-4">
               <DocView doc={state.current.doc} labels={viewLabels} imageSrc={(fileId) => `${filePath}/${fileId}`} articleLinks={articleLinks} reusableBlocks={reusableView} videoFrames />
             </Card>
-            {flowPanels}
+            {sidePanels}
           </>
         )}
           {threads.length > 0 && (

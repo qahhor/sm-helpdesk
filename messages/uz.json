@@ -1621,7 +1621,8 @@
             "glossary_term_deleted": "Maqolalar atamalar lug'atidan atama o'chirildi",
             "glossary_imported": "Atamalar lug'ati glossary.csv faylidan ko'chirildi",
             "ai_draft_requested": "Claude bilan maqola qoralamasi so'raldi",
-            "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi"
+            "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi",
+            "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi"
           }
         },
         "words": {
@@ -6187,7 +6188,62 @@
         },
         "readiness": "Atamalar lug'atga mos"
       },
-      "quality": {},
+      "quality": {
+        "readiness": "Claude sifat tekshiruvi: ochiq izohlar yo'q",
+        "panel": {
+          "title": "AI izohlari",
+          "hint": "Claude maqola matnini o'qiydi va bloklarga tuzatish taklif qiladi. Qarorni muallif qabul qiladi: har bir izohni qo'llash yoki rad etish mumkin.",
+          "run": "Claude bilan tekshirish",
+          "rerun": "Qayta tekshirish",
+          "notRun": "Tekshiruv hali o'tkazilmagan.",
+          "disabled": "Claude bilan tekshirishni administrator o'chirgan.",
+          "unsaved": "Oxirgi tuzatish saqlanmoqda, keyin tekshirish mumkin.",
+          "pending": "Claude maqolani tekshirmoqda. Izohlar shu yerda o'zi paydo bo'ladi.",
+          "empty": "Claude tuzatadigan narsa topmadi.",
+          "states": {
+            "failed": "Claude javobi qabul qilinmadi. Keyinroq yana urinib ko'ring.",
+            "unavailable": "Claude hozir mavjud emas. Keyinroq urinib ko'ring.",
+            "limited": "Tekshiruvlar chegarasi tugadi. Keyinroq urinib ko'ring.",
+            "refused": "Bu maqola uchun Claude bilan tekshirish mumkin emas: manbalarda AI-ishlov o'chirilgan tashkilot murojaati bor."
+          },
+          "aiMark": "AI, tekshirilmagan",
+          "codeMark": "Glossariy",
+          "kinds": {
+            "structure": "Maqola tuzilishi",
+            "clarity": "Tushunarlilik",
+            "term": "Atama",
+            "missing_step": "Qadam tushib qolgan",
+            "outdated": "Eskirgan"
+          },
+          "blockTitle": "Sarlavha",
+          "blockSummary": "Qisqacha",
+          "suggestion": "Taklif",
+          "goTo": "Blokka o'tish",
+          "apply": "Qo'llash",
+          "reject": "Rad etish",
+          "applied": "Qo'llandi",
+          "rejected": "Rad etildi",
+          "stale": "Blok tekshiruvdan keyin o'zgargan",
+          "open": "Ochiq izohlar: {count}",
+          "dropped": "Maqolada yo'q bloklarga izohlar tashlab yuborildi: {count}",
+          "announce": {
+            "started": "Tekshiruv boshlandi.",
+            "ready": "Tekshiruv tayyor.",
+            "applied": "Taklif matnga qo'yildi.",
+            "rejected": "Izoh rad etildi.",
+            "stale": "Blok tekshiruvdan keyin o'zgargan."
+          },
+          "errors": {
+            "conflict": "Blok tekshiruvdan keyin o'zgargan, qo'llab bo'lmaydi.",
+            "invalid_input": "Bu taklifni qo'llab bo'lmaydi: matnni o'zingiz tuzating.",
+            "forbidden": "Bu maqola izohlari bo'yicha qaror qabul qilishga huquq yo'q.",
+            "not_found": "Izoh topilmadi: blok o'chirilgan.",
+            "limited": "Tekshiruvlar chegarasi tugadi. Keyinroq urinib ko'ring.",
+            "refused": "Bu maqola uchun Claude bilan tekshirish mumkin emas.",
+            "failed": "Bo'lmadi. Yana urinib ko'ring."
+          }
+        }
+      },
       "aiDraft": {
         "title": "Claude bilan yaratish",
         "intro": "Claude manba bo'yicha qoralama tayyorlaydi. Matn tahrirlagichda «AI, tekshirilmagan» belgisi bilan paydo bo'ladi; «Qisqacha»ni siz yozasiz, inson e'lon qiladi.",

@@ -360,6 +360,8 @@ export const AUDIT_ACTIONS = [
   'kb.glossary_imported',
   // Черновик статьи с Claude (веха K5, поток Г, задача 11; KB-11, решение 17 плана K5): запрос автора с источником.
   'kb.ai_draft_requested',
+  // Проверка качества Claude (веха K5, поток В; решение 14 плана K5): автор принял или отклонил замечание.
+  'kb.quality_finding_resolved',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -1,0 +1,89 @@
+'use client';
+
+import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import { SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { moveSectionAction, saveSectionAction } from '../actions';
+import type { Names } from '../names';
+import { parentsFor, type TreeItem } from './section-tree';
+
+// Форма "Переименовать" открытого раздела (решение 0244, часть 4). Раньше у каждого раздела на странице стоял выбор
+// родителя со всеми разделами: при сотне разделов это 10 000 вариантов, страница весила 4 МБ, и итог действия раздела
+// приходил через несколько секунд. Теперь список разделов приходит странице один раз, а поля и выбор родителя
+// появляются, только когда раздел открыт. Права, глубину и пространство родителя проверяют модуль hdk и база.
+
+const LANGS = ['ru', 'uz', 'en'] as const;
+
+export type TreeOption = TreeItem & { path: string };
+export type SectionTreeLabels = { root: string; rename: string; move: string; nameIn: Record<(typeof LANGS)[number], string> };
+
+const SectionTreeContext = createContext<{ code: string; items: TreeOption[]; labels: SectionTreeLabels } | null>(null);
+
+/** Разделы пространства с путём от корня и общие подписи форм: один раз на страницу. */
+export function SectionTreeProvider({ code, items, labels, children }: { code: string; items: TreeOption[]; labels: SectionTreeLabels; children: ReactNode }) {
+  const value = useMemo(() => ({ code, items, labels }), [code, items, labels]);
+  return <SectionTreeContext value={value}>{children}</SectionTreeContext>;
+}
+
+export function SectionEditPanel({ sectionId, parentId, names, summary, parentLabel }: { sectionId: string; parentId: string | null; names: Names; summary: string; parentLabel: string }) {
+  const tree = useContext(SectionTreeContext);
+  const [open, setOpen] = useState(false);
+  if (!tree) return null;
+  const { code, items, labels } = tree;
+  const hidden = (
+    <>
+      <input type="hidden" name="code" value={code} />
+      <input type="hidden" name="sectionId" value={sectionId} />
+    </>
+  );
+  return (
+    <details className="mt-1 ps-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer text-sm text-link">{summary}</summary>
+      {open && (
+        <div className="mt-2 flex flex-col gap-3">
+          <form action={saveSectionAction} className="flex flex-wrap items-end gap-2">
+            {hidden}
+            <input type="hidden" name="parentId" value={parentId ?? ''} />
+            {LANGS.map((lang) => (
+              <div key={lang} className="flex min-w-0 flex-col gap-1">
+                <Label htmlFor={`rename-${sectionId}-${lang}`}>{labels.nameIn[lang]}</Label>
+                <Input
+                  id={`rename-${sectionId}-${lang}`}
+                  name={`name_${lang}`}
+                  defaultValue={names[lang] ?? ''}
+                  required={lang === 'ru'}
+                  maxLength={SPACE_NAME_MAX}
+                  autoComplete="off"
+                  lang={lang}
+                />
+              </div>
+            ))}
+            <SubmitButton variant="secondary" size="small">
+              {labels.rename}
+            </SubmitButton>
+          </form>
+          <form action={moveSectionAction} className="flex flex-wrap items-end gap-2">
+            {hidden}
+            <div className="flex min-w-0 flex-col gap-1">
+              <Label htmlFor={`parent-${sectionId}`}>{parentLabel}</Label>
+              <Select id={`parent-${sectionId}`} name="parentId" defaultValue={parentId ?? ''}>
+                <option value="">{labels.root}</option>
+                {parentsFor(items, sectionId).map((parent) => (
+                  <option key={parent.sectionId} value={parent.sectionId}>
+                    {parent.path}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <SubmitButton variant="secondary" size="small">
+              {labels.move}
+            </SubmitButton>
+          </form>
+        </div>
+      )}
+    </details>
+  );
+}

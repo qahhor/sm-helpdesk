@@ -14,7 +14,7 @@ import { Button } from '@/ui/components/button';
 import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
-import { markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
+import { confirmAndPublishAction, markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
 import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../kb/_flow/LiveRevision';
 import { markReplacedAction } from '../../kb/media/actions';
 import { versionDiffAction } from './actions/versions';
@@ -678,6 +678,15 @@ function WorkspaceBody({
     return 'conflict' as const;
   };
 
+  // Веха K5, задача 2: "Подтвердить и опубликовать" машинного перевода (подпись есть только у перевода).
+  const confirmAndPublish = async (confirmFindings: boolean): Promise<PublishResult> => {
+    const response = await confirmAndPublishAction({ number, locale, ...version.current, confirmFindings });
+    if (!response.ok) return response.code === 'not_ready' ? 'not_ready' : response.code === 'conflict' ? 'conflict' : 'failed';
+    router.replace(`${pathname}?locale=${locale}&done=translation_confirmed`);
+    router.refresh();
+    return 'published';
+  };
+
   const textRead = async () => {
     const response = await markReadAction({ number, locale, ...version.current });
     if (!response.ok || response.result.status !== 'read') return false;
@@ -689,6 +698,8 @@ function WorkspaceBody({
       const items = { ...current.readiness.items, textRead: true };
       return { ...current, readiness: { ...current.readiness, items, ready: items.title && items.module && items.steps && !current.readiness.blocked && !extraBlocked(current) } };
     });
+    // Перевод (веха K5): пометки "машинный, не проверен" в колонке рядом пересчитывает сервер.
+    if (labels.review.confirmAndPublish) router.refresh();
     return true;
   };
 
@@ -815,6 +826,7 @@ function WorkspaceBody({
           onShow: showFinding,
           onPublish: publish,
           onTextRead: textRead,
+          ...(labels.review.confirmAndPublish ? { onConfirmAndPublish: confirmAndPublish } : {}),
           revision: savedRevision,
           ...(urgentReviewers ? { urgentReviewers } : {}),
           // Перед подтверждением публикации: что изменилось по сравнению с опубликованной версией (UX-W-17).

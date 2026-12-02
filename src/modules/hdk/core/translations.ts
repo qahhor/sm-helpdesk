@@ -198,7 +198,10 @@ export async function translationViewTx(tx: Tx, article: ArticleRow, locale: Loc
     source: sourceDoc,
     translation: doc.data,
     machineHashes: current.isMachine ? (extra?.machineHashes ?? null) : null,
-    glossary: terms.length > 0 ? glossaryMismatches(original.doc, doc.data, article.originalLocale, locale, terms) : [],
+    glossary: glossaryMismatches(original.doc, doc.data, article.originalLocale, locale, terms).map((hit) => {
+      const term = terms.find((item) => item.termId === hit.termId);
+      return { ...hit, from: term?.terms[article.originalLocale] ?? '', to: term?.terms[locale] ?? '' };
+    }),
   });
   return {
     number: article.number,

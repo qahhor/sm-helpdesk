@@ -348,7 +348,11 @@ export async function archiveTx(tx: Tx, article: ArticleRow): Promise<boolean> {
   return true;
 }
 
-/** "Текст прочитан" (решение 15): черновик от модели подтверждён сотрудником, запись в журнал той же транзакцией. */
+/**
+ * "Текст прочитан" (решение 15): черновик от модели подтверждён сотрудником, запись в журнал той же транзакцией. У
+ * перевода это "Подтвердить перевод" (веха K5, задача 2; решение 3 плана K5): журнал kb.translation_confirmed. Статус
+ * языка "проверен" ставит только публикация.
+ */
 export async function markTextReadTx(tx: Tx, article: ArticleRow, input: { locale: Locale; versionId: string; revision: string }): Promise<{ revision: string } | 'conflict'> {
   const [row] = await tx
     .update(kbArticleVersions)
@@ -366,7 +370,7 @@ export async function markTextReadTx(tx: Tx, article: ArticleRow, input: { local
     .returning({ number: kbArticleVersions.number, revision: sql<string>`${kbArticleVersions.modifiedOn}::text` });
   if (!row) return 'conflict';
   await writeAudit(tx, {
-    action: 'solution.text_read',
+    action: input.locale === article.originalLocale ? 'solution.text_read' : 'kb.translation_confirmed',
     objectType: 'solution',
     objectId: article.articleId,
     diff: { number: article.number, locale: input.locale, version: row.number },

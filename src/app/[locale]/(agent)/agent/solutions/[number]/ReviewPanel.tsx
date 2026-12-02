@@ -43,6 +43,8 @@ export type ReviewLabels = {
   filesNotClean: string;
   machine: string;
   textRead: string;
+  /** Веха K5, задача 2: "Подтвердить и опубликовать" машинного перевода у публикующего. */
+  confirmAndPublish?: string;
   confirm: string;
   publish: string;
   publishing: string;
@@ -83,6 +85,7 @@ export function ReviewPanel({
   onShow,
   onPublish,
   onTextRead,
+  onConfirmAndPublish,
   whatChanged,
   urgentReviewers,
   revision,
@@ -103,6 +106,8 @@ export function ReviewPanel({
   onShow: (blockId: string | null) => void;
   onPublish: (confirmFindings: boolean, untrustedConfirmed: string[], followUpReviewerId?: string, revision?: string) => Promise<PublishResult>;
   onTextRead: () => Promise<boolean>;
+  /** Веха K5, задача 2: подтверждение и публикация машинного перевода одной транзакцией (решение 3 плана K5). */
+  onConfirmAndPublish?: (confirmFindings: boolean) => Promise<PublishResult>;
 }) {
   const [confirmed, setConfirmed] = useState(false);
   const [checked, setChecked] = useState<Set<string>>(() => new Set(review.untrusted?.confirmed ?? []));
@@ -288,6 +293,23 @@ export function ReviewPanel({
               }}
             >
               {labels.textRead}
+            </Button>
+          )}
+          {canPublish && onConfirmAndPublish && labels.confirmAndPublish && (
+            <Button
+              variant="secondary"
+              size="small"
+              className="ms-2"
+              disabled={!saved || busy || (readiness.needsConfirm && !confirmed)}
+              onClick={async () => {
+                setBusy(true);
+                setMessage(null);
+                const result = await onConfirmAndPublish(readiness.needsConfirm && confirmed).catch(() => 'failed' as const);
+                setBusy(false);
+                if (result !== 'published') setMessage(result === 'conflict' ? labels.conflict : result === 'not_ready' ? labels.notReady : labels.failed);
+              }}
+            >
+              {labels.confirmAndPublish}
             </Button>
           )}
         </Alert>

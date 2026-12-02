@@ -65,12 +65,15 @@ export function blockStates(input: { original: SolutionDoc; source: SolutionDoc 
   return rows;
 }
 
+/** Термин глоссария не по глоссарию в блоке перевода: термин языка оригинала и как его переводить. */
+export type GlossaryWarning = { termId: string; from: string; to: string };
+
 /** Строка экрана "перевод рядом": блок оригинала и блок перевода с одним идентификатором (одного может не быть). */
 export type TranslationRow = BlockStateRow & {
   original: Block | null;
   translation: Block | null;
   /** Термины глоссария, которые есть в блоке оригинала, а в блоке перевода нет (задача 4): предупреждение. */
-  glossary: string[];
+  glossary: GlossaryWarning[];
 };
 
 export type TranslationView = {
@@ -95,7 +98,7 @@ export function buildRows(input: {
   source: SolutionDoc | null;
   translation: SolutionDoc;
   machineHashes: Readonly<Record<string, string>> | null;
-  glossary?: readonly { blockId: string; termId: string }[];
+  glossary?: readonly (GlossaryWarning & { blockId: string })[];
 }): { rows: TranslationRow[]; changed: number; total: number } {
   const originalById = new Map(input.original.blocks.map((block) => [block.attrs.id, block]));
   const translationById = new Map(input.translation.blocks.map((block) => [block.attrs.id, block]));
@@ -103,7 +106,7 @@ export function buildRows(input: {
     ...row,
     original: originalById.get(row.blockId) ?? null,
     translation: translationById.get(row.blockId) ?? null,
-    glossary: [...new Set((input.glossary ?? []).filter((hit) => hit.blockId === row.blockId).map((hit) => hit.termId))],
+    glossary: (input.glossary ?? []).filter((hit) => hit.blockId === row.blockId).map(({ termId, from, to }) => ({ termId, from, to })),
   }));
   const changed = rows.filter((row) => row.original && (row.state === 'outdated' || row.state === 'new')).length;
   return { rows, changed, total: input.original.blocks.length };

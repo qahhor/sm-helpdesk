@@ -1616,7 +1616,8 @@
             "comment_published": "Client comment on an article published",
             "comment_rejected": "Client comment on an article declined",
             "regulation_bound": "Regulation bound to a module and request type",
-            "flagged_from_ticket": "Article flagged from a request: needs a fix"
+            "flagged_from_ticket": "Article flagged from a request: needs a fix",
+            "translation_confirmed": "Machine translation of an article confirmed"
           }
         },
         "words": {
@@ -6038,7 +6039,38 @@
           "open": "Open the comment queue"
         }
       },
-      "translations": {},
+      "translations": {
+        "side": {
+          "title": "Translation next to the original",
+          "original": "Original ({language}, version {version})",
+          "translation": "Translation ({language})",
+          "changedInOriginal": "changed after translation",
+          "removedFromOriginal": "removed from the original: remove it from the translation",
+          "states": {
+            "outdated": "outdated: update this paragraph",
+            "machine": "machine, not checked",
+            "new": "missing in the translation: translate this block",
+            "edited": "translated",
+            "same": "same as the original"
+          },
+          "counter": "Blocks changed: {changed} of {total}",
+          "glossary": "The glossary translates «{from}» as «{to}»",
+          "summaryEmpty": "Write the summary in the translation language: AI does not write it, and the translation is not published without it.",
+          "sourceOld": "The translation was made from an earlier version of the original. Update the marked blocks.",
+          "confirmHint": "Read the translation next to the original and press \"Confirm translation\" in the readiness panel.",
+          "confirm": "Confirm translation",
+          "confirmAndPublish": "Confirm and publish",
+          "publishedMachine": "A machine translation is published. Confirm it after proofreading: readers will no longer see the mark.",
+          "confirmed": "The translation is confirmed and published.",
+          "errors": {
+            "conflict": "The translation has changed or another employee is editing it. Reload the page.",
+            "not_ready": "The translation is not ready to publish: check the readiness panel.",
+            "forbidden": "An employee with the right to publish can publish the translation.",
+            "not_found": "Translation not found.",
+            "invalid_input": "Could not confirm the translation."
+          }
+        }
+      },
       "glossary": {},
       "quality": {},
       "aiDraft": {},

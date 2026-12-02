@@ -14,6 +14,7 @@ import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
 import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
+import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
 import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
 import { recognizeMediaJob } from '@/modules/hdk/api/media';
 import { runIdeaIndexJob, runIdeaTranslationJob, scanIdeaAttachment } from '@/modules/hdi/api/jobs';
@@ -322,6 +323,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.draft', async () => {
     // Черновик решения из закрытого обращения (план M5, задача 7): модель вызывает только фоновый процесс.
     await runDraftJob(actor('kb.draft'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
+  }));
+  await boss.work('kb.article_draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.article_draft', async () => {
+    // Черновик статьи с Claude (веха K5, задача 11): последняя попытка ставит failed, раньше язык ждёт повтора.
+    await runArticleDraftJob(actor('kb.article_draft'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
   }));
   await boss.work('kb.links', polling, ([job]) => timedJob('kb.links', async () => {
     // Проверка ссылок (веха K5, задача 12): с версией по кнопке автора, без неё ночной обход опубликованных копий.

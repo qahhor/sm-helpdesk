@@ -2564,7 +2564,9 @@
           "announcement_translation": "Перевод объявления",
           "candidate": "Кандидат в решение",
           "kb_answer": "Ответ по справке клиенту",
-          "kb_answer_public": "Ответ по справке посетителю"
+          "kb_answer_public": "Ответ по справке посетителю",
+          "kb_quality": "Проверка качества статьи",
+          "kb_article_draft": "Черновик статьи"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -6035,7 +6037,12 @@
           "empty": "Комментариев на проверке нет.",
           "open": "Открыть очередь комментариев"
         }
-      }
+      },
+      "translations": {},
+      "glossary": {},
+      "quality": {},
+      "aiDraft": {},
+      "links": {}
     }
   },
   "auth": {

@@ -54,6 +54,11 @@ export const JOB_NAMES = [
   // Поиск и ответы AI (веха K4, задача 0): ночной сбор пробелов в знаниях и подготовка ответа по справке.
   'kb.gaps',
   'kb.answer',
+  // Переводы и качество (веха K5, задача 0; решение 20 плана K5): проверка качества Claude, черновик статьи с Claude,
+  // проверка ссылок по версии и ночной обход. Обработчики добавляют потоки В и Г.
+  'kb.quality',
+  'kb.article_draft',
+  'kb.links',
   'maintenance.cleanup',
   // Сроки хранения данных клиентов (ТЗ 14.6; волна 7, T2): выключена настройкой, без неё только считает.
   'retention.client_data',
@@ -106,7 +111,9 @@ export function createPgBossQueue(boss: PgBoss): JobQueue {
     async send(name, data, opts) {
       // Одна задача на файл или входящее письмо (exclusive); на решение одна ждущая и одна выполняемая (stately, kb.index).
       // Первая линия и разбор: одна ждущая и одна выполняемая на обращение (stately, план M5b, решения 5, 6).
-      const key = [data.attachmentId, data.inboundId, data.fileId, data.articleId, data.ideaId, data.translationId, data.messageId, name === 'problems.broadcast' ? data.broadcastId : undefined, name === 'ai.first_line' || name === 'ai.triage' ? data.ticketId : undefined].find(
+      // Проверка качества и проверка ссылок (веха K5, решение 20): ключ одиночки по версии статьи; ночной обход ссылок
+      // без версии идёт без ключа (short: не больше одного ждущего обхода).
+      const key = [name === 'kb.quality' || name === 'kb.links' ? data.versionId : undefined, data.attachmentId, data.inboundId, data.fileId, data.articleId, data.ideaId, data.translationId, data.messageId, name === 'problems.broadcast' ? data.broadcastId : undefined, name === 'ai.first_line' || name === 'ai.triage' ? data.ticketId : undefined].find(
         (value): value is string => typeof value === 'string',
       );
       await boss.send(name, data, { ...(key ? { singletonKey: key } : {}), ...(opts?.startAfterSeconds ? { startAfter: opts.startAfterSeconds } : {}) });

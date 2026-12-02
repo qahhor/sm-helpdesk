@@ -377,3 +377,58 @@ export type AnswerStatus = (typeof ANSWER_STATUSES)[number];
  * вызывается, читатель получает статьи.
  */
 export const KB_ANSWER_ENABLED_SETTING = 'kb.answer_enabled';
+
+// --- Веха K5 "Переводы и качество", задача 0: договор потоков (решения 2, 4, 11-13, 17-20 плана K5; ТЗ 18.8). Потоки
+// берут перечни отсюда и не правят. Ограничения миграций 0226, 0230, 0231 и 0234 пишут те же значения (сверка в
+// tests/unit/kb-k5-pref.test.ts). ---
+
+/**
+ * Состояние блока перевода (решение 2 плана K5): same (как в источнике перевода), outdated (блок оригинала изменился
+ * с версии, с которой сделан перевод), machine (текст машинного перевода, человек его не правил), edited (правлен
+ * человеком), new (в переводе нет блока оригинала). Считает код, в базе не хранится.
+ */
+export const TRANSLATION_BLOCK_STATES = ['same', 'outdated', 'machine', 'edited', 'new'] as const;
+export type TranslationBlockState = (typeof TRANSLATION_BLOCK_STATES)[number];
+/** Списки работы над переводами (решение 4): нет опубликованного перевода на язык, устарел, машинный. */
+export const TRANSLATION_LIST_KINDS = ['missing', 'outdated', 'machine'] as const;
+export type TranslationListKind = (typeof TRANSLATION_LIST_KINDS)[number];
+/** Вид замечания проверки качества (KB-10, решение 12): устройство, ясность, термин, пропущенный шаг, устарело. */
+export const QUALITY_KINDS = ['structure', 'clarity', 'term', 'missing_step', 'outdated'] as const;
+export type QualityKind = (typeof QUALITY_KINDS)[number];
+/** Источник замечания: модель или код (термины глоссария проверяет код, решение 9 плана K5). */
+export const QUALITY_SOURCES = ['model', 'code'] as const;
+export type QualitySource = (typeof QUALITY_SOURCES)[number];
+/**
+ * Итог отчёта качества (решения 11, 12, 16): готовится, готов, сбой модели (ответ не прошёл схему), предел, модель
+ * недоступна (нет ответа), отказ (выключена настройка kb.ai_authoring_enabled или в источниках статьи организация без
+ * AI-обработки, решение 16; модель не вызывалась).
+ */
+export const QUALITY_REPORT_STATES = ['pending', 'ready', 'failed', 'limited', 'unavailable', 'refused'] as const;
+export type QualityReportState = (typeof QUALITY_REPORT_STATES)[number];
+/** Состояние замечания (решения 13, 14): открыто, применено, отклонено, блок изменён после проверки. */
+export const QUALITY_FINDING_STATES = ['open', 'applied', 'rejected', 'stale'] as const;
+export type QualityFindingState = (typeof QUALITY_FINDING_STATES)[number];
+/** Замечаний в ответе модели не больше (решение 8 плана K5, схема qualityAnswer). */
+export const QUALITY_FINDINGS_MAX = 30;
+/** Источник черновика с Claude (KB-11, решение 17): опубликованная статья, 2-5 обращений, заметка о релизе. */
+export const AI_DRAFT_SOURCES = ['article', 'tickets', 'release_note'] as const;
+export type AiDraftSource = (typeof AI_DRAFT_SOURCES)[number];
+/** Обращений в источнике черновика не больше (решение 17; 14.3 ТЗ, решение владельца 0245). */
+export const AI_DRAFT_TICKETS_MAX = 5;
+/** Вид ссылки статьи (решение 18): на статью портала или на внешний сайт. */
+export const LINK_KINDS = ['internal', 'external'] as const;
+export type LinkKind = (typeof LINK_KINDS)[number];
+/**
+ * Итог проверки ссылки (решение 18): ok, redirect (переадресация не выполняется, узел назначения записан), broken (404,
+ * 410 или две неудачи подряд; внутренняя статья не действует или не видна), unreachable, blocked (адрес отклонён слоем
+ * outbound.ts), skipped (домен вне kb.allowed_domains, запрос не выполнялся).
+ */
+export const LINK_STATES = ['ok', 'redirect', 'broken', 'unreachable', 'blocked', 'skipped'] as const;
+export type LinkState = (typeof LINK_STATES)[number];
+/** Текущая версия Smartup для напоминания о старых снимках (решение 19, ответ владельца 0245): настройка администратора до K6. */
+export const KB_CURRENT_PRODUCT_VERSION_SETTING = 'kb.current_product_version';
+/**
+ * Включение проверки качества и черновика с Claude (цели kb_quality и kb_article_draft, hdc_settings): пока значение не
+ * true, задача не ставится и модель не вызывается, ответ refused.
+ */
+export const KB_AI_AUTHORING_SETTING = 'kb.ai_authoring_enabled';

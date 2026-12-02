@@ -89,6 +89,13 @@ export const QUEUES = {
   // ждёт ответ недолго, поэтому срок выполнения 120 секунд, как у первой линии.
   'kb.gaps': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   'kb.answer': { policy: 'standard', retryLimit: 0, expireInSeconds: 120, deleteAfterSeconds: 86_400 },
+  // Переводы и качество (веха K5, задача 0; решение 20 плана K5). Проверка качества: два повтора при сбое модели, ключ
+  // одиночки по версии (при политике standard очередь его не сторожит: одну ждущую проверку на версию держит строка
+  // отчёта pending). Черновик статьи с Claude: три повтора, как kb.draft. Проверка ссылок по версии и ночной обход: без
+  // повторов, неудачу считает сама проверка (две подряд дают broken), следующий запуск догонит.
+  'kb.quality': { policy: 'standard', retryLimit: 2, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
+  'kb.article_draft': { policy: 'standard', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
+  'kb.links': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Идеи (веха M7): проверка изображения как у решений; индекс похожих и машинный перевод после публикации и правки.
   // stately: на идею одна ждущая и одна выполняемая задача, правка во время выполнения не теряется.
   'ideas.scan': { policy: 'exclusive', retryLimit: 5, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },

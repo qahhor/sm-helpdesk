@@ -3,9 +3,13 @@ import type { Tx } from '@/db/client';
 import type { Readiness } from '../../checks';
 import type { SolutionDoc } from '../../doc-schema';
 import type { ArticleRow } from '../editor';
+import { glossaryItem } from './glossary';
+import { linksItem } from './links';
 import { mediaAltItem } from './media-alt';
 import { mediaPiiItem } from './media-pii';
+import { qualityItem } from './quality';
 import { reusableReadiness } from './reusable';
+import { screenshotsItem } from './screenshots';
 import { summaryItem } from './summary';
 
 // Модуль hdk, слой core: пункты панели готовности сверх readiness() этапа 1 (веха K1, задача 0). Каждый пункт в своём
@@ -26,8 +30,10 @@ export type ReadinessItem = {
 /**
  * Пункты перечня. Веха K1: задача 2 поле "коротко" (KB-61), задача 6 повторно используемые блоки опубликованы на языке
  * и не уже статьи, задача 4 описание изображений статьи для читателей, задача 8 находки персональных данных на снимках.
+ * Веха K5 (задача 0): термины глоссария (поток Б), ссылки и снимки из старой версии (поток Г), проверка качества
+ * (поток В); все четыре предупреждают и публикацию не закрывают.
  */
-export const READINESS_ITEMS: readonly ReadinessItem[] = [summaryItem, reusableReadiness, mediaAltItem, mediaPiiItem];
+export const READINESS_ITEMS: readonly ReadinessItem[] = [summaryItem, reusableReadiness, mediaAltItem, mediaPiiItem, glossaryItem, linksItem, screenshotsItem, qualityItem];
 
 /**
  * Готовность с пунктами перечня. Пустой перечень оставляет готовность прежней (тот же объект). Пункты попадают в

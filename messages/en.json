@@ -2564,7 +2564,9 @@
           "announcement_translation": "Announcement translation",
           "candidate": "Solution candidate",
           "kb_answer": "Help answer for a client",
-          "kb_answer_public": "Help answer for a visitor"
+          "kb_answer_public": "Help answer for a visitor",
+          "kb_quality": "Article quality check",
+          "kb_article_draft": "Article draft"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -6035,7 +6037,12 @@
           "empty": "No comments awaiting review.",
           "open": "Open the comment queue"
         }
-      }
+      },
+      "translations": {},
+      "glossary": {},
+      "quality": {},
+      "aiDraft": {},
+      "links": {}
     }
   },
   "auth": {

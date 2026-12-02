@@ -2564,7 +2564,9 @@
           "announcement_translation": "E'lon tarjimasi",
           "candidate": "Yechim nomzodi",
           "kb_answer": "Ma'lumotnoma bo'yicha mijozga javob",
-          "kb_answer_public": "Ma'lumotnoma bo'yicha mehmonga javob"
+          "kb_answer_public": "Ma'lumotnoma bo'yicha mehmonga javob",
+          "kb_quality": "Maqola sifatini tekshirish",
+          "kb_article_draft": "Maqola qoralamasi"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -6035,7 +6037,12 @@
           "empty": "Tekshiruvdagi izohlar yo'q.",
           "open": "Izohlar navbatini ochish"
         }
-      }
+      },
+      "translations": {},
+      "glossary": {},
+      "quality": {},
+      "aiDraft": {},
+      "links": {}
     }
   },
   "auth": {

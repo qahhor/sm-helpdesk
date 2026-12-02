@@ -6,9 +6,9 @@ import { costUsd, inputHash } from '@/modules/hda/util';
 
 vi.mock('@/lib/log', () => ({ logEvent: vi.fn() }));
 
-test('по умолчанию: первая линия на Sonnet, остальные цели на Haiku, Opus нигде', () => {
+test('по умолчанию: первая линия и проверка качества статьи (K5) на Sonnet, остальные цели на Haiku, Opus нигде', () => {
   expect(AI_MODELS).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
-  for (const purpose of AI_PURPOSES) expect(modelForPurpose(purpose, {}, {})).toBe(purpose === 'first_line' ? 'claude-sonnet-5-5' : 'claude-haiku-5-5');
+  for (const purpose of AI_PURPOSES) expect(modelForPurpose(purpose, {}, {}), purpose).toBe(purpose === 'first_line' || purpose === 'kb_quality' ? 'claude-sonnet-5-5' : 'claude-haiku-5-5');
 });
 
 test('окружение задаёт модели уровней по умолчанию, настройка сильнее; модель вне списка в настройке не принимается', () => {

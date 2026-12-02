@@ -4,7 +4,7 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
-import { consumeRateLimit, enqueue, rateKey, readSetting, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, enqueue, rateKey, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { articleByNumberTx, type ArticleRow, versionByIdTx } from '../core/editor';
 import {
@@ -23,7 +23,8 @@ import {
 } from '../core/quality';
 import { levelTx } from '../core/spaces';
 import { HdkError } from '../error';
-import { ARTICLE_NUMBER_MAX, KB_AI_AUTHORING_SETTING, KB_LEVELS, REVISION_MAX } from '../pref';
+import { aiAuthoringEnabled } from './ai-authoring';
+import { ARTICLE_NUMBER_MAX, KB_LEVELS, REVISION_MAX } from '../pref';
 import { QUALITY_HOURLY_RULE, qualityBlocksOf, suggestionAllowed } from '../quality-plan';
 
 // Модуль hdk, слой api: проверка качества Claude (веха K5, поток В, задача 9; KB-10, SK1 шаг 3; критерий 18.14
@@ -69,11 +70,6 @@ const requestInput = z.strictObject({ number, locale, versionId: z.uuid(), revis
 const reportInput = z.strictObject({ number, locale, versionId: z.uuid() });
 const resolveInput = z.strictObject({ findingId: z.uuid(), decision: z.enum(['applied', 'rejected']), blockHash: z.string().regex(/^[0-9a-f]{14}$/) });
 
-/** Проверка качества и черновик с Claude включены настройкой kb.ai_authoring_enabled (решение владельца 0245). */
-export async function qualityEnabled(): Promise<boolean> {
-  return (await readSetting(KB_AI_AUTHORING_SETTING)) === true;
-}
-
 /**
  * Решение 16: неопубликованная статья, у которой в источниках обращение организации с выключенной AI-обработкой, в
  * модель не уходит (14.3 "никогда не уходит"). Опубликованный текст уже прошёл проверку FR-SOL-04.
@@ -100,7 +96,7 @@ export async function requestQuality(ctx: StaffContext, input: unknown): Promise
     const orgIds = (await everPublishedTx(tx, article.articleId)) ? [] : await sourceOrgIdsTx(tx, article.articleId);
     return { article, orgIds, pending: await pendingReportIdTx(tx, data.versionId) };
   });
-  if (!(await qualityEnabled()) || !(await sourcesAllowAi(ctx.actor, target.orgIds))) return { status: 'refused' };
+  if (!(await aiAuthoringEnabled()) || !(await sourcesAllowAi(ctx.actor, target.orgIds))) return { status: 'refused' };
   if (target.pending) return { status: 'pending' };
   const limit = await consumeRateLimit(rateKey('kb-quality:user', ctx.actor.userId), QUALITY_HOURLY_RULE);
   if (!limit.allowed) return { status: 'limited' };

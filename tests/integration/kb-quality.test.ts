@@ -5,7 +5,8 @@ import { hostileStubResponse, setAiClientForTests, StubAiClient } from '@/module
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { createDraftArticle } from '@/modules/hdk/api/articles';
 import { saveSolutionDraft, solutionEditorState } from '@/modules/hdk/api/editor';
-import { qualityEnabled, qualityReport, requestQuality, resolveFinding } from '@/modules/hdk/api/quality';
+import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
+import { qualityReport, requestQuality, resolveFinding } from '@/modules/hdk/api/quality';
 import { runQualityJob } from '@/modules/hdk/api/quality-jobs';
 import type { GlossaryTerm } from '@/modules/hdk/glossary-match';
 import { seedAgentToken } from './helpers/agent';
@@ -52,7 +53,7 @@ beforeEach(async () => {
   setJobQueueForTests(jobs);
   stub = new StubAiClient();
   setAiClientForTests(stub);
-  await pools.root.query(`delete from hdc_settings where code like 'ai.%' or code in ('kb.allowed_domains', 'kb.ai_authoring_enabled')`);
+  await pools.root.query(`delete from hdc_settings where code like 'ai.%' or code in ('kb.allowed_domains', 'kb.ai_authoring_enabled', 'kb.current_product_version')`);
   await pools.root.query(`insert into hdc_settings (code, value) values ('ai.enabled', 'true'::jsonb), ('kb.allowed_domains', '["smartup.uz"]'::jsonb), ('kb.ai_authoring_enabled', 'true'::jsonb)`);
   author = await member('agent_l1');
 });
@@ -86,7 +87,7 @@ const view = async (number: number, versionId: string, who: Member = author) => 
 
 test('замечания привязаны к блокам версии, отчёт ссылается на вызов kb_quality, в журнале вызовов нет текста', async () => {
   const a = await article();
-  expect(await qualityEnabled()).toBe(true);
+  expect(await aiAuthoringEnabled()).toBe(true);
   const { reportId, versionId } = await check(a.number);
   expect(jobs.sent.find((sent) => sent.name === 'kb.quality')?.data).toEqual({ versionId, reportId });
   // В модель ушли только блоки статьи: заголовок, "Коротко" и пять абзацев с идентификаторами.
@@ -243,7 +244,7 @@ test('одна ждущая проверка на версию; 11-я прове
   const other = await member('agent_l1');
   await expect(requestQuality(staffCtx(other), { ...input, revision: '2000-01-01 00:00:00+00' })).rejects.toMatchObject({ code: 'conflict' });
   await pools.root.query(`update hdc_settings set value = 'false'::jsonb where code = 'kb.ai_authoring_enabled'`);
-  expect(await qualityEnabled()).toBe(false);
+  expect(await aiAuthoringEnabled()).toBe(false);
   expect(await requestQuality(staffCtx(other), input)).toEqual({ status: 'refused' });
   expect(stub.calls).toEqual([]);
 });
@@ -282,4 +283,22 @@ test('замечания "термин" по глоссарию пишет ко�
   expect(await quality()).toEqual({ key: 'quality', ok: false, blocking: false });
   for (const finding of report.findings) await resolveFinding(staffCtx(author), { findingId: finding.findingId, decision: 'rejected', blockHash: finding.blockHash });
   expect(await quality()).toEqual({ key: 'quality', ok: true, blocking: false });
+});
+
+test('глоссарий статей из таблицы потока Б даёт замечание "термин", текущая версия Smartup из настройки уходит атрибутом', async () => {
+  await pools.root.query(
+    `insert into hdk_glossary_terms (terms, allowed, forbidden) values ('{"ru": "Хранилище", "en": "Storage"}'::jsonb, '{}'::jsonb, '{"ru": ["Склад"]}'::jsonb)`,
+  );
+  await pools.root.query(`insert into hdc_settings (code, value) values ('kb.current_product_version', '{"version": "5.20"}'::jsonb) on conflict (code) do update set value = excluded.value`);
+  const a = await article();
+  // Без подставленного списка задача читает глоссарий статей сама.
+  const { versionId } = await check(a.number);
+  const term = (await view(a.number, versionId)).findings.find((finding) => finding.source === 'code');
+  expect(term).toMatchObject({ blockId: 'qstp000001p', kind: 'term', text: '«Склад» → «Хранилище»', suggestion: 'Откройте раздел Хранилище' });
+  const data = stub.calls[0]!.data;
+  expect(data.split('\n')[0]).toBe('<quality_article type="instruction" locale="ru" product_version="" current_version="5.20">');
+  // Глоссарий в модель не уходит.
+  expect(data).not.toContain('Хранилище');
+  expect(data).not.toContain('Storage');
+  await pools.root.query(`delete from hdc_settings where code = 'kb.current_product_version'`);
 });

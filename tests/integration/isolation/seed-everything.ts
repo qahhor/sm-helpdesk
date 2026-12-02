@@ -185,6 +185,8 @@ export async function seedEverything() {
       await pools.root.query(`insert into hdk_draft_locks (article_id, locale, user_id, expires_at) values ($1, 'ru', $2, now() + interval '2 minutes')`, [a.article_id, f.l1.userId]);
       const sig = (await pools.root.query(`insert into hdk_error_signatures (article_id, signature) values ($1, repeat('a', 32)) returning signature_id`, [a.article_id])).rows[0].signature_id;
       await pools.root.query(`insert into hdk_signature_orgs (org_id, signature_id) values ($1, $2)`, [f.orgA.orgId, sig]);
+      // Итог проверки ссылки (веха K5, поток Г, задача 12, миграция 0234): только сотрудники и система.
+      await pools.root.query(`insert into hdk_link_checks (article_id, locale, version_id, block_id, url, kind, state, http_status) values ($1, 'ru', $2, 'pblock0001', 'https://docs.smartup.uz/a', 'external', 'broken', 404)`, [a.article_id, v]);
     }
   }
   await pools.root.query(`insert into hdk_deflection_events (org_id, user_id, session_id, query_hash) values ($1, $2, uuidv7(), repeat('f', 64))`, [f.orgA.orgId, f.aUser.userId]);
@@ -219,6 +221,8 @@ export async function seedEverything() {
   // Регламент поддержки и его привязка к типу обращения (веха K4, поток Г, задача 11): клиенту ни одной строки.
   const regulation = (await pools.root.query(`insert into hdk_articles (audience, original_locale, type) values ('internal', 'ru', 'regulation') returning article_id`)).rows[0].article_id;
   await pools.root.query(`insert into hdk_regulation_bindings (article_id, ticket_type) values ($1, 'bug')`, [regulation]);
+  // Глоссарий статей (веха K5, поток Б, миграция 0226): термин с вариантами; клиенту, посетителю и агенту ни одной строки.
+  await pools.root.query(`insert into hdk_glossary_terms (terms, forbidden, note) values ('{"ru": "заказ", "uz": "buyurtma", "en": "order"}', '{"ru": ["заявка"]}', 'Термин бренда')`);
   // Журнал вызовов модели (веха M5, задача 5): вызов по обращению организации A, без текста.
   await pools.root.query(`insert into hda_runs (org_id, purpose, model, outcome) values ($1, 'solution_draft', 'stub-model', 'ok')`, [f.orgA.orgId]);
   // Отключение помощника пределом расходов (веха M5b, задача 1).

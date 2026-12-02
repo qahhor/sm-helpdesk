@@ -13,9 +13,11 @@ import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
 import { canBindSolutionSignatures, solutionSignatures } from '@/modules/hdk/api/signatures';
 import { STAFF_NOTE_MAX } from '@/modules/hdk/api/constants';
 import { listNotes } from '@/modules/hdk/api/staff-notes';
-import { qualityEnabled, qualityReport } from '@/modules/hdk/api/quality';
+import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
+import { qualityReport } from '@/modules/hdk/api/quality';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
+import { glossaryForEditor } from '@/modules/hdk/api/glossary';
 import { listActiveModules } from '@/modules/hdr/api';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -37,6 +39,7 @@ import { FlowBar } from '../../kb/_flow/FlowBar';
 import { ReviewNotes } from '../../kb/_flow/ReviewNotes';
 import type { NotAllowedReason, ReviewLabels } from './ReviewPanel';
 import { LanguageTabs, TranslationControls } from './Languages';
+import { LinkChecks } from './LinkChecks';
 import { PendingRefresh } from './PendingRefresh';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
@@ -255,7 +258,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   ) : null;
   // Веха K5, поток В, задача 10 (UX-W-08, SK1 шаг 3): панель "Замечания AI" после панелей согласования. Пока проверка
   // выключена настройкой и отчётов у версии нет, панели и пункта готовности "проверка качества" нет.
-  const qualityOn = await qualityEnabled();
+  const qualityOn = await aiAuthoringEnabled();
   const qualityView = await qualityReport(staff, { number: state.number, locale: state.locale, versionId: state.current.versionId });
   const qt = await getTranslations('agent.kb.quality');
   const qualityPanel =
@@ -279,6 +282,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       </>
     ) : null;
   const draftAi = translation ? null : (languageRow?.aiStatus ?? null);
+  // Черновик статьи с Claude из статьи или заметки о релизе (веха K5, задача 11): без переписки обращений свои тексты.
+  const ad = await getTranslations('agent.kb.aiDraft');
   const viewLabels = {
     warning: s('view.warning'),
     info: s('view.info'),
@@ -448,14 +453,17 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   // Веха K2: отказ публикации по правилу пространства своей причиной, срочная правка со вторым сотрудником (KB-44).
   labels.review.notAllowed = Object.fromEntries(NOT_ALLOWED_REASONS.map((reason) => [reason, s(`review.notAllowed.${reason}`)])) as ReviewLabels['notAllowed'];
   labels.review.urgent = { label: s('review.urgent.label'), hint: s('review.urgent.hint'), reviewer: s('review.urgent.reviewer'), none: s('review.urgent.none'), choose: s('review.urgent.choose') };
-  labels.review.extraItems = {
-    summary: v('readiness.summary'),
-    reusable: v('readiness.reusable'),
-    mediaAlt: media('readiness.alt'),
-    mediaPii: ocr('readiness'),
-    // Веха K5, поток В: проверка качества Claude, только пока она включена.
-    ...(qualityOn ? { quality: qt('readiness') } : {}),
+  // Веха K5, поток Б (UX-W-15): термины глоссария языка версии для подсветки в редакторе и пункт готовности.
+  const gl = await getTranslations('agent.kb.glossary');
+  const glossary = {
+    terms: await glossaryForEditor(staff, { locale: state.locale }),
+    locale: state.locale,
+    labels: { found: gl('hint.found', { found: '{found}' }), term: gl('hint.term', { term: '{term}' }), noTerm: gl('hint.noTerm'), replace: gl('hint.replace', { term: '{term}' }), noReplace: gl('hint.noReplace') },
   };
+  // Веха K5, поток Г: ссылки статьи (задача 12) и снимки из старой версии Smartup (задача 13), оба предупреждением.
+  // Поток В: проверка качества Claude, только пока она включена.
+  const lk = await getTranslations('agent.kb.links');
+  labels.review.extraItems = { summary: v('readiness.summary'), reusable: v('readiness.reusable'), mediaAlt: media('readiness.alt'), mediaPii: ocr('readiness'), glossary: gl('readiness'), links: lk('readiness.links'), screenshots: lk('readiness.screenshots'), ...(qualityOn ? { quality: qt('readiness') } : {}) };
   labels.review.warning = v('readiness.warning');
   const historyLabels: HistoryLabels = {
     title: s('versions.title'),
@@ -547,7 +555,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         <LanguageTabs number={state.number} current={state.locale} languages={state.languages} />
         {draftAi === 'pending' && (
           <>
-            <Alert tone="info">{s('fromTicket.pending')}</Alert>
+            <Alert tone="info">{threads.length > 0 ? s('fromTicket.pending') : ad('pending')}</Alert>
             <PendingRefresh />
           </>
         )}
@@ -556,9 +564,14 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             {s(`fromTicket.ai.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}
           </Alert>
         )}
+        {draftAi && ['not_confident', 'failed', 'limited', 'unavailable', 'disabled', 'skipped'].includes(draftAi) && threads.length === 0 && (
+          <Alert tone={draftAi === 'not_confident' || draftAi === 'failed' ? 'danger' : 'info'} data-testid="draft-ai-status">
+            {ad(`status.${draftAi as 'not_confident' | 'failed' | 'limited' | 'unavailable' | 'disabled' | 'skipped'}`)}
+          </Alert>
+        )}
         {!translation && state.current.isMachine && (
           <p data-testid="machine-mark">
-            <StatusLabel tone="purple">{s('versions.machine')}</StatusLabel> <span className="text-sm text-secondary-foreground">{s('fromTicket.machineHint')}</span>
+            <StatusLabel tone="purple">{s('versions.machine')}</StatusLabel> <span className="text-sm text-secondary-foreground">{threads.length > 0 ? s('fromTicket.machineHint') : ad('machineHint')}</span>
           </p>
         )}
         {translation && !state.archived && (
@@ -649,6 +662,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             }}
             spaces={spaceChoices}
             reusable={reusable}
+            glossary={glossary}
             labels={labels}
             filePath={filePath}
             review={state.review}
@@ -707,6 +721,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               {s('archive.submit')}
             </Button>
           </form>
+        )}
+
+        {state.canWrite && !state.archived && (
+          <LinkChecks staff={staff} number={state.number} locale={state.locale} versionId={state.current.versionId} />
         )}
 
         {!translation && (

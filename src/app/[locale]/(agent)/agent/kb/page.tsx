@@ -37,6 +37,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb');
   const l = await getTranslations('agent.kb.list');
+  const linksNav = await getTranslations('agent.kb.links');
   const media = await getTranslations('agent.kb.media');
   const s = await getTranslations('agent.solutions');
   const page = await getLocale();
@@ -101,6 +102,9 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
           <Link href="/agent/kb/media" className="text-link underline-offset-2 hover:underline">
             {media('title')}
           </Link>
+          <Link href="/agent/kb/glossary" className="text-link underline-offset-2 hover:underline">
+            {l('links.glossary')}
+          </Link>
           {manager && (
             <Link href="/agent/kb/spaces" className="text-link underline-offset-2 hover:underline">
               {l('links.spaces')}
@@ -111,6 +115,10 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
               {l('links.gaps')}
             </Link>
           )}
+          {/* Веха K5, задача 12: нерабочие ссылки опубликованных статей видимых пространств. */}
+          <Link href="/agent/kb/links" className="text-link underline-offset-2 hover:underline">
+            {linksNav('nav')}
+          </Link>
           <Link href="/agent/solutions" className="text-link underline-offset-2 hover:underline">
             {l('links.solutions')}
           </Link>

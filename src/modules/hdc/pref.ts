@@ -351,6 +351,13 @@ export const AUDIT_ACTIONS = [
   // типу обращения (сотрудник или перенос памяток системой); пометка "статью нужно исправить" из обращения.
   'kb.regulation_bound',
   'kb.flagged_from_ticket',
+  // Глоссарий статей (веха K5, поток Б, задачи 5 и 7; решение 0241): термин сохранён или удалён управляющим, перенос
+  // glossary.csv командой kb:glossary-import (одна запись на запуск).
+  'kb.glossary_term_saved',
+  'kb.glossary_term_deleted',
+  'kb.glossary_imported',
+  // Черновик статьи с Claude (веха K5, поток Г, задача 11; KB-11, решение 17 плана K5): запрос автора с источником.
+  'kb.ai_draft_requested',
   // Проверка качества Claude (веха K5, поток В; решение 14 плана K5): автор принял или отклонил замечание.
   'kb.quality_finding_resolved',
 ] as const;

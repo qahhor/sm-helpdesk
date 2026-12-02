@@ -1,15 +1,18 @@
 import 'server-only';
+import { sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
+import type { Locale } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
 import { qualityFailureState, type QualityRunOutcome, requestQualityCheck } from '@/modules/hda/api/kb-quality';
-import { readSetting } from '@/modules/hdc/api';
 import { orgAiProfile } from '@/modules/hdu/api/orgs';
 import { articleByIdTx } from '../core/translations';
+import { glossaryPairTx } from '../core/glossary';
+import { aiAuthoringEnabled } from './ai-authoring';
 import { docHashOf, everPublishedTx, finishReportTx, reportByIdTx, sourceOrgIdsTx, versionTextTx, writeReadyReportTx } from '../core/quality';
 import type { GlossaryTerm } from '../glossary-match';
-import { KB_AI_AUTHORING_SETTING, KB_CURRENT_PRODUCT_VERSION_SETTING, PRODUCT_VERSION_PATTERN } from '../pref';
+import { PRODUCT_VERSION_PATTERN } from '../pref';
 import { buildQualityBlocks, checkQualityFindings, glossaryFindings, qualityBlocksOf } from '../quality-plan';
 
 // Модуль hdk, слой api: задача kb.quality фонового процесса (веха K5, поток В, задача 9; решения 11-13, 16 плана K5,
@@ -17,8 +20,8 @@ import { buildQualityBlocks, checkQualityFindings, glossaryFindings, qualityBloc
 // отчёт ждёт (pending): повтор после итога ничего не меняет и модель не вызывает. Сбой модели бросается дальше, и
 // pg-boss повторяет задачу; итог failed или unavailable ставится только после последней попытки.
 //
-// В модель уходит только вход assembleQualityData модуля hda (вид, язык, версия статьи и текущая версия Smartup, заголовок,
-// "Коротко", до 60 блоков текста). Замечания "термин" находит код по глоссарию: термины в модель не уходят.
+// В модель уходит только вход assembleQualityData модуля hda (вид, язык, версия статьи и текущая версия Smartup,
+// заголовок, "Коротко", до 60 блоков текста). Замечания "термин" находит код по глоссарию: термины в модель не уходят.
 
 /** Попытка задачи pg-boss: номер повтора и предел повторов очереди. Без них попытка считается последней. */
 export type JobAttempt = { retryCount: number; retryLimit: number };
@@ -26,18 +29,22 @@ const LAST_ATTEMPT: JobAttempt = { retryCount: 0, retryLimit: 0 };
 const isLastAttempt = (attempt: JobAttempt) => attempt.retryCount >= attempt.retryLimit;
 
 /**
- * Откуда задача берёт термины глоссария (узкий параметр до слияния потока Б, план K5 "Параллельные потоки"): таблицу
- * hdk_glossary_terms пишет поток Б, после слияния здесь одна строка чтения glossaryTermsTx. Тесты подставляют посев.
+ * Откуда задача берёт термины глоссария: по умолчанию глоссарий статей (таблица hdk_glossary_terms потока Б) от имени
+ * системы, термины языка версии без пояснений (glossaryPairTx с одним языком). Тесты могут подставить свой список.
  */
-export type QualityDeps = { glossary: (system: SystemActor) => Promise<readonly GlossaryTerm[]> };
-const NO_GLOSSARY: QualityDeps = { glossary: async () => [] };
+export type QualityDeps = { glossary: (system: SystemActor, locale: Locale) => Promise<readonly GlossaryTerm[]> };
+const ARTICLE_GLOSSARY: QualityDeps = { glossary: (system, locale) => withActor(system, (tx) => glossaryPairTx(tx, locale, locale)) };
 
 const qualityJob = z.strictObject({ versionId: z.uuid(), reportId: z.uuid() });
 
-/** Текущая версия Smartup из настройки администратора (решение 19, до релизов K6); неверное значение: пусто. */
-async function currentProductVersion(): Promise<string | null> {
-  const value = await readSetting(KB_CURRENT_PRODUCT_VERSION_SETTING);
-  return typeof value === 'string' && PRODUCT_VERSION_PATTERN.test(value) ? value : null;
+/**
+ * Текущая версия Smartup (решение 19, до релизов K6): настройка kb.current_product_version потока Г, значение отдаёт
+ * функция базы app.kb_current_product_version() (миграция 0235); неверное значение: пусто.
+ */
+async function currentProductVersion(system: SystemActor): Promise<string | null> {
+  const rows = await withActor(system, (tx) => tx.execute<{ v: string | null }>(sql`select app.kb_current_product_version() as v`));
+  const value = rows.rows[0]?.v ?? null;
+  return value !== null && PRODUCT_VERSION_PATTERN.test(value) ? value : null;
 }
 
 /** Решение 16 ещё раз перед вызовом: AI-обработку организации могли выключить, пока задача ждала. */
@@ -47,7 +54,7 @@ async function sourcesAllowAi(system: SystemActor, orgIds: readonly string[]): P
 }
 
 /** kb.quality: проверка версии статьи моделью и запись отчёта с замечаниями к блокам. */
-export async function runQualityJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT, deps: QualityDeps = NO_GLOSSARY): Promise<void> {
+export async function runQualityJob(system: SystemActor, data: unknown, attempt: JobAttempt = LAST_ATTEMPT, deps: QualityDeps = ARTICLE_GLOSSARY): Promise<void> {
   const { versionId, reportId } = qualityJob.parse(data);
   const source = await withActor(system, async (tx) => {
     const report = await reportByIdTx(tx, reportId);
@@ -61,10 +68,10 @@ export async function runQualityJob(system: SystemActor, data: unknown, attempt:
   if (!source) return;
   const { report, version, article } = source;
   const finish = (state: 'failed' | 'unavailable' | 'limited' | 'refused') => withActor(system, (tx) => finishReportTx(tx, reportId, state));
-  if ((await readSetting(KB_AI_AUTHORING_SETTING)) !== true || !(await sourcesAllowAi(system, source.orgIds))) return finish('refused');
+  if (!(await aiAuthoringEnabled()) || !(await sourcesAllowAi(system, source.orgIds))) return finish('refused');
 
   const shown = buildQualityBlocks(version);
-  const currentVersion = await currentProductVersion();
+  const currentVersion = await currentProductVersion(system);
   let outcome: QualityRunOutcome;
   try {
     outcome = await requestQualityCheck(system, { articleId: article.articleId, type: article.type, locale: version.locale, productVersion: version.productVersion, currentVersion, blocks: shown });
@@ -75,7 +82,7 @@ export async function runQualityJob(system: SystemActor, data: unknown, attempt:
   if (outcome.status !== 'ok') return finish(outcome.status);
 
   const checked = checkQualityFindings(outcome.value, shown);
-  const terms = await deps.glossary(system);
+  const terms = await deps.glossary(system, version.locale);
   const code = glossaryFindings({ blocks: qualityBlocksOf(version), doc: version.doc, title: version.title, summary: version.summary, locale: version.locale, terms });
   // Замечания по порядку блоков документа: сначала модели, затем кода у того же блока.
   const order = new Map(qualityBlocksOf(version).map((block, index) => [block.id, index]));

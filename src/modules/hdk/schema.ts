@@ -21,6 +21,8 @@ import type {
   KbAudience,
   KbSearchZone,
   KbSpaceRole,
+  LinkKind,
+  LinkState,
   MediaAlt,
   NeedsReviewReason,
   OcrFinding,
@@ -817,6 +819,56 @@ export const kbCdnPurges = pgTable('hdk_cdn_purges', {
   attempts: smallint('attempts').notNull().default(0),
   doneOn: timestamp('done_on', { withTimezone: true }),
   failedOn: timestamp('failed_on', { withTimezone: true }),
+  ...stampColumns,
+});
+
+// --- Веха K5, поток Б, задача 5: глоссарий статей (KB-40; миграция 0226, решение 0241) ---
+
+/** Строки термина по языкам: русский обязателен (ограничение hdk_glossary_terms_c1). */
+export type GlossaryTerms = { ru: string; uz?: string; en?: string };
+/** Варианты по языкам: только заданные языки, у каждого 1-10 строк. */
+export type GlossaryVariants = Partial<Record<Locale, string[]>>;
+
+/**
+ * Термин глоссария статей: общий для всех пространств. Читают сотрудники с уровнем 1 и система, пишут управляющий
+ * (уровень 5 хотя бы в одном пространстве) и система; клиенту, посетителю и AI-сотруднику закрыт.
+ */
+export const kbGlossaryTerms = pgTable('hdk_glossary_terms', {
+  termId: uuid('term_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  terms: jsonb('terms').$type<GlossaryTerms>().notNull(),
+  allowed: jsonb('allowed').$type<GlossaryVariants>().notNull().default({}),
+  forbidden: jsonb('forbidden').$type<GlossaryVariants>().notNull().default({}),
+  /** Пояснение для сотрудников; в модель не уходит. */
+  note: text('note'),
+  ...stampColumns,
+});
+
+// --- Проверка ссылок статей (веха K5, поток Г, задача 12; миграция 0234, решение 0243) ---
+
+/**
+ * Итог последней проверки одной ссылки блока версии статьи (UX-W-19, K-T6). Пишет только система (задача kb.links по
+ * кнопке и ночью), читает сотрудник с уровнем 1 в пространстве статьи.
+ */
+export const kbLinkChecks = pgTable('hdk_link_checks', {
+  checkId: uuid('check_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  versionId: uuid('version_id').notNull(),
+  blockId: text('block_id').notNull(),
+  /** Адрес как в документе; у блока "ссылка на статью" article:<номер>. */
+  url: text('url').notNull(),
+  kind: text('kind').$type<LinkKind>().notNull(),
+  state: text('state').$type<LinkState>().notNull(),
+  httpStatus: smallint('http_status'),
+  /** Узел назначения переадресации (по нему никто не идёт). */
+  locationHost: text('location_host'),
+  /** Неудач подряд; две дают broken. */
+  failCount: smallint('fail_count').notNull().default(0),
+  checkedOn: timestamp('checked_on', { withTimezone: true }).notNull().defaultNow(),
   ...stampColumns,
 });
 

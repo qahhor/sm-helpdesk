@@ -16,6 +16,7 @@ import { resealWebhookSecrets } from '@/modules/hdw/api/webhook-jobs';
 import { importModules } from '@/modules/hdr/api/import';
 import { type CorpusEntry, groupCorpus, parseCorpus } from '@/modules/hdk/api/signatures';
 import { transferPlaybooks } from '@/modules/hdk/api/regulations';
+import { checkGlossaryCsv, importGlossary } from '@/modules/hdk/api/glossary';
 import { distributeToModuleSections } from '@/modules/hdk/api/spaces';
 import { runIdeaCycle } from '@/modules/hdi/api/cycle-job';
 import { type MessageTree, parseGlossary, pretranslateMessages, uiTranslationClient } from '@/modules/hda/api/ui-translate';
@@ -136,6 +137,12 @@ const HELP = `Использование: hub <команда> [ключи]
       показывает памятку. Памятки не удаляются. Повторный запуск переносит только новые памятки. Пишет
       kb.regulation_bound в журнал аудита на каждую привязку.
 
+  kb:glossary-import --file <csv> [--dry-run]
+      Перенести глоссарий терминов в глоссарий статей (веха K5, KB-40; решение 0241): файл с заголовком ru,uz,en,note,
+      как glossary.csv. Нового термина нет: создаётся; термин уже есть (русский без учёта регистра): дописываются только
+      пустые языки и пустое пояснение, правки управляющего остаются. Повторный запуск ничего не меняет. --dry-run:
+      показать числа, ничего не записывая. Пишет kb.glossary_imported в журнал аудита одной записью.
+
   maintenance:cleanup
       Удалить просроченные служебные строки: счётчики частоты, номера событий Telegram, сессии
       и одноразовые значения входа. Запускать раз в сутки, пока нет фоновых задач (решение 0023).
@@ -194,6 +201,7 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   'telegram:info': { options: {}, required: [] },
   'kb:distribute': { options: {}, required: [] },
   'kb:playbooks-transfer': { options: {}, required: [] },
+  'kb:glossary-import': { options: { file: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: ['file'] },
   'maintenance:cleanup': { options: {}, required: [] },
   'sessions:revoke': { options: { user: { type: 'string' }, staff: { type: 'boolean' }, all: { type: 'boolean' } }, required: [] },
   'ops:backup-mark': { options: { kind: { type: 'string' }, bytes: { type: 'string' } }, required: ['kind'] },
@@ -424,6 +432,26 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       case 'kb:playbooks-transfer': {
         const result = await transferPlaybooks(ACTOR);
         io.out(`Черновиков регламентов создано: ${result.created}. Памяток пропущено (уже перенесены или пара привязана): ${result.skipped}.`);
+        return 0;
+      }
+      case 'kb:glossary-import': {
+        let content: string;
+        try {
+          content = await readFile(text('file'), 'utf8');
+        } catch {
+          io.err(`Файл не прочитан: ${text('file')}`);
+          return 1;
+        }
+        // Файл проверяется до базы: неверная строка называется номером, ничего не записано.
+        const checked = checkGlossaryCsv(content);
+        if (!checked.ok) {
+          io.err(`Глоссарий не перенесён: строка ${checked.line}. Нужен заголовок ru,uz,en,note, русский термин в каждой строке, термин до 80 знаков, пояснение до 500.`);
+          return 1;
+        }
+        const dryRun = values['dry-run'] === true;
+        const result = await importGlossary(ACTOR, content, { dryRun });
+        if (dryRun) io.out('Сухой прогон: ничего не записано. Так изменился бы глоссарий:');
+        io.out(`Терминов в файле: ${checked.rows}. Создано: ${result.created}, дополнено: ${result.updated}, без изменений: ${result.skipped}.`);
         return 0;
       }
       case 'maintenance:cleanup': {

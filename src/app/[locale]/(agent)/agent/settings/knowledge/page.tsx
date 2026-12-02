@@ -1,6 +1,8 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { aiDailyLimitSetting } from '@/modules/hda/api/settings';
+import { aiAuthoringSetting } from '@/modules/hdk/api/ai-authoring';
 import { allowedDomainsSetting } from '@/modules/hdk/api/publish';
+import { currentProductVersionSetting } from '@/modules/hdk/api/screenshots';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -11,11 +13,12 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { saveAiLimitAction, saveAllowedDomainsAction } from './actions';
+import { saveAiAuthoringAction, saveAiLimitAction, saveAllowedDomainsAction, saveProductVersionAction } from './actions';
 
 // "Решения" (план M5, задача 4; FR-SOL-04): разрешённые домены ссылок. Ссылка решения на другой домен не публикуется
 // вовсе; ссылки внутрь портала разрешены всегда. Пустой список: внешние ссылки не публикуются. Там же суточный предел
-// вызовов AI на черновики и переводы (план M5, решение 13).
+// вызовов AI на черновики и переводы (план M5, решение 13). Веха K5: текущая версия Smartup для напоминания о старых
+// снимках (задача 13, UX-W-19) и включение проверки качества и черновиков с Claude (kb.ai_authoring_enabled).
 
 const ERRORS = new Set(['forbidden', 'invalid_input']);
 
@@ -27,6 +30,8 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
   const { done, error, value } = await searchParams;
   const domains = await allowedDomainsSetting(staff);
   const aiLimit = await aiDailyLimitSetting(staff);
+  const productVersion = await currentProductVersionSetting(staff);
+  const aiAuthoring = await aiAuthoringSetting(staff);
   return (
     <>
       <PageHeader
@@ -38,6 +43,9 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
         {done === 'saved' && <Alert tone="success">{k('saved')}</Alert>}
         {done === 'ai_limit' && <Alert tone="success">{k('aiLimit.saved')}</Alert>}
         {error === 'ai_limit' && <Alert tone="danger">{k('aiLimit.invalid')}</Alert>}
+        {done === 'product_version' && <Alert tone="success">{k('productVersion.saved')}</Alert>}
+        {error === 'product_version' && <Alert tone="danger">{k('productVersion.invalid')}</Alert>}
+        {done === 'ai_authoring' && <Alert tone="success">{k('aiAuthoring.saved')}</Alert>}
         {error === 'domain' && <Alert tone="danger">{k('errors.domain', { value: (value ?? '').slice(0, 100) })}</Alert>}
         {error === 'stale_session' && (
           <Alert tone="danger">
@@ -77,6 +85,43 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
               </div>
               <Button type="submit" variant="secondary">
                 {k('aiLimit.save')}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex flex-col gap-2 pt-6">
+            <h2 className="text-lg font-semibold">{k('productVersion.title')}</h2>
+            <p id="product-version-intro" className="text-sm text-secondary-foreground">
+              {k('productVersion.intro')}
+            </p>
+            <form action={saveProductVersionAction} className="flex flex-wrap items-end gap-2">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="product-version">{k('productVersion.label')}</Label>
+                <Input id="product-version" name="version" maxLength={12} inputMode="decimal" autoComplete="off" defaultValue={productVersion ?? ''} aria-describedby="product-version-intro product-version-hint" />
+                <span id="product-version-hint" className="text-xs text-secondary-foreground">
+                  {k('productVersion.hint')}
+                </span>
+              </div>
+              <Button type="submit" variant="secondary">
+                {k('productVersion.save')}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex flex-col gap-2 pt-6">
+            <h2 className="text-lg font-semibold">{k('aiAuthoring.title')}</h2>
+            <p id="ai-authoring-intro" className="text-sm text-secondary-foreground">
+              {k('aiAuthoring.intro')}
+            </p>
+            <form action={saveAiAuthoringAction} className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="enabled" defaultChecked={aiAuthoring} className="size-4 accent-primary" aria-describedby="ai-authoring-intro" />
+                {k('aiAuthoring.label')}
+              </label>
+              <Button type="submit" variant="secondary">
+                {k('aiAuthoring.save')}
               </Button>
             </form>
           </CardContent>

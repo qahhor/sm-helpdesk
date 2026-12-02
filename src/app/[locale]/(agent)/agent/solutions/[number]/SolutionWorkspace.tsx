@@ -13,7 +13,7 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
-import type { PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
+import type { EditorGlossary, PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
 import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../kb/_flow/LiveRevision';
 import { markReplacedAction } from '../../kb/media/actions';
@@ -271,7 +271,10 @@ function WorkspaceBody({
   lock,
   reusable,
   urgentReviewers,
+  glossary,
 }: {
+  /** Веха K5, поток Б: глоссарий языка версии для подсветки терминов в редакторе (UX-W-15). */
+  glossary?: EditorGlossary;
   /** Веха K2: второй сотрудник срочной правки опубликованной статьи; не задано: срочной правки нет. */
   urgentReviewers?: { userId: string; name: string }[];
   /**
@@ -798,6 +801,7 @@ function WorkspaceBody({
           reusableBlock={reusableBlock}
           onReady={onReady}
           findingIds={review.findings.flatMap((finding) => (finding.blockId ? [finding.blockId] : []))}
+          glossary={glossary}
           // Узлы ProseMirror несут атрибуты не простыми объектами: серверное действие их не передаёт. Копия через JSON
           // даёт простые данные, те же, что лягут в базу и в копию браузера.
           onChange={(doc) => changed({ doc: JSON.parse(JSON.stringify(doc)) as SolutionDoc })}

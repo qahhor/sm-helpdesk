@@ -24,7 +24,15 @@ export type GlossaryCursorHit = GlossaryEditorHit & { term: string | null; note:
 /** Глоссарий редактора: термины с запрещёнными вариантами языка документа. */
 export type GlossaryConfig = { terms: readonly GlossaryTerm[]; locale: Locale };
 
-type GlossaryState = GlossaryConfig & { decorations: DecorationSet };
+type GlossaryState = GlossaryConfig & { decorations: DecorationSet; signature: string };
+
+/**
+ * Глоссарий по содержимому (решение 0244, U-I3): страница при каждом обновлении приносит те же термины новым массивом,
+ * сравнение по ссылке пересчитывало бы подсветку всего документа раз в несколько секунд.
+ */
+export function glossarySignature(config: GlossaryConfig): string {
+  return `${config.locale}\n${JSON.stringify(config.terms)}`;
+}
 
 export const glossaryPluginKey = new PluginKey<GlossaryState>('glossaryHighlight');
 
@@ -87,10 +95,14 @@ export function glossaryPlugin(initial: GlossaryConfig): Plugin<GlossaryState> {
   return new Plugin<GlossaryState>({
     key: glossaryPluginKey,
     state: {
-      init: (_, state) => ({ ...initial, decorations: fullSet(state.doc, initial) }),
+      init: (_, state) => ({ ...initial, decorations: fullSet(state.doc, initial), signature: glossarySignature(initial) }),
       apply: (tr, value) => {
         const next = tr.getMeta(glossaryPluginKey) as GlossaryConfig | undefined;
-        if (next) return { ...next, decorations: fullSet(tr.doc, next) };
+        if (next) {
+          const signature = glossarySignature(next);
+          // Тот же глоссарий: оформление остаётся (если документ менялся, ниже его сдвинет и пересчитает обычный путь).
+          if (signature !== value.signature) return { ...next, decorations: fullSet(tr.doc, next), signature };
+        }
         if (!tr.docChanged) return value;
         if (value.terms.length === 0) return value;
         let decorations = value.decorations.map(tr.mapping, tr.doc);

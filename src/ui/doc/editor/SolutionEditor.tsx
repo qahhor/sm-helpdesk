@@ -41,7 +41,7 @@ import { cn } from '@/ui/cn';
 import type { EditorBlockLabels } from './block-labels';
 import { fromEditorJson, toEditorJson } from './convert';
 import { createSolutionExtensions, findingsKey, type ImageSrcResolver, type NodeLabels } from './extensions';
-import { type GlossaryCursorHit, glossaryHitAt, replaceGlossaryHit, setGlossary } from './glossary-highlight';
+import { type GlossaryCursorHit, glossaryHitAt, glossarySignature, replaceGlossaryHit, setGlossary } from './glossary-highlight';
 import { pasteLimits } from './paste-limits';
 import { planPastedImages } from './paste-images';
 import { SlashMenu } from './SlashMenu';
@@ -551,15 +551,17 @@ export function SolutionEditor({
   }, [editor, items]);
 
   // Глоссарий сменился после создания редактора (другие термины или язык): оформление пересчитывается, текст тот же.
+  // Сравнение по содержимому: обновление страницы приносит те же термины новым массивом (решение 0244, U-I3).
   const glossaryTerms = glossary?.terms;
   const glossaryLocale = glossary?.locale;
-  const glossaryShown = useRef({ terms: glossaryTerms, locale: glossaryLocale });
+  const glossaryKey = useMemo(() => glossarySignature({ terms: glossaryTerms ?? [], locale: glossaryLocale ?? 'ru' }), [glossaryTerms, glossaryLocale]);
+  const glossaryShown = useRef(glossaryKey);
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
-    if (glossaryShown.current.terms === glossaryTerms && glossaryShown.current.locale === glossaryLocale) return;
-    glossaryShown.current = { terms: glossaryTerms, locale: glossaryLocale };
+    if (glossaryShown.current === glossaryKey) return;
+    glossaryShown.current = glossaryKey;
     editor.view.dispatch(setGlossary(editor.state.tr, { terms: glossaryTerms ?? [], locale: glossaryLocale ?? 'ru' }));
-  }, [editor, glossaryTerms, glossaryLocale]);
+  }, [editor, glossaryKey, glossaryTerms, glossaryLocale]);
 
   useEffect(() => {
     if (editor && onReady) onReady({ insertImage: (image) => insertImageNode(editor, image) });

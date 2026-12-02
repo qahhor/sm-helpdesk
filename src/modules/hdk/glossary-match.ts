@@ -46,10 +46,13 @@ const CYRILLIC_WORD = /^[\p{Script=Cyrillic}-]+$/u;
 const STEM_MIN = 4;
 const ENDING_MAX = 6;
 
-/** Адреса в тексте: как в сверке перевода (translation.ts), термины внутри них не ищутся. */
+/**
+ * Адреса в тексте: как в сверке перевода (translation.ts), термины внутри них не ищутся. У почты опора слева: без неё
+ * длинное слово без пробелов проверялось с каждой позиции заново (квадратичное время, решение 0244, B-M8).
+ */
 const ADDRESSES = [
   /\b(?:https?:\/\/|www\.)[^\s<>"'«»]+/giu,
-  /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu,
+  /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/gu,
   /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?![\p{L}\p{N}_-])/giu,
 ];
 
@@ -57,7 +60,11 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 const normalize = (text: string) => text.replace(APOSTROPHES, 'ʻ').replace(/\s+/gu, ' ').trim().toLowerCase();
 const wordSource = (word: string) => escapeRegExp(word).replace(APOSTROPHES, APOSTROPHE_CLASS);
 
-type Pattern = { regex: RegExp; specificity: number; normalized: string };
+/**
+ * Выражение варианта: regex, длина постоянной части, нормализованный вариант (точная форма) и probe: постоянная часть
+ * первого слова в нижнем регистре. Текст без probe вариант не содержит, и выражение не запускается (решение 0244, U-I3).
+ */
+type Pattern = { regex: RegExp; specificity: number; normalized: string; probe: string };
 
 /** Выражение варианта и длина его постоянной части (основа последнего слова): чем длиннее, тем точнее вариант. */
 function patternOf(variant: string, locale: Locale): Pattern | null {
@@ -78,7 +85,40 @@ function patternOf(variant: string, locale: Locale): Pattern | null {
     }
   }
   const source = [...words.map(wordSource), wordSource(base) + ending].join('\\s+');
-  return { regex: new RegExp(`${BEFORE}${source}${AFTER}`, 'giu'), specificity: [...words, base].join(' ').length, normalized: normalize(variant) };
+  return { regex: new RegExp(`${BEFORE}${source}${AFTER}`, 'giu'), specificity: [...words, base].join(' ').length, normalized: normalize(variant), probe: normalize(words[0] ?? base) };
+}
+
+/** Вариант термина, собранный один раз: выражение и допустимый ли он. */
+type CompiledVariant = { pattern: Pattern; allowed: boolean };
+type CompiledTerm = { term: GlossaryTerm; target: string | null; variants: CompiledVariant[] };
+
+/**
+ * Выражения глоссария собираются один раз на список терминов и язык (решение 0244, U-I3 и B-M8): подсветка вызывает
+ * matchGlossary на каждый блок и каждое нажатие, а список терминов живёт, пока страница не передаст новый.
+ */
+const compiledCache = new WeakMap<readonly GlossaryTerm[], Map<Locale, CompiledTerm[]>>();
+
+function compiledOf(terms: readonly GlossaryTerm[], locale: Locale): CompiledTerm[] {
+  let byLocale = compiledCache.get(terms);
+  if (!byLocale) {
+    byLocale = new Map();
+    compiledCache.set(terms, byLocale);
+  }
+  const cached = byLocale.get(locale);
+  if (cached) return cached;
+  const out = terms.map((term) => {
+    const target = term.terms[locale]?.trim() || null;
+    const variants = [
+      ...(term.forbidden[locale] ?? []).map((variant) => ({ variant, allowed: false })),
+      ...[...(term.allowed[locale] ?? []), ...(target ? [target] : [])].map((variant) => ({ variant, allowed: true })),
+    ].flatMap(({ variant, allowed }) => {
+      const pattern = patternOf(variant, locale);
+      return pattern ? [{ pattern, allowed }] : [];
+    });
+    return { term, target, variants };
+  });
+  byLocale.set(locale, out);
+  return out;
 }
 
 type Candidate = GlossaryHit & { allowed: boolean; score: number };
@@ -93,17 +133,14 @@ function withFirstLetterOf(term: string, found: string): string {
 /** Запрещённые варианты глоссария в тексте языка locale, по порядку в тексте, без пересечений. */
 export function matchGlossary(text: string, locale: Locale, terms: readonly GlossaryTerm[]): GlossaryHit[] {
   if (text === '' || terms.length === 0) return [];
+  const lower = normalize(text);
+  const compiled = compiledOf(terms, locale).filter((item) => item.variants.some(({ pattern }) => lower.includes(pattern.probe)));
+  if (compiled.length === 0) return [];
   const addresses = ADDRESSES.flatMap((regex) => [...text.matchAll(regex)].map((m) => ({ start: m.index, end: m.index + m[0].length })));
   const candidates: Candidate[] = [];
-  for (const term of terms) {
-    const target = term.terms[locale]?.trim() || null;
-    const variants = [
-      ...(term.forbidden[locale] ?? []).map((variant) => ({ variant, allowed: false })),
-      ...[...(term.allowed[locale] ?? []), ...(target ? [target] : [])].map((variant) => ({ variant, allowed: true })),
-    ];
-    for (const { variant, allowed } of variants) {
-      const pattern = patternOf(variant, locale);
-      if (!pattern) continue;
+  for (const { term, target, variants } of compiled) {
+    for (const { pattern, allowed } of variants) {
+      if (!lower.includes(pattern.probe)) continue;
       for (const match of text.matchAll(pattern.regex)) {
         const span = { start: match.index, end: match.index + match[0].length };
         if (addresses.some((address) => overlaps(address, span))) continue;

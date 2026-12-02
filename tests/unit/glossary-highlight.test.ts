@@ -121,3 +121,14 @@ describe('плагин и замена', () => {
     expect(replaceGlossaryHit(state, stale)).toBeNull();
   });
 });
+
+test('U-I3: тот же глоссарий новым массивом (обновление страницы) не пересчитывает оформление документа', () => {
+  const state = stateOf(docOf(p('p000000001', text('Создайте заявка'))));
+  const before = glossaryPluginKey.getState(state)!.decorations;
+  const same = state.apply(setGlossary(state.tr, { terms: structuredClone(TERMS), locale: 'ru' }));
+  expect(glossaryPluginKey.getState(same)!.decorations).toBe(before);
+  // Другой термин или язык пересчитывает.
+  const other = state.apply(setGlossary(state.tr, { terms: [{ ...TERMS[0]!, forbidden: { ru: ['создайте'] } }], locale: 'ru' }));
+  expect(glossaryPluginKey.getState(other)!.decorations).not.toBe(before);
+  expect(decorated(other)).toEqual(['Создайте']);
+});

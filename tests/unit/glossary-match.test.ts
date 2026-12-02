@@ -127,3 +127,31 @@ test('в документе: термин на стыке текста и код
   const hits = glossaryInDoc(value, 'ru', TERMS);
   expect(hits.map((hit) => [hit.blockId, hit.start, hit.end])).toEqual([['p000000002', 6, 12]]);
 });
+
+/** Лучшее время из нескольких прогонов: машина под нагрузкой, а предел про сложность, а не про одну паузу. */
+function bestMs(fn: () => void, runs = 5): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < runs; i += 1) {
+    const at = performance.now();
+    fn();
+    best = Math.min(best, performance.now() - at);
+  }
+  return best;
+}
+
+test('B-M8: слово из 10 000 знаков без пробелов (как адрес почты без опоры) обрабатывается быстро', () => {
+  const text = `${'a'.repeat(10_000)} заявка`;
+  expect(matchGlossary(text, 'ru', TERMS)).toHaveLength(1);
+  expect(bestMs(() => matchGlossary(text, 'ru', TERMS))).toBeLessThan(20);
+});
+
+test('U-I3: 300 терминов и документ из 200 блоков проходятся целиком быстрее 200 мс', () => {
+  const words = ['склад', 'остаток', 'документ', 'проводка', 'накладная', 'клиент', 'заказ', 'отчёт', 'период', 'касса'];
+  const many: GlossaryTerm[] = Array.from({ length: 300 }, (_, i) =>
+    term(`t-${i}`, { ru: `термин${i}` }, { ru: [`вариант${i}`, `запрет${i} слово`] }, { ru: [`допустимо${i}`] }),
+  );
+  const text = Array.from({ length: 40 }, (_, i) => words[i % words.length]).join(' ').slice(0, 300);
+  const doc = { version: 1, blocks: Array.from({ length: 200 }, (_, i) => ({ type: 'paragraph', attrs: { id: `perf${String(i).padStart(6, '0')}` }, content: [{ type: 'text', text: `${text} вариант${i}` }] })) } as unknown as SolutionDoc;
+  expect(glossaryInDoc(doc, 'ru', many)).toHaveLength(200);
+  expect(bestMs(() => glossaryInDoc(doc, 'ru', many), 3)).toBeLessThan(200);
+});

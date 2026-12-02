@@ -56,8 +56,8 @@ const byId = (id: string) => blocks.find((block) => block.id === id)!;
 const data = assembleQualityData({ type: 'instruction', locale: 'ru', productVersion: '5.18', currentVersion: '5.20', blocks });
 
 test('блоки проверки: заголовок, "Коротко" и текстовые блоки по порядку с видом блока', () => {
-  expect(ids).toEqual(['title', 'summary', 'head000001', 'para000001', 'stpp000001', 'imag000001', 'warn000001', 'tipp000001', 'item000001', 'cell000001', 'detl000001', 'detp000001', 'code000001', 'mail000001']);
-  expect(blocks.map((block) => block.kind)).toEqual(['title', 'summary', 'heading', 'paragraph', 'step', 'caption', 'warning', 'tip', 'list', 'cell', 'details', 'paragraph', 'code', 'paragraph']);
+  expect(ids).toEqual(['title', 'summary', 'head000001', 'para000001', 'stpp000001', 'imag000001', 'warn000001', 'tipp000001', 'item000001', 'cell000001', 'detl000001', 'detp000001', 'code000001', 'vide000001', 'mail000001']);
+  expect(blocks.map((block) => block.kind)).toEqual(['title', 'summary', 'heading', 'paragraph', 'step', 'caption', 'warning', 'tip', 'list', 'cell', 'details', 'paragraph', 'code', 'video', 'paragraph']);
   // Текст ссылки остаётся текстом абзаца, адрес ссылки нет.
   expect(byId('para000001').text).toBe('Откройте раздел Склад и нажмите кнопку.');
   expect(byId('imag000001').text).toBe('Подпись к снимку');
@@ -74,9 +74,11 @@ test('вход модели содержит только состав разд�
   expect(data).toContain('<block id="code000001" kind="code">SELECT 1;</block>');
   expect(data).toContain('<block id="warn000001" kind="warning">');
   expect(data).toContain('<block id="tipp000001" kind="tip">');
-  // Не уходят: адреса ссылок, изображения и их описания, название видео, повторно используемые блоки, ссылки на статьи,
-  // почта и телефоны (вырезаны очисткой).
-  for (const absent of ['secret-path', 'smartup.uz/', 'ОПИСАНИЕ-ДЛЯ-НЕЗРЯЧИХ', '0190f000-0000-7000-8000-000000000001', 'НАЗВАНИЕ-ВИДЕО', 'abcdefghijk', 'reus000001', 'alnk000001', '0190f000-0000-7000-8000-0000000000aa', 'help@smartup.uz', '123 45 67'])
+  // Название видео уходит: видимый текст статьи (решение владельца 0245, п. 3).
+  expect(data).toContain('<block id="vide000001" kind="video">НАЗВАНИЕ-ВИДЕО</block>');
+  // Не уходят: адреса ссылок, изображения и их описания для незрячих, поставщик и код видео, повторно используемые
+  // блоки, ссылки на статьи, почта и телефоны (вырезаны очисткой).
+  for (const absent of ['secret-path', 'smartup.uz/', 'ОПИСАНИЕ-ДЛЯ-НЕЗРЯЧИХ', '0190f000-0000-7000-8000-000000000001', 'abcdefghijk', 'reus000001', 'alnk000001', '0190f000-0000-7000-8000-0000000000aa', 'help@smartup.uz', '123 45 67'])
     expect(data, absent).not.toContain(absent);
   expect(data).toContain('[email]');
   expect(data).toContain('[phone]');
@@ -209,4 +211,15 @@ test('заглушка модели: замечания со второго бл
   expect(checked.dropped).toBe(0);
   const one = assembleQualityData({ type: 'instruction', locale: 'ru', productVersion: null, currentVersion: null, blocks: buildQualityBlocks({ title: 'T', summary: '', doc: { version: 1, blocks: [p('only000001', text('Один абзац'))] } as unknown as SolutionDoc }) });
   expect(defaultStubResponse({ model: 'm', system: '', data: one, maxTokens: 1000 })).toEqual({ findings: [] });
+});
+
+test('решение владельца 0245 п. 3: подпись изображения и название видео уходят в проверку качества, alt и файл нет', () => {
+  const doc = { version: 1, blocks: [
+    { type: 'image', attrs: { id: 'imgm000001', fileId: '0190f000-0000-7000-8000-0000000000c1', alt: 'ALT-МЕТКА', caption: 'ПОДПИСЬ-МЕТКА' } },
+    { type: 'video', attrs: { id: 'vidm000001', provider: 'youtube', videoId: 'abcdefghijk', title: 'ВИДЕО-МЕТКА' } },
+  ] } as unknown as SolutionDoc;
+  const input = assembleQualityData({ type: 'instruction', locale: 'ru', productVersion: null, currentVersion: null, blocks: buildQualityBlocks({ title: 'Т', summary: '', doc }) });
+  expect(input).toContain('ПОДПИСЬ-МЕТКА');
+  expect(input).toContain('ВИДЕО-МЕТКА');
+  for (const absent of ['ALT-МЕТКА', '0190f000-0000-7000-8000-0000000000c1', 'abcdefghijk']) expect(input, absent).not.toContain(absent);
 });

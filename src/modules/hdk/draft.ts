@@ -97,8 +97,9 @@ export type DraftSourceBlock = { kind: string; text: string };
 
 /**
  * Текст опубликованной статьи для черновика с Claude (14.3 ТЗ, решение владельца 0245): блоки по порядку с видом и
- * текстом без разметки. Адреса ссылок, изображения и их описания, повторно используемые блоки, ссылки на статьи и
- * видео в модель не уходят; подпись изображения и код уходят своим текстом. Пустые блоки пропускаются.
+ * текстом без разметки. Адреса ссылок, изображения и их описания для незрячих, код видео, повторно используемые блоки и
+ * ссылки на статьи в модель не уходят; подпись изображения, название видео (видимый текст статьи, решение владельца
+ * 0245, п. 3) и код уходят своим текстом. Пустые блоки пропускаются.
  */
 export function draftSourceBlocks(doc: SolutionDoc): DraftSourceBlock[] {
   const out: DraftSourceBlock[] = [];
@@ -124,6 +125,8 @@ export function draftSourceBlocks(doc: SolutionDoc): DraftSourceBlock[] {
         push('details', plain(node));
         return;
       case 'video':
+        if (typeof node.attrs?.title === 'string') push('video', node.attrs.title);
+        return;
       case 'reusableBlock':
       case 'articleLink':
         return;

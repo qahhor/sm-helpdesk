@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import type { SolutionDoc } from '@/modules/hdk/doc-schema';
+import { assembleTranslationData } from '@/modules/hda/assemble';
 import { applySegments, changedBlockIds, compareInvariants, textSegments } from '@/modules/hdk/translation';
 
 // Перевод по блокам и сверка с оригиналом (план M5, задача 6, решение 9; поправка 101).
@@ -179,4 +180,14 @@ test('K5: перевод подписи с дописанной ссылкой �
   expect(compareInvariants({ title: 'A', doc: K5 }, { title: 'A', doc: swap('i000000010.caption', 'Ekran «Zayavka» https://evil.example') }).map((i) => i.kind)).toContain('links');
   expect(compareInvariants({ title: 'A', doc: K5 }, { title: 'A', doc: swap('v000000010.title', 'Zvonite +998 90 123 45 67') }).map((i) => i.kind)).toContain('data');
   expect(compareInvariants({ title: 'A', doc: K5 }, { title: 'A', doc: swap('v000000010.title', 'Zayavka yaratish') })).toEqual([]);
+});
+
+test('решение владельца 0245 п. 3: подпись изображения и название видео уходят в перевод, alt и файл нет', () => {
+  const input = assembleTranslationData({ from: 'ru', to: 'uz', segments: textSegments(doc(...[
+    { type: 'image', attrs: { id: 'imgm000001', fileId: '0190f000-0000-7000-8000-0000000000c1', alt: 'ALT-МЕТКА', caption: 'ПОДПИСЬ-МЕТКА' } },
+    { type: 'video', attrs: { id: 'vidm000001', provider: 'youtube', videoId: 'abcdefghijk', title: 'ВИДЕО-МЕТКА' } },
+  ])) });
+  expect(input).toContain('ПОДПИСЬ-МЕТКА');
+  expect(input).toContain('ВИДЕО-МЕТКА');
+  for (const absent of ['ALT-МЕТКА', '0190f000-0000-7000-8000-0000000000c1', 'abcdefghijk']) expect(input, absent).not.toContain(absent);
 });

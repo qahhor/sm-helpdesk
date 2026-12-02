@@ -109,6 +109,8 @@ test('текст опубликованной статьи для модели: 
     { kind: 'code', text: 'select 1' },
     { kind: 'details', text: 'Подробнее' },
     { kind: 'paragraph', text: 'внутри' },
+    // Название видео: видимый текст статьи (решение владельца 0245, п. 3).
+    { kind: 'video', text: 'Видео' },
   ]);
 });
 
@@ -176,4 +178,15 @@ test('заглушка модели: ответ проходит схему; в�
   expect(articleDraftSchema.safeParse({ ...hostile, title: 'abc' }).success).toBe(false);
   // "Коротко" модель не пишет (решение 0209): лишнее поле ответа отбрасывается схемой.
   expect(articleDraftSchema.parse({ ...hostile, summary: 'Коротко от модели' })).not.toHaveProperty('summary');
+});
+
+test('решение владельца 0245 п. 3: подпись изображения и название видео уходят в черновик из статьи, alt и файл нет', () => {
+  const doc = { version: 1, blocks: [
+    { type: 'image', attrs: { id: 'imgm000001', fileId: '0190f000-0000-7000-8000-0000000000c1', alt: 'ALT-МЕТКА', caption: 'ПОДПИСЬ-МЕТКА' } },
+    { type: 'video', attrs: { id: 'vidm000001', provider: 'youtube', videoId: 'abcdefghijk', title: 'ВИДЕО-МЕТКА' } },
+  ] } as unknown as SolutionDoc;
+  const input = assembleArticleDraftData({ type: 'solution', locale: 'ru', source: { kind: 'article', title: 'Т', summary: '', blocks: draftSourceBlocks(doc) } });
+  expect(input).toContain('ПОДПИСЬ-МЕТКА');
+  expect(input).toContain('ВИДЕО-МЕТКА');
+  for (const absent of ['ALT-МЕТКА', '0190f000-0000-7000-8000-0000000000c1', 'abcdefghijk']) expect(input, absent).not.toContain(absent);
 });

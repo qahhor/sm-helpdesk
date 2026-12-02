@@ -23,7 +23,7 @@ import type { QualityKind } from './pref';
 //   находок findInText.
 
 /** Вид блока проверки: атрибут kind во входе модели. */
-export const QUALITY_BLOCK_KINDS = ['title', 'summary', 'paragraph', 'heading', 'step', 'list', 'warning', 'tip', 'cell', 'details', 'caption', 'code'] as const;
+export const QUALITY_BLOCK_KINDS = ['title', 'summary', 'paragraph', 'heading', 'step', 'list', 'warning', 'tip', 'cell', 'details', 'caption', 'video', 'code'] as const;
 export type QualityBlockKind = (typeof QUALITY_BLOCK_KINDS)[number];
 
 /** Блок проверки: идентификатор (title, summary или attrs.id), вид, текст без разметки, хеш узла, можно ли применить. */
@@ -154,8 +154,13 @@ export function qualityBlocksOf(input: { title: string; summary: string; doc: So
         if (id && caption.trim() !== '') out.push(block(id, 'caption', caption, { type: 'caption', id, caption }, false));
         return;
       }
-      // Видео, повторно используемый блок и ссылка на статью в модель не уходят (раздел "Что уходит в модель").
-      case 'video':
+      // Название видео это видимый текст статьи (решение владельца 0245, п. 3): уходит, как подпись изображения;
+      // поставщик и код видео нет. Повторно используемый блок и ссылка на статью в модель не уходят.
+      case 'video': {
+        const title = typeof node.attrs?.title === 'string' ? node.attrs.title : '';
+        if (id && title.trim() !== '') out.push(block(id, 'video', title, { type: 'video', id, title }, false));
+        return;
+      }
       case 'reusableBlock':
       case 'articleLink':
         return;

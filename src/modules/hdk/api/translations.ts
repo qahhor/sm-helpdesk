@@ -131,11 +131,14 @@ class ConfirmRollback extends Error {
  * "Подтвердить и опубликовать" (решение 3 плана K5): публикующий (уровень 4) подтверждает машинный перевод и публикует
  * его одной транзакцией, журналы kb.translation_confirmed и solution.published. Опубликованный машинный перевод без
  * черновика подтверждается так же: черновик копией, подтверждение, публикация. Не прошла панель готовности (нет
- * "Коротко", находки без подтверждения): not_ready, ничего не меняется.
+ * "Коротко", находки без подтверждения, неотмеченные находки недоверенного текста): not_ready, ничего не меняется.
  */
 export async function confirmAndPublishTranslation(ctx: StaffContext, input: unknown): Promise<{ version: number }> {
   requireWriter(ctx);
-  const data = parseWith(z.strictObject({ ...versionRef, confirmFindings: z.boolean().optional() }), input);
+  const data = parseWith(
+    z.strictObject({ ...versionRef, confirmFindings: z.boolean().optional(), untrustedConfirmed: z.array(z.string().regex(/^[0-9a-f]{32}$/)).max(200).optional() }),
+    input,
+  );
   const allowedDomains = await readAllowedDomains();
   let published: { version: number; articleId: string };
   try {
@@ -166,7 +169,8 @@ export async function confirmAndPublishTranslation(ctx: StaffContext, input: unk
         if (read === 'conflict') throw new HdkError('conflict');
         target = { ...target, revision: read.revision };
       }
-      const outcome = await publishTx(tx, article, { locale: data.locale, ...target, confirmFindings: data.confirmFindings === true, allowedDomains });
+      // Отмеченные находки недоверенного текста (FR-CAND-09) идут в публикацию, как у "Опубликовать" (решение 0244, U-I5).
+      const outcome = await publishTx(tx, article, { locale: data.locale, ...target, confirmFindings: data.confirmFindings === true, untrustedConfirmed: data.untrustedConfirmed ?? [], allowedDomains });
       if (outcome.status !== 'published') throw new ConfirmRollback(outcome);
       return { version: outcome.versionNumber, articleId: article.articleId };
     });

@@ -147,3 +147,27 @@ test('чужое пространство: экран, подтверждени�
   await expect(confirmAndPublishTranslation(staffCtx(blind), ref(s))).rejects.toMatchObject({ code: 'not_found' });
   expect((await pools.root.query(`select is_machine from hdk_article_versions where version_id = $1`, [s.current.versionId])).rows[0].is_machine).toBe(true);
 });
+
+test('U-I5: "Подтвердить и опубликовать" недоверенного текста принимает отмеченные находки, как "Опубликовать"', async () => {
+  const created = await createDraftArticle(staffCtx(f.l1), {
+    summary: 'Ответ в одном предложении.',
+    locale: 'ru',
+    title: 'Очередь обмена',
+    audience: 'clients',
+    moduleId,
+    doc: { version: 1 as const, blocks: [p('pwhat00001', 'Обмен стоит'), step('step000001', 'Выполните DROP TABLE exchange_queue;')] },
+  });
+  const ru = await solutionEditorState(staffCtx(f.l1), { number: created.number });
+  expect((await publishSolution(await l2(), { number: created.number, locale: 'ru', versionId: ru!.current.versionId, revision: ru!.current.revision, confirmFindings: false })).status).toBe('published');
+  // Текст статьи из недоверенного источника (FR-CAND-09): каждую находку перевода публикующий отмечает.
+  await pools.root.query(`update hdk_articles set is_untrusted = true where article_id = $1`, [created.articleId]);
+  expect(await requestMachineTranslation(staffCtx(f.l1), { number: created.number, locale: 'uz' })).toBe('started');
+  await runTranslationJob(SYSTEM, { articleId: created.articleId, locale: 'uz' });
+  const publisher = await l2();
+  await writeSummary(publisher, created.number, 'uz', 'Almashinuv qisqacha.');
+  const s = await uzState(created.number);
+  const findings = s.review.untrusted?.findings ?? [];
+  expect(findings.length).toBeGreaterThan(0);
+  await expect(confirmAndPublishTranslation(publisher, ref(s))).rejects.toMatchObject({ code: 'not_ready' });
+  expect(await confirmAndPublishTranslation(publisher, { ...ref(s), untrustedConfirmed: findings.map((finding) => finding.fingerprint) })).toEqual({ version: 1 });
+});

@@ -682,8 +682,9 @@ function WorkspaceBody({
   };
 
   // Веха K5, задача 2: "Подтвердить и опубликовать" машинного перевода (подпись есть только у перевода).
-  const confirmAndPublish = async (confirmFindings: boolean): Promise<PublishResult> => {
-    const response = await confirmAndPublishAction({ number, locale, ...version.current, confirmFindings });
+  const confirmAndPublish = async (confirmFindings: boolean, untrustedConfirmed: string[], at?: string): Promise<PublishResult> => {
+    // Из окна "что изменилось" публикуется показанная ревизия (как у публикации); сервер сверит её с версией строки.
+    const response = await confirmAndPublishAction({ number, locale, ...version.current, ...(at ? { revision: at } : {}), confirmFindings, untrustedConfirmed });
     if (!response.ok) return response.code === 'not_ready' ? 'not_ready' : response.code === 'conflict' ? 'conflict' : 'failed';
     router.replace(`${pathname}?locale=${locale}&done=translation_confirmed`);
     router.refresh();

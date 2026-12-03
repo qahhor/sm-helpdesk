@@ -208,11 +208,19 @@ export async function createProblemFromSignature(ctx: StaffContext, input: unkno
 }
 
 /** Номера проблем по идентификаторам в транзакции вызывающего: блок всплесков. */
-export async function problemNumbersTx(tx: Tx, problemIds: readonly string[]): Promise<Map<string, number>> {
+export async function problemNumbersTx(tx: Tx, problemIds: readonly string[], opts: { excludeClosed?: boolean } = {}): Promise<Map<string, number>> {
   const ids = [...new Set(problemIds)];
   if (ids.length === 0) return new Map();
-  const rows = await tx.select({ problemId: problems.problemId, number: problems.number }).from(problems).where(inArray(problems.problemId, ids));
+  const rows = await tx.select({ problemId: problems.problemId, number: problems.number }).from(problems).where(and(
+    inArray(problems.problemId, ids), opts.excludeClosed ? sql`${problems.status} <> 'closed'` : undefined,
+  ));
   return new Map(rows.map((row) => [row.problemId, row.number]));
+}
+
+export async function releaseProblemIdsTx(tx: Tx, numbers: number[]) {
+  if (!numbers.length) return new Map<number, string>();
+  const rows = await tx.select({ id: problems.problemId, number: problems.number }).from(problems).where(inArray(problems.number, numbers));
+  return new Map(rows.map((row) => [row.number, row.id]));
 }
 
 // --- Показатели AI-сотрудника (волна 9, задача 3; FR-MET-11; план W9, решения 8, 9) ---

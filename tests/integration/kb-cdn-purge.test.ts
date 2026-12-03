@@ -53,6 +53,41 @@ async function purged(): Promise<Set<string>> {
 const articleUrls = (number: number, slug: string) => LOCALES.flatMap((l) => [full(publicArticlePath(l, number, slug)), full(publicPrintPath(l, number, slug))]);
 const pending = () => pools.root.query(`select kind, article_number::int as article_number, slug from hdk_cdn_purges where done_on is null and failed_on is null`).then((r) => r.rows);
 
+test('only publication of a public release queues its list, version and RSS in three languages', async () => {
+  await settle();
+  await pools.root.query(`insert into hdk_releases(version,released_at,audience)
+    values ('4.12.1',current_date,'public'),('4.12.2',current_date,'clients'),('4.12.3',current_date,'internal')`);
+  await pools.root.query("update hdk_releases set status='published' where audience <> 'public'");
+  expect(await pending()).toEqual([]);
+  const db = await pools.root.connect();
+  try {
+    await db.query('begin');
+    await db.query("update hdk_releases set status='published' where version='4.12.1'");
+    expect((await db.query("select kind from hdk_cdn_purges where release_version='4.12.1'")).rows).toEqual([{ kind: 'release' }]);
+  } finally {
+    await db.query('rollback');
+    db.release();
+  }
+  expect(await pending()).toEqual([]);
+  await pools.root.query("update hdk_releases set status='published' where version='4.12.1'");
+  await pools.root.query("update hdk_releases set status='published' where version='4.12.1'");
+  expect(await pending()).toHaveLength(1);
+  expect(await purged()).toEqual(new Set(LOCALES.flatMap((l) => [
+    full(`/${l}/releases`), full(`/${l}/releases/4.12.1`), full(`/${l}/releases/feed.xml`),
+  ])));
+});
+
+test('removing a linked public article clears the version page that included its title', async () => {
+  const a = await article(staff, { title: 'Инструкция к выпуску' });
+  const { rows: [release] } = await pools.root.query("insert into hdk_releases(version,released_at,audience) values ('5.2',current_date,'public') returning release_id");
+  await pools.root.query("insert into hdk_release_items(release_id,kind,position,article_id) values ($1,'new',0,$2)", [release.release_id, a.articleId]);
+  await pools.root.query("update hdk_releases set status='published' where version='5.2'");
+  await settle();
+  await archiveSolution(staffCtx(staff.care), { number: a.number });
+  const urls = await purged();
+  for (const locale of LOCALES) expect(urls).toContain(full(`/${locale}/releases/5.2`));
+});
+
 test('publication, urgent edit, scheduled publication, archive, narrowing the audience, move to another space, reusable block republication and section rename each queue the old and the new address', async () => {
   const s = await section(staff, 'help', { ru: 'Склад', uz: 'Ombor' });
   const expectAll = (got: Set<string>, urls: string[], label: string) => {

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
+
 import type { Locale } from '@/i18n/locales';
 import type { AnswerPick } from './kb-search-types';
 // Веха K5, поток В (миграции 0230, 0231): отчёты и замечания проверки качества.
@@ -35,6 +36,12 @@ import type {
   TranslationStatus,
   VersionState,
 } from './pref';
+
+export * from './release-schema';
+
+export const kbReleaseReviewQueue = pgTable('hdk_release_review_queue', {
+  releaseId: uuid('release_id').primaryKey(),
+});
 
 // Модуль hdk: знания. Таблицы, ограничения, триггеры и политики RLS создаёт миграция drizzle/0071_hdk_knowledge.sql.
 // Здесь только описание колонок для запросов под ролью hub_app (withActor). Клиент читает только hdk_published и
@@ -161,6 +168,23 @@ export const kbArticleSources = pgTable('hdk_article_sources', {
   articleId: uuid('article_id').notNull(),
   ticketId: uuid('ticket_id').notNull(),
   ...stampColumns,
+});
+
+export const kbContextLinks = pgTable('hdk_context_links', {
+  linkId: uuid('link_id').primaryKey().default(sql`uuidv7()`),
+  articleId: uuid('article_id').notNull(),
+  moduleCode: text('module_code').notNull(),
+  screenCode: text('screen_code'),
+  position: integer('position').notNull(),
+});
+
+export const kbReleaseReads = pgTable('hdk_release_reads', {
+  releaseId: uuid('release_id').notNull(),
+  userId: uuid('user_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.releaseId] })]);
+
+export const kbReleaseSubscriptions = pgTable('hdk_release_subscriptions', {
+  userId: uuid('user_id').primaryKey(),
 });
 
 /** Копия опубликованной версии для читателей: единственный источник текста решения для клиента. */
@@ -810,7 +834,7 @@ export const kbCdnPurges = pgTable('hdk_cdn_purges', {
   purgeId: uuid('purge_id')
     .primaryKey()
     .default(sql`uuidv7()`),
-  kind: text('kind').$type<'article' | 'section' | 'home'>().notNull(),
+  kind: text('kind').$type<'article' | 'section' | 'home' | 'release'>().notNull(),
   /** Язык копии или названия раздела, от которого взят slug; у главной пусто. */
   locale: text('locale').$type<Locale>(),
   articleNumber: bigint('article_number', { mode: 'number' }),
@@ -822,6 +846,7 @@ export const kbCdnPurges = pgTable('hdk_cdn_purges', {
   doneOn: timestamp('done_on', { withTimezone: true }),
   failedOn: timestamp('failed_on', { withTimezone: true }),
   ...stampColumns,
+  releaseVersion: text('release_version'),
 });
 
 // --- Веха K5, поток Б, задача 5: глоссарий статей (KB-40; миграция 0226, решение 0241) ---

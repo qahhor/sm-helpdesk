@@ -35,7 +35,9 @@ export type NewArticleAiLabels = {
   title: string;
   intro: string;
   source: string;
-  sources: Record<'none' | 'article' | 'release_note' | 'tickets', string>;
+  sources: Record<'none' | 'article' | 'release_note' | 'tickets' | 'release', string>;
+  releaseVersion: string;
+  selectRelease: string;
   articleNumber: string;
   articleHint: string;
   releaseHint: string;
@@ -53,23 +55,25 @@ export function NewArticleForm({
   titleMax,
   labels,
   ai,
+  releases = [],
 }: {
   spaces: NewArticleSpace[];
   templates: NewArticleTemplate[];
   types: { value: string; label: string }[];
   locales: { value: string; label: string }[];
   /** Выбор автора; после отказа "Создать с Claude" и раздел, источник и номера (решение 0244, U-I10). */
-  initial: { spaceCode: string; type: string; locale: string; sectionId?: string | null; aiSource?: 'article' | 'release_note' | 'tickets' | null; aiArticle?: string; aiTickets?: string };
+  initial: { spaceCode: string; type: string; locale: string; sectionId?: string | null; aiSource?: 'article' | 'release_note' | 'tickets' | 'release' | null; aiArticle?: string; aiTickets?: string; aiRelease?: string };
   titleMax: number;
   labels: NewArticleLabels;
   /** Создание с Claude включено настройкой kb.ai_authoring_enabled; null: раздела нет. */
   ai: NewArticleAiLabels | null;
+  releases?: { version: string; internal: boolean }[];
 }) {
   const [spaceCode, setSpaceCode] = useState(initial.spaceCode);
   const [type, setType] = useState(initial.type);
   const [locale, setLocale] = useState(initial.locale);
   const [internal, setInternal] = useState(false);
-  const [aiSource, setAiSource] = useState<'none' | 'article' | 'release_note' | 'tickets'>(initial.aiSource ?? 'none');
+  const [aiSource, setAiSource] = useState<keyof NewArticleAiLabels['sources']>(initial.aiSource ?? 'none');
   const space = spaces.find((row) => row.code === spaceCode);
   const choices = templates.filter((row) => row.type === type && row.locale === locale);
   const forced = Boolean(space?.internalOnly) || type === 'regulation';
@@ -154,12 +158,19 @@ export function NewArticleForm({
           <legend className="px-1 font-semibold">{ai.title}</legend>
           <p className="text-sm text-secondary-foreground">{ai.intro}</p>
           <div role="radiogroup" aria-label={ai.source} className="flex flex-col gap-1">
-            {(['none', 'article', 'release_note', 'tickets'] as const).map((value) => (
+            {(['none', 'article', 'release', 'release_note', 'tickets'] as const).map((value) => (
               <label key={value} className="flex items-center gap-2 text-sm">
                 <input type="radio" name="aiSource" value={value} checked={aiSource === value} onChange={() => setAiSource(value)} className="size-4 accent-primary" />
                 {ai.sources[value]}
               </label>
             ))}
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="kb-new-ai-release">{ai.releaseVersion}</Label>
+            <Select id="kb-new-ai-release" name="aiRelease" defaultValue={initial.aiRelease ?? ''}>
+              <option value="">{ai.selectRelease}</option>
+              {releases.filter((release) => !release.internal || space?.internalOnly).map(({ version }) => <option key={version} value={version}>{version}</option>)}
+            </Select>
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="kb-new-ai-article">{ai.articleNumber}</Label>

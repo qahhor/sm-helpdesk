@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
-import { buildCsp, createNonce, storageOriginOf } from '@/security/csp';
+import { buildCsp, createNonce, siteSearchOrigins, storageOriginOf } from '@/security/csp';
+
+test('точные адреса сайтов: пустая настройка, безопасные адреса и пробный localhost', () => {
+  expect(siteSearchOrigins(undefined)).toEqual([]);
+  expect(siteSearchOrigins('https://smartup24.com, https://www.smartup24.com,https://smartup24.com')).toEqual(['https://smartup24.com', 'https://www.smartup24.com']);
+  expect(siteSearchOrigins('http://127.0.0.1:3195', true)).toEqual(['http://127.0.0.1:3195']);
+  for (const value of ['https://*.example.com', 'http://127.0.0.1:3195', 'http://example.com', 'https://example.com/path', 'https://smartup24.com, *', 'https://user@example.com'])
+    expect(() => siteSearchOrigins(value)).toThrow();
+});
 
 test('политика из раздела 14.4 ТЗ', () => {
   const csp = buildCsp({ nonce: 'abc', dev: false });

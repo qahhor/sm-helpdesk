@@ -52,6 +52,7 @@
 // а остальные проверки берут отсюда, что должно быть закрыто (проверка main, Q2).
 
 export type ClientAccess =
+  | 'release-audience'
   | 'none'
   | 'own-org'
   | 'org-people'
@@ -63,16 +64,24 @@ export type ClientAccess =
   | 'shown-only'
   | 'active-audience'
   | 'space-audience'
-  | 'published-tag';
+  | 'published-tag'
+  | 'published-link';
 export type Write = 'insert' | 'update' | 'delete';
 export type AgentAccess = 'none' | 'via-view' | 'own-token-insert' | 'reports' | 'reference' | 'code-catalog';
-export type PublicAccess = 'none' | 'public-audience' | 'public-space' | 'public-tag' | 'reference';
+export type PublicAccess = 'none' | 'public-audience' | 'public-space' | 'public-tag' | 'reference' | 'release-audience';
 export type DomainObject = { client: ClientAccess; agent?: AgentAccess; public?: PublicAccess; app?: Write[]; auth?: Write[] };
 
 const IU: Write[] = ['insert', 'update'];
 const IUD: Write[] = ['insert', 'update', 'delete'];
 
 export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
+  hdk_release_reads: { client: 'own-user', app: ['insert'] },
+  hdk_release_subscriptions: { client: 'own-user', app: ['insert', 'delete'] },
+  hdk_releases: { client: 'release-audience', public: 'release-audience', app: IU },
+  hdk_release_draft_jobs: { client: 'none', app: IU },
+  hdk_release_translations: { client: 'release-audience', public: 'release-audience', app: ['insert', 'delete'] },
+  hdk_release_items: { client: 'release-audience', public: 'release-audience', app: ['insert', 'delete'] },
+  hdk_release_item_translations: { client: 'release-audience', public: 'release-audience', app: ['insert', 'delete'] },
   // AI (веха M5, задача 5). Журнал вызовов модели без текста: пишет только фоновый процесс, читают сотрудники,
   // строки не меняются и не удаляются (поправка 101).
   // Веха M5b, задача 1: решение кода (ответ, вопрос, передача) система записывает в ту же строку вызова.
@@ -201,6 +210,7 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // система, ставит и снимает автор статьи; связь не меняется, только ставится и снимается. Клиенту связи закрыты.
   hdk_tags: { client: 'published-tag', public: 'public-tag', app: IUD },
   hdk_article_tags: { client: 'none', app: ['insert', 'delete'] },
+  hdk_context_links: { client: 'published-link', app: ['insert', 'delete'] },
   // Блокировка черновика (веха K1, задача 3, миграция 0149; решение 0203). Читает сотрудник с уровнем 1 в пространстве
   // статьи и система; берёт, продлевает и передаёт автор (уровень 2) по правилам триггера, снимает держатель, истёкшие
   // удаляет система. Клиенту, посетителю и AI-сотруднику закрыто.
@@ -293,6 +303,7 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // hdk_exports и hdk_import_runs и UPDATE hdk_import_items выданы на отдельные столбцы, их точный набор закрепляет
   // tests/integration/kb-exports.test.ts (решение 0253). Удалять строки приложению нельзя.
   hdk_exports: { client: 'own-user' },
+  hdk_release_review_queue: { client: 'none', app: ['insert', 'delete'] },
   hdk_import_runs: { client: 'none' },
   hdk_import_items: { client: 'none', app: ['insert'] },
   // Проверка качества Claude (веха K5, поток В, миграции 0230 и 0231; решение 0242): отчёт по версии и замечания к блокам,

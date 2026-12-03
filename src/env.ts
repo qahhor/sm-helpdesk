@@ -1,6 +1,7 @@
 import 'server-only';
 import { isIP } from 'node:net';
 import { z } from 'zod';
+import { siteSearchOrigins } from './security/csp';
 
 // Переменные окружения веб-приложения (ТЗ, раздел 13.5). Состав вех M0, M1 и M2.
 // Остальные переменные добавляются в своих вехах. Адреса базы для владельца схемы
@@ -147,6 +148,7 @@ const schema = z
       error: 'ожидается development, test или production',
     }),
     HUB_URL: hubUrl,
+    SITE_SEARCH_EMBED_ORIGINS: z.string().optional(),
     HUB_DOMAIN: required(),
     DATABASE_URL_APP: databaseUrl('hub_app'),
     DATABASE_URL_AUTH: databaseUrl('hub_auth'),
@@ -305,6 +307,11 @@ const schema = z
   })
   .superRefine((value, ctx) => {
     const host = new URL(value.HUB_URL).hostname;
+    try {
+      siteSearchOrigins(value.SITE_SEARCH_EMBED_ORIGINS, LOCAL_HOSTS.has(host));
+    } catch {
+      ctx.addIssue({ code: 'custom', path: ['SITE_SEARCH_EMBED_ORIGINS'], message: 'ожидаются точные адреса сайтов через запятую' });
+    }
     if (value.HUB_DOMAIN !== host)
       ctx.addIssue({ code: 'custom', path: ['HUB_DOMAIN'], message: 'не совпадает с именем узла из HUB_URL' });
     // Первое значение x-forwarded-for за Cloudflare и Caddy это адрес узла Cloudflare или значение, которое прислал

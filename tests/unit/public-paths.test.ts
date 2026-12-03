@@ -1,6 +1,11 @@
 import { expect, test } from 'vitest';
 import { isPublicPath } from '@/security/public-paths';
 
+test('страницы версий открыты на сайте, персональный список и кабинет читают сессию', () => {
+  expect(isPublicPath('/ru/releases/5.13')).toBe(true);
+  expect(isPublicPath('/ru/help/releases/5.13')).toBe(false);
+});
+
 // Открытая зона (группа маршрутов (public)): ответы не ставят кук, прокси сессию не трогает
 // (ТЗ 18.10, правило 4 кеширования публичных страниц; итоговая проверка M1).
 

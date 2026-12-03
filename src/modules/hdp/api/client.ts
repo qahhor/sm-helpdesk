@@ -37,6 +37,13 @@ export type PublicProblemCard = {
 
 type PublicRow = typeof problemsPublic.$inferSelect;
 
+/** Ссылки релиза на известные проблемы: только номера из клиентского представления. */
+export async function visibleProblemNumbersTx(tx: Tx, ids: string[]) {
+  if (!ids.length) return new Map<string, number>();
+  const rows = await tx.selectDistinct({ id: problemsPublic.problemId, number: problemsPublic.number }).from(problemsPublic).where(inArray(problemsPublic.problemId, ids));
+  return new Map(rows.map((r) => [r.id, r.number]));
+}
+
 /** Строки представления от имени читателя по идентификаторам проблем (или все, если ids не задан). */
 async function publicRowsTx(tx: Tx, ids?: readonly string[]): Promise<PublicRow[]> {
   if (ids && ids.length === 0) return [];

@@ -6,6 +6,8 @@
 export const HDK_ERROR_CODES = [
   'forbidden',
   'invalid_input',
+  'idea_not_in_development',
+  'release_hidden_link',
   'not_found',
   'conflict',
   'stale_session',
@@ -13,6 +15,7 @@ export const HDK_ERROR_CODES = [
   'file_not_allowed',
   'file_too_large',
   'not_ready',
+  'release_audience_conflict',
   // Решение из обращения: обращение ещё не решено и не закрыто (FR-SOL-02).
   'not_resolved',
 ] as const;

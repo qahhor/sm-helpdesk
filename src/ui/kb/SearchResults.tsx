@@ -84,11 +84,13 @@ export function updatedLabel(iso: string, locale: Locale, template: string): str
 }
 
 /** Строка выдачи (макет 18.9): заголовок, "коротко", раздел и дата обновления копии. */
-export function ResultRow({ card, href, locale, labels, onOpen }: { card: KbCard; href: string; locale: Locale; labels: Pick<SearchResultsLabels, 'updated'>; onOpen?: () => void }) {
+export function ResultRow({ card, href, locale, labels, onOpen, embedded }: { card: KbCard; href: string; locale: Locale; labels: Pick<SearchResultsLabels, 'updated'>; onOpen?: () => void; embedded?: boolean }) {
   const lang = card.locale !== locale ? card.locale : undefined;
   return (
     <ReaderLink
       href={href}
+      target={embedded ? '_blank' : undefined}
+      rel={embedded ? 'noopener noreferrer' : undefined}
       onClick={onOpen}
       className="flex min-h-11 flex-col justify-center gap-0.5 px-4 py-3 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
@@ -115,6 +117,7 @@ export function ResultRow({ card, href, locale, labels, onOpen }: { card: KbCard
 }
 
 export type SearchResultsViewProps = {
+  embedded?: boolean;
   q: string;
   zone: KbZone;
   locale: Locale;
@@ -129,7 +132,7 @@ export type SearchResultsViewProps = {
 };
 
 /** Разметка страницы поиска по состоянию: без запросов и эффектов, проверяется без браузера. */
-export function SearchResultsView({ q, zone, locale, labels, results, answer, rating, onRate, botSlot, onOpen }: SearchResultsViewProps) {
+export function SearchResultsView({ q, zone, locale, labels, results, answer, rating, onRate, botSlot, onOpen, embedded }: SearchResultsViewProps) {
   const articleHref = (card: KbCard) => (zone === 'site' ? publicArticlePath(locale, card.number, card.slug) : helpArticlePath(locale, card.number, card.slug));
   const logId = results.state === 'done' ? results.logId : null;
   const { view, ...answerLabels } = labels.answer;
@@ -162,6 +165,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
       )}
       {answer.state === 'answered' && (
         <AnswerCard
+          embedded={embedded}
           answer={answer.data}
           labels={cardLabels}
           articleHref={articleHref}
@@ -190,7 +194,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
             <ul className="flex flex-col divide-y divide-border rounded-card border border-border bg-card" data-testid="kb-search-articles">
               {results.articles.map((card) => (
                 <li key={card.number} className="min-w-0">
-                  <ResultRow card={card} href={articleHref(card)} locale={locale} labels={labels} onOpen={() => onOpen?.(results.logId, card)} />
+                  <ResultRow card={card} href={articleHref(card)} locale={locale} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />
                 </li>
               ))}
             </ul>
@@ -205,7 +209,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
       {q.length >= KB_QUERY_MIN && results.state !== 'loading' && (
         <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="kb-search-ask" data-own-ask="">
           <p className="font-semibold">{labels.ask.title}</p>
-          <a href={newTicketPath(locale, q)} className={buttonVariants({ variant: 'primary' })}>
+          <a href={newTicketPath(locale, q)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant: 'primary' })}>
             {labels.ask.button}
           </a>
         </section>
@@ -214,7 +218,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
   );
 }
 
-export function SearchResults({ zone, locale, labels, botSiteKey }: { zone: KbZone; locale: Locale; labels: SearchResultsLabels; botSiteKey?: string }) {
+export function SearchResults({ zone, locale, labels, botSiteKey, embedded }: { zone: KbZone; locale: Locale; labels: SearchResultsLabels; botSiteKey?: string; embedded?: boolean }) {
   const q = (useSearchParams().get('q') ?? '').trim();
   const [run, setRun] = useState<Run>({ q: '', results: { state: 'idle' }, answer: { state: 'none' } });
   const [rating, setRating] = useState<{ answerId: string; state: RatingState } | null>(null);
@@ -260,6 +264,7 @@ export function SearchResults({ zone, locale, labels, botSiteKey }: { zone: KbZo
 
   return (
     <SearchResultsView
+      embedded={embedded}
       q={q}
       zone={zone}
       locale={locale}

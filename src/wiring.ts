@@ -32,3 +32,4 @@ registerProblemDevTaskVersion(async (tx, problemId) => (await import('@/modules/
 // Письмо согласования статьи (W15, строка A2.2): перед отправкой очередь писем сверяет доступ получателя к пространству
 // статьи. Правило знает модуль знаний hdk; он загружается при первом таком письме.
 registerMailAccessCheck('staff_kb_flow', async (input) => (await import('@/modules/hdk/api/flow-mail')).kbFlowMailAccess(input));
+registerMailAccessCheck('release_published', async (input) => (await import('@/modules/hdk/api/release-publication')).releaseMailAccess(input));

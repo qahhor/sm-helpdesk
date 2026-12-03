@@ -15,6 +15,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { bootstrap } from './db/bootstrap.mjs';
 import { migrate } from './db/migrate.mjs';
+import { prepareWidgetDemo } from './db/widget-demo.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const ENV_FILE = resolve(root, '.env');
@@ -140,7 +141,7 @@ export async function prepareDatabase() {
   execFileSync('docker', ['compose', 'up', '--detach', '--wait'], { cwd: root, stdio: 'inherit' });
   await bootstrap();
   const { applied } = await migrate();
-  registerMockServers();
+  if (registerMockServers()) await prepareWidgetDemo();
   return { applied };
 }
 

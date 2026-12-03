@@ -106,7 +106,7 @@ export function widgetTexts(messagesDir) {
 function stripComments(source) {
   return source
     .replace(/\/\*\*[\s\S]*?\*\//g, '')
-    .split('\n')
+    .split(/\r?\n/)
     .filter((line) => !/^\s*\/\//.test(line) && line.trim() !== '')
     .join('\n');
 }

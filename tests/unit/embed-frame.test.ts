@@ -1,10 +1,15 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { embedAncestors, isEmbedPath, isWidgetPath, refreshEmbedOrigins, registerEmbedOriginsLoader } from '@/security/embed-frame';
+import { embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath, refreshEmbedOrigins, registerEmbedOriginsLoader } from '@/security/embed-frame';
 
 // Адреса встраивания страниц виджета по ключу сервера (план M6, задача 3, решение 6).
 
 const A = 'a'.repeat(32);
 const B = 'b'.repeat(32);
+
+test('список разрешённых сайтов применим только к странице публичного поиска', () => {
+  for (const locale of ['ru', 'uz', 'en']) expect(isSiteSearchPath(`/${locale}/embed/site-search`)).toBe(true);
+  for (const path of ['/ru/embed/report', '/api/embed/site-search', '/ru/embed/site-search/details', '/ru/embed/site-search-other']) expect(isSiteSearchPath(path)).toBe(false);
+});
 
 afterEach(() => {
   registerEmbedOriginsLoader(null);

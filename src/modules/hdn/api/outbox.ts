@@ -6,6 +6,7 @@ import 'server-only';
 export {
   dispatchOutbox,
   enqueueTx,
+  enqueueReleaseMailTx,
   OUTBOX_MAX_ATTEMPTS,
   OUTBOX_RETRY_MINUTES,
   outboxState,

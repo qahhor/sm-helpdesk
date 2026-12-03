@@ -22,6 +22,15 @@ const labels: SearchResultsLabels = {
   answer: { title: 'Ответ', badge: 'подготовлен AI', source: 'Источник', leads: { direct_answer: 'Вот ответ.', steps: 'Вот шаги.', closest_match: 'Ближе всего.' }, view: { warning: 'Внимание', info: 'Заметка', step: 'Шаг {n}' } },
 };
 
+test('поиск на сайте оставляет виджет открытым при чтении статьи, источника ответа и создании обращения', () => {
+  const html = renderToStaticMarkup(<SearchResultsView q="Как создать заказ?" zone="site" locale="ru" labels={labels}
+    results={done(1)} answer={answered} rating="idle" embedded />);
+  const links = html.match(/<a\s+[^>]+>/g) ?? [];
+  expect(links.length).toBeGreaterThanOrEqual(3);
+  expect(links.every((link) => link.includes('target="_blank"') && link.includes('noopener'))).toBe(true);
+  expect(links.some((link) => link.includes('/ru/tickets/new?q='))).toBe(true);
+});
+
 const card = (number: number, over: Partial<KbCard> = {}): KbCard => ({ number, slug: `a${number}`, title: `Статья ${number}`, summary: '', locale: 'ru', type: 'faq', section: null, updatedOn: null, ...over });
 const done = (n: number): ResultsState => ({ state: 'done', articles: Array.from({ length: n }, (_, i) => card(i + 1)), logId: null });
 const answered: AnswerState = {

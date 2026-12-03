@@ -11,6 +11,7 @@ import { SectionGrid } from '@/ui/reader/SectionGrid';
 // пространств со счётчиками статей, видимых посетителю. Первый экран на токенах, без градиента (решение 0229).
 // Блоки "Популярное" и "Что нового" строят K8 и K6.
 export default async function KbHomePage() {
+  const releases = await getTranslations('releaseReader');
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('kbReader');
   const home = await publicHome({ locale });
@@ -20,6 +21,7 @@ export default async function KbHomePage() {
       <section className="flex flex-col gap-3" data-testid="reader-hero">
         <h1 className="text-3xl font-bold wrap-anywhere">{t('home.title')}</h1>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
+        <a href={`/${locale}/releases`} className="text-link underline">{releases('title')}</a>
         <SearchSlot>
           {/* Ориентир "поиск" на странице один: строка в шапке (находка U-M2). */}
           <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} landmark={false} />

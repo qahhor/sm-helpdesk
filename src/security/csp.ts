@@ -44,6 +44,16 @@ function assertOrigin(value: string, name: string, allowLoopbackHttp = false): s
   return value;
 }
 
+/** Только точные адреса сайтов, без путей, шаблонов и данных входа. Пустая настройка запрещает встраивание. */
+export function siteSearchOrigins(value: string | undefined, allowLoopbackHttp = false): string[] {
+  if (!value?.trim()) return [];
+  return [...new Set(value.split(',').map((item) => {
+    const origin = assertOrigin(item.trim(), 'SITE_SEARCH_EMBED_ORIGINS', allowLoopbackHttp);
+    if (origin.includes('*')) throw new Error('CSP: для поиска нужен точный адрес сайта');
+    return origin;
+  }))];
+}
+
 /**
  * Адрес хранилища файлов для политики: браузер кладёт файлы в R2 и показывает картинки оттуда (решение 0027).
  * Локальное хранилище отдаёт файлы с адреса портала, ему отдельный источник не нужен. Значение проверено src/env.ts.
@@ -134,6 +144,8 @@ export const EMBED_STATIC_CSP = { key: 'Content-Security-Policy', value: "base-u
 export const EDGE_CACHE_HEADER = 'Cloudflare-CDN-Cache-Control';
 /** Срок открытой справки в кеше Cloudflare (решение 0233). */
 export const EDGE_CACHE_PUBLIC = 'max-age=300';
+const releaseVersion = '[0-9]{1,2}[.][0-9]{1,3}(?:[.][0-9]{1,4})?';
+const publicReleaseResource = new RegExp(`^/${LOCALE_PART}/releases(?:/(?:${releaseVersion}|feed[.]xml))?$`);
 /**
  * Заголовки запроса данных маршрутизатора Next.js (переход по ссылке, предзагрузка Link). Такой ответ лежал бы в кеше под
  * адресом с ?_rsc=..., а сброс снимает только адрес страницы (находка B-I1, решение 0239).
@@ -150,7 +162,8 @@ type HeaderRule = { source: string; has?: HeaderCondition[]; missing?: HeaderCon
  */
 export function edgeCacheOverride(pathname: string, search: string, headers: Headers): string | null {
   // Поиск /kb/search в кеш не попадает вовсе (заголовка у него нет): его прокси не трогает.
-  if (!/^\/[a-z]{2}\/kb(?:\/|$)/.test(pathname) || /^\/[a-z]{2}\/kb\/search(?:\/|$)/.test(pathname)) return null;
+  const publicHelp = /^\/[a-z]{2}\/kb(?:\/|$)/.test(pathname) && !/^\/[a-z]{2}\/kb\/search(?:\/|$)/.test(pathname);
+  if (!publicHelp && !publicReleaseResource.test(pathname)) return null;
   return search !== '' || ROUTER_DATA_HEADERS.some((name) => headers.has(name)) ? 'no-store' : null;
 }
 
@@ -172,6 +185,8 @@ export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
   const publicHelp = `${languages}/kb(?:/.*)?`;
   const publicHelpPages = `${languages}/kb(?:/(?!search(?:/|$)|feed\\.xml$|a/[^/]+/files(?:/|$)).*)?`;
   const articleFiles = `${languages}/kb/a/[^/]+/files(?:/.*)?`;
+  const releasePages = `${languages}/releases(?:/${releaseVersion})?`;
+  const releasesAndFeed = `${languages}/releases(?:/(?:${releaseVersion}|feed[.]xml))?`;
   const routerData: HeaderCondition[] = [...ROUTER_DATA_HEADERS.map((key) => ({ type: 'header' as const, key })), { type: 'query', key: '_rsc' }];
   const noEdge = [{ key: EDGE_CACHE_HEADER, value: 'no-store' }];
   return [
@@ -190,8 +205,8 @@ export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
     // ответ вообще, решает правило Cloudflare по перечню путей и коду ответа (только 200): docs/ops/cloudflare-kb-cache.md.
     // Ключ "не кешировать" у всего остального двойной: заголовка нет, и правило путей их не называет. Запрос данных
     // маршрутизатора, файл статьи: явный no-store. Адрес со строкой запроса: no-store ставит прокси (edgeCacheOverride).
-    { source: `/:path(${publicHelpPages})`, missing: routerData, headers: [{ key: EDGE_CACHE_HEADER, value: EDGE_CACHE_PUBLIC }] },
-    ...routerData.map((condition) => ({ source: `/:path(${publicHelp})`, has: [condition], headers: noEdge })),
+    { source: `/:path(${publicHelpPages}|${releasePages})`, missing: routerData, headers: [{ key: EDGE_CACHE_HEADER, value: EDGE_CACHE_PUBLIC }] },
+    ...routerData.map((condition) => ({ source: `/:path(${publicHelp}|${releasesAndFeed})`, has: [condition], headers: noEdge })),
     { source: `/:path(${articleFiles})`, headers: noEdge },
   ];
 }

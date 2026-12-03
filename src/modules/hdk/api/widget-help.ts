@@ -1,0 +1,45 @@
+import 'server-only';
+import * as z from 'zod';
+import { withActor } from '@/db/with-actor';
+import { LOCALES } from '@/i18n/locales';
+import { problemResponse } from '@/modules/hdc/api';
+import { withEmbedRequest } from '@/modules/hdu/api/embed';
+import { articleByNumberTx, readerLocales } from '../core/reader';
+import { ARTICLE_NUMBER_MAX } from '../pref';
+import { clientContextHelp } from './context-help';
+import { collectArticleLinks } from '../doc-schema';
+import { clientSolutionFileResponse } from './client';
+import { clientHelpArticleLinks } from './reader';
+
+const localeQuery = z.strictObject({ locale: z.enum(LOCALES).default('ru') });
+const code = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/);
+const contextQuery = localeQuery.extend({ module: code.optional(), form: code.optional() });
+const articleNumber = z.string().regex(/^[1-9]\d{0,11}$/).transform(Number).pipe(z.int().max(ARTICLE_NUMBER_MAX));
+
+export function handleEmbedHelp(request: Request): Promise<Response> {
+  return withEmbedRequest(request, async (ctx) => {
+    const query = contextQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+    if (!query.success) return problemResponse(400, 'invalid_input');
+    return Response.json({ items: await clientContextHelp(ctx, query.data) });
+  });
+}
+
+export function handleEmbedHelpArticle(request: Request, ref: string): Promise<Response> {
+  return withEmbedRequest(request, async (ctx) => {
+    const number = articleNumber.safeParse(ref);
+    const query = localeQuery.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+    if (!number.success || !query.success) return problemResponse(400, 'invalid_input');
+    const article = await withActor(ctx.actor, (tx) => articleByNumberTx(tx, number.data, readerLocales(query.data.locale)));
+    if (!article) return problemResponse(404, 'not_found');
+    const { title, summary, locale, doc } = article;
+    const links = await clientHelpArticleLinks(ctx, { numbers: collectArticleLinks(doc), locale: query.data.locale });
+    return Response.json({ article: { number: article.number, title, summary, locale, doc, links: Object.fromEntries(links) } });
+  });
+}
+
+export function handleEmbedHelpMedia(request: Request, number: string, fileId: string): Promise<Response> {
+  return withEmbedRequest(request, async (ctx) => {
+    if (!articleNumber.safeParse(number).success) return problemResponse(404, 'not_found');
+    return clientSolutionFileResponse(ctx, { ref: number, fileId });
+  });
+}

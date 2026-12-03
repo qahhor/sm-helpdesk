@@ -40,8 +40,10 @@ export function AnswerCard({
   imageHref,
   rating,
   onOpen,
+  embedded,
 }: {
   answer: AnswerCardData;
+  embedded?: boolean;
   labels: AnswerCardLabels;
   /** Адрес статьи-источника в зоне страницы. */
   articleHref: (card: KbCard) => string;
@@ -84,7 +86,7 @@ export function AnswerCard({
           {answer.sources.map((card, index) => (
             <span key={card.number} className="inline-flex items-center">
               {/* Цель нажатия не меньше 44 px, как у остальных ссылок зоны клиента (находка U-M3). */}
-              <a href={articleHref(card)} onClick={() => onOpen?.(card)} className="inline-flex min-h-11 items-center font-semibold text-link underline-offset-2 hover:underline" lang={card.locale}>
+              <a href={articleHref(card)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} onClick={() => onOpen?.(card)} className="inline-flex min-h-11 items-center font-semibold text-link underline-offset-2 hover:underline" lang={card.locale}>
                 {card.title}
               </a>
               {index < answer.sources.length - 1 ? ',' : ''}

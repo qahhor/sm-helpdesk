@@ -5,8 +5,8 @@
 // Страница открытой зоны не получает и кук запроса: прокси убирает заголовок cookie (решение 12 плана K3).
 //
 // Разделы открытой зоны по первому отрезку после языка. kb: открытая справка (веха K3, задача Б1), вместе с её
-// поиском /kb/search (K4). Раздел releases добавит K6.
-const PUBLIC_SECTIONS = ['legal', 'kb'] as const;
+// поиском /kb/search (K4); releases: открытые релизы (K6).
+const PUBLIC_SECTIONS = ['legal', 'kb', 'releases'] as const;
 
 const PUBLIC_PATH = new RegExp(`^/[a-z]{2}/(?:${PUBLIC_SECTIONS.join('|')})(?:/|$)`);
 

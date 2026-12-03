@@ -45,6 +45,7 @@ const need = (name: string): string => {
 const APP_ENV = {
   PORT: String(PORT),
   HUB_URL: baseURL,
+  SITE_SEARCH_EMBED_ORIGINS: 'http://127.0.0.1:3195',
   HUB_DOMAIN: 'localhost',
   HUB_SHOWCASE: '1',
   DATABASE_URL_APP: need('DATABASE_URL_APP'),
@@ -77,7 +78,8 @@ const APP_ENV = {
 // файлу на проект (проверка качества, Q8): помощник первой линии и предустановленные правила.
 const AI_SPEC = /ai-first-line\.spec\.ts$/;
 const RULES_SPEC = /builtin-rules\.spec\.ts$/;
-const TAIL_SPECS = [AI_SPEC, RULES_SPEC];
+const SITE_SEARCH_SPEC = /widget-site-search\.spec\.ts$/;
+const TAIL_SPECS = [AI_SPEC, RULES_SPEC, SITE_SEARCH_SPEC];
 // Lighthouse после входа (план W10-ux, задача 7; решение 0197): свой проект, только с LIGHTHOUSE=1 (pnpm lighthouse).
 const LIGHTHOUSE_SPEC = /lighthouse\.spec\.ts$/;
 const SKIP_IN_MAIN = [...TAIL_SPECS, LIGHTHOUSE_SPEC];
@@ -121,6 +123,8 @@ export default defineConfig({
     },
     { name: 'desktop', dependencies: ['setup'], testIgnore: SKIP_IN_MAIN, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },
     { name: 'narrow', dependencies: ['setup'], testIgnore: SKIP_IN_MAIN, use: { browserName: 'chromium', viewport: { width: 1100, height: 800 } } },
+    // Проверяет выдачу при отключении общих ответов по справке после поисковых сценариев основной серии.
+    { name: 'site-search', dependencies: ['phone', 'desktop', 'narrow'], testMatch: SITE_SEARCH_SPEC, use: { browserName: 'chromium', viewport: { width: 360, height: 740 } } },
     // Помощник первой линии (план M5b, задача 5): тест включает помощника для всех новых обращений, поэтому идёт после
     // остальных проектов. Отдельно: pnpm test:e2e --project=ai --no-deps.
     { name: 'ai', dependencies: ['phone', 'desktop', 'narrow'], testMatch: AI_SPEC, use: { browserName: 'chromium', viewport: { width: 1280, height: 800 } } },

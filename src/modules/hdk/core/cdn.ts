@@ -4,7 +4,7 @@ import type { Tx } from '@/db/client';
 import { LOCALES } from '@/i18n/locales';
 import type { CdnPurger } from '@/modules/hdc/api';
 import { kbCdnPurges } from '../schema';
-import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicPrintPath, publicSectionPath } from '../urls';
+import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicPrintPath, publicReleaseFeedPath, publicReleasePath, publicReleasesPath, publicSectionPath } from '../urls';
 
 // Модуль hdk, слой core: очередь сброса кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 11 плана K3,
 // решение 0233). Строки кладут триггеры базы (миграция 0194) в транзакции изменения; здесь адреса строки и порция
@@ -17,7 +17,8 @@ const DONE_KEEP_DAYS = 7;
 const FAILED_KEEP_DAYS = 30;
 
 export type CdnPurgeRow = {
-  kind: 'article' | 'section' | 'home';
+  kind: 'article' | 'section' | 'home' | 'release';
+  releaseVersion: string | null;
   articleNumber: number | null;
   slug: string | null;
   sectionNumber: number | null;
@@ -31,6 +32,10 @@ export type CdnPurgeRow = {
  */
 export function purgeUrlsOf(row: CdnPurgeRow, base: string): string[] {
   const paths: string[] = [];
+  if (row.kind === 'release' && row.releaseVersion !== null) {
+    for (const locale of LOCALES) paths.push(publicReleasesPath(locale), publicReleasePath(locale, row.releaseVersion), publicReleaseFeedPath(locale));
+    return paths.map((path) => absoluteUrl(base, path));
+  }
   if (row.kind === 'article' && row.articleNumber !== null && row.slug !== null)
     for (const locale of LOCALES) paths.push(publicArticlePath(locale, row.articleNumber, row.slug), publicPrintPath(locale, row.articleNumber, row.slug));
   if (row.kind === 'section' && row.sectionNumber !== null && row.sectionSlug !== null)
@@ -54,6 +59,7 @@ export async function drainPurgesTx(tx: Tx, purger: CdnPurger, limit: number, ba
     .select({
       purgeId: kbCdnPurges.purgeId,
       kind: kbCdnPurges.kind,
+      releaseVersion: kbCdnPurges.releaseVersion,
       articleNumber: kbCdnPurges.articleNumber,
       slug: kbCdnPurges.slug,
       sectionNumber: kbCdnPurges.sectionNumber,
@@ -75,8 +81,16 @@ export async function drainPurgesTx(tx: Tx, purger: CdnPurger, limit: number, ba
     );
   if (rows.length === 0) return { taken: 0, purged: 0, failed: 0, gaveUp: 0 };
   const ids = rows.map((row) => row.purgeId);
-  const urls = [...new Set(rows.flatMap((row) => purgeUrlsOf(row, base)))];
-  const result = await purger.purge(urls);
+  const urls = new Set(rows.flatMap((row) => purgeUrlsOf(row, base)));
+  // В HTML версии есть заголовки и адреса связанных публичных статей. Снимаем прежние ссылки, в том числе после архива статьи.
+  const numbers = rows.flatMap((row) => row.kind === 'article' && row.articleNumber !== null ? [row.articleNumber] : []);
+  if (numbers.length) {
+    const linked = await tx.execute<{ version: string }>(sql`select distinct r.version from hdk_releases r
+      join hdk_release_items i using (release_id) join hdk_articles a on a.article_id = i.article_id
+      where r.status = 'published' and r.audience = 'public' and a.number = any(${sql.param(numbers)}::bigint[])`);
+    for (const { version } of linked.rows) for (const locale of LOCALES) urls.add(absoluteUrl(base, publicReleasePath(locale, version)));
+  }
+  const result = await purger.purge([...urls]);
   if (result.ok) {
     await tx.update(kbCdnPurges).set({ doneOn: now }).where(inArray(kbCdnPurges.purgeId, ids));
     return { taken: rows.length, purged: result.purged, failed: 0, gaveUp: 0 };

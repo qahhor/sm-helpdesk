@@ -14,8 +14,8 @@ import { HUB } from './helpers/widget';
 const STATE: Record<CspWho, string | undefined> = { guest: undefined, client: CLIENT_STATE, admin: storageStateOf('admin') };
 const EDGE = 'cloudflare-cdn-cache-control';
 const NO_ID = '00000000-0000-7000-8000-000000000000';
-/** Открытая справка без поиска: только она получает заголовок для Cloudflare (src/security/csp.ts, staticHeaderRules); у файлов статьи он no-store. */
-const PUBLIC_HELP = /^\/(?:ru|uz|en)\/kb(?:\/(?!search(?:\/|$)).*)?$/;
+/** Канонические страницы открытой справки и релизов. У файлов статьи заголовок no-store. */
+const PUBLIC_HELP = /^\/(?:ru|uz|en)\/(?:kb(?:\/(?!search(?:\/|$)).*)?|releases(?:\/(?:feed\.xml|[0-9]{1,2}\.[0-9]{1,3}(?:\.[0-9]{1,4})?))?)$/;
 
 test.describe.configure({ mode: 'serial' });
 test.beforeEach(({}, info) => {
@@ -96,6 +96,7 @@ test('edge cache only for public help pages without a query string, never for ro
   expect(await edge(page)).toBe('max-age=300');
   expect(await edge(`${page}/print`)).toBe('max-age=300');
   expect(await edge('/ru/kb/feed.xml')).toBe('max-age=300');
+  expect(await edge('/ru/releases/feed.xml')).toBe('max-age=300');
   for (const [path, headers] of [
     [`${page}?utm_source=mail`, {}],
     [`${page}?_rsc=probe`, {}],
@@ -104,6 +105,10 @@ test('edge cache only for public help pages without a query string, never for ro
     [page, { 'next-router-prefetch': '1', rsc: '1' }],
     [`/ru/kb/s/${section.ref}?page=2`, {}],
     ['/ru/kb/feed.xml?x=1', {}],
+    ['/uz/releases?from=rss', {}],
+    ['/en/releases/4.12.1?_rsc=probe', { rsc: '1' }],
+    ['/ru/releases/feed.xml?from=rss', {}],
+    ['/ru/releases/feed.xml', { rsc: '1' }],
   ] as const)
     expect(await edge(path, headers), `${path} ${JSON.stringify(headers)}`).toBe('no-store');
 });

@@ -96,6 +96,7 @@ export const QUEUES = {
   // повторов, неудачу считает сама проверка (две подряд дают broken), следующий запуск догонит.
   'kb.quality': { policy: 'standard', retryLimit: 2, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
   'kb.article_draft': { policy: 'standard', retryLimit: 3, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
+  'kb.release_draft': { policy: 'standard', retryLimit: 2, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 },
   'kb.links': { policy: 'short', retryLimit: 0, expireInSeconds: 1800, deleteAfterSeconds: 86_400 },
   // Идеи (веха M7): проверка изображения как у решений; индекс похожих и машинный перевод после публикации и правки.
   // stately: на идею одна ждущая и одна выполняемая задача, правка во время выполнения не теряется.

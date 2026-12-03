@@ -11,6 +11,7 @@ const ACCOUNTS: { key: StaffKey; name: string; role: string }[] = [
   // Вторая линия: передача в разработку (сценарий S4).
   { key: 'l2', name: 'Санжар', role: 'agent_l2' },
   { key: 'admin', name: 'Рустам', role: 'admin' },
+  { key: 'product', name: 'Малика', role: 'product' },
 ];
 
 setup('сотрудники для браузерных тестов', async ({ browser }) => {

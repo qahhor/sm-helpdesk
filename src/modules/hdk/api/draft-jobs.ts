@@ -8,12 +8,13 @@ import type { Locale } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
 import { stripInvisible } from '@/modules/hdc/pref';
 import { type DraftOutcome, type DraftSourceRef, requestArticleDraft } from '@/modules/hda/api/kb-draft';
-import { articleByNumberTx } from '../core/editor';
+import { articleByNumberTx, lockArticleTx } from '../core/editor';
+import { releaseDraftSourceTx } from '../core/release-source';
 import { sourceTicketIdsTx, untouchedDraftTx } from '../core/from-ticket';
 import { aiStatusTx, articleByIdTx, setAiStatusTx } from '../core/translations';
 import { safeParseSolutionDoc } from '../doc-schema';
 import { articleDraftIntoTemplate, draftSourceBlocks } from '../draft';
-import { AI_DRAFT_SOURCES, TITLE_MAX } from '../pref';
+import { AI_DRAFT_SOURCES, PRODUCT_VERSION_PATTERN, TITLE_MAX } from '../pref';
 import { kbArticleVersions, kbPublished } from '../schema';
 import { aiAuthoringEnabled } from './ai-authoring';
 import type { JobAttempt } from './ai-jobs';
@@ -22,8 +23,8 @@ import type { JobAttempt } from './ai-jobs';
 // фонового процесса: страниц и Next.js в нём нет. Задача выполняется, только если язык черновика ждёт её
 // (ai_status = pending). Порядок:
 //   1. настройка kb.ai_authoring_enabled выключена: disabled, модель не вызывается;
-//   2. источник: текст опубликованной копии статьи-источника (язык черновика, иначе язык оригинала) или обращения из
-//      hdk_article_sources; внутренняя статья в черновик не для "Внутреннего" не уходит (проверено и при запросе);
+//   2. источник: опубликованный текст статьи или релиза либо обращения из hdk_article_sources;
+//      внутренний источник доступен черновику только во внутреннем пространстве;
 //   3. модуль hda проверяет обращения ещё раз (AI-обработку могли выключить) и вызывает модель;
 //   4. ответ раскладывается в заготовку кодом только в нетронутый черновик (сотрудник начал писать: skipped), версия
 //      помечается is_machine, "Коротко" не трогается.
@@ -37,6 +38,7 @@ const jobInput = z.strictObject({
   articleId: z.uuid(),
   sourceKind: z.enum(AI_DRAFT_SOURCES),
   sourceNumber: z.number().int().positive().nullable(),
+  sourceVersion: z.string().regex(PRODUCT_VERSION_PATTERN).optional(),
 });
 
 type Loaded = { articleId: string; locale: Locale; type: string; source: DraftSourceRef } | { refused: true; articleId: string; locale: Locale } | null;
@@ -80,8 +82,16 @@ export async function runArticleDraftJob(system: SystemActor, data: unknown, att
   if (!target) return;
   const { article, locale } = target;
   let loaded: Loaded;
+  let internalRelease = false;
   if (job.sourceKind === 'tickets') loaded = { articleId: article.articleId, locale, type: article.type, source: { kind: 'tickets', ticketIds: target.ticketIds } };
-  else {
+  else if (job.sourceKind === 'release') {
+    const version = job.sourceVersion;
+    const source = version ? await withActor(system, (tx) => releaseDraftSourceTx(tx, version, locale)) : null;
+    internalRelease = source?.audience === 'internal';
+    loaded = source && (!internalRelease || article.audience === 'internal')
+      ? { articleId: article.articleId, locale, type: article.type, source: { kind: 'release', title: source.title, summary: source.summary, blocks: source.blocks } }
+      : null;
+  } else {
     const source = job.sourceNumber === null ? null : await articleSource(system, job.sourceNumber, locale, article.audience === 'internal', job.sourceKind);
     loaded = source === 'refused' ? { refused: true, articleId: article.articleId, locale } : source ? { articleId: article.articleId, locale, type: article.type, source } : null;
   }
@@ -105,6 +115,11 @@ export async function runArticleDraftJob(system: SystemActor, data: unknown, att
   }
   const draft = outcome.value;
   await withActor(system, async (tx) => {
+    if (internalRelease) {
+      await lockArticleTx(tx, article.articleId);
+      const current = await articleByIdTx(tx, article.articleId);
+      if (current?.audience !== 'internal' || current.status !== 'active') return setAiStatusTx(tx, article.articleId, locale, 'disabled');
+    }
     const version = await untouchedDraftTx(tx, article.articleId, locale);
     const template = version ? safeParseSolutionDoc(version.doc) : null;
     if (!version || !template?.success) return setAiStatusTx(tx, article.articleId, locale, 'skipped');

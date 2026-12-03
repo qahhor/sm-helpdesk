@@ -410,8 +410,8 @@ export const QUALITY_FINDING_STATES = ['open', 'applied', 'rejected', 'stale'] a
 export type QualityFindingState = (typeof QUALITY_FINDING_STATES)[number];
 /** Замечаний в ответе модели не больше (решение 8 плана K5, схема qualityAnswer). */
 export const QUALITY_FINDINGS_MAX = 30;
-/** Источник черновика с Claude (KB-11, решение 17): опубликованная статья, 2-5 обращений, заметка о релизе. */
-export const AI_DRAFT_SOURCES = ['article', 'tickets', 'release_note'] as const;
+/** Источники черновика с Claude (KB-11, решение 0245): статьи, обращения, заметки о релизах и опубликованные релизы Smartup. */
+export const AI_DRAFT_SOURCES = ['article', 'tickets', 'release_note', 'release'] as const;
 export type AiDraftSource = (typeof AI_DRAFT_SOURCES)[number];
 /** Обращений в источнике черновика не больше (решение 17; 14.3 ТЗ, решение владельца 0245). */
 export const AI_DRAFT_TICKETS_MAX = 5;

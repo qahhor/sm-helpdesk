@@ -26,6 +26,18 @@ export function publicFeedPath(locale: Locale): string {
   return `${publicHomePath(locale)}/feed.xml`;
 }
 
+export function publicReleasesPath(locale: Locale): string {
+  return `/${locale}/releases`;
+}
+
+export function publicReleasePath(locale: Locale, version: string): string {
+  return `${publicReleasesPath(locale)}/${version}`;
+}
+
+export function publicReleaseFeedPath(locale: Locale): string {
+  return `${publicReleasesPath(locale)}/feed.xml`;
+}
+
 /** Раздел открытой справки. */
 export function publicSectionPath(locale: Locale, number: number, slug: string): string {
   return `${publicHomePath(locale)}/s/${articleRef(number, slug)}`;

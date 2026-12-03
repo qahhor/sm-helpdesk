@@ -48,6 +48,7 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
       { key: 'organizations', href: '/agent/organizations', availableFrom: 'M1' },
       { key: 'ideas', href: '/agent/ideas', availableFrom: 'M7' },
       { key: 'announcements', href: '/agent/announcements', availableFrom: 'M5c' },
+      { key: 'releases', href: '/agent/releases', availableFrom: 'K6', roles: ['product', 'admin'], labelKey: 'ReleaseEditor.heading' },
     ],
   },
   {
@@ -62,7 +63,7 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
 ];
 
 /** Включённые вехи. Каждая веха, которая приносит раздел рабочего места, добавляет сюда свой код. */
-export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2']);
+export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6']);
 
 /**
  * Пункты группы, чьи вехи включены и которые доступны роли сотрудника. Без роли (витрина): только общие пункты.

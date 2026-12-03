@@ -8,6 +8,7 @@ import { articleByNumberTx, type ArticleRow } from '../core/editor';
 import { confirmVerifiedTx, freshnessSweepTx, markExpiredTx, markNeedsReviewTx, setOwnerTx, type SweepReport } from '../core/freshness';
 import { levelTx } from '../core/spaces';
 import { HdkError } from '../error';
+import { processReleaseReviews } from './release-publication';
 import { ARTICLE_NUMBER_MAX, FRESHNESS_BATCH } from '../pref';
 import type { Tx } from '@/db/client';
 
@@ -78,6 +79,7 @@ export async function sendToVerification(ctx: StaffContext, input: unknown): Pro
  * продолжает с остальных.
  */
 export async function freshnessSweep(actor: SystemActor, now: Date = new Date(), opts: { batch?: number } = {}): Promise<SweepReport> {
+  await processReleaseReviews(actor);
   const { calendar } = await loadSlaConfig(actor);
   const batch = Math.max(1, opts.batch ?? FRESHNESS_BATCH);
   let marked = 0;

@@ -97,18 +97,22 @@ const releaseInput = z.strictObject({
 export async function releaseIdea(ctx: StaffContext, input: unknown): Promise<void> {
   requireModerator(ctx);
   const data = parseInput(releaseInput, input);
-  await withActor(ctx.actor, async (tx) => {
-    const idea = await lockIdeaTx(tx, data.number);
-    if (idea.status !== 'in_development') throw new HdiError('bad_transition');
-    await tx.update(ideas).set({ status: 'released', releasedIn: data.version, releasedOn: data.releasedOn }).where(and(eq(ideas.ideaId, idea.ideaId), eq(ideas.status, 'in_development')));
-    await writeAudit(tx, {
-      action: 'idea.status_changed',
-      objectType: 'idea',
-      objectId: idea.ideaId,
-      orgId: idea.orgId,
-      diff: { number: ideaRef(data.number), from: 'in_development', to: 'released', version: data.version, releasedOn: data.releasedOn },
-    });
-    await notifyIdeaStatusTx(tx, { ideaId: idea.ideaId, number: data.number, authorId: idea.authorId, status: 'released' });
-  });
+  await withActor(ctx.actor, (tx) => releaseIdeaTx(tx, data));
   await wakeOutbox();
+}
+
+/** Переход и уведомления в транзакции идеи или релиза. */
+export async function releaseIdeaTx(tx: Tx, data: z.infer<typeof releaseInput>, allowSameVersion = false): Promise<void> {
+  const idea = await lockIdeaTx(tx, data.number);
+  if (allowSameVersion && idea.status === 'released' && idea.releasedIn === data.version) return;
+  if (idea.status !== 'in_development') throw new HdiError('bad_transition');
+  await tx.update(ideas).set({ status: 'released', releasedIn: data.version, releasedOn: data.releasedOn }).where(and(eq(ideas.ideaId, idea.ideaId), eq(ideas.status, 'in_development')));
+  await writeAudit(tx, {
+    action: 'idea.status_changed',
+    objectType: 'idea',
+    objectId: idea.ideaId,
+    orgId: idea.orgId,
+    diff: { number: ideaRef(data.number), from: 'in_development', to: 'released', version: data.version, releasedOn: data.releasedOn },
+  });
+  await notifyIdeaStatusTx(tx, { ideaId: idea.ideaId, number: data.number, authorId: idea.authorId, status: 'released' });
 }

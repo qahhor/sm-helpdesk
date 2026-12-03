@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub, withOwnAddress } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { type KbArticle, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
+import { indexed, kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
 // Сценарий SK4 "Читатель ищет ответ" (веха K4, поток Д, задача 13; ТЗ 18.6, строки 4281-4287; KB-07, KB-14, KB-26,
@@ -20,15 +20,6 @@ const letters = () => Array.from({ length: 7 }, () => String.fromCharCode(97 + M
 
 async function enableAnswers(): Promise<void> {
   await dbRows(`insert into hdc_settings (code, value) values ('kb.answer_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
-}
-
-/** Строки индекса статьи пишет фоновый процесс (задача kb.index): тест ставит задачу и ждёт строк. */
-async function indexed(article: KbArticle): Promise<void> {
-  await dbRows(`insert into pgboss.job (name, data, policy, singleton_key) values ('kb.index', $1::jsonb, 'stately', $2) on conflict do nothing`, [
-    JSON.stringify({ articleId: article.articleId }),
-    article.articleId,
-  ]);
-  await expect.poll(async () => (await dbRows<{ n: number }>(`select count(*)::int as n from hdk_search_documents where ref_id = $1`, [article.articleId]))[0]!.n, { timeout: 30_000 }).toBeGreaterThan(0);
 }
 
 const hero = (page: Page) => page.getByTestId('reader-hero');

@@ -1,6 +1,6 @@
 import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
 import { expect, test } from 'vitest';
-import { staticHeaderRules } from '@/security/csp';
+import { edgeCacheOverride, staticHeaderRules } from '@/security/csp';
 
 // Веха K3, задача Г4 (ТЗ 18.10 "Кеш", K-T4; решение 0233): заголовки кеша по адресу. Next.js применяет правила
 // next.config.ts по порядку, значение того же заголовка из правила ниже заменяет верхнее.
@@ -23,6 +23,19 @@ const last = (path: string, key: string, request: Request = {}) =>
     .at(-1)?.value;
 
 const EDGE = 'Cloudflare-CDN-Cache-Control';
+
+test('Cloudflare caches the public release list and dotted versions at their canonical URLs', () => {
+  for (const path of ['/ru/releases', '/en/releases/12.123', '/uz/releases/12.123.4567']) {
+    expect(last(path, EDGE), path).toBe('max-age=300');
+    expect(last(path, EDGE, { query: { _rsc: 'data' } }), path).toBe('no-store');
+    expect(last(path, EDGE, { headers: { RSC: '1' } }), path).toBe('no-store');
+    expect(edgeCacheOverride(path, '?utm_source=link', new Headers())).toBe('no-store');
+  }
+  for (const path of ['/ru/releases/feed.xml', '/ru/releases/12x123', '/ru/releases/1.2/extra', '/ru/help/releases/1.2', '/en/embed/whats-new', '/uz/agent/releases', '/de/releases/1.0']) {
+    expect(last(path, EDGE), path).toBeUndefined();
+  }
+  expect(last('/en/releases/feed.xml', EDGE, { query: { _rsc: 'data' } })).toBe('no-store');
+});
 
 test('api answers private, no-store', () => {
   for (const path of ['/api/me', '/api/kb/search', '/api/kb/feedback', '/api/health', '/api/embed/session', '/api/mcp', '/api/kb/answer', '/api/kb/search/click'])

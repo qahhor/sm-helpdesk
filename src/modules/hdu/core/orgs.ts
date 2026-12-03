@@ -11,6 +11,14 @@ import { contactIdentities, invitations, memberships, organizations, servers, st
 import { signInMemberships } from './access';
 import { directoryOrgIds } from './directory-search';
 
+export async function hasActiveClientOrgTx(tx: Tx, userId: string): Promise<boolean> {
+  const rows = await tx.select({ id: memberships.orgId }).from(memberships)
+    .innerJoin(organizations, eq(organizations.orgId, memberships.orgId))
+    .where(and(eq(memberships.userId, userId), eq(memberships.state, 'active'), eq(organizations.state, 'active'), eq(organizations.kind, 'client')))
+    .limit(1);
+  return rows.length > 0;
+}
+
 // Модуль hdu, слой core: организации пользователя и активная организация сессии (ТЗ 11.1, FR-ID-05).
 // Без библиотеки входа: колонки activeOrgId и lastOrgId принадлежат порталу, библиотека их только хранит.
 // Членство читается на каждом запросе от актора system: актора клиента ещё нет, его строят отсюда.

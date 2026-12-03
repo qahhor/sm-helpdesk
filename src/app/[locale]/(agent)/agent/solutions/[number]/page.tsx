@@ -9,6 +9,7 @@ import { followUpReviewersFor, reviewersFor } from '@/modules/hdk/api/approval';
 import { reviewPage } from '@/modules/hdk/api/review-page';
 import { solutionEditorState, solutionLanguages, staffArticleLinks } from '@/modules/hdk/api/editor';
 import { translationView } from '@/modules/hdk/api/translations';
+import { getContextLinks } from '@/modules/hdk/api/context-help';
 import { listBlocks } from '@/modules/hdk/api/reusable';
 import { lockStatus } from '@/modules/hdk/api/locks';
 import { solutionSourceThreads } from '@/modules/hdk/api/from-ticket';
@@ -48,6 +49,8 @@ import { DraftAiWatch } from './DraftAiWatch';
 import { sectionPaths, spaceName } from '../../kb/spaces/names';
 import { type SpaceChoice, SolutionWorkspace, type WorkspaceLabels } from './SolutionWorkspace';
 import { TagsPicker } from './TagsPicker';
+import { ContextBindingsForm, type ContextBindingLabels } from './ContextBindingsForm';
+import { saveContextBindingsAction } from './actions/context-bindings';
 import { StartEdit } from './workspace/actions/StartEdit';
 import { WhatChanged } from './workspace/actions/WhatChanged';
 import { History, type HistoryLabels } from './workspace/panels/History';
@@ -230,6 +233,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const currentSpaceCode = visibleSpaces.find((space) => space.spaceId === state.spaceId)?.code ?? '';
   const filePath = `/${locale}/agent/solutions/${state.number}/files`;
   const translation = state.locale !== state.originalLocale;
+  const contextBindings = !translation && state.canWrite && !state.archived && state.languages.some((language) => language.published)
+    ? await getContextLinks(staff, { number: state.number, locale: place })
+    : null;
+  const bindingLabels = contextBindings ? (await getTranslations()).raw('KbBindings') as ContextBindingLabels : null;
   const languageRow = state.languages.find((l) => l.locale === state.locale);
   // Веха K5, задача 2: перевод рядом с оригиналом по блокам (экран 18.9) вместо колонки оригинала.
   // Нет языка или прав: колонки нет; любой другой сбой не прячется молча (решение 0244, U-M12).
@@ -729,6 +736,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
 
         {state.canWrite && !state.archived && (
           <LinkChecks staff={staff} number={state.number} locale={state.locale} versionId={state.current.versionId} />
+        )}
+
+        {contextBindings && bindingLabels && (
+          <ContextBindingsForm {...contextBindings} labels={bindingLabels} saveAction={saveContextBindingsAction.bind(null, state.number)} />
         )}
 
         {!translation && (

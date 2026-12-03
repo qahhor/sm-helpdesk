@@ -1,7 +1,8 @@
 import 'server-only';
-import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { writeAudit } from '@/modules/hdc/api';
+import { moduleCodesTx } from '@/modules/hdr/api';
 import { followUpDueDate, localDate, type WorkDays } from '../freshness';
 import { FOLLOW_UP_WORKING_DAYS, KB_DAY_TIME_ZONE, type NeedsReviewReason, VERIFY_ESCALATION_DAYS } from '../pref';
 import { kbArticles, kbArticleVersions, kbReviews } from '../schema';
@@ -55,11 +56,16 @@ export async function markNeedsReviewTx(
   input: { reason: NeedsReviewReason; moduleIds?: readonly string[]; articleIds?: readonly string[]; expiredBefore?: string; /** Не больше стольких статей за вызов (порция задачи kb.freshness). */ limit?: number },
   actorId: string | null = null,
 ): Promise<number> {
+  const codes = input.moduleIds ? [...(await moduleCodesTx(tx, input.moduleIds)).values()] : [];
   const scope = [
     eq(kbArticles.status, 'active'),
     isNull(kbArticles.needsReviewReason),
     sql`exists (select 1 from hdk_published p where p.article_id = ${kbArticles.articleId})`,
-    input.moduleIds ? inArray(kbArticles.moduleId, [...input.moduleIds]) : undefined,
+      input.moduleIds ? or(
+        inArray(kbArticles.moduleId, [...input.moduleIds]),
+        sql`exists (select 1 from hdk_context_links l where l.article_id = ${kbArticles.articleId}
+                     and ${inArray(sql`l.module_code`, codes)})`,
+      ) : undefined,
     input.articleIds ? inArray(kbArticles.articleId, [...input.articleIds]) : undefined,
     input.expiredBefore ? sql`${kbArticles.verifiedUntil} < ${input.expiredBefore}::date` : undefined,
   ];

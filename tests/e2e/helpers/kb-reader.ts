@@ -1,3 +1,4 @@
+import { expect } from '@playwright/test';
 import pg from 'pg';
 
 // Статьи и разделы для браузерных тестов чтения (веха K3, поток Б): строки базы под суперпользователем. Публичную копию
@@ -35,6 +36,15 @@ async function inTx<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
 export type KbSpace = 'help' | 'clients' | 'internal';
 export type KbSection = { sectionId: string; number: number; slug: string; ref: string };
 export type KbArticle = { articleId: string; number: number; slug: string; ref: string; title: string };
+
+/** Строки индекса пишет обычный обработчик kb.index. */
+export async function indexed(article: KbArticle): Promise<void> {
+  const db = getPool();
+  await db.query(`insert into pgboss.job (name, data, policy, singleton_key) values ('kb.index', $1::jsonb, 'stately', $2) on conflict do nothing`, [
+    JSON.stringify({ articleId: article.articleId }), article.articleId,
+  ]);
+  await expect.poll(async () => (await db.query<{ n: number }>(`select count(*)::int as n from hdk_search_documents where ref_id = $1`, [article.articleId])).rows[0]!.n, { timeout: 30_000 }).toBeGreaterThan(0);
+}
 
 /** Раздел пространства с названием на русском (и на других языках, если заданы). */
 export async function kbSection(space: KbSpace, names: { ru: string; uz?: string; en?: string }): Promise<KbSection> {

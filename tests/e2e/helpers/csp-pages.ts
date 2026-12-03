@@ -15,6 +15,7 @@ export type CspPage = {
   who: CspWho;
   /** Страница виджета с ключом сервера: frame-ancestors адресами сервера Smartup, а не 'none' (план M6, задача 3). */
   embedKey?: true;
+  siteSearch?: true;
   /** Страница входит в браузерный обход с ловушкой нарушений (по одной на группу маршрутов и больше). */
   walk?: true;
   /** Ожидаемый код ответа, если не 200: перенаправление или "не найдено" для этого человека. */
@@ -26,6 +27,11 @@ export type CspHandler = { route: string; path: string; who: CspWho };
 const A = '[locale]/(agent)/agent';
 
 export const CSP_PAGES: readonly CspPage[] = [
+  { route: '[locale]/(public)/releases', path: '/ru/releases', who: 'guest', walk: true },
+  { route: '[locale]/(public)/releases/[version]', path: '/ru/releases/99.999.9999', who: 'guest', status: 404 },
+  { route: '[locale]/(portal)/help/releases', path: '/ru/help/releases', who: 'client', walk: true },
+  { route: '[locale]/(portal)/help/releases/[version]', path: '/ru/help/releases/99.999.9999', who: 'client', status: 404 },
+  { route: '[locale]/(embed)/embed/whats-new', path: '/ru/embed/whats-new', who: 'guest', embedKey: true },
   // Рабочее место сотрудника.
   { route: `${A}`, path: '/ru/agent', who: 'admin', walk: true },
   { route: `${A}/account`, path: '/ru/agent/account', who: 'admin' },
@@ -117,6 +123,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Нерабочие ссылки опубликованных статей (веха K5, задача 12).
   { route: `${A}/kb/links`, path: '/ru/agent/kb/links', who: 'admin' },
   { route: `${A}/kb/imports`, path: '/ru/agent/kb/imports', who: 'admin' },
+  { route: `${A}/releases`, path: '/ru/agent/releases', who: 'admin' },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
   // Вход и одноразовые ссылки.
@@ -136,6 +143,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(dev)/dev/error', path: '/ru/dev/error', who: 'admin' },
   // Виджет в Smartup Web и страница мобильного приложения (план M6).
   { route: '[locale]/(embed)/embed/report', path: '/ru/embed/report?key={embedKey}', who: 'guest', embedKey: true, walk: true },
+  { route: '[locale]/(embed)/embed/help', path: '/ru/embed/help?key={embedKey}', who: 'guest', embedKey: true },
+  { route: '[locale]/(public)/embed/site-search', path: '/ru/embed/site-search', who: 'guest', siteSearch: true, walk: true },
   { route: '[locale]/(embed)/embed/tickets', path: '/uz/embed/tickets?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(embed)/embed/tickets/[number]', path: '/ru/embed/tickets/{clientTicket}?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(embed)/m/report', path: '/ru/m/report', who: 'guest', walk: true },
@@ -196,6 +205,7 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(public)/kb/a/[ref]/files/[id]', path: `/ru/kb/a/{publicRef}/files/${NO_ID}`, who: 'guest' },
   // Лента RSS открытой справки (веха K3, задача Г2): XML без страницы.
   { route: '[locale]/(public)/kb/feed.xml', path: '/ru/kb/feed.xml', who: 'guest' },
+  { route: '[locale]/(public)/releases/feed.xml', path: '/ru/releases/feed.xml', who: 'guest' },
   { route: '[locale]/(portal)/ideas/[number]/files/[id]', path: `/ru/ideas/{idea}/files/${NO_ID}`, who: 'client' },
   // Код привязки Telegram создаётся только по переходу со страницы портала: без входа здесь перенаправление.
   { route: '[locale]/(portal)/settings/telegram', path: '/ru/settings/telegram', who: 'guest' },
@@ -203,6 +213,10 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/auth/[...all]', path: '/api/auth/get-session', who: 'guest' },
   { route: 'api/csp-report', path: '/api/csp-report', who: 'guest' },
   { route: 'api/embed/form', path: '/api/embed/form', who: 'guest' },
+  { route: 'api/embed/help', path: '/api/embed/help?locale=ru', who: 'guest' },
+  { route: 'api/embed/whats-new', path: '/api/embed/whats-new?locale=ru', who: 'guest' },
+  { route: 'api/embed/help/[number]', path: '/api/embed/help/1?locale=ru', who: 'guest' },
+  { route: 'api/embed/help/[number]/media/[fileId]', path: `/api/embed/help/1/media/${NO_ID}`, who: 'guest' },
   { route: 'api/embed/announcements', path: '/api/embed/announcements', who: 'guest' },
   { route: 'api/embed/problems/affected', path: '/api/embed/problems/affected', who: 'guest' },
   { route: 'api/embed/session', path: '/api/embed/session', who: 'guest' },

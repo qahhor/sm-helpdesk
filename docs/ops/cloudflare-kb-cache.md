@@ -1,4 +1,4 @@
-# Кеш Cloudflare для открытой справки
+# Кеш Cloudflare для открытой справки и релизов
 
 Веха K3, задача Г4 (ТЗ 18.10 "Кеш", K-T4; решения 0229 п. 4 и 0233). Памятка для администратора зоны: какое правило кеша создать, какой токен выпустить и как проверить. До проверки снаружи (условие запуска в K8) правило не создаётся, а портал отдаёт адреса для сброса заглушке.
 
@@ -6,7 +6,7 @@
 
 Только страницы открытой справки и только ответ, одинаковый для всех:
 
-- пути `/{язык}/kb` и `/{язык}/kb/*`, языки `ru`, `uz`, `en`; позже `/{язык}/releases/*` (K6);
+- пути `/{язык}/kb` и `/{язык}/kb/*`, список `/{язык}/releases`, конкретная версия (например, `/uz/releases/4.12.1`) и RSS `/{язык}/releases/feed.xml` для `ru`, `uz`, `en`;
 - кроме поиска `/{язык}/kb/search` и всего под ним (ответ зависит от запроса, 18.10, п. 7);
 - только HTML-страница без строки запроса; лента `/{язык}/kb/feed.xml` тоже только без строки запроса;
 - не кешируются запросы данных маршрутизатора Next.js (заголовки `RSC`, `Next-Router-*`, параметр `_rsc`), любые адреса со строкой запроса (`?utm_source=...`) и файлы статей `/{язык}/kb/a/*/files/*`: сброс идёт только адресом страницы, печати и ленты, такие ключи он бы не снял, и закрытая статья жила бы в кеше до 5 минут (решение 0239, находка B-I1);
@@ -21,10 +21,11 @@
 |---|---|
 | Страницы открытой справки (кроме поиска) несут `Cloudflare-CDN-Cache-Control: max-age=300`. Cloudflare читает этот заголовок раньше `Cache-Control` и браузеру его не передаёт; браузер получает обычный ответ страницы без хранения | `src/security/csp.ts`, `staticHeaderRules` |
 | Запрос данных маршрутизатора (`RSC`, `Next-Router-*`, `_rsc`), адрес со строкой запроса и файл статьи несут `Cloudflare-CDN-Cache-Control: no-store` | `staticHeaderRules` (заголовки, `_rsc`, файлы), `src/proxy.ts` (`edgeCacheOverride`, строка запроса) |
-| Лента получает срок только без строки запроса | обработчик `/{язык}/kb/feed.xml` |
+| Ленты справки и релизов получают срок только по каноническому адресу без параметров | обработчики `/{язык}/kb/feed.xml` и `/{язык}/releases/feed.xml` |
 | API отвечает `Cache-Control: private, no-store`; страницы вне открытой зоны отвечают `no-store` (Next.js для динамических страниц) | `staticHeaderRules`, проверка `tests/e2e/kb-cache.spec.ts` |
 | Открытая страница не получает кук запроса и не ставит кук | `src/proxy.ts` (решение 12 плана K3); адреса с окончанием `.xml` прокси не проходят вовсе |
 | После публикации, правки, архива, сужения аудитории, переноса и смены названий адреса ставятся в очередь сброса | миграция 0194, задача `kb.cdn_purge` |
+| Публикация публичной версии ставит в очередь список, эту версию и RSS на трёх языках. Изменение связанной публичной статьи также сбрасывает страницы версий с её заголовком | миграция 0249, задача `kb.cdn_purge` |
 
 ## Правило кеша (Caching > Cache Rules)
 
@@ -33,14 +34,20 @@
 1. Выражение (Edit expression):
 
    ```txt
-   (http.request.uri.path matches "^/(ru|uz|en)/kb(/.*)?$"
+   ((http.request.uri.path matches "^/(ru|uz|en)/kb(/.*)?$"
+     or http.request.uri.path matches "^/(ru|uz|en)/releases(/([0-9]{1,2}[.][0-9]{1,3}([.][0-9]{1,4})?|feed[.]xml))?$")
     and not http.request.uri.path matches "^/(ru|uz|en)/kb/search(/.*)?$"
     and not http.request.uri.path matches "^/(ru|uz|en)/kb/a/[^/]+/files/"
     and http.request.uri.query eq ""
+    and not http.request.headers.truncated
+    and not has_key(http.request.headers, "rsc")
+    and not has_key(http.request.headers, "next-router-prefetch")
+    and not has_key(http.request.headers, "next-router-state-tree")
+    and not has_key(http.request.headers, "next-router-segment-prefetch")
     and (http.request.method eq "GET" or http.request.method eq "HEAD" or http.request.method eq "PURGE"))
    ```
 
-   Условия про файлы и строку запроса повторяют заголовки портала (второй ключ "не кешировать"): запрос данных маршрутизатора всегда идёт со строкой `_rsc`.
+   Условия по строке запроса и заголовкам исключают данные маршрутизатора, в том числе запросы без `_rsc`. Cloudflare приводит имена полей карты заголовков к нижнему регистру. [Поля запроса Cloudflare](https://developers.cloudflare.com/ruleset-engine/rules-language/fields/reference/http.request.headers/), [функция has_key](https://developers.cloudflare.com/ruleset-engine/rules-language/functions/#has_key).
 
    Метод `PURGE` в выражении нужен, иначе сброс по адресу не найдёт правило (документация Cloudflare, "Purge by single-file", раздел "Cache Rules that match on request properties"). `matches` доступно не на всех тарифах; без него то же выражение пишется тремя условиями `starts_with` и `eq` по каждому языку.
 2. Cache eligibility: Eligible for cache.

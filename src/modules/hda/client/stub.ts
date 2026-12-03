@@ -80,6 +80,11 @@ export function defaultStubResponse(call: StubCall): unknown {
   // раньше ветки черновика решения.
   if (call.data.includes('<quality_article')) return qualityStub(call);
   if (call.data.includes('<draft_source')) return articleDraftStub(call);
+  if (call.data.includes('<release_wording')) {
+    if (call.data.includes('"uz"')) return { idea: 'Yangi imkoniyat: {subject}.', task: 'Yangilandi: {subject}.' };
+    if (call.data.includes('"en"')) return { idea: 'New feature: {subject}.', task: 'Updated: {subject}.' };
+    return { idea: 'Новая возможность: {subject}.', task: 'Обновление: {subject}.' };
+  }
   if (call.data.includes('<solutions>')) return firstLineStub(call);
   if (call.data.includes('<parts>')) return kbAnswerStub(call);
   // Перевод сообщения клиента (план M5b, задача 9): текст без изменений с пометкой языка; благодарность: да.

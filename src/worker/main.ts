@@ -16,6 +16,7 @@ import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } fr
 import { runDraftJob, runTranslationJob } from '@/modules/hdk/api/ai-jobs';
 import { runLinkJob, runNightlyLinks } from '@/modules/hdk/api/link-checks';
 import { runArticleDraftJob } from '@/modules/hdk/api/draft-jobs';
+import { runReleaseItemsJob } from '@/modules/hdk/api/release-ai';
 import { runQualityJob } from '@/modules/hdk/api/quality-jobs';
 import { scanSolutionFile, sweepReplacedMedia, sweepSolutionFiles } from '@/modules/hdk/api/files';
 import { recognizeMediaJob } from '@/modules/hdk/api/media';
@@ -335,6 +336,9 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.draft', async () => {
     // Черновик решения из закрытого обращения (план M5, задача 7): модель вызывает только фоновый процесс.
     await runDraftJob(actor('kb.draft'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
+  }));
+  await boss.work('kb.release_draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.release_draft', async () => {
+    await runReleaseItemsJob(actor('kb.release_draft'), job?.data, !job || job.retryCount >= job.retryLimit);
   }));
   await boss.work('kb.article_draft', { ...polling, includeMetadata: true }, ([job]) => timedJob('kb.article_draft', async () => {
     // Черновик статьи с Claude (веха K5, задача 11): последняя попытка ставит failed, раньше язык ждёт повтора.

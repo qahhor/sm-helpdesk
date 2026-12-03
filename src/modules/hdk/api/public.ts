@@ -1,4 +1,5 @@
 import 'server-only';
+import { listReleaseInput, releaseInput, releaseDetailTx, releaseListTx } from '../core/release-reader';
 import * as z from 'zod';
 import { type PublicActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
@@ -16,7 +17,7 @@ import { countHitTx, redirectByPathTx } from '../core/redirects';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
-import { buildRss } from '../feed';
+import { buildReleaseRss, buildRss } from '../feed';
 import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS } from '../pref';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
@@ -31,6 +32,18 @@ import { streamMediaResponse } from './media';
 
 /** Посетитель без входа: без пользователя, организации и адреса. */
 const VISITOR: PublicActor = Object.freeze({ type: 'public' });
+
+export async function publicReleases(input: unknown) {
+  const parsed = listReleaseInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  return withActor(VISITOR, (tx) => releaseListTx(tx, VISITOR, parsed.data.locale));
+}
+
+export async function publicRelease(input: unknown) {
+  const parsed = releaseInput.safeParse(input);
+  if (!parsed.success) return null;
+  return withActor(VISITOR, (tx) => releaseDetailTx(tx, VISITOR, parsed.data));
+}
 
 /** Публичная статья для открытой страницы: только поля, нужные отрисовке. Счётчиков и модулей нет. */
 export type PublicArticle = {
@@ -239,6 +252,12 @@ export async function publicFeedResponse(input: { locale: string }, channel: { t
 }
 
 const feedChannelInput = z.strictObject({ title: z.string().min(1).max(200), description: z.string().max(500) });
+
+export async function publicReleaseFeed(input: { locale: Locale }, channel: {title: string; description: string}) {
+  const releases = await publicReleases(input);
+  const xml = buildReleaseRss({ base: getEnv().HUB_URL, locale: input.locale, ...feedChannelInput.parse(channel) }, releases);
+  return new Response(xml, { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8' } });
+}
 
 // Свободного текста у посетителя нет (решение 9 плана K3): поля comment в схеме нет, strictObject его отклоняет.
 const feedbackInput = z.strictObject({

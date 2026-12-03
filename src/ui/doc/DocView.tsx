@@ -66,7 +66,7 @@ export type DocReusableBlocks = (blockId: string) => { name: string; href: strin
 /** Адрес файла решения по его идентификатору; null: файл показать нельзя. */
 export type DocImageSrc = (fileId: string) => string | null;
 
-type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean; expandDetails?: boolean; eagerImages?: boolean };
+type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; renderImage?: (node: ImageNode) => ReactNode; articleLinks?: DocArticleLinks; onArticleOpen?: (number: number) => void; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean; expandDetails?: boolean; eagerImages?: boolean };
 
 function TextRun({ node }: { node: TextNode }) {
   let out: ReactNode = node.text;
@@ -112,6 +112,7 @@ function ImageBlock({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
 }
 
 function ImageOnly({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
+  if (ctx.renderImage) return ctx.renderImage(node);
   const src = ctx.imageSrc?.(node.attrs.fileId) ?? null;
   const alt = node.attrs.alt ?? '';
   // С подписью идентификатор блока несёт figure.
@@ -263,6 +264,7 @@ function ArticleLink({ node, ctx }: { node: ArticleLinkNode; ctx: Ctx }) {
         {ctx.labels.articleUnavailable}
       </p>
     ) : null;
+  if (ctx.onArticleOpen) return <button type="button" data-block={node.attrs.id} className="min-h-control self-start text-start text-link underline" onClick={() => ctx.onArticleOpen?.(node.attrs.articleNumber)}>{target.title}</button>;
   return (
     <a data-block={node.attrs.id} href={target.href} className="self-start">
       {target.title}
@@ -359,7 +361,9 @@ export function DocView({
   doc,
   labels,
   imageSrc,
+  renderImage,
   articleLinks,
+  onArticleOpen,
   reusableBlocks,
   className,
   hideEmptySections = false,
@@ -370,6 +374,8 @@ export function DocView({
   doc: SolutionDoc;
   labels: DocViewLabels;
   imageSrc?: DocImageSrc;
+  renderImage?: Ctx['renderImage'];
+  onArticleOpen?: Ctx['onArticleOpen'];
   /** Веха K1: видимые читателю статьи для ссылок на статью. */
   articleLinks?: DocArticleLinks;
   /** Веха K1: названия повторно используемых блоков для заставки сотрудника. */
@@ -384,7 +390,7 @@ export function DocView({
   /** PDF: дождаться загрузки изображений со всех страниц до печати. */
   eagerImages?: boolean;
 }) {
-  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks, videoFrames, expandDetails, eagerImages };
+  const ctx: Ctx = { labels, imageSrc, renderImage, articleLinks, onArticleOpen, reusableBlocks, videoFrames, expandDetails, eagerImages };
   const blocks = hideEmptySections ? withoutEmptySections(doc.blocks) : doc.blocks;
   return (
     <div className={cn('flex flex-col gap-3 break-words [&_a]:text-link [&_a]:underline [&_code]:rounded-control [&_code]:bg-card-soft [&_code]:px-1', className)}>

@@ -1290,7 +1290,8 @@
           "dev_task": "Задача разработки",
           "metrics": "Показатели",
           "ops_backup": "Резервная копия",
-          "agent_token": "Токен AI-сотрудника"
+          "agent_token": "Токен AI-сотрудника",
+          "kb_export": "Выгрузка справки"
         },
         "none": "нет",
         "empty": "За выбранный период записей нет.",
@@ -1622,7 +1623,8 @@
             "glossary_imported": "Глоссарий перенесён из glossary.csv",
             "ai_draft_requested": "Запрошен черновик статьи с Claude",
             "translation_confirmed": "Подтверждён машинный перевод статьи",
-            "quality_finding_resolved": "Замечание проверки качества Claude принято или отклонено"
+            "quality_finding_resolved": "Замечание проверки качества Claude принято или отклонено",
+            "export_requested": "Запрошена выгрузка справки"
           }
         },
         "words": {

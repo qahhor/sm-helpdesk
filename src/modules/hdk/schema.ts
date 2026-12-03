@@ -881,6 +881,22 @@ export const kbLinkSweeps = pgTable('hdk_link_sweeps', {
   ...stampColumns,
 });
 
+/** Задание читателя на выгрузку статьи или раздела базы знаний. */
+export const kbExports = pgTable('hdk_exports', {
+  exportId: uuid('export_id').primaryKey().default(sql`uuidv7()`),
+  requestedBy: text('requested_by').notNull().default(sql`app.user_id()`),
+  actorKind: text('actor_kind').notNull().default(sql`app.actor_type()`),
+  orgId: uuid('org_id').default(sql`app.org_id()`),
+  target: text('target').notNull(),
+  targetNumber: bigint('target_number', { mode: 'number' }).notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  format: text('format').notNull(),
+  status: text('status').notNull().default('queued'),
+  storageKey: text('storage_key'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  ...stampColumns,
+});
+
 // Веха K5, поток В, задача 9 (миграции 0230, 0231; решение 0242): проверка качества Claude. Видят сотрудники по уровню в
 // пространстве статьи и система; клиенту, посетителю и AI-сотруднику закрыто.
 

@@ -112,7 +112,8 @@ test('клиент видит в каждой таблице ровно то, ч
             : rule.client === 'published-tag'
               ? 'tag_id'
               : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
-      const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${column} from ${name}`)));
+      const selected = name === 'hdk_exports' ? 'requested_by as user_id' : column;
+      const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${selected} from ${name}`)));
       seen += rows.length;
       const label = `${name} для ${actor.orgRole}`;
       if (rule.client === 'none') expect(rows, label).toEqual([]);

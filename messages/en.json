@@ -1290,7 +1290,8 @@
           "dev_task": "Development task",
           "metrics": "Metrics",
           "ops_backup": "Backup",
-          "agent_token": "AI staff token"
+          "agent_token": "AI staff token",
+          "kb_export": "Knowledge base export"
         },
         "none": "none",
         "empty": "No entries for the selected period.",
@@ -1622,7 +1623,8 @@
             "glossary_imported": "Glossary imported from glossary.csv",
             "ai_draft_requested": "Article draft requested from Claude",
             "translation_confirmed": "Machine translation of an article confirmed",
-            "quality_finding_resolved": "Claude quality check finding applied or rejected"
+            "quality_finding_resolved": "Claude quality check finding applied or rejected",
+            "export_requested": "Knowledge base export requested"
           }
         },
         "words": {

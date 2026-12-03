@@ -7,6 +7,10 @@ import { SEALED, seedTwoOrgs } from './fixture';
 // Строки во все таблицы, чтобы "пусто" означало "закрыто политикой", а не "в таблице ничего нет".
 export async function seedEverything() {
   const f = await seedTwoOrgs();
+  for (const client of [f.aUser, f.bUser]) {
+    await pools.root.query(`insert into hdk_exports (requested_by, actor_kind, org_id, target, target_number, locale, format)
+      values ($1, 'client', $2, 'article', 1, 'ru', 'pdf')`, [client.userId, client.actor.orgId]);
+  }
   await pools.root.query(`insert into hdr_product_modules (code, name) values ('orders', '{"ru": "Заказы"}')`);
   await pools.root.query(`insert into hdc_settings (code, value) values ('ai.enabled', 'true')`);
   await pools.root.query(`insert into hdr_business_calendars (code, timezone, week_hours) values ('default', 'Asia/Tashkent', '{"0": null}')`);

@@ -1290,7 +1290,8 @@
           "dev_task": "Ishlab chiqish vazifasi",
           "metrics": "Ko'rsatkichlar",
           "ops_backup": "Zaxira nusxa",
-          "agent_token": "AI-xodim tokeni"
+          "agent_token": "AI-xodim tokeni",
+          "kb_export": "Ma'lumotnoma eksporti"
         },
         "none": "yo'q",
         "empty": "Tanlangan davr uchun yozuvlar yo'q.",
@@ -1622,7 +1623,8 @@
             "glossary_imported": "Atamalar lug'ati glossary.csv faylidan ko'chirildi",
             "ai_draft_requested": "Claude bilan maqola qoralamasi so'raldi",
             "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi",
-            "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi"
+            "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi",
+            "export_requested": "Ma'lumotnomani yuklab olish so'raldi"
           }
         },
         "words": {

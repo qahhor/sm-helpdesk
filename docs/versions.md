@@ -42,6 +42,7 @@
 | `jose` | 6.2.18 | MIT |
 | `kysely` | 0.29.9 | MIT |
 | `lucide-react` | 1.77.0 | ISC |
+| `micromark` | 4.0.3 | MIT |
 | `next` | 16.4.6 | MIT |
 | `next-intl` | 4.15.3 | MIT |
 | `parse5` | 8.1.1 | MIT |

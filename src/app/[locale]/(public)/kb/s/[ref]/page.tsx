@@ -8,6 +8,7 @@ import { absoluteUrl, publicArticlePath, publicHomePath, publicSection, publicSe
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
+import { ReaderLink } from '@/ui/reader/ReaderLink';
 
 // Раздел открытой справки /{язык}/kb/s/{номер}-{slug} (веха K3, задача Б1; KB-42). Раздел ищется по номеру, slug
 // сверяется: прежний и пропущенный slug отвечают 308 на действующий адрес. Раздел, не видимый посетителю, и раздел без
@@ -41,6 +42,9 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
         ]}
       />
       <h1 className="text-2xl font-bold wrap-anywhere">{found.name}</h1>
+      <ReaderLink href={`/${locale}/help/s/${found.number}-${found.slug}#export`} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+        {t('export.inCabinet')}
+      </ReaderLink>
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
           <h2 id="section-children" className="text-sm font-semibold uppercase text-secondary-foreground">

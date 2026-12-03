@@ -17,6 +17,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { DocView } from '@/ui/doc/DocView';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
+import { ExportActions } from '@/ui/reader/ExportActions';
 import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { ArticleComments } from '../../_reader/ArticleComments';
@@ -155,6 +156,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           </CardContent>
         </Card>
         {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
+        <div id="export"><ExportActions target="article" number={article.number} locale={locale} /></div>
         <p>
           <ReaderLink href={helpPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
             {tr('print.link')}

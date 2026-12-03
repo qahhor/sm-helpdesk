@@ -23,6 +23,14 @@ export class MemoryStorage implements Storage {
     this.contentTypes.set(key, contentType);
   }
 
+  async putParts(key: string, parts: AsyncIterable<Uint8Array>, size: number, contentType: string): Promise<void> {
+    const body = new Uint8Array(size);
+    let offset = 0;
+    for await (const part of parts) { body.set(part, offset); offset += part.length; }
+    if (offset !== size) throw new Error('Storage stream length mismatch');
+    await this.put(key, body, contentType);
+  }
+
   has(key: string): boolean {
     return this.objects.has(key);
   }

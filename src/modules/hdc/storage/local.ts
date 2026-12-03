@@ -1,8 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import type { BigIntStats } from 'node:fs';
+import { mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
-import { Readable } from 'node:stream';
 import { problemResponse } from '../util';
 import { assertKey, contentDisposition, type Storage, StorageObjectMissingError, UPLOAD_LINK_TTL_SEC } from './types';
 
@@ -17,7 +16,7 @@ export type LocalGrant =
 
 export interface LocalStorage extends Storage {
   /** Запись файла обработчиком загрузки после проверки ссылки. */
-  write(key: string, bytes: Uint8Array): Promise<void>;
+  write(key: string, bytes: Uint8Array | AsyncIterable<Uint8Array>): Promise<void>;
 }
 
 export interface LocalOptions {
@@ -80,10 +79,8 @@ export function createLocalStorage(opts: LocalOptions): LocalStorage {
    * с переименованием поверх прежнего (write), поэтому у каждой записи свой узел: подмену того же размера в тот же
    * тик часов метка всё равно отличает, а читатель прежней версии дочитывает её целиком.
    */
-  const etagOf = async (key: string) => {
-    const info = await stat(pathOf(key), { bigint: true });
-    return `${info.size}-${info.mtimeNs}-${info.ino}`;
-  };
+  const etag = (info: BigIntStats) => `${info.size}-${info.mtimeNs}-${info.ino}`;
+  const etagOf = async (key: string) => etag(await stat(pathOf(key), { bigint: true }));
   const sizeOf = async (key: string) => {
     try {
       return (await stat(pathOf(key))).size;
@@ -112,9 +109,17 @@ export function createLocalStorage(opts: LocalOptions): LocalStorage {
       await rename(pathOf(fromKey), target);
     },
     async stream(key) {
-      if ((await sizeOf(key)) === null) throw new StorageObjectMissingError();
-      const etag = await etagOf(key);
-      return { body: Readable.toWeb(createReadStream(pathOf(key))) as ReadableStream<Uint8Array>, etag };
+      const file = await open(pathOf(key), 'r').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') throw new StorageObjectMissingError();
+        throw error;
+      });
+      try {
+        const version = etag(await file.stat({ bigint: true }));
+        return { body: file.readableWebStream({ autoClose: true }) as ReadableStream<Uint8Array>, etag: version };
+      } catch (error) {
+        await file.close();
+        throw error;
+      }
     },
     async remove(key) {
       await rm(pathOf(key), { force: true });
@@ -122,12 +127,19 @@ export function createLocalStorage(opts: LocalOptions): LocalStorage {
     async put(key, body) {
       await this.write(key, body);
     },
+    async putParts(key, parts) {
+      await this.write(key, parts);
+    },
     async write(key, bytes) {
       const target = pathOf(key);
       await mkdir(dirname(target), { recursive: true });
       const temp = `${target}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.part`;
-      await writeFile(temp, bytes);
-      await rename(temp, target);
+      try {
+        await writeFile(temp, bytes);
+        await rename(temp, target);
+      } finally {
+        await rm(temp, { force: true });
+      }
     },
   };
 }

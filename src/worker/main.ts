@@ -1,4 +1,5 @@
 import '@/wiring';
+import { expireKbExports, processNextKbExport } from '@/modules/hdk/api/export-jobs';
 import { PgBoss } from 'pg-boss';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
@@ -106,6 +107,7 @@ export const SCHEDULES = [
   { name: 'kb.gaps', cron: '50 4 * * *', tz: 'Asia/Tashkent' },
   // Оценки статей (веха K3, задача В1; KB-62): учёт оценок и порог "требует проверки" раз в минуту.
   { name: 'kb.feedback_apply', cron: '* * * * *', tz: 'UTC' },
+  { name: 'kb.export', cron: '* * * * *', tz: 'UTC' },
   // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1; решение 0233): очередь раз в минуту.
   { name: 'kb.cdn_purge', cron: '* * * * *', tz: 'UTC' },
   // Проверка ссылок опубликованных статей (веха K5, задача 12; решение 18 плана K5, ответ владельца 0245): ночью в 02:25
@@ -314,6 +316,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
   await boss.work('kb.cdn_purge', polling, () => timedJob('kb.cdn_purge', async () => {
     const { purged, failed } = await runCdnPurgeJob(actor('kb.cdn_purge'));
     if (purged > 0 || failed > 0) console.info(`Сброс кеша справки: адресов ${purged}, неудачных строк ${failed}`);
+  }));
+  await boss.work('kb.export', polling, () => timedJob('kb.export', async () => {
+    await expireKbExports();
+    for (let i = 0; i < 8; i++) {
+      if (!(await processNextKbExport())) break;
+    }
   }));
   await boss.work('kb.feedback_apply', polling, () => timedJob('kb.feedback_apply', async () => {
     const { applied, marked } = await feedbackApply(actor('kb.feedback_apply'));

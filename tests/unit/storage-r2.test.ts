@@ -5,6 +5,21 @@ import { StorageObjectMissingError } from '@/modules/hdc/storage/types';
 
 // Хранилище R2 (раздел 11.11, решение 0027): подписанные ссылки SigV4 и запросы к бакету.
 
+test('выгрузка передаётся одним подписанным запросом R2 с известной длиной и потоковым телом', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    expect(init?.method).toBe('PUT');
+    const headers = new Headers(init?.headers);
+    expect(headers.get('Content-Length')).toBe('6');
+    expect(headers.get('authorization')).toContain('AWS4-HMAC-SHA256');
+    expect(init?.body).toBeInstanceOf(ReadableStream);
+    expect(await new Response(init?.body).text()).toBe('abcdef');
+    return new Response(null, { status: 200 });
+  });
+  async function* parts() { yield Buffer.from('abc'); yield Buffer.from('def'); }
+  await make(fetch).putParts('files/exports/test', parts(), 6, 'text/plain');
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
 const now = () => new Date('2026-11-21T10:00:00Z');
 const make = (fetchImpl: typeof fetch = vi.fn()) =>
   createR2Storage({ endpoint: 'https://acct.r2.cloudflarestorage.com', bucket: 'hub', accessKeyId: 'AKID', secretAccessKey: 'secret', fetch: fetchImpl, now });

@@ -66,7 +66,7 @@ export type DocReusableBlocks = (blockId: string) => { name: string; href: strin
 /** Адрес файла решения по его идентификатору; null: файл показать нельзя. */
 export type DocImageSrc = (fileId: string) => string | null;
 
-type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean; expandDetails?: boolean };
+type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; articleLinks?: DocArticleLinks; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean; expandDetails?: boolean; eagerImages?: boolean };
 
 function TextRun({ node }: { node: TextNode }) {
   let out: ReactNode = node.text;
@@ -124,7 +124,7 @@ function ImageOnly({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element -- файл решения отдаёт портал после проверки прав, оптимизатор выключен
-    <img data-block={id} src={src} alt={alt} loading="lazy" className="max-w-full self-start rounded-control border border-border" />
+    <img data-block={id} src={src} alt={alt} loading={ctx.eagerImages ? 'eager' : 'lazy'} className="max-w-full self-start rounded-control border border-border" />
   );
 }
 
@@ -365,6 +365,7 @@ export function DocView({
   hideEmptySections = false,
   videoFrames = false,
   expandDetails = false,
+  eagerImages = false,
 }: {
   doc: SolutionDoc;
   labels: DocViewLabels;
@@ -380,8 +381,10 @@ export function DocView({
   videoFrames?: boolean;
   /** Страница печати (веха K3, задача Г3): свёрнутые блоки раскрыты, браузер не печатает содержимое закрытого details. */
   expandDetails?: boolean;
+  /** PDF: дождаться загрузки изображений со всех страниц до печати. */
+  eagerImages?: boolean;
 }) {
-  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks, videoFrames, expandDetails };
+  const ctx: Ctx = { labels, imageSrc, articleLinks, reusableBlocks, videoFrames, expandDetails, eagerImages };
   const blocks = hideEmptySections ? withoutEmptySections(doc.blocks) : doc.blocks;
   return (
     <div className={cn('flex flex-col gap-3 break-words [&_a]:text-link [&_a]:underline [&_code]:rounded-control [&_code]:bg-card-soft [&_code]:px-1', className)}>

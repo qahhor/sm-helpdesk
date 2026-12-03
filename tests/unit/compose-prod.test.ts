@@ -49,6 +49,13 @@ test('Caddy по разделу 13.4: сжатие, предел тела, за�
     expect(caddyfile).toContain(part);
 });
 
+test('Caddy допускает пакет K7 только для POST на адрес импорта', () => {
+  expect(caddyfile).toMatch(/@kb_import \{\s+method POST\s+path \/api\/kb\/imports\s+\}/);
+  expect(caddyfile).toMatch(/@other_requests \{\s+not \{\s+method POST\s+path \/api\/kb\/imports\s+\}\s+\}/);
+  expect(caddyfile).toMatch(/request_body @kb_import \{\s+max_size 27MB\s+\}/);
+  expect(caddyfile).toMatch(/request_body @other_requests \{\s+max_size 2MB\s+\}/);
+});
+
 test('фоновый процесс с теми же ограничениями, что портал: не root, только чтение, писать можно в /tmp', () => {
   const worker = services.worker as Record<string, unknown>;
   // Тот же образ, что у портала и миграций.
@@ -162,7 +169,7 @@ test('сторонние службы не получают новых прив�
 test('сети разделены: антивирус не достаёт до базы и портала, Caddy не достаёт до базы, у базы нет выхода наружу', () => {
   const nets = (name: string) => [...((services[name]?.networks as string[] | undefined) ?? [])].sort();
   expect(nets('caddy')).toEqual(['edge']);
-  expect(nets('web')).toEqual(['data', 'edge', 'embed', 'search']);
+  expect(nets('web')).toEqual(['data', 'edge', 'embed', 'export_print', 'search']);
   expect(nets('worker')).toEqual(['data', 'embed', 'scan', 'search']);
   // Typesense во внутренней сети с порталом и фоновым процессом, без базы и без выхода наружу (план W6, решение 16).
   expect(nets('typesense')).toEqual(['search']);
@@ -177,7 +184,7 @@ test('сети разделены: антивирус не достаёт до �
   // Каждая служба названа в какой-то сети: общей сети по умолчанию нет.
   for (const [name, service] of Object.entries(services)) expect(service.networks, name).toBeDefined();
   const networks = compose.networks as Record<string, { internal?: boolean } | null>;
-  expect(Object.keys(networks).sort()).toEqual(['data', 'edge', 'embed', 'models', 'scan', 'search']);
+  expect(Object.keys(networks).sort()).toEqual(['data', 'edge', 'embed', 'export_print', 'models', 'scan', 'search']);
   expect(networks.data?.internal).toBe(true);
   expect(networks.embed?.internal).toBe(true);
   expect(networks.search?.internal).toBe(true);
@@ -208,8 +215,9 @@ test('вторая копия портала описана теми же нас
   const web = services.web as Record<string, unknown>;
   const web2 = services.web2 as Record<string, unknown>;
   expect(web2.profiles).toEqual(['replica']);
-  for (const key of ['image', 'command', 'env_file', 'user', 'read_only', 'mem_limit', 'stop_grace_period', 'tmpfs', 'cap_drop', 'security_opt', 'networks', 'healthcheck', 'restart'])
+  for (const key of ['image', 'command', 'env_file', 'user', 'read_only', 'mem_limit', 'stop_grace_period', 'tmpfs', 'cap_drop', 'security_opt', 'healthcheck', 'restart'])
     expect(web2[key], key).toEqual(web[key]);
+  expect(web2.networks).toEqual((web.networks as string[]).filter((network) => network !== 'export_print'));
   expect(web2.ports).toBeUndefined();
 });
 
@@ -230,7 +238,7 @@ test('соединения с базой при двух копиях порта
 
 test('Caddy отвечает 405 на TRACE и TRACK до портала (ASVS 5.0.0, требование 13.4.4; план подготовки M9, задача 1)', () => {
   // Next.js отвечает на TRACE ошибкой 500: метод не поддерживается, но ответ выглядит как сбой.
-  expect(caddyfile).toMatch(/@trace method TRACE TRACK\n\s*respond @trace 405/);
+  expect(caddyfile).toMatch(/@trace method TRACE TRACK\r?\n\s*respond @trace 405/);
   // Отказ стоит выше проксирования: запрос до портала не доходит.
   expect(caddyfile.indexOf('respond @trace 405')).toBeLessThan(caddyfile.indexOf('reverse_proxy'));
 });

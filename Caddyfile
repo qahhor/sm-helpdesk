@@ -12,6 +12,9 @@
 	@trace method TRACE TRACK
 	respond @trace 405
 
+	@kb_export_internal path /api/internal/kb-export /api/internal/kb-export/*
+	respond @kb_export_internal 404
+
 	# Журнал доступа строками JSON (ТЗ 13.8): время ответа каждого запроса. Секреты и адреса с токенами в журнал
 	# не пишутся: одноразовые значения из адреса запроса вырезаются, заголовки с секретом вебхука Telegram и подписью
 	# вебхука почты удаляются, Referer и Location удаляются целиком (в них бывает адрес страницы с ?token=).
@@ -35,8 +38,21 @@
 	}
 
 	encode zstd gzip
-	# Файлы пойдут напрямую в хранилище, мимо портала.
-	request_body {
+	# Импорт разбирает пакет до 25 МиБ в портале. На остальных адресах вложения идут напрямую в хранилище.
+	@kb_import {
+		method POST
+		path /api/kb/imports
+	}
+	@other_requests {
+		not {
+			method POST
+			path /api/kb/imports
+		}
+	}
+	request_body @kb_import {
+		max_size 27MB
+	}
+	request_body @other_requests {
 		max_size 2MB
 	}
 

@@ -363,6 +363,13 @@ export const AUDIT_ACTIONS = [
   // Проверка качества Claude (веха K5, поток В; решение 14 плана K5): автор принял или отклонил замечание.
   'kb.quality_finding_resolved',
   'kb.export_requested',
+  'kb.import_requested',
+  'kb.import_started',
+  'kb.import_finished',
+  'kb.import_interrupted',
+  'kb.import_item_processed',
+  'kb.media_imported',
+  'kb.export_status',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

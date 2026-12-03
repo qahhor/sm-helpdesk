@@ -11,6 +11,10 @@ export async function seedEverything() {
     await pools.root.query(`insert into hdk_exports (requested_by, actor_kind, org_id, target, target_number, locale, format)
       values ($1, 'client', $2, 'article', 1, 'ru', 'pdf')`, [client.userId, client.actor.orgId]);
   }
+  await pools.root.query(`with run as (
+    insert into hdk_import_runs (space_id, source, locale, started_by)
+    select space_id, 'markdown', 'ru', $1 from hdk_spaces where code = 'help' returning run_id
+  ) insert into hdk_import_items (run_id, source_ref, status) select run_id, 'lesson.md', 'skipped' from run`, [f.l1.userId]);
   await pools.root.query(`insert into hdr_product_modules (code, name) values ('orders', '{"ru": "Заказы"}')`);
   await pools.root.query(`insert into hdc_settings (code, value) values ('ai.enabled', 'true')`);
   await pools.root.query(`insert into hdr_business_calendars (code, timezone, week_hours) values ('default', 'Asia/Tashkent', '{"0": null}')`);

@@ -64,6 +64,7 @@
     "jose": "6.2.18",
     "kysely": "0.29.9",
     "lucide-react": "1.77.0",
+    "micromark": "4.0.3",
     "next": "16.4.6",
     "next-intl": "4.15.3",
     "parse5": "8.1.1",

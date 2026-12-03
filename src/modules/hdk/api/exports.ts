@@ -3,13 +3,15 @@ import { sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
-import { writeAudit } from '@/modules/hdc/api';
+import { enqueue, writeAudit } from '@/modules/hdc/api';
+import { logEvent } from '@/lib/log';
 import { articleByNumberTx, readerLocales, sectionByNumberTx } from '../core/reader';
 import { HdkError } from '../error';
+import { ARTICLE_NUMBER_MAX } from '../pref';
 
 const exportInput = z.strictObject({
   target: z.enum(['article', 'section']),
-  number: z.int().positive(),
+  number: z.int().positive().max(ARTICLE_NUMBER_MAX),
   locale: z.enum(LOCALES),
   format: z.enum(['pdf', 'docx', 'markdown']),
 });
@@ -19,7 +21,7 @@ export async function requestKbExport(actor: ClientActor | StaffActor, input: un
   const parsed = exportInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   const { target, number, locale, format } = parsed.data;
-  return withActor(actor, async (tx) => {
+  const result = await withActor(actor, async (tx) => {
     const visible = target === 'article' ? await articleByNumberTx(tx, number, readerLocales(locale)) : await sectionByNumberTx(tx, number, locale);
     if (!visible) throw new HdkError('not_found');
     // У приложения есть INSERT только на эти четыре столбца. Остальные заполняет база.
@@ -37,4 +39,7 @@ export async function requestKbExport(actor: ClientActor | StaffActor, input: un
     });
     return { exportId, status: 'queued' as const };
   });
+  // При недоступной очереди сохранённое задание подберёт ежеминутный обход.
+  await enqueue('kb.export', {}).catch(() => logEvent('warn', 'kb.export_wake_failed', {}));
+  return result;
 }

@@ -1291,7 +1291,10 @@
           "metrics": "Metrics",
           "ops_backup": "Backup",
           "agent_token": "AI staff token",
-          "kb_export": "Knowledge base export"
+          "kb_export": "Knowledge base export",
+          "kb_import": "Knowledge base import",
+          "kb_import_item": "Imported material",
+          "kb_media": "Media library image"
         },
         "none": "none",
         "empty": "No entries for the selected period.",
@@ -1624,7 +1627,14 @@
             "ai_draft_requested": "Article draft requested from Claude",
             "translation_confirmed": "Machine translation of an article confirmed",
             "quality_finding_resolved": "Claude quality check finding applied or rejected",
-            "export_requested": "Knowledge base export requested"
+            "export_status": "Knowledge base export status changed",
+            "export_requested": "Knowledge base export requested",
+            "import_requested": "Knowledge base import requested",
+            "import_started": "Knowledge base import started",
+            "import_finished": "Knowledge base import finished",
+            "import_interrupted": "Knowledge base import interrupted",
+            "import_item_processed": "Import material processed",
+            "media_imported": "Image quarantine entry created"
           }
         },
         "words": {
@@ -6291,6 +6301,82 @@
           "rate_limited": "No more than 10 drafts with Claude per hour. Try again later."
         }
       },
+      "imports": {
+        "title": "Import materials",
+        "space": "Space",
+        "locale": "Content language",
+        "source": "Source",
+        "sources": {
+          "notion": "Notion export (ZIP)",
+          "markdown": "Markdown",
+          "docx": "DOCX",
+          "site": "Website pages"
+        },
+        "languages": {
+          "ru": "Russian",
+          "uz": "Uzbek",
+          "en": "English"
+        },
+        "upload": "File up to 25 MB",
+        "urls": "Page addresses",
+        "urlHint": "Enter up to 20 HTTPS URLs from allowed sites, one per line.",
+        "start": "Start import",
+        "starting": "Importing…",
+        "report": "Import report",
+        "retry": "Retry processing",
+        "refresh": "Refresh report",
+        "counts": "Created {created} drafts. Skipped {skipped}. Failed {failed}.",
+        "history": "Recent imports",
+        "empty": "No imports yet.",
+        "invalid": "Check the file format or the list of addresses.",
+        "interrupted": "The import was interrupted. Retry it from the report.",
+        "status": {
+          "queued": "Queued",
+          "running": "In progress",
+          "completed": "Complete",
+          "partial": "Partially complete",
+          "failed": "Failed",
+          "created": "Draft created",
+          "skipped": "Skipped"
+        },
+        "warnings": {
+          "file_invalid": "Could not read the file.",
+          "missing_image": "An image address is missing.",
+          "image_count_limit": "Images above the limit were skipped.",
+          "unsupported_image": "The image format is unsupported.",
+          "inline_limit": "Some inline content was skipped.",
+          "unsupported_link": "The link format is unsupported.",
+          "unsupported_nested_image": "An image inside a nested block was skipped.",
+          "list_item_limit": "Extra list items were skipped.",
+          "list_depth_limit": "List nesting was reduced.",
+          "list_content_limit": "Some list item content was skipped.",
+          "table_row_limit": "Extra table rows were skipped.",
+          "table_column_limit": "Extra table columns were skipped.",
+          "table_cell_limit": "Some table cell content was skipped.",
+          "block_depth_limit": "Block nesting was reduced.",
+          "heading_level_simplified": "The heading level was adjusted.",
+          "callout_limit": "Some callout content was skipped.",
+          "code_length_limit": "A long code block was shortened.",
+          "word_container_limit": "Word container nesting was reduced.",
+          "article_text_limit": "The document text exceeds 200 KB.",
+          "article_block_limit": "The document contains too many blocks.",
+          "input_size_limit": "The material exceeds the size limit.",
+          "invalid_markdown": "The Markdown could not be read.",
+          "unsupported": "A block or its formatting was simplified.",
+          "image_pending": "The image is awaiting scanning.",
+          "image_rejected": "The image failed scanning.",
+          "draft_failed": "Could not create the draft.",
+          "nothing_imported": "No materials found in the file.",
+          "document_limit_or_empty": "The document is empty or exceeds the editor limits.",
+          "source_unavailable": "The address is unavailable or blocked.",
+          "image_unavailable": "An image is unavailable or exceeds the size limit.",
+          "image_too_large": "An image exceeds 5 MB.",
+          "image_import_failed": "Could not queue the image for scanning. Retry processing.",
+          "link_unresolved": "A link could not be matched.",
+          "redirect_path_unavailable": "Redirecting this address requires configuration on the old site.",
+          "other": "Some content was simplified or skipped."
+        }
+      },
       "links": {
         "title": "Article links",
         "kb": "Knowledge",
@@ -7040,6 +7126,20 @@
     }
   },
   "kbReader": {
+    "export": {
+      "inCabinet": "Download from your account",
+      "sectionAction": "Download section “{name}”",
+      "format": "File format",
+      "start": "Prepare file",
+      "submitting": "Sending request",
+      "queued": "Request received",
+      "running": "Preparing file",
+      "failed": "Could not prepare the file. Please try again.",
+      "expired": "This file is no longer available. Request a new one.",
+      "unavailable": "Could not retrieve the file status.",
+      "download": "Download file",
+      "refresh": "Refresh status"
+    },
     "brand": "Help",
     "meta": {
       "title": "Smartup Help",
@@ -7113,6 +7213,8 @@
       "description": "New and updated articles of Smartup Help"
     },
     "print": {
+      "language": "Language: {language}",
+      "contents": "Contents",
       "link": "Print version",
       "button": "Print",
       "address": "Article address",

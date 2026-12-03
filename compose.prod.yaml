@@ -45,7 +45,7 @@ services:
     # embed к TEI (вектор запроса подсказки), search к Typesense (план W6, решение 16).
     cap_drop: ['ALL']
     security_opt: ['no-new-privileges:true']
-    networks: ['edge', 'data', 'embed', 'search']
+    networks: ['edge', 'data', 'embed', 'search', 'export_print']
     stop_grace_period: 20s
     # Писать процессу можно только сюда: временные файлы и кеш Next.js (Dockerfile).
     tmpfs: ['/tmp', '/app/.next/cache']
@@ -63,12 +63,16 @@ services:
   web2:
     <<: *web
     profiles: ['replica']
+    networks: ['edge', 'data', 'embed', 'search']
 
   # Фоновый процесс (решение 0028): задачи pg-boss под ролью hub_app, ограничения те же, что у портала.
   worker:
     image: ${HUB_IMAGE:?задайте HUB_IMAGE}
     restart: unless-stopped
     command: ['node', 'worker.mjs']
+    environment:
+      KB_EXPORT_RENDER_SOCKET: /run/kb-export/render.sock
+    volumes: ['export_socket:/run/kb-export:ro']
     # Ключ Claude API только у фонового процесса (ТЗ 13.5, решение 97; план M5, решение 3): файл .env.worker с
     # ANTHROPIC_API_KEY, AI_MODEL_FAST и AI_MODEL_QUALITY получает один этот контейнер. Нет файла: работа без AI.
     # Там же ключ записи индекса поиска TYPESENSE_WRITE_KEY (план W6, решение 3): у портала его нет.
@@ -90,6 +94,28 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       clamav: { condition: service_healthy }
+      export: { condition: service_started, required: false }
+
+  export:
+    image: ${KB_EXPORT_IMAGE:-smartuphub:kb-export}
+    restart: unless-stopped
+    init: true
+    user: '1001:1001'
+    read_only: true
+    mem_limit: ${KB_EXPORT_MEM_LIMIT:-1g}
+    cpus: 2
+    pids_limit: 384
+    shm_size: 128m
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777']
+    volumes: ['export_socket:/run/kb-export']
+    networks: ['export_print']
+    healthcheck:
+      test: ['CMD', 'node', '-e', "require('node:net').connect('/run/kb-export/render.sock').on('connect', function () { this.end(); })"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
 
   # Антивирус для вложений (раздел 13.3, решение 0027). Порт 3310 открыт только внутри сети compose (CLAMAV_HOST=clamav).
   # Закреплён по digest. Базы подписей на томе: первое обновление идёт несколько минут, поэтому готовности ждём до 10 минут.
@@ -295,6 +321,10 @@ networks:
   models: {}
   search:
     internal: true
+  export_print:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
 
 volumes:
   caddy_data: {}
@@ -302,6 +332,12 @@ volumes:
   clamav_db: {}
   tei_models: {}
   typesense_data: {}
+  export_socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: 'size=1m,uid=1001,gid=1001,mode=0700,noexec,nosuid,nodev'
 
 secrets:
   pg_superuser:

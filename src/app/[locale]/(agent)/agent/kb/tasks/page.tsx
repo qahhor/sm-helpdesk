@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { Fragment } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -14,6 +15,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { STATE_TONE } from '../_flow/tones';
 import { confirmVerifiedAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.kb.tasks.title');
 
 // "Мои задачи" сотрудника (веха K2, задача 7; UX-W-10, KB-20; ТЗ 18.6 SK1 шаг 4, 18.11 строка 4870; решение 18 плана
 // K2, решение 0214). Группы строит модуль hdk запросом по видимым пространствам. Проверка, последующая проверка и

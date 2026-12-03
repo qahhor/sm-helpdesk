@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -19,6 +20,8 @@ import { AgentMark } from '@/ui/components/AgentMark';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { STATE_TONE } from '../kb/_flow/tones';
 import { sectionPaths, spaceName } from '../kb/spaces/names';
+
+export const generateMetadata = localizedTitle('agent.solutions.title');
 
 // Решения (план M5, задача 3; UX-W-10): "Мои задачи" (мои черновики и мои решения на пересмотре) и список всех
 // решений с фильтрами по статусу, модулю, языку и "На пересмотр" (FR-SOL-19, решение 18); у каждого решения показы и

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -8,6 +9,8 @@ import { Alert } from '@/ui/components/alert';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { StaffLoginForm } from './StaffLoginForm';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('auth.staff.login.title');
 
 // Вход сотрудников Smartup: пароль и код второго фактора (FR-ID-09).
 export default async function StaffLoginPage({ searchParams }: PageProps<'/[locale]/staff/login'>) {

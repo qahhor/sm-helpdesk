@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -15,6 +16,8 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { editIdeaAction } from '../../actions';
+
+export const generateMetadata = localizedTitle('client.ideas.page.editTitle');
 
 // Правка своей идеи, пока она на модерации (план M7, задача 5, решение 5): заголовок, описание, модуль и показ
 // организации. Чужая или уже опубликованная идея: "Не найдено". Форма без скриптов.

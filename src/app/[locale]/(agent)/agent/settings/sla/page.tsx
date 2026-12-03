@@ -62,13 +62,42 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
         {error && error !== 'holidaysLine' && error !== 'stale_session' && (
           <Alert tone="danger">{t(error === 'forbidden' ? 'settings.sla.errors.forbidden' : 'settings.sla.errors.invalid_input')}</Alert>
         )}
-        {nextYearMissing && <Alert tone="info">{t('settings.sla.holidaysMissing', { year: year + 1 })}</Alert>}
+        {nextYearMissing && (
+          <Alert tone="info">
+            {t('settings.sla.holidaysMissing', { year: year + 1 })}{' '}
+            <a href={`#holidays-${year + 1}`} className="font-semibold underline">{t('settings.sla.editHolidays')}</a>
+          </Alert>
+        )}
         <p className="text-secondary-foreground">{t('settings.sla.intro')}</p>
 
         <section aria-labelledby="sla-policies" className="flex flex-col gap-3">
           <h2 id="sla-policies" className="text-lg font-semibold">
             {t('settings.sla.policiesTitle')}
           </h2>
+          <div className="grid grid-cols-2 gap-2 desktop:grid-cols-4">
+            {PRIORITIES.map((priority) => {
+              const policy = config.policies[priority];
+              return (
+                <a key={priority} href={`#fr-${priority}`} aria-label={priority.toUpperCase()}
+                  aria-describedby={`summary-${priority}`}
+                  className="min-w-0 rounded-card border border-border bg-card p-3 hover:bg-accent focus-visible:outline-ring">
+                  <span className="font-semibold underline">{priority.toUpperCase()}</span>
+                  <dl id={`summary-${priority}`} className="mt-2 grid gap-2 text-sm">
+                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.firstResponse')}</dt><dd>{policy.firstResponseMinutes}</dd></div>
+                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.resolution')}</dt><dd>{policy.resolutionDays !== null
+                      ? t('settings.sla.summaryDays', { value: policy.resolutionDays })
+                      : t('settings.sla.summaryMinutes', { value: policy.resolutionMinutes ?? 0 })}</dd></div>
+                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.clock')}</dt><dd>{t(policy.clock === 'business' ? 'settings.sla.clockBusiness' : 'settings.sla.clock24x7')}</dd></div>
+                  </dl>
+                </a>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm font-medium underline">
+            <a href="#sla-calendar">{t('settings.sla.calendarTitle')}</a>
+            <a href="#sla-holidays">{t('settings.sla.holidaysTitle')}</a>
+            <a href="#sla-pickup">{t('settings.sla.pickup.title')}</a>
+          </div>
           {PRIORITIES.map((priority) => {
             const policy = config.policies[priority];
             const kind = policy.resolutionDays !== null ? 'days' : 'minutes';
@@ -79,7 +108,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                       единица не помещались ни на 600, ни на 1280 (проверка интерфейса, второй проход, F2). */}
                   <form action={saveSlaPolicyAction} className="grid gap-3 laptop:grid-cols-2 laptop:items-end">
                     <input type="hidden" name="priority" value={priority} />
-                    <p className="font-semibold laptop:col-span-2">{priority.toUpperCase()}</p>
+                    <h3 className="font-semibold laptop:col-span-2">{priority.toUpperCase()}</h3>
                     <div className="flex flex-col gap-1">
                       <Label htmlFor={`fr-${priority}`}>{t('settings.sla.firstResponse')}</Label>
                       <Input id={`fr-${priority}`} name="firstResponseMinutes" type="number" min={1} required defaultValue={policy.firstResponseMinutes} />
@@ -103,7 +132,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                       </Select>
                     </div>
                     <Button type="submit" variant="secondary" className="justify-self-start">
-                      {t('settings.sla.save')}
+                      {t('settings.sla.savePriority', { priority: priority.toUpperCase() })}
                     </Button>
                   </form>
                 </CardContent>
@@ -129,8 +158,8 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                   {WEEK_ORDER.map((day) => {
                     const hours = config.calendar.week[day];
                     return (
-                      <div key={day} className="grid grid-cols-3 items-center gap-2">
-                        <label className="flex items-center gap-2 text-sm">
+                      <div key={day} className="grid grid-cols-2 items-center gap-2 tablet:grid-cols-3">
+                        <label className="col-span-2 flex items-center gap-2 text-sm tablet:col-span-1">
                           <input type="checkbox" name={`on${day}`} defaultChecked={hours !== null} className="size-4 accent-primary" />
                           {t(`settings.sla.days7.${day}`)}
                         </label>
@@ -141,7 +170,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                   })}
                 </fieldset>
                 <Button type="submit" variant="secondary" className="self-start">
-                  {t('settings.sla.save')}
+                  {t('settings.sla.saveCalendar')}
                 </Button>
               </form>
             </CardContent>
@@ -163,7 +192,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                     {t('settings.sla.holidaysHint')}
                   </p>
                   <Button type="submit" variant="secondary" className="self-start">
-                    {t('settings.sla.save')}
+                    {t('settings.sla.saveHolidays', { year: y })}
                   </Button>
                 </form>
               </CardContent>
@@ -198,7 +227,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                   ))}
                 </div>
                 <Button type="submit" className="self-start">
-                  {t('settings.sla.save')}
+                  {t('settings.sla.savePickup')}
                 </Button>
               </form>
             </CardContent>

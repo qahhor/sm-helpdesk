@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -13,6 +14,8 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+
+export const generateMetadata = localizedTitle('agent.digests.title');
 
 // Раздел "Сводки" (ТЗ 8.12 "Сводки", образец "Список"; FR-AGT-04, 07; план M8b, задача 10, решения 22, 23): сводки
 // AI-сотрудника новые сверху с датой, видом, автором и пометкой "не проверено" или "просмотрено". Видят все

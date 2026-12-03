@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
@@ -13,6 +14,8 @@ import { settingsNav } from '../../sections';
 import { retryAction } from './actions';
 import { InboundTable, OutboxTable } from './QueueTable';
 import { RetryForm } from './RetryForm';
+
+export const generateMetadata = localizedTitle('agent.settings.mail.queue.title');
 
 // "Очередь писем" (FR-ADM-08, ТЗ 13 "Почта"; план W9, задача 1, решения 1-3): отдельная страница раздела
 // "Уведомления и почта", только администратор портала (решение 0019). Вкладки и канал ссылками, листание по ключу.

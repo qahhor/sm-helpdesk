@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -15,6 +16,8 @@ import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createSpaceAction } from './actions';
 import { spaceName } from './names';
+
+export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
 // Пространства базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11 "/agent/kb ... настройки пространств"; решение 0193).
 // Страницу видит сотрудник с уровнем "Управляющий" хотя бы в одном пространстве, остальным "не найдено"; в списке

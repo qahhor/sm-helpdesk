@@ -73,6 +73,67 @@ test('Esc во фрейме закрывает панель, фокус возв
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('focus-me');
 });
 
+test('ошибки отправки отчёта видны с клавиатуры, описание остаётся для повтора', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/api/embed/tickets', async (route) => {
+    requests += 1;
+    if (requests === 1) await route.fulfill({ status: 503, json: {} });
+    else await route.fulfill({ status: 201, json: { number: 1234 } });
+  });
+  await openHost(page, { key, persona: widgetPersona() });
+  await page.evaluate(() => window.SmartupHub.open({ mode: 'report' }));
+  const frame = await widgetFrame(page, '/ru/embed/report');
+  const description = frame.getByLabel('Что вы делали перед ошибкой?');
+  const submit = frame.getByRole('button', { name: 'Отправить обращение' });
+
+  await submit.click();
+  await expect(description).toBeFocused();
+  await expect(description).toHaveAttribute('aria-invalid', 'true');
+  await expect(description).toHaveAccessibleDescription(/Опишите, что вы делали перед ошибкой/);
+  const text = 'Открыл заказ и нажал «Сохранить»';
+  await description.fill(text);
+  await expect(description).not.toHaveAttribute('aria-invalid', 'true');
+  await submit.click();
+  const summary = frame.getByRole('alert').filter({ hasText: 'Не получилось отправить' });
+  await expect(summary).toBeInViewport();
+  await expect(summary.locator('..')).toBeFocused();
+  await expect(description).toHaveValue(text);
+  await submit.click();
+  await expect(frame.getByTestId('widget-created')).toContainText('SUP-1234');
+  expect(requests).toBe(2);
+});
+
+test('после подтверждения известной проблемы сеть не повторяет обычное обращение', async ({ page }) => {
+  let releaseSuggestion!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseSuggestion = resolve; });
+  let attempts = 0;
+  await page.route('**/api/suggest', async (route) => {
+    await gate;
+    await route.fulfill({ json: { items: [], knownProblem: { number: 2, status: 'fixing', publicTitle: 'Проверка заказа', publicBody: '', workaround: null } } });
+  });
+  await page.route('**/api/embed/tickets', async (route) => {
+    attempts++;
+    await route.abort('internetdisconnected');
+  });
+  await page.route('**/api/embed/problems/affected', (route) => route.fulfill({ status: 201, json: { number: 1234 } }));
+  await openHost(page, { key, persona: widgetPersona() });
+  await page.evaluate(() => window.SmartupHub.open({ mode: 'report' }));
+  const frame = await widgetFrame(page, '/ru/embed/report');
+  await frame.getByLabel('Что вы делали перед ошибкой?').fill('Сохранил заказ');
+  await frame.getByRole('button', { name: 'Отправить обращение' }).click();
+  try {
+    await expect(frame.getByRole('status').filter({ hasText: /связи/i })).toBeVisible();
+  } finally {
+    releaseSuggestion();
+  }
+  await frame.getByRole('button', { name: 'Меня это тоже затронуло' }).click();
+  await expect(frame.getByTestId('widget-created')).toContainText('SUP-1234');
+  const duplicate = page.waitForRequest((r) => r.url().endsWith('/api/embed/tickets') && r.method() === 'POST', { timeout: 1000 }).then(() => true, () => false);
+  await frame.evaluate(() => window.dispatchEvent(new Event('online')));
+  expect(await duplicate).toBe(false);
+  expect(attempts).toBe(1);
+});
+
 test('тёмная тема и язык из init (UX-S-09)', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'тема одна на всех ширинах');
   await openHost(page, { key, persona: widgetPersona(), theme: 'dark', locale: 'uz' });

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { randomUUID } from 'node:crypto';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { assistantAnswersFirst } from '@/modules/hda/api/eligibility';
@@ -11,6 +12,8 @@ import { Alert } from '@/ui/components/alert';
 import { ticketQuestion } from '@/ui/kb/search-client';
 import { acceptOf } from '../status';
 import { NewTicketForm } from './NewTicketForm';
+
+export const generateMetadata = localizedTitle('client.tickets.new.title');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,6 +81,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
           fromWidget: t('new.fromWidget'),
           hours: t('new.hours'),
           submit: t('new.submit'),
+          sending: t('new.sending'),
           ideaLink: ti('ticketLink'),
           ideaLinkAction: ti('ticketLinkAction'),
           problem: {

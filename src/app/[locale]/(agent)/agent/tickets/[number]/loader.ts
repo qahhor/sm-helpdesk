@@ -1,6 +1,7 @@
+import { cache } from 'react';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
-import { DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, QUEUE_KEYS, QUEUE_SORTS, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
+import { DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
 import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
 import { DEV_TASK_ERROR_CODES, devTrackerMode, listRunnableMacros, readDevTaskForTicket } from '@/modules/hdw/api';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
@@ -20,11 +21,16 @@ const SOLUTION_ERROR_CODES = ['solution_not_resolved', 'solution_forbidden', 'so
 /** Отказы действий с известной проблемой (план M5c): код модуля проблем с приставкой problem_. */
 const PROBLEM_ERROR_CODES = HDP_ERROR_CODES.map((code) => `problem_${code}` as const);
 
-export type TicketPageSearch = { done?: string; error?: string; ch?: string; queue?: string; sort?: string; shown?: string };
+export type TicketPageSearch = { done?: string; error?: string; ch?: string; queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; shown?: string };
+
+// Метаданные и экран делят запрос только в пределах текущего рендера и актора.
+export const readAgentTicket = cache((staff: StaffContext, raw: string | null, shown: string | undefined) =>
+  raw ? getAgentTicket(staff, raw, { shown }) : null,
+);
 
 /** Всё, что нужно странице. Нет обращения с таким номером: null (страница отвечает "не найдено"). */
 export async function loadTicketPage(staff: StaffContext, raw: string | null, search: TicketPageSearch, locale: string) {
-  const ticket = raw ? await getAgentTicket(staff, raw, { shown: search.shown }) : null;
+  const ticket = await readAgentTicket(staff, raw, search.shown);
   if (!ticket) return null;
   const canWrite = staff.actor.staffRole !== 'product';
   const [assignable, modules, draft, templates, knownTags, macros] = canWrite
@@ -52,6 +58,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   const devTask = await readDevTaskForTicket(staff, ticket.number);
   const canDevelop = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
   const canHandOver = canDevelop && !devTask && ticket.mergedInto === null && (ticket.status === 'in_progress' || ticket.status === 'in_development');
+  const { queue: fromQueue, sort: fromSort } = readQueueLocation(search, 'mine');
   return {
     ticket,
     canWrite,
@@ -69,8 +76,8 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
     canHandOver,
     devMode: devTrackerMode(),
     // Очередь и сортировка, из которых открыто обращение (FR-AG-17): по ним "Отправить и к следующему".
-    fromQueue: QUEUE_KEYS.find((key) => key === search.queue) ?? 'mine',
-    fromSort: QUEUE_SORTS.find((key) => key === search.sort) ?? 'sla',
+    fromQueue,
+    fromSort,
     done: DONE.find((code) => code === search.done),
     error: [...HDT_ERROR_CODES, ...DEV_TASK_ERROR_CODES, ...SOLUTION_ERROR_CODES, ...PROBLEM_ERROR_CODES, ...CODE_ERROR_CODES].find((code) => code === search.error),
     // Сводка "что изменилось" для ошибки changed: три числа из адреса, ничего кроме чисел не принимается.

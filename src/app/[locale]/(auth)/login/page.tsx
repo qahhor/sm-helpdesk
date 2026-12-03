@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -14,6 +15,8 @@ import { LoginLinkForm } from './LoginLinkForm';
 import { ServerAddressForm } from './ServerAddressForm';
 import { firstParam } from '@/lib/search-params';
 import { WidgetFragmentCapture } from '@/ui/widget/WidgetFragmentCapture';
+
+export const generateMetadata = localizedTitle('auth.login.title');
 
 // Вход клиента (FR-ID-01..03). Клиент общего облака видит одну кнопку. Клиент выделенного сервера
 // один раз вводит адрес своего Smartup. Список серверов не показывается нигде.

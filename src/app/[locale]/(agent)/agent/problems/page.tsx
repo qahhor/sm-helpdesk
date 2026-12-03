@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -19,6 +20,8 @@ import { listSpikes } from '@/modules/hda/api/agent-jobs';
 import { createProblemAction } from './actions';
 import { SpikesBlock } from './SpikesBlock';
 import { PROBLEM_STATUS_TONE } from './status-tone';
+
+export const generateMetadata = localizedTitle('agent.problems.title');
 
 // Известные проблемы на рабочем месте (ТЗ 7.15, FR-ADM-12, FR-KP-10; план M5c, задача 2), образец "Список": статус,
 // модуль, обращений, организаций, последнее появление, поиск по номеру и названию обычной формой GET. Открытые

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { isHduError, requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
@@ -9,6 +10,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('agent.orgs.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3';

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { defaultQueueSort, queueHref } from '@/modules/hdt/queue-href';
+import { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref } from '@/modules/hdt/queue-href';
 
 // Ссылки страницы очередей (итоговая проверка волны 1, замечание F2). У очереди "Все" своя сортировка по умолчанию
 // (по последнему изменению), у остальных по сроку: ссылка не должна терять выбранную сортировку и не должна
@@ -49,4 +49,40 @@ test('листание по ключу: ссылка "Дальше" несёт �
   expect(queueHref(all, { after: key, page: 7 })).toBe(`/agent/queues?queue=all&after=${encodeURIComponent(key)}`);
   expect(queueHref(all, { queue: 'new', q: undefined, page: 1 })).toBe('/agent/queues?queue=new');
   expect(queueHref(all, { page: 1 })).toBe('/agent/queues?queue=all');
+});
+
+test('переход в обращение и назад сохраняет фильтр и страницу очереди', () => {
+  const tag = '01a20ab0-3c68-79e2-a4ae-1a2ec7e60c17';
+  const current = { queue: 'all', sort: 'sla', sortChosen: true, q: 'ИНН & склад', tag } as const;
+  const href = queueTicketHref(145, current, { page: 3 });
+  const params = new URL(href, 'https://example.test').searchParams;
+  expect(href.startsWith('/agent/tickets/SUP-145?')).toBe(true);
+  expect(queueReturnHref(Object.fromEntries(params))).toBe(queueHref(current, { page: 3 }));
+});
+
+test('возврат пропускает недопустимые и посторонние параметры', () => {
+  expect(queueReturnHref({ queue: '//example.test' })).toBe('/agent/queues');
+  const search = { queue: 'all', tag: 'bad', sort: 'invalid', after: 'bad', open: '12', page: '1.5' };
+  expect(queueReturnHref(search)).toBe('/agent/queues?queue=all');
+  expect(queueReturnHref({ queue: 'l2', sort: 'sla', q: ['one', 'two'] })).toBe('/agent/queues?queue=l2');
+});
+
+test('результат действия сохраняет очередь, сортировку, поиск, тег и листание', () => {
+  const tag = '01a20ab0-3c68-79e2-a4ae-1a2ec7e60c17';
+  const cursor = `2026-11-24T10:00:00.123456Z_${tag}`;
+  const source = `/ru/agent/tickets/SUP-145?queue=all&sort=updated&q=shop&tag=${tag}&after=${encodeURIComponent(cursor)}&done=old&shown=100&next=//example.test`;
+  for (const target of ['/ru/agent/tickets/SUP-145?done=status', '/ru/agent/tickets/SUP-146', '/ru/agent/queues?done=queue_done']) {
+    const actual = new URL(queueActionHref(target, source), 'https://example.test');
+    const expected = new URL(target, 'https://example.test');
+    expect(actual.pathname).toBe(expected.pathname);
+    expect(Object.fromEntries(actual.searchParams)).toEqual({ queue: 'all', sort: 'updated', q: 'shop', tag, after: cursor, ...Object.fromEntries(expected.searchParams) });
+  }
+});
+
+test('действие не переносит контекст с другого экрана или в редактор решения', () => {
+  const target = '/ru/agent/tickets/SUP-145?error=invalid_input';
+  const editor = '/ru/agent/solutions/52?done=from_ticket';
+  expect(queueActionHref(target, '/ru/agent/settings?queue=all')).toBe(target);
+  expect(queueActionHref(target, '/ru/agent/tickets/SUP-145?queue=all&queue=l2')).toBe(target);
+  expect(queueActionHref(editor, '/ru/agent/tickets/SUP-145?queue=all')).toBe(editor);
 });

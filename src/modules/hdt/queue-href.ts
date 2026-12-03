@@ -1,4 +1,4 @@
-import type { QueueKey, QueueSort } from './core/agent-queue-keys';
+import { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from './core/agent-queue-keys';
 
 // Модуль hdt: адреса страницы очередей сотрудника. У очереди "Все" сортировка по умолчанию своя (по последнему
 // изменению: по сроку вперёд вышли бы давно закрытые обращения), у остальных по сроку. Поэтому "сортировки нет
@@ -11,6 +11,65 @@ export type QueueLocation = { queue: QueueKey; sort: QueueSort; sortChosen: bool
 export type QueueTarget = { queue?: QueueKey; sort?: QueueSort; q?: string; tag?: string; page?: number; after?: string };
 
 export const defaultQueueSort = (queue: QueueKey): QueueSort => (queue === 'all' ? 'updated' : 'sla');
+
+const AFTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const TAG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+type QueueSearch = Partial<Record<'queue' | 'sort' | 'q' | 'tag' | 'page' | 'after', unknown>>;
+type QueuePagination = Pick<QueueTarget, 'after' | 'page'>;
+type QueueView = QueueLocation & QueuePagination & { page: number };
+
+export function readQueueLocation(params: QueueSearch, fallback: QueueKey = 'new'): QueueView {
+  const queue = QUEUE_KEYS.find((key) => key === params.queue) ?? fallback;
+  const chosen = QUEUE_SORTS.find((key) => key === params.sort);
+  const sort = chosen ?? defaultQueueSort(queue);
+  const q = typeof params.q === 'string' ? params.q.trim().slice(0, 200) || undefined : undefined;
+  const tag = typeof params.tag === 'string' && TAG.test(params.tag) ? params.tag : undefined;
+  const requestedPage = typeof params.page === 'string' ? Number(params.page) : 1;
+  const page = Number.isInteger(requestedPage) ? Math.max(1, Math.min(1000, requestedPage)) : 1;
+  const cursor = typeof params.after === 'string' ? params.after : '';
+  const after = sort === 'updated' && AFTER.test(cursor) && !Number.isNaN(Date.parse(`${cursor.slice(0, 23)}Z`)) ? cursor : undefined;
+  return { queue, sort, sortChosen: Boolean(chosen), q, tag, page, after };
+}
+
+export function queueReturnHref(search: QueueSearch): string {
+  if (!QUEUE_KEYS.some((key) => key === search.queue)) return '/agent/queues';
+  const location = readQueueLocation(search);
+  return queueHref(location, location);
+}
+
+export function queueTicketHref(number: number, current: QueueLocation, pagination: QueuePagination, shown?: number): string {
+  const query = new URLSearchParams(queueHref(current, pagination).split('?')[1]);
+  query.set('sort', current.sort);
+  if (shown !== undefined) query.set('shown', String(shown));
+  return `/agent/tickets/SUP-${number}?${query}`;
+}
+
+const TICKET_PATH = /^\/[a-z]{2}\/agent\/tickets\/(?:SUP-)?\d{1,12}$/i;
+const QUEUE_PATH = /^\/[a-z]{2}\/agent\/queues$/;
+const QUEUE_PARAMS = ['queue', 'sort', 'q', 'tag', 'page', 'after'] as const;
+
+export function ticketQueueLocation(path: string): QueueView | null {
+  const queryStart = path.indexOf('?');
+  if (queryStart === -1 || !TICKET_PATH.test(path.slice(0, queryStart))) return null;
+  const params = new URLSearchParams(path.slice(queryStart + 1));
+  const search = Object.fromEntries(QUEUE_PARAMS.map((key) => [key, params.getAll(key).length === 1 ? params.get(key) : undefined]));
+  return QUEUE_KEYS.some((key) => key === search.queue) ? readQueueLocation(search) : null;
+}
+
+/** Адрес результата действия берёт контекст только из текущего адреса обращения. */
+export function queueActionHref(target: string, source: string): string {
+  const [path, search] = target.split('?', 2) as [string, string?];
+  if (!TICKET_PATH.test(path) && !QUEUE_PATH.test(path)) return target;
+  const location = ticketQueueLocation(source);
+  if (!location) return target;
+  const query = new URLSearchParams(queueHref(location, location).split('?')[1]);
+  query.set('sort', location.sort);
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (!QUEUE_PARAMS.some((name) => name === key)) query.set(key, value);
+  }
+  return `${path}?${query}`;
+}
 
 /**
  * Адрес страницы очередей. Сортировка: заданная ссылкой; иначе в той же очереди текущая, а при переходе в другую

@@ -454,7 +454,7 @@ export async function snoozeTicket(ctx: StaffContext, input: unknown): Promise<v
 
 export type { SavedFilter } from '../core/agent-queues';
 export { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from '../core/agent-queue-keys';
-export { defaultQueueSort, queueHref, type QueueLocation, type QueueTarget } from '../queue-href';
+export { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, ticketQueueLocation, type QueueLocation, type QueueTarget } from '../queue-href';
 
 // --- Благодарности, не открывшие обращение (FR-TK-14; план M3, задача 13) ---
 
@@ -482,7 +482,19 @@ const NEXT_SCAN = 200;
  */
 export async function nextInQueue(ctx: StaffContext, input: unknown): Promise<number | null> {
   const data = parseInput(nextInput, input);
-  const rows = await queueRowsTx(ctx.actor, { queue: data.queue, sort: data.sort, offset: 0, limit: NEXT_SCAN });
+  const search = await searchOf(ctx, data.q);
+  if (search === 'too_short') return null;
+  if (data.after && data.sort !== 'updated') throw new HdtError('invalid_input');
+  const [modifiedKey, ticketId] = (data.after ?? '').split('_') as [string, string | undefined];
+  const rows = await queueRowsTx(ctx.actor, {
+    queue: data.queue,
+    sort: data.sort,
+    search,
+    tagId: data.tag,
+    offset: (data.page - 1) * QUEUE_PAGE_SIZE,
+    limit: NEXT_SCAN,
+    ...(data.after && ticketId ? { after: { modifiedKey, ticketId } } : {}),
+  });
   const index = rows.findIndex((row) => row.number === data.afterNumber);
   const next = index >= 0 ? rows[index + 1] : rows.find((row) => row.number !== data.afterNumber);
   return next?.number ?? null;

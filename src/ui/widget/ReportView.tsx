@@ -7,6 +7,7 @@ import { KnownProblemBanner } from '@/ui/components/KnownProblemBanner';
 import { AnnouncementBanner, DismissIcon } from '@/ui/components/AnnouncementBanner';
 import { Button } from '@/ui/components/button';
 import { FilePicker } from '@/ui/components/file-picker';
+import { FormError, revealError } from '@/ui/components/FormError';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
@@ -32,6 +33,7 @@ type Module = { id: string; code: string; name: string };
 type Suggestion = { number: number; slug: string; title: string; exact: boolean; orgCount: number | null };
 type Announcement = { id: string; kind: 'maintenance' | 'outage' | 'news'; title: string; body: string };
 type KnownProblem = { number: number; status: string; publicTitle: string; publicBody: string; workaround: { number: number; slug: string; title: string } | null };
+type ReportError = { field: 'description' | null; message: string };
 
 export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: number }) {
   const w = useWidget();
@@ -53,9 +55,15 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
   const [solution, setSolution] = useState<string | null>(null);
   const [created, setCreated] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReportError | null>(null);
   const [queued, setQueued] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const errorSummary = useRef<HTMLDivElement>(null);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (error) revealError(error.field === 'description' ? textarea.current : errorSummary.current);
+  }, [error]);
 
   useEffect(() => {
     if (key && created === null) saveDraft(browserDrafts(), key, { description });
@@ -116,31 +124,40 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
 
   const context = () => ({ moduleCode: hints.module, screen: hints.form, version: hints.appVersion, errorCode: hints.errorCode, errorText: hints.errorText });
   const submit = async () => {
-    if (description.trim() === '') return setError(l['report.errors.description'] ?? '');
+    if (inFlight.current) return;
+    if (description.trim() === '') {
+      setQueued(false);
+      setError({ field: 'description', message: l['report.errors.description'] ?? '' });
+      return;
+    }
+    inFlight.current = true;
     setSending(true);
     setError(null);
-    let response: Response;
     try {
-      response = await w.request('/api/embed/tickets', {
+      const response = await w.request('/api/embed/tickets', {
         body: { description, locale: w.locale, moduleId: chosen || undefined, attachmentIds, suggestSession: sessionId, context: context() },
-      });
-    } catch {
+      }).catch(() => null);
       // Нет сети: текст сохранён, отправка повторится сама (состояние "Нет связи", 8.13).
+      if (!response) {
+        setQueued(true);
+        return;
+      }
+      setQueued(false);
+      if (response.status === 201) {
+        const { number } = (await response.json()) as { number: number };
+        if (key) clearDraft(browserDrafts(), key);
+        setCreated(number);
+        w.ticketCreated(number);
+        return;
+      }
+      const code = ((await response.json().catch(() => null)) as { code?: string } | null)?.code ?? '';
+      setError({ field: null, message: l[`errors.${code}`] ?? l['report.errors.failed'] ?? '' });
+    } catch {
+      setError({ field: null, message: l['report.errors.failed'] ?? '' });
+    } finally {
+      inFlight.current = false;
       setSending(false);
-      setQueued(true);
-      return;
     }
-    setSending(false);
-    setQueued(false);
-    if (response.status === 201) {
-      const { number } = (await response.json()) as { number: number };
-      if (key) clearDraft(browserDrafts(), key);
-      setCreated(number);
-      w.ticketCreated(number);
-      return;
-    }
-    const code = ((await response.json().catch(() => null)) as { code?: string } | null)?.code ?? '';
-    setError(l[`errors.${code}`] ?? l['report.errors.failed'] ?? '');
   };
 
   // Повтор отправки при появлении сети. Слушатель ставится заново на каждой отрисовке, пока отправка ждёт: уходит
@@ -154,6 +171,9 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
 
   // "Меня это тоже затронуло": одно нажатие создаёт привязанное обращение; второе показывает номер уже созданного.
   const affected = async (number: number) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setQueued(false);
     setSending(true);
     setError(null);
     try {
@@ -168,10 +188,11 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
         if (response.status === 201) w.ticketCreated(result.number);
         return;
       }
-      setError(l['problems.failed'] ?? '');
+      setError({ field: null, message: l['problems.failed'] ?? '' });
     } catch {
-      setError(l['problems.failed'] ?? '');
+      setError({ field: null, message: l['problems.failed'] ?? '' });
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   };
@@ -207,6 +228,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
 
   const known = items.some((item) => item.exact);
   const hasError = Boolean(hints.errorCode || hints.errorText);
+  const descriptionError = error?.field === 'description' ? error.message : null;
   return (
     <div className="flex flex-col gap-5">
       <h1 className="text-xl font-bold">{l['report.title']}</h1>
@@ -255,8 +277,8 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
               : null
           }
         >
-          {error && <Alert tone="danger">{error}</Alert>}
-          <Button onClick={() => void affected(problem.number)} disabled={sending}>
+          {error?.field === null && <FormError ref={errorSummary}>{error.message}</FormError>}
+          <Button onClick={() => void affected(problem.number)} disabled={sending} aria-busy={sending || undefined}>
             {sending ? l['problems.sending'] : l['problems.affected']}
           </Button>
           <p className="text-sm">{l['problems.affectedHint']}</p>
@@ -273,24 +295,34 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          if (!uploading) void submit();
         }}
       >
         {queued && <Alert>{l['panel.offline']}</Alert>}
-        {error && <Alert tone="danger">{error}</Alert>}
+        {error?.field === null && <FormError ref={errorSummary}>{error.message}</FormError>}
         <div className="flex flex-col gap-1">
           <Label htmlFor="widget-description">{l['report.description']}</Label>
           <Textarea
             ref={textarea}
             id="widget-description"
+            required
             maxLength={20000}
             value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            aria-describedby="widget-description-hint"
+            onChange={(event) => {
+              setDescription(event.target.value);
+              if (descriptionError) setError(null);
+            }}
+            aria-invalid={descriptionError ? true : undefined}
+            aria-describedby={descriptionError ? 'widget-description-hint widget-description-error' : 'widget-description-hint'}
           />
           <p id="widget-description-hint" className="text-sm text-muted-foreground">
             {l['report.descriptionHint']}
           </p>
+          {descriptionError && (
+            <p id="widget-description-error" role="alert" className="break-words text-sm text-destructive-on-bg">
+              {descriptionError}
+            </p>
+          )}
         </div>
         {/* Подсказки стоят под полем описания, как в портале (проверка интерфейса, U14): появляясь во время ввода, они
             не сдвигают поле из-под пальца. */}
@@ -354,7 +386,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
           requestHeaders={w.authHeaders}
         />
         {uploading && <p className="text-sm text-muted-foreground">{l['files.busy']}</p>}
-        <Button type="submit" disabled={sending || uploading}>
+        <Button type="submit" disabled={sending || uploading} aria-busy={sending || undefined}>
           {sending ? l['report.sending'] : l['report.submit']}
         </Button>
       </form>

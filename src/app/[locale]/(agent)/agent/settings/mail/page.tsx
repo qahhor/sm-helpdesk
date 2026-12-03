@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { intakeAddress, listBlockedSenders, listSupportAddresses, readOncall } from '@/modules/hdn/api/mail-settings';
 import { mailQueueCounts } from '@/modules/hdn/api/mail-queue';
@@ -15,6 +16,8 @@ import { BlockedSenders } from './BlockedSenders';
 import { OncallForm } from './OncallForm';
 import { SupportAddresses } from './SupportAddresses';
 import { TimingsForm } from './TimingsForm';
+
+export const generateMetadata = localizedTitle('agent.settings.mail.title');
 
 // "Уведомления и почта" (FR-EM-14, FR-ADM-14; решения 8, 23, 24 вехи M4): только администратор портала (решение 0019).
 

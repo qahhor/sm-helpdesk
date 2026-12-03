@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutAction } from '@/app/[locale]/session-actions';
@@ -5,6 +6,8 @@ import { SignOutForm } from '@/ui/shell/SignOutForm';
 import { listMyOrganizations, requireSignedInClient } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+
+export const generateMetadata = localizedTitle('auth.gate.noOrganization.title');
 
 // Человек вошёл, но не состоит ни в одной действующей организации: Smartup не передал компанию,
 // участника отключили или организацию закрыли. Кабинет ему не открывается, выйти можно всегда.

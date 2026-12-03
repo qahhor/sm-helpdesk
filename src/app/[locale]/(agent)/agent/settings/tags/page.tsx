@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { listTags, TAG_COLORS, TAG_NAME_MAX } from '@/modules/hdr/api';
 import { tagUsage } from '@/modules/hdt/api';
@@ -14,6 +15,8 @@ import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../sections';
 import { deleteTagAction, updateTagAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.settings.tags.title');
 
 // "Теги" (FR-AUTO-13; план M8, задача 1, решение 8): тег создаёт сотрудник прямо на обращении, здесь администратор
 // переименовывает, перекрашивает и удаляет. Удаление снимает тег со всех обращений.

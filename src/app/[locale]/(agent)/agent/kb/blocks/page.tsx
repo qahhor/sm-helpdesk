@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -19,6 +20,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { spaceName } from '../spaces/names';
 import { createBlockAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
 // Повторно используемые блоки (веха K1, задача 6; KB-27, KB-66; решение 0206): список видимых сотруднику блоков с
 // языками и числом статей, где блок использован; новый блок создаёт автор (уровень 2) пространства-владельца.

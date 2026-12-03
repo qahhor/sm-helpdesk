@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { listCodeScans } from '@/modules/hda/api/code-knowledge';
@@ -8,6 +9,8 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { CodeTabs } from '../CodeTabs';
+
+export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.scans');
 
 // История сканирований кода (ТЗ FR-CODE-14, FR-ADM-15; план M8c, задача 4): дата, репозиторий, версия кода, числа
 // новых, изменённых и исчезнувших ошибок; у отклонённого отчёта правила, по которым он отклонён. Кода нет.

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -15,6 +16,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindRegulationAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.playbooks.title');
 
 // Памятки первой линии (FR-LINE-10) и регламенты поддержки (веха K4, поток Г, задача 11; KB-54; решение 0237).
 // Памятки этапа 1 переносятся в черновики регламентов во "Внутреннем" (hub kb:playbooks-transfer) и здесь только

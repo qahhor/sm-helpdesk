@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
@@ -16,6 +17,8 @@ import { serverFormLabels, widgetFormLabels } from '../form-labels';
 import { ServerForm } from '../ServerForm';
 import { WidgetForm } from '../WidgetForm';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('agent.settings.servers.title');
 
 const ERRORS = new Set(['invalid_input', 'server_taken', 'stale_session', 'forbidden', 'not_found']);
 const DONE = new Set(['added', 'saved', 'disabled', 'enabled']);

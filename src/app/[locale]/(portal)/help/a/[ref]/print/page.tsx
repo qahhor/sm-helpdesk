@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getEnv } from '@/env';
@@ -10,12 +10,13 @@ import { Alert } from '@/ui/components/alert';
 import { DocView } from '@/ui/doc/DocView';
 import { PrintArticle } from '@/ui/doc/PrintArticle';
 
+export const generateMetadata = localizedTitle('kbReader.print.link', { index: false, follow: false });
+
 // Версия для печати статьи в кабинете /{язык}/help/a/{номер}-{slug}/print (веха K3, задача Г3; решение 15 плана K3).
 // Только вошедший клиент: чтение то же, что у страницы статьи кабинета (clientHelpArticle), публичная и клиентская
 // статья. Архивная, закрытая и неверный номер дают "не найдено", прежний slug ведёт на действующий адрес печати (307,
 // как страница статьи кабинета). Оболочку кабинета скрывает правило globals.css по признаку PrintArticle. Закрыта от
 // индексации.
-export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 function safeDecode(value: string): string | null {
   try {

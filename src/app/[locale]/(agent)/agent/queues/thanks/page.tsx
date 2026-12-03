@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -6,6 +7,8 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
+
+export const generateMetadata = localizedTitle('agent.queues.thanks.title');
 
 // "Не открыли обращение" (FR-TK-14): ответы клиентов на решённые обращения, которые распознаны как благодарность
 // и обращение заново не открыли. Сотрудник проверяет, не пропущен ли за "спасибо" новый вопрос.

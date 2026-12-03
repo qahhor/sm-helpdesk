@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { getAgentTicket } from '@/modules/hdt/api';
+import { getAgentTicket, queueTicketHref, type QueueLocation, type QueueTarget } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
@@ -12,7 +12,7 @@ import { STATUS_TONE } from '@/ui/ticket-status';
 // Обращение рядом со списком (UX-A-01): только на широком экране. Стрелки в очереди открывают здесь соседнее
 // обращение, полная страница по кнопке. Просмотр рядом не отмечает визит: отметку ставит полная страница.
 
-export async function QueuePreview({ number, queue, sort, staff }: { number: number | null; queue: string; sort: string; staff: StaffContext }) {
+export async function QueuePreview({ number, location, staff }: { number: number | null; location: QueueLocation & Pick<QueueTarget, 'page' | 'after'>; staff: StaffContext }) {
   const t = await getTranslations('agent');
   const d = await getDates();
   const ticket = number ? await getAgentTicket(staff, number) : null;
@@ -46,7 +46,7 @@ export async function QueuePreview({ number, queue, sort, staff }: { number: num
                   <Markdown text={last.body} />
                 </div>
               )}
-              <Link href={`/agent/tickets/SUP-${ticket.number}?queue=${queue}&sort=${sort}`} className={buttonVariants({ variant: 'secondary' })}>
+              <Link href={queueTicketHref(ticket.number, location, location)} className={buttonVariants({ variant: 'secondary' })}>
                 {t('queues.preview.open')}
               </Link>
             </>

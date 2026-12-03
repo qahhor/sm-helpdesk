@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -18,6 +19,8 @@ import { FlowBar } from '../../_flow/FlowBar';
 import { ReviewNotes } from '../../_flow/ReviewNotes';
 import { decideReviewAction } from '../actions';
 import { BlockDiff } from './BlockDiff';
+
+export const generateMetadata = localizedTitle('agent.kb.review.title');
 
 // Страница рецензии статьи (веха K2, задача 7; ТЗ 18.9 строки 4562-4580, 18.11; UX-W-14, KB-20; решение 0214). Сюда
 // ведут "Мои задачи" и колокольчик (flowNoticePath). Читает сотрудник с уровнем 1 в пространстве статьи, остальным

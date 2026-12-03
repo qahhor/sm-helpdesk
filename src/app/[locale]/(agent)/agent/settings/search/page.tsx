@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { searchSettingsText, type SearchSettingKind } from '@/modules/hdk/api/search-settings';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -10,6 +11,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { saveSearchSettingAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.settings.search.title');
 
 // "Поиск" (план W6, задача 9; ответ владельца 0070, пункт 4): синонимы, словарь узбекского и курирование решений ведёт
 // администратор поддержки. Каждый набор сохраняется целиком своей формой; в Typesense он уходит за секунды задачей

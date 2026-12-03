@@ -1,9 +1,12 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { completeTelegramLoginAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('auth.telegram.title');
 
 // Страница ссылки входа из бота Telegram (FR-ID-14). Открытие страницы ничего не меняет: Telegram
 // открывает ссылки для предпросмотра, и ссылка от этого не сгорает. Входит только нажатие кнопки.

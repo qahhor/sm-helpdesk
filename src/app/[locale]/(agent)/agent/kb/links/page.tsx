@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -14,6 +15,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
+
+export const generateMetadata = localizedTitle('agent.kb.links.title');
 
 // "Ссылки статей" (веха K5, задача 12; UX-W-19, решение 18 плана K5, ответ владельца 0245): нерабочие ссылки
 // опубликованных статей видимых пространств по итогам ночного обхода и проверок по кнопке, новые первыми. Права и

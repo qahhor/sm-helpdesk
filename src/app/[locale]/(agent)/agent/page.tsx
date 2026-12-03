@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { queueSidebar } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -6,6 +7,8 @@ import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
+
+export const generateMetadata = localizedTitle('agent.home.title');
 
 /** Очереди, с которых сотрудник начинает день (проверка интерфейса, U12). */
 const HOME_QUEUES = ['mine', 'new', 'breached'] as const;

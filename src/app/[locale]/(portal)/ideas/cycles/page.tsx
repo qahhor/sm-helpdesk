@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -8,6 +9,8 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+
+export const generateMetadata = localizedTitle('client.ideas.cycles.title');
 
 // Отбор месяца у клиента (ТЗ FR-IDEA-16; план M7, задача 9, решение 17): обратный отсчёт до ближайшего 1-го числа
 // 09:00 по Ташкенту и архив прошлых выборов с объяснениями на языке клиента (иначе русское) и пометкой "без выбора".

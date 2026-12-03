@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
@@ -16,6 +17,8 @@ import { dismissHintsAction } from './actions';
 import { TicketList } from './tickets/TicketList';
 import { TAP_LINK } from '@/ui/tap';
 import { cn } from '@/ui/cn';
+
+export const generateMetadata = localizedTitle('client.home.title');
 
 // Главная кабинета клиента: один вопрос и одно главное действие (UX-C-01), три последних обращения,
 // подсказки первого входа до нажатия "Понятно" (UX-C-14), блок "Идея месяца" (ТЗ 8.3, план M7, задача 5) без скриптов:

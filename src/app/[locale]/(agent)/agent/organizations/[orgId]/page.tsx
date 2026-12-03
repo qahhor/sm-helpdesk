@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -15,6 +16,8 @@ import { canSeePilot, isPilotOrg } from '@/modules/hdt/api';
 import { Input } from '@/ui/components/input';
 import { firstParam } from '@/lib/search-params';
 import { Select } from '@/ui/components/select';
+
+export const generateMetadata = localizedTitle('agent.orgs.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3';

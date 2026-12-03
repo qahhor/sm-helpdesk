@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { KB_LEVEL_MAX, TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX } from '@/modules/hdk/api/constants';
@@ -15,6 +16,8 @@ import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { deleteTemplateAction } from '../actions';
 import { TemplateForm } from './TemplateForm';
+
+export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
 // Шаблон статьи (веха K1, задача 5; решение 0205): управляющий правит название, порядок и документ, удаляет шаблон не
 // по умолчанию; остальные сотрудники с уровнем 1 видят документ шаблона только для чтения.

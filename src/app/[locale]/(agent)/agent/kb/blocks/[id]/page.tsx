@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -24,6 +25,8 @@ import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { archiveBlockAction, publishBlockAction, saveBlockMetaAction } from '../actions';
 import { BlockDraftForm } from './BlockDraftForm';
 import { BlockReviewPanel } from './BlockReviewPanel';
+
+export const generateMetadata = localizedTitle('agent.kb.reusable.title');
 
 // Повторно используемый блок (веха K1, задача 6; KB-27, KB-66; решение 0206): название и аудитория, черновик и
 // опубликованная версия на каждом языке, статьи, где блок использован. Пишет автор (уровень 2) пространства-владельца,

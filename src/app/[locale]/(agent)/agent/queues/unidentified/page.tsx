@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -9,6 +10,8 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
 import { BindPanel } from './BindPanel';
+
+export const generateMetadata = localizedTitle('agent.queues.unidentified.title');
 
 // "Неопознанные" (FR-EM-04, решения 12-14 вехи M4): письма с адресов, которых портал не узнал. Слева список (номер,
 // от кого, тема), справа панель привязки выбранного письма.

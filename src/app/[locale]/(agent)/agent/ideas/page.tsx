@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -17,6 +18,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { IDEA_STATUS_TONE } from '../../../idea-status';
+
+export const generateMetadata = localizedTitle('agent.ideas.title');
 
 // Идеи на рабочем месте (ТЗ 8.11, FR-IDEA-15; план M7, задача 6), образец "Список": вкладки "Модерация" (от старых к
 // новым), "Все" (фильтры статуса, модуля, организации и поиск по заголовку обычной формой GET). Организация автора

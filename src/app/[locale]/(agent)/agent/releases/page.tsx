@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -15,6 +16,8 @@ import { buttonVariants } from '@/ui/components/button';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { ReleaseForm, type ReleaseEditorLabels } from './ReleaseForm';
 import { ReleasePublication } from './ReleasePublication';
+
+export const generateMetadata = localizedTitle('ReleaseEditor.heading');
 
 export default async function ReleasesPage({ params, searchParams }: {
   params: Promise<{ locale: string }>;

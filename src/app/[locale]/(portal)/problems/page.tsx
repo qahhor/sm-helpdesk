@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -7,6 +8,8 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+
+export const generateMetadata = localizedTitle('client.problems.page.title');
 
 // Страница "Известные проблемы" для вошедших клиентов (ТЗ FR-KP-09, 12.1; план M5c, задача 4, решение 16): активные и
 // исправленные за последние 30 суток, только публичные название, описание, статус и обходной путь. Без счётчиков и

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -5,6 +6,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../../sections';
 import { macroEditorProps } from '../editor-props';
 import { MacroEditor } from '../MacroEditor';
+
+export const generateMetadata = localizedTitle('agent.settings.macros.editor.newTitle');
 
 // Новый макрос (FR-AG-15). Сохраняется включённым: он сразу появляется в меню на странице обращения.
 export default async function NewMacroPage() {

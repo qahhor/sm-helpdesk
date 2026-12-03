@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -17,6 +18,8 @@ import { deleteWebhookAction, sendTestAction } from '../actions';
 import { secretLabels, webhookFormProps } from '../form-labels';
 import { RotateSecret } from '../RotateSecret';
 import { WebhookForm } from '../WebhookForm';
+
+export const generateMetadata = localizedTitle('agent.settings.webhooks.form.editTitle');
 
 // Адрес вебхука (FR-AUTO-10, FR-ADM-11; план M8, задача 5): правка, смена секрета, проверочная отправка и журнал
 // доставок. Секрет на страницу не выводится: только сразу после смены, из ответа на действие.

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -23,6 +23,8 @@ import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { ArticleComments } from '../../_reader/ArticleComments';
 import { ArticleFeedback } from '../../_reader/ArticleFeedback';
 
+export const generateMetadata = localizedTitle('kbReader.brand', { index: false, follow: false });
+
 // Страница решения для вошедшего клиента (ТЗ 8.3 "Страница решения"; план M5, задача 4; FR-SOL-15, 17, решения 9, 11,
 // 12, 16). Текст только из hdk_published (CLAUDE.md): модуль, пометки перевода, оценка и комментарии. Черновик,
 // внутреннее и несуществующее решение неразличимы: "не найдено". Снятое решение: "Решение больше не действует" с
@@ -34,7 +36,6 @@ import { ArticleFeedback } from '../../_reader/ArticleFeedback';
 // подсказки по-прежнему даёт точка входа этапа 1 (clientSolutionPage). Ссылки-блоки получают заголовок только у статей
 // вида для чтения (clientHelpArticleLinks). Адрес с прежним slug перенаправляется кодом 307. В поиск страница не
 // попадает (noindex).
-export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

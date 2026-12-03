@@ -1,5 +1,6 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { cache, type ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import {
   ALLOWED_FILE_EXTENSIONS,
@@ -48,19 +49,32 @@ function safeDecode(value: string): string | null {
 
 type Attachment = Pick<AttachmentView, 'attachmentId' | 'fileName' | 'scanStatus' | 'rejectReason' | 'isImage'>;
 
-export default async function TicketPage({
-  params,
-  searchParams,
-}: {
+type TicketProps = {
   params: Promise<{ number: string }>;
   searchParams: Promise<{ done?: string; error?: string; created?: string; shown?: string }>;
-}) {
+};
+
+// Метаданные читают тот же результат в пределах запроса и не раскрывают недоступные обращения.
+const readTicket = cache((client: Awaited<ReturnType<typeof requireClientActor>>, raw: string, shown: string | undefined) =>
+  getTicket(client, raw, { shown }),
+);
+
+export async function generateMetadata({ params, searchParams }: TicketProps): Promise<Metadata> {
+  const client = await requireClientActor();
+  const raw = safeDecode((await params).number);
+  const ticket = raw === null ? null : await readTicket(client, raw, (await searchParams).shown);
+  const t = await getTranslations();
+  const title = ticket ? `SUP-${ticket.number}` : t('client.nav.tickets');
+  return { title: `${title} | ${t('common.appName')}` };
+}
+
+export default async function TicketPage({ params, searchParams }: TicketProps) {
   const client = await requireClientActor();
   const raw = safeDecode((await params).number);
   // Испорченная последовательность %XX в адресе: такого обращения нет.
   if (raw === null) notFound();
   const query = await searchParams;
-  const ticket = await getTicket(client, raw, { shown: query.shown });
+  const ticket = await readTicket(client, raw, query.shown);
   const t = await getTranslations('client.tickets');
   const tt = await getTranslations('client.tez');
   if (!ticket) {

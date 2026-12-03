@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -10,6 +11,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { reviewAiAnswerAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.aiReview.title');
 
 // "Разбор ответов AI" (FR-AI-16, экран "Сводки и разбор ответов AI"; план M5b, задача 8). Три списка: ответы,
 // отмеченные сотрудниками как неверные, ответы в обращениях с оценкой ниже 4 и последние ответы за две недели для

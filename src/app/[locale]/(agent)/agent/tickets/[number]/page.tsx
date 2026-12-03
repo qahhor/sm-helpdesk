@@ -1,8 +1,9 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { renderTemplate } from '@/modules/hdr/api';
-import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, TRANSFER_REASONS } from '@/modules/hdt/api';
+import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, queueReturnHref, TRANSFER_REASONS } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
@@ -30,7 +31,7 @@ import { CodeKnowledgeBlock } from './CodeKnowledgeBlock';
 import { SolutionBlock } from './SolutionBlock';
 import { RelatedSolutions } from './RelatedSolutions';
 import { SimilarTickets } from './SimilarTickets';
-import { loadTicketPage, type TicketPageSearch } from './loader';
+import { loadTicketPage, readAgentTicket, type TicketPageSearch } from './loader';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
 import { TicketTimeline } from './Timeline';
@@ -60,7 +61,17 @@ function contextLines(context: unknown): [(typeof CONTEXT_FIELDS)[number], strin
   });
 }
 
-export default async function AgentTicketPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<TicketPageSearch> }) {
+type TicketProps = { params: Promise<{ number: string }>; searchParams: Promise<TicketPageSearch> };
+
+export async function generateMetadata({ params, searchParams }: TicketProps): Promise<Metadata> {
+  const staff = await requireStaffActor();
+  const ticket = await readAgentTicket(staff, safeDecode((await params).number), (await searchParams).shown);
+  const t = await getTranslations();
+  const title = ticket ? `SUP-${ticket.number}` : t('agent.queues.title');
+  return { title: `${title} | ${t('common.appName')}` };
+}
+
+export default async function AgentTicketPage({ params, searchParams }: TicketProps) {
   const staff = await requireStaffActor();
   const search = await searchParams;
   const t = await getTranslations('agent');
@@ -91,7 +102,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
     <>
       <PageHeader
         title={`${label}  ${ticket.title}`}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: '/agent/queues' }, { label }]}
+        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: queueReturnHref(search) }, { label }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
       {/* grid-cols-1: на телефоне колонка не шире окна, даже если содержимое боковой колонки длиннее (план M9, решение 24). */}
@@ -169,7 +180,7 @@ export default async function AgentTicketPage({ params, searchParams }: { params
           />
           <SeenMark ticketId={ticket.ticketId} />
           <PresenceBar number={ticket.number} labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string }} />
-          <TicketTimeline ticket={ticket} from={{ queue: search.queue, sort: search.sort }} canFlag={canWrite} translations={translations} />
+          <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} />
           {canWrite && macros.length > 0 && (
             <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy') }} />
           )}

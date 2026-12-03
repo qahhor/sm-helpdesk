@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -11,6 +12,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { CommentBody } from '@/ui/reader/Comments';
 import { moderateCommentAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.kb.comments.title');
 
 // Очередь модерации комментариев клиентов к статьям (веха K3, задача В2; KB-04, KB-60, K-T9; ТЗ 18.8 "Модерация:
 // уровень 3"; решение 0232). В очереди комментарии пространств, где у сотрудника уровень не ниже 3: остальным список

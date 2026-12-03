@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { isLocale, LOCALES, type Locale } from '@/i18n/locales';
@@ -12,6 +13,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
 import { spaceName } from '../spaces/names';
+
+export const generateMetadata = localizedTitle('agent.kb.translations.title');
 
 // Списки работы переводчика (веха K5, поток А, задача 3; KB-22, SK3 шаг 1; решение 4 плана K5; образец "Список" 18.9):
 // "Нужен перевод" (нет опубликованного перевода на язык), "Устарели" (оригинал изменился после перевода) и

@@ -1,9 +1,12 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { clientReleases } from '@/modules/hdk/api/release-reader';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { ReleaseList } from '@/ui/reader/ReleaseList';
 import { changeSubscription } from './actions';
+
+export const generateMetadata = localizedTitle('releaseReader.title');
 
 export default async function ClientReleasesPage() {
   const t = await getTranslations();

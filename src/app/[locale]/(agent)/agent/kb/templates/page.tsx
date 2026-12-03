@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -17,6 +18,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createTemplateAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
 // Шаблоны статей (веха K1, задача 5; KB-31, UX-W-12; решение 0205). Видит сотрудник с уровнем 1 хотя бы в одном
 // пространстве (шаблоны общие), остальным "не найдено". Создаёт и правит управляющий (уровень 5 хотя бы в одном

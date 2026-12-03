@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { firstParam } from '@/lib/search-params';
 import { listNotifications } from '@/modules/hdn/api/notifications';
@@ -5,6 +6,8 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { NotificationsList } from '@/ui/components/NotificationsList';
 import { moreHrefOf, notificationItems, notificationLabels } from '../../notifications-view';
 import { markAllClientAction, openClientNotificationAction } from './actions';
+
+export const generateMetadata = localizedTitle('common.notifications.title');
 
 // Уведомления клиента (FR-NT-03): что произошло по его обращениям и обращениям, на которые он подписан.
 export default async function ClientNotificationsPage({ searchParams }: PageProps<'/[locale]/notifications'>) {

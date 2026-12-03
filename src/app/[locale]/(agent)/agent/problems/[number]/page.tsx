@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -25,6 +26,8 @@ import { DEVELOPMENT_ROLES } from '@/modules/hdt/api';
 import { addSignatureAction, problemDevTaskLinkAction, problemDevTaskStatusAction, problemDevTaskUnlinkAction, prepareBroadcastAction, problemShownAction, problemStatusAction, problemTranslationAction, removeSignatureAction, requestTranslationAction, saveProblemAction } from '../actions';
 import { PROBLEM_STATUS_TONE } from '../status-tone';
 import { AgentDraftBlock } from './AgentDraftBlock';
+
+export const generateMetadata = localizedTitle('agent.problems.title');
 
 // Карточка известной проблемы (ТЗ 8.12 "Известная проблема", образец "Карточка"; FR-KP-01, 02, 10, FR-ADM-12; план M5c,
 // задача 2). Слева вкладки "Описание", "Обращения", "Обновления", справа сведения FR-KP-10 и сигнатуры. Внутреннее

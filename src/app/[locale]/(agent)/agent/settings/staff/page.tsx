@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
@@ -18,7 +19,15 @@ import { firstParam } from '@/lib/search-params';
 import { Select } from '@/ui/components/select';
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
-const cell = 'px-3 py-2';
+const recordRow = 'grid min-w-0 gap-2 border-b border-border p-4 last:border-b-0 laptop:table-row laptop:h-row';
+function RecordCell({ label, children }: { label?: string; children: ReactNode }) {
+  return (
+    <td role="cell" className="block min-w-0 wrap-anywhere laptop:table-cell laptop:px-3 laptop:py-2">
+      {label && <span aria-hidden className="block text-xs text-secondary-foreground laptop:hidden">{label}</span>}
+      {children}
+    </td>
+  );
+}
 const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset']);
 const NO_MAIL: Record<string, { done: string; command: string }> = {
   invitedNoMail: { done: 'invited', command: 'hub staff:create --email <email> --name <name> --role <role>' },
@@ -189,46 +198,46 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
           </Card>
         )}
 
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={head}>{ts('columns.name')}</th>
-                <th scope="col" className={head}>{ts('columns.email')}</th>
-                <th scope="col" className={head}>{ts('columns.role')}</th>
-                <th scope="col" className={head}>{ts('columns.secondFactor')}</th>
-                <th scope="col" className={head}>{ts('columns.state')}</th>
-                <th scope="col" className={head}>
+        <Card className="relative min-w-0 overflow-x-auto">
+          <table role="table" className="block w-full text-sm laptop:table">
+            <thead role="rowgroup" className="sr-only laptop:not-sr-only">
+              <tr role="row" className="border-b border-border">
+                <th role="columnheader" scope="col" className={head}>{ts('columns.name')}</th>
+                <th role="columnheader" scope="col" className={head}>{ts('columns.email')}</th>
+                <th role="columnheader" scope="col" className={head}>{ts('columns.role')}</th>
+                <th role="columnheader" scope="col" className={head}>{ts('columns.secondFactor')}</th>
+                <th role="columnheader" scope="col" className={head}>{ts('columns.state')}</th>
+                <th role="columnheader" scope="col" className={head}>
                   <span className="sr-only">{ts('columns.actions')}</span>
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup" className="block laptop:table-row-group">
               {rows.map((row) => (
-                <tr key={row.userId} className="h-row border-b border-border last:border-b-0">
-                  <td className={`${cell} font-medium`}>
-                    {row.name}
+                <tr role="row" key={row.userId} className={recordRow}>
+                  <RecordCell label={ts('columns.name')}>
+                    <span className="font-medium">{row.name}</span>
                     {row.isSelf && <span className="ms-2 text-xs font-normal text-secondary-foreground">{ts('self')}</span>}
-                  </td>
-                  <td className={`${cell} wrap-anywhere`}>{row.email}</td>
-                  <td className={cell}>
+                  </RecordCell>
+                  <RecordCell label={ts('columns.email')}>{row.email}</RecordCell>
+                  <RecordCell label={ts('columns.role')}>
                     {roles[row.role] ?? row.role}
                     {row.isLead && <span className="block text-xs text-secondary-foreground">{ts('lead')}</span>}
-                  </td>
-                  <td className={cell}>{ts(`secondFactor.${row.hasSecondFactor ? 'on' : 'off'}`)}</td>
-                  <td className={cell}>
+                  </RecordCell>
+                  <RecordCell label={ts('columns.secondFactor')}>{ts(`secondFactor.${row.hasSecondFactor ? 'on' : 'off'}`)}</RecordCell>
+                  <RecordCell label={ts('columns.state')}>
                     <StatusLabel tone={row.state === 'active' ? 'green' : 'gray'}>{ts(`states.${row.state}`)}</StatusLabel>
-                  </td>
-                  <td className={cell}>
-                    {!row.isSelf && <div className="flex justify-end">{openWith(row, {}, ts('manage'))}</div>}
-                  </td>
+                  </RecordCell>
+                  <RecordCell>
+                    {!row.isSelf && <div className="flex laptop:justify-end">{openWith(row, {}, ts('manage'))}</div>}
+                  </RecordCell>
                 </tr>
               ))}
             </tbody>
           </table>
         </Card>
 
-        <Card className="overflow-x-auto">
+        <Card className="relative min-w-0 overflow-x-auto">
           <CardHeader>
             <h2 className="text-base font-semibold">{ts('invitationsTitle')}</h2>
           </CardHeader>
@@ -237,24 +246,24 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
               <p className="text-sm text-secondary-foreground">{ts('noInvitations')}</p>
             </CardContent>
           ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th scope="col" className={head}>{ts('invitationColumns.email')}</th>
-                  <th scope="col" className={head}>{ts('invitationColumns.role')}</th>
-                  <th scope="col" className={head}>{ts('invitationColumns.expiresOn')}</th>
-                  <th scope="col" className={head}>{ts('invitationColumns.state')}</th>
+            <table role="table" className="block w-full text-sm laptop:table">
+              <thead role="rowgroup" className="sr-only laptop:not-sr-only">
+                <tr role="row" className="border-b border-border">
+                  <th role="columnheader" scope="col" className={head}>{ts('invitationColumns.email')}</th>
+                  <th role="columnheader" scope="col" className={head}>{ts('invitationColumns.role')}</th>
+                  <th role="columnheader" scope="col" className={head}>{ts('invitationColumns.expiresOn')}</th>
+                  <th role="columnheader" scope="col" className={head}>{ts('invitationColumns.state')}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="block laptop:table-row-group">
                 {invitations.map((invitation) => (
-                  <tr key={invitation.invitationId} className="h-row border-b border-border last:border-b-0">
-                    <td className={`${cell} wrap-anywhere`}>{invitation.email}</td>
-                    <td className={cell}>{roles[invitation.role]}</td>
-                    <td className={cell}>{formatDateTime(invitation.expiresOn, locale)}</td>
-                    <td className={cell}>
+                  <tr role="row" key={invitation.invitationId} className={recordRow}>
+                    <RecordCell label={ts('invitationColumns.email')}>{invitation.email}</RecordCell>
+                    <RecordCell label={ts('invitationColumns.role')}>{roles[invitation.role]}</RecordCell>
+                    <RecordCell label={ts('invitationColumns.expiresOn')}>{formatDateTime(invitation.expiresOn, locale)}</RecordCell>
+                    <RecordCell label={ts('invitationColumns.state')}>
                       <StatusLabel tone="orange">{ts('waiting')}</StatusLabel>
-                    </td>
+                    </RecordCell>
                   </tr>
                 ))}
               </tbody>

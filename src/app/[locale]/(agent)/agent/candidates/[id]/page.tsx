@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -16,6 +17,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { candidateToDraftAction, mergeCandidateAction, rejectCandidateAction } from '../actions';
+
+export const generateMetadata = localizedTitle('agent.candidates.title');
 
 // Карточка кандидата (ТЗ 8.12, FR-CAND-04, 09; план M5c, задача 10, решение 29): черновик AI с подсветкой находок
 // (телефоны, почта и другие), обращения-источники только сотрудникам, похожее опубликованное решение по вектору и

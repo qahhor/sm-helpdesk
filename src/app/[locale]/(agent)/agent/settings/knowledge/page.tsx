@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { aiDailyLimitSetting } from '@/modules/hda/api/settings';
 import { aiAuthoringSetting } from '@/modules/hdk/api/ai-authoring';
@@ -14,6 +15,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { saveAiAuthoringAction, saveAiLimitAction, saveAllowedDomainsAction, saveProductVersionAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.settings.knowledge.title');
 
 // "Решения" (план M5, задача 4; FR-SOL-04): разрешённые домены ссылок. Ссылка решения на другой домен не публикуется
 // вовсе; ссылки внутрь портала разрешены всегда. Пустой список: внешние ссылки не публикуются. Там же суточный предел

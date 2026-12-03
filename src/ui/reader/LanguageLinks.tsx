@@ -1,5 +1,6 @@
 'use client';
 
+import { useSearchParams } from 'next/navigation';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { usePathname } from '@/i18n/navigation';
 import { cn } from '@/ui/cn';
@@ -11,13 +12,14 @@ import { readerPathInLocale } from './paths';
  */
 export function LanguageLinks({ locale, names, label, className }: { locale: Locale; names: Record<Locale, string>; label: string; className?: string }) {
   const path = usePathname();
+  const search = useSearchParams();
   return (
     <nav aria-label={label} data-testid="reader-languages" className={className}>
       <ul className="flex items-center">
         {LOCALES.map((code) => (
           <li key={code}>
             <a
-              href={readerPathInLocale(code, path)}
+              href={readerPathInLocale(code, path, search)}
               hrefLang={code}
               lang={code}
               aria-current={code === locale ? 'true' : undefined}

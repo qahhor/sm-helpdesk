@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -6,6 +7,8 @@ import { settingsNav } from '../../sections';
 import { ruleEditorProps } from '../editor-props';
 import { RuleEditor } from '../RuleEditor';
 import { EMPTY_DRAFT } from '../rule-draft';
+
+export const generateMetadata = localizedTitle('agent.settings.rules.editor.newTitle');
 
 // Новое правило автоматизации (FR-AUTO-01). Сохраняется выключенным: сначала пробный прогон, потом включение в списке.
 export default async function NewRulePage() {

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -11,6 +12,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveMacroAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.settings.macros.title');
 
 // "Макросы" (FR-AG-15, UX-A-16, FR-ADM-10; план M8, задача 6): макросы в порядке, в котором их видит сотрудник
 // в меню на странице обращения. Новый макрос и правка открываются в редакторе.

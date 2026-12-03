@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ExportActions } from '@/ui/reader/ExportActions';
@@ -58,6 +59,8 @@ import type { VersionLabels } from './workspace/version-labels';
 import { StaffNotes } from './workspace/panels/StaffNotes';
 import { QualityPanel, type QualityPanelLabels } from './workspace/panels/QualityPanel';
 import { plainQualityReport } from './workspace/panels/quality-report';
+
+export const generateMetadata = localizedTitle('agent.solutions.title');
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
 // сотрудника", автосохранение, история версий с возвратом и ссылка на предпросмотр. product видит текст только для

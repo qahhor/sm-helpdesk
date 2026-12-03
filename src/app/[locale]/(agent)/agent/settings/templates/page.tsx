@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { listActiveModules, listAllTemplates } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -8,6 +9,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { TemplateForm } from './TemplateForm';
+
+export const generateMetadata = localizedTitle('agent.settings.templates.title');
 
 // "Шаблоны ответов" (FR-AG-06): заготовки на языках портала, вызываются кодом после "/" в поле ответа.
 // Ведёт администратор, сотрудники только вставляют.

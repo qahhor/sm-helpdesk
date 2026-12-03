@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -18,6 +19,8 @@ import { ruleEditorProps } from '../editor-props';
 import { RuleEditor } from '../RuleEditor';
 import { draftOf } from '../rule-draft';
 import { actionTexts } from '../run-text';
+
+export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
 // Правило автоматизации: редактор, пробный прогон и журнал срабатываний (FR-AUTO-01, 08, 09; план M8, задача 4).
 // Журнал показывает итог и действия каждого срабатывания, по 50 строк, новые сверху.

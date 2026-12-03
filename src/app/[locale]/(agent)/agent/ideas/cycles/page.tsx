@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -12,6 +13,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { IDEA_STATUS_TONE } from '../../../../idea-status';
 import { DecisionForm } from './DecisionForm';
+
+export const generateMetadata = localizedTitle('agent.ideas.cycles.title');
 
 // Отбор месяца на рабочем месте (ТЗ FR-IDEA-09, 10; план M7, задача 9, решения 16, 17): текущая пятёрка со снимком
 // и живыми счётчиками, выбор с объяснением на трёх языках (машинный черновик только для сотрудника) и архив отборов.

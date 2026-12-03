@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -17,6 +18,8 @@ import { Select } from '@/ui/components/select';
 import { spaceName } from '../spaces/names';
 import { MediaGrid } from './MediaGrid';
 import { MediaUpload } from './MediaUpload';
+
+export const generateMetadata = localizedTitle('agent.kb.media.title');
 
 // Медиатека (веха K1, задачи 4 и 8; KB-41, UX-W-18; решения 0204, 0208): изображения видимых пространств и видимых
 // статей, отбор по пространству и тексту, описание на трёх языках и версия Smartup, удаление неиспользованного,

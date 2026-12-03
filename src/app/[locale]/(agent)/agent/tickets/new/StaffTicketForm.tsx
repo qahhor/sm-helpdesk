@@ -1,12 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/ui/components/button';
+import { FormError, revealError } from '@/ui/components/FormError';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
+import { submitKept } from '@/ui/submit-kept';
 import { createForClientAction } from './actions';
 
 // Форма обращения за клиента (FR-AG-08): участник выбранной организации, поля как у клиента, приоритет можно
@@ -31,6 +33,7 @@ export type StaffTicketLabels = {
   visibility: string;
   locale: string;
   submit: string;
+  sending: string;
   busy: string;
   files: FilePickerLabels;
 };
@@ -54,6 +57,11 @@ type Props = {
 export function StaffTicketForm(props: Props) {
   const { orgId, labels } = props;
   const [uploading, setUploading] = useState(false);
+  const [error, action, pending] = useActionState(createForClientAction, null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) revealError(errorRef.current);
+  }, [error]);
   const extra = useMemo(() => ({ orgId }), [orgId]);
   const select = (id: string, name: string, label: string, options: Option[], defaultValue: string, required = true) => (
     <div className="flex flex-col gap-1">
@@ -68,7 +76,11 @@ export function StaffTicketForm(props: Props) {
     </div>
   );
   return (
-    <form action={createForClientAction} className="flex flex-col gap-4">
+    <form action={action} onSubmit={(event) => {
+      if (pending || uploading) event.preventDefault();
+      else submitKept(event, action);
+    }} className="flex flex-col gap-4">
+      {error && <FormError ref={errorRef}>{error.message}</FormError>}
       <input type="hidden" name="orgId" value={orgId} />
       {select('new-author', 'authorId', labels.author, props.members, props.members[0]?.value ?? '')}
       <div className="flex flex-col gap-1">
@@ -108,8 +120,8 @@ export function StaffTicketForm(props: Props) {
       </div>
       <FilePicker accept={props.accept} maxFiles={props.maxFiles} labels={labels.files} onBusyChange={setUploading} presignExtra={extra} />
       {uploading && <p className="text-sm text-muted-foreground">{labels.busy}</p>}
-      <Button type="submit" disabled={uploading} className="self-end">
-        {labels.submit}
+      <Button type="submit" disabled={uploading || pending} aria-busy={pending || undefined} className="self-end">
+        {pending ? labels.sending : labels.submit}
       </Button>
     </form>
   );

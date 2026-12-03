@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -17,6 +18,8 @@ import { eventParentAction, revokeTokenAction } from '../actions';
 import { tokenFormProps } from '../form-labels';
 import { TokenForm } from '../TokenForm';
 import { STATE_TONES } from '../TokenList';
+
+export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
 // Токен AI-сотрудника (экран 8.12; план M8b, задача 3, решения 27-29): перечень инструментов, адреса, предел и срок,
 // отметка "для событий", отзыв одним действием с подтверждением и журнал вызовов страницами по 50. Журнал без

@@ -1,16 +1,15 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import {
-  defaultQueueSort,
   HDT_ERROR_CODES,
   listQueue,
-  QUEUE_KEYS,
   QUEUE_SORTS,
   queueHref,
-  type QueueKey,
+  queueTicketHref,
+  readQueueLocation,
   queueSidebar,
-  type QueueSort,
   type QueueTarget,
   TRANSFER_REASONS,
 } from '@/modules/hdt/api';
@@ -34,39 +33,23 @@ import { QueueNav } from './QueueNav';
 import { QueuePreview } from './QueuePreview';
 import { QueueKeys } from './QueueKeys';
 
+export const generateMetadata = localizedTitle('agent.queues.title');
+
 // Очереди рабочего места (FR-AG-01, FR-AG-10, FR-AG-14, FR-AG-18, UX-A-08, UX-A-09; экран 8.4 "Очередь").
 // Слева очереди со счётчиками и сохранённые списки, справа поиск, сортировка и таблица по ближайшему сроку.
 
 type Search = { queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; done?: string; error?: string; open?: string };
-/** Ключ листания: время изменения с микросекундами и идентификатор обращения. Иное значение из адреса не берётся. */
-const AFTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** Тег в адресе: идентификатор из справочника. Иное значение не берётся. */
-const TAG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
-
-const pick = <T extends string>(value: string | undefined, allowed: readonly T[], fallback: T): T =>
-  value && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
 
 export default async function QueuesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const d = await getDates();
   const params = await searchParams;
-  const queue = pick<QueueKey>(params.queue, QUEUE_KEYS, 'new');
-  // "Все" по умолчанию по последнему изменению: по сроку вперёд вышли бы давно закрытые обращения, а сортировка
-  // всей базы без индекса медленная (аудит 23.11.2026, находка P2).
-  const sort = pick<QueueSort>(params.sort, QUEUE_SORTS, defaultQueueSort(queue));
-  const sortChosen = QUEUE_SORTS.some((key) => key === params.sort);
-  const q = params.q?.trim() ? params.q.trim().slice(0, 200) : undefined;
-  const page = Math.max(1, Math.min(1000, Number(params.page) || 1));
-  // Очередь по последнему изменению листается по ключу последней строки, остальные по номеру страницы.
-  const after = sort === 'updated' && params.after && AFTER.test(params.after) && !Number.isNaN(Date.parse(`${params.after.slice(0, 23)}Z`)) ? params.after : undefined;
+  const location = readQueueLocation(params);
+  const { queue, sort, sortChosen, q, tag, page, after } = location;
   const canWrite = staff.actor.staffRole !== 'product';
-  // Фильтр по тегу (FR-AUTO-13): выбирается в очереди "Все", листание его сохраняет.
-  const tag = params.tag && TAG.test(params.tag) ? params.tag : undefined;
   const [list, sidebar, tags, assignable] = await Promise.all([
     listQueue(staff, { queue, sort, q, tag, ...(after ? { after } : { page }) }),
     queueSidebar(staff),
@@ -76,7 +59,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const { counts, filters, unidentified } = sidebar;
   const locale = await getLocale();
   const openNumber = Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
-  const href = (next: QueueTarget) => queueHref({ queue, sort, sortChosen, q, tag }, next);
+  const href = (next: QueueTarget) => queueHref(location, next);
   const slaText = (minutesLeft: number | null) => {
     const label = slaLabelKey(minutesLeft);
     return t(`queues.sla.${label.key}`, { value: label.value });
@@ -214,7 +197,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                       )}
                       <td className={cn(cell, 'whitespace-nowrap')}>
                         <Link
-                          href={`/agent/tickets/SUP-${row.number}?queue=${queue}&sort=${sort}`}
+                          href={queueTicketHref(row.number, location, location)}
                           className="font-semibold text-link hover:underline"
                           data-row-link
                           data-preview={`/${locale}${href(after ? { after } : { page })}&open=${row.number}`}
@@ -306,7 +289,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             </form>
           </details>
         </div>
-        <QueuePreview number={openNumber} queue={queue} sort={sort} staff={staff} />
+        <QueuePreview number={openNumber} location={location} staff={staff} />
       </div>
       <QueueKeys />
     </>

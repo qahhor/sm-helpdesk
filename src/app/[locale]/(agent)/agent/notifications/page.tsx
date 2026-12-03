@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { firstParam } from '@/lib/search-params';
 import { listNotifications } from '@/modules/hdn/api/notifications';
@@ -6,6 +7,8 @@ import { NotificationsList } from '@/ui/components/NotificationsList';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { moreHrefOf, notificationItems, notificationLabels } from '../../../notifications-view';
 import { markAllStaffAction, openStaffNotificationAction } from './actions';
+
+export const generateMetadata = localizedTitle('common.notifications.title');
 
 // Уведомления сотрудника (FR-NT-03): упоминания, ответы клиентов, нарушения сроков, вернувшиеся отложенные.
 export default async function StaffNotificationsPage({ searchParams }: PageProps<'/[locale]/agent/notifications'>) {

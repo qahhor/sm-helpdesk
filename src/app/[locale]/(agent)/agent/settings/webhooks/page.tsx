@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -10,6 +11,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
+
+export const generateMetadata = localizedTitle('agent.settings.webhooks.title');
 
 // "Вебхуки" (FR-AUTO-10, FR-ADM-11; план M8, задача 5): список разрешённых адресов. Портал вызывает только адреса
 // из этого списка. Секрет подписи здесь не показывается никогда.

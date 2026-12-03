@@ -125,4 +125,6 @@ test('"Отправить и к следующему": следующее обр
   expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', afterNumber: mine[2] })).toBeNull();
   // Текущего в очереди уже нет (ответ увёл его из "Новых"): берётся первое другое.
   expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', afterNumber: t.bPrivate.number })).toBe(mine[0]);
+  // Поиск по одному номеру не ведёт к обращению за пределами отфильтрованного списка.
+  expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', q: `SUP-${mine[0]}`, afterNumber: mine[0] })).toBeNull();
 });

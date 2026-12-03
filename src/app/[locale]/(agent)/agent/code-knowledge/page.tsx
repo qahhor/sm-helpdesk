@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
@@ -13,6 +14,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { CodeTabs } from './CodeTabs';
 import { CODE_STATUS_TONE } from './status-tone';
+
+export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
 // Очередь "Знания из кода" (ТЗ 8.12, FR-CODE-03, FR-CODE-15, FR-ADM-15; план M8c, задача 4, решения 23, 24): записи
 // каталога ошибок черновиками, новые и изменённые с прошлого сканирования выделены; показатель пользы за 30 дней.

@@ -4,7 +4,7 @@ import { requestKbExport } from '@/modules/hdk/api/exports';
 import { downloadKbExport, getKbExportStatus } from '@/modules/hdk/api/export-access';
 import { processNextKbExport, expireKbExports } from '@/modules/hdk/api/export-jobs';
 import { pools } from './helpers/db';
-import { article, readerStaff, section } from './helpers/kb-reader';
+import { article, docWith, readerStaff, section, uploadImage } from './helpers/kb-reader';
 import { seedTwoOrgs } from './isolation/fixture';
 
 let storage: MemoryStorage;
@@ -74,4 +74,20 @@ test('состав выгрузки раздела, владелец, повто
   await expireKbExports();
   expect(storage.objects.size).toBe(0);
   expect((await getKbExportStatus(f.aUser.actor, exportId))?.status).toBe('expired');
+});
+
+test('изображение без чистой проверки пропускается, выгрузка готова без него', async () => {
+  const f = await seedTwoOrgs();
+  const staff = await readerStaff();
+  const clean = await uploadImage(staff, storage);
+  const bad = await uploadImage(staff, storage);
+  const a = await article(staff, { title: 'Склад со снимками', audience: 'clients', doc: docWith({ text: 'Текст про склад', images: [{ fileId: clean.mediaId }, { fileId: bad.mediaId }] }) });
+  await pools.root.query("update hdk_media set scan_status = 'rejected' where media_id = $1", [bad.mediaId]);
+  const { exportId } = await requestKbExport(f.aUser.actor, { target: 'article', number: a.number, locale: 'ru', format: 'markdown' });
+  expect(await processNextKbExport()).toBe(true);
+  expect((await getKbExportStatus(f.aUser.actor, exportId))?.status).toBe('ready');
+  const markdown = await new Response((await downloadKbExport(f.aUser.actor, exportId))!.body).text();
+  expect(markdown).toContain('Текст про склад');
+  expect(markdown).toContain(`[image-${clean.mediaId}]: <data:image/png;base64,`);
+  expect(markdown).not.toContain(`[image-${bad.mediaId}]: <data:`);
 });

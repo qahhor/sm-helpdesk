@@ -95,12 +95,14 @@ export async function exportSource(actor: ExportReader, target: ExportTarget, or
     return { model, versions: copies.map((c) => c.versionId), ids: [...fileIds] };
   });
   if (!selected) return null;
-  const media = selected.ids.length ? await withActor(actor.type === 'client' ? system : actor, (tx) => tx.select({
+  const found = selected.ids.length ? await withActor(actor.type === 'client' ? system : actor, (tx) => tx.select({
     id: kbMedia.mediaId, key: kbMedia.storageKey, mime: kbMedia.mime, size: kbMedia.size, hash: kbMedia.sha256,
     scan: kbMedia.scanStatus, audience: kbMedia.audience,
   }).from(kbMedia).where(inArray(kbMedia.mediaId, selected.ids)).orderBy(kbMedia.mediaId)) : [];
-  if (media.length !== selected.ids.length || media.some((m) => m.scan !== 'clean' || !MEDIA_STORED_PREFIXES.some((p) => m.key.startsWith(p))
-    || m.size > MEDIA_MAX_BYTES || (actor.type === 'client' && m.audience !== 'public' && m.audience !== 'clients'))) return null;
+  // Изображение без чистой проверки, вне хранилища статей или закрытое для читателя в файл не попадает, а выгрузка
+  // продолжается без него, как страница статьи (решение 0253). Прежде одно такое изображение роняло весь раздел.
+  const media = found.filter((m) => m.scan === 'clean' && MEDIA_STORED_PREFIXES.some((p) => m.key.startsWith(p))
+    && m.size <= MEDIA_MAX_BYTES && (actor.type !== 'client' || m.audience === 'public' || m.audience === 'clients'));
   const fingerprint = createHash('sha256').update(JSON.stringify([selected.model, selected.versions, media])).digest('hex');
   return { model: selected.model, media, fingerprint };
 }

@@ -24,6 +24,10 @@ import {
   publicSuggestTitles,
 } from '@/modules/hdk/api/public';
 import { clientHelpArticle, clientHelpArticleLinks, clientHelpHome, clientHelpSection } from '@/modules/hdk/api/reader';
+import { exportPrintHtml } from '@/modules/hdk/api/export-print-view';
+import { exportSource, readExportImage } from '@/modules/hdk/core/export-source';
+import { prepareTransferFile } from '@/modules/hdk/transfer/export-file';
+import { readTransferZip } from '@/modules/hdk/transfer/zip';
 import { HdkError } from '@/modules/hdk/error';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 
@@ -143,6 +147,27 @@ async function answerFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, z
   });
 }
 
+/**
+ * Выгрузка статьи или раздела (веха K7, K-T2, K-T13; решение 0253). Путь собирает файл тем же кодом, что фоновый
+ * процесс: источник выгрузки от читателя (exportSource), затем Markdown, DOCX целиком или страница печати PDF, которую
+ * получил бы браузер контейнера export (его в тестах нет). Повторную проверку прав в обработчике задания и выдачу файла
+ * только заказчику проверяет tests/integration/kb-export-processing.test.ts: читатель реестра подставной, без учётной
+ * записи, обработчик его не найдёт.
+ */
+async function exportFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, target: 'article' | 'section', format: 'markdown' | 'docx' | 'pdf'): Promise<string> {
+  const number = target === 'article' ? probe.articleNumber : probe.sectionNumber;
+  if (number === null) return '';
+  const source = await exportSource(actor as ClientActor, { target, targetNumber: number, locale });
+  if (!source) return '';
+  if (format === 'pdf') return exportPrintHtml(source.model, new Set(source.media.map((m) => m.id)));
+  const file = await prepareTransferFile(format, source.model, source.media, readExportImage);
+  const chunks: Uint8Array[] = [];
+  for await (const part of file.parts) chunks.push(part);
+  const bytes = Buffer.concat(chunks);
+  if (format === 'markdown') return bytes.toString('utf8');
+  return [...readTransferZip(bytes).entries()].map(([name, data]) => `${name}\n${Buffer.from(data).toString('utf8')}`).join('\n');
+}
+
 export const KB_LEAK_PATHS: LeakPath[] = [
   // --- Веха K3, поток А: открытая зона (api/public.ts). Читает всегда посетитель, актор не используется. ---
   { name: 'publicHome', zone: 'public', fetch: (_actor, locale) => answer(() => publicHome({ locale })) },
@@ -191,4 +216,11 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   // функции, что страница статьи; сама страница проверена браузерным тестом kb-print.spec.ts. ---
   { name: 'publicArticlePage печать', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },
   { name: 'clientHelpArticle печать', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientHelpArticle(help(actor), { ref: articleRefOf(probe), locale })) },
+  // --- Веха K7: выгрузка статьи и раздела в трёх форматах (K-T2, K-T13, K-I9). Только кабинет: посетитель не выгружает. ---
+  { name: 'requestKbExport article markdown', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'article', 'markdown') },
+  { name: 'requestKbExport article docx', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'article', 'docx') },
+  { name: 'requestKbExport article pdf', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'article', 'pdf') },
+  { name: 'requestKbExport section markdown', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'section', 'markdown') },
+  { name: 'requestKbExport section docx', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'section', 'docx') },
+  { name: 'requestKbExport section pdf', zone: 'help', fetch: (actor, locale, probe) => exportFlow(actor, locale, probe, 'section', 'pdf') },
 ];

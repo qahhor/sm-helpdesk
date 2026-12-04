@@ -5,6 +5,8 @@ import type { StaffActor } from '@/db/with-actor';
 // модуль пользователей (hdu/api/session.ts).
 
 export type StaffContext = {
+  /** Абсолютный срок временной локальной сессии по паролю. */
+  passwordAccessUntil?: number;
   actor: StaffActor;
   user: { id: string; name: string; email: string };
   /** Руководитель своей линии. Прав на данные сверх роли не даёт. */

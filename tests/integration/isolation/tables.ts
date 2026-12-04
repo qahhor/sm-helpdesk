@@ -289,7 +289,9 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // Отметки ночного обхода ссылок (проход исправлений K5, миграция 0238; решение 0244): когда обход последний раз прошёл
   // опубликованную версию. Читает и пишет только система, удаления нет (каскад с версией; проверяет kb-link-check.test.ts).
   hdk_link_sweeps: { client: 'none', app: IU },
-  // INSERT разрешён только для столбцов цели, формата и языка.
+  // Выгрузка и импорт (веха K7, миграции 0239-0241). Права приложения здесь только на всю таблицу: INSERT и UPDATE
+  // hdk_exports и hdk_import_runs и UPDATE hdk_import_items выданы на отдельные столбцы, их точный набор закрепляет
+  // tests/integration/kb-exports.test.ts (решение 0253). Удалять строки приложению нельзя.
   hdk_exports: { client: 'own-user' },
   hdk_import_runs: { client: 'none' },
   hdk_import_items: { client: 'none', app: ['insert'] },

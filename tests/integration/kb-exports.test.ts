@@ -69,3 +69,26 @@ test('за час читатель ставит не больше 30 выгру�
   }
   await expect(requestKbExport(f.aUser.actor, input)).rejects.toMatchObject({ code: 'rate_limited' });
 });
+
+test('права приложения на столбцы таблиц выгрузки и импорта точно такие, как в миграциях 0239-0241', async () => {
+  // Набор изоляции (isolation/tables.ts) видит только права на всю таблицу. Права на отдельные столбцы этих таблиц
+  // закреплены здесь: новый столбец с правом записи без правки теста не пройдёт (решение 0253).
+  const { rows } = await pools.owner.query(`select table_name, privilege_type, string_agg(column_name, ',' order by column_name) as columns
+    from information_schema.column_privileges where grantee = 'hub_app' and table_schema = 'public'
+      and table_name in ('hdk_exports', 'hdk_import_runs', 'hdk_import_items') and privilege_type in ('INSERT', 'UPDATE')
+    group by table_name, privilege_type order by table_name, privilege_type`);
+  const columns = (list: string) => list.split(' ').sort().join(',');
+  const importItemColumns = (await pools.owner.query(`select string_agg(column_name, ',' order by column_name) as c
+    from information_schema.columns where table_schema = 'public' and table_name = 'hdk_import_items'`)).rows[0].c as string;
+  expect(rows).toEqual([
+    { table_name: 'hdk_exports', privilege_type: 'INSERT', columns: columns('target target_number locale format') },
+    { table_name: 'hdk_exports', privilege_type: 'UPDATE', columns: columns('status attempt lease_id lease_until next_attempt_on manifest_hash article_numbers storage_key expires_at') },
+    { table_name: 'hdk_import_items', privilege_type: 'INSERT', columns: importItemColumns },
+    { table_name: 'hdk_import_items', privilege_type: 'UPDATE', columns: columns('title article_id status warnings old_path') },
+    { table_name: 'hdk_import_runs', privilege_type: 'INSERT', columns: columns('space_id source locale filename upload urls') },
+    { table_name: 'hdk_import_runs', privilege_type: 'UPDATE', columns: columns('status counts upload media_refs lease_id lease_until') },
+  ]);
+  const deletes = await pools.owner.query(`select c.relname from pg_class c where c.relname in ('hdk_exports', 'hdk_import_runs', 'hdk_import_items')
+    and (has_table_privilege('hub_app', c.oid, 'DELETE') or has_table_privilege('hub_auth', c.oid, 'INSERT') or has_table_privilege('hub_auth', c.oid, 'UPDATE'))`);
+  expect(deletes.rows).toEqual([]);
+});

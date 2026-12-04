@@ -102,7 +102,15 @@ test.each(['compose.prod.yaml', 'compose.export.yaml'])('%s isolates the print n
   const compose = parse(readFileSync(file, 'utf8'), { merge: true });
   const participants = Object.entries<{ networks?: string[] }>(compose.services)
     .filter(([, service]) => service.networks?.includes('export_print')).map(([name]) => name);
-  expect(participants.sort()).toEqual(['export', 'web']);
+  // Браузер печати видит только шлюз печати, а не портал целиком (K-T14, решение 0253).
+  expect(participants.sort()).toEqual(['export', 'export-gate']);
+  const gate = compose.services['export-gate'];
+  expect(gate.image).toBe(compose.services.caddy?.image ?? gate.image);
+  expect(gate.image).toMatch(/^caddy:[0-9.]+@sha256:/);
+  expect(gate.read_only).toBe(true);
+  expect(gate.cap_drop).toEqual(['ALL']);
+  for (const key of ['ports', 'env_file', 'privileged']) expect(gate[key]).toBeUndefined();
+  expect(gate.volumes).toContain('./docker/kb-export/Caddyfile.gate:/etc/caddy/Caddyfile:ro');
   expect(compose.networks.export_print.internal).toBe(true);
   expect(compose.networks.export_print.driver_opts['com.docker.network.bridge.gateway_mode_ipv4']).toBe('isolated');
   const renderer = compose.services.export;
@@ -112,7 +120,7 @@ test.each(['compose.prod.yaml', 'compose.export.yaml'])('%s isolates the print n
   expect(renderer.networks).toEqual(['export_print']);
   expect(renderer.volumes).toEqual(['export_socket:/run/kb-export']);
   expect(compose.services.worker.volumes).toContain('export_socket:/run/kb-export:ro');
-  expect(compose.services.web.volumes ?? []).not.toContain(expect.stringContaining('export_socket'));
+  expect(compose.services.web?.volumes ?? []).not.toContain(expect.stringContaining('export_socket'));
   expect(compose.volumes.export_socket.driver_opts.type).toBe('tmpfs');
   for (const key of ['ports', 'secrets', 'env_file', 'environment', 'privileged']) {
     expect(renderer[key]).toBeUndefined();
@@ -162,4 +170,17 @@ test('prints a localized section with linked contents, current URL QR and articl
   const single = exportPrintHtml({ ...model, scope: 'article' });
   expect(single).toContain('<html lang="uz">');
   expect(single).not.toContain('<nav');
+});
+
+test('шлюз печати пропускает только служебные адреса и не передаёт адрес посетителя', () => {
+  const gate = readFileSync('docker/kb-export/Caddyfile.gate', 'utf8');
+  expect(gate).toMatch(/admin off/);
+  expect(gate).toMatch(/:8090/);
+  const allowed = [...gate.matchAll(/^\s*path\s+(.+)$/gm)].map((m) => m[1]!.trim());
+  expect(allowed.sort()).toEqual(['/api/internal/kb-export/media/*', '/api/internal/kb-export/print']);
+  for (const header of ['Cf-Connecting-Ip', 'X-Real-Ip', 'X-Forwarded-For']) expect(gate).toContain(`header_up -${header}`);
+  expect(gate).toMatch(/respond 404/);
+  const render = readFileSync('docker/kb-export/render.mjs', 'utf8');
+  expect(render).not.toContain('web:3000');
+  expect(render).toContain('http://export-gate:8090/api/internal/kb-export/print');
 });

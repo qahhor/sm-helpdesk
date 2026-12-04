@@ -2,8 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
-const printUrl = 'http://web:3000/api/internal/kb-export/print';
-const mediaUrl = 'http://web:3000/api/internal/kb-export/media/';
+// Браузер печати ходит только через шлюз печати (решение 0253), портал напрямую ему недоступен.
+const printUrl = 'http://export-gate:8090/api/internal/kb-export/print';
+const mediaUrl = 'http://export-gate:8090/api/internal/kb-export/media/';
 const maxBytes = 8 * 1024 * 1024;
 let stage = 'request';
 

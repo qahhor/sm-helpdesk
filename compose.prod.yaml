@@ -45,7 +45,7 @@ services:
     # embed к TEI (вектор запроса подсказки), search к Typesense (план W6, решение 16).
     cap_drop: ['ALL']
     security_opt: ['no-new-privileges:true']
-    networks: ['edge', 'data', 'embed', 'search', 'export_print']
+    networks: ['edge', 'data', 'embed', 'search']
     stop_grace_period: 20s
     # Писать процессу можно только сюда: временные файлы и кеш Next.js (Dockerfile).
     tmpfs: ['/tmp', '/app/.next/cache']
@@ -95,6 +95,25 @@ services:
       postgres: { condition: service_healthy }
       clamav: { condition: service_healthy }
       export: { condition: service_started, required: false }
+
+  # Шлюз печати (K-T14, решение 0253): единственный сосед контейнера export. Пропускает к порталу только служебные
+  # адреса печати и вырезает заголовки адреса посетителя. Образ тот же, что у caddy.
+  export-gate:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    restart: unless-stopped
+    user: '1001:1001'
+    read_only: true
+    environment:
+      HUB_UPSTREAMS: ${HUB_UPSTREAMS:-web:3000}
+      XDG_DATA_HOME: /tmp/data
+      XDG_CONFIG_HOME: /tmp/config
+    mem_limit: 64m
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+    networks: ['edge', 'export_print']
+    volumes: ['./docker/kb-export/Caddyfile.gate:/etc/caddy/Caddyfile:ro']
+    depends_on: [web]
 
   export:
     image: ${KB_EXPORT_IMAGE:-smartuphub:kb-export}

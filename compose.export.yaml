@@ -1,8 +1,23 @@
 # Дополнение к compose.test.yaml для проверки K7.
 # docker compose --env-file .env.smartuphub -f compose.test.yaml -f compose.export.yaml up -d --build
 services:
-  web:
+  # Шлюз печати (K-T14, решение 0253): контейнер export видит только его, а не портал.
+  export-gate:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    restart: unless-stopped
+    user: '1001:1001'
+    read_only: true
+    environment:
+      HUB_UPSTREAMS: web:3000
+      XDG_DATA_HOME: /tmp/data
+      XDG_CONFIG_HOME: /tmp/config
+    mem_limit: 64m
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
     networks: ['default', 'export_print']
+    volumes: ['./docker/kb-export/Caddyfile.gate:/etc/caddy/Caddyfile:ro']
+    depends_on: [web]
   worker:
     environment:
       KB_EXPORT_RENDER_SOCKET: /run/kb-export/render.sock

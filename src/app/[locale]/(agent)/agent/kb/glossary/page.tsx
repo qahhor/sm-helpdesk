@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -17,6 +18,8 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { deleteGlossaryAction } from './actions';
 import { GlossaryForm, type GlossaryFormLabels } from './GlossaryForm';
+
+export const generateMetadata = localizedTitle('agent.kb.glossary.title');
 
 // Глоссарий статей (веха K5, поток Б, задача 5; KB-40, UX-W-15; решения 8 и 9 плана K5, решение 0241). Видит сотрудник
 // с уровнем 1 хотя бы в одном пространстве (глоссарий общий), остальным "не найдено". Добавляет, правит и удаляет

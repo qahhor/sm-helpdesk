@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -12,6 +13,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { markReviewedAction } from '../actions';
+
+export const generateMetadata = localizedTitle('agent.digests.title');
 
 // Карточка сводки AI-сотрудника (ТЗ 8.12 "Сводки"; FR-AGT-04, 07; план M8b, задача 10, решения 22, 23): текст агента
 // обычным текстом (без разметки и активных ссылок), период, числа и номера обращений ссылками портала, кнопка

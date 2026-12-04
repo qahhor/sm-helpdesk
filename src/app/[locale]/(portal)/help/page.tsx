@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import { clientHelpHome, helpSectionPath } from '@/modules/hdk/api/reader';
@@ -9,9 +9,10 @@ import { SearchBox } from '@/ui/kb/SearchBox';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 
+export const generateMetadata = localizedTitle('kbReader.meta.title', { index: false, follow: false });
+
 // Главная справки в кабинете (веха K3, задача Б2): пространства, открытые клиенту (публичные и клиентские), и их
 // разделы со счётчиками статей, видимых ему. Страница кабинета: только после входа, в поиск не попадает.
-export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function HelpHomePage() {
   const releases = await getTranslations('releaseReader');

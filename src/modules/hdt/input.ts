@@ -256,7 +256,7 @@ export const staffCreateInput = createTicketInput.omit({ relatedNumber: true, wi
 export const thanksInput = z.object({ page: z.coerce.number().int().min(1).max(1000).default(1) });
 
 /** Следующее обращение очереди (FR-AG-17). */
-export const nextInput = z.object({ queue: z.enum(QUEUE_KEYS).default('mine'), sort: z.enum(QUEUE_SORTS).default('sla'), afterNumber: numberInput });
+export const nextInput = queueInput.extend({ queue: z.enum(QUEUE_KEYS).default('mine'), afterNumber: numberInput });
 
 export function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);

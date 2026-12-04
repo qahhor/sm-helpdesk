@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
@@ -14,6 +15,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { sectionPaths, spaceName } from '../spaces/names';
 import { NewArticleForm } from './NewArticleForm';
 import { refusalInitial } from './refusal';
+
+export const generateMetadata = localizedTitle('agent.kb.list.new.title');
 
 // "Новая статья" (веха K1, задача 9; SK1, шаг 1 "Автор нажимает "Новая статья", выбирает пространство, раздел и
 // шаблон"; решение 18 плана K1). В выборе только пространства, где сотрудник автор и выше; шаблоны вида и языка из

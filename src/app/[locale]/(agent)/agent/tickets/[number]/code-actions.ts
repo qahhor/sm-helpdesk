@@ -1,13 +1,13 @@
 'use server';
 
 import { randomBytes } from 'node:crypto';
-import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { requestCodeAnalysis } from '@/modules/hda/api/code-analysis';
 import { createSolutionFromCodeEntry } from '@/modules/hda/api/code-knowledge';
 import { isHdaError } from '@/modules/hda/api/agent-admin';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { redirectAfterTicketAction } from './action-location';
 
 // Действия блока "Что известно по коду" (веха M8c, задачи 6 и 7; FR-CODE-07, 08): решение из записи каталога и
 // анализ обращения по коду. Права, проверку данных и журнал аудита делает модуль hda; отказ показывается кодом в адресе.
@@ -31,7 +31,7 @@ export async function createSolutionFromEntryAction(form: FormData): Promise<voi
     if (!isHdaError(error)) throw error;
     target = `${ticketPage}?error=code_${error.code}`;
   }
-  redirect(target);
+  return redirectAfterTicketAction(target);
 }
 
 /** "Разобрать по коду": запрос анализа AI-сотруднику; ответ придёт внутренней заметкой. */
@@ -47,5 +47,5 @@ export async function requestAnalysisAction(form: FormData): Promise<void> {
     if (!isHdaError(error)) throw error;
     status = `error=code_${error.code}`;
   }
-  redirect(`${ticketPage}?${status}`);
+  return redirectAfterTicketAction(`${ticketPage}?${status}`);
 }

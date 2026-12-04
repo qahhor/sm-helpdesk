@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { IDEA_BODY_MAX, IDEA_FILES_MAX, IDEA_TITLE_MAX, ideaRef, parseIdeaNumber } from '@/modules/hdi/api/constants';
 import { listActiveModules } from '@/modules/hdr/api';
@@ -8,6 +9,8 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { DraftCleaner } from '@/ui/components/draft-cleaner';
 import { NewIdeaForm } from './NewIdeaForm';
+
+export const generateMetadata = localizedTitle('client.ideas.new.title');
 
 // Новая идея (ТЗ 8.3, FR-IDEA-01, FR-TK-01; план M7, задача 2). После отправки та же страница с ?sent=<номер>
 // показывает "Идея отправлена на проверку" и удаляет черновик формы, если ушёл именно он.

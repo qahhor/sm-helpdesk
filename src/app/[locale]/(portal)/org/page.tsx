@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -14,6 +15,8 @@ import { cn } from '@/ui/cn';
 import { revokeInvitationAction, setMemberStateAction } from './actions';
 import { InviteForm } from './InviteForm';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('client.org.title');
 
 const ERRORS = new Set(['already_member', 'invalid_input', 'rate_limited', 'forbidden', 'not_found']);
 const DONE = new Set(['invited', 'revoked', 'disabled', 'enabled']);

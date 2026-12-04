@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { firstParam } from '@/lib/search-params';
 import { listModuleNotes } from '@/modules/hda/api/code-knowledge';
@@ -12,6 +13,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { approveModuleAction, rejectModuleAction } from '../actions';
 import { CodeTabs } from '../CodeTabs';
 import { CODE_STATUS_TONE } from '../status-tone';
+
+export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.modules');
 
 // Карта модулей и экранов из сканирования (ТЗ FR-CODE-13, 8.12; план M8c, задача 4, решение 14): чем заметка
 // отличается от справочника модулей портала. Применить к справочнику или отклонить может только администратор.

@@ -23,3 +23,11 @@ test('sign-in returns to the same article or section in the cabinet, anything el
   expect(signInPathOf('uz', '/kb/a/12-ostatki')).toBe(`/uz/login?next=${encodeURIComponent('/uz/help/a/12-ostatki')}`);
   expect(signInPathOf('ru', '/kb')).toBe(`/ru/login?next=${encodeURIComponent('/ru/help')}`);
 });
+
+test('search language links carry the active query and discard other parameters', () => {
+  const search = new URLSearchParams({ q: 'проверка заказа & склад', page: '5', next: '/agent' });
+  search.append('q', 'other');
+  expect(readerPathInLocale('en', '/kb/search', search)).toBe('/en/kb/search?q=%D0%BF%D1%80%D0%BE%D0%B2%D0%B5%D1%80%D0%BA%D0%B0+%D0%B7%D0%B0%D0%BA%D0%B0%D0%B7%D0%B0+%26+%D1%81%D0%BA%D0%BB%D0%B0%D0%B4');
+  expect(readerPathInLocale('uz', '/kb/a/12-ostatki', search)).toBe('/uz/kb/a/12');
+  expect(readerPathInLocale('en', '/kb/search', new URLSearchParams('page=5'))).toBe('/en/kb/search');
+});

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getNow, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { isLocale } from '@/i18n/locales';
@@ -6,6 +7,8 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { AnnouncementBanner } from '@/ui/components/AnnouncementBanner';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
+
+export const generateMetadata = localizedTitle('client.announcements.title');
 
 // Архив объявлений (ТЗ FR-ANN-04, 12.1; план M5c, задача 6, решение 24): действующие и закончившиеся за 90 суток
 // объявления аудитории клиента, новые сверху. Закрытые баннеры здесь тоже видны. Без кеша.

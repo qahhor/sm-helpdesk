@@ -58,7 +58,9 @@ test('обращение у сотрудника открывается из о�
   await main(page).getByRole('link', { name: String(number), exact: true }).click();
   // Ссылка из очереди несёт очередь и сортировку: по ним "Отправить и к следующему" (FR-AG-17).
   // Очередь "Все" по умолчанию идёт по последнему изменению: по сроку её не листают (волна 1, задача 2).
-  await expect(page).toHaveURL(new RegExp(`/ru/agent/tickets/SUP-${number}\\?queue=all&sort=updated$`));
+  await expect(page).toHaveURL((url) => url.pathname === `/ru/agent/tickets/SUP-${number}`
+    && url.searchParams.get('queue') === 'all' && url.searchParams.get('sort') === 'updated'
+    && url.searchParams.get('q') === `SUP-${number}`);
   await expect(main(page).locator('article').getByText(description)).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Сведения об обращении' })).toContainText('ACME Trade');
   const axe = await new AxeBuilder({ page }).analyze();
@@ -74,10 +76,11 @@ test('обращение у сотрудника открывается из о�
 test('действия агента: взять себе, подтвердить приоритет с причиной, ждать клиента, отложить; клиент видит только статус', async ({ page, browser }) => {
   const description = `Действия агента ${Date.now()}`;
   const number = await clientTicket(browser, description);
-  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  await page.goto(`/ru/agent/tickets/SUP-${number}?queue=all&sort=sla&q=SUP-${number}`);
   const panel = page.getByRole('complementary', { name: 'Сведения об обращении' });
   await panel.getByRole('button', { name: 'Взять себе' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === `SUP-${number}` && url.searchParams.get('done') === 'taken');
   await expect(main(page).getByText('В работе', { exact: true }).first()).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Взять себе' })).toHaveCount(0);
 
@@ -109,7 +112,7 @@ test('действия агента: взять себе, подтвердить
 
 test('ответ и заметка: два режима, "Ждём ответа клиента", черновик с другого устройства; клиент видит "Поддержка Smartup" без заметки', async ({ page, browser }) => {
   const number = await clientTicket(browser, `Ответ агента ${Date.now()}`);
-  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  await page.goto(`/ru/agent/tickets/SUP-${number}?queue=all&sort=updated&q=SUP-${number}`);
   const composer = main(page).getByRole('form', { name: 'Ответ по обращению' });
   await expect(composer).toHaveAttribute('data-ready', '');
 
@@ -124,6 +127,8 @@ test('ответ и заметка: два режима, "Ждём ответа 
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
   await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Пришлите, пожалуйста, снимок экрана');
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === `SUP-${number}` && url.searchParams.get('done') === 'sent');
+  await expect(main(page).getByRole('link', { name: 'Очереди' })).toHaveAttribute('href', `/ru/agent/queues?queue=all&q=SUP-${number}`);
 
   // Черновик сохраняется на сервере и открывается на другом устройстве (новая сессия того же сотрудника).
   await composer.getByLabel('Текст ответа').fill('Черновик для другого устройства');
@@ -384,8 +389,14 @@ test('обращение за клиента: организация, участ
   const author = main(page).getByLabel('От чьего имени');
   await author.selectOption((await author.locator('option', { hasText: 'Алишер' }).first().getAttribute('value')) ?? '');
   await main(page).getByLabel('Откуда пришло').selectOption('phone');
-  await main(page).getByLabel('Что случилось').fill(description);
   await main(page).getByLabel('Приоритет').selectOption('p2');
+  await main(page).getByLabel('Что случилось').fill('   ');
+  await main(page).getByRole('button', { name: 'Создать обращение' }).click();
+  await expect(main(page).getByRole('alert')).toBeVisible();
+  await expect(main(page).getByLabel('Откуда пришло')).toHaveValue('phone');
+  await expect(main(page).getByLabel('Приоритет')).toHaveValue('p2');
+  await expect(main(page).getByLabel('Что случилось')).toHaveValue('   ');
+  await main(page).getByLabel('Что случилось').fill(description);
   await main(page).getByRole('button', { name: 'Создать обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/tickets\/SUP-\d+\?done=created/);
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение создано' })).toBeVisible();

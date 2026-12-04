@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { currentClientName } from '@/modules/hdu/api';
@@ -6,6 +7,8 @@ import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { confirmEmailAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('auth.confirmEmail.title');
 
 // Подтверждение адреса по ссылке из письма (FR-ID-07). Как и у ссылки для входа,
 // открытие страницы ничего не меняет: подтверждает только нажатие кнопки, и только вошедший владелец

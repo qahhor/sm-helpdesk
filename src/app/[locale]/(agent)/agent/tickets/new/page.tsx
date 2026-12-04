@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LOCALES } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
@@ -12,6 +13,8 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { acceptOf } from '@/ui/ticket-status';
 import { StaffTicketForm } from './StaffTicketForm';
+
+export const generateMetadata = localizedTitle('agent.newTicket.title');
 
 // Обращение от имени клиента (FR-AG-08): после звонка сотрудник находит организацию, выбирает участника и
 // заводит обращение. Клиент увидит, что его создал сотрудник. Роль product обращений не создаёт.
@@ -80,6 +83,7 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
                 <p className="text-sm text-muted-foreground">{t('newTicket.noMembers')}</p>
               ) : (
                 <StaffTicketForm
+                  key={org.orgId}
                   orgId={org.orgId}
                   members={members.map((m) => ({ value: m.userId, label: m.email ? `${m.name} (${m.email})` : m.name }))}
                   intakeChannels={INTAKE_CHANNELS.map((value) => ({ value, label: t(`newTicket.intakeChannels.${value}`) }))}
@@ -109,6 +113,7 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
                     visibility: t('newTicket.visibility'),
                     locale: t('newTicket.locale'),
                     submit: t('newTicket.submit'),
+                    sending: tc('new.sending'),
                     busy: tc('files.busy'),
                     files: {
                       add: tc('files.add'),

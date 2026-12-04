@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { AI_MODELS, AI_PURPOSES, RESTRICTED_TOPICS, TRIAGE_FIELDS } from '@/modules/hda/api/constants';
 import { aiSettingsView, candidateSettingsView, kbAnswerSettingsView } from '@/modules/hda/api/settings';
@@ -15,6 +16,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveKbAnswerSettingsAction, saveRestrictedTopicsAction, saveSpikeSettingsAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.settings.ai.title');
 
 // "AI-помощник" (план M5b, задача 1; FR-ADM-09, FR-AI-17, FR-TRI-04, 9.2): общий переключатель, разбор, порог
 // уверенности, пределы и расход за месяц, отключённые организации, ответы AI в справке (веха K4), модели по целям,

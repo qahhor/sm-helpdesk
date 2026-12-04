@@ -1,9 +1,12 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { describeStaffInvitation } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { StaffSetupForm } from './StaffSetupForm';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('auth.staff.setup.title');
 
 // Сотрудник открывает ссылку приглашения и задаёт пароль. Открытие страницы приглашение не тратит:
 // его принимает только отправка формы.

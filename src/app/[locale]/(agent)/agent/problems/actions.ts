@@ -25,6 +25,7 @@ import { createProblemFromSpike } from '@/modules/hda/api/agent-jobs';
 import { isHdaError } from '@/modules/hda/api/agent-admin';
 import { isHdwError } from '@/modules/hdw/api';
 import { devTrackerMode, linkDevTaskToProblem, setDevTaskStatus, unlinkDevTaskFromProblem } from '@/modules/hdw/api/dev-tasks';
+import { redirectAfterTicketAction } from '../tickets/[number]/action-location';
 
 // Действия карточки известной проблемы (план M5c, задача 2). Права (agent_l2, care, admin), данные и проверку текста
 // делает модуль hdp и ещё раз база; страница получает итог отметкой в адресе. Формы обычные: работают без скриптов.
@@ -75,7 +76,7 @@ export async function createFromTicketAction(form: FormData): Promise<void> {
     if (!isHdpError(error)) throw error;
     target = `/${locale}/agent/tickets/SUP-${Number.isSafeInteger(ticketNumber) ? ticketNumber : 0}?error=problem_${error.code}`;
   }
-  redirect(target);
+  return redirectAfterTicketAction(target);
 }
 
 export async function saveProblemAction(form: FormData): Promise<void> {
@@ -174,7 +175,7 @@ export async function linkTicketAction(form: FormData): Promise<void> {
     if (!isHdpError(error)) throw error;
     target = `${base}?error=problem_${error.code}`;
   }
-  redirect(target);
+  return redirectAfterTicketAction(target);
 }
 
 export async function unlinkTicketAction(form: FormData): Promise<void> {
@@ -188,7 +189,7 @@ export async function unlinkTicketAction(form: FormData): Promise<void> {
     if (!isHdpError(error)) throw error;
     target = `${base}?error=problem_${error.code}`;
   }
-  redirect(target);
+  return redirectAfterTicketAction(target);
 }
 
 // --- Рассылка и закрытие (задача 5, решения 17-20) ---

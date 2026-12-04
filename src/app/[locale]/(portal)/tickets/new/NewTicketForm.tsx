@@ -50,6 +50,7 @@ export type NewTicketLabels = {
   fromWidget: string;
   hours: string;
   submit: string;
+  sending: string;
   /** "Это предложение по улучшению? Предложите идею" (FR-TK-01, план M7, задача 2). */
   ideaLink: string;
   ideaLinkAction: string;
@@ -206,6 +207,10 @@ function Fields({
       // Черновик удаляет страница обращения после успешной отправки, и только если ушёл именно он: обрыв сети
       // его не теряет, правка во время отправки сохраняется.
       onSubmit={(event) => {
+        if (pending || uploading || reporting) {
+          event.preventDefault();
+          return;
+        }
         rememberSent(browserSession(), key, current);
         // Без сброса формы после ответа сервера: выбранные влияние, тип и видимость остаются (проверка интерфейса, U5).
         submitKept(event, action);
@@ -258,7 +263,8 @@ function Fields({
           <input type="hidden" name="problemNumber" value={problem.number} />
           <Button
             type="button"
-            disabled={reporting}
+            disabled={reporting || pending}
+            aria-busy={reporting || undefined}
             onClick={(event) => {
               const form = event.currentTarget.form;
               if (!form) return;
@@ -370,9 +376,12 @@ function Fields({
 
       <p className="text-sm text-muted-foreground">{labels.hours}</p>
       {uploading && <p className="text-sm text-muted-foreground">{labels.busy}</p>}
-      <Button type="submit" disabled={pending || uploading} className="tablet:self-start">
-        {labels.submit}
-      </Button>
+      <div className="flex flex-col">
+        <Button type="submit" disabled={pending || uploading || reporting} aria-busy={pending || undefined} className="tablet:self-start">
+          {labels.submit}
+        </Button>
+        <p role="status" className="break-words text-sm text-muted-foreground">{pending ? labels.sending : ''}</p>
+      </div>
       </div>
     </form>
   );

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
@@ -5,6 +6,8 @@ import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { completeLoginLinkAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('auth.link.page.title');
 
 // Страница ссылки для входа из письма. Открытие страницы ничего не меняет: почтовый сканер,
 // который открыл ссылку первым, её не тратит. Входит только нажатие кнопки (решение 0016).

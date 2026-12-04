@@ -10,6 +10,22 @@ import { kbArticle, kbSection, paragraph } from './helpers/kb-reader';
 
 const letters = () => Array.from({ length: 7 }, () => String.fromCharCode(97 + Math.floor(Math.random() * 26))).join('');
 
+test('короткий запрос объясняет ограничение и сохраняет ввод для исправления', async ({ page }) => {
+  await page.goto('/ru/kb');
+  const form = page.getByTestId('reader-hero').getByTestId('kb-search-box');
+  const input = form.getByRole('combobox');
+  await input.fill(' я ');
+  await form.getByRole('button', { name: 'Найти' }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveAccessibleDescription('Введите хотя бы 2 символа.');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toHaveValue(' я ');
+  await input.fill('заказ');
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  await input.press('Enter');
+  await expect(page).toHaveURL(/\/ru\/kb\/search\?q=/);
+});
+
 test.beforeEach(({}, info) => {
   test.skip(info.project.name === 'narrow', 'открытая справка проверяется на телефоне и ноутбуке');
 });

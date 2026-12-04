@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -6,6 +7,8 @@ import { PRODUCT_VERSION_PATTERN } from '@/modules/hdk/api/constants';
 import { requireClientActor } from '@/modules/hdu/api';
 import { ReleaseContent } from '@/ui/reader/ReleaseContent';
 import { ReadReceipt } from '../ReadReceipt';
+
+export const generateMetadata = localizedTitle('releaseReader.title');
 
 export default async function ClientReleasePage({ params }: { params: Promise<{ version: string }> }) {
   const { version } = await params;

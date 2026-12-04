@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { type ReactNode, Suspense } from 'react';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -41,6 +42,8 @@ import { Textarea } from '@/ui/components/textarea';
 import { saveCsatReviewAction } from './actions';
 import { AiStaffBlock } from './AiStaffBlock';
 import { MetricsSkeleton } from './MetricsSkeleton';
+
+export const generateMetadata = localizedTitle('agent.metrics.title');
 
 // "Показатели" (FR-MET-01, 03, 04, 07, 10, FR-LINE-08; план M8, задача 9, решения 14-16). Страницу видят все
 // сотрудники; срез по организациям и модулям и выгрузку видят Customer Care, продукт, администратор и руководители

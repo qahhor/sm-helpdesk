@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { type ClientPrefs, readIdeaMailPref, readPrefs } from '@/modules/hdn/api/notifications';
 import { getTelegramLink, mySessions, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
@@ -13,6 +14,8 @@ import { reauthAction, revokeOtherSessionsAction, revokeSessionAction, saveClien
 import { ChannelsSection } from './ChannelsSection';
 import { EmailSection } from './EmailSection';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('client.nav.profile');
 
 // Профиль клиента: адрес для входа по ссылке, привязка Telegram (если бот включён), каналы уведомлений
 // (FR-NT-04, FR-NT-14), письма об идеях (план M7, задача 8) и сессии на устройствах.

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
@@ -6,6 +7,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../../sections';
 import { serverFormLabels } from '../form-labels';
 import { ServerForm } from '../ServerForm';
+
+export const generateMetadata = localizedTitle('agent.settings.servers.addTitle');
 
 const EMPTY = { code: '', name: '', baseUrl: '', issuer: '', clientId: '', isDefault: '', roleMap: '', authorization: '', token: '', userinfo: '', jwks: '' };
 

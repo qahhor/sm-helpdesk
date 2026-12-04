@@ -328,6 +328,7 @@
         "related": "Follow-up to request {number}",
         "hours": "Our team works on weekdays from 08:00 to 20:00 and on Saturday from 09:00 to 17:00.",
         "submit": "Send request",
+        "sending": "Sending your request...",
         "moduleSearch": "Search modules",
         "moduleRecent": "Recent",
         "moduleAll": "All modules",
@@ -1826,6 +1827,13 @@
       "sla": {
         "title": "Targets and working hours",
         "intro": "First response and resolution targets by priority, support working hours and holidays. Targets count only working time unless round-the-clock counting is chosen for a priority.",
+        "savePriority": "Save {priority}",
+        "saveCalendar": "Save working hours",
+        "saveHolidays": "Save holidays for {year}",
+        "savePickup": "Save pickup times",
+        "editHolidays": "Enter holidays",
+        "summaryDays": "{value, plural, one {# working day} other {# working days}}",
+        "summaryMinutes": "{value} min",
         "policiesTitle": "Targets by priority",
         "firstResponse": "First response, minutes",
         "resolution": "Resolution",
@@ -7209,7 +7217,8 @@
         "label": "Search help",
         "placeholder": "For example: how to close a shift",
         "submit": "Search",
-        "suggestions": "Suggestions"
+        "suggestions": "Suggestions",
+        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}."
       },
       "page": {
         "title": "Search help",

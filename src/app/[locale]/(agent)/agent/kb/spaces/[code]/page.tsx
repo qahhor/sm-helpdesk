@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { randomUUID } from 'node:crypto';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -18,6 +19,8 @@ import { spaceName } from '../names';
 import { LevelsTable } from './LevelsTable';
 import { PolicyForm } from './PolicyForm';
 import { SectionsTree } from './SectionsTree';
+
+export const generateMetadata = localizedTitle('agent.kb.spaces.title');
 
 // Настройки пространства базы знаний (веха K0, задача 5; ТЗ 18.5, KB-25, KB-33; решение 0193): названия на трёх
 // языках, аудитория, уровни ролей, личные уровни и дерево разделов. Только управляющий (уровень 5), остальным

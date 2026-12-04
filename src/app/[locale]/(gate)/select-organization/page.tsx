@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutAction } from '@/app/[locale]/session-actions';
@@ -8,6 +9,8 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { selectOrganizationAction } from './actions';
 import { firstParam } from '@/lib/search-params';
 import { WidgetFragmentCapture } from '@/ui/widget/WidgetFragmentCapture';
+
+export const generateMetadata = localizedTitle('auth.gate.selectOrganization.title');
 
 // Выбор организации: у человека несколько организаций, и ни одна не выбрана (FR-ID-05).
 // Список строится из действующих членств, выбор проверяет серверное действие.

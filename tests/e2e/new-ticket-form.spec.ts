@@ -45,6 +45,25 @@ test('после неудачной отправки влияние, тип и �
   await expect(page.getByRole('radio', { name: 'Только я' })).toBeChecked();
 });
 
+test('во время отправки виден статус, действие можно повторить после ошибки', async ({ page }) => {
+  await openForm(page);
+  let release!: () => void;
+  const paused = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/ru/tickets/new', async (route) => {
+    if (route.request().method() === 'POST') await paused;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Отправить обращение' }).click();
+  try {
+    await expect(page.getByText('Отправляем обращение...')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Отправить обращение' })).toBeDisabled();
+  } finally {
+    release();
+  }
+  await expect(page.getByLabel('Что случилось?')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Отправить обращение' })).toBeEnabled();
+});
+
 test('без черновика форма после загрузки не пересоздаётся, с черновиком текст подставляется', async ({ page }) => {
   // План W15, B1.5 (TBT страницы /ru/tickets/new). После гидратации форма пересоздавала все поля заново, чтобы
   // подставить черновик и подсказки виджета, даже когда подставлять нечего: вторая полная отрисовка формы одной долгой

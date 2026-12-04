@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
@@ -6,6 +7,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../../sections';
 import { webhookFormProps } from '../form-labels';
 import { WebhookForm } from '../WebhookForm';
+
+export const generateMetadata = localizedTitle('agent.settings.webhooks.form.newTitle');
 
 // Новый адрес вебхука (FR-ADM-11). После сохранения форма показывает секрет подписи: один раз.
 export default async function NewWebhookPage() {

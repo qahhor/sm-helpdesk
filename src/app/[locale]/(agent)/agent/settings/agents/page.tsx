@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { firstParam } from '@/lib/search-params';
 import { AGENT_DAILY_LIMIT_DEFAULT, listAgentTokens, readTeamChat } from '@/modules/hda/api/agent-admin';
@@ -13,6 +14,8 @@ import { saveTeamChatAction } from './actions';
 import { tokenFormProps } from './form-labels';
 import { TokenForm } from './TokenForm';
 import { TokenList } from './TokenList';
+
+export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
 // "AI-сотрудники" (FR-AGT-02, FR-AGT-09, FR-ADM-13, экран 8.12; план M8b, задача 3, решения 10, 24, 28): токены
 // внутренних агентов для сервера MCP, выпуск с показом значения один раз и служебный чат команды для сообщений по

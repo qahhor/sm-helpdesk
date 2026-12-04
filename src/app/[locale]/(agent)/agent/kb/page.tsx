@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -16,6 +17,8 @@ import { bulkBarLabels } from './_flow/bulk-labels';
 import { STATE_TONE } from './_flow/tones';
 import { KbFilters } from './KbFilters';
 import { sectionPaths, spaceName } from './spaces/names';
+
+export const generateMetadata = localizedTitle('agent.kb.list.title');
 
 // Список статей базы знаний (веха K1, задача 9; ТЗ 18.9 "Список статей", строки 4518-4532; 18.11; решение 18 плана K1).
 // Статьи всех видимых сотруднику пространств с хлебными крошками "База знаний > пространство > раздел", фильтры и

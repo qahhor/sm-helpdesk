@@ -1,7 +1,6 @@
 'use server';
 
 import { randomBytes } from 'node:crypto';
-import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { isHdkError } from '@/modules/hdk/api/errors';
@@ -30,6 +29,7 @@ import {
   snoozeTarget,
   snoozeTicket,
   takeTicket,
+  ticketQueueLocation,
   syncPresence,
   transferToL2,
   zonedToDate,
@@ -40,6 +40,7 @@ import { acceptTriage } from '@/modules/hdt/api/triage';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 import { devTrackerMode, isHdwError, runMacro, sendToDevelopment, setDevTaskStatus, unlinkFromDevelopment } from '@/modules/hdw/api';
 import { actionTexts } from '../../settings/rules/run-text';
+import { redirectAfterTicketAction, ticketRequestPath } from './action-location';
 
 // Действия сотрудника на странице обращения (план M3, задача 7). Права, переходы и данные проверяет модуль hdt,
 // итог показывается кодом в адресе страницы.
@@ -55,17 +56,17 @@ async function run(form: FormData, action: (staff: StaffContext, number: number)
     await action(staff, number);
   } catch (error) {
     // Отказ передачи в разработку (модуль hdw): тот же показ кодом в адресе страницы.
-    if (isHdwError(error)) redirect(`${page}?error=${error.code}`);
+    if (isHdwError(error)) return redirectAfterTicketAction(`${page}?error=${error.code}`);
     if (!isHdtError(error)) throw error;
     // Обращение изменили другие, пока страница была открыта (FR-AG-12): в адресе только числа сводки, страница
     // после перехода уже свежая, действие можно повторить.
     if (error.code === 'changed' && error.changed)
-      redirect(`${page}?error=changed&ch=${error.changed.newMessages}.${error.changed.statusChanged ? 1 : 0}.${error.changed.assigneeChanged ? 1 : 0}`);
+      return redirectAfterTicketAction(`${page}?error=changed&ch=${error.changed.newMessages}.${error.changed.statusChanged ? 1 : 0}.${error.changed.assigneeChanged ? 1 : 0}`);
     // Кто взял обращение, страница покажет сама из текущего исполнителя: имя в адресе не передаётся.
-    redirect(`${page}?error=${error.code}`);
+    return redirectAfterTicketAction(`${page}?error=${error.code}`);
   }
-  if (after) redirect(await after(staff, number));
-  redirect(`${page}?done=${done}`);
+  const target = after ? await after(staff, number) : `${page}?done=${done}`;
+  return redirectAfterTicketAction(target);
 }
 
 /** Подписи трёх блоков формы решения на каждом языке (UX-W-01): решение получает язык обращения. */
@@ -101,7 +102,7 @@ async function solutionFromTicket(staff: StaffContext, number: number): Promise<
 export async function createSolutionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const number = Number(text(form, 'number'));
-  redirect(await solutionFromTicket(staff, Number.isInteger(number) ? number : 0));
+  return redirectAfterTicketAction(await solutionFromTicket(staff, Number.isInteger(number) ? number : 0));
 }
 
 export async function takeAction(form: FormData): Promise<void> {
@@ -162,9 +163,9 @@ export async function translateMessageAction(form: FormData): Promise<void> {
     await requestMessageTranslation(staff, { messageId: text(form, 'messageId'), locale });
   } catch (error) {
     if (!isHdaError(error)) throw error;
-    redirect(`${page}?error=${error.code === 'forbidden' ? 'forbidden' : 'invalid_input'}`);
+    return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' ? 'forbidden' : 'invalid_input'}`);
   }
-  redirect(`${page}?done=translating`);
+  return redirectAfterTicketAction(`${page}?done=translating`);
 }
 
 /** "Отметить ответ как неверный" у сообщения помощника (план M5b, задача 8; FR-AI-16): причина из списка и комментарий. */
@@ -176,9 +177,9 @@ export async function flagAiAnswerAction(form: FormData): Promise<void> {
     await flagAiAnswer(staff, { messageId: text(form, 'messageId'), reason: text(form, 'reason'), comment: text(form, 'comment') });
   } catch (error) {
     if (!isHdaError(error)) throw error;
-    redirect(`${page}?error=${error.code === 'forbidden' ? 'forbidden' : 'invalid_input'}`);
+    return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' ? 'forbidden' : 'invalid_input'}`);
   }
-  redirect(`${page}?done=flagged`);
+  return redirectAfterTicketAction(`${page}?done=flagged`);
 }
 
 export async function moduleAction(form: FormData): Promise<void> {
@@ -223,10 +224,11 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   // "Отправить и к следующему" (FR-AG-17): следующее берётся до отправки, пока текущее ещё стоит на своём месте в очереди.
   const wantNext = text(form, 'next') === '1';
   const context = { queue: text(form, 'queue') || 'mine', sort: text(form, 'sort') || 'sla' };
+  const from = wantNext ? ticketQueueLocation(await ticketRequestPath()) : null;
   let result: Awaited<ReturnType<typeof postStaffMessage>>;
   let next: number | null = null;
   try {
-    if (wantNext) next = await nextInQueue(staff, { ...context, afterNumber: number });
+    if (wantNext) next = await nextInQueue(staff, { ...(from ?? context), afterNumber: number });
     result = await postStaffMessage(staff, {
       number,
       body: String(form.get('body') ?? ''),
@@ -242,8 +244,8 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   if (!result.ok) return { status: 'changed', changed: result.changed, version: result.version };
   const locale = await getLocale();
   const back = new URLSearchParams(context).toString();
-  if (wantNext) redirect(next ? `/${locale}/agent/tickets/SUP-${next}?${back}` : `/${locale}/agent/queues?${back}&done=queue_done`);
-  redirect(`/${locale}/agent/tickets/SUP-${number}?done=${internal ? 'noted' : 'sent'}&${back}`);
+  if (wantNext) return redirectAfterTicketAction(next ? `/${locale}/agent/tickets/SUP-${next}?${back}` : `/${locale}/agent/queues?${back}&done=queue_done`);
+  return redirectAfterTicketAction(`/${locale}/agent/tickets/SUP-${number}?done=${internal ? 'noted' : 'sent'}&${back}`);
 }
 
 /** Черновик из поля ответа: через секунду после ввода и при уходе со страницы (UX-A-07). */
@@ -386,5 +388,5 @@ export async function runMacroAction(number: number, macroId: string, seenVersio
     changed = error.changed;
   }
   const page = `/${await getLocale()}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
-  redirect(`${page}?error=changed&ch=${changed.newMessages}.${changed.statusChanged ? 1 : 0}.${changed.assigneeChanged ? 1 : 0}`);
+  return redirectAfterTicketAction(`${page}?error=changed&ch=${changed.newMessages}.${changed.statusChanged ? 1 : 0}.${changed.assigneeChanged ? 1 : 0}`);
 }

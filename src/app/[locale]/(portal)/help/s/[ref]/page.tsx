@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
@@ -9,10 +9,11 @@ import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { ExportActions } from '@/ui/reader/ExportActions';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 
+export const generateMetadata = localizedTitle('kbReader.section.articles', { index: false, follow: false });
+
 // Раздел справки в кабинете /{язык}/help/s/{номер}-{slug} (веха K3, задача Б2). То же ядро чтения, что у открытой
 // зоны: клиент видит публичные и клиентские статьи раздела. Прежний и пропущенный slug перенаправляются на действующий
 // адрес кодом 307, как страница решения этапа 1. Раздел без статьи, видимой клиенту: "не найдено" (решение 0231).
-export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function HelpSectionPage({ params }: PageProps<'/[locale]/help/s/[ref]'>) {
   const client = await requireClientActor();

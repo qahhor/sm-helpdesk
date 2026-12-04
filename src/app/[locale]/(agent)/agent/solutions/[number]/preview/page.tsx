@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
@@ -8,6 +9,8 @@ import { Card } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
 import { DocView } from '@/ui/doc/DocView';
+
+export const generateMetadata = localizedTitle('agent.solutions.preview.title');
 
 // Предпросмотр решения (план M5, задача 3; UX-W-05): последний сохранённый текст той же отрисовкой, что у клиента
 // (DocView), в ширине телефона или компьютера. Язык: пока только язык оригинала; переводы добавит задача 6.

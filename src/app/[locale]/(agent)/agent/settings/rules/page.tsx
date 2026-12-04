@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -11,6 +12,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveRuleAction, setRuleEnabledAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
 // "Правила автоматизации" (FR-AUTO-01, 06, FR-ADM-10; план M8, задача 4): правила по порядку применения, включение,
 // порядок кнопками "выше" и "ниже". Новое правило и правка открываются в редакторе.

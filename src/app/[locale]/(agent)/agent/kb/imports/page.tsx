@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -15,6 +16,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 import { ImportForm } from './ImportForm';
+
+export const generateMetadata = localizedTitle('agent.kb.imports.title');
 
 const tone = { queued: 'gray', running: 'blue', completed: 'green', partial: 'orange', failed: 'danger', created: 'green', skipped: 'orange' } as const;
 

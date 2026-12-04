@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -16,6 +17,8 @@ import { IDEA_STATUS_TONE } from '../../../idea-status';
 import { followAction, showOrgAction } from '../actions';
 import { VoteButton } from '../VoteButton';
 import { IdeaComments } from './IdeaComments';
+
+export const generateMetadata = localizedTitle('client.ideas.board.title');
 
 // Страница идеи (ТЗ 8.3, FR-IDEA-04, 06, 11, 13; план M7, задача 5, решения 2, 5, 6, 7, 11, 13). Заголовок и описание
 // выводятся текстом с сохранением переносов, ссылки не становятся нажимаемыми; машинный перевод с пометкой, оригинал

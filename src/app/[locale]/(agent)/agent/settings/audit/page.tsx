@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
 import { type Locale, TIME_ZONE } from '@/i18n/locales';
@@ -15,6 +16,8 @@ import { settingsNav } from '../sections';
 import { firstParam } from '@/lib/search-params';
 import { diffLines } from './diff';
 import { Select } from '@/ui/components/select';
+
+export const generateMetadata = localizedTitle('agent.settings.audit.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';

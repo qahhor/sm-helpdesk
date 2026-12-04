@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { readIdeaMailPref, readPrefs, type StaffPrefs } from '@/modules/hdn/api/notifications';
 import { mySessions, requireStaffActor } from '@/modules/hdu/api';
@@ -10,6 +11,8 @@ import { sessionItems } from '../../../sessions-view';
 import { PasswordForm } from './PasswordForm';
 import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+
+export const generateMetadata = localizedTitle('common.sessions.title');
 
 // Учётная запись сотрудника: какие письма получать (решение 7 вехи M4), смена пароля (план подготовки M9, задача 1)
 // и сессии, где выполнен вход.

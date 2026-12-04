@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, TIMELINE_PAGE } from '@/modules/hdt/api';
+import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
 import { Link } from '@/i18n/navigation';
 import { Card, CardContent } from '@/ui/components/card';
 import { Markdown } from '@/ui/components/markdown';
@@ -10,14 +10,15 @@ import { AgentMark } from '@/ui/components/AgentMark';
 import { cn } from '@/ui/cn';
 import { FlagAiAnswer } from './FlagAiAnswer';
 import { translateMessageAction } from './actions';
+import type { TicketPageSearch } from './loader';
 
 // Переписка и история обращения у сотрудника (FR-AG-04, UX-A-14, UX-A-15): описание, сообщения с заметками,
 // события, файлы. Серверный компонент, скриптов не добавляет. Вынесен из страницы (аудит 23.11.2026, находка A8).
 
 type Props = {
   ticket: AgentTicketView;
-  /** Очередь и сортировка, из которых открыто обращение: ссылка "Показать раньше" их сохраняет. */
-  from: { queue?: string; sort?: string };
+  /** Контекст списка, из которого открыто обращение, сохраняется при раскрытии истории. */
+  from: TicketPageSearch;
   /** Может ли сотрудник отметить ответ помощника неверным (FR-AI-16): ведёт обращения. */
   canFlag?: boolean;
   /** Машинные переводы сообщений клиента (FR-AG-11): по идентификатору сообщения; canTranslate: кнопка "Перевести". */
@@ -25,6 +26,8 @@ type Props = {
 };
 
 export async function TicketTimeline({ ticket, from, canFlag = false, translations }: Props) {
+  const older = new URLSearchParams(queueReturnHref(from).split('?')[1]);
+  older.set('shown', String(ticket.shown + TIMELINE_PAGE));
   const t = await getTranslations('agent');
   const d = await getDates();
   const when = (date: Date) => d.dateTime(date);
@@ -215,7 +218,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
           // История читается частями (аудит 23.11.2026, находка P11): ссылка добавляет ещё 50 записей.
           <Link
-            href={`/agent/tickets/SUP-${ticket.number}?${new URLSearchParams({ ...(from.queue ? { queue: from.queue } : {}), ...(from.sort ? { sort: from.sort } : {}), shown: String(ticket.shown + TIMELINE_PAGE) })}`}
+            href={`/agent/tickets/SUP-${ticket.number}?${older}`}
             className="self-start text-sm text-link underline-offset-2 hover:underline"
           >
             {t('ticket.showEarlier')}

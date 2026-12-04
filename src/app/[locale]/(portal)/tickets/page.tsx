@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { isHdtError, listTickets, TICKET_STATUSES, TICKET_TYPES } from '@/modules/hdt/api';
@@ -11,6 +12,8 @@ import { Label } from '@/ui/components/label';
 import { FiltersToggle } from './FiltersToggle';
 import { TicketList } from './TicketList';
 import { Select } from '@/ui/components/select';
+
+export const generateMetadata = localizedTitle('client.nav.tickets');
 
 // Список обращений клиента (FR-TK-06): организации или мои, статус, тип, поиск по номеру и тексту, по 20 на страницу.
 // Фильтры обычной формой GET: работают без скриптов, адрес со списком можно сохранить.

@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -18,6 +19,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { IDEA_STATUS_TONE } from '../../idea-status';
 import { VoteButton } from './VoteButton';
+
+export const generateMetadata = localizedTitle('client.ideas.board.title');
 
 // Доска идей (ТЗ 8.3 "Биржа идей", FR-IDEA-14; план M7, задача 5, решение 22): вкладки "Популярные", "Новые",
 // "В работе", "Выпущенные", фильтр модуля и поиск обычной формой GET (работают без скриптов), строка обратного отсчёта

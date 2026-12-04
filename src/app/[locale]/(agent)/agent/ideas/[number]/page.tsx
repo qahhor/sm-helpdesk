@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -21,6 +22,8 @@ import { Textarea } from '@/ui/components/textarea';
 import { IDEA_STATUS_TONE } from '../../../../idea-status';
 import { StaffComments } from './StaffComments';
 import { declineIdeaAction, editIdeaAction, mergeIdeaAction, publishIdeaAction, releaseIdeaAction, reviewTranslationAction, sendIdeaToDevelopmentAction } from '../actions';
+
+export const generateMetadata = localizedTitle('agent.ideas.title');
 
 // Карточка идеи на рабочем месте (ТЗ FR-IDEA-03, 13, 15; план M7, задача 6, решения 5, 6, 9, 11, 24). Тексты клиента
 // (заголовок, описание, переводы) выводятся только текстовыми узлами с сохранением переносов: ни разметки, ни

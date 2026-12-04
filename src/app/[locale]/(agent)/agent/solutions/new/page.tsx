@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale, LOCALES } from '@/i18n/locales';
@@ -15,6 +16,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { spaceName } from '../../kb/spaces/names';
 import { createSolutionAction } from '../actions';
+
+export const generateMetadata = localizedTitle('agent.solutions.newTitle');
 
 // Новое решение (план M5, задача 3; UX-W-01): язык оригинала, модуль, заголовок и флаг "только через сотрудника".
 // После создания открывается редактор с тремя блоками формы. Из списка частых ошибок без решения (FR-MET-05)

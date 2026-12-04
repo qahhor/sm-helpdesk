@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { LOCALES } from '@/i18n/locales';
@@ -18,6 +19,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { announcementTranslationAction, endAnnouncementAction, requestAnnouncementTranslationAction, saveAnnouncementAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.announcements.title');
 
 // Объявления на рабочем месте (ТЗ 7.18, FR-ANN-01, FR-ADM-12; план M5c, задача 6, решение 24): список со статусами
 // "Запланировано", "Действует", "Закончилось", форма (вид, период, аудитория, текст на языке автора), переводы с

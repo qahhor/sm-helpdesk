@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
@@ -12,6 +13,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { draftFromGapAction, setGapStatusAction } from './actions';
+
+export const generateMetadata = localizedTitle('agent.kb.gaps.title');
 
 // "Пробелы в знаниях" (веха K4, задача 5; KB-26, SK4 шаг 5; ТЗ 18.9, строки 4598-4612, образец "Список"; решение
 // 0235). Темы, по которым клиенты не нашли ответа, по частоте: фильтры источника, модуля, периода и состояния обычной

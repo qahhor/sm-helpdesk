@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -13,6 +14,8 @@ import { Label } from '@/ui/components/label';
 import { MetricsTabs } from '@/ui/components/MetricsTabs';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
+
+export const generateMetadata = localizedTitle('agent.metrics.pilot.title');
 
 // Вкладка "Пилот" страницы показателей (план M9, задача 3, решение 13; ТЗ 16.7): восемь строк таблицы 16.7 и два числа
 // решения ТЗ 83 (доля пришедших мимо портала в Telegram и доля вопросов с готовым ответом в знаниях, волна W9, решение

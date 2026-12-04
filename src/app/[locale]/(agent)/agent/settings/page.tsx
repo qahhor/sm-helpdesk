@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -5,6 +6,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from './sections';
+
+export const generateMetadata = localizedTitle('agent.settings.title');
 
 // "Все настройки": перечень разделов с коротким описанием (образец "Настройки", раздел 8.11 ТЗ).
 export default async function SettingsPage() {

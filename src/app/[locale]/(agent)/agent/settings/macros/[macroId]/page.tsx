@@ -1,3 +1,4 @@
+import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { firstParam } from '@/lib/search-params';
@@ -12,6 +13,8 @@ import { settingsNav } from '../../sections';
 import { deleteMacroAction } from '../actions';
 import { macroEditorProps } from '../editor-props';
 import { MacroEditor } from '../MacroEditor';
+
+export const generateMetadata = localizedTitle('agent.settings.macros.title');
 
 // Макрос: редактор и удаление (FR-AG-15, FR-ADM-10; план M8, задача 6).
 

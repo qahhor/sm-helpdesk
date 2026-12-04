@@ -7,6 +7,7 @@ import { addIdea } from './isolation/ideas-fixture';
 import { article, readerStaff, SYSTEM } from './helpers/kb-reader';
 import { withActor } from '@/db/with-actor';
 import { sql } from 'drizzle-orm';
+import { RELEASE_SUBJECT_MARK } from '@/modules/hdk/release-draft';
 
 async function releaseFixture() {
   const f = await seedTwoOrgs();
@@ -70,4 +71,13 @@ test('служебный выпуск с клиентской идеей ост�
   expect((await pools.root.query('select status from hdk_releases where release_id=$1', [id])).rows[0].status).toBe('draft');
   expect((await pools.root.query('select released_in from hdi_ideas where idea_id=$1', [idea.ideaId])).rows[0].released_in).toBeNull();
   expect((await pools.root.query("select 1 from hdn_outbox where template in ('release_published','idea_status')")).rowCount).toBe(0);
+});
+
+test('пункт с меткой вместо формулировки не публикуется: релиз остаётся черновиком (решение 0254)', async () => {
+  const { id, product } = await releaseFixture();
+  await pools.root.query(`update hdk_release_item_translations set text = $1 where item_id in (select item_id from hdk_release_items where release_id = $2)`,
+    [`Добавлено: ${RELEASE_SUBJECT_MARK}`, id]);
+  await expect(publishRelease(product, { releaseId: id, revision: 1 })).rejects.toMatchObject({ code: 'not_ready' });
+  expect((await pools.root.query('select status from hdk_releases where release_id=$1', [id])).rows[0].status).toBe('draft');
+  expect((await pools.root.query("select 1 from hdn_outbox where template = 'release_published'")).rowCount).toBe(0);
 });

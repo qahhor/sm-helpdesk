@@ -11,6 +11,7 @@ import { enqueueReleaseMailTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import { hasActiveClientOrgTx } from '@/modules/hdu/api/orgs';
 import { markNeedsReviewTx } from '../core/freshness';
 import { HdkError } from '../error';
+import { RELEASE_SUBJECT_MARK } from '../release-draft';
 import { canEditReleases, hasHiddenReleaseArticlesTx } from './release-editor';
 
 const publication = z.strictObject({ releaseId: z.uuid(), revision: z.int().positive() });
@@ -67,6 +68,10 @@ export async function publishRelease(ctx: StaffContext, input: unknown): Promise
         and not exists (
           select 1 from hdk_release_items i where i.release_id = ${releaseId}
           and not exists (select 1 from hdk_release_item_translations t where t.item_id = i.item_id and btrim(t.text) <> '')
+        )
+        and not exists (
+          select 1 from hdk_release_items i join hdk_release_item_translations t on t.item_id = i.item_id
+          where i.release_id = ${releaseId} and strpos(t.text, ${RELEASE_SUBJECT_MARK}) > 0
         )`);
     if (!readiness.rows.length) throw new HdkError('not_ready');
     const ideas = await tx.execute<{idea_id: string}>(sql`select distinct idea_id from hdk_release_items where release_id = ${releaseId} and idea_id is not null`);

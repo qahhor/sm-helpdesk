@@ -9,7 +9,7 @@ import { consumeRateLimit, enqueueRequired, rateKey, type StaffContext } from '@
 import { releaseIdeaSourcesTx } from '@/modules/hdi/api/release-sources';
 import { releaseTaskSourcesTx } from '@/modules/hdw/api/release-sources';
 import { HdkError } from '../error';
-import type { ReleaseItemInput } from '../release-draft';
+import { RELEASE_SUBJECT_MARK, type ReleaseItemInput } from '../release-draft';
 import { releaseDraftJobs } from '../release-schema';
 import { aiAuthoringEnabled } from './ai-authoring';
 import { AI_DRAFT_RATE } from './ai-draft';
@@ -87,7 +87,8 @@ export async function getReleaseItemSuggestion(ctx: StaffContext, input: unknown
     }
     return { status: 'ready', items: [
       ...selected.ideas.map((i) => item(i.title, 'idea', i.number, i.moduleId)),
-      ...selected.tasks.map((t) => item(t.title || t.ref, 'task', null, null)),
+      // Название и номер задачи трекера остаются в списке источников редактора: в текст пункта идёт метка (решение 0254).
+      ...selected.tasks.map(() => item(RELEASE_SUBJECT_MARK, 'task', null, null)),
     ] };
   });
 }

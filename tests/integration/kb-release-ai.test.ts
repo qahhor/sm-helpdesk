@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'vitest';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
 import { requestReleaseItems, getReleaseItemSuggestion, getReleaseSources, runReleaseItemsJob } from '@/modules/hdk/api/release-ai';
+import { RELEASE_SUBJECT_MARK } from '@/modules/hdk/release-draft';
 import { staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { member } from './helpers/kb-flow';
@@ -37,7 +38,10 @@ test('Claude drafts wording while selected task titles and identifiers stay in t
   expect(result.status).toBe('ready');
   expect(result.items).toHaveLength(2);
   expect(result.items[0]).toMatchObject({ ideaNumber: idea.number, texts: { ru: expect.stringContaining('Группировка накладных') } });
-  expect(result.items[1]?.texts.ru).toContain('Исправление отчёта');
+  // Название задачи трекера может назвать клиента: в текст пункта оно не попадает, редактор пишет формулировку сам
+  // на месте метки, а публикация с меткой закрыта (решение 0254).
+  expect(result.items[1]?.texts.ru).toContain(RELEASE_SUBJECT_MARK);
+  expect(JSON.stringify(result.items[1])).not.toMatch(/Исправление отчёта|Контрагент|TASK-13|tracker.example/);
   expect(stub.calls).toHaveLength(1);
   expect(JSON.stringify(stub.calls[0])).not.toMatch(/Группировка накладных|Контрагент|Исправление отчёта|TASK-13|tracker.example/);
 });

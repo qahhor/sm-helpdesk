@@ -19,7 +19,7 @@
     "audienceConflict": "Ichki relizdan mijoz g‘oyalarini olib tashlang yoki auditoriyani o‘zgartiring.",
     "publish": "Saqlangan versiyani e’lon qilish",
     "success": "Reliz e’lon qilindi.",
-    "notReady": "Sarlavha va kamida bitta to‘ldirilgan band kerak. Bog‘langan g‘oyalar holatini ham tekshiring.",
+    "notReady": "Sarlavha va kamida bitta to‘ldirilgan band kerak. Bandlarda [...] qolmasligi kerak. Bog‘langan g‘oyalar holatini ham tekshiring.",
     "conflict": "Versiya o‘zgardi. Sahifani yangilang va tahrirlarni tekshiring.",
     "failed": "Relizni e’lon qilib bo‘lmadi.",
     "reviewProblems": "Bog‘langan muammolarni tekshiring. Tuzatish tasdiqlansa, ularni yopish mumkin.",
@@ -31,7 +31,7 @@
     "internalIdea": "Ichki relizga mijoz g‘oyasini bog‘lab bo‘lmaydi. G‘oya raqamini olib tashlang yoki mijozlar auditoriyasini tanlang.",
     "ai": {
       "title": "Claude bilan bandlar qoralamasini tayyorlash",
-      "hint": "Bu versiya uchun vazifalar va g‘oyalarni tanlang. Claude tanlangan tilda iboralarni taklif qiladi. Portal nomlarni o‘zi qo‘shadi.",
+      "hint": "Bu versiya uchun vazifalar va g‘oyalarni tanlang. Claude tanlangan tilda iboralarni taklif qiladi. G‘oyalar nomini portal o‘zi qo‘shadi. Vazifa bandlarida [...] o‘rniga foydalanuvchi uchun nima o‘zgarganini yozing: treker vazifalari nomi relizga tushmaydi.",
       "ideas": "G‘oyalar",
       "tasks": "Ishlab chiqish vazifalari",
       "noIdeas": "Hozircha g‘oyalar yo‘q.",

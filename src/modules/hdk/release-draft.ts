@@ -3,6 +3,9 @@ import { KB_AUDIENCES, PRODUCT_VERSION_PATTERN } from './pref';
 
 const positiveNumber = z.number().int().positive().max(999999999999);
 const translation = z.strictObject({ title: z.string().trim().max(200), intro: z.string().trim().max(4000) });
+// Метка на месте названия задачи трекера в предложенном пункте: название может назвать клиента, поэтому формулировку
+// пишет редактор, а публикация с меткой закрыта (решение 0254).
+export const RELEASE_SUBJECT_MARK = '[...]';
 const itemText = z.string().trim().max(4000);
 export const releaseDraftInput = z.strictObject({
   releaseId: z.uuid().optional(),

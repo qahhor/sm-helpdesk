@@ -19,7 +19,7 @@
     "audienceConflict": "Remove client ideas from this internal release or change its audience.",
     "publish": "Publish saved version",
     "success": "Release published.",
-    "notReady": "Add a title and at least one completed item. Check the status of linked ideas.",
+    "notReady": "Add a title and at least one completed item. No item may still contain [...]. Check the status of linked ideas.",
     "conflict": "This version changed. Refresh the page and review the edits.",
     "failed": "Could not publish this release.",
     "reviewProblems": "Review the linked problems. Close them when the fix has been confirmed.",
@@ -31,7 +31,7 @@
     "internalIdea": "An internal release cannot link to a customer idea. Remove the idea number or choose a customer audience.",
     "ai": {
       "title": "Draft items with Claude",
-      "hint": "Select the tasks and ideas in this release. Claude suggests wording in the selected language. The portal adds the source titles locally.",
+      "hint": "Select the tasks and ideas in this release. Claude suggests wording in the selected language. The portal adds idea titles locally. In task items, replace [...] with what changed for users: tracker task titles never go into a release.",
       "ideas": "Ideas",
       "tasks": "Development tasks",
       "noIdeas": "No ideas available.",

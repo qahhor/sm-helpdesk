@@ -127,4 +127,6 @@ test('"Отправить и к следующему": следующее обр
   expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', afterNumber: t.bPrivate.number })).toBe(mine[0]);
   // Поиск по одному номеру не ведёт к обращению за пределами отфильтрованного списка.
   expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', q: `SUP-${mine[0]}`, afterNumber: mine[0] })).toBeNull();
+  // Строка поиска короче предела не фильтрует: переход идёт по очереди без поиска, а не молча останавливается (решение 0255).
+  expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', q: 'a', afterNumber: mine[0] })).toBe(mine[1]);
 });

@@ -83,7 +83,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                   className="min-w-0 rounded-card border border-border bg-card p-3 hover:bg-accent focus-visible:outline-ring">
                   <span className="font-semibold underline">{priority.toUpperCase()}</span>
                   <dl id={`summary-${priority}`} className="mt-2 grid gap-2 text-sm">
-                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.firstResponse')}</dt><dd>{policy.firstResponseMinutes}</dd></div>
+                    <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.firstResponse')}</dt><dd>{t('settings.sla.summaryMinutes', { value: policy.firstResponseMinutes })}</dd></div>
                     <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.resolution')}</dt><dd>{policy.resolutionDays !== null
                       ? t('settings.sla.summaryDays', { value: policy.resolutionDays })
                       : t('settings.sla.summaryMinutes', { value: policy.resolutionMinutes ?? 0 })}</dd></div>

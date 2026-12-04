@@ -15,6 +15,8 @@ test('staff records fit a phone and keep the manage action visible', async ({ pa
 
 test('SLA overview leads to every priority and save actions identify their target', async ({ page }) => {
   await page.goto('/ru/agent/settings/sla');
+  // Срок первого ответа в сводке с единицей, как срок решения (решение 0255).
+  await expect(page.locator('#summary-p1 dd').first()).toHaveText(/^\d+ мин$/);
   for (const priority of ['p1', 'p2', 'p3', 'p4']) {
     await page.getByRole('link', { name: priority.toUpperCase(), exact: true }).click();
     await expect(page.locator('#fr-' + priority)).toBeFocused();

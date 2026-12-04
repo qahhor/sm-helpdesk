@@ -482,8 +482,10 @@ const NEXT_SCAN = 200;
  */
 export async function nextInQueue(ctx: StaffContext, input: unknown): Promise<number | null> {
   const data = parseInput(nextInput, input);
-  const search = await searchOf(ctx, data.q);
-  if (search === 'too_short') return null;
+  // Строка короче предела поиска не фильтрует: переход идёт по очереди без поиска, а не останавливается молча
+  // на текущем обращении после "Отправить и к следующему" (решение 0255).
+  const found = await searchOf(ctx, data.q);
+  const search = found === 'too_short' ? undefined : found;
   if (data.after && data.sort !== 'updated') throw new HdtError('invalid_input');
   const [modifiedKey, ticketId] = (data.after ?? '').split('_') as [string, string | undefined];
   const rows = await queueRowsTx(ctx.actor, {

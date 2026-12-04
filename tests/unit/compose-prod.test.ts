@@ -169,7 +169,10 @@ test('сторонние службы не получают новых прив�
 test('сети разделены: антивирус не достаёт до базы и портала, Caddy не достаёт до базы, у базы нет выхода наружу', () => {
   const nets = (name: string) => [...((services[name]?.networks as string[] | undefined) ?? [])].sort();
   expect(nets('caddy')).toEqual(['edge']);
-  expect(nets('web')).toEqual(['data', 'edge', 'embed', 'export_print', 'search']);
+  expect(nets('web')).toEqual(['data', 'edge', 'embed', 'search']);
+  // Браузер печати видит только шлюз, а шлюз достаёт до портала через edge (решение 0253).
+  expect(nets('export')).toEqual(['export_print']);
+  expect(nets('export-gate')).toEqual(['edge', 'export_print']);
   expect(nets('worker')).toEqual(['data', 'embed', 'scan', 'search']);
   // Typesense во внутренней сети с порталом и фоновым процессом, без базы и без выхода наружу (план W6, решение 16).
   expect(nets('typesense')).toEqual(['search']);
@@ -217,7 +220,7 @@ test('вторая копия портала описана теми же нас
   expect(web2.profiles).toEqual(['replica']);
   for (const key of ['image', 'command', 'env_file', 'user', 'read_only', 'mem_limit', 'stop_grace_period', 'tmpfs', 'cap_drop', 'security_opt', 'healthcheck', 'restart'])
     expect(web2[key], key).toEqual(web[key]);
-  expect(web2.networks).toEqual((web.networks as string[]).filter((network) => network !== 'export_print'));
+  expect(web2.networks).toEqual(web.networks);
   expect(web2.ports).toBeUndefined();
 });
 

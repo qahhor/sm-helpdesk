@@ -113,6 +113,9 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           <ReaderLink href={publicPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
             {t('print.link')}
           </ReaderLink>
+          <ReaderLink href={`/${locale}/help/a/${article.number}-${article.slug}#export`} className="ms-3 inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
+            {t('export.inCabinet')}
+          </ReaderLink>
         </p>
         {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
             язык показанной копии. Комментариев на открытой странице нет (KB-60). */}

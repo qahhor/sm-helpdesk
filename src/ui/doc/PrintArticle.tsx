@@ -15,10 +15,12 @@ export function PrintArticle({
   meta,
   summary,
   summaryLabel,
+  summaryId = 'print-summary',
   notices,
   address,
   addressLabel,
   printLabel,
+  addressQr,
   children,
 }: {
   title: string;
@@ -28,26 +30,30 @@ export function PrintArticle({
   meta: string[];
   summary: string;
   summaryLabel: string;
+  summaryId?: string;
   /** Пометки запасного языка и перевода. */
   notices?: ReactNode;
   /** Полный адрес статьи (https://.../ru/kb/a/12-...): на бумаге ссылку не нажать. */
   address: string;
   addressLabel: string;
-  printLabel: string;
+  printLabel?: string;
+  addressQr?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <article data-print-article="" data-testid="print-article" className="flex flex-col gap-4 print:gap-3">
-      <div className="flex justify-end print:hidden">
-        <PrintButton label={printLabel} />
-      </div>
+      {printLabel && (
+        <div className="flex justify-end print:hidden">
+          <PrintButton label={printLabel} />
+        </div>
+      )}
       <header className="flex flex-col gap-2" lang={locale}>
         <h1 className="text-2xl font-bold wrap-anywhere">{title}</h1>
         {meta.length > 0 && <p className="text-sm text-secondary-foreground">{meta.join(' · ')}</p>}
       </header>
       {summary && (
-        <section aria-labelledby="print-summary" className="flex flex-col gap-1 rounded-card border border-border p-4" lang={locale}>
-          <h2 id="print-summary" className="text-sm font-semibold text-secondary-foreground">
+        <section aria-labelledby={summaryId} className="flex flex-col gap-1 rounded-card border border-border p-4" lang={locale}>
+          <h2 id={summaryId} className="text-sm font-semibold text-secondary-foreground">
             {summaryLabel}
           </h2>
           <p className="wrap-anywhere">{summary}</p>
@@ -60,6 +66,7 @@ export function PrintArticle({
         <span data-testid="print-address" className="wrap-anywhere">
           {address}
         </span>
+        {addressQr}
       </footer>
     </article>
   );

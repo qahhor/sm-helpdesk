@@ -7,6 +7,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { ExportActions } from '@/ui/reader/ExportActions';
 import { deleteSectionAction, moveSectionAction, saveSectionAction } from '../actions';
 import { type Names, sectionPaths, spaceName } from '../names';
 import { SectionEditPanel, SectionTreeProvider, type TreeOption } from './SectionEditPanel';
@@ -16,10 +17,11 @@ import { parentsFor } from './section-tree';
 // "Ниже", перенос выбором родителя (перетаскивания нет, план K0). Глубину, пространство родителя и пустоту раздела при
 // удалении проверяет база; экран не предлагает родителя, под которым раздел оказался бы глубже трёх уровней.
 
-export type SectionItem = { sectionId: string; parentId: string | null; depth: number; names: Names };
+export type SectionItem = { sectionId: string; number: number; parentId: string | null; depth: number; names: Names };
 
 export async function SectionsTree({ code, sections, locale, notice }: { code: string; sections: SectionItem[]; locale: Locale; notice?: ReactNode }) {
   const k = await getTranslations('agent.kb.spaces');
+  const exports = await getTranslations('kbReader.export');
   const nameOf = (section: SectionItem) => spaceName(section.names, locale, k('sections.untitled'));
   const byId = new Map(sections.map((section) => [section.sectionId, section]));
   const paths = sectionPaths(sections, (sectionId) => nameOf(byId.get(sectionId)!));
@@ -73,6 +75,10 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
                 </form>
               </div>
               <SectionEditPanel sectionId={section.sectionId} parentId={section.parentId} names={section.names} summary={k('sections.renameOf', { name })} parentLabel={k('sections.parentOf', { name })} />
+              <details>
+                <summary className="cursor-pointer text-sm text-link">{exports('sectionAction', { name })}</summary>
+                <ExportActions target="section" number={section.number} locale={locale} />
+              </details>
               {renderLevel(section.sectionId)}
             </li>
           );

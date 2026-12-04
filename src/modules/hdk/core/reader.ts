@@ -109,8 +109,10 @@ const cardColumns = {
   type: kbPublished.type,
   locale: kbPublished.locale,
   publishedOn: kbPublished.publishedOn,
+  audience: kbPublished.audience,
 };
-type CardRow = { articleId: string; number: number; slug: string; title: string; summary: string; type: string; locale: Locale; publishedOn: Date };
+type ReaderCardSource = ReaderArticleCard & { articleId: string; audience: KbAudience };
+type CardRow = Omit<ReaderCardSource, 'type'> & { type: string };
 
 /** Одна копия на статью: первая по порядку языков. */
 function pickByLocale<T extends { number: number; locale: Locale }>(rows: readonly T[], locales: readonly Locale[]): T[] {
@@ -120,11 +122,11 @@ function pickByLocale<T extends { number: number; locale: Locale }>(rows: readon
 }
 
 /** Карточки статей по условию: видимые актору копии видов для чтения, одна на статью, по заголовку. */
-async function cardsTx(tx: Tx, where: SQL | undefined, locale: Locale): Promise<(ReaderArticleCard & { articleId: string })[]> {
+async function cardsTx(tx: Tx, where: SQL | undefined, locale: Locale): Promise<ReaderCardSource[]> {
   const rows: CardRow[] = await tx.select(cardColumns).from(kbPublished).where(and(readerType(), where));
   return pickByLocale(rows, readerLocales(locale))
     .filter((row) => isReaderType(row.type))
-    .map((row) => ({ articleId: row.articleId, number: row.number, slug: row.slug, title: row.title, summary: row.summary, type: row.type as ReaderType, locale: row.locale, publishedOn: row.publishedOn }))
+    .map((row) => ({ ...row, type: row.type as ReaderType }))
     .sort((a, b) => a.title.localeCompare(b.title, locale) || a.number - b.number);
 }
 
@@ -342,7 +344,7 @@ export async function moreInSectionTx(tx: Tx, article: Pick<ReaderArticle, 'arti
   return own ? moreOfTx(tx, own, article.articleId, article.locale, limit) : [];
 }
 
-export type ReaderLinkTarget = { number: number; locale: Locale; title: string; slug: string };
+export type ReaderLinkTarget = { number: number; locale: Locale; title: string; slug: string; audience: KbAudience };
 
 /**
  * Цели ссылок-блоков для страницы читателя (K-T3): копии статей по номерам, видимые актору, видов для чтения, одна на
@@ -351,7 +353,7 @@ export type ReaderLinkTarget = { number: number; locale: Locale; title: string; 
 export async function readerLinkTargetsTx(tx: Tx, numbers: readonly number[], locale: Locale): Promise<Map<number, ReaderLinkTarget>> {
   if (numbers.length === 0) return new Map();
   const cards = await cardsTx(tx, inArray(kbPublished.articleNumber, [...numbers]), locale);
-  return new Map(cards.map((card) => [card.number, { number: card.number, locale: card.locale, title: card.title, slug: card.slug }]));
+  return new Map(cards.map((card) => [card.number, { number: card.number, locale: card.locale, title: card.title, slug: card.slug, audience: card.audience }]));
 }
 
 /** Действующий адрес статьи по идентификатору для читателя: копия не видна актору или вид скрыт: null. */
@@ -368,4 +370,38 @@ export async function readerHasFileTx(tx: Tx, number: number, fileId: string): P
     .where(and(readerType(), eq(kbPublished.articleNumber, number), sql`${fileId}::uuid = any(${kbPublished.fileIds})`))
     .limit(1);
   return Boolean(row);
+}
+
+/** Дерево, языковой приоритет и порядок совпадают со страницами чтения. Все копии раздела выбираются одним запросом. */
+export async function exportCopiesTx(tx: Tx, target: 'article' | 'section', number: number, locale: Locale) {
+  const paths = new Map<string, string[]>();
+  let title: string | undefined;
+  let condition = eq(kbPublished.articleNumber, number);
+  if (target === 'section') {
+    const [root] = await tx.select({ id: kbSections.sectionId, space: kbSections.spaceId }).from(kbSections).where(eq(kbSections.number, number));
+    if (!root) return null;
+    const tree = await treeTx(tx, locale, root.space);
+    const section = tree.sections.get(root.id);
+    if (!section?.total) return null;
+    title = section.name;
+    const visit = (node: SectionNode, parents: string[]) => {
+      if (!node.total || paths.has(node.sectionId)) return;
+      const path = [...parents, node.name];
+      paths.set(node.sectionId, path);
+      for (const child of tree.childrenOf(node.spaceId, node.sectionId)) visit(child, path);
+    };
+    visit(section, []);
+    condition = inArray(kbPublished.sectionKey, [...paths.keys()]);
+  }
+  const rows = await tx.select({
+    number: kbPublished.articleNumber, versionId: kbPublished.versionId, locale: kbPublished.locale,
+    title: kbPublished.title, slug: kbPublished.slug, audience: kbPublished.audience, doc: kbPublished.doc,
+    sectionId: kbPublished.sectionKey, summary: kbPublished.summary, productVersion: kbPublished.productVersion,
+    publishedOn: kbPublished.publishedOn, fileIds: kbPublished.fileIds,
+  }).from(kbPublished).where(and(readerType(), condition));
+  const position = new Map([...paths.keys()].map((id, index) => [id, index]));
+  const copies = pickByLocale(rows, readerLocales(locale)).sort((a, b) =>
+    (position.get(a.sectionId) ?? 0) - (position.get(b.sectionId) ?? 0) || a.title.localeCompare(b.title, locale) || a.number - b.number
+  );
+  return copies.length ? { title: title ?? copies[0]!.title, copies, paths } : null;
 }

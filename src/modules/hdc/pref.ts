@@ -362,6 +362,14 @@ export const AUDIT_ACTIONS = [
   'kb.ai_draft_requested',
   // Проверка качества Claude (веха K5, поток В; решение 14 плана K5): автор принял или отклонил замечание.
   'kb.quality_finding_resolved',
+  'kb.export_requested',
+  'kb.import_requested',
+  'kb.import_started',
+  'kb.import_finished',
+  'kb.import_interrupted',
+  'kb.import_item_processed',
+  'kb.media_imported',
+  'kb.export_status',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -426,6 +434,8 @@ export const RATE_RULES = {
   trackerWebhookPerIp: { limit: 600, windowSec: 60 },
   /** Выгрузка показателей в CSV (веха M8, решение 16): 20 в час на сотрудника. Каждая выгрузка читает до 50 тысяч обращений. */
   metricsExportPerUser: { limit: 20, windowSec: 3600 },
+  /** Выгрузка статьи или раздела базы знаний (K7, решение 0253): 30 в час на пользователя, каждая занимает очередь export. */
+  kbExportPerUser: { limit: 30, windowSec: 3600 },
   /** Неудачные проверки токена сервера MCP с адреса (план M8b, решение 12): 30 за 10 минут, как одноразовые ссылки. */
   mcpTokenFailuresPerIp: { limit: 30, windowSec: 600 },
   /** Вызовы инструментов сервера MCP на токен: 60 в минуту против зацикливания агента (решение 12). */

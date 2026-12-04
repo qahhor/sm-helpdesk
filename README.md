@@ -6,15 +6,15 @@
 
 ```sh
 node scripts/docker-test-env.mjs
-docker compose --env-file .env.smartuphub -f compose.test.yaml build web oidc
-docker compose --env-file .env.smartuphub -f compose.test.yaml up -d --no-build
+docker compose --env-file .env.smartuphub -f compose.test.yaml -f compose.export.yaml build web oidc export
+docker compose --env-file .env.smartuphub -f compose.test.yaml -f compose.export.yaml up -d --no-build
 ```
 
 Откройте [вход клиента](http://localhost:3210/ru/login), нажмите «Войти через Smartup» и выберите `alisher` из тестовой компании ACME Trade. Вход работает на этой машине. База, вложения и тестовые письма хранятся в томах проекта `smartuphub`. В Docker Desktop контейнер портала называется `SmartupHUB`. Поиск использует PostgreSQL, модель работает в тестовом режиме.
 
 Для первого сотрудника выполните `docker exec SmartupHUB node hub.mjs staff:create --email tester@smartup.example --name "Тестировщик" --role admin`. Откройте выданную ссылку, задайте пароль и подключите второй фактор. Готовность проверяется по адресам [/api/ready](http://localhost:3210/api/ready) и [/api/ready/worker](http://localhost:3210/api/ready/worker).
 
-Для остановки с сохранением данных выполните `docker compose --env-file .env.smartuphub -f compose.test.yaml stop`.
+Для остановки с сохранением данных выполните `docker compose --env-file .env.smartuphub -f compose.test.yaml -f compose.export.yaml stop`.
 
 ## О проекте
 

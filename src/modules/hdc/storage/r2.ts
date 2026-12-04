@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { AwsV4Signer } from 'aws4fetch';
 import { assertKey, contentDisposition, DOWNLOAD_CACHE_CONTROL, type Storage, StorageObjectMissingError, UPLOAD_LINK_TTL_SEC } from './types';
 
@@ -99,6 +100,21 @@ export function createR2Storage(opts: R2Options): Storage {
         throw new Error('хранилище R2: ответ без ETag');
       }
       return { body: response.body, etag };
+    },
+
+    async putParts(key, parts, size, contentType) {
+      const signed = await sign('PUT', urlOf(key), { 'Content-Type': contentType, 'Content-Length': String(size) }, false);
+      const stream = Readable.from(parts, { objectMode: false, highWaterMark: 64 * 1024 });
+      const init: RequestInit & { duplex: 'half' } = {
+        method: 'PUT', headers: signed.headers, body: Readable.toWeb(stream) as ReadableStream<Uint8Array>, duplex: 'half',
+      };
+      try {
+        const response = await send(signed.url, init);
+        if (!response.ok) return await fail('PUT', response);
+        await response.body?.cancel().catch(() => {});
+      } finally {
+        stream.destroy();
+      }
     },
 
     async put(key, body, contentType) {

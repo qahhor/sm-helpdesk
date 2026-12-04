@@ -38,6 +38,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const k = await getTranslations('agent.kb');
   const l = await getTranslations('agent.kb.list');
   const linksNav = await getTranslations('agent.kb.links');
+  const imports = await getTranslations('agent.kb.imports');
   const media = await getTranslations('agent.kb.media');
   const translations = await getTranslations('agent.kb.translations');
   const s = await getTranslations('agent.solutions');
@@ -110,9 +111,14 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
             {l('links.glossary')}
           </Link>
           {manager && (
-            <Link href="/agent/kb/spaces" className="text-link underline-offset-2 hover:underline">
-              {l('links.spaces')}
-            </Link>
+            <>
+              <Link href="/agent/kb/spaces" className="text-link underline-offset-2 hover:underline">
+                {l('links.spaces')}
+              </Link>
+              <Link href="/agent/kb/imports" className="text-link underline-offset-2 hover:underline">
+                {imports('title')}
+              </Link>
+            </>
           )}
           {canCreate && (
             <Link href="/agent/kb/gaps" className="text-link underline-offset-2 hover:underline">

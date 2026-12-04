@@ -6,6 +6,7 @@ import { clientHelpSection, helpArticlePath, helpSectionPath } from '@/modules/h
 import { requireClientActor } from '@/modules/hdu/api';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
+import { ExportActions } from '@/ui/reader/ExportActions';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 
 // Раздел справки в кабинете /{язык}/help/s/{номер}-{slug} (веха K3, задача Б2). То же ядро чтения, что у открытой
@@ -31,6 +32,7 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
         ]}
       />
       <h1 className="text-2xl font-bold wrap-anywhere">{found.name}</h1>
+      <div id="export"><ExportActions target="section" number={found.number} locale={locale} /></div>
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
           <h2 id="section-children" className="text-sm font-semibold uppercase text-secondary-foreground">

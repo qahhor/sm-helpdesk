@@ -45,6 +45,7 @@ export const JOB_NAMES = [
   'kb.freshness',
   // Оценки статей (веха K3, задача В1): учёт оценок посетителей в счётчиках и порог "требует проверки" раз в минуту.
   'kb.feedback_apply',
+  'kb.export',
   // Сброс кеша Cloudflare для открытой справки (веха K3, задача Г1): очередь hdk_cdn_purges раз в минуту.
   'kb.cdn_purge',
   // Поиск персональных данных на снимке после антивируса (веха K1, задача 8): локально, без сети.
@@ -139,13 +140,18 @@ function portalQueue(): Promise<JobQueue> {
   return sender;
 }
 
+/** Ставит задачу с передачей сбоя вызывающему, если его операция должна сохранить возможность повтора. */
+export async function enqueueRequired(name: JobName, data: JobData, opts?: JobOptions): Promise<void> {
+  await (override ?? configured ?? (await portalQueue())).send(name, data, opts);
+}
+
 /**
  * Ставит задачу. Ошибка постановки пишется в журнал процесса и не роняет запрос: зависшую загрузку
  * найдёт обход attachment.sweep раз в минуту. В журнал попадают только имя задачи и идентификатор.
  */
 export async function enqueue(name: JobName, data: JobData, opts?: JobOptions): Promise<void> {
   try {
-    await (override ?? configured ?? (await portalQueue())).send(name, data, opts);
+    await enqueueRequired(name, data, opts);
   } catch (error) {
     const id = typeof data.attachmentId === 'string' ? ` ${data.attachmentId}` : '';
     console.error(`Задача ${name}${id} не поставлена: ${error instanceof Error ? error.message : 'ошибка'}`);

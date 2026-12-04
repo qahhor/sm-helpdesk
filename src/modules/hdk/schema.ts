@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
+import { bigint, boolean, customType, date, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, uuid, vector } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type { AnswerPick } from './kb-search-types';
@@ -880,6 +880,57 @@ export const kbLinkSweeps = pgTable('hdk_link_sweeps', {
   sweptOn: timestamp('swept_on', { withTimezone: true }).notNull().defaultNow(),
   ...stampColumns,
 });
+
+/** Задание читателя на выгрузку статьи или раздела базы знаний. */
+export const kbExports = pgTable('hdk_exports', {
+  exportId: uuid('export_id').primaryKey().default(sql`uuidv7()`),
+  requestedBy: text('requested_by').notNull().default(sql`app.user_id()`),
+  actorKind: text('actor_kind').notNull().default(sql`app.actor_type()`),
+  orgId: uuid('org_id').default(sql`app.org_id()`),
+  target: text('target').notNull(),
+  targetNumber: bigint('target_number', { mode: 'number' }).notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  format: text('format').notNull(),
+  status: text('status').notNull().default('queued'),
+  storageKey: text('storage_key'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  ...stampColumns,
+  attempt: integer('attempt').notNull().default(0),
+  leaseId: uuid('lease_id'),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  nextAttemptOn: timestamp('next_attempt_on', { withTimezone: true }).notNull().defaultNow(),
+  manifestHash: text('manifest_hash'),
+  articleNumbers: bigint('article_numbers', { mode: 'number' }).array(),
+});
+
+/** Запуск импорта (K7): источник, отчёт и данные для повторной обработки. */
+export const kbImportRuns = pgTable('hdk_import_runs', {
+  runId: uuid('run_id').primaryKey().default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  source: text('source').$type<'notion' | 'markdown' | 'docx' | 'site'>().notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  startedBy: text('started_by').notNull().default(sql`app.user_id()`),
+  status: text('status').$type<'queued' | 'running' | 'completed' | 'partial' | 'failed'>().notNull().default('queued'),
+  counts: jsonb('counts').$type<{ created: number; skipped: number; failed: number }>().notNull().default({ created: 0, skipped: 0, failed: 0 }),
+  filename: text('filename'),
+  upload: customType<{ data: Buffer }>({ dataType: () => 'bytea' })('upload'),
+  urls: jsonb('urls').$type<string[]>(),
+  mediaRefs: jsonb('media_refs').$type<Record<string, { id: string; stored: boolean }>>().notNull().default({}),
+  leaseId: uuid('lease_id'),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  createdOn: timestamp('created_on', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Итог обработки материала, уникальный по исходному адресу в своём запуске. */
+export const kbImportItems = pgTable('hdk_import_items', {
+  runId: uuid('run_id').notNull(),
+  sourceRef: text('source_ref').notNull(),
+  title: text('title').notNull().default(''),
+  articleId: uuid('article_id'),
+  status: text('status').$type<'created' | 'skipped' | 'failed'>().notNull(),
+  warnings: jsonb('warnings').$type<string[]>().notNull().default([]),
+  oldPath: text('old_path'),
+}, (table) => [primaryKey({ name: 'hdk_import_items_pk', columns: [table.runId, table.sourceRef] })]);
 
 // Веха K5, поток В, задача 9 (миграции 0230, 0231; решение 0242): проверка качества Claude. Видят сотрудники по уровню в
 // пространстве статьи и система; клиенту, посетителю и AI-сотруднику закрыто.

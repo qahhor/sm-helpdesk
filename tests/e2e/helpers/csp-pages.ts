@@ -116,6 +116,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/glossary`, path: '/ru/agent/kb/glossary', who: 'admin' },
   // Нерабочие ссылки опубликованных статей (веха K5, задача 12).
   { route: `${A}/kb/links`, path: '/ru/agent/kb/links', who: 'admin' },
+  { route: `${A}/kb/imports`, path: '/ru/agent/kb/imports', who: 'admin' },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
   { route: `${A}/tickets/new`, path: '/ru/agent/tickets/new', who: 'admin' },
   // Вход и одноразовые ссылки.
@@ -209,11 +210,18 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/embed/tickets', path: '/api/embed/tickets', who: 'guest' },
   { route: 'api/embed/tickets/[number]', path: '/api/embed/tickets/{clientTicket}', who: 'guest' },
   { route: 'api/health', path: '/api/health', who: 'guest' },
+  // Страница для Chromium: только POST с короткоживущей подписью фонового процесса.
+  { route: 'api/internal/kb-export/print', path: '/api/internal/kb-export/print', who: 'guest' },
+  { route: 'api/internal/kb-export/media/[id]', path: `/api/internal/kb-export/media/${NO_ID}`, who: 'guest' },
   { route: 'api/ideas/similar', path: '/api/ideas/similar', who: 'client' },
   // Поиск по справке (веха K4): зона site отвечает посетителю без входа.
   { route: 'api/kb/search', path: '/api/kb/search?q=test&locale=ru&zone=site', who: 'guest' },
   // Отметка выбранной статьи в журнале поиска: только POST, GET отвечает 405 (веха K4, задача 4).
   { route: 'api/kb/search/click', path: '/api/kb/search/click', who: 'guest' },
+  { route: 'api/kb/exports', path: '/api/kb/exports', who: 'client' },
+  { route: 'api/kb/exports/[id]', path: '/api/kb/exports/00000000-0000-4000-8000-000000000001', who: 'client' },
+  { route: 'api/kb/exports/[id]/download', path: '/api/kb/exports/00000000-0000-4000-8000-000000000001/download', who: 'client' },
+  { route: 'api/kb/imports', path: '/api/kb/imports', who: 'admin' },
   // Ответ AI по справке (веха K4, задача 7): GET без токена опроса отвечает 400, POST ставит вопрос.
   { route: 'api/kb/answer', path: '/api/kb/answer?zone=site', who: 'guest' },
   // Оценка статьи посетителем (веха K3, задача В1): только POST, GET отвечает 405.

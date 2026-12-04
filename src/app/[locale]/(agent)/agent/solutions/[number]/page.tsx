@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { ExportActions } from '@/ui/reader/ExportActions';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale } from '@/i18n/locales';
@@ -542,6 +543,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         }
       />
       <div className="flex flex-col gap-4">
+        {published && !state.archived && <ExportActions target="article" number={state.number} locale={state.locale} />}
         <div className="flex flex-wrap items-center gap-2" data-testid="solution-labels">
           {state.agentDraft && !published && <AgentMark label={t('aiStaff.mark')} />}
           {state.agentDraft?.revisesNumber && (

@@ -1290,7 +1290,11 @@
           "dev_task": "Ishlab chiqish vazifasi",
           "metrics": "Ko'rsatkichlar",
           "ops_backup": "Zaxira nusxa",
-          "agent_token": "AI-xodim tokeni"
+          "agent_token": "AI-xodim tokeni",
+          "kb_export": "Ma'lumotnoma eksporti",
+          "kb_import": "Ma’lumotnoma importi",
+          "kb_import_item": "Import materiali",
+          "kb_media": "Media kutubxonasi rasmi"
         },
         "none": "yo'q",
         "empty": "Tanlangan davr uchun yozuvlar yo'q.",
@@ -1622,7 +1626,15 @@
             "glossary_imported": "Atamalar lug'ati glossary.csv faylidan ko'chirildi",
             "ai_draft_requested": "Claude bilan maqola qoralamasi so'raldi",
             "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi",
-            "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi"
+            "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi",
+            "export_status": "Ma'lumotnoma eksporti holati o'zgardi",
+            "export_requested": "Ma'lumotnomani yuklab olish so'raldi",
+            "import_requested": "Ma’lumotnoma importi so‘raldi",
+            "import_started": "Ma’lumotnoma importi boshlandi",
+            "import_finished": "Ma’lumotnoma importi yakunlandi",
+            "import_interrupted": "Ma’lumotnoma importi to‘xtab qoldi",
+            "import_item_processed": "Import materiali qayta ishlandi",
+            "media_imported": "Rasm uchun karantin yozuvi yaratildi"
           }
         },
         "words": {
@@ -6289,6 +6301,82 @@
           "rate_limited": "Soatiga 10 tadan ortiq Claude qoralamasi bo'lmaydi. Keyinroq urinib ko'ring."
         }
       },
+      "imports": {
+        "title": "Materiallarni import qilish",
+        "space": "Makon",
+        "locale": "Material tili",
+        "source": "Manba",
+        "sources": {
+          "notion": "Notion eksporti (ZIP)",
+          "markdown": "Markdown",
+          "docx": "DOCX",
+          "site": "Sayt sahifalari"
+        },
+        "languages": {
+          "ru": "Rus tili",
+          "uz": "O‘zbek tili",
+          "en": "Ingliz tili"
+        },
+        "upload": "25 MB gacha fayl",
+        "urls": "Sahifa manzillari",
+        "urlHint": "Ruxsat berilgan saytlardan 20 tagacha HTTPS manzilini kiriting. Har bir manzil alohida qatorda bo‘lsin.",
+        "start": "Importni boshlash",
+        "starting": "Import qilinmoqda…",
+        "report": "Import hisoboti",
+        "retry": "Qayta ishlash",
+        "refresh": "Hisobotni yangilash",
+        "counts": "{created} ta qoralama yaratildi. {skipped} ta material o‘tkazib yuborildi. {failed} ta xato.",
+        "history": "So‘nggi importlar",
+        "empty": "Importlar hali yo‘q.",
+        "invalid": "Fayl formati yoki manzillar ro‘yxatini tekshiring.",
+        "interrupted": "Import to‘xtab qoldi. Hisobotdan qayta urinib ko‘ring.",
+        "status": {
+          "queued": "Navbatda",
+          "running": "Jarayonda",
+          "completed": "Yakunlandi",
+          "partial": "Qisman yakunlandi",
+          "failed": "Xato",
+          "created": "Qoralama yaratildi",
+          "skipped": "O‘tkazib yuborildi"
+        },
+        "warnings": {
+          "file_invalid": "Faylni o‘qib bo‘lmadi.",
+          "missing_image": "Rasm manzili topilmadi.",
+          "image_count_limit": "Chegaradan ortiq rasmlar o‘tkazib yuborildi.",
+          "unsupported_image": "Rasm formati qo‘llab-quvvatlanmaydi.",
+          "inline_limit": "Blok ichidagi matnning bir qismi o‘tkazib yuborildi.",
+          "unsupported_link": "Havola formati qo‘llab-quvvatlanmaydi.",
+          "unsupported_nested_image": "Ichki blokdagi rasm o‘tkazib yuborildi.",
+          "list_item_limit": "Ortiqcha ro‘yxat elementlari o‘tkazib yuborildi.",
+          "list_depth_limit": "Ro‘yxatning ichki darajalari kamaytirildi.",
+          "list_content_limit": "Ro‘yxat elementidagi kontentning bir qismi o‘tkazib yuborildi.",
+          "table_row_limit": "Ortiqcha jadval qatorlari o‘tkazib yuborildi.",
+          "table_column_limit": "Ortiqcha jadval ustunlari o‘tkazib yuborildi.",
+          "table_cell_limit": "Jadval katagidagi kontentning bir qismi o‘tkazib yuborildi.",
+          "block_depth_limit": "Bloklarning ichki darajalari kamaytirildi.",
+          "heading_level_simplified": "Sarlavha darajasi o‘zgartirildi.",
+          "callout_limit": "Ajratilgan blokdagi kontentning bir qismi o‘tkazib yuborildi.",
+          "code_length_limit": "Uzun kod bloki qisqartirildi.",
+          "word_container_limit": "Word bloklarining ichki darajalari kamaytirildi.",
+          "article_text_limit": "Hujjat matni 200 KB dan oshgan.",
+          "article_block_limit": "Hujjatda bloklar juda ko‘p.",
+          "input_size_limit": "Material hajm chegarasidan oshgan.",
+          "invalid_markdown": "Markdown matnini o‘qib bo‘lmadi.",
+          "unsupported": "Blok yoki uning formati soddalashtirildi.",
+          "image_pending": "Rasm tekshiruvga yuborildi.",
+          "image_rejected": "Rasm tekshiruvdan o‘tmadi.",
+          "draft_failed": "Qoralama yaratib bo‘lmadi.",
+          "nothing_imported": "Faylda materiallar topilmadi.",
+          "document_limit_or_empty": "Hujjat bo‘sh yoki muharrir chegarasidan oshgan.",
+          "source_unavailable": "Manzilga kirish imkoni yo‘q yoki u taqiqlangan.",
+          "image_unavailable": "Rasm mavjud emas yoki hajmi chegaradan oshgan.",
+          "image_too_large": "Rasm hajmi 5 MB dan oshgan.",
+          "image_import_failed": "Rasmni tekshiruvga yuborib bo‘lmadi. Qayta urinib ko‘ring.",
+          "link_unresolved": "Havola maqsadini aniqlab bo‘lmadi.",
+          "redirect_path_unavailable": "Bu manzilni yo‘naltirish uchun eski saytni sozlash kerak.",
+          "other": "Kontentning bir qismi soddalashtirildi yoki o‘tkazib yuborildi."
+        }
+      },
       "links": {
         "title": "Maqolalar havolalari",
         "kb": "Bilimlar",
@@ -7038,6 +7126,21 @@
     }
   },
   "kbReader": {
+    "export": {
+      "inCabinet": "Kabinet orqali yuklab olish",
+      "sectionAction": "«{name}» bo‘limini yuklab olish",
+      "format": "Fayl formati",
+      "start": "Faylni tayyorlash",
+      "submitting": "So‘rov yuborilmoqda",
+      "queued": "So‘rov qabul qilindi",
+      "running": "Fayl tayyorlanmoqda",
+      "failed": "Faylni tayyorlab bo‘lmadi. Qayta urinib ko‘ring.",
+      "expired": "Fayl endi mavjud emas. Yangisini so‘rashingiz mumkin.",
+      "unavailable": "Fayl holatini olib bo‘lmadi.",
+      "limited": "Ishlanayotgan fayllar juda ko'p. Tayyorlarini kuting va qayta urining.",
+      "download": "Faylni yuklab olish",
+      "refresh": "Holatni yangilash"
+    },
     "brand": "Yordam",
     "meta": {
       "title": "Smartup yordami",
@@ -7111,6 +7214,8 @@
       "description": "Smartup yordamidagi yangi va yangilangan maqolalar"
     },
     "print": {
+      "language": "Til: {language}",
+      "contents": "Mundarija",
       "link": "Bosib chiqarish uchun versiya",
       "button": "Bosib chiqarish",
       "address": "Maqola manzili",

@@ -26,6 +26,7 @@ export interface Storage {
    * ссылке, этот путь только для файлов, которые фоновый процесс уже скачал и ограничил по размеру.
    */
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
+  putParts(key: string, parts: AsyncIterable<Uint8Array>, size: number, contentType: string): Promise<void>;
 }
 
 /**

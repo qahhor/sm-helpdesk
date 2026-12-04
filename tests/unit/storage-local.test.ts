@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, utimesSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -7,6 +7,16 @@ import { MemoryStorage } from '@/modules/hdc/storage/memory';
 import { StorageObjectMissingError } from '@/modules/hdc/storage/types';
 
 // Локальная заглушка хранилища (решение 0027): файлы в каталоге, ссылки подписаны HMAC и ведут на обработчик портала.
+
+test('обрыв потока выгрузки сохраняет прежний файл и удаляет временную копию', async () => {
+  const { storage, dir } = setup();
+  const key = 'files/exports/sample';
+  await storage.put(key, Buffer.from('old'), 'text/plain');
+  async function* broken() { yield Buffer.from('new'); throw new Error('read failed'); }
+  await expect(storage.putParts(key, broken(), 3, 'text/plain')).rejects.toThrow('read failed');
+  expect(await new Response((await storage.stream(key)).body).text()).toBe('old');
+  expect(readdirSync(join(dir, 'files/exports'))).toEqual(['sample']);
+});
 
 const setup = () => {
   const dir = mkdtempSync(join(tmpdir(), 'hub-storage-'));

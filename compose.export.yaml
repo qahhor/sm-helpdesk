@@ -1,0 +1,62 @@
+# Дополнение к compose.test.yaml для проверки K7.
+# docker compose --env-file .env.smartuphub -f compose.test.yaml -f compose.export.yaml up -d --build
+services:
+  # Шлюз печати (K-T14, решение 0253): контейнер export видит только его, а не портал.
+  export-gate:
+    image: caddy:2.11.9@sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b
+    restart: unless-stopped
+    user: '1001:1001'
+    read_only: true
+    environment:
+      HUB_UPSTREAMS: web:3000
+      XDG_DATA_HOME: /tmp/data
+      XDG_CONFIG_HOME: /tmp/config
+    mem_limit: 64m
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+    networks: ['default', 'export_print']
+    volumes: ['./docker/kb-export/Caddyfile.gate:/etc/caddy/Caddyfile:ro']
+    depends_on: [web]
+  worker:
+    environment:
+      KB_EXPORT_RENDER_SOCKET: /run/kb-export/render.sock
+    volumes: ['export_socket:/run/kb-export:ro']
+    depends_on:
+      export: { condition: service_healthy }
+  export:
+    build:
+      context: ./docker/kb-export
+    image: ${KB_EXPORT_IMAGE:-smartuphub:kb-export}
+    restart: unless-stopped
+    init: true
+    user: '1001:1001'
+    read_only: true
+    mem_limit: ${KB_EXPORT_MEM_LIMIT:-1g}
+    cpus: 2
+    pids_limit: 384
+    shm_size: 128m
+    cap_drop: ['ALL']
+    security_opt: ['no-new-privileges:true']
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777']
+    volumes: ['export_socket:/run/kb-export']
+    networks: ['export_print']
+    healthcheck:
+      test: ['CMD', 'node', '-e', "require('node:net').connect('/run/kb-export/render.sock').on('connect', function () { this.end(); })"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+
+networks:
+  export_print:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+volumes:
+  export_socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: 'size=1m,uid=1001,gid=1001,mode=0700,noexec,nosuid,nodev'

@@ -1,0 +1,39 @@
+# Шлюз печати базы знаний (K-T14, решение 0253). Контейнер export видит только этот шлюз в сети export_print,
+# а не портал целиком: браузер печати считаем взломанным. Шлюз пропускает два служебных адреса печати,
+# остальное получает 404. Заголовки адреса посетителя вырезаются: портал не примет подставленный адрес.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+http://:8090 {
+	@print {
+		method POST
+		path /api/internal/kb-export/print
+	}
+	@media {
+		method GET
+		path /api/internal/kb-export/media/*
+	}
+	request_body @print {
+		max_size 9MB
+	}
+	handle @print {
+		reverse_proxy {$HUB_UPSTREAMS:web:3000} {
+			header_up -Cf-Connecting-Ip
+			header_up -X-Real-Ip
+			header_up -X-Forwarded-For
+		}
+	}
+	handle @media {
+		reverse_proxy {$HUB_UPSTREAMS:web:3000} {
+			header_up -Cf-Connecting-Ip
+			header_up -X-Real-Ip
+			header_up -X-Forwarded-For
+		}
+	}
+	handle {
+		respond 404
+	}
+}

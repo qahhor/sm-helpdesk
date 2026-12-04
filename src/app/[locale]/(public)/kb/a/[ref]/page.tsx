@@ -119,7 +119,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
         </Card>
         {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
         <p>
-          {!article.isMachine && !article.isFallback && <a href={address + '.md'} className="me-3 inline-flex min-h-11 items-center text-link underline">{t('markdown')}</a>}
+          <a href={publicArticlePath(article.locale, article.number, article.slug) + '.md'} className="me-3 inline-flex min-h-11 items-center text-link underline">{t('markdown')}</a>
           <ReaderLink href={publicPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
             {t('print.link')}
           </ReaderLink>

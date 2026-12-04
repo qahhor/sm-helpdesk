@@ -9,7 +9,7 @@ import { Input } from '@/ui/components/input';
 
 export type ScheduleLabels = { when: string; now: string; schedule: string; at: string; atHint: string };
 
-export function ScheduleFields({ labels }: { labels: ScheduleLabels }) {
+export function ScheduleFields({ labels, publicChoice }: { labels: ScheduleLabels; publicChoice?: { label: string; scheduleHint: string } }) {
   const [mode, setMode] = useState<'now' | 'schedule'>('now');
   const [at, setAt] = useState('');
   return (
@@ -52,6 +52,14 @@ export function ScheduleFields({ labels }: { labels: ScheduleLabels }) {
       <p id="flow-publish-at-hint" className="text-sm text-secondary-foreground">
         {labels.atHint}
       </p>
+      {publicChoice && (mode === 'now' ? (
+        <label className="flex min-h-control-small items-center gap-2 text-sm">
+          <input type="checkbox" name="makePublic" className="size-4 accent-primary" />
+          {publicChoice.label}
+        </label>
+      ) : (
+        <p role="status" className="text-sm text-secondary-foreground">{publicChoice.scheduleHint}</p>
+      ))}
     </fieldset>
   );
 }

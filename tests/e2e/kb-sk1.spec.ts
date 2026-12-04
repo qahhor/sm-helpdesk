@@ -46,11 +46,7 @@ const version = async (number: number) =>
   )[0]!;
 const copies = async (number: number) => (await dbRows<{ n: number }>(`select count(*)::int as n from hdk_published where article_number = $1`, [number]))[0]!.n;
 
-test('SK1: author creates from a template, sends to a reviewer, reviewer comments a paragraph, author resolves, two steps approve, publisher schedules, the article is published at time and found in search', async ({
-  browser,
-}) => {
-  // Девять ожиданий автосохранения и публикация задачей раз в минуту: дольше обычного теста.
-  test.setTimeout(420_000);
+async function createReviewedArticle(browser: Browser) {
   const unique = word();
   const title = `Сверка ${unique} не закрывает период на складе`;
   const [l2Id, careId] = [await userId('l2'), await userId('care')];
@@ -189,12 +185,38 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   await expect(notice(publisher)).toContainText('Шаг утверждён');
   const publishBar = publisher.getByTestId('kb-flow-bar');
   await expect(publishBar).toHaveAttribute('data-state', 'approved');
+  return { publisher, publishBar, number, title, unique };
+}
+
+test('first public publication opens the approved copy to visitors from the review page', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { publisher, publishBar, number, title } = await createReviewedArticle(browser);
+  await publishBar.getByLabel('Открыть статью всем', { exact: false }).check();
+  await publishBar.getByRole('button', { name: 'Опубликовать' }).click();
+  await expect(publishBar).toHaveAttribute('data-state', 'published');
+  const link = publisher.getByRole('link', { name: 'Открыть опубликованную статью' });
+  await expect(link).toHaveAttribute('href', new RegExp(`^/ru/kb/a/${number}-`));
+  const path = (await link.getAttribute('href'))!;
+  const visitor = await browser.newPage({ storageState: { cookies: [], origins: [] } });
+  await visitor.goto(path);
+  await expect(visitor.getByRole('heading', { level: 1 })).toHaveText(title);
+  expect(await (await visitor.request.get(path + '.md')).text()).toContain(title);
+  expect(await (await visitor.request.get('/sitemap-ru.xml')).text()).toContain(path);
+  await visitor.close();
+  await publisher.context().close();
+});
+
+test('SK1: author creates from a template, sends to a reviewer, reviewer comments a paragraph, author resolves, two steps approve, publisher schedules, the article is published at time and found in search', async ({ browser }) => {
+  test.setTimeout(420_000);
+  const { publisher, publishBar, number, title, unique } = await createReviewedArticle(browser);
 
   // Шаг 6: публикующий назначает дату. До неё клиент статьи не видит.
   const day = new Date(Date.now() + 3 * 24 * 3600_000 + 5 * 3600_000).toISOString().slice(0, 10);
   const at = new Date(`${day}T10:30:00+05:00`);
   await publishBar.getByLabel('Дата и время по Ташкенту').fill(`${day}T10:30`);
   await expect(publishBar.getByLabel('По дате')).toBeChecked();
+  await expect(publishBar.locator('input[name="makePublic"]')).toHaveCount(0);
+  await expect(publishBar.getByText('Для первой публичной публикации выберите «Сразу».', { exact: false })).toBeVisible();
   await publishBar.getByRole('button', { name: 'Опубликовать' }).click();
   await expect(notice(publisher)).toContainText(`Публикация назначена на ${formatDateTime(at, 'ru')}`);
   await expect(publishBar).toHaveAttribute('data-state', 'scheduled');
@@ -202,6 +224,7 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   expect(await copies(number)).toBe(0);
   const client = await browser.newContext({ storageState: CLIENT_STATE });
   const clientPage = await client.newPage();
+  expect((await clientPage.request.get(`/ru/kb/a/${number}.md`)).status()).toBe(404);
   expect((await clientPage.goto(`/ru/help/a/${number}`))?.status()).toBe(404);
 
   // Шаг 7: назначенное время наступило (в базе оно сдвинуто в прошлое), задача kb.publish_due фонового процесса
@@ -214,6 +237,10 @@ test('SK1: author creates from a template, sends to a reviewer, reviewer comment
   expect(await copies(number)).toBe(1);
   await publisher.reload();
   await expect(publisher.getByTestId('kb-flow-bar')).toHaveAttribute('data-state', 'published');
+  await expect(notice(publisher)).not.toContainText('Публикация назначена');
+  await expect(publisher.getByRole('link', { name: 'Открыть опубликованную статью' })).toHaveCount(0);
+  expect((await clientPage.request.get(`/ru/kb/a/${number}.md`)).status()).toBe(404);
+  expect(await (await clientPage.request.get('/sitemap-ru.xml')).text()).not.toContain(`/a/${number}-`);
   await publisher.context().close();
 
   // Портал построил страницу: клиент читает статью.

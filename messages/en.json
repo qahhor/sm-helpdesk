@@ -5450,7 +5450,8 @@
           "schedule": "On a date",
           "at": "Date and time, Tashkent",
           "atHint": "At least 5 minutes from now. Until then clients see the previous version.",
-          "makePublic": "Open the article to everyone, including visitors without sign-in (public Help)"
+          "makePublic": "Open the article to everyone, including visitors without sign-in (public Help)",
+          "publicScheduleHint": "Scheduled publication keeps the current audience. To make this article public for the first time, choose the immediate publication option."
         },
         "done": {
           "submitted": "The article was sent for review.",

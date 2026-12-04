@@ -85,6 +85,11 @@ export async function drainPurgesTx(tx: Tx, purger: CdnPurger, limit: number, ba
   // В HTML версии есть заголовки и адреса связанных публичных статей. Снимаем прежние ссылки, в том числе после архива статьи.
   const numbers = rows.flatMap((row) => row.kind === 'article' && row.articleNumber !== null ? [row.articleNumber] : []);
   if (numbers.length) {
+    // The HTML of every published translation names its counterparts in hreflang.
+    const siblings = await tx.execute<{ number: number; slug: string; locale: (typeof LOCALES)[number] }>(sql`
+      select article_number::float8 as number, slug, locale from hdk_published
+      where audience = 'public' and article_number = any(${sql.param(numbers)}::bigint[])`);
+    for (const copy of siblings.rows) urls.add(absoluteUrl(base, publicArticlePath(copy.locale, copy.number, copy.slug)));
     const linked = await tx.execute<{ version: string }>(sql`select distinct r.version from hdk_releases r
       join hdk_release_items i using (release_id) join hdk_articles a on a.article_id = i.article_id
       where r.status = 'published' and r.audience = 'public' and a.number = any(${sql.param(numbers)}::bigint[])`);

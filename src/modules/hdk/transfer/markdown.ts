@@ -68,45 +68,52 @@ export function serializeTransferMarkdown(model: TransferExportDocument): Uint8A
 
 export function markdownParts(model: TransferExportDocument, publicImageUrl?: (fileId: string) => string) {
   const references = new Set<string>();
-  const blocks = (nodes: Block[], headingOffset = 0): string => nodes.map((block): string => {
-    switch (block.type) {
-      case 'paragraph': return inline(block.content);
-      case 'heading': return '#'.repeat(block.attrs.level + headingOffset) + ' ' + inline(block.content);
-      case 'orderedList':
-      case 'bulletList': return list(block);
-      case 'step': return blocks(block.content, headingOffset);
-      case 'callout': return blocks(block.content, headingOffset).split('\n').map((line) => '> ' + line).join('\n');
-      case 'details': {
-        const [title, ...body] = block.content;
-        return '**' + inline(title.content) + '**\n\n' + blocks(body, headingOffset);
-      }
-      case 'codeBlock': {
-        const contents = block.content?.[0]?.text ?? '';
-        const fence = '\x60'.repeat(Math.max(2, ...(contents.match(/\x60+/g) ?? []).map((run) => run.length)) + 1);
-        return fence + '\n' + contents + '\n' + fence;
-      }
-      case 'image': {
-        const { fileId, alt, caption } = block.attrs;
-        const key = fileId.toLowerCase();
-        if (publicImageUrl) return '![' + text(alt ?? '') + '](<' + publicImageUrl(key) + '>)' + (caption ? '\n\n' + text(caption) : '');
-        const asset = Object.hasOwn(model.images, key) ? model.images[key] : undefined;
-        if (asset && transferImageExtension(asset.mediaType)) {
-          const reference = 'image-' + key;
-          references.add(key);
-          return '![' + text(alt ?? '') + '][' + reference + ']' + (caption ? '\n\n' + text(caption) : '');
+  const blocks = (nodes: Block[], headingOffset = 0): string => {
+    let stepNumber = 0;
+    return nodes.map((block): string => {
+      if (block.type !== 'step') stepNumber = 0;
+      switch (block.type) {
+        case 'paragraph': return inline(block.content);
+        case 'heading': return '#'.repeat(block.attrs.level + headingOffset) + ' ' + inline(block.content);
+        case 'orderedList':
+        case 'bulletList': return list(block);
+        case 'step': {
+          const marker = String(++stepNumber) + '. ';
+          return marker + blocks(block.content, headingOffset).replace(/\n(?=.)/g, '\n' + ' '.repeat(marker.length));
         }
-        return [alt, caption].filter(Boolean).map((value) => text(value!)).join('\n\n');
+        case 'callout': return blocks(block.content, headingOffset).split('\n').map((line) => '> ' + line).join('\n');
+        case 'details': {
+          const [title, ...body] = block.content;
+          return '**' + inline(title.content) + '**\n\n' + blocks(body, headingOffset);
+        }
+        case 'codeBlock': {
+          const contents = block.content?.[0]?.text ?? '';
+          const fence = '\x60'.repeat(Math.max(2, ...(contents.match(/\x60+/g) ?? []).map((run) => run.length)) + 1);
+          return fence + '\n' + contents + '\n' + fence;
+        }
+        case 'image': {
+          const { fileId, alt, caption } = block.attrs;
+          const key = fileId.toLowerCase();
+          if (publicImageUrl) return '![' + text(alt ?? '') + '](<' + publicImageUrl(key) + '>)' + (caption ? '\n\n' + text(caption) : '');
+          const asset = Object.hasOwn(model.images, key) ? model.images[key] : undefined;
+          if (asset && transferImageExtension(asset.mediaType)) {
+            const reference = 'image-' + key;
+            references.add(key);
+            return '![' + text(alt ?? '') + '][' + reference + ']' + (caption ? '\n\n' + text(caption) : '');
+          }
+          return [alt, caption].filter(Boolean).map((value) => text(value!)).join('\n\n');
+        }
+        case 'articleLink': {
+          const number = block.attrs.articleNumber;
+          const href = model.articleLinks[String(number)];
+          return href ? link('#' + number, href) : '';
+        }
+        case 'video': return link(text(block.attrs.title), videoPageUrl(block.attrs.provider, block.attrs.videoId));
+        case 'table': return table(block);
+        case 'reusableBlock': return '';
       }
-      case 'articleLink': {
-        const number = block.attrs.articleNumber;
-        const href = model.articleLinks[String(number)];
-        return href ? link('#' + number, href) : '';
-      }
-      case 'video': return link(text(block.attrs.title), videoPageUrl(block.attrs.provider, block.attrs.videoId));
-      case 'table': return table(block);
-      case 'reusableBlock': return '';
-    }
-  }).filter(Boolean).join('\n\n');
+    }).filter(Boolean).join('\n\n');
+  };
 
   const locale = model.locale;
   const lines = ['# ' + text(model.title)];

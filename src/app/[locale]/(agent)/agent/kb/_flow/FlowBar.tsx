@@ -91,13 +91,12 @@ export async function FlowBar({ data, reviewers, back }: { data: FlowBarData; re
               <input type="checkbox" name="confirmFindings" className="size-4 accent-primary" />
               {f('publish.confirm')}
             </label>
-            <ScheduleFields labels={{ when: f('publish.when'), now: f('publish.now'), schedule: f('publish.schedule'), at: f('publish.at'), atHint: f('publish.atHint') }} />
-            {data.spaceMaxAudience === 'public' && data.audience !== 'public' && data.locale === data.originalLocale && (
-              <label className="flex min-h-control-small items-center gap-2 text-sm">
-                <input type="checkbox" name="makePublic" className="size-4 accent-primary" />
-                {f('publish.makePublic')}
-              </label>
-            )}
+            <ScheduleFields
+              labels={{ when: f('publish.when'), now: f('publish.now'), schedule: f('publish.schedule'), at: f('publish.at'), atHint: f('publish.atHint') }}
+              publicChoice={data.spaceMaxAudience === 'public' && data.audience !== 'public' && data.locale === data.originalLocale
+                ? { label: f('publish.makePublic'), scheduleHint: f('publish.publicScheduleHint') }
+                : undefined}
+            />
             <SubmitButton className="self-start">{f('publish.submit')}</SubmitButton>
           </form>
         )}

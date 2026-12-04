@@ -276,9 +276,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const flowReviewers = flow?.canSubmit ? await reviewersFor(staff, { number: state.number, locale: state.locale, step: 1 }) : [];
   const inFlow = flow !== null && IN_FLOW.has(flow.version.state);
   const flowNames = Object.fromEntries(directory.map((person) => [person.userId, person.name]));
+  const completedFlow = flowDone === 'scheduled' && flow?.version.state === 'published' ? 'published' : flowDone;
   const flowNotice =
-    flowDone && FLOW_DONE.has(flowDone) ? (
-      <Alert tone="success">{flowDone === 'scheduled' && flow?.version.scheduledAt ? f('done.scheduledAt', { time: d.dateTime(flow.version.scheduledAt) }) : f(`done.${flowDone}`)}</Alert>
+    completedFlow && FLOW_DONE.has(completedFlow) ? (
+      <Alert tone="success">{completedFlow === 'scheduled' && flow?.version.scheduledAt ? f('done.scheduledAt', { time: d.dateTime(flow.version.scheduledAt) }) : f(`done.${completedFlow}`)}</Alert>
     ) : flowError && FLOW_ERRORS.has(flowError) ? (
       <Alert tone="danger">{f(`errors.${flowError}`)}</Alert>
     ) : null;

@@ -18,6 +18,7 @@ import { breadcrumbGraph, StructuredData } from '@/ui/reader/StructuredData';
 
 // Одно чтение на запрос для заголовка страницы и самой страницы (память запроса React, не кеш данных).
 const load = cache((ref: string, locale: Locale) => publicSection({ ref, locale }));
+const locations = cache((number: number) => publicLocations({ kind: 'section', number }));
 
 export async function generateMetadata({ params }: PageProps<'/[locale]/kb/s/[ref]'>): Promise<Metadata> {
   const locale = (await getLocale()) as Locale;
@@ -25,9 +26,9 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/s/[re
   if (found?.kind !== 'section') return {};
   const t = await getTranslations('kbReader');
   const base = getEnv().HUB_URL;
-  const copies = await publicLocations({ kind: 'section', number: found.number });
+  const copies = await locations(found.number);
   const exact = copies.find(copy => copy.locale === locale);
-  return { title: t('meta.page', { title: found.name }), alternates: { canonical: absoluteUrl(base, exact?.path ?? copies[0]?.path ?? publicSectionPath(locale, found.number, found.slug)), languages: languageLinks(base, copies) },
+  return { title: t('meta.page', { title: found.name }), alternates: { canonical: absoluteUrl(base, exact?.path ?? publicSectionPath(found.titleLocale, found.number, found.slug)), languages: languageLinks(base, copies) },
     ...(!exact ? { robots: { index: false, follow: true } } : {}) };
 }
 
@@ -39,12 +40,13 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
   const t = await getTranslations('kbReader');
   const base = getEnv().HUB_URL;
   const url = absoluteUrl(base, publicSectionPath(locale, found.number, found.slug));
+  const indexable = (await locations(found.number)).some(copy => copy.locale === locale);
   return (
     <>
-      <StructuredData nodes={[{ '@type': 'CollectionPage', name: found.name, url }, breadcrumbGraph([
+      {indexable && <StructuredData nodes={[{ '@type': 'CollectionPage', name: found.name, url }, breadcrumbGraph([
         { name: t('breadcrumbs.home'), url: absoluteUrl(base, publicHomePath(locale)) },
         ...found.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })), { name: found.name, url },
-      ])]} />
+      ])]} />}
       <Breadcrumbs
         label={t('breadcrumbs.label')}
         items={[

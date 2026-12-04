@@ -5450,7 +5450,8 @@
           "schedule": "Sana bo'yicha",
           "at": "Toshkent vaqti bo'yicha sana va vaqt",
           "atHint": "Kamida 5 daqiqadan keyin. Shu vaqtgacha mijozlar oldingi versiyani ko'radi.",
-          "makePublic": "Maqolani hammaga, jumladan kirmaganlarga ham ochish (ommaviy Ma'lumotnoma)"
+          "makePublic": "Maqolani hammaga, jumladan kirmaganlarga ham ochish (ommaviy Ma'lumotnoma)",
+          "publicScheduleHint": "Reja bo'yicha maqola hozirgi auditoriya uchun nashr etiladi. Maqolani birinchi marta hammaga ochish uchun darhol nashr etishni tanlang."
         },
         "done": {
           "submitted": "Maqola tekshiruvga yuborildi.",

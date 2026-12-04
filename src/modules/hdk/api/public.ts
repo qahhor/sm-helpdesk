@@ -198,17 +198,19 @@ export async function publicArticlePage(input: { ref: string; locale: Locale }):
 
 const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
 
-export async function publicMarkdown(ref: string, locale: Locale) {
+export async function publicMarkdown(ref: string, locale: Locale, notes: { machine: string; outdated: string; original: (locale: Locale) => string }) {
   const row = await publicArticlePage({ ref, locale });
   const base = getEnv().HUB_URL;
   if (row?.kind === 'moved') {
     const target = await publicArticlePage({ ref: row.to.slice(row.to.lastIndexOf('/') + 1), locale });
-    if (target?.kind === 'article' && !target.isFallback && !target.isMachine) {
-      return new Response(null, { status: 308, headers: { Location: absoluteUrl(base, row.to + '.md'), 'Cache-Control': 'no-store' } });
+    if (target?.kind === 'article') {
+      const path = publicArticlePath(target.locale, target.number, target.slug);
+      return new Response(null, { status: 308, headers: { Location: absoluteUrl(base, path + '.md'), 'Cache-Control': 'no-store' } });
     }
   }
-  if (row?.kind !== 'article' || row.isMachine || row.isFallback) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  const address = absoluteUrl(base, publicArticlePath(locale, row.number, row.slug));
+  if (row?.kind !== 'article') return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  const address = absoluteUrl(base, publicArticlePath(row.locale, row.number, row.slug));
+  if (row.isFallback) return new Response(null, { status: 307, headers: { Location: address + '.md', 'Cache-Control': 'no-store' } });
   const numbers = row.doc.blocks.flatMap(block => block.type === 'articleLink' ? [block.attrs.articleNumber] : []);
   const links = await publicArticleLinks({ numbers, locale });
   const { text } = markdownParts({
@@ -216,7 +218,14 @@ export async function publicMarkdown(ref: string, locale: Locale) {
     articles: [{ ...row, url: address, sections: row.crumbs.map(c => c.name), publishedOn: row.publishedOn.toISOString() }],
     articleLinks: Object.fromEntries([...links].map(([n, target]) => [String(n), absoluteUrl(base, target.href)])),
   }, file => address + '/files/' + file);
-  return new Response(text + '\n', { headers: { 'Content-Type': 'text/markdown; charset=utf-8',
+  let body = text;
+  if (row.isMachine || row.isOutdated) {
+    const original = await publicCopyPath({ number: row.number, locale: row.originalLocale });
+    const note = [row.isMachine ? notes.machine : '', row.isOutdated ? notes.outdated : '',
+      original ? '[' + notes.original(row.originalLocale) + '](<' + absoluteUrl(base, original) + '>)' : ''].filter(Boolean).join(' ');
+    body = text.replace('\n', () => '\n\n> ' + note + '\n');
+  }
+  return new Response(body + '\n', { headers: { 'Content-Type': 'text/markdown; charset=utf-8',
     'Cache-Control': 'no-store', 'Cloudflare-CDN-Cache-Control': 'no-store', Link: '<' + address + '>; rel="canonical"', 'X-Robots-Tag': 'noindex, follow' } });
 }
 

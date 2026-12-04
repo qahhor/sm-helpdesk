@@ -195,6 +195,13 @@ export const CSP_PAGES: readonly CspPage[] = [
 const NO_ID = '00000000-0000-7000-8000-000000000000';
 
 export const CSP_HANDLERS: readonly CspHandler[] = [
+  { route: '(public)/robots.txt', path: '/robots.txt', who: 'guest' },
+  { route: '(public)/llms.txt', path: '/llms.txt', who: 'guest' },
+  { route: '(public)/sitemap.xml', path: '/sitemap.xml', who: 'guest' },
+  { route: '(public)/sitemap-ru.xml', path: '/sitemap-ru.xml', who: 'guest' },
+  { route: '(public)/sitemap-uz.xml', path: '/sitemap-uz.xml', who: 'guest' },
+  { route: '(public)/sitemap-en.xml', path: '/sitemap-en.xml', who: 'guest' },
+  { route: '[locale]/(public)/kb/a/[ref]/markdown', path: '/ru/kb/a/{publicRef}.md', who: 'guest' },
   { route: `${A}/ideas/[number]/files/[id]`, path: `/ru/agent/ideas/{idea}/files/${NO_ID}`, who: 'admin' },
   { route: `${A}/metrics/export`, path: '/ru/agent/metrics/export', who: 'admin' },
   { route: `${A}/solutions/[number]/files/[id]`, path: `/ru/agent/solutions/{solution}/files/${NO_ID}`, who: 'admin' },

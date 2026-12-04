@@ -36,11 +36,12 @@ export async function sectionLocationsTx(tx: Tx, number?: number): Promise<Disco
   return rows.map(row => ({ key: 'section-' + row.number, locale: row.locale, title: row.title, path: publicSectionPath(row.locale, row.number, row.slug) }));
 }
 
+// Only releases open to everyone: the filter does not rely on the actor's rights, as for articles and sections (0256).
 export async function releaseLocationsTx(tx: Tx, version?: string): Promise<DiscoveryPage[]> {
   const { rows } = await tx.execute<{ version: string; locale: Locale; title: string; released: string }>(sql`
     select r.version, t.locale, t.title, r.released_at::text as released from hdk_releases r
     join hdk_release_translations t using (release_id)
-    where r.status = 'published' and btrim(t.title) <> '' ${version === undefined ? sql`` : sql`and r.version = ${version}`}
+    where r.status = 'published' and r.audience = 'public' and btrim(t.title) <> '' ${version === undefined ? sql`` : sql`and r.version = ${version}`}
     order by r.released_at, r.version, t.locale`);
   return rows.map(row => ({ key: 'release-' + row.version, locale: row.locale, title: row.title,
     path: publicReleasePath(row.locale, row.version), modified: new Date(row.released) }));

@@ -5,7 +5,7 @@ import type { Locale } from '@/i18n/locales';
 import { Button } from '@/ui/components/button';
 import { Select } from '@/ui/components/select';
 
-type Status = 'idle' | 'submitting' | 'queued' | 'running' | 'ready' | 'failed' | 'expired' | 'unavailable';
+type Status = 'idle' | 'submitting' | 'queued' | 'running' | 'ready' | 'failed' | 'expired' | 'unavailable' | 'limited';
 type Labels = Record<Exclude<Status, 'idle' | 'ready'> | 'format' | 'start' | 'download' | 'refresh', string>;
 
 export function ExportControls({ target, number, locale, labels }: {
@@ -58,6 +58,10 @@ export function ExportControls({ target, number, locale, labels }: {
       const result = await fetch('/api/kb/exports', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target, number, locale, format }),
       });
+      if (result.status === 429) {
+        setStatus('limited');
+        return;
+      }
       if (!result.ok) throw new Error();
       const { exportId } = await result.json();
       if (typeof exportId !== 'string' || !/^[0-9a-f-]{36}$/i.test(exportId)) throw new Error();

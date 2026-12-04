@@ -7137,6 +7137,7 @@
       "failed": "Could not prepare the file. Please try again.",
       "expired": "This file is no longer available. Request a new one.",
       "unavailable": "Could not retrieve the file status.",
+      "limited": "Too many files in progress. Wait for them to finish and try again.",
       "download": "Download file",
       "refresh": "Refresh status"
     },

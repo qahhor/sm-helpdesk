@@ -7137,6 +7137,7 @@
       "failed": "Faylni tayyorlab bo‘lmadi. Qayta urinib ko‘ring.",
       "expired": "Fayl endi mavjud emas. Yangisini so‘rashingiz mumkin.",
       "unavailable": "Fayl holatini olib bo‘lmadi.",
+      "limited": "Ishlanayotgan fayllar juda ko'p. Tayyorlarini kuting va qayta urining.",
       "download": "Faylni yuklab olish",
       "refresh": "Holatni yangilash"
     },

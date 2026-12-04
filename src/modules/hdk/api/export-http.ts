@@ -23,6 +23,7 @@ export async function handleKbExportRequest(request: Request) {
     return Response.json(await requestKbExport(ctx.actor, input), { status: 202, headers });
   } catch (error) {
     if (!isHdkError(error)) throw error;
+    if (error.code === 'rate_limited') return problemResponse(429, error.code, { ...headers, 'Retry-After': String(error.retryAfterSec ?? 60) });
     return problemResponse(error.code === 'not_found' ? 404 : 400, error.code, headers);
   }
 }

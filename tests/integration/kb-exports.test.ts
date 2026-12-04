@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
-import { requestKbExport } from '@/modules/hdk/api/exports';
+import { RATE_RULES } from '@/modules/hdc/pref';
+import { KB_EXPORT_PENDING_MAX, requestKbExport } from '@/modules/hdk/api/exports';
 import { asActor, pools } from './helpers/db';
 import { article, readerStaff, section } from './helpers/kb-reader';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -36,4 +37,35 @@ test('очередь экспорта проверяет видимость ст
     .toEqual([{ actor_id: f.aUser.userId }]);
   expect((await requestKbExport(f.aUser.actor, { ...input, target: 'section', number: parent.number, format: 'markdown' })).status).toBe('queued');
   expect((await requestKbExport(staff.admin.actor, { ...input, number: hidden.number, format: 'docx' })).status).toBe('queued');
+});
+
+test('у читателя не больше трёх незавершённых выгрузок, завершённые место освобождают', async () => {
+  setJobQueueForTests(new MemoryJobQueue());
+  const f = await seedTwoOrgs();
+  const staff = await readerStaff();
+  const visible = await article(staff, { title: 'Предел выгрузок', audience: 'clients' });
+  const input = { target: 'article', number: visible.number, locale: 'ru', format: 'markdown' };
+  const ids: string[] = [];
+  for (let i = 0; i < KB_EXPORT_PENDING_MAX; i++) ids.push((await requestKbExport(f.aUser.actor, input)).exportId);
+  await expect(requestKbExport(f.aUser.actor, input)).rejects.toMatchObject({ code: 'rate_limited' });
+  // Предел считается на пользователя: соседу по организации и сотруднику он не мешает.
+  expect((await requestKbExport(f.aAdmin.actor, input)).status).toBe('queued');
+  await pools.root.query("update hdk_exports set status = 'failed' where export_id = $1", [ids[0]]);
+  expect((await requestKbExport(f.aUser.actor, input)).status).toBe('queued');
+  // Одновременные запросы не обходят предел: лишний получает отказ.
+  const burst = await Promise.allSettled(Array.from({ length: 4 }, () => requestKbExport(f.bUser.actor, input)));
+  expect(burst.filter((r) => r.status === 'fulfilled')).toHaveLength(KB_EXPORT_PENDING_MAX);
+});
+
+test('за час читатель ставит не больше 30 выгрузок', async () => {
+  setJobQueueForTests(new MemoryJobQueue());
+  const f = await seedTwoOrgs();
+  const staff = await readerStaff();
+  const visible = await article(staff, { title: 'Частота выгрузок', audience: 'clients' });
+  const input = { target: 'article', number: visible.number, locale: 'ru', format: 'markdown' };
+  for (let i = 0; i < RATE_RULES.kbExportPerUser.limit; i++) {
+    await requestKbExport(f.aUser.actor, input);
+    await pools.root.query("update hdk_exports set status = 'failed' where requested_by = $1 and status = 'queued'", [f.aUser.userId]);
+  }
+  await expect(requestKbExport(f.aUser.actor, input)).rejects.toMatchObject({ code: 'rate_limited' });
 });

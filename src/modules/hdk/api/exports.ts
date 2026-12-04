@@ -3,7 +3,8 @@ import { sql } from 'drizzle-orm';
 import * as z from 'zod';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { LOCALES } from '@/i18n/locales';
-import { enqueue, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, enqueue, rateKey, writeAudit } from '@/modules/hdc/api';
+import { RATE_RULES } from '@/modules/hdc/pref';
 import { logEvent } from '@/lib/log';
 import { articleByNumberTx, readerLocales, sectionByNumberTx } from '../core/reader';
 import { HdkError } from '../error';
@@ -16,12 +17,26 @@ const exportInput = z.strictObject({
   format: z.enum(['pdf', 'docx', 'markdown']),
 });
 
+/**
+ * Незавершённых выгрузок (в очереди и в работе) на одного пользователя (решение 0253): один читатель
+ * не занимает общую очередь export, остальные ждут не дольше нескольких заданий.
+ */
+export const KB_EXPORT_PENDING_MAX = 3;
+
 /** Постановка задания и аудит проходят в одной транзакции от читателя. */
 export async function requestKbExport(actor: ClientActor | StaffActor, input: unknown) {
   const parsed = exportInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   const { target, number, locale, format } = parsed.data;
+  const limit = await consumeRateLimit(rateKey('kb-export:user', actor.userId), RATE_RULES.kbExportPerUser);
+  if (!limit.allowed) throw new HdkError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   const result = await withActor(actor, async (tx) => {
+    // Счёт незавершённых и вставка под одной блокировкой пользователя: одновременные запросы предел не обходят.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('kb.export:' || app.user_id(), 0))`);
+    const pending = await tx.execute<{ n: number }>(sql`
+      select count(*)::int as n from hdk_exports where requested_by = app.user_id() and status in ('queued', 'running')
+    `);
+    if (pending.rows[0]!.n >= KB_EXPORT_PENDING_MAX) throw new HdkError('rate_limited', { retryAfterSec: 60 });
     const visible = target === 'article' ? await articleByNumberTx(tx, number, readerLocales(locale)) : await sectionByNumberTx(tx, number, locale);
     if (!visible) throw new HdkError('not_found');
     // У приложения есть INSERT только на эти четыре столбца. Остальные заполняет база.

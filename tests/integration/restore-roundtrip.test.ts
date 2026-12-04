@@ -156,10 +156,10 @@ test('копия pg_dump восстанавливается в чистую ба
   expect(counterFunctions.length).toBeGreaterThanOrEqual(2);
   expect(counterFunctions.every((r) => r.prosecdef)).toBe(true);
 
-  // backup.sh: pg_dump -U postgres -Fc hub. Памятка, шаг 4: pg_restore -U postgres -d hub --clean --if-exists --exit-on-error.
+  // backup.sh: локальная копия в формате custom. Восстановление выполняется командой из шага 4 памятки.
   const started = performance.now();
   await run(['pg_dump', '-Fc', '-f', '/tmp/hub.dump', '-d', await sourceUrlFromTarget()]);
-  await run(['pg_restore', '-U', 'postgres', '-d', 'hub', '--clean', '--if-exists', '--exit-on-error', '/tmp/hub.dump']);
+  await run(['pg_restore', '-U', 'postgres', '-d', 'hub', '--clean', '--if-exists', '--exit-on-error', '--transaction-size=200', '/tmp/hub.dump']);
   // Шаг 6: миграции после восстановления. Образ той же версии: применять нечего.
   expect((await migrate({ ownerUrl: targetUrl('hub_owner', passwords.owner) })).applied).toBe(0);
   process.stdout.write(`восстановление: копия и pg_restore за ${Math.round(performance.now() - started)} мс\n`);

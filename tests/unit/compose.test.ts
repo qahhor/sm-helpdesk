@@ -18,3 +18,16 @@ test('пароль суперпользователя не записан в ф�
   const password = String(compose.services.postgres.environment.POSTGRES_PASSWORD);
   expect(password).toMatch(/^\$\{POSTGRES_PASSWORD:\?/);
 });
+
+test('локальный SmartupHUB публикует порты только на этой машине и запускает портал после миграций', () => {
+  const local = parse(readFileSync('compose.test.yaml', 'utf8'));
+  expect(local.name).toBe('smartuphub');
+  expect(local.services.web.container_name).toBe('SmartupHUB');
+  expect(local.services.postgres.ports).toBeUndefined();
+  for (const port of local.services.web.ports) expect(port).toMatch(/^127\.0\.0\.1:/);
+  for (const service of [local.services.web, local.services.worker]) {
+    expect(service.depends_on.migrate.condition).toBe('service_completed_successfully');
+    expect(service.environment).not.toHaveProperty('DATABASE_URL_SUPERUSER');
+    expect(service.environment).not.toHaveProperty('DATABASE_URL_OWNER');
+  }
+});

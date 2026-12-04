@@ -137,6 +137,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build --tag smartup-hub:ci .
+      - name: Миграции загружаются из готового образа
+        run: >-
+          docker run --rm --read-only --network none smartup-hub:ci node --input-type=module
+          -e "const { migrate } = await import('./scripts/db/migrate.mjs'); if (typeof migrate !== 'function') process.exit(1)"
       - name: Контейнер запускается и отвечает на /api/health
         run: |
           docker run --detach --name hub --publish 3000:3000 --read-only --tmpfs /tmp \

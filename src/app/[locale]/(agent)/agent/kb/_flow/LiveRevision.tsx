@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useEffect, useState } from 'react';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Версия строки черновика для "На проверку" в редакторе (веха K2, задача 7, поток Д). Панель согласования рисует
@@ -10,6 +10,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 // рецензент не увидит. Пустое поле точка входа называет своим кодом unsaved, а не "проверьте поля".
 
 export const DRAFT_SAVED_EVENT = 'hub:solution-draft-state';
+export const SaveDraftContext = createContext<(() => Promise<boolean>) | null>(null);
 export type DraftStateDetail = { number: number; locale: string; versionId: string; revision: string; saved: boolean };
 
 export function LiveSubmit({

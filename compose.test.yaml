@@ -1,0 +1,102 @@
+# Локальный портал, синтетический вход Smartup и фоновые задания.
+name: smartuphub
+
+x-image: &image
+  image: smartuphub:local
+
+x-app-env: &app-env
+  HUB_DOMAIN: localhost
+  HUB_URL: http://localhost:${SMARTUPHUB_PORT:-3210}
+  DATABASE_URL_APP: postgres://hub_app:${HUB_APP_PASSWORD:?}@postgres:5432/hub
+  DATABASE_URL_AUTH: postgres://hub_auth:${HUB_AUTH_PASSWORD:?}@postgres:5432/hub
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
+  EMBED_TOKEN_SECRET: ${EMBED_TOKEN_SECRET:?}
+  FILE_STORAGE: local
+  FILE_STORAGE_DIR: /data/attachments
+  MAIL_TRANSPORT: file
+  MAIL_FILE_DIR: /data/mail
+  AI_STUB: '1'
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18@sha256:38681dc6eaf55308e2a4c6de392d131652dcfac70e1263e35cd9b5ea3fe39782
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: ['pg_data:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  bootstrap:
+    <<: *image
+    user: '0:0'
+    command: ['sh', '-ec', 'chown 1001:1001 /data && exec node scripts/db/bootstrap.mjs']
+    volumes: ['files:/data']
+    environment:
+      DATABASE_URL_SUPERUSER: postgres://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/postgres
+      HUB_OWNER_PASSWORD: ${HUB_OWNER_PASSWORD:?}
+      HUB_APP_PASSWORD: ${HUB_APP_PASSWORD:?}
+      HUB_AUTH_PASSWORD: ${HUB_AUTH_PASSWORD:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck: { disable: true }
+
+  migrate:
+    <<: *image
+    command: ['node', 'scripts/db/migrate.mjs']
+    environment:
+      DATABASE_URL_OWNER: postgres://hub_owner:${HUB_OWNER_PASSWORD:?}@postgres:5432/hub
+    depends_on:
+      bootstrap: { condition: service_completed_successfully }
+    healthcheck: { disable: true }
+
+  demo-login:
+    <<: *image
+    environment:
+      <<: *app-env
+      HUB_OAUTH_CLIENT_SECRET: mock-client-secret
+    command: ['node', 'hub.mjs', 'server:add', '--code', 'mock', '--name', 'Тестовый Smartup', '--base-url', 'http://localhost:3190', '--issuer', 'http://localhost:3190', '--client-id', 'hub', '--default', '--role-map', '{"director":"client_admin"}']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck: { disable: true }
+
+  web:
+    <<: *image
+    build: .
+    container_name: SmartupHUB
+    restart: unless-stopped
+    environment: *app-env
+    volumes: ['files:/data']
+    ports:
+      - '127.0.0.1:${SMARTUPHUB_PORT:-3210}:3000'
+      - '127.0.0.1:3190:3190'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      demo-login: { condition: service_completed_successfully }
+
+  oidc:
+    image: smartuphub:deps
+    build: { context: ., target: deps }
+    restart: unless-stopped
+    network_mode: service:web
+    command: ['node', 'scripts/mock-oidc.mjs', '--docker-local']
+    volumes: ['./scripts/mock-oidc.mjs:/app/scripts/mock-oidc.mjs:ro']
+    depends_on: [web]
+
+  worker:
+    <<: *image
+    restart: unless-stopped
+    command: ['node', 'worker.mjs']
+    environment: *app-env
+    volumes: ['files:/data']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck: { disable: true }
+
+volumes:
+  pg_data: {}
+  files: {}

@@ -1,6 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { logEvent } from '@/lib/log';
 import { phoneLike, scanText } from '@/modules/hdc/pref';
+import { normalizeApostrophes, UZ_APOSTROPHES } from './language';
 import { AI_INPUT_MAX_CHARS, AI_MODELS, AI_PRICE_PER_MTOK, type AiModel } from './pref';
 
 // Модуль hda, слой util: подготовка текста для модели без обращения к базе (ТЗ 14.3, поправка 101; план M5, задача 5).
@@ -76,7 +77,7 @@ export function redactTerms(text: string, terms: readonly { term: string; label:
   for (const { term, label, stem } of [...terms].sort((a, b) => b.term.length - a.term.length)) {
     const clean = term.trim();
     if (clean.length < 2) continue;
-    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(UZ_APOSTROPHES, UZ_APOSTROPHES.source);
     out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}${stem ? '\\p{L}{0,6}' : ''}(?![\\p{L}\\p{N}])`, 'giu'), label);
   }
   return out;
@@ -93,7 +94,7 @@ const ORG_WORD_MIN = 4;
  * "Ромашк"), и основа ловит падежи; узбекские окончания прибавляются к слову целиком и ловятся без этого.
  */
 export function orgNameTerms(name: string): string[] {
-  const words = name.match(/[\p{L}\p{N}\u02BB\u02BC-]+/gu) ?? [];
+  const words = normalizeApostrophes(name).match(/[\p{L}\p{N}-]+(?:'[\p{L}\p{N}-]+)*/gu) ?? [];
   const out: string[] = [];
   for (const word of words) {
     if (word.length < ORG_WORD_MIN || LEGAL_FORMS.has(word.toLowerCase()) || !/\p{L}/u.test(word)) continue;

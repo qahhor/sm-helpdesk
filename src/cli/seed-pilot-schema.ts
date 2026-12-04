@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { cleanUserText } from '@/modules/hdc/api/text';
 import { safeParseSolutionDoc } from '@/modules/hdk/api/doc';
+import { moduleStructureProblems } from '@/modules/hdr/api/import';
 
 // Файл начальных данных пилота для команды hub seed:pilot (план подготовки M9, задача 6, решение 9). Схема строгая на
 // каждом уровне: неизвестное поле отклоняет файл целиком. Данных клиентов в файле нет и быть не может: организации,
@@ -206,5 +207,7 @@ export function parseSeedFile(content: string): { ok: true; data: SeedFile } | {
     };
   }
   const problems = duplicates(parsed.data);
+  if (problems.length === 0 && parsed.data.modules)
+    problems.push(...moduleStructureProblems(parsed.data.modules, (index) => where(raw, ['modules', index])));
   return problems.length > 0 ? { ok: false, problems } : { ok: true, data: parsed.data };
 }

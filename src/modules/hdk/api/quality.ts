@@ -146,8 +146,8 @@ export async function qualityReport(ctx: StaffContext, input: unknown): Promise<
  * - prepare: блок тот же, что видела модель, и в редакторе (blockHash), и в сохранённом черновике, предложение проходит
  *   проверку кода; ответ: новый текст блока. Ничего не записывается: вставку может не дать редактор (блок изменён за
  *   время запроса, редактор стал только для чтения), и тогда решения нет;
- * - applied: редактор вставил текст; blockHash это хеш блока в редакторе после вставки (иначе conflict), сохранённый
- *   блок прежний или уже с вставленным текстом (автосохранение успело). Состояние и журнал одной транзакцией.
+ * - applied: хеш в запросе и хеш сохранённого блока совпадают с результатом вставки. Версия заблокирована до записи
+ *   состояния замечания и журнала в той же транзакции.
  * Отклонить можно и замечание к изменённому блоку. Блок изменён иначе: conflict.
  */
 export async function resolveFinding(ctx: StaffContext, input: unknown): Promise<{ status: 'prepared'; text: string } | { status: 'applied' } | { status: 'rejected' }> {
@@ -176,7 +176,7 @@ export async function resolveFinding(ctx: StaffContext, input: unknown): Promise
         if (!suggestionAllowed(block, finding.suggestion)) throw new HdkError('invalid_input');
         return { status: 'prepared' as const, text };
       }
-      if (inserted === null || data.blockHash !== inserted || (block.hash !== finding.blockHash && block.hash !== inserted)) throw new HdkError('conflict');
+      if (inserted === null || data.blockHash !== inserted || block.hash !== inserted) throw new HdkError('conflict');
     }
     const decision = data.decision === 'rejected' ? 'rejected' : 'applied';
     if (!(await resolveFindingTx(tx, finding.findingId, decision, ctx.actor.userId))) throw new HdkError('conflict');

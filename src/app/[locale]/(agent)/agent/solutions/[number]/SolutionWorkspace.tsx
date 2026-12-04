@@ -15,7 +15,7 @@ import { loadImageFile } from '@/ui/doc/markup';
 import type { ScreenshotLabels } from '@/ui/doc/ScreenshotMarkup';
 import type { EditorGlossary, PickedReusable, SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { confirmAndPublishAction, markReadAction, publishAction, saveDraftAction, saveMetaAction } from '../actions';
-import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../kb/_flow/LiveRevision';
+import { DRAFT_SAVED_EVENT, type DraftStateDetail, SaveDraftContext } from '../../kb/_flow/LiveRevision';
 import { markReplacedAction } from '../../kb/media/actions';
 import { versionDiffAction } from './actions/versions';
 import type { PublishResult, ReviewLabels } from './ReviewPanel';
@@ -450,6 +450,10 @@ function WorkspaceBody({
     await inFlight.current;
     await queueSave();
   }, [queueSave]);
+  const saveForFinding = useCallback(async () => {
+    await flush();
+    return !stopped.current && !dirty.current;
+  }, [flush]);
 
   useEffect(() => {
     const timer = window.setInterval(() => void queueSave(), AUTOSAVE_INTERVAL_MS);
@@ -853,7 +857,7 @@ function WorkspaceBody({
             : {}),
         }}
       >
-        {panels}
+        <SaveDraftContext.Provider value={saveForFinding}>{panels}</SaveDraftContext.Provider>
       </SidePanel>
       {pasteFailed > 0 && labels.editor.blocks && <Alert tone="danger">{labels.editor.blocks.pasteFailed.replace('{count}', String(pasteFailed))}</Alert>}
       {pastePii.length > 0 && labels.screenshot.ocr && (

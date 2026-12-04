@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { qualityNodeHash } from '@/modules/hdk/api/quality-hash';
 import type { QualityFindingView } from '@/modules/hdk/api/quality';
 import { Alert } from '@/ui/components/alert';
@@ -8,7 +8,7 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { editorBlockJson, editorStatus, focusEditorBlock, replaceBlockText } from '@/ui/doc/editor/block-text';
-import { DRAFT_SAVED_EVENT, type DraftStateDetail } from '../../../../kb/_flow/LiveRevision';
+import { DRAFT_SAVED_EVENT, type DraftStateDetail, SaveDraftContext } from '../../../../kb/_flow/LiveRevision';
 import { type QualityActionResult, qualityReportAction, requestQualityAction, resolveFindingAction } from '../../actions/quality';
 import { applyFinding } from './apply-finding';
 import type { QualityPanelReport } from './quality-report';
@@ -85,6 +85,7 @@ export function QualityPanel({
   report: QualityPanelReport | null;
   labels: QualityPanelLabels;
 }) {
+  const saveDraft = useContext(SaveDraftContext);
   const [report, setReport] = useState<QualityPanelReport | null>(initial);
   const [saved, setSaved] = useState(revision);
   const [busy, setBusy] = useState(false);
@@ -159,6 +160,7 @@ export function QualityPanel({
     });
 
   const apply = async (finding: QualityFindingView) => {
+    if (!saveDraft) return setError(labels.readonly);
     setError(null);
     setBusy(true);
     const outcome = await applyFinding(finding, {
@@ -167,6 +169,7 @@ export function QualityPanel({
       hash: qualityNodeHash,
       prepare: (blockHash) => resolveFindingAction({ findingId: finding.findingId, decision: 'prepare', blockHash }).catch(() => ({ ok: false as const, code: 'failed' })),
       insert: replaceBlockText,
+      saveDraft,
       record: (blockHash) => resolveFindingAction({ findingId: finding.findingId, decision: 'applied', blockHash }).catch(() => ({ ok: false as const, code: 'failed' })),
     });
     setBusy(false);

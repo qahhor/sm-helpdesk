@@ -110,7 +110,7 @@ test('closed article phrase never reaches a visitor, internal phrase never reach
 });
 
 // Пути, которые текста статьи не отдают и при открытой статье: у них контроль свой.
-const HOME = new Set(['publicHome', 'clientHelpHome']);
+const HOME = new Set(['publicHome', 'clientHelpHome', 'publicSectionLocations', 'publicLocations section']);
 const FILE = new Set(['publicArticleFileResponse', 'clientSolutionFileResponse']);
 // Адрес без slug отвечает перенаправлением на действующий адрес раздела: в нём только адрес раздела.
 const MOVED = new Set(['publicSection по номеру']);
@@ -134,6 +134,8 @@ test('every read function of the public and help api has a row in the registry',
   // Построители адресов текста не читают; publicFeedback пишет оценку. Лента (publicFeed, publicFeedResponse) со строкой
   // реестра потока Г (Г2).
   const NOT_A_READ_PATH = new Set(['absoluteUrl', 'articleRef', 'helpArticlePath', 'helpPrintPath', 'helpSectionPath', 'parseSectionRef', 'publicArticlePath', 'publicFeedPath', 'publicHomePath', 'publicPrintPath', 'publicSectionPath', 'publicFeedback']);
+  // These construct URLs, XML or HTTP from their arguments. All discovery queries run above with the public actor.
+  for (const pure of ['discoveryResponse', 'indexHomes', 'languageLinks', 'sitemapIndex', 'sitemapParts', 'publicReleasePath', 'publicReleasesPath']) NOT_A_READ_PATH.add(pure);
   const names = [...Object.entries(publicApi), ...Object.entries(readerApi)].filter(([name, value]) => typeof value === 'function' && !NOT_A_READ_PATH.has(name)).map(([name]) => name);
   const missing = names.filter((name) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)));
   expect(missing, 'функция чтения без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (K-T2)').toEqual([]);

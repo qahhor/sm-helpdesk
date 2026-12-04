@@ -40,6 +40,7 @@ export type ReaderHome = {
 /** Страница раздела. sectionId и sectionKey нужны только ядру (breadcrumbsTx, articlesOfSectionTx), наружу не уходят в разметку. */
 export type ReaderSection = {
   kind: 'section';
+  titleLocale: Locale;
   sectionId: string;
   number: number;
   /** Действующий slug раздела на языке страницы: адрес с другим slug перенаправляется на него. */
@@ -160,7 +161,7 @@ function textFor<T>(texts: Partial<Record<Locale, T>>, locale: Locale): T | unde
   return texts[locale] ?? texts.ru ?? texts.uz ?? texts.en;
 }
 
-type SectionNode = { sectionId: string; spaceId: string; parentId: string | null; number: number; name: string; slug: string; own: number; total: number };
+type SectionNode = { sectionId: string; spaceId: string; parentId: string | null; number: number; name: string; slug: string; titleLocale: Locale; own: number; total: number };
 type SpaceNode = { spaceId: string; code: string; name: string; description: string; total: number };
 type Tree = { spaces: SpaceNode[]; sections: Map<string, SectionNode>; childrenOf(spaceId: string, parentId: string | null): SectionNode[] };
 
@@ -212,8 +213,8 @@ async function treeTx(tx: Tx, locale: Locale, onlySpaceId?: string): Promise<Tre
     ownBySection.set(copy.sectionKey, (ownBySection.get(copy.sectionKey) ?? 0) + 1);
     totalBySpace.set(copy.spaceId, (totalBySpace.get(copy.spaceId) ?? 0) + 1);
   }
-  const namesBySection = new Map<string, Partial<Record<Locale, { name: string; slug: string }>>>();
-  for (const text of sectionTexts) namesBySection.set(text.sectionId, { ...namesBySection.get(text.sectionId), [text.locale]: { name: text.name, slug: text.slug } });
+  const namesBySection = new Map<string, Partial<Record<Locale, { name: string; slug: string; locale: Locale }>>>();
+  for (const text of sectionTexts) namesBySection.set(text.sectionId, { ...namesBySection.get(text.sectionId), [text.locale]: text });
   const sections = new Map<string, SectionNode>();
   const children = new Map<string, SectionNode[]>();
   const key = (spaceId: string, parentId: string | null) => `${spaceId}:${parentId ?? ''}`;
@@ -221,7 +222,7 @@ async function treeTx(tx: Tx, locale: Locale, onlySpaceId?: string): Promise<Tre
     const text = textFor(namesBySection.get(row.sectionId) ?? {}, locale);
     // Раздел без названия читателю не показывается: адреса у него нет.
     if (!text) continue;
-    const node: SectionNode = { ...row, name: text.name, slug: text.slug, own: ownBySection.get(row.sectionId) ?? 0, total: 0 };
+    const node: SectionNode = { ...row, name: text.name, slug: text.slug, titleLocale: text.locale, own: ownBySection.get(row.sectionId) ?? 0, total: 0 };
     sections.set(row.sectionId, node);
     children.set(key(row.spaceId, row.parentId), [...(children.get(key(row.spaceId, row.parentId)) ?? []), node]);
   }
@@ -275,6 +276,7 @@ export async function sectionByNumberTx(tx: Tx, number: number, locale: Locale):
   if (!node || !space || node.total === 0) return null;
   return {
     kind: 'section',
+    titleLocale: node.titleLocale,
     sectionId: node.sectionId,
     number: node.number,
     slug: node.slug,

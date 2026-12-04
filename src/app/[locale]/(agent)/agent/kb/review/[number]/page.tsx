@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { isLocale } from '@/i18n/locales';
 import { reviewersFor } from '@/modules/hdk/api/approval';
 import { reviewPage } from '@/modules/hdk/api/review-page';
+import { publicCopyPath } from '@/modules/hdk/api/public';
 import { listStaffDirectory, requireStaffActor, type StaffMember } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
@@ -50,9 +51,11 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
   const submitReviewers: StaffMember[] = data.canSubmit ? await reviewersFor(staff, { number: data.number, locale: data.locale, step: 1 }) : [];
   const nextReviewers: StaffMember[] = data.myReview && !data.myReview.last ? await reviewersFor(staff, { number: data.number, locale: data.locale, step: data.myReview.step + 1 }) : [];
   const title = data.version.title || r('untitled');
+  const publicCopy = data.archived ? null : await publicCopyPath({ number: data.number, locale: data.locale });
+  const done = query.done === 'scheduled' && data.version.state === 'published' ? 'published' : query.done;
   const notice =
-    query.done && DONE.has(query.done) ? (
-      <Alert tone="success">{query.done === 'scheduled' && data.version.scheduledAt ? f('done.scheduledAt', { time: d.dateTime(data.version.scheduledAt) }) : f(`done.${query.done}`)}</Alert>
+    done && DONE.has(done) ? (
+      <Alert tone="success">{done === 'scheduled' && data.version.scheduledAt ? f('done.scheduledAt', { time: d.dateTime(data.version.scheduledAt) }) : f(`done.${done}`)}</Alert>
     ) : query.error && ERRORS.has(query.error) ? (
       <Alert tone="danger">{f(`errors.${query.error}`)}</Alert>
     ) : null;
@@ -65,9 +68,10 @@ export default async function KbReviewPage({ params, searchParams }: { params: P
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: k('kb') }, { label: k('title'), href: '/agent/kb/tasks' }, { label: r('breadcrumb', { number: data.number }) }]}
         breadcrumbsLabel={t('breadcrumbs')}
         action={
-          <Link href={`/agent/solutions/${data.number}?locale=${data.locale}`} className="text-sm font-semibold text-link underline-offset-2 hover:underline">
-            {r('editor')}
-          </Link>
+          <div className="flex flex-wrap gap-3 text-sm font-semibold text-link">
+            <Link href={`/agent/solutions/${data.number}?locale=${data.locale}`} className="underline-offset-2 hover:underline">{r('editor')}</Link>
+            {publicCopy && <a href={publicCopy} className="underline">{t('kb.discovery.openArticle')}</a>}
+          </div>
         }
       />
       <div className="flex flex-col gap-6" data-testid="kb-review" data-number={data.number}>

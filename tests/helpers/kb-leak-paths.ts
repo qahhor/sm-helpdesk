@@ -9,6 +9,12 @@ import { searchKb, suggestTitles } from '@/modules/hdk/api/kb-search';
 import { handleKbSearchRequest } from '@/modules/hdk/api/kb-search-http';
 import {
   publicArticleFileResponse,
+  publicCopyPath,
+  publicDiscoveryPages,
+  publicSectionLocations,
+  publicLocations,
+  publicMarkdown,
+  languageSitemap,
   publicArticleLinks,
   publicArticlePage,
   publicAskQuestion,
@@ -174,6 +180,14 @@ async function exportFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, t
 }
 
 export const KB_LEAK_PATHS: LeakPath[] = [
+  { name: 'publicDiscoveryPages', zone: 'public', fetch: () => answer(publicDiscoveryPages) },
+  { name: 'publicSectionLocations', zone: 'public', fetch: () => answer(publicSectionLocations) },
+  { name: 'publicLocations article', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicLocations({ kind: 'article', number: probe.articleNumber })) },
+  { name: 'publicLocations section', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicLocations({ kind: 'section', number: probe.sectionNumber })) },
+  { name: 'publicLocations release', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicLocations({ kind: 'release', version: probe.releaseVersion })) },
+  { name: 'publicCopyPath', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicCopyPath({ locale, number: probe.articleNumber })) },
+  { name: 'publicMarkdown', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicMarkdown(articleRefOf(probe), locale, { machine: '', outdated: '', original: () => '' })) },
+  { name: 'languageSitemap', zone: 'public', fetch: (_actor, locale) => answer(async () => languageSitemap(process.env.HUB_URL!, await publicDiscoveryPages(), locale)) },
   // --- Веха K3, поток А: открытая зона (api/public.ts). Читает всегда посетитель, актор не используется. ---
   { name: 'publicHome', zone: 'public', fetch: (_actor, locale) => answer(() => publicHome({ locale })) },
   { name: 'publicSection', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: sectionRefOf(probe), locale })) },

@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // Заголовки безопасности для каждого ответа: страницы, /api, файлы. Страницы виджета /{язык}/embed получают
   // статическую политику без frame-ancestors (план M6, задача 3). Политику CSP с одноразовым кодом ставит src/proxy.ts.
   headers: async () => staticHeaderRules(LOCALES),
+  rewrites: async () => ({
+    beforeFiles: [{ source: '/:locale(ru|uz|en)/kb/a/:ref.md', destination: '/:locale/kb/a/:ref/markdown' }],
+    afterFiles: [], fallback: [],
+  }),
   turbopack: {
     rules: {
       '*.css': {

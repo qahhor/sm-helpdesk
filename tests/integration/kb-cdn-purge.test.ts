@@ -8,6 +8,8 @@ import { createBlock, publishBlock, saveBlockDraft } from '@/modules/hdk/api/reu
 import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicPrintPath, publicSectionPath } from '@/modules/hdk/urls';
 import { createStubPurger, MemoryJobQueue, setCdnPurgerForTests, setJobQueueForTests, type StubPurger } from '@/modules/hdc/testing';
 import { runCdnPurgeJob } from '@/worker/cdn-jobs';
+import { publicLocations, publicMarkdown } from '@/modules/hdk/api/public';
+import { translate } from './helpers/kb-reader';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { approve, approveBlock, editPublished, member, publish, READY } from './helpers/kb-flow';
@@ -52,6 +54,15 @@ async function purged(): Promise<Set<string>> {
 
 const articleUrls = (number: number, slug: string) => LOCALES.flatMap((l) => [full(publicArticlePath(l, number, slug)), full(publicPrintPath(l, number, slug))]);
 const pending = () => pools.root.query(`select kind, article_number::int as article_number, slug from hdk_cdn_purges where done_on is null and failed_on is null`).then((r) => r.rows);
+
+test('publishing a translation invalidates the original canonical page containing hreflang', async () => {
+  const item = await article(staff, { title: 'Оригинальная инструкция' });
+  const original = (await publicLocations({ kind: 'article', number: item.number }))[0]!;
+  await settle();
+  await translate(staff, item, 'en', 'New guide');
+  expect(await purged()).toContain(full(original.path));
+  expect(await publicLocations({ kind: 'article', number: item.number })).toHaveLength(2);
+});
 
 test('only publication of a public release queues its list, version and RSS in three languages', async () => {
   await settle();
@@ -108,6 +119,10 @@ test('publication, urgent edit, scheduled publication, archive, narrowing the au
   expect(await publish(editor, d, v2, { urgent: true, followUpReviewerId: (await member('agent_l1', 3, ['help'])).userId })).toMatchObject({ status: 'published' });
   const second = (await slugOf(d.articleId))!;
   expect(second).not.toBe(first);
+  const revisedMarkdown = await publicMarkdown(d.number + '-' + second, 'ru', { machine: '', outdated: '', original: () => '' });
+  expect(revisedMarkdown.status).toBe(200);
+  expect(await revisedMarkdown.text()).toContain('Отчёт по складу');
+  expect((await publicLocations({ kind: 'article', number: d.number }))[0]?.path).toBe(publicArticlePath('ru', d.number, second));
   expectAll(await purged(), [...articleUrls(d.number, first), ...articleUrls(d.number, second)], 'срочная правка');
 
   // Публикация по дате: задача kb.publish_due от системы.

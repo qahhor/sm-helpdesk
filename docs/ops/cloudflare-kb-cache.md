@@ -22,6 +22,7 @@
 | Страницы открытой справки (кроме поиска) несут `Cloudflare-CDN-Cache-Control: max-age=300`. Cloudflare читает этот заголовок раньше `Cache-Control` и браузеру его не передаёт; браузер получает обычный ответ страницы без хранения | `src/security/csp.ts`, `staticHeaderRules` |
 | Запрос данных маршрутизатора (`RSC`, `Next-Router-*`, `_rsc`), адрес со строкой запроса и файл статьи несут `Cloudflare-CDN-Cache-Control: no-store` | `staticHeaderRules` (заголовки, `_rsc`, файлы), `src/proxy.ts` (`edgeCacheOverride`, строка запроса) |
 | Ленты справки и релизов получают срок только по каноническому адресу без параметров | обработчики `/{язык}/kb/feed.xml` и `/{язык}/releases/feed.xml` |
+| Markdown статей, `robots.txt`, `llms.txt` и карты сайта передаются с `no-store`. Смена адреса перевода обновляет языковые ссылки на других публичных переводах через очередь сброса | `src/modules/hdk/api/public.ts`, `src/modules/hdk/discovery.ts`, `src/modules/hdk/core/cdn.ts` |
 | API отвечает `Cache-Control: private, no-store`; страницы вне открытой зоны отвечают `no-store` (Next.js для динамических страниц) | `staticHeaderRules`, проверка `tests/e2e/kb-cache.spec.ts` |
 | Открытая страница не получает кук запроса и не ставит кук | `src/proxy.ts` (решение 12 плана K3); адреса с окончанием `.xml` прокси не проходят вовсе |
 | После публикации, правки, архива, сужения аудитории, переноса и смены названий адреса ставятся в очередь сброса | миграция 0194, задача `kb.cdn_purge` |
@@ -38,6 +39,7 @@
      or http.request.uri.path matches "^/(ru|uz|en)/releases(/([0-9]{1,2}[.][0-9]{1,3}([.][0-9]{1,4})?|feed[.]xml))?$")
     and not http.request.uri.path matches "^/(ru|uz|en)/kb/search(/.*)?$"
     and not http.request.uri.path matches "^/(ru|uz|en)/kb/a/[^/]+/files/"
+    and not http.request.uri.path matches "^/(ru|uz|en)/kb/a/[^/]+[.]md$"
     and http.request.uri.query eq ""
     and not http.request.headers.truncated
     and not has_key(http.request.headers, "rsc")

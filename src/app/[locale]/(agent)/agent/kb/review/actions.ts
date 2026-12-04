@@ -137,7 +137,7 @@ export async function publishApprovedAction(form: FormData): Promise<void> {
       confirmFindings: form.has('confirmFindings'),
       ...(scheduled ? { mode: 'schedule' } : {}),
       ...(at ? { scheduledAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at) ? `${at}:00+05:00` : at } : {}),
-      ...(!scheduled && form.has('makePublic') ? { makePublic: true } : {}),
+      ...(form.has('makePublic') ? { makePublic: true } : {}),
     });
     if (outcome.status === 'published') return 'done=published';
     if (outcome.status === 'scheduled') return 'done=scheduled';

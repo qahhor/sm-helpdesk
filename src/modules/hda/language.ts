@@ -18,9 +18,11 @@ const UZ_LATIN_MARKS = /\b[og]'/u;
 /** Узбекская латиница: q без следующей u (qil-, qanday, qoldiq); в английском q почти всегда с u. */
 const UZ_LATIN_Q = /q(?!u)/u;
 
-/** Узбекские апострофы к одному виду (UX-B-07): ʻ ʼ ‘ ’ ` ´ становятся прямым. */
+export const UZ_APOSTROPHES = /['ʻʼ‘’`´]/gu;
+
+/** Узбекские апострофы к одному виду (UX-B-07). */
 export function normalizeApostrophes(text: string): string {
-  return text.replace(/[ʻʼ‘’`´]/gu, "'");
+  return text.replace(UZ_APOSTROPHES, "'");
 }
 
 /** Язык текста обращения или null (передача language). userLocale: язык пользователя для короткого текста. */

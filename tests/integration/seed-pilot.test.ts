@@ -122,12 +122,32 @@ test('первый запуск создаёт справочники, приг�
 
 test('сухой прогон показывает, что изменилось бы, и ничего не пишет', async () => {
   const before = await snapshot();
-  const result = await seed(seedFile(), ['--dry-run']);
+  const path = seedFile((file) => {
+    const example = (file.solutions as Record<string, unknown>[])[0]!;
+    Object.assign(file, { solutions: Array.from({ length: 20 }, (_, i) => ({ ...example, title: `Учебное решение ${i + 1}` })) });
+  });
+  const result = await seed(path, ['--dry-run']);
   expect(result.errors).toEqual([]);
   expect(result.code).toBe(0);
   expect(result.lines[0]).toMatch(/Сухой прогон/);
   expect(result.lines.join('\n')).toMatch(/Модули: добавлено 2/);
   expect(result.lines.join('\n')).toMatch(/Сотрудники: приглашено 2/);
+  expect(result.lines.join('\n')).toContain('Решения (черновики): создано 20, уже есть 0.');
+  expect(await snapshot()).toEqual(before);
+  expect(box.mailer.sent).toEqual([]);
+});
+
+test('подборка Customer Care проходит сухой импорт как 20 внутренних решений', async () => {
+  const path = 'docs/pilot/solutions.review.ru.json';
+  const file = JSON.parse(readFileSync(path, 'utf8'));
+  expect(Object.keys(file).sort()).toEqual(['solutions', 'version']);
+  expect(file.solutions).toHaveLength(20);
+  expect(file.solutions).toEqual(Array.from({ length: 20 }, () => expect.objectContaining({ audience: 'internal', locale: 'ru' })));
+  const before = await snapshot();
+  const result = await seed(path, ['--dry-run']);
+  expect(result.errors).toEqual([]);
+  expect(result.code).toBe(0);
+  expect(result.lines.join('\n')).toContain('Решения (черновики): создано 20, уже есть 0.');
   expect(await snapshot()).toEqual(before);
   expect(box.mailer.sent).toEqual([]);
 });
@@ -150,6 +170,14 @@ test('ошибка в одной записи ничего не меняет и 
   );
   expect(unknownModule.code).toBe(1);
   expect(unknownModule.errors.join('\n')).toMatch(/playbooks, запись 1: модуль nowhere не найден/);
+  const orphan = seedFile((file) => {
+    (file.modules as { parentCode: string }[])[0]!.parentCode = 'missing';
+  });
+  for (const flags of [['--dry-run'], []]) {
+    const result = await seed(orphan, flags);
+    expect(result.code).toBe(1);
+    expect(result.errors.join('\n')).toContain('modules, запись 1 (trade): родитель missing не найден в файле');
+  }
   expect(await snapshot()).toEqual(before);
 });
 

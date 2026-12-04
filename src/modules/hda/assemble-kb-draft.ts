@@ -28,21 +28,22 @@ const KIND = /^[a-z_]{1,20}$/;
 /** Текст статьи-источника в том же виде, что у проверки качества: очистка, адреса меткой, экранирование (0244, B-M3). */
 const plain = (text: string) => escapeData(replaceAddresses(sanitizeForAi(scanText(text))));
 
-function cleanTicketText(text: string, redaction: Redaction): string {
+// Обращения входят в один запрос модели. В каждом из них могут упомянуть участника или компанию другого источника.
+function ticketTerms(tickets: readonly DraftTicket[]) {
   const split = (names: readonly string[]) => [...new Set(names.flatMap((n) => [n, ...n.split(/\s+/)]))];
-  const terms = [
-    ...split(redaction.clientNames).map((term) => ({ term, label: REDACTED.client })),
-    ...split(redaction.staffNames).map((term) => ({ term, label: REDACTED.staff })),
-    ...orgRedactions(redaction.orgTerms, REDACTED.org),
+  return [
+    ...split(tickets.flatMap((t) => t.redaction.clientNames)).map((term) => ({ term, label: REDACTED.client })),
+    ...split(tickets.flatMap((t) => t.redaction.staffNames)).map((term) => ({ term, label: REDACTED.staff })),
+    ...orgRedactions([...new Set(tickets.flatMap((t) => t.redaction.orgTerms))], REDACTED.org),
   ];
-  return escapeData(sanitizeForAi(redactTerms(scanText(text), terms)));
 }
 
 /** Одно обращение в теге <ticket>: тема, описание, сообщения по ролям; budget знаков на текст обращения. */
-function ticketData(ticket: DraftTicket, budget: number): string {
+function ticketData(ticket: DraftTicket, budget: number, terms: ReturnType<typeof ticketTerms>): string {
   let left = budget;
   const take = (text: string) => {
-    const out = clip(cleanTicketText(text, ticket.redaction), Math.max(0, left));
+    const clean = escapeData(sanitizeForAi(redactTerms(scanText(text), terms)));
+    const out = clip(clean, Math.max(0, left));
     left -= out.length;
     return out;
   };
@@ -59,7 +60,8 @@ export function assembleArticleDraftData(input: { type: string; locale: string; 
   const { source } = input;
   if (source.kind === 'tickets') {
     const share = Math.floor(AI_INPUT_MAX_CHARS / Math.max(1, source.tickets.length));
-    return `${head}\n<draft_source kind="tickets">\n${source.tickets.map((ticket) => ticketData(ticket, share)).join('\n')}\n</draft_source>`;
+    const terms = ticketTerms(source.tickets);
+    return `${head}\n<draft_source kind="tickets">\n${source.tickets.map((ticket) => ticketData(ticket, share, terms)).join('\n')}\n</draft_source>`;
   }
   let left = DRAFT_ARTICLE_LIMITS.chars;
   const take = (text: string) => {

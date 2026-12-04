@@ -33,6 +33,8 @@ COPY content ./content
 # Миграции и проверка контейнера запускаются из этого же образа.
 COPY drizzle ./drizzle
 COPY scripts/db ./scripts/db
+# Сохраняем путь точки входа: относительно него открываются SQL-файлы. Сборка включает pg и pg-boss.
+COPY --from=build /app/dist/migrate.mjs ./scripts/db/migrate.mjs
 COPY scripts/healthcheck.mjs ./scripts/healthcheck.mjs
 # Команда консоли: первый администратор, сброс доступа сотрудника, реестр серверов Smartup.
 # Один файл со всеми зависимостями: node hub.mjs <команда>.

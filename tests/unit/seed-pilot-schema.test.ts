@@ -70,6 +70,18 @@ test('повтор ключа в разделе называет обе запи
   expect(problems(file)).toEqual(['templates, запись 4 (version): тот же ключ уже в записи 1']);
 });
 
+test('справочник пилота отклоняет отсутствующего родителя и цикл до сверки с базой', () => {
+  const { modules } = example();
+  const file = { version: 1, modules };
+  modules[0].parentCode = 'missing';
+  expect(problems(file)).toContain('modules, запись 1 (trade): родитель missing не найден в файле');
+  modules[0].parentCode = modules[1].code;
+  modules[1].parentCode = modules[0].code;
+  expect(problems(file)).toContain('modules, запись 2 (warehouse): родители модуля warehouse замыкаются в круг');
+  modules[1].parentCode = null;
+  expect(parse(file).ok).toBe(true);
+});
+
 test('документ решения проверяется схемой редактора, даты праздников настоящие', () => {
   const file = example();
   file.solutions[0].doc = { version: 1, blocks: [{ type: 'script', attrs: { id: 'seedex-x1' } }] };

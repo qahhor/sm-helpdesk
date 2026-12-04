@@ -22,6 +22,8 @@ export default async function setup(project?: TestProject) {
   // compose.prod.yaml, а не с настройками образа по умолчанию (shared_buffers 128 МБ).
   const settings = (process.env.PG_SETTINGS ?? '').split(/\s+/).filter(Boolean).flatMap((setting) => ['-c', setting]);
   const definition = new PostgreSqlContainer(image).withUsername('postgres').withPassword(superuserPassword).withDatabase('postgres');
+  // Одноразовая исходная база для локальных проверок на медленном диске. Приёмник теста восстановления остаётся на диске.
+  if (process.env.HUB_TEST_PG_TMPFS === '1') definition.withTmpFs({ '/var/lib/postgresql': 'rw,size=4g' });
   const container = await (settings.length > 0 ? definition.withCommand(['postgres', ...settings]).start() : definition.start());
 
   const address = `${container.getHost()}:${container.getMappedPort(5432)}`;

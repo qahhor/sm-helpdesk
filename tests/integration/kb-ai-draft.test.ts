@@ -71,6 +71,9 @@ const draft = (input: object, who = f.l1) => createAiDraft(staffCtx(who), input,
 test('из обращений: черновик с пометкой, источники и признак недоверенного текста; во вход модели только публичная переписка без имён, организации и ИНН', async () => {
   const a = await resolved(f.tickets.aOrg, f.orgA.orgId);
   const b = await resolved(f.tickets.bOrg, f.orgB.orgId, 'closed');
+  await pools.root.query('update hdt_tickets set description = $2 where ticket_id = $1', [
+    f.tickets.aOrg.ticketId, `Сверено с компанией ${f.orgB.name}.`,
+  ]);
   const result = await draft({ source: { kind: 'tickets', numbers: [a, b] }, spaceCode: 'clients', type: 'instruction', locale: 'ru' });
   if (result.status !== 'created') throw new Error(`не создан: ${JSON.stringify(result)}`);
   const article = await articleOf(result.number);
@@ -90,6 +93,7 @@ test('из обращений: черновик с пометкой, источ�
   expect(data.startsWith('Вид статьи: instruction; Язык ответа: ru\n<draft_source kind="tickets">')).toBe(true);
   expect(data.match(/<ticket>/g)).toHaveLength(2);
   expect(data).toContain('откройте период и проведите документ снова');
+  expect(data).toContain('Сверено с компанией Организация.');
   for (const secret of [INTERNAL_NOTE, 'qwerty', f.orgA.name, f.orgB.name, '305123456', f.aUser.name, f.l1.name]) expect(data, secret).not.toContain(secret);
   // Журнал вызовов: цель kb_article_draft, без организации и без текста.
   const runs = (await pools.root.query(`select * from hda_runs where purpose = 'kb_article_draft'`)).rows;

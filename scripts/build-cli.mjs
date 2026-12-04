@@ -1,5 +1,4 @@
-// Сборка команды консоли hub и фонового процесса в файлы dist/hub.mjs и dist/worker.mjs со всеми зависимостями.
-// Файлы кладутся в образ и запускаются там без каталога node_modules: node hub.mjs <команда>, node worker.mjs.
+// Сборка команды консоли, фонового процесса и миграций со всеми зависимостями для Docker-образа.
 import { renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { build } from 'rolldown';
@@ -65,6 +64,7 @@ if (import.meta.main) {
     const file = await buildCli();
     console.log(`Команда hub собрана: ${file}`);
     console.log(`Фоновый процесс собран: ${await buildWorker()}`);
+    console.log(`Миграции собраны: ${await bundle('scripts/db/migrate.mjs', 'migrate.mjs')}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);

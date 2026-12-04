@@ -177,9 +177,10 @@ async function contextHandler(issuer, config) {
  * одновременные входы разных персон друг другу не мешают.
  * @param {string} code
  * @param {MockConfig} config
+ * @param {string} [listenHost]
  * @returns {Promise<{ url: string; close(): Promise<void> }>}
  */
-export async function startMockServer(code, config) {
+export async function startMockServer(code, config, listenHost = '127.0.0.1') {
   const issuer = new OAuth2Issuer();
   issuer.url = `http://localhost:${config.port}`;
   await issuer.keys.generate('RS256');
@@ -227,13 +228,15 @@ export async function startMockServer(code, config) {
     }
     handler(req, res);
   });
-  await new Promise((resolve) => server.listen(config.port, '127.0.0.1', () => resolve(undefined)));
+  await new Promise((resolve) => server.listen(config.port, listenHost, () => resolve(undefined)));
   return { url: issuer.url, close: () => new Promise((resolve) => server.close(() => resolve(undefined))) };
 }
 
 if (import.meta.main) {
   for (const [code, config] of Object.entries(MOCK_SERVERS)) {
-    const { url } = await startMockServer(code, config);
+    const dockerLocal = process.argv.includes('--docker-local');
+    if (dockerLocal && code !== 'mock') continue;
+    const { url } = await startMockServer(code, config, dockerLocal ? '0.0.0.0' : '127.0.0.1');
     console.log(`Ложный сервер Smartup ${code}: ${url}`);
   }
 }

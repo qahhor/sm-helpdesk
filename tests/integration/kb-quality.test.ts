@@ -172,6 +172,12 @@ test('применение и отклонение: новый текст бло
   // так "applied" не записать, пока текст не вставлен.
   await expect(resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: first!.blockHash })).rejects.toMatchObject({ code: 'conflict' });
   const insertedHash = qualityNodeHash(p('qstp000001p', first!.suggestion!));
+  await expect(resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: insertedHash })).rejects.toMatchObject({ code: 'conflict' });
+  expect((await findingRows())[0]?.status).toBe('open');
+  expect(await audit('kb.quality_finding_resolved')).toEqual([]);
+  const state = await current(a.number);
+  const inserted = { ...DOC, blocks: [DOC.blocks[0]!, { ...DOC.blocks[1]!, content: [p('qstp000001p', first!.suggestion!)] }, ...DOC.blocks.slice(2)] };
+  expect((await saveSolutionDraft(staffCtx(author), { number: a.number, locale: 'ru', versionId, revision: state.current.revision, title: state.current.title, doc: inserted })).status).toBe('saved');
   expect(await resolveFinding(staffCtx(author), { findingId: first!.findingId, decision: 'applied', blockHash: insertedHash })).toEqual({ status: 'applied' });
   expect(await resolveFinding(staffCtx(author), { findingId: second!.findingId, decision: 'rejected', blockHash: second!.blockHash })).toEqual({ status: 'rejected' });
   // Решение принимается один раз.

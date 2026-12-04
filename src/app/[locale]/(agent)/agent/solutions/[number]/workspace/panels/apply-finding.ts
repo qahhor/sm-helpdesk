@@ -7,8 +7,7 @@ import type { QualityActionResult } from '../../actions/quality';
 //      блок в редакторе тот же, что видела модель (иначе stale), хеш считается по редактору (U-M5).
 //   2. Сервер проверяет блок и предложение и отдаёт текст, ничего не записывая.
 //   3. Редактор вставляет текст, только если блок в нём всё ещё тот же: за время запроса автор мог его изменить.
-//   4. Решение applied записывается с хешем блока после вставки. Не записалось: not_recorded, текст уже в статье
-//      (его можно отменить), замечание остаётся открытым.
+//   4. Редактор сохраняет черновик. Если блок сохранился и автор не изменил его за это время, сервер записывает решение.
 
 export type ApplyDeps = {
   status: () => 'missing' | 'readonly' | 'ready';
@@ -16,6 +15,7 @@ export type ApplyDeps = {
   hash: (node: unknown) => string;
   prepare: (blockHash: string) => Promise<QualityActionResult<unknown>>;
   insert: (blockId: string, text: string, expectedHash: string) => boolean;
+  saveDraft: () => Promise<boolean>;
   record: (blockHash: string) => Promise<QualityActionResult<unknown>>;
 };
 
@@ -34,6 +34,11 @@ export async function applyFinding(finding: Pick<QualityFindingView, 'blockId' |
   if (deps.status() !== 'ready') return 'readonly';
   if (!deps.insert(finding.blockId, result.text, finding.blockHash)) return 'stale';
   const after = deps.blockJson(finding.blockId);
-  const recorded = after === null || after === undefined ? null : await deps.record(deps.hash(after));
+  if (after == null) return 'not_recorded';
+  const insertedHash = deps.hash(after);
+  if (!(await deps.saveDraft())) return 'not_recorded';
+  const current = deps.blockJson(finding.blockId);
+  if (current == null || deps.hash(current) !== insertedHash) return 'not_recorded';
+  const recorded = await deps.record(insertedHash);
   return recorded?.ok ? 'applied' : 'not_recorded';
 }

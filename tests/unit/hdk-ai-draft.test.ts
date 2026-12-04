@@ -1,10 +1,47 @@
 import { expect, test } from 'vitest';
 import { assembleArticleDraftData } from '@/modules/hda/assemble-kb-draft';
+import { assembleQualityData } from '@/modules/hda/assemble-quality';
 import { articleDraftSchema } from '@/modules/hda/api/kb-draft';
 import { defaultStubResponse, hostileStubResponse, type StubCall } from '@/modules/hda/client/stub';
 import { safeParseSolutionDoc, type SolutionDoc } from '@/modules/hdk/doc-schema';
 import { articleDraftIntoTemplate, draftSourceBlocks } from '@/modules/hdk/draft';
 import { articleTemplate } from '@/modules/hdk/template';
+import { buildQualityBlocks } from '@/modules/hdk/quality-plan';
+
+test('черновик скрывает имена и компании из всех выбранных обращений в каждом из текстов', () => {
+  const first = {
+    title: 'Позвоните в Zarafshon MChJ',
+    description: 'Ответила Дилфуза, ссылка на заявку сохранена.',
+    messages: [{ role: 'client' as const, body: 'Ответ подготовил Akmal.' }],
+    redaction: { clientNames: ['Ольга'], staffNames: [], orgTerms: ['ООО Ромашка'] },
+  };
+  const second = {
+    title: 'Ответ из Ромашки',
+    description: 'Ольга проверила документ.',
+    messages: [],
+    redaction: { clientNames: ['Дилфуза'], staffNames: ['Akmal'], orgTerms: ['Zarafshon MChJ'] },
+  };
+  for (const tickets of [[first, second], [second, first]]) {
+    const data = assembleArticleDraftData({ type: 'instruction', locale: 'ru', source: { kind: 'tickets', tickets } });
+    expect(data).toContain('Позвоните в Организация');
+    expect(data).toContain('Ответила Клиент, ссылка на заявку сохранена.');
+    expect(data).toContain('Ответ подготовил Сотрудник.');
+    expect(data).toContain('Ответ из Организация');
+    expect(data).toContain('Клиент проверила документ.');
+  }
+});
+
+test('в черновике и проверке качества разные апострофы в известных именах и названии организации скрываются', () => {
+  const redaction = { clientNames: ["G'ulom"], staffNames: ['Raʼno'], orgTerms: ["O'rikzor MChJ"] };
+  const text = 'Gʻulom и Ra’no из O‘rikzor MChJ открыли Bo‘lim. Oʼrikzorda.';
+  const ticket = { title: text, description: '', messages: [], redaction };
+  const draft = assembleArticleDraftData({ type: 'solution', locale: 'uz', source: { kind: 'tickets', tickets: [ticket, ticket] } });
+  const blocks = buildQualityBlocks({ title: text, summary: '', doc: { version: 1, blocks: [] } });
+  const quality = assembleQualityData({ type: 'solution', locale: 'uz', productVersion: null, currentVersion: null, blocks, redaction });
+  for (const data of [draft, quality]) {
+    expect(data).toContain('Клиент и Сотрудник из Организация открыли Bo‘lim. Организация.');
+  }
+});
 
 // Черновик статьи с Claude (веха K5, поток Г, задача 11; KB-11, K-T5, K-T7; решение 17 плана K5, ответ владельца 0245).
 // Ответ модели это только поля схемы (заголовок, вступление, шаги, советы, уверенность); документ собирает код по

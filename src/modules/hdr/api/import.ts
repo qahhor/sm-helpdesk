@@ -48,7 +48,7 @@ function syntaxLine(text: string, message: string): number | null {
 }
 
 /** Повторы кодов, родитель вне файла и циклы родителей. */
-function structureProblems(records: readonly ModuleRecord[], where: (index: number) => string): string[] {
+export function moduleStructureProblems(records: readonly ModuleRecord[], where: (index: number) => string): string[] {
   const problems: string[] = [];
   const index = new Map<string, number>();
   records.forEach((record, i) => {
@@ -93,7 +93,7 @@ export async function importModules(actor: StaffActor, text: string, source: Imp
         return typeof first === 'number' ? `${where(first)}: ${field}: ${issue.message}` : issue.message;
       }),
     };
-  const problems = structureProblems(parsed.data, where);
+  const problems = moduleStructureProblems(parsed.data, where);
   if (problems.length > 0) return { ok: false, problems: problems.slice(0, 20) };
   return { ok: true, ...(await importModulesTx(actor, parsed.data, source)) };
 }

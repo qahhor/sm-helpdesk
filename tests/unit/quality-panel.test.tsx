@@ -146,6 +146,7 @@ function deps(over: Partial<Parameters<typeof applyFinding>[1]> = {}) {
       calls.inserted.push(text);
       return true;
     },
+    saveDraft: async () => true,
     record: async (hash) => {
       calls.record.push(hash);
       return { ok: true, result: { status: 'applied' } };
@@ -177,6 +178,23 @@ test('U-I1: автор изменил блок, пока шёл запрос: е
   release();
   expect(await outcome).toBe('stale');
   expect(d.calls.inserted).toEqual([]);
+  expect(d.calls.record).toEqual([]);
+});
+
+test('конфликт сохранения оставляет замечание открытым', async () => {
+  const d = deps({ saveDraft: async () => false });
+  expect(await applyFinding(finding(), d.all)).toBe('not_recorded');
+  expect(d.calls.inserted).toHaveLength(1);
+  expect(d.calls.record).toEqual([]);
+});
+
+test('если автор исправил блок во время сохранения, принятие не записывается', async () => {
+  const d = deps();
+  d.all.saveDraft = async () => {
+    d.edit('Новый текст автора');
+    return true;
+  };
+  expect(await applyFinding(finding(), d.all)).toBe('not_recorded');
   expect(d.calls.record).toEqual([]);
 });
 

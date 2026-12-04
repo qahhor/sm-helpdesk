@@ -8,6 +8,10 @@ import { publicAnswerSpend } from '@/modules/hda/api/budget';
 import { consumeRateLimit, problemResponse } from '@/modules/hdc/api';
 import { getBotCheck } from '@/security/bot-check';
 import { publishedByNumberTx } from '../core/articles';
+import { articleLocationsTx, releaseLocationsTx, sectionLocationsTx } from '../core/discovery';
+import { indexHomes } from '../discovery';
+import { markdownParts } from '../transfer/markdown';
+import { absoluteUrl } from '../urls';
 import { addFeedbackTx } from '../core/feedback';
 import { type FeedItem, feedItemsTx } from '../core/feed';
 import { mediaByIdTx } from '../core/media';
@@ -18,7 +22,7 @@ import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { ARTICLE_LINK_MAX, MAX_BLOCKS } from '../doc-rules';
 import { HdkError } from '../error';
 import { buildReleaseRss, buildRss } from '../feed';
-import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS } from '../pref';
+import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
 import { type AnswerDeps, type AnswerView, type AskResult, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, readAs } from './answer';
@@ -32,6 +36,34 @@ import { streamMediaResponse } from './media';
 
 /** Посетитель без входа: без пользователя, организации и адреса. */
 const VISITOR: PublicActor = Object.freeze({ type: 'public' });
+
+export { discoveryResponse, indexHomes, languageLinks, languageSitemap, SITEMAP_SIZE, sitemapIndex, sitemapParts } from '../discovery';
+export type { DiscoveryPage } from '../core/discovery';
+
+export function publicDiscoveryPages() {
+  return withActor(VISITOR, async tx => [...indexHomes(), ...await articleLocationsTx(tx), ...await sectionLocationsTx(tx), ...await releaseLocationsTx(tx)]);
+}
+
+export function publicSectionLocations() {
+  return withActor(VISITOR, tx => sectionLocationsTx(tx));
+}
+
+const locationInput = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('article'), number: z.int().positive().max(ARTICLE_NUMBER_MAX) }),
+  z.strictObject({ kind: z.literal('section'), number: z.int().positive().max(ARTICLE_NUMBER_MAX) }),
+  z.strictObject({ kind: z.literal('release'), version: z.string().regex(PRODUCT_VERSION_PATTERN) }),
+]);
+
+export function publicLocations(input: unknown) {
+  const parsed = locationInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const target = parsed.data;
+  return withActor(VISITOR, tx => {
+    if (target.kind === 'article') return articleLocationsTx(tx, target.number);
+    if (target.kind === 'section') return sectionLocationsTx(tx, target.number);
+    return releaseLocationsTx(tx, target.version);
+  });
+}
 
 export async function publicReleases(input: unknown) {
   const parsed = listReleaseInput.safeParse(input);
@@ -59,6 +91,16 @@ export type PublicArticle = {
 };
 
 const articleInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale: z.enum(LOCALES) });
+
+/** The editor links to an existing reader copy of this exact language, including labelled machine translations. */
+export async function publicCopyPath(input: unknown) {
+  const parsed = articleInput.safeParse(input);
+  if (!parsed.success) return null;
+  const { number, locale } = parsed.data;
+  const row = await withActor(VISITOR, tx => publishedByNumberTx(tx, number, locale));
+  if (!row || row.audience !== 'public' || !READER_TYPES.some(type => type === row.type) || !safeParseSolutionDoc(row.doc).success) return null;
+  return publicArticlePath(locale, number, row.slug);
+}
 
 /** Опубликованная для всех статья по номеру и языку. Клиентская, внутренняя, архивная и черновик: null. */
 export async function publicPublishedArticle(input: { number: number; locale: Locale }): Promise<PublicArticle | null> {
@@ -99,6 +141,8 @@ export {
   publicFeedPath,
   publicHomePath,
   publicPrintPath,
+  publicReleasePath,
+  publicReleasesPath,
   publicSectionPath,
 } from '../urls';
 
@@ -153,6 +197,28 @@ export async function publicArticlePage(input: { ref: string; locale: Locale }):
 }
 
 const linksInput = z.strictObject({ numbers: z.array(z.int().min(1).max(ARTICLE_LINK_MAX)).max(MAX_BLOCKS), locale: z.enum(LOCALES) });
+
+export async function publicMarkdown(ref: string, locale: Locale) {
+  const row = await publicArticlePage({ ref, locale });
+  const base = getEnv().HUB_URL;
+  if (row?.kind === 'moved') {
+    const target = await publicArticlePage({ ref: row.to.slice(row.to.lastIndexOf('/') + 1), locale });
+    if (target?.kind === 'article' && !target.isFallback && !target.isMachine) {
+      return new Response(null, { status: 308, headers: { Location: absoluteUrl(base, row.to + '.md'), 'Cache-Control': 'no-store' } });
+    }
+  }
+  if (row?.kind !== 'article' || row.isMachine || row.isFallback) return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  const address = absoluteUrl(base, publicArticlePath(locale, row.number, row.slug));
+  const numbers = row.doc.blocks.flatMap(block => block.type === 'articleLink' ? [block.attrs.articleNumber] : []);
+  const links = await publicArticleLinks({ numbers, locale });
+  const { text } = markdownParts({
+    scope: 'article', locale, title: row.title, images: {},
+    articles: [{ ...row, url: address, sections: row.crumbs.map(c => c.name), publishedOn: row.publishedOn.toISOString() }],
+    articleLinks: Object.fromEntries([...links].map(([n, target]) => [String(n), absoluteUrl(base, target.href)])),
+  }, file => address + '/files/' + file);
+  return new Response(text + '\n', { headers: { 'Content-Type': 'text/markdown; charset=utf-8',
+    'Cache-Control': 'no-store', 'Cloudflare-CDN-Cache-Control': 'no-store', Link: '<' + address + '>; rel="canonical"', 'X-Robots-Tag': 'noindex, follow' } });
+}
 
 /**
  * Ссылки-блоки на статьи в документе открытой страницы: вход { numbers, locale }, заголовок и адрес только у статей,

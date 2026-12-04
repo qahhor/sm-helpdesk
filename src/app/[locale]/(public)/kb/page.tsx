@@ -6,6 +6,14 @@ import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
+import { getEnv } from '@/env';
+import { absoluteUrl, indexHomes, languageLinks, publicHomePath } from '@/modules/hdk/api/public';
+
+export async function generateMetadata() {
+  const locale = (await getLocale()) as Locale;
+  const base = getEnv().HUB_URL;
+  return { alternates: { canonical: absoluteUrl(base, publicHomePath(locale)), languages: languageLinks(base, indexHomes().filter(page => page.key === 'help')) } };
+}
 
 // Главная открытой справки (ТЗ 18.9; веха K3, задача Б1): заголовок, место строки поиска и разделы публичных
 // пространств со счётчиками статей, видимых посетителю. Первый экран на токенах, без градиента (решение 0229).

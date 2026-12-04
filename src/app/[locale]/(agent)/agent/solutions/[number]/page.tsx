@@ -1,4 +1,5 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { publicCopyPath } from '@/modules/hdk/api/public';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ExportActions } from '@/ui/reader/ExportActions';
@@ -266,6 +267,11 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
   const nt = await getTranslations('agent.kb.notes');
   // Веха K2, поток Д: согласование рабочей версии языка (та же выборка, что у страницы рецензии).
   const flow = await reviewPage(staff, { number: state.number, locale: state.locale });
+  const discoveryLabels = await getTranslations('agent.kb.discovery');
+  const audiences = await getTranslations('agent.kb.spaces.audiences');
+  const publicCopy = state.archived ? null : await publicCopyPath({ number: state.number, locale: state.locale });
+  const pendingReview = flow?.version.state === 'in_review' ? flow.review.reviews.find(item =>
+    item.round === flow.review.round && item.kind === 'step' && item.state === 'requested') : undefined;
   const f = await getTranslations('agent.kb.flow');
   const flowReviewers = flow?.canSubmit ? await reviewersFor(staff, { number: state.number, locale: state.locale, step: 1 }) : [];
   const inFlow = flow !== null && IN_FLOW.has(flow.version.state);
@@ -547,14 +553,19 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/solutions' }, { label: s('numberLabel', { number: state.number }) }]}
         breadcrumbsLabel={t('breadcrumbs')}
         action={
-          <Link href={`/agent/solutions/${state.number}/preview`} className={buttonVariants({ variant: 'secondary' })}>
-            {s('preview.open')}
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/agent/solutions/${state.number}/preview${lang ? '?lang=' + state.locale : ''}`} className={buttonVariants({ variant: 'secondary' })}>
+              {s('preview.open')}
+            </Link>
+            {publicCopy && <a href={publicCopy} className={buttonVariants({ variant: 'secondary' })}>{discoveryLabels('openArticle')}</a>}
+          </div>
         }
       />
       <div className="flex flex-col gap-4">
         {published && !state.archived && <ExportActions target="article" number={state.number} locale={state.locale} />}
         <div className="flex flex-wrap items-center gap-2" data-testid="solution-labels">
+          <span className="text-sm text-secondary-foreground">{discoveryLabels('audience', { value: audiences(state.audience) })}</span>
+          {pendingReview && flow && <span className="text-sm text-secondary-foreground">{discoveryLabels('waiting', { step: pendingReview.step, total: flow.review.policy.steps })}</span>}
           {state.agentDraft && !published && <AgentMark label={t('aiStaff.mark')} />}
           {state.agentDraft?.revisesNumber && (
             <Link href={`/agent/solutions/${state.agentDraft.revisesNumber}`} className="text-sm text-link underline underline-offset-2">

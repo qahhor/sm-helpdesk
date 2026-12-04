@@ -16,6 +16,8 @@ import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { FeedbackForm } from '@/ui/reader/FeedbackForm';
 import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
+import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
+import { articleGraph, breadcrumbGraph, StructuredData } from '@/ui/reader/StructuredData';
 import { feedbackLabels } from '@/ui/reader/labels';
 
 // Статья открытой справки /{язык}/kb/a/{номер}-{slug} (веха K3, задача Б1; ТЗ 18.9; KB-42, KB-64). Текст только из
@@ -35,7 +37,8 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/a/[re
   return {
     title: t('meta.page', { title: found.title }),
     ...(found.summary ? { description: found.summary } : {}),
-    alternates: { canonical: absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug)) },
+    alternates: { canonical: absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug)),
+      languages: languageLinks(getEnv().HUB_URL, await publicLocations({ kind: 'article', number: found.number })) },
     ...(found.isFallback || found.isMachine ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -53,6 +56,11 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   const links = numbers.length > 0 ? await publicArticleLinks({ numbers, locale }) : new Map<number, { title: string; href: string }>();
   const address = publicArticlePath(locale, article.number, article.slug);
   const original = publicArticlePath(article.originalLocale, article.number, '');
+  const base = getEnv().HUB_URL;
+  const url = absoluteUrl(base, address);
+  const crumbs = [{ name: t('breadcrumbs.home'), url: absoluteUrl(base, publicHomePath(locale)) },
+    ...article.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })),
+    { name: article.title, url }];
   const languageName = (code: Locale) => t(`languages.${code}`);
   const originalLink = (
     <a href={original} className="font-semibold underline" hrefLang={article.originalLocale}>
@@ -63,6 +71,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   return (
     // Одна живая область страницы: итог оценки и комментария (находка U-M1); пометки о языке живыми не являются.
     <LiveStatus>
+      {!article.isMachine && !article.isFallback && <StructuredData nodes={[...articleGraph(article, url), breadcrumbGraph(crumbs)]} />}
       <article className="flex flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
         <Breadcrumbs
           label={t('breadcrumbs.label')}
@@ -110,6 +119,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
         </Card>
         {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
         <p>
+          {!article.isMachine && !article.isFallback && <a href={address + '.md'} className="me-3 inline-flex min-h-11 items-center text-link underline">{t('markdown')}</a>}
           <ReaderLink href={publicPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
             {t('print.link')}
           </ReaderLink>

@@ -9,6 +9,8 @@ import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
+import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
+import { breadcrumbGraph, StructuredData } from '@/ui/reader/StructuredData';
 
 // Раздел открытой справки /{язык}/kb/s/{номер}-{slug} (веха K3, задача Б1; KB-42). Раздел ищется по номеру, slug
 // сверяется: прежний и пропущенный slug отвечают 308 на действующий адрес. Раздел, не видимый посетителю, и раздел без
@@ -22,7 +24,11 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/s/[re
   const found = await load((await params).ref, locale);
   if (found?.kind !== 'section') return {};
   const t = await getTranslations('kbReader');
-  return { title: t('meta.page', { title: found.name }), alternates: { canonical: absoluteUrl(getEnv().HUB_URL, publicSectionPath(locale, found.number, found.slug)) } };
+  const base = getEnv().HUB_URL;
+  const copies = await publicLocations({ kind: 'section', number: found.number });
+  const exact = copies.find(copy => copy.locale === locale);
+  return { title: t('meta.page', { title: found.name }), alternates: { canonical: absoluteUrl(base, exact?.path ?? copies[0]?.path ?? publicSectionPath(locale, found.number, found.slug)), languages: languageLinks(base, copies) },
+    ...(!exact ? { robots: { index: false, follow: true } } : {}) };
 }
 
 export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/s/[ref]'>) {
@@ -31,8 +37,14 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
   if (!found) notFound();
   if (found.kind === 'moved') permanentRedirect(found.to);
   const t = await getTranslations('kbReader');
+  const base = getEnv().HUB_URL;
+  const url = absoluteUrl(base, publicSectionPath(locale, found.number, found.slug));
   return (
     <>
+      <StructuredData nodes={[{ '@type': 'CollectionPage', name: found.name, url }, breadcrumbGraph([
+        { name: t('breadcrumbs.home'), url: absoluteUrl(base, publicHomePath(locale)) },
+        ...found.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })), { name: found.name, url },
+      ])]} />
       <Breadcrumbs
         label={t('breadcrumbs.label')}
         items={[

@@ -191,6 +191,8 @@ export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
   const noEdge = [{ key: EDGE_CACHE_HEADER, value: 'no-store' }];
   return [
     { source: '/:path*', headers: [...common] },
+    { source: '/api/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
+    { source: `/:path(${languages}/(?!kb(?:/|$)|releases(?:/|$)).*)`, headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
     { source: `/:path((?!${embed}$).*)`, headers: [csp] },
     { source: `/:path(${embed})`, headers: [EMBED_STATIC_CSP] },
     { source: `/:path(${widgetPages})`, headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
@@ -208,5 +210,6 @@ export function staticHeaderRules(locales: readonly string[]): HeaderRule[] {
     { source: `/:path(${publicHelpPages}|${releasePages})`, missing: routerData, headers: [{ key: EDGE_CACHE_HEADER, value: EDGE_CACHE_PUBLIC }] },
     ...routerData.map((condition) => ({ source: `/:path(${publicHelp}|${releasesAndFeed})`, has: [condition], headers: noEdge })),
     { source: `/:path(${articleFiles})`, headers: noEdge },
+    { source: `/:path(${languages}/kb/a/[^/]+(?:[.]md|/markdown))`, headers: [...noEdge, { key: 'X-Robots-Tag', value: 'noindex, follow' }] },
   ];
 }

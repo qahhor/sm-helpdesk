@@ -5151,6 +5151,12 @@
       }
     },
     "kb": {
+      "discovery": {
+        "waiting": "На согласовании, шаг {step} из {total}",
+        "openHelp": "Открыть публичную справку",
+        "openArticle": "Открыть опубликованную статью",
+        "audience": "Аудитория статьи: {value}"
+      },
       "types": {
         "solution": "Решение проблемы",
         "instruction": "Инструкция",
@@ -7268,6 +7274,7 @@
     }
   },
   "kbReader": {
+    "markdown": "Markdown",
     "export": {
       "inCabinet": "Скачать через кабинет",
       "sectionAction": "Скачать раздел «{name}»",

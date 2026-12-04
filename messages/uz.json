@@ -5151,6 +5151,12 @@
       }
     },
     "kb": {
+      "discovery": {
+        "waiting": "Tasdiqlash kutilmoqda, {total} bosqichdan {step}-bosqich",
+        "openHelp": "Ochiq yordam markazini ochish",
+        "openArticle": "Nashr etilgan maqolani ochish",
+        "audience": "Maqola auditoriyasi: {value}"
+      },
       "types": {
         "solution": "Muammo yechimi",
         "instruction": "Yo'riqnoma",
@@ -7268,6 +7274,7 @@
     }
   },
   "kbReader": {
+    "markdown": "Markdown",
     "export": {
       "inCabinet": "Kabinet orqali yuklab olish",
       "sectionAction": "«{name}» bo‘limini yuklab olish",

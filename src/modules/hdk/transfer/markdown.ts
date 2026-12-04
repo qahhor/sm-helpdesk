@@ -66,7 +66,7 @@ export function serializeTransferMarkdown(model: TransferExportDocument): Uint8A
   return Buffer.from(pieces.join('\n\n') + '\n');
 }
 
-export function markdownParts(model: TransferExportDocument) {
+export function markdownParts(model: TransferExportDocument, publicImageUrl?: (fileId: string) => string) {
   const references = new Set<string>();
   const blocks = (nodes: Block[], headingOffset = 0): string => nodes.map((block): string => {
     switch (block.type) {
@@ -88,6 +88,7 @@ export function markdownParts(model: TransferExportDocument) {
       case 'image': {
         const { fileId, alt, caption } = block.attrs;
         const key = fileId.toLowerCase();
+        if (publicImageUrl) return '![' + text(alt ?? '') + '](<' + publicImageUrl(key) + '>)' + (caption ? '\n\n' + text(caption) : '');
         const asset = Object.hasOwn(model.images, key) ? model.images[key] : undefined;
         if (asset && transferImageExtension(asset.mediaType)) {
           const reference = 'image-' + key;

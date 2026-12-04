@@ -98,6 +98,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
       />
       <div className="flex flex-col gap-4">
         <nav aria-label={l('sectionsNav')} className="flex flex-wrap gap-3 text-sm">
+          <Link href="/kb" className="text-link underline">{k('discovery.openHelp')}</Link>
           <Link href="/agent/kb/templates" className="text-link underline-offset-2 hover:underline">
             {l('links.templates')}
           </Link>

@@ -136,6 +136,8 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       if (pathname !== target.split('?')[0]) router.push(target);
     };
     return {
+      help: () => go('help'),
+      whatsNew: () => go('whats-new'),
       report: () => go('report'),
       tickets: () => go('tickets'),
       ticket: (number) => go(`tickets/${number}`),
@@ -155,6 +157,7 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       request: (path, init) => requestWithRenewal((value) => widgetFetch(value, path, init), token.current, nextToken),
       authHeaders: (): Record<string, string> => (token.current ? { Authorization: `Bearer ${token.current}` } : {}),
       ticketCreated: (number) => sendToHost(window.parent, hostOrigin.current, { type: 'ticket-created', number }),
+      reportUnread: (count) => sendToHost(window.parent, hostOrigin.current, { type: 'unread-releases', count }),
       close: () => sendToHost(window.parent, hostOrigin.current, { type: 'close' }),
       nav,
     }),

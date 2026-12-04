@@ -17,6 +17,7 @@ x-app-env: &app-env
   MAIL_TRANSPORT: file
   MAIL_FILE_DIR: /data/mail
   AI_STUB: '1'
+  SITE_SEARCH_EMBED_ORIGINS: http://localhost:3190
 
 services:
   postgres:
@@ -34,8 +35,8 @@ services:
   bootstrap:
     <<: *image
     user: '0:0'
-    command: ['sh', '-ec', 'chown 1001:1001 /data && exec node scripts/db/bootstrap.mjs']
-    volumes: ['files:/data']
+    command: ['sh', '-ec', 'chown 1001:1001 /data /demo && exec node scripts/db/bootstrap.mjs']
+    volumes: ['files:/data', 'demo_meta:/demo']
     environment:
       DATABASE_URL_SUPERUSER: postgres://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/postgres
       HUB_OWNER_PASSWORD: ${HUB_OWNER_PASSWORD:?}
@@ -56,10 +57,17 @@ services:
 
   demo-login:
     <<: *image
+    network_mode: service:postgres
     environment:
       <<: *app-env
       HUB_OAUTH_CLIENT_SECRET: mock-client-secret
-    command: ['node', 'hub.mjs', 'server:add', '--code', 'mock', '--name', 'Тестовый Smartup', '--base-url', 'http://localhost:3190', '--issuer', 'http://localhost:3190', '--client-id', 'hub', '--default', '--role-map', '{"director":"client_admin"}']
+      NODE_ENV: development
+      DATABASE_URL_SUPERUSER: postgres://postgres:${POSTGRES_PASSWORD:?}@127.0.0.1:5432/postgres
+    command: ['node', 'scripts/docker-widget-init.mjs']
+    volumes:
+      - './scripts/docker-widget-init.mjs:/app/scripts/docker-widget-init.mjs:ro'
+      - './scripts/db/widget-demo.mjs:/app/scripts/db/widget-demo.mjs:ro'
+      - 'demo_meta:/demo'
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck: { disable: true }
@@ -84,7 +92,13 @@ services:
     restart: unless-stopped
     network_mode: service:web
     command: ['node', 'scripts/mock-oidc.mjs', '--docker-local']
-    volumes: ['./scripts/mock-oidc.mjs:/app/scripts/mock-oidc.mjs:ro']
+    environment:
+      HUB_URL: http://localhost:${SMARTUPHUB_PORT:-3210}
+      HUB_DEMO_KEY_FILE: /demo/embed-key
+    volumes:
+      - './scripts/mock-oidc.mjs:/app/scripts/mock-oidc.mjs:ro'
+      - './scripts/mock-smartup-host.mjs:/app/scripts/mock-smartup-host.mjs:ro'
+      - 'demo_meta:/demo:ro'
     depends_on: [web]
 
   worker:
@@ -98,5 +112,6 @@ services:
     healthcheck: { disable: true }
 
 volumes:
+  demo_meta: {}
   pg_data: {}
   files: {}

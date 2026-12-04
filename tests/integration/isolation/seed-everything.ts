@@ -95,6 +95,7 @@ export async function seedEverything() {
   // Знания: по решению для клиентов и "только через сотрудника", чтобы проверка аудитории что-то значила.
   for (const audience of ['clients', 'internal']) {
     const a = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ($1, 'ru') returning article_id, number`, [audience])).rows[0];
+    await pools.root.query(`insert into hdk_context_links (article_id, module_code, position) values ($1, 'orders', 1)`, [a.article_id]);
     const doc = { version: 1, blocks: [] };
     const v = (
       await pools.root.query(`insert into hdk_article_versions (article_id, locale, number, title, doc, state) values ($1, 'ru', 1, 'Решение', $2, 'published') returning version_id`, [
@@ -374,6 +375,21 @@ export async function seedEverything() {
   ]);
   // Актор этого токена: представления агента (задача 2) отдают строки только ему.
   const agent: AgentActor = { type: 'agent', tokenId: agentToken, userId: bot, tools: ['search_tickets', 'create_report'], ticketId: null };
+  await pools.root.query(`with r as (
+    insert into hdk_releases(version, released_at, status, audience)
+    values ('1.1', current_date,'published','public'),('1.2',current_date,'published','clients'),
+           ('1.3',current_date,'published','internal'),('1.4',current_date,'draft','public') returning release_id, version
+  ), t as (
+    insert into hdk_release_translations select release_id,'ru',version,'' from r
+  ), i as (
+    insert into hdk_release_items(release_id,kind,position) select release_id,'new',0 from r returning item_id
+  ) insert into hdk_release_item_translations select item_id,'ru','Обновление' from i`);
+  await pools.root.query("insert into hdk_release_review_queue (release_id) select release_id from hdk_releases where version='1.1'");
+  for (const user of [f.aUser, f.aAdmin, f.bUser]) {
+    await pools.root.query("insert into hdk_release_reads (release_id,user_id) select release_id,$1 from hdk_releases where version='1.1'", [user.userId]);
+    await pools.root.query('insert into hdk_release_subscriptions (user_id) values ($1)', [user.userId]);
+  }
+  await pools.root.query("insert into hdk_release_draft_jobs(requested_by,locale,idea_numbers,task_ids) values ($1,'ru',array[1],'{}')", [f.adminStaff.userId]);
   return { ...f, agent };
 }
 

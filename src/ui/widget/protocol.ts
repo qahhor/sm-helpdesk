@@ -76,7 +76,7 @@ export function parseHostMessage(data: unknown): HostMessage | null {
   return { type: 'hints', hints: cleanHints(message.hints) };
 }
 
-export type FrameMessage = { type: 'ready' } | { type: 'need-token' } | { type: 'close' } | { type: 'ticket-created'; number: number };
+export type FrameMessage = { type: 'ready' } | { type: 'need-token' } | { type: 'close' } | { type: 'ticket-created'; number: number } | { type: 'unread-releases'; count: number };
 
 /** Начало адреса (схема, узел, порт) или null. */
 function originOf(value: string | null | undefined): string | null {

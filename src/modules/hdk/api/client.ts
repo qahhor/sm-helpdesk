@@ -112,7 +112,7 @@ export async function clientArticleLinks(ctx: Pick<ClientContext, 'actor'>, inpu
  * (политика RLS, решение 16) и проверен антивирусом: поток из хранилища с типом от портала и nosniff. Иначе 404:
  * черновой файл, файл другого решения и файл внутреннего решения неразличимы.
  */
-export async function clientSolutionFileResponse(ctx: ClientContext | null, input: { ref: string; fileId: string }): Promise<Response> {
+export async function clientSolutionFileResponse(ctx: Pick<ClientContext, 'actor'> | null, input: { ref: string; fileId: string }): Promise<Response> {
   if (!ctx) return problemResponse(401, 'unauthenticated');
   // Файл фрагмента для AI по адресу страницы не отдаётся: страница фрагмента не открывается (веха K4, задача 10).
   const ref = parseSolutionRef(input.ref);

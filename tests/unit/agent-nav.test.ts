@@ -19,21 +19,24 @@ test('состав групп этапа 1 и вехи, в которых пун
   expect(items).toEqual({
     work: ['queues:M3'],
     knowledge: ['solutions:M5', 'kb:K1', 'kbTasks:K2', 'candidates:M5c', 'problems:M5c', 'codeKnowledge:M8c', 'kbSpaces:K0'],
-    clients: ['organizations:M1', 'ideas:M7', 'announcements:M5c'],
+    clients: ['organizations:M1', 'ideas:M7', 'announcements:M5c', 'releases:K6'],
     analytics: ['metrics:M8', 'digests:M8b', 'aiReview:M5b'],
     settings: ['all:M1'],
   });
 });
 
 test('включены вехи M0-M3, M5, M5b, M5c, M7, M8, M8b, M8c, K0, K1 и K2: в группе "Работа" пункт "Очереди" виден всем сотрудникам', () => {
-  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2']);
+  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6']);
   const work = AGENT_NAV_GROUPS.find((g) => g.key === 'work');
   for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) expect(visibleItems(work!, ENABLED_MILESTONES, role).map((i) => i.key), role).toEqual(['queues']);
 });
 
 test('в группе "Клиенты" пункты "Организации" (M1), "Идеи" (M7) и "Объявления" (M5c, читают все) видны всем сотрудникам', () => {
   const group = AGENT_NAV_GROUPS.find((g) => g.key === 'clients');
-  for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) expect(visibleItems(group!, ENABLED_MILESTONES, role).map((i) => i.key), role).toEqual(['organizations', 'ideas', 'announcements']);
+  for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) {
+    const editor = role === 'product' || role === 'admin';
+    expect(visibleItems(group!, ENABLED_MILESTONES, role).map((i) => i.key), role).toEqual(['organizations', 'ideas', 'announcements', ...(editor ? ['releases'] : [])]);
+  }
 });
 
 test('веха M8 включает "Показатели", M5b "Разбор ответов AI" (FR-AI-16), M8b "Сводки" для всех сотрудников', () => {
@@ -41,7 +44,7 @@ test('веха M8 включает "Показатели", M5b "Разбор о�
   const analytics = AGENT_NAV_GROUPS.find((g) => g.key === 'analytics')!;
   for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const)
     expect(visibleItems(analytics, ENABLED_MILESTONES, role).map((i) => i.href), role).toEqual(['/agent/metrics', '/agent/digests', '/agent/ai-review']);
-  for (const group of AGENT_NAV_GROUPS) for (const item of visibleItems(group, ENABLED_MILESTONES, 'admin')) expect(['M1', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2'], item.key).toContain(item.availableFrom);
+  for (const group of AGENT_NAV_GROUPS) for (const item of visibleItems(group, ENABLED_MILESTONES, 'admin')) expect(['M1', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6'], item.key).toContain(item.availableFrom);
 });
 
 // Волна W15, A1.1 (решения 0221 и 0224): "Кандидаты" видит сотрудник с правом на очередь (уровень во "Внутреннем"), роль

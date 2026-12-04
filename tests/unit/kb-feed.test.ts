@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { buildRss, type FeedChannel } from '@/modules/hdk/feed';
+import { buildRss, buildReleaseRss, type FeedChannel } from '@/modules/hdk/feed';
 import type { FeedItem } from '@/modules/hdk/core/feed';
 
 // Веха K3, задача Г2 (KB-30, K-I10): построитель ленты RSS 2.0, чистая функция (её же возьмёт лента релизов K6).
@@ -60,4 +60,10 @@ test('guid is stable across a title change', () => {
   expect(before).toContain('<guid isPermaLink="true">');
   // Язык входит в идентификатор: узбекская копия той же статьи это другая запись другой ленты.
   expect(texts(buildRss({ ...CHANNEL, locale: 'uz' }, [item({ locale: 'uz' })]), 'guid')).toEqual(['https://hub.example.com/uz/kb/a/42']);
+});
+test('RSS релизов использует версию для постоянного адреса и экранирует заголовки', () => {
+  const xml = buildReleaseRss(CHANNEL, [{version:'4.8.1',releasedAt:'2026-12-03',title:'Заказ & склад',intro:'Новое в заказе'}]);
+  expect(xml).toContain('/ru/releases/feed.xml');
+  expect(xml).toContain('<guid isPermaLink="true">https://hub.example.com/ru/releases/4.8.1</guid>');
+  expect(xml).toContain('Заказ &amp; склад');
 });

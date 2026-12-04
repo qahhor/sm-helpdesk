@@ -7,6 +7,7 @@ import { solutionEditorState } from '@/modules/hdk/api/editor';
 import { publishSolution } from '@/modules/hdk/api/publish';
 import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { handleEmbedSolution, handleWidgetSuggest, recordWidgetSuggestTicket } from '@/modules/hdk/api/widget';
+import { handleEmbedHelp, handleEmbedHelpArticle, handleEmbedHelpMedia } from '@/modules/hdk/api/widget-help';
 import { setEmbedderForTests } from '@/modules/hdk/embeddings';
 import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { ticketErrorSignature } from '@/modules/hdk/signature';
@@ -16,6 +17,7 @@ import { signEmbedToken } from '@/modules/hdu/core/embed-token';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+import { article, docWith, readerStaff, uploadImage } from './helpers/kb-reader';
 
 // API страницы "Сообщить" в виджете (план M6, задача 5; FR-WG-03, 06, FR-SOL-15, S1; решения 10-14 и 16).
 // Только токен виджета в заголовке Authorization; организация и пользователь только из токена; источник обращения по
@@ -58,6 +60,43 @@ function call(path: string, opts: { token?: string; method?: string; body?: unkn
 }
 
 const createTicket = (token: string, body: unknown) => handleEmbedTickets(call('/api/embed/tickets', { token, body }), { afterCreate: recordWidgetSuggestTicket });
+
+test('у справки есть изображения и ссылки из опубликованной копии с правами клиента', async () => {
+  const storage = new MemoryStorage();
+  setStorageForTests(storage);
+  const staff = await readerStaff();
+  const visible = await article(staff, { title: 'Выбор склада', audience: 'clients', space: 'clients' });
+  const hidden = await article(staff, { title: 'Внутренние условия', audience: 'internal', space: 'internal' });
+  const image = await uploadImage(staff, storage, 'clients');
+  const source = await article(staff, { title: 'Экран заказа', space: 'clients', audience: 'clients',
+    doc: docWith({ images: [{fileId:image.mediaId,caption:'Склад'}], links: [visible.number,hidden.number] }) });
+  const token = await tokenFor(f.aUser, f.orgA.orgId);
+  const request = call('/api/embed/help?locale=ru', {token});
+  const { article: view } = await (await handleEmbedHelpArticle(request,String(source.number))).json();
+  expect(Object.keys(view.links)).toEqual([String(visible.number)]);
+  expect(view.links[visible.number].title).toBe('Выбор склада');
+  const file = await handleEmbedHelpMedia(request,String(source.number),image.mediaId);
+  expect(file.status).toBe(200);
+  expect(Buffer.from(await file.arrayBuffer())).toEqual(Buffer.from(image.bytes));
+  expect((await handleEmbedHelpMedia(request,String(visible.number),image.mediaId)).status).toBe(404);
+  expect((await handleEmbedHelpMedia(call('/api/embed/help'),String(source.number),image.mediaId)).status).toBe(401);
+});
+
+test('справка по экрану требует токен и читает только доступную опубликованную копию', async () => {
+  expect((await handleEmbedHelp(call('/api/embed/help'))).status).toBe(401);
+  const visible = await publish('Как оформить заказ', 'Откройте форму заказа и укажите склад');
+  const hidden = await publish('Служебная инструкция', 'Проверьте служебные настройки склада', 'internal');
+  const token = await tokenFor(f.aUser, f.orgA.orgId);
+  const req = (query: string) => call(`/api/embed/help?${query}`, { token });
+  const list = await handleEmbedHelp(req('locale=ru&module=sales&form=new-order'));
+  expect(list.headers.get('cache-control')).toBe('no-store');
+  expect((await list.json()).items.map((item: { number: number }) => item.number)).toContain(visible.number);
+  const detail = await handleEmbedHelpArticle(req('locale=en'), String(visible.number));
+  expect(await detail.json()).toMatchObject({ article: { number: visible.number, title: 'Как оформить заказ', locale: 'ru', doc: { version: 1 } } });
+  expect((await handleEmbedHelpArticle(req('locale=ru'), String(hidden.number))).status).toBe(404);
+  expect((await handleEmbedHelp(req('orgId=another'))).status).toBe(400);
+  expect((await handleEmbedHelpArticle(req('locale=ru'), '-1')).status).toBe(400);
+});
 const report = (extra: Record<string, unknown> = {}) => ({ description: 'Сохранял заказ, выскочила ошибка', locale: 'ru', ...extra });
 
 test('без токена виджета, с чужой подписью, просроченным и чужим токеном API виджета отвечает 401 и не ставит кук', async () => {

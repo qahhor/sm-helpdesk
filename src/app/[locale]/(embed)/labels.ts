@@ -21,6 +21,8 @@ export async function widgetLabels(): Promise<WidgetLabels> {
   const labels: WidgetLabels = {};
   const parts: [string, string][] = [
     ['panel', 'widget.panel'],
+    ['help', 'widget.help'],
+    ['release', 'releaseReader'],
     ['report', 'widget.report'],
     ['problems', 'widget.problems'],
     ['announcements', 'client.announcements'],

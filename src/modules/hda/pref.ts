@@ -9,7 +9,7 @@ import { AI_NEW_ORG_DEFAULT_SETTING } from '@/modules/hdu/pref';
  * (announcement_translation), написанного сотрудником. K5: проверка качества статьи (kb_quality) и черновик статьи с
  * Claude (kb_article_draft).
  */
-export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft'] as const;
+export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft', 'kb_release_draft'] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 
 /**
@@ -78,6 +78,7 @@ export const PURPOSE_TIER: Readonly<Record<AiPurpose, AiTier>> = {
   // автора; черновик статьи всё равно проверяет человек.
   kb_quality: 'quality',
   kb_article_draft: 'fast',
+  kb_release_draft: 'fast',
 };
 
 /** Модель уровня, если ни настройка, ни окружение её не задали (решение 1, раздел 9.2 ТЗ). */

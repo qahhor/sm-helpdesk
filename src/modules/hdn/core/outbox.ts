@@ -85,6 +85,15 @@ export async function wakeOutbox(): Promise<void> {
   await enqueue('outbox.dispatch', {});
 }
 
+/** Одна постановка для всей подписки. Версия уже прошла проверку формата в редакторе релиза. */
+export async function enqueueReleaseMailTx(tx: Tx, recipients: string[], releaseId: string, version: string): Promise<void> {
+  if (!recipients.length) return;
+  const mail: MailPayload = { template: 'release_published', releaseId, version, url: `/help/releases/${version}` };
+  await tx.execute(sql`insert into ${outbox} (channel, recipient_kind, recipient_user_id, template, settings_path, payload)
+    select 'email', 'user', u::uuid, 'release_published', '/help/releases', ${JSON.stringify(mail)}::jsonb
+    from jsonb_array_elements_text(${JSON.stringify(recipients)}::jsonb) as addresses(u)`);
+}
+
 type Row = typeof outbox.$inferSelect;
 /** messageId: наш Message-ID первого письма строки, для цепочки ответов (решение 20). */
 type Outcome = { kind: 'sent'; externalId: string; recipient: string; messageId?: string } | { kind: 'skipped' } | { kind: 'error'; error: string };

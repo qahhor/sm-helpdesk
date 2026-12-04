@@ -16,6 +16,13 @@ import { productModules } from './schema';
 
 export type ModuleOption = { moduleId: string; code: string; name: string };
 
+export async function activeModuleIdsTx(tx: Tx, ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await tx.select({ id: productModules.moduleId }).from(productModules)
+    .where(and(eq(productModules.state, 'active'), inArray(productModules.moduleId, ids)));
+  return rows.map((row) => row.id);
+}
+
 /** Действует ли модуль справочника. Отключённый и несуществующий: ложь. */
 export async function isActiveModule(actor: Actor, moduleId: string): Promise<boolean> {
   const rows = await withActor(actor, (tx) =>

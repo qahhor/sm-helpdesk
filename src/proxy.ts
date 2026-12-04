@@ -4,8 +4,8 @@ import { localeFromCookies } from '@/i18n/locales';
 import { localizedPath, resolveLocale } from '@/i18n/resolve-locale';
 import { routing } from '@/i18n/routing';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
-import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, storageOriginOf } from '@/security/csp';
-import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isWidgetPath } from '@/security/embed-frame';
+import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, siteSearchOrigins, storageOriginOf } from '@/security/csp';
+import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath } from '@/security/embed-frame';
 import { isPublicPath } from '@/security/public-paths';
 
 // Выполняется перед каждым запросом страницы (в Next.js 16 файл называется proxy, раньше middleware).
@@ -53,9 +53,12 @@ async function pageCsp(request: NextRequest, nonce: string): Promise<string> {
     videoFrames: isVideoPagePath(request.nextUrl.pathname),
   };
   if (!isEmbedPath(request.nextUrl.pathname)) return buildCsp(base);
-  const frameAncestors = await embedAncestors(request.nextUrl.searchParams.get(EMBED_KEY_PARAM));
   try {
-    return buildCsp({ ...base, frameAncestors, allowLoopbackAncestors: isLocalPortal(process.env.HUB_URL) });
+    const allowLoopbackAncestors = isLocalPortal(process.env.HUB_URL);
+    const frameAncestors = isSiteSearchPath(request.nextUrl.pathname)
+      ? siteSearchOrigins(process.env.SITE_SEARCH_EMBED_ORIGINS, allowLoopbackAncestors)
+      : await embedAncestors(request.nextUrl.searchParams.get(EMBED_KEY_PARAM));
+    return buildCsp({ ...base, frameAncestors, allowLoopbackAncestors });
   } catch {
     return buildCsp(base);
   }

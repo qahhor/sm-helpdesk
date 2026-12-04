@@ -370,6 +370,8 @@ export const AUDIT_ACTIONS = [
   'kb.import_item_processed',
   'kb.media_imported',
   'kb.export_status',
+  'kb.release_published',
+  'kb.release_draft_saved',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -135,7 +135,9 @@ test('каждая страница: политика с одноразовым 
     // Страница с данными не остаётся в кеше браузера и промежуточных узлов (ASVS 5.0.0, требование 14.3.2).
     if (response.status() !== 307) expect(response.headers()['cache-control'], label).toContain('no-store');
     const ancestors = cspOf(response).map((value) => /frame-ancestors ([^;]+)/.exec(value)?.[1]).filter(Boolean);
-    if (page.embedKey) {
+    if (page.siteSearch) {
+      expect(ancestors, label).toEqual([HOST]);
+    } else if (page.embedKey) {
       // Страница виджета с ключом сервера mock: только адреса этого сервера, запрета 'none' нет ни в одном заголовке.
       expect(ancestors, label).toEqual([`http://localhost:3190 ${HOST}`]);
     } else {

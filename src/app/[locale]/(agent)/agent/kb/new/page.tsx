@@ -3,6 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
 import { ARTICLE_TYPES, KB_LEVELS, TITLE_MAX } from '@/modules/hdk/api/constants';
 import { aiAuthoringEnabled } from '@/modules/hdk/api/ai-authoring';
+import { publishedReleaseSources } from '@/modules/hdk/api/ai-draft';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTemplates } from '@/modules/hdk/api/templates';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -22,7 +23,7 @@ const ERRORS = new Set(['forbidden', 'invalid_input', 'not_found', 'conflict']);
 // Веха K5, задача 11: отказы "Создать с Claude" своим текстом, с номерами обращений.
 const AI_ERRORS = new Set(['disabled', 'ai_disabled', 'not_resolved', 'not_found', 'invalid_input', 'forbidden', 'conflict', 'rate_limited']);
 
-export default async function KbNewArticlePage({ searchParams }: { searchParams: Promise<{ error?: string; space?: string; type?: string; ai_error?: string; numbers?: string; lang?: string; section?: string; source?: string; article?: string; tickets?: string }> }) {
+export default async function KbNewArticlePage({ searchParams }: { searchParams: Promise<{ error?: string; space?: string; type?: string; ai_error?: string; numbers?: string; lang?: string; section?: string; source?: string; article?: string; tickets?: string; release?: string }> }) {
   const staff = await requireStaffActor();
   const spaces = (await visibleSections(staff)).filter((space) => space.level >= KB_LEVELS.author);
   if (spaces.length === 0) notFound();
@@ -38,6 +39,7 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
   // Отказ "Создать с Claude": выбор автора из адреса (решение 0244, U-I10).
   const back = aiError ? refusalInitial(query) : null;
   const aiEnabled = await aiAuthoringEnabled();
+  const releases = aiEnabled ? await publishedReleaseSources(staff) : [];
   const ad = await getTranslations('agent.kb.aiDraft');
   // Номера обращений из адреса: только цифры и запятые, показываются текстом.
   const aiNumbers = (numbers ?? '').split(',').filter((n) => /^[0-9]{1,12}$/.test(n)).slice(0, 5).map((n) => `SUP-${n}`).join(', ');
@@ -65,6 +67,7 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
       <Card className="max-w-prose">
         <CardContent className="pt-6">
           <NewArticleForm
+            releases={releases}
             spaces={spaces.map((space) => {
               const names = new Map(space.sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))]));
               const paths = sectionPaths(space.sections, (id) => names.get(id) ?? '');
@@ -80,6 +83,7 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
               sectionId: back?.sectionId ?? null,
               aiSource: aiEnabled ? (back?.aiSource ?? null) : null,
               aiArticle: back?.aiArticle ?? '',
+              aiRelease: back?.aiRelease ?? '',
               aiTickets: back?.aiTickets ?? '',
             }}
             titleMax={TITLE_MAX}
@@ -106,7 +110,9 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
                     title: ad('title'),
                     intro: ad('intro'),
                     source: ad('source'),
-                    sources: { none: ad('sources.none'), article: ad('sources.article'), release_note: ad('sources.release_note'), tickets: ad('sources.tickets') },
+                    sources: { none: ad('sources.none'), article: ad('sources.article'), release: ad('sources.release'), release_note: ad('sources.release_note'), tickets: ad('sources.tickets') },
+                    releaseVersion: ad('releaseVersion'),
+                    selectRelease: ad('selectRelease'),
                     articleNumber: ad('articleNumber'),
                     articleHint: ad('articleHint'),
                     releaseHint: ad('releaseHint'),

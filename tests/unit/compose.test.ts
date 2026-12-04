@@ -31,3 +31,10 @@ test('локальный SmartupHUB публикует порты только �
     expect(service.environment).not.toHaveProperty('DATABASE_URL_OWNER');
   }
 });
+test('демонстрация Docker использует открытый ключ и не передаёт серверу демонстрации доступ к базе', () => {
+  const services = parse(readFileSync('compose.test.yaml', 'utf8')).services;
+  expect(services.oidc.environment.HUB_DEMO_KEY_FILE).toBe('/demo/embed-key');
+  expect(services.oidc.environment).not.toHaveProperty('DATABASE_URL_SUPERUSER');
+  expect(services.oidc.volumes).toContain('demo_meta:/demo:ro');
+  expect(services.web.environment.SITE_SEARCH_EMBED_ORIGINS).toBe('http://localhost:3190');
+});

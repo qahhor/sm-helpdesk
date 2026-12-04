@@ -178,6 +178,8 @@
   # INBOUND_AUTHSERV_ID=<имя сервиса приёма из Authentication-Results>
   TURNSTILE_SITE_KEY=<ключ сайта>
   TURNSTILE_SECRET=<секрет Turnstile>
+  # Точные адреса сайтов с виджетом поиска, без пути, через запятую. Без списка встраивание закрыто.
+  SITE_SEARCH_EMBED_ORIGINS=https://smartup24.com,https://www.smartup24.com
   TELEGRAM_BOT_TOKEN=<токен бота>
   TELEGRAM_WEBHOOK_SECRET=<секрет вебхука>
   CLIENT_IP_HEADER=cf-connecting-ip

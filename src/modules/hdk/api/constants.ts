@@ -26,3 +26,5 @@ export { COMMENT_BODY_MAX, COMMENT_REJECT_REASON_MAX, COMMENTS_PAGE_LIMIT, FEEDB
 export { isListedType } from '../pref';
 // Веха K5, поток А: виды списков работы переводчика и предел строк списка.
 export { KB_LIST_LIMIT, TRANSLATION_LIST_KINDS, type TranslationListKind } from '../pref';
+export const CONTEXT_LINKS_MAX = 100;
+export const CONTEXT_POSITION_MAX = 2_147_483_647;

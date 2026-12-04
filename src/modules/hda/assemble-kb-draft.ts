@@ -8,6 +8,7 @@ import { clip, escapeData, messageTag, orgRedactions, REDACTED, redactTerms, rep
 //   - из статьи или заметки о релизе: заголовок, "Коротко" и текст блоков опубликованной копии с видом блока (без
 //     адресов ссылок, изображений и их описаний, повторно используемых блоков, заметок для сотрудников, замечаний
 //     рецензентов, комментариев читателей, автора и истории); блоков до 60, текста до 20 000 знаков;
+//   - из опубликованного релиза: заголовок, вступление и тексты пунктов с видом; те же пределы и очистка адресов;
 //   - из обращений: тема, описание и публичные сообщения 2-5 закрытых обращений организаций с включённой AI-обработкой,
 //     в той же форме, что вход черновика решения (assembleDraftData): автор назван ролью, имена людей, название и ИНН
 //     организации вырезаны; общий предел 8000 знаков, поровну на обращение.
@@ -18,7 +19,7 @@ export type DraftSourceBlock = { kind: string; text: string };
 /** Одно обращение источника: публичная переписка и что из неё вырезать. */
 export type DraftTicket = { title: string; description: string; messages: readonly DraftMessage[]; redaction: Redaction };
 export type DraftSource =
-  | { kind: 'article' | 'release_note'; title: string; summary: string; blocks: readonly DraftSourceBlock[] }
+  | { kind: 'article' | 'release_note' | 'release'; title: string; summary: string; blocks: readonly DraftSourceBlock[] }
   | { kind: 'tickets'; tickets: readonly DraftTicket[] };
 
 /** Пределы статьи-источника: как у проверки качества (решение 8 плана K5). */

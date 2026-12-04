@@ -1,7 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { HelpView } from './HelpView';
+import { WhatsNewView } from './WhatsNewView';
 import { captureMobileContext, hasMobileToken, onMobileToken, readMobileAddress, takeMobileToken } from './mobile-context';
+import type { WidgetHints } from './protocol';
 import { ReportView } from './ReportView';
 import { draftScopeOf, exchangeContextToken, platformOf, type WidgetLabels, type WidgetNav, WidgetContext, type WidgetSession, type WidgetStatus, widgetFetch } from './session';
 import { TicketView } from './TicketView';
@@ -16,13 +19,13 @@ import { WidgetFrame } from './WidgetFrame';
 // Переход к "Мои обращения" и к обращению идёт сменой экрана без перезагрузки. Без токена, после перезагрузки и по истечении токена страница
 // просит открыть её заново из приложения: продлить токен некому, хозяина с getContextToken здесь нет.
 
-type View = { name: 'report' } | { name: 'tickets' } | { name: 'ticket'; number: number };
+type View = { name: 'help' | 'report' | 'tickets' | 'whatsNew' } | { name: 'ticket'; number: number };
 
-export function MobileApp({ locale, labels, accept, maxFiles }: { locale: string; labels: WidgetLabels; accept: string; maxFiles: number }) {
+export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints }: { locale: string; labels: WidgetLabels; accept: string; maxFiles: number; initialMode: 'report' | 'help' | 'whatsNew'; hints: WidgetHints }) {
   const [status, setStatus] = useState<WidgetStatus>('waiting');
   const [draftScope, setDraftScope] = useState<string | null>(null);
   const [platform, setPlatform] = useState<WidgetSession['platform']>(null);
-  const [view, setView] = useState<View>({ name: 'report' });
+  const [view, setView] = useState<View>({ name: initialMode });
   const token = useRef<string | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
@@ -71,6 +74,8 @@ export function MobileApp({ locale, labels, accept, maxFiles }: { locale: string
 
   const nav = useMemo<WidgetNav>(
     () => ({
+      help: () => setView({ name: 'help' }),
+      whatsNew: () => setView({ name: 'whatsNew' }),
       report: () => setView({ name: 'report' }),
       tickets: () => setView({ name: 'tickets' }),
       ticket: (number) => setView({ name: 'ticket', number }),
@@ -85,7 +90,7 @@ export function MobileApp({ locale, labels, accept, maxFiles }: { locale: string
       platform,
       locale,
       draftScope,
-      hints: {},
+      hints,
       // Отказ и истёкший сеанс на этой странице лечатся одним: открыть её заново из приложения.
       labels: { ...labels, 'panel.expired': labels['mobile.reopen'] ?? '', 'panel.refused': labels['mobile.reopen'] ?? '' },
       async request(path, init) {
@@ -101,12 +106,14 @@ export function MobileApp({ locale, labels, accept, maxFiles }: { locale: string
       close: null,
       nav,
     }),
-    [status, platform, locale, draftScope, labels, nav],
+    [status, platform, locale, draftScope, labels, hints, nav],
   );
 
   return (
     <WidgetContext.Provider value={session}>
-      <WidgetFrame active={view.name === 'report' ? 'report' : 'tickets'}>
+      <WidgetFrame active={view.name === 'ticket' ? 'tickets' : view.name}>
+        {view.name === 'help' && <HelpView />}
+        {view.name === 'whatsNew' && <WhatsNewView />}
         {view.name === 'report' && <ReportView accept={accept} maxFiles={maxFiles} />}
         {view.name === 'tickets' && <TicketsView />}
         {view.name === 'ticket' && <TicketView key={view.number} number={view.number} accept={accept} maxFiles={maxFiles} />}

@@ -23,7 +23,7 @@ import { refusalQuery } from './refusal';
 // источник (внутренняя статья даёт только внутренний черновик). Отказ возвращает на форму с причиной и номерами.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const AI_SOURCES = new Set(['article', 'release_note', 'tickets']);
+const AI_SOURCES = new Set(['article', 'release_note', 'tickets', 'release']);
 /** Номер из строки вида "SUP-120", "№ 42" или "42"; не номер: 0 (схема модуля отклонит). */
 const numberOf = (raw: string) => Number(/^\D*(\d{1,12})$/.exec(raw.trim())?.[1] ?? 0);
 
@@ -49,16 +49,16 @@ export async function createKbArticleAction(form: FormData): Promise<void> {
     const source =
       aiSource === 'tickets'
         ? { kind: 'tickets', numbers: field('aiTickets').split(/[\s,;]+/).filter(Boolean).slice(0, 10).map(numberOf) }
-        : { kind: aiSource, number: numberOf(field('aiArticle')) };
+        : aiSource === 'release' ? { kind: 'release', version: field('aiRelease') } : { kind: aiSource, number: numberOf(field('aiArticle')) };
     // Отказ возвращает форму с выбором автора (решение 0244, U-I10).
     const back = (reason: string, numbers?: readonly number[]) =>
-      `/${page}/agent/kb/new?${refusalQuery({ spaceCode, type, locale, sectionId, aiSource, aiArticle: field('aiArticle'), aiTickets: field('aiTickets'), reason, ...(numbers ? { numbers } : {}) })}`;
+      `/${page}/agent/kb/new?${refusalQuery({ spaceCode, type, locale, sectionId, aiSource, aiArticle: field('aiArticle'), aiRelease: field('aiRelease'), aiTickets: field('aiTickets'), reason, ...(numbers ? { numbers } : {}) })}`;
     let next: string;
     try {
       const result = await createAiDraft(
         staff,
         { source, spaceCode, ...(sectionId ? { sectionId } : {}), type, locale },
-        { template: { what: labels('what'), why: labels('why'), do: labels('do') }, note: (number) => ai('note', { number }) },
+        { template: { what: labels('what'), why: labels('why'), do: labels('do') }, note: (number) => ai('note', { number }), releaseNote: (version) => ai('releaseSourceNote', { version }) },
       );
       next = result.status === 'created' ? `/${page}/agent/solutions/${result.number}` : back(result.reason, result.numbers);
     } catch (error) {

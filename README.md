@@ -14,6 +14,8 @@ docker compose --env-file .env.smartuphub -f compose.test.yaml -f compose.export
 
 Для первого сотрудника выполните `docker exec SmartupHUB node hub.mjs staff:create --email tester@smartup.example --name "Тестировщик" --role admin`. Откройте выданную ссылку, задайте пароль и подключите второй фактор. Готовность проверяется по адресам [/api/ready](http://localhost:3210/api/ready) и [/api/ready/worker](http://localhost:3210/api/ready/worker).
 
+На [учебном экране «Новый заказ»](http://localhost:3190/demo) откройте справку и выберите «Как заполнить новый заказ». Из инструкции можно перейти к обращению с кодами `trade` и `trade.order`. На той же странице доступна вкладка «Что нового». Для проверки без входа откройте [поиск по публичной справке](http://localhost:3190/demo?site-search=1). Роль `product` или `admin` может открыть [редактор релизов](http://localhost:3210/ru/agent/releases). После публикации для всех версия появляется в [журнале релизов](http://localhost:3210/ru/releases).
+
 Для остановки с сохранением данных выполните `docker compose --env-file .env.smartuphub -f compose.test.yaml -f compose.export.yaml stop`.
 
 ## О проекте

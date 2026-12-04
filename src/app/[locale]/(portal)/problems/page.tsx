@@ -30,7 +30,7 @@ export default async function ProblemsPage() {
       ) : (
         <ul className="flex flex-col gap-3" data-testid="public-problems">
           {items.map((item) => (
-            <li key={item.number}>
+            <li key={item.number} id={`problem-${item.number}`}>
               <Card>
                 <CardContent className="flex flex-col gap-2 pt-4">
                   <p className="flex flex-wrap items-center gap-2">

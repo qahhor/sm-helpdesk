@@ -11,7 +11,7 @@ import { dbRows } from './db';
 export const AUTH_DIR = 'tests/e2e/.auth';
 const STAFF_FILE = `${AUTH_DIR}/staff.json`;
 
-export type StaffKey = 'care' | 'l1' | 'l2' | 'admin';
+export type StaffKey = 'care' | 'l1' | 'l2' | 'admin' | 'product';
 export type E2eStaff = { key: StaffKey; name: string; role: string; email: string; password: string; totpSecret: string };
 
 /** Сохранённая сессия сотрудника: для тестов, которым нужен уже вошедший сотрудник. */
@@ -125,7 +125,7 @@ export async function acceptAndEnroll(page: Page, input: { token: string; email:
 export function keepStoredStaffSessionsActive(): void {
   const bump = async () => {
     const tokens: string[] = [];
-    for (const key of ['care', 'l1', 'l2', 'admin'] as const) {
+    for (const key of ['care', 'l1', 'l2', 'admin', 'product'] as const) {
       try {
         const state = JSON.parse(readFileSync(storageStateOf(key), 'utf8')) as { cookies?: { name: string; value: string }[] };
         for (const cookie of state.cookies ?? []) if (cookie.name.endsWith('session_token')) tokens.push(decodeURIComponent(cookie.value).split('.')[0] ?? '');

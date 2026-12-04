@@ -13,6 +13,7 @@
 // его передают ложному серверу переменной MOCK_CONTEXT_SECRET, как разработчикам Smartup.
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { Events, OAuth2Issuer, OAuth2Service } from 'oauth2-mock-server';
 
@@ -220,6 +221,18 @@ export async function startMockServer(code, config, listenHost = '127.0.0.1') {
   const context = await contextHandler(issuer.url, config);
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', issuer.url);
+    if (req.method === 'GET' && url.pathname === '/demo' && process.env.HUB_DEMO_KEY_FILE) {
+      try {
+        const { dockerDemoPage } = await import('./mock-smartup-host.mjs');
+        const key = (await readFile(process.env.HUB_DEMO_KEY_FILE, 'utf8')).trim();
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(dockerDemoPage(url, key));
+      } catch {
+        res.writeHead(503, { 'retry-after': '5' });
+        res.end();
+      }
+      return;
+    }
     if (context && (await context(req, res, url))) return;
     if (url.pathname === '/authorize' && !url.searchParams.has('persona')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });

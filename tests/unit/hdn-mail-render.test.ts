@@ -13,6 +13,7 @@ const common: MailCommon = { hubUrl: 'https://hub.example.test', supportAddress:
 const ticket = { number: 1042, title: 'Не печатается накладная', url: 'https://hub.example.test/ru/tickets/1042' };
 
 const SAMPLES: { [K in MailTemplate]: Omit<Extract<MailData, { template: K }>, keyof MailCommon> } = {
+  release_published: { template: 'release_published', version: '5.13', releaseId: '00000000-0000-4000-8000-000000000001', url: 'https://hub.example.test/ru/help/releases/5.13' },
   ticket_created: { template: 'ticket_created', ...ticket, viaEmail: false },
   ticket_reply: { template: 'ticket_reply', ...ticket, body: 'Проверьте настройки печати.\n\n**Шаг 1.** Откройте раздел.' },
   ticket_status: { template: 'ticket_status', ...ticket, status: 'in_development' },

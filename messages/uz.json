@@ -1,4 +1,112 @@
 {
+  "releaseReader": {
+    "feed": "Smartup relizlarining RSS tasmasi",
+    "title": "Yangiliklar",
+    "empty": "Hozircha relizlar yo‘q.",
+    "subscribe": "Relizlar haqida xat olish",
+    "unsubscribe": "Reliz xatlaridan obunani bekor qilish",
+    "back": "Barcha relizlar",
+    "unread": "O‘qilmagan",
+    "loading": "Relizlar yuklanmoqda…",
+    "error": "Relizni yuklab bo‘lmadi. Yana urinib ko‘ring.",
+    "new": "Yangi",
+    "improved": "Yaxshilandi",
+    "fixed": "Tuzatildi",
+    "idea": "G‘oya",
+    "problem": "Ma’lum muammo"
+  },
+  "ReleasePublication": {
+    "audienceConflict": "Ichki relizdan mijoz g‘oyalarini olib tashlang yoki auditoriyani o‘zgartiring.",
+    "publish": "Saqlangan versiyani e’lon qilish",
+    "success": "Reliz e’lon qilindi.",
+    "notReady": "Sarlavha va kamida bitta to‘ldirilgan band kerak. Bandlarda [...] qolmasligi kerak. Bog‘langan g‘oyalar holatini ham tekshiring.",
+    "conflict": "Versiya o‘zgardi. Sahifani yangilang va tahrirlarni tekshiring.",
+    "failed": "Relizni e’lon qilib bo‘lmadi.",
+    "reviewProblems": "Bog‘langan muammolarni tekshiring. Tuzatish tasdiqlansa, ularni yopish mumkin.",
+    "problem": "Muammo {number}"
+  },
+  "ReleaseEditor": {
+    "hiddenLink": "Relizda siz kira olmaydigan makondagi maqolaga havola bor. Relizni shu maqolaga kirish huquqi bor xodim tahrirlashi mumkin.",
+    "ideaStatus": "Ishlab chiqilayotgan yoki shu versiyada chiqarilgan g‘oyani bog‘lash mumkin. G‘oya raqamini tekshiring.",
+    "internalIdea": "Ichki relizga mijoz g‘oyasini bog‘lab bo‘lmaydi. G‘oya raqamini olib tashlang yoki mijozlar auditoriyasini tanlang.",
+    "ai": {
+      "title": "Claude bilan bandlar qoralamasini tayyorlash",
+      "hint": "Bu versiya uchun vazifalar va g‘oyalarni tanlang. Claude tanlangan tilda iboralarni taklif qiladi. G‘oyalar nomini portal o‘zi qo‘shadi. Vazifa bandlarida [...] o‘rniga foydalanuvchi uchun nima o‘zgarganini yozing: treker vazifalari nomi relizga tushmaydi.",
+      "ideas": "G‘oyalar",
+      "tasks": "Ishlab chiqish vazifalari",
+      "noIdeas": "Hozircha g‘oyalar yo‘q.",
+      "noTasks": "Hozircha vazifalar yo‘q.",
+      "generate": "Qoralama tayyorlash",
+      "wait": "Qoralama tayyorlanmoqda.",
+      "failed": "Qoralamani tayyorlab bo‘lmadi. Qayta urinib ko‘ring yoki bandlarni qo‘lda kiriting.",
+      "use": "Taklif qilingan bandlarni qo‘shish",
+      "limit": "Relizga 100 tagacha band qo‘shish mumkin."
+    },
+    "heading": "Relizlar",
+    "create": "Reliz yaratish",
+    "editor": "Reliz muharriri",
+    "empty": "Hozircha relizlar yo‘q.",
+    "states": {
+      "draft": "Qoralama",
+      "published": "Nashr qilingan"
+    },
+    "language": "Reliz matnining tili",
+    "version": "Smartup versiyasi",
+    "date": "Chiqarilgan sana",
+    "audience": "Auditoriya",
+    "audiences": {
+      "internal": "Xodimlar",
+      "clients": "Mijozlar",
+      "public": "Hamma"
+    },
+    "modules": "O‘zgarish kiritilgan modullar",
+    "title": "Sarlavha",
+    "intro": "Kirish",
+    "item": "Band",
+    "kind": "O‘zgarish turi",
+    "kinds": {
+      "new": "Yangi",
+      "improved": "Yaxshilangan",
+      "fixed": "Tuzatilgan"
+    },
+    "module": "Modul",
+    "noModule": "Modulsiz",
+    "text": "Band matni",
+    "articleNumber": "Maqola raqami",
+    "ideaNumber": "G‘oya raqami",
+    "problemNumber": "Ma’lum muammo raqami",
+    "up": "Yuqoriga",
+    "down": "Pastga",
+    "remove": "Bandni o‘chirish",
+    "add": "Band qo‘shish",
+    "save": "Qoralamani saqlash",
+    "saved": "Qoralama saqlandi.",
+    "unsaved": "Nashr qilishdan oldin o‘zgarishlarni saqlang.",
+    "conflict": "Versiya band yoki qoralama boshqa oynada o‘zgartirilgan. Versiyani tekshirib, relizni qayta oching.",
+    "invalid": "Versiya, sana, modullar va bog‘langan materiallar raqamlarini tekshiring.",
+    "failed": "Qoralamani saqlab bo‘lmadi. Qayta urinib ko‘ring."
+  },
+  "KbBindings": {
+    "title": "Smartup ichidagi yordam",
+    "hint": "Nashr qilingan maqola qayerda ko‘rsatilishini tanlang. Har bir ekran yoki modulda o‘rin raqami kichik maqolalar avval ko‘rsatiladi.",
+    "empty": "Maqola hali hech qayerga bog‘lanmagan.",
+    "binding": "Bog‘lanish",
+    "module": "Modul",
+    "choose": "Modulni tanlang",
+    "screen": "Ekran",
+    "whole": "Butun modul",
+    "position": "O‘rin",
+    "remove": "Bog‘lanishni olib tashlash",
+    "add": "Bog‘lanish qo‘shish",
+    "save": "Bog‘lanishlarni saqlash",
+    "saving": "Saqlanmoqda…",
+    "saved": "Bog‘lanishlar saqlandi.",
+    "conflict": "Boshqa muharrir bog‘lanishlarni o‘zgartirdi. Sahifani yangilang, joriy bog‘lanishlarni tekshiring va o‘zgarishlaringizni qayta kiriting.",
+    "duplicate": "Bog‘lanish takrorlangan. Boshqa ekranni tanlang yoki ortiqcha qatorni olib tashlang.",
+    "invalid": "Modul, ekran va o‘rinni tekshiring. Ma’lumotnoma o‘zgargan bo‘lsa, sahifani yangilang.",
+    "forbidden": "Bu maqolani tahrirlash huquqingiz yo‘q.",
+    "failed": "Bog‘lanishlarni saqlab bo‘lmadi. Qayta urinib ko‘ring."
+  },
   "common": {
     "appName": "Smartup Hub",
     "language": {
@@ -1628,6 +1736,8 @@
             "translation_confirmed": "Maqolaning mashina tarjimasi tasdiqlandi",
             "quality_finding_resolved": "Claude sifat tekshiruvi izohi qabul qilindi yoki rad etildi",
             "export_status": "Ma'lumotnoma eksporti holati o'zgardi",
+            "release_draft_saved": "Reliz qoralamasi saqlandi",
+            "release_published": "Reliz nashr qilindi",
             "export_requested": "Ma'lumotnomani yuklab olish so'raldi",
             "import_requested": "Ma’lumotnoma importi so‘raldi",
             "import_started": "Ma’lumotnoma importi boshlandi",
@@ -2477,7 +2587,7 @@
         },
         "productVersion": {
           "title": "Smartupning joriy versiyasi",
-          "intro": "Smartupning eskiroq versiyasidan yoki versiyasiz ekran surati maqola tayyorligida belgilanadi: uni qayta olish kerak. Bo'sh bo'lsa, eslatmalar yo'q.",
+          "intro": "Portal ekran suratlarini oxirgi e’lon qilingan reliz bilan solishtiradi. Birinchi relizgacha bu maydondagi versiya ishlatiladi. Maydon bo‘sh qolsa, eslatmalar birinchi reliz e’lon qilingandan keyin boshlanadi.",
           "label": "Versiya",
           "hint": "Masalan, 5.12 yoki 5.12.3.",
           "save": "Versiyani saqlash",
@@ -2600,7 +2710,8 @@
           "kb_answer": "Ma'lumotnoma bo'yicha mijozga javob",
           "kb_answer_public": "Ma'lumotnoma bo'yicha mehmonga javob",
           "kb_quality": "Maqola sifatini tekshirish",
-          "kb_article_draft": "Maqola qoralamasi"
+          "kb_article_draft": "Maqola qoralamasi",
+          "kb_release_draft": "Reliz bandlari qoralamasi"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -6269,10 +6380,14 @@
         "sources": {
           "none": "Claudesiz: bo'sh shablon",
           "article": "E'lon qilingan maqola",
+          "release": "E'lon qilingan Smartup relizi",
           "release_note": "Reliz haqida eslatma",
           "tickets": "Hal qilingan murojaatlar"
         },
         "articleNumber": "Maqola raqami",
+        "releaseVersion": "Smartup relizining versiyasi",
+        "selectRelease": "E'lon qilingan versiyani tanlang",
+        "releaseSourceNote": "AI qoralamani Smartup {version} relizi asosida tayyorladi",
         "articleHint": "Maqola e'lon qilingan va sizga ko'rinadi. Ichki maqola faqat xodimlar uchun makonda qoralama beradi.",
         "releaseHint": "«Reliz haqida eslatma» turidagi, e'lon qilingan va sizga ko'rinadigan maqola.",
         "tickets": "Murojaat raqamlari",
@@ -6625,6 +6740,10 @@
     }
   },
   "mail": {
+    "releasePublished": {
+      "subject": "Smartup {version} versiyasi chiqdi",
+      "body": "Ushbu versiyadagi o‘zgarishlarni ko‘ring."
+    },
     "loginLink": {
       "subject": "Smartup Hub tizimiga kirish",
       "text": "Assalomu alaykum!\n\nSmartup Hub tizimiga kirish uchun havolani oching va «Kirish» tugmasini bosing:\n{url}\n\nHavola {minutes} daqiqa amal qiladi va bir marta ishlaydi. Agar siz kirishni so'ramagan bo'lsangiz, bu xatni o'chirib tashlang."
@@ -7002,6 +7121,7 @@
       "title": "Smartup qo'llab-quvvatlash",
       "close": "Panelni yopish",
       "tabs": "Qo'llab-quvvatlash bo'limlari",
+      "tabHelp": "Yordam",
       "tabReport": "Xabar berish",
       "tabTickets": "Murojaatlarim",
       "waiting": "Smartup bilan ulanmoqda.",
@@ -7011,6 +7131,19 @@
       "expired": "Seans tugadi. Panelni yoping va qaytadan oching.",
       "unavailable": "Qo'llab-quvvatlash hozir mavjud emas. Keyinroq urinib ko'ring.",
       "openPortal": "Portalda ochish"
+    },
+    "help": {
+      "title": "Ekran bo‘yicha yordam",
+      "screen": "Shu ekran uchun",
+      "module": "Shu modul uchun",
+      "popular": "Ommabop maqolalar",
+      "loading": "Yordam yuklanmoqda.",
+      "empty": "Hozircha bu ekran uchun maqolalar yo‘q.",
+      "listUnavailable": "Maqolalar ro‘yxatini yuklab bo‘lmadi.",
+      "articleUnavailable": "Maqolani ochib bo‘lmadi.",
+      "back": "Maqolalar ro‘yxatiga",
+      "previous": "Oldingi maqolaga qaytish",
+      "report": "Yordam bermadi: muammo haqida xabar berish"
     },
     "report": {
       "title": "Xato haqida xabar berish",

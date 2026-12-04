@@ -13,6 +13,7 @@ import { MAIL_TEMPLATES, type MailTemplate } from '@/modules/hdn/mail/render';
 //            сразу за ответом, повторной проверки нет (принято, решение 0228).
 // other: объектов базы знаний не несёт (обращения, идеи, известные проблемы, служебные письма).
 const KINDS = {
+  release_published: 'knowledge',
   ticket_created: 'other',
   ticket_reply: 'other',
   ticket_status: 'other',

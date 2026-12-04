@@ -23,10 +23,10 @@ const SUGGEST_DELAY_MS = 200;
  * landmark: false у второй строки на одной странице (первый экран главной справки рядом со строкой в шапке): ориентир
  * "поиск" один, программа экранного доступа не показывает два одинаковых (находка U-M2).
  */
-export function SearchBox({ zone, locale, labels, className, landmark = true }: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string; landmark?: boolean }) {
+export function SearchBox({ zone, locale, labels, className, landmark = true, embedded = false }: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string; landmark?: boolean; embedded?: boolean }) {
   const id = useId();
   const router = useRouter();
-  const searchPath = zone === 'site' ? publicSearchPath(locale) : helpSearchPath(locale);
+  const searchPath = embedded ? `/${locale}/embed/site-search` : zone === 'site' ? publicSearchPath(locale) : helpSearchPath(locale);
   const articlePath = (item: KbSuggestion) => (zone === 'site' ? publicArticlePath(locale, item.number, item.slug) : helpArticlePath(locale, item.number, item.slug));
   // На странице поиска поле показывает текущий запрос из адреса. Поле не создаётся заново при новом запросе: фокус
   // остаётся в нём (находка U-M6); значение из адреса подставляется, только если поле не в фокусе.
@@ -73,7 +73,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true }: 
     event.preventDefault();
     if (text.length < KB_QUERY_MIN) return;
     setOpen(false);
-    router.push(zone === 'site' ? publicSearchPath(locale, text) : helpSearchPath(locale, text));
+    router.push(`${searchPath}?${new URLSearchParams({ q: text })}`);
   };
 
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -108,7 +108,8 @@ export function SearchBox({ zone, locale, labels, className, landmark = true }: 
     if (event.key === 'Enter' && active >= 0 && items[active]) {
       event.preventDefault();
       setOpen(false);
-      router.push(articlePath(items[active]));
+      if (embedded) window.open(articlePath(items[active]), '_blank', 'noopener,noreferrer');
+      else router.push(articlePath(items[active]));
     }
   };
 
@@ -161,6 +162,8 @@ export function SearchBox({ zone, locale, labels, className, landmark = true }: 
             <li key={item.number} id={`${id}-opt-${index}`} role="option" aria-selected={index === active}>
               <a
                 href={articlePath(item)}
+                target={embedded ? '_blank' : undefined}
+                rel={embedded ? 'noopener noreferrer' : undefined}
                 tabIndex={-1}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => setOpen(false)}

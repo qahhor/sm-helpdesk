@@ -9,7 +9,8 @@ import * as publicApi from '@/modules/hdk/api/public';
 import * as readerApi from '@/modules/hdk/api/reader';
 import { KB_LEAK_PATHS, type LeakProbe, leakRedirectPaths } from '../helpers/kb-leak-paths';
 import { staffCtx } from './helpers/auth';
-import { asActor, clientA, pools } from './helpers/db';
+import { asActor, pools } from './helpers/db';
+import { seedTwoOrgs, type Fixture } from './isolation/fixture';
 import { article, docWith, type ReaderStaff, readerStaff, section, SYSTEM, uploadImage, VISITOR } from './helpers/kb-reader';
 
 // Веха K3, задача А3 (K-T2; план K3, "На что смотреть при проверке", пункт 3): обходные пути. Внутренняя и клиентская
@@ -19,10 +20,12 @@ import { article, docWith, type ReaderStaff, readerStaff, section, SYSTEM, uploa
 // текст, её фразу отдаёт, иначе проверка ничего бы не значила.
 
 const PHRASE = { internal: 'zxqinternal7k', clients: 'zxqclients9m', public: 'zxqpublic3p' } as const;
+const RELEASE = { internal: '7.1', clients: '7.2', public: '7.3' } as const;
 type Kind = keyof typeof PHRASE;
 const LOCALES_CHECKED: Locale[] = ['ru', 'uz'];
 
 let staff: ReaderStaff;
+let client: Fixture['aUser']['actor'];
 let storage: MemoryStorage;
 let probes: Record<Kind, LeakProbe>;
 
@@ -32,6 +35,7 @@ beforeEach(async () => {
   setStorageForTests(storage);
   setScannerForTests(createStubScanner());
   staff = await readerStaff();
+  client = (await seedTwoOrgs()).aUser.actor;
   await pools.root.query(`insert into hdc_settings (code, value) values ('kb.allowed_domains', '["smartup.uz"]')`);
   // Ответ AI (веха K4, поток В) включён, модель это заглушка: путь ответа проходит до вызова модели и сборки блоков.
   await pools.root.query(`delete from hdc_settings where code = 'kb.answer_enabled'`);
@@ -58,7 +62,18 @@ beforeEach(async () => {
       await asActor(pools.app, SYSTEM, (c) => c.query(`insert into hdk_redirects (from_path, to_article_id, to_path) values ($1, $2, $3)`, [fromPath, articleId, toPath]));
     // Пути поиска (веха K4) читают индекс: строки частей пишет задача kb.index, очередь в тесте её не запускает.
     await runIndexJob({ type: 'system', job: 'kb.index' }, { articleId: d.articleId });
-    made[kind] = { articleNumber: d.number, articleSlug: `pamyatka-${phrase}`, sectionNumber: s.number, sectionSlug: 'sklad', fileId: image.mediaId, phrase };
+    const version = RELEASE[kind];
+    const release = await pools.root.query<{ release_id: string }>(
+      'insert into hdk_releases (version, released_at, audience) values ($1, current_date, $2) returning release_id', [version, kind],
+    );
+    const id = release.rows[0]!.release_id;
+    await pools.root.query("insert into hdk_release_translations (release_id, locale, title, intro) values ($1, 'ru', $2, $3)", [id, `Выпуск ${phrase}`, phrase]);
+    const item = await pools.root.query<{ item_id: string }>(
+      "insert into hdk_release_items (release_id, kind, position, article_id) values ($1, 'new', 0, $2) returning item_id", [id, d.articleId],
+    );
+    await pools.root.query("insert into hdk_release_item_translations (item_id, locale, text) values ($1, 'ru', $2)", [item.rows[0]!.item_id, phrase]);
+    await pools.root.query("update hdk_releases set status = 'published' where release_id = $1", [id]);
+    made[kind] = { articleNumber: d.number, articleSlug: `pamyatka-${phrase}`, sectionNumber: s.number, sectionSlug: 'sklad', fileId: image.mediaId, phrase, releaseVersion: version };
   }
   probes = made;
   // Публичная статья ссылается на обе закрытые блоком-ссылкой: вложенное тоже на пути чтения.
@@ -83,7 +98,7 @@ test('closed article phrase never reaches a visitor, internal phrase never reach
   expect(KB_LEAK_PATHS.length).toBeGreaterThan(0);
   for (const locale of LOCALES_CHECKED) {
     for (const path of KB_LEAK_PATHS) {
-      const reader = path.zone === 'public' ? VISITOR : clientA;
+      const reader = path.zone === 'public' ? VISITOR : client;
       for (const kind of ['internal', 'clients'] as const) {
         const out = await path.fetch(reader, locale, probes[kind]);
         const label = `${path.name}, ${locale}, проба ${kind}`;
@@ -102,7 +117,7 @@ const MOVED = new Set(['publicSection по номеру']);
 
 test('every path returns the phrase of an article open to the reader', async () => {
   for (const path of KB_LEAK_PATHS) {
-    const reader = path.zone === 'public' ? VISITOR : clientA;
+    const reader = path.zone === 'public' ? VISITOR : client;
     // Открытая читателю статья: публичная для обеих зон, клиентская ещё и для кабинета.
     for (const kind of path.zone === 'public' ? (['public'] as const) : (['public', 'clients'] as const)) {
       const out = await path.fetch(reader, 'ru', probes[kind]);

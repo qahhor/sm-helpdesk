@@ -5,6 +5,14 @@ import { asActor, pools } from '../helpers/db';
 import { seedEverything, seedPublicArticle } from './seed-everything';
 import { DOMAIN_OBJECTS, type Write } from './tables';
 
+const releaseColumn = (name: string) => name === 'hdk_release_item_translations' ? 'item_id' : 'release_id';
+async function expectedReleaseRows(name: string, audiences: string[]) {
+  const joins = name === 'hdk_releases' ? 'hdk_releases x' : name === 'hdk_release_item_translations'
+    ? `${name} x join hdk_release_items i using (item_id) join hdk_releases r using (release_id)`
+    : `${name} x join hdk_releases r using (release_id)`;
+  return (await pools.root.query(`select x.${releaseColumn(name)} as id from ${joins} where status='published' and audience=any($1)`, [audiences])).rows.map((r) => r.id).sort();
+}
+
 /** Опубликованная идея (решение 2 плана M7): видна клиентам всех организаций. */
 const PUBLISHED = (alias: string) => `(${alias}.status not in ('pending_review', 'declined') and ${alias}.published_on is not null)`;
 
@@ -109,13 +117,15 @@ test('клиент видит в каждой таблице ровно то, ч
           ? PUBLISHED_OR_OWN[name]!.column
           : rule.client === 'space-audience'
             ? SPACE_AUDIENCE[name]!.column
+            : rule.client === 'release-audience' ? releaseColumn(name) + ' as id'
             : rule.client === 'published-tag'
               ? 'tag_id'
-              : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
+              : { none: '1', all: '1', 'own-org': 'org_id', 'org-people': 'user_id', 'own-user': 'user_id', 'published-audience': 'audience', 'published-link': 'article_id', 'decided-only': 'status', 'shown-only': 'number, locale', 'active-audience': 'announcement_id' }[rule.client];
       const selected = name === 'hdk_exports' ? 'requested_by as user_id' : column;
       const rows = await rowsOrDenied(asActor(pools.app, actor, (c) => c.query(`select ${selected} from ${name}`)));
       seen += rows.length;
       const label = `${name} для ${actor.orgRole}`;
+      if (rule.client === 'release-audience') expect(rows.map((r) => r.id).sort(), label).toEqual(await expectedReleaseRows(name, ['clients','public']));
       if (rule.client === 'none') expect(rows, label).toEqual([]);
       if (rule.client === 'all') expect(rows.length, label).toBeGreaterThan(0);
       if (rule.client === 'own-org') expect(rows.filter((row) => row.org_id !== f.orgA.orgId), label).toEqual([]);
@@ -153,6 +163,14 @@ test('клиент видит в каждой таблице ровно то, ч
       }
       if (rule.client === 'space-audience') expect(await spaceAudienceViolations(name, rows), label).toEqual([]);
       if (rule.client === 'published-tag') expect(await tagViolations(rows, ['public', 'clients']), label).toEqual([]);
+      if (rule.client === 'published-link') {
+        const bad = await pools.root.query(
+          `select id from unnest($1::uuid[]) id where not exists (
+             select 1 from hdk_published p where p.article_id = id and p.audience in ('public', 'clients')
+               and p.type in ('solution', 'instruction', 'faq', 'release_note'))`, [rows.map((row) => row.article_id)],
+        );
+        expect(bad.rows, label).toEqual([]);
+      }
       if (rule.client === 'published-or-own') {
         const probe = PUBLISHED_OR_OWN[name];
         expect(probe, `${name}: нет проверки published-or-own`).toBeDefined();
@@ -324,9 +342,12 @@ test('актор public читает только опубликованное �
     ] as const) {
       const label = `${name} для public под ${role}`;
       const column = access === 'public-audience' ? 'audience' : access === 'public-space' ? SPACE_AUDIENCE[name]!.column : access === 'public-tag' ? 'tag_id' : '1';
-      const seen = await rowsOrDenied(asActor(pool, visitor, (c) => c.query(`select ${column} from ${name}`)));
+      const seen = await rowsOrDenied(asActor(pool, visitor, (c) => c.query(`select ${access === 'release-audience' ? releaseColumn(name) + ' as id' : column} from ${name}`)));
       if (role === 'hub_auth' || access === 'none') expect(seen, label).toEqual([]);
-      else if (access === 'public-audience') {
+      else if (access === 'release-audience') {
+        expect(seen.length, label).toBeGreaterThan(0);
+        expect(seen.map((r) => r.id).sort(), label).toEqual(await expectedReleaseRows(name, ['public']));
+      } else if (access === 'public-audience') {
         expect(seen.length, label).toBeGreaterThan(0);
         expect(seen.filter((row) => row.audience !== 'public'), label).toEqual([]);
       } else if (access === 'reference') expect(seen.length, label).toBe((await pools.root.query(`select 1 from ${name}`)).rowCount);

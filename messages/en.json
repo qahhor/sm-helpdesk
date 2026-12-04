@@ -1,4 +1,112 @@
 {
+  "releaseReader": {
+    "feed": "Smartup release RSS feed",
+    "title": "What’s new",
+    "empty": "No releases yet.",
+    "subscribe": "Email me about releases",
+    "unsubscribe": "Stop release emails",
+    "back": "All releases",
+    "unread": "Unread",
+    "loading": "Loading releases…",
+    "error": "Couldn’t load the release. Try again.",
+    "new": "New",
+    "improved": "Improved",
+    "fixed": "Fixed",
+    "idea": "Idea",
+    "problem": "Known issue"
+  },
+  "ReleasePublication": {
+    "audienceConflict": "Remove client ideas from this internal release or change its audience.",
+    "publish": "Publish saved version",
+    "success": "Release published.",
+    "notReady": "Add a title and at least one completed item. No item may still contain [...]. Check the status of linked ideas.",
+    "conflict": "This version changed. Refresh the page and review the edits.",
+    "failed": "Could not publish this release.",
+    "reviewProblems": "Review the linked problems. Close them when the fix has been confirmed.",
+    "problem": "Problem {number}"
+  },
+  "ReleaseEditor": {
+    "hiddenLink": "This release links to an article in a space you cannot access. A colleague with access to that article can edit the release.",
+    "ideaStatus": "Link an idea in development or already released in this version. Check the idea number.",
+    "internalIdea": "An internal release cannot link to a customer idea. Remove the idea number or choose a customer audience.",
+    "ai": {
+      "title": "Draft items with Claude",
+      "hint": "Select the tasks and ideas in this release. Claude suggests wording in the selected language. The portal adds idea titles locally. In task items, replace [...] with what changed for users: tracker task titles never go into a release.",
+      "ideas": "Ideas",
+      "tasks": "Development tasks",
+      "noIdeas": "No ideas available.",
+      "noTasks": "No tasks available.",
+      "generate": "Generate draft",
+      "wait": "Preparing draft.",
+      "failed": "Couldn’t prepare the draft. Try again or add items manually.",
+      "use": "Add suggested items",
+      "limit": "A release can have up to 100 items."
+    },
+    "heading": "Releases",
+    "create": "Create release",
+    "editor": "Release editor",
+    "empty": "There are no releases yet.",
+    "states": {
+      "draft": "Draft",
+      "published": "Published"
+    },
+    "language": "Release content language",
+    "version": "Smartup version",
+    "date": "Release date",
+    "audience": "Audience",
+    "audiences": {
+      "internal": "Staff",
+      "clients": "Customers",
+      "public": "Everyone"
+    },
+    "modules": "Affected modules",
+    "title": "Title",
+    "intro": "Introduction",
+    "item": "Item",
+    "kind": "Change type",
+    "kinds": {
+      "new": "New",
+      "improved": "Improved",
+      "fixed": "Fixed"
+    },
+    "module": "Module",
+    "noModule": "No module",
+    "text": "Item text",
+    "articleNumber": "Article number",
+    "ideaNumber": "Idea number",
+    "problemNumber": "Known problem number",
+    "up": "Move up",
+    "down": "Move down",
+    "remove": "Remove item",
+    "add": "Add item",
+    "save": "Save draft",
+    "saved": "Draft saved.",
+    "unsaved": "Save your changes before publishing.",
+    "conflict": "The version is taken or another editor changed the draft. Check the version and reopen the release.",
+    "invalid": "Check the version, date, modules and linked item numbers.",
+    "failed": "Couldn't save the draft. Try again."
+  },
+  "KbBindings": {
+    "title": "Help in Smartup",
+    "hint": "Choose where the published article appears. Articles with lower positions come first within each screen or module.",
+    "empty": "This article has no placements yet.",
+    "binding": "Placement",
+    "module": "Module",
+    "choose": "Select a module",
+    "screen": "Screen",
+    "whole": "Entire module",
+    "position": "Position",
+    "remove": "Remove placement",
+    "add": "Add placement",
+    "save": "Save placements",
+    "saving": "Saving…",
+    "saved": "Placements saved.",
+    "conflict": "Another editor changed these placements. Reload the page, review the current placements and apply your changes again.",
+    "duplicate": "This placement appears twice. Select another screen or remove the extra row.",
+    "invalid": "Check the module, screen and position. Refresh the page if the catalog has changed.",
+    "forbidden": "You no longer have access to edit this article.",
+    "failed": "Couldn't save placements. Try again."
+  },
   "common": {
     "appName": "Smartup Hub",
     "language": {
@@ -1628,6 +1736,8 @@
             "translation_confirmed": "Machine translation of an article confirmed",
             "quality_finding_resolved": "Claude quality check finding applied or rejected",
             "export_status": "Knowledge base export status changed",
+            "release_draft_saved": "Release draft saved",
+            "release_published": "Release published",
             "export_requested": "Knowledge base export requested",
             "import_requested": "Knowledge base import requested",
             "import_started": "Knowledge base import started",
@@ -2477,7 +2587,7 @@
         },
         "productVersion": {
           "title": "Current Smartup version",
-          "intro": "A screenshot from an older Smartup version or without a version is flagged in article readiness: it is worth retaking. Empty: no reminders.",
+          "intro": "The portal checks screenshots against the latest published release. Until the first release, it uses the version entered here. Leave the field empty to start reminders after the first release.",
           "label": "Version",
           "hint": "For example, 5.12 or 5.12.3.",
           "save": "Save version",
@@ -2600,7 +2710,8 @@
           "kb_answer": "Help answer for a client",
           "kb_answer_public": "Help answer for a visitor",
           "kb_quality": "Article quality check",
-          "kb_article_draft": "Article draft"
+          "kb_article_draft": "Article draft",
+          "kb_release_draft": "Release item draft"
         },
         "modelNames": {
           "claude-opus-5-5": "Claude Opus 5.5",
@@ -6269,10 +6380,14 @@
         "sources": {
           "none": "Without Claude: empty template",
           "article": "Published article",
+          "release": "Published Smartup release",
           "release_note": "Release note",
           "tickets": "Resolved requests"
         },
         "articleNumber": "Article number",
+        "releaseVersion": "Smartup release version",
+        "selectRelease": "Choose a published version",
+        "releaseSourceNote": "AI prepared this draft from Smartup release {version}",
         "articleHint": "The article is published and visible to you. An internal article gives a draft only in a staff-only space.",
         "releaseHint": "An article of the \"Release note\" type, published and visible to you.",
         "tickets": "Request numbers",
@@ -6625,6 +6740,10 @@
     }
   },
   "mail": {
+    "releasePublished": {
+      "subject": "Smartup {version} is available",
+      "body": "See what changed in this release."
+    },
     "loginLink": {
       "subject": "Sign in to Smartup Hub",
       "text": "Hello,\n\nTo sign in to Smartup Hub, open the link and press \"Sign in\":\n{url}\n\nThe link works for {minutes} minutes and only once. If you did not ask to sign in, just delete this email."
@@ -7002,6 +7121,7 @@
       "title": "Smartup support",
       "close": "Close the panel",
       "tabs": "Support sections",
+      "tabHelp": "Help",
       "tabReport": "Report",
       "tabTickets": "My requests",
       "waiting": "Connecting to Smartup.",
@@ -7011,6 +7131,19 @@
       "expired": "The session has expired. Close the panel and open it again.",
       "unavailable": "Support is not available right now. Try again later.",
       "openPortal": "Open in the portal"
+    },
+    "help": {
+      "title": "Help for this screen",
+      "screen": "For this screen",
+      "module": "For this module",
+      "popular": "Popular articles",
+      "loading": "Loading help.",
+      "empty": "There are no articles for this screen yet.",
+      "listUnavailable": "Could not load the articles.",
+      "articleUnavailable": "Could not open this article.",
+      "back": "Back to articles",
+      "previous": "Back to the previous article",
+      "report": "Still need help? Report a problem"
     },
     "report": {
       "title": "Report an error",

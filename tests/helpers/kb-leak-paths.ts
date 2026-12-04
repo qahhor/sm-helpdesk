@@ -18,6 +18,9 @@ import {
   publicPrepareAnswer,
   publicPublishedArticle,
   publicReadAnswer,
+  publicRelease,
+  publicReleaseFeed,
+  publicReleases,
   publicRedirect,
   publicSearchKb,
   publicSection,
@@ -28,6 +31,7 @@ import { exportPrintHtml } from '@/modules/hdk/api/export-print-view';
 import { exportSource, readExportImage } from '@/modules/hdk/core/export-source';
 import { prepareTransferFile } from '@/modules/hdk/transfer/export-file';
 import { readTransferZip } from '@/modules/hdk/transfer/zip';
+import { clientReleasePreview, clientReleases } from '@/modules/hdk/api/release-reader';
 import { HdkError } from '@/modules/hdk/error';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 
@@ -49,6 +53,7 @@ export type LeakReader = PublicActor | ClientActor | StaffActor;
  * отсюда. Путь без цели (главная, лента, поиск по фразе) параметр не читает.
  */
 export type LeakProbe = {
+  releaseVersion: string;
   articleNumber: number;
   articleSlug: string;
   /** Раздел закрытой статьи, если он есть. */
@@ -211,6 +216,11 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   // --- Веха K3, поток Г, задача Г2: лента /kb/feed.xml (api/public.ts). Путь без цели: свежие публичные копии языка. Ответ
   // маршрута проверяется целиком (заголовки и XML), тексты канала подставляет маршрут. ---
   { name: 'publicFeed', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeed({ locale })) },
+  { name: 'publicReleases', zone: 'public', fetch: (_actor, locale) => answer(() => publicReleases({ locale })) },
+  { name: 'publicRelease', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicRelease({ locale, version: probe.releaseVersion })) },
+  { name: 'publicReleaseFeed', zone: 'public', fetch: (_actor, locale) => answer(() => publicReleaseFeed({ locale }, { title: 'Релизы', description: 'Обновления Smartup' })) },
+  { name: 'clientReleases', zone: 'help', fetch: (actor, locale) => answer(() => clientReleases(help(actor), { locale })) },
+  { name: 'clientReleasePreview', zone: 'help', fetch: (actor, locale, probe) => answer(() => clientReleasePreview(help(actor), { locale, version: probe.releaseVersion })) },
   { name: 'publicFeedResponse GET /kb/feed.xml', zone: 'public', fetch: (_actor, locale) => answer(() => publicFeedResponse({ locale }, { title: 'Справка', description: 'Лента' })) },
   // --- Веха K3, поток Г, задача Г3: версия для печати (/kb/a/{ref}/print, /help/a/{ref}/print). Страницы читают те же
   // функции, что страница статьи; сама страница проверена браузерным тестом kb-print.spec.ts. ---

@@ -16,7 +16,8 @@ export type WidgetStatus = 'waiting' | 'ready' | 'refused' | 'denied' | 'expired
 export type WidgetLabels = Record<string, string>;
 
 /** Куда перейти внутри виджета. Во фрейме это адреса /embed/*, на странице приложения смена экрана без перехода. */
-export type WidgetNav = { report(): void; tickets(): void; ticket(number: number): void; portalHref(path: string): string };
+export type WidgetTab = 'help' | 'report' | 'tickets' | 'whatsNew';
+export type WidgetNav = Record<WidgetTab, () => void> & { ticket(number: number): void; portalHref(path: string): string };
 
 export type WidgetSession = {
   status: WidgetStatus;
@@ -31,6 +32,7 @@ export type WidgetSession = {
   /** Заголовок Authorization для загрузки файлов. */
   authHeaders(): Record<string, string>;
   ticketCreated(number: number): void;
+  reportUnread?(count: number): void;
   close: (() => void) | null;
   nav: WidgetNav;
 };

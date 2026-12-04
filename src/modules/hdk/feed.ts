@@ -1,6 +1,6 @@
 import type { Locale } from '@/i18n/locales';
 import type { FeedItem } from './core/feed';
-import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath } from './urls';
+import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicReleaseFeedPath, publicReleasePath, publicReleasesPath } from './urls';
 
 // Модуль hdk: построитель ленты RSS 2.0 (веха K3, задача Г2; KB-30, K-I10). Чистая функция без базы и без
 // server-only: её же возьмёт лента релизов K6. Адреса строит только urls.ts.
@@ -24,8 +24,20 @@ export function xmlText(value: string): string {
 const element = (name: string, value: string, attrs = '') => `<${name}${attrs}>${xmlText(value)}</${name}>`;
 
 export function buildRss(channel: FeedChannel, items: readonly FeedItem[]): string {
-  const home = absoluteUrl(channel.base, publicHomePath(channel.locale));
-  const self = absoluteUrl(channel.base, publicFeedPath(channel.locale));
+  return renderFeed(channel, publicHomePath(channel.locale), publicFeedPath(channel.locale), items.map((item) => ({
+    ...item, path: publicArticlePath(item.locale, item.number, item.slug), guid: publicArticlePath(item.locale, item.number, ''),
+  })));
+}
+
+export function buildReleaseRss(channel: FeedChannel, releases: readonly {version: string; releasedAt: string; title: string; intro: string}[]): string {
+  return renderFeed(channel, publicReleasesPath(channel.locale), publicReleaseFeedPath(channel.locale), releases.map((r) => ({
+    title: r.title, summary: r.intro, path: publicReleasePath(channel.locale, r.version), guid: publicReleasePath(channel.locale, r.version), publishedOn: new Date(`${r.releasedAt}T00:00:00Z`),
+  })));
+}
+
+function renderFeed(channel: FeedChannel, homePath: string, feedPath: string, items: readonly {title: string; summary: string; path: string; guid: string; publishedOn: Date}[]): string {
+  const home = absoluteUrl(channel.base, homePath);
+  const self = absoluteUrl(channel.base, feedPath);
   const newest = items.reduce<Date | null>((max, item) => (max === null || item.publishedOn > max ? item.publishedOn : max), null);
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -42,8 +54,8 @@ export function buildRss(channel: FeedChannel, items: readonly FeedItem[]): stri
     lines.push(
       '<item>',
       element('title', item.title),
-      element('link', absoluteUrl(channel.base, publicArticlePath(item.locale, item.number, item.slug))),
-      element('guid', absoluteUrl(channel.base, publicArticlePath(item.locale, item.number, '')), ' isPermaLink="true"'),
+      element('link', absoluteUrl(channel.base, item.path)),
+      element('guid', absoluteUrl(channel.base, item.guid), ' isPermaLink="true"'),
       element('description', item.summary),
       element('pubDate', item.publishedOn.toUTCString()),
       '</item>',

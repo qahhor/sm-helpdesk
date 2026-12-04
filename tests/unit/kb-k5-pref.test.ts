@@ -54,7 +54,7 @@ test('перечни перевода, проверки качества, чер
   expect(QUALITY_REPORT_STATES).toEqual(['pending', 'ready', 'failed', 'limited', 'unavailable', 'refused']);
   expect(QUALITY_FINDING_STATES).toEqual(['open', 'applied', 'rejected', 'stale']);
   expect(QUALITY_FINDINGS_MAX).toBe(30);
-  expect(AI_DRAFT_SOURCES).toEqual(['article', 'tickets', 'release_note']);
+  expect(AI_DRAFT_SOURCES).toEqual(['article', 'tickets', 'release_note', 'release']);
   expect(AI_DRAFT_TICKETS_MAX).toBe(5);
   expect(LINK_KINDS).toEqual(['internal', 'external']);
   expect(LINK_STATES).toEqual(['ok', 'redirect', 'broken', 'unreachable', 'blocked', 'skipped']);
@@ -127,7 +127,7 @@ test('пространства сообщений вехи есть на каж�
 });
 
 test.runIf(sqlOf('0220'))('миграция 0220 перечисляет все цели AI_PURPOSES в hda_runs_c1, 0221 проверяет прежние строки', () => {
-  expect(missing(sqlOf('0220'), AI_PURPOSES)).toEqual([]);
+  expect(missing(sqlOf('0220'), AI_PURPOSES.filter((purpose) => purpose !== 'kb_release_draft'))).toEqual([]);
   expect(sqlOf('0220')).toMatch(/^SET LOCAL lock_timeout = '5s';$/m);
   expect(sqlOf('0220')).toMatch(/NOT VALID;/);
   expect(sqlOf('0221')).toMatch(/SET LOCAL lock_timeout = '5s';\s*ALTER TABLE hda_runs VALIDATE CONSTRAINT hda_runs_c1;/);
@@ -135,9 +135,9 @@ test.runIf(sqlOf('0220'))('миграция 0220 перечисляет все �
 
 test('последняя миграция, задающая hda_runs_c1, перечисляет все цели AI_PURPOSES', () => {
   const last = readdirSync('drizzle')
-    .filter((file) => file.endsWith('.sql') && readFileSync(join('drizzle', file), 'utf8').includes('ADD CONSTRAINT hda_runs_c1'))
+    .filter((file) => file.endsWith('.sql'))
     .sort()
-    .at(-1);
+    .findLast((file) => readFileSync(join('drizzle', file), 'utf8').includes('ADD CONSTRAINT hda_runs_c1'));
   expect(last).toBeDefined();
   expect(missing(readFileSync(join('drizzle', last!), 'utf8'), AI_PURPOSES)).toEqual([]);
 });

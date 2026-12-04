@@ -66,6 +66,10 @@ export async function embedAncestors(key: string | null): Promise<string[]> {
 const EMBED_PATH = /^\/[a-z]{2}\/embed(?:\/|$)/;
 const MOBILE_PATH = /^\/[a-z]{2}\/m(?:\/|$)/;
 
+export function isSiteSearchPath(pathname: string): boolean {
+  return /^\/(ru|uz|en)\/embed\/site-search\/?$/.test(pathname);
+}
+
 /** Страница виджета для встраивания: /{язык}/embed и всё под ним. */
 export function isEmbedPath(pathname: string): boolean {
   return EMBED_PATH.test(pathname);

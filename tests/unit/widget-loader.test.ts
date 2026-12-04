@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { buildWidget, WIDGET_OUTPUT } from '../../scripts/widget-build.mjs';
+import { buildWidget, WIDGET_OUTPUT, WIDGET_SOURCE } from '../../scripts/widget-build.mjs';
 
 // Загрузчик виджета (ТЗ 11.9, FR-WG-01, 02, 07, 10; план M6, задача 4, решения 8, 9 и 12).
 //
@@ -148,6 +148,41 @@ function initHub(extra: Record<string, unknown> = {}) {
 }
 
 describe('init и панель', () => {
+  test('после фонового отказа в токене явное открытие запрашивает init заново', async () => {
+    const getContextToken = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue('context.token.value');
+    initHub({ getContextToken, onUnreadReleases: vi.fn() });
+    const frame = frameOf(env);
+    dispatch(env, { origin: HUB, source: frame?.contentWindow, data: { hub: 1, type: 'ready' } });
+    await flush();
+    expect(posted(env)).toEqual([]);
+    hub(env).open({ mode: 'whats-new' });
+    await flush();
+    expect(getContextToken).toHaveBeenCalledTimes(2);
+    expect(posted(env)[0]?.[0]).toMatchObject({ type: 'init', token: 'context.token.value' });
+  });
+  test('Smartup получает только число непрочитанных из своего окна, до открытия панели', () => {
+    const onUnreadReleases = vi.fn();
+    initHub({ onUnreadReleases });
+    const frame = frameOf(env);
+    expect(frame?.src).toContain('/embed/whats-new?');
+    expect(panelOf(env)?.hidden).toBe(true);
+    for (const count of [-1, '4', 2.5]) dispatch(env, { origin: HUB, source: frame?.contentWindow, data: { hub: 1, type: 'unread-releases', count } });
+    dispatch(env, { origin: HOST, source: frame?.contentWindow, data: { hub: 1, type: 'unread-releases', count: 2 } });
+    expect(onUnreadReleases).not.toHaveBeenCalled();
+    dispatch(env, { origin: HUB, source: frame?.contentWindow, data: { hub: 1, type: 'unread-releases', count: 2 } });
+    expect(onUnreadReleases).toHaveBeenCalledWith(2);
+  });
+  test('помощь на экране открывает справку первой и передаёт контекст только после ready', async () => {
+    initHub();
+    hub(env).open({ mode: 'help' });
+    const frame = frameOf(env);
+    expect(frame?.src).toBe(`${HUB}/uz/embed/help?key=${KEY}&origin=${encodeURIComponent(HOST)}`);
+    expect(posted(env)).toEqual([]);
+    dispatch(env, { origin: HUB, source: frame?.contentWindow, data: { hub: 1, type: 'ready' } });
+    await flush();
+    expect(posted(env)[0]?.[0]).toMatchObject({ type: 'init', hints: { module: 'orders', form: 'order_edit' } });
+  });
+
   test('неверный адрес портала или ключ встраивания: виджет не включается', () => {
     hub(env).init({ hubUrl: 'http://hub.smartup.example', embedKey: KEY, getContextToken: () => 't' });
     hub(env).init({ hubUrl: 'javascript:alert(1)', embedKey: KEY, getContextToken: () => 't' });
@@ -322,6 +357,10 @@ describe('режим B и уведомление об ошибке', () => {
 });
 
 describe('сборка (решение 9, FR-WG-10)', () => {
+  test('окончания строк исходника не меняют собранный загрузчик', () => {
+    const lf = readFileSync(WIDGET_SOURCE, 'utf8').replaceAll('\r\n', '\n');
+    expect(buildWidget({ source: lf.replaceAll('\n', '\r\n') })).toBe(buildWidget({ source: lf }));
+  });
   test('файл загрузчика совпадает со сборкой из исходника, текстов и токенов', () => {
     expect(source).toBe(buildWidget());
   });

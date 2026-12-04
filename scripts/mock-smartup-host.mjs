@@ -51,6 +51,8 @@ function configOf(/** @type {URL} */ url, /** @type {boolean} */ foreign) {
     tokenUrl: `${ISSUER_URL}/context-token?${token}`,
     hints,
     foreign,
+    siteSearch: query.get('site-search') === '1',
+    releaseBadge: query.get('releases') === '1',
   };
 }
 
@@ -78,14 +80,21 @@ function hostPage(/** @type {ReturnType<typeof configOf>} */ config) {
 <header>
   <h1>${escapeHtml(title)}</h1>
   <div class="menu">
-    <button type="button" id="help" aria-haspopup="menu" aria-expanded="false">Помощь</button>
+    <button type="button" id="help" aria-haspopup="menu" aria-controls="help-menu" aria-expanded="false">Помощь <span id="release-count" hidden></span></button>
     <div role="menu" id="help-menu" hidden>
+      <button type="button" role="menuitem" id="help-articles">Справка</button>
+      <button type="button" role="menuitem" id="help-releases">Что нового</button>
       <button type="button" role="menuitem" id="help-report">Сообщить о проблеме</button>
       <button type="button" role="menuitem" id="help-tickets">Мои обращения</button>
     </div>
   </div>
 </header>
 <main>
+  ${config.siteSearch ? `<iframe title="Поиск по справке" src="${escapeHtml(config.hubUrl)}/${config.locale}/embed/site-search"></iframe>` : ''}
+  <section aria-labelledby="order-title">
+    <h2 id="order-title">Новый заказ</h2>
+    <button type="button" id="order-help">Справка по экрану</button>
+  </section>
   <p class="note">Ложная страница для разработки виджета Smartup Hub. Портал: ${escapeHtml(config.hubUrl)}. Режим: ${escapeHtml(String(config.mode))}.</p>
   <div><button type="button" id="raise-error">Вызвать ошибку</button> <button type="button" id="focus-me">Заказы</button></div>
   <fieldset><legend>Настройки</legend>
@@ -102,6 +111,7 @@ function hostPage(/** @type {ReturnType<typeof configOf>} */ config) {
   window.__created = [];
   window.__tokens = 0;
   let theme = config.theme;
+  let hints = config.hints;
   const reload = (name, value) => { const url = new URL(location.href); url.searchParams.set(name, value); location.href = url.toString(); };
   document.body.classList.toggle('dark', theme === 'dark');
   document.getElementById('theme').value = theme;
@@ -114,7 +124,7 @@ function hostPage(/** @type {ReturnType<typeof configOf>} */ config) {
     locale: config.locale,
     // Тема функцией (UX-S-09): загрузчик спрашивает её при каждом открытии.
     theme: () => theme,
-    getHints: () => config.hints,
+    getHints: () => hints,
     onTicketCreated: (number) => window.__created.push(number),
   };
   if (config.mode === 'a')
@@ -127,11 +137,38 @@ function hostPage(/** @type {ReturnType<typeof configOf>} */ config) {
       window.__tokens += 1;
       return Promise.reject(new Error('Smartup не выдал токен'));
     };
+  if (config.releaseBadge) options.onUnreadReleases = (count) => {
+    const badge = document.getElementById('release-count');
+    badge.textContent = String(count);
+    badge.hidden = !count;
+  };
   window.SmartupHub.init(options);
   const help = document.getElementById('help');
   const menu = document.getElementById('help-menu');
-  help.addEventListener('click', () => { menu.hidden = !menu.hidden; help.setAttribute('aria-expanded', String(!menu.hidden)); });
-  const pick = (mode) => { menu.hidden = true; help.setAttribute('aria-expanded', 'false'); window.SmartupHub.open({ mode }); };
+  const showMenu = (open) => {
+    menu.hidden = !open;
+    help.setAttribute('aria-expanded', String(open));
+    if (open) menu.firstElementChild.focus();
+    else help.focus();
+  };
+  help.addEventListener('click', () => showMenu(menu.hidden));
+  menu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); showMenu(false); }
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      const items = Array.from(menu.querySelectorAll('button'));
+      const next = items.indexOf(document.activeElement) + (event.key === 'ArrowDown' ? 1 : -1);
+      items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (next + items.length) % items.length].focus();
+    }
+  });
+  const openView = (mode) => {
+    hints = mode === 'help' ? { module: 'trade', form: 'trade.order', ...config.hints } : config.hints;
+    window.SmartupHub.open({ mode });
+  };
+  const pick = (mode) => { showMenu(false); openView(mode); };
+  document.getElementById('order-help').addEventListener('click', () => openView('help'));
+  document.getElementById('help-articles').addEventListener('click', () => pick('help'));
+  document.getElementById('help-releases').addEventListener('click', () => pick('whats-new'));
   document.getElementById('help-report').addEventListener('click', () => pick('report'));
   document.getElementById('help-tickets').addEventListener('click', () => pick('tickets'));
   document.getElementById('raise-error').addEventListener('click', () =>
@@ -143,6 +180,11 @@ function hostPage(/** @type {ReturnType<typeof configOf>} */ config) {
   document.getElementById('key-form').addEventListener('submit', (event) => { event.preventDefault(); reload('key', new FormData(event.target).get('key')); });
 </script>
 </body></html>`;
+}
+
+/** @param {URL} url @param {string} embedKey */
+export function dockerDemoPage(url, embedKey) {
+  return hostPage({ ...configOf(url, false), embedKey, releaseBadge: true });
 }
 
 /** @param {number} port @param {boolean} foreign */

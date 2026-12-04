@@ -10,6 +10,12 @@ const { NewArticleForm } = await import('@/app/[locale]/(agent)/agent/kb/new/New
 
 const SECTION = '0190f000-0000-7000-8000-0000000000a1';
 
+test('версия опубликованного релиза сохраняется при возврате на форму', () => {
+  const params = Object.fromEntries(new URLSearchParams(refusalQuery({ spaceCode: 'clients', type: 'faq', locale: 'ru', sectionId: '', aiSource: 'release', aiArticle: '', aiTickets: '', aiRelease: '2.16', reason: 'disabled' })));
+  expect(refusalInitial(params)).toMatchObject({ aiSource: 'release', aiRelease: '2.16' });
+  expect(refusalInitial({ ...params, release: 'no version' })).not.toHaveProperty('aiRelease');
+});
+
 test('U-I10: адрес отказа несёт выбор автора, только проверенные значения', () => {
   const query = refusalQuery({ spaceCode: 'clients', type: 'solution', locale: 'uz', sectionId: SECTION, aiSource: 'tickets', aiArticle: '', aiTickets: 'SUP-120, SUP-131; <script>', reason: 'not_resolved', numbers: [120] });
   const params = Object.fromEntries(new URLSearchParams(query));
@@ -32,13 +38,16 @@ test('U-I10: форма открывается с выбором из отказ
       ]}
       initial={{ spaceCode: 'clients', type: 'solution', locale: 'uz', sectionId: SECTION, aiSource: 'tickets', aiArticle: '', aiTickets: 'SUP-120, SUP-131' }}
       titleMax={200}
+      releases={[{ version: '2.16', internal: false }, { version: '7.999', internal: true }]}
       labels={{ title: 'Заголовок', locale: 'Язык', space: 'Пространство', spaceHint: '', section: 'Раздел', noSection: 'Без раздела', type: 'Вид', typeHint: '', template: 'Шаблон', templateHint: '', noTemplate: 'Нет', internal: 'Внутренняя', internalHint: '', internalForced: '', submit: 'Создать' }}
-      ai={{ title: 'Создать с Claude', intro: '', source: 'Источник', sources: { none: 'Без Claude', article: 'Статья', release_note: 'Заметка', tickets: 'Обращения' }, articleNumber: 'Номер', articleHint: '', releaseHint: '', tickets: 'Номера', ticketsHint: '', submit: 'Создать с Claude' }}
+      ai={{ title: 'Создать с Claude', intro: '', source: 'Источник', sources: { none: 'Без Claude', article: 'Статья', release: 'Выпуск', release_note: 'Заметка', tickets: 'Обращения' }, releaseVersion: 'Версия', selectRelease: 'Выберите', articleNumber: 'Номер', articleHint: '', releaseHint: '', tickets: 'Номера', ticketsHint: '', submit: 'Создать с Claude' }}
     />,
   );
   expect(html).toMatch(/<option value="uz" selected="">/);
   expect(html).toMatch(new RegExp(`<option value="${SECTION}" selected="">`));
   expect(/<input type="radio"[^>]*value="tickets"[^>]*>/.exec(html)?.[0]).toContain('checked=""');
   expect(html).toContain('value="SUP-120, SUP-131"');
+  expect(html).toContain('value="2.16"');
+  expect(html).not.toContain('7.999');
   expect(html).toContain('>Создать с Claude<');
 });

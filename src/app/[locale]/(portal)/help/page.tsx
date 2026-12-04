@@ -14,6 +14,7 @@ import { SectionGrid } from '@/ui/reader/SectionGrid';
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 export default async function HelpHomePage() {
+  const releases = await getTranslations('releaseReader');
   const client = await requireClientActor();
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('kbReader');
@@ -24,6 +25,7 @@ export default async function HelpHomePage() {
       <section className="flex flex-col gap-3" data-testid="reader-hero">
         <h1 className="text-2xl font-bold wrap-anywhere">{t('brand')}</h1>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
+        <a href={`/${locale}/help/releases`} className="text-link underline">{releases('title')}</a>
         <SearchSlot>
           <SearchBox zone="portal" locale={locale} labels={await searchBoxLabels()} />
         </SearchSlot>

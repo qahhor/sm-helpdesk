@@ -23,7 +23,7 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 // проверяет состав входа модели.
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.article_draft' };
-const LABELS = { template: { what: 'Что видит пользователь', why: 'Почему так происходит', do: 'Что сделать' }, note: (number: number) => `Черновик подготовлен AI из статьи ${number}` };
+const LABELS = { template: { what: 'Что видит пользователь', why: 'Почему так происходит', do: 'Что сделать' }, note: (number: number) => `Черновик подготовлен AI из статьи ${number}`, releaseNote: (version: string) => `Из релиза ${version}` };
 const INTERNAL_NOTE = 'Внутренняя заметка: клиент ругался, пароль от сервера qwerty';
 const STAFF_NOTE = 'Заметка для сотрудников: не показывать клиентам';
 
@@ -67,6 +67,29 @@ const versionOf = (articleId: string) =>
 const articleOf = (number: number) => pools.root.query(`select article_id, audience, type, is_untrusted, space_id from hdk_articles where number = $1`, [number]).then((r) => r.rows[0]);
 const aiStatus = (articleId: string) => pools.root.query(`select ai_status from hdk_article_translations where article_id = $1`, [articleId]).then((r) => r.rows[0]?.ai_status as string);
 const draft = (input: object, who = f.l1) => createAiDraft(staffCtx(who), input, LABELS);
+
+test('the published release supplies only its translated public text to the article writer', async () => {
+  const { rows: [r] } = await pools.root.query("insert into hdk_releases(version,released_at,audience) values ('5.16',current_date,'clients') returning release_id");
+  await pools.root.query("insert into hdk_release_translations values ($1,'ru','Релиз для заказов','Новый формат')", [r.release_id]);
+  const { rows: [i] } = await pools.root.query("insert into hdk_release_items(release_id,kind,position) values ($1,'new',0) returning item_id", [r.release_id]);
+  await pools.root.query("insert into hdk_release_item_translations values ($1,'ru','Экспорт заказов https://demo.example/private docs@example.com')", [i.item_id]);
+  const input = { source: { kind: 'release', version: '5.16' }, spaceCode: 'clients', type: 'faq', locale: 'en' };
+  await expect(draft(input)).rejects.toMatchObject({ code: 'not_found' });
+  await pools.root.query("update hdk_releases set status='published', audience='internal' where release_id=$1", [r.release_id]);
+  await expect(draft(input)).rejects.toMatchObject({ code: 'forbidden' });
+  await pools.root.query("update hdk_releases set audience='public' where release_id=$1", [r.release_id]);
+  const result = await draft(input);
+  if (result.status !== 'created') throw new Error('нет черновика');
+  const article = await articleOf(result.number);
+  expect((await pools.root.query('select body from hdk_staff_notes where article_id=$1', [article.article_id])).rows).toEqual([{ body: 'Из релиза 5.16' }]);
+  await runArticleDraftJob(SYSTEM, jobs.sent.find((j) => j.name === 'kb.article_draft')!.data);
+  expect(stub.calls[0]?.data).toContain('Релиз для заказов');
+  expect(stub.calls[0]?.data).toContain('Новый формат');
+  expect(stub.calls[0]?.data).toContain('Экспорт заказов');
+  expect(stub.calls[0]?.data).not.toContain(r.release_id);
+  expect(stub.calls[0]?.data).not.toContain(i.item_id);
+  expect(stub.calls[0]?.data).not.toMatch(/example|private/);
+});
 
 test('из обращений: черновик с пометкой, источники и признак недоверенного текста; во вход модели только публичная переписка без имён, организации и ИНН', async () => {
   const a = await resolved(f.tickets.aOrg, f.orgA.orgId);

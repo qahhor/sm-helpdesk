@@ -1,4 +1,5 @@
 import 'server-only';
+export { hasActiveClientOrgTx } from '../core/orgs';
 import { searchable } from '@/modules/hdc/pref';
 import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';

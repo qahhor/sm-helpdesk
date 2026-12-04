@@ -3,3 +3,4 @@
 *.mjs text eol=lf
 *.ts text eol=lf
 *.tsx text eol=lf
+public/widget/v1/hub-widget.js text eol=lf

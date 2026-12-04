@@ -87,5 +87,5 @@ test.runIf(sqlOf('0210'))('migration 0210 names every actor kind and answer lead
 
 test.runIf(sqlOf('0212'))('migration 0212 lists every AI purpose of K4 in hda_runs_c1', () => {
   // Цели K5 (kb_quality, kb_article_draft) добавила миграция 0220: её сверяет tests/unit/kb-k5-pref.test.ts.
-  expect(names(sqlOf('0212'), AI_PURPOSES.filter((purpose) => purpose !== 'kb_quality' && purpose !== 'kb_article_draft'))).toEqual([]);
+  expect(names(sqlOf('0212'), AI_PURPOSES.filter((purpose) => purpose !== 'kb_quality' && purpose !== 'kb_article_draft' && purpose !== 'kb_release_draft'))).toEqual([]);
 });

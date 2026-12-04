@@ -1,0 +1,83 @@
+import { expect, test } from 'vitest';
+import { processReleaseReviews, publishRelease, releaseMailAccess } from '@/modules/hdk/api/release-publication';
+import { staffCtx, staffWithRole } from './helpers/auth';
+import { pools } from './helpers/db';
+import { seedTwoOrgs } from './isolation/fixture';
+import { addIdea } from './isolation/ideas-fixture';
+import { article, readerStaff, SYSTEM } from './helpers/kb-reader';
+import { withActor } from '@/db/with-actor';
+import { sql } from 'drizzle-orm';
+import { RELEASE_SUBJECT_MARK } from '@/modules/hdk/release-draft';
+
+async function releaseFixture() {
+  const f = await seedTwoOrgs();
+  const release = await pools.root.query<{release_id: string}>(`insert into hdk_releases
+    (version, released_at, audience) values ('4.8.1', current_date, 'clients') returning release_id`);
+  const id = release.rows[0]!.release_id;
+  await pools.root.query("insert into hdk_release_translations (release_id, locale, title, intro) values ($1, 'ru', 'Оформление заказа', '')", [id]);
+  const item = await pools.root.query("insert into hdk_release_items (release_id, kind, position) values ($1,'new',1) returning item_id", [id]);
+  await pools.root.query("insert into hdk_release_item_translations (item_id, locale, text) values ($1, 'ru', 'Выберите склад')", [item.rows[0].item_id]);
+  await pools.root.query('insert into hdk_release_subscriptions (user_id) values ($1)', [f.aUser.userId]);
+  return { f, id, product: staffCtx(await staffWithRole('product')) };
+}
+
+test('только редактор выпускает проверенную ревизию, повтор публикации не дублирует письма', async () => {
+  const { f, id, product } = await releaseFixture();
+  const input = { releaseId: id, revision: 1 };
+  await expect(publishRelease(staffCtx(f.l1), input)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(publishRelease(product, { ...input, revision: 9 })).rejects.toMatchObject({ code: 'conflict' });
+  const results = await Promise.all([publishRelease(product, input), publishRelease(product, input)]);
+  expect(results.map((r) => r.published).sort()).toEqual([false, true]);
+  expect((await pools.root.query('select status from hdk_releases where release_id=$1', [id])).rows).toEqual([{status:'published'}]);
+  const current = await withActor(SYSTEM, (tx) => tx.execute<{version: string}>(sql`select app.kb_current_product_version() as version`));
+  expect(current.rows[0]?.version).toBe('4.8.1');
+  expect((await pools.root.query("select recipient_user_id from hdn_outbox where template='release_published'")).rows).toEqual([{ recipient_user_id: f.aUser.userId }]);
+  const mail = { userId: f.aUser.userId, template: 'release_published', payload: { releaseId: id } };
+  expect(await releaseMailAccess(mail)).toBe(true);
+  await pools.root.query('delete from hdk_release_subscriptions where user_id=$1', [f.aUser.userId]);
+  expect(await releaseMailAccess(mail)).toBe(false);
+});
+
+test('релиз обновляет идею, уведомляет проголосовавшего и помечает статьи затронутого экрана', async () => {
+  const { f, id, product } = await releaseFixture();
+  const staff = await readerStaff();
+  const a = await article(staff, { title: 'Проверка заказов', space: 'clients', audience: 'clients' });
+  await pools.root.query("insert into hdr_product_modules (code, name) values ('release-module', '{\"ru\":\"Заказы\"}')");
+  await pools.root.query("insert into hdk_context_links(article_id,module_code,position) values ($1,'release-module',0)", [a.articleId]);
+  const idea = await addIdea(f.orgB.orgId, f.bUser, 'in_development');
+  await pools.root.query('insert into hdi_votes (org_id,idea_id,user_id) values ($1,$2,$3)', [f.orgA.orgId,idea.ideaId,f.aUser.userId]);
+  await pools.root.query("update hdk_release_items set idea_id=$1,module_id=(select module_id from hdr_product_modules where code='release-module') where release_id=$2", [idea.ideaId,id]);
+  await publishRelease(product, {releaseId:id, revision:1});
+  expect((await pools.root.query('select status,released_in from hdi_ideas where idea_id=$1',[idea.ideaId])).rows).toEqual([{status:'released',released_in:'4.8.1'}]);
+  expect((await pools.root.query("select 1 from hdn_outbox where template='idea_status' and recipient_user_id=$1", [f.aUser.userId])).rowCount).toBe(1);
+  await processReleaseReviews(SYSTEM, id);
+  expect((await pools.root.query('select needs_review_reason from hdk_articles where article_id=$1',[a.articleId])).rows).toEqual([{needs_review_reason:'release'}]);
+  expect((await pools.root.query('select 1 from hdk_release_review_queue where release_id=$1', [id])).rowCount).toBe(0);
+});
+
+test('служебный релиз не создаёт клиентских писем', async () => {
+  const { id, product } = await releaseFixture();
+  await pools.root.query("update hdk_releases set audience='internal' where release_id=$1", [id]);
+  await publishRelease(product, {releaseId:id, revision:1});
+  expect((await pools.root.query("select 1 from hdn_outbox where template='release_published'")).rowCount).toBe(0);
+});
+
+test('служебный выпуск с клиентской идеей остаётся черновиком и сохраняет прежний статус идеи', async () => {
+  const { f, id, product } = await releaseFixture();
+  const idea = await addIdea(f.orgB.orgId, f.bUser, 'in_development');
+  await pools.root.query("update hdk_releases set audience='internal' where release_id=$1", [id]);
+  await pools.root.query('update hdk_release_items set idea_id=$2 where release_id=$1', [id, idea.ideaId]);
+  await expect(publishRelease(product, {releaseId:id, revision:1})).rejects.toMatchObject({code:'release_audience_conflict'});
+  expect((await pools.root.query('select status from hdk_releases where release_id=$1', [id])).rows[0].status).toBe('draft');
+  expect((await pools.root.query('select released_in from hdi_ideas where idea_id=$1', [idea.ideaId])).rows[0].released_in).toBeNull();
+  expect((await pools.root.query("select 1 from hdn_outbox where template in ('release_published','idea_status')")).rowCount).toBe(0);
+});
+
+test('пункт с меткой вместо формулировки не публикуется: релиз остаётся черновиком (решение 0254)', async () => {
+  const { id, product } = await releaseFixture();
+  await pools.root.query(`update hdk_release_item_translations set text = $1 where item_id in (select item_id from hdk_release_items where release_id = $2)`,
+    [`Добавлено: ${RELEASE_SUBJECT_MARK}`, id]);
+  await expect(publishRelease(product, { releaseId: id, revision: 1 })).rejects.toMatchObject({ code: 'not_ready' });
+  expect((await pools.root.query('select status from hdk_releases where release_id=$1', [id])).rows[0].status).toBe('draft');
+  expect((await pools.root.query("select 1 from hdn_outbox where template = 'release_published'")).rowCount).toBe(0);
+});

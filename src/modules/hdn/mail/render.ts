@@ -37,6 +37,7 @@ export const MAIL_TEMPLATES = [
   'ops_alert',
   // Идеи (веха M7, задача 8): клиенту о событии идеи; роли product о модерации, отборе и закрытой задаче разработки.
   'idea_status',
+  'release_published',
   'staff_idea_moderation',
   'staff_idea_cycle',
   'staff_idea_dev_task_closed',
@@ -94,6 +95,7 @@ export type MailPayload =
   // Идея: заголовки на языках портала, письмо берёт заголовок на языке получателя (иначе оригинал). ideaId: ключ
   // правила "одно письмо в сутки по идее". Причин, комментариев и имён в письме нет.
   | { template: 'idea_status'; event: IdeaMailEvent; ideaId: string; number: number; title: string; titles: Partial<Record<Locale, string>>; url: string; into?: number }
+  | { template: 'release_published'; releaseId: string; version: string; url: string }
   | { template: 'staff_idea_moderation'; count: number; url: string }
   | { template: 'staff_idea_cycle'; count: number; url: string }
   | { template: 'staff_idea_dev_task_closed'; ref: string; number: number; title: string; url: string }
@@ -326,6 +328,15 @@ function body(payload: MailPayload, t: ReturnType<typeof translatorOf>, locale: 
         heading: null,
         text: t('inboundTest.text', { address: payload.address }),
         button: null,
+        reply: false,
+        signature: false,
+      };
+    case 'release_published':
+      return {
+        subject: t('releasePublished.subject', { version: payload.version }),
+        heading: null,
+        text: t('releasePublished.body'),
+        button: open(payload.url),
         reply: false,
         signature: false,
       };

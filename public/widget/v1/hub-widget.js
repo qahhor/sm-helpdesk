@@ -7,7 +7,7 @@
   var LOCALES = ['ru', 'uz', 'en'];
   var EMBED_KEY = /^[0-9a-f]{32}$/;
   var HINT_CODE = /^[A-Za-z0-9_.:-]{1,64}$/;
-  var FRAME_TYPES = ['ready', 'need-token', 'close', 'ticket-created'];
+  var FRAME_TYPES = ['ready', 'need-token', 'close', 'ticket-created', 'unread-releases'];
   function hubOriginOf(raw) {
     if (typeof raw !== 'string') return null;
     try {
@@ -51,6 +51,10 @@
     if (typeof data !== 'object' || data === null) return null;
     var message =  (data);
     if (message.hub !== PROTOCOL || typeof message.type !== 'string' || FRAME_TYPES.indexOf(message.type) < 0) return null;
+    if (message.type === 'unread-releases') {
+      var count = message.count;
+      return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { type: message.type, count: count } : null;
+    }
     if (message.type === 'ticket-created') {
       var number = message.number;
       if (typeof number !== 'number' || !Number.isSafeInteger(number) || number <= 0) return null;
@@ -101,6 +105,7 @@
     var lastError = null;
     var returnFocus = null;
     var frameReady = false;
+    var initFailed = false;
     var toastTimer = 0;
     function t(key) {
       var locale = config ? config.locale : 'ru';
@@ -181,21 +186,30 @@
         hideToast();
       });
     }
+    function initializeFrame() {
+      var targetFrame = frame;
+      if (!config) return;
+      var options = config.opts;
+      var locale = config.locale;
+      initFailed = false;
+      requestToken(
+        function (token) {
+          if (frame === targetFrame) send({ type: 'init', token: token, hints: collectHints(options, lastError), theme: theme(), locale: locale });
+        },
+        function () {
+          if (frame !== targetFrame) return;
+          initFailed = true;
+          if (panel && !panel.hidden) offerModeB(collectHints(options, lastError));
+        },
+      );
+    }
     function onMessage(event) {
       if (!config || !frame || event.origin !== config.hubOrigin || event.source !== frame.contentWindow) return;
       var message = parseFrameMessage(event.data);
       if (!message) return;
       if (message.type === 'ready') {
         frameReady = true;
-        var hints = collectHints(config.opts, lastError);
-        requestToken(
-          function (token) {
-            send({ type: 'init', token: token, hints: hints, theme: theme(), locale: config ? config.locale : 'ru' });
-          },
-          function () {
-            offerModeB(hints);
-          },
-        );
+        initializeFrame();
       } else if (message.type === 'need-token') {
         requestToken(
           function (token) {
@@ -205,6 +219,11 @@
         );
       } else if (message.type === 'close') {
         close();
+      } else if (message.type === 'unread-releases' && message.count !== undefined) {
+        if (button) button.textContent = t('button') + (message.count ? ' (' + message.count + ')' : '');
+        if (typeof config.opts.onUnreadReleases === 'function') {
+          try { config.opts.onUnreadReleases(message.count); } catch { /* Ошибка интерфейса хозяина. */ }
+        }
       } else if (message.type === 'ticket-created' && message.number) {
         lastError = null;
         var callback = config.opts.onTicketCreated;
@@ -225,9 +244,9 @@
         config.hubOrigin + '/' + config.locale + '/embed/' + mode + '?key=' + config.embedKey + '&origin=' + encodeURIComponent(win.location.origin)
       );
     }
-    function open(options) {
+    function showPanel(options, background) {
       if (!config) return;
-      var mode = options && options.mode === 'tickets' ? 'tickets' : 'report';
+      var mode = options && (options.mode === 'tickets' || options.mode === 'help' || options.mode === 'whats-new') ? options.mode : 'report';
       var hints = collectHints(config.opts, lastError);
       if (typeof config.opts.getContextToken !== 'function') return openModeB(hints);
       var shadow = ensureRoot();
@@ -240,23 +259,30 @@
         panel.setAttribute('aria-label', t('panelTitle'));
         shadow.appendChild(panel);
       }
-      if (!frame || frameMode !== mode) {
+      if (!frame || frameMode !== mode || (mode === 'help' && !wasOpen)) {
         if (frame) panel.removeChild(frame);
         frameReady = false;
+        initFailed = false;
         frame =  (el('iframe'));
         frame.title = t('panelTitle');
         frame.referrerPolicy = 'no-referrer';
         frame.src = frameUrl(mode);
         frameMode = mode;
         panel.appendChild(frame);
-      } else if (frameReady) {
+      } else if (frameReady && !initFailed) {
         send({ type: 'hints', hints: hints });
+      }
+      if (background) {
+        panel.hidden = true;
+        return;
       }
       if (!wasOpen) returnFocus = doc.activeElement;
       panel.hidden = false;
       if (button) button.hidden = true;
       frame.focus();
+      if (initFailed) initializeFrame();
     }
+    function open(options) { showPanel(options, false); }
     function close() {
       if (!panel || panel.hidden) return;
       panel.hidden = true;
@@ -324,6 +350,7 @@
         });
         shadow.appendChild(button);
       }
+      if (typeof opts.onUnreadReleases === 'function' && typeof opts.getContextToken === 'function') showPanel({ mode: 'whats-new' }, true);
     }
     return { version: PROTOCOL, init: init, open: open, close: close, reportError: reportError };
   }

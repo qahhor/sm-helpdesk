@@ -7217,7 +7217,8 @@
         "label": "Yordam bo'yicha qidiruv",
         "placeholder": "Masalan: smenani qanday yopish",
         "submit": "Topish",
-        "suggestions": "Takliflar"
+        "suggestions": "Takliflar",
+        "tooShort": "Kamida {min} ta belgi kiriting."
       },
       "page": {
         "title": "Yordam bo'yicha qidiruv",

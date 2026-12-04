@@ -2,6 +2,7 @@ import 'server-only';
 import { getTranslations } from 'next-intl/server';
 import { ANSWER_LEAD_IDS, type AnswerLeadId } from '@/modules/hdk/api/search-paths';
 import type { SearchBoxLabels } from './SearchBox';
+import { KB_QUERY_MIN } from './search-client';
 import type { SearchResultsLabels } from './SearchResults';
 
 // Тексты строки и страницы поиска справки из messages/*.json (пространства kb.search, kb.answer, kbReader.view и
@@ -9,7 +10,7 @@ import type { SearchResultsLabels } from './SearchResults';
 
 export async function searchBoxLabels(): Promise<SearchBoxLabels> {
   const t = await getTranslations('kb.search.box');
-  return { label: t('label'), placeholder: t('placeholder'), submit: t('submit'), suggestions: t('suggestions') };
+  return { label: t('label'), placeholder: t('placeholder'), submit: t('submit'), suggestions: t('suggestions'), tooShort: t('tooShort', { min: KB_QUERY_MIN }) };
 }
 
 export async function searchResultsLabels(): Promise<SearchResultsLabels> {

@@ -2,7 +2,7 @@
 
 import { Search } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { helpArticlePath, helpSearchPath, publicArticlePath, publicSearchPath } from '@/modules/hdk/api/search-paths';
 import { Button } from '@/ui/components/button';
@@ -15,7 +15,7 @@ import { KB_QUERY_MAX, KB_QUERY_MIN, type KbSuggestion, type KbZone, readSuggest
 // Подсказки (mode=suggest) это заголовки статей, видимых спрашивающему; выбор подсказки открывает статью. "Найти"
 // ведёт на страницу поиска с запросом в ?q=. Без скриптов форма работает обычным переходом GET.
 
-export type SearchBoxLabels = { label: string; placeholder: string; submit: string; suggestions: string };
+export type SearchBoxLabels = { label: string; placeholder: string; submit: string; suggestions: string; tooShort: string };
 
 const SUGGEST_DELAY_MS = 200;
 
@@ -32,12 +32,15 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
   // остаётся в нём (находка U-M6); значение из адреса подставляется, только если поле не в фокусе.
   const current = useSearchParams().get('q') ?? '';
   const [value, setValue] = useState(current);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [showLengthError, setShowLengthError] = useState(false);
   const [focused, setFocused] = useState(false);
   // Подсказки показываются только для того текста, по которому получены, и только после ввода (не для запроса из адреса).
   const [typed, setTyped] = useState(false);
   const [shown, setShown] = useState(current);
   if (shown !== current) {
     setShown(current);
+    setShowLengthError(false);
     if (!focused) {
       setValue(current);
       setTyped(false);
@@ -71,7 +74,12 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (text.length < KB_QUERY_MIN) return;
+    if (text.length < KB_QUERY_MIN) {
+      setShowLengthError(true);
+      setOpen(false);
+      inputRef.current?.focus();
+      return;
+    }
     setOpen(false);
     router.push(`${searchPath}?${new URLSearchParams({ q: text })}`);
   };
@@ -115,18 +123,21 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
 
   const listId = `${id}-list`;
   return (
-    <form role={landmark ? 'search' : undefined} action={searchPath} method="get" onSubmit={submit} className={cn('relative flex min-w-0 items-center gap-2', className)} data-testid="kb-search-box">
+    <form role={landmark ? 'search' : undefined} action={searchPath} method="get" onSubmit={submit} className={cn('relative flex min-w-0 flex-wrap items-center gap-2', className)} data-testid="kb-search-box">
       <label htmlFor={`${id}-q`} className="sr-only">
         {labels.label}
       </label>
       <div className="relative min-w-0 flex-1">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
+          ref={inputRef}
           id={`${id}-q`}
           name="q"
           type="search"
           role="combobox"
           aria-autocomplete="list"
+          aria-invalid={showLengthError || undefined}
+          aria-describedby={showLengthError ? `${id}-length` : undefined}
           aria-expanded={open}
           aria-controls={listId}
           aria-activedescendant={open && active >= 0 ? `${id}-opt-${active}` : undefined}
@@ -136,6 +147,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
           placeholder={labels.placeholder}
           value={value}
           onChange={(event) => {
+            if (event.target.value.trim().length >= KB_QUERY_MIN) setShowLengthError(false);
             setTyped(true);
             setValue(event.target.value);
           }}
@@ -178,6 +190,11 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
       <Button type="submit" variant="secondary" className="shrink-0">
         {labels.submit}
       </Button>
+      {showLengthError && (
+        <p id={`${id}-length`} role="alert" className="basis-full rounded-control bg-destructive-bg px-2 py-1 text-sm text-destructive-on-bg">
+          {labels.tooShort}
+        </p>
+      )}
     </form>
   );
 }

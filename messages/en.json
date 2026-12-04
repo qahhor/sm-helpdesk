@@ -7217,7 +7217,8 @@
         "label": "Search help",
         "placeholder": "For example: how to close a shift",
         "submit": "Search",
-        "suggestions": "Suggestions"
+        "suggestions": "Suggestions",
+        "tooShort": "Enter at least {min, plural, one {# character} other {# characters}}."
       },
       "page": {
         "title": "Search help",

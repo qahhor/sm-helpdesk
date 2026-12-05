@@ -145,3 +145,20 @@ test('переподключение с Last-Event-ID получает resync, �
   await limited.closed;
   expect(limited.events).toEqual(['ready']);
 });
+
+test('смена исполнителя приходит сотруднику, но не клиенту; изменение до открытия потока приходит первым сигналом (проверка C0)', async () => {
+  const f = await seedTwoOrgs();
+  const client = read({ userId: f.aUser.userId, ticketId: f.tickets.aOrg.ticketId });
+  const staff = read({ userId: f.l1.userId, staff: true, ticketId: f.tickets.aOrg.ticketId });
+  await Promise.all([client.next('ready'), staff.next('ready')]);
+  await settle();
+  await pools.root.query(`update hdt_tickets set assignee_id = $2 where ticket_id = $1`, [f.tickets.aOrg.ticketId, f.care.userId]);
+  await staff.next('changed');
+  await settle();
+  expect(client.events).toEqual(['ready']);
+  client.abort();
+  staff.abort();
+  const late = read({ userId: f.aUser.userId, ticketId: f.tickets.aOrg.ticketId, initial: 'changed' });
+  await late.next('changed');
+  late.abort();
+});

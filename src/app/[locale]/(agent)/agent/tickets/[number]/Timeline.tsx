@@ -174,17 +174,19 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
               {entry.undelivered && <StatusLabel tone="danger">{t('ticket.undelivered')}</StatusLabel>}
               {/* Значок канала (CH-53) и состояние доставки ответа в канал (CH-17). */}
               {(CHANNEL_SOURCES as readonly string[]).includes(entry.source) && (
-                <StatusLabel tone="gray" data-channel={entry.source}>
-                  {t(`ticket.sources.${entry.source}`)}
-                </StatusLabel>
+                <span data-channel={entry.source}>
+                  <StatusLabel tone="gray">{t(`ticket.sources.${entry.source}`)}</StatusLabel>
+                </span>
               )}
               {entry.delivery && (
-                <StatusLabel tone={DELIVERY_TONE[entry.delivery.status] ?? 'gray'} data-delivery={entry.delivery.status}>
-                  {t('ticket.delivery.state', {
-                    channel: t(`ticket.delivery.channels.${entry.delivery.channel}`),
-                    state: t(`ticket.delivery.states.${entry.delivery.status}`),
-                  })}
-                </StatusLabel>
+                <span data-delivery={entry.delivery.status}>
+                  <StatusLabel tone={DELIVERY_TONE[entry.delivery.status] ?? 'gray'}>
+                    {t('ticket.delivery.state', {
+                      channel: t(`ticket.delivery.channels.${entry.delivery.channel}`),
+                      state: t(`ticket.delivery.states.${entry.delivery.status}`),
+                    })}
+                  </StatusLabel>
+                </span>
               )}
             </p>
             {entry.delivery?.status === 'failed' && <p className="text-sm text-secondary-foreground">{t('ticket.delivery.failedHint')}</p>}

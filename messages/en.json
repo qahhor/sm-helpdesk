@@ -3423,7 +3423,7 @@
         },
         "channelReasons": {
           "account_disabled": "channel is off",
-          "thread_blocked": "customer is unreachable in this channel",
+          "thread_blocked": "client is unreachable in this channel",
           "thread_closed": "conversation is closed",
           "window_closed": "reply window is closed"
         }
@@ -3724,7 +3724,7 @@
           "failed": "delivery failed",
           "skipped": "not sent"
         },
-        "failedHint": "The message was not delivered to the channel. The customer sees the reply in the portal; choose another channel if needed."
+        "failedHint": "The message was not delivered to the channel. The client sees the reply in the portal; choose another channel if needed."
       },
       "live": {
         "fresh": "There is something new in this ticket. Your reply text is kept as a draft.",

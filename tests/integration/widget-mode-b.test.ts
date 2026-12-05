@@ -77,6 +77,9 @@ test('каналы показателей: портал, виджет (Web и п
     { channel: 'widget', count: 3, percent: 37.5, resolved: 0 },
     { channel: 'email', count: 1, percent: 12.5, resolved: 0 },
     { channel: 'staff', count: 1, percent: 12.5, resolved: 0 },
+    // Каналы этапа 3 (веха C0): мессенджеры и чат одной строкой, телефон отдельно; пустые тоже в списке.
+    { channel: 'messenger', count: 0, percent: 0, resolved: 0 },
+    { channel: 'phone', count: 0, percent: 0, resolved: 0 },
   ]);
   // Подробные источники остаются: Web и приложение отдельно (FR-MET-03).
   expect(view.sources.map((s) => [s.source, s.count])).toEqual([

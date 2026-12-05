@@ -1,5 +1,6 @@
 'use server';
 
+import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { createTestChannel, isHdhError, setChannelStatus } from '@/modules/hdh/api/accounts';
@@ -26,6 +27,8 @@ export async function createTestChannelAction(_previous: CreateChannelState, for
   const staff = await requireStaffActor({ roles: ['admin'] });
   try {
     const created = await createTestChannel(staff, { name: text(form, 'name') });
+    // Таблица каналов перерисовывается с новым аккаунтом (проверка C0).
+    refresh();
     return { created: { webhookPath: created.webhookPath } };
   } catch (error) {
     return { error: codeOf(error) };

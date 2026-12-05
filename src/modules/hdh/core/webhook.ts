@@ -19,9 +19,10 @@ export async function receiveChannelWebhook(request: Request, key: string): Prom
   if (request.method !== 'POST') return notFound();
   const account = await accountByWebhookKey(SYSTEM, key);
   const adapter = account ? adapterFor(account.kind) : null;
-  if (!account || !adapter || !(await adapter.verifyWebhook(request, account))) return notFound();
+  if (!account || !adapter) return notFound();
+  // Тело читается до проверки подписи с пределом 256 КБ: подпись каналов считается по сырому телу (проверка C0).
   const text = await readLimited(request, WEBHOOK_BODY_MAX);
-  if (text === null) return notFound();
+  if (text === null || !(await adapter.verifyWebhook(request, account, text))) return notFound();
   let raw: unknown;
   try {
     raw = JSON.parse(text);

@@ -62,8 +62,11 @@ export type ChannelCapabilities = { buttons: boolean; readReceipts: boolean; max
 
 export interface ChannelAdapter {
   kind: MessagingKind;
-  /** Подпись или секрет запроса. Любая ошибка: false, обработчик отвечает одинаково (C-T1). */
-  verifyWebhook(req: Request, account: ChannelAccount): Promise<boolean>;
+  /**
+   * Подпись или секрет запроса. body: тело как пришло, уже прочитанное с пределом 256 КБ (подпись WhatsApp и других
+   * каналов считается по сырому телу). Любая ошибка: false, обработчик отвечает одинаково (C-T1).
+   */
+  verifyWebhook(req: Request, account: ChannelAccount, body: string): Promise<boolean>;
   /** Идентификатор события для обработки ровно один раз (CH-13). null: тело не похоже на событие канала. */
   eventId(raw: unknown): string | null;
   /** Общий вид события. Пустой список: событие канала, которое портал не обрабатывает. */

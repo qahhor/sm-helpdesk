@@ -29,10 +29,14 @@ export function PresenceBar({ number, labels }: { number: number; labels: Presen
         .then((list) => alive.current && setPeople(list))
         .catch(() => undefined);
     };
+    let idle: number | undefined;
     const onTyping = () => {
       const first = Date.now() - typedAt.current >= TYPING_MS;
       typedAt.current = Date.now();
       if (first) touch();
+      // Отметка "печатает" снимается через 10 секунд после последнего ввода, а не на следующем продлении.
+      window.clearTimeout(idle);
+      idle = window.setTimeout(touch, TYPING_MS + 100);
     };
     touch();
     const timer = window.setInterval(touch, TOUCH_MS);
@@ -41,6 +45,7 @@ export function PresenceBar({ number, labels }: { number: number; labels: Presen
     return () => {
       alive.current = false;
       window.clearInterval(timer);
+      window.clearTimeout(idle);
       window.removeEventListener(TYPING_EVENT, onTyping);
       document.removeEventListener('visibilitychange', touch);
     };

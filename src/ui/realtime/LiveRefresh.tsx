@@ -1,42 +1,72 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
-import { LIVE_DIRTY_SELECTOR, type LiveSignal, useLive } from './live';
+import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH, LIVE_DIRTY_SELECTOR, type LiveSignal, useLive } from './live';
 
 // Обновление страницы по сигналу потока (веха C0, решение 18): новое сообщение, смена статуса, доставка в канал.
-// Пока человек пишет (поле с текстом отмечено data-live-dirty), страница не перечитывается сама: появляется плашка
-// "Есть новое" с кнопкой. Сигналы подряд сливаются в одно обновление.
+// Пока человек работает с полем ответа (текст, файл, выбранный канал, режим заметки), страница не перечитывается сама:
+// появляется плашка "Есть новое" с кнопкой. По кнопке поле ответа сначала сохраняет черновик. Запасной опрос при
+// работе с полем ничего не делает: изменений он не знает, плашка была бы ложной. Сигналы подряд сливаются в одно
+// обновление.
 
 const DEBOUNCE_MS = 300;
+/**
+ * Своё действие (отправка формы) само перерисует страницу ответом с переходом. Сигнал о своём же изменении приходит
+ * раньше этого ответа: перечитывание в это время перебило бы переход (проверка C0). Сигналы в течение 4 секунд после
+ * отправки откладываются до конца этого окна: переход к тому времени закончен, перечитывание его не перебьёт и покажет
+ * то, что изменилось уже после него (например, отметку доставки).
+ */
+const SUBMIT_QUIET_MS = 4_000;
 
 export type LiveRefreshLabels = { fresh: string; refresh: string };
 
-export function LiveRefresh({ url, labels }: { url: string; labels: LiveRefreshLabels }) {
+export function LiveRefresh({ url, since, labels }: { url: string; since: string; labels: LiveRefreshLabels }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const timer = useRef<number | undefined>(undefined);
-  const refresh = useCallback(() => {
+  const submitted = useRef<{ at: number } | null>(null);
+  useEffect(() => {
+    const onSubmit = () => {
+      submitted.current = { at: Date.now() };
+    };
+    document.addEventListener('submit', onSubmit, true);
+    return () => {
+      document.removeEventListener('submit', onSubmit, true);
+      window.clearTimeout(timer.current);
+    };
+  }, []);
+  const refresh = useCallback(async () => {
+    const detail: BeforeRefreshDetail = { wait: [] };
+    window.dispatchEvent(new CustomEvent(LIVE_BEFORE_REFRESH, { detail }));
+    await Promise.allSettled(detail.wait);
     setPending(false);
     router.refresh();
   }, [router]);
-  useLive(url, (signal: LiveSignal) => {
-    if (signal === 'presence' || signal === 'created') return;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      if (document.querySelector(LIVE_DIRTY_SELECTOR)) setPending(true);
-      else refresh();
-    }, DEBOUNCE_MS);
-  });
+  useLive(
+    url,
+    (signal: LiveSignal) => {
+      if (signal === 'presence' || signal === 'created') return;
+      window.clearTimeout(timer.current);
+      const last = submitted.current;
+      const quiet = last ? Math.max(0, last.at + SUBMIT_QUIET_MS - Date.now()) : 0;
+      timer.current = window.setTimeout(() => {
+        const dirty = document.querySelector(LIVE_DIRTY_SELECTOR) !== null;
+        if (!dirty) router.refresh();
+        else if (signal !== 'poll') setPending(true);
+      }, Math.max(DEBOUNCE_MS, quiet));
+    },
+    since,
+  );
   if (!pending) return null;
   return (
     <div data-live-pending="">
       <Alert tone="info">
         <span className="flex flex-wrap items-center gap-3">
           {labels.fresh}
-          <Button type="button" variant="secondary" size="small" onClick={refresh}>
+          <Button type="button" variant="secondary" size="small" onClick={() => void refresh()}>
             {labels.refresh}
           </Button>
         </span>

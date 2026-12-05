@@ -21,6 +21,8 @@ export type StreamOptions = {
   queue: boolean;
   /** Переподключение: браузер прислал Last-Event-ID. */
   resumed: boolean;
+  /** Первый сигнал после "ready": обращение изменилось между показом страницы и открытием потока. */
+  initial?: LiveKind | null;
   /** Право ещё действует (обращение видно актору). false: поток закрывается. */
   recheck: () => Promise<boolean>;
   timers?: { heartbeatMs?: number; recheckMs?: number; maxMs?: number };
@@ -82,6 +84,7 @@ export function openEventStream(opts: StreamOptions): Response {
       opts.signal.addEventListener('abort', close);
       write(`retry: ${RETRY_MS}\n\n`);
       event(opts.resumed ? 'resync' : 'ready');
+      if (!opts.resumed && opts.initial) event(opts.initial);
     },
     cancel() {
       cleanup();

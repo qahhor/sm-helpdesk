@@ -16,7 +16,7 @@ const TITLE_MAX = 60;
 export type ChannelNotice =
   | { notice: 'created'; number: number }
   | { notice: 'created_guest'; number: number }
-  | { notice: 'ask'; tickets: { number: number; title: string }[] }
+  | { notice: 'ask'; anchor?: string; tickets: { number: number; title: string }[] }
   | { notice: 'choice_expired' }
   | { notice: 'disabled' }
   | { notice: 'no_access' }
@@ -49,8 +49,10 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
       // Неопознанному только номер (CH-14, FR-EM-05): войти в портал он не может, ссылки нет.
       return { text: t('createdGuest', { number: notice.number }) };
     case 'ask': {
-      const buttons: OutboundButton[] = notice.tickets.map((x) => ({ text: t('buttonTicket', { number: x.number, title: shortTitle(x.title) }), data: `${CHOICE_PREFIX}${x.number}` }));
-      buttons.push({ text: t('buttonNew'), data: `${CHOICE_PREFIX}new` });
+      // Строка вопроса в данных кнопки связывает нажатие с ожиданием диалога (проверка C0): старая кнопка не применяется к новому вопросу.
+      const tail = notice.anchor ? `:${notice.anchor}` : '';
+      const buttons: OutboundButton[] = notice.tickets.map((x) => ({ text: t('buttonTicket', { number: x.number, title: shortTitle(x.title) }), data: `${CHOICE_PREFIX}${x.number}${tail}` }));
+      buttons.push({ text: t('buttonNew'), data: `${CHOICE_PREFIX}new${tail}` });
       const first = notice.tickets[0];
       return { text: notice.tickets.length === 1 && first ? t('askOne', { number: first.number, title: shortTitle(first.title) }) : t('askMany'), buttons };
     }

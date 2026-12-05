@@ -72,6 +72,7 @@ function kindOf(event: TestEvent): InboundEvent['kind'] {
 export const testAdapter: ChannelAdapter = {
   kind: 'test',
   capabilities: { buttons: true, readReceipts: true, maxFileMb: 1 },
+  // Подпись заглушки в заголовке, тело для неё не нужно.
   async verifyWebhook(req: Request): Promise<boolean> {
     const expected = secret();
     const given = req.headers.get('x-hub-test-secret');

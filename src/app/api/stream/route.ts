@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import { openEventStream, problemResponse } from '@/modules/hdc/api';
-import { liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
+import { liveChangedSince, liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
 import { currentClient, currentStaff } from '@/modules/hdu/api';
 import { replyRole } from '@/modules/hdu/api/recipients';
 
@@ -11,7 +11,7 @@ import { replyRole } from '@/modules/hdu/api/recipients';
 export const dynamic = 'force-dynamic';
 
 const query = z.union([
-  z.object({ topic: z.literal('ticket'), ticket: z.string().trim().min(1).max(20) }).strict(),
+  z.object({ topic: z.literal('ticket'), ticket: z.string().trim().min(1).max(20), since: z.iso.datetime({ offset: true }).optional() }).strict(),
   z.object({ topic: z.literal('queue') }).strict(),
 ]);
 
@@ -32,5 +32,8 @@ export async function GET(request: Request): Promise<Response> {
   // Раз в минуту: обращение всё ещё видно, у клиента членство в организации ещё действует.
   const recheck = async () =>
     (await liveTicketVisible(actor, ticketId)) && (actor.type !== 'client' || (await replyRole(actor.userId, actor.orgId)) !== null);
-  return openEventStream({ signal: request.signal, userId: actor.userId, staff: actor.type === 'staff', ticketId, queue: false, resumed, recheck });
+  // Изменение между показом страницы и открытием потока: первым сигналом идёт "changed" (проверка C0).
+  const since = parsed.data.since ? new Date(parsed.data.since) : null;
+  const initial = since && (await liveChangedSince(actor, ticketId, since)) ? ('changed' as const) : null;
+  return openEventStream({ signal: request.signal, userId: actor.userId, staff: actor.type === 'staff', ticketId, queue: false, resumed, recheck, initial });
 }

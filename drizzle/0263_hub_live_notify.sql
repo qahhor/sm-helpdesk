@@ -25,6 +25,12 @@ BEGIN
       IF NEW.is_internal THEN v_scope := 's'; END IF;
     WHEN 'hdt_tickets' THEN
       v_kind := CASE WHEN TG_OP = 'INSERT' THEN 'c' ELSE 't' END;
+      -- Клиенту сигнал только об изменении того, что он видит: статус, тема, видимость, оценка, объединение. Смена
+      -- исполнителя, линии, сроков и отметок AI идёт только сотрудникам (проверка C0: побочный канал по времени).
+      IF TG_OP = 'UPDATE' AND (NEW.status, NEW.title, NEW.visibility, NEW.csat_score, NEW.merged_into_id)
+                              IS NOT DISTINCT FROM (OLD.status, OLD.title, OLD.visibility, OLD.csat_score, OLD.merged_into_id) THEN
+        v_scope := 's';
+      END IF;
     WHEN 'hdn_outbox' THEN
       IF NEW.thread_id IS NULL OR NEW.ticket_id IS NULL OR NEW.status IS NOT DISTINCT FROM OLD.status THEN
         RETURN NULL;
@@ -32,6 +38,11 @@ BEGIN
       v_kind := 'd';
       v_scope := 's';
     WHEN 'hdt_ticket_presence' THEN
+      -- Продление своей отметки без смены режима коллегам ничего не меняет: без уведомления (каждые 25 секунд на
+      -- каждого сотрудника на обращении уведомления встали бы в общую очередь фиксаций).
+      IF TG_OP = 'UPDATE' AND NEW.mode IS NOT DISTINCT FROM OLD.mode AND OLD.expires_on > now() THEN
+        RETURN NULL;
+      END IF;
       v_kind := 'p';
       v_scope := 's';
     ELSE

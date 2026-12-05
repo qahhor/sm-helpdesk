@@ -16,6 +16,7 @@ import { ChangedWarning, type ChangedLabels } from './ChangedWarning';
 import { TYPING_EVENT } from './PresenceBar';
 import { type PickerTemplate, TemplatePicker } from './TemplatePicker';
 import { useHotkey } from '@/ui/hotkeys/bus';
+import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH } from '@/ui/realtime/live';
 
 // Поле ответа агента (FR-AG-03, 8.4): ответ клиенту или внутренняя заметка. Режимы различаются цветом токена,
 // подписью поля и текстом кнопки. Черновик на сервере через секунду после ввода и при уходе со страницы
@@ -170,6 +171,18 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
     router.refresh();
   };
 
+  // Перечитывание страницы по кнопке "Показать" (веха C0): текст ответа сначала уходит в черновик, поле его вернёт.
+  useEffect(() => {
+    const onBefore = (event: Event) => {
+      const detail = (event as CustomEvent<BeforeRefreshDetail>).detail;
+      window.clearTimeout(timer.current);
+      saving.current = null;
+      detail.wait.push(saveDraftAction({ number, body, internal }).catch(() => undefined));
+    };
+    window.addEventListener(LIVE_BEFORE_REFRESH, onBefore);
+    return () => window.removeEventListener(LIVE_BEFORE_REFRESH, onBefore);
+  }, [number, body, internal]);
+
   // Клавиши R и N и вставка шаблона из палитры (UX-A-02, UX-A-17).
   useEffect(() => {
     const onFocus = (event: Event) => {
@@ -214,8 +227,10 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       className={cn('flex flex-col gap-3 rounded-card border p-4', internal ? 'border-warning bg-warning-bg' : 'border-border bg-card')}
       data-mode={internal ? 'note' : 'reply'}
       data-ready={ready ? '' : undefined}
-      // Пока в поле есть текст, страница не перечитывается сама по сигналу потока (веха C0): появляется плашка.
-      data-live-dirty={body.trim() !== '' ? '' : undefined}
+      // Пока сотрудник работает с полем (текст, заметка, канал не по умолчанию, файлы в data-live-scope), страница
+      // не перечитывается сама по сигналу потока (веха C0): появляется плашка.
+      data-live-dirty={body.trim() !== '' || internal || channelThreadId !== (channels?.defaultThreadId ?? '') ? '' : undefined}
+      data-live-scope=""
     >
       <input type="hidden" name="number" value={number} />
       <input type="hidden" name="seenVersion" value={version} />
@@ -289,6 +304,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             value={channelThreadId}
             onChange={(event) => setChannelThreadId(event.target.value)}
             data-channel-select=""
+            aria-describedby="composer-channel-hint"
           >
             <option value="">{labels.channel.portalOnly}</option>
             {channels.options.map((option) => (
@@ -297,7 +313,9 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
               </option>
             ))}
           </Select>
-          <span className="text-sm text-muted-foreground">{labels.channel.portalAlways}</span>
+          <span id="composer-channel-hint" className="text-sm text-muted-foreground">
+            {labels.channel.portalAlways}
+          </span>
         </div>
       )}
       {!internal && (

@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
@@ -61,19 +61,53 @@ const cut = (text: string, max: number) => {
 
 // --- Приём ---
 
-/** Записывает событие один раз (CH-13). null: такое событие аккаунта уже есть, повтор. */
+/**
+ * Записывает событие один раз (CH-13). null: такое событие аккаунта уже есть, повтор. Повтор события, которое ещё не
+ * разобрано (задача не поставилась или истекла), ставит задачу снова: канал повторяет доставку, событие не теряется.
+ */
 export async function insertInboundOnce(system: SystemActor, accountId: string, externalEventId: string, raw: unknown, occurredOn: Date | null): Promise<string | null> {
-  const id = await withActor(system, async (tx) => {
+  const { id, retry } = await withActor(system, async (tx) => {
     const inserted = await tx
       .insert(channelInbound)
       .values({ accountId, externalEventId, raw, occurredOn })
       .onConflictDoNothing({ target: [channelInbound.accountId, channelInbound.externalEventId] })
       .returning({ inboundId: channelInbound.inboundId });
-    if (inserted.length > 0) await tx.update(channelAccounts).set({ lastInboundOn: sql`now()` }).where(eq(channelAccounts.accountId, accountId));
-    return inserted[0]?.inboundId ?? null;
+    // Отметка приёма не чаще раза в минуту: строка аккаунта не становится горячей под потоком событий.
+    if (inserted.length > 0)
+      await tx
+        .update(channelAccounts)
+        .set({ lastInboundOn: sql`now()` })
+        .where(and(eq(channelAccounts.accountId, accountId), sql`(${channelAccounts.lastInboundOn} is null or ${channelAccounts.lastInboundOn} < now() - interval '1 minute')`));
+    if (inserted[0]) return { id: inserted[0].inboundId, retry: null };
+    const existing = (
+      await tx
+        .select({ inboundId: channelInbound.inboundId })
+        .from(channelInbound)
+        .where(and(eq(channelInbound.accountId, accountId), eq(channelInbound.externalEventId, externalEventId), isNull(channelInbound.processedOn), isNull(channelInbound.result)))
+        .limit(1)
+    )[0];
+    return { id: null, retry: existing?.inboundId ?? null };
   });
-  if (id) await enqueue('channel.inbound', { inboundId: id });
+  const queued = id ?? retry;
+  if (queued) await enqueue('channel.inbound', { inboundId: queued });
   return id;
+}
+
+/**
+ * Обход неразобранных событий (19.20 "сообщение не теряется"): строка без итога старше 5 минут снова получает задачу,
+ * пока попыток меньше предела. Задача одна на событие (ключ inboundId), повтор ничего не дублирует.
+ */
+export async function requeueStaleInbound(system: SystemActor, now: Date): Promise<number> {
+  const before = new Date(now.getTime() - 5 * 60_000);
+  const rows = await withActor(system, (tx) =>
+    tx
+      .select({ inboundId: channelInbound.inboundId })
+      .from(channelInbound)
+      .where(and(isNull(channelInbound.processedOn), isNull(channelInbound.result), lt(channelInbound.receivedOn, before), lt(channelInbound.attempts, INBOUND_MAX_ATTEMPTS + 1)))
+      .limit(200),
+  );
+  for (const row of rows) await enqueue('channel.inbound', { inboundId: row.inboundId });
+  return rows.length;
 }
 
 // --- Разбор ---
@@ -111,20 +145,23 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   // Группы (C2): без явного действия ничего не обрабатывается, явные действия появятся в вехе C2.
   if (thread.kind === 'group') return finish(ctx, 'ignored');
 
+  // Предел на отправителя (C-T9) до опознания и до любого ответа бота. Считает событие один раз: повтор задачи после
+  // сбоя предел не расходует.
+  if (await firstAttempt(row.inboundId)) {
+    const limit = await consumeRateLimit(rateKey('channel:sender', `${messaging.accountId}:${ev.sender.externalId}`), RATE_RULES.channelPerSender);
+    if (!limit.allowed) return finish(ctx, 'rate_limited');
+  }
   const found = await resolveChannelSender({
     kind: IDENTITY_OF_KIND[messaging.kind],
     externalId: ev.sender.externalId,
     ...(ev.sender.displayName ? { displayName: ev.sender.displayName } : {}),
   });
   if (thread.userId !== found.userId) await setThreadUser(system, thread.threadId, found.userId);
-  if (found.state === 'none') return finish(ctx, 'ignored', [{ notice: 'no_access' }]);
-  const sender = found;
-
-  // Предел на отправителя (C-T9) считает событие один раз: повтор задачи после сбоя предел не расходует.
-  if (await firstAttempt(row.inboundId)) {
-    const limit = await consumeRateLimit(rateKey('channel:sender', `${messaging.accountId}:${ev.sender.externalId}`), RATE_RULES.channelPerSender);
-    if (!limit.allowed) return finish(ctx, 'rate_limited');
+  if (found.state === 'none') {
+    const tell = (await consumeRateLimit(`channel:no-access:${thread.threadId}`, RATE_RULES.channelDisabledNotice)).allowed;
+    return finish(ctx, 'ignored', tell ? [{ notice: 'no_access' }] : []);
   }
+  const sender = found;
   if (ev.kind === 'command') return runCommand(ctx, sender);
   if (ev.kind === 'button') return runChoice(ctx, sender);
   return intoTicket(ctx, sender, null);
@@ -232,6 +269,17 @@ type Route = { kind: 'ticket'; ticket: ChannelTicketBrief } | { kind: 'create' }
 
 const isOpen = (t: ChannelTicketBrief) => t.status !== 'closed' && t.mergedIntoId === null;
 
+/**
+ * Обращение доступно отправителю: он автор, обращение открыто, и он всё ещё участник организации обращения
+ * (как publisher у писем). Исключённый из организации не дописывает в её обращения через канал.
+ */
+async function ownOpen(tickets: ChannelTicketBrief[], userId: string): Promise<ChannelTicketBrief[]> {
+  const mine = tickets.filter((t) => isOpen(t) && t.authorId === userId);
+  const roles = new Map<string, boolean>();
+  for (const orgId of new Set(mine.map((t) => t.orgId))) roles.set(orgId, (await replyRole(userId, orgId)) !== null);
+  return mine.filter((t) => roles.get(t.orgId) === true);
+}
+
 /** Открытые обращения отправителя, которые ведутся в этом диалоге: новые изменения первыми. */
 async function openTicketsOfThread(system: SystemActor, threadId: string, userId: string): Promise<ChannelTicketBrief[]> {
   const links = await withActor(system, (tx) =>
@@ -242,8 +290,8 @@ async function openTicketsOfThread(system: SystemActor, threadId: string, userId
       .orderBy(desc(ticketChannelLinks.createdOn))
       .limit(100),
   );
-  const briefs = await ticketBriefs(system, links.map((l) => l.ticketId));
-  return briefs.filter((t) => isOpen(t) && t.authorId === userId).sort((a, b) => b.modifiedOn.getTime() - a.modifiedOn.getTime());
+  const briefs = await ownOpen(await ticketBriefs(system, links.map((l) => l.ticketId)), userId);
+  return briefs.sort((a, b) => b.modifiedOn.getTime() - a.modifiedOn.getTime());
 }
 
 export async function resolveTicket(system: SystemActor, thread: Thread, ev: InboundEvent, userId: string): Promise<Route | { kind: 'ignore' }> {
@@ -258,8 +306,8 @@ export async function resolveTicket(system: SystemActor, thread: Thread, ev: Inb
           .limit(1),
       )
     )[0];
-    const ticket = ref ? (await ticketBriefs(system, [ref.ticketId]))[0] : undefined;
-    if (ticket && isOpen(ticket) && ticket.authorId === userId) return { kind: 'ticket', ticket };
+    const ticket = ref ? (await ownOpen(await ticketBriefs(system, [ref.ticketId]), userId))[0] : undefined;
+    if (ticket) return { kind: 'ticket', ticket };
   }
   // 2. Группа: без явного действия ничего.
   if (thread.kind === 'group') return { kind: 'ignore' };
@@ -291,7 +339,11 @@ async function downloadFiles(ctx: Ctx): Promise<Files> {
 
 // --- Сообщение в обращение ---
 
-type Pending = { row: Row; ev: InboundEvent; buttonRowId: string };
+/**
+ * Сообщение, которое ждало выбора обращения кнопкой: его строка и событие. last: последнее сообщение группы, вместе
+ * с ним закрывается строка нажатой кнопки.
+ */
+type Pending = { row: Row; ev: InboundEvent; buttonRowId: string; last: boolean };
 
 function hooks(ctx: Ctx, sender: Sender, opts: { notices: (out: { number: number }) => ChannelNotice[]; pending: Pending | null }): ChannelIntakeHooks {
   const target = opts.pending?.row ?? ctx.row;
@@ -304,7 +356,7 @@ function hooks(ctx: Ctx, sender: Sender, opts: { notices: (out: { number: number
     },
     async record(tx, out) {
       await tx.update(channelInbound).set({ processedOn: sql`now()`, result: 'message', threadId: ctx.thread.threadId, ticketId: out.ticketId }).where(eq(channelInbound.inboundId, target.inboundId));
-      if (opts.pending)
+      if (opts.pending?.last)
         await tx
           .update(channelInbound)
           .set({ processedOn: sql`now()`, result: 'button', threadId: ctx.thread.threadId, ticketId: out.ticketId })
@@ -323,27 +375,54 @@ function hooks(ctx: Ctx, sender: Sender, opts: { notices: (out: { number: number
   };
 }
 
+/** Сообщения диалога, которые ждут выбора обращения, по порядку прихода. */
+async function pendingOfThread(system: SystemActor, threadId: string): Promise<Row[]> {
+  return withActor(system, (tx) =>
+    tx
+      .select()
+      .from(channelInbound)
+      .where(and(eq(channelInbound.threadId, threadId), eq(channelInbound.result, 'awaiting_choice'), isNull(channelInbound.processedOn)))
+      .orderBy(asc(channelInbound.receivedOn), asc(channelInbound.inboundId))
+      .limit(50),
+  );
+}
+
+type Outcome = { result: InboundResult; ticket: ChannelTicketBrief | null };
+
 async function intoTicket(ctx: Ctx, sender: Sender, pending: Pending | null, forced: Route | null = null): Promise<InboundResult> {
+  return (await intoTicketOutcome(ctx, sender, pending, forced)).result;
+}
+
+async function intoTicketOutcome(ctx: Ctx, sender: Sender, pending: Pending | null, forced: Route | null): Promise<Outcome> {
   const ev = pending?.ev ?? ctx.ev;
   const route = forced ?? (await resolveTicket(ctx.system, ctx.thread, ev, sender.userId));
-  if (route.kind === 'ignore') return finish(ctx, 'ignored');
+  if (route.kind === 'ignore') return { result: await finish(ctx, 'ignored'), ticket: null };
   const got = await downloadFiles(pending ? { ...ctx, ev } : ctx);
   const body = cut((ev.text ?? '').trim(), MESSAGE_BODY_MAX) || got.files.map((f) => f.fileName).join(', ');
   const fileNotices = (number?: number): ChannelNotice[] =>
     got.tooLargeMb !== null ? [{ notice: 'file_too_large', mb: got.tooLargeMb, ...(number ? { number } : {}) }] : got.rejected ? [{ notice: 'file_rejected' }] : [];
-  if (!body) return finish(ctx, 'ignored', fileNotices(route.kind === 'ticket' ? route.ticket.number : undefined), sender, pending ? [pending.row.inboundId] : []);
+  if (!body) {
+    if (pending) {
+      await closeRows(ctx, [pending.row.inboundId], 'ignored');
+      return { result: 'ignored', ticket: null };
+    }
+    return { result: await finish(ctx, 'ignored', fileNotices(route.kind === 'ticket' ? route.ticket.number : undefined), sender), ticket: null };
+  }
 
   if (route.kind === 'ask') {
-    // Сообщение ждёт выбора кнопкой (19.6, правила 3а и 5). Повтор задачи по этой строке ничего не делает.
+    // Сообщение ждёт выбора кнопкой (19.6, правила 3а и 5). Если вопрос уже задан и не отвечен, сообщение присоединяется
+    // к ожиданию без нового вопроса: кнопка разберёт все ждущие сообщения диалога по порядку.
+    const waiting = await pendingOfThread(ctx.system, ctx.thread.threadId);
     const wrote = await withActor(ctx.system, async (tx) => {
       const locked = (await tx.select({ processedOn: channelInbound.processedOn, result: channelInbound.result }).from(channelInbound).where(eq(channelInbound.inboundId, ctx.row.inboundId)).limit(1).for('update'))[0];
       if (!locked || locked.processedOn || locked.result !== null) return false;
       await tx.update(channelInbound).set({ result: 'awaiting_choice', threadId: ctx.thread.threadId }).where(eq(channelInbound.inboundId, ctx.row.inboundId));
-      await enqueueNoticesTx(tx, ctx, [{ notice: 'ask', tickets: route.tickets.map((t) => ({ number: t.number, title: t.title })) }], localeOf(sender));
+      if (waiting.length === 0)
+        await enqueueNoticesTx(tx, ctx, [{ notice: 'ask', anchor: ctx.row.inboundId, tickets: route.tickets.map((t) => ({ number: t.number, title: t.title })) }], localeOf(sender));
       return true;
     });
     if (wrote) await wakeOutbox();
-    return 'awaiting_choice';
+    return { result: 'awaiting_choice', ticket: null };
   }
 
   const source = SOURCE_OF_KIND[ctx.account.kind];
@@ -353,13 +432,18 @@ async function intoTicket(ctx: Ctx, sender: Sender, pending: Pending | null, for
       { ticketId: route.ticket.ticketId, orgId: route.ticket.orgId, authorId: sender.userId, body, source, files: got.files },
       hooks(ctx, sender, { notices: (out) => fileNotices(out.number), pending }),
     );
-    return done ? 'message' : 'duplicate';
+    return { result: done ? 'message' : 'duplicate', ticket: route.ticket };
   }
 
   // Новое обращение. Предел на отправителя, как у писем (C-T9), считается один раз на событие.
   const event = pending?.row ?? ctx.row;
-  if ((await firstAttempt(`${event.inboundId}:ticket`)) && !(await consumeRateLimit(rateKey('channel:ticket', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.channelTicketPerSender)).allowed)
-    return finish(ctx, 'rate_limited', [], sender, pending ? [pending.row.inboundId] : []);
+  if ((await firstAttempt(`${event.inboundId}:ticket`)) && !(await consumeRateLimit(rateKey('channel:ticket', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.channelTicketPerSender)).allowed) {
+    if (pending) {
+      await closeRows(ctx, [pending.row.inboundId], 'rate_limited');
+      return { result: 'rate_limited', ticket: null };
+    }
+    return { result: await finish(ctx, 'rate_limited', [], sender), ticket: null };
+  }
   const guest = sender.state === 'guest';
   // Неопознанному номер не чаще раза в час на отправителя (FR-EM-07), как у писем.
   const ack = !guest || (await consumeRateLimit(rateKey('channel:ack', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.unidentifiedAckPerSender)).allowed;
@@ -372,34 +456,101 @@ async function intoTicket(ctx: Ctx, sender: Sender, pending: Pending | null, for
       pending,
     }),
   );
-  return created ? 'message' : 'duplicate';
+  const ticket = created ? ((await ticketBriefs(ctx.system, [created.ticketId]))[0] ?? null) : null;
+  return { result: created ? 'message' : 'duplicate', ticket };
+}
+
+/** Закрывает строки ожидания без сообщения (пустое, сверх предела): с итогом в строке, а не молча. */
+async function closeRows(ctx: Ctx, ids: string[], result: InboundResult): Promise<void> {
+  await withActor(ctx.system, (tx) =>
+    tx
+      .update(channelInbound)
+      .set({ processedOn: sql`now()`, result, threadId: ctx.thread.threadId })
+      .where(and(inArray(channelInbound.inboundId, ids), isNull(channelInbound.processedOn))),
+  );
 }
 
 // --- Кнопка выбора обращения ---
 
+/** Данные кнопки: "t:<номер|new>:<строка вопроса>". Строка вопроса связывает нажатие с ожиданием этого диалога. */
+function choiceOf(data: string): { choice: string; anchor: string | null } | null {
+  const match = new RegExp(`^${CHOICE_PREFIX}(new|[0-9]{1,9})(?::([0-9a-f-]{36}))?$`).exec(data);
+  return match ? { choice: match[1] as string, anchor: match[2] ?? null } : null;
+}
+
+/**
+ * Нажатие кнопки разбирает все ждущие сообщения диалога по порядку (проверка C0: раньше разбиралось только последнее,
+ * остальные терялись). Первое идёт в выбранное обращение или создаёт новое, следующие дописываются в него же. Кнопка
+ * чужого или уже отвеченного вопроса отвечает "выбор устарел", строка кнопки закрывается в любом случае.
+ */
 async function runChoice(ctx: Ctx, sender: Sender): Promise<InboundResult> {
-  const data = ctx.ev.button?.data ?? '';
-  if (!data.startsWith(CHOICE_PREFIX)) return finish(ctx, 'ignored');
-  const pendingRow = (
-    await withActor(ctx.system, (tx) =>
-      tx
-        .select()
-        .from(channelInbound)
-        .where(and(eq(channelInbound.threadId, ctx.thread.threadId), eq(channelInbound.result, 'awaiting_choice'), isNull(channelInbound.processedOn)))
-        .orderBy(desc(channelInbound.receivedOn))
-        .limit(1),
-    )
-  )[0];
-  const pendingEv = pendingRow ? ctx.adapter.parse(pendingRow.raw)[0] : undefined;
-  if (!pendingRow || !pendingEv || Date.now() - pendingRow.receivedOn.getTime() > ACTIVE_WITHIN_MS) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
-  const pending: Pending = { row: pendingRow, ev: pendingEv, buttonRowId: ctx.row.inboundId };
-  const choice = data.slice(CHOICE_PREFIX.length);
-  if (choice === 'new') return intoTicket(ctx, sender, pending, { kind: 'create' });
-  const number = /^[0-9]{1,9}$/.test(choice) ? Number(choice) : NaN;
-  // Выбрать можно только своё открытое обращение этого диалога: те же правила, что у вопроса.
-  const ticket = (await openTicketsOfThread(ctx.system, ctx.thread.threadId, sender.userId)).find((t) => t.number === number);
-  if (!ticket) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
-  return intoTicket(ctx, sender, pending, { kind: 'ticket', ticket });
+  const parsed = choiceOf(ctx.ev.button?.data ?? '');
+  if (!parsed) return finish(ctx, 'ignored');
+  const waiting = await pendingOfThread(ctx.system, ctx.thread.threadId);
+  if (waiting.length === 0 || (parsed.anchor !== null && !waiting.some((r) => r.inboundId === parsed.anchor))) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
+  let route: Route;
+  if (parsed.choice === 'new') route = { kind: 'create' };
+  else {
+    // Выбрать можно только своё открытое обращение этого диалога: те же правила, что у вопроса.
+    const ticket = (await openTicketsOfThread(ctx.system, ctx.thread.threadId, sender.userId)).find((t) => t.number === Number(parsed.choice));
+    if (!ticket) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
+    route = { kind: 'ticket', ticket };
+  }
+  for (const [index, row] of waiting.entries()) {
+    const ev = ctx.adapter.parse(row.raw)[0];
+    if (!ev) {
+      await closeRows(ctx, [row.inboundId], 'ignored');
+      continue;
+    }
+    const outcome = await intoTicketOutcome(ctx, sender, { row, ev, buttonRowId: ctx.row.inboundId, last: index === waiting.length - 1 }, route);
+    // Новое обращение создано первым сообщением: следующие ждущие дописываются в него.
+    if (outcome.ticket && route.kind === 'create') route = { kind: 'ticket', ticket: outcome.ticket };
+  }
+  // Строка кнопки закрывается, даже если последнее сообщение уже разобрал другой процесс.
+  await closeRows(ctx, [ctx.row.inboundId], 'button');
+  return 'button';
+}
+
+/**
+ * Ожидания без ответа дольше суток (клиент не нажал кнопку): сообщения диалога становятся новым обращением, а не
+ * пропадают через 30 дней вместе с сырыми событиями. Ночная задача.
+ */
+export async function resolveStalePending(system: SystemActor, now: Date): Promise<number> {
+  const before = new Date(now.getTime() - ACTIVE_WITHIN_MS);
+  const threads = await withActor(system, (tx) =>
+    tx
+      .selectDistinct({ threadId: channelInbound.threadId })
+      .from(channelInbound)
+      .where(and(eq(channelInbound.result, 'awaiting_choice'), isNull(channelInbound.processedOn), lt(channelInbound.receivedOn, before)))
+      .limit(100),
+  );
+  let resolved = 0;
+  for (const { threadId } of threads) {
+    if (!threadId) continue;
+    const waiting = await pendingOfThread(system, threadId);
+    const first = waiting[0];
+    if (!first) continue;
+    const account = await accountById(system, first.accountId);
+    const adapter = account && isMessaging(account.kind) ? adapterFor(account.kind) : null;
+    const thread = (await withActor(system, (tx) => tx.select().from(channelThreads).where(eq(channelThreads.threadId, threadId)).limit(1)))[0];
+    const ev = adapter?.parse(first.raw)[0];
+    if (!account || !adapter || !thread || !ev || !isMessaging(account.kind)) continue;
+    const ctx: Ctx = { system, row: first, account: { ...account, kind: account.kind }, adapter, ev, thread };
+    const found = await resolveChannelSender({ kind: IDENTITY_OF_KIND[account.kind], externalId: ev.sender.externalId });
+    if (found.state === 'none') {
+      await closeRows(ctx, waiting.map((r) => r.inboundId), 'ignored');
+      continue;
+    }
+    let route: Route = { kind: 'create' };
+    for (const [index, row] of waiting.entries()) {
+      const rowEv = adapter.parse(row.raw)[0];
+      if (!rowEv) continue;
+      const outcome = await intoTicketOutcome(ctx, found, { row, ev: rowEv, buttonRowId: row.inboundId, last: index === waiting.length - 1 }, route);
+      if (outcome.ticket && route.kind === 'create') route = { kind: 'ticket', ticket: outcome.ticket };
+      resolved += 1;
+    }
+  }
+  return resolved;
 }
 
 // --- Точные команды без модели (19.10; C-I3, C-I4) ---

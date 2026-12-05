@@ -28,9 +28,9 @@ export const STREAMS_PER_PROCESS = 1000;
 const KIND: Record<string, LiveKind> = { m: 'changed', e: 'changed', t: 'changed', d: 'changed', p: 'presence', c: 'created' };
 const PAYLOAD = /^([metdpc]):([0-9a-f-]{36}):([as])$/;
 
-type State = { subs: Set<Subscriber>; client: ListenClient | null; connecting: Promise<void> | null; retry: number; factory: () => ListenClient };
+type State = { subs: Set<Subscriber>; client: ListenClient | null; connecting: Promise<void> | null; retry: number; timer: ReturnType<typeof setTimeout> | null; factory: () => ListenClient };
 const shared = globalThis as typeof globalThis & { __hubLive?: State };
-const state = (): State => (shared.__hubLive ??= { subs: new Set(), client: null, connecting: null, retry: 0, factory: createListenClient });
+const state = (): State => (shared.__hubLive ??= { subs: new Set(), client: null, connecting: null, retry: 0, timer: null, factory: createListenClient });
 
 /** Разбор уведомления и раздача. Чужое обращение подписчику не уходит, внутреннее клиенту не уходит (C-T12). */
 export function dispatchNotification(payload: string): void {
@@ -60,10 +60,21 @@ async function connect(): Promise<void> {
     });
     client.on('error', (error: Error) => {
       logEvent('warn', 'live.listen_error', { error: error.message });
-      drop(client);
+      // Ошибка во время подключения разбирается в catch ниже: переподключение планируется из одного места.
+      if (s.client === client) drop(client);
     });
-    await client.connect();
-    await client.query('LISTEN hub_tickets');
+    try {
+      await client.connect();
+      await client.query('LISTEN hub_tickets');
+    } catch (error) {
+      void client.end().catch(() => undefined);
+      throw error;
+    }
+    // Последний подписчик ушёл, пока шло подключение: соединение не держится без нужды (проверка C0).
+    if (s.subs.size === 0) {
+      void client.end().catch(() => undefined);
+      return;
+    }
     s.client = client;
     // После переподключения подписчики могли пропустить уведомления: страница перечитывается.
     if (s.retry > 0) for (const sub of s.subs) sub.send('resync');
@@ -88,10 +99,14 @@ function drop(client: ListenClient): void {
 
 function scheduleReconnect(): void {
   const s = state();
-  if (s.subs.size === 0) return;
+  if (s.subs.size === 0 || s.timer) return;
   s.retry += 1;
   const delay = Math.min(30_000, 500 * 2 ** Math.min(s.retry, 6));
-  setTimeout(() => void connect(), delay).unref?.();
+  s.timer = setTimeout(() => {
+    s.timer = null;
+    void connect();
+  }, delay);
+  s.timer.unref?.();
 }
 
 export type SubscribeResult = { ok: true; off: () => void } | { ok: false; reason: 'user_limit' | 'process_limit' };

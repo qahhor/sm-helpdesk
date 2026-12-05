@@ -1,5 +1,4 @@
 import { registerContactDirectory, registerKnownProblemLinker, registerMailAccessCheck, registerReplyChannels, registerTezFeedback, registerThreadSender, registerTicketSignatureRecorder } from '@/modules/hdc/api';
-import { replyChannelsImpl, threadSenderImpl } from '@/modules/hdh/api/wiring';
 import { knownProblemLinker } from '@/modules/hdp/api/links';
 import { ticketSignatureRecorder } from '@/modules/hdk/api/signatures';
 import { contactDirectory } from '@/modules/hdu/api/contacts';
@@ -36,5 +35,6 @@ registerMailAccessCheck('staff_kb_flow', async (input) => (await import('@/modul
 registerMailAccessCheck('release_published', async (input) => (await import('@/modules/hdk/api/release-publication')).releaseMailAccess(input));
 // Каналы связи (веха C0): очередь исходящих (hdn) и ответ сотрудника (hdt) знают только интерфейсы в hdc, отправку в
 // диалог канала и проверку выбранного канала даёт модуль каналов hdh.
-registerThreadSender(threadSenderImpl);
-registerReplyChannels(replyChannelsImpl);
+// Модуль каналов загружается при первой отправке или ответе в канал: сборка процесса не тянет его при запуске.
+registerThreadSender({ send: async (row) => (await import('@/modules/hdh/api/wiring')).threadSenderImpl.send(row) });
+registerReplyChannels({ enqueueReplyTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueReplyTx(tx, input) });

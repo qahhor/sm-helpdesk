@@ -41,6 +41,9 @@ const need = (name: string): string => {
   return value;
 };
 
+/** Секрет вебхука заглушки канала связи (веха C0). */
+export const E2E_TEST_CHANNEL_SECRET = 'e2e-test-channel-secret-0123456789abcdef';
+
 /** Окружение портала и фонового процесса в браузерных тестах. */
 const APP_ENV = {
   PORT: String(PORT),
@@ -72,6 +75,10 @@ const APP_ENV = {
   EMBED_TOKEN_SECRET: 'e2e-embed-token-secret-0123456789abcdef',
   // Заглушка модели с заготовленными ответами (план M5, задачи 6 и 7): черновик из обращения и перевод без ключа.
   AI_STUB: '1',
+  // Заглушка канала связи (веха C0): сквозной путь "сообщение, обращение, ответ, доставка". Секрет тот же, что в
+  // tests/e2e/channels-c0.spec.ts.
+  HUB_TEST_CHANNEL: '1',
+  TEST_CHANNEL_SECRET: E2E_TEST_CHANNEL_SECRET,
 };
 
 // Тесты, которые меняют общее состояние базы для всех новых обращений, идут после остальных проектов, по одному

@@ -23,7 +23,7 @@ import { MacroMenu } from './MacroMenu';
 import { MergeDialog } from './MergeDialog';
 import { PresenceBar } from './PresenceBar';
 import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
-import { ticketStreamUrl } from '@/ui/realtime/live';
+import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { SeenMark } from './SeenMark';
 import { ReturnDialog } from './ReturnDialog';
 import { TicketControls } from './TicketControls';
@@ -183,7 +183,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           <SeenMark ticketId={ticket.ticketId} />
           <PresenceBar number={ticket.number} labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string }} />
           {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. */}
-          <LiveRefresh url={ticketStreamUrl(ticket.number)} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
+          <LiveRefresh key={ticket.version} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} />
           {canWrite && macros.length > 0 && (
             <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy') }} />

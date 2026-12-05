@@ -2954,7 +2954,7 @@
           "whatsapp_number": "WhatsApp: raqam",
           "webchat_site": "Saytdagi chat",
           "pbx": "Telefoniya",
-          "test": "Kanal o'rinbosari"
+          "test": "Sinov kanali"
         },
         "states": {
           "active": "ishlamoqda",
@@ -2974,14 +2974,14 @@
           "stale_session": "Kirishni qayta tasdiqlang: sozlamalarni o'zgartirish uchun kirish 15 daqiqadan eski bo'lmasligi kerak.",
           "invalid_input": "Ma'lumotlarni tekshiring va qaytadan urinib ko'ring.",
           "not_found": "Kanal topilmadi.",
-          "test_channel_off": "Bu stendda kanal o'rinbosari o'chirilgan."
+          "test_channel_off": "Bu stendda sinov kanali o'chirilgan."
         },
         "test": {
-          "title": "Kanal o'rinbosari",
+          "title": "Sinov kanali",
           "name": "Nomi",
-          "defaultName": "Kanal o'rinbosari",
-          "submit": "O'rinbosarni ulash",
-          "created": "O'rinbosar ulandi. Vebxuk manzili bir marta ko'rsatiladi: uni saqlang.",
+          "defaultName": "Sinov kanali",
+          "submit": "Sinov kanalini ulash",
+          "created": "Sinov kanali ulandi. Vebxuk manzili bir marta ko'rsatiladi: uni saqlang.",
           "address": "Vebxuk manzili",
           "copy": "Nusxalash",
           "copied": "Nusxalandi"
@@ -3258,7 +3258,7 @@
         "whatsapp": "WhatsApp",
         "chat": "chat",
         "phone": "telefon",
-        "test": "kanal o'rinbosari"
+        "test": "sinov kanali"
       },
       "priorityUnconfirmed": "ustuvorlik tasdiqlanmagan",
       "snoozed": "{time} gacha qoldirilgan",
@@ -3714,7 +3714,7 @@
           "telegram": "Telegram",
           "whatsapp": "WhatsApp",
           "webchat": "Chat",
-          "test": "Kanal o'rinbosari"
+          "test": "Sinov kanali"
         },
         "states": {
           "queued": "navbatda",
@@ -3914,7 +3914,7 @@
           "whatsapp": "WhatsApp",
           "chat": "Chat",
           "phone": "Telefon",
-          "test": "Kanal o'rinbosari"
+          "test": "Sinov kanali"
         }
       },
       "channels": {

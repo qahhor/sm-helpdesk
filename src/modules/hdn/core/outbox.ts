@@ -101,9 +101,12 @@ export type ThreadItem = {
 };
 
 export async function enqueueThreadTx(tx: Tx, item: ThreadItem): Promise<string> {
-  const outboxId = randomUUID();
-  await tx.insert(outbox).values({
-    outboxId,
+  // Идентификатор задаёт база (uuidv7, растёт в пределах сеанса): строки одной транзакции с одинаковым created_on уходят
+  // в порядке постановки, "создано обращение" раньше "файл слишком большой" (проверка C0). Строку ставят только
+  // сотрудник и система, им RETURNING доступен.
+  const [row] = await tx
+    .insert(outbox)
+    .values({
     channel: item.channel,
     recipientKind: 'thread',
     threadId: item.threadId,
@@ -112,8 +115,10 @@ export async function enqueueThreadTx(tx: Tx, item: ThreadItem): Promise<string>
     payload: { ...item.payload, template: item.template },
     ticketId: item.ticketId ?? null,
     messageId: item.messageId ?? null,
-  });
-  return outboxId;
+    })
+    .returning({ outboxId: outbox.outboxId });
+  if (!row) throw new Error('очередь: строка диалога не поставлена');
+  return row.outboxId;
 }
 
 /** Одна постановка для всей подписки. Версия уже прошла проверку формата в редакторе релиза. */

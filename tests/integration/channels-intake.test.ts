@@ -49,7 +49,8 @@ test('двойная доставка и повтор задачи дают од
   expect((await post(account.key, raw)).status).toBe(200);
   const rows = await inboundRows(account.accountId);
   expect(rows).toHaveLength(1);
-  expect(box.jobs.sent.filter((j) => j.name === 'channel.inbound')).toHaveLength(1);
+  // Повтор ещё не разобранного события ставит задачу снова (ключ задачи один на событие), строка одна.
+  expect(new Set(box.jobs.sent.filter((j) => j.name === 'channel.inbound').map((j) => j.data.inboundId))).toEqual(new Set([rows[0].inbound_id]));
   expect(await processInbound(CHANNEL_SYSTEM, rows[0].inbound_id)).toBe('message');
   expect(await processInbound(CHANNEL_SYSTEM, rows[0].inbound_id)).toBe('message');
   expect(await ticketsOfThread(account.accountId, chat)).toHaveLength(1);
@@ -113,14 +114,14 @@ test('выбор обращения: несколько открытых, бот
   expect(asked.result).toBe('awaiting_choice');
   const ask = (await outboxOf(account.accountId, client.chat)).at(-1);
   expect(ask?.payload).toMatchObject({ notice: 'ask', tickets: [{ number: first.number, title: 'Вопрос про склад' }] });
-  expect((await deliver(account, { chat: client.chat, button: 't:new' })).result).toBe('message');
+  expect((await deliver(account, { chat: client.chat, button: 't:new' })).result).toBe('button');
   const tickets = await ticketsOfThread(account.accountId, client.chat);
   expect(tickets).toHaveLength(2);
   expect((await pools.root.query(`select result from hdh_inbound where inbound_id = $1`, [asked.inboundId])).rows[0].result).toBe('message');
   // Два открытых: следующее сообщение снова спрашивает, кнопка с номером кладёт его в первое.
   await ageTickets(tickets.map((t) => t.ticket_id));
   expect((await deliver(account, { chat: client.chat, text: 'К первому' })).result).toBe('awaiting_choice');
-  expect((await deliver(account, { chat: client.chat, button: `t:${first.number}` })).result).toBe('message');
+  expect((await deliver(account, { chat: client.chat, button: `t:${first.number}` })).result).toBe('button');
   expect((await messagesOf(first.ticket_id)).map((m) => m.body)).toEqual(['К первому']);
   // Кнопка без ожидающего сообщения: "выбор устарел", ничего не создаётся.
   expect((await deliver(account, { chat: client.chat, button: `t:${first.number}` })).result).toBe('button');
@@ -224,4 +225,72 @@ test('ночная очистка удаляет сырые события ст�
   await pools.root.query(`update hdh_inbound set received_on = now() - interval '31 days' where inbound_id = $1`, [inboundId]);
   expect(await cleanupInbound(CHANNEL_SYSTEM, new Date())).toBeGreaterThanOrEqual(1);
   expect((await pools.root.query(`select 1 from hdh_inbound where inbound_id = $1`, [inboundId])).rows).toEqual([]);
+});
+
+test('одна кнопка разбирает все ждущие сообщения диалога по порядку, кнопка чужого вопроса не применяется (проверка C0)', async () => {
+  const account = await testAccount();
+  const client = await linkedClient();
+  await deliver(account, { chat: client.chat, text: 'Первое обращение' });
+  await deliver(account, { chat: client.chat, text: 'Второе обращение', at: new Date() });
+  const created = await ticketsOfThread(account.accountId, client.chat);
+  expect(created).toHaveLength(1);
+  await ageTickets(created.map((t) => t.ticket_id));
+  const first = await deliver(account, { chat: client.chat, text: 'Раз' });
+  await deliver(account, { chat: client.chat, text: 'Два' });
+  await deliver(account, { chat: client.chat, text: 'Три' });
+  // Вопрос задан один раз, следующие сообщения присоединились к ожиданию.
+  expect(await notices(account.accountId, client.chat)).toEqual(['created', 'ask']);
+  const ask = (await outboxOf(account.accountId, client.chat)).at(-1)?.payload as { anchor: string };
+  expect(ask.anchor).toBe(first.inboundId);
+  expect((await deliver(account, { chat: client.chat, button: `t:new:00000000-0000-7000-8000-00000000abcd` })).result).toBe('button');
+  expect((await notices(account.accountId, client.chat)).at(-1)).toBe('choice_expired');
+  expect((await deliver(account, { chat: client.chat, button: `t:new:${ask.anchor}` })).result).toBe('button');
+  const tickets = await ticketsOfThread(account.accountId, client.chat);
+  expect(tickets).toHaveLength(2);
+  const fresh = tickets[1]!;
+  expect((await messagesOf(fresh.ticket_id)).map((m) => m.body)).toEqual(['Два', 'Три']);
+  const description = (await pools.root.query(`select description from hdt_tickets where ticket_id = $1`, [fresh.ticket_id])).rows[0].description;
+  expect(description).toBe('Раз');
+  expect((await pools.root.query(`select count(*)::int as n from hdh_inbound where account_id = $1 and result = 'awaiting_choice'`, [account.accountId])).rows[0].n).toBe(0);
+});
+
+test('ожидание без ответа дольше суток становится новым обращением, а не пропадает (проверка C0)', async () => {
+  const { resolveStalePending } = await import('@/modules/hdh/api/jobs');
+  const account = await testAccount();
+  const client = await linkedClient();
+  await deliver(account, { chat: client.chat, text: 'Старое обращение' });
+  await ageTickets((await ticketsOfThread(account.accountId, client.chat)).map((t) => t.ticket_id));
+  const waiting = await deliver(account, { chat: client.chat, text: 'Без ответа на вопрос' });
+  expect(waiting.result).toBe('awaiting_choice');
+  await pools.root.query(`update hdh_inbound set received_on = now() - interval '25 hours' where inbound_id = $1`, [waiting.inboundId]);
+  expect(await resolveStalePending(CHANNEL_SYSTEM, new Date())).toBe(1);
+  const tickets = await ticketsOfThread(account.accountId, client.chat);
+  expect(tickets).toHaveLength(2);
+  expect((await pools.root.query(`select result from hdh_inbound where inbound_id = $1`, [waiting.inboundId])).rows[0].result).toBe('message');
+});
+
+test('исключённый из организации не дописывает в её обращение через канал (проверка C0, изоляция)', async () => {
+  const account = await testAccount();
+  const client = await linkedClient();
+  const otherOrg = await ensureOrg('Вторая организация');
+  await pools.root.query(`insert into hdu_memberships (org_id, user_id, role, source) values ($1, $2, 'client_user', 'invite')`, [otherOrg, client.userId]);
+  await deliver(account, { chat: client.chat, text: 'Обращение в первой организации', messageId: 'm-old' });
+  const [old] = await ticketsOfThread(account.accountId, client.chat);
+  expect(old.org_id).toBe(client.orgId);
+  await pools.root.query(`update hdu_memberships set state = 'passive' where org_id = $1 and user_id = $2`, [client.orgId, client.userId]);
+  await deliver(account, { chat: client.chat, text: 'Дописываю после исключения', replyTo: 'm-old' });
+  expect(await messagesOf(old.ticket_id)).toEqual([]);
+});
+
+test('повтор неразобранного события снова ставит задачу, обход ставит зависшие (проверка C0)', async () => {
+  const { requeueStaleInbound } = await import('@/modules/hdh/api/jobs');
+  const account = await testAccount();
+  const raw = event({ chat: uid('chat'), text: 'Задача потерялась' });
+  expect((await post(account.key, raw)).status).toBe(200);
+  expect((await post(account.key, raw)).status).toBe(200);
+  expect(box.jobs.sent.filter((j) => j.name === 'channel.inbound')).toHaveLength(2);
+  const [row] = await inboundRows(account.accountId);
+  await pools.root.query(`update hdh_inbound set received_on = now() - interval '10 minutes' where inbound_id = $1`, [row.inbound_id]);
+  expect(await requeueStaleInbound(CHANNEL_SYSTEM, new Date())).toBeGreaterThanOrEqual(1);
+  expect(box.jobs.sent.filter((j) => j.name === 'channel.inbound' && j.data.inboundId === row.inbound_id).length).toBeGreaterThanOrEqual(3);
 });

@@ -7,6 +7,7 @@ import { Button } from '@/ui/components/button';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
 import { RadioGroup } from '@/ui/components/radio-group';
+import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { filterTemplates, slashQuery } from '@/lib/templates';
 import { cn } from '@/ui/cn';
@@ -40,7 +41,12 @@ export type ComposerLabels = {
   changed: ChangedLabels;
   files: FilePickerLabels;
   templates: { open: string; list: string; empty: string; fallback: string };
+  /** Выбор канала ответа (веха C0, 19.14): подпись, "только портал", "портал: всегда". */
+  channel: { field: string; portalOnly: string; portalAlways: string };
 };
+
+/** Канал ответа (CH-11): диалог канала, подпись и причина недоступности. */
+export type ComposerChannel = { threadId: string; label: string; available: boolean; reason: string | null };
 
 type Props = {
   number: number;
@@ -53,6 +59,8 @@ type Props = {
   /** Очередь и сортировка, из которых открыто обращение: для "Отправить и к следующему" (FR-AG-17). */
   queue: string;
   sort: string;
+  /** Каналы клиента для ответа и канал по умолчанию (канал последнего сообщения клиента). Пусто: выбора нет. */
+  channels?: { options: ComposerChannel[]; defaultThreadId: string | null };
   labels: ComposerLabels;
 };
 
@@ -64,7 +72,7 @@ const DRAFT_DELAY_MS = 1000;
 const INITIAL: ComposerState = { status: 'idle' };
 const noop = () => () => undefined;
 
-export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, labels }: Props) {
+export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, labels }: Props) {
   const router = useRouter();
   const [state, action, pending] = useActionState(staffMessageAction, INITIAL);
   const [internal, setInternal] = useState(draft?.internal ?? false);
@@ -83,6 +91,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const [slash, setSlash] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
   const [fallbackNote, setFallbackNote] = useState(false);
+  const [channelThreadId, setChannelThreadId] = useState(channels?.defaultThreadId ?? '');
   const found = slash ? filterTemplates(templates, slash.query) : [];
 
   const onBodyChange = (value: string, caret: number) => {
@@ -266,6 +275,29 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         </Button>
       )}
       <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} presignExtra={extra} />
+      {/* Канал ответа (19.14): ответ всегда остаётся в портале, канал выбирается отдельно. Недоступный показан с
+          причиной и не выбирается. Заметка в канал не уходит. */}
+      {!internal && channels && channels.options.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Label htmlFor="composer-channel">{labels.channel.field}</Label>
+          <Select
+            id="composer-channel"
+            name="channelThreadId"
+            className="w-auto"
+            value={channelThreadId}
+            onChange={(event) => setChannelThreadId(event.target.value)}
+            data-channel-select=""
+          >
+            <option value="">{labels.channel.portalOnly}</option>
+            {channels.options.map((option) => (
+              <option key={option.threadId} value={option.threadId} disabled={!option.available}>
+                {option.available || !option.reason ? option.label : `${option.label}: ${option.reason}`}
+              </option>
+            ))}
+          </Select>
+          <span className="text-sm text-muted-foreground">{labels.channel.portalAlways}</span>
+        </div>
+      )}
       {!internal && (
         <label className="inline-flex min-h-control items-center gap-3 text-sm">
           <input type="checkbox" name="waitForClient" className="size-5 accent-primary" />

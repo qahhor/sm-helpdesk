@@ -236,6 +236,8 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
       attachmentIds: form.getAll('attachmentIds').map(String),
       waitForClient: !internal && form.get('waitForClient') === 'on',
       seenVersion: text(form, 'acceptVersion') || text(form, 'seenVersion'),
+      // Канал ответа (веха C0, CH-11): пусто значит "только портал". Проверяют схема и транзакция ответа.
+      channelThreadId: internal ? null : text(form, 'channelThreadId') || null,
     });
   } catch (error) {
     if (!isHdtError(error)) throw error;

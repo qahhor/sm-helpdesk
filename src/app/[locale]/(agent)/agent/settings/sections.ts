@@ -13,6 +13,8 @@ const SECTIONS = [
   { key: 'macros', href: '/agent/settings/macros' },
   { key: 'webhooks', href: '/agent/settings/webhooks' },
   { key: 'mail', href: '/agent/settings/mail' },
+  // Каналы связи этапа 3 (веха C0, CH-20).
+  { key: 'channels', href: '/agent/settings/channels' },
   { key: 'knowledge', href: '/agent/settings/knowledge' },
   // AI-помощник первой линии (план M5b, задача 1).
   { key: 'ai', href: '/agent/settings/ai' },

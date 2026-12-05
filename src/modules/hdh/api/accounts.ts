@@ -12,6 +12,7 @@ import { ACCOUNT_STATUSES } from '../pref';
 // проверяют роль ещё раз.
 
 export type { AccountRow };
+export { isHdhError } from '../error';
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.settings' };
 

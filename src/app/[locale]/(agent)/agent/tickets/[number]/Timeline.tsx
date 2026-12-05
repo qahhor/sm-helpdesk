@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
+import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, CHANNEL_SOURCES, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
 import { Link } from '@/i18n/navigation';
 import { Card, CardContent } from '@/ui/components/card';
 import { Markdown } from '@/ui/components/markdown';
@@ -11,6 +11,9 @@ import { cn } from '@/ui/cn';
 import { FlagAiAnswer } from './FlagAiAnswer';
 import { translateMessageAction } from './actions';
 import type { TicketPageSearch } from './loader';
+
+/** Цвет состояния доставки в канал (CH-17): в очереди, отправлено, доставлено, прочитано, ошибка. */
+const DELIVERY_TONE: Record<string, 'gray' | 'blue' | 'green' | 'teal' | 'danger'> = { queued: 'gray', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger' };
 
 // Переписка и история обращения у сотрудника (FR-AG-04, UX-A-14, UX-A-15): описание, сообщения с заметками,
 // события, файлы. Серверный компонент, скриптов не добавляет. Вынесен из страницы (аудит 23.11.2026, находка A8).
@@ -169,7 +172,22 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
               <span className="font-semibold text-foreground">{entry.authorName ?? t(`ticket.authors.${entry.authorType}`)}</span>, {when(entry.createdOn)}
               {entry.isNew && <StatusLabel tone="blue">{t('ticket.new')}</StatusLabel>}
               {entry.undelivered && <StatusLabel tone="danger">{t('ticket.undelivered')}</StatusLabel>}
+              {/* Значок канала (CH-53) и состояние доставки ответа в канал (CH-17). */}
+              {(CHANNEL_SOURCES as readonly string[]).includes(entry.source) && (
+                <StatusLabel tone="gray" data-channel={entry.source}>
+                  {t(`ticket.sources.${entry.source}`)}
+                </StatusLabel>
+              )}
+              {entry.delivery && (
+                <StatusLabel tone={DELIVERY_TONE[entry.delivery.status] ?? 'gray'} data-delivery={entry.delivery.status}>
+                  {t('ticket.delivery.state', {
+                    channel: t(`ticket.delivery.channels.${entry.delivery.channel}`),
+                    state: t(`ticket.delivery.states.${entry.delivery.status}`),
+                  })}
+                </StatusLabel>
+              )}
             </p>
+            {entry.delivery?.status === 'failed' && <p className="text-sm text-secondary-foreground">{t('ticket.delivery.failedHint')}</p>}
             {/* Текст AI-сотрудника обычным текстом: без разметки и активных ссылок (решение 22 плана M8b). */}
             {entry.authorType === 'agent' ? <p className="whitespace-pre-wrap break-words" data-agent-text="">{entry.body}</p> : <Markdown text={entry.body} />}
             {files(entry.attachments)}

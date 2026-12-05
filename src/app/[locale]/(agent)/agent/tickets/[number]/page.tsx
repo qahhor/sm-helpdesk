@@ -78,7 +78,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const tc = await getTranslations('client.tickets');
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
   if (!data) notFound();
-  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, canTransfer, canReturn, playbook, devTask, canDevelop, canHandOver, devMode, fromQueue, fromSort, done, error, changed } = data;
+  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, canTransfer, canReturn, playbook, devTask, canDevelop, canHandOver, channels, devMode, fromQueue, fromSort, done, error, changed } = data;
   const playbookScope = playbook
     ? `${playbook.moduleId ? (modules.find((m) => m.moduleId === playbook.moduleId)?.name ?? '') : t('ticket.transfer.anyModule')} / ${t(`ticket.types.${ticket.type}`)}`
     : null;
@@ -195,6 +195,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               // Шаблон на языке обращения, без перевода русский с отметкой для агента (FR-AG-06).
               queue={fromQueue}
               sort={fromSort}
+              channels={{
+                defaultThreadId: channels.defaultThreadId,
+                options: channels.options.map((option) => ({
+                  threadId: option.threadId,
+                  label: `${t(`ticket.delivery.channels.${option.channel}`)}: ${option.accountName}`,
+                  available: option.available,
+                  reason: option.reason ? t(`ticket.composer.channelReasons.${option.reason}`) : null,
+                })),
+              }}
               templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }))}
               labels={{
                 templates: {
@@ -204,6 +213,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   fallback: t('ticket.composer.templates.fallback'),
                 },
                 form: t('ticket.composer.form'),
+                channel: { field: t('ticket.composer.channel.field'), portalOnly: t('ticket.composer.channel.portalOnly'), portalAlways: t('ticket.composer.channel.portalAlways') },
                 mode: t('ticket.composer.mode'),
                 modeReply: t('ticket.composer.modeReply'),
                 modeNote: t('ticket.composer.modeNote'),
@@ -218,7 +228,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 busy: tc('files.busy'),
                 draftSaved: t('ticket.composer.draftSaved'),
                 errors: Object.fromEntries(
-                  ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
+                  ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
                 ),
                 changed: {
                   title: t('ticket.composer.changed.title'),

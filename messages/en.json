@@ -1142,6 +1142,10 @@
         "agents": {
           "title": "AI staff",
           "text": "Tokens of internal agents for the MCP server: tools, addresses, limit, revocation, call log."
+        },
+        "channels": {
+          "title": "Channels",
+          "text": "Customer contact channels: state, messages this month, turning them on and off."
         }
       },
       "servers": {
@@ -2926,6 +2930,58 @@
           "hint": "For example, -1001234567890. Empty field: no messages, digests stay in the «Digests» section.",
           "save": "Save chat"
         }
+      },
+      "channels": {
+        "title": "Channels",
+        "intro": "Channels customers use to write to support. A channel that is off does not create tickets and replies with a link to the portal. Telegram, WhatsApp and chat will appear here once connected.",
+        "emptyTitle": "No channels connected",
+        "emptyText": "Customers write through the portal, the widget and email.",
+        "listLabel": "Contact channels",
+        "columns": {
+          "name": "Name",
+          "kind": "Type",
+          "state": "State",
+          "month": "Last 30 days",
+          "last": "Last message",
+          "actions": "Action"
+        },
+        "kinds": {
+          "telegram_bot": "Telegram: bot",
+          "whatsapp_number": "WhatsApp: number",
+          "webchat_site": "Website chat",
+          "pbx": "Telephony",
+          "test": "Channel stub"
+        },
+        "states": {
+          "active": "working",
+          "disabled": "off"
+        },
+        "messages": "{count, plural, one {# message} other {# messages}}",
+        "never": "none yet",
+        "enable": "Turn on",
+        "disable": "Turn off",
+        "enableOf": "Turn on channel {name}",
+        "disableOf": "Turn off channel {name}",
+        "done": {
+          "status": "Channel state changed."
+        },
+        "errors": {
+          "forbidden": "Only a portal administrator can change channels.",
+          "stale_session": "Confirm your sign-in again: changing settings requires a sign-in no older than 15 minutes.",
+          "invalid_input": "Check the data and try again.",
+          "not_found": "Channel not found.",
+          "test_channel_off": "The channel stub is off on this environment."
+        },
+        "test": {
+          "title": "Channel stub",
+          "name": "Name",
+          "defaultName": "Channel stub",
+          "submit": "Connect stub",
+          "created": "Stub connected. The webhook address is shown once: save it.",
+          "address": "Webhook address",
+          "copy": "Copy",
+          "copied": "Copied"
+        }
       }
     },
     "queues": {
@@ -3351,7 +3407,18 @@
           "fallback": "The template was inserted in Russian: there is no translation for the ticket language."
         },
         "sendNext": "Send and next",
-        "saveNoteNext": "Save and go to next"
+        "saveNoteNext": "Save and go to next",
+        "channel": {
+          "field": "Channel",
+          "portalOnly": "Portal only",
+          "portalAlways": "The reply is always visible in the portal"
+        },
+        "channelReasons": {
+          "account_disabled": "channel is off",
+          "thread_blocked": "customer is unreachable in this channel",
+          "thread_closed": "conversation is closed",
+          "window_closed": "reply window is closed"
+        }
       },
       "line": "Line: {line}",
       "pickupDue": "Pick up by: {time}",
@@ -3632,6 +3699,24 @@
           "invalid_input": "Write what to fix: up to 1000 characters.",
           "other": "The article was not flagged. Try again."
         }
+      },
+      "delivery": {
+        "state": "{channel}: {state}",
+        "channels": {
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "webchat": "Chat",
+          "test": "Channel stub"
+        },
+        "states": {
+          "queued": "queued",
+          "sent": "sent",
+          "delivered": "delivered",
+          "read": "read",
+          "failed": "delivery failed",
+          "skipped": "not sent"
+        },
+        "failedHint": "The message was not delivered to the channel. The customer sees the reply in the portal; choose another channel if needed."
       }
     },
     "playbooks": {

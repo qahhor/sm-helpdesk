@@ -1142,6 +1142,10 @@
         "agents": {
           "title": "AI-xodimlar",
           "text": "MCP serveri uchun ichki agentlar tokenlari: vositalar, manzillar, limit, bekor qilish, chaqiruvlar jurnali."
+        },
+        "channels": {
+          "title": "Kanallar",
+          "text": "Mijozlar bilan aloqa kanallari: holati, oy davomidagi xabarlar, yoqish va o'chirish."
         }
       },
       "servers": {
@@ -2926,6 +2930,58 @@
           "hint": "Masalan, -1001234567890. Bo'sh maydon: xabarlar yo'q, xulosalar «Xulosalar» bo'limida saqlanadi.",
           "save": "Chatni saqlash"
         }
+      },
+      "channels": {
+        "title": "Kanallar",
+        "intro": "Mijozlar qo'llab-quvvatlashga yozadigan kanallar. O'chirilgan kanal murojaat yaratmaydi va mijozga portal havolasini yuboradi. Telegram, WhatsApp va chat ulanganda shu yerda paydo bo'ladi.",
+        "emptyTitle": "Kanallar ulanmagan",
+        "emptyText": "Mijozlar portal, vidjet va pochta orqali yozadi.",
+        "listLabel": "Aloqa kanallari",
+        "columns": {
+          "name": "Nomi",
+          "kind": "Turi",
+          "state": "Holati",
+          "month": "30 kunda",
+          "last": "Oxirgi xabar",
+          "actions": "Amal"
+        },
+        "kinds": {
+          "telegram_bot": "Telegram: bot",
+          "whatsapp_number": "WhatsApp: raqam",
+          "webchat_site": "Saytdagi chat",
+          "pbx": "Telefoniya",
+          "test": "Kanal o'rinbosari"
+        },
+        "states": {
+          "active": "ishlamoqda",
+          "disabled": "o'chirilgan"
+        },
+        "messages": "{count, plural, one {# ta xabar} other {# ta xabar}}",
+        "never": "hali bo'lmagan",
+        "enable": "Yoqish",
+        "disable": "O'chirish",
+        "enableOf": "{name} kanalini yoqish",
+        "disableOf": "{name} kanalini o'chirish",
+        "done": {
+          "status": "Kanal holati o'zgartirildi."
+        },
+        "errors": {
+          "forbidden": "Kanallarni faqat portal administratori o'zgartiradi.",
+          "stale_session": "Kirishni qayta tasdiqlang: sozlamalarni o'zgartirish uchun kirish 15 daqiqadan eski bo'lmasligi kerak.",
+          "invalid_input": "Ma'lumotlarni tekshiring va qaytadan urinib ko'ring.",
+          "not_found": "Kanal topilmadi.",
+          "test_channel_off": "Bu stendda kanal o'rinbosari o'chirilgan."
+        },
+        "test": {
+          "title": "Kanal o'rinbosari",
+          "name": "Nomi",
+          "defaultName": "Kanal o'rinbosari",
+          "submit": "O'rinbosarni ulash",
+          "created": "O'rinbosar ulandi. Vebxuk manzili bir marta ko'rsatiladi: uni saqlang.",
+          "address": "Vebxuk manzili",
+          "copy": "Nusxalash",
+          "copied": "Nusxalandi"
+        }
       }
     },
     "queues": {
@@ -3351,7 +3407,18 @@
           "fallback": "Shablon rus tilida qo'yildi: murojaat tiliga tarjima yo'q."
         },
         "sendNext": "Yuborish va keyingisiga",
-        "saveNoteNext": "Saqlash va keyingisiga"
+        "saveNoteNext": "Saqlash va keyingisiga",
+        "channel": {
+          "field": "Kanal",
+          "portalOnly": "Faqat portal",
+          "portalAlways": "Portalda javob har doim ko'rinadi"
+        },
+        "channelReasons": {
+          "account_disabled": "kanal o'chirilgan",
+          "thread_blocked": "mijoz bu kanalda mavjud emas",
+          "thread_closed": "suhbat yopilgan",
+          "window_closed": "javob oynasi yopilgan"
+        }
       },
       "line": "Liniya: {line}",
       "pickupDue": "Ishga olish muddati: {time}",
@@ -3632,6 +3699,24 @@
           "invalid_input": "Nimani tuzatish kerakligini yozing: 1000 belgigacha.",
           "other": "Maqolani belgilab bo'lmadi. Yana urinib ko'ring."
         }
+      },
+      "delivery": {
+        "state": "{channel}: {state}",
+        "channels": {
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "webchat": "Chat",
+          "test": "Kanal o'rinbosari"
+        },
+        "states": {
+          "queued": "navbatda",
+          "sent": "yuborildi",
+          "delivered": "yetkazildi",
+          "read": "o'qildi",
+          "failed": "yetkazishda xato",
+          "skipped": "yuborilmadi"
+        },
+        "failedHint": "Kanalga xabar yetkazilmadi. Javob mijozga portalda ko'rinadi, kerak bo'lsa boshqa kanalni tanlang."
       }
     },
     "playbooks": {

@@ -11,7 +11,21 @@ import { useEffect, useRef } from 'react';
 
 const STEP_MS = 60_000;
 
-export function StaffActivity({ touch }: { touch: () => Promise<boolean> }) {
+export function StaffActivity({ touch, passwordAccessUntil }: { touch: () => Promise<boolean>; passwordAccessUntil?: number }) {
+  useEffect(() => {
+    if (passwordAccessUntil === undefined) return;
+    const refreshIfExpired = () => {
+      if (Date.now() >= passwordAccessUntil) window.location.reload();
+    };
+    const timer = window.setTimeout(refreshIfExpired, Math.max(0, passwordAccessUntil - Date.now()));
+    window.addEventListener('pageshow', refreshIfExpired);
+    document.addEventListener('visibilitychange', refreshIfExpired);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pageshow', refreshIfExpired);
+      document.removeEventListener('visibilitychange', refreshIfExpired);
+    };
+  }, [passwordAccessUntil]);
   const touchRef = useRef(touch);
   useEffect(() => {
     touchRef.current = touch;

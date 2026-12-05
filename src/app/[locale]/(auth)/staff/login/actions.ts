@@ -46,6 +46,7 @@ export async function staffLoginAction(_previous: StaffLoginState, formData: For
     if (result.step === 'error')
       return { step: 'credentials', error: await errorText(result.code, result.retryAfterSec) };
     if (result.step === 'enroll') return { step: 'enroll', secret: result.secret, qr: result.qr };
+    if (result.step === 'signed_in') redirect(safeReturnPath(formData.get('next'), `/${await getLocale()}/agent`));
     return { step: 'code' };
   }
 

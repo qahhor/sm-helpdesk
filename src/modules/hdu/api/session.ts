@@ -2,6 +2,7 @@ import 'server-only';
 import { FRESH_SIGN_IN_SEC, type StaffContext } from '@/modules/hdc/api';
 import { markSessionActive, revokeSessionById } from '../core/sessions';
 import { findStaff } from '../core/staff';
+import { hasLocalPasswordSession, localPasswordWindow } from '../core/local-demo-password';
 import { logEvent } from '@/lib/log';
 import { STAFF_ACTIVITY_STEP_SEC, STAFF_IDLE_SEC, STAFF_SESSION_TTL_SEC, type StaffRole } from '../pref';
 import type { SessionData } from './request';
@@ -56,7 +57,13 @@ export async function resolveStaff(session: SessionData | null, now: Date): Prom
   if (!staff || staff.state !== 'active' || staff.role === 'agent_bot') return { denied: 'not_staff' };
   // Сессия после одного пароля годится только для подключения второго фактора. Проверяется сама сессия:
   // признак учётной записи появляется и у сессии, открытой паролем до подключения в другом браузере.
-  if (!session.user.twoFactorEnabled || !session.session.secondFactorAt) return { denied: 'no_second_factor' };
+  const actor = { type: 'staff' as const, userId: session.user.id, staffRole: staff.role };
+  let passwordAccessUntil: number | undefined;
+  if (!session.user.twoFactorEnabled || !session.session.secondFactorAt) {
+    const window = localPasswordWindow(session.user.email, now);
+    if (!window || window.userId !== actor.userId || window.role !== staff.role || !await hasLocalPasswordSession(actor, session.session.id, window.until)) return { denied: 'no_second_factor' };
+    passwordAccessUntil = window.until.getTime();
+  }
   if (now.getTime() - session.session.createdAt.getTime() > STAFF_SESSION_TTL_SEC * 1000) {
     await revokeSessionById(session.session.id);
     return { denied: 'expired' };
@@ -66,7 +73,8 @@ export async function resolveStaff(session: SessionData | null, now: Date): Prom
     return { denied: 'idle' };
   }
   return {
-    actor: { type: 'staff', userId: session.user.id, staffRole: staff.role },
+    actor,
+    ...(passwordAccessUntil !== undefined && { passwordAccessUntil }),
     user: { id: session.user.id, name: session.user.name, email: session.user.email },
     isLead: staff.isLead,
     freshAuthAt: session.session.freshAuthAt,

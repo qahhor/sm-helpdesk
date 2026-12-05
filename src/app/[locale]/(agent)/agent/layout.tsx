@@ -39,7 +39,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
       }
     >
       {/* Срок бездействия 30 минут: отметку шлют только действия человека (план M9, решение 8). */}
-      <StaffActivity touch={staffActivityAction} />
+      <StaffActivity touch={staffActivityAction} passwordAccessUntil={staff.passwordAccessUntil} />
       {/* Экран ошибки рабочего места ведёт сотрудника в рабочее место, а не в кабинет клиента (проверка интерфейса, U6). */}
       <ErrorTextsProvider value={{ title: e('title'), text: e('text'), retry: e('retry'), home: e('agentHome'), homeHref: `/${locale}/agent` }}>{children}</ErrorTextsProvider>
     </AgentShell>

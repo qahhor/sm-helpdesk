@@ -14,6 +14,12 @@ import { provisionForLibrary, resolveUserForLibrary } from './smartup';
 const createAuth = (deps: AuthDeps) => betterAuth(buildAuthOptions(deps));
 export type Auth = ReturnType<typeof createAuth>;
 
+/** Профиль проверки пароля для локального Docker. HTTP-обработчик у этого экземпляра не публикуется. */
+export function localDemoPasswordProvider(auth: Auth) {
+  const provider = betterAuth({ ...auth.options, plugins: [] });
+  return provider.api.signInEmail;
+}
+
 /** Части настроек, которые подключают другие файлы модуля: письма и вход через Smartup. */
 export type AuthHandlers = Pick<AuthDeps, 'sendMagicLink' | 'resolveUser' | 'provisionUser'>;
 

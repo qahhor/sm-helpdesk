@@ -43,3 +43,23 @@ test('настройки замера: три замера, телефон по 
   const login = lighthouseConfig({ set: 'client', urls: ['http://localhost:3100/ru/login'], chromePath: '/bin/chrome' });
   expect(login.ci.collect.settings.extraHeaders).toBeUndefined();
 });
+
+// Публичная справка (веха KA, решение 5 плана; ТЗ 18.15): статья на телефоне не ниже 90, SEO не ниже 95, доступность
+// как в 8.9, показатели Core Web Vitals в зелёной зоне; все пороги ошибки.
+test('public set asserts performance 0.90, SEO 0.95, accessibility 0.95 and green Core Web Vitals as errors, on a phone', () => {
+  expect(assertionsFor('public')).toEqual({
+    'categories:performance': ['error', { minScore: 0.9, aggregationMethod: 'median' }],
+    'categories:accessibility': ['error', { minScore: 0.95, aggregationMethod: 'median' }],
+    'categories:seo': ['error', { minScore: 0.95, aggregationMethod: 'median' }],
+    'largest-contentful-paint': ['error', { maxNumericValue: 2500, aggregationMethod: 'median' }],
+    'cumulative-layout-shift': ['error', { maxNumericValue: 0.1, aggregationMethod: 'median' }],
+    'total-blocking-time': ['error', { maxNumericValue: 200, aggregationMethod: 'median' }],
+  });
+  const config = lighthouseConfig({ set: 'public', urls: ['http://localhost:3100/ru/kb'], chromePath: '/bin/chrome' });
+  expect(config.ci.collect.settings.onlyCategories).toEqual(['performance', 'accessibility', 'seo']);
+  expect(config.ci.collect.settings.preset).toBeUndefined();
+  expect(config.ci.collect.settings.extraHeaders).toBeUndefined();
+  // Пороги кабинета не меняются.
+  expect(assertionsFor('client')['categories:performance']).toEqual(['error', { minScore: 0.85, aggregationMethod: 'median' }]);
+  expect(lighthouseConfig({ set: 'client', urls: [], chromePath: '' }).ci.collect.settings.onlyCategories).toEqual(['performance', 'accessibility']);
+});

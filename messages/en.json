@@ -7365,7 +7365,8 @@
     "brand": "Help",
     "meta": {
       "title": "Smartup Help",
-      "page": "{title} - Smartup Help"
+      "page": "{title} - Smartup Help",
+      "sectionDescription": "Articles of the \"{name}\" section in Smartup help: instructions and answers to common questions."
     },
     "home": {
       "title": "How can we help?",

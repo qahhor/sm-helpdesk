@@ -31,7 +31,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(public)/releases/[version]', path: '/ru/releases/99.999.9999', who: 'guest', status: 404 },
   { route: '[locale]/(portal)/help/releases', path: '/ru/help/releases', who: 'client', walk: true },
   { route: '[locale]/(portal)/help/releases/[version]', path: '/ru/help/releases/99.999.9999', who: 'client', status: 404 },
-  { route: '[locale]/(embed)/embed/whats-new', path: '/ru/embed/whats-new', who: 'guest', embedKey: true },
+  { route: '[locale]/(embed)/embed/whats-new', path: '/ru/embed/whats-new?key={embedKey}', who: 'guest', embedKey: true },
   // Рабочее место сотрудника.
   { route: `${A}`, path: '/ru/agent', who: 'admin', walk: true },
   { route: `${A}/account`, path: '/ru/agent/account', who: 'admin' },

@@ -7365,7 +7365,8 @@
     "brand": "Yordam",
     "meta": {
       "title": "Smartup yordami",
-      "page": "{title} - Smartup yordami"
+      "page": "{title} - Smartup yordami",
+      "sectionDescription": "Smartup yordamidagi «{name}» bo'limi maqolalari: yo'riqnomalar va ko'p beriladigan savollarga javoblar."
     },
     "home": {
       "title": "Qanday yordam kerak?",

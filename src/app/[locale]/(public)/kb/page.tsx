@@ -12,7 +12,9 @@ import { absoluteUrl, indexHomes, languageLinks, publicHomePath } from '@/module
 export async function generateMetadata() {
   const locale = (await getLocale()) as Locale;
   const base = getEnv().HUB_URL;
-  return { alternates: { canonical: absoluteUrl(base, publicHomePath(locale)), languages: languageLinks(base, indexHomes().filter(page => page.key === 'help')) } };
+  // Описание для выдачи поисковиков (приёмка KA: Lighthouse SEO, meta-description).
+  const t = await getTranslations('kbReader');
+  return { description: t('home.lead'), alternates: { canonical: absoluteUrl(base, publicHomePath(locale)), languages: languageLinks(base, indexHomes().filter(page => page.key === 'help')) } };
 }
 
 // Главная открытой справки (ТЗ 18.9; веха K3, задача Б1): заголовок, место строки поиска и разделы публичных
@@ -29,7 +31,8 @@ export default async function KbHomePage() {
       <section className="flex flex-col gap-3" data-testid="reader-hero">
         <h1 className="text-3xl font-bold wrap-anywhere">{t('home.title')}</h1>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
-        <a href={`/${locale}/releases`} className="text-link underline">{releases('title')}</a>
+        {/* Цель касания не меньше 44 px и не шире текста (приёмка KA, kb-reading.spec.ts). */}
+        <a href={`/${locale}/releases`} className="inline-flex min-h-11 items-center self-start text-link underline">{releases('title')}</a>
         <SearchSlot>
           {/* Ориентир "поиск" на странице один: строка в шапке (находка U-M2). */}
           <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} landmark={false} />

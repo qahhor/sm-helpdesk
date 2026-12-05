@@ -93,7 +93,7 @@ test('publisher publishes own draft in Clients in one step as in stage 1', async
   expect((await audit('kb.review_approved')).map((r) => r.diff)).toEqual([expect.objectContaining({ self: true })]);
 });
 
-test('scheduled version is visible to staff and not to the client until its time', async () => {
+test('K-I15: scheduled version is visible to staff and not to the client until its time', async () => {
   const { d, publisher } = await published('Прежний текст');
   const author = await member('agent_l1');
   const v2 = await editPublished(author, d, 'Новый текст');

@@ -51,7 +51,7 @@ const table = (articleId: string) =>
 const notices = (kind: string) => pools.root.query(`select user_id, payload from hdn_notifications where kind = $1 order by created_on, user_id`, [kind]).then((r) => r.rows);
 const read = (actor: Parameters<typeof asActor>[1], sql: string) => asActor(pools.app, actor, (c) => c.query(sql)).then((r) => r.rows);
 
-test("client reads another client's pending comment: zero rows", async () => {
+test("K-I12: client reads another client's pending comment: zero rows", async () => {
   const d = await article('clients');
   const a = await clientCtx(f.aUser);
   const { commentId } = await addComment(a, { number: d.number, locale: 'ru', body: 'Шаг 2 не сработал на складе Б' });

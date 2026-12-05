@@ -6,7 +6,7 @@ import { ReleaseContent } from '@/ui/reader/ReleaseContent';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
 import { absoluteUrl, languageLinks, publicLocations, publicReleasePath, publicReleasesPath } from '@/modules/hdk/api/public';
-import { breadcrumbGraph, StructuredData } from '@/ui/reader/StructuredData';
+import { breadcrumbGraph, releaseGraph, StructuredData } from '@/ui/reader/StructuredData';
 import { cache } from 'react';
 
 const load = cache((version: string, locale: string) => publicRelease({ version, locale }));
@@ -31,8 +31,7 @@ export default async function PublicReleasePage({ params }: { params: Promise<{ 
   const base = getEnv().HUB_URL;
   const url = absoluteUrl(base, publicReleasePath(release.locale, release.version));
   return <>
-    {locale === release.locale && <StructuredData nodes={[{ '@type': 'TechArticle', headline: release.title, inLanguage: locale, url, version: release.version,
-      description: release.intro || undefined, datePublished: new Date(release.releasedAt).toISOString() },
+    {locale === release.locale && <StructuredData nodes={[releaseGraph({ title: release.title, locale, url, version: release.version, intro: release.intro, releasedAt: release.releasedAt }),
       breadcrumbGraph([{ name: t('releaseReader.title'), url: absoluteUrl(base, publicReleasesPath(locale)) }, { name: release.title, url }])]} />}
     <Link href="/releases" className="text-link underline">{t('releaseReader.back')}</Link>
     <ReleaseContent release={release} labels={t.raw('releaseReader')} />

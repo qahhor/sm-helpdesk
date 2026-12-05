@@ -32,7 +32,7 @@ afterEach(() => {
 
 const status = (ref: string | number, fileId: string) => publicArticleFileResponse({ ref: String(ref), fileId }).then((response) => response.status);
 
-test('image of an internal article is not found without sign-in', async () => {
+test('K-I11: image of an internal article is not found without sign-in', async () => {
   const open = await uploadImage(staff, storage);
   const secret = await uploadImage(staff, storage);
   const pub = await article(staff, { title: 'Как открыть отчёт', doc: docWith({ images: [{ fileId: open.mediaId }] }) });

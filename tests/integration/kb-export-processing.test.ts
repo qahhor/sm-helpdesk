@@ -48,7 +48,7 @@ test('доступ отменён после запроса: обработчи�
   expect(storage.objects.size).toBe(0);
 });
 
-test('состав выгрузки раздела, владелец, повторная проверка и срок файла', async () => {
+test('K-I9: состав выгрузки раздела без внутренней статьи, владелец, повторная проверка и срок файла', async () => {
   const f = await seedTwoOrgs();
   const staff = await readerStaff();
   const top = await section(staff, 'help', { ru: 'Продажи' });

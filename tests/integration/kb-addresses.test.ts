@@ -104,7 +104,7 @@ test('renamed section keeps its old address through hdk_redirects', async () => 
   expect((await clientHelpHome(client, { locale: 'ru' })).spaces.map((space) => space.code)).toEqual(['help', 'clients']);
 });
 
-test('redirect to an internal or client article answers null for a visitor and never returns the title', async () => {
+test('K-I14: redirect to an internal or client article answers null for a visitor and never returns the title', async () => {
   const pub = await article(staff, { title: 'Как открыть отчёт' });
   const cli = await article(staff, { title: 'Тайная сверка банка', audience: 'clients' });
   const int = await article(staff, { title: 'Тайная памятка линии', audience: 'internal' });

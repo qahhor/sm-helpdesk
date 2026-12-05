@@ -7,6 +7,7 @@ import { type AnswerDeps, offeredParts } from '@/modules/hdk/api/answer';
 import { handleKbAnswerRequest, type KbAnswerDeps } from '@/modules/hdk/api/answer-http';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
+import { signEmbedToken } from '@/modules/hdu/core/embed-token';
 import { pools } from './helpers/db';
 import type { Draft } from './helpers/kb-flow';
 import { article, docWith, readerStaff } from './helpers/kb-reader';
@@ -130,6 +131,35 @@ test('cabinet: a question of a client whose organization has AI processing off n
   expect(stub.calls).toHaveLength(0);
   expect((await pools.root.query(`select count(*)::int as n from hda_runs where purpose in ('kb_answer', 'kb_answer_public')`)).rows[0].n).toBe(0);
   expect((await pools.root.query(`select count(*)::int as n from hdk_answers`)).rows[0].n).toBe(0);
+});
+
+test('widget: a question of a client whose organization has AI processing off never reaches the model', async () => {
+  // Сверка уточнений ТЗ 1.3 (05.12.2026): отказ организации от AI в ответах справки был проверен только для кабинета.
+  // Виджет идёт своим путём (токен виджета, withEmbedRequest), поэтому проверяется отдельно, с контролем: пока AI включён,
+  // тот же токен ставит ответ в очередь, значит, отказ дальше даёт именно выключенный AI, а не токен.
+  await pools.root.query(`update hdu_servers set context_key_mode = 'jwks', context_jwks_url = 'https://keys.smartup.example/jwks' where server_id = $1`, [f.server.serverId]);
+  const token = await signEmbedToken({ userId: f.aUser.userId, orgId: f.orgA.orgId, serverId: f.server.serverId, platform: 'web' }, { secret: process.env.EMBED_TOKEN_SECRET as string, issuer: process.env.HUB_URL as string });
+  const widget = { authorization: `Bearer ${token}` };
+  const control = await handleKbAnswerRequest(post('widget', { question: 'Как закрыть смену в кассе?', locale: 'ru' }, widget), deps(null));
+  expect(control.status).toBe(200);
+  expect(((await control.json()) as { status: string }).status).toBe('pending');
+  jobs.sent.length = 0;
+  const answersBefore = (await pools.root.query(`select count(*)::int as n from hdk_answers`)).rows[0].n as number;
+
+  const stub = new StubAiClient();
+  setAiClientForTests(stub);
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
+  await pools.root.query(`delete from hdc_rate_limits`);
+  const asked = await handleKbAnswerRequest(post('widget', { question: 'Как закрыть смену в кассе сегодня?', locale: 'ru' }, widget), deps(null));
+  expect(asked.status).toBe(200);
+  const body = (await asked.json()) as { status: string; articles: { number: number }[] };
+  expect(body.status).toBe('no_answer');
+  expect(body.articles.map((a) => a.number)).toContain(clients.number);
+  expect(jobs.sent.filter((job) => job.name === 'kb.answer')).toHaveLength(0);
+  await runJobs();
+  expect(stub.calls).toHaveLength(0);
+  expect((await pools.root.query(`select count(*)::int as n from hda_runs where purpose in ('kb_answer', 'kb_answer_public')`)).rows[0].n).toBe(0);
+  expect((await pools.root.query(`select count(*)::int as n from hdk_answers`)).rows[0].n).toBe(answersBefore);
 });
 
 test('a question with an unknown search log entry is answered as usual, without the link', async () => {

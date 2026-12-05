@@ -18,6 +18,7 @@ import {
   parseNumber,
   postStaffMessage,
   removeTicketTag,
+  listPresence,
   type PresenceEntry,
   returnToL1,
   saveDraft,
@@ -280,6 +281,17 @@ export async function presenceAction(input: { number: number; mode: 'viewing' | 
   const staff = await requireStaffActor();
   try {
     return await syncPresence(staff, input);
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    return [];
+  }
+}
+
+/** Список коллег на обращении без отметки своего присутствия: по сигналу потока "присутствие" (веха C0). */
+export async function presenceListAction(input: { number: number }): Promise<PresenceEntry[]> {
+  const staff = await requireStaffActor();
+  try {
+    return await listPresence(staff, input.number);
   } catch (error) {
     if (!isHdtError(error)) throw error;
     return [];

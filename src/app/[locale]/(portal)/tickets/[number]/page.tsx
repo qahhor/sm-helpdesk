@@ -28,6 +28,8 @@ import { acceptOf, STATUS_TONE } from '../status';
 import { switchToTicketAction } from './actions';
 import { AiMessage } from './AiMessage';
 import { AiThinking } from './AiThinking';
+import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
+import { ticketStreamUrl } from '@/ui/realtime/live';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
 import { StatusLine } from './StatusLine';
@@ -292,7 +294,9 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           {entries.map((entry) => (
             <div key={entry.key}>{entry.node}</div>
           ))}
-          {ticket.aiThinking && <AiThinking createdOn={ticket.createdOn.toISOString()} labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
+          {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
+          {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
+          <LiveRefresh url={ticketStreamUrl(ticket.number)} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
         </CardContent>
       </Card>
 

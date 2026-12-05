@@ -37,7 +37,10 @@
 		}
 	}
 
-	encode zstd gzip
+	# Поток событий рабочего места (веха C0, ТЗ 19.9, 19.15): без сжатия, иначе ответ копится и событие не доходит до
+	# браузера за 2 секунды. Ответ text/event-stream reverse_proxy отдаёт сразу, без накопления.
+	@compressible not path /api/stream
+	encode @compressible zstd gzip
 	# Импорт разбирает пакет до 25 МиБ в портале. На остальных адресах вложения идут напрямую в хранилище.
 	@kb_import {
 		method POST

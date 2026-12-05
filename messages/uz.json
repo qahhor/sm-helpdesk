@@ -462,7 +462,11 @@
         "mergedHidden": "Murojaat xuddi shu mavzudagi boshqa murojaat bilan birlashtirildi.",
         "createdByStaff": "Bu murojaatni qo'ng'irog'ingiz yoki xatingiz bo'yicha qo'llab-quvvatlash xodimi yaratgan.",
         "problemUpdate": "Ma'lum muammo bo'yicha yangilanish",
-        "createdNote": "{number} murojaati yaratildi."
+        "createdNote": "{number} murojaati yaratildi.",
+        "live": {
+          "fresh": "Murojaatda yangilik bor.",
+          "refresh": "Ko'rsatish"
+        }
       },
       "files": {
         "add": "Fayl yoki skrinshot",
@@ -3128,7 +3132,11 @@
       "anyTag": "Barcha teglar",
       "byTag": "{name} tegi bor murojaatlarni ko'rsatish",
       "searchTruncated": "Eng mos natijalar ko'rsatilgan. Qolganlarini topish uchun so'rovni aniqlashtiring.",
-      "aiReason": "Topshirildi: {reason}"
+      "aiReason": "Topshirildi: {reason}",
+      "live": {
+        "fresh": "Yangi murojaatlar bor.",
+        "refresh": "Ro'yxatni yangilash"
+      }
     },
     "ticket": {
       "files": "Fayllar",
@@ -3717,6 +3725,10 @@
           "skipped": "yuborilmadi"
         },
         "failedHint": "Kanalga xabar yetkazilmadi. Javob mijozga portalda ko'rinadi, kerak bo'lsa boshqa kanalni tanlang."
+      },
+      "live": {
+        "fresh": "Murojaatda yangilik bor. Javob maydonidagi matn qoralamada saqlanadi.",
+        "refresh": "Ko'rsatish"
       }
     },
     "playbooks": {

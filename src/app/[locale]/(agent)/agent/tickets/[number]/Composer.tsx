@@ -214,6 +214,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       className={cn('flex flex-col gap-3 rounded-card border p-4', internal ? 'border-warning bg-warning-bg' : 'border-border bg-card')}
       data-mode={internal ? 'note' : 'reply'}
       data-ready={ready ? '' : undefined}
+      // Пока в поле есть текст, страница не перечитывается сама по сигналу потока (веха C0): появляется плашка.
+      data-live-dirty={body.trim() !== '' ? '' : undefined}
     >
       <input type="hidden" name="number" value={number} />
       <input type="hidden" name="seenVersion" value={version} />

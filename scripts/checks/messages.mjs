@@ -145,7 +145,8 @@ const CLIENT_ONLY = {
   uz: [...whole('SLA'), ...prefix('tiket', 'eskalatsiya')],
 };
 // Справку читают посетитель и клиент (вехи K3 и K4, задача 0): её пространства имён подчиняются тем же правилам слов.
-const CLIENT_NAMESPACES = new Set(['common', 'client', 'auth', 'mail', 'bot', 'kb', 'kbReader', 'kbFeedback', 'kbComments']);
+// Сообщения бота в каналах связи (веха C0) тоже читает клиент.
+const CLIENT_NAMESPACES = new Set(['common', 'client', 'auth', 'mail', 'bot', 'channels', 'kb', 'kbReader', 'kbFeedback', 'kbComments']);
 /**
  * Экраны читателя справки: одно понятие одним словом (голос 8.13). Справка по-узбекски Yordam (glossary.csv; проход
  * исправлений K3 и K4, находка U-M9). В рабочем месте ma'lumotnoma значит справочник модулей и там допустимо.

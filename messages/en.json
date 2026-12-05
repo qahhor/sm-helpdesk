@@ -462,7 +462,11 @@
         "mergedHidden": "This request was merged with another request on the same topic.",
         "createdByStaff": "A support agent created this request after your call or message.",
         "problemUpdate": "Known problem update",
-        "createdNote": "Request {number} has been created."
+        "createdNote": "Request {number} has been created.",
+        "live": {
+          "fresh": "There is something new in your request.",
+          "refresh": "Show"
+        }
       },
       "files": {
         "add": "File or screenshot",
@@ -3128,7 +3132,11 @@
       "anyTag": "All tags",
       "byTag": "Show tickets tagged {name}",
       "searchTruncated": "Showing the best matches. Refine the search to find the rest.",
-      "aiReason": "Handed over: {reason}"
+      "aiReason": "Handed over: {reason}",
+      "live": {
+        "fresh": "There are new tickets.",
+        "refresh": "Refresh the list"
+      }
     },
     "ticket": {
       "files": "Files",
@@ -3717,6 +3725,10 @@
           "skipped": "not sent"
         },
         "failedHint": "The message was not delivered to the channel. The customer sees the reply in the portal; choose another channel if needed."
+      },
+      "live": {
+        "fresh": "There is something new in this ticket. Your reply text is kept as a draft.",
+        "refresh": "Show"
       }
     },
     "playbooks": {
@@ -7592,20 +7604,20 @@
   },
   "channels": {
     "bot": {
-      "created": "Ticket SUP-{number} created. We will reply here and in the portal.",
+      "created": "Request SUP-{number} created. We will reply here and in the portal.",
       "createdGuest": "Your request is registered as SUP-{number}. A support agent will contact you.",
-      "askOne": "Is this about ticket SUP-{number} \"{title}\" or a new question?",
-      "askMany": "Which ticket is this message about?",
+      "askOne": "Is this about request SUP-{number} \"{title}\" or a new question?",
+      "askMany": "Which request is this message about?",
       "buttonTicket": "SUP-{number}: {title}",
       "buttonNew": "New question",
       "choiceExpired": "This choice has expired. Please send your message again.",
       "disabled": "This channel is not accepting messages right now. Please write to us in the portal.",
       "noAccess": "This account cannot use support through this channel. Please write to us in the portal.",
-      "fileTooLarge": "Files over {mb} MB cannot be sent through this channel. Upload the file to your ticket in the portal.",
+      "fileTooLarge": "Files over {mb} MB cannot be sent through this channel. Upload the file to your request in the portal.",
       "fileRejected": "This file type is not accepted. The allowed types are listed in the portal.",
-      "notFound": "Ticket not found.",
-      "myEmpty": "You have no open tickets.",
-      "myTitle": "Your open tickets:",
+      "notFound": "Request not found.",
+      "myEmpty": "You have no open requests.",
+      "myTitle": "Your open requests:",
       "myLine": "SUP-{number} \"{title}\": {status}",
       "status": "SUP-{number} \"{title}\": {status}",
       "filesInPortal": "The files for this reply are in the portal.",

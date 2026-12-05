@@ -49,13 +49,14 @@ export function topicKey(text: string): string {
 }
 
 /** Одно появление темы: источник, текст после маски данных, язык, модуль и время. */
-export type TopicHit = { source: GapSource; text: string; locale: Locale; moduleId: string | null; on: Date };
+/** visitor: поиск посетителя открытой справки (вид спрашивающего public); у остальных появлений ложь или нет. */
+export type TopicHit = { source: GapSource; text: string; locale: Locale; moduleId: string | null; on: Date; visitor?: boolean };
 /** Тема с числом появлений: текст и язык последнего появления, до пяти разных текстов примерами (свежие первыми). */
-export type TopicGroup = { source: GapSource; moduleId: string | null; topicKey: string; topic: string; locale: Locale; count: number; lastSeenOn: Date; examples: string[] };
+export type TopicGroup = { source: GapSource; moduleId: string | null; topicKey: string; topic: string; locale: Locale; count: number; lastSeenOn: Date; examples: string[]; agentVisible: boolean };
 
 /**
  * Сгруппировать появления по источнику, модулю и ключу темы. Появление без значащих слов пропускается. Порядок групп
- * по первому появлению во входе.
+ * по первому появлению во входе. agentVisible: все появления группы это поиск посетителя (решение 0259, уточнение 11).
  */
 export function groupTopics(hits: readonly TopicHit[]): TopicGroup[] {
   const groups = new Map<string, TopicGroup & { texts: { text: string; on: Date }[] }>();
@@ -66,10 +67,11 @@ export function groupTopics(hits: readonly TopicHit[]): TopicGroup[] {
     const id = `${hit.source}\n${hit.moduleId ?? ''}\n${key}`;
     const group = groups.get(id);
     if (!group) {
-      groups.set(id, { source: hit.source, moduleId: hit.moduleId, topicKey: key, topic: text, locale: hit.locale, count: 1, lastSeenOn: hit.on, examples: [], texts: [{ text, on: hit.on }] });
+      groups.set(id, { source: hit.source, moduleId: hit.moduleId, topicKey: key, topic: text, locale: hit.locale, count: 1, lastSeenOn: hit.on, examples: [], agentVisible: hit.visitor === true, texts: [{ text, on: hit.on }] });
       continue;
     }
     group.count += 1;
+    if (hit.visitor !== true) group.agentVisible = false;
     group.texts.push({ text, on: hit.on });
     if (hit.on.getTime() > group.lastSeenOn.getTime()) Object.assign(group, { topic: text, locale: hit.locale, lastSeenOn: hit.on });
   }

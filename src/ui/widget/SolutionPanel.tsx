@@ -25,7 +25,7 @@ export function SolutionPanel({ reference, sessionId, onBack }: { reference: str
 
   useEffect(() => {
     let live = true;
-    w.request(`/api/embed/solutions/${encodeURIComponent(reference)}?locale=${w.locale}`)
+    w.request(`/api/embed/solutions/${encodeURIComponent(reference)}?locale=${w.locale}&s=${encodeURIComponent(sessionId)}`)
       .then(async (response) => (response.ok ? ((await response.json()) as Loaded) : ({ kind: 'missing' } as const)))
       .catch(() => ({ kind: 'missing' }) as const)
       .then((loaded) => live && setPage(loaded));

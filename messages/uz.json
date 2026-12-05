@@ -2861,6 +2861,8 @@
           "create_report": "«Xulosalar» bo'limiga xulosa",
           "code_catalog_upsert": "Kod skanerlash hisobotini xatolar katalogiga",
           "search_code_catalog": "Koddan saqlangan xulosalar",
+          "list_kb_gaps": "Bilimdagi bo'shliqlar, so'rov namunalarisiz",
+          "draft_article": "Maqola qoralamasi: yechim, yo'riqnoma, savol-javob",
           "submit_code_analysis": "Murojaatni kod bo'yicha tahlil qaydi"
         },
         "eventParent": {
@@ -4094,7 +4096,9 @@
         "updated": "O'zgartirilgan",
         "assistant": "Yordamchi javoblari",
         "staffUseful": "Xodimlarga foydali",
-        "verifiedUntil": "Dolzarbligi tekshirilgan sana"
+        "verifiedUntil": "Dolzarbligi tekshirilgan sana",
+        "views": "Ko'rishlar",
+        "afterReading": "O'qigandan keyingi murojaatlar"
       },
       "locales": {
         "ru": "Ruscha",
@@ -4116,7 +4120,7 @@
         "title": "Barcha yechimlar",
         "emptyTitle": "Yechim topilmadi",
         "emptyText": "Filtrlarni o'zgartiring yoki yangi yechim yarating.",
-        "countsHint": "Ko'rsatilgan: yechim maslahatda necha marta bo'lgani. «Yordam berdi» va «Yordam bermadi»ni mijozlar yechim sahifasida belgilaydi. 10 va undan ortiq belgida «yordam bermadi» 40% dan oshsa, yechim qayta ko'rib chiqishga tushadi."
+        "countsHint": "Ko'rishlar: maqola necha marta ochilgani. Ko'rsatilgan: yechim maslahatda necha marta bo'lgani. «Yordam berdi» va «Yordam bermadi»ni o'quvchilar maqola sahifasida belgilaydi. O'qigandan keyingi murojaatlar: maqola ochilgan o'sha maslahat sessiyasida yaratilgan murojaatlar. Yordamchi javoblari: shu maqola bilan birinchi liniya va ma'lumotnoma javoblari. Butun davr uchun 10 va undan ortiq belgida «yordam bermadi» 40% dan oshsa, yechim qayta ko'rib chiqishga tushadi."
       },
       "filters": {
         "label": "Yechimlar filtrlari",
@@ -4393,7 +4397,10 @@
       },
       "flowLocked": "Maqola «{state}» holatida: kelishuv davomida matn o'zgarmaydi. Kelishuv amallari quyida.",
       "verification": "Dolzarblikni tekshirish kerak",
-      "expired": "muddati o'tgan"
+      "expired": "muddati o'tgan",
+      "periodLabel": "Davr bo'yicha ko'rsatkichlar",
+      "periodNote": "Ikkala jadvaldagi raqamlar davr uchun: {period}. Davr quyidagi filtrlarda tanlanadi.",
+      "noMetrics": "Ma'lumot yo'q: maqola makonida taqrizchi darajasi kerak"
     },
     "ideas": {
       "title": "G'oyalar",
@@ -5405,7 +5412,13 @@
           }
         },
         "blocksCount": "{count, plural, one {# blok} other {# blok}}",
-        "block": "Qayta ishlatiladigan blok"
+        "block": "Qayta ishlatiladigan blok",
+        "attention": {
+          "title": "E'tibor talab qiladi",
+          "text": "{count, plural, =0 {E'tibor talab qiladigan maqolalaringiz yo'q.} other {# ta maqolangiz e'tibor talab qiladi.}}",
+          "open": "Ro'yxatni ochish",
+          "textMore": "{count} tadan ortiq maqolangiz e'tibor talab qiladi."
+        }
       },
       "flow": {
         "states": {
@@ -6149,6 +6162,7 @@
         },
         "draft": "Qoralama №{number}",
         "draftHidden": "Qoralama yaratilgan",
+        "agentDraft": "AI qoralamasi №{number}",
         "empty": "Bunday shartlarga mos bo'shliqlar yo'q.",
         "readOnly": "Qoralama yaratish va mavzuni yopish uchun kamida bitta makonda taqrizchi darajasi kerak.",
         "forbidden": "Bo'shliqlar ro'yxati kamida bitta makonda muallif darajasiga ega xodimlarga ochiq.",
@@ -6548,6 +6562,63 @@
           "never": "Bu versiya havolalari hali tekshirilmagan.",
           "failed": "Tekshiruvni boshlab bo'lmadi. Yana urinib ko'ring."
         }
+      },
+      "metrics": {
+        "title": "Maqola ko'rsatkichlari",
+        "period": "Davr",
+        "periods": {
+          "7": "7 kun",
+          "30": "30 kun",
+          "90": "90 kun",
+          "all": "Butun davr"
+        },
+        "views": "Ko'rishlar",
+        "ratings": "O'quvchilar baholari",
+        "ratingsValue": "yordam berdi {up}, yordam bermadi {down}",
+        "shown": "Maslahatda ko'rsatilgan",
+        "helpedInSuggest": "Maslahatda yordam bergan",
+        "ticketsAfterReading": "O'qigandan keyingi murojaatlar",
+        "ticketsAfterReadingHint": "Maqola ochilgan o'sha maslahat sessiyasida yaratilgan murojaatlar hisoblanadi.",
+        "ai": "AI yordamchi ishlatgan",
+        "aiValue": "{total}: birinchi liniya {firstLine}, ma'lumotnoma javoblari {answers}",
+        "allTimeHint": "Butun davr uchun ko'rsatishlar va baholar maqola hisoblagichlaridan, qolgani voqealar saqlanadigan 13 oy uchun.",
+        "noRights": "Ko'rsatkichlarni maqola makonida taqrizchi darajasi va undan yuqori xodim ko'radi.",
+        "notCounted": "Ma'lumot yo'q",
+        "allLocales": "Raqamlar maqolaning barcha tillari bo'yicha."
+      },
+      "attention": {
+        "title": "E'tibor talab qiladi",
+        "nav": "E'tibor talab qiladi",
+        "kb": "Bilimlar",
+        "intro": "Matnni tekshirish uchun sabab bor maqolalar: \"tekshirish kerak\" belgisi, yomon natijalar, sifat tekshiruvi izohlari, ishlamaydigan havolalar, eskirgan tarjima, o'qigandan keyingi murojaatlar yoki yarim yil davomida ko'rishlar yo'q.",
+        "empty": "E'tibor talab qiladigan maqolalar yo'q.",
+        "space": "Makon",
+        "anySpace": "Barcha makonlar",
+        "reason": "Sabab",
+        "anyReason": "Barcha sabablar",
+        "mine": "Faqat mening maqolalarim",
+        "apply": "Ko'rsatish",
+        "tableLabel": "E'tibor talab qiladigan maqolalar",
+        "columns": {
+          "article": "Maqola",
+          "space": "Makon",
+          "reasons": "Sabablar",
+          "updated": "O'zgartirilgan"
+        },
+        "articleRef": "Maqola {number}",
+        "untitled": "Nomsiz",
+        "reasons": {
+          "needs_review": "Tekshirish kerak",
+          "bad_outcomes": "Ko'pincha yordam bermaydi",
+          "quality": "Sifat tekshiruvi izohlari",
+          "broken_links": "Ishlamaydigan havolalar",
+          "outdated_translation": "Tarjima eskirgan",
+          "tickets_after_reading": "O'qigandan keyingi murojaatlar",
+          "no_views": "180 kun davomida ko'rishlar yo'q"
+        },
+        "noRights": "Ro'yxatni kamida bitta makonda taqrizchi darajasi va undan yuqori xodim ko'radi.",
+        "filters": "Ro'yxat filtrlari",
+        "truncated": "Birinchi {count} ta maqola ko'rsatilgan. Qolganlarini ko'rish uchun filtrni aniqlang."
       }
     }
   },

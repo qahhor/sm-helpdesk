@@ -122,6 +122,7 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hda_agent_messages: { client: 'none', agent: 'via-view' },
   hda_agent_solutions: { client: 'none', agent: 'via-view' },
   hda_agent_candidates: { client: 'none', agent: 'via-view' },
+  hda_agent_gaps: { client: 'none', agent: 'via-view' },
   hda_agent_problems: { client: 'none', agent: 'via-view' },
   hda_agent_ideas: { client: 'none', agent: 'via-view' },
   // Сигнатуры ошибок для unsolved_signatures (задача 5, миграция 0112): без организаций, образец текста только если все
@@ -260,6 +261,7 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // статью темы меняет уровень 3, остальные колонки ему закрывает триггер (проверяет kb-gaps.test.ts). Клиенту,
   // посетителю и AI-сотруднику закрыто.
   hdk_gaps: { client: 'none', app: IUD },
+  hdk_article_views: { client: 'none', app: IUD },
   // Ответы AI по справке (веха K4, поток В, миграция 0210; KB-14, KB-46; решение 0236): вопрос после очистки,
   // показанное модели и выбор без текста статей, без пользователя, организации и адреса. Пишет, ставит итог и оценку,
   // удаляет только система; читает сотрудник с уровнем 2 (проверяет kb-answer.test.ts). Клиенту, посетителю и

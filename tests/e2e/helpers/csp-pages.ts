@@ -122,6 +122,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/kb/glossary`, path: '/ru/agent/kb/glossary', who: 'admin' },
   // Нерабочие ссылки опубликованных статей (веха K5, задача 12).
   { route: `${A}/kb/links`, path: '/ru/agent/kb/links', who: 'admin' },
+  // Статьи, требующие внимания (веха K8, KB-53).
+  { route: `${A}/kb/attention`, path: '/ru/agent/kb/attention', who: 'admin' },
   { route: `${A}/kb/imports`, path: '/ru/agent/kb/imports', who: 'admin' },
   { route: `${A}/releases`, path: '/ru/agent/releases', who: 'admin' },
   { route: `${A}/tickets/[number]`, path: '/ru/agent/tickets/{ticket}', who: 'admin', walk: true },
@@ -239,6 +241,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/kb/search', path: '/api/kb/search?q=test&locale=ru&zone=site', who: 'guest' },
   // Отметка выбранной статьи в журнале поиска: только POST, GET отвечает 405 (веха K4, задача 4).
   { route: 'api/kb/search/click', path: '/api/kb/search/click', who: 'guest' },
+  // Сигнал просмотра статьи открытой справки: только POST, GET отвечает 405 (веха K8, KB-53).
+  { route: 'api/kb/view', path: '/api/kb/view', who: 'guest' },
   { route: 'api/kb/exports', path: '/api/kb/exports', who: 'client' },
   { route: 'api/kb/exports/[id]', path: '/api/kb/exports/00000000-0000-4000-8000-000000000001', who: 'client' },
   { route: 'api/kb/exports/[id]/download', path: '/api/kb/exports/00000000-0000-4000-8000-000000000001/download', who: 'client' },

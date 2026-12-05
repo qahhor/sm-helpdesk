@@ -12,6 +12,7 @@ import type {
   ArticleStatus,
   AiJobStatus,
   ArticleType,
+  ArticleViewZone,
   DeflectionOutcome,
   DeflectionZone,
   FileMime,
@@ -319,6 +320,11 @@ export const kbDeflectionEvents = pgTable('hdk_deflection_events', {
   outcome: text('outcome').$type<DeflectionOutcome>().notNull().default('left'),
   zone: text('zone').$type<DeflectionZone>().notNull().default('portal'),
   ...stampColumns,
+  // Колонки вехи K8 (миграция 0255) в базе стоят после колонок штампа: порядок как в базе (schema-drift.test.ts).
+  /** Статьи, открытые из подсказки в сессии, только из показанных, до 50. */
+  openedArticleIds: uuid('opened_article_ids').array().notNull().default(sql`'{}'`),
+  /** Статья "Помогло" в сессии; считается только при исходе helped. */
+  helpedArticleId: uuid('helped_article_id'),
 });
 
 /**
@@ -680,6 +686,22 @@ export const kbSearchLog = pgTable('hdk_search_log', {
   ...stampColumns,
 });
 
+// --- Просмотры статей (веха K8, KB-53; миграция 0254) ---
+
+/** Просмотры по дням: статья, язык, зона, день, число. Без пользователя и адреса. Пишет система, 13 месяцев. */
+export const kbArticleViews = pgTable(
+  'hdk_article_views',
+  {
+    articleId: uuid('article_id').notNull(),
+    locale: text('locale').$type<Locale>().notNull(),
+    zone: text('zone').$type<ArticleViewZone>().notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    count: integer('count').notNull().default(1),
+    ...stampColumns,
+  },
+  (t) => [primaryKey({ name: 'hdk_article_views_pk', columns: [t.articleId, t.day, t.zone, t.locale] })],
+);
+
 // --- Пробелы в знаниях (веха K4, задача 5; миграция 0206) ---
 
 /**
@@ -704,6 +726,8 @@ export const kbGaps = pgTable('hdk_gaps', {
   lastSeenOn: timestamp('last_seen_on', { withTimezone: true }).notNull(),
   status: text('status').$type<GapStatus>().notNull().default('open'),
   ...stampColumns,
+  /** Тему видит AI-сотрудник: все появления это поиск посетителя (веха K8, миграция 0257; решение 0259). */
+  agentVisible: boolean('agent_visible').notNull().default(false),
 });
 
 // Веха K3, поток В (миграции 0188 и 0189; решение 0232): оценки статей и комментарии клиентов.

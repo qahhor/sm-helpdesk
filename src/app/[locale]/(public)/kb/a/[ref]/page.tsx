@@ -16,6 +16,7 @@ import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { FeedbackForm } from '@/ui/reader/FeedbackForm';
 import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
+import { ViewBeacon } from '@/ui/reader/ViewBeacon';
 import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
 import { articleGraph, breadcrumbGraph, StructuredData } from '@/ui/reader/StructuredData';
 import { feedbackLabels } from '@/ui/reader/labels';
@@ -72,6 +73,8 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
     // Одна живая область страницы: итог оценки и комментария (находка U-M1); пометки о языке живыми не являются.
     <LiveStatus>
       {!article.isMachine && !article.isFallback && <StructuredData nodes={[...articleGraph(article, url), breadcrumbGraph(crumbs)]} />}
+      {/* Просмотр считает сервер по сигналу из браузера: страница отдаётся из кеша (веха K8, KB-53). */}
+      <ViewBeacon number={article.number} locale={article.locale} />
       <article className="flex flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
         <Breadcrumbs
           label={t('breadcrumbs.label')}

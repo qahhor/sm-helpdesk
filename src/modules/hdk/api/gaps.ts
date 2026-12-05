@@ -126,7 +126,7 @@ async function collectHits(system: SystemActor, since: Date, now: Date): Promise
   const hits: TopicHit[] = [];
   const { searches, misses } = await withActor(system, async (tx) => ({
     searches: await tx
-      .select({ text: kbSearchLog.queryClean, locale: kbSearchLog.locale, on: kbSearchLog.createdOn })
+      .select({ text: kbSearchLog.queryClean, locale: kbSearchLog.locale, on: kbSearchLog.createdOn, actorKind: kbSearchLog.actorKind })
       .from(kbSearchLog)
       .where(and(eq(kbSearchLog.resultsCount, 0), gte(kbSearchLog.createdOn, since)))
       .orderBy(desc(kbSearchLog.createdOn))
@@ -138,7 +138,8 @@ async function collectHits(system: SystemActor, since: Date, now: Date): Promise
       .orderBy(desc(kbSuggestMisses.modifiedOn))
       .limit(GAP_SOURCE_ROWS_MAX),
   }));
-  for (const row of searches) hits.push({ source: 'search', text: row.text, locale: row.locale, moduleId: null, on: row.on });
+  // Видимость агенту только у поиска посетителя: у клиента организация неизвестна (решение 0259, уточнение 11).
+  for (const row of searches) hits.push({ source: 'search', text: row.text, locale: row.locale, moduleId: null, on: row.on, visitor: row.actorKind === 'public' });
   for (const row of misses) hits.push({ source: 'search', text: row.text, locale: row.locale, moduleId: row.moduleId, on: row.on });
 
   // Обращения, решённые без статьи. Обращение, из которого уже выросла статья (hdk_article_sources), пробелом не считается.
@@ -178,10 +179,10 @@ export async function collectGaps(system: SystemActor, now: Date = new Date()): 
     for (let i = 0; i < groups.length; i += UPSERT_BATCH) {
       await tx
         .insert(kbGaps)
-        .values(groups.slice(i, i + UPSERT_BATCH).map((g) => ({ source: g.source, moduleId: g.moduleId, topicKey: g.topicKey, topic: g.topic, locale: g.locale, examples: g.examples, count: g.count, lastSeenOn: g.lastSeenOn })))
+        .values(groups.slice(i, i + UPSERT_BATCH).map((g) => ({ source: g.source, moduleId: g.moduleId, topicKey: g.topicKey, topic: g.topic, locale: g.locale, examples: g.examples, count: g.count, lastSeenOn: g.lastSeenOn, agentVisible: g.agentVisible })))
         .onConflictDoUpdate({
           target: [kbGaps.source, kbGaps.topicKey, kbGaps.moduleId],
-          set: { topic: sql`excluded.topic`, locale: sql`excluded.locale`, examples: sql`excluded.examples`, count: sql`excluded.count`, lastSeenOn: sql`excluded.last_seen_on` },
+          set: { topic: sql`excluded.topic`, locale: sql`excluded.locale`, examples: sql`excluded.examples`, count: sql`excluded.count`, lastSeenOn: sql`excluded.last_seen_on`, agentVisible: sql`excluded.agent_visible` },
         });
     }
     await tx.delete(kbGaps).where(and(eq(kbGaps.status, 'open'), lt(kbGaps.lastSeenOn, stale)));

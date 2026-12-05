@@ -38,7 +38,7 @@ test('Cloudflare caches the public release list and dotted versions at their can
 });
 
 test('api answers private, no-store', () => {
-  for (const path of ['/api/me', '/api/kb/search', '/api/kb/feedback', '/api/health', '/api/embed/session', '/api/mcp', '/api/kb/answer', '/api/kb/search/click'])
+  for (const path of ['/api/me', '/api/kb/search', '/api/kb/feedback', '/api/health', '/api/embed/session', '/api/mcp', '/api/kb/answer', '/api/kb/search/click', '/api/kb/view'])
     expect(last(path, 'Cache-Control'), path).toBe('private, no-store');
   // Проверки готовности ставят Cache-Control сами (no-store, этап 1): правило конфигурации его не перетирает
   // (решение 0239, Часть 4). Что ответ всё равно no-store, проверяют ready-worker.spec.ts и kb-cache.spec.ts.

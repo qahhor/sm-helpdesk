@@ -6,6 +6,14 @@ export const KB_PUBLISHER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 /** Вид статьи (KB-34, веха K0, решение 0191): правила вида в ARTICLE_TYPE_RULES. На этапе 1 было только решение. */
 export const ARTICLE_TYPES = ['solution', 'instruction', 'faq', 'release_note', 'regulation', 'ai_fragment'] as const;
 export type ArticleType = (typeof ARTICLE_TYPES)[number];
+/** Виды черновика AI-сотрудника (веха K8, KB-56; решение 0259, ответ 3): только во "Внутреннем", база держит то же. */
+export const AGENT_DRAFT_TYPES = ['solution', 'instruction', 'faq'] as const satisfies readonly ArticleType[];
+export type AgentDraftType = (typeof AGENT_DRAFT_TYPES)[number];
+/** Зоны просмотра статьи (веха K8, KB-53; миграция 0254): рабочее место, кабинет, открытая справка, виджет. */
+export const ARTICLE_VIEW_ZONES = ['agent', 'cabinet', 'public', 'widget'] as const;
+export type ArticleViewZone = (typeof ARTICLE_VIEW_ZONES)[number];
+/** Срок хранения просмотров (решение 0259, ответ 4), как журнала поиска и исходов подсказки. */
+export const ARTICLE_VIEWS_KEEP_MONTHS = 13;
 /** Кому видна опубликованная статья (KB-01): всем, вошедшим клиентам, только сотрудникам. public с вехи K0 (решение 0190). */
 export const KB_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type KbAudience = (typeof KB_AUDIENCES)[number];
@@ -432,3 +440,19 @@ export const KB_CURRENT_PRODUCT_VERSION_SETTING = 'kb.current_product_version';
  * true, задача не ставится и модель не вызывается, ответ refused.
  */
 export const KB_AI_AUTHORING_SETTING = 'kb.ai_authoring_enabled';
+
+// --- Статьи, требующие внимания (веха K8, KB-53; план K8-2, решения 8, 9) ---
+
+/** Причины в списке "Требуют внимания", в порядке показа. */
+export const ATTENTION_REASONS = ['needs_review', 'bad_outcomes', 'quality', 'broken_links', 'outdated_translation', 'tickets_after_reading', 'no_views'] as const;
+export type AttentionReason = (typeof ATTENTION_REASONS)[number];
+/** Окно признака "обращения после чтения" в сутках. */
+export const ATTENTION_AFTER_READING_DAYS = 30;
+/** Обращений после чтения за окно не меньше этого. */
+export const ATTENTION_AFTER_READING_MIN = 5;
+/** И не меньше этой доли показов в подсказке за окно, в процентах. */
+export const ATTENTION_AFTER_READING_PERCENT = 20;
+/** Нет просмотров столько суток у статьи, опубликованной раньше, и просмотры считаются не меньше этого срока. */
+export const ATTENTION_NO_VIEWS_DAYS = 180;
+/** Строк в списке не больше этого. */
+export const ATTENTION_LIST_MAX = 200;

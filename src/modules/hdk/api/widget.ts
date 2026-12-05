@@ -8,6 +8,7 @@ import type { SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
 import { clientSolutionPage, recordSolutionFeedback } from './client';
 import { recordSuggestNotHelped, recordSuggestTicket, suggestForWidget } from './suggest';
+import { noteArticleView } from './article-metrics';
 
 // Подсказка и решения в панели виджета (план M6, задача 5; FR-SOL-08..15, решения 10 и 14). Обработчики /api/suggest
 // и /api/embed/solutions/{номер}. Только токен виджета: сессия портала здесь не читается (withEmbedRequest). Текст
@@ -73,6 +74,11 @@ export function handleEmbedSolution(request: Request, ref: string): Promise<Resp
       const page = await clientSolutionPage(ctx, { ref, locale });
       if (!page) return problemResponse(404, 'not_found');
       if (request.method === 'GET') {
+        // Просмотр в виджете (веха K8, KB-53); из подсказки (?s=) статья отмечается открытой в сессии формы виджета.
+        if (page.kind === 'solution') {
+          const session = z.uuid().safeParse(new URL(request.url).searchParams.get('s'));
+          await noteArticleView(ctx.actor, { number: page.solution.number, locale: page.solution.locale, zone: 'widget', ...(session.success ? { sessionId: session.data } : {}) });
+        }
         const result: EmbedSolution =
           page.kind === 'archived'
             ? { kind: 'archived', number: page.number }

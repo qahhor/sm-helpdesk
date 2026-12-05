@@ -103,6 +103,19 @@ export const agentCandidatesView = pgView('hda_agent_candidates', {
   sourceNumbers: num('source_numbers').array().notNull(),
 }).existing();
 
+// Пробелы в знаниях (веха K8, KB-56; миграция 0251): без примеров запросов, номер статьи только из открытого агенту пространства.
+export const agentGapsView = pgView('hda_agent_gaps', {
+  gapId: uuid('gap_id').notNull(),
+  moduleId: uuid('module_id'),
+  topic: text('topic').notNull(),
+  source: text('source').notNull(),
+  locale: text('locale').notNull(),
+  count: integer('count').notNull(),
+  lastSeenOn: moment('last_seen_on').notNull(),
+  status: text('status').notNull(),
+  articleNumber: num('article_number'),
+}).existing();
+
 export const agentProblemsView = pgView('hda_agent_problems', {
   problemId: uuid('problem_id').notNull(),
   number: num('number').notNull(),

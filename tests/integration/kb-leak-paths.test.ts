@@ -136,6 +136,9 @@ test('every read function of the public and help api has a row in the registry',
   const NOT_A_READ_PATH = new Set(['absoluteUrl', 'articleRef', 'helpArticlePath', 'helpPrintPath', 'helpSectionPath', 'parseSectionRef', 'publicArticlePath', 'publicFeedPath', 'publicHomePath', 'publicPrintPath', 'publicSectionPath', 'publicFeedback']);
   // These construct URLs, XML or HTTP from their arguments. All discovery queries run above with the public actor.
   for (const pure of ['discoveryResponse', 'indexHomes', 'languageLinks', 'sitemapIndex', 'sitemapParts', 'publicReleasePath', 'publicReleasesPath']) NOT_A_READ_PATH.add(pure);
+  // Просмотр открытой справки (веха K8, KB-53): отдаёт только идентификатор статьи с публичной копией, текста нет;
+  // что клиентская и внутренняя статья дают null, проверяет kb-article-views.test.ts.
+  NOT_A_READ_PATH.add('publicViewArticleId');
   const names = [...Object.entries(publicApi), ...Object.entries(readerApi)].filter(([name, value]) => typeof value === 'function' && !NOT_A_READ_PATH.has(name)).map(([name]) => name);
   const missing = names.filter((name) => !KB_LEAK_PATHS.some((path) => path.name === name || path.name.startsWith(`${name} `)));
   expect(missing, 'функция чтения без строки в tests/helpers/kb-leak-paths.ts не проверена на утечку (K-T2)').toEqual([]);

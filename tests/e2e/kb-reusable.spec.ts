@@ -66,6 +66,9 @@ async function articleWithBlock(page: Page, title: string): Promise<number> {
 }
 
 test('author creates a block, inserts it with slash into two articles, publisher publishes the block and both help pages change', async ({ browser }) => {
+  // Самый длинный сценарий рабочего места: две статьи, блок, публикация и проверка клиента. На медленной машине (Docker
+  // Desktop, приёмка KA) все шаги проходят, но не укладываются в 30 секунд по умолчанию.
+  test.slow();
   await dbRows(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Касса (блоки)", "uz": "Kassa (bloklar)", "en": "Till (blocks)"}') on conflict (code) do nothing`, [MODULE_CODE]);
   const page = await staffPage(browser);
 

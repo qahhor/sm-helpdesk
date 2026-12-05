@@ -68,7 +68,7 @@ test('visitor opens home, section and article without sign-in', async ({ page })
   expect((await page.context().cookies()).map((c) => c.name)).toEqual([]);
 });
 
-test('client article by the public address is not found and offers sign-in', async ({ page }) => {
+test('K-I16: client article by the public address is not found and offers sign-in', async ({ page }) => {
   const mark = runMark();
   const section = await kbSection('help', { ru: `Банк ${mark}` });
   const closed = await kbArticle({ title: `Сверка банка ${mark}`, section, audience: 'clients' });
@@ -76,6 +76,11 @@ test('client article by the public address is not found and offers sign-in', asy
   for (const path of [`/ru/kb/a/${closed.ref}`, `/ru/kb/a/${closed.number}`, `/ru/kb/a/${closed.number}-drugoy`, `/ru/kb/s/${section.ref}`, '/ru/kb/a/999999999']) {
     const response = await page.request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(404);
+    // "В кеш ничего не попадает" со стороны портала: ответ не разрешён к общему хранению и не ставит куки. Граница
+    // кеширует только ответ 200 по правилу Cloudflare (docs/ops/cloudflare-kb-cache.md): это проверяет проба
+    // cdn-probe после запуска на домене (приёмка KA, решение 0260).
+    expect(response.headers()['cache-control'] ?? '', path).not.toMatch(/public|s-maxage/);
+    expect(setCookies(response), path).toEqual([]);
     const body = await response.text();
     expect(body, path).not.toContain(closed.title);
     expect(body, path).not.toContain(`Банк ${mark}`);
@@ -112,6 +117,8 @@ test('wrong slug answers 308 to the current address', async ({ page }) => {
     [`/ru/kb/s/${section.number}-drugoe`, `/ru/kb/s/${section.ref}`],
     // Прежний адрес из таблицы перенаправлений (решение 0230, пункты 7 и 8).
     [`/ru${old}`, `/ru/kb/s/${section.ref}`],
+    // Markdown статьи (веха K8, решение 0256): адрес без slug ведёт на действующий адрес копии .md, как HTML.
+    [`/ru/kb/a/${article.number}.md`, `/ru/kb/a/${article.ref}.md`],
   ];
   for (const [from, to] of moves) {
     const response = await page.request.get(from, { maxRedirects: 0 });
@@ -119,7 +126,7 @@ test('wrong slug answers 308 to the current address', async ({ page }) => {
     expect(new URL(response.headers().location!, BASE).pathname, from).toBe(to);
     expect(setCookies(response), from).toEqual([]);
   }
-  for (const path of [`/ru/kb/net-takoy-${mark}`, `/ru/kb/a/0-${mark}`, `/ru/kb/a/${article.number}-${mark}%2Fx`, `/ru/kb/a/${article.number}.md`]) {
+  for (const path of [`/ru/kb/net-takoy-${mark}`, `/ru/kb/a/0-${mark}`, `/ru/kb/a/${article.number}-${mark}%2Fx`, `/ru/kb/a/0.md`]) {
     const response = await page.request.get(path, { maxRedirects: 0 });
     expect(response.status(), path).toBe(404);
   }

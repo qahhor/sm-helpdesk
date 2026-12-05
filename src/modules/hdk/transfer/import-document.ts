@@ -4,6 +4,7 @@ import { posix } from 'node:path';
 import { isAllowedDomain } from '../checks';
 import { isAllowedHref } from '../doc-rules';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
+import { stepsFromFirstOrderedList } from './steps';
 
 type ImportNode = {
   type: string;
@@ -20,6 +21,8 @@ export function importedDocument(input: {
   targets: ReadonlyMap<string, number>;
   domains: readonly string[];
   warnings?: Set<string>;
+  /** Статья вида "инструкция": первый нумерованный список верхнего уровня становится шагами (steps.ts). */
+  steps?: boolean;
 }): SolutionDoc | null {
   const linked = new Set<number>();
   const keyOf = (href: string) => {
@@ -62,7 +65,8 @@ export function importedDocument(input: {
     }
     return out;
   };
-  const blocks = input.document.blocks.map((block) => visit(block)).filter((block) => block !== null);
+  const visited = input.document.blocks.map((block) => visit(block)).filter((block) => block !== null);
+  const blocks = input.steps ? (stepsFromFirstOrderedList(visited as unknown as SolutionDoc['blocks']) as unknown as ImportNode[]) : visited;
   const links = [...linked].map((articleNumber) => ({ type: 'articleLink', attrs: { id: randomBytes(12).toString('base64url'), articleNumber } }));
   const parsed = safeParseSolutionDoc({ version: 1, blocks: [...blocks, ...links] });
   return parsed.success ? parsed.data : null;

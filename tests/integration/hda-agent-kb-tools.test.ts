@@ -122,7 +122,7 @@ test('draft_article: an internal untrusted draft of an allowed type, audited as 
   expect(audit.filter((row) => row.diff.tool === 'draft_article')).toHaveLength(3);
 });
 
-test('draft_article: other types are rejected by the schema and by the database; the agent cannot publish', async () => {
+test('K-I13: draft_article: other types are rejected by the schema and by the database; the agent cannot publish', async () => {
   const { token, errorOf, ok } = await setup();
   const before = (await pools.root.query(`select count(*)::int as n from hdk_articles`)).rows[0].n;
   for (const type of ['regulation', 'release_note', 'ai_fragment']) expect(await errorOf('draft_article', { type, title: 'Регламент', body: 'Текст' }), type).toBe('invalid_arguments');

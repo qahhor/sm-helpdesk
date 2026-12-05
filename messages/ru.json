@@ -7365,7 +7365,8 @@
     "brand": "Справка",
     "meta": {
       "title": "Справка Smartup",
-      "page": "{title} - Справка Smartup"
+      "page": "{title} - Справка Smartup",
+      "sectionDescription": "Статьи раздела «{name}» в справке Smartup: инструкции и ответы на частые вопросы."
     },
     "home": {
       "title": "Чем помочь?",

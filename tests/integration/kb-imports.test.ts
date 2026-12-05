@@ -179,3 +179,15 @@ test('retry replaces an empty rejected reservation and preserves the verdict for
   expect(after.filter((media) => media.file_name === 'invalid.png')).toHaveLength(1);
   expect(after.filter((media) => media.file_name === 'empty.png').map((media) => media.scan_status)).toEqual(['rejected', 'pending']);
 });
+
+test('a numbered list of an imported Markdown becomes steps of the instruction draft (decision 0260)', async () => {
+  const manager = staffCtx(await member('agent_l2', 5, ['help']));
+  const markdown = ['# Памятка', '', 'Пересорт исправляется документом.', '', '1. Откройте раздел Склад.', '2. Создайте документ пересорта.', ''].join('\n');
+  const runId = await startKbImport(manager, { source: 'markdown', spaceCode: 'help', locale: 'ru', filename: 'pamyatka.md', bytes: Buffer.from(markdown) });
+  await processKbImport(manager, runId);
+  const [row] = (await pools.root.query(`select a.type, v.doc from hdk_import_items i join hdk_articles a using (article_id) join hdk_article_versions v using (article_id) where i.run_id = $1`, [runId])).rows;
+  expect(row.type).toBe('instruction');
+  const types = (row.doc.blocks as { type: string }[]).map((block) => block.type);
+  expect(types.filter((type) => type === 'step')).toHaveLength(2);
+  expect(types).not.toContain('orderedList');
+});

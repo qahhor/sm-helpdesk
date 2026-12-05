@@ -7,10 +7,10 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
-import { ExportActions } from '@/ui/reader/ExportActions';
 import { deleteSectionAction, moveSectionAction, saveSectionAction } from '../actions';
 import { type Names, sectionPaths, spaceName } from '../names';
 import { SectionEditPanel, SectionTreeProvider, type TreeOption } from './SectionEditPanel';
+import { SectionExportPanel } from './SectionExportPanel';
 import { parentsFor } from './section-tree';
 
 // Дерево разделов пространства (веха K0, задача 5; KB-33): не глубже трёх уровней, порядок вручную кнопками "Выше" и
@@ -22,6 +22,11 @@ export type SectionItem = { sectionId: string; number: number; parentId: string 
 export async function SectionsTree({ code, sections, locale, notice }: { code: string; sections: SectionItem[]; locale: Locale; notice?: ReactNode }) {
   const k = await getTranslations('agent.kb.spaces');
   const exports = await getTranslations('kbReader.export');
+  // Подписи формы выгрузки один раз на страницу: сама форма монтируется у раскрытого раздела.
+  const exportLabels = {
+    format: exports('format'), start: exports('start'), submitting: exports('submitting'), queued: exports('queued'), running: exports('running'),
+    failed: exports('failed'), expired: exports('expired'), unavailable: exports('unavailable'), limited: exports('limited'), download: exports('download'), refresh: exports('refresh'),
+  };
   const nameOf = (section: SectionItem) => spaceName(section.names, locale, k('sections.untitled'));
   const byId = new Map(sections.map((section) => [section.sectionId, section]));
   const paths = sectionPaths(sections, (sectionId) => nameOf(byId.get(sectionId)!));
@@ -75,10 +80,7 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
                 </form>
               </div>
               <SectionEditPanel sectionId={section.sectionId} parentId={section.parentId} names={section.names} summary={k('sections.renameOf', { name })} parentLabel={k('sections.parentOf', { name })} />
-              <details>
-                <summary className="cursor-pointer text-sm text-link">{exports('sectionAction', { name })}</summary>
-                <ExportActions target="section" number={section.number} locale={locale} />
-              </details>
+              <SectionExportPanel number={section.number} locale={locale} summary={exports('sectionAction', { name })} labels={exportLabels} />
               {renderLevel(section.sectionId)}
             </li>
           );

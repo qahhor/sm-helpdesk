@@ -53,7 +53,7 @@ function looseSpots(schema: Schema, path = '$'): string[] {
 const listing = agentToolListing([...AGENT_TOOLS]);
 
 describe('каталог инструментов', () => {
-  test('имена каталога только из перечня pref и без запрещённых действий FR-AGT-05', () => {
+  test('K-I13: имена каталога только из перечня pref и без запрещённых действий FR-AGT-05 (публикации нет)', () => {
     for (const name of definedAgentTools()) {
       expect(AGENT_TOOLS, name).toContain(name);
       for (const word of FORBIDDEN_AGENT_ACTIONS) expect(name.includes(word), `${name} содержит ${word}`).toBe(false);

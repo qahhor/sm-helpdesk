@@ -58,6 +58,17 @@ export function breadcrumbGraph(items: { name: string; url: string }[]): SchemaN
     ({ '@type': 'ListItem', position: index + 1, name, item: url })) };
 }
 
+/** Раздел справки (веха KA, решение 6 плана): страница-подборка с названием и адресом. */
+export function sectionGraph(section: { name: string; url: string }): SchemaNode {
+  return { '@type': 'CollectionPage', name: section.name, url: section.url };
+}
+
+/** Релиз (веха KA, решение 6 плана): техническая статья с версией продукта и датой выхода. */
+export function releaseGraph(release: { title: string; locale: string; url: string; version: string; intro: string; releasedAt: string | Date }): SchemaNode {
+  return { '@type': 'TechArticle', headline: release.title, inLanguage: release.locale, url: release.url, version: release.version,
+    ...(release.intro ? { description: release.intro } : {}), datePublished: new Date(release.releasedAt).toISOString() };
+}
+
 export function StructuredData({ nodes }: { nodes: SchemaNode[] }) {
   const json = JSON.stringify({ '@context': 'https://schema.org', '@graph': nodes }).replace(/</g, '\\u003c');
   return <script type="application/ld+json">{json}</script>;

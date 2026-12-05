@@ -78,10 +78,10 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             {PRIORITIES.map((priority) => {
               const policy = config.policies[priority];
               return (
-                <a key={priority} href={`#fr-${priority}`} aria-label={priority.toUpperCase()}
-                  aria-describedby={`summary-${priority}`}
-                  className="min-w-0 rounded-card border border-border bg-card p-3 hover:bg-accent focus-visible:outline-ring">
-                  <span className="font-semibold underline">{priority.toUpperCase()}</span>
+                // Ссылка только на заголовке приоритета, растянута на карточку: имя ссылки совпадает с видимым текстом
+                // (axe label-content-name-mismatch, приёмка KA), сроки остаются описанием.
+                <div key={priority} className="relative min-w-0 rounded-card border border-border bg-card p-3 hover:bg-accent">
+                  <a href={`#fr-${priority}`} aria-describedby={`summary-${priority}`} className="font-semibold underline after:absolute after:inset-0 focus-visible:outline-ring">{priority.toUpperCase()}</a>
                   <dl id={`summary-${priority}`} className="mt-2 grid gap-2 text-sm">
                     <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.firstResponse')}</dt><dd>{t('settings.sla.summaryMinutes', { value: policy.firstResponseMinutes })}</dd></div>
                     <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.resolution')}</dt><dd>{policy.resolutionDays !== null
@@ -89,7 +89,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                       : t('settings.sla.summaryMinutes', { value: policy.resolutionMinutes ?? 0 })}</dd></div>
                     <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.clock')}</dt><dd>{t(policy.clock === 'business' ? 'settings.sla.clockBusiness' : 'settings.sla.clock24x7')}</dd></div>
                   </dl>
-                </a>
+                </div>
               );
             })}
           </div>

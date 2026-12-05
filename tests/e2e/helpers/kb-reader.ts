@@ -71,6 +71,8 @@ type Block = Record<string, unknown>;
 let serial = 0;
 const id = () => `kbr${Date.now().toString(36).slice(-5)}${String(++serial).padStart(4, '0')}`;
 export const paragraph = (text: string): Block => ({ type: 'paragraph', attrs: { id: id() }, content: [{ type: 'text', text }] });
+/** Шаг инструкции с одним абзацем: решению и инструкции он обязателен для публикации (ARTICLE_TYPE_RULES). */
+export const step = (text: string): Block => ({ type: 'step', attrs: { id: id() }, content: [paragraph(text)] } as Block);
 /** Таблица: строки из ячеек с текстом, первая строка заголовков. */
 export const table = (rows: string[][]): Block => ({
   type: 'table',

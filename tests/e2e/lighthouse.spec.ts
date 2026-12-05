@@ -21,8 +21,10 @@ const REPORT_DIR = resolve('test-results/lighthouse');
 const LHCI = resolve('node_modules/.bin/lhci');
 const REMOVED = '[removed]';
 
-type SetName = 'login' | 'help' | 'client' | 'agent';
-type MeasureSet = { name: SetName; level: 'client' | 'agent'; paths: string[]; cookie?: string };
+type SetName = 'login' | 'help' | 'helpSearch' | 'client' | 'agent';
+type MeasureSet = { name: SetName; paths: string[]; cookie?: string };
+/** Уровень порогов набора одним перечнем: его берут и замер, и проверка (независимая проверка KA). */
+const LEVELS: Record<SetName, 'client' | 'agent' | 'public'> = { login: 'client', help: 'public', helpSearch: 'client', client: 'client', agent: 'agent' };
 type Lhr = {
   requestedUrl: string;
   finalDisplayedUrl?: string;
@@ -72,7 +74,7 @@ function runLhci(set: MeasureSet, origin: string, chromePath: string): void {
   rmSync(cwd, { recursive: true, force: true });
   mkdirSync(cwd, { recursive: true });
   const rc = join(cwd, 'rc.json');
-  const config = lighthouseConfig({ set: set.level, urls: set.paths.map((p) => `${origin}${p}`), chromePath, cookie: set.cookie });
+  const config = lighthouseConfig({ set: LEVELS[set.name], urls: set.paths.map((p) => `${origin}${p}`), chromePath, cookie: set.cookie });
   writeFileSync(rc, JSON.stringify(config), { mode: 0o600 });
   try {
     const started = Date.now();
@@ -107,7 +109,7 @@ function describeMedians(set: SetName): void {
     const m = (pick: (l: Lhr) => number | null | undefined) => median(runs.map((l) => pick(l) ?? Number.NaN));
     summary.push(
       `${set} ${new URL(url).pathname}${new URL(url).search}: замеров ${runs.length}, производительность ${Math.round(m((l) => l.categories.performance?.score) * 100)}, ` +
-        `доступность ${Math.round(m((l) => l.categories.accessibility?.score) * 100)}, LCP ${Math.round(m((l) => l.audits['largest-contentful-paint']?.numericValue))} мс, ` +
+        `доступность ${Math.round(m((l) => l.categories.accessibility?.score) * 100)}, ${runs[0]?.categories.seo ? `SEO ${Math.round(m((l) => l.categories.seo?.score) * 100)}, ` : ''}LCP ${Math.round(m((l) => l.audits['largest-contentful-paint']?.numericValue))} мс, ` +
         `CLS ${m((l) => l.audits['cumulative-layout-shift']?.numericValue).toFixed(3)}, TBT ${Math.round(m((l) => l.audits['total-blocking-time']?.numericValue))} мс`,
     );
   }
@@ -115,7 +117,7 @@ function describeMedians(set: SetName): void {
 
 function runAssert(set: SetName): void {
   const cwd = join(WORK_DIR, set);
-  const level = set === 'agent' ? 'agent' : 'client';
+  const level = LEVELS[set];
   const rc = join(cwd, 'rc.json');
   // Настройки замера без куки: assert читает только пороги.
   writeFileSync(rc, JSON.stringify(lighthouseConfig({ set: level, urls: [], chromePath: '' })), { mode: 0o600 });
@@ -154,12 +156,14 @@ test('замер Lighthouse страниц клиента и рабочего м
   rmSync(WORK_DIR, { recursive: true, force: true });
 
   const number = await createClientTicket(browser);
-  // Открытая справка (веха K3 и K4; проход исправлений, задача координатора 3): статья для всех и страница поиска с
-  // запросом, без входа, на телефоне (набор клиента). Пороги те же, что у кабинета.
+  // Открытая справка (веха K3 и K4; проход исправлений, задача координатора 3; веха KA, решение 5 плана): главная,
+  // раздел, статья для всех и страница поиска с запросом, без входа, на телефоне. Пороги 18.15: производительность 90,
+  // SEO 95, доступность 95.
   const mark = `lh${Date.now().toString(36)}`.replace(/\d/g, '');
+  const helpSection = await kbSection('help', { ru: `Касса ${mark}` });
   const help = await kbArticle({
     title: `Закрытие кассовой смены ${mark}`,
-    section: await kbSection('help', { ru: `Касса ${mark}` }),
+    section: helpSection,
     blocks: [paragraph(`Смена ${mark} закрывается в разделе Касса.`), paragraph('Откройте Кассу, нажмите "Закрыть смену" и подтвердите остаток.')],
   });
   const clientContext = await browser.newContext();
@@ -174,17 +178,17 @@ test('замер Lighthouse страниц клиента и рабочего м
     await expect(agentPage).toHaveURL(/\/ru\/agent/);
 
     const sets: MeasureSet[] = [
-      { name: 'login', level: 'client', paths: ['/ru/login'] },
-      { name: 'help', level: 'client', paths: [`/ru/kb/a/${help.ref}`, `/ru/kb/search?${new URLSearchParams({ q: `закрыть смену ${mark}` })}`] },
+      { name: 'login', paths: ['/ru/login'] },
+      { name: 'help', paths: ['/ru/kb', `/ru/kb/s/${helpSection.ref}`, `/ru/kb/a/${help.ref}`] },
+      // Выдача поиска закрыта от индексации намеренно (noindex): порог SEO к ней не относится, пороги как у кабинета.
+      { name: 'helpSearch', paths: [`/ru/kb/search?${new URLSearchParams({ q: `закрыть смену ${mark}` })}`] },
       {
         name: 'client',
-        level: 'client',
         paths: ['/ru', '/ru/tickets', '/ru/tickets/new', `/ru/tickets/SUP-${number}`, '/ru/ideas'],
         cookie: await cookieHeader(clientContext, origin),
       },
       {
         name: 'agent',
-        level: 'agent',
         paths: ['/ru/agent', '/ru/agent/queues?queue=all', `/ru/agent/tickets/SUP-${number}`, '/ru/agent/solutions'],
         cookie: await cookieHeader(agentContext, origin),
       },
@@ -210,7 +214,7 @@ test('замер Lighthouse страниц клиента и рабочего м
     throw measureError;
   }
 
-  for (const set of ['login', 'help', 'client', 'agent'] as const) {
+  for (const set of ['login', 'help', 'helpSearch', 'client', 'agent'] as const) {
     checkLanding(set);
     describeMedians(set);
     runAssert(set);

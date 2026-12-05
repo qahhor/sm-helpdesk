@@ -67,7 +67,10 @@ test('every route outside the public zone answers no-store', async () => {
     const response = await contexts[row.who].get(path, { maxRedirects: 0 });
     const cache = response.headers()['cache-control'] ?? '';
     if (!/\bno-store\b/.test(cache)) problems.push(`${row.route} ${path} ${response.status()}: Cache-Control "${cache}"`);
-    if (response.headers()[EDGE] !== undefined) problems.push(`${row.route} ${path}: ${EDGE} вне открытой справки`);
+    // Вне справки граница не кеширует: заголовок либо отсутствует, либо явно запрещает кеш (карты сайта, robots.txt,
+    // llms.txt вехи K8 отдают no-store, решение 0256; приёмка KA).
+    const edge = response.headers()[EDGE];
+    if (edge !== undefined && !/^no-store$/.test(edge.trim())) problems.push(`${row.route} ${path}: ${EDGE} "${edge}" вне открытой справки`);
   }
   expect(problems).toEqual([]);
 });
@@ -83,7 +86,8 @@ test('public zone answers carry no set-cookie with and without a session', async
       expect(setCookies(response), label).toEqual([]);
       // Для Cloudflare срок 5 минут; браузер ответ не хранит. Файл статьи в кеш не кладётся: сброс по адресу страницы
       // его не снимает (решение 0239).
-      expect(response.headers()[EDGE], label).toBe(/\/kb\/a\/[^/]+\/files\//.test(path) ? 'no-store' : 'max-age=300');
+      // Копия статьи в Markdown (.md, веха K8) тоже не кладётся: сброс по адресу страницы её не снимает (приёмка KA).
+      expect(response.headers()[EDGE], label).toBe(/\/kb\/a\/[^/]+(?:\/files\/|\.md$)/.test(path) ? 'no-store' : 'max-age=300');
       expect(response.headers()['cache-control'] ?? '', label).not.toMatch(/\bpublic\b|s-maxage/);
     }
 });

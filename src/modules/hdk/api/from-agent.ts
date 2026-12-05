@@ -8,6 +8,7 @@ import { LOCALES } from '@/i18n/locales';
 import { stripInvisible } from '@/modules/hdc/pref';
 import { type Block, safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
 import { HdkError } from '../error';
+import { AGENT_DRAFT_TYPES } from '../pref';
 import { kbArticles, kbArticleSources, kbArticleTranslations, kbArticleVersions } from '../schema';
 
 // Модуль hdk, слой api: черновик решения от AI-сотрудника (веха M8b, задача 6; FR-AGT-04, 05, 07; план M8b, решение
@@ -17,6 +18,8 @@ import { kbArticles, kbArticleSources, kbArticleTranslations, kbArticleVersions 
 // Публикует сотрудник обычным порядком FR-SOL-04, 05 с отметкой каждой находки недоверенного текста. Правка
 // существующего решения агентом идёт новым черновиком со ссылкой revises_article_id: чужую статью агент не меняет.
 // Без returning: читать статьи актору agent не дано, идентификаторы и номер берутся заранее.
+// С вехи K8 (KB-56, решение 0259) черновик бывает видов solution, instruction и faq (инструмент draft_article); другие
+// виды отклоняет и схема, и ограничительная политика базы hdk_articles_agent_kind.
 
 const CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
 const PARAGRAPHS_MAX = 200;
@@ -25,6 +28,7 @@ const input = z.strictObject({
   title: z.string().trim().min(1).max(200),
   body: z.string().min(1).max(20_000),
   locale: z.enum(LOCALES),
+  type: z.enum(AGENT_DRAFT_TYPES).default('solution'),
   moduleId: z.uuid().nullable(),
   revisesArticleId: z.uuid().nullable(),
   sources: z.array(z.strictObject({ ticketId: z.uuid(), orgId: z.uuid() })).max(50),
@@ -58,6 +62,7 @@ export async function createSolutionDraftFromAgentTx(tx: Tx, actor: AgentActor, 
   await tx.insert(kbArticles).values({
     articleId,
     number,
+    type: data.type,
     audience: 'internal',
     moduleId: data.moduleId,
     ownerId: null,
@@ -70,4 +75,16 @@ export async function createSolutionDraftFromAgentTx(tx: Tx, actor: AgentActor, 
   await tx.insert(kbArticleTranslations).values({ articleId, locale: data.locale, draftVersionId: versionId, status: 'reviewed' });
   if (data.sources.length > 0) await tx.insert(kbArticleSources).values(data.sources.map((s) => ({ ...s, articleId })));
   return { articleId, number };
+}
+
+/**
+ * Черновик агента, только что заведённый в этой транзакции, становится статьёй открытого пробела без статьи; состояние
+ * темы остаётся open, решает сотрудник (решение 0259, уточнение 3). Ложь: темы нет, она не открыта или статья уже есть.
+ */
+export async function linkAgentDraftToGapTx(tx: Tx, actor: AgentActor, gapId: string, articleId: string): Promise<boolean> {
+  if (actor.type !== 'agent' || actor.ticketId !== null) throw new HdkError('forbidden');
+  const ids = z.strictObject({ gapId: z.uuid(), articleId: z.uuid() }).safeParse({ gapId, articleId });
+  if (!ids.success) throw new HdkError('invalid_input');
+  const r = await tx.execute<{ linked: boolean }>(sql`select app.agent_gap_draft(${ids.data.gapId}::uuid, ${ids.data.articleId}::uuid) as linked`);
+  return r.rows[0]?.linked === true;
 }

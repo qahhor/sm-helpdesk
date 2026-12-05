@@ -122,6 +122,7 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hda_agent_messages: { client: 'none', agent: 'via-view' },
   hda_agent_solutions: { client: 'none', agent: 'via-view' },
   hda_agent_candidates: { client: 'none', agent: 'via-view' },
+  hda_agent_gaps: { client: 'none', agent: 'via-view' },
   hda_agent_problems: { client: 'none', agent: 'via-view' },
   hda_agent_ideas: { client: 'none', agent: 'via-view' },
   // Сигнатуры ошибок для unsolved_signatures (задача 5, миграция 0112): без организаций, образец текста только если все

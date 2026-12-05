@@ -2861,6 +2861,8 @@
           "create_report": "Digest in the «Digests» section",
           "code_catalog_upsert": "Code scan report into the error catalog",
           "search_code_catalog": "Saved conclusions from the code",
+          "list_kb_gaps": "Knowledge gaps without request examples",
+          "draft_article": "Article draft: solution, instruction, FAQ",
           "submit_code_analysis": "Code analysis note for a request"
         },
         "eventParent": {
@@ -6149,6 +6151,7 @@
         },
         "draft": "Draft №{number}",
         "draftHidden": "Draft created",
+        "agentDraft": "AI draft #{number}",
         "empty": "No gaps match these filters.",
         "readOnly": "Creating a draft and closing a topic takes the reviewer level in at least one space.",
         "forbidden": "The list of gaps is open to staff with the author level in at least one space.",

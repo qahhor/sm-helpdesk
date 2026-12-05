@@ -6,6 +6,9 @@ export const KB_PUBLISHER_ROLES = ['agent_l2', 'care', 'admin'] as const;
 /** Вид статьи (KB-34, веха K0, решение 0191): правила вида в ARTICLE_TYPE_RULES. На этапе 1 было только решение. */
 export const ARTICLE_TYPES = ['solution', 'instruction', 'faq', 'release_note', 'regulation', 'ai_fragment'] as const;
 export type ArticleType = (typeof ARTICLE_TYPES)[number];
+/** Виды черновика AI-сотрудника (веха K8, KB-56; решение 0259, ответ 3): только во "Внутреннем", база держит то же. */
+export const AGENT_DRAFT_TYPES = ['solution', 'instruction', 'faq'] as const satisfies readonly ArticleType[];
+export type AgentDraftType = (typeof AGENT_DRAFT_TYPES)[number];
 /** Кому видна опубликованная статья (KB-01): всем, вошедшим клиентам, только сотрудникам. public с вехи K0 (решение 0190). */
 export const KB_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type KbAudience = (typeof KB_AUDIENCES)[number];

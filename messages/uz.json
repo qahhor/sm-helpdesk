@@ -2861,6 +2861,8 @@
           "create_report": "«Xulosalar» bo'limiga xulosa",
           "code_catalog_upsert": "Kod skanerlash hisobotini xatolar katalogiga",
           "search_code_catalog": "Koddan saqlangan xulosalar",
+          "list_kb_gaps": "Bilimdagi bo'shliqlar, so'rov namunalarisiz",
+          "draft_article": "Maqola qoralamasi: yechim, yo'riqnoma, savol-javob",
           "submit_code_analysis": "Murojaatni kod bo'yicha tahlil qaydi"
         },
         "eventParent": {
@@ -6149,6 +6151,7 @@
         },
         "draft": "Qoralama №{number}",
         "draftHidden": "Qoralama yaratilgan",
+        "agentDraft": "AI qoralamasi №{number}",
         "empty": "Bunday shartlarga mos bo'shliqlar yo'q.",
         "readOnly": "Qoralama yaratish va mavzuni yopish uchun kamida bitta makonda taqrizchi darajasi kerak.",
         "forbidden": "Bo'shliqlar ro'yxati kamida bitta makonda muallif darajasiga ega xodimlarga ochiq.",

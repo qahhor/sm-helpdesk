@@ -32,11 +32,13 @@
 
 ## 5. Инструменты
 
-Чтение: `search_tickets`, `get_ticket`, `similar_tickets`, `sla_risk_tickets`, `unsolved_signatures`, `signature_spikes`, `search_solutions`, `get_solution`, `list_candidates`, `list_known_problems`, `list_ideas`, `assistant_metrics`, `search_code_catalog` (сохранённые выводы из кода, веха M8c).
+Чтение: `search_tickets`, `get_ticket`, `similar_tickets`, `sla_risk_tickets`, `unsolved_signatures`, `signature_spikes`, `search_solutions`, `get_solution`, `list_candidates`, `list_known_problems`, `list_ideas`, `assistant_metrics`, `search_code_catalog` (сохранённые выводы из кода, веха M8c), `list_kb_gaps` (пробелы в знаниях: тема, модуль, источник, число и номер статьи, если она есть в открытом агенту пространстве; примеров запросов клиентов нет, веха K8).
 
 Поиск `search_tickets` по тексту ищет в обезличенной теме среди 500 самых новых обращений, подходящих под остальные фильтры: имя человека из темы не находится.
 
-Запись: `add_internal_note` (вид `note` или `handoff_memo`, до 4000 знаков), `draft_solution` (до 20000 знаков, правка опубликованного решения полем `revises_solution_number`), `draft_known_problem` (обращения только предлагаются, сигнатура не действует до принятия сотрудником), `create_report` (сводка в раздел "Сводки"; для чата команды только числа `new_tickets`, `ai_resolved`, `handed_off`, `sla_risk` и до 20 номеров обращений, сообщение собирает портал сам).
+Запись: `add_internal_note` (вид `note` или `handoff_memo`, до 4000 знаков), `draft_solution` (до 20000 знаков, правка опубликованного решения полем `revises_solution_number`), `draft_known_problem` (обращения только предлагаются, сигнатура не действует до принятия сотрудником), `create_report` (сводка в раздел "Сводки"; для чата команды только числа `new_tickets`, `ai_resolved`, `handed_off`, `sla_risk` и до 20 номеров обращений, сообщение собирает портал сам), `draft_article` (черновик статьи вида `solution`, `instruction` или `faq` во "Внутреннем" пространстве, до 20000 знаков; правка опубликованной статьи полем `revises_article_number`; с полем `gap_ref` черновик становится статьёй открытого пробела без статьи, состояние пробела не меняется, иначе `not_found` и ничего не записано; веха K8). Публиковать статьи агент не может.
+
+Выданные до вехи K8 токены `list_kb_gaps` и `draft_article` не получают: администратор добавляет их в перечень токена явно.
 
 Знания из кода (веха M8c, раздел 10): `code_catalog_upsert` (отчёт о сканировании), `submit_code_analysis` (ответ на запрос анализа по коду).
 

@@ -171,6 +171,12 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
                           ) : (
                             <span className="text-secondary-foreground">{g('draftHidden')}</span>
                           ))}
+                        {/* Черновик AI-сотрудника у открытой темы (решение 0259): "Создать" заменит его черновиком сотрудника. */}
+                        {row.status === 'open' && row.articleNumber && (
+                          <Link href={`/agent/solutions/${row.articleNumber}`} className="text-link underline-offset-2 hover:underline">
+                            {g('agentDraft', { number: row.articleNumber })}
+                          </Link>
+                        )}
                         {rights.decide && row.status === 'open' && (
                           <form action={draftFromGapAction}>
                             <input type="hidden" name="gapId" value={row.gapId} />

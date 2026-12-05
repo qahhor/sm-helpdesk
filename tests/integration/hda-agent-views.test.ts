@@ -13,7 +13,7 @@ const read = async (actor: Actor, query: string, params: unknown[] = []) => (awa
 const columns = async (view: string) =>
   (await pools.owner.query(`select column_name from information_schema.columns where table_name = $1 order by ordinal_position`, [view])).rows.map((r) => r.column_name as string);
 
-const VIEWS = ['hda_agent_tickets', 'hda_agent_messages', 'hda_agent_solutions', 'hda_agent_candidates', 'hda_agent_problems', 'hda_agent_ideas'];
+const VIEWS = ['hda_agent_tickets', 'hda_agent_messages', 'hda_agent_solutions', 'hda_agent_candidates', 'hda_agent_gaps', 'hda_agent_problems', 'hda_agent_ideas'];
 
 async function setup() {
   const f = await seedEverything();
@@ -144,7 +144,7 @@ test('токен запуска видит только своё обращен�
   const run: SeededToken = await seedAgentToken({ userId: main.userId, parentTokenId: main.tokenId, ticketId: f.tickets.aOrg.ticketId });
   expect((await read(run.actor, `select ticket_id from hda_agent_tickets`)).map((r) => r.ticket_id)).toEqual([f.tickets.aOrg.ticketId]);
   expect((await read(run.actor, `select distinct ticket_id from hda_agent_messages`)).map((r) => r.ticket_id)).toEqual([f.tickets.aOrg.ticketId]);
-  for (const view of ['hda_agent_solutions', 'hda_agent_candidates', 'hda_agent_problems', 'hda_agent_ideas']) expect(await read(run.actor, `select 1 from ${view}`), view).toEqual([]);
+  for (const view of ['hda_agent_solutions', 'hda_agent_candidates', 'hda_agent_gaps', 'hda_agent_problems', 'hda_agent_ideas']) expect(await read(run.actor, `select 1 from ${view}`), view).toEqual([]);
 });
 
 test('отозванный токен и не агент не видят ни одной строки ни одного представления', async () => {

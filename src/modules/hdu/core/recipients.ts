@@ -140,7 +140,7 @@ export async function telegramChatTx(userId: string): Promise<{ chatId: string; 
       .select({ chatId: contactIdentities.externalId, locale: authUser.locale })
       .from(contactIdentities)
       .innerJoin(authUser, eq(authUser.id, contactIdentities.userId))
-      .where(and(eq(contactIdentities.userId, userId), eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.isBlocked, false)))
+      .where(and(eq(contactIdentities.userId, userId), eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.verified, 'linked'), eq(contactIdentities.isBlocked, false)))
       .limit(1),
   );
   const row = rows[0];
@@ -196,7 +196,7 @@ export async function telegramLinkedManyTx(userIds: string[]): Promise<Set<strin
     tx
       .select({ userId: contactIdentities.userId })
       .from(contactIdentities)
-      .where(and(inArray(contactIdentities.userId, userIds), eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.isBlocked, false))),
+      .where(and(inArray(contactIdentities.userId, userIds), eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.verified, 'linked'), eq(contactIdentities.isBlocked, false))),
   );
   return new Set(rows.map((row) => row.userId));
 }

@@ -17,7 +17,7 @@ export type OutboxQueueRow = {
   createdOn: Date;
   channel: QueueChannel;
   template: string;
-  recipientKind: 'user' | 'oncall';
+  recipientKind: 'user' | 'oncall' | 'thread';
   recipientUserId: string | null;
   /** Адрес только у строки дежурных. У пользователя имя подставляет страница, адрес не показывается. */
   recipient: string | null;
@@ -117,7 +117,8 @@ export async function outboxPageTx(tx: Tx, input: { tab: OutboxTab; channel: Que
     rows: page.map((row) => ({
       outboxId: row.outboxId,
       createdOn: row.createdOn,
-      channel: row.channel,
+      // Выборка идёт по одному каналу экрана (почта или Telegram): строки каналов этапа 3 сюда не попадают.
+      channel: input.channel,
       template: row.template,
       recipientKind: row.recipientKind,
       recipientUserId: row.recipientUserId,

@@ -1,0 +1,58 @@
+import 'server-only';
+import type { Tx } from '@/db/client';
+
+// Модуль hdc: интерфейсы каналов связи для нижних модулей (веха C0; решение 0039, аудит 23.11.2026, находка A1).
+// Каналы ведёт модуль hdh, который стоит выше уведомлений (hdn) и обращений (hdt). Очереди исходящих нужно отправить
+// строку в диалог канала, а ответу сотрудника поставить такую строку в своей транзакции. Интерфейсы объявлены здесь,
+// реализацию даёт hdh, соединяет их src/wiring.ts.
+
+/** Строка очереди для диалога канала так, как её видит отправитель. Текст ответа берётся из сообщения обращения. */
+export type ThreadOutboxRow = {
+  outboxId: string;
+  threadId: string;
+  ticketId: string | null;
+  messageId: string | null;
+  template: string;
+  payload: Record<string, unknown>;
+  locale: 'ru' | 'uz' | 'en' | null;
+};
+
+/**
+ * Итог отправки в канал. retry: канал просит подождать, попытка не тратится. blocked: канал больше не доставит в
+ * этот диалог, повторов нет. skipped: отправлять нечего (сообщение удалено, канала нет).
+ */
+export type ThreadSendOutcome =
+  | { kind: 'sent'; externalId: string }
+  | { kind: 'retry'; retryAfterMs: number }
+  | { kind: 'blocked'; reason: string }
+  | { kind: 'skipped' };
+
+export interface ThreadSender {
+  send(row: ThreadOutboxRow): Promise<ThreadSendOutcome>;
+}
+
+/** Ответ сотрудника в выбранный канал (CH-11): строка очереди в транзакции ответа. null: канал недоступен. */
+export interface ReplyChannels {
+  enqueueReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; threadId: string; locale: 'ru' | 'uz' | 'en' }): Promise<{ outboxId: string } | null>;
+}
+
+const shared = globalThis as typeof globalThis & { __hubThreadSender?: ThreadSender; __hubReplyChannels?: ReplyChannels };
+
+export function registerThreadSender(sender: ThreadSender): void {
+  shared.__hubThreadSender = sender;
+}
+
+export function registerReplyChannels(channels: ReplyChannels): void {
+  shared.__hubReplyChannels = channels;
+}
+
+/** Отправитель в каналы. Не подключён: ошибка запуска, а не тихая потеря ответа. */
+export function threadSender(): ThreadSender {
+  if (!shared.__hubThreadSender) throw new Error('Отправка в каналы не подключена: точка входа процесса должна импортировать src/wiring.ts');
+  return shared.__hubThreadSender;
+}
+
+export function replyChannels(): ReplyChannels {
+  if (!shared.__hubReplyChannels) throw new Error('Каналы ответа не подключены: точка входа процесса должна импортировать src/wiring.ts');
+  return shared.__hubReplyChannels;
+}

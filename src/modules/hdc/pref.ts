@@ -60,6 +60,9 @@ export const AUDIT_ACTIONS = [
   // Telegram отказал в доставке (человек заблокировал бота) и отметка снята (он снова написал боту).
   'telegram.bot_blocked',
   'telegram.bot_unblocked',
+  // Аккаунты каналов этапа 3 (веха C0, CH-20): создание и включение или выключение. Ключа вебхука в журнале нет.
+  'channel.account_created',
+  'channel.account_changed',
   'user.signed_in_telegram',
   // Вход клиента любым способом (волна 1, задача 8). Способ в описании: smartup, email_link, invitation, telegram.
   'user.signed_in',
@@ -479,6 +482,14 @@ export const RATE_RULES = {
   emailTicketPerSender: { limit: 10, windowSec: 3600 },
   /** Подтверждение неопознанному отправителю: не чаще раза в час на адрес (FR-EM-07, решение 18 вехи M4). */
   unidentifiedAckPerSender: { limit: 1, windowSec: 3600 },
+  /** Сообщения из канала: 30 в минуту на отправителя в аккаунте канала (веха C0, C-T9). Сверх предела: без обращения. */
+  channelPerSender: { limit: 30, windowSec: 60 },
+  /** Новые обращения из канала: 10 в час на отправителя, как из почты (веха C0, C-T9). */
+  channelTicketPerSender: { limit: 10, windowSec: 3600 },
+  /** Ответ отправителю "канал выключен": не чаще раза в час на диалог (CH-20). */
+  channelDisabledNotice: { limit: 1, windowSec: 3600 },
+  /** Разбор события канала считает предел один раз: повтор задачи предел не расходует. */
+  channelEventOnce: { limit: 1, windowSec: 86_400 },
   /** Письма "на проверку" в обращение: 20 в час на адрес отправителя (итоговая проверка M4). */
   emailReviewPerSender: { limit: 20, windowSec: 3600 },
   /** Письма "на проверку" в одно обращение: 5 в час с любых адресов (аудит 23.11.2026, находка S12). */

@@ -6,6 +6,7 @@ import 'server-only';
 export * from '@/modules/hda/schema';
 export * from '@/modules/hdc/schema';
 export * from '@/modules/hdi/schema';
+export * from '@/modules/hdh/schema';
 export * from '@/modules/hdk/schema';
 export * from '@/modules/hdn/schema';
 export * from '@/modules/hdp/schema';

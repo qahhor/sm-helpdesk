@@ -1403,7 +1403,8 @@
           "kb_export": "Ma'lumotnoma eksporti",
           "kb_import": "Ma’lumotnoma importi",
           "kb_import_item": "Import materiali",
-          "kb_media": "Media kutubxonasi rasmi"
+          "kb_media": "Media kutubxonasi rasmi",
+          "channel_account": "Aloqa kanali"
         },
         "none": "yo'q",
         "empty": "Tanlangan davr uchun yozuvlar yo'q.",
@@ -1746,6 +1747,10 @@
             "import_interrupted": "Ma’lumotnoma importi to‘xtab qoldi",
             "import_item_processed": "Import materiali qayta ishlandi",
             "media_imported": "Rasm uchun karantin yozuvi yaratildi"
+          },
+          "channel": {
+            "account_created": "Kanal ulandi",
+            "account_changed": "Kanal yoqildi yoki o'chirildi"
           }
         },
         "words": {
@@ -2019,7 +2024,8 @@
             "sent": "Xizmat qabul qildi",
             "delivered": "Yetkazildi",
             "failed": "Yetkazilmadi",
-            "skipped": "O'tkazib yuborildi"
+            "skipped": "O'tkazib yuborildi",
+            "read": "O'qildi"
           },
           "kinds": {
             "review": "Tekshiruvda",
@@ -3183,7 +3189,12 @@
         "widget_web": "vidjet",
         "widget_mobile": "mobil ilova",
         "email": "pochta",
-        "staff": "xodim tomonidan yaratilgan"
+        "staff": "xodim tomonidan yaratilgan",
+        "telegram": "Telegram",
+        "whatsapp": "WhatsApp",
+        "chat": "chat",
+        "phone": "telefon",
+        "test": "kanal o'rinbosari"
       },
       "priorityUnconfirmed": "ustuvorlik tasdiqlanmagan",
       "snoozed": "{time} gacha qoldirilgan",
@@ -3322,7 +3333,8 @@
           "transition_refused": "Bu holatni hozir qo'yib bo'lmaydi. Belgisiz yuboring.",
           "file_unavailable": "Fayllardan birini endi qo'shib bo'lmaydi. Uni olib tashlab, qayta yuboring.",
           "other": "Yuborilmadi. Matn saqlandi, yana urinib ko'ring.",
-          "merged": "Murojaat asosiysi bilan birlashtirilgan: mijozga o'sha yerda javob bering. Bu yerda eslatma qoldirish mumkin."
+          "merged": "Murojaat asosiysi bilan birlashtirilgan: mijozga o'sha yerda javob bering. Bu yerda eslatma qoldirish mumkin.",
+          "channel_unavailable": "Bu kanal hozir mavjud emas. Boshqa kanalni tanlang yoki javobni faqat portalga yuboring."
         },
         "changed": {
           "title": "Siz yozayotganingizda murojaat o'zgardi. Javob yuborilmadi.",
@@ -3800,7 +3812,12 @@
           "widget_web": "Smartup Web ichidagi vidjet",
           "widget_mobile": "Mobil ilovadagi vidjet",
           "email": "Pochta",
-          "staff": "Xodim tomonidan yaratilgan"
+          "staff": "Xodim tomonidan yaratilgan",
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "chat": "Chat",
+          "phone": "Telefon",
+          "test": "Kanal o'rinbosari"
         }
       },
       "channels": {
@@ -3811,7 +3828,9 @@
           "portal": "Portal",
           "widget": "Vidjet",
           "email": "Pochta",
-          "staff": "Xodim tomonidan yaratilgan"
+          "staff": "Xodim tomonidan yaratilgan",
+          "messenger": "Messenjerlar va chat",
+          "phone": "Telefon"
         }
       },
       "lines": {
@@ -7484,6 +7503,28 @@
       "limited": "Bir soatda juda ko'p izoh. Keyinroq urinib ko'ring.",
       "not_found": "Maqola endi mavjud emas.",
       "failed": "Yuborib bo'lmadi. Qayta urinib ko'ring."
+    }
+  },
+  "channels": {
+    "bot": {
+      "created": "SUP-{number} murojaati yaratildi. Shu yerda va portalda javob beramiz.",
+      "createdGuest": "Murojaat SUP-{number} raqami bilan ro'yxatga olindi. Qo'llab-quvvatlash xodimi siz bilan bog'lanadi.",
+      "askOne": "Bu SUP-{number} «{title}» murojaatining davomimi yoki yangi savolmi?",
+      "askMany": "Xabar qaysi murojaatga tegishli?",
+      "buttonTicket": "SUP-{number}: {title}",
+      "buttonNew": "Yangi savol",
+      "choiceExpired": "Tanlov eskirdi. Xabarni qaytadan yuboring.",
+      "disabled": "Bu kanal hozir xabarlarni qabul qilmaydi. Bizga portalda yozing.",
+      "noAccess": "Bu hisob qaydnomasida bu kanal orqali qo'llab-quvvatlashga kirish yo'q. Bizga portalda yozing.",
+      "fileTooLarge": "{mb} MB dan katta fayl bu kanal orqali uzatilmaydi. Uni portaldagi murojaatga yuklang.",
+      "fileRejected": "Bunday turdagi fayl qabul qilinmaydi. Ruxsat etilgan turlar portalda ko'rsatilgan.",
+      "notFound": "Murojaat topilmadi.",
+      "myEmpty": "Ochiq murojaatlar yo'q.",
+      "myTitle": "Sizning ochiq murojaatlaringiz:",
+      "myLine": "SUP-{number} «{title}»: {status}",
+      "status": "SUP-{number} «{title}»: {status}",
+      "filesInPortal": "Javobga ilova qilingan fayllar portalda.",
+      "buttonPortal": "Portalda ochish"
     }
   }
 }

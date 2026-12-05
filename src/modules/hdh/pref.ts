@@ -1,0 +1,93 @@
+// Модуль hdh: каналы связи (этап 3, ТЗ 19; веха C0, план docs/plans/C0.md, решение 0261). Константы и перечни без
+// обращений к базе: их берут другие модули и страницы.
+
+/** Виды аккаунтов каналов (hdh_accounts_c1). test: заглушка канала для тестов и локального демо, не в production. */
+export const ACCOUNT_KINDS = ['telegram_bot', 'whatsapp_number', 'webchat_site', 'pbx', 'test'] as const;
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+
+/** Виды аккаунтов, которые принимают и отправляют сообщения через общий путь вехи C0. АТС идёт отдельным интерфейсом (C6). */
+export const MESSAGING_KINDS = ['telegram_bot', 'whatsapp_number', 'webchat_site', 'test'] as const satisfies readonly AccountKind[];
+export type MessagingKind = (typeof MESSAGING_KINDS)[number];
+
+export const ACCOUNT_STATUSES = ['active', 'disabled'] as const;
+export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
+
+export const THREAD_KINDS = ['private', 'group'] as const;
+export type ThreadKind = (typeof THREAD_KINDS)[number];
+
+export const THREAD_STATUSES = ['active', 'blocked', 'closed'] as const;
+export type ThreadStatus = (typeof THREAD_STATUSES)[number];
+
+/** Итоги разбора входящего события (hdh_inbound_c3, план C0, решение 6). */
+export const INBOUND_RESULTS = [
+  'message',
+  'command',
+  'button',
+  'delivery',
+  'duplicate',
+  'stale',
+  'ignored',
+  'rate_limited',
+  'awaiting_choice',
+  'disabled',
+  'failed',
+] as const;
+export type InboundResult = (typeof INBOUND_RESULTS)[number];
+
+/** Канал в очереди исходящих (hdn_outbox.channel) и источник сообщения обращения по виду аккаунта (CH-53). */
+export const CHANNEL_OF_KIND = {
+  telegram_bot: 'telegram',
+  whatsapp_number: 'whatsapp',
+  webchat_site: 'webchat',
+  test: 'test',
+} as const satisfies Record<MessagingKind, string>;
+export type OutboxChannel = (typeof CHANNEL_OF_KIND)[MessagingKind];
+
+/** Источник сообщения обращения (hdt TICKET_SOURCES) по виду аккаунта. Чат на сайте и в виджете это chat (19.13). */
+export const SOURCE_OF_KIND = {
+  telegram_bot: 'telegram',
+  whatsapp_number: 'whatsapp',
+  webchat_site: 'chat',
+  test: 'test',
+} as const satisfies Record<MessagingKind, string>;
+
+/** Вид привязки человека (hdu_contact_identities.kind) по виду аккаунта. */
+export const IDENTITY_OF_KIND = {
+  telegram_bot: 'telegram',
+  whatsapp_number: 'whatsapp',
+  webchat_site: 'webchat',
+  test: 'test',
+} as const satisfies Record<MessagingKind, string>;
+
+/** Предел тела вебхука, байт (19.15: readJsonLimited(req, 256_000); hdh_inbound_c2). */
+export const WEBHOOK_BODY_MAX = 256_000;
+/** Событие старше суток по времени канала не разбирается (C-T2). */
+export const STALE_EVENT_MS = 24 * 60 * 60_000;
+/** Сырые события хранятся столько суток (19.13, C-T7). */
+export const INBOUND_KEEP_DAYS = 30;
+/** Одно открытое обращение с активностью не старше суток получает сообщение без вопроса (19.6, правило 3). */
+export const ACTIVE_WITHIN_MS = 24 * 60 * 60_000;
+/** Сколько открытых обращений показывать кнопками в вопросе "к какому обращению" (19.6, правило 5). */
+export const ASK_TICKETS_MAX = 5;
+/** Предел текста сообщения в базе (hdt_ticket_messages_c2), знаков. */
+export const MESSAGE_BODY_MAX = 20_000;
+/** Тема нового обращения из канала: первые знаки первого сообщения. */
+export const TITLE_MAX = 80;
+/** Попыток разбора одного события до итога failed. */
+export const INBOUND_MAX_ATTEMPTS = 5;
+
+/** Данные кнопки выбора обращения: "t:<номер>" или "t:new" (19.6, правила 3а и 5). */
+export const CHOICE_PREFIX = 't:';
+/** Точные команды без модели (19.10): мои обращения, статус по номеру. */
+export const COMMANDS = ['my', 'status'] as const;
+export type ChannelCommand = (typeof COMMANDS)[number];
+
+/** Состояния доставки сообщения в канал, которые видит сотрудник (CH-17). */
+export const DELIVERY_STATES = ['queued', 'sent', 'delivered', 'read', 'failed'] as const;
+export type DeliveryState = (typeof DELIVERY_STATES)[number];
+/** Порядок состояний: отметка канала не двигает состояние назад (план C0, решение 13). */
+export const DELIVERY_RANK: Readonly<Record<'queued' | 'sent' | 'delivered' | 'read', number>> = { queued: 0, sent: 1, delivered: 2, read: 3 };
+
+/** Почему канал недоступен для ответа (план C0, решение 15). */
+export const UNAVAILABLE_REASONS = ['account_disabled', 'thread_blocked', 'thread_closed', 'window_closed'] as const;
+export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];

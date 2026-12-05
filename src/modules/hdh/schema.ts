@@ -1,0 +1,86 @@
+import { sql } from 'drizzle-orm';
+import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { stampColumns } from '@/db/columns';
+import type { AccountKind, AccountStatus, InboundResult, ThreadKind, ThreadStatus } from './pref';
+
+// Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
+// drizzle/0259_hdh_inbound.sql. Здесь только описание колонок для запросов.
+
+const moment = (name: string) => timestamp(name, { withTimezone: true });
+
+/** Аккаунты каналов (ТЗ 19.13). Секретов нет: secret_ref называет переменную окружения. */
+export const channelAccounts = pgTable('hdh_accounts', {
+  accountId: uuid('account_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  kind: text('kind').$type<AccountKind>().notNull(),
+  name: text('name').notNull(),
+  config: jsonb('config').$type<Record<string, unknown>>().notNull().default({}),
+  secretRef: text('secret_ref'),
+  webhookKeyHash: text('webhook_key_hash').notNull(),
+  status: text('status').$type<AccountStatus>().notNull().default('active'),
+  lastInboundOn: moment('last_inbound_on'),
+  ...stampColumns,
+});
+
+/** Диалоги каналов: личный чат, группа, номер. */
+export const channelThreads = pgTable('hdh_threads', {
+  threadId: uuid('thread_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  accountId: uuid('account_id').notNull(),
+  kind: text('kind').$type<ThreadKind>().notNull(),
+  externalId: text('external_id').notNull(),
+  userId: uuid('user_id'),
+  orgId: uuid('org_id'),
+  linkedBy: uuid('linked_by'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  lastInboundOn: moment('last_inbound_on'),
+  status: text('status').$type<ThreadStatus>().notNull().default('active'),
+  statusReason: text('status_reason'),
+  ...stampColumns,
+});
+
+/** Обращение и диалог, в котором оно ведётся. */
+export const ticketChannelLinks = pgTable('hdh_ticket_links', {
+  linkId: uuid('link_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  ticketId: uuid('ticket_id').notNull(),
+  threadId: uuid('thread_id').notNull(),
+  rootExternalMessageId: text('root_external_message_id'),
+  isActive: boolean('is_active').notNull().default(true),
+  ...stampColumns,
+});
+
+/** Сообщение обращения и его идентификатор в канале. */
+export const channelMessageRefs = pgTable('hdh_message_refs', {
+  refId: uuid('ref_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  threadId: uuid('thread_id').notNull(),
+  ticketId: uuid('ticket_id').notNull(),
+  messageId: uuid('message_id'),
+  outboxId: uuid('outbox_id'),
+  externalMessageId: text('external_message_id').notNull(),
+  direction: text('direction').$type<'in' | 'out'>().notNull(),
+  ...stampColumns,
+});
+
+/** Сырые события каналов: запись один раз, разбор один раз (CH-13). */
+export const channelInbound = pgTable('hdh_inbound', {
+  inboundId: uuid('inbound_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  accountId: uuid('account_id').notNull(),
+  externalEventId: text('external_event_id').notNull(),
+  raw: jsonb('raw').$type<unknown>().notNull(),
+  receivedOn: moment('received_on').notNull().defaultNow(),
+  occurredOn: moment('occurred_on'),
+  processedOn: moment('processed_on'),
+  result: text('result').$type<InboundResult>(),
+  attempts: integer('attempts').notNull().default(0),
+  threadId: uuid('thread_id'),
+  ticketId: uuid('ticket_id'),
+  ...stampColumns,
+});

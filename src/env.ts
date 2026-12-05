@@ -214,6 +214,13 @@ const schema = z
       .optional(),
     TELEGRAM_API_URL: z.url({ error: 'ожидается адрес' }).default('https://api.telegram.org'),
     HUB_SHOWCASE: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
+    // Заглушка канала (веха C0, решение 0261): аккаунт вида test для тестов и локального демо, не в production.
+    HUB_TEST_CHANNEL: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
+    TEST_CHANNEL_SECRET: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{32,256}$/, { error: 'ожидается от 32 до 256 знаков: латинские буквы, цифры, _ и -' })
+      .optional(),
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error'], { error: 'ожидается debug, info, warn или error' }).default('info'),
     // Размер каждого из двух пулов соединений процесса (роль приложения и роль входа). При двух копиях портала
     // уменьшается, чтобы сумма не заняла больше 60% предела базы (src/db/pool-size.ts, решение 0039).
@@ -406,6 +413,10 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: ['AGENT_WEBHOOK_URL'], message: 'http допускается только для localhost и только когда портал сам работает на localhost' });
     if (value.AGENT_WEBHOOK_SECRET && [value.BETTER_AUTH_SECRET, value.ENCRYPTION_KEY].includes(value.AGENT_WEBHOOK_SECRET))
       ctx.addIssue({ code: 'custom', path: ['AGENT_WEBHOOK_SECRET'], message: 'не должен совпадать с BETTER_AUTH_SECRET и ENCRYPTION_KEY' });
+    if (value.HUB_TEST_CHANNEL === '1' && value.NODE_ENV === 'production' && !LOCAL_HOSTS.has(host))
+      ctx.addIssue({ code: 'custom', path: ['HUB_TEST_CHANNEL'], message: 'заглушка канала не включается в production' });
+    if (value.HUB_TEST_CHANNEL === '1' && !value.TEST_CHANNEL_SECRET)
+      ctx.addIssue({ code: 'custom', path: ['TEST_CHANNEL_SECRET'], message: 'не задан, а HUB_TEST_CHANNEL=1: заглушка канала проверяет секрет вебхука' });
     if (value.HUB_SHOWCASE === '1' && value.NODE_ENV === 'production' && !LOCAL_HOSTS.has(host))
       ctx.addIssue({
         code: 'custom',

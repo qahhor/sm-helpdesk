@@ -201,8 +201,11 @@ export const staffMessageInput = z
     attachmentIds: z.array(z.uuid()).max(100).default([]),
     waitForClient: z.boolean().default(false),
     seenVersion: z.iso.datetime(),
+    // Канал ответа (веха C0, CH-11): диалог канала или пусто ("только портал"). Заметка в канал не уходит.
+    channelThreadId: z.uuid().nullable().default(null),
   })
-  .refine((data) => !(data.internal && data.waitForClient));
+  .refine((data) => !(data.internal && data.waitForClient))
+  .refine((data) => !(data.internal && data.channelThreadId));
 
 /** Черновик: пустой текст удаляет черновик. */
 export const draftInput = z.object({ number: numberInput, body: z.string().overwrite(cleanUserText).trim().max(20000), internal: z.boolean() });

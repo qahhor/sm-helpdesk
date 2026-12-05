@@ -127,6 +127,9 @@ export const QUEUES = {
   'search.reindex': { policy: 'short', retryLimit: 1, retryDelay: 300, expireInSeconds: 3600, deleteAfterSeconds: 86_400 },
   // Разбор входящего письма (веха M4, решение 10): одна задача на письмо, повторы при сбое сервиса почты.
   'email.inbound': { policy: 'exclusive', retryLimit: 5, retryDelay: 60, retryBackoff: true, retryDelayMax: 1800, expireInSeconds: 300 },
+  // Разбор события канала связи (веха C0, CH-13): одна задача на событие (ключ inboundId), повторы при сбое. Отметку
+  // разбора ставит транзакция сообщения: повтор задачи ничего не дублирует.
+  'channel.inbound': { policy: 'exclusive', retryLimit: 5, retryDelay: 30, retryBackoff: true, retryDelayMax: 900, expireInSeconds: 300 },
 };
 
 const GRANTS_FILE = resolve(import.meta.dirname, '../../drizzle/0012_pgboss_grants.sql');

@@ -5,14 +5,18 @@ import 'server-only';
 
 export {
   dispatchOutbox,
+  enqueueThreadTx,
   enqueueTx,
   enqueueReleaseMailTx,
+  markThreadDeliveryTx,
   OUTBOX_MAX_ATTEMPTS,
   OUTBOX_RETRY_MINUTES,
   outboxState,
   type OncallSender,
   type OutboxItem,
   recordDelivery,
+  type ThreadItem,
+  threadDeliveryStates,
   undeliveredMessages,
   wakeOutbox,
 } from '../core/outbox';

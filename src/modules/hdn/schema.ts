@@ -13,7 +13,9 @@ export const telegramUpdates = pgTable('hdn_telegram_updates', {
   receivedOn: timestamp('received_on', { withTimezone: true }).notNull().defaultNow(),
 });
 
-export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'failed' | 'skipped';
+export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped';
+/** Канал строки очереди: почта, Telegram и каналы этапа 3 (миграция 0261). */
+export type OutboxChannel = 'email' | 'telegram' | 'whatsapp' | 'webchat' | 'test';
 
 /** Очередь исходящих (10.5 "outbox", решения 1-3 вехи M4). */
 export const outbox = pgTable('hdn_outbox', {
@@ -22,8 +24,8 @@ export const outbox = pgTable('hdn_outbox', {
     .default(sql`uuidv7()`),
   ticketId: uuid('ticket_id'),
   messageId: uuid('message_id'),
-  channel: text('channel').$type<'email' | 'telegram'>().notNull(),
-  recipientKind: text('recipient_kind').$type<'user' | 'oncall'>().notNull(),
+  channel: text('channel').$type<OutboxChannel>().notNull(),
+  recipientKind: text('recipient_kind').$type<'user' | 'oncall' | 'thread'>().notNull(),
   recipientUserId: uuid('recipient_user_id'),
   recipient: text('recipient'),
   template: text('template').notNull(),
@@ -39,6 +41,8 @@ export const outbox = pgTable('hdn_outbox', {
   ...stampColumns,
   /** Строка Telegram, к которой письмо запасное (решение 0036, пункт 3). Колонка добавлена миграцией 0040, после служебных. */
   fallbackFor: uuid('fallback_for'),
+  /** Диалог канала у строки recipient_kind = thread (веха C0, миграция 0261). */
+  threadId: uuid('thread_id'),
 });
 
 export const NOTIFICATION_KINDS = [

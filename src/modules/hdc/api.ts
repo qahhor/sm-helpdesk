@@ -72,6 +72,7 @@ export {
 export { getPolicy, getPolicyVersion, type Policy, type PolicyBlock } from './legal';
 // Общие понятия для модулей ниже hdu (аудит 23.11.2026, находка A1): справочник контактов и контекст сотрудника.
 export { type ContactDirectory, contacts, type MailContact, registerContactDirectory, type TelegramContact } from './contacts';
+export { registerReplyChannels, registerThreadSender, type ReplyChannels, replyChannels, type ThreadOutboxRow, type ThreadSender, type ThreadSendOutcome, threadSender } from './channels';
 // Повторная проверка доступа получателя перед отправкой письма (W15, строка A2.2): правило даёт модуль объекта.
 export { type MailAccessCheck, type MailAccessInput, mailAccessAllowed, registerMailAccessCheck } from './mail-access';
 export { recordTicketSignature, registerTicketSignatureRecorder, type TicketSignatureInput, type TicketSignatureRecorder } from './ticket-signatures';

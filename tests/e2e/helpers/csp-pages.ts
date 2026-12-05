@@ -260,6 +260,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/uploads/complete', path: '/api/uploads/complete', who: 'client' },
   { route: 'api/uploads/local', path: '/api/uploads/local', who: 'client' },
   { route: 'api/uploads/presign', path: '/api/uploads/presign', who: 'client' },
+  // Вебхук канала связи (веха C0): неизвестный ключ отвечает 404 без тела.
+  { route: 'api/webhooks/channels/[key]', path: '/api/webhooks/channels/unknown-key', who: 'guest' },
   { route: 'api/webhooks/email', path: '/api/webhooks/email', who: 'guest' },
   { route: 'api/webhooks/telegram', path: '/api/webhooks/telegram', who: 'guest' },
   { route: 'api/webhooks/tracker', path: '/api/webhooks/tracker', who: 'guest' },

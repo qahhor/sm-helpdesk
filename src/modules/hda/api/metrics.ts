@@ -36,16 +36,20 @@ export async function assistantRunStats(ctx: StaffContext, range: { from: Date; 
   });
 }
 
-/** Сколько раз помощник ответил каждым решением (FR-SOL-19): по идентификатору статьи. Нет ответов: ключа нет. */
-export async function assistantUseCounts(ctx: StaffContext, articleIds: readonly string[]): Promise<Map<string, number>> {
+/**
+ * Сколько раз помощник ответил каждым решением (FR-SOL-19): по идентификатору статьи. Нет ответов: ключа нет. С
+ * periodDays (веха K8, KB-53) только ответы за последние 7, 30 или 90 суток.
+ */
+export async function assistantUseCounts(ctx: StaffContext, articleIds: readonly string[], periodDays: 7 | 30 | 90 | null = null): Promise<Map<string, number>> {
   requireStaff(ctx);
   const ids = z.array(z.uuid()).max(500).parse([...new Set(articleIds)]);
+  const period = z.union([z.literal(7), z.literal(30), z.literal(90), z.null()]).parse(periodDays);
   if (ids.length === 0) return new Map();
   const rows = await withActor(ctx.actor, (tx) =>
     tx
       .select({ solutionId: aiRuns.solutionId, count: sql<number>`count(*)::int` })
       .from(aiRuns)
-      .where(and(eq(aiRuns.decision, 'answer'), inArray(aiRuns.solutionId, ids)))
+      .where(and(eq(aiRuns.decision, 'answer'), inArray(aiRuns.solutionId, ids), period ? sql`${aiRuns.createdOn} > now() - make_interval(days => ${period})` : undefined))
       .groupBy(aiRuns.solutionId),
   );
   return new Map(rows.flatMap((r) => (r.solutionId ? [[r.solutionId, r.count] as const] : [])));

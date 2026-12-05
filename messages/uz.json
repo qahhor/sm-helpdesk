@@ -4096,7 +4096,9 @@
         "updated": "O'zgartirilgan",
         "assistant": "Yordamchi javoblari",
         "staffUseful": "Xodimlarga foydali",
-        "verifiedUntil": "Dolzarbligi tekshirilgan sana"
+        "verifiedUntil": "Dolzarbligi tekshirilgan sana",
+        "views": "Ko'rishlar",
+        "afterReading": "O'qigandan keyingi murojaatlar"
       },
       "locales": {
         "ru": "Ruscha",
@@ -4395,7 +4397,8 @@
       },
       "flowLocked": "Maqola «{state}» holatida: kelishuv davomida matn o'zgarmaydi. Kelishuv amallari quyida.",
       "verification": "Dolzarblikni tekshirish kerak",
-      "expired": "muddati o'tgan"
+      "expired": "muddati o'tgan",
+      "periodLabel": "Davr bo'yicha ko'rsatkichlar"
     },
     "ideas": {
       "title": "G'oyalar",
@@ -5407,7 +5410,12 @@
           }
         },
         "blocksCount": "{count, plural, one {# blok} other {# blok}}",
-        "block": "Qayta ishlatiladigan blok"
+        "block": "Qayta ishlatiladigan blok",
+        "attention": {
+          "title": "E'tibor talab qiladi",
+          "text": "{count, plural, =0 {E'tibor talab qiladigan maqolalaringiz yo'q.} other {# ta maqolangiz e'tibor talab qiladi.}}",
+          "open": "Ro'yxatni ochish"
+        }
       },
       "flow": {
         "states": {
@@ -6551,6 +6559,60 @@
           "never": "Bu versiya havolalari hali tekshirilmagan.",
           "failed": "Tekshiruvni boshlab bo'lmadi. Yana urinib ko'ring."
         }
+      },
+      "metrics": {
+        "title": "Maqola ko'rsatkichlari",
+        "period": "Davr",
+        "periods": {
+          "7": "7 kun",
+          "30": "30 kun",
+          "90": "90 kun",
+          "all": "Butun davr"
+        },
+        "views": "Ko'rishlar",
+        "ratings": "\"Foydali\" va \"yo'q\" baholari",
+        "ratingsValue": "{up} va {down}",
+        "shown": "Maslahatda ko'rsatilgan",
+        "helpedInSuggest": "Maslahatda yordam bergan",
+        "ticketsAfterReading": "O'qigandan keyingi murojaatlar",
+        "ticketsAfterReadingHint": "Maqola ochilgan o'sha maslahat sessiyasida yaratilgan murojaatlar hisoblanadi.",
+        "ai": "AI yordamchi foydalangan",
+        "aiValue": "{total}: birinchi liniya {firstLine}, ma'lumotnoma javoblari {answers}",
+        "allTimeHint": "Butun davr uchun ko'rsatishlar va baholar maqola hisoblagichlaridan, qolgani voqealar saqlanadigan 13 oy uchun.",
+        "noRights": "Ko'rsatkichlarni maqola makonida taqrizchi darajasi va undan yuqori xodim ko'radi.",
+        "notCounted": "Ma'lumot yo'q"
+      },
+      "attention": {
+        "title": "E'tibor talab qiladi",
+        "nav": "E'tibor talab qiladi",
+        "kb": "Bilimlar",
+        "intro": "Matnni tekshirish uchun sabab bor maqolalar: \"tekshirish kerak\" belgisi, yomon natijalar, sifat tekshiruvi izohlari, ishlamaydigan havolalar, eskirgan tarjima, o'qigandan keyingi murojaatlar yoki yarim yil davomida ko'rishlar yo'q.",
+        "empty": "E'tibor talab qiladigan maqolalar yo'q.",
+        "space": "Makon",
+        "anySpace": "Barcha makonlar",
+        "reason": "Sabab",
+        "anyReason": "Barcha sabablar",
+        "mine": "Faqat mening maqolalarim",
+        "apply": "Ko'rsatish",
+        "tableLabel": "E'tibor talab qiladigan maqolalar",
+        "columns": {
+          "article": "Maqola",
+          "space": "Makon",
+          "reasons": "Sabablar",
+          "updated": "O'zgartirilgan"
+        },
+        "articleRef": "Maqola {number}",
+        "untitled": "Nomsiz",
+        "reasons": {
+          "needs_review": "Tekshirish kerak",
+          "bad_outcomes": "Ko'pincha yordam bermaydi",
+          "quality": "Sifat tekshiruvi izohlari",
+          "broken_links": "Ishlamaydigan havolalar",
+          "outdated_translation": "Tarjima eskirgan",
+          "tickets_after_reading": "O'qigandan keyingi murojaatlar",
+          "no_views": "180 kun ko'rishlar yo'q"
+        },
+        "noRights": "Ro'yxatni kamida bitta makonda taqrizchi darajasi va undan yuqori xodim ko'radi."
       }
     }
   },

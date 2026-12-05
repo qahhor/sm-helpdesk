@@ -25,6 +25,7 @@ import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { articleTags, listTags } from '@/modules/hdk/api/tags';
 import { glossaryForEditor } from '@/modules/hdk/api/glossary';
 import { listActiveModules } from '@/modules/hdr/api';
+import { articleMetrics, METRIC_PERIOD_DEFAULT, type MetricPeriod, noteArticleView } from '@/modules/hdk/api/article-metrics';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { FocusNotice } from '@/ui/components/FocusNotice';
@@ -60,6 +61,7 @@ import type { VersionLabels } from './workspace/version-labels';
 import { StaffNotes } from './workspace/panels/StaffNotes';
 import { QualityPanel, type QualityPanelLabels } from './workspace/panels/QualityPanel';
 import { plainQualityReport } from './workspace/panels/quality-report';
+import { MetricsCard } from './MetricsCard';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -132,11 +134,11 @@ const IN_FLOW = new Set(['in_review', 'approved', 'scheduled']);
 const NOT_ALLOWED_REASONS = ['review', 'four_eyes', 'public', 'urgent_first', 'block_review', 'address'] as const satisfies readonly NotAllowedReason[];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'ai_phrase'] as const;
 
-export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string; translationError?: string }> }) {
+export default async function SolutionEditorPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ done?: string; error?: string; locale?: string; signature?: string; taken?: string; flowDone?: string; flowError?: string; translationError?: string; period?: string }> }) {
   const staff = await requireStaffActor();
   const { number } = await params;
   if (!/^\d{1,12}$/.test(number)) notFound();
-  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError, translationError } = await searchParams;
+  const { done, error, locale: requested, signature: signatureResult, taken, flowDone, flowError, translationError, period: periodParam } = await searchParams;
   const lang = requested && isLocale(requested) ? requested : undefined;
   const state = await solutionEditorState(staff, { number, ...(lang ? { locale: lang } : {}) });
   const t = await getTranslations('agent');
@@ -168,6 +170,11 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       </>
     );
   }
+  // Просмотр сотрудника (веха K8, KB-53): считается, только если копия этого языка опубликована и видна ему.
+  await noteArticleView(staff.actor, { number: state.number, locale: state.locale, zone: 'agent' });
+  // Показатели за период (веха K8, KB-53): по умолчанию 30 дней; без уровня 2 в пространстве статьи чисел нет.
+  const period: MetricPeriod = periodParam === 'all' ? null : periodParam === '7' ? 7 : periodParam === '90' ? 90 : METRIC_PERIOD_DEFAULT;
+  const metrics = (await articleMetrics(staff, { articleIds: [state.articleId], periodDays: period })).get(state.articleId) ?? null;
   const toolbar = await getTranslations('dev.editor.toolbar');
   const locale = await getLocale();
   const d = await getDates();
@@ -708,6 +715,7 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             {sidePanels}
           </>
         )}
+          {!translation && <MetricsCard number={state.number} locale={state.locale} period={period} metrics={metrics} />}
           {threads.length > 0 && (
             <section aria-labelledby="solution-sources" className="flex flex-col gap-2" data-testid="solution-sources">
               <h2 id="solution-sources" className="text-lg font-semibold">

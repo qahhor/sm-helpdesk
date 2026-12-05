@@ -9,6 +9,7 @@ import { searchKb } from '@/modules/hdk/api/kb-search';
 import { SIMILAR_MAX, similarTo } from '@/ui/reader/similar';
 import { clientHelpArticle, clientHelpArticleLinks, helpArticlePath, helpPrintPath, helpSectionPath } from '@/modules/hdk/api/reader';
 import { listActiveModules } from '@/modules/hdr/api';
+import { noteArticleView } from '@/modules/hdk/api/article-metrics';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
@@ -91,6 +92,8 @@ export default async function SolutionPage({ params, searchParams }: { params: P
   // Между двумя чтениями статью могли снять: тогда её нет.
   if (!page || page.kind !== 'solution') notFound();
   const { solution } = page;
+  // Просмотр в кабинете (веха K8, KB-53): системой после проверки видимости; из подсказки (?s=) статья отмечается открытой.
+  await noteArticleView(client.actor, { number: solution.number, locale: solution.locale, zone: 'cabinet', ...(sessionId ? { sessionId } : {}) });
   const d = await getDates();
   const modules = await listActiveModules(client.actor, locale);
   const moduleNames = solution.moduleIds.map((id) => modules.find((m) => m.moduleId === id)?.name).filter((name): name is string => Boolean(name));

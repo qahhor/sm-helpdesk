@@ -29,6 +29,7 @@ import { runBroadcastJob, runBroadcastTranslationJob, sweepBroadcasts } from '@/
 import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
 import { collectGaps } from '@/modules/hdk/api/gaps';
+import { cleanupArticleViews } from '@/modules/hdk/api/article-metrics';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { cleanupAnswers } from '@/modules/hdk/api/answer';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
@@ -542,6 +543,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('suggest_misses', 'запросы подсказки без результата старше 90 суток', () => cleanupSuggestMisses(system)),
       // Журнал поиска по справке хранится 13 месяцев (веха K4, решение 7 плана).
       step('search_log', 'строки журнала поиска старше 13 месяцев', () => cleanupSearchLog(system)),
+      // Просмотры статей хранятся 13 месяцев (веха K8, KB-53; решение 0259, ответ 4).
+      step('article_views', 'просмотры статей старше 13 месяцев', () => cleanupArticleViews(system)),
       // Ответы AI по справке хранятся 13 месяцев, сохранённые ответы посетителям 7 суток (веха K4, поток В).
       step('kb_answers', 'ответы AI старше 13 месяцев и истёкшие сохранённые ответы', async () => {
         const { answers, cache } = await cleanupAnswers(system);

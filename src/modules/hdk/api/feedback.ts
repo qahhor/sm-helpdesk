@@ -60,7 +60,8 @@ export async function recordFeedbackOf(actor: ClientActor, data: ClientFeedback)
     if (data.sessionId)
       await tx
         .update(kbDeflectionEvents)
-        .set({ outcome: data.helpful ? 'helped' : 'not_helped' })
+        // Статья "Помогло" по сессии (веха K8, KB-53; решение 4 плана K8-2): считается только при исходе helped.
+        .set({ outcome: data.helpful ? 'helped' : 'not_helped', ...(data.helpful ? { helpedArticleId: articleId } : {}) })
         .where(
           and(
             eq(kbDeflectionEvents.sessionId, data.sessionId),

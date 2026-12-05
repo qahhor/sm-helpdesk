@@ -44,6 +44,19 @@ export function publicDiscoveryPages() {
   return withActor(VISITOR, async tx => [...indexHomes(), ...await articleLocationsTx(tx), ...await sectionLocationsTx(tx), ...await releaseLocationsTx(tx)]);
 }
 
+const viewInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMBER_MAX), locale: z.enum(LOCALES) });
+
+/**
+ * Статья с копией этого номера и языка, опубликованной для всех (веха K8, KB-53): идентификатор для записи просмотра
+ * открытой справки или null. Видимость проверяют политики hdk_published от посетителя.
+ */
+export async function publicViewArticleId(input: unknown): Promise<string | null> {
+  const parsed = viewInput.safeParse(input);
+  if (!parsed.success) return null;
+  const copy = await withActor(VISITOR, (tx) => publishedByNumberTx(tx, parsed.data.number, parsed.data.locale));
+  return copy && copy.audience === 'public' ? copy.articleId : null;
+}
+
 export function publicSectionLocations() {
   return withActor(VISITOR, tx => sectionLocationsTx(tx));
 }

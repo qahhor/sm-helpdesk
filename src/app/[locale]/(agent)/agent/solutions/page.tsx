@@ -4,6 +4,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, LOCALES, type Locale } from '@/i18n/locales';
 import { assistantUseCounts } from '@/modules/hda/api/metrics';
+import { articleMetrics, METRIC_PERIOD_DEFAULT, METRICS_ARTICLES_MAX, type MetricPeriod } from '@/modules/hdk/api/article-metrics';
 import { canWriteSolutions, listSolutions, type SolutionListRow } from '@/modules/hdk/api/editor';
 import { SOLUTION_LIST_STATUSES, SPACE_CODE_PATTERN, type SolutionListStatus } from '@/modules/hdk/api/constants';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
@@ -37,7 +38,7 @@ const TONE: Record<SolutionListStatus, StatusTone> = {
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function SolutionsPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; lang?: string; review?: string; space?: string; section?: string; tag?: string; verify?: string }> }) {
+export default async function SolutionsPage({ searchParams }: { searchParams: Promise<{ status?: string; module?: string; lang?: string; review?: string; space?: string; section?: string; tag?: string; verify?: string; period?: string }> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const s = await getTranslations('agent.solutions');
@@ -63,6 +64,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   const tagId = query.tag && UUID.test(query.tag) ? query.tag : undefined;
   const tg = await getTranslations('agent.kb.tags');
   const tk = await getTranslations('agent.kb.tasks');
+  const mt = await getTranslations('agent.kb.metrics');
   const spaceNameOf = new Map(spaces.map((space) => [space.spaceId, spaceName(space.names, place, space.code)]));
   const sectionNameOf = new Map(details.flatMap((detail) => detail.sections.map((section) => [section.sectionId, spaceName(section.names, place, s('space.noSection'))] as const)));
   const [mine, all, modules] = await Promise.all([
@@ -80,8 +82,13 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
     listActiveModules(staff.actor, locale),
   ]);
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
+  // Показатели за период (веха K8, KB-53; план K8-2, решение 7): по умолчанию 30 дней, "всё время" как раньше из счётчиков
+  // статьи. Статьи без уровня 2 у сотрудника за период показывают "нет данных".
+  const period: MetricPeriod = query.period === 'all' ? null : query.period === '7' ? 7 : query.period === '90' ? 90 : METRIC_PERIOD_DEFAULT;
+  const listed = [...new Set([...mine, ...all].map((row) => row.articleId))].slice(0, METRICS_ARTICLES_MAX);
   // Сколько раз решением ответил AI-помощник (FR-SOL-19; план M5b, задача 10).
-  const byAssistant = await assistantUseCounts(staff, [...new Set([...mine, ...all].map((row) => row.articleId))].slice(0, 500));
+  const [byAssistant, metrics] = await Promise.all([assistantUseCounts(staff, listed), articleMetrics(staff, { articleIds: listed, periodDays: period })]);
+  const noValue = <span className="text-secondary-foreground">{mt('notCounted')}</span>;
   const canWrite = await canWriteSolutions(staff);
 
   const table = (rows: SolutionListRow[], label: string, testId: string) => (
@@ -89,7 +96,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
       <table className="w-full text-sm" aria-label={label} data-testid={testId}>
         <thead>
           <tr className="border-b border-border text-muted-foreground">
-            {(['number', 'title', 'module', 'space', 'language', 'status', 'shown', 'helped', 'notHelped', 'assistant', 'staffUseful', 'verifiedUntil', 'updated'] as const).map((column) => (
+            {(['number', 'title', 'module', 'space', 'language', 'status', 'views', 'shown', 'helped', 'notHelped', 'afterReading', 'assistant', 'staffUseful', 'verifiedUntil', 'updated'] as const).map((column) => (
               <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
                 {column === 'space' ? s('space.column') : s(`columns.${column}`)}
               </th>
@@ -125,10 +132,21 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                   {row.isAgentDraft && row.status !== 'published' && <AgentMark label={t('aiStaff.mark')} />}
                 </span>
               </td>
-              <td className="px-3 py-3 tabular-nums" data-column="shown">{format.number(row.shownCount)}</td>
-              <td className="px-3 py-3 tabular-nums" data-column="helped">{format.number(row.helpedCount)}</td>
-              <td className="px-3 py-3 tabular-nums" data-column="not-helped">{format.number(row.notHelpedCount)}</td>
-              <td className="px-3 py-3 tabular-nums" data-column="assistant">{format.number(byAssistant.get(row.articleId) ?? 0)}</td>
+              {(() => {
+                const m = metrics.get(row.articleId);
+                // Без показателей (нет уровня 2): за всё время прежние счётчики, за период "нет данных".
+                const value = (fromMetrics: number | undefined, allTime: number | null) => (fromMetrics !== undefined ? format.number(fromMetrics) : allTime !== null && period === null ? format.number(allTime) : noValue);
+                return (
+                  <>
+                    <td className="px-3 py-3 tabular-nums" data-column="views">{value(m?.views, null)}</td>
+                    <td className="px-3 py-3 tabular-nums" data-column="shown">{value(m?.shown, row.shownCount)}</td>
+                    <td className="px-3 py-3 tabular-nums" data-column="helped">{value(m?.ratingsUp, row.helpedCount)}</td>
+                    <td className="px-3 py-3 tabular-nums" data-column="not-helped">{value(m?.ratingsDown, row.notHelpedCount)}</td>
+                    <td className="px-3 py-3 tabular-nums" data-column="after-reading">{value(m?.ticketsAfterReading, null)}</td>
+                    <td className="px-3 py-3 tabular-nums" data-column="assistant">{value(m ? m.aiFirstLine + m.aiAnswers : undefined, byAssistant.get(row.articleId) ?? 0)}</td>
+                  </>
+                );
+              })()}
               <td className="px-3 py-3 tabular-nums" data-column="staff-useful">{format.number(row.staffUsefulCount)}</td>
               <td className="px-3 py-3 whitespace-nowrap" data-column="verified-until">
                 {row.verifiedUntil === null ? (
@@ -187,6 +205,16 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
             {s('all.title')}
           </h2>
           <form method="get" className="flex flex-wrap items-end gap-3" aria-label={s('filters.label')}>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="filter-period">{s('periodLabel')}</Label>
+              <Select id="filter-period" name="period" defaultValue={period === null ? 'all' : String(period)}>
+                {(['7', '30', '90', 'all'] as const).map((value) => (
+                  <option key={value} value={value}>
+                    {mt(`periods.${value}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="filter-status">{s('filters.status')}</Label>
               <Select id="filter-status" name="status" defaultValue={status ?? ''}>

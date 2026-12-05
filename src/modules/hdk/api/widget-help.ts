@@ -10,6 +10,7 @@ import { clientContextHelp } from './context-help';
 import { collectArticleLinks } from '../doc-schema';
 import { clientSolutionFileResponse } from './client';
 import { clientHelpArticleLinks } from './reader';
+import { noteArticleView } from './article-metrics';
 
 const localeQuery = z.strictObject({ locale: z.enum(LOCALES).default('ru') });
 const code = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/);
@@ -32,6 +33,8 @@ export function handleEmbedHelpArticle(request: Request, ref: string): Promise<R
     const article = await withActor(ctx.actor, (tx) => articleByNumberTx(tx, number.data, readerLocales(query.data.locale)));
     if (!article) return problemResponse(404, 'not_found');
     const { title, summary, locale, doc } = article;
+    // Просмотр в виджете (веха K8, KB-53): справка по месту.
+    await noteArticleView(ctx.actor, { number: article.number, locale, zone: 'widget' });
     const links = await clientHelpArticleLinks(ctx, { numbers: collectArticleLinks(doc), locale: query.data.locale });
     return Response.json({ article: { number: article.number, title, summary, locale, doc, links: Object.fromEntries(links) } });
   });

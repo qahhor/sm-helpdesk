@@ -4096,7 +4096,9 @@
         "updated": "Changed",
         "assistant": "Assistant answers",
         "staffUseful": "Useful to staff",
-        "verifiedUntil": "Verified until"
+        "verifiedUntil": "Verified until",
+        "views": "Views",
+        "afterReading": "Tickets after reading"
       },
       "locales": {
         "ru": "Russian",
@@ -4395,7 +4397,8 @@
       },
       "flowLocked": "The article is \"{state}\": while approval is in progress the text does not change. Approval actions are below.",
       "verification": "Needs verification",
-      "expired": "overdue"
+      "expired": "overdue",
+      "periodLabel": "Metrics for the period"
     },
     "ideas": {
       "title": "Ideas",
@@ -5407,7 +5410,12 @@
           }
         },
         "blocksCount": "{count, plural, one {# block} other {# blocks}}",
-        "block": "Reusable block"
+        "block": "Reusable block",
+        "attention": {
+          "title": "Need attention",
+          "text": "{count, plural, =0 {None of your articles need attention.} one {# of your articles needs attention.} other {# of your articles need attention.}}",
+          "open": "Open the list"
+        }
       },
       "flow": {
         "states": {
@@ -6551,6 +6559,60 @@
           "never": "Links of this version have not been checked yet.",
           "failed": "Could not start the check. Try again."
         }
+      },
+      "metrics": {
+        "title": "Article metrics",
+        "period": "Period",
+        "periods": {
+          "7": "7 days",
+          "30": "30 days",
+          "90": "90 days",
+          "all": "All time"
+        },
+        "views": "Views",
+        "ratings": "\"Helpful\" and \"not helpful\" ratings",
+        "ratingsValue": "{up} and {down}",
+        "shown": "Shown in suggestions",
+        "helpedInSuggest": "Helped in suggestions",
+        "ticketsAfterReading": "Tickets after reading",
+        "ticketsAfterReadingHint": "Counts tickets created in the same suggestion session where the article was opened.",
+        "ai": "Used by the AI assistant",
+        "aiValue": "{total}: first line {firstLine}, help answers {answers}",
+        "allTimeHint": "For all time, shows and ratings come from the article counters, the rest from the 13 months of stored events.",
+        "noRights": "Metrics are visible to staff with reviewer level or higher in the article space.",
+        "notCounted": "No data"
+      },
+      "attention": {
+        "title": "Need attention",
+        "nav": "Need attention",
+        "kb": "Knowledge",
+        "intro": "Articles with a reason to check the text: \"needs review\" mark, poor outcomes, quality check findings, broken links, outdated translation, tickets after reading or no views for half a year.",
+        "empty": "No articles need attention.",
+        "space": "Space",
+        "anySpace": "All spaces",
+        "reason": "Reason",
+        "anyReason": "All reasons",
+        "mine": "Only my articles",
+        "apply": "Show",
+        "tableLabel": "Articles that need attention",
+        "columns": {
+          "article": "Article",
+          "space": "Space",
+          "reasons": "Reasons",
+          "updated": "Changed"
+        },
+        "articleRef": "Article {number}",
+        "untitled": "Untitled",
+        "reasons": {
+          "needs_review": "Needs review",
+          "bad_outcomes": "Often does not help",
+          "quality": "Quality check findings",
+          "broken_links": "Broken links",
+          "outdated_translation": "Translation outdated",
+          "tickets_after_reading": "Tickets after reading",
+          "no_views": "No views for 180 days"
+        },
+        "noRights": "The list is visible to staff with reviewer level or higher in at least one space."
       }
     }
   },

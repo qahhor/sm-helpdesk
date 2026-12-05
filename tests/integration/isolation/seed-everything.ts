@@ -218,6 +218,8 @@ export async function seedEverything() {
   await pools.root.query(`insert into hdk_search_log (query_clean, locale, actor_kind, zone, results_count) values ('отчёт не открывается', 'ru', 'client', 'portal', 0), ('как закрыть смену', 'ru', 'public', 'site', 2)`);
   // Пробелы в знаниях (веха K4, задача 5): открытая тема поиска без результата.
   await pools.root.query(`insert into hdk_gaps (topic, topic_key, source, locale, count, last_seen_on) values ('отчёт не открывается', 'не открывается отчет', 'search', 'ru', 1, now())`);
+  // Просмотры статей (веха K8, KB-53): по строке на каждую статью набора, без пользователя и адреса.
+  await pools.root.query(`insert into hdk_article_views (article_id, locale, zone, day, count) select article_id, 'ru', 'cabinet', current_date, 2 from hdk_articles`);
   // Ответы AI по справке (веха K4, поток В, миграции 0210 и 0211): ответ посетителю без выбора и сохранённый ответ.
   // Текста статей, пользователя и организации в строках нет.
   await pools.root.query(

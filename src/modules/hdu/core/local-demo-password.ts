@@ -15,16 +15,21 @@ const roles = new Map<string, StaffRole>([
   ['product@demo-1204.smartuphub.test', 'product'],
 ]);
 const durationMs = 96 * 60 * 60 * 1000;
+/**
+ * Жёсткий срок исключения из FR-ID-09 (решение 0257). После него вход по паролю не открывается при любых
+ * переменных окружения: новая дата начала окно не продлевает. После срока код удаляется отдельным запросом.
+ */
+export const LOCAL_PASSWORD_DEADLINE = Date.parse('2026-12-08T00:00:00.000Z');
 const identifier = (sessionId: string) => 'local-demo-password:' + sessionId;
 
-/** Дату задаёт оператор при запуске отдельного локального образа. Перезапуск срок не продлевает. */
+/** Дату задаёт оператор при запуске отдельного локального образа. Перезапуск срок не продлевает, жёсткий срок не сдвигается. */
 export function localPasswordWindow(email: string, now: Date): { until: Date; role: StaffRole; userId: string } | null {
   const role = roles.get(email);
   const start = process.env.SMARTUPHUB_LOCAL_PASSWORD_FROM;
   if (!role || !start || process.env.HUB_URL !== 'http://localhost:3210' || process.env.HUB_DOMAIN !== 'localhost' || !fs.existsSync('/.dockerenv')) return null;
   const from = Date.parse(start);
   if (!Number.isFinite(from) || new Date(from).toISOString() !== start) return null;
-  const until = from + durationMs;
+  const until = Math.min(from + durationMs, LOCAL_PASSWORD_DEADLINE);
   if (now.getTime() < from || now.getTime() >= until) return null;
   try {
     const userId: unknown = JSON.parse(process.env.SMARTUPHUB_LOCAL_PASSWORD_USERS ?? '{}')[email];

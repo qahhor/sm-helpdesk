@@ -3,7 +3,8 @@ import { Fragment } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { listAttention } from '@/modules/hdk/api/attention';
+import { ATTENTION_LIST_MAX, listAttention } from '@/modules/hdk/api/attention';
+import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listPendingComments } from '@/modules/hdk/api/comments';
 import { TASKS_GROUP_LIMIT } from '@/modules/hdk/api/constants';
 import { blockNoticePath } from '@/modules/hdk/api/reusable-reviews';
@@ -45,7 +46,9 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
   // Комментарии клиентов на проверке (веха K3, задача В2): только пространства, где у сотрудника уровень 3.
   const pendingComments = (await listPendingComments(staff)).length;
   // Мои статьи, требующие внимания (веха K8, KB-53; план K8-2, решение 9): число и ссылка на список с фильтром "мои".
-  const attention = (await listAttention(staff, { mine: true })).length;
+  // Без уровня 2 хотя бы в одном пространстве группы нет и запроса нет: список такому сотруднику не виден.
+  const canAttention = (await visibleSections(staff)).some((space) => space.level >= 2);
+  const attention = canAttention ? (await listAttention(staff, { mine: true })).length : null;
 
   // Шаг рецензии, число открытых замечаний и язык строки одной строкой.
   const meta = (row: TaskRow) => {
@@ -79,6 +82,14 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
                 </a>
               </li>
             ))}
+            {attention !== null && (
+              <li>
+                <a href="#tasks-attention" className="inline-flex min-h-control-small items-center gap-2 rounded-control border border-border bg-card px-3 text-link underline-offset-2 hover:underline">
+                  {k('attention.title')}
+                  <span className="tabular-nums text-secondary-foreground">{Math.min(attention, ATTENTION_LIST_MAX)}</span>
+                </a>
+              </li>
+            )}
           </ul>
         </nav>
         {GROUPS.map((group) => {
@@ -196,15 +207,19 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
             {tr('openLists')}
           </Link>
         </section>
-        <section id="tasks-attention" aria-labelledby="tasks-attention-title" className="flex scroll-mt-header flex-col gap-3" data-group="attention">
-          <h2 id="tasks-attention-title" className="text-lg font-semibold">
-            {k('attention.title')}
-          </h2>
-          <p className="text-sm text-secondary-foreground">{k('attention.text', { count: attention })}</p>
-          <Link href="/agent/kb/attention?mine=1" className="self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
-            {k('attention.open')}
-          </Link>
-        </section>
+        {attention !== null && (
+          <section id="tasks-attention" aria-labelledby="tasks-attention-title" className="flex scroll-mt-header flex-col gap-3" data-group="attention">
+            <h2 id="tasks-attention-title" className="text-lg font-semibold">
+              {k('attention.title')}
+            </h2>
+            <p className="text-sm text-secondary-foreground">
+              {attention > ATTENTION_LIST_MAX ? k('attention.textMore', { count: ATTENTION_LIST_MAX }) : k('attention.text', { count: attention })}
+            </p>
+            <Link href="/agent/kb/attention?mine=1" className="self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
+              {k('attention.open')}
+            </Link>
+          </section>
+        )}
         {pendingComments > 0 && (
           <section id="tasks-comments" aria-labelledby="tasks-comments-title" className="flex scroll-mt-header flex-col gap-3" data-group="comments">
             <h2 id="tasks-comments-title" className="flex flex-wrap items-baseline gap-2 text-lg font-semibold">

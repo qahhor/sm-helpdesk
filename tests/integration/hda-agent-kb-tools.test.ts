@@ -3,7 +3,8 @@ import { setLogSinkForTests } from '@/lib/log';
 import { handleMcpRequest } from '@/modules/hda/api/agent';
 import type { AgentTool } from '@/modules/hda/pref';
 import { createMcpClient } from '../helpers/mcp-client';
-import { listGaps } from '@/modules/hdk/api/gaps';
+import { collectGaps, listGaps } from '@/modules/hdk/api/gaps';
+import { logSearch } from '@/modules/hdk/api/search-log';
 import { seedAgentToken } from './helpers/agent';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -39,11 +40,11 @@ async function setup(tools: AgentTool[] = ['list_kb_gaps', 'draft_article']) {
   return { f, token, client, ok, errorOf };
 }
 
-async function gap(values: { topic: string; status?: string; examples?: string[]; articleId?: string | null }) {
+async function gap(values: { topic: string; status?: string; examples?: string[]; articleId?: string | null; source?: string; agentVisible?: boolean }) {
   const r = await pools.root.query(
-    `insert into hdk_gaps (topic, topic_key, source, locale, count, last_seen_on, status, examples, article_id)
-     values ($1, $1, 'search', 'ru', 3, now(), $2, $3, $4) returning gap_id`,
-    [values.topic, values.status ?? 'open', values.examples ?? [], values.articleId ?? null],
+    `insert into hdk_gaps (topic, topic_key, source, locale, count, last_seen_on, status, examples, article_id, agent_visible)
+     values ($1, $1, $5, 'ru', 3, now(), $2, $3, $4, $6) returning gap_id`,
+    [values.topic, values.status ?? 'open', values.examples ?? [], values.articleId ?? null, values.source ?? 'search', values.agentVisible ?? true],
   );
   return r.rows[0].gap_id as string;
 }
@@ -67,11 +68,18 @@ test('list_kb_gaps: open and planned gaps without client examples; an article of
   await gap({ topic: 'как настроить прайс-лист', status: 'planned', articleId: internal.article_id });
   await gap({ topic: 'закрытая тема', status: 'planned', articleId: hidden });
   await gap({ topic: 'тема не нужна', status: 'closed' });
+  // Темы из обращений и поиска клиентов агенту не уходят (ТЗ 14.3, решение 0259): организация у них неизвестна.
+  await gap({ topic: 'ООО Ромашка: Иванова не видит остатки', source: 'ticket', agentVisible: false });
+  await gap({ topic: 'поиск клиента без результата', agentVisible: false });
+  // Статья темы без опубликованной копии: номера нет.
+  const draft = (await pools.root.query(`insert into hdk_articles (audience, original_locale) values ('internal', 'ru') returning article_id`)).rows[0].article_id;
+  await gap({ topic: 'черновик по теме', status: 'planned', articleId: draft });
 
   const out = await ok('list_kb_gaps');
   const items = out.items as Gap[];
   const byTopic = new Map(items.map((item) => [item.untrusted_text.topic, item]));
-  expect([...byTopic.keys()].sort()).toEqual(['закрытая тема', 'как настроить прайс-лист', 'остатки склада не сходятся', 'отчёт не открывается']);
+  expect([...byTopic.keys()].sort()).toEqual(['закрытая тема', 'как настроить прайс-лист', 'остатки склада не сходятся', 'отчёт не открывается', 'черновик по теме']);
+  expect(byTopic.get('черновик по теме')!.article_number).toBeNull();
   expect(byTopic.get('как настроить прайс-лист')).toMatchObject({ status: 'planned', article_number: Number(internal.number), source: 'search', count: 3 });
   expect(byTopic.get('закрытая тема')!.article_number).toBeNull();
   // Примеров запросов клиентов в ответе нет ни полем, ни текстом.
@@ -81,7 +89,7 @@ test('list_kb_gaps: open and planned gaps without client examples; an article of
 
   // Фильтр состояния.
   const planned = (await ok('list_kb_gaps', { status: 'planned' })).items as Gap[];
-  expect(planned.map((item) => item.status)).toEqual(['planned', 'planned']);
+  expect(planned.map((item) => item.status)).toEqual(['planned', 'planned', 'planned']);
 
   // Токен запуска по обращению и другой актор представления не видят.
   const run = await seedAgentToken({ userId: token.userId, parentTokenId: token.tokenId, ticketId: f.tickets.aOrg.ticketId });
@@ -170,4 +178,24 @@ test('draft_article with gap_ref: the draft becomes the article of an open gap, 
   // Сотрудник видит номер черновика агента у открытой темы и решает сам.
   const staffRows = await listGaps(staffCtx(f.adminStaff), { status: 'open' });
   expect(staffRows.find((r) => r.gapId === open)).toMatchObject({ status: 'open', articleNumber: number });
+});
+
+test('nightly collection marks a topic visible to the AI staff only when all its hits are visitor searches', async () => {
+  const { f, ok } = await setup();
+  await pools.root.query(`delete from hdk_gaps`);
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgB.orgId]);
+  const zero = { locale: 'ru' as const, resultsCount: 0 };
+  await logSearch({ ...zero, text: 'печать ценников на полку', actorKind: 'public', zone: 'site' });
+  await logSearch({ ...zero, text: 'печать ценников на полку', actorKind: 'public', zone: 'site' });
+  // Тот же вопрос задал и клиент: тема смешанная, агенту не видна.
+  await logSearch({ ...zero, text: 'выгрузка остатков склада', actorKind: 'public', zone: 'site' });
+  await logSearch({ ...zero, text: 'выгрузка остатков склада', actorKind: 'client', zone: 'portal' });
+  await logSearch({ ...zero, text: 'кассовая смена Ромашка', actorKind: 'client', zone: 'portal' });
+  await collectGaps({ type: 'system', job: 'test' });
+  const topics = ((await ok('list_kb_gaps')).items as Gap[]).map((item) => item.untrusted_text.topic);
+  expect(topics).toEqual(['печать ценников на полку']);
+  // Сотрудник видит все темы, признак не меняет.
+  expect((await pools.root.query(`select count(*)::int as n from hdk_gaps where agent_visible`)).rows[0].n).toBe(1);
+  expect((await pools.root.query(`select count(*)::int as n from hdk_gaps where not agent_visible`)).rows[0].n).toBeGreaterThanOrEqual(2);
+  await expect(asActor(pools.app, f.adminStaff.actor, (c) => c.query(`update hdk_gaps set agent_visible = true`))).rejects.toThrow();
 });

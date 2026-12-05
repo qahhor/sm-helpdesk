@@ -726,6 +726,8 @@ export const kbGaps = pgTable('hdk_gaps', {
   lastSeenOn: timestamp('last_seen_on', { withTimezone: true }).notNull(),
   status: text('status').$type<GapStatus>().notNull().default('open'),
   ...stampColumns,
+  /** Тему видит AI-сотрудник: все появления это поиск посетителя (веха K8, миграция 0257; решение 0259). */
+  agentVisible: boolean('agent_visible').notNull().default(false),
 });
 
 // Веха K3, поток В (миграции 0188 и 0189; решение 0232): оценки статей и комментарии клиентов.

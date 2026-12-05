@@ -52,3 +52,15 @@ test('groupTopics counts per source, module and key and keeps the latest text an
   expect(groups[3]!.examples).toHaveLength(5);
   expect(groups[3]!.examples[0]).toBe('печать ценников!!!!!!');
 });
+
+test('a group is visible to the AI staff only when every hit is a visitor search (decision 0259, point 11)', () => {
+  const day = (n: number) => new Date(Date.UTC(2026, 10, n));
+  const groups = groupTopics([
+    { source: 'search', text: 'закрыть смену', locale: 'ru', moduleId: null, on: day(1), visitor: true },
+    { source: 'search', text: 'смену закрыть', locale: 'ru', moduleId: null, on: day(2), visitor: true },
+    { source: 'search', text: 'печать ценников', locale: 'ru', moduleId: null, on: day(1), visitor: true },
+    { source: 'search', text: 'ценников печать', locale: 'ru', moduleId: null, on: day(3) },
+    { source: 'ticket', text: 'выгрузка остатков', locale: 'ru', moduleId: null, on: day(1) },
+  ]);
+  expect(Object.fromEntries(groups.map((g) => [g.topicKey, g.agentVisible]))).toEqual({ 'закрыть смену': true, 'печать ценников': false, 'выгрузка остатков': false });
+});

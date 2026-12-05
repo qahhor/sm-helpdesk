@@ -2,6 +2,7 @@ import { getFormatter, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import type { ArticleMetrics, MetricPeriod } from '@/modules/hdk/api/article-metrics';
 import { Card } from '@/ui/components/card';
+import { cn } from '@/ui/cn';
 
 // Карточка показателей статьи у сотрудника (веха K8, KB-53; план K8-2, решение 7): период 7, 30, 90 дней или всё
 // время ссылками (?period=), по умолчанию 30. Числа считает модуль hdk (articleMetrics); без уровня 2 в пространстве
@@ -30,18 +31,25 @@ export async function MetricsCard({ number, locale, period, metrics }: { number:
         {m('title')}
       </h2>
       <Card className="flex flex-col gap-3 p-4">
-        <nav aria-label={m('period')} className="flex flex-wrap gap-2 text-sm">
-          {PERIODS.map((value) => (
-            <Link
-              key={value}
-              href={`/agent/solutions/${number}?locale=${locale}&period=${value}`}
-              aria-current={value === current ? 'page' : undefined}
-              className={value === current ? 'rounded-control bg-card-soft px-3 py-2 font-semibold' : 'rounded-control px-3 py-2 text-link underline-offset-2 hover:underline'}
-            >
-              {m(`periods.${value}`)}
-            </Link>
-          ))}
-        </nav>
+        {metrics && (
+          <nav aria-label={m('period')}>
+            <ul className="flex flex-wrap gap-2 text-sm">
+              {PERIODS.map((value) => (
+                <li key={value}>
+                  {/* Карточка стоит низко на странице: переход по периоду не прокручивает к началу. */}
+                  <Link
+                    href={`/agent/solutions/${number}?locale=${locale}&period=${value}`}
+                    scroll={false}
+                    aria-current={value === current ? 'page' : undefined}
+                    className={cn('inline-flex min-h-control-small items-center rounded-control border px-3 text-link underline-offset-2 hover:underline', value === current ? 'border-primary font-semibold' : 'border-border bg-card')}
+                  >
+                    {m(`periods.${value}`)}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
         {metrics ? (
           <dl className="grid gap-x-6 gap-y-2 text-sm tablet:grid-cols-2">
             {rows.map((row) => (
@@ -55,6 +63,7 @@ export async function MetricsCard({ number, locale, period, metrics }: { number:
         ) : (
           <p className="text-sm text-secondary-foreground">{m('noRights')}</p>
         )}
+        {metrics && <p className="text-xs text-secondary-foreground">{m('allLocales')}</p>}
         {metrics && period === null && <p className="text-xs text-secondary-foreground">{m('allTimeHint')}</p>}
       </Card>
     </section>

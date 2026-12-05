@@ -4120,7 +4120,7 @@
         "title": "All solutions",
         "emptyTitle": "No solutions found",
         "emptyText": "Change the filters or create a new solution.",
-        "countsHint": "Views: how many times the solution was in a suggestion. Customers mark \"Helped\" and \"Did not help\" on the solution page. A solution needs review when \"did not help\" is above 40% with 10 or more marks."
+        "countsHint": "Views: how many times the article was opened. Shown: how many times the solution was in a suggestion. Readers mark \"Helped\" and \"Did not help\" on the article page. Tickets after reading: tickets created in the same suggestion session where the article was opened. Assistant answers: first line answers and help answers with this article. A solution needs review when \"did not help\" is above 40% with 10 or more marks over all time."
       },
       "filters": {
         "label": "Solution filters",
@@ -4398,7 +4398,9 @@
       "flowLocked": "The article is \"{state}\": while approval is in progress the text does not change. Approval actions are below.",
       "verification": "Needs verification",
       "expired": "overdue",
-      "periodLabel": "Metrics for the period"
+      "periodLabel": "Metrics for the period",
+      "periodNote": "Numbers in both tables are for the period: {period}. Choose the period in the filters below.",
+      "noMetrics": "No data: reviewer level in the article space is required"
     },
     "ideas": {
       "title": "Ideas",
@@ -5412,9 +5414,10 @@
         "blocksCount": "{count, plural, one {# block} other {# blocks}}",
         "block": "Reusable block",
         "attention": {
-          "title": "Need attention",
+          "title": "Articles needing attention",
           "text": "{count, plural, =0 {None of your articles need attention.} one {# of your articles needs attention.} other {# of your articles need attention.}}",
-          "open": "Open the list"
+          "open": "Open the list",
+          "textMore": "More than {count} of your articles need attention."
         }
       },
       "flow": {
@@ -6570,8 +6573,8 @@
           "all": "All time"
         },
         "views": "Views",
-        "ratings": "\"Helpful\" and \"not helpful\" ratings",
-        "ratingsValue": "{up} and {down}",
+        "ratings": "Reader ratings",
+        "ratingsValue": "helped {up}, did not help {down}",
         "shown": "Shown in suggestions",
         "helpedInSuggest": "Helped in suggestions",
         "ticketsAfterReading": "Tickets after reading",
@@ -6580,11 +6583,12 @@
         "aiValue": "{total}: first line {firstLine}, help answers {answers}",
         "allTimeHint": "For all time, shows and ratings come from the article counters, the rest from the 13 months of stored events.",
         "noRights": "Metrics are visible to staff with reviewer level or higher in the article space.",
-        "notCounted": "No data"
+        "notCounted": "No data",
+        "allLocales": "Numbers cover all languages of the article."
       },
       "attention": {
-        "title": "Need attention",
-        "nav": "Need attention",
+        "title": "Articles needing attention",
+        "nav": "Articles needing attention",
         "kb": "Knowledge",
         "intro": "Articles with a reason to check the text: \"needs review\" mark, poor outcomes, quality check findings, broken links, outdated translation, tickets after reading or no views for half a year.",
         "empty": "No articles need attention.",
@@ -6612,7 +6616,9 @@
           "tickets_after_reading": "Tickets after reading",
           "no_views": "No views for 180 days"
         },
-        "noRights": "The list is visible to staff with reviewer level or higher in at least one space."
+        "noRights": "The list is visible to staff with reviewer level or higher in at least one space.",
+        "filters": "List filters",
+        "truncated": "Showing the first {count} articles. Narrow the filter to see the rest."
       }
     }
   },

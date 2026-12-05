@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale } from '@/i18n/locales';
-import { ATTENTION_REASONS, type AttentionReason, listAttention } from '@/modules/hdk/api/attention';
+import { ATTENTION_LIST_MAX, ATTENTION_REASONS, type AttentionReason, listAttention } from '@/modules/hdk/api/attention';
 import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -44,7 +44,9 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
   const spaceCode = query.space && SPACE_CODE_PATTERN.test(query.space) && spaces.some((row) => row.code === query.space) ? query.space : undefined;
   const reason = (ATTENTION_REASONS as readonly string[]).includes(query.reason ?? '') ? (query.reason as AttentionReason) : undefined;
   const mine = query.mine === '1';
-  const rows = spaces.length > 0 ? await listAttention(staff, { ...(spaceCode ? { spaceCode } : {}), ...(reason ? { reason } : {}), ...(mine ? { mine } : {}) }) : [];
+  const found = spaces.length > 0 ? await listAttention(staff, { ...(spaceCode ? { spaceCode } : {}), ...(reason ? { reason } : {}), ...(mine ? { mine } : {}) }) : [];
+  const truncated = found.length > ATTENTION_LIST_MAX;
+  const rows = found.slice(0, ATTENTION_LIST_MAX);
   const spaceNameOf = new Map(spaces.map((row) => [row.spaceId, spaceName(row.names, place, row.code)]));
 
   return (
@@ -56,7 +58,7 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
           <Alert tone="info">{at('noRights')}</Alert>
         ) : (
           <>
-            <form method="get" className="flex flex-wrap items-end gap-3" aria-label={at('tableLabel')}>
+            <form method="get" className="flex flex-wrap items-end gap-3" aria-label={at('filters')}>
               <div className="flex flex-col gap-1">
                 <Label htmlFor="attention-space">{at('space')}</Label>
                 <Select id="attention-space" name="space" defaultValue={spaceCode ?? ''}>
@@ -80,13 +82,14 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                 </Select>
               </div>
               <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="checkbox" name="mine" value="1" defaultChecked={mine} className="size-4" />
+                <input type="checkbox" name="mine" value="1" defaultChecked={mine} className="size-4 accent-primary" />
                 {at('mine')}
               </label>
               <Button type="submit" variant="secondary">
                 {at('apply')}
               </Button>
             </form>
+            {truncated && <Alert tone="info">{at('truncated', { count: ATTENTION_LIST_MAX })}</Alert>}
             {rows.length === 0 ? (
               <Alert tone="info">{at('empty')}</Alert>
             ) : (
@@ -105,7 +108,7 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                     {rows.map((row) => (
                       <tr key={row.articleId} className="border-b border-border align-top last:border-b-0" data-article={row.number} data-reasons={row.reasons.join(' ')}>
                         <th scope="row" className="px-3 py-3 text-start font-normal">
-                          <Link href={`/agent/solutions/${row.number}`} className="text-link underline-offset-2 hover:underline">
+                          <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="text-link underline-offset-2 hover:underline">
                             {at('articleRef', { number: row.number })}
                           </Link>
                           <span className="block break-words text-secondary-foreground" lang={row.locale}>

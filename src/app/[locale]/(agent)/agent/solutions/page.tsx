@@ -83,11 +83,12 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
   ]);
   const moduleName = new Map(modules.map((m) => [m.moduleId, m.name]));
   // Показатели за период (веха K8, KB-53; план K8-2, решение 7): по умолчанию 30 дней, "всё время" как раньше из счётчиков
-  // статьи. Статьи без уровня 2 у сотрудника за период показывают "нет данных".
+  // статьи. Статьи без уровня 2 у сотрудника за период показывают одну ячейку "нет данных".
   const period: MetricPeriod = query.period === 'all' ? null : query.period === '7' ? 7 : query.period === '90' ? 90 : METRIC_PERIOD_DEFAULT;
   const listed = [...new Set([...mine, ...all].map((row) => row.articleId))].slice(0, METRICS_ARTICLES_MAX);
   // Сколько раз решением ответил AI-помощник (FR-SOL-19; план M5b, задача 10).
-  const [byAssistant, metrics] = await Promise.all([assistantUseCounts(staff, listed), articleMetrics(staff, { articleIds: listed, periodDays: period })]);
+  // Ответы помощника за всё время нужны только статьям без показателей в режиме "всё время".
+  const [byAssistant, metrics] = await Promise.all([period === null ? assistantUseCounts(staff, listed) : Promise.resolve(new Map<string, number>()), articleMetrics(staff, { articleIds: listed, periodDays: period })]);
   const noValue = <span className="text-secondary-foreground">{mt('notCounted')}</span>;
   const canWrite = await canWriteSolutions(staff);
 
@@ -134,8 +135,15 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
               </td>
               {(() => {
                 const m = metrics.get(row.articleId);
-                // Без показателей (нет уровня 2): за всё время прежние счётчики, за период "нет данных".
-                const value = (fromMetrics: number | undefined, allTime: number | null) => (fromMetrics !== undefined ? format.number(fromMetrics) : allTime !== null && period === null ? format.number(allTime) : noValue);
+                // Без показателей (нет уровня 2) за период: одна ячейка с пояснением вместо шести.
+                if (!m && period !== null)
+                  return (
+                    <td colSpan={6} className="px-3 py-3 text-secondary-foreground" data-column="metrics">
+                      {s('noMetrics')}
+                    </td>
+                  );
+                // За всё время без показателей: прежние счётчики, у просмотров и обращений после чтения "нет данных".
+                const value = (fromMetrics: number | undefined, allTime: number | null) => (fromMetrics !== undefined ? format.number(fromMetrics) : allTime !== null ? format.number(allTime) : noValue);
                 return (
                   <>
                     <td className="px-3 py-3 tabular-nums" data-column="views">{value(m?.views, null)}</td>
@@ -182,6 +190,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
         }
       />
       <div className="flex flex-col gap-6">
+        <p className="text-sm text-secondary-foreground" data-testid="solutions-period">{s('periodNote', { period: mt(`periods.${period === null ? 'all' : String(period)}`) })}</p>
         <section aria-labelledby="solutions-mine" className="flex flex-col gap-3">
           <h2 id="solutions-mine" className="text-lg font-semibold">
             {s('mine.title')}

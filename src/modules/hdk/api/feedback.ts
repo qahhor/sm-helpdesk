@@ -60,8 +60,9 @@ export async function recordFeedbackOf(actor: ClientActor, data: ClientFeedback)
     if (data.sessionId)
       await tx
         .update(kbDeflectionEvents)
-        // Статья "Помогло" по сессии (веха K8, KB-53; решение 4 плана K8-2): считается только при исходе helped.
-        .set({ outcome: data.helpful ? 'helped' : 'not_helped', ...(data.helpful ? { helpedArticleId: articleId } : {}) })
+        // Статья "Помогло" по сессии (веха K8, KB-53; решение 4 плана K8-2): считается только при исходе helped; в сессии
+        // засчитывается первая статья с "Помогло", вторая её не вытесняет (решение 0259, уточнение 7).
+        .set({ outcome: data.helpful ? 'helped' : 'not_helped', ...(data.helpful ? { helpedArticleId: sql`coalesce(${kbDeflectionEvents.helpedArticleId}, ${articleId}::uuid)` } : {}) })
         .where(
           and(
             eq(kbDeflectionEvents.sessionId, data.sessionId),

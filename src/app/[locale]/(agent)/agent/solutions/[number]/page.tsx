@@ -1,4 +1,5 @@
 import { localizedTitle } from '@/i18n/page-metadata';
+import { after } from 'next/server';
 import { publicCopyPath } from '@/modules/hdk/api/public';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -170,8 +171,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
       </>
     );
   }
-  // Просмотр сотрудника (веха K8, KB-53): считается, только если копия этого языка опубликована и видна ему.
-  await noteArticleView(staff.actor, { number: state.number, locale: state.locale, zone: 'agent' });
+  // Просмотр сотрудника (веха K8, KB-53): после ответа (after), раз в 30 минут на сотрудника и статью, только если
+  // копия этого языка опубликована и видна ему.
+  after(() => noteArticleView(staff.actor, { number: state.number, locale: state.locale, zone: 'agent' }));
   // Показатели за период (веха K8, KB-53): по умолчанию 30 дней; без уровня 2 в пространстве статьи чисел нет.
   const period: MetricPeriod = periodParam === 'all' ? null : periodParam === '7' ? 7 : periodParam === '90' ? 90 : METRIC_PERIOD_DEFAULT;
   const metrics = (await articleMetrics(staff, { articleIds: [state.articleId], periodDays: period })).get(state.articleId) ?? null;

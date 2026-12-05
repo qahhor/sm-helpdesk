@@ -16,5 +16,4 @@ COMMENT ON COLUMN hdk_deflection_events.opened_article_ids IS 'Статьи, о�
 COMMENT ON COLUMN hdk_deflection_events.helped_article_id IS 'Статья, по которой в сессии ответили "Помогло". Считается только при исходе helped. Пусто: "Помогло" не было или строка до вехи K8';
 COMMENT ON CONSTRAINT hdk_deflection_events_c6 ON hdk_deflection_events IS 'Не больше 50 открытых статей за сессию';
 
--- Новая колонка пуста у всех прежних строк: проверка строк быстрая.
-ALTER TABLE hdk_deflection_events VALIDATE CONSTRAINT hdk_deflection_events_c6;
+-- Проверка строк в следующей миграции (0256): здесь таблица под исключительной блокировкой ADD COLUMN.

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { listAttention } from '@/modules/hdk/api/attention';
 import { rootWithoutTriggers } from './helpers/agent';
 import { staffCtx } from './helpers/auth';
-import { pools } from './helpers/db';
+import { asActor, pools } from './helpers/db';
 import { member } from './helpers/kb-flow';
 import { seedEverything } from './isolation/seed-everything';
 
@@ -82,6 +82,9 @@ test('no views for 180 days: only for an article published long ago and after vi
   const other = (await pools.root.query(`select article_id from hdk_articles where audience = 'internal' limit 1`)).rows[0].article_id;
   await pools.root.query(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'agent', current_date - 200, 1), ($1, 'ru', 'agent', current_date, 1)`, [other]);
   expect(await reasons()).toEqual({ [a.number]: ['no_views'] });
+  // Просмотр автора в рабочем месте признак не гасит, просмотр читателя гасит.
+  await pools.root.query(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'agent', current_date - 1, 4)`, [a.id]);
+  expect(await reasons()).toEqual({ [a.number]: ['no_views'] });
   await pools.root.query(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'cabinet', current_date - 10, 1)`, [a.id]);
   expect(await reasons()).toEqual({});
 });
@@ -104,4 +107,20 @@ test('level 2 in the article space, filters by reason, owner and space; several 
   expect((await listAttention(staffCtx(author), { mine: true })).map((row) => row.number)).toEqual([a.number]);
   await expect(listAttention(staffCtx(author), { reason: 'nope' })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(listAttention({ actor: { type: 'client' } } as never, {})).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('tickets after reading are counted for a staff member with level 0 in another space shown in the same sessions', async () => {
+  const { f, a } = await setup();
+  const internal = (await pools.root.query(`select article_id from hdk_articles where audience = 'internal' limit 1`)).rows[0].article_id as string;
+  for (let i = 1; i <= 5; i += 1)
+    await rootWithoutTriggers(
+      `insert into hdk_deflection_events (org_id, user_id, session_id, query_hash, shown_article_ids, opened_article_ids, outcome, created_on)
+       values ($1, $2, $3, repeat('a', 64), $4, $5, 'ticket_created', now() - interval '1 day')`,
+      [f.orgA.orgId, f.aUser.userId, `019ac000-0000-7000-8000-${String(900 + i).padStart(12, '0')}`, [a.id, internal], [a.id]],
+    );
+  // Уровень 2 только в "Для клиентов": сессии со статьёй "Внутреннего" ему по политикам не видны, признак всё равно есть.
+  const author = await member('agent_l1', 2, ['clients']);
+  await pools.root.query(`insert into hdk_space_members (space_id, user_id, level) select space_id, $1, 0 from hdk_spaces where code = 'internal'`, [author.userId]);
+  expect((await asActor(pools.app, author.actor, (c) => c.query(`select 1 from hdk_deflection_events`))).rows).toEqual([]);
+  expect((await listAttention(staffCtx(author), {})).map((row) => [row.number, row.reasons])).toEqual([[a.number, ['tickets_after_reading']]]);
 });

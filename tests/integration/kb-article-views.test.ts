@@ -34,8 +34,10 @@ const beacon = (body: unknown, headers: Record<string, string> = {}) =>
 
 test('staff, cabinet and widget views are counted per day and zone, only for an article visible to the reader', async () => {
   const { f, clients, internal } = await setup();
+  // Повтор того же сотрудника за 30 минут (перерисовка редактора) не считается, другой сотрудник считается.
   await noteArticleView(f.l1.actor, { number: internal.number, locale: 'ru', zone: 'agent' });
   await noteArticleView(f.l1.actor, { number: internal.number, locale: 'ru', zone: 'agent' });
+  await noteArticleView(f.adminStaff.actor, { number: internal.number, locale: 'ru', zone: 'agent' });
   await noteArticleView(f.aUser.actor, { number: clients.number, locale: 'ru', zone: 'cabinet' });
   await noteArticleView(f.aUser.actor, { number: clients.number, locale: 'ru', zone: 'widget' });
   expect(await views(internal.articleId)).toEqual([{ zone: 'agent', locale: 'ru', count: 2 }]);
@@ -102,10 +104,16 @@ test('an article opened from the suggestion, "helped" by article and "ticket aft
 
   await recordFeedbackOf(f.aUser.actor, { number: clients.number, locale: 'ru', helpful: true, sessionId: session });
   expect(await row()).toMatchObject({ helped_article_id: clients.articleId, outcome: 'helped' });
+  // Вторая статья с "Помогло" в той же сессии первую не вытесняет.
+  await recordFeedbackOf(f.aUser.actor, { number: pub.number, locale: 'ru', helpful: true, sessionId: session });
+  expect(await row()).toMatchObject({ helped_article_id: clients.articleId, outcome: 'helped' });
 
   // Обращение после подсказки: исход ticket_created, открытые статьи остаются.
   await recordSuggestTicket({ actor: f.aUser.actor }, { sessionId: session, ticketId: f.tickets.aOrg.ticketId });
   expect(await row()).toMatchObject({ opened_article_ids: [clients.articleId], outcome: 'ticket_created' });
+  // Статья, открытая уже после создания обращения, "после чтения" не считается.
+  await noteArticleView(f.aUser.actor, { number: pub.number, locale: 'ru', zone: 'cabinet', sessionId: session });
+  expect((await row()).opened_article_ids).toEqual([clients.articleId]);
 });
 
 test('nightly cleanup removes views older than 13 months', async () => {

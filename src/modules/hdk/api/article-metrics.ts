@@ -6,7 +6,7 @@ import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { assistantUseCounts } from '@/modules/hda/api/metrics';
-import { consumeRateLimit, ipRateKey, problemResponse, readLimited, type StaffContext } from '@/modules/hdc/api';
+import { consumeRateLimit, ipRateKey, problemResponse, rateKey, readLimited, type StaffContext } from '@/modules/hdc/api';
 import { HdkError } from '../error';
 import { ARTICLE_NUMBER_MAX, ARTICLE_VIEW_ZONES, ARTICLE_VIEWS_KEEP_MONTHS, type ArticleViewZone } from '../pref';
 import { kbAnswers, kbArticles, kbArticleViews, kbDeflectionEvents, kbFeedback, kbPublished } from '../schema';
@@ -22,6 +22,12 @@ import { publicViewArticleId } from './public';
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.article_views' };
 /** Статей, открытых из подсказки за сессию, не больше этого (ограничение hdk_deflection_events_c6). */
 export const OPENED_PER_SESSION_MAX = 50;
+/**
+ * Просмотр одной статьи одним сотрудником или клиентом считается раз в 30 минут (независимая проверка K8-2): иначе
+ * перерисовки редактора, переключатель периода и возвраты после действий накручивают просмотры. Ключ по хешу
+ * пользователя и статьи, в строку просмотра пользователь не попадает.
+ */
+export const VIEW_PER_READER = { limit: 1, windowSec: 1800 };
 /** Сигналов просмотра с одного адреса: 60 в час (решение 3 плана). */
 export const VIEW_BEACON_PER_IP = { limit: 60, windowSec: 3600 };
 /** Просмотр одной статьи с одного адреса считается раз в 30 минут (решение 3 плана). */
@@ -45,6 +51,7 @@ const beaconInput = z.strictObject({ number: z.int().positive().max(ARTICLE_NUMB
  * Записать просмотр статьи по номеру и языку показанной копии. Статья должна быть видна актору (копия в
  * hdk_published по его политикам), зона должна подходить виду актора. С sessionId (сессия подсказки из адреса ?s=)
  * клиент отмечает статью открытой из подсказки: только в своей сессии и только из показанных в ней. Иначе тихо.
+ * Повтор того же читателя за 30 минут просмотром не считается, отметка открытия из подсказки ставится и тогда.
  */
 export async function noteArticleView(actor: StaffActor | ClientActor, input: unknown): Promise<void> {
   const parsed = viewInput.safeParse(input);
@@ -60,8 +67,9 @@ export async function noteArticleView(actor: StaffActor | ClientActor, input: un
         .limit(1),
     );
     if (!copy) return;
+    const counted = (await consumeRateLimit(rateKey(`kb-view:${zone}`, `${actor.userId}:${copy.articleId}`), VIEW_PER_READER)).allowed;
     await withActor(SYSTEM, async (tx) => {
-      await addViewTx(tx, copy.articleId, locale, zone);
+      if (counted) await addViewTx(tx, copy.articleId, locale, zone);
       if (sessionId && actor.type === 'client') {
         const e = kbDeflectionEvents;
         await tx
@@ -72,6 +80,8 @@ export async function noteArticleView(actor: StaffActor | ClientActor, input: un
               eq(e.sessionId, sessionId),
               eq(e.userId, actor.userId),
               eq(e.orgId, actor.orgId),
+              // Статья, открытая после создания обращения, "после чтения" не считается.
+              sql`${e.outcome} <> 'ticket_created'`,
               sql`${copy.articleId}::uuid = any(${e.shownArticleIds})`,
               sql`not (${copy.articleId}::uuid = any(${e.openedArticleIds}))`,
               sql`cardinality(${e.openedArticleIds}) < ${OPENED_PER_SESSION_MAX}`,
@@ -211,9 +221,9 @@ export async function articleMetrics(ctx: StaffContext, input: unknown): Promise
              count(*)::int as shown,
              count(*) filter (where ${e.outcome} = 'helped' and ${e.helpedArticleId} = a.id)::int as helped,
              count(*) filter (where ${e.outcome} = 'ticket_created' and a.id = any(${e.openedArticleIds}))::int as after
-        from unnest(${uuidArray(ids)}) as a(id)
-        join ${e} on a.id = any(${e.shownArticleIds})
-       where ${since(sql`${e.createdOn}`) ?? sql`true`}
+        from ${e}
+        cross join lateral unnest(${e.shownArticleIds}) as a(id)
+       where a.id = any(${uuidArray(ids)}) and ${since(sql`${e.createdOn}`) ?? sql`true`}
        group by a.id`);
     for (const row of suggest.rows) {
       const m = out.get(row.article_id)!;
@@ -235,9 +245,9 @@ export async function articleMetrics(ctx: StaffContext, input: unknown): Promise
     }
     const answers = await tx.execute<{ article_id: string; n: number }>(sql`
       select a.id as article_id, count(*)::int as n
-        from unnest(${uuidArray(ids)}) as a(id)
-        join ${kbAnswers} on a.id = any(${kbAnswers.articleIds})
-       where ${since(sql`${kbAnswers.createdOn}`) ?? sql`true`}
+        from ${kbAnswers}
+        cross join lateral unnest(${kbAnswers.articleIds}) as a(id)
+       where a.id = any(${uuidArray(ids)}) and ${since(sql`${kbAnswers.createdOn}`) ?? sql`true`}
        group by a.id`);
     for (const row of answers.rows) out.get(row.article_id)!.aiAnswers = count(row.n);
   });

@@ -94,7 +94,7 @@ test('topic carries no personal data and a ticket that grew into an article is n
   expect(all[0]!.topic).toContain('Не приходит код');
   // Колонок организации, пользователя и обращения в таблице нет.
   const columns = (await pools.root.query(`select column_name from information_schema.columns where table_name = 'hdk_gaps'`)).rows.map((r) => r.column_name as string).sort();
-  expect(columns).toEqual(['article_id', 'count', 'created_by', 'created_on', 'examples', 'gap_id', 'last_seen_on', 'locale', 'modified_by', 'modified_on', 'module_id', 'source', 'status', 'topic', 'topic_key']);
+  expect(columns).toEqual(['agent_visible', 'article_id', 'count', 'created_by', 'created_on', 'examples', 'gap_id', 'last_seen_on', 'locale', 'modified_by', 'modified_on', 'module_id', 'source', 'status', 'topic', 'topic_key']);
 });
 
 test('level 2 reads, level 3 changes the status with an audit row, client and visitor read nothing', async () => {

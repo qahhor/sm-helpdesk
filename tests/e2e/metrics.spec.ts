@@ -57,8 +57,9 @@ test.describe('первая линия', () => {
     // Показатели AI-помощника (FR-MET-06, план M5b, задача 10).
     await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-resolved"]')).toBeVisible();
     await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-spend"]')).toBeVisible();
-    // Каналы FR-MET-10 (план M6, задача 8): портал, виджет, почта и созданные сотрудником, всегда в этом порядке.
-    await expect(main(page).locator('[data-block="channels"] tbody tr')).toHaveText([/^Портал/, /^Виджет/, /^Почта/, /^Создано сотрудником/]);
+    // Каналы FR-MET-10 (план M6, задача 8): портал, виджет, почта, созданные сотрудником, с вехи C0 мессенджеры и чат,
+    // телефон; всегда в этом порядке.
+    await expect(main(page).locator('[data-block="channels"] tbody tr')).toHaveText([/^Портал/, /^Виджет/, /^Почта/, /^Создано сотрудником/, /^Мессенджеры и чат/, /^Телефон/]);
     // Среза по организациям и выгрузки у первой линии нет (решение 14).
     await expect(main(page).locator('[data-breakdown]')).toHaveCount(0);
     await expect(main(page).locator('[data-block="export"]')).toHaveCount(0);

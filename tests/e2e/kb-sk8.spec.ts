@@ -48,27 +48,20 @@ test('SK8: Markdown import creates a structured draft and a report, the draft is
   await report.getByRole('link', { name: title }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+\?locale=ru/);
   const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
-  // Структура сохранена: заголовок раздела и нумерованный список шагов.
+  // Структура сохранена: заголовок раздела, а нумерованный список стал шагами инструкции (решение 0260).
   const editor = page.locator('.doc-editor');
   await expect(editor.locator('h2')).toContainText('Шаги');
-  await expect(editor.locator('ol li')).toHaveCount(2);
+  await expect(editor.locator('.node-step')).toHaveCount(2);
+  await expect(editor.locator('.node-step').first()).toContainText('Откройте раздел Склад.');
 
   // Прежний адрес строки импорта (его ставит импорт страниц сайта): после публикации он начнёт перенаправлять.
   const oldPath = `/kb/staraya-pamyatka-${tag}`;
   await dbRows(`update hdk_import_items set old_path = $2 where article_id = (select article_id from hdk_articles where number = $1)`, [number, oldPath]);
   await dbRows(`update hdk_articles set module_id = (select module_id from hdr_product_modules where code = $2) where number = $1`, [number, MODULE_CODE]);
 
-  // Шаг 3: обычный путь автора. Импорт создаёт инструкцию, а нумерованный список остаётся списком: шаг, без которого
-  // инструкция не публикуется, автор добавляет командой "/шаг" (найдено при приёмке KA, решение 0260). Публикация в
-  // пространстве "Для клиентов" без рецензии (решение 0144).
+  // Шаг 3: обычный путь автора без доработки структуры: шаги пришли из импорта. Публикация в пространстве "Для
+  // клиентов" без рецензии (решение 0144).
   await page.reload();
-  await editor.locator('p', { hasText: 'Пересорт исправляется одним документом.' }).click();
-  await page.keyboard.press('End');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type('/шаг');
-  await expect(page.getByRole('listbox', { name: 'Вставить блок' }).getByRole('option', { selected: true })).toHaveAttribute('data-key', 'step');
-  await page.keyboard.press('Enter');
-  await page.keyboard.type(`Проведите документ пересорта ${tag}`);
   await fillSummary(page, number, `Пересорт исправляется одним документом ${tag}.`);
   const review = page.getByTestId('solution-review');
   await expect(review).toHaveAttribute('data-ready', 'yes', { timeout: 15_000 });

@@ -330,6 +330,8 @@ async function applyMaterials(tx: Tx, ctx: StaffContext, run: RunWork, runId: st
     const article = material.article!;
     const doc = importedDocument({
       document: article.document, sourceKey: material.key, baseUrl: material.baseUrl, media: material.media!, targets: deferredLinks, domains,
+      // Импорт создаёт инструкцию: шаги из первого нумерованного списка (приёмка KA, решение владельца в 0260).
+      steps: true,
     });
     if (!doc?.blocks.length) {
       material.warnings.add('document_limit_or_empty');
@@ -366,6 +368,8 @@ async function applyMaterials(tx: Tx, ctx: StaffContext, run: RunWork, runId: st
       targets: existing,
       domains,
       warnings: material.warnings,
+      // Та же сборка, что при создании черновика: иначе пересборка со ссылками вернула бы список вместо шагов.
+      steps: true,
     });
     if (doc && (await invisibleArticleLinksTx(tx, doc)).length === 0) {
       await tx.execute(sql`update hdk_article_versions set doc = ${JSON.stringify(doc)}::jsonb where version_id = ${versionId}::uuid`);

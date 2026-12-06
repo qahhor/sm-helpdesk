@@ -146,3 +146,13 @@ test('/start без кода: гостю приглашение привязат
   // Ни одно из этих сообщений не создало обращения.
   expect(await ticketsOfThread(account.accountId, String(from.id))).toEqual([]);
 });
+
+test('проверка на настоящем боте с портала на этой машине: адрес не https, бот подключается без вебхука, обновления забирает опрос', async () => {
+  tg.bot.refuseHttpWebhook = true;
+  const admin = staffCtx(await staffWithRole('admin'));
+  const before = tg.bot.webhooks.length;
+  const saved = await connectTelegram(admin);
+  expect(tg.bot.webhooks.length).toBe(before);
+  expect((await pools.root.query(`select kind from hdh_accounts where account_id = $1`, [saved.accountId])).rows).toEqual([{ kind: 'telegram_bot' }]);
+  expect(tg.bot.commands.length).toBeGreaterThan(0);
+});

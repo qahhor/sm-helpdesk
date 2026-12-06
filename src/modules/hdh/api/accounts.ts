@@ -55,7 +55,10 @@ async function pointTelegram(save: (input: { username: string; webhookKey: strin
   const webhookKey = newWebhookKey();
   try {
     const { username } = await bot.getMe();
-    await bot.setWebhook(`${getEnv().HUB_URL}/api/webhooks/channels/${webhookKey}`);
+    const url = `${getEnv().HUB_URL}/api/webhooks/channels/${webhookKey}`;
+    // Портал на этой машине (http) и настоящий Telegram: вебхук не поставить, бот подключается без него, обновления
+    // забирает hub telegram:poll (только вне production; решение 0264). На сервере адрес https, вебхук ставится всегда.
+    if (bot.acceptsWebhook(url)) await bot.setWebhook(url);
     const saved = await save({ username, webhookKey });
     if (!saved) return null;
     // Меню команд не обязательно для приёма: его сбой не отменяет подключение, повтор кнопкой поставит его снова.

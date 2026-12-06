@@ -39,6 +39,11 @@ export interface TelegramBot {
   sendDocument(chatId: string, file: OutgoingFile, opts?: { caption?: string; replyTo?: number }): Promise<SentMessage>;
   /** Вебхук с секретом в заголовке. Без secret: секрет вебхука из настроек бота (TELEGRAM_WEBHOOK_SECRET). */
   setWebhook(url: string, secret?: string): Promise<void>;
+  /**
+   * Telegram примет этот адрес вебхука. Настоящий Telegram принимает только https: портал на этой машине (http) так
+   * не подключить, обновления тогда забирает hub telegram:poll (проверка на тестовом боте, решение 0264).
+   */
+  acceptsWebhook(url: string): boolean;
   /** Ответ на нажатие кнопки: снимает ожидание на кнопке у человека. */
   answerCallback(callbackId: string): Promise<void>;
   /** Путь файла для скачивания и его размер. Telegram отдаёт ботам файлы не больше 20 МБ. */
@@ -103,6 +108,9 @@ function messageIdOf(method: string, result: unknown): SentMessage {
 }
 
 type Config = { token?: string; secret?: string; apiUrl: string; fetch?: typeof fetch; timeoutMs?: number };
+
+/** Адрес настоящего Bot API: только он требует https для вебхука. Ложный Bot API на этой машине принимает любой. */
+const OFFICIAL_API = 'https://api.telegram.org';
 
 export function createTelegramBot(cfg: Config): TelegramBot {
   const token = cfg.token;
@@ -181,6 +189,9 @@ export function createTelegramBot(cfg: Config): TelegramBot {
 
   return {
     enabled: Boolean(token && secret),
+    acceptsWebhook(url) {
+      return cfg.apiUrl !== OFFICIAL_API || url.startsWith('https://');
+    },
     async getMe() {
       if (username === null) {
         const me = await call<{ username?: unknown }>('getMe', {});
@@ -271,6 +282,12 @@ export class MemoryTelegramBot implements TelegramBot {
   private failStatus: number | null | undefined = undefined;
   private failRetryAfter: number | null = null;
   private nextId = 1000;
+  /** Вести себя как настоящий Telegram с порталом на http: вебхук не принимается (проверка на тестовом боте). */
+  refuseHttpWebhook = false;
+
+  acceptsWebhook(url: string): boolean {
+    return !this.refuseHttpWebhook || url.startsWith('https://');
+  }
 
   async getMe() {
     return { username: 'hub_test_bot' };

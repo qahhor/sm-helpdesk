@@ -114,3 +114,11 @@ test('тексты бота есть на трёх языках и не соде
       expect(text).not.toMatch(/Smartup ERP|\bdala\b|[{}]/i);
     }
 });
+
+test('настоящий Telegram принимает вебхук только на https; ложный Bot API на этой машине принимает любой адрес', () => {
+  const real = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org' });
+  expect(real.acceptsWebhook('https://hub.smartup24.com/api/webhooks/channels/k')).toBe(true);
+  expect(real.acceptsWebhook('http://localhost:3000/api/webhooks/channels/k')).toBe(false);
+  const mock = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'http://localhost:3192' });
+  expect(mock.acceptsWebhook('http://localhost:3100/api/webhooks/channels/k')).toBe(true);
+});

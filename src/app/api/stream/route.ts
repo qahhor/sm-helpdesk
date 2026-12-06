@@ -1,0 +1,39 @@
+import * as z from 'zod';
+import { openEventStream, problemResponse } from '@/modules/hdc/api';
+import { liveChangedSince, liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
+import { currentClient, currentStaff } from '@/modules/hdu/api';
+import { replyRole } from '@/modules/hdu/api/recipients';
+
+// Поток событий рабочего места и страницы обращения клиента (ТЗ 19.9, 19.15, 19.16; веха C0, план C0, решение 18).
+// Сессия сотрудника или клиента; токены виджета и посетителя подключаются в C3 и C4. Подписка на одно обращение,
+// которое видно актору (проверка базой, C-I1), или у сотрудника на новые обращения очереди. В поток идут только
+// сигналы без содержимого: страница перечитывает свои данные сама.
+export const dynamic = 'force-dynamic';
+
+const query = z.union([
+  z.object({ topic: z.literal('ticket'), ticket: z.string().trim().min(1).max(20), since: z.iso.datetime({ offset: true }).optional() }).strict(),
+  z.object({ topic: z.literal('queue') }).strict(),
+]);
+
+export async function GET(request: Request): Promise<Response> {
+  const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
+  if (!parsed.success) return problemResponse(400, 'invalid_input');
+  const staff = await currentStaff();
+  const client = staff ? null : await currentClient();
+  const actor = staff?.actor ?? client?.actor ?? null;
+  if (!actor) return problemResponse(401, 'unauthenticated');
+  const resumed = request.headers.has('last-event-id');
+  if (parsed.data.topic === 'queue') {
+    if (!staff) return problemResponse(404, 'not_found');
+    return openEventStream({ signal: request.signal, userId: staff.actor.userId, staff: true, ticketId: null, queue: true, resumed, recheck: async () => true });
+  }
+  const ticketId = await liveTicketId(actor, parsed.data.ticket);
+  if (!ticketId) return problemResponse(404, 'not_found');
+  // Раз в минуту: обращение всё ещё видно, у клиента членство в организации ещё действует.
+  const recheck = async () =>
+    (await liveTicketVisible(actor, ticketId)) && (actor.type !== 'client' || (await replyRole(actor.userId, actor.orgId)) !== null);
+  // Изменение между показом страницы и открытием потока: первым сигналом идёт "changed" (проверка C0).
+  const since = parsed.data.since ? new Date(parsed.data.since) : null;
+  const initial = since && (await liveChangedSince(actor, ticketId, since)) ? ('changed' as const) : null;
+  return openEventStream({ signal: request.signal, userId: actor.userId, staff: actor.type === 'staff', ticketId, queue: false, resumed, recheck, initial });
+}

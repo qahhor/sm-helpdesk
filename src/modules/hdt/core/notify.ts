@@ -75,6 +75,11 @@ export type TicketNotice = {
   aiNotice?: AiNoticeMail;
   /** Подтверждение без Теза: срок ответа сотрудника. */
   aiAck?: { dueOn: string | null; startOn: string | null; timeZone: string };
+  /**
+   * Ответ ушёл в канал (веха C0, план C0, решение 14; ответ владельца 0261): этому человеку сообщение в Telegram об
+   * ответе не ставится, а письмо об ответе ставится запасным к строке канала и уходит, только если канал не доставил.
+   */
+  channelReply?: { outboxId: string; userId: string };
 };
 
 /** Данные письма Теза об известной проблеме (номер, статус, обходной путь) или о сбое. */
@@ -124,7 +129,17 @@ function withRating(mail: Mail, ticket: TicketInfo): Mail {
   return cfg ? { ...mail, rateUrl: `/rate?t=${csatToken(ticket.number, ticket.authorId, cfg.secret)}` } : mail;
 }
 
-async function tell(tx: Tx, ticketId: string, ticket: TicketInfo, recipients: string[], kind: NotificationKind, mail: Mail, messageId?: string, readBy: string | null = null): Promise<void> {
+async function tell(
+  tx: Tx,
+  ticketId: string,
+  ticket: TicketInfo,
+  recipients: string[],
+  kind: NotificationKind,
+  mail: Mail,
+  messageId?: string,
+  readBy: string | null = null,
+  channelReply?: { outboxId: string; userId: string },
+): Promise<void> {
   const locale = ticket.locale as 'ru' | 'uz' | 'en';
   const seeing = await whoSees(ticket, recipients);
   const channelsOf = await channelsForMany(tx, seeing, ticket.authorId);
@@ -132,6 +147,21 @@ async function tell(tx: Tx, ticketId: string, ticket: TicketInfo, recipients: st
     await notifyTx(tx, { userId, kind, ticketId, orgId: ticket.orgId, payload: { number: ticket.number, title: ticket.title }, read: userId === readBy });
     const own = userId === ticket.authorId;
     const channels = channelsOf.get(userId) ?? { email: true, telegram: false };
+    // Ответ уже ушёл этому человеку в канал (решение 0261): письмо только запасным к строке канала, Telegram не нужен.
+    if (channelReply && channelReply.userId === userId) {
+      await enqueueTx(tx, {
+        channel: 'email',
+        recipient: { kind: 'user', userId },
+        template: mail.template,
+        payload: own ? withRating(mail, ticket) : mail,
+        ticketId,
+        ...(messageId ? { messageId } : {}),
+        locale,
+        ...(own ? {} : { settingsPath: CLIENT_SETTINGS_PATH }),
+        fallbackFor: channelReply.outboxId,
+      });
+      continue;
+    }
     const telegramId =
       channels.telegram && TELEGRAM_TEMPLATES.has(mail.template)
         ? await enqueueTx(tx, { channel: 'telegram', recipient: { kind: 'user', userId }, template: mail.template, payload: mail, ticketId, locale })
@@ -235,7 +265,7 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
           .limit(1)
       )[0];
       if (!message) return;
-      return tell(tx, e.ticketId, ticket, await people(tx, e.ticketId, ticket, e.actorUserId), 'ticket_reply', { template: 'ticket_reply', ...ref, body: message.body }, e.messageId);
+      return tell(tx, e.ticketId, ticket, await people(tx, e.ticketId, ticket, e.actorUserId), 'ticket_reply', { template: 'ticket_reply', ...ref, body: message.body }, e.messageId, null, e.channelReply);
     }
     case 'problem_update': {
       // Текст только из сообщения рассылки этого обращения (T23): его выбирает модуль обращений по идентификатору.

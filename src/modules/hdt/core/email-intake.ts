@@ -1,8 +1,8 @@
 import 'server-only';
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
-import { consumeRateLimit, emitEventTx, enqueue, getStorage, rateKey, recordTicketSignature, wakeAutomation, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, enqueue, rateKey, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import {
   classifyAuto,
@@ -33,17 +33,16 @@ import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { ensureGuest, findVerifiedUser, orgByEmailDomain, SERVICE_ORG_ID, senderOrg } from '@/modules/hdu/api/guests';
 import { mailAddresses, mailRecipient, replyRole } from '@/modules/hdu/api/recipients';
 import { ALLOWED_FILES, MAX_FILES_PER_MESSAGE, type TicketStatus, type Visibility } from '../pref';
-import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
+import { ticketMessages, tickets, ticketWatchers } from '../schema';
 import { maskCsatLinks } from '../csat-link';
 import { staffSystemText } from '../system-text';
 import { untrustedNoteText } from '../untrusted-text';
-import { fileTypeOf, maxBytesFor, quarantineKey } from '../util';
+import { fileTypeOf, maxBytesFor } from '../util';
 import { reopenDays } from './actions';
-import { aiReopenedTx } from './ai';
 import { notifyTicketTx } from './notify';
-import { refreshSla } from './sla';
-import { isThanks } from './thanks';
 import { createEmailTicketTx, ticketExists } from './tickets';
+import { clientReplyTx } from './client-reply';
+import { attachStagedTx, stageFiles } from './intake-files';
 import { startAssistant } from '../api/ai';
 import { thanksOnClientReply } from '../api/ai-messages';
 import { withActorForAuthor } from './notice-identity';
@@ -159,47 +158,6 @@ async function downloadFiles(list: InboundAttachment[]): Promise<File[]> {
 }
 
 /**
- * Загрузки письма до транзакции разбора (аудит 23.11.2026, находка P10): строки вложений без обращения и файлы
- * в карантине. Раньше файл клался в хранилище внутри транзакции, под блокировкой обращения и письма: медленное
- * хранилище держало блокировку. Порядок как у загрузки из браузера: строка, файл, затем прикрепление к обращению.
- * Сбой после загрузки оставляет строку без обращения: её вместе с файлом убирает очистка загрузок (sweepAttachments).
- */
-async function stageFiles(actor: SystemActor, owner: { orgId: string; uploaderId: string }, files: File[]): Promise<string[]> {
-  if (files.length === 0) return [];
-  const ids = await withActor(actor, async (tx) => {
-    const created: string[] = [];
-    for (const file of files) {
-      // Ключ строится из идентификатора строки, как у загрузки из браузера (insertUpload).
-      const result = await tx.execute<{ attachment_id: string }>(sql`
-        insert into hdt_attachments (attachment_id, org_id, uploader_id, storage_key, file_name, mime, size, scan_status)
-        select id, ${owner.orgId}::uuid, ${owner.uploaderId}::uuid, 'quarantine/' || id, ${file.fileName}, ${file.mime}, ${file.data.byteLength}, 'pending'
-          from (select uuidv7() as id) as generated
-        returning attachment_id`);
-      const id = result.rows[0]?.attachment_id;
-      if (!id) throw new Error('hdt: вложение письма не создано');
-      created.push(id);
-    }
-    return created;
-  });
-  // Сбой здесь оставляет строки без обращения (и, возможно, часть файлов): их убирает суточная очистка загрузок.
-  // Убрать их сразу нельзя: политика базы разрешает удалять только неприкреплённые строки старше суток.
-  for (const [index, file] of files.entries()) await getStorage().put(quarantineKey(ids[index] as string), file.data, file.mime);
-  return ids;
-}
-
-/** Прикрепляет загрузки письма к обращению и сообщению в транзакции разбора. Проверку антивирусом ставит вызывающий после фиксации. */
-async function attachStagedTx(tx: Tx, target: { ticketId: string; messageId: string | null }, ids: string[]): Promise<string[]> {
-  if (ids.length === 0) return [];
-  const attached = await tx
-    .update(attachments)
-    .set({ ticketId: target.ticketId, messageId: target.messageId })
-    .where(and(inArray(attachments.attachmentId, ids), isNull(attachments.ticketId)))
-    .returning({ attachmentId: attachments.attachmentId });
-  if (attached.length !== ids.length) throw new Error('hdt: загрузка письма не найдена');
-  return ids;
-}
-
-/**
  * Начало транзакции записи: письмо блокируется. Уже разобрано (повтор задачи) или то же письмо разобрано под другой
  * строкой (два адреса поддержки): итог прежнего разбора, ничего не пишется. Иначе null.
  */
@@ -227,36 +185,17 @@ async function publishReply(actor: SystemActor, letter: Letter, ticket: Ticket, 
   const result = await withActor(actor, async (tx) => {
     const done = await alreadyDone(tx, row);
     if (done) return done;
-    const current = (await tx.select({ status: tickets.status }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1).for('update'))[0];
-    if (!current) throw new Error('hdt: обращение письма не найдено');
-    // Благодарность на решённое (FR-TK-14): сообщение сохраняется, обращение остаётся решённым.
-    const thanks = current.status === 'resolved' && files.length === 0 && isThanks(body);
-    const [message] = await tx
-      .insert(ticketMessages)
-      .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: client.userId, authorType: 'client', body, source: 'email', emailMessageId: row.messageId, isThanks: thanks })
-      .returning({ messageId: ticketMessages.messageId });
-    if (!message) throw new Error('hdt: сообщение письма не создано');
-    queued.push(...(await attachStagedTx(tx, { ticketId: ticket.ticketId, messageId: message.messageId }, staged)));
+    const { messageId } = await clientReplyTx(tx, {
+      orgId: ticket.orgId,
+      ticketId: ticket.ticketId,
+      authorId: client.userId,
+      body,
+      source: 'email',
+      hasFiles: files.length > 0,
+      emailMessageId: row.messageId,
+    });
+    queued.push(...(await attachStagedTx(tx, { ticketId: ticket.ticketId, messageId }, staged)));
     attached = true;
-    if (!thanks) {
-      const waiting = { lastClientMessageOn: sql`now()`, clientWaitingSince: sql`coalesce(${tickets.clientWaitingSince}, now())` };
-      const reopens = current.status === 'waiting_customer' || current.status === 'resolved' || current.status === 'closed';
-      if (reopens) {
-        const diff = { from: current.status, to: 'in_progress', source: 'email' };
-        await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status', actorType: 'client', actorId: client.userId, payload: diff });
-        await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff });
-      }
-      // События для правил автоматизации (FR-AUTO-02) в порядке действия: ответ клиента, затем смена статуса.
-      await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'client_replied', payload: { source: 'email' } });
-      if (reopens) await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'status_changed', payload: { from: current.status, to: 'in_progress' } });
-      // Отметки ответа, статус и сроки одним обновлением строки (аудит 23.11.2026, находка P8). Строка обращения
-      // заблокирована выше, событие статуса уже записано: по его времени снимается пауза срока.
-      await refreshSla(tx, ticket.ticketId, new Date(), reopens ? { status: 'in_progress', ...waiting } : waiting);
-      // Решённое кнопкой "Помогло" открыто письмом: в "После AI" (независимая проверка M5b, I3).
-      if (current.status === 'resolved' || current.status === 'closed') await aiReopenedTx(tx, { ticketId: ticket.ticketId, now: new Date() });
-    }
-    if (thanks) await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'client_replied', payload: { source: 'email', thanks: true } });
-    await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'client_reply', actorUserId: client.userId });
     if (row.messageId) await recordThreadTx(tx, { ticketId: ticket.ticketId, messageId: row.messageId, inReplyTo: inReplyToOf(letter.headers), direction: 'in' });
     await markInboundTx(tx, row.inboundId, { classification: 'reply', ticketId: ticket.ticketId, headers: letter.headers, dmarcAligned: letter.aligned });
     return 'reply' as const;

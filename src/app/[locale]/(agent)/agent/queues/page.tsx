@@ -32,6 +32,7 @@ import { HDP_ERROR_CODES } from '@/modules/hdp/api';
 import { QueueNav } from './QueueNav';
 import { QueuePreview } from './QueuePreview';
 import { QueueKeys } from './QueueKeys';
+import { QueueLive } from '@/ui/realtime/QueueLive';
 
 export const generateMetadata = localizedTitle('agent.queues.title');
 
@@ -83,6 +84,8 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         <QueueNav location={{ queue, sort, sortChosen, q, tag }} counts={counts} filters={filters} unidentified={unidentified} />
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
+          {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
+          <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
           {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
           {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
           {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}

@@ -122,12 +122,16 @@ export const LINES = ['assistant', 'first', 'second', 'development'] as const;
  * Каналы обращений (FR-MET-10; план M6, задача 8): портал, виджет (Smartup Web и мобильное приложение вместе), почта.
  * Созданные сотрудником идут отдельной строкой, чтобы доли складывались в 100%.
  */
-export const TICKET_CHANNELS = ['portal', 'widget', 'email', 'staff'] as const;
+export const TICKET_CHANNELS = ['portal', 'widget', 'email', 'staff', 'messenger', 'phone'] as const;
 export type TicketChannel = (typeof TICKET_CHANNELS)[number];
 
-/** Канал источника обращения (FR-MET-10): оба источника виджета дают канал widget. */
+/** Источники мессенджеров и чата этапа 3 (веха C0): одной строкой "мессенджеры", разбивка по каналам в C7 (CH-19). */
+const MESSENGER_SOURCES = new Set(['telegram', 'whatsapp', 'chat', 'test']);
+
+/** Канал источника обращения (FR-MET-10): оба источника виджета дают канал widget, мессенджеры и чат канал messenger. */
 export function channelOfSource(source: string): string {
-  return source === 'widget_web' || source === 'widget_mobile' ? 'widget' : source;
+  if (source === 'widget_web' || source === 'widget_mobile') return 'widget';
+  return MESSENGER_SOURCES.has(source) ? 'messenger' : source;
 }
 
 /** Счётчики, общие для сводки и срезов (core/metrics.ts). */

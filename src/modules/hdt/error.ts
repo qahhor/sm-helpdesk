@@ -33,6 +33,8 @@ export const HDT_ERROR_CODES = [
   'changed',
   // На обращении уже предельное число тегов (проверка вехи M8, находка S2).
   'too_many_tags',
+  // Выбранный канал ответа недоступен или не принадлежит обращению (веха C0, CH-11): ответ не сохранён.
+  'channel_unavailable',
 ] as const;
 
 export type HdtErrorCode = (typeof HDT_ERROR_CODES)[number];

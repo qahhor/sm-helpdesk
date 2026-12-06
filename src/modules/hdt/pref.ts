@@ -39,8 +39,13 @@ export type Visibility = (typeof VISIBILITIES)[number];
 export const QUEUES = ['l1', 'l2', 'care'] as const;
 export type Queue = (typeof QUEUES)[number];
 
-/** Откуда пришло обращение. Перечень только в коде (раздел 10.2). */
-export const TICKET_SOURCES = ['portal', 'widget_web', 'widget_mobile', 'email', 'staff'] as const;
+/**
+ * Откуда пришло обращение или сообщение. Перечень только в коде (раздел 10.2). Каналы этапа 3 (ТЗ 19.13, веха C0):
+ * telegram, whatsapp, chat (чат в виджете и на сайте), phone, test (заглушка канала, не в production).
+ */
+export const TICKET_SOURCES = ['portal', 'widget_web', 'widget_mobile', 'email', 'staff', 'telegram', 'whatsapp', 'chat', 'phone', 'test'] as const;
+/** Источники каналов этапа 3: у сообщения показывается значок канала (CH-53). */
+export const CHANNEL_SOURCES = ['telegram', 'whatsapp', 'chat', 'phone', 'test'] as const satisfies readonly (typeof TICKET_SOURCES)[number][];
 export type TicketSource = (typeof TICKET_SOURCES)[number];
 
 export const AUTHOR_TYPES = ['client', 'staff', 'system', 'ai', 'agent'] as const;

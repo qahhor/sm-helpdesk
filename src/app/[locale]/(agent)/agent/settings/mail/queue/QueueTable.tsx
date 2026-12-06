@@ -15,7 +15,7 @@ const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground
 const cell = 'px-3 py-2 align-top';
 const link = 'text-link underline-offset-2 hover:underline';
 
-const STATUS_TONES: Record<OutboxQueueRow['status'], StatusTone> = { queued: 'orange', sent: 'blue', delivered: 'green', failed: 'danger', skipped: 'gray' };
+const STATUS_TONES: Record<OutboxQueueRow['status'], StatusTone> = { queued: 'orange', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger', skipped: 'gray' };
 const KIND_TONES: Record<InboundQueueRow['kind'], StatusTone> = { review: 'orange', rate_limited: 'purple', spam: 'gray', stale: 'danger' };
 
 type Lookup = { names: Map<string, string>; numbers: Map<string, number> };

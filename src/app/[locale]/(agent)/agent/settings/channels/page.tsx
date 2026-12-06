@@ -1,0 +1,111 @@
+import { localizedTitle } from '@/i18n/page-metadata';
+import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
+import { getEnv } from '@/env';
+import { channelAccounts } from '@/modules/hdh/api/accounts';
+import { requireStaffActor } from '@/modules/hdu/api';
+import { Alert } from '@/ui/components/alert';
+import { Button } from '@/ui/components/button';
+import { Card, CardContent } from '@/ui/components/card';
+import { EmptyState } from '@/ui/components/EmptyState';
+import { PageHeader } from '@/ui/components/PageHeader';
+import { SettingsLayout } from '@/ui/components/SettingsLayout';
+import { StatusLabel } from '@/ui/components/StatusLabel';
+import { settingsNav } from '../sections';
+import { setChannelStatusAction } from './actions';
+import { CreateTestChannel } from './CreateTestChannel';
+
+export const generateMetadata = localizedTitle('agent.settings.channels.title');
+
+// "Настройки > Каналы" (ТЗ 19.14, CH-20; веха C0): аккаунты каналов, их состояние, последний приём и сообщений за
+// 30 дней. Включает и выключает администратор. Telegram, WhatsApp и чат подключаются в вехах C1, C5 и C3; до этого
+// здесь только заглушка канала вне production.
+
+const DONE = new Set(['status']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off']);
+
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const t = await getTranslations('agent');
+  const c = await getTranslations('agent.settings.channels');
+  const d = await getDates();
+  const { done, error } = await searchParams;
+  const { accounts, testChannel } = await channelAccounts(staff);
+  return (
+    <>
+      <PageHeader
+        title={c('title')}
+        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('settings.title'), href: '/agent/settings' }, { label: c('title') }]}
+        breadcrumbsLabel={t('breadcrumbs')}
+      />
+      <SettingsLayout {...await settingsNav('channels')}>
+        {done && DONE.has(done) && <Alert tone="success">{c(`done.${done}`)}</Alert>}
+        {error && ERRORS.has(error) && <Alert tone="danger">{c(`errors.${error}`)}</Alert>}
+        <p className="text-secondary-foreground">{c('intro')}</p>
+        {accounts.length === 0 ? (
+          <Card>
+            <EmptyState title={c('emptyTitle')} text={c('emptyText')} />
+          </Card>
+        ) : (
+          <Card className="overflow-x-auto">
+            <table className="w-full text-sm" aria-label={c('listLabel')}>
+              <thead>
+                <tr className="border-b border-border text-start text-muted-foreground">
+                  {(['name', 'kind', 'state', 'month', 'last', 'actions'] as const).map((column) => (
+                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                      {c(`columns.${column}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.map((account) => (
+                  <tr key={account.accountId} data-channel-account={account.name} className="border-b border-border align-top last:border-b-0">
+                    <th scope="row" className="px-3 py-3 text-start font-semibold">
+                      {account.name}
+                    </th>
+                    <td className="px-3 py-3">{c(`kinds.${account.kind}`)}</td>
+                    <td className="px-3 py-3">
+                      <StatusLabel tone={account.status === 'active' ? 'green' : 'gray'}>{c(`states.${account.status}`)}</StatusLabel>
+                    </td>
+                    <td className="px-3 py-3">{c('messages', { count: account.messages30d })}</td>
+                    <td className="px-3 py-3">{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</td>
+                    <td className="px-3 py-3">
+                      <form action={setChannelStatusAction}>
+                        <input type="hidden" name="accountId" value={account.accountId} />
+                        <input type="hidden" name="status" value={account.status === 'active' ? 'disabled' : 'active'} />
+                        <Button type="submit" variant="secondary" size="small" aria-label={c(account.status === 'active' ? 'disableOf' : 'enableOf', { name: account.name })}>
+                          {c(account.status === 'active' ? 'disable' : 'enable')}
+                        </Button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        )}
+        {testChannel && (
+          <Card>
+            <CardContent className="pt-6">
+              <CreateTestChannel
+                hubUrl={getEnv().HUB_URL}
+                labels={{
+                  title: c('test.title'),
+                  name: c('test.name'),
+                  defaultName: c('test.defaultName'),
+                  submit: c('test.submit'),
+                  created: c('test.created'),
+                  address: c('test.address'),
+                  copy: c('test.copy'),
+                  copied: c('test.copied'),
+                  errors: Object.fromEntries([...ERRORS].map((code) => [code, c(`errors.${code}`)])),
+                }}
+              />
+            </CardContent>
+          </Card>
+        )}
+      </SettingsLayout>
+    </>
+  );
+}

@@ -28,6 +28,8 @@ export const JOB_NAMES = [
   'attachment.scan',
   'attachment.sweep',
   'automation.process',
+  // Каналы связи (веха C0, CH-13): разбор одного сырого события канала.
+  'channel.inbound',
   'devtasks.sync',
   'email.inbound',
   'ideas.cycle',

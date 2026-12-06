@@ -1,0 +1,160 @@
+import 'server-only';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
+import { enqueue, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
+import { wakeOutbox } from '@/modules/hdn/api/outbox';
+import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
+import type { TicketSource, TicketStatus, Visibility } from '../pref';
+import { attachments, ticketMessages, tickets } from '../schema';
+import { startAssistant } from '../api/ai';
+import { thanksOnClientReply } from '../api/ai-messages';
+import { clientReplyTx } from './client-reply';
+import { attachStagedTx, type IntakeFile, stageFiles } from './intake-files';
+import { withActorForAuthor } from './notice-identity';
+import { createEmailTicketTx } from './tickets';
+
+// Модуль hdt, слой core: сообщения из каналов связи (веха C0; ТЗ 19.6, CH-10, CH-14, CH-18). Обращение создаётся и
+// дополняется тем же кодом, что из почты: номер, сроки, линия, AI-помощник, правила и уведомления общие. Модуль
+// каналов (hdh) передаёт два действия в транзакцию: claim блокирует его сырое событие и говорит, не разобрано ли оно
+// уже (повтор задачи), record отмечает событие и пишет связи канала. Так сообщение появляется ровно один раз (CH-13).
+
+export type ChannelIntakeHooks = {
+  /** Начало транзакции: false, если событие уже разобрано. Тогда ничего не пишется. */
+  claim(tx: Tx): Promise<boolean>;
+  /** Конец транзакции: отметка события, связи диалога, подтверждение отправителю. */
+  record(tx: Tx, out: { ticketId: string; number: number; messageId: string | null }): Promise<void>;
+};
+
+export type ChannelSenderKind = 'linked' | 'phone_match' | 'guest';
+
+/** Обращение для правил выбора (19.6) и команд канала: без текста, только номер, тема, состояние. */
+export type ChannelTicketBrief = { ticketId: string; number: number; title: string; status: TicketStatus; orgId: string; authorId: string; modifiedOn: Date; mergedIntoId: string | null };
+
+const BRIEF = {
+  ticketId: tickets.ticketId,
+  number: tickets.number,
+  title: tickets.title,
+  status: tickets.status,
+  orgId: tickets.orgId,
+  authorId: tickets.authorId,
+  modifiedOn: tickets.modifiedOn,
+  mergedIntoId: tickets.mergedIntoId,
+};
+
+/** Обращения по идентификаторам от имени системы: правила выбора обращения для диалога канала. */
+export async function ticketBriefs(actor: SystemActor, ticketIds: string[]): Promise<ChannelTicketBrief[]> {
+  if (ticketIds.length === 0) return [];
+  return withActor(actor, (tx) => tx.select(BRIEF).from(tickets).where(inArray(tickets.ticketId, ticketIds.slice(0, 200))));
+}
+
+/**
+ * Свои обращения отправителя от его имени (команды канала, C-I3): политика базы и условие автора вместе. Чужое
+ * обращение организации не попадает даже привязанному: команда "мои обращения" показывает только свои.
+ */
+export async function ownTicketBriefs(client: ClientActor, opts: { number?: number; limit: number }): Promise<ChannelTicketBrief[]> {
+  return withActor(client, (tx) =>
+    tx
+      .select(BRIEF)
+      .from(tickets)
+      .where(and(eq(tickets.authorId, client.userId), isNull(tickets.mergedIntoId), opts.number !== undefined ? eq(tickets.number, opts.number) : ne(tickets.status, 'closed')))
+      .orderBy(desc(tickets.modifiedOn))
+      .limit(opts.limit),
+  );
+}
+
+/**
+ * Публичное сообщение сотрудника, AI или системы для отправки в канал (CH-11): текст и число файлов. Заметка,
+ * сообщение клиента и чужое обращение: null. Текст берётся в момент отправки, в очереди его нет.
+ */
+export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number } | null> {
+  return withActor(actor, async (tx) => {
+    const row = (
+      await tx
+        .select({ body: ticketMessages.body, internal: ticketMessages.isInternal, authorType: ticketMessages.authorType, number: tickets.number, orgId: tickets.orgId })
+        .from(ticketMessages)
+        .innerJoin(tickets, eq(tickets.ticketId, ticketMessages.ticketId))
+        .where(and(eq(ticketMessages.messageId, messageId), eq(ticketMessages.ticketId, ticketId)))
+        .limit(1)
+    )[0];
+    if (!row || row.internal || row.authorType === 'client') return null;
+    const files = (await tx.select({ n: sql<number>`count(*)::int` }).from(attachments).where(and(eq(attachments.messageId, messageId), eq(attachments.isInternal, false))))[0]?.n ?? 0;
+    return { body: row.body, number: row.number, orgId: row.orgId, files };
+  });
+}
+
+export type NewChannelTicket = {
+  orgId: string;
+  authorId: string;
+  sender: ChannelSenderKind;
+  locale: 'ru' | 'uz' | 'en';
+  title: string;
+  body: string;
+  source: TicketSource;
+  files: IntakeFile[];
+};
+
+/**
+ * Новое обращение из канала. Гость: служебная организация "Неопознанные", личное, без AI-помощника по существу
+ * (CH-14, FR-EM-05). Опознанный по номеру: личное с отметкой "отправитель не подтверждён" (19.6, C-T4). Привязанный:
+ * видимость "организация", как у письма опознанного пользователя. null: событие уже разобрано.
+ */
+export async function newChannelTicket(actor: SystemActor, input: NewChannelTicket, hooks: ChannelIntakeHooks): Promise<{ ticketId: string; number: number } | null> {
+  const guest = input.sender === 'guest' || input.orgId === SERVICE_ORG_ID;
+  const visibility: Visibility = guest || input.sender === 'phone_match' ? 'private' : 'org';
+  const staged = await stageFiles(actor, { orgId: input.orgId, uploaderId: input.authorId }, input.files);
+  const queued: string[] = [];
+  let created: { ticketId: string; number: number } | null = null;
+  await withActorForAuthor(actor, { orgId: input.orgId, userId: input.authorId }, async (tx) => {
+    if (!(await hooks.claim(tx))) return;
+    const ticket = await createEmailTicketTx(tx, {
+      orgId: input.orgId,
+      authorId: input.authorId,
+      title: input.title,
+      body: input.body,
+      locale: input.locale,
+      visibility,
+      senderUnconfirmed: input.sender === 'phone_match',
+      source: input.source,
+    });
+    queued.push(...(await attachStagedTx(tx, { ticketId: ticket.ticketId, messageId: null }, staged)));
+    await hooks.record(tx, { ticketId: ticket.ticketId, number: ticket.number, messageId: null });
+    created = ticket;
+  });
+  const fresh = created as { ticketId: string; number: number } | null;
+  if (fresh && !guest)
+    await recordTicketSignature({ ticketId: fresh.ticketId, orgId: input.orgId, authorId: input.authorId, description: input.body, context: null, moduleId: null, countOrg: input.sender === 'linked' });
+  // Помощник первой линии у опознанного отправителя; гость его не получает (CH-14). Ответ помощника в канал идёт с C1.
+  if (fresh && !guest) await startAssistant({ ticketId: fresh.ticketId, orgId: input.orgId });
+  await afterCommit(fresh ? queued : []);
+  return fresh;
+}
+
+export type ChannelReply = { ticketId: string; orgId: string; authorId: string; body: string; source: TicketSource; files: IntakeFile[] };
+
+/** Сообщение из канала в найденное обращение: как ответ клиента в портале. null: событие уже разобрано. */
+export async function appendChannelMessage(actor: SystemActor, input: ChannelReply, hooks: ChannelIntakeHooks): Promise<{ messageId: string } | null> {
+  const staged = await stageFiles(actor, { orgId: input.orgId, uploaderId: input.authorId }, input.files);
+  const queued: string[] = [];
+  let done: { messageId: string } | null = null;
+  await withActor(actor, async (tx) => {
+    if (!(await hooks.claim(tx))) return;
+    const number = (await tx.select({ number: tickets.number }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1))[0]?.number;
+    if (number === undefined) throw new Error('hdt: обращение канала не найдено');
+    const { messageId } = await clientReplyTx(tx, { orgId: input.orgId, ticketId: input.ticketId, authorId: input.authorId, body: input.body, source: input.source, hasFiles: input.files.length > 0 });
+    queued.push(...(await attachStagedTx(tx, { ticketId: input.ticketId, messageId }, staged)));
+    await hooks.record(tx, { ticketId: input.ticketId, number, messageId });
+    done = { messageId };
+  });
+  const result = done as { messageId: string } | null;
+  await afterCommit(result ? queued : []);
+  if (result) await thanksOnClientReply(input.ticketId);
+  return result;
+}
+
+/** После фиксации: проверка вложений антивирусом, отправка очереди и разбор правил. */
+async function afterCommit(attachmentIds: string[]): Promise<void> {
+  for (const attachmentId of attachmentIds) await enqueue('attachment.scan', { attachmentId });
+  await wakeOutbox();
+  await wakeAutomation();
+}

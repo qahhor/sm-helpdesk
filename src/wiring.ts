@@ -1,4 +1,4 @@
-import { registerContactDirectory, registerKnownProblemLinker, registerMailAccessCheck, registerTezFeedback, registerTicketSignatureRecorder } from '@/modules/hdc/api';
+import { registerContactDirectory, registerKnownProblemLinker, registerMailAccessCheck, registerReplyChannels, registerTezFeedback, registerThreadSender, registerTicketSignatureRecorder } from '@/modules/hdc/api';
 import { knownProblemLinker } from '@/modules/hdp/api/links';
 import { ticketSignatureRecorder } from '@/modules/hdk/api/signatures';
 import { contactDirectory } from '@/modules/hdu/api/contacts';
@@ -33,3 +33,8 @@ registerProblemDevTaskVersion(async (tx, problemId) => (await import('@/modules/
 // статьи. Правило знает модуль знаний hdk; он загружается при первом таком письме.
 registerMailAccessCheck('staff_kb_flow', async (input) => (await import('@/modules/hdk/api/flow-mail')).kbFlowMailAccess(input));
 registerMailAccessCheck('release_published', async (input) => (await import('@/modules/hdk/api/release-publication')).releaseMailAccess(input));
+// Каналы связи (веха C0): очередь исходящих (hdn) и ответ сотрудника (hdt) знают только интерфейсы в hdc, отправку в
+// диалог канала и проверку выбранного канала даёт модуль каналов hdh.
+// Модуль каналов загружается при первой отправке или ответе в канал: сборка процесса не тянет его при запуске.
+registerThreadSender({ send: async (row) => (await import('@/modules/hdh/api/wiring')).threadSenderImpl.send(row) });
+registerReplyChannels({ enqueueReplyTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueReplyTx(tx, input) });

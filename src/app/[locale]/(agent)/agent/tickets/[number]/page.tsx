@@ -22,6 +22,8 @@ import { DevTaskBlock } from './DevTaskBlock';
 import { MacroMenu } from './MacroMenu';
 import { MergeDialog } from './MergeDialog';
 import { PresenceBar } from './PresenceBar';
+import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
+import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { SeenMark } from './SeenMark';
 import { ReturnDialog } from './ReturnDialog';
 import { TicketControls } from './TicketControls';
@@ -78,7 +80,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const tc = await getTranslations('client.tickets');
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
   if (!data) notFound();
-  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, canTransfer, canReturn, playbook, devTask, canDevelop, canHandOver, devMode, fromQueue, fromSort, done, error, changed } = data;
+  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, canTransfer, canReturn, playbook, devTask, canDevelop, canHandOver, channels, devMode, fromQueue, fromSort, done, error, changed } = data;
   const playbookScope = playbook
     ? `${playbook.moduleId ? (modules.find((m) => m.moduleId === playbook.moduleId)?.name ?? '') : t('ticket.transfer.anyModule')} / ${t(`ticket.types.${ticket.type}`)}`
     : null;
@@ -180,6 +182,8 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           />
           <SeenMark ticketId={ticket.ticketId} />
           <PresenceBar number={ticket.number} labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string }} />
+          {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. */}
+          <LiveRefresh key={ticket.version} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} />
           {canWrite && macros.length > 0 && (
             <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy') }} />
@@ -195,6 +199,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               // Шаблон на языке обращения, без перевода русский с отметкой для агента (FR-AG-06).
               queue={fromQueue}
               sort={fromSort}
+              channels={{
+                defaultThreadId: channels.defaultThreadId,
+                options: channels.options.map((option) => ({
+                  threadId: option.threadId,
+                  label: `${t(`ticket.delivery.channels.${option.channel}`)}: ${option.accountName}`,
+                  available: option.available,
+                  reason: option.reason ? t(`ticket.composer.channelReasons.${option.reason}`) : null,
+                })),
+              }}
               templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }))}
               labels={{
                 templates: {
@@ -204,6 +217,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   fallback: t('ticket.composer.templates.fallback'),
                 },
                 form: t('ticket.composer.form'),
+                channel: { field: t('ticket.composer.channel.field'), portalOnly: t('ticket.composer.channel.portalOnly'), portalAlways: t('ticket.composer.channel.portalAlways') },
                 mode: t('ticket.composer.mode'),
                 modeReply: t('ticket.composer.modeReply'),
                 modeNote: t('ticket.composer.modeNote'),
@@ -218,7 +232,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 busy: tc('files.busy'),
                 draftSaved: t('ticket.composer.draftSaved'),
                 errors: Object.fromEntries(
-                  ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
+                  ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
                 ),
                 changed: {
                   title: t('ticket.composer.changed.title'),

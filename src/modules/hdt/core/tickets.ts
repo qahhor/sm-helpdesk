@@ -6,7 +6,7 @@ import type { Tx } from '@/db/client';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
-import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, TICKET_PAGE_SIZE, type TicketStatus, type TicketType, type Visibility } from '../pref';
+import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, TICKET_PAGE_SIZE, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { attachments, type TicketContext, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { finalMainNumberTx } from './merged-into';
 import { timelineWindowTx } from './timeline';
@@ -185,8 +185,10 @@ export async function createTicketForClientTx(
  */
 export async function createEmailTicketTx(
   tx: Tx,
-  input: { orgId: string; authorId: string; title: string; body: string; locale: string; visibility: Visibility; senderUnconfirmed: boolean },
+  input: { orgId: string; authorId: string; title: string; body: string; locale: string; visibility: Visibility; senderUnconfirmed: boolean; source?: TicketSource },
 ): Promise<{ ticketId: string; number: number }> {
+  // Письмо или сообщение канала (веха C0, CH-10): тот же путь создания, отличается только источник.
+  const source = input.source ?? 'email';
   const [row] = await tx
     .insert(tickets)
     .values({
@@ -199,20 +201,20 @@ export async function createEmailTicketTx(
       title: input.title,
       description: input.body,
       locale: input.locale,
-      source: 'email',
+      source,
       senderUnconfirmed: input.senderUnconfirmed,
     })
     .returning({ ticketId: tickets.ticketId, number: tickets.number });
-  if (!row) throw new Error('hdt: обращение из письма не создано');
+  if (!row) throw new Error('hdt: обращение из письма или канала не создано');
   await tx.insert(ticketWatchers).values({ orgId: input.orgId, ticketId: row.ticketId, userId: input.authorId, source: 'author' });
   await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: row.ticketId, kind: 'created', actorType: 'client', actorId: input.authorId });
-  await emitEventTx(tx, { orgId: input.orgId, ticketId: row.ticketId, kind: 'ticket_created', payload: { source: 'email', type: 'question', priority: PRIORITY_BY_IMPACT.minor } });
+  await emitEventTx(tx, { orgId: input.orgId, ticketId: row.ticketId, kind: 'ticket_created', payload: { source, type: 'question', priority: PRIORITY_BY_IMPACT.minor } });
   await writeAudit(tx, {
     action: 'ticket.created',
     objectType: 'ticket',
     objectId: row.ticketId,
     orgId: input.orgId,
-    diff: { type: 'question', priority: PRIORITY_BY_IMPACT.minor, source: 'email', authorId: input.authorId },
+    diff: { type: 'question', priority: PRIORITY_BY_IMPACT.minor, source, authorId: input.authorId },
   });
   await refreshSla(tx, row.ticketId, new Date());
   return row;

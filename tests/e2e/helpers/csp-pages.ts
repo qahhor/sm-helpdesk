@@ -78,6 +78,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/settings/macros/[macroId]`, path: '/ru/agent/settings/macros/{macro}', who: 'admin' },
   { route: `${A}/settings/macros/new`, path: '/ru/agent/settings/macros/new', who: 'admin', walk: true },
   { route: `${A}/settings/mail`, path: '/ru/agent/settings/mail', who: 'admin' },
+  { route: `${A}/settings/channels`, path: '/ru/agent/settings/channels', who: 'admin' },
   { route: `${A}/settings/mail/queue`, path: '/ru/agent/settings/mail/queue', who: 'admin' },
   { route: `${A}/settings/rules`, path: '/ru/agent/settings/rules', who: 'admin' },
   { route: `${A}/settings/rules/[ruleId]`, path: '/ru/agent/settings/rules/{rule}', who: 'admin', walk: true },
@@ -260,6 +261,10 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/uploads/complete', path: '/api/uploads/complete', who: 'client' },
   { route: 'api/uploads/local', path: '/api/uploads/local', who: 'client' },
   { route: 'api/uploads/presign', path: '/api/uploads/presign', who: 'client' },
+  // Поток событий (веха C0): без входа 401.
+  { route: 'api/stream', path: '/api/stream?topic=queue', who: 'guest' },
+  // Вебхук канала связи (веха C0): неизвестный ключ отвечает 404 без тела.
+  { route: 'api/webhooks/channels/[key]', path: '/api/webhooks/channels/unknown-key', who: 'guest' },
   { route: 'api/webhooks/email', path: '/api/webhooks/email', who: 'guest' },
   { route: 'api/webhooks/telegram', path: '/api/webhooks/telegram', who: 'guest' },
   { route: 'api/webhooks/tracker', path: '/api/webhooks/tracker', who: 'guest' },

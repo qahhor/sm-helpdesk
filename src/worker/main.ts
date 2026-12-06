@@ -7,6 +7,7 @@ import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
 import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHostMarks, cleanupRateLimits, createPgBossQueue, eventsState, JOB_NAMES, processEvents, setJobQueue } from '@/modules/hdc/api';
 import { cleanupInbound, cleanupOutbox, cleanupTelegramUpdates } from '@/modules/hdn/api/maintenance';
+import { cleanupInbound as cleanupChannelInbound, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
 import { runAiBudget } from '@/modules/hda/api/budget';
@@ -365,6 +366,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const { inboundId } = inboundJob.parse(job?.data);
     await intakeEmail(actor('email.inbound'), inboundId);
   }));
+  await boss.work('channel.inbound', polling, ([job]) => timedJob('channel.inbound', async () => {
+    // В задаче только идентификатор сырого события канала (веха C0): тело события в базе, разбор один раз (CH-13).
+    const { inboundId } = inboundJob.parse(job?.data);
+    await processChannelInbound(actor('channel.inbound'), inboundId);
+  }));
   await boss.work('attachment.sweep', polling, () => timedJob('attachment.sweep', async () => {
     const { requeued, removed, failed } = await sweepAttachments(actor('attachment.sweep'));
     if (requeued > 0 || removed > 0 || failed > 0)
@@ -467,6 +473,9 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Письма, разбор которых не встал в очередь или исчерпал повторы, ставятся снова (итоговая проверка M4).
     const requeued = await requeueStaleInbound(actor('email.sweep'));
     if (requeued > 0) console.info(`Входящие письма: снова на разборе ${requeued}`);
+    // События каналов без итога разбора старше 5 минут ставятся снова (веха C0, проверка C0): сообщение не теряется.
+    const channelRequeued = await requeueStaleChannelInbound(actor('channel.inbound'), new Date());
+    if (channelRequeued > 0) console.info(`События каналов: снова на разборе ${channelRequeued}`);
     // Рассылки по известным проблемам, которые не дошли до конца за 10 минут, ставятся снова (проверка качества, Q1).
     const broadcasts = await sweepBroadcasts(actor('problems.broadcast'));
     if (broadcasts.requeued > 0) console.info(`Известные проблемы: рассылок снова на отправке ${broadcasts.requeued}`);
@@ -533,6 +542,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('notifications', 'прочитанные уведомления', () => cleanupNotifications(system, new Date())),
       step('outbox', 'отправленные письма очереди', () => cleanupOutbox(system)),
       step('inbound', 'разобранные входящие письма', () => cleanupInbound(system)),
+      // Сообщения каналов, ждущие выбора обращения дольше суток, становятся новым обращением (веха C0, проверка C0).
+      step('channel_pending', 'сообщения каналов без выбора обращения', () => resolveStaleChannelPending(actor('channel.inbound'), new Date())),
+      // Сырые события каналов хранятся 30 суток (веха C0, C-T7).
+      step('channel_inbound', 'события каналов старше 30 суток', () => cleanupChannelInbound(system, new Date())),
       // Разобранные события предметной области хранятся 30 суток (план M8, задача 2).
       step('domain_events', 'разобранные события старше 30 суток', () => cleanupDomainEvents(system)),
       // Срабатывания правил автоматизации хранятся 90 суток (план M8, задача 3).

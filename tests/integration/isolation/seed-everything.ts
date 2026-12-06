@@ -67,6 +67,20 @@ export async function seedEverything() {
     [f.aUser.userId],
   );
   await pools.root.query(`insert into hdn_telegram_updates (update_id) values (1)`);
+  // Каналы связи (веха C0): аккаунт заглушки, личный диалог клиента A, связь с обращением, ссылка и сырое событие.
+  await pools.root.query(
+    `with account as (
+       insert into hdh_accounts (kind, name, webhook_key_hash) values ('test', 'Заглушка', encode(sha256('k'::bytea), 'hex')) returning account_id
+     ), thread as (
+       insert into hdh_threads (account_id, kind, external_id, user_id) select account_id, 'private', 'chat-a', $1 from account returning thread_id, account_id
+     ), link as (
+       insert into hdh_ticket_links (ticket_id, thread_id) select $2, thread_id from thread returning thread_id
+     ), ref as (
+       insert into hdh_message_refs (thread_id, ticket_id, external_message_id, direction) select thread_id, $2, 'm-1', 'in' from thread returning thread_id
+     )
+     insert into hdh_inbound (account_id, external_event_id, raw, thread_id, ticket_id) select account_id, 'e-1', '{"id": "e-1"}', thread_id, $2 from thread`,
+    [f.aUser.userId, f.tickets.aOrg.ticketId],
+  );
   await pools.root.query(`insert into hdc_domain_events (org_id, ticket_id, kind) values ($1, $2, 'ticket_created')`, [f.orgA.orgId, f.tickets.aOrg.ticketId]);
   await pools.root.query(
     `with tag as (insert into hdr_tags (name, color) values ('Срочно', 'red') returning tag_id)

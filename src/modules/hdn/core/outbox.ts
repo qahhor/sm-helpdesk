@@ -5,7 +5,7 @@ import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import type { Locale } from '@/i18n/locales';
-import { type ContactDirectory, contacts, enqueue, mailAccessAllowed } from '@/modules/hdc/api';
+import { type ContactDirectory, contacts, enqueue, mailAccessAllowed, threadSender } from '@/modules/hdc/api';
 import { replyAddress, replyConfigOf } from '../inbound/reply-address';
 import { type MailData, type MailPayload, type MailTemplate, renderMail } from '../mail/render';
 import { type DeliveryEvent, type EmailProvider, getEmailProvider } from '../provider';
@@ -85,6 +85,42 @@ export async function wakeOutbox(): Promise<void> {
   await enqueue('outbox.dispatch', {});
 }
 
+/**
+ * Сообщение в диалог канала (веха C0, план C0, решение 12): ответ сотрудника (channel_reply, текст из сообщения
+ * обращения при отправке) или сообщение бота (channel_notice: номер обращения, вопрос с кнопками, отказ). Ставится в
+ * транзакции действия. Строки одного диалога уходят по порядку (claimBatch).
+ */
+export type ThreadItem = {
+  channel: 'telegram' | 'whatsapp' | 'webchat' | 'test';
+  threadId: string;
+  template: 'channel_reply' | 'channel_notice';
+  payload: Record<string, unknown>;
+  ticketId?: string;
+  messageId?: string;
+  locale?: Locale;
+};
+
+export async function enqueueThreadTx(tx: Tx, item: ThreadItem): Promise<string> {
+  // Идентификатор задаёт база (uuidv7, растёт в пределах сеанса): строки одной транзакции с одинаковым created_on уходят
+  // в порядке постановки, "создано обращение" раньше "файл слишком большой" (проверка C0). Строку ставят только
+  // сотрудник и система, им RETURNING доступен.
+  const [row] = await tx
+    .insert(outbox)
+    .values({
+    channel: item.channel,
+    recipientKind: 'thread',
+    threadId: item.threadId,
+    template: item.template,
+    locale: item.locale ?? null,
+    payload: { ...item.payload, template: item.template },
+    ticketId: item.ticketId ?? null,
+    messageId: item.messageId ?? null,
+    })
+    .returning({ outboxId: outbox.outboxId });
+  if (!row) throw new Error('очередь: строка диалога не поставлена');
+  return row.outboxId;
+}
+
 /** Одна постановка для всей подписки. Версия уже прошла проверку формата в редакторе релиза. */
 export async function enqueueReleaseMailTx(tx: Tx, recipients: string[], releaseId: string, version: string): Promise<void> {
   if (!recipients.length) return;
@@ -96,7 +132,14 @@ export async function enqueueReleaseMailTx(tx: Tx, recipients: string[], release
 
 type Row = typeof outbox.$inferSelect;
 /** messageId: наш Message-ID первого письма строки, для цепочки ответов (решение 20). */
-type Outcome = { kind: 'sent'; externalId: string; recipient: string; messageId?: string } | { kind: 'skipped' } | { kind: 'error'; error: string };
+type Outcome =
+  | { kind: 'sent'; externalId: string; recipient: string; messageId?: string }
+  | { kind: 'skipped' }
+  | { kind: 'error'; error: string }
+  /** Канал просит подождать: попытка не тратится (19.7). */
+  | { kind: 'retry'; retryAfterMs: number }
+  /** Канал больше не доставит в диалог: без повторов, причина видна сотруднику. */
+  | { kind: 'blocked'; reason: string };
 
 /** Код ошибки без адреса, темы и текста письма (проверка main, Q16). */
 function errorCode(error: unknown): string {
@@ -131,6 +174,22 @@ async function deliverTelegram(row: Row, run: RunMemo): Promise<Outcome> {
     return { kind: 'skipped' };
   }
   return { kind: 'sent', externalId: `telegram-${row.outboxId}`, recipient: 'telegram' };
+}
+
+/** Строка диалога канала: отправляет модуль каналов через интерфейс hdc (веха C0). */
+async function deliverThread(row: Row): Promise<Outcome> {
+  if (!row.threadId) return { kind: 'skipped' };
+  const result = await threadSender().send({
+    outboxId: row.outboxId,
+    threadId: row.threadId,
+    ticketId: row.ticketId,
+    messageId: row.messageId,
+    template: row.template,
+    payload: row.payload,
+    locale: row.locale ?? null,
+  });
+  if (result.kind === 'sent') return { kind: 'sent', externalId: result.externalId, recipient: row.channel };
+  return result;
 }
 
 /** Одно чтение на запуск: значение запоминается вместе с ожиданием, одновременные отправки ждут один запрос. */
@@ -192,6 +251,7 @@ async function deliver(row: Row, provider: EmailProvider, run: RunMemo): Promise
   const env = getEnv();
   // Письмо ждало в очереди: получатель мог потерять доступ к тому, о чём оно (W15, строка A2.2). Правило даёт модуль
   // объекта через hdc; шаблон без проверки идёт как раньше. Отказ это пропуск строки, а не ошибка с повтором.
+  if (row.recipientKind === 'thread') return deliverThread(row);
   if (row.recipientKind === 'user' && row.recipientUserId && !(await mailAccessAllowed({ template: row.template, userId: row.recipientUserId, payload: row.payload }))) return { kind: 'skipped' };
   if (row.channel === 'telegram' && row.recipientKind === 'user') return deliverTelegram(row, run);
   if (row.channel === 'telegram') {
@@ -292,9 +352,11 @@ export async function outboxFailedSince(actor: SystemActor, since: Date): Promis
   return rows[0]?.n ?? 0;
 }
 
-async function telegramDelivered(actor: SystemActor, outboxId: string): Promise<boolean> {
+/** Строка, к которой письмо запасное (Telegram или диалог канала), уже ушла. */
+async function primaryDelivered(actor: SystemActor, outboxId: string): Promise<boolean> {
   const rows = await withActor(actor, (tx) => tx.select({ status: outbox.status }).from(outbox).where(eq(outbox.outboxId, outboxId)).limit(1));
-  return rows[0]?.status === 'sent' || rows[0]?.status === 'delivered';
+  const status = rows[0]?.status;
+  return status === 'sent' || status === 'delivered' || status === 'read';
 }
 
 /** Одновременных отправок в одном запуске. Больше не нужно: почтовый сервис ограничивает частоту запросов. */
@@ -370,7 +432,18 @@ async function claimBatch(actor: SystemActor, now: Date): Promise<Row[]> {
     const rows = await tx
       .select()
       .from(outbox)
-      .where(and(eq(outbox.status, 'queued'), lt(outbox.nextAttemptOn, new Date(now.getTime() + 1))))
+      .where(
+        and(
+          eq(outbox.status, 'queued'),
+          lt(outbox.nextAttemptOn, new Date(now.getTime() + 1)),
+          // Диалог канала (веха C0, решение 12): строка не берётся, пока в её диалоге ждёт более ранняя (в том числе
+          // захваченная другим запуском или ждущая повтора). Так сообщения одного диалога не уходят вперемешку.
+          sql`(${outbox.threadId} is null or not exists (
+            select 1 from hdn_outbox earlier
+            where earlier.thread_id = ${outbox.threadId} and earlier.status = 'queued'
+              and (earlier.created_on, earlier.outbox_id) < (${outbox.createdOn}, ${outbox.outboxId})))`,
+        ),
+      )
       .orderBy(asc(outbox.nextAttemptOn))
       .limit(BATCH)
       .for('update', { skipLocked: true });
@@ -388,7 +461,7 @@ async function sendRow(actor: SystemActor, now: Date, row: Row, email: EmailProv
   let outcome: Outcome;
   try {
     // Запасное письмо не нужно, если сообщение в Telegram уже ушло.
-    outcome = row.fallbackFor && (await telegramDelivered(actor, row.fallbackFor)) ? { kind: 'skipped' } : await deliver(row, email, run);
+    outcome = row.fallbackFor && (await primaryDelivered(actor, row.fallbackFor)) ? { kind: 'skipped' } : await deliver(row, email, run);
   } catch (error) {
     outcome = { kind: 'error', error: errorCode(error) };
   }
@@ -408,6 +481,16 @@ async function sendRow(actor: SystemActor, now: Date, row: Row, email: EmailProv
     } else if (outcome.kind === 'skipped') {
       result.skipped++;
       await tx.update(outbox).set({ status: 'skipped' }).where(queuedRow);
+    } else if (outcome.kind === 'retry') {
+      // Канал просит подождать ("слишком часто"): попытка возвращается, строка ждёт указанное время (19.7).
+      const pause = Math.min(Math.max(outcome.retryAfterMs, 1000), 60 * MINUTE);
+      await tx
+        .update(outbox)
+        .set({ attempts: sql`greatest(${outbox.attempts} - 1, 0)`, lastError: 'retry_after', nextAttemptOn: new Date(now.getTime() + pause) })
+        .where(queuedRow);
+    } else if (outcome.kind === 'blocked') {
+      result.failed++;
+      await tx.update(outbox).set({ status: 'failed', lastError: outcome.reason.slice(0, 500) }).where(queuedRow);
     } else if (row.attempts >= OUTBOX_MAX_ATTEMPTS) {
       result.failed++;
       await tx.update(outbox).set({ status: 'failed', lastError: outcome.error }).where(queuedRow);
@@ -460,6 +543,41 @@ export async function undeliveredMessages(actor: StaffActor, messageIds: string[
   return new Set(rows.map((r) => r.messageId).filter((id): id is string => id !== null));
 }
 
+/**
+ * Отметка доставки сообщения канала (CH-17; план C0, решение 13): sent, delivered, read или failed. Состояние не идёт
+ * назад: прочитанное не станет доставленным, ошибка не перетирает доставленное. Строку находит модуль каналов по
+ * ссылке на сообщение канала. true: состояние изменилось.
+ */
+export async function markThreadDeliveryTx(tx: Tx, outboxId: string, status: 'sent' | 'delivered' | 'read' | 'failed', reason?: string): Promise<boolean> {
+  const allowedFrom: Record<typeof status, ('queued' | 'sent' | 'delivered')[]> = {
+    sent: ['queued'],
+    delivered: ['queued', 'sent'],
+    read: ['queued', 'sent', 'delivered'],
+    failed: ['queued', 'sent'],
+  };
+  const changed = await tx
+    .update(outbox)
+    .set({ status, ...(status === 'failed' ? { lastError: (reason ?? 'failed').slice(0, 500) } : {}) })
+    .where(and(eq(outbox.outboxId, outboxId), eq(outbox.recipientKind, 'thread'), inArray(outbox.status, allowedFrom[status])))
+    .returning({ outboxId: outbox.outboxId });
+  return changed.length > 0;
+}
+
+/** Состояние доставки ответов в канал по сообщениям обращения (CH-17): для ленты сотрудника, под его актором. */
+export async function threadDeliveryStates(actor: StaffActor, messageIds: string[]): Promise<Map<string, { channel: string; status: string; error: string | null }>> {
+  if (messageIds.length === 0) return new Map();
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ messageId: outbox.messageId, channel: outbox.channel, status: outbox.status, error: outbox.lastError, createdOn: outbox.createdOn })
+      .from(outbox)
+      .where(and(inArray(outbox.messageId, messageIds.slice(0, 500)), eq(outbox.recipientKind, 'thread')))
+      .orderBy(asc(outbox.createdOn)),
+  );
+  const out = new Map<string, { channel: string; status: string; error: string | null }>();
+  for (const row of rows) if (row.messageId) out.set(row.messageId, { channel: row.channel, status: row.status, error: row.status === 'failed' || row.status === 'queued' ? row.error : null });
+  return out;
+}
+
 /** Отправленные строки очереди хранятся столько суток: в них текст письма (аудит 23.11.2026, находка P6). */
 export const OUTBOX_KEEP_DAYS = 30;
 
@@ -469,7 +587,7 @@ export async function cleanupOutboxTx(actor: SystemActor, now: Date): Promise<nu
   const rows = await withActor(actor, (tx) =>
     tx
       .delete(outbox)
-      .where(and(inArray(outbox.status, ['sent', 'delivered', 'skipped']), lt(outbox.createdOn, before)))
+      .where(and(inArray(outbox.status, ['sent', 'delivered', 'read', 'skipped']), lt(outbox.createdOn, before)))
       .returning({ outboxId: outbox.outboxId }),
   );
   return rows.length;

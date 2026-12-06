@@ -141,19 +141,24 @@ export const emailTokens = pgTable('hdu_email_tokens', {
   ...stampColumns,
 });
 
-/** Аккаунты пользователя в каналах связи: сейчас только Telegram (миграция 0006). */
+export type IdentityKind = 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'test';
+export type IdentityVerified = 'none' | 'phone_match' | 'linked';
+
+/** Аккаунты пользователя в каналах связи (миграции 0006, 0260): привязка кодом, совпадение номера или гость из канала. */
 export const contactIdentities = pgTable('hdu_contact_identities', {
   identityId: uuid('identity_id')
     .primaryKey()
     .default(sql`uuidv7()`),
   userId: uuid('user_id').notNull(),
-  kind: text('kind').$type<'telegram'>().notNull(),
+  kind: text('kind').$type<IdentityKind>().notNull(),
   externalId: text('external_id').notNull(),
   displayName: text('display_name'),
-  verified: text('verified').$type<'linked'>().notNull(),
+  verified: text('verified').$type<IdentityVerified>().notNull(),
   verifiedOn: moment('verified_on').notNull(),
   isBlocked: boolean('is_blocked').notNull().default(false),
   ...stampColumns,
+  /** Откуда идентификатор (миграция 0260, после служебных). */
+  source: text('source').$type<'smartup' | 'messenger' | 'staff'>().notNull().default('messenger'),
 });
 
 /** Одноразовые коды привязки канала. Код хранится хешем. */

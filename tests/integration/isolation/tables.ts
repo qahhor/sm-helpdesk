@@ -363,6 +363,13 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdn_email_threads: { client: 'none', app: ['insert'] },
   hdn_blocked_senders: { client: 'none', app: ['insert', 'delete'] },
   hdn_telegram_updates: { client: 'none', app: ['insert', 'delete'] },
+  // Каналы связи (веха C0, ТЗ 19.13; строки изоляции C-I5): пишет система, читают сотрудники, аккаунты меняет
+  // администратор. Клиент, посетитель и AI-сотрудник не видят ни одной строки; сырые события читает только система.
+  hdh_accounts: { client: 'none', app: IUD },
+  hdh_threads: { client: 'none', app: IUD },
+  hdh_ticket_links: { client: 'none', app: IUD },
+  hdh_message_refs: { client: 'none', app: IUD },
+  hdh_inbound: { client: 'none', app: IUD },
   // Справочники
   // Справочники с политикой "любой актор": агент тоже читает их целиком (веха M8b, задача 1), данных клиентов в них нет.
   // Посетитель (веха K0, задача 1) читает только модули: календари и сроки SLA ему закрыты явным перечнем акторов.

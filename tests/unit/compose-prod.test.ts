@@ -45,7 +45,7 @@ test('миграции и начальная настройка базы зап�
 });
 
 test('Caddy по разделу 13.4: сжатие, предел тела, заголовки, без Server, проксирование на портал', () => {
-  for (const part of ['{$HUB_DOMAIN} {', 'encode zstd gzip', 'max_size 2MB', 'Strict-Transport-Security "max-age=31536000; includeSubDomains"', '-Server', 'reverse_proxy {$HUB_UPSTREAMS:web:3000}'])
+  for (const part of ['{$HUB_DOMAIN} {', '@compressible not path /api/stream', 'encode @compressible zstd gzip', 'max_size 2MB', 'Strict-Transport-Security "max-age=31536000; includeSubDomains"', '-Server', 'reverse_proxy {$HUB_UPSTREAMS:web:3000}'])
     expect(caddyfile).toContain(part);
 });
 

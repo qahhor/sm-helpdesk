@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
 import { DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
@@ -59,6 +60,11 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   const canDevelop = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
   const canHandOver = canDevelop && !devTask && ticket.mergedInto === null && (ticket.status === 'in_progress' || ticket.status === 'in_development');
   const { queue: fromQueue, sort: fromSort } = readQueueLocation(search, 'mine');
+  // Каналы для ответа (веха C0, 19.14): диалоги обращения и личные диалоги автора. В объединённое не отвечают.
+  const channels =
+    canWrite && ticket.mergedInto === null
+      ? await replyChannelChoice(staff.actor, { ticketId: ticket.ticketId, authorId: ticket.author.id, lastClientFromChannel: ticket.lastClientFromChannel })
+      : { options: [], defaultThreadId: null };
   return {
     ticket,
     canWrite,
@@ -74,6 +80,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
     devTask,
     canDevelop,
     canHandOver,
+    channels,
     devMode: devTrackerMode(),
     // Очередь и сортировка, из которых открыто обращение (FR-AG-17): по ним "Отправить и к следующему".
     fromQueue,

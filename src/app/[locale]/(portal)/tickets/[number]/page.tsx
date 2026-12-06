@@ -28,6 +28,8 @@ import { acceptOf, STATUS_TONE } from '../status';
 import { switchToTicketAction } from './actions';
 import { AiMessage } from './AiMessage';
 import { AiThinking } from './AiThinking';
+import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
+import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
 import { StatusLine } from './StatusLine';
@@ -128,6 +130,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
 
   type Entry = { at: Date; key: string; node: ReactNode };
   const lastAiId = ticket.messages.filter((m) => m.authorType === 'ai').at(-1)?.messageId ?? null;
+  // Последняя запись, которую видит клиент: поток после открытия сообщит, если появилось что-то новее (веха C0).
+  const renderedAt = new Date(Math.max(ticket.createdOn.getTime(), ...ticket.messages.map((m) => m.createdOn.getTime()), ...ticket.events.map((e) => e.createdOn.getTime()))).toISOString();
   const authorOf = (m: { isMine: boolean; authorType: string; authorName: string | null }) =>
     m.isMine ? t('page.you') : m.authorType === 'client' ? (m.authorName ?? t('page.colleague')) : t('page.support');
   const entries: Entry[] = [
@@ -292,7 +296,9 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           {entries.map((entry) => (
             <div key={entry.key}>{entry.node}</div>
           ))}
-          {ticket.aiThinking && <AiThinking createdOn={ticket.createdOn.toISOString()} labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
+          {ticket.aiThinking && <AiThinking labels={{ title: tt('thinking'), hint: tt('thinkingHint') }} />}
+          {/* Ответ сотрудника или помощника появляется без обновления страницы (веха C0, ТЗ 19.9). */}
+          <LiveRefresh url={ticketStreamUrl(ticket.number)} since={renderedAt} labels={{ fresh: t('page.live.fresh'), refresh: t('page.live.refresh') }} />
         </CardContent>
       </Card>
 

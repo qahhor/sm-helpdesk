@@ -1,7 +1,7 @@
 import 'server-only';
 import { findOrgIds, findUserIds, listAssignableStaff, namesOf, type OrgSummary, orgSummaries, type StaffContext, verifiedEmails } from '@/modules/hdu/api';
 import { guestSenders, SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import { undeliveredMessages } from '@/modules/hdn/api/outbox';
+import { threadDeliveryStates, undeliveredMessages } from '@/modules/hdn/api/outbox';
 import { isActiveModule, type Tag } from '@/modules/hdr/api';
 import { loadSlaConfig } from '@/modules/hdr/api';
 import { calendarFor, type SlaPhase, slaPhase } from '../core/sla';
@@ -24,7 +24,7 @@ import { timelineLimit } from '../core/timeline';
 import { assertCanWrite, assignTx, setModuleTx, setPriorityTx, setStatusTx, setTypeTx, snoozeTx, takeTx } from '../core/agent-actions';
 import { HdtError, isHdtError } from '../error';
 import { assignInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput } from '../input';
-import { type AiHandoffReason, type AuthorType, type EventKind, type Impact, INLINE_IMAGE_TYPES, type Priority, type Queue, type ScanStatus, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
+import { type AiHandoffReason, type AuthorType, CHANNEL_SOURCES, type EventKind, type Impact, INLINE_IMAGE_TYPES, type Priority, type Queue, type ScanStatus, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { workingMinutesBetween } from '../sla';
 import { parseNumber, parseSearch, rejectReasonOf } from '../util';
 import * as z from 'zod';
@@ -187,6 +187,10 @@ export type AgentTimelineEntry =
       aiKind: string | null;
       /** Запись AI-сотрудника: заметка или черновик записки второй линии (веха M8b); у остальных null. */
       agentNoteKind: 'note' | 'handoff_memo' | 'code_analysis' | null;
+      /** Откуда сообщение (CH-53): значок канала у сообщений из мессенджеров и чата. */
+      source: TicketSource;
+      /** Ответ ушёл в канал (CH-17): канал и состояние доставки; у остальных null. */
+      delivery: { channel: string; status: string; error: string | null } | null;
     }
   | { type: 'event'; id: string; kind: EventKind; payload: Record<string, unknown>; actorName: string | null; isInternal: boolean; createdOn: Date; isNew: boolean };
 
@@ -237,6 +241,8 @@ export type AgentTicketView = {
   /** Сколько последних записей истории запрошено и есть ли записи раньше них. */
   shown: number;
   hasEarlier: boolean;
+  /** Последнее сообщение клиента пришло из канала (веха C0, CH-11): канал ответа по умолчанию. */
+  lastClientFromChannel: boolean;
 };
 
 const PREVIEW_TYPES: readonly string[] = [...INLINE_IMAGE_TYPES, 'application/pdf'];
@@ -252,7 +258,8 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
   const people = [ticket.authorId, ticket.assigneeId, ...found.messages.map((m) => m.authorId), ...found.events.map((e) => e.actorId)].filter(
     (id): id is string => id !== null,
   );
-  const [names, orgs, emails, config, guests, undelivered] = await Promise.all([
+  const staffPublic = found.messages.filter((m) => m.authorType !== 'client' && !m.isInternal).map((m) => m.messageId);
+  const [names, orgs, emails, config, guests, undelivered, deliveries] = await Promise.all([
     namesOf(ctx.actor, people),
     orgSummaries(ctx, [ticket.orgId]),
     verifiedEmails(ctx, [ticket.authorId]),
@@ -262,6 +269,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
       ctx.actor,
       found.messages.filter((m) => m.authorType === 'staff' && !m.isInternal).map((m) => m.messageId),
     ),
+    threadDeliveryStates(ctx.actor, staffPublic),
   ]);
   const guest = guests.get(ticket.authorId);
   const isNew = (at: Date) => seenOn !== null && at.getTime() > seenOn.getTime();
@@ -296,6 +304,8 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
         undelivered: undelivered.has(m.messageId),
         aiKind: m.aiKind,
         agentNoteKind: m.agentNoteKind,
+        source: m.source,
+        delivery: deliveries.get(m.messageId) ?? null,
       }),
     ),
     ...found.events
@@ -361,6 +371,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
     version: new Date(Math.max(ticket.createdOn.getTime(), found.window.latestOn?.getTime() ?? 0)).toISOString(),
     shown,
     hasEarlier: found.window.hasEarlier,
+    lastClientFromChannel: found.lastClientSource !== null && (CHANNEL_SOURCES as readonly string[]).includes(found.lastClientSource),
     tags: found.tags,
     agentMemo: found.agentMemo,
     attachments: found.attachments.filter((a) => a.messageId === null).map(fileView),

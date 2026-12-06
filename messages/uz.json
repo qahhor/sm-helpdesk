@@ -462,7 +462,11 @@
         "mergedHidden": "Murojaat xuddi shu mavzudagi boshqa murojaat bilan birlashtirildi.",
         "createdByStaff": "Bu murojaatni qo'ng'irog'ingiz yoki xatingiz bo'yicha qo'llab-quvvatlash xodimi yaratgan.",
         "problemUpdate": "Ma'lum muammo bo'yicha yangilanish",
-        "createdNote": "{number} murojaati yaratildi."
+        "createdNote": "{number} murojaati yaratildi.",
+        "live": {
+          "fresh": "Murojaatda yangilik bor.",
+          "refresh": "Ko'rsatish"
+        }
       },
       "files": {
         "add": "Fayl yoki skrinshot",
@@ -1142,6 +1146,10 @@
         "agents": {
           "title": "AI-xodimlar",
           "text": "MCP serveri uchun ichki agentlar tokenlari: vositalar, manzillar, limit, bekor qilish, chaqiruvlar jurnali."
+        },
+        "channels": {
+          "title": "Kanallar",
+          "text": "Mijozlar bilan aloqa kanallari: holati, oy davomidagi xabarlar, yoqish va o'chirish."
         }
       },
       "servers": {
@@ -1403,7 +1411,8 @@
           "kb_export": "Ma'lumotnoma eksporti",
           "kb_import": "Ma’lumotnoma importi",
           "kb_import_item": "Import materiali",
-          "kb_media": "Media kutubxonasi rasmi"
+          "kb_media": "Media kutubxonasi rasmi",
+          "channel_account": "Aloqa kanali"
         },
         "none": "yo'q",
         "empty": "Tanlangan davr uchun yozuvlar yo'q.",
@@ -1746,6 +1755,10 @@
             "import_interrupted": "Ma’lumotnoma importi to‘xtab qoldi",
             "import_item_processed": "Import materiali qayta ishlandi",
             "media_imported": "Rasm uchun karantin yozuvi yaratildi"
+          },
+          "channel": {
+            "account_created": "Kanal ulandi",
+            "account_changed": "Kanal yoqildi yoki o'chirildi"
           }
         },
         "words": {
@@ -2019,7 +2032,8 @@
             "sent": "Xizmat qabul qildi",
             "delivered": "Yetkazildi",
             "failed": "Yetkazilmadi",
-            "skipped": "O'tkazib yuborildi"
+            "skipped": "O'tkazib yuborildi",
+            "read": "O'qildi"
           },
           "kinds": {
             "review": "Tekshiruvda",
@@ -2920,6 +2934,58 @@
           "hint": "Masalan, -1001234567890. Bo'sh maydon: xabarlar yo'q, xulosalar «Xulosalar» bo'limida saqlanadi.",
           "save": "Chatni saqlash"
         }
+      },
+      "channels": {
+        "title": "Kanallar",
+        "intro": "Mijozlar qo'llab-quvvatlashga yozadigan kanallar. O'chirilgan kanal murojaat yaratmaydi va mijozga portal havolasini yuboradi. Telegram, WhatsApp va chat ulanganda shu yerda paydo bo'ladi.",
+        "emptyTitle": "Kanallar ulanmagan",
+        "emptyText": "Mijozlar portal, vidjet va pochta orqali yozadi.",
+        "listLabel": "Aloqa kanallari",
+        "columns": {
+          "name": "Nomi",
+          "kind": "Turi",
+          "state": "Holati",
+          "month": "30 kunda",
+          "last": "Oxirgi xabar",
+          "actions": "Amal"
+        },
+        "kinds": {
+          "telegram_bot": "Telegram: bot",
+          "whatsapp_number": "WhatsApp: raqam",
+          "webchat_site": "Saytdagi chat",
+          "pbx": "Telefoniya",
+          "test": "Sinov kanali"
+        },
+        "states": {
+          "active": "ishlamoqda",
+          "disabled": "o'chirilgan"
+        },
+        "messages": "{count, plural, one {# ta xabar} other {# ta xabar}}",
+        "never": "hali bo'lmagan",
+        "enable": "Yoqish",
+        "disable": "O'chirish",
+        "enableOf": "{name} kanalini yoqish",
+        "disableOf": "{name} kanalini o'chirish",
+        "done": {
+          "status": "Kanal holati o'zgartirildi."
+        },
+        "errors": {
+          "forbidden": "Kanallarni faqat portal administratori o'zgartiradi.",
+          "stale_session": "Kirishni qayta tasdiqlang: sozlamalarni o'zgartirish uchun kirish 15 daqiqadan eski bo'lmasligi kerak.",
+          "invalid_input": "Ma'lumotlarni tekshiring va qaytadan urinib ko'ring.",
+          "not_found": "Kanal topilmadi.",
+          "test_channel_off": "Bu stendda sinov kanali o'chirilgan."
+        },
+        "test": {
+          "title": "Sinov kanali",
+          "name": "Nomi",
+          "defaultName": "Sinov kanali",
+          "submit": "Sinov kanalini ulash",
+          "created": "Sinov kanali ulandi. Vebxuk manzili bir marta ko'rsatiladi: uni saqlang.",
+          "address": "Vebxuk manzili",
+          "copy": "Nusxalash",
+          "copied": "Nusxalandi"
+        }
       }
     },
     "queues": {
@@ -3066,7 +3132,11 @@
       "anyTag": "Barcha teglar",
       "byTag": "{name} tegi bor murojaatlarni ko'rsatish",
       "searchTruncated": "Eng mos natijalar ko'rsatilgan. Qolganlarini topish uchun so'rovni aniqlashtiring.",
-      "aiReason": "Topshirildi: {reason}"
+      "aiReason": "Topshirildi: {reason}",
+      "live": {
+        "fresh": "Yangi murojaatlar bor.",
+        "refresh": "Ro'yxatni yangilash"
+      }
     },
     "ticket": {
       "files": "Fayllar",
@@ -3183,7 +3253,12 @@
         "widget_web": "vidjet",
         "widget_mobile": "mobil ilova",
         "email": "pochta",
-        "staff": "xodim tomonidan yaratilgan"
+        "staff": "xodim tomonidan yaratilgan",
+        "telegram": "Telegram",
+        "whatsapp": "WhatsApp",
+        "chat": "chat",
+        "phone": "telefon",
+        "test": "sinov kanali"
       },
       "priorityUnconfirmed": "ustuvorlik tasdiqlanmagan",
       "snoozed": "{time} gacha qoldirilgan",
@@ -3322,7 +3397,8 @@
           "transition_refused": "Bu holatni hozir qo'yib bo'lmaydi. Belgisiz yuboring.",
           "file_unavailable": "Fayllardan birini endi qo'shib bo'lmaydi. Uni olib tashlab, qayta yuboring.",
           "other": "Yuborilmadi. Matn saqlandi, yana urinib ko'ring.",
-          "merged": "Murojaat asosiysi bilan birlashtirilgan: mijozga o'sha yerda javob bering. Bu yerda eslatma qoldirish mumkin."
+          "merged": "Murojaat asosiysi bilan birlashtirilgan: mijozga o'sha yerda javob bering. Bu yerda eslatma qoldirish mumkin.",
+          "channel_unavailable": "Bu kanal hozir mavjud emas. Boshqa kanalni tanlang yoki javobni faqat portalga yuboring."
         },
         "changed": {
           "title": "Siz yozayotganingizda murojaat o'zgardi. Javob yuborilmadi.",
@@ -3339,7 +3415,18 @@
           "fallback": "Shablon rus tilida qo'yildi: murojaat tiliga tarjima yo'q."
         },
         "sendNext": "Yuborish va keyingisiga",
-        "saveNoteNext": "Saqlash va keyingisiga"
+        "saveNoteNext": "Saqlash va keyingisiga",
+        "channel": {
+          "field": "Kanal",
+          "portalOnly": "Faqat portal",
+          "portalAlways": "Portalda javob har doim ko'rinadi"
+        },
+        "channelReasons": {
+          "account_disabled": "kanal o'chirilgan",
+          "thread_blocked": "mijoz bu kanalda mavjud emas",
+          "thread_closed": "suhbat yopilgan",
+          "window_closed": "javob oynasi yopilgan"
+        }
       },
       "line": "Liniya: {line}",
       "pickupDue": "Ishga olish muddati: {time}",
@@ -3620,6 +3707,28 @@
           "invalid_input": "Nimani tuzatish kerakligini yozing: 1000 belgigacha.",
           "other": "Maqolani belgilab bo'lmadi. Yana urinib ko'ring."
         }
+      },
+      "delivery": {
+        "state": "{channel}: {state}",
+        "channels": {
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "webchat": "Chat",
+          "test": "Sinov kanali"
+        },
+        "states": {
+          "queued": "navbatda",
+          "sent": "yuborildi",
+          "delivered": "yetkazildi",
+          "read": "o'qildi",
+          "failed": "yetkazishda xato",
+          "skipped": "yuborilmadi"
+        },
+        "failedHint": "Kanalga xabar yetkazilmadi. Javob mijozga portalda ko'rinadi, kerak bo'lsa boshqa kanalni tanlang."
+      },
+      "live": {
+        "fresh": "Murojaatda yangilik bor. Javob maydonidagi matn qoralamada saqlanadi.",
+        "refresh": "Ko'rsatish"
       }
     },
     "playbooks": {
@@ -3800,7 +3909,12 @@
           "widget_web": "Smartup Web ichidagi vidjet",
           "widget_mobile": "Mobil ilovadagi vidjet",
           "email": "Pochta",
-          "staff": "Xodim tomonidan yaratilgan"
+          "staff": "Xodim tomonidan yaratilgan",
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "chat": "Chat",
+          "phone": "Telefon",
+          "test": "Sinov kanali"
         }
       },
       "channels": {
@@ -3811,7 +3925,9 @@
           "portal": "Portal",
           "widget": "Vidjet",
           "email": "Pochta",
-          "staff": "Xodim tomonidan yaratilgan"
+          "staff": "Xodim tomonidan yaratilgan",
+          "messenger": "Messenjerlar va chat",
+          "phone": "Telefon"
         }
       },
       "lines": {
@@ -7484,6 +7600,28 @@
       "limited": "Bir soatda juda ko'p izoh. Keyinroq urinib ko'ring.",
       "not_found": "Maqola endi mavjud emas.",
       "failed": "Yuborib bo'lmadi. Qayta urinib ko'ring."
+    }
+  },
+  "channels": {
+    "bot": {
+      "created": "SUP-{number} murojaati yaratildi. Shu yerda va portalda javob beramiz.",
+      "createdGuest": "Murojaat SUP-{number} raqami bilan ro'yxatga olindi. Qo'llab-quvvatlash xodimi siz bilan bog'lanadi.",
+      "askOne": "Bu SUP-{number} «{title}» murojaatining davomimi yoki yangi savolmi?",
+      "askMany": "Xabar qaysi murojaatga tegishli?",
+      "buttonTicket": "SUP-{number}: {title}",
+      "buttonNew": "Yangi savol",
+      "choiceExpired": "Tanlov eskirdi. Xabarni qaytadan yuboring.",
+      "disabled": "Bu kanal hozir xabarlarni qabul qilmaydi. Bizga portalda yozing.",
+      "noAccess": "Bu hisob qaydnomasida bu kanal orqali qo'llab-quvvatlashga kirish yo'q. Bizga portalda yozing.",
+      "fileTooLarge": "{mb} MB dan katta fayl bu kanal orqali uzatilmaydi. Uni portaldagi murojaatga yuklang.",
+      "fileRejected": "Bunday turdagi fayl qabul qilinmaydi. Ruxsat etilgan turlar portalda ko'rsatilgan.",
+      "notFound": "Murojaat topilmadi.",
+      "myEmpty": "Ochiq murojaatlar yo'q.",
+      "myTitle": "Sizning ochiq murojaatlaringiz:",
+      "myLine": "SUP-{number} «{title}»: {status}",
+      "status": "SUP-{number} «{title}»: {status}",
+      "filesInPortal": "Javobga ilova qilingan fayllar portalda.",
+      "buttonPortal": "Portalda ochish"
     }
   }
 }

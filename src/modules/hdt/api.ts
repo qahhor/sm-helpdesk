@@ -149,6 +149,7 @@ export { clientScanLabel, earlierLink, formatNumber, parseNumber } from './util'
 // Значения для форм и фильтров кабинета: страницы берут модуль только через api.
 export {
   allowedStaffTransitions,
+  CHANNEL_SOURCES,
   CSAT_REASONS,
   DEVELOPMENT_ROLES,
   IMPACTS,

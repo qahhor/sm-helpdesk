@@ -8,3 +8,5 @@ export { createStubPurger, setCdnPurgerForTests, type StubPurger } from './cdn';
 export { MemoryJobQueue, setJobQueueForTests } from './jobs';
 export { setStorageForTests } from './storage';
 export { MemoryStorage } from './storage/memory';
+// Поток событий (веха C0): своё соединение LISTEN к тестовой базе и разбор уведомления без базы.
+export { dispatchNotification, setListenFactoryForTests, subscribe as subscribeLiveForTests } from './realtime/hub';

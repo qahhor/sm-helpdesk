@@ -2,7 +2,7 @@ import 'server-only';
 import { and, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
-import { emitEventTx } from '@/modules/hdc/api';
+import { emitEventTx, replyChannels } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import { ATTACHABLE_SCAN_STATUSES, DEVELOPMENT_ROLES, type PresenceMode, PRESENCE_TTL_SEC, type TicketStatus } from '../pref';
 import { attachments, mentions, replyDrafts, ticketMessages, ticketPresence, tickets } from '../schema';
@@ -25,6 +25,8 @@ export type StaffMessage = {
   attachmentIds: string[];
   waitForClient: boolean;
   seenVersion: Date;
+  /** Канал ответа (веха C0, CH-11): диалог канала или null, "только портал". */
+  channelThreadId?: string | null;
 };
 
 /** Отказ несёт версию: последнюю запись переписки и истории. С ней агент может отправить, уже зная, что изменилось. */
@@ -98,8 +100,24 @@ export async function postStaffMessageTx(
       // Ответ, исполнитель, статус и сроки: одно обновление строки обращения (аудит 23.11.2026, находка P8).
       await flushTicketTx(tx, ticket);
       await markPickedUpTx(tx, actor, ticket);
+      // Ответ в выбранный канал (веха C0, CH-11): строка очереди в этой же транзакции. Канал недоступен: ответ не
+      // сохраняется, сотрудник видит причину и выбирает другой канал.
+      let channelReply: { outboxId: string; userId: string } | undefined;
+      if (input.channelThreadId) {
+        const own = (await tx.select({ authorId: tickets.authorId, locale: tickets.locale }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1))[0];
+        if (!own) throw new HdtError('not_found');
+        const queued = await replyChannels().enqueueReplyTx(tx, {
+          ticketId: ticket.ticketId,
+          authorId: own.authorId,
+          messageId: message.messageId,
+          threadId: input.channelThreadId,
+          locale: own.locale as 'ru' | 'uz' | 'en',
+        });
+        if (!queued) throw new HdtError('channel_unavailable');
+        channelReply = { outboxId: queued.outboxId, userId: own.authorId };
+      }
       // Одно письмо об ответе, даже если тем же действием поставлено "Ждём вашего ответа" (решение 6).
-      await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'staff_reply', actorUserId: actor.userId, messageId: message.messageId });
+      await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'staff_reply', actorUserId: actor.userId, messageId: message.messageId, ...(channelReply ? { channelReply } : {}) });
       // Событие для правил автоматизации (FR-AUTO-02): только публичный ответ, заметка событий не пишет.
       await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'staff_replied', payload: { messageId: message.messageId } });
     }

@@ -7,6 +7,7 @@ import { Button } from '@/ui/components/button';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
 import { RadioGroup } from '@/ui/components/radio-group';
+import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { filterTemplates, slashQuery } from '@/lib/templates';
 import { cn } from '@/ui/cn';
@@ -15,6 +16,7 @@ import { ChangedWarning, type ChangedLabels } from './ChangedWarning';
 import { TYPING_EVENT } from './PresenceBar';
 import { type PickerTemplate, TemplatePicker } from './TemplatePicker';
 import { useHotkey } from '@/ui/hotkeys/bus';
+import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH } from '@/ui/realtime/live';
 
 // Поле ответа агента (FR-AG-03, 8.4): ответ клиенту или внутренняя заметка. Режимы различаются цветом токена,
 // подписью поля и текстом кнопки. Черновик на сервере через секунду после ввода и при уходе со страницы
@@ -40,7 +42,12 @@ export type ComposerLabels = {
   changed: ChangedLabels;
   files: FilePickerLabels;
   templates: { open: string; list: string; empty: string; fallback: string };
+  /** Выбор канала ответа (веха C0, 19.14): подпись, "только портал", "портал: всегда". */
+  channel: { field: string; portalOnly: string; portalAlways: string };
 };
+
+/** Канал ответа (CH-11): диалог канала, подпись и причина недоступности. */
+export type ComposerChannel = { threadId: string; label: string; available: boolean; reason: string | null };
 
 type Props = {
   number: number;
@@ -53,6 +60,8 @@ type Props = {
   /** Очередь и сортировка, из которых открыто обращение: для "Отправить и к следующему" (FR-AG-17). */
   queue: string;
   sort: string;
+  /** Каналы клиента для ответа и канал по умолчанию (канал последнего сообщения клиента). Пусто: выбора нет. */
+  channels?: { options: ComposerChannel[]; defaultThreadId: string | null };
   labels: ComposerLabels;
 };
 
@@ -64,7 +73,7 @@ const DRAFT_DELAY_MS = 1000;
 const INITIAL: ComposerState = { status: 'idle' };
 const noop = () => () => undefined;
 
-export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, labels }: Props) {
+export function Composer({ number, version, draft, accept, maxFiles, templates, queue, sort, channels, labels }: Props) {
   const router = useRouter();
   const [state, action, pending] = useActionState(staffMessageAction, INITIAL);
   const [internal, setInternal] = useState(draft?.internal ?? false);
@@ -83,6 +92,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const [slash, setSlash] = useState<{ start: number; query: string } | null>(null);
   const [active, setActive] = useState(0);
   const [fallbackNote, setFallbackNote] = useState(false);
+  const [channelThreadId, setChannelThreadId] = useState(channels?.defaultThreadId ?? '');
   const found = slash ? filterTemplates(templates, slash.query) : [];
 
   const onBodyChange = (value: string, caret: number) => {
@@ -161,6 +171,18 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
     router.refresh();
   };
 
+  // Перечитывание страницы по кнопке "Показать" (веха C0): текст ответа сначала уходит в черновик, поле его вернёт.
+  useEffect(() => {
+    const onBefore = (event: Event) => {
+      const detail = (event as CustomEvent<BeforeRefreshDetail>).detail;
+      window.clearTimeout(timer.current);
+      saving.current = null;
+      detail.wait.push(saveDraftAction({ number, body, internal }).catch(() => undefined));
+    };
+    window.addEventListener(LIVE_BEFORE_REFRESH, onBefore);
+    return () => window.removeEventListener(LIVE_BEFORE_REFRESH, onBefore);
+  }, [number, body, internal]);
+
   // Клавиши R и N и вставка шаблона из палитры (UX-A-02, UX-A-17).
   useEffect(() => {
     const onFocus = (event: Event) => {
@@ -205,6 +227,10 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
       className={cn('flex flex-col gap-3 rounded-card border p-4', internal ? 'border-warning bg-warning-bg' : 'border-border bg-card')}
       data-mode={internal ? 'note' : 'reply'}
       data-ready={ready ? '' : undefined}
+      // Пока сотрудник работает с полем (текст, заметка, канал не по умолчанию, файлы в data-live-scope), страница
+      // не перечитывается сама по сигналу потока (веха C0): появляется плашка.
+      data-live-dirty={body.trim() !== '' || internal || channelThreadId !== (channels?.defaultThreadId ?? '') ? '' : undefined}
+      data-live-scope=""
     >
       <input type="hidden" name="number" value={number} />
       <input type="hidden" name="seenVersion" value={version} />
@@ -266,6 +292,32 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
         </Button>
       )}
       <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} presignExtra={extra} />
+      {/* Канал ответа (19.14): ответ всегда остаётся в портале, канал выбирается отдельно. Недоступный показан с
+          причиной и не выбирается. Заметка в канал не уходит. */}
+      {!internal && channels && channels.options.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Label htmlFor="composer-channel">{labels.channel.field}</Label>
+          <Select
+            id="composer-channel"
+            name="channelThreadId"
+            className="w-auto"
+            value={channelThreadId}
+            onChange={(event) => setChannelThreadId(event.target.value)}
+            data-channel-select=""
+            aria-describedby="composer-channel-hint"
+          >
+            <option value="">{labels.channel.portalOnly}</option>
+            {channels.options.map((option) => (
+              <option key={option.threadId} value={option.threadId} disabled={!option.available}>
+                {option.available || !option.reason ? option.label : `${option.label}: ${option.reason}`}
+              </option>
+            ))}
+          </Select>
+          <span id="composer-channel-hint" className="text-sm text-muted-foreground">
+            {labels.channel.portalAlways}
+          </span>
+        </div>
+      )}
       {!internal && (
         <label className="inline-flex min-h-control items-center gap-3 text-sm">
           <input type="checkbox" name="waitForClient" className="size-5 accent-primary" />

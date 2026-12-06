@@ -104,7 +104,7 @@ export async function postStaffMessageTx(
       // сохраняется, сотрудник видит причину и выбирает другой канал.
       let channelReply: { outboxId: string; userId: string } | undefined;
       if (input.channelThreadId) {
-        const own = (await tx.select({ authorId: tickets.authorId, locale: tickets.locale }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1))[0];
+        const own = (await tx.select({ authorId: tickets.authorId, locale: tickets.locale, visibility: tickets.visibility }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1))[0];
         if (!own) throw new HdtError('not_found');
         const queued = await replyChannels().enqueueReplyTx(tx, {
           ticketId: ticket.ticketId,
@@ -112,6 +112,8 @@ export async function postStaffMessageTx(
           messageId: message.messageId,
           threadId: input.channelThreadId,
           locale: own.locale as 'ru' | 'uz' | 'en',
+          visibility: own.visibility,
+          orgId: ticket.orgId,
         });
         if (!queued) throw new HdtError('channel_unavailable');
         channelReply = { outboxId: queued.outboxId, userId: own.authorId };

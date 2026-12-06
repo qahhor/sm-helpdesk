@@ -3,7 +3,8 @@
 
 // test_channel_off: заглушка канала выключена (production или HUB_TEST_CHANNEL не задан).
 // telegram_off: токен бота Telegram не задан; telegram_unavailable: Telegram не ответил (веха C1).
-export const HDH_ERROR_CODES = ['forbidden', 'invalid_input', 'not_found', 'stale_session', 'test_channel_off', 'telegram_off', 'telegram_unavailable'] as const;
+// group_unavailable: группа уже привязана, бот удалён из неё или организация не подходит (веха C2).
+export const HDH_ERROR_CODES = ['forbidden', 'invalid_input', 'not_found', 'stale_session', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable'] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];
 

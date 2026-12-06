@@ -5,7 +5,7 @@ import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { resolveLocale } from '@/i18n/resolve-locale';
 import { logEvent } from '@/lib/log';
-import { consumeRateLimit, enqueue, rateKey } from '@/modules/hdc/api';
+import { consumeRateLimit, enqueue, rateKey, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { enqueueThreadTx, markThreadDeliveryTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import {
@@ -27,7 +27,9 @@ import { createTicketForClient, isHdtError } from '@/modules/hdt/api';
 import { type ForwardOption, forwardOptionsOfTelegram, searchForwardOptions, staffContextOfTelegram } from '@/modules/hdu/api/forward';
 import type { StaffContext } from '@/modules/hdc/api';
 import type { Impact } from '@/modules/hdt/pref';
-import { type ChannelSender, channelVerified, matchChannelPhone, resolveChannelSender, saveMessengerPhone } from '@/modules/hdu/api/channel-senders';
+import { type ChannelSender, channelVerified, groupAuthor, matchChannelPhone, resolveChannelSender, saveMessengerPhone } from '@/modules/hdu/api/channel-senders';
+import { aiHandoff } from '@/modules/hdt/api/ai';
+import { organizationName } from '@/modules/hdu/api/recipients';
 import { replyRole } from '@/modules/hdu/api/recipients';
 import type { ChannelAccount, ChannelAdapter, InboundEvent } from '../adapter';
 import { adapterFor } from '../adapters';
@@ -130,13 +132,13 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   // Нажатие кнопки: снять ожидание у человека. Сбой не мешает разбору.
   if (ev.kind === 'button' && adapter.ack) await adapter.ack(messaging, ev).catch(() => {});
 
+  // Группы проектов (веха C2): только явные действия, переписка вне обращений не хранится.
+  if (thread.kind === 'group') return runGroup(ctx);
   // Выключенный канал (CH-20): событие записано, отправителю ссылка на портал не чаще раза в час, сообщения нет.
   if (account.status === 'disabled') {
     const tell = (await consumeRateLimit(`channel:disabled:${thread.threadId}`, RATE_RULES.channelDisabledNotice)).allowed;
     return finish(ctx, 'disabled', tell ? [{ notice: 'disabled' }] : []);
   }
-  // Группы (C2): без явного действия ничего не обрабатывается, явные действия появятся в вехе C2.
-  if (thread.kind === 'group') return finish(ctx, 'ignored');
 
   // Предел на отправителя (C-T9) до опознания и до любого ответа бота. Считает событие один раз: повтор задачи после
   // сбоя предел не расходует.
@@ -237,13 +239,14 @@ async function setThreadUser(system: SystemActor, threadId: string, userId: stri
 
 // --- Отметки и сообщения бота ---
 
-async function enqueueNoticesTx(tx: Tx, ctx: Pick<Ctx, 'account' | 'thread'>, notices: ChannelNotice[], locale: Locale, ticketId?: string): Promise<void> {
+/** replyTo: сообщение канала, на которое бот отвечает (веха C2: цепочка обращения в группе). */
+async function enqueueNoticesTx(tx: Tx, ctx: Pick<Ctx, 'account' | 'thread'>, notices: ChannelNotice[], locale: Locale, ticketId?: string, replyTo?: string): Promise<void> {
   for (const notice of notices)
     await enqueueThreadTx(tx, {
       channel: CHANNEL_OF_KIND[ctx.account.kind],
       threadId: ctx.thread.threadId,
       template: 'channel_notice',
-      payload: notice as unknown as Record<string, unknown>,
+      payload: { ...(notice as unknown as Record<string, unknown>), ...(replyTo ? { replyTo } : {}) },
       locale,
       ...(ticketId ? { ticketId } : {}),
     });
@@ -251,11 +254,17 @@ async function enqueueNoticesTx(tx: Tx, ctx: Pick<Ctx, 'account' | 'thread'>, no
 
 const localeOf = (sender: { locale: Locale | null } | null): Locale => sender?.locale ?? 'ru';
 
+/**
+ * Сырое событие из группы Telegram, закрытое без сообщения обращения (устарело, не разобрано, попытки исчерпаны),
+ * сокращается до номера события: чужая переписка группы не лежит в базе 30 дней (C-T7; проверка C2).
+ */
+const GROUP_RAW = sql`case when coalesce(${channelInbound.raw} #>> '{message,chat,type}', ${channelInbound.raw} #>> '{my_chat_member,chat,type}', ${channelInbound.raw} #>> '{callback_query,message,chat,type}', 'private') in ('group', 'supergroup', 'channel') then jsonb_build_object('update_id', ${channelInbound.raw} -> 'update_id') else ${channelInbound.raw} end`;
+
 async function finishRow(system: SystemActor, row: Row, result: InboundResult): Promise<InboundResult> {
   await withActor(system, (tx) =>
     tx
       .update(channelInbound)
-      .set({ processedOn: sql`now()`, result })
+      .set({ processedOn: sql`now()`, result, ...(result === 'message' ? {} : { raw: GROUP_RAW }) })
       .where(and(eq(channelInbound.inboundId, row.inboundId), isNull(channelInbound.processedOn))),
   );
   return result;
@@ -396,7 +405,7 @@ async function downloadFiles(ctx: Ctx): Promise<Files> {
  */
 type Pending = { row: Row; ev: InboundEvent; buttonRowId: string; last: boolean };
 
-function hooks(ctx: Ctx, sender: Sender, opts: { notices: (out: { number: number; dueOn?: Date | null }) => ChannelNotice[]; pending: Pending | null }): ChannelIntakeHooks {
+function hooks(ctx: Ctx, sender: { locale: Locale | null }, opts: { notices: (out: { number: number; dueOn?: Date | null }) => ChannelNotice[]; pending: Pending | null; replyTo?: string }): ChannelIntakeHooks {
   const target = opts.pending?.row ?? ctx.row;
   const ev = opts.pending?.ev ?? ctx.ev;
   return {
@@ -423,7 +432,7 @@ function hooks(ctx: Ctx, sender: Sender, opts: { notices: (out: { number: number
           .insert(channelMessageRefs)
           .values({ threadId: ctx.thread.threadId, ticketId: out.ticketId, messageId: out.messageId, externalMessageId: ev.externalMessageId, direction: 'in' })
           .onConflictDoNothing({ target: [channelMessageRefs.threadId, channelMessageRefs.externalMessageId] });
-      await enqueueNoticesTx(tx, ctx, opts.notices(out), localeOf(sender), out.ticketId);
+      await enqueueNoticesTx(tx, ctx, opts.notices(out), localeOf(sender), out.ticketId, opts.replyTo);
     },
   };
 }
@@ -765,6 +774,201 @@ async function runContact(ctx: Ctx): Promise<InboundResult> {
   const sender = await resolveChannelSender({ kind, externalId, ...(displayName ? { displayName } : {}) });
   if (ctx.thread.userId !== sender.userId) await setThreadUser(ctx.system, ctx.thread.threadId, sender.userId);
   return finish(ctx, 'command', [{ notice: matched.state === 'matched' ? 'phone_matched' : 'phone_unknown' }], sender.locale ? sender : asked);
+}
+
+// --- Группы проектов (веха C2; CH-02, CH-24, CH-25, CH-27, CH-55; план C2, решения 1-5) ---
+
+/** Язык бота в группе: выбирается на экране каналов, по умолчанию русский. */
+const groupLocale = (thread: Thread): { locale: Locale } => {
+  const lang = (thread.settings as { lang?: unknown }).lang;
+  return { locale: lang === 'uz' || lang === 'en' ? lang : 'ru' };
+};
+
+/**
+ * Сырое событие группы, не ставшее сообщением обращения, сокращается до номера события (CH-27, C-T7 строже ТЗ):
+ * чужая переписка группы не лежит в базе 30 дней.
+ */
+async function scrubRawTx(tx: Tx, inboundId: string): Promise<void> {
+  await tx.update(channelInbound).set({ raw: sql`jsonb_build_object('update_id', ${channelInbound.raw} -> 'update_id')` }).where(eq(channelInbound.inboundId, inboundId));
+}
+
+/** Итог события группы без сообщения обращения: отметка, сокращение сырого события и сообщения бота в группу. */
+async function finishGroup(ctx: Ctx, result: InboundResult, notices: ChannelNotice[] = [], replyTo?: string): Promise<InboundResult> {
+  const wrote = await withActor(ctx.system, async (tx) => {
+    const locked = (await tx.select({ processedOn: channelInbound.processedOn }).from(channelInbound).where(eq(channelInbound.inboundId, ctx.row.inboundId)).limit(1).for('update'))[0];
+    if (!locked || locked.processedOn) return false;
+    await tx.update(channelInbound).set({ processedOn: sql`now()`, result, threadId: ctx.thread.threadId }).where(eq(channelInbound.inboundId, ctx.row.inboundId));
+    await scrubRawTx(tx, ctx.row.inboundId);
+    await enqueueNoticesTx(tx, ctx, notices, groupLocale(ctx.thread).locale, undefined, replyTo);
+    return true;
+  });
+  if (wrote && notices.length > 0) await wakeOutbox();
+  return result;
+}
+
+/** Текст сообщения без упоминания бота. */
+const withoutMention = (text: string, botName: string) => text.replace(new RegExp(`@${botName}\\b`, 'giu'), '').replace(/\s+/gu, ' ').trim();
+
+async function runGroup(ctx: Ctx): Promise<InboundResult> {
+  const ev = ctx.ev;
+  if (ev.kind === 'membership') return groupMembership(ctx);
+  if (ev.kind === 'migrate') return groupMigrate(ctx);
+  if (ctx.account.status === 'disabled') return finishGroup(ctx, 'disabled');
+  const botName = String(ctx.account.config.username ?? '').toLowerCase();
+  const mentioned = botName !== '' && (ev.mentions ?? []).includes(botName);
+  if (ev.kind === 'command' && ev.command?.name === 'connect') return groupConnect(ctx);
+  const ticketCommand = ev.kind === 'command' && ev.command?.name === 'ticket';
+  const replyTicket = !ticketCommand && ev.replyToExternalId ? await groupTicketOfReply(ctx, ev.replyToExternalId) : null;
+  // Явное действие (CH-25): команда, упоминание бота или ответ на сообщение обращения этой группы. Остальное не хранится.
+  if (!ticketCommand && !mentioned && !replyTicket) return finishGroup(ctx, 'ignored');
+  if (await firstAttempt(ctx.row.inboundId)) {
+    const limit = await consumeRateLimit(rateKey('channel:sender', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.channelPerSender);
+    if (!limit.allowed) return finishGroup(ctx, 'rate_limited');
+  }
+  const orgId = ctx.thread.orgId;
+  if (!orgId) {
+    const tell = (await consumeRateLimit(`channel:group-unbound:${ctx.thread.threadId}`, RATE_RULES.channelDisabledNotice)).allowed;
+    return finishGroup(ctx, 'ignored', tell ? [{ notice: 'group_unbound' }] : []);
+  }
+  if (replyTicket) {
+    // Ответ на сообщение бота по обращению этой группы: в обращение, от любого участника группы (CH-27).
+    const author = await groupAuthor({ orgId, externalId: ev.sender.externalId, ...(ev.sender.displayName ? { displayName: ev.sender.displayName } : {}) });
+    if (author === 'staff' || author === 'unconfirmed') return finishGroup(ctx, 'ignored');
+    const got = await downloadFiles(ctx);
+    const body = cut(withoutMention(ev.text ?? '', botName), MESSAGE_BODY_MAX) || got.files.map((f) => f.fileName).join(', ');
+    if (!body) return finishGroup(ctx, 'ignored');
+    const lang = groupLocale(ctx.thread);
+    const done = await appendChannelMessage(
+      ctx.system,
+      { ticketId: replyTicket.ticketId, orgId: replyTicket.orgId, authorId: author.userId, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files },
+      hooks(ctx, lang, { notices: () => [], pending: null }),
+    );
+    // AI-помощник в группе отвечает один раз (19.7.7): ответ клиента в цепочке передаёт обращение сотруднику.
+    if (done && (await groupAiPosted(ctx, replyTicket.ticketId))) await aiHandoff({ type: 'system', job: 'channel.group' }, { ticketId: replyTicket.ticketId, reason: 'reply_limit', questionIds: [] }).catch(() => false);
+    return done ? 'message' : 'duplicate';
+  }
+  // Новое обращение: /ticket в ответ на сообщение (автор и текст исходного сообщения) или упоминание бота.
+  const source = ticketCommand ? ev.replied : { externalMessageId: ev.externalMessageId ?? ev.externalEventId, sender: { ...ev.sender, isBot: false }, text: ev.text, file: ev.file };
+  if (!source) return finishGroup(ctx, 'command', [{ notice: 'group_ticket_how' }], ev.externalMessageId);
+  if (source.sender.isBot) return finishGroup(ctx, 'command', [{ notice: 'group_not_client' }], ev.externalMessageId);
+  // Исходное сообщение уже стало обращением (второй /ticket на то же сообщение): номер прежнего, нового нет (проверка C2).
+  const already = await groupTicketOfMessage(ctx, source.externalMessageId);
+  if (already) return finishGroup(ctx, 'command', [{ notice: 'group_exists', number: already }], ev.externalMessageId);
+  const author = await groupAuthor({ orgId, externalId: source.sender.externalId, ...(source.sender.displayName ? { displayName: source.sender.displayName } : {}) });
+  if (author === 'staff') return finishGroup(ctx, 'command', [{ notice: 'group_not_client' }], ev.externalMessageId);
+  if (author === 'unconfirmed') return finishGroup(ctx, 'command', [{ notice: 'group_unconfirmed' }], ev.externalMessageId);
+  if ((await firstAttempt(`${ctx.row.inboundId}:ticket`)) && !(await consumeRateLimit(rateKey('channel:ticket', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.channelTicketPerSender)).allowed)
+    return finishGroup(ctx, 'rate_limited');
+  const rootCtx: Ctx = { ...ctx, ev: { ...ev, externalMessageId: source.externalMessageId, ...(source.file ? { file: source.file } : {}) } };
+  if (!source.file) delete (rootCtx.ev as { file?: unknown }).file;
+  const got = await downloadFiles(rootCtx);
+  const body = cut(withoutMention(source.text ?? '', botName), MESSAGE_BODY_MAX) || got.files.map((f) => f.fileName).join(', ');
+  if (!body) return finishGroup(ctx, 'command', [{ notice: 'group_ticket_how' }], ev.externalMessageId);
+  const lang = groupLocale(ctx.thread);
+  const title = cut(body.replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
+  const created = await newChannelTicket(
+    ctx.system,
+    { orgId, authorId: author.userId, sender: 'group', locale: lang.locale, title, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files, ...(author.unconfirmed ? { unconfirmed: true } : {}) },
+    hooks(rootCtx, lang, { notices: (out) => [{ notice: 'group_created', number: out.number }], pending: null, replyTo: source.externalMessageId }),
+  );
+  return created ? 'message' : 'duplicate';
+}
+
+/** Ответ AI-помощника уже ушёл в эту группу: следующий ответ клиента передаёт обращение сотруднику (19.7.7). */
+async function groupAiPosted(ctx: Ctx, ticketId: string): Promise<boolean> {
+  const link = (await withActor(ctx.system, (tx) => tx.select({ at: ticketChannelLinks.aiPostedOn }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, ticketId), eq(ticketChannelLinks.threadId, ctx.thread.threadId))).limit(1)))[0];
+  return Boolean(link?.at);
+}
+
+/** Номер обращения, которым уже стало сообщение группы (ссылка на сообщение в этом диалоге). */
+async function groupTicketOfMessage(ctx: Ctx, externalMessageId: string): Promise<number | null> {
+  const ref = (
+    await withActor(ctx.system, (tx) =>
+      tx
+        .select({ ticketId: channelMessageRefs.ticketId })
+        .from(channelMessageRefs)
+        .where(and(eq(channelMessageRefs.threadId, ctx.thread.threadId), eq(channelMessageRefs.externalMessageId, externalMessageId)))
+        .limit(1),
+    )
+  )[0];
+  if (!ref) return null;
+  return (await ticketBriefs(ctx.system, [ref.ticketId]))[0]?.number ?? null;
+}
+
+/** Открытое обращение этой группы, на сообщение которого ответили (правило 1 в группе). */
+async function groupTicketOfReply(ctx: Ctx, replyTo: string): Promise<ChannelTicketBrief | null> {
+  const ref = (
+    await withActor(ctx.system, (tx) =>
+      tx
+        .select({ ticketId: channelMessageRefs.ticketId })
+        .from(channelMessageRefs)
+        .innerJoin(ticketChannelLinks, and(eq(ticketChannelLinks.ticketId, channelMessageRefs.ticketId), eq(ticketChannelLinks.threadId, channelMessageRefs.threadId), eq(ticketChannelLinks.isActive, true)))
+        .where(and(eq(channelMessageRefs.threadId, ctx.thread.threadId), eq(channelMessageRefs.externalMessageId, replyTo)))
+        .limit(1),
+    )
+  )[0];
+  if (!ref) return null;
+  const ticket = (await ticketBriefs(ctx.system, [ref.ticketId]))[0];
+  return ticket && isOpen(ticket) && ticket.orgId === ctx.thread.orgId && ticket.visibility === 'org' ? ticket : null;
+}
+
+/** Бота добавили в группу, удалили или изменили его права (план C2, решение 1; CH-55). */
+async function groupMembership(ctx: Ctx): Promise<InboundResult> {
+  const status = ctx.ev.membership?.status ?? '';
+  const gone = status === 'left' || status === 'kicked';
+  await withActor(ctx.system, async (tx) => {
+    await tx
+      .update(channelThreads)
+      .set({
+        status: gone ? 'closed' : 'active',
+        statusReason: gone ? 'bot_removed' : null,
+        ...(ctx.ev.chatTitle ? { settings: sql`${channelThreads.settings} || ${JSON.stringify({ title: ctx.ev.chatTitle, botAdmin: status === 'administrator' })}::jsonb` } : {}),
+      })
+      .where(eq(channelThreads.threadId, ctx.thread.threadId));
+    // Бота удалили: обращения группы больше не получают сообщений из неё.
+    if (gone) await tx.update(ticketChannelLinks).set({ isActive: false }).where(eq(ticketChannelLinks.threadId, ctx.thread.threadId));
+  });
+  if (gone) return finishGroup(ctx, 'command');
+  // Бота вернули в привязанную группу: бот снова объявляет организацию, привязка не оживает молча (проверка C2).
+  const orgName = ctx.thread.orgId && status !== 'administrator' ? await organizationName(ctx.thread.orgId) : null;
+  const notices: ChannelNotice[] = status === 'administrator' ? [{ notice: 'group_admin' }] : ctx.thread.orgId ? [{ notice: 'group_linked', org: orgName ?? '' }] : [{ notice: 'group_hello' }];
+  return finishGroup({ ...ctx, thread: { ...ctx.thread, status: 'active' } }, 'command', notices);
+}
+
+/** Группа стала супергруппой: диалог переходит на новый идентификатор вместе с привязкой и настройками. */
+async function groupMigrate(ctx: Ctx): Promise<InboundResult> {
+  const to = ctx.ev.migrateTo;
+  if (!to) return finishGroup(ctx, 'ignored');
+  await withActor(ctx.system, async (tx) => {
+    const existing = (await tx.select({ threadId: channelThreads.threadId }).from(channelThreads).where(and(eq(channelThreads.accountId, ctx.account.accountId), eq(channelThreads.externalId, to))).limit(1))[0];
+    if (!existing) {
+      await tx.update(channelThreads).set({ externalId: to }).where(eq(channelThreads.threadId, ctx.thread.threadId));
+      return;
+    }
+    // Новая супергруппа уже прислала событие: привязка и настройки переходят к её диалогу, прежний закрывается.
+    await tx.update(channelThreads).set({ orgId: ctx.thread.orgId, linkedBy: ctx.thread.linkedBy, settings: ctx.thread.settings }).where(eq(channelThreads.threadId, existing.threadId));
+    await tx.update(ticketChannelLinks).set({ threadId: existing.threadId }).where(eq(ticketChannelLinks.threadId, ctx.thread.threadId));
+    await tx.update(channelMessageRefs).set({ threadId: existing.threadId }).where(eq(channelMessageRefs.threadId, ctx.thread.threadId));
+    await tx.update(channelThreads).set({ status: 'closed', statusReason: 'migrated' }).where(eq(channelThreads.threadId, ctx.thread.threadId));
+  });
+  if (ctx.thread.orgId)
+    await withActor(ctx.system, (tx) => writeAudit(tx, { action: 'channel.group_changed', objectType: 'channel_thread', objectId: ctx.thread.threadId, orgId: ctx.thread.orgId as string, diff: { migratedTo: to } }));
+  return finishGroup(ctx, 'command');
+}
+
+/**
+ * /connect в группе (CH-24): только сотрудник с привязанным Telegram (C1). Бот пишет ему в личный диалог ссылку на
+ * экран каналов, где группу привязывает care или admin. Остальным участникам команда без ответа.
+ */
+async function groupConnect(ctx: Ctx): Promise<InboundResult> {
+  const staff = await staffContextOfTelegram(ctx.ev.sender.externalId);
+  // Привязывают care и admin (C-I9): остальным сотрудникам ссылка открыла бы закрытый экран.
+  if (!staff || (staff.actor.staffRole !== 'care' && staff.actor.staffRole !== 'admin')) return finishGroup(ctx, 'ignored');
+  const own = await ensureThread(ctx.system, ctx.account.accountId, { ...ctx.ev, threadKind: 'private', threadExternalId: ctx.ev.sender.externalId });
+  const title = String((ctx.thread.settings as { title?: unknown }).title ?? ctx.ev.chatTitle ?? '');
+  const lang = staffLocale(ctx.ev);
+  await withActor(ctx.system, (tx) => enqueueNoticesTx(tx, { account: ctx.account, thread: own }, [{ notice: 'group_connect', title, threadId: ctx.thread.threadId }], lang.locale));
+  return finishGroup(ctx, 'command', [{ notice: 'group_connect_sent' }], ctx.ev.externalMessageId);
 }
 
 // --- Пересылка от сотрудника (веха C1, CH-29; план C1, решение 12) ---

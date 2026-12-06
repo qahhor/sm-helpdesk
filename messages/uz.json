@@ -927,7 +927,8 @@
         "digests": "Xulosalar",
         "aiReview": "AI javoblari tahlili",
         "all": "Barcha sozlamalar",
-        "kb": "Bilimlar bazasi"
+        "kb": "Bilimlar bazasi",
+        "telegramGroups": "Telegram guruhlari"
       },
       "menuFailed": "Menyu yuklanmadi. Aloqani tekshirib, yana bosing.",
       "menuLoading": "Menyu yuklanmoqda"
@@ -980,7 +981,8 @@
         "smartup": "Smartup",
         "invite": "Mijoz taklifi",
         "staff": "Smartup taklifi",
-        "guest": "Mehmon"
+        "guest": "Mehmon",
+        "channel": "Telegram guruhi"
       },
       "memberStates": {
         "active": "Faol",
@@ -1431,7 +1433,8 @@
           "kb_import": "Ma’lumotnoma importi",
           "kb_import_item": "Import materiali",
           "kb_media": "Media kutubxonasi rasmi",
-          "channel_account": "Aloqa kanali"
+          "channel_account": "Aloqa kanali",
+          "channel_thread": "Telegram guruhi"
         },
         "none": "yo'q",
         "empty": "Tanlangan davr uchun yozuvlar yo'q.",
@@ -1780,7 +1783,10 @@
           "channel": {
             "account_created": "Kanal ulandi",
             "account_changed": "Kanal yoqildi yoki o'chirildi",
-            "phone_matched": "Kanal telefon raqami bo'yicha aniqlandi"
+            "phone_matched": "Kanal telefon raqami bo'yicha aniqlandi",
+            "group_linked": "Telegram guruhi tashkilotga bog'landi",
+            "group_unlinked": "Telegram guruhi tashkilotdan uzildi",
+            "group_changed": "Guruhdagi bot tili o'zgartirildi"
           }
         },
         "words": {
@@ -2993,7 +2999,7 @@
           "telegram": "Telegram boti ulandi."
         },
         "errors": {
-          "forbidden": "Kanallarni faqat portal administratori o'zgartiradi.",
+          "forbidden": "Kanal akkauntlarini faqat portal administratori o'zgartiradi.",
           "stale_session": "Kirishni qayta tasdiqlang: sozlamalarni o'zgartirish uchun kirish 15 daqiqadan eski bo'lmasligi kerak.",
           "invalid_input": "Ma'lumotlarni tekshiring va qaytadan urinib ko'ring.",
           "not_found": "Kanal topilmadi.",
@@ -3019,6 +3025,56 @@
           "reconnectHint": "Qayta ulash yangi vebxuk manzilini beradi va buyruqlar menyusini qayta o'rnatadi. Portal manzili o'zgargandan keyin kerak.",
           "off": "Bot tokeni server sozlamalarida berilmagan. Uni bering, so'ng botni ulang.",
           "reconnectOf": "Telegramni qayta ulash"
+        },
+        "groups": {
+          "title": "Telegram: guruhlar",
+          "intro": "Bot qo'shilgan loyiha guruhlari. Bog'langan guruhda tashkilot murojaatlari /ticket buyrug'i yoki botni eslash orqali yaratiladi. Yordam xodimlari va administrator bog'laydi.",
+          "empty": "Bot hali hech qaysi guruhga qo'shilmagan. Botni loyiha guruhiga qo'shing, so'ng u yerda /connect yuboring.",
+          "columns": {
+            "group": "Guruh",
+            "org": "Tashkilot",
+            "lang": "Bot tili",
+            "month": "30 kunda",
+            "actions": "Amal"
+          },
+          "untitled": "Nomsiz guruh",
+          "unbound": "bog'lanmagan",
+          "removed": "bot guruhdan olib tashlangan",
+          "botAdmin": "botda administrator huquqlari bor: ularni olib tashlang",
+          "tickets": "{count, plural, other {# ta murojaat}}",
+          "languages": {
+            "ru": "Ruscha",
+            "uz": "O'zbekcha",
+            "en": "Inglizcha"
+          },
+          "langOf": "{name} guruhidagi bot tili",
+          "langSave": "Saqlash",
+          "langSaveOf": "{name} guruhidagi bot tilini saqlash",
+          "bind": "Bog'lash",
+          "bindOf": "{name} guruhini bog'lash",
+          "unbind": "Uzish",
+          "unbindOf": "{name} guruhini uzish",
+          "pickTitle": "«{name}» guruhi uchun tashkilot",
+          "search": "Tashkilot nomi yoki STIR",
+          "searchHint": "Masalan, ACME yoki 301234567",
+          "find": "Topish",
+          "tooShort": "Kamida uchta belgi kiriting.",
+          "nothing": "Tashkilotlar topilmadi.",
+          "inn": "STIR {inn}",
+          "bindHere": "Shu yerga bog'lash",
+          "bindTo": "Guruhni {org} tashkilotiga bog'lash",
+          "summary": "{total} tadan {linked} tasi bog'langan, 30 kunda {count, plural, other {# ta murojaat}}",
+          "pickGone": "Bu guruh allaqachon bog'langan yoki bot undan olib tashlangan.",
+          "firstTen": "Dastlabki 10 tasi ko'rsatildi, so'rovni aniqlashtiring.",
+          "done": {
+            "groupLinked": "Guruh bog'landi. Bot bu haqda guruhda xabar beradi.",
+            "groupUnlinked": "Guruh tashkilotdan uzildi.",
+            "groupLang": "Guruhdagi bot tili saqlandi."
+          },
+          "errors": {
+            "group_unavailable": "Guruh allaqachon bog'langan, bot undan olib tashlangan yoki tashkilot mos emas. Sahifani yangilang.",
+            "group_forbidden": "Guruhlarni yordam xodimlari va administrator bog'laydi."
+          }
         }
       }
     },
@@ -3459,7 +3515,8 @@
           "account_disabled": "kanal o'chirilgan",
           "thread_blocked": "mijoz bu kanalda mavjud emas",
           "thread_closed": "suhbat yopilgan",
-          "window_closed": "javob oynasi yopilgan"
+          "window_closed": "javob oynasi yopilgan",
+          "ticket_private": "murojaat shaxsiy, guruhga yuborilmaydi"
         }
       },
       "line": "Liniya: {line}",
@@ -3748,7 +3805,9 @@
           "telegram": "Telegram",
           "whatsapp": "WhatsApp",
           "webchat": "Chat",
-          "test": "Sinov kanali"
+          "test": "Sinov kanali",
+          "telegramGroup": "Telegram, «{title}» guruhi",
+          "untitledGroup": "nomsiz"
         },
         "states": {
           "queued": "navbatda",
@@ -7690,7 +7749,9 @@
         "lang": "Til",
         "help": "Yordam",
         "unlink": "Akkauntni uzish",
-        "login": "Portalga kirish"
+        "login": "Portalga kirish",
+        "ticket": "Murojaat yaratish: xabarga javob tarzida",
+        "connect": "Guruhni yordam xizmatiga ulash (Smartup xodimlari uchun)"
       },
       "phonePrompt": "Yoki kiritish maydoni ostidagi tugma orqali telefon raqamingizni yuboring: raqam portalda bo'lsa, murojaatlar sizning nomingizdan yaratiladi.",
       "newPrompt": "Savolingizni bitta xabarda yozing. Rasm yoki fayl ilova qilish mumkin.",
@@ -7733,7 +7794,25 @@
         "hidden": "Xabar muallifi Telegram sozlamalari bilan yashirilgan. Mijozni ism yoki tashkilot bo'yicha qidiring.",
         "failed": "Murojaat yaratilmadi. Uni portalda yarating."
       },
-      "createdDue": "SUP-{number} murojaati yaratildi. {due} gacha javob beramiz."
+      "createdDue": "SUP-{number} murojaati yaratildi. {due} gacha javob beramiz.",
+      "group": {
+        "hello": "Assalomu alaykum! Men Smartup yordam botiman. Guruhni yordam xizmatiga ulash uchun Smartup xodimi bu yerda /connect buyrug'ini yuboradi.",
+        "admin": "Botga guruh administratori huquqlari kerak emas: u faqat buyruqlar, eslatmalar va o'z xabarlariga javoblarni o'qiydi. Iltimos, bu huquqlarni olib tashlang.",
+        "unbound": "Guruh hali yordam xizmatiga ulanmagan. Smartup xodimi uni /connect buyrug'i bilan ulaydi.",
+        "ticketHow": "Murojaat yaratish uchun savolli xabarga {command} buyrug'i bilan javob bering yoki savolli xabarda botni eslating.",
+        "notClient": "Murojaat mijoz nomidan yaratiladi: mijoz xabariga {command} buyrug'i bilan javob bering.",
+        "created": "SUP-{number} murojaati yaratildi. Ushbu xabarga javob bering, javob murojaatga qo'shiladi.",
+        "connect": "«{title}» guruhi tashkilotga bog'lanishini kutmoqda. Kanallar ekranini oching va tashkilotni tanlang. Guruhni yordam xodimi yoki administrator bog'lashi mumkin.",
+        "connectButton": "Kanallar ekranini ochish",
+        "connectSent": "Bog'lash havolasi bot bilan shaxsiy suhbatga yuborildi. Agar u kelmagan bo'lsa, bot bilan suhbatni oching, «Boshlash» tugmasini bosing va /connect buyrug'ini qayta yuboring.",
+        "linked": "Chat {org} tashkiloti uchun Smartup yordam xizmatiga ulandi. Murojaat yaratish uchun xabarga {command} buyrug'i bilan javob bering yoki botni eslating.",
+        "unlinked": "Chat Smartup yordam xizmatidan uzildi. Bu chatdagi murojaatlar bo'yicha javoblar endi bu yerga kelmaydi, ularni portalda o'qish mumkin.",
+        "resolved": "SUP-{number} murojaati hal qilindi.",
+        "closed": "SUP-{number} murojaati yopildi.",
+        "exists": "Bu xabar allaqachon SUP-{number} murojaatiga aylangan.",
+        "unconfirmed": "Xabar muallifi portalda tasdiqlanmagan. Murojaatni portalda yarating yoki muallifdan profilda Telegramni bog'lashni so'rang.",
+        "untitled": "nomsiz"
+      }
     }
   }
 }

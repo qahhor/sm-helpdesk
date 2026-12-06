@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
 import { channelAccounts, connectTelegram } from '@/modules/hdh/api/accounts';
-import { receiveLegacyTelegramWebhook } from '@/modules/hdh/api/webhook';
 import { botText } from '@/modules/hdn/api';
 import { dispatchOutbox } from '@/modules/hdn/api/outbox';
 import { MemoryTelegramBot } from '@/modules/hdn/testing';
@@ -35,8 +34,13 @@ test('администратор подключает бота: аккаунт, 
   const hook = tg.bot.webhooks.at(-1);
   expect(hook?.url).toMatch(/\/api\/webhooks\/channels\/[A-Za-z0-9_-]{43}$/);
   expect(hook?.secret).toBe(MemoryTelegramBot.SECRET);
-  expect(tg.bot.commands.map((c) => c.languageCode)).toEqual([null, 'ru', 'uz', 'en']);
-  expect(tg.bot.commands[1]?.commands.map((c) => c.command)).toEqual(['new', 'my', 'status', 'lang', 'help', 'unlink', 'login']);
+  // Два набора меню (веха C2): личные диалоги и группы, по четыре языка в каждом.
+  const privateMenus = tg.bot.commands.filter((c) => c.scope === 'all_private_chats');
+  const groupMenus = tg.bot.commands.filter((c) => c.scope === 'all_group_chats');
+  expect(privateMenus.map((c) => c.languageCode)).toEqual([null, 'ru', 'uz', 'en']);
+  expect(privateMenus[1]?.commands.map((c) => c.command)).toEqual(['new', 'my', 'status', 'lang', 'help', 'unlink', 'login']);
+  expect(groupMenus.map((c) => c.languageCode)).toEqual([null, 'ru', 'uz', 'en']);
+  expect(groupMenus[1]?.commands.map((c) => c.command)).toEqual(['ticket', 'connect']);
   const row = (await pools.root.query(`select kind, name, secret_ref, config from hdh_accounts where account_id = $1`, [first.accountId])).rows[0];
   expect(row).toEqual({ kind: 'telegram_bot', name: '@hub_test_bot', secret_ref: 'TELEGRAM_BOT_TOKEN', config: { username: 'hub_test_bot', legacyForward: true } });
 
@@ -63,25 +67,6 @@ test('вебхук: чужой секрет даёт 404 и ничего не п
   expect((await postTelegram(account.key, update)).status).toBe(200);
   expect((await postTelegram(account.key, update)).status).toBe(200);
   expect((await pools.root.query(`select count(*)::int as n from hdh_inbound where account_id = $1`, [account.accountId])).rows[0].n).toBe(1);
-});
-
-test('переходный адрес после подключения пишет в общий приём, без дублей (решение 2)', async () => {
-  const account = await telegramAccountRow();
-  await pools.root.query(`update hdh_accounts set config = config || '{"legacyForward": true}' where account_id = $1`, [account.accountId]);
-  const update = tgMessage(person(), 'С прежнего адреса');
-  const post = () =>
-    receiveLegacyTelegramWebhook(
-      new Request('http://localhost:3000/api/webhooks/telegram', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': MemoryTelegramBot.SECRET },
-        body: JSON.stringify(update),
-      }),
-    );
-  expect((await post()).status).toBe(200);
-  expect((await post()).status).toBe(200);
-  const rows = (await pools.root.query(`select external_event_id from hdh_inbound where account_id = $1`, [account.accountId])).rows;
-  expect(rows).toEqual([{ external_event_id: String(update.update_id) }]);
-  expect((await pools.root.query(`select count(*)::int as n from hdn_telegram_updates`)).rows[0].n).toBe(0);
 });
 
 test('привязка кодом через общий приём: прежний ответ бота, клавиатура меню, повтор задачи ничего не повторяет (решение 3)', async () => {

@@ -52,6 +52,8 @@ test('отвязка в настройках убирает привязку, б
   await signInAsCustom(page, { sub: uniqueSub(), name: 'Отвязка', company_id: '501', company_name: 'ACME Trade' });
   await page.goto('/ru/settings');
   await sendTelegramUpdate({ from: telegramId, text: `/start ${await linkCode(page)}` });
+  // Ответ на привязку прочитан: дальше проверяется сообщение об отвязке.
+  await lastBotMessage(telegramId);
   await page.reload();
   await page.getByRole('button', { name: 'Отвязать' }).click();
   await expect(main(page).getByRole('status')).toContainText('Telegram отвязан');

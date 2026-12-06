@@ -1,9 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
-import { dbRows } from './helpers/db';
+import { dbRows, settleTicket } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { MOCK_TELEGRAM, TELEGRAM_WEBHOOK_SECRET, uniqueTelegramId } from './helpers/telegram';
+import { E2E_TELEGRAM_KEY, ensureTelegramAccount, MOCK_TELEGRAM, TELEGRAM_WEBHOOK_SECRET, uniqueTelegramId } from './helpers/telegram';
 
 // Веха C1, сценарий SC1 (ТЗ 19.12, 19.19): клиент привязывает Telegram кодом из портала, пишет боту текст и фото,
 // получает подсказку или сразу вопрос о влиянии, выбирает влияние кнопкой и получает номер обращения; сотрудник
@@ -18,15 +17,9 @@ test.use({ storageState: storageStateOf('care') });
 const main = (page: Page) => page.getByRole('main');
 let updateSerial = 0;
 
-/** Аккаунт бота: один на портал, ключ вебхука новый в каждом прогоне. */
+/** Аккаунт бота: общий для браузерных тестов, постоянный ключ вебхука (helpers/telegram.ts). */
 async function telegramAccount(): Promise<{ accountId: string; key: string }> {
-  const key = randomBytes(32).toString('base64url');
-  const [row] = await dbRows<{ account_id: string }>(
-    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('telegram_bot', '@smartup_hub_dev_bot', $1, 'TELEGRAM_BOT_TOKEN', '{"username":"smartup_hub_dev_bot"}')
-     on conflict (kind) where kind = 'telegram_bot' do update set webhook_key_hash = excluded.webhook_key_hash, status = 'active' returning account_id`,
-    [createHash('sha256').update(key).digest('hex')],
-  );
-  return { accountId: row!.account_id, key };
+  return { accountId: await ensureTelegramAccount(), key: E2E_TELEGRAM_KEY };
 }
 
 async function send(request: APIRequestContext, key: string, from: number, payload: Record<string, unknown>): Promise<void> {
@@ -108,6 +101,7 @@ test('SC1: привязка кодом, текст и фото, влияние �
   await expect.poll(async () => (await botTexts(telegramId)).some((t) => t.includes(`SUP-${number}`)), { timeout: 20_000 }).toBe(true);
 
   // 5. Сотрудник отвечает из рабочего места в канал Telegram.
+  await settleTicket(number);
   await page.goto(`/ru/agent/tickets/SUP-${number}`);
   await expect(main(page)).toContainText(problem);
   const form = main(page).getByRole('form', { name: 'Ответ по обращению' });

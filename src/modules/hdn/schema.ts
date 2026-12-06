@@ -1,17 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 
 // Модуль hdn: уведомления. Таблицы и политики RLS создают миграции drizzle/0006_hdu_contacts.sql (события
 // Telegram), drizzle/0031_outbox.sql (очередь исходящих) и drizzle/0032_notifications.sql (уведомления в портале). Здесь только описание колонок для запросов.
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
-
-/** Номера принятых событий Telegram: повторная доставка того же события ничего не делает. */
-export const telegramUpdates = pgTable('hdn_telegram_updates', {
-  updateId: bigint('update_id', { mode: 'number' }).primaryKey(),
-  receivedOn: timestamp('received_on', { withTimezone: true }).notNull().defaultNow(),
-});
 
 export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped';
 /** Канал строки очереди: почта, Telegram и каналы этапа 3 (миграция 0261). */

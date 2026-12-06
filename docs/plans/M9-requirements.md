@@ -178,7 +178,7 @@
 | FR-NT-13 | сделано на заглушке | `tests/integration/telegram-link.test.ts`, `tests/e2e/telegram-notify.spec.ts` | Ложный сервер Telegram; ждёт @SmartupSupportBot |
 | FR-NT-14 | сделано на заглушке | `tests/integration/hdp-broadcasts.test.ts`, `tests/integration/notification-channels.test.ts` | Ложный сервер Telegram; ждёт @SmartupSupportBot |
 | FR-NT-15 | сделано на заглушке | `tests/integration/telegram-notify.test.ts`, `tests/unit/hdn-telegram-text.test.ts` | Ложный сервер Telegram; ждёт @SmartupSupportBot |
-| FR-NT-16 | сделано на заглушке | `tests/integration/telegram-webhook.test.ts` | Ложный сервер Telegram; ждёт @SmartupSupportBot |
+| FR-NT-16 | сделано на заглушке | `tests/integration/telegram-channel.test.ts` | Ложный сервер Telegram; ждёт @SmartupSupportBot |
 
 ### 7.9 Передача в разработку
 

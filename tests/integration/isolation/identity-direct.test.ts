@@ -324,11 +324,11 @@ test('клиент видит только свою привязку Telegram, �
     `insert into hdu_login_codes (user_id, channel, code_hash, expires_on) values ($1, 'telegram', encode(sha256('b'::bytea), 'hex'), now() + interval '10 minutes')`,
     [f.aUser.userId],
   );
-  await pools.root.query(`insert into hdn_telegram_updates (update_id) values (1)`);
+  // hdn_telegram_updates удалена в вехе C2 (миграция 0268): повтор обновлений отбрасывает hdh_inbound, его строка в tables.ts.
   expect(await rows(pools.app, f.aUser.actor, 'select external_id from hdu_contact_identities')).toEqual([{ external_id: '777001' }]);
   // Администратор клиента чужих привязок, в том числе своих участников, не видит.
   expect(await rows(pools.app, f.aAdmin.actor, 'select external_id from hdu_contact_identities')).toEqual([]);
-  for (const table of ['hdu_link_codes', 'hdu_login_codes', 'hdn_telegram_updates']) {
+  for (const table of ['hdu_link_codes', 'hdu_login_codes']) {
     const found = await asActor(pools.app, f.aUser.actor, (c) => c.query(`select * from ${table}`)).then(
       (x) => x.rows,
       (e: unknown) => {

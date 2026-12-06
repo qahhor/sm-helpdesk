@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { createTranslator } from 'next-intl';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
@@ -31,6 +31,8 @@ const isMessaging = (kind: string): kind is MessagingKind => (MESSAGING_KINDS as
 
 export type ReplyChannelOption = {
   threadId: string;
+  /** Название группы проекта (веха C2): в поле ответа группа подписана иначе, чем личный диалог. */
+  groupTitle?: string;
   channel: OutboxChannel;
   accountName: string;
   available: boolean;
@@ -46,11 +48,11 @@ const reasonOf = (accountStatus: string, threadStatus: string): UnavailableReaso
  * Каналы для ответа: диалоги, связанные с обращением, и личные диалоги автора (план C0, решение 15). По умолчанию
  * канал последнего сообщения клиента, если оно пришло из канала и канал доступен; иначе "только портал".
  */
-export async function replyChannelChoice(actor: StaffActor, input: { ticketId: string; authorId: string; lastClientFromChannel: boolean }): Promise<ReplyChannelChoice> {
+export async function replyChannelChoice(actor: StaffActor, input: { ticketId: string; authorId: string; lastClientFromChannel: boolean; visibility?: 'org' | 'private'; orgId?: string }): Promise<ReplyChannelChoice> {
   return withActor(actor, async (tx) => {
-    const linked = await tx.select({ threadId: ticketChannelLinks.threadId }).from(ticketChannelLinks).where(eq(ticketChannelLinks.ticketId, input.ticketId)).limit(50);
+    const linked = await tx.select({ threadId: ticketChannelLinks.threadId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.isActive, true))).limit(50);
     const rows = await tx
-      .select({ threadId: channelThreads.threadId, threadStatus: channelThreads.status, kind: channelAccounts.kind, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
+      .select({ threadId: channelThreads.threadId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, kind: channelAccounts.kind, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
       .from(channelThreads)
       .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
       .where(
@@ -62,8 +64,12 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
       .limit(20);
     const options = rows.flatMap((row): ReplyChannelOption[] => {
       if (!isMessaging(row.kind)) return [];
-      const reason = reasonOf(row.accountStatus, row.threadStatus);
-      return [{ threadId: row.threadId, channel: CHANNEL_OF_KIND[row.kind], accountName: row.accountName, available: reason === null, reason }];
+      // Группа, перепривязанная к другой организации, в поле ответа не предлагается (проверка C2).
+      if (row.threadKind === 'group' && (!input.orgId || row.threadOrgId !== input.orgId)) return [];
+      // Личное обращение в группу проекта не пишется (C-T6).
+      const reason = reasonOf(row.accountStatus, row.threadStatus) ?? (row.threadKind === 'group' && input.visibility !== 'org' ? 'ticket_private' : null);
+      const groupTitle = row.threadKind === 'group' ? (typeof row.settings.title === 'string' ? row.settings.title : '') : null;
+      return [{ threadId: row.threadId, channel: CHANNEL_OF_KIND[row.kind], accountName: row.accountName, available: reason === null, reason, ...(groupTitle !== null ? { groupTitle } : {}) }];
     });
     let defaultThreadId: string | null = null;
     if (input.lastClientFromChannel) {
@@ -83,12 +89,12 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
 
 /** Ответ сотрудника в канал: в транзакции ответа под актором сотрудника. Канал недоступен или чужой: null. */
 export const replyChannelsImpl: ReplyChannels & {
-  enqueueReplyTx(tx: Tx, input: Parameters<ReplyChannels['enqueueReplyTx']>[1] & { answer?: AiChannelAnswer }): Promise<{ outboxId: string } | null>;
+  enqueueReplyTx(tx: Tx, input: Parameters<ReplyChannels['enqueueReplyTx']>[1] & { answer?: AiChannelAnswer & { group?: boolean } }): Promise<{ outboxId: string } | null>;
 } = {
   async enqueueReplyTx(tx: Tx, input) {
     const row = (
       await tx
-        .select({ threadId: channelThreads.threadId, kind: channelAccounts.kind, accountStatus: channelAccounts.status, threadStatus: channelThreads.status, threadKind: channelThreads.kind, userId: channelThreads.userId })
+        .select({ threadId: channelThreads.threadId, kind: channelAccounts.kind, accountStatus: channelAccounts.status, threadStatus: channelThreads.status, threadKind: channelThreads.kind, userId: channelThreads.userId, threadOrgId: channelThreads.orgId })
         .from(channelThreads)
         .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
         .where(eq(channelThreads.threadId, input.threadId))
@@ -96,8 +102,11 @@ export const replyChannelsImpl: ReplyChannels & {
     )[0];
     if (!row || !isMessaging(row.kind) || reasonOf(row.accountStatus, row.threadStatus) !== null) return null;
     // Канал этого обращения: диалог связан с ним или это личный диалог автора. Чужой диалог не выбирается.
-    const linked = (await tx.select({ linkId: ticketChannelLinks.linkId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.threadId, input.threadId))).limit(1)).length > 0;
+    const linked = (await tx.select({ linkId: ticketChannelLinks.linkId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.threadId, input.threadId), eq(ticketChannelLinks.isActive, true))).limit(1)).length > 0;
     if (!linked && !(row.threadKind === 'private' && row.userId === input.authorId)) return null;
+    // Группа проекта (C-I7, C-T6): только обращение, созданное в ней, и только с видимостью "организация".
+    // Группа перепривязана к другой организации: обращение прежней туда не пишет (проверка C2).
+    if (row.threadKind === 'group' && (!linked || input.visibility !== 'org' || !input.orgId || row.threadOrgId !== input.orgId)) return null;
     const outboxId = await enqueueThreadTx(tx, {
       channel: CHANNEL_OF_KIND[row.kind],
       threadId: row.threadId,
@@ -120,6 +129,21 @@ export const replyChannelsImpl: ReplyChannels & {
         .limit(1)
     )[0];
     if (!last) return null;
+    // Группа проекта (веха C2, 19.7.7): AI-помощник отвечает в цепочке один раз, без кнопок; второй ответ остаётся в портале.
+    const group = (
+      await tx
+        .select({ linkId: ticketChannelLinks.linkId, aiPostedOn: ticketChannelLinks.aiPostedOn })
+        .from(ticketChannelLinks)
+        .innerJoin(channelThreads, eq(channelThreads.threadId, ticketChannelLinks.threadId))
+        .where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.threadId, last.threadId), eq(ticketChannelLinks.isActive, true), eq(channelThreads.kind, 'group')))
+        .limit(1)
+    )[0];
+    if (group) {
+      if (group.aiPostedOn || input.visibility !== 'org') return null;
+      const queued = await replyChannelsImpl.enqueueReplyTx(tx, { ticketId: input.ticketId, authorId: input.authorId, messageId: input.messageId, threadId: last.threadId, locale: input.locale, visibility: 'org', ...(input.orgId ? { orgId: input.orgId } : {}), answer: { ...input.answer, group: true } });
+      if (queued) await tx.update(ticketChannelLinks).set({ aiPostedOn: sql`now()` }).where(eq(ticketChannelLinks.linkId, group.linkId));
+      return queued;
+    }
     // Ответ уходит сам, без выбора сотрудника: диалог должен по-прежнему принадлежать автору (аккаунт не отвязан и
     // не передан другому человеку; проверка C1, В6).
     const thread = (
@@ -135,9 +159,51 @@ export const replyChannelsImpl: ReplyChannels & {
     if (!owner || owner.userId !== input.authorId || owner.verified === 'none') return null;
     return replyChannelsImpl.enqueueReplyTx(tx, { ticketId: input.ticketId, authorId: input.authorId, messageId: input.messageId, threadId: last.threadId, locale: input.locale, answer: input.answer });
   },
+  async enqueueGroupStatusTx(tx: Tx, input) {
+    if (input.visibility !== 'org') return;
+    const groups = await tx
+      .select({ threadId: channelThreads.threadId, kind: channelAccounts.kind, root: ticketChannelLinks.rootExternalMessageId, settings: channelThreads.settings })
+      .from(ticketChannelLinks)
+      .innerJoin(channelThreads, eq(channelThreads.threadId, ticketChannelLinks.threadId))
+      .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
+      .where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.isActive, true), eq(channelThreads.kind, 'group'), eq(channelThreads.status, 'active'), eq(channelThreads.orgId, input.orgId)))
+      .limit(5);
+    for (const g of groups) {
+      if (!isMessaging(g.kind)) continue;
+      const lang = (g.settings as { lang?: unknown }).lang;
+      await enqueueThreadTx(tx, {
+        channel: CHANNEL_OF_KIND[g.kind],
+        threadId: g.threadId,
+        template: 'channel_notice',
+        payload: { notice: 'group_status', number: input.number, status: input.status, orgId: input.orgId, ...(g.root ? { replyTo: g.root } : {}) },
+        ticketId: input.ticketId,
+        locale: lang === 'uz' || lang === 'en' ? lang : 'ru',
+      });
+    }
+  },
 };
 
 // --- Отправка (фоновый процесс) ---
+
+/**
+ * Сообщение канала, на которое бот отвечает: явно заданное в строке (сообщение бота в группе) или, для ответа по
+ * обращению в группе, исходное сообщение обращения (цепочка, ТЗ 19.7.5).
+ */
+async function replyTargetOf(row: ThreadOutboxRow, thread: { threadId: string; kind: string }): Promise<string | null> {
+  const explicit = (row.payload as { replyTo?: unknown }).replyTo;
+  if (typeof explicit === 'string' && explicit) return explicit;
+  if (thread.kind !== 'group' || !row.ticketId) return null;
+  const link = (
+    await withActor(SYSTEM, (tx) =>
+      tx
+        .select({ root: ticketChannelLinks.rootExternalMessageId })
+        .from(ticketChannelLinks)
+        .where(and(eq(ticketChannelLinks.ticketId, row.ticketId as string), eq(ticketChannelLinks.threadId, thread.threadId)))
+        .limit(1),
+    )
+  )[0];
+  return link?.root ?? null;
+}
 
 function aiAnswerOf(payload: Record<string, unknown>): AiChannelAnswer | null {
   const ai = payload.ai as Partial<AiChannelAnswer> | undefined;
@@ -193,12 +259,17 @@ export const threadSenderImpl: ThreadSender = {
       if (!row.messageId || !row.ticketId) return { kind: 'skipped' };
       const reply = await messageForChannel(SYSTEM, row.messageId, row.ticketId);
       if (!reply) return { kind: 'skipped' };
+      // Обращение стало личным или группа перепривязана после постановки: в группу проекта не уходит (C-T6, проверка C2).
+      if (thread.kind === 'group' && reply.visibility !== 'org') return { kind: 'blocked', reason: 'ticket_private' };
+      if (thread.kind === 'group' && thread.orgId !== reply.orgId) return { kind: 'blocked', reason: 'group_moved' };
       const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
       const answer = aiAnswerOf(row.payload);
       if (answer && reply.authorType === 'ai') {
         // Ответ AI-помощника решением (CH-23): текст из опубликованного решения, как в письме; у сообщения AI в базе
         // только служебная строка. Кнопки идут в ту же функцию, что кнопки портала.
-        message = { text: aiAnswerText(t, answer), buttons: aiButtons(t, row.messageId), link: answer.linked ? { text: t('buttonOpenSolution'), url: `${hubUrl}/${locale}/help/a/${answer.articleNumber}` } : { text: t('buttonPortal'), url: `${hubUrl}/${locale}/tickets/SUP-${reply.number}` } };
+        // В группе без кнопок: их нажал бы любой участник (ответ владельца 0263, пункт 2).
+        const group = (row.payload as { ai?: { group?: unknown } }).ai?.group === true;
+        message = { text: aiAnswerText(t, answer), ...(group ? {} : { buttons: aiButtons(t, row.messageId) }), link: answer.linked ? { text: t('buttonOpenSolution'), url: `${hubUrl}/${locale}/help/a/${answer.articleNumber}` } : { text: t('buttonPortal'), url: `${hubUrl}/${locale}/tickets/SUP-${reply.number}` } };
       } else {
         // Файлы ответа (CH-18; веха C1, решение 9): канал с отправкой файлов получает проверенные файлы документами,
         // остальные (не проверены, больше предела) остаются в портале строкой "Файлы к ответу в портале".
@@ -214,10 +285,16 @@ export const threadSenderImpl: ThreadSender = {
         message = reply.orgId === SERVICE_ORG_ID ? { text, files } : { text, files, link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/tickets/SUP-${reply.number}` } };
       }
     } else if (notice) {
+      // Сообщение о статусе обращения в группу: только если группа всё ещё привязана к организации обращения.
+      const noticeOrg = (row.payload as { orgId?: unknown }).orgId;
+      if (thread.kind === 'group' && typeof noticeOrg === 'string' && thread.orgId !== noticeOrg) return { kind: 'blocked', reason: 'group_moved' };
       message = noticeText(notice, locale, hubUrl);
     } else return { kind: 'skipped' };
+    // Ответ в цепочку: сообщение бота указывает, на что отвечает (группа проекта, веха C2).
+    const replyTo = await replyTargetOf(row, thread);
     const out: OutboundMessage = {
       threadExternalId: thread.externalId,
+      ...(replyTo ? { replyToExternalId: replyTo } : {}),
       text: adapter.capabilities.buttons ? message.text : buttonsAsText(message.text, message.buttons),
       ...(adapter.capabilities.buttons && message.buttons ? { buttons: message.buttons } : {}),
       ...(message.link ? { link: message.link } : {}),
@@ -235,7 +312,8 @@ export const threadSenderImpl: ThreadSender = {
             .values({ threadId: thread.threadId, ticketId: row.ticketId as string, messageId: row.messageId, outboxId: row.outboxId, externalMessageId: result.externalMessageId.slice(0, 100), direction: 'out' })
             .onConflictDoNothing({ target: [channelMessageRefs.threadId, channelMessageRefs.externalMessageId] });
           // Ответ в личный диалог автора связывает его с обращением: следующие сообщения клиента пойдут в это обращение.
-          if (row.template === 'channel_reply')
+          // Связь с группой не включается заново: её снимает отвязка группы (проверка C2).
+          if (row.template === 'channel_reply' && thread.kind !== 'group')
             await tx
               .insert(ticketChannelLinks)
               .values({ ticketId: row.ticketId as string, threadId: thread.threadId })

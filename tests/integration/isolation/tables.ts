@@ -362,7 +362,6 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdn_email_inbound: { client: 'none', app: IUD },
   hdn_email_threads: { client: 'none', app: ['insert'] },
   hdn_blocked_senders: { client: 'none', app: ['insert', 'delete'] },
-  hdn_telegram_updates: { client: 'none', app: ['insert', 'delete'] },
   // Каналы связи (веха C0, ТЗ 19.13; строки изоляции C-I5): пишет система, читают сотрудники, аккаунты меняет
   // администратор. Клиент, посетитель и AI-сотрудник не видят ни одной строки; сырые события читает только система.
   hdh_accounts: { client: 'none', app: IUD },

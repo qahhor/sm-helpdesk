@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, gt, isNull, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, notInArray, sql } from 'drizzle-orm';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
@@ -40,8 +40,8 @@ export async function createInvitation(
         and(
           eq(memberships.orgId, input.orgId),
           eq(memberships.state, 'active'),
-          // Гостя приглашают: принятие сделает его обычным участником.
-          ne(memberships.source, 'guest'),
+          // Гостя и участника группы Telegram (веха C2) приглашают: принятие сделает его обычным участником.
+          notInArray(memberships.source, ['guest', 'channel']),
           eq(authUser.email, input.email),
           eq(authUser.emailVerified, true),
         ),
@@ -252,7 +252,7 @@ export async function acceptInvitationTx(tokenHash: string, name: string, sessio
       await tx.update(invitations).set({ acceptedOn: sql`now()` }).where(eq(invitations.invitationId, invitation.invitationId));
       await writeAudit(tx, { action: 'invitation.accepted', objectType: 'invitation', objectId: invitation.invitationId, orgId });
       await writeAudit(tx, { action: 'member.joined', objectType: 'membership', objectId: user.id, orgId, diff: { role: invitation.role, source } });
-    } else if (current.source === 'guest') {
+    } else if (current.source === 'guest' || current.source === 'channel') {
       // Гость стал приглашённым участником: членство получает роль из приглашения и даёт вход.
       const byStaff = invitation.invitedBy
         ? (await tx.select({ userId: staff.userId }).from(staff).where(eq(staff.userId, invitation.invitedBy)).limit(1)).length > 0

@@ -40,4 +40,5 @@ registerThreadSender({ send: async (row) => (await import('@/modules/hdh/api/wir
 registerReplyChannels({
   enqueueReplyTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueReplyTx(tx, input),
   enqueueAiReplyTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueAiReplyTx(tx, input),
+  enqueueGroupStatusTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueGroupStatusTx(tx, input),
 });

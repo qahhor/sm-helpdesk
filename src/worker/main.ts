@@ -6,7 +6,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
 import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHostMarks, cleanupRateLimits, createPgBossQueue, eventsState, JOB_NAMES, processEvents, setJobQueue } from '@/modules/hdc/api';
-import { cleanupInbound, cleanupOutbox, cleanupTelegramUpdates } from '@/modules/hdn/api/maintenance';
+import { cleanupInbound, cleanupOutbox } from '@/modules/hdn/api/maintenance';
 import { cleanupInbound as cleanupChannelInbound, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
@@ -531,7 +531,6 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     });
     return runJobSteps('maintenance.cleanup', [
       step('rate_limits', 'счётчики частоты', () => cleanupRateLimits()),
-      step('telegram_updates', 'события Telegram', () => cleanupTelegramUpdates(system)),
       {
         step: 'auth_rows',
         run: async () => {

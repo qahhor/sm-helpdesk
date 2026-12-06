@@ -59,7 +59,7 @@ async function pointTelegram(save: (input: { username: string; webhookKey: strin
     const saved = await save({ username, webhookKey });
     if (!saved) return null;
     // Меню команд не обязательно для приёма: его сбой не отменяет подключение, повтор кнопкой поставит его снова.
-    for (const menu of telegramCommandMenus()) await bot.setMyCommands(menu.commands, menu.languageCode ?? undefined).catch(() => {});
+    for (const menu of telegramCommandMenus()) await bot.setMyCommands(menu.commands, menu.languageCode ?? undefined, menu.scope).catch(() => {});
     return saved;
   } catch (error) {
     if (error instanceof TelegramError) throw new HdhError('telegram_unavailable');

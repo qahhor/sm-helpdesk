@@ -147,7 +147,7 @@ async function aiIntoChannelTx(tx: Tx, ticketId: string, ticket: TicketInfo, mes
   // Новое обращение из канала: сообщений клиента ещё нет, источник у самого обращения.
   const source = last?.source ?? (await tx.select({ source: tickets.source }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.source;
   if (!source || !(CHANNEL_SOURCES as readonly string[]).includes(source)) return undefined;
-  const queued = await replyChannels().enqueueAiReplyTx(tx, { ticketId, authorId: ticket.authorId, messageId, locale: ticket.locale as 'ru' | 'uz' | 'en', answer });
+  const queued = await replyChannels().enqueueAiReplyTx(tx, { ticketId, authorId: ticket.authorId, messageId, locale: ticket.locale as 'ru' | 'uz' | 'en', answer, visibility: ticket.visibility, orgId: ticket.orgId });
   return queued ? { outboxId: queued.outboxId, userId: ticket.authorId } : undefined;
 }
 
@@ -256,6 +256,9 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
   )[0];
   if (!ticket) throw new Error('уведомление: обращение не найдено');
   const ref = { number: ticket.number, title: ticket.title, url: `/tickets/SUP-${ticket.number}` };
+  // Решение и закрытие пишутся в цепочку обращения в группе проекта (веха C2, CH-28, SC2).
+  const groupStatus = e.kind === 'resolved' ? 'resolved' : e.kind === 'auto_closed' || e.kind === 'merged' || (e.kind === 'status' && e.to === 'closed') ? 'closed' : null;
+  if (groupStatus) await replyChannels().enqueueGroupStatusTx(tx, { ticketId: e.ticketId, number: ticket.number, status: groupStatus, visibility: ticket.visibility, orgId: ticket.orgId });
   const staffRef = { number: ticket.number, title: ticket.title, url: `/agent/tickets/SUP-${ticket.number}` };
   switch (e.kind) {
     case 'created':

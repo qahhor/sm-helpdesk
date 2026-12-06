@@ -107,5 +107,6 @@ export type DeliveryState = (typeof DELIVERY_STATES)[number];
 export const DELIVERY_RANK: Readonly<Record<'queued' | 'sent' | 'delivered' | 'read', number>> = { queued: 0, sent: 1, delivered: 2, read: 3 };
 
 /** Почему канал недоступен для ответа (план C0, решение 15). */
-export const UNAVAILABLE_REASONS = ['account_disabled', 'thread_blocked', 'thread_closed', 'window_closed'] as const;
+/** ticket_private: личное обращение в группу проекта не пишется (веха C2, C-T6). */
+export const UNAVAILABLE_REASONS = ['account_disabled', 'thread_blocked', 'thread_closed', 'window_closed', 'ticket_private'] as const;
 export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];

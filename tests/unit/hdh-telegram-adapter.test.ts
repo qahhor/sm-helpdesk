@@ -94,3 +94,22 @@ test('файл скачивается до предела, больше пред
   await telegramAdapter.ack?.(account, ev as NonNullable<typeof ev>);
   expect(bot.answered).toEqual(['cb-9']);
 });
+
+test('группа (веха C2): участие бота, упоминание, исходное сообщение для /ticket, перевод в супергруппу', () => {
+  const chat = { id: -100500, type: 'supergroup', title: 'Клиент Б + Smartup' };
+  const [joined] = parseTelegramUpdate({ update_id: 10, my_chat_member: { chat, from, date: 1_765_000_000, new_chat_member: { status: 'member', user: { id: 1, is_bot: true, first_name: 'hub' } } } });
+  expect(joined).toMatchObject({ kind: 'membership', threadKind: 'group', threadExternalId: '-100500', membership: { status: 'member' }, chatTitle: 'Клиент Б + Smartup' });
+  const [mention] = parseTelegramUpdate({ update_id: 11, message: { message_id: 5, from, chat, date: 1, text: '@Hub_Test_Bot помогите', entities: [{ type: 'mention', offset: 0, length: 13 }] } });
+  expect(mention?.mentions).toEqual(['hub_test_bot']);
+  const [command] = parseTelegramUpdate({ update_id: 12, message: { message_id: 6, from, chat, date: 1, text: '/ticket@hub_test_bot', reply_to_message: { message_id: 4, from: { id: 700, is_bot: false, first_name: 'Дилшод' }, caption: 'не печатает', photo: [{ file_id: 'p', width: 1, height: 1 }] } } });
+  expect(command).toMatchObject({ kind: 'command', command: { name: 'ticket' }, replyToExternalId: '4', replied: { externalMessageId: '4', sender: { externalId: '700', isBot: false }, text: 'не печатает', file: { externalFileId: 'p' } } });
+  expect(parseTelegramUpdate({ update_id: 13, message: { message_id: 7, from, chat, date: 1, migrate_to_chat_id: -100777 } })[0]).toMatchObject({ kind: 'migrate', migrateTo: '-100777' });
+  expect(parseTelegramUpdate({ update_id: 14, my_chat_member: { chat: { id: 501, type: 'private' }, from, date: 1, new_chat_member: { status: 'kicked', user: { id: 1, is_bot: true, first_name: 'hub' } } } })).toEqual([]);
+});
+
+test('больше 100 элементов разметки: сообщение принимается, упоминание из первых 100 видно', () => {
+  const chat = { id: -100500, type: 'supergroup', title: 'Клиент Б + Smartup' };
+  const tags = Array.from({ length: 150 }, (_, i) => ({ type: 'hashtag', offset: 14 + i, length: 1 }));
+  const [ev] = parseTelegramUpdate({ update_id: 15, message: { message_id: 8, from, chat, date: 1, text: '@hub_test_bot ' + '#'.repeat(150), entities: [{ type: 'mention', offset: 0, length: 13 }, ...tags] } });
+  expect(ev).toMatchObject({ kind: 'text', mentions: ['hub_test_bot'] });
+});

@@ -26,8 +26,12 @@ export type InboundEvent = {
    * отправителя), в виде +цифры. languageCode: язык из настроек мессенджера (язык гостя, 19.7).
    */
   sender: { externalId: string; displayName?: string; phone?: string; languageCode?: string };
-  /** contact: человек поделился номером (веха C1, CH-08); sender.phone есть, только если номер его собственный. */
-  kind: 'text' | 'file' | 'voice' | 'button' | 'command' | 'delivery' | 'contact';
+  /**
+   * contact: человек поделился номером (веха C1, CH-08); sender.phone есть, только если номер его собственный.
+   * membership: бота добавили в группу, удалили или изменили его права (веха C2); migrate: группа стала
+   * супергруппой с новым идентификатором (migrateTo).
+   */
+  kind: 'text' | 'file' | 'voice' | 'button' | 'command' | 'delivery' | 'contact' | 'membership' | 'migrate';
   text?: string;
   file?: { externalFileId: string; name?: string; size?: number; mime?: string };
   replyToExternalId?: string;
@@ -40,6 +44,16 @@ export type InboundEvent = {
   ackId?: string;
   /** Пересланное сообщение (CH-29): кто написал исходное. externalUserId есть, если канал его раскрыл. */
   forwarded?: { externalUserId?: string; name?: string };
+  /** Новое положение бота в группе (веха C2): member, administrator, left, kicked и другие значения канала. */
+  membership?: { status: string };
+  /** Новый идентификатор группы после перевода в супергруппу (веха C2). */
+  migrateTo?: string;
+  /** Упомянутые имена (без @, в нижнем регистре): упоминание бота в группе это явное действие (CH-25). */
+  mentions?: string[];
+  /** Сообщение, на которое ответили (веха C2: /ticket в ответ на сообщение клиента берёт его текст и автора). */
+  replied?: { externalMessageId: string; sender: { externalId: string; displayName?: string; isBot: boolean }; text?: string; file?: { externalFileId: string; name?: string; size?: number; mime?: string } };
+  /** Название группы (веха C2, экран каналов). */
+  chatTitle?: string;
   occurredAt: Date;
 };
 

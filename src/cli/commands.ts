@@ -7,8 +7,8 @@ import { adminActorByEmail, adminContextByEmail, inviteStaff, resetStaff } from 
 import { runSeedPilot } from './seed-pilot';
 import { revokeSessions } from '@/modules/hdu/api/sessions-admin';
 import { isHduError } from '@/modules/hdu/api/errors';
-import { setTelegramWebhook, telegramInfo } from '@/modules/hdn/api/telegram-admin';
-import { cleanupInbound, cleanupOutbox, cleanupTelegramUpdates, resealChannelSecrets } from '@/modules/hdn/api/maintenance';
+import { telegramInfo } from '@/modules/hdn/api/telegram-admin';
+import { cleanupInbound, cleanupOutbox, resealChannelSecrets } from '@/modules/hdn/api/maintenance';
 import { cleanupAuthRows } from '@/modules/hdu/api/maintenance';
 import { BACKUP_KINDS, type BackupKind, cleanupRateLimits, markHost, getSearchWriter, issueSearchKeys, markBackup, prepareSearchIndex, reindexCollection, SEARCH_COLLECTIONS, type SearchCollection, searchQueueState, SearchWriteError } from '@/modules/hdc/api';
 import { registerSearch } from '@/worker/search';
@@ -66,10 +66,6 @@ const HELP = `Использование: hub <команда> [ключи]
   server:check --code <код>
       Проверить связь с сервером: документ discovery, адреса входа, ключи и PKCE S256.
       Код завершения 1, если найдены проблемы.
-
-  telegram:set-webhook
-      Поставить вебхук бота Telegram на адрес портала (HUB_URL/api/webhooks/telegram) с секретом
-      из TELEGRAM_WEBHOOK_SECRET. Нужны TELEGRAM_BOT_TOKEN и TELEGRAM_WEBHOOK_SECRET.
 
   telegram:info
       Включён ли бот и его имя в Telegram.
@@ -205,7 +201,6 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
     options: { code: { type: 'string' }, 'key-mode': { type: 'string' }, 'jwks-url': { type: 'string' }, 'embed-origins': { type: 'string' } },
     required: ['code', 'key-mode'],
   },
-  'telegram:set-webhook': { options: {}, required: [] },
   'telegram:info': { options: {}, required: [] },
   'telegram:connect': { options: {}, required: [] },
   'telegram:poll': { options: { once: { type: 'boolean' } }, required: [] },
@@ -423,16 +418,6 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         for (const issue of result.issues) io.out(`  ${ISSUE_TEXT[issue]}`);
         return 1;
       }
-      case 'telegram:set-webhook': {
-        const secret = io.env.TELEGRAM_WEBHOOK_SECRET;
-        if (!io.env.TELEGRAM_BOT_TOKEN || !secret) {
-          io.err('Бот выключен: задайте TELEGRAM_BOT_TOKEN и TELEGRAM_WEBHOOK_SECRET.');
-          return 1;
-        }
-        const { url } = await setTelegramWebhook({ hubUrl: io.env.HUB_URL ?? '', secret });
-        io.out(`Вебхук бота поставлен: ${url}`);
-        return 0;
-      }
       case 'kb:distribute': {
         const result = await distributeToModuleSections(ACTOR);
         io.out(`Разделов модулей создано: ${result.sectionsCreated}. Решений разложено: "Для клиентов" ${result.placed.clients}, "Внутреннее" ${result.placed.internal}.`);
@@ -468,12 +453,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       }
       case 'maintenance:cleanup': {
         const limits = await cleanupRateLimits();
-        const updates = await cleanupTelegramUpdates(ACTOR);
         const { sessions, verifications, links } = await cleanupAuthRows(ACTOR);
         const sentMail = await cleanupOutbox(ACTOR);
         const letters = await cleanupInbound(ACTOR);
         io.out(
-          `Удалено просроченных строк: счётчики частоты ${limits}, события Telegram ${updates}, сессии ${sessions}, одноразовые значения входа ${verifications}, ссылки и коды входа ${links}, отправленные письма очереди ${sentMail}, разобранные входящие письма ${letters}.`,
+          `Удалено просроченных строк: счётчики частоты ${limits}, сессии ${sessions}, одноразовые значения входа ${verifications}, ссылки и коды входа ${links}, отправленные письма очереди ${sentMail}, разобранные входящие письма ${letters}.`,
         );
         return 0;
       }

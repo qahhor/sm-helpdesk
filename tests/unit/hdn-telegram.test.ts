@@ -53,7 +53,7 @@ test('вебхук ставится с секретом и только нужн
   expect(JSON.parse(init.body)).toEqual({
     url: 'https://hub.smartup24.com/api/webhooks/telegram',
     secret_token: 's'.repeat(32),
-    allowed_updates: ['message', 'callback_query'],
+    allowed_updates: ['message', 'callback_query', 'my_chat_member'],
   });
 });
 

@@ -927,7 +927,8 @@
         "digests": "Digests",
         "aiReview": "AI answer review",
         "all": "All settings",
-        "kb": "Knowledge base"
+        "kb": "Knowledge base",
+        "telegramGroups": "Telegram groups"
       },
       "menuFailed": "The menu did not load. Check the connection and press again.",
       "menuLoading": "The menu is loading"
@@ -980,7 +981,8 @@
         "smartup": "Smartup",
         "invite": "Client invitation",
         "staff": "Smartup invitation",
-        "guest": "Guest"
+        "guest": "Guest",
+        "channel": "Telegram group"
       },
       "memberStates": {
         "active": "Active",
@@ -1431,7 +1433,8 @@
           "kb_import": "Knowledge base import",
           "kb_import_item": "Imported material",
           "kb_media": "Media library image",
-          "channel_account": "Contact channel"
+          "channel_account": "Contact channel",
+          "channel_thread": "Telegram group"
         },
         "none": "none",
         "empty": "No entries for the selected period.",
@@ -1780,7 +1783,10 @@
           "channel": {
             "account_created": "Channel connected",
             "account_changed": "Channel turned on or off",
-            "phone_matched": "Channel identified by phone number"
+            "phone_matched": "Channel identified by phone number",
+            "group_linked": "Telegram group linked to an organization",
+            "group_unlinked": "Telegram group unlinked",
+            "group_changed": "Bot language in a group changed"
           }
         },
         "words": {
@@ -2993,7 +2999,7 @@
           "telegram": "The Telegram bot is connected."
         },
         "errors": {
-          "forbidden": "Only a portal administrator can change channels.",
+          "forbidden": "Only the portal administrator changes channel accounts.",
           "stale_session": "Confirm your sign-in again: changing settings requires a sign-in no older than 15 minutes.",
           "invalid_input": "Check the data and try again.",
           "not_found": "Channel not found.",
@@ -3019,6 +3025,56 @@
           "reconnectHint": "Reconnecting issues a new webhook address and sets the command menu again. Needed after the portal address changes.",
           "off": "The bot token is not set in the server settings. Set it, then connect the bot.",
           "reconnectOf": "Reconnect Telegram"
+        },
+        "groups": {
+          "title": "Telegram: groups",
+          "intro": "Project groups the bot is added to. In a linked group, the organization's requests are created with the /ticket command or a bot mention. Support staff and the administrator link groups.",
+          "empty": "The bot is not in any group yet. Add the bot to a project group, then send /connect there.",
+          "columns": {
+            "group": "Group",
+            "org": "Organization",
+            "lang": "Bot language",
+            "month": "Last 30 days",
+            "actions": "Action"
+          },
+          "untitled": "Untitled group",
+          "unbound": "not linked",
+          "removed": "bot removed from the group",
+          "botAdmin": "the bot has admin rights: remove them",
+          "tickets": "{count, plural, one {# request} other {# requests}}",
+          "languages": {
+            "ru": "Russian",
+            "uz": "Uzbek",
+            "en": "English"
+          },
+          "langOf": "Bot language in the group {name}",
+          "langSave": "Save",
+          "langSaveOf": "Save the bot language in the group {name}",
+          "bind": "Link",
+          "bindOf": "Link the group {name}",
+          "unbind": "Unlink",
+          "unbindOf": "Unlink the group {name}",
+          "pickTitle": "Organization for the group \"{name}\"",
+          "search": "Organization name or tax ID",
+          "searchHint": "For example, ACME or 301234567",
+          "find": "Find",
+          "tooShort": "Enter at least three characters.",
+          "nothing": "No organizations found.",
+          "inn": "Tax ID {inn}",
+          "bindHere": "Link here",
+          "bindTo": "Link the group to the organization {org}",
+          "summary": "{linked} of {total} linked, {count, plural, one {# request} other {# requests}} in 30 days",
+          "pickGone": "This group is already linked or the bot was removed from it.",
+          "firstTen": "The first 10 are shown, refine the search.",
+          "done": {
+            "groupLinked": "The group is linked. The bot will announce it in the group.",
+            "groupUnlinked": "The group is unlinked.",
+            "groupLang": "The bot language in the group is saved."
+          },
+          "errors": {
+            "group_unavailable": "The group is already linked, the bot was removed from it, or the organization does not fit. Refresh the page.",
+            "group_forbidden": "Support staff and the administrator link groups."
+          }
         }
       }
     },
@@ -3459,7 +3515,8 @@
           "account_disabled": "channel is off",
           "thread_blocked": "client is unreachable in this channel",
           "thread_closed": "conversation is closed",
-          "window_closed": "reply window is closed"
+          "window_closed": "reply window is closed",
+          "ticket_private": "the request is private and is not posted to the group"
         }
       },
       "line": "Line: {line}",
@@ -3748,7 +3805,9 @@
           "telegram": "Telegram",
           "whatsapp": "WhatsApp",
           "webchat": "Chat",
-          "test": "Channel stub"
+          "test": "Channel stub",
+          "telegramGroup": "Telegram, group \"{title}\"",
+          "untitledGroup": "untitled"
         },
         "states": {
           "queued": "queued",
@@ -7690,7 +7749,9 @@
         "lang": "Language",
         "help": "Help",
         "unlink": "Unlink the account",
-        "login": "Sign in to the portal"
+        "login": "Sign in to the portal",
+        "ticket": "Create a request: reply to a message",
+        "connect": "Connect the group to support (for Smartup staff)"
       },
       "phonePrompt": "Or share your phone number with the button below the input field: if the number is in the portal, requests will be created on your behalf.",
       "newPrompt": "Describe your question in one message. You can attach a photo or a file.",
@@ -7733,7 +7794,25 @@
         "hidden": "The author is hidden by Telegram settings. Find the customer by searching their name or organization.",
         "failed": "The request is not created. Create it in the portal."
       },
-      "createdDue": "Request SUP-{number} is created. We will reply by {due}."
+      "createdDue": "Request SUP-{number} is created. We will reply by {due}.",
+      "group": {
+        "hello": "Hello! I am the Smartup support bot. To connect this group to support, a Smartup employee sends the /connect command here.",
+        "admin": "The bot does not need group admin rights: it reads only commands, mentions and replies to its messages. Please remove these rights.",
+        "unbound": "This group is not connected to support yet. A Smartup employee connects it with the /connect command.",
+        "ticketHow": "To create a request, reply with {command} to the message with the question, or mention the bot in a message with the question.",
+        "notClient": "A request is created on behalf of a customer: reply with {command} to the customer's message.",
+        "created": "Request SUP-{number} is created. Reply to this message to add to the request.",
+        "connect": "The group \"{title}\" is waiting to be linked to an organization. Open the channels screen and choose the organization. Support staff or the administrator can link the group.",
+        "connectButton": "Open the channels screen",
+        "connectSent": "The link to connect this group is sent to a private chat with the bot. If it is not there, open the chat with the bot, press Start and send /connect again.",
+        "linked": "This chat is connected to Smartup support for the organization {org}. To create a request, reply to a message with {command} or mention the bot.",
+        "unlinked": "This chat is disconnected from Smartup support. Replies to requests from this chat will no longer come here; you can read them in the portal.",
+        "resolved": "Request SUP-{number} is resolved.",
+        "closed": "Request SUP-{number} is closed.",
+        "exists": "This message is already request SUP-{number}.",
+        "unconfirmed": "The author of this message is not confirmed in the portal. Create the request in the portal or ask the author to link Telegram in the profile.",
+        "untitled": "untitled"
+      }
     }
   }
 }

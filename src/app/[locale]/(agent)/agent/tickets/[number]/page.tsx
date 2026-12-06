@@ -206,7 +206,8 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 defaultThreadId: channels.defaultThreadId,
                 options: channels.options.map((option) => ({
                   threadId: option.threadId,
-                  label: `${t(`ticket.delivery.channels.${option.channel}`)}: ${option.accountName}`,
+                  // Группа проекта подписана своим названием: ответ всей группе не путается с личным диалогом (проверка C2).
+                  label: option.groupTitle !== undefined ? t('ticket.delivery.channels.telegramGroup', { title: option.groupTitle || t('ticket.delivery.channels.untitledGroup') }) : `${t(`ticket.delivery.channels.${option.channel}`)}: ${option.accountName}`,
                   available: option.available,
                   reason: option.reason ? t(`ticket.composer.channelReasons.${option.reason}`) : null,
                 })),

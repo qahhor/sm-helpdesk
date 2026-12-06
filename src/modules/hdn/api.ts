@@ -28,4 +28,3 @@ export {
   TelegramError,
 } from './telegram';
 export { type TelegramUpdate, type TelegramUser, telegramUpdate } from './telegram-update';
-export { handleTelegramWebhook } from './webhook';

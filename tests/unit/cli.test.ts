@@ -59,26 +59,23 @@ test('справка перечисляет все команды', async () => 
 
 afterEach(() => setTelegramBotForTests(null));
 
-test('вебхук бота ставится на адрес портала с секретом из окружения', async () => {
+test('сведения о боте: включён и его имя', async () => {
   const bot = new MemoryTelegramBot();
   setTelegramBotForTests(bot);
   const { io, lines } = fakeIo();
   io.env = { HUB_URL: 'https://hub.smartup24.com', TELEGRAM_BOT_TOKEN: '1:t', TELEGRAM_WEBHOOK_SECRET: MemoryTelegramBot.SECRET };
-  expect(await runCli(['telegram:set-webhook'], io)).toBe(0);
-  expect(bot.webhooks).toEqual([{ url: 'https://hub.smartup24.com/api/webhooks/telegram', secret: MemoryTelegramBot.SECRET }]);
-  expect(lines.join('\n')).toContain('https://hub.smartup24.com/api/webhooks/telegram');
-  expect(lines.join('\n')).not.toContain(MemoryTelegramBot.SECRET);
   expect(await runCli(['telegram:info'], io)).toBe(0);
   expect(lines.at(-1)).toBe('Бот включён: @hub_test_bot');
 });
 
-test('без токена бота команда вебхука отказывает и не обращается к Telegram', async () => {
+test('без токена бота команда нового ключа вебхука отказывает и не обращается к Telegram (веха C2: прежней команды нет)', async () => {
   const bot = new MemoryTelegramBot();
   setTelegramBotForTests(bot);
   const { io, errors } = fakeIo();
-  expect(await runCli(['telegram:set-webhook'], io)).toBe(1);
+  expect(await runCli(['telegram:connect'], io)).toBe(1);
   expect(errors.join('\n')).toContain('TELEGRAM_BOT_TOKEN');
   expect(bot.webhooks).toEqual([]);
+  expect(await runCli(['telegram:set-webhook'], fakeIo().io)).toBe(2);
 });
 
 // --- Сигнатуры ошибок на корпусе (план M5, задача 8) ---

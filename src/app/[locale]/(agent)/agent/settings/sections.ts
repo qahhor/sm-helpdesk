@@ -1,5 +1,6 @@
 import 'server-only';
 import { getTranslations } from 'next-intl/server';
+import { requireStaffActor } from '@/modules/hdu/api';
 import type { SettingsSection } from '@/ui/components/SettingsLayout';
 
 // Разделы "Настроек". Сроки и рабочее время с вехи M3, уведомления и почта с вехи M4, правила автоматизации, макросы и вебхуки с вехи M8, решения (разрешённые домены ссылок) с вехи M5, AI-помощник с вехи M5b.
@@ -27,10 +28,15 @@ const SECTIONS = [
 
 export type SettingsSectionKey = (typeof SECTIONS)[number]['key'];
 
+/** Разделы, которые видит сотрудник поддержки (care): только "Каналы" (веха C2, группы проектов). */
+const CARE_SECTIONS: ReadonlySet<SettingsSectionKey> = new Set(['channels']);
+
 /** Разделы с подписями на языке страницы и подпись выпадающего списка для открытого раздела. */
 export async function settingsNav(current: SettingsSectionKey | null) {
   const t = await getTranslations('agent.settings');
-  const sections: SettingsSection[] = SECTIONS.map((section) => ({ ...section, label: t(`sections.${section.key}.title`) }));
+  const staff = await requireStaffActor({ roles: ['admin', 'care'] });
+  const visible = staff.actor.staffRole === 'admin' ? SECTIONS : SECTIONS.filter((section) => CARE_SECTIONS.has(section.key));
+  const sections: SettingsSection[] = visible.map((section) => ({ ...section, label: t(`sections.${section.key}.title`) }));
   const open = sections.find((section) => section.key === current);
   return { sections, current, label: t('sectionsLabel'), menuLabel: open ? t('sectionsMenu', { name: open.label }) : t('title') };
 }

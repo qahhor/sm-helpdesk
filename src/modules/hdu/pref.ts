@@ -16,7 +16,8 @@ export type HumanStaffRole = (typeof HUMAN_STAFF_ROLES)[number];
  * Откуда членство: вход через Smartup, приглашение администратора клиента, приглашение сотрудника,
  * письмо с неизвестного адреса (гость, входа не даёт).
  */
-export const MEMBERSHIP_SOURCES = ['smartup', 'invite', 'staff', 'guest'] as const;
+/** channel: участник группы проекта в Telegram (веха C2), входа не даёт. */
+export const MEMBERSHIP_SOURCES = ['smartup', 'invite', 'staff', 'guest', 'channel'] as const;
 export type MembershipSource = (typeof MEMBERSHIP_SOURCES)[number];
 
 export const RECORD_STATES = ['active', 'passive'] as const;

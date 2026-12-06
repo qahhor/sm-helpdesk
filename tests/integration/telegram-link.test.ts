@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
-import { botText, createTelegramBot, handleTelegramWebhook } from '@/modules/hdn/api';
+import { botText, createTelegramBot } from '@/modules/hdn/api';
 import { listNotifications } from '@/modules/hdn/api/notifications';
 import { MemoryTelegramBot, setTelegramBotForTests } from '@/modules/hdn/testing';
 import { markTelegramBlocked } from '@/modules/hdu/api/recipients';
@@ -270,24 +270,6 @@ test('раздел Telegram показывает "Бот заблокирова�
   expect(await getTelegramLink(await clientCtx(f.aUser))).toMatchObject({ displayName: '@user777001', blocked: false });
   await markTelegramBlocked('777001');
   expect(await getTelegramLink(await clientCtx(f.aUser))).toMatchObject({ displayName: '@user777001', blocked: true });
-});
-
-test('повторная доставка события /start с кодом не даёт второго ответа и второго уведомления', async () => {
-  const f = await seedTwoOrgs();
-  const update = tgUpdate({ from: 777003, text: `/start ${await linkCodeFor(f.aUser)}`, updateId: 99001 });
-  const post = () =>
-    handleTelegramWebhook(
-      new Request('http://localhost:3000/api/webhooks/telegram', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': MemoryTelegramBot.SECRET },
-        body: JSON.stringify(update),
-      }),
-      handleTelegramUpdate,
-    );
-  expect((await post()).status).toBe(200);
-  expect((await post()).status).toBe(200);
-  expect(tg.bot.sent).toHaveLength(1);
-  expect((await listNotifications(f.aUser.actor, {})).filter((n) => n.kind === 'telegram_linked')).toHaveLength(1);
 });
 
 test('после разблокировки бота любое сообщение от аккаунта снимает отметку: вход из бота снова работает (итоговая проверка, I3)', async () => {

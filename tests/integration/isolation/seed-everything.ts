@@ -66,7 +66,6 @@ export async function seedEverything() {
     `insert into hdu_login_codes (user_id, channel, code_hash, expires_on) values ($1, 'telegram', encode(sha256('g'::bytea), 'hex'), now() + interval '10 minutes')`,
     [f.aUser.userId],
   );
-  await pools.root.query(`insert into hdn_telegram_updates (update_id) values (1)`);
   // Каналы связи (веха C0): аккаунт заглушки, личный диалог клиента A, связь с обращением, ссылка и сырое событие.
   await pools.root.query(
     `with account as (

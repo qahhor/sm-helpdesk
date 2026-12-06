@@ -1,0 +1,106 @@
+import 'server-only';
+import { and, count, desc, eq, gte, sql } from 'drizzle-orm';
+import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
+import { writeAudit } from '@/modules/hdc/api';
+import { enqueueThreadTx, wakeOutbox } from '@/modules/hdn/api/outbox';
+import type { Locale } from '@/i18n/locales';
+import { CHANNEL_OF_KIND, MESSAGING_KINDS, type MessagingKind } from '../pref';
+import { channelAccounts, channelThreads, ticketChannelLinks } from '../schema';
+
+// Модуль hdh, слой core: группы проектов на экране каналов (веха C2; CH-24, C-T5, C-I9; план C2, решения 2 и 8).
+// Привязку к организации, отвязку и язык бота меняют care и admin под своим актором (политика
+// hdh_threads_care_update); журнал аудита в той же транзакции; бот объявляет изменение в группе.
+
+const isMessaging = (kind: string): kind is MessagingKind => (MESSAGING_KINDS as readonly string[]).includes(kind);
+
+export type GroupRow = { threadId: string; title: string | null; orgId: string | null; lang: Locale; status: string; botAdmin: boolean; tickets30d: number };
+
+const langOf = (settings: Record<string, unknown>): Locale => (settings.lang === 'uz' || settings.lang === 'en' ? settings.lang : 'ru');
+
+/** Группы, где есть бот: название, организация, язык, обращений за 30 дней. Сначала действующие и непривязанные. */
+export async function listGroupsTx(actor: StaffActor, now: Date): Promise<GroupRow[]> {
+  const since = new Date(now.getTime() - 30 * 86_400_000);
+  return withActor(actor, async (tx) => {
+    const rows = await tx
+      .select({ threadId: channelThreads.threadId, settings: channelThreads.settings, orgId: channelThreads.orgId, status: channelThreads.status })
+      .from(channelThreads)
+      .where(eq(channelThreads.kind, 'group'))
+      .orderBy(desc(sql`${channelThreads.status} = 'active'`), desc(sql`${channelThreads.orgId} is null`), desc(channelThreads.createdOn))
+      .limit(200);
+    if (rows.length === 0) return [];
+    const counts = await tx
+      .select({ threadId: ticketChannelLinks.threadId, n: count() })
+      .from(ticketChannelLinks)
+      .innerJoin(channelThreads, eq(channelThreads.threadId, ticketChannelLinks.threadId))
+      .where(and(eq(channelThreads.kind, 'group'), gte(ticketChannelLinks.createdOn, since)))
+      .groupBy(ticketChannelLinks.threadId);
+    const byThread = new Map(counts.map((c) => [c.threadId, Number(c.n)]));
+    return rows.map((r) => ({
+      threadId: r.threadId,
+      title: typeof r.settings.title === 'string' ? r.settings.title : null,
+      orgId: r.orgId,
+      lang: langOf(r.settings),
+      status: r.status,
+      botAdmin: r.settings.botAdmin === true,
+      tickets30d: byThread.get(r.threadId) ?? 0,
+    }));
+  });
+}
+
+type GroupThread = { threadId: string; orgId: string | null; kind: string; accountKind: string; settings: Record<string, unknown> };
+
+/**
+ * Привязка группы к организации (CH-24, C-T5) или отвязка (orgId null). Возвращает false, если группы нет или она
+ * закрыта. orgName: название для сообщения бота в группе. Отвязка снимает связи обращений группы (их правит система).
+ */
+export async function setGroupOrgTx(actor: StaffActor, system: SystemActor, input: { threadId: string; orgId: string | null; orgName: string | null }): Promise<boolean> {
+  const changed = await withActor(actor, async (tx) => {
+    const thread = (
+      await tx
+        .select({ threadId: channelThreads.threadId, orgId: channelThreads.orgId, kind: channelThreads.kind, accountKind: channelAccounts.kind, settings: channelThreads.settings, status: channelThreads.status })
+        .from(channelThreads)
+        .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
+        .where(and(eq(channelThreads.threadId, input.threadId), eq(channelThreads.kind, 'group')))
+        .limit(1)
+        .for('update', { of: channelThreads })
+    )[0] as (GroupThread & { status: string }) | undefined;
+    // Привязать можно только группу, где бот есть; отвязать при любом состоянии (проверка C2).
+    if (!thread || !isMessaging(thread.accountKind) || thread.orgId === input.orgId || (input.orgId && thread.status !== 'active')) return false;
+    await tx.update(channelThreads).set({ orgId: input.orgId, linkedBy: input.orgId ? actor.userId : null }).where(eq(channelThreads.threadId, thread.threadId));
+    await writeAudit(tx, {
+      action: input.orgId ? 'channel.group_linked' : 'channel.group_unlinked',
+      objectType: 'channel_thread',
+      objectId: thread.threadId,
+      ...(input.orgId ? { orgId: input.orgId } : thread.orgId ? { orgId: thread.orgId } : {}),
+      diff: { from: thread.orgId, to: input.orgId },
+    });
+    if (thread.status === 'active')
+      await enqueueThreadTx(tx, {
+        channel: CHANNEL_OF_KIND[thread.accountKind],
+        threadId: thread.threadId,
+        template: 'channel_notice',
+        payload: input.orgId ? { notice: 'group_linked', org: input.orgName ?? '' } : { notice: 'group_unlinked' },
+        locale: langOf(thread.settings),
+      });
+    return true;
+  });
+  if (!changed) return false;
+  // Обращения прежней организации больше не получают сообщений из этой группы и не пишут в неё.
+  await withActor(system, (tx) => tx.update(ticketChannelLinks).set({ isActive: false }).where(eq(ticketChannelLinks.threadId, input.threadId)));
+  await wakeOutbox();
+  return true;
+}
+
+/** Язык бота в группе (план C2, решение 8). */
+export async function setGroupLangTx(actor: StaffActor, input: { threadId: string; lang: Locale }): Promise<boolean> {
+  return withActor(actor, async (tx) => {
+    const done = await tx
+      .update(channelThreads)
+      .set({ settings: sql`${channelThreads.settings} || ${JSON.stringify({ lang: input.lang })}::jsonb` })
+      .where(and(eq(channelThreads.threadId, input.threadId), eq(channelThreads.kind, 'group')))
+      .returning({ threadId: channelThreads.threadId });
+    if (done.length === 0) return false;
+    await writeAudit(tx, { action: 'channel.group_changed', objectType: 'channel_thread', objectId: input.threadId, diff: { lang: input.lang } });
+    return true;
+  });
+}

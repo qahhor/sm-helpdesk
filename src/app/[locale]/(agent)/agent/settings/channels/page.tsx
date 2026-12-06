@@ -14,6 +14,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { connectTelegramAction, setChannelStatusAction } from './actions';
 import { CreateTestChannel } from './CreateTestChannel';
+import { GroupsSection } from './GroupsSection';
+import { channelGroups } from '@/modules/hdh/api/groups';
 
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
@@ -22,26 +24,33 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production.
 
 const DONE = new Set(['status', 'telegram']);
+// Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
+const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
+const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
-  const staff = await requireStaffActor({ roles: ['admin'] });
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string }> }) {
+  // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
+  const staff = await requireStaffActor({ roles: ['admin', 'care'] });
+  const isAdmin = staff.actor.staffRole === 'admin';
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.settings.channels');
   const d = await getDates();
-  const { done, error } = await searchParams;
-  const { accounts, testChannel, telegram } = await channelAccounts(staff);
+  const { done, error, group, gq } = await searchParams;
+  const { accounts, testChannel, telegram } = isAdmin ? await channelAccounts(staff) : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false } };
+  const groups = await channelGroups(staff);
   return (
     <>
       <PageHeader
         title={c('title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('settings.title'), href: '/agent/settings' }, { label: c('title') }]}
+        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, isAdmin ? { label: t('settings.title'), href: '/agent/settings' } : { label: t('settings.title') }, { label: c('title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <SettingsLayout {...await settingsNav('channels')}>
         {done && DONE.has(done) && <Alert tone="success">{c(`done.${done}`)}</Alert>}
         {error && ERRORS.has(error) && <Alert tone="danger">{c(`errors.${error}`)}</Alert>}
-        <p className="text-secondary-foreground">{c('intro')}</p>
+        {isAdmin && <p className="text-secondary-foreground">{c('intro')}</p>}
+        {isAdmin && (
         <Card data-telegram-connect="">
           <CardContent className="flex flex-col gap-3 pt-6">
             <h2 className="text-base font-semibold">{c('telegram.title')}</h2>
@@ -58,7 +67,16 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             )}
           </CardContent>
         </Card>
-        {accounts.length === 0 ? (
+        )}
+        <GroupsSection
+          staff={staff}
+          groups={groups}
+          picking={typeof group === 'string' ? group : null}
+          query={typeof gq === 'string' ? gq.slice(0, 100) : ''}
+          {...(done && GROUP_DONE.has(done) ? { done } : {})}
+          {...(error && GROUP_ERRORS.has(error) ? { error } : {})}
+        />
+        {!isAdmin ? null : accounts.length === 0 ? (
           <Card>
             <EmptyState title={c('emptyTitle')} text={c('emptyText')} />
           </Card>

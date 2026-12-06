@@ -30,21 +30,38 @@ const size = z.number().int().nonnegative().optional();
 const fileName = z.string().max(255).optional();
 const mime = z.string().max(100).optional();
 
-const message = z.object({
-  message_id: z.number().int(),
-  from: user.optional(),
-  chat,
-  date: z.number().int().nonnegative(),
-  text: z.string().max(4096).optional(),
-  // Подписчики Telegram Premium присылают подписи длиннее 1024 знаков (проверка C1, В2).
-  caption: z.string().max(4096).optional(),
-  reply_to_message: z.object({ message_id: z.number().int() }).optional(),
-  contact: z.object({ phone_number: z.string().max(32), user_id: z.number().int().optional() }).optional(),
+const entity = z.object({ type: z.string().max(32), offset: z.number().int().nonnegative(), length: z.number().int().nonnegative() });
+const fileFields = {
   photo: z.array(z.object({ file_id: fileId, file_size: size, width: z.number().int(), height: z.number().int() })).max(20).optional(),
   document: z.object({ file_id: fileId, file_name: fileName, mime_type: mime, file_size: size }).optional(),
   voice: z.object({ file_id: fileId, mime_type: mime, file_size: size }).optional(),
   audio: z.object({ file_id: fileId, file_name: fileName, mime_type: mime, file_size: size }).optional(),
   video: z.object({ file_id: fileId, file_name: fileName, mime_type: mime, file_size: size }).optional(),
+};
+/** Сообщение, на которое ответили: автор, текст и файл (веха C2, /ticket в ответ на сообщение). */
+const replied = z.object({
+  message_id: z.number().int(),
+  from: user.optional(),
+  text: z.string().max(4096).optional(),
+  caption: z.string().max(4096).optional(),
+  ...fileFields,
+});
+
+const message = z.object({
+  message_id: z.number().int(),
+  from: user.optional(),
+  chat,
+  date: z.number().int().nonnegative(),
+  // Больше 100 элементов разметки (ссылки, хештеги): лишние отбрасываются, сообщение не теряется (проверка C2).
+  entities: z.array(entity).optional().transform((a) => a?.slice(0, 100)),
+  caption_entities: z.array(entity).optional().transform((a) => a?.slice(0, 100)),
+  migrate_to_chat_id: z.number().int().optional(),
+  text: z.string().max(4096).optional(),
+  // Подписчики Telegram Premium присылают подписи длиннее 1024 знаков (проверка C1, В2).
+  caption: z.string().max(4096).optional(),
+  reply_to_message: replied.optional(),
+  contact: z.object({ phone_number: z.string().max(32), user_id: z.number().int().optional() }).optional(),
+  ...fileFields,
   forward_origin: z
     .object({
       type: z.string().max(32),
@@ -58,6 +75,10 @@ const message = z.object({
 export const telegramChannelUpdate = z.object({
   update_id: z.number().int().nonnegative(),
   message: message.optional(),
+  // Бота добавили в группу, удалили или изменили его права (веха C2).
+  my_chat_member: z
+    .object({ chat, from: user, date: z.number().int().nonnegative(), new_chat_member: z.object({ status: z.string().max(32), user }) })
+    .optional(),
   callback_query: z
     .object({
       id: z.string().min(1).max(64),
@@ -91,7 +112,7 @@ function senderOf(u: TgUser): InboundEvent['sender'] {
 
 type Msg = z.infer<typeof message>;
 
-function fileOf(m: Msg): { file: NonNullable<InboundEvent['file']>; voice: boolean } | null {
+function fileOf(m: Pick<Msg, 'message_id' | 'photo' | 'voice' | 'document' | 'audio' | 'video'>): { file: NonNullable<InboundEvent['file']>; voice: boolean } | null {
   const largest = m.photo?.at(-1);
   if (largest) return { file: { externalFileId: largest.file_id, name: `photo-${m.message_id}.jpg`, mime: 'image/jpeg', ...(largest.file_size !== undefined ? { size: largest.file_size } : {}) }, voice: false };
   if (m.voice) return { file: { externalFileId: m.voice.file_id, name: `voice-${m.message_id}.ogg`, mime: 'audio/ogg', ...(m.voice.file_size !== undefined ? { size: m.voice.file_size } : {}) }, voice: true };
@@ -125,12 +146,38 @@ function commandOf(text: string): { name: string; arg?: string } | null {
   return { name: (match[1] as string).toLowerCase(), ...(arg ? { arg: cut(arg, 100) } : {}) };
 }
 
+/** Упомянутые имена из разметки сообщения: "@имя" без знака, в нижнем регистре. */
+function mentionsOf(text: string | undefined, entities: z.infer<typeof entity>[] | undefined): string[] {
+  if (!text || !entities) return [];
+  return entities
+    .filter((e) => e.type === 'mention')
+    .map((e) => text.slice(e.offset, e.offset + e.length).replace(/^@/, '').toLowerCase())
+    .filter((name) => /^[a-z0-9_]{3,64}$/.test(name));
+}
+
 /** Обновление Telegram в общем виде. Сообщение бота, канала и всё, что портал не принимает: пустой список. */
 export function parseTelegramUpdate(raw: unknown): InboundEvent[] {
   const parsed = telegramChannelUpdate.safeParse(raw);
   if (!parsed.success) return [];
   const update = parsed.data;
   const eventId = String(update.update_id);
+  const member = update.my_chat_member;
+  if (member) {
+    // Личный диалог: блокировка бота приходит отказом 403 при отправке (C0), здесь не разбирается.
+    if (member.chat.type === 'private') return [];
+    return [
+      {
+        externalEventId: eventId,
+        threadExternalId: String(member.chat.id),
+        threadKind: 'group',
+        sender: senderOf(member.from),
+        kind: 'membership',
+        membership: { status: member.new_chat_member.status },
+        ...(member.chat.title ? { chatTitle: cut(member.chat.title, 100) } : {}),
+        occurredAt: new Date(member.date * 1000),
+      },
+    ];
+  }
   const cb = update.callback_query;
   if (cb) {
     if (cb.from.is_bot) return [];
@@ -152,6 +199,9 @@ export function parseTelegramUpdate(raw: unknown): InboundEvent[] {
   }
   const m = update.message;
   if (!m?.from || m.from.is_bot) return [];
+  const r = m.reply_to_message;
+  const rFile = r ? fileOf(r) : null;
+  const rText = r?.text ?? r?.caption;
   const base = {
     externalEventId: eventId,
     externalMessageId: String(m.message_id),
@@ -159,8 +209,20 @@ export function parseTelegramUpdate(raw: unknown): InboundEvent[] {
     threadKind: m.chat.type === 'private' ? ('private' as const) : ('group' as const),
     sender: senderOf(m.from),
     occurredAt: new Date(m.date * 1000),
-    ...(m.reply_to_message ? { replyToExternalId: String(m.reply_to_message.message_id) } : {}),
+    ...(m.chat.title ? { chatTitle: cut(m.chat.title, 100) } : {}),
+    ...(r ? { replyToExternalId: String(r.message_id) } : {}),
+    ...(r?.from
+      ? {
+          replied: {
+            externalMessageId: String(r.message_id),
+            sender: { externalId: String(r.from.id), displayName: telegramDisplayName(r.from), isBot: r.from.is_bot },
+            ...(rText !== undefined ? { text: rText } : {}),
+            ...(rFile ? { file: rFile.file } : {}),
+          },
+        }
+      : {}),
   };
+  if (m.migrate_to_chat_id !== undefined) return [{ ...base, kind: 'migrate', migrateTo: String(m.migrate_to_chat_id) }];
   const forwarded = forwardedOf(m);
   if (m.contact) {
     // Свой номер: контакт с user_id отправителя (Telegram подтвердил номер). Чужой контакт номера не даёт (C-T4).
@@ -168,8 +230,9 @@ export function parseTelegramUpdate(raw: unknown): InboundEvent[] {
     return [{ ...base, kind: 'contact', sender: { ...base.sender, ...(own ? { phone: own } : {}) } }];
   }
   const text = m.text ?? m.caption;
+  const mentions = m.text ? mentionsOf(m.text, m.entities) : mentionsOf(m.caption, m.caption_entities);
   const command = !forwarded && m.text ? commandOf(m.text) : null;
-  if (command) return [{ ...base, kind: 'command', command }];
+  if (command) return [{ ...base, kind: 'command', command, ...(mentions.length > 0 ? { mentions } : {}) }];
   const file = fileOf(m);
   return [
     {
@@ -178,6 +241,7 @@ export function parseTelegramUpdate(raw: unknown): InboundEvent[] {
       ...(text !== undefined ? { text } : {}),
       ...(file ? { file: file.file } : {}),
       ...(forwarded ? { forwarded } : {}),
+      ...(mentions.length > 0 ? { mentions } : {}),
     },
   ];
 }

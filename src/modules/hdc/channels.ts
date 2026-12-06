@@ -36,13 +36,19 @@ export type AiChannelAnswer = { solutionTitle: string; lines: string[]; articleN
 
 /** Ответ сотрудника в выбранный канал (CH-11): строка очереди в транзакции ответа. null: канал недоступен. */
 export interface ReplyChannels {
-  enqueueReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; threadId: string; locale: 'ru' | 'uz' | 'en' }): Promise<{ outboxId: string } | null>;
+  /** visibility: видимость обращения; в группу проекта уходит только обращение с видимостью "организация" (C2). */
+  enqueueReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; threadId: string; locale: 'ru' | 'uz' | 'en'; visibility?: 'org' | 'private'; orgId?: string }): Promise<{ outboxId: string } | null>;
   /**
    * Ответ AI-помощника решением в канал последнего сообщения клиента (веха C1, CH-23; план C1, решение 8). Текст
    * собирается из опубликованного решения (заголовок и шаги, как в письме), под ним кнопки "Помогло", "Не помогло",
    * "Нужен сотрудник". Канала нет или он недоступен: null.
    */
-  enqueueAiReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; locale: 'ru' | 'uz' | 'en'; answer: AiChannelAnswer }): Promise<{ outboxId: string } | null>;
+  enqueueAiReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; locale: 'ru' | 'uz' | 'en'; answer: AiChannelAnswer; visibility?: 'org' | 'private'; orgId?: string }): Promise<{ outboxId: string } | null>;
+  /**
+   * Смена статуса в цепочку обращения в группе проекта (веха C2, CH-28; SC2): "решено", "закрыто". Только группы,
+   * где обращение создано, и только обращение с видимостью "организация".
+   */
+  enqueueGroupStatusTx(tx: Tx, input: { ticketId: string; number: number; status: 'resolved' | 'closed'; visibility: 'org' | 'private'; orgId: string }): Promise<void>;
 }
 
 const shared = globalThis as typeof globalThis & { __hubThreadSender?: ThreadSender; __hubReplyChannels?: ReplyChannels };

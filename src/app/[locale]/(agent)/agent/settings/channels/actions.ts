@@ -4,12 +4,13 @@ import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { connectTelegram, createTestChannel, isHdhError, setChannelStatus } from '@/modules/hdh/api/accounts';
+import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
 // раз проверяют политики базы. Адрес вебхука заглушки возвращается только в ответе на создание и показывается один раз.
 
-const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable']);
+const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable']);
 
 export type CreateChannelState = { error?: string; created?: { webhookPath: string } };
 
@@ -33,6 +34,32 @@ export async function createTestChannelAction(_previous: CreateChannelState, for
   } catch (error) {
     return { error: codeOf(error) };
   }
+}
+
+/** Группы проектов (веха C2, CH-24): привязка, отвязка и язык бота; care и admin. */
+async function groupAction(done: string, run: (staff: Awaited<ReturnType<typeof requireStaffActor>>) => Promise<void>): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin', 'care'] });
+  const locale = await getLocale();
+  let outcome = `done=${done}`;
+  try {
+    await run(staff);
+  } catch (error) {
+    const code = codeOf(error);
+    outcome = `error=${code === 'forbidden' ? 'group_forbidden' : 'group_unavailable'}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}#groups`);
+}
+
+export async function bindGroupAction(form: FormData): Promise<void> {
+  await groupAction('groupLinked', (staff) => bindGroup(staff, { threadId: text(form, 'threadId'), orgId: text(form, 'orgId') }));
+}
+
+export async function unbindGroupAction(form: FormData): Promise<void> {
+  await groupAction('groupUnlinked', (staff) => unbindGroup(staff, { threadId: text(form, 'threadId') }));
+}
+
+export async function setGroupLangAction(form: FormData): Promise<void> {
+  await groupAction('groupLang', (staff) => setGroupLang(staff, { threadId: text(form, 'threadId'), lang: text(form, 'lang') }));
 }
 
 /** "Подключить Telegram" и "Переподключить" (веха C1, план C1, решение 1). */

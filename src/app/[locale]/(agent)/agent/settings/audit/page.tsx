@@ -21,7 +21,7 @@ export const generateMetadata = localizedTitle('agent.settings.audit.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
-const OBJECT_TYPES = ['staff', 'server', 'membership', 'invitation', 'user', 'session', 'organization', 'ticket', 'attachment', 'module', 'sla_policy', 'business_calendar', 'rule', 'webhook', 'macro', 'dev_task', 'metrics', 'ops_backup', 'agent_token', 'kb_export', 'kb_import', 'kb_import_item', 'kb_media', 'channel_account'] as const;
+const OBJECT_TYPES = ['staff', 'server', 'membership', 'invitation', 'user', 'session', 'organization', 'ticket', 'attachment', 'module', 'sla_policy', 'business_calendar', 'rule', 'webhook', 'macro', 'dev_task', 'metrics', 'ops_backup', 'agent_token', 'kb_export', 'kb_import', 'kb_import_item', 'kb_media', 'channel_account', 'channel_thread'] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Дата из поля формы как начало или конец дня в часовом поясе портала. */

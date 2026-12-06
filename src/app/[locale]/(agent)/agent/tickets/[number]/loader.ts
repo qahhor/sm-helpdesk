@@ -63,7 +63,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   // Каналы для ответа (веха C0, 19.14): диалоги обращения и личные диалоги автора. В объединённое не отвечают.
   const channels =
     canWrite && ticket.mergedInto === null
-      ? await replyChannelChoice(staff.actor, { ticketId: ticket.ticketId, authorId: ticket.author.id, lastClientFromChannel: ticket.lastClientFromChannel })
+      ? await replyChannelChoice(staff.actor, { ticketId: ticket.ticketId, authorId: ticket.author.id, lastClientFromChannel: ticket.lastClientFromChannel, visibility: ticket.visibility, ...(ticket.org ? { orgId: ticket.org.orgId } : {}) })
       : { options: [], defaultThreadId: null };
   return {
     ticket,

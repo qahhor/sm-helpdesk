@@ -45,8 +45,8 @@ export interface TelegramBot {
   getFile(fileId: string): Promise<{ filePath: string | null; fileSize: number | null }>;
   /** Содержимое файла не больше maxBytes; больше предела: null. Сбой сети или ответ не 200: TelegramError. */
   downloadFile(filePath: string, maxBytes: number): Promise<Uint8Array | null>;
-  /** Список команд меню бота на языке (без языка: для всех остальных). */
-  setMyCommands(commands: { command: string; description: string }[], languageCode?: string): Promise<void>;
+  /** Список команд меню бота на языке (без языка: для всех остальных); scope: личные диалоги или группы (веха C2). */
+  setMyCommands(commands: { command: string; description: string }[], languageCode?: string, scope?: 'all_private_chats' | 'all_group_chats'): Promise<void>;
   /** Обновления без вебхука (только вне production, команда hub telegram:poll, решение 0262). */
   getUpdates(offset: number, timeoutSec: number): Promise<unknown[]>;
   deleteWebhook(): Promise<void>;
@@ -210,7 +210,8 @@ export function createTelegramBot(cfg: Config): TelegramBot {
       return messageIdOf('sendDocument', await call('sendDocument', form, FILE_TIMEOUT_MS));
     },
     async setWebhook(url, webhookSecret) {
-      await call('setWebhook', { url, secret_token: webhookSecret ?? secret, allowed_updates: ['message', 'callback_query'] });
+      // my_chat_member: бота добавили в группу или удалили из неё (веха C2).
+      await call('setWebhook', { url, secret_token: webhookSecret ?? secret, allowed_updates: ['message', 'callback_query', 'my_chat_member'] });
     },
     async answerCallback(callbackId) {
       await call('answerCallbackQuery', { callback_query_id: callbackId });
@@ -235,11 +236,11 @@ export function createTelegramBot(cfg: Config): TelegramBot {
         return readLimited(response, maxBytes);
       });
     },
-    async setMyCommands(commands, languageCode) {
-      await call('setMyCommands', { commands, ...(languageCode ? { language_code: languageCode } : {}) });
+    async setMyCommands(commands, languageCode, scope) {
+      await call('setMyCommands', { commands, ...(languageCode ? { language_code: languageCode } : {}), ...(scope ? { scope: { type: scope } } : {}) });
     },
     async getUpdates(offset, timeoutSec) {
-      const result = await call<unknown[]>('getUpdates', { offset, timeout: timeoutSec, allowed_updates: ['message', 'callback_query'] }, (timeoutSec + 10) * 1000);
+      const result = await call<unknown[]>('getUpdates', { offset, timeout: timeoutSec, allowed_updates: ['message', 'callback_query', 'my_chat_member'] }, (timeoutSec + 10) * 1000);
       return Array.isArray(result) ? result : [];
     },
     async deleteWebhook() {
@@ -263,7 +264,7 @@ export class MemoryTelegramBot implements TelegramBot {
   readonly documents: { chatId: string; name: string; mime: string; size: number; caption?: string; messageId: number }[] = [];
   readonly answered: string[] = [];
   readonly webhooks: { url: string; secret: string }[] = [];
-  readonly commands: { languageCode: string | null; commands: { command: string; description: string }[] }[] = [];
+  readonly commands: { languageCode: string | null; scope: string | null; commands: { command: string; description: string }[] }[] = [];
   /** Файлы для getFile и downloadFile: идентификатор файла Telegram, путь и содержимое. */
   readonly files = new Map<string, { path: string; data: Uint8Array }>();
   /** Код ответа следующей неудачной отправки; null: Telegram не ответил. undefined: отправка удаётся. */
@@ -317,8 +318,8 @@ export class MemoryTelegramBot implements TelegramBot {
     return file && file.data.byteLength <= maxBytes ? file.data : null;
   }
 
-  async setMyCommands(commands: { command: string; description: string }[], languageCode?: string) {
-    this.commands.push({ languageCode: languageCode ?? null, commands });
+  async setMyCommands(commands: { command: string; description: string }[], languageCode?: string, scope?: string) {
+    this.commands.push({ languageCode: languageCode ?? null, scope: scope ?? null, commands });
   }
 
   async getUpdates() {

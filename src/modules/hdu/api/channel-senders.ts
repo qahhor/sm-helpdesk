@@ -2,7 +2,7 @@ import 'server-only';
 import * as z from 'zod';
 import { and, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
-import { type ChannelSender, channelVerifiedTx, resolveChannelSenderTx } from '../core/channel-senders';
+import { type ChannelSender, channelVerifiedTx, groupAuthorTx, resolveChannelSenderTx } from '../core/channel-senders';
 import { contactIdentities } from '../schema';
 import { matchPhoneTx, saveMessengerPhoneTx } from '../core/phones';
 
@@ -51,4 +51,10 @@ export async function channelOwnerInTx(tx: Tx, kind: 'telegram' | 'whatsapp' | '
 /** Привязка аккаунта канала без создания гостя (веха C1: меню после привязки кодом). */
 export async function channelVerified(kind: 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'test', externalId: string): Promise<'linked' | 'phone_match' | 'none' | null> {
   return channelVerifiedTx(input.shape.kind.parse(kind), input.shape.externalId.parse(externalId));
+}
+
+/** Автор обращения из группы проекта (веха C2): пользователь или гость организации группы. Сотрудник: staff. */
+export async function groupAuthor(value: { orgId: string; externalId: string; displayName?: string }): Promise<{ userId: string; unconfirmed?: true } | 'staff' | 'unconfirmed'> {
+  const parsed = z.object({ orgId: z.uuid(), externalId: z.string().regex(/^[0-9]{1,20}$/), displayName: z.string().max(200).optional() }).parse(value);
+  return groupAuthorTx({ orgId: parsed.orgId, externalId: parsed.externalId, ...(parsed.displayName !== undefined ? { displayName: parsed.displayName } : {}) });
 }

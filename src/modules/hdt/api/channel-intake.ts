@@ -32,13 +32,14 @@ const files = z.array(file).max(MAX_FILES_PER_MESSAGE);
 const newInput = z.object({
   orgId: uuid,
   authorId: uuid,
-  sender: z.enum(['linked', 'phone_match', 'guest']),
+  sender: z.enum(['linked', 'phone_match', 'guest', 'group']),
   locale: z.enum(['ru', 'uz', 'en']),
   title: z.string().trim().min(1).max(200),
   body,
   source,
   files,
   impact: z.enum(IMPACTS).optional(),
+  unconfirmed: z.boolean().optional(),
 });
 const replyInput = z.object({ ticketId: uuid, orgId: uuid, authorId: uuid, body, source, files });
 
@@ -50,7 +51,7 @@ export async function appendChannelMessage(actor: SystemActor, input: ChannelRep
   return appendTx(actor, replyInput.parse(input), hooks);
 }
 
-export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number; authorType: string } | null> {
+export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number; authorType: string; visibility: 'org' | 'private' } | null> {
   return messageTx(actor, uuid.parse(messageId), uuid.parse(ticketId));
 }
 

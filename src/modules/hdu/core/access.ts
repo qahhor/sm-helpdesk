@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, eq, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, notInArray, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { memberships, organizations, servers, staff } from '../schema';
 
@@ -17,7 +17,8 @@ import { memberships, organizations, servers, staff } from '../schema';
 /** Условие для запроса, в котором есть memberships, organizations и servers (см. signInMemberships). */
 export const signInMembership: SQL = and(
   eq(memberships.state, 'active'),
-  ne(memberships.source, 'guest'),
+  // Гость из письма и участник группы Telegram (веха C2) входа не получают.
+  notInArray(memberships.source, ['guest', 'channel']),
   eq(organizations.state, 'active'),
   eq(servers.state, 'active'),
   sql`not exists (select 1 from ${staff} where ${staff.userId} = ${memberships.userId})`,

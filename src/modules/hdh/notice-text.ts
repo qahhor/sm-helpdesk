@@ -54,8 +54,24 @@ export type ChannelNotice =
   | { notice: 'forward_created_guest'; number: number }
   | { notice: 'forward_expired' }
   | { notice: 'forward_hidden' }
-  | { notice: 'forward_failed' };
+  | { notice: 'forward_failed' }
+  // Группы проектов (веха C2; CH-24, CH-25, CH-28, CH-55).
+  | { notice: 'group_hello' }
+  | { notice: 'group_admin' }
+  | { notice: 'group_unbound' }
+  | { notice: 'group_ticket_how' }
+  | { notice: 'group_not_client' }
+  | { notice: 'group_created'; number: number }
+  | { notice: 'group_connect'; title: string; threadId: string }
+  | { notice: 'group_connect_sent' }
+  | { notice: 'group_linked'; org: string }
+  | { notice: 'group_unlinked' }
+  | { notice: 'group_status'; number: number; status: 'resolved' | 'closed' }
+  | { notice: 'group_exists'; number: number }
+  | { notice: 'group_unconfirmed' };
 
+/** Команда создания обращения в группе (CH-25): подставляется в тексты, слово команды не переводится. */
+const GROUP_TICKET_COMMAND = '/ticket';
 const IMPACT_KEYS = ['blocker', 'major', 'minor', 'question'] as const;
 
 /** Кнопка "Не нашёл" для пересланного сообщения, если автор известен по аккаунту Telegram (решение 12). */
@@ -191,17 +207,59 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
       return { text: t('forward.hidden') };
     case 'forward_failed':
       return { text: t('forward.failed') };
+    case 'group_hello':
+      return { text: t('group.hello') };
+    case 'group_admin':
+      return { text: t('group.admin') };
+    case 'group_unbound':
+      return { text: t('group.unbound') };
+    case 'group_ticket_how':
+      return { text: t('group.ticketHow', { command: GROUP_TICKET_COMMAND }) };
+    case 'group_not_client':
+      return { text: t('group.notClient', { command: GROUP_TICKET_COMMAND }) };
+    case 'group_created':
+      return { text: t('group.created', { number: notice.number }), link: portal(notice.number) };
+    case 'group_connect':
+      return {
+        text: t('group.connect', { title: shortTitle(notice.title || t('group.untitled')) }),
+        link: { text: t('group.connectButton'), url: `${hubUrl}/${locale}/agent/settings/channels?group=${notice.threadId}#groups` },
+      };
+    case 'group_connect_sent':
+      return { text: t('group.connectSent') };
+    case 'group_linked':
+      return { text: t('group.linked', { org: shortTitle(notice.org), command: GROUP_TICKET_COMMAND }) };
+    case 'group_unlinked':
+      return { text: t('group.unlinked') };
+    case 'group_exists':
+      return { text: t('group.exists', { number: notice.number }), link: portal(notice.number) };
+    case 'group_unconfirmed':
+      return { text: t('group.unconfirmed') };
+    case 'group_status':
+      return { text: t(notice.status === 'resolved' ? 'group.resolved' : 'group.closed', { number: notice.number }), link: portal(notice.number) };
   }
 }
 
 /** Команды меню бота (CH-22) в порядке показа. Описания из messages/*.json (channels.bot.commands). */
 export const BOT_MENU_COMMANDS = ['new', 'my', 'status', 'lang', 'help', 'unlink', 'login'] as const;
 
-/** Меню команд бота на каждом языке портала и по умолчанию (русский) для остальных языков Telegram. */
-export function telegramCommandMenus(): { languageCode: Locale | null; commands: { command: string; description: string }[] }[] {
-  const menu = (locale: Locale) => {
+/** Команды меню бота в группах (веха C2): обращение ответом на сообщение и привязка группы. */
+export const GROUP_MENU_COMMANDS = ['ticket', 'connect'] as const;
+
+/**
+ * Меню команд бота на каждом языке портала и по умолчанию (русский) для остальных языков Telegram: свои списки для
+ * личных диалогов и для групп (проверка C2: команды личного диалога в группе не работают).
+ */
+export function telegramCommandMenus(): { languageCode: Locale | null; scope: 'all_private_chats' | 'all_group_chats'; commands: { command: string; description: string }[] }[] {
+  const menu = (locale: Locale, list: readonly string[]) => {
     const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot.commands' });
-    return BOT_MENU_COMMANDS.map((command) => ({ command, description: t(command) }));
+    return list.map((command) => ({ command, description: t(command as 'new') }));
   };
-  return [{ languageCode: null, commands: menu('ru') }, ...(['ru', 'uz', 'en'] as const).map((locale) => ({ languageCode: locale, commands: menu(locale) }))];
+  const scopes = [
+    ['all_private_chats', BOT_MENU_COMMANDS],
+    ['all_group_chats', GROUP_MENU_COMMANDS],
+  ] as const;
+  return scopes.flatMap(([scope, list]) => [
+    { languageCode: null, scope, commands: menu('ru', list) },
+    ...(['ru', 'uz', 'en'] as const).map((locale) => ({ languageCode: locale, scope, commands: menu(locale, list) })),
+  ]);
 }

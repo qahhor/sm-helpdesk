@@ -21,7 +21,7 @@ test('состав групп этапа 1 и вехи, в которых пун
     knowledge: ['solutions:M5', 'kb:K1', 'kbTasks:K2', 'candidates:M5c', 'problems:M5c', 'codeKnowledge:M8c', 'kbSpaces:K0'],
     clients: ['organizations:M1', 'ideas:M7', 'announcements:M5c', 'releases:K6'],
     analytics: ['metrics:M8', 'digests:M8b', 'aiReview:M5b'],
-    settings: ['all:M1'],
+    settings: ['all:M1', 'telegramGroups:M1'],
   });
 });
 
@@ -80,10 +80,11 @@ test('веха K2: "Мои задачи" базы знаний видит каж
   for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) expect(visibleItems(knowledge, ENABLED_MILESTONES, role).map((i) => i.href), role).toContain('/agent/kb/tasks');
 });
 
-test('пункт "Все настройки" виден только администратору', () => {
+test('пункт "Все настройки" виден только администратору, "Группы Telegram" сотруднику поддержки (веха C2)', () => {
   const settings = AGENT_NAV_GROUPS.find((g) => g.key === 'settings')!;
   expect(visibleItems(settings, ENABLED_MILESTONES, 'admin').map((i) => i.key)).toEqual(['all']);
-  for (const role of ['agent_l1', 'agent_l2', 'care', 'product'] as const) expect(visibleItems(settings, ENABLED_MILESTONES, role)).toEqual([]);
+  expect(visibleItems(settings, ENABLED_MILESTONES, 'care').map((i) => i.key)).toEqual(['telegramGroups']);
+  for (const role of ['agent_l1', 'agent_l2', 'product'] as const) expect(visibleItems(settings, ENABLED_MILESTONES, role)).toEqual([]);
 });
 
 test('у каждой группы и каждого пункта есть подпись на трёх языках', () => {

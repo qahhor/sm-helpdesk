@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import pg from 'pg';
 import { signInAs, signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { E2E_TELEGRAM_KEY, ensureTelegramAccount } from './helpers/telegram';
 import { signInStaff, staffAccount } from './helpers/staff';
 
 // Приёмка вехи M1 (строка M1 раздела 16.2 ТЗ): клиент входит через ложный OIDC и организация создаётся сама,
@@ -87,13 +88,15 @@ test('страницы входа и кабинета отвечают с заг
   expect(portal.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
 });
 
-test('вебхук бота без секретного заголовка отклоняется', async ({ request }) => {
-  expect((await request.post('/api/webhooks/telegram', { data: { update_id: 1 } })).status()).toBe(401);
-  const wrong = await request.post('/api/webhooks/telegram', {
+test('вебхук бота без секретного заголовка и с чужим ключом отклоняется одинаково (веха C2: адрес с ключом)', async ({ request }) => {
+  await ensureTelegramAccount();
+  expect((await request.post(`/api/webhooks/channels/${E2E_TELEGRAM_KEY}`, { data: { update_id: 1 } })).status()).toBe(404);
+  const wrong = await request.post(`/api/webhooks/channels/${E2E_TELEGRAM_KEY}`, {
     data: { update_id: 1 },
     headers: { 'x-telegram-bot-api-secret-token': 'wrong-secret-0123456789abcdef0123456789' },
   });
-  expect(wrong.status()).toBe(401);
+  expect(wrong.status()).toBe(404);
+  expect((await request.post('/api/webhooks/telegram', { data: { update_id: 1 } })).status()).toBe(404);
 });
 
 test('настройки рабочего места закрыты для всех, кроме администратора', async ({ page }) => {

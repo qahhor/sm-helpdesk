@@ -161,10 +161,11 @@ export async function recordGuestMergesTx(tx: Tx, address: string, userId: strin
  */
 export async function recordGuestMergeTx(tx: Tx, guestUserId: string, userId: string): Promise<boolean> {
   if (guestUserId === userId) return false;
+  // Гость из письма или канала и участник группы Telegram (веха C2): учётные записи без входа.
   const guest = await tx
     .select({ id: authUser.id })
     .from(authUser)
-    .innerJoin(memberships, and(eq(memberships.userId, authUser.id), eq(memberships.source, 'guest')))
+    .innerJoin(memberships, and(eq(memberships.userId, authUser.id), inArray(memberships.source, ['guest', 'channel'])))
     .where(and(eq(authUser.id, guestUserId), eq(authUser.emailVerified, false)))
     .limit(1);
   if (guest.length === 0) return false;
@@ -196,6 +197,16 @@ export async function pendingGuestMergesTx(limit: number): Promise<{ mergeId: st
 /** Слияние применено: гость больше нигде не участник (его членства passive), отметка применения. */
 export async function finishGuestMergeTx(mergeId: string, guestUserId: string): Promise<void> {
   await withIdentity(SYSTEM, async (tx) => {
+    // Участие гостя в группах проектов (веха C2) переходит к пользователю тем же членством без входа: его обращения
+    // из групп остаются видны ему в цепочке группы и ответы в группе принимаются.
+    const merge = (await tx.select({ userId: guestMerges.userId }).from(guestMerges).where(eq(guestMerges.mergeId, mergeId)).limit(1))[0];
+    if (merge) {
+      const channels = await tx.select({ orgId: memberships.orgId, role: memberships.role }).from(memberships).where(and(eq(memberships.userId, guestUserId), eq(memberships.source, 'channel'), eq(memberships.state, 'active')));
+      for (const row of channels) {
+        const added = await tx.insert(memberships).values({ orgId: row.orgId, userId: merge.userId, role: row.role, source: 'channel' }).onConflictDoNothing().returning({ userId: memberships.userId });
+        if (added.length > 0) await writeAudit(tx, { action: 'member.joined', objectType: 'membership', objectId: merge.userId, orgId: row.orgId, diff: { role: row.role, source: 'channel', from: 'merge' } });
+      }
+    }
     await tx.update(memberships).set({ state: 'passive' }).where(and(eq(memberships.userId, guestUserId), eq(memberships.state, 'active')));
     await writeAudit(tx, { action: 'guest.merged', objectType: 'user', objectId: guestUserId, diff: { mergeId } });
   });

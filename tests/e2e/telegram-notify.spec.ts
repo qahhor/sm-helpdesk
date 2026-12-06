@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { lastBotMessage, MOCK_TELEGRAM, sendTelegramUpdate, TELEGRAM_WEBHOOK_SECRET, uniqueTelegramId } from './helpers/telegram';
+import { lastBotMessage, MOCK_TELEGRAM, postTelegramUpdate, sendTelegramUpdate, uniqueTelegramId } from './helpers/telegram';
 
 // Приёмка вехи M4b (раздел 16.2 ТЗ): пользователь без email привязывает Telegram, получает уведомление об ответе
 // и входит по ссылке из бота, когда вход через Smartup недоступен. Повторная доставка события не создаёт второе
@@ -27,16 +27,9 @@ async function linkCode(page: Page): Promise<string> {
   return new URL(response.headers().location ?? '').searchParams.get('start') ?? '';
 }
 
-/** То же событие Telegram дважды: как повторная доставка вебхука. */
+/** То же событие Telegram дважды: как повторная доставка вебхука (адрес с ключом аккаунта бота, веха C2). */
 async function postTwice(update: unknown): Promise<void> {
-  for (let i = 0; i < 2; i++) {
-    const response = await fetch('http://localhost:3100/api/webhooks/telegram', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': TELEGRAM_WEBHOOK_SECRET },
-      body: JSON.stringify(update),
-    });
-    expect(response.status).toBe(200);
-  }
+  for (let i = 0; i < 2; i++) await postTelegramUpdate(update);
 }
 
 test('сценарий M4b: клиент без email привязывает Telegram, ответ приходит одним сообщением, вход из бота без Smartup', async ({ page, browser }) => {
@@ -109,7 +102,10 @@ test('сценарий M4b: клиент без email привязывает Tel
   const before = (await sentTo(telegramId)).length;
   const from = { id: telegramId, is_bot: false, first_name: 'Тест', username: `e2e${telegramId}` };
   const updateId = Number(`7${String(Date.now()).slice(-9)}`);
-  await postTwice({ update_id: updateId, message: { message_id: 1, from, chat: { id: telegramId, type: 'private' }, text: '/lang' } });
+  await postTwice({ update_id: updateId, message: { message_id: 1, from, chat: { id: telegramId, type: 'private' }, date: Math.floor(Date.now() / 1000), text: '/lang' } });
+  // Разбор идёт в фоновом процессе: ждём ответа, затем убеждаемся, что второго нет.
+  await expect.poll(async () => (await sentTo(telegramId)).length, { timeout: 20_000 }).toBe(before + 1);
+  await new Promise((resolve) => setTimeout(resolve, 3_000));
   expect((await sentTo(telegramId)).length).toBe(before + 1);
 
   // Вход по ссылке из бота в новом браузере, где сервер Smartup недоступен.

@@ -7,8 +7,8 @@ import { type ReplyChannelChoice, type ReplyChannelOption, replyChannelChoice as
 
 export type { ReplyChannelChoice, ReplyChannelOption };
 
-const input = z.object({ ticketId: z.uuid(), authorId: z.uuid(), lastClientFromChannel: z.boolean() }).strict();
+const input = z.object({ ticketId: z.uuid(), authorId: z.uuid(), lastClientFromChannel: z.boolean(), visibility: z.enum(['org', 'private']).optional(), orgId: z.uuid().optional() }).strict();
 
-export async function replyChannelChoice(actor: StaffActor, value: { ticketId: string; authorId: string; lastClientFromChannel: boolean }): Promise<ReplyChannelChoice> {
+export async function replyChannelChoice(actor: StaffActor, value: { ticketId: string; authorId: string; lastClientFromChannel: boolean; visibility?: 'org' | 'private'; orgId?: string }): Promise<ReplyChannelChoice> {
   return choiceTx(actor, input.parse(value));
 }

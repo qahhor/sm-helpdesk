@@ -27,10 +27,11 @@ export type ChannelIntakeHooks = {
   record(tx: Tx, out: { ticketId: string; number: number; messageId: string | null; dueOn?: Date | null }): Promise<void>;
 };
 
-export type ChannelSenderKind = 'linked' | 'phone_match' | 'guest';
+/** group: автор из группы проекта (веха C2): видимость "организация", AI-помощник отвечает. */
+export type ChannelSenderKind = 'linked' | 'phone_match' | 'guest' | 'group';
 
 /** Обращение для правил выбора (19.6) и команд канала: без текста, только номер, тема, состояние. */
-export type ChannelTicketBrief = { ticketId: string; number: number; title: string; status: TicketStatus; orgId: string; authorId: string; modifiedOn: Date; mergedIntoId: string | null };
+export type ChannelTicketBrief = { ticketId: string; number: number; title: string; status: TicketStatus; orgId: string; authorId: string; modifiedOn: Date; mergedIntoId: string | null; visibility: Visibility };
 
 const BRIEF = {
   ticketId: tickets.ticketId,
@@ -41,6 +42,7 @@ const BRIEF = {
   authorId: tickets.authorId,
   modifiedOn: tickets.modifiedOn,
   mergedIntoId: tickets.mergedIntoId,
+  visibility: tickets.visibility,
 };
 
 /** Обращения по идентификаторам от имени системы: правила выбора обращения для диалога канала. */
@@ -68,11 +70,11 @@ export async function ownTicketBriefs(client: ClientActor, opts: { number?: numb
  * Публичное сообщение сотрудника, AI или системы для отправки в канал (CH-11): текст и число файлов. Заметка,
  * сообщение клиента и чужое обращение: null. Текст берётся в момент отправки, в очереди его нет.
  */
-export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number; authorType: string } | null> {
+export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number; authorType: string; visibility: Visibility } | null> {
   return withActor(actor, async (tx) => {
     const row = (
       await tx
-        .select({ body: ticketMessages.body, internal: ticketMessages.isInternal, authorType: ticketMessages.authorType, number: tickets.number, orgId: tickets.orgId })
+        .select({ body: ticketMessages.body, internal: ticketMessages.isInternal, authorType: ticketMessages.authorType, number: tickets.number, orgId: tickets.orgId, visibility: tickets.visibility })
         .from(ticketMessages)
         .innerJoin(tickets, eq(tickets.ticketId, ticketMessages.ticketId))
         .where(and(eq(ticketMessages.messageId, messageId), eq(ticketMessages.ticketId, ticketId)))
@@ -80,7 +82,7 @@ export async function messageForChannel(actor: SystemActor, messageId: string, t
     )[0];
     if (!row || row.internal || row.authorType === 'client') return null;
     const files = (await tx.select({ n: sql<number>`count(*)::int` }).from(attachments).where(and(eq(attachments.messageId, messageId), eq(attachments.isInternal, false))))[0]?.n ?? 0;
-    return { body: row.body, number: row.number, orgId: row.orgId, files, authorType: row.authorType };
+    return { body: row.body, number: row.number, orgId: row.orgId, files, authorType: row.authorType, visibility: row.visibility };
   });
 }
 
@@ -150,6 +152,8 @@ export type NewChannelTicket = {
   files: IntakeFile[];
   /** Влияние, которое клиент выбрал кнопкой (веха C1, CH-23). Нет: "неудобство", как у письма. */
   impact?: Impact;
+  /** Автор из группы опознан только по номеру (веха C2): пометка "отправитель не подтверждён". */
+  unconfirmed?: boolean;
 };
 
 /**
@@ -172,7 +176,7 @@ export async function newChannelTicket(actor: SystemActor, input: NewChannelTick
       body: input.body,
       locale: input.locale,
       visibility,
-      senderUnconfirmed: input.sender === 'phone_match',
+      senderUnconfirmed: input.sender === 'phone_match' || input.unconfirmed === true,
       source: input.source,
       ...(input.impact ? { impact: input.impact } : {}),
     });

@@ -70,6 +70,10 @@ export const AUDIT_ACTIONS = [
   'channel.account_changed',
   // Аккаунт канала опознан по номеру телефона (веха C1, CH-15): привязка phone_match.
   'channel.phone_matched',
+  // Группа проекта привязана к организации, отвязана, изменён язык бота (веха C2, CH-24, C-T5).
+  'channel.group_linked',
+  'channel.group_unlinked',
+  'channel.group_changed',
   'user.signed_in_telegram',
   // Вход клиента любым способом (волна 1, задача 8). Способ в описании: smartup, email_link, invitation, telegram.
   'user.signed_in',

@@ -51,6 +51,8 @@ export const ticketChannelLinks = pgTable('hdh_ticket_links', {
   rootExternalMessageId: text('root_external_message_id'),
   isActive: boolean('is_active').notNull().default(true),
   ...stampColumns,
+  /** Миграция 0267 (веха C2): ответ AI-помощника ушёл в эту группу, второй не уходит. */
+  aiPostedOn: moment('ai_posted_on'),
 });
 
 /** Сообщение обращения и его идентификатор в канале. */

@@ -59,7 +59,14 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
       { key: 'aiReview', href: '/agent/ai-review', availableFrom: 'M5b' },
     ],
   },
-  { key: 'settings', items: [{ key: 'all', href: '/agent/settings', availableFrom: 'M1', roles: ['admin'] }] },
+  {
+    key: 'settings',
+    items: [
+      { key: 'all', href: '/agent/settings', availableFrom: 'M1', roles: ['admin'] },
+      // Группы проектов в Telegram привязывает сотрудник поддержки (веха C2, CH-24).
+      { key: 'telegramGroups', href: '/agent/settings/channels#groups', availableFrom: 'M1', roles: ['care'] },
+    ],
+  },
 ];
 
 /** Включённые вехи. Каждая веха, которая приносит раздел рабочего места, добавляет сюда свой код. */

@@ -1,6 +1,6 @@
 # Веха C0 "Основа каналов": отчёт
 
-Дата: 06.12.2026. План `docs/plans/C0.md`, решения и итоги проверок `docs/decisions/0261-c0-channels-foundation.md`. Ветка `claude/c0`.
+Дата: 06.12.2026. План `docs/plans/C0.md`, решения и итоги проверок `docs/decisions/0261-c0-channels-foundation.md`. Ветка `claude/c0`, слита 06.12.2026 (запрос на слияние 62).
 
 ## Что сделано
 

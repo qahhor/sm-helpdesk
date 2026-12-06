@@ -8,7 +8,7 @@ import { enqueueTx, TELEGRAM_TEMPLATES } from '@/modules/hdn/api/outbox';
 import { organizationName, replyRoles } from '@/modules/hdu/api/recipients';
 import { aiCallbackData, aiLinkToken } from '../ai-link';
 import { csatToken } from '../csat-link';
-import { CHANNEL_SOURCES, type TicketStatus, type Visibility } from '../pref';
+import { CHANNEL_SOURCES, type TicketMode, type TicketStatus, type Visibility } from '../pref';
 import { ticketMessages, tickets, ticketWatchers } from '../schema';
 
 // Модуль hdt, слой core: кто получает письмо и уведомление по событию обращения (FR-NT-01, FR-NT-04, FR-NT-10;
@@ -42,6 +42,11 @@ export type TicketNotice = {
     | 'ai_ack'
     | 'ai_notice'
     | 'problem_update';
+  /**
+   * Только письмо и Telegram, без новой записи в портале: ответ из живого чата, ставшего обычным обращением (C3,
+   * CH-40); запись в портале появилась в момент ответа.
+   */
+  externalOnly?: boolean;
   /** Кто действовал: он не получает уведомления о своём действии. Система: null. */
   actorUserId: string | null;
   messageId?: string;
@@ -91,7 +96,7 @@ const STATUS_MAILS = new Set<TicketStatus>(['waiting_customer', 'in_development'
 const CLIENT_SETTINGS_PATH = '/settings';
 const STAFF_SETTINGS_PATH = '/agent/account';
 
-type TicketInfo = { number: number; title: string; locale: string; authorId: string; assigneeId: string | null; orgId: string; visibility: Visibility; csatScore: number | null };
+type TicketInfo = { number: number; title: string; locale: string; authorId: string; assigneeId: string | null; orgId: string; visibility: Visibility; csatScore: number | null; mode: TicketMode };
 type Mail = Parameters<typeof enqueueTx>[1]['payload'];
 
 async function people(tx: Tx, ticketId: string, ticket: TicketInfo, actorUserId: string | null): Promise<string[]> {
@@ -161,12 +166,15 @@ async function tell(
   messageId?: string,
   readBy: string | null = null,
   channelReply?: { outboxId: string; userId: string },
+  only?: 'portal' | 'external',
 ): Promise<void> {
   const locale = ticket.locale as 'ru' | 'uz' | 'en';
   const seeing = await whoSees(ticket, recipients);
   const channelsOf = await channelsForMany(tx, seeing, ticket.authorId);
   for (const userId of seeing) {
-    await notifyTx(tx, { userId, kind, ticketId, orgId: ticket.orgId, payload: { number: ticket.number, title: ticket.title }, read: userId === readBy });
+    if (only !== 'external') await notifyTx(tx, { userId, kind, ticketId, orgId: ticket.orgId, payload: { number: ticket.number, title: ticket.title }, read: userId === readBy });
+    // Живой чат (C3, CH-40): ответ уже на экране клиента, письмо и Telegram уйдут, если чат станет обычным обращением.
+    if (only === 'portal') continue;
     const own = userId === ticket.authorId;
     const channels = channelsOf.get(userId) ?? { email: true, telegram: false };
     // Ответ уже ушёл этому человеку в канал (решение 0261): письмо только запасным к строке канала, Telegram не нужен.
@@ -249,6 +257,7 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         orgId: tickets.orgId,
         visibility: tickets.visibility,
         csatScore: tickets.csatScore,
+        mode: tickets.mode,
       })
       .from(tickets)
       .where(eq(tickets.ticketId, e.ticketId))
@@ -290,7 +299,9 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
           .limit(1)
       )[0];
       if (!message) return;
-      return tell(tx, e.ticketId, ticket, await people(tx, e.ticketId, ticket, e.actorUserId), 'ticket_reply', { template: 'ticket_reply', ...ref, body: message.body }, e.messageId, null, e.channelReply);
+      // Живой чат: только уведомление в портале; задача молчания пришлёт письмо и Telegram, если клиент ушёл (C3).
+      const only = e.externalOnly ? 'external' : ticket.mode === 'live' && !e.channelReply ? 'portal' : undefined;
+      return tell(tx, e.ticketId, ticket, await people(tx, e.ticketId, ticket, e.actorUserId), 'ticket_reply', { template: 'ticket_reply', ...ref, body: message.body }, e.messageId, null, e.channelReply, only);
     }
     case 'problem_update': {
       // Текст только из сообщения рассылки этого обращения (T23): его выбирает модуль обращений по идентификатору.

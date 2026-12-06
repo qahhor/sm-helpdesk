@@ -32,6 +32,8 @@ export async function seedEverything() {
     f.tickets.aOrg.ticketId,
     f.l1.userId,
   ]);
+  // Доступность сотрудника для онлайн-чата (веха C3, миграция 0271): "Не на линии", чтобы не влиять на распределение.
+  await pools.root.query(`insert into hdt_agent_availability (user_id, status) values ($1, 'offline')`, [f.care.userId]);
   await pools.root.query(
     `insert into hdt_mentions (message_id, user_id) select message_id, $2 from hdt_ticket_messages where ticket_id = $1 and is_internal limit 1`,
     [f.tickets.aOrg.ticketId, f.care.userId],

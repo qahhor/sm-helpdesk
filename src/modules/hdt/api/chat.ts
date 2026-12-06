@@ -1,16 +1,18 @@
 import 'server-only';
+import { type SystemActor, withActor } from '@/db/with-actor';
 import { consumeRateLimit, rateKey, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { type ClientMessageSource, replyTx } from '../core/actions';
-import { openChatTicket, returnChatToLive } from '../core/chat';
+import { goAsyncTx, openChatTicket, returnChatToLive, silentLiveChatsTx } from '../core/chat';
 import { createTicketTx } from '../core/tickets';
 import { HdtError } from '../error';
 import { chatMessageInput, parseInput } from '../input';
 import { MAX_FILES_PER_MESSAGE } from '../pref';
 import { titleFromDescription } from '../util';
 import { assistantOnClientReply, startAssistant } from './ai';
+import { availabilityTick, tryAssignLiveChat } from './availability';
 import { thanksOnClientReply } from './ai-messages';
 import { refreshSlaAfterClient } from './jobs';
 
@@ -65,8 +67,28 @@ export async function sendChatMessage(ctx: ClientActorContext, input: unknown, o
     mode: 'live',
   });
   await refreshSlaAfterClient(ticketId);
-  await startAssistant({ ticketId, orgId: ctx.actor.orgId });
+  // Помощник не включён (AI-обработка организации выключена, C-I10): модель не вызывается, чат сразу сотруднику.
+  if (!(await startAssistant({ ticketId, orgId: ctx.actor.orgId }))) await tryAssignLiveChat(SYSTEM, ticketId);
   await wakeOutbox();
   await wakeAutomation();
   return { ticketId, number, created: true };
+}
+
+/**
+ * Минутный шаг онлайн-чата (задача tickets.minute, C3): "Не на линии" без рабочего места, распределение ждущих
+ * чатов, перевод замолчавших чатов в обычный режим (CH-40), каждый своей транзакцией.
+ */
+export async function chatMinute(actor: SystemActor, now: Date = new Date()): Promise<{ offline: number; assigned: number; silenced: number }> {
+  if (actor.type !== 'system') throw new Error('Шаг онлайн-чата выполняет только система');
+  const { offline, assigned } = await availabilityTick(actor, now);
+  let silenced = 0;
+  for (const ticketId of await withActor(actor, (tx) => silentLiveChatsTx(tx, now, 100))) {
+    try {
+      if (await withActor(actor, (tx) => goAsyncTx(tx, ticketId, now))) silenced += 1;
+    } catch (error) {
+      console.error(`Чат ${ticketId} не переведён в обычный режим: ${error instanceof Error ? error.message : 'ошибка'}`);
+    }
+  }
+  if (silenced > 0) await wakeOutbox();
+  return { offline, assigned, silenced };
 }

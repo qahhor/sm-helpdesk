@@ -4,7 +4,8 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Tx } from '@/db/client';
 import type { SlaConfig } from '@/modules/hdr/api';
 import { readSlaConfig } from '@/modules/hdr/api';
-import type { Priority, TicketStatus } from '../pref';
+import { LIVE_SLA_DEFAULT_MIN, LIVE_SLA_SETTING, type Priority, type TicketStatus } from '../pref';
+import { readSetting } from '@/modules/hdc/api';
 import { addWorkingDays, addWorkingMinutes, type Calendar, workingMinutesBetween } from '../sla';
 import { ticketEvents, tickets } from '../schema';
 
@@ -14,6 +15,12 @@ import { ticketEvents, tickets } from '../schema';
 // события не искажает паузу. Решённое и закрытое срок решения не двигают.
 
 export type SlaState = { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; pausedSince: Date | null };
+
+/** Срок первого ответа живого чата в рабочих минутах: настройка, иначе 3 (ТЗ 19.18, решение 85; план C3, решение 7). */
+export async function liveSlaMinutes(): Promise<number> {
+  const value = await readSetting(LIVE_SLA_SETTING);
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 120 ? value : LIVE_SLA_DEFAULT_MIN;
+}
 
 export const calendarFor = (config: SlaConfig, priority: Priority): Calendar =>
   config.policies[priority].clock === '24x7' ? '24x7' : config.calendar;
@@ -82,6 +89,8 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
       firstResponseSoonOn: tickets.firstResponseSoonOn,
       resolutionSoonOn: tickets.resolutionSoonOn,
       aiHandoffOn: tickets.aiHandoffOn,
+      mode: tickets.mode,
+      liveSlaOn: tickets.liveSlaOn,
     })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
@@ -108,6 +117,11 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   const handoffOn = set.aiHandoffOn instanceof Date ? set.aiHandoffOn : t.aiHandoffOn;
   const firstFrom = handoffOn ?? t.createdOn;
   if (handoffOn) due.firstResponseDueOn = dueDates(handoffOn, priority, 0, config).firstResponseDueOn;
+  // Живой чат назначен сотруднику в рабочее время (C3, ТЗ 19.18, решение 85): первый ответ за 3 рабочие минуты
+  // (настройка), пока обращение живое. Переход в обычный режим снимает отметку: срок снова по приоритету.
+  const mode = typeof set.mode === 'string' ? set.mode : t.mode;
+  const liveSlaOn = set.liveSlaOn !== undefined ? (set.liveSlaOn as Date | null) : t.liveSlaOn;
+  if (mode === 'live' && liveSlaOn instanceof Date) due.firstResponseDueOn = addWorkingMinutes(liveSlaOn, await liveSlaMinutes(), cal);
   const next = {
     firstResponseDueOn: settled && t.firstResponseDueOn ? t.firstResponseDueOn : due.firstResponseDueOn,
     resolutionDueOn: settled && t.resolutionDueOn ? t.resolutionDueOn : due.resolutionDueOn,

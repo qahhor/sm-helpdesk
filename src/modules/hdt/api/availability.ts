@@ -1,0 +1,106 @@
+import 'server-only';
+import * as z from 'zod';
+import { type SystemActor, withActor } from '@/db/with-actor';
+import type { StaffContext } from '@/modules/hdu/api';
+import { staffRoster } from '@/modules/hdu/api/automation';
+import {
+  type AvailabilityRow,
+  assignLiveChatTx,
+  availabilityRowsTx,
+  type LiveAssignResult,
+  offlineMissingTx,
+  offlineStaleTx,
+  setMaxLiveChatsTx,
+  setOwnAvailabilityTx,
+  touchOwnAvailabilityTx,
+  waitingLiveChatsTx,
+} from '../core/live-assign';
+import { HdtError } from '../error';
+import { parseInput } from '../input';
+import { AVAILABILITY_STATUSES, LIVE_CHAT_ROLES, MAX_LIVE_CHATS_LIMIT } from '../pref';
+
+// Модуль hdt, слой api: доступность сотрудников для онлайн-чата и распределение живых чатов (веха C3, ТЗ 19.9,
+// CH-38, CH-39; план C3, решения 4-6; решение 0268). Состояние сотрудник задаёт только себе, предел меняет
+// администратор, распределяет система.
+
+const statusInput = z.object({ status: z.enum(AVAILABILITY_STATUSES) }).strict();
+const maxInput = z.object({ userId: z.uuid(), max: z.number().int().min(1).max(MAX_LIVE_CHATS_LIMIT) }).strict();
+
+function assertSystem(actor: SystemActor): void {
+  if (actor.type !== 'system') throw new Error('Распределение чатов выполняет только система');
+}
+
+const canGoLive = (role: string) => (LIVE_CHAT_ROLES as readonly string[]).includes(role);
+
+/** Своё состояние "На линии / Отошёл / Не на линии". Вышел на линию: ему сразу назначаются ждущие чаты его линии. */
+export async function setAvailability(ctx: Pick<StaffContext, 'actor'>, input: unknown, now: Date = new Date()): Promise<void> {
+  const data = parseInput(statusInput, input);
+  if (!canGoLive(ctx.actor.staffRole)) throw new HdtError('forbidden');
+  await setOwnAvailabilityTx(ctx.actor, data.status, now);
+  if (data.status === 'online') await distributeWaitingChats({ type: 'system', job: 'chat.assign' }, now);
+}
+
+/** Признак открытого рабочего места: перепроверка потока событий сотрудника раз в минуту. Сбой не мешает потоку. */
+export async function touchAvailability(ctx: Pick<StaffContext, 'actor'>, now: Date = new Date()): Promise<void> {
+  if (!canGoLive(ctx.actor.staffRole)) return;
+  await touchOwnAvailabilityTx(ctx.actor, now).catch(() => undefined);
+}
+
+/** Предел одновременных чатов сотрудника (решение 4): только администратор. */
+export async function setMaxLiveChats(ctx: Pick<StaffContext, 'actor'>, input: unknown): Promise<void> {
+  const data = parseInput(maxInput, input);
+  if (ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
+  await setMaxLiveChatsTx(ctx.actor, data.userId, data.max);
+}
+
+/** Доступность сотрудников и их загрузка: раздел "Чаты" и карточка сотрудника. */
+export function listAvailability(ctx: Pick<StaffContext, 'actor'>): Promise<AvailabilityRow[]> {
+  return withActor(ctx.actor, (tx) => availabilityRowsTx(tx));
+}
+
+/** Назначить живой чат сотруднику на линии. Справочник сотрудников читается свежим: смена роли действует сразу. */
+export async function assignLiveChat(actor: SystemActor, ticketId: string, now: Date = new Date()): Promise<LiveAssignResult> {
+  assertSystem(actor);
+  const roster = await staffRoster();
+  return withActor(actor, (tx) => assignLiveChatTx(tx, ticketId, roster, now));
+}
+
+/** То же, но сбой назначения только пишется в журнал работы: передача и ответ уже зафиксированы, ждущий чат подберёт chat.tick. */
+export async function tryAssignLiveChat(actor: SystemActor, ticketId: string, now: Date = new Date()): Promise<void> {
+  try {
+    await assignLiveChat(actor, ticketId, now);
+  } catch (error) {
+    console.error(`Чат ${ticketId} не назначен: ${error instanceof Error ? error.message : 'ошибка'}`);
+  }
+}
+
+/** Ждущие живые чаты по очереди создания, каждый своей транзакцией, пока назначаются. Возвращает число назначенных. */
+export async function distributeWaitingChats(actor: SystemActor, now: Date = new Date(), limit = 50): Promise<number> {
+  assertSystem(actor);
+  const roster = await staffRoster();
+  const waiting = await withActor(actor, (tx) => waitingLiveChatsTx(tx, limit));
+  let assigned = 0;
+  for (const ticketId of waiting) {
+    const result = await withActor(actor, (tx) => assignLiveChatTx(tx, ticketId, roster, now));
+    if ('assignedTo' in result) assigned += 1;
+    else if (result.skipped === 'nobody' || result.skipped === 'off_hours') break;
+  }
+  return assigned;
+}
+
+/**
+ * Задача chat.tick раз в минуту (часть 1): "Не на линии" тем, у кого 10 минут нет рабочего места или кого нет в
+ * справочнике сотрудников с ролью чата, затем распределение ждущих чатов.
+ */
+export async function availabilityTick(actor: SystemActor, now: Date = new Date()): Promise<{ offline: number; assigned: number }> {
+  assertSystem(actor);
+  const roster = await staffRoster();
+  const live = roster.filter((m) => canGoLive(m.role)).map((m) => m.userId);
+  const offline = await withActor(actor, async (tx) => {
+    const stale = await offlineStaleTx(tx, now);
+    await offlineMissingTx(tx, live);
+    return stale.length;
+  });
+  const assigned = await distributeWaitingChats(actor, now);
+  return { offline, assigned };
+}

@@ -42,6 +42,7 @@ import { dispatchOutbox, outboxState, wakeOutbox } from '@/modules/hdn/api/outbo
 import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
+import { chatMinute } from '@/modules/hdt/api/chat';
 import { closeConnections } from '@/modules/hdu/api/connections';
 import { cleanupRuleRuns, handleRuleEvent, newRuleRun, type NoActivityOptions, runNoActivityRules } from '@/modules/hdw/api/engine';
 import { runCandidateJob, runCandidatesEmbed, runCandidatesSweep } from '@/modules/hda/api/candidates';
@@ -470,6 +471,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
         `Обращения: нарушено сроков ${breached}, вернулось отложенных ${unsnoozed}, напомнили клиентам ${reminded}, закрыто автоматически ${closed}, досчитано сроков ${refreshed}`,
       );
     void presenceRemoved;
+    // Онлайн-чат (веха C3): "Не на линии" без рабочего места, распределение ждущих чатов, молчание 10 минут.
+    const chat = await chatMinute(actor('chat.tick'));
+    if (chat.offline + chat.assigned + chat.silenced > 0)
+      console.info(`Чаты: не на линии ${chat.offline}, назначено ${chat.assigned}, стали обычными ${chat.silenced}`);
     // Письма, разбор которых не встал в очередь или исчерпал повторы, ставятся снова (итоговая проверка M4).
     const requeued = await requeueStaleInbound(actor('email.sweep'));
     if (requeued > 0) console.info(`Входящие письма: снова на разборе ${requeued}`);

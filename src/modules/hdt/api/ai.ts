@@ -12,6 +12,7 @@ import { HdtError } from '../error';
 import { AI_HANDOFF_REASONS, type AiHandoffReason, type AiPayload } from '../pref';
 import { tickets } from '../schema';
 import { withActorForTicket } from '../core/notice-identity';
+import { tryAssignLiveChat } from './availability';
 
 // Модуль hdt, слой api: помощник первой линии в обращении (план M5b, задача 3). Узкий файл для фонового процесса и
 // модуля hda: включение при создании, ответ и вопрос помощника, передача сотруднику. Только актор system: решения
@@ -105,6 +106,8 @@ export async function postAiMessage(
       ...(thenHandoff ? { thenHandoff } : {}),
     }),
   );
+  // Передача в живом чате: сразу сотруднику на линии (C3, CH-38). Не живое обращение назначение не меняет.
+  if (thenHandoff) await tryAssignLiveChat(actor, ticketId, input.now ?? new Date());
   // Письмо и сообщение в Telegram об ответе Теза уже в очереди.
   await wakeOutbox();
   await wakeAutomation();
@@ -162,6 +165,7 @@ export async function postAiNotice(
       ...(mail ? { mail: stripUndefined(mail) } : {}),
     }),
   );
+  await tryAssignLiveChat(actor, ticketId, input.now ?? new Date());
   await wakeOutbox();
   await wakeAutomation();
   return messageId;
@@ -189,8 +193,10 @@ export async function aiHandoff(actor: SystemActor, input: { ticketId: string; r
     if (!row) throw new HdtError('not_found');
     return handoffTx(tx, { ticketId: data.ticketId, reason: data.reason, questionIds: data.questionIds, now: data.now ?? new Date(), locale: data.locale ?? row.locale });
   });
-  // Событие ai_handoff записано: правила разбираются сразу; письмо подтверждения в очереди.
+  // Событие ai_handoff записано: правила разбираются сразу; письмо подтверждения в очереди. Живой чат сразу
+  // назначается сотруднику на линии (C3, CH-38); сбой назначения передачу не отменяет, ждущий чат подберёт chat.tick.
   if (done) {
+    await tryAssignLiveChat(actor, data.ticketId, data.now ?? new Date());
     await wakeAutomation();
     await wakeOutbox();
   }

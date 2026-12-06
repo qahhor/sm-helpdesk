@@ -407,6 +407,8 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdt_tickets: { client: 'own-org', app: IU },
   hdt_ticket_line_transfers: { client: 'none', app: IU },
   hdt_ticket_presence: { client: 'none', app: IUD },
+  // Доступность сотрудника для онлайн-чата (веха C3, миграция 0271): клиент не видит.
+  hdt_agent_availability: { client: 'none', app: IU },
   hdt_ticket_reads: { client: 'none', app: IU },
   hdt_ticket_messages: { client: 'own-org', app: ['insert'] },
   hdt_ticket_events: { client: 'own-org', app: ['insert'] },

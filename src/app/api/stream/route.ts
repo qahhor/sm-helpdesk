@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { openEventStream, problemResponse } from '@/modules/hdc/api';
+import { touchAvailability } from '@/modules/hdt/api/availability';
 import { liveChangedSince, liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
 import { currentClient, currentStaff } from '@/modules/hdu/api';
 import { replyRole } from '@/modules/hdu/api/recipients';
@@ -25,13 +26,16 @@ export async function GET(request: Request): Promise<Response> {
   const resumed = request.headers.has('last-event-id');
   if (parsed.data.topic === 'queue') {
     if (!staff) return problemResponse(404, 'not_found');
-    return openEventStream({ signal: request.signal, userId: staff.actor.userId, staff: true, ticketId: null, queue: true, resumed, recheck: async () => true });
+    // Перепроверка раз в минуту отмечает открытое рабочее место: сотрудник на линии остаётся на линии (C3, решение 4).
+    return openEventStream({ signal: request.signal, userId: staff.actor.userId, staff: true, ticketId: null, queue: true, resumed, recheck: async () => (await touchAvailability(staff), true) });
   }
   const ticketId = await liveTicketId(actor, parsed.data.ticket);
   if (!ticketId) return problemResponse(404, 'not_found');
   // Раз в минуту: обращение всё ещё видно, у клиента членство в организации ещё действует.
-  const recheck = async () =>
-    (await liveTicketVisible(actor, ticketId)) && (actor.type !== 'client' || (await replyRole(actor.userId, actor.orgId)) !== null);
+  const recheck = async () => {
+    if (staff) await touchAvailability(staff);
+    return (await liveTicketVisible(actor, ticketId)) && (actor.type !== 'client' || (await replyRole(actor.userId, actor.orgId)) !== null);
+  };
   // Изменение между показом страницы и открытием потока: первым сигналом идёт "changed" (проверка C0).
   const since = parsed.data.since ? new Date(parsed.data.since) : null;
   const initial = since && (await liveChangedSince(actor, ticketId, since)) ? ('changed' as const) : null;

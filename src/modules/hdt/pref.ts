@@ -24,6 +24,24 @@ export const TICKET_MODES = ['async', 'live'] as const;
 export type TicketMode = (typeof TICKET_MODES)[number];
 /** Статусы, при которых чат продолжает обращение (план C3, решение 2): решённое и закрытое не продолжаются. */
 export const CHAT_OPEN_STATUSES = ['new', 'in_progress', 'waiting_customer', 'in_development'] as const;
+
+/** Доступность сотрудника для онлайн-чата (веха C3, CH-38; план C3, решение 4). */
+export const AVAILABILITY_STATUSES = ['online', 'away', 'offline'] as const;
+export type AvailabilityStatus = (typeof AVAILABILITY_STATUSES)[number];
+/** Роли, которые выходят на линию чата (решение 4): линии и администратор. */
+export const LIVE_CHAT_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as const;
+/** Роли линии для живого чата (решение 5): чат линии получает её роль или администратор, вышедший на линию. */
+export const LIVE_LINE_ROLES: Record<'l1' | 'l2' | 'care', readonly string[]> = { l1: ['agent_l1'], l2: ['agent_l2'], care: ['care'] };
+/** Предел одновременных живых чатов по умолчанию и его границы (решение 4, макет 19.14 "2 из 4"). */
+export const MAX_LIVE_CHATS_DEFAULT = 4;
+export const MAX_LIVE_CHATS_LIMIT = 20;
+/** Сколько минут без открытого рабочего места сотрудник остаётся на линии (решение 4). */
+export const LIVE_SEEN_TIMEOUT_MIN = 10;
+/** Сколько минут молчания переводят живой чат в обычный режим (CH-40, решение 8). */
+export const CHAT_SILENCE_MIN = 10;
+/** Срок первого ответа сотрудника в живом чате, рабочих минут (ТЗ 19.18, решение 85; план C3, решение 7). */
+export const LIVE_SLA_SETTING = 'sla.live_first_response_minutes';
+export const LIVE_SLA_DEFAULT_MIN = 3;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 /** Разрешённые переходы статуса (раздел 7.2). Любой другой переход сервис отклоняет. */

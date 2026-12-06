@@ -1,0 +1,155 @@
+import { beforeEach, expect, test } from 'vitest';
+import type { SystemActor } from '@/db/with-actor';
+import { aiHandoff } from '@/modules/hdt/api/ai';
+import { assignLiveChat, availabilityTick, distributeWaitingChats, listAvailability, setAvailability, setMaxLiveChats } from '@/modules/hdt/api/availability';
+import { chatMinute, sendChatMessage } from '@/modules/hdt/api/chat';
+import { createTicket, getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
+import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
+import { asActor, pools } from './helpers/db';
+import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+
+// Веха C3, поток А (ТЗ 19.9, CH-38, CH-39; план C3, решения 4-6; решение 0268, ответ 1): доступность сотрудников и
+// распределение живых чатов. Понедельник 07.12.2026, 11:00 по Ташкенту: рабочее время календаря по умолчанию.
+
+const SYSTEM: SystemActor = { type: 'system', job: 'chat.assign' };
+const NOW = new Date('2026-12-07T06:00:00.000Z');
+const NIGHT = new Date('2026-12-07T18:00:00.000Z');
+let f: Fixture;
+
+beforeEach(async () => {
+  f = await seedTwoOrgs();
+});
+
+/** Живой чат клиента, где помощник уже передал обращение (ждёт сотрудника). */
+async function waitingChat(body: string, member = f.aUser): Promise<string> {
+  const { ticketId } = await sendChatMessage(await clientCtx(member), { body });
+  await pools.root.query(`update hdt_tickets set ai_state = 'handed_off', assignee_id = null where ticket_id = $1`, [ticketId]);
+  return ticketId;
+}
+const assigneeOf = (ticketId: string) => pools.root.query(`select assignee_id from hdt_tickets where ticket_id = $1`, [ticketId]).then((r) => r.rows[0].assignee_id as string | null);
+/** На линии без распределения ждущих чатов: строка напрямую (выход на линию через сервис проверяет отдельный тест). */
+const online = (member: { userId: string }, now = NOW) =>
+  pools.root.query(
+    `insert into hdt_agent_availability (user_id, status, seen_on) values ($1, 'online', $2) on conflict (user_id) do update set status = 'online', seen_on = $2`,
+    [member.userId, now],
+  );
+
+test('состояние: сотрудник линии выходит на линию, роль без чатов получает отказ, предел меняет только администратор', async () => {
+  await setAvailability(staffCtx(f.l1), { status: 'online' }, NOW);
+  const row = (await pools.root.query(`select status, max_live_chats, seen_on from hdt_agent_availability where user_id = $1`, [f.l1.userId])).rows[0];
+  expect(row).toMatchObject({ status: 'online', max_live_chats: 4 });
+  expect(new Date(row.seen_on).getTime()).toBe(NOW.getTime());
+  const product = await staffWithRole('product');
+  await expect(setAvailability(staffCtx(product), { status: 'online' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(setMaxLiveChats(staffCtx(f.l1), { userId: f.l1.userId, max: 6 })).rejects.toMatchObject({ code: 'forbidden' });
+  await setMaxLiveChats(staffCtx(f.adminStaff), { userId: f.l1.userId, max: 6 });
+  expect((await listAvailability(staffCtx(f.care))).find((r) => r.userId === f.l1.userId)).toMatchObject({ status: 'online', maxLiveChats: 6, liveChats: 0 });
+  // Сотрудник не задаёт чужое состояние даже запросом мимо сервиса: защитный триггер базы.
+  await expect(asActor(pools.app, f.adminStaff.actor, (c) => c.query(`update hdt_agent_availability set status = 'offline' where user_id = $1`, [f.l1.userId]))).rejects.toThrow(/только себе/);
+});
+
+test('чат получает сотрудник линии с наименьшей загрузкой, при равенстве тот, кому чат назначали раньше', async () => {
+  const second = await staffWithRole('agent_l1');
+  const c1 = await waitingChat('Первый');
+  const c2 = await waitingChat('Второй', f.aAdmin);
+  const c3 = await waitingChat('Третий', f.bUser);
+  await online(f.l1);
+  await online(second);
+  const first = await assignLiveChat(SYSTEM, c1, NOW);
+  expect(first).toHaveProperty('assignedTo');
+  const firstId = (first as { assignedTo: string }).assignedTo;
+  // У одного уже есть чат: следующий уходит второму.
+  await assignLiveChat(SYSTEM, c2, NOW);
+  expect(await assigneeOf(c2)).not.toBe(firstId);
+  // Нагрузка равна (по одному): тот, кому назначали раньше всех.
+  await assignLiveChat(SYSTEM, c3, NOW);
+  expect(await assigneeOf(c3)).toBe(firstId);
+  const event = (await pools.root.query(`select payload, is_internal, actor_type from hdt_ticket_events where ticket_id = $1 and kind = 'assignee'`, [c1])).rows[0];
+  expect(event).toMatchObject({ is_internal: true, actor_type: 'system', payload: { from: null, to: firstId, live: true } });
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where object_id = $1 and action = 'ticket.assigned'`, [c1])).rows[0].n).toBe(1);
+});
+
+test('предел не превышается: лишний чат ждёт и достаётся вышедшему на линию', async () => {
+  const c1 = await waitingChat('Первый');
+  const c2 = await waitingChat('Второй', f.aAdmin);
+  await online(f.l1);
+  await setMaxLiveChats(staffCtx(f.adminStaff), { userId: f.l1.userId, max: 1 });
+  expect(await assignLiveChat(SYSTEM, c1, NOW)).toEqual({ assignedTo: f.l1.userId });
+  expect(await assignLiveChat(SYSTEM, c2, NOW)).toEqual({ skipped: 'nobody' });
+  const second = await staffWithRole('agent_l1');
+  await setAvailability(staffCtx(second), { status: 'online' }, NOW);
+  // Выход на линию сам распределяет ждущие чаты; повтор ничего не меняет.
+  expect(await assigneeOf(c2)).toBe(second.userId);
+  expect(await distributeWaitingChats(SYSTEM, NOW)).toBe(0);
+});
+
+test('одновременные передачи при пределе 1 не назначают двух чатов одному сотруднику', async () => {
+  const ids = [await waitingChat('Первый'), await waitingChat('Второй', f.aAdmin), await waitingChat('Третий', f.bUser)];
+  await online(f.l1);
+  await setMaxLiveChats(staffCtx(f.adminStaff), { userId: f.l1.userId, max: 1 });
+  const results = await Promise.all(ids.map((id) => assignLiveChat(SYSTEM, id, NOW)));
+  expect(results.filter((r) => 'assignedTo' in r)).toHaveLength(1);
+});
+
+test('не на линии, отошёл, без рабочего места дольше 10 минут и нерабочее время: чат не назначается', async () => {
+  const chat = await waitingChat('Вопрос');
+  await setAvailability(staffCtx(f.l1), { status: 'away' }, NOW);
+  expect(await assignLiveChat(SYSTEM, chat, NOW)).toEqual({ skipped: 'nobody' });
+  await online(f.l1, new Date(NOW.getTime() - 11 * 60_000));
+  expect(await assignLiveChat(SYSTEM, chat, NOW)).toEqual({ skipped: 'nobody' });
+  // Задача chat.tick переводит такого сотрудника в "Не на линии".
+  expect((await availabilityTick(SYSTEM, NOW)).offline).toBeGreaterThanOrEqual(1);
+  expect((await pools.root.query(`select status from hdt_agent_availability where user_id = $1`, [f.l1.userId])).rows[0].status).toBe('offline');
+  await online(f.l1, NIGHT);
+  expect(await assignLiveChat(SYSTEM, chat, NIGHT)).toEqual({ skipped: 'off_hours' });
+});
+
+test('передача помощником в живом чате назначает сотрудника; обычное обращение не назначается', async () => {
+  const { ticketId } = await sendChatMessage(await clientCtx(f.aUser), { body: 'Нужен сотрудник' });
+  await pools.root.query(`update hdt_tickets set ai_state = 'active', assignee_id = null where ticket_id = $1`, [ticketId]);
+  await online(f.l1);
+  await aiHandoff(SYSTEM, { ticketId, reason: 'customer_request', questionIds: [], now: NOW });
+  expect(await assigneeOf(ticketId)).toBe(f.l1.userId);
+
+  const portal = await createTicket(await clientCtx(f.aAdmin), { description: 'Обычное обращение', type: 'bug', impact: 'minor', locale: 'ru' });
+  const portalId = (await pools.root.query(`select ticket_id from hdt_tickets where number = $1`, [portal.number])).rows[0].ticket_id as string;
+  await pools.root.query(`update hdt_tickets set ai_state = 'active', assignee_id = null where ticket_id = $1`, [portalId]);
+  await aiHandoff(SYSTEM, { ticketId: portalId, reason: 'customer_request', questionIds: [], now: NOW });
+  expect(await assigneeOf(portalId)).toBeNull();
+});
+
+const ticketState = (ticketId: string) =>
+  pools.root.query(`select mode, live_sla_on, first_response_due_on, assignee_id from hdt_tickets where ticket_id = $1`, [ticketId]).then((r) => r.rows[0]);
+const replyMails = (ticketId: string) =>
+  pools.root.query(`select channel from hdn_outbox where ticket_id = $1 and template = 'ticket_reply' order by created_on`, [ticketId]).then((r) => r.rows.map((x) => x.channel as string));
+
+test('срок первого ответа живого чата: 3 рабочие минуты от назначения; переход в обычный режим возвращает срок по приоритету', async () => {
+  const chat = await waitingChat('Вопрос');
+  await online(f.l1);
+  await assignLiveChat(SYSTEM, chat, NOW);
+  const live = await ticketState(chat);
+  expect(new Date(live.live_sla_on).getTime()).toBe(NOW.getTime());
+  expect(new Date(live.first_response_due_on).getTime()).toBe(NOW.getTime() + 3 * 60_000);
+  const silent = new Date(NOW.getTime() + 11 * 60_000);
+  expect((await chatMinute(SYSTEM, silent)).silenced).toBe(1);
+  const after = await ticketState(chat);
+  expect(after).toMatchObject({ mode: 'async', live_sla_on: null, assignee_id: f.l1.userId });
+  expect(new Date(after.first_response_due_on).getTime()).toBeGreaterThan(NOW.getTime() + 3 * 60_000);
+  expect((await pools.root.query(`select payload from hdt_ticket_events where ticket_id = $1 and kind = 'mode'`, [chat])).rows).toEqual([{ payload: { from: 'live', to: 'async' } }]);
+});
+
+test('ответ сотрудника в живом чате без письма; чат замолчал: письмо с ответом уходит, повтор шага ничего не дублирует', async () => {
+  const { ticketId, number } = await sendChatMessage(await clientCtx(f.aUser), { body: 'Помогите с заказом' });
+  const care = staffCtx(f.care);
+  const view = await getAgentTicket(care, number);
+  await postStaffMessage(care, { number, body: 'Смотрю ваш заказ', internal: false, seenVersion: view!.version });
+  expect(await replyMails(ticketId)).toEqual([]);
+  // Сообщение есть, письма нет: молчание считается от ответа сотрудника.
+  const replyAt = (await pools.root.query(`select max(created_on) as at from hdt_ticket_messages where ticket_id = $1 and author_type = 'staff'`, [ticketId])).rows[0].at as Date;
+  expect((await chatMinute(SYSTEM, new Date(replyAt.getTime() + 5 * 60_000))).silenced).toBe(0);
+  const later = new Date(replyAt.getTime() + 11 * 60_000);
+  expect((await chatMinute(SYSTEM, later)).silenced).toBe(1);
+  expect(await replyMails(ticketId)).toEqual(['email']);
+  expect((await chatMinute(SYSTEM, new Date(later.getTime() + 60_000))).silenced).toBe(0);
+  expect(await replyMails(ticketId)).toEqual(['email']);
+});

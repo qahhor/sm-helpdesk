@@ -13,6 +13,7 @@ import type {
   Priority,
   PresenceMode,
   TicketMode,
+  AvailabilityStatus,
   Queue,
   ScanStatus,
   TicketSource,
@@ -113,6 +114,8 @@ export const tickets = pgTable('hdt_tickets', {
   // Режим обращения (веха C3, миграция 0270): обычный или живой чат.
   mode: text('mode').$type<TicketMode>().notNull().default('async'),
   modeChangedOn: moment('mode_changed_on'),
+  // Начало срока первого ответа живого чата (миграция 0272): чат назначен сотруднику в рабочее время.
+  liveSlaOn: moment('live_sla_on'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {
@@ -225,6 +228,16 @@ export const ticketPresence = pgTable('hdt_ticket_presence', {
   userId: uuid('user_id').notNull(),
   mode: text('mode').$type<PresenceMode>().notNull(),
   expiresOn: moment('expires_on').notNull(),
+  ...stampColumns,
+});
+
+/** Доступность сотрудника для онлайн-чата (веха C3, миграция 0271). */
+export const agentAvailability = pgTable('hdt_agent_availability', {
+  userId: uuid('user_id').primaryKey(),
+  status: text('status').$type<AvailabilityStatus>().notNull().default('offline'),
+  maxLiveChats: smallint('max_live_chats').notNull().default(4),
+  seenOn: moment('seen_on'),
+  statusChangedOn: moment('status_changed_on').notNull().defaultNow(),
   ...stampColumns,
 });
 

@@ -939,10 +939,16 @@ async function groupMembership(ctx: Ctx): Promise<InboundResult> {
 async function groupMigrate(ctx: Ctx): Promise<InboundResult> {
   const to = ctx.ev.migrateTo;
   if (!to) return finishGroup(ctx, 'ignored');
+  // Изменение привязки и запись журнала аудита в одной транзакции (правило CLAUDE.md; аудит удобства 06.12.2026, А8).
   await withActor(ctx.system, async (tx) => {
+    const audit = () =>
+      ctx.thread.orgId
+        ? writeAudit(tx, { action: 'channel.group_changed', objectType: 'channel_thread', objectId: ctx.thread.threadId, orgId: ctx.thread.orgId, diff: { migratedTo: to } })
+        : Promise.resolve();
     const existing = (await tx.select({ threadId: channelThreads.threadId }).from(channelThreads).where(and(eq(channelThreads.accountId, ctx.account.accountId), eq(channelThreads.externalId, to))).limit(1))[0];
     if (!existing) {
       await tx.update(channelThreads).set({ externalId: to }).where(eq(channelThreads.threadId, ctx.thread.threadId));
+      await audit();
       return;
     }
     // Новая супергруппа уже прислала событие: привязка и настройки переходят к её диалогу, прежний закрывается.
@@ -950,9 +956,8 @@ async function groupMigrate(ctx: Ctx): Promise<InboundResult> {
     await tx.update(ticketChannelLinks).set({ threadId: existing.threadId }).where(eq(ticketChannelLinks.threadId, ctx.thread.threadId));
     await tx.update(channelMessageRefs).set({ threadId: existing.threadId }).where(eq(channelMessageRefs.threadId, ctx.thread.threadId));
     await tx.update(channelThreads).set({ status: 'closed', statusReason: 'migrated' }).where(eq(channelThreads.threadId, ctx.thread.threadId));
+    await audit();
   });
-  if (ctx.thread.orgId)
-    await withActor(ctx.system, (tx) => writeAudit(tx, { action: 'channel.group_changed', objectType: 'channel_thread', objectId: ctx.thread.threadId, orgId: ctx.thread.orgId as string, diff: { migratedTo: to } }));
   return finishGroup(ctx, 'command');
 }
 

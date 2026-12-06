@@ -4,6 +4,8 @@
 export const CLIENT_NAV = [
   { key: 'home', href: '/', icon: 'House' },
   { key: 'tickets', href: '/tickets', icon: 'MessageSquareText' },
+  // Онлайн-чат (веха C3, CH-37).
+  { key: 'chat', href: '/chat', icon: 'MessagesSquare' },
   { key: 'ideas', href: '/ideas', icon: 'Lightbulb' },
   { key: 'profile', href: '/settings', icon: 'UserRound' },
 ] as const satisfies readonly { key: string; href: string; icon: string }[];

@@ -281,6 +281,7 @@
     "nav": {
       "home": "Home",
       "tickets": "Requests",
+      "chat": "Chat",
       "ideas": "Ideas",
       "profile": "Profile",
       "label": "Main menu"
@@ -904,6 +905,25 @@
     },
     "help": {
       "link": "Help"
+    },
+    "chat": {
+      "title": "Chat with support",
+      "intro": "Type your question. Tez, the AI assistant, answers first; a support agent joins if needed.",
+      "placeholder": "Message",
+      "send": "Send",
+      "sending": "Sending",
+      "aiWithStaff": "The AI assistant is answering now. A support agent is online, call them any time.",
+      "aiDue": "The AI assistant is answering now. A support agent will reply by {time}.",
+      "waitingStaff": "Connecting a support agent.",
+      "staffInChat": "A support agent is in the chat.",
+      "staffDue": "A support agent will reply by {time}.",
+      "async": "The chat became a regular request. You will get a notification when we reply.",
+      "typing": "Smartup support is typing",
+      "open": "Open chat",
+      "errors": {
+        "send": "The message was not sent. Please try again.",
+        "rateLimited": "Too many messages in a row. Wait a moment and send again."
+      }
     }
   },
   "agent": {
@@ -7466,6 +7486,7 @@
       "tabHelp": "Help",
       "tabReport": "Report",
       "tabTickets": "My requests",
+      "tabChat": "Chat",
       "waiting": "Connecting to Smartup.",
       "offline": "No connection. The text is saved, I will send it when the network is back.",
       "refused": "This page opens only from Smartup.",

@@ -23,6 +23,7 @@ const STATUS_TEXT: Record<Exclude<WidgetStatus, 'ready'>, string> = {
 const TABS: { id: WidgetTab; label: string }[] = [
   { id: 'help', label: 'panel.tabHelp' },
   { id: 'whatsNew', label: 'release.title' },
+  { id: 'chat', label: 'panel.tabChat' },
   { id: 'report', label: 'panel.tabReport' },
   { id: 'tickets', label: 'panel.tabTickets' },
 ];

@@ -8,6 +8,7 @@ import type { WidgetHints } from './protocol';
 import { ReportView } from './ReportView';
 import { draftScopeOf, exchangeContextToken, platformOf, type WidgetLabels, type WidgetNav, WidgetContext, type WidgetSession, type WidgetStatus, widgetFetch } from './session';
 import { TicketView } from './TicketView';
+import { ChatTab } from './ChatTab';
 import { TicketsView } from './TicketsView';
 import { WidgetFrame } from './WidgetFrame';
 
@@ -19,7 +20,7 @@ import { WidgetFrame } from './WidgetFrame';
 // Переход к "Мои обращения" и к обращению идёт сменой экрана без перезагрузки. Без токена, после перезагрузки и по истечении токена страница
 // просит открыть её заново из приложения: продлить токен некому, хозяина с getContextToken здесь нет.
 
-type View = { name: 'help' | 'report' | 'tickets' | 'whatsNew' } | { name: 'ticket'; number: number };
+type View = { name: 'help' | 'report' | 'tickets' | 'whatsNew' | 'chat' } | { name: 'ticket'; number: number };
 
 export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints }: { locale: string; labels: WidgetLabels; accept: string; maxFiles: number; initialMode: 'report' | 'help' | 'whatsNew'; hints: WidgetHints }) {
   const [status, setStatus] = useState<WidgetStatus>('waiting');
@@ -78,6 +79,7 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
       whatsNew: () => setView({ name: 'whatsNew' }),
       report: () => setView({ name: 'report' }),
       tickets: () => setView({ name: 'tickets' }),
+      chat: () => setView({ name: 'chat' }),
       ticket: (number) => setView({ name: 'ticket', number }),
       portalHref: (path) => `/${locale}${path}`,
     }),
@@ -116,6 +118,7 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
         {view.name === 'whatsNew' && <WhatsNewView />}
         {view.name === 'report' && <ReportView accept={accept} maxFiles={maxFiles} />}
         {view.name === 'tickets' && <TicketsView />}
+        {view.name === 'chat' && <ChatTab accept={accept} maxFiles={maxFiles} />}
         {view.name === 'ticket' && <TicketView key={view.number} number={view.number} accept={accept} maxFiles={maxFiles} />}
       </WidgetFrame>
     </WidgetContext.Provider>

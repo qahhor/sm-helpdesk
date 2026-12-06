@@ -1,7 +1,7 @@
 'use client';
 
 import { Paperclip } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { FilePicker } from '@/ui/components/file-picker';
@@ -9,6 +9,9 @@ import { Label } from '@/ui/components/label';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { STATUS_TONE } from '@/ui/ticket-status';
+import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
+import { useLive } from '@/ui/realtime/live';
+import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
 
@@ -33,7 +36,8 @@ type Ticket = {
   timeZone: string;
 };
 
-export function TicketView({ number, accept, maxFiles }: { number: number; accept: string; maxFiles: number }) {
+/** chat: экран вкладки "Чат" (веха C3): обновление по сигналам потока, полоса чата, "клиент печатает". */
+export function TicketView({ number, accept, maxFiles, chat = false }: { number: number; accept: string; maxFiles: number; chat?: boolean }) {
   const w = useWidget();
   const l = w.labels;
   const [ticket, setTicket] = useState<Ticket | null | 'missing'>(null);
@@ -58,6 +62,24 @@ export function TicketView({ number, accept, maxFiles }: { number: number; accep
     // Обращение загружается при открытии экрана.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [number]);
+
+  // Чат (C3, CH-41, CH-42): по сигналу потока обращение перечитывается; поток по токену в заголовке, не в адресе.
+  const reload = useCallback(() => {
+    void w
+      .request(path)
+      .then(async (response) => (response.ok ? ((await response.json()) as Ticket) : null))
+      .then((loaded) => loaded && setTicket(loaded))
+      .catch(() => undefined);
+  }, [w, path]);
+  const headers = useMemo(() => (chat ? w.authHeaders() : null), [chat, w]);
+  useLive(chat ? ticketStreamUrl(number) : null, (signal) => {
+    if (signal === 'changed' || signal === 'resync' || signal === 'poll') reload();
+  }, null, headers);
+  const chatRequest = useCallback(
+    (target: string, init?: RequestInit) => w.request(target, { ...(init?.method ? { method: init.method } : {}), ...(typeof init?.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}) }),
+    [w],
+  );
+  const typing = useChatTyping(chatRequest, chat);
 
   const act = async (payload: Record<string, unknown>) => {
     setBusy(true);
@@ -128,6 +150,24 @@ export function TicketView({ number, accept, maxFiles }: { number: number; accep
           <span className="text-sm text-secondary-foreground">{l[`page.turn.${ticket.turn}`]}</span>
         </div>
       </header>
+      {chat && ticket.status !== 'closed' && (
+        <ChatBar
+          number={ticket.number}
+          locale={(w.locale === 'uz' || w.locale === 'en' ? w.locale : 'ru')}
+          timeZone={ticket.timeZone}
+          request={chatRequest}
+          headers={headers}
+          labels={{
+            aiWithStaff: l['chat.aiWithStaff'] ?? '',
+            aiDue: l['chat.aiDue'] ?? '',
+            waitingStaff: l['chat.waitingStaff'] ?? '',
+            staffInChat: l['chat.staffInChat'] ?? '',
+            staffDue: l['chat.staffDue'] ?? '',
+            async: l['chat.async'] ?? '',
+            typing: l['chat.typing'] ?? '',
+          }}
+        />
+      )}
       <p className="whitespace-pre-wrap break-words">{ticket.description}</p>
       {files(ticket.attachments)}
 
@@ -167,7 +207,10 @@ export function TicketView({ number, accept, maxFiles }: { number: number; accep
           }}
         >
           <Label htmlFor="widget-reply">{l['page.reply']}</Label>
-          <Textarea id="widget-reply" value={body} maxLength={20000} placeholder={l['page.replyPlaceholder']} onChange={(event) => setBody(event.target.value)} />
+          <Textarea id="widget-reply" value={body} maxLength={20000} placeholder={l['page.replyPlaceholder']} onChange={(event) => {
+              setBody(event.target.value);
+              typing();
+            }} />
           <FilePicker
             key={pickerKey}
             accept={accept}

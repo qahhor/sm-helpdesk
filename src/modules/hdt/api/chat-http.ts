@@ -22,14 +22,14 @@ const STATUS_BY_CODE: Partial<Record<string, number>> = {
 const CHAT_BODY_BYTES = 64 * 1024;
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
-type Client = { ctx: Pick<ClientContext, 'actor'>; place: ChatPlace };
+type Client = { ctx: Pick<ClientContext, 'actor'>; place: ChatPlace; platform?: 'web' | 'android' | 'ios' };
 
 /** Клиент запроса: токен виджета (место по платформе токена) или сессия портала. */
 async function clientOf(request: Request): Promise<Client | { denied: Response }> {
   if (hasBearer(request)) {
     const embed = await embedRequestActor(request);
     if ('denied' in embed) return embed;
-    return { ctx: embed, place: embed.platform === 'web' ? 'widget_web' : 'widget_mobile' };
+    return { ctx: embed, place: embed.platform === 'web' ? 'widget_web' : 'widget_mobile', platform: embed.platform };
   }
   const client = await currentClient();
   if (!client) return { denied: problemResponse(401, 'unauthenticated') };
@@ -64,7 +64,7 @@ export async function handleChatMessages(request: Request): Promise<Response> {
     }
     const json = await readJson(request);
     if ('denied' in json) return json.denied;
-    const sent = await sendChatMessage(client.ctx, json.body, { place: client.place });
+    const sent = await sendChatMessage(client.ctx, json.body, { place: client.place, ...(client.platform ? { platform: client.platform } : {}) });
     return Response.json({ number: sent.number, created: sent.created }, { status: sent.created ? 201 : 200, headers: NO_STORE });
   } catch (error) {
     return problem(error);

@@ -16,7 +16,7 @@ export type WidgetStatus = 'waiting' | 'ready' | 'refused' | 'denied' | 'expired
 export type WidgetLabels = Record<string, string>;
 
 /** Куда перейти внутри виджета. Во фрейме это адреса /embed/*, на странице приложения смена экрана без перехода. */
-export type WidgetTab = 'help' | 'report' | 'tickets' | 'whatsNew';
+export type WidgetTab = 'help' | 'report' | 'tickets' | 'whatsNew' | 'chat';
 export type WidgetNav = Record<WidgetTab, () => void> & { ticket(number: number): void; portalHref(path: string): string };
 
 export type WidgetSession = {

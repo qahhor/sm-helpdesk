@@ -28,6 +28,8 @@ export async function widgetLabels(): Promise<WidgetLabels> {
     ['announcements', 'client.announcements'],
     ['solution', 'widget.solution'],
     ['tickets', 'widget.tickets'],
+    // Онлайн-чат (веха C3): полоса над перепиской и первое сообщение.
+    ['chat', 'client.chat'],
     ['mobile', 'widget.mobile'],
     ['statuses', 'client.tickets.statuses'],
     ['page', 'client.tickets.page'],

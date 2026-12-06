@@ -140,6 +140,7 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       whatsNew: () => go('whats-new'),
       report: () => go('report'),
       tickets: () => go('tickets'),
+      chat: () => go('chat'),
       ticket: (number) => go(`tickets/${number}`),
       portalHref: (path) => `/${locale}${path}`,
     };

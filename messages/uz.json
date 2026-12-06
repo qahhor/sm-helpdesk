@@ -281,6 +281,7 @@
     "nav": {
       "home": "Bosh sahifa",
       "tickets": "Murojaatlar",
+      "chat": "Chat",
       "ideas": "G'oyalar",
       "profile": "Profil",
       "label": "Asosiy menyu"
@@ -904,6 +905,25 @@
     },
     "help": {
       "link": "Yordam"
+    },
+    "chat": {
+      "title": "Qo'llab-quvvatlash bilan chat",
+      "intro": "Savolingizni yozing. Avval AI-yordamchi Tez javob beradi, kerak bo'lsa xodim qo'shiladi.",
+      "placeholder": "Xabar",
+      "send": "Yuborish",
+      "sending": "Yuborilmoqda",
+      "aiWithStaff": "Hozir AI-yordamchi javob bermoqda. Xodim liniyada, istalgan vaqtda chaqiring.",
+      "aiDue": "Hozir AI-yordamchi javob bermoqda. Xodim {time} gacha javob beradi.",
+      "waitingStaff": "Qo'llab-quvvatlash xodimini ulayapmiz.",
+      "staffInChat": "Qo'llab-quvvatlash xodimi chatda.",
+      "staffDue": "Xodim {time} gacha javob beradi.",
+      "async": "Chat oddiy murojaatga aylandi. Javob bildirishnoma bilan keladi.",
+      "typing": "Smartup qo'llab-quvvatlash yozmoqda",
+      "open": "Chatni ochish",
+      "errors": {
+        "send": "Xabarni yuborib bo'lmadi. Qayta urinib ko'ring.",
+        "rateLimited": "Ketma-ket juda ko'p xabar. Biroz kutib, qayta yuboring."
+      }
     }
   },
   "agent": {
@@ -7466,6 +7486,7 @@
       "tabHelp": "Yordam",
       "tabReport": "Xabar berish",
       "tabTickets": "Murojaatlarim",
+      "tabChat": "Chat",
       "waiting": "Smartup bilan ulanmoqda.",
       "offline": "Aloqa yo'q. Matn saqlandi, aloqa paydo bo'lishi bilan yuboraman.",
       "refused": "Bu sahifani faqat Smartup ichidan ochish mumkin.",

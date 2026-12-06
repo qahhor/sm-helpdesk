@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { cache, type ReactNode } from 'react';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import type { Locale } from '@/i18n/locales';
 import {
   ALLOWED_FILE_EXTENSIONS,
   type AttachmentView,
@@ -32,6 +33,7 @@ import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
+import { PortalChatBar } from '@/ui/chat/PortalChatBar';
 import { StatusLine } from './StatusLine';
 import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';
@@ -79,6 +81,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   const ticket = await readTicket(client, raw, query.shown);
   const t = await getTranslations('client.tickets');
   const tt = await getTranslations('client.tez');
+  const tc = await getTranslations('client.chat');
+  const locale = (await getLocale()) as Locale;
   if (!ticket) {
     // Обращение другой своей организации: подсказка и переход вместо "не найдено" (UX-C-06).
     const elsewhere = await findTicketInOtherOrganizations(client, raw);
@@ -286,6 +290,24 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         }}
       />
 
+      {/* Онлайн-чат (веха C3, CH-39, CH-41): кто отвечает или срок ответа, "Поддержка Smartup печатает". */}
+      {ticket.chat && ticket.status !== 'closed' && (
+        <PortalChatBar
+          number={ticket.number}
+          locale={locale}
+          timeZone={ticket.timeZone}
+          labels={{
+            aiWithStaff: tc('aiWithStaff'),
+            aiDue: tc.raw('aiDue') as string,
+            waitingStaff: tc('waitingStaff'),
+            staffInChat: tc('staffInChat'),
+            staffDue: tc.raw('staffDue') as string,
+            async: tc('async'),
+            typing: tc('typing'),
+          }}
+        />
+      )}
+
       <Card>
         <CardContent className="flex flex-col gap-5 pt-4">
           <h2 className="sr-only">{t('page.history')}</h2>
@@ -338,6 +360,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         <ReplyForm
           userId={client.actor.userId}
           number={ticket.number}
+          chat={ticket.chat && ticket.mode === 'live'}
           sent={done === 'replied'}
           accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
           maxFiles={MAX_FILES_PER_MESSAGE}

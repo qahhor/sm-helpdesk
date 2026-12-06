@@ -8,6 +8,7 @@ import { assistantOnClientReply, startAssistant } from './api/ai';
 import { thanksOnClientReply } from './api/ai-messages';
 import { confirmTx, rateTx, reopenDays, reopenTx, replyTx, unwatchTx, visibilityTx, watchTx } from './core/actions';
 import { createTicketTx, listTicketRows, readTicket, ticketExists } from './core/tickets';
+import { returnChatToLive } from './core/chat';
 import { HdtError } from './error';
 import { createTicketInput, listTicketsInput, modeBContext, numberInput, parseInput, rateInput, reopenInput, replyInput, visibilityInput, widgetTicketInput } from './input';
 import type { TicketContext } from './schema';
@@ -363,6 +364,10 @@ export type EventView = { kind: EventKind; actorType: AuthorType; payload: Recor
 export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean };
 export type TicketView = {
   number: number;
+  /** Обращение начато в онлайн-чате (C3): страница показывает полосу состояния чата и "печатает". */
+  chat: boolean;
+  /** Режим: живой диалог или обычный (C3, CH-36). */
+  mode: 'async' | 'live';
   title: string;
   description: string;
   status: TicketStatus;
@@ -468,6 +473,8 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
   const timeZone = (await loadSlaConfig(ctx.actor)).calendar.timeZone;
   return {
     number: ticket.number,
+    chat: ticket.source === 'chat',
+    mode: ticket.mode,
     title: ticket.title,
     description: ticket.description,
     status: ticket.status,
@@ -530,6 +537,8 @@ export async function replyToTicket(ctx: ClientActorContext, input: unknown): Pr
   const limit = await consumeRateLimit(rateKey('ticket-reply:user', ctx.actor.userId), RATE_RULES.ticketReplyPerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   const ticketId = await replyTx(ctx.actor, data.number, data.body, ids);
+  // Ответ в обращении из чата (страница чата в портале или виджете): клиент вернулся в чат, режим снова живой (C3, CH-40).
+  await returnChatToLive({ type: 'system', job: 'chat.mode' }, ticketId);
   await refreshSlaAfterClient(ticketId);
   // Помощник включён: отвечает снова, не больше трёх ответов на обращение (план M5b, задача 4; FR-AI-09).
   await assistantOnClientReply(ticketId);

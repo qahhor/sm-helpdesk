@@ -7,19 +7,79 @@ import { useEffect, useRef } from 'react';
 // заново с сигналом resync: предел три потока на пользователя расходуют только видимые вкладки. Нет соединения
 // 10 секунд, сервер отказал пределом или поток закрылся: опрос раз в 5 секунд и попытка вернуть поток раз в 30 секунд.
 
-export type LiveSignal = 'changed' | 'presence' | 'created' | 'resync' | 'poll';
+export type LiveSignal = 'changed' | 'presence' | 'created' | 'resync' | 'poll' | 'typing';
 type Handler = (signal: LiveSignal) => void;
 
 const POLL_MS = 5_000;
 const OPEN_WAIT_MS = 10_000;
 const REOPEN_MS = 30_000;
-const SIGNALS: readonly LiveSignal[] = ['changed', 'presence', 'created', 'resync'];
+const SIGNALS: readonly LiveSignal[] = ['changed', 'presence', 'created', 'resync', 'typing'];
+
+/** Конец блока события Server-Sent Events: пустая строка. */
+const BLOCK_END = String.fromCharCode(10, 10);
+
+/** Источник событий: EventSource браузера или чтение потока через fetch с заголовком (виджет, C3). */
+type Source = { close(): void; addEventListener(type: string, listener: () => void): void; readyState: number };
+
+/**
+ * Поток через fetch с заголовком Authorization (виджет, веха C3): токен виджета не попадает в адрес и журналы прокси,
+ * EventSource заголовков не умеет. Разбирает строки "event:" потока Server-Sent Events. Обрыв: событие error с
+ * readyState CLOSED, дальше общий порядок: опрос раз в 5 секунд и новая попытка через 30 секунд.
+ */
+class HeaderSource implements Source {
+  readyState = 0;
+  private readonly listeners = new Map<string, Set<() => void>>();
+  private readonly controller = new AbortController();
+  constructor(url: string, headers: Record<string, string>) {
+    void this.run(url, headers);
+  }
+  addEventListener(type: string, listener: () => void): void {
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type)!.add(listener);
+  }
+  close(): void {
+    this.readyState = 2;
+    this.controller.abort();
+  }
+  private fire(type: string): void {
+    for (const listener of this.listeners.get(type) ?? []) listener();
+  }
+  private async run(url: string, headers: Record<string, string>): Promise<void> {
+    try {
+      const response = await fetch(url, { headers: { ...headers, accept: 'text/event-stream' }, signal: this.controller.signal, cache: 'no-store' });
+      if (!response.ok || !response.body) throw new Error('stream');
+      this.readyState = 1;
+      this.fire('open');
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let cut: number;
+        while ((cut = buffer.indexOf(BLOCK_END)) >= 0) {
+          const kind = /^event: (.+)$/m.exec(buffer.slice(0, cut))?.[1];
+          buffer = buffer.slice(cut + 2);
+          if (kind) this.fire(kind);
+        }
+      }
+    } catch {
+      // Обрыв или отказ: ниже общий путь ошибки.
+    }
+    if (this.readyState === 2) return;
+    this.readyState = 2;
+    this.fire('error');
+  }
+}
 
 type Channel = {
   url: string;
+  /** Заголовки запроса потока: у виджета токен (C3). Есть заголовки: поток читается через fetch. */
+  headers: Record<string, string> | null;
   /** Время показа страницы: при первом открытии сервер сообщит, если обращение изменилось после него. */
   since: string | null;
-  source: EventSource | null;
+  source: Source | null;
   handlers: Set<Handler>;
   poll: number | null;
   wait: number | null;
@@ -73,8 +133,9 @@ function close(channel: Channel): void {
 
 function open(channel: Channel): void {
   close(channel);
-  if (typeof EventSource === 'undefined') return startPolling(channel);
-  const source = new EventSource(channel.since ? `${channel.url}&since=${encodeURIComponent(channel.since)}` : channel.url);
+  const address = channel.since ? `${channel.url}&since=${encodeURIComponent(channel.since)}` : channel.url;
+  if (!channel.headers && typeof EventSource === 'undefined') return startPolling(channel);
+  const source: Source = channel.headers ? new HeaderSource(address, channel.headers) : new EventSource(address);
   channel.since = null;
   channel.source = source;
   waitForOpen(channel);
@@ -91,18 +152,19 @@ function open(channel: Channel): void {
     startPolling(channel);
   });
   source.addEventListener('error', () => {
-    if (source.readyState === EventSource.CLOSED) {
+    if (source.readyState === 2) {
       close(channel);
       startPolling(channel);
     } else if (channel.wait === null) waitForOpen(channel);
   });
 }
 
-export function subscribeLive(url: string, handler: Handler, since: string | null = null): () => void {
+export function subscribeLive(url: string, handler: Handler, since: string | null = null, headers: Record<string, string> | null = null): () => void {
   let channel = channels.get(url);
   if (!channel) {
     const created: Channel = {
       url,
+      headers,
       since,
       source: null,
       handlers: new Set(),
@@ -141,14 +203,14 @@ export function subscribeLive(url: string, handler: Handler, since: string | nul
 }
 
 /** Подписка компонента. Обработчик берётся последний, переподписки на каждый показ нет. */
-export function useLive(url: string | null, handler: Handler, since: string | null = null): void {
+export function useLive(url: string | null, handler: Handler, since: string | null = null, headers: Record<string, string> | null = null): void {
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;
   });
   useEffect(() => {
     if (!url) return;
-    return subscribeLive(url, (signal) => latest.current(signal), since);
+    return subscribeLive(url, (signal) => latest.current(signal), since, headers);
     // since нужен только при первом открытии: смена времени показа поток не переоткрывает.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);

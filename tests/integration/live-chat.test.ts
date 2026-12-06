@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { sendChatMessage } from '@/modules/hdt/api/chat';
-import { createTicket } from '@/modules/hdt/api';
+import { createTicket, replyToTicket } from '@/modules/hdt/api';
 import { clientCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
@@ -79,4 +79,15 @@ test('пустое и слишком длинное сообщение откл�
   const ctx = await clientCtx(f.aUser);
   await expect(sendChatMessage(ctx, { body: '   ' })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(sendChatMessage(ctx, { body: 'я'.repeat(20_001) })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('ответ на странице обращения из чата (портал, виджет) возвращает живой режим; обычное обращение не меняется', async () => {
+  const ctx = await clientCtx(f.aUser);
+  const chat = await sendChatMessage(ctx, { body: 'Вопрос' });
+  await pools.root.query(`update hdt_tickets set mode = 'async', mode_changed_on = now() where ticket_id = $1`, [chat.ticketId]);
+  await replyToTicket(ctx, { number: chat.number, body: 'Ответ со страницы' });
+  expect((await ticketRow(chat.ticketId)).mode).toBe('live');
+  const portal = await createTicket(ctx, { description: 'Обычное', type: 'bug', impact: 'minor', locale: 'ru' });
+  await replyToTicket(ctx, { number: portal.number, body: 'Ответ' });
+  expect((await ticketRow(portal.ticketId)).mode).toBe('async');
 });

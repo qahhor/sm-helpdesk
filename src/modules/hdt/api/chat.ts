@@ -42,7 +42,7 @@ const SYSTEM = { type: 'system', job: 'chat.mode' } as const;
  */
 export type ChatPlace = ClientMessageSource;
 
-export async function sendChatMessage(ctx: ClientActorContext, input: unknown, opts: { place?: ChatPlace } = {}): Promise<ChatSendResult> {
+export async function sendChatMessage(ctx: ClientActorContext, input: unknown, opts: { place?: ChatPlace; platform?: 'web' | 'android' | 'ios' } = {}): Promise<ChatSendResult> {
   const data = parseInput(chatMessageInput, input);
   const ids = [...new Set(data.attachmentIds)];
   if (ids.length > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
@@ -72,6 +72,8 @@ export async function sendChatMessage(ctx: ClientActorContext, input: unknown, o
     locale: data.locale,
     source: 'chat',
     mode: 'live',
+    // Контекст экрана только из виджета (решение 2): платформа из проверенного токена, остальное из подсказок.
+    ...(opts.platform ? { context: { ...stripUndefined(data.context ?? {}), platform: opts.platform } } : {}),
   });
   await refreshSlaAfterClient(ticketId);
   // Помощник не включён (AI-обработка организации выключена, C-I10): модель не вызывается, чат сразу сотруднику.
@@ -157,3 +159,6 @@ export async function chatTyping(ctx: ClientActorContext): Promise<void> {
   const open = await openChatTicket(ctx.actor);
   if (open) await signalClientTypingTx(ctx.actor, open.ticketId);
 }
+
+const stripUndefined = <T extends Record<string, unknown>>(value: T): Partial<T> =>
+  Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;

@@ -148,6 +148,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(embed)/embed/report', path: '/ru/embed/report?key={embedKey}', who: 'guest', embedKey: true, walk: true },
   { route: '[locale]/(embed)/embed/help', path: '/ru/embed/help?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(public)/embed/site-search', path: '/ru/embed/site-search', who: 'guest', siteSearch: true, walk: true },
+  // Вкладка "Чат" виджета (веха C3).
+  { route: '[locale]/(embed)/embed/chat', path: '/ru/embed/chat?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(embed)/embed/tickets', path: '/uz/embed/tickets?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(embed)/embed/tickets/[number]', path: '/ru/embed/tickets/{clientTicket}?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(embed)/m/report', path: '/ru/m/report', who: 'guest', walk: true },
@@ -176,6 +178,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(portal)/announcements', path: '/ru/announcements', who: 'client' },
   { route: '[locale]/(portal)/problems', path: '/ru/problems', who: 'client' },
   { route: '[locale]/(portal)/settings', path: '/ru/settings', who: 'client' },
+  // "Чат с поддержкой" в портале (веха C3): без открытого чата поле первого сообщения.
+  { route: '[locale]/(portal)/chat', path: '/ru/chat', who: 'client' },
   { route: '[locale]/(portal)/tickets', path: '/uz/tickets', who: 'client', walk: true },
   { route: '[locale]/(portal)/tickets/[number]', path: '/ru/tickets/{clientTicket}', who: 'client', walk: true },
   { route: '[locale]/(portal)/tickets/new', path: '/ru/tickets/new', who: 'client', walk: true },

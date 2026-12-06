@@ -100,7 +100,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
     const next = internal ? null : slashQuery(value, caret);
     setSlash(next);
     if (next?.query !== slash?.query) setActive(0);
-    window.dispatchEvent(new Event(TYPING_EVENT));
+    // reply: публичный ответ, а не заметка: клиенту живого чата "поддержка печатает" (C3, решение 11).
+    window.dispatchEvent(new CustomEvent(TYPING_EVENT, { detail: { reply: !internal } }));
   };
 
   /** Вставить шаблон вместо набранного "/код": текст на языке обращения, агент правит его дальше. */

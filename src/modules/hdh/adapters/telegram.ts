@@ -269,7 +269,7 @@ function sendOptions(out: OutboundMessage): SendOptions {
     out.keyboard && out.keyboard !== 'remove' ? out.keyboard.rows.map((row) => row.map((b) => (b.requestContact ? { text: b.text, requestContact: true as const } : b.text))) : undefined;
   return {
     ...(out.link ? { linkButton: out.link } : {}),
-    ...(out.buttons?.length ? { choiceRows: out.buttons.map((b) => [b]) } : {}),
+    ...(out.buttons?.length ? { choiceRows: buttonRows(out.buttons) } : {}),
     ...(keyboard ? { keyboard, keyboardPersistent: true } : {}),
     ...(out.keyboard === 'remove' ? { removeKeyboard: true } : {}),
     ...(replyTo !== undefined ? { replyTo } : {}),
@@ -342,3 +342,16 @@ export const telegramAdapter: ChannelAdapter = {
       .catch(() => {});
   },
 };
+
+/** Кнопки по строкам: подряд идущие кнопки с одним номером строки рядом, без номера каждая своей строкой. */
+function buttonRows(buttons: readonly { text: string; data: string; row?: number }[]): { text: string; data: string }[][] {
+  const rows: { text: string; data: string }[][] = [];
+  let last: number | undefined;
+  for (const b of buttons) {
+    const button = { text: b.text, data: b.data };
+    if (b.row !== undefined && b.row === last && rows.length > 0) rows[rows.length - 1]!.push(button);
+    else rows.push([button]);
+    last = b.row;
+  }
+  return rows;
+}

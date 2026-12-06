@@ -156,3 +156,54 @@ export async function waitingLiveChatsTx(tx: Tx, limit: number): Promise<string[
     .limit(limit);
   return rows.map((r) => r.ticketId);
 }
+
+export type LiveChatRow = {
+  number: number;
+  title: string;
+  orgId: string;
+  queue: string;
+  status: string;
+  aiState: string;
+  assigneeId: string | null;
+  firstResponseDueOn: Date | null;
+  firstRespondedOn: Date | null;
+  createdOn: Date;
+  lastMessageOn: Date | null;
+};
+
+/** Живые открытые чаты для раздела "Чаты" (19.14): сотрудник видит все обращения, отбор по линии делает экран. */
+export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]> {
+  const result = await tx.execute<{
+    number: number;
+    title: string;
+    org_id: string;
+    queue: string;
+    status: string;
+    ai_state: string;
+    assignee_id: string | null;
+    first_response_due_on: Date | string | null;
+    first_responded_on: Date | string | null;
+    created_on: Date | string;
+    last_message_on: Date | string | null;
+  }>(sql`
+    select t.number, t.title, t.org_id, t.queue, t.status, t.ai_state, t.assignee_id, t.first_response_due_on, t.first_responded_on, t.created_on,
+           (select max(m.created_on) from hdt_ticket_messages m where m.ticket_id = t.ticket_id and not m.is_internal) as last_message_on
+      from hdt_tickets t
+     where t.mode = 'live' and t.merged_into_id is null and t.status in (${sql.join(OPEN.map((s) => sql`${s}`), sql`, `)})
+     order by t.created_on
+     limit ${limit}`);
+  const date = (v: Date | string | null) => (v ? new Date(v) : null);
+  return result.rows.map((r) => ({
+    number: Number(r.number),
+    title: r.title,
+    orgId: r.org_id,
+    queue: r.queue,
+    status: r.status,
+    aiState: r.ai_state,
+    assigneeId: r.assignee_id,
+    firstResponseDueOn: date(r.first_response_due_on),
+    firstRespondedOn: date(r.first_responded_on),
+    createdOn: new Date(r.created_on),
+    lastMessageOn: date(r.last_message_on),
+  }));
+}

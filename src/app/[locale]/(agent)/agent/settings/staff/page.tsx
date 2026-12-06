@@ -12,7 +12,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
-import { changeStaffRoleAction, resetStaffAction, setStaffStateAction } from './actions';
+import { changeStaffRoleAction, resetStaffAction, setMaxLiveChatsAction, setStaffStateAction } from './actions';
+import { listAvailability, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '@/modules/hdt/api/availability';
 import { InviteStaffForm } from './InviteStaffForm';
 import { STAFF_PAGE_ERRORS } from './errors';
 import { firstParam } from '@/lib/search-params';
@@ -28,7 +29,7 @@ function RecordCell({ label, children }: { label?: string; children: ReactNode }
     </td>
   );
 }
-const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset']);
+const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats']);
 const NO_MAIL: Record<string, { done: string; command: string }> = {
   invitedNoMail: { done: 'invited', command: 'hub staff:create --email <email> --name <name> --role <role>' },
   resetNoMail: { done: 'reset', command: 'hub staff:reset --email <email>' },
@@ -43,7 +44,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('agent');
   const ts = await getTranslations('agent.settings.staff');
-  const [rows, invitations] = await Promise.all([listStaff(staff), listStaffInvitations(staff)]);
+  const [rows, invitations, availability] = await Promise.all([listStaff(staff), listStaffInvitations(staff), listAvailability(staff)]);
 
   const error = firstParam(query.error);
   const done = firstParam(query.done);
@@ -204,6 +205,27 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   {ts('save')}
                 </Button>
               </form>
+              {/* Предел одновременных живых чатов (веха C3): тем, кто выходит на линию чата. */}
+              {selected.role !== 'product' && (
+                <form action={setMaxLiveChatsAction} className="flex flex-wrap items-end gap-2 border-t border-border pt-4">
+                  <input type="hidden" name="userId" value={selected.userId} />
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="field-staff-max-chats">{ts('maxChats')}</Label>
+                    <input
+                      id="field-staff-max-chats"
+                      name="max"
+                      type="number"
+                      min={1}
+                      max={MAX_LIVE_CHATS_LIMIT}
+                      defaultValue={availability.find((a) => a.userId === selected.userId)?.maxLiveChats ?? MAX_LIVE_CHATS_DEFAULT}
+                      className="h-control w-24 rounded-control border border-input bg-card px-2"
+                    />
+                  </div>
+                  <Button type="submit" variant="secondary" size="small">
+                    {ts('save')}
+                  </Button>
+                </form>
+              )}
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                 {selected.state === 'active' ? (
                   openWith(selected, { confirm: 'block' }, ts('block'))

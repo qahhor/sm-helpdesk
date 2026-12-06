@@ -184,7 +184,11 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             }}
           />
           <SeenMark ticketId={ticket.ticketId} />
-          <PresenceBar number={ticket.number} labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string }} />
+          <PresenceBar
+            number={ticket.number}
+            live={ticket.mode === 'live'}
+            labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string, live: t('chats.live'), clientTyping: t('chats.typing') }}
+          />
           {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. */}
           <LiveRefresh key={ticket.version} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} />

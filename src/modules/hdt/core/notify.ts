@@ -363,17 +363,18 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         // Фрагмент для AI страницей не открывается (веха K4, задача 10): письмо без ссылки на статью.
         ...(e.aiAnswer.linked === false ? {} : { solutionUrl: `/help/a/${e.aiAnswer.articleNumber}` }),
         ...signed,
-      }, e.messageId, null, viaChannel);
+        // Живой чат (C3): ответ Теза уже на экране клиента, письмо и Telegram не дублируют его.
+      }, e.messageId, null, viaChannel, ticket.mode === 'live' && !viaChannel ? 'portal' : undefined);
     }
     case 'ai_notice':
       // Известная проблема или сбой (решения 22, 23): только автору, текст сотрудника, без кнопок ответа решением.
       // В диалог канала не идёт (веха C1): короткое уведомление Telegram и письмо, как до C1.
       if (!e.aiNotice || !e.messageId) return;
-      return tell(tx, e.ticketId, ticket, [ticket.authorId], 'ticket_reply', { template: 'tez_notice', ...ref, ...e.aiNotice }, e.messageId);
+      return tell(tx, e.ticketId, ticket, [ticket.authorId], 'ticket_reply', { template: 'tez_notice', ...ref, ...e.aiNotice }, e.messageId, null, undefined, ticket.mode === 'live' ? 'portal' : undefined);
     case 'ai_ack':
       // Подтверждение без Теза при передаче ai_disabled и ai_limit (FR-AI-15): автору, со сроком ответа сотрудника.
       if (!e.aiAck) return;
-      return tell(tx, e.ticketId, ticket, [ticket.authorId], 'ticket_status', { template: 'tez_ack', ...ref, ...e.aiAck });
+      return tell(tx, e.ticketId, ticket, [ticket.authorId], 'ticket_status', { template: 'tez_ack', ...ref, ...e.aiAck }, undefined, null, undefined, ticket.mode === 'live' ? 'portal' : undefined);
     case 'waiting_reminder':
       // Напоминание только автору: ответа ждут от него (FR-TK-15).
       return tell(tx, e.ticketId, ticket, [ticket.authorId], 'waiting_reminder', { template: 'waiting_reminder', ...ref, closeInDays: e.closeInDays ?? 0 });

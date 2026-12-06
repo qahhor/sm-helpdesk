@@ -24,7 +24,14 @@ export type AgentNavGroup = {
 };
 
 export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
-  { key: 'work', items: [{ key: 'queues', href: '/agent/queues', availableFrom: 'M3' }] },
+  {
+    key: 'work',
+    items: [
+      { key: 'queues', href: '/agent/queues', availableFrom: 'M3' },
+      // Онлайн-чат (веха C3, ТЗ 19.14): линии и администратор, кто выходит на линию.
+      { key: 'chats', href: '/agent/chats', availableFrom: 'C3', roles: ['agent_l1', 'agent_l2', 'care', 'admin'] },
+    ],
+  },
   {
     key: 'knowledge',
     items: [
@@ -70,7 +77,7 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
 ];
 
 /** Включённые вехи. Каждая веха, которая приносит раздел рабочего места, добавляет сюда свой код. */
-export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6']);
+export const ENABLED_MILESTONES: ReadonlySet<string> = new Set(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6', 'C3']);
 
 /**
  * Пункты группы, чьи вехи включены и которые доступны роли сотрудника. Без роли (витрина): только общие пункты.

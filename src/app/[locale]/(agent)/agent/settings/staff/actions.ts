@@ -12,6 +12,8 @@ import {
   type StaffContext,
 } from '@/modules/hdu/api';
 import { STAFF_PAGE_ERRORS } from './errors';
+import { isHdtError } from '@/modules/hdt/api';
+import { setMaxLiveChats } from '@/modules/hdt/api/availability';
 
 // Действия раздела "Сотрудники" (FR-ADM-03). Права, свежесть входа и запреты (себя, последнего
 // администратора) проверяет модуль. Итог показывается кодом в адресе страницы.
@@ -69,4 +71,18 @@ export async function setStaffStateAction(formData: FormData): Promise<void> {
 /** Сброс пароля и второго фактора после подтверждения: ссылка уходит сотруднику письмом. */
 export async function resetStaffAction(formData: FormData): Promise<void> {
   await run(async (staff, locale) => ((await resetStaffByMail(staff, { userId: formData.get('userId'), locale })).mailSent ? 'reset' : 'resetNoMail'));
+}
+
+/** Предел одновременных живых чатов сотрудника (веха C3, CH-38; план C3, решение 4): только администратор. */
+export async function setMaxLiveChatsAction(formData: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  const page = `/${locale}/agent/settings/staff`;
+  try {
+    await setMaxLiveChats(staff, { userId: formData.get('userId'), max: Number(formData.get('max')) });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    redirect(`${page}?error=invalid_input`);
+  }
+  redirect(`${page}?done=maxChats`);
 }

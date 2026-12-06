@@ -74,6 +74,21 @@ test('отправка: кнопки строками, ответ на сооб�
   });
   expect(sent.kind).toBe('sent');
   expect(bot.sent[0]).toMatchObject({ chatId: '501', replyTo: 77, choiceRows: [[{ text: 'Помогло', data: 'a:h:x' }], [{ text: 'Нужен сотрудник', data: 'a:s:x' }]] });
+  // Номер строки у кнопок (долг C1, решение 0262): кнопки одной строки идут рядом, без номера каждая своей строкой.
+  await telegramAdapter.send(account, {
+    threadExternalId: '502',
+    text: 'Ответ',
+    buttons: [
+      { text: 'Помогло', data: 'a:h:y', row: 0 },
+      { text: 'Не помогло', data: 'a:n:y', row: 0 },
+      { text: 'Нужен сотрудник', data: 'a:s:y', row: 1 },
+    ],
+    idempotencyKey: 'k1b',
+  });
+  expect(bot.sent.at(-1)?.choiceRows).toEqual([
+    [{ text: 'Помогло', data: 'a:h:y' }, { text: 'Не помогло', data: 'a:n:y' }],
+    [{ text: 'Нужен сотрудник', data: 'a:s:y' }],
+  ]);
   expect(bot.documents[0]).toMatchObject({ chatId: '501', name: 'a.pdf', size: 2 });
   bot.failNext(429, 4);
   expect(await telegramAdapter.send(account, { threadExternalId: '501', text: 'x', idempotencyKey: 'k2' })).toEqual({ kind: 'retry', retryAfterMs: 4000 });

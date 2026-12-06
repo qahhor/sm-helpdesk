@@ -3,6 +3,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { aiHandoff } from '@/modules/hdt/api/ai';
 import { assignLiveChat, availabilityTick, distributeWaitingChats, listAvailability, setAvailability, setMaxLiveChats } from '@/modules/hdt/api/availability';
 import { chatMinute, sendChatMessage } from '@/modules/hdt/api/chat';
+import { chatsBoard } from '@/modules/hdt/api/chats-board';
 import { createTicket, getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -152,4 +153,33 @@ test('ответ сотрудника в живом чате без письма
   expect(await replyMails(ticketId)).toEqual(['email']);
   expect((await chatMinute(SYSTEM, new Date(later.getTime() + 60_000))).silenced).toBe(0);
   expect(await replyMails(ticketId)).toEqual(['email']);
+});
+
+test('раздел "Чаты": ждут ответа, мои с пределом, очередь AI, число на линии; обычные обращения не попадают', async () => {
+  const waiting = await waitingChat('Ждёт сотрудника');
+  const ai = await sendChatMessage(await clientCtx(f.aAdmin), { body: 'Отвечает помощник' });
+  await pools.root.query(`update hdt_tickets set ai_state = 'active', assignee_id = null where ticket_id = $1`, [ai.ticketId]);
+  const mine = await waitingChat('Мой чат', f.bUser);
+  await online(f.l1);
+  await assignLiveChat(SYSTEM, mine, NOW);
+  await createTicket(await clientCtx(f.bAdmin), { description: 'Обычное', type: 'bug', impact: 'minor', locale: 'ru' });
+  const number = async (id: string) => Number((await pools.root.query(`select number from hdt_tickets where ticket_id = $1`, [id])).rows[0].number);
+  const board = await chatsBoard(staffCtx(f.l1));
+  expect(board.waiting.map((c) => c.number)).toEqual([await number(waiting)]);
+  expect(board.mine.map((c) => c.number)).toEqual([await number(mine)]);
+  expect(board.ai.map((c) => c.number)).toEqual([ai.number]);
+  expect(board.me).toMatchObject({ status: 'online', maxLiveChats: 4, liveChats: 1, canGoLive: true });
+  expect(board.waiting[0]?.orgName).toBeTruthy();
+});
+
+test('живой чат: подтверждение передачи без письма; обычное обращение получает письмо', async () => {
+  const { ticketId } = await sendChatMessage(await clientCtx(f.aUser), { body: 'Вопрос в чат' });
+  await pools.root.query(`update hdt_tickets set ai_state = 'active' where ticket_id = $1`, [ticketId]);
+  await aiHandoff(SYSTEM, { ticketId, reason: 'ai_disabled', questionIds: [], now: NOW });
+  const portal = await createTicket(await clientCtx(f.aAdmin), { description: 'Обычное обращение', type: 'bug', impact: 'minor', locale: 'ru' });
+  await pools.root.query(`update hdt_tickets set ai_state = 'active' where ticket_id = $1`, [portal.ticketId]);
+  await aiHandoff(SYSTEM, { ticketId: portal.ticketId, reason: 'ai_disabled', questionIds: [], now: NOW });
+  const acks = (id: string) => pools.root.query(`select count(*)::int as n from hdn_outbox where ticket_id = $1 and template = 'tez_ack'`, [id]).then((r) => r.rows[0].n as number);
+  expect(await acks(ticketId)).toBe(0);
+  expect(await acks(portal.ticketId)).toBeGreaterThan(0);
 });

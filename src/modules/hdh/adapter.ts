@@ -58,7 +58,8 @@ export type InboundEvent = {
 };
 
 /** Кнопка под сообщением: данные возвращаются событием button. */
-export type OutboundButton = { text: string; data: string };
+/** row: номер строки кнопки (C3, долг C1): кнопки с одним номером идут рядом; без номера каждая своей строкой. */
+export type OutboundButton = { text: string; data: string; row?: number };
 
 /** Кнопка клавиатуры меню: текст или "Поделиться номером" (канал пришлёт контакт отправителя). */
 export type MenuButton = { text: string; requestContact?: true };

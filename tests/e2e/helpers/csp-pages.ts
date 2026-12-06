@@ -46,6 +46,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/announcements`, path: '/ru/agent/announcements', who: 'admin' },
   // Кандидаты в решения (веха M5c, задача 10): несуществующий кандидат даёт "не найдено".
   { route: `${A}/candidates`, path: '/ru/agent/candidates', who: 'admin' },
+  // Раздел "Чаты" (веха C3).
+  { route: `${A}/chats`, path: '/ru/agent/chats', who: 'admin' },
   { route: `${A}/candidates/[id]`, path: '/ru/agent/candidates/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
   // Сводки AI-сотрудника (веха M8b, задача 10).
   { route: `${A}/digests`, path: '/ru/agent/digests', who: 'admin' },

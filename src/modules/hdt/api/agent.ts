@@ -200,6 +200,8 @@ export type AgentTimelineEntry =
 export type AgentTicketView = {
   ticketId: string;
   number: number;
+  /** Режим: живой чат или обычный (C3): метка "Живой чат" и "Клиент печатает". */
+  mode: 'async' | 'live';
   title: string;
   description: string;
   status: TicketStatus;
@@ -331,6 +333,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
   return {
     ticketId: ticket.ticketId,
     number: ticket.number,
+    mode: ticket.mode,
     title: ticket.title,
     description: ticket.description,
     status: ticket.status,

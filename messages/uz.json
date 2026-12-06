@@ -939,6 +939,7 @@
       },
       "items": {
         "queues": "Navbatlar",
+        "chats": "Chatlar",
         "solutions": "Yechimlar",
         "candidates": "Nomzodlar",
         "problems": "Ma'lum muammolar",
@@ -1376,6 +1377,7 @@
         "reset": "Kirishni tiklash",
         "editTitle": "{name} xodimi",
         "save": "Saqlash",
+        "maxChats": "Bir vaqtdagi chatlar chegarasi",
         "confirmBlockTitle": "{name} xodimini bloklaysizmi?",
         "confirmBlockText": "Uning barcha sessiyalari darhol yakunlanadi, blokdan chiqarilmaguncha u qayta kira olmaydi.",
         "confirmBlock": "Xodimni bloklash",
@@ -1396,7 +1398,8 @@
           "roleChanged": "Rol o'zgartirildi",
           "blocked": "Xodim bloklandi, uning sessiyalari yakunlandi",
           "unblocked": "Xodim blokdan chiqarildi",
-          "reset": "Kirish tiklandi. Havola xodimning pochtasiga yuborilmoqda. Xat kelmasa, kirishni qayta tiklang."
+          "reset": "Kirish tiklandi. Havola xodimning pochtasiga yuborilmoqda. Xat kelmasa, kirishni qayta tiklang.",
+          "maxChats": "Chatlar chegarasi saqlandi"
         },
         "noMail": "Portal pochtasi ulanmagan, xat yuborilmadi. Havolani konsol buyrug'i bilan bering: {command}",
         "errors": {
@@ -6895,6 +6898,31 @@
         "unlinked": "Telegram uzildi.",
         "hint": "Telegramda bot ochiladi. «Boshlash» tugmasini bosing, so'ng bu yerga qayting."
       }
+    },
+    "chats": {
+      "title": "Chatlar",
+      "status": {
+        "label": "Holatim",
+        "online": "Liniyada",
+        "away": "Chetga chiqdim",
+        "offline": "Liniyada emas",
+        "apply": "Saqlash"
+      },
+      "online": "Liniyada: {count} xodim",
+      "waiting": "Javob kutmoqda ({count})",
+      "mine": "Meniki ({count} / {max})",
+      "ai": "AI navbati ({count})",
+      "empty": {
+        "waiting": "Kutayotgan chatlar yo'q.",
+        "mine": "Sizda jonli chatlar yo'q.",
+        "ai": "Hozir AI-yordamchi hech kim bilan yozishmayapti."
+      },
+      "timer": {
+        "soon": "birinchi javob muddati yaqin",
+        "breached": "birinchi javob muddati o'tdi"
+      },
+      "live": "Jonli chat",
+      "typing": "Mijoz yozmoqda"
     }
   },
   "auth": {

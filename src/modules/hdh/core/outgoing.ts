@@ -220,11 +220,12 @@ function aiAnswerText(t: (key: 'aiAnswer', values: { title: string }) => string,
 }
 
 /** Кнопки ответа AI-помощника: "a:<h|n|s>:<сообщение>", не длиннее 64 байт (Telegram). */
-function aiButtons(t: (key: 'buttonHelped' | 'buttonNotHelped' | 'buttonNeedStaff') => string, messageId: string): { text: string; data: string }[] {
+function aiButtons(t: (key: 'buttonHelped' | 'buttonNotHelped' | 'buttonNeedStaff') => string, messageId: string): { text: string; data: string; row: number }[] {
+  // "Помогло" и "Не помогло" в одну строку, "Нужен сотрудник" отдельно (макет 19.14; долг C1, решение 0262).
   return [
-    { text: t('buttonHelped'), data: `${AI_PREFIX}h:${messageId}` },
-    { text: t('buttonNotHelped'), data: `${AI_PREFIX}n:${messageId}` },
-    { text: t('buttonNeedStaff'), data: `${AI_PREFIX}s:${messageId}` },
+    { text: t('buttonHelped'), data: `${AI_PREFIX}h:${messageId}`, row: 0 },
+    { text: t('buttonNotHelped'), data: `${AI_PREFIX}n:${messageId}`, row: 0 },
+    { text: t('buttonNeedStaff'), data: `${AI_PREFIX}s:${messageId}`, row: 1 },
   ];
 }
 

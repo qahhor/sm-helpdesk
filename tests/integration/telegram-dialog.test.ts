@@ -146,7 +146,8 @@ test('ответ AI-помощника уходит в диалог из опу�
   await dispatchOutbox(OUTBOX, new Date(), box.provider);
   const sent = tg.bot.sent.find((s) => s.text.includes('Накладная печатается пустой'));
   expect(sent?.text).toContain('1. Обновите драйвер принтера');
-  expect(sent?.choiceRows?.map((r) => r[0]?.data)).toEqual([`a:h:${messageId}`, `a:n:${messageId}`, `a:s:${messageId}`]);
+  // "Помогло" и "Не помогло" в одну строку, "Нужен сотрудник" отдельно (макет 19.14; долг C1 закрыт в C3).
+  expect(sent?.choiceRows?.map((r) => r.map((b) => b.data))).toEqual([[`a:h:${messageId}`, `a:n:${messageId}`], [`a:s:${messageId}`]]);
   expect(sent?.linkButton?.url).toMatch(new RegExp(`/help/a/${number}$`));
   // Кнопка чужого человека: не срабатывает.
   const stranger = { id: ++nextId };

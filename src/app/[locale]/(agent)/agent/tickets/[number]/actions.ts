@@ -278,7 +278,7 @@ export async function markSeenAction(ticketId: string): Promise<void> {
 }
 
 /** Отметка "открыл" или "печатает" и список коллег на этом обращении (решение 10). */
-export async function presenceAction(input: { number: number; mode: 'viewing' | 'typing' }): Promise<PresenceEntry[]> {
+export async function presenceAction(input: { number: number; mode: 'viewing' | 'typing'; reply?: boolean }): Promise<PresenceEntry[]> {
   const staff = await requireStaffActor();
   try {
     return await syncPresence(staff, input);

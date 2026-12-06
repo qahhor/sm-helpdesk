@@ -17,6 +17,7 @@ import {
 } from '../core/live-assign';
 import { HdtError } from '../error';
 import { parseInput } from '../input';
+import { agentAvailability } from '../schema';
 import { AVAILABILITY_STATUSES, LIVE_CHAT_ROLES, MAX_LIVE_CHATS_LIMIT } from '../pref';
 
 // Модуль hdt, слой api: доступность сотрудников для онлайн-чата и распределение живых чатов (веха C3, ТЗ 19.9,
@@ -30,7 +31,7 @@ function assertSystem(actor: SystemActor): void {
   if (actor.type !== 'system') throw new Error('Распределение чатов выполняет только система');
 }
 
-const canGoLive = (role: string) => (LIVE_CHAT_ROLES as readonly string[]).includes(role);
+export const canGoLive = (role: string) => (LIVE_CHAT_ROLES as readonly string[]).includes(role);
 
 /** Своё состояние "На линии / Отошёл / Не на линии". Вышел на линию: ему сразу назначаются ждущие чаты его линии. */
 export async function setAvailability(ctx: Pick<StaffContext, 'actor'>, input: unknown, now: Date = new Date()): Promise<void> {
@@ -50,6 +51,8 @@ export async function touchAvailability(ctx: Pick<StaffContext, 'actor'>, now: D
 export async function setMaxLiveChats(ctx: Pick<StaffContext, 'actor'>, input: unknown): Promise<void> {
   const data = parseInput(maxInput, input);
   if (ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
+  // Строки ещё нет (сотрудник не выходил на линию): система заводит её "Не на линии", дальше предел ставит администратор.
+  await withActor({ type: 'system', job: 'chat.availability' }, (tx) => tx.insert(agentAvailability).values({ userId: data.userId }).onConflictDoNothing());
   await setMaxLiveChatsTx(ctx.actor, data.userId, data.max);
 }
 
@@ -104,3 +107,5 @@ export async function availabilityTick(actor: SystemActor, now: Date = new Date(
   const assigned = await distributeWaitingChats(actor, now);
   return { offline, assigned };
 }
+
+export { AVAILABILITY_STATUSES, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '../pref';

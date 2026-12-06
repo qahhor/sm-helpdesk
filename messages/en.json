@@ -939,6 +939,7 @@
       },
       "items": {
         "queues": "Queues",
+        "chats": "Chats",
         "solutions": "Solutions",
         "candidates": "Candidates",
         "problems": "Known problems",
@@ -1376,6 +1377,7 @@
         "reset": "Reset access",
         "editTitle": "Staff member {name}",
         "save": "Save",
+        "maxChats": "Concurrent chats limit",
         "confirmBlockTitle": "Block staff member {name}?",
         "confirmBlockText": "All their sessions end at once, and they cannot sign in again until unblocked.",
         "confirmBlock": "Block staff member",
@@ -1396,7 +1398,8 @@
           "roleChanged": "Role changed",
           "blocked": "Staff member blocked, their sessions ended",
           "unblocked": "Staff member unblocked",
-          "reset": "Access reset. The link is being emailed to the staff member. If the email does not arrive, reset access again."
+          "reset": "Access reset. The link is being emailed to the staff member. If the email does not arrive, reset access again.",
+          "maxChats": "Chats limit saved"
         },
         "noMail": "Portal mail is not connected, the email was not sent. Issue the link with the console command: {command}",
         "errors": {
@@ -6895,6 +6898,31 @@
         "unlinked": "Telegram is unlinked.",
         "hint": "The bot opens in Telegram. Press \"Start\", then come back here."
       }
+    },
+    "chats": {
+      "title": "Chats",
+      "status": {
+        "label": "My status",
+        "online": "Online",
+        "away": "Away",
+        "offline": "Offline",
+        "apply": "Save"
+      },
+      "online": "Online: {count, plural, one {# agent} other {# agents}}",
+      "waiting": "Waiting for reply ({count})",
+      "mine": "Mine ({count} of {max})",
+      "ai": "AI queue ({count})",
+      "empty": {
+        "waiting": "No chats are waiting.",
+        "mine": "You have no live chats.",
+        "ai": "The AI assistant is not chatting with anyone right now."
+      },
+      "timer": {
+        "soon": "first reply due soon",
+        "breached": "first reply overdue"
+      },
+      "live": "Live chat",
+      "typing": "Customer is typing"
     }
   },
   "auth": {

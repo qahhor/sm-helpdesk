@@ -17,7 +17,7 @@ test('состав групп этапа 1 и вехи, в которых пун
     AGENT_NAV_GROUPS.map((g) => [g.key, g.items.map((i) => `${i.key}:${i.availableFrom}`)]),
   );
   expect(items).toEqual({
-    work: ['queues:M3'],
+    work: ['queues:M3', 'chats:C3'],
     knowledge: ['solutions:M5', 'kb:K1', 'kbTasks:K2', 'candidates:M5c', 'problems:M5c', 'codeKnowledge:M8c', 'kbSpaces:K0'],
     clients: ['organizations:M1', 'ideas:M7', 'announcements:M5c', 'releases:K6'],
     analytics: ['metrics:M8', 'digests:M8b', 'aiReview:M5b'],
@@ -26,9 +26,11 @@ test('состав групп этапа 1 и вехи, в которых пун
 });
 
 test('включены вехи M0-M3, M5, M5b, M5c, M7, M8, M8b, M8c, K0, K1 и K2: в группе "Работа" пункт "Очереди" виден всем сотрудникам', () => {
-  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6']);
+  expect([...ENABLED_MILESTONES]).toEqual(['M0', 'M1', 'M2', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6', 'C3']);
   const work = AGENT_NAV_GROUPS.find((g) => g.key === 'work');
-  for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const) expect(visibleItems(work!, ENABLED_MILESTONES, role).map((i) => i.key), role).toEqual(['queues']);
+  // "Чаты" (веха C3) видят те, кто выходит на линию чата: линии и администратор, не product.
+  for (const role of ['agent_l1', 'agent_l2', 'care', 'admin'] as const) expect(visibleItems(work!, ENABLED_MILESTONES, role).map((i) => i.key), role).toEqual(['queues', 'chats']);
+  expect(visibleItems(work!, ENABLED_MILESTONES, 'product').map((i) => i.key)).toEqual(['queues']);
 });
 
 test('в группе "Клиенты" пункты "Организации" (M1), "Идеи" (M7) и "Объявления" (M5c, читают все) видны всем сотрудникам', () => {
@@ -44,7 +46,7 @@ test('веха M8 включает "Показатели", M5b "Разбор о�
   const analytics = AGENT_NAV_GROUPS.find((g) => g.key === 'analytics')!;
   for (const role of ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const)
     expect(visibleItems(analytics, ENABLED_MILESTONES, role).map((i) => i.href), role).toEqual(['/agent/metrics', '/agent/digests', '/agent/ai-review']);
-  for (const group of AGENT_NAV_GROUPS) for (const item of visibleItems(group, ENABLED_MILESTONES, 'admin')) expect(['M1', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6'], item.key).toContain(item.availableFrom);
+  for (const group of AGENT_NAV_GROUPS) for (const item of visibleItems(group, ENABLED_MILESTONES, 'admin')) expect(['M1', 'M3', 'M5', 'M5b', 'M5c', 'M7', 'M8', 'M8b', 'M8c', 'K0', 'K1', 'K2', 'K6', 'C3'], item.key).toContain(item.availableFrom);
 });
 
 // Волна W15, A1.1 (решения 0221 и 0224): "Кандидаты" видит сотрудник с правом на очередь (уровень во "Внутреннем"), роль

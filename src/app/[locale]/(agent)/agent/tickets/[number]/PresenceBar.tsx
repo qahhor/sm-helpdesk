@@ -13,11 +13,15 @@ export const TYPING_EVENT = 'hub:agent-typing';
 const TOUCH_MS = 25_000;
 const TYPING_MS = 10_000;
 
-export type PresenceLabels = { viewing: string; typing: string };
+/** live: метка "Живой чат" (C3); clientTyping: "Клиент печатает" по сигналу потока. */
+export type PresenceLabels = { viewing: string; typing: string; live?: string; clientTyping?: string };
 
-export function PresenceBar({ number, labels }: { number: number; labels: PresenceLabels }) {
+export function PresenceBar({ number, labels, live = false }: { number: number; labels: PresenceLabels; live?: boolean }) {
   const [people, setPeople] = useState<PresenceEntry[]>([]);
+  const [clientTyping, setClientTyping] = useState(false);
+  const clientTimer = useRef<number | undefined>(undefined);
   const typedAt = useRef(0);
+  const replying = useRef(false);
   const alive = useRef(true);
 
   useEffect(() => {
@@ -25,12 +29,13 @@ export function PresenceBar({ number, labels }: { number: number; labels: Presen
     const touch = () => {
       if (document.visibilityState === 'hidden') return;
       const mode = Date.now() - typedAt.current < TYPING_MS ? 'typing' : 'viewing';
-      presenceAction({ number, mode })
+      presenceAction({ number, mode, ...(mode === 'typing' && replying.current ? { reply: true } : {}) })
         .then((list) => alive.current && setPeople(list))
         .catch(() => undefined);
     };
     let idle: number | undefined;
-    const onTyping = () => {
+    const onTyping = (event: Event) => {
+      replying.current = (event as CustomEvent<{ reply?: boolean }>).detail?.reply === true;
       const first = Date.now() - typedAt.current >= TYPING_MS;
       typedAt.current = Date.now();
       if (first) touch();
@@ -46,12 +51,21 @@ export function PresenceBar({ number, labels }: { number: number; labels: Presen
       alive.current = false;
       window.clearInterval(timer);
       window.clearTimeout(idle);
+      window.clearTimeout(clientTimer.current);
       window.removeEventListener(TYPING_EVENT, onTyping);
       document.removeEventListener('visibilitychange', touch);
     };
   }, [number]);
 
   useLive(ticketStreamUrl(number), (signal) => {
+    // "Клиент печатает" в живом чате (C3, CH-41): сигнал без данных, признак гаснет через 12 секунд или с сообщением.
+    if (signal === 'typing') {
+      setClientTyping(true);
+      window.clearTimeout(clientTimer.current);
+      clientTimer.current = window.setTimeout(() => setClientTyping(false), 12_000);
+      return;
+    }
+    if (signal === 'changed') setClientTyping(false);
     if (signal !== 'presence' && signal !== 'poll' && signal !== 'resync') return;
     presenceListAction({ number })
       .then((list) => alive.current && setPeople(list))
@@ -60,7 +74,11 @@ export function PresenceBar({ number, labels }: { number: number; labels: Presen
 
   return (
     <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite" data-presence={people.length}>
-      {people.map((person) => (person.mode === 'typing' ? labels.typing : labels.viewing).replace('{name}', person.name)).join(' · ')}
+      {[
+        ...(live && labels.live ? [labels.live] : []),
+        ...(clientTyping && labels.clientTyping ? [labels.clientTyping] : []),
+        ...people.map((person) => (person.mode === 'typing' ? labels.typing : labels.viewing).replace('{name}', person.name)),
+      ].join(' · ')}
     </p>
   );
 }

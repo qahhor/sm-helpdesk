@@ -89,6 +89,9 @@ export async function consumeLinkCode(
       verifiedOn: sql`now()`,
     });
     await writeAudit(tx, { action: 'telegram.linked', objectType: 'user', objectId: code.userId });
+    // Привязка Telegram завершает шаг первого входа наравне с email (FR-ID-07, решение 0266): иначе клиент без email
+    // при следующем входе снова видит шаг с предложением привязать уже привязанный Telegram.
+    await tx.update(authUser).set({ onboardedAt: sql`now()` }).where(and(eq(authUser.id, code.userId), isNull(authUser.onboardedAt)));
 
     const user = (
       await tx

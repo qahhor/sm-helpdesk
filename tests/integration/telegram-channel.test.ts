@@ -93,6 +93,31 @@ test('привязка кодом через общий приём: прежни
   expect(tg.bot.sent.length).toBe(before);
 });
 
+test('привязка кодом завершает шаг первого входа; пройденный шаг не трогает, перехват не завершает (FR-ID-07, решение 0266)', async () => {
+  const account = await telegramAccountRow();
+  const onboarded = (userId: string) =>
+    pools.root.query(`select "onboardedAt" as at from auth."user" where id = $1`, [userId]).then((r) => r.rows[0].at as Date | null);
+
+  const fresh = await client();
+  await pools.root.query(`update auth."user" set "onboardedAt" = null where id = $1`, [fresh.userId]);
+  await deliverTelegram(account, tgMessage(person(), `/start ${await linkCodeFor(fresh)}`));
+  expect(await onboarded(fresh.userId)).toBeInstanceOf(Date);
+
+  const done = await client();
+  const earlier = new Date('2026-11-01T00:00:00.000Z');
+  await pools.root.query(`update auth."user" set "onboardedAt" = $2 where id = $1`, [done.userId, earlier]);
+  await deliverTelegram(account, tgMessage(person(), `/start ${await linkCodeFor(done)}`));
+  expect(await onboarded(done.userId)).toEqual(earlier);
+
+  const owner = await client();
+  const other = await client();
+  const from = person();
+  await linkTelegramFixture(owner, from.id);
+  await pools.root.query(`update auth."user" set "onboardedAt" = null where id = $1`, [other.userId]);
+  await deliverTelegram(account, tgMessage(from, `/start ${await linkCodeFor(other)}`));
+  expect(await onboarded(other.userId)).toBeNull();
+});
+
 test('гость, затем привязка кодом: строка Telegram переходит к пользователю, обращения гостя переходят задачей слияния (решение 4)', async () => {
   const account = await telegramAccountRow();
   const from = person();

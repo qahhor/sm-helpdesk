@@ -456,7 +456,9 @@
         },
         "nextReply": {
           "first_response": "Javob muddati: {when}",
-          "resolution": "Hal qilish muddati: {when}"
+          "resolution": "Hal qilish muddati: {when}",
+          "late_first_response": "Murojaat allaqachon qo'llab-quvvatlashda. Imkon qadar tez javob beramiz.",
+          "late_resolution": "Yechim ustida ishlayapmiz. Natija bo'lganda shu yerda yozamiz."
         },
         "mergedLink": "Murojaat {number} bilan birlashtirildi. O'sha yerda davom etamiz.",
         "mergedHidden": "Murojaat xuddi shu mavzudagi boshqa murojaat bilan birlashtirildi.",
@@ -490,6 +492,7 @@
         "file_not_allowed": "Bunday faylni qo'shib bo'lmaydi",
         "file_too_large": "Fayl 25 MB dan, video 50 MB dan katta",
         "upload": "Fayl yuklanmadi. Yana urinib ko'ring",
+        "score": "Bahoni tanlang",
         "reason": "Nima yoqmaganini tanlang",
         "file_unavailable": "Fayllardan biri endi mavjud emas yoki tekshiruvdan o'tmagan. Uni olib tashlang va qaytadan qo'shing",
         "merged": "Murojaat boshqasi bilan birlashtirildi: asosiy murojaatda davom etamiz.",
@@ -1104,7 +1107,13 @@
       "phoneOf": "{name} ishtirokchisining telefoni",
       "phoneSave": "Saqlash",
       "phoneNone": "yo'q",
-      "phoneSaveOf": "{name} ishtirokchisining telefonini saqlash"
+      "phoneSaveOf": "{name} ishtirokchisining telefonini saqlash",
+      "confirmRoleTitleAdmin": "{name} tashkilot administratori qilinsinmi?",
+      "confirmRoleTitleUser": "{name}dan tashkilot administratori huquqlari olib tashlansinmi?",
+      "confirmRoleTextAdmin": "Tashkilot administratori uning barcha murojaatlarini, shu jumladan shaxsiylarini ko'radi, a'zolarni taklif qiladi va o'chiradi.",
+      "confirmRoleTextUser": "A'zo hamkasblarning shaxsiy murojaatlarini ko'rmaydi va tashkilot a'zolarini boshqarmaydi.",
+      "confirmRoleAdmin": "Administrator qilish",
+      "confirmRoleUser": "Huquqlarni olib tashlash"
     },
     "settings": {
       "title": "Sozlamalar",
@@ -1298,7 +1307,12 @@
             "server_taken": "Bu token chiqaruvchisi boshqa serverda allaqachon yozilgan."
           },
           "copy": "Sirni nusxalash",
-          "copied": "Nusxa olindi"
+          "copied": "Nusxa olindi",
+          "rotateTitle": "Yangi umumiy sir yaratilsinmi?",
+          "rotateText": "Avvalgi sir darhol ishlamay qoladi: Smartup dasturchilari yangi sirni o'rnatmaguncha mijoz serveridagi vidjet ochilmaydi.",
+          "rotateConfirm": "Yaratish",
+          "rotateCancel": "Bekor qilish",
+          "rotateClose": "Yopish"
         }
       },
       "staff": {
@@ -1375,7 +1389,11 @@
         },
         "reauth": "Qayta kirish",
         "manage": "Boshqarish",
-        "close": "Yopish"
+        "close": "Yopish",
+        "confirmRoleTitle": "{name} roli «{from}»dan «{to}»ga o'zgartirilsinmi?",
+        "confirmRoleText": "Xodimning huquqlari uning keyingi amalidan boshlab o'zgaradi.",
+        "confirmRoleAdmin": "Portal administratori xodimlar, sozlamalar, kanallar va Smartup serverlarini boshqaradi.",
+        "confirmRole": "Rolni o'zgartirish"
       },
       "audit": {
         "title": "Audit jurnali",
@@ -3076,7 +3094,11 @@
             "group_unavailable": "Guruh allaqachon bog'langan, bot undan olib tashlangan yoki tashkilot mos emas. Sahifani yangilang.",
             "group_forbidden": "Guruhlarni yordam xodimlari va administrator bog'laydi."
           }
-        }
+        },
+        "confirmDisableTitle": "{name} kanali o'chirilsinmi?",
+        "confirmDisableText": "Bu kanaldan kelgan yangi xabarlar murojaatga aylanmaydi. Kanalni qayta yoqish mumkin.",
+        "confirmDisable": "O'chirish",
+        "cancel": "Bekor qilish"
       }
     },
     "queues": {
@@ -3134,6 +3156,7 @@
         "minutes": "{value} daq",
         "hours": "{value} soat",
         "breached": "buzilgan",
+        "workStart": "ish kuni boshida",
         "none": "muddat yo'q",
         "paused": "pauza"
       },
@@ -3227,7 +3250,8 @@
       "live": {
         "fresh": "Yangi murojaatlar bor.",
         "refresh": "Ro'yxatni yangilash"
-      }
+      },
+      "searchedAll": "«{queue}» navbatida hech narsa topilmadi. Barcha murojaatlar bo'yicha qidiruv ko'rsatildi."
     },
     "ticket": {
       "files": "Fayllar",
@@ -3463,7 +3487,10 @@
           "code_invalid_input": "Bo'lmadi: sahifani yangilab, qayta urinib ko'ring."
         },
         "publishSolution": "Yechim sifatida e'lon qilish",
-        "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yechim qoralamasi ochiladi: AI uni yozishma bo'yicha tayyorlaydi, xodim e'lon qiladi."
+        "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yechim qoralamasi ochiladi: AI uni yozishma bo'yicha tayyorlaydi, xodim e'lon qiladi.",
+        "currentStatus": "Hozir: {status}",
+        "changeTo": "O'zgartirish...",
+        "reasonHint": "Ustuvorlikni o'zgartirganda kerak. Joriysini usiz tasdiqlash mumkin."
       },
       "presence": {
         "viewing": "{name} murojaatni ochgan",
@@ -3595,7 +3622,8 @@
           "invalid_input": "Makros ishga tushmadi. Sahifani yangilab, qayta urinib ko'ring.",
           "other": "Makros bajarilmadi. Keyinroq qayta urinib ko'ring."
         },
-        "resultNone": "«{name}» makrosi: birorta amal bajarilmadi"
+        "resultNone": "«{name}» makrosi: birorta amal bajarilmadi",
+        "failed": "Menyu yuklanmadi. Aloqani tekshirib, yana bosing."
       },
       "devTask": {
         "title": "Ishlab chiqish vazifasi",

@@ -333,6 +333,23 @@ test('приоритет двенадцать раз за час подняли 
   expect(await outbox(next.ticketId, 'oncall_p1')).toHaveLength(2);
 });
 
+test('нарушение срока на линии без руководителя: уведомление получают администраторы (аудит 06.12.2026, С5; решение 0282)', async () => {
+  await pools.root.query(`update hdu_staff set is_lead = false`);
+  const t = f.tickets.aOrg;
+  const due = await withDeadlines(t);
+  await ticketsMinute(MINUTE_JOB, new Date(due.first.getTime() + MINUTE));
+  await drainAutomation();
+  expect((await notices(f.adminStaff.userId, 'sla_breach', t.ticketId)).map((n) => n.payload.breach)).toEqual(['first_response']);
+  expect((await outbox(t.ticketId, 'staff_breach')).map((m) => m.recipient_user_id)).toContain(f.adminStaff.userId);
+  expect((await runsOf('sla_breach_lead', t.ticketId)).map((run) => run.result)).toEqual(['applied']);
+  // Руководитель линии появился: уведомление идёт ему, а не администраторам.
+  await pools.root.query(`update hdu_staff set is_lead = true where user_id = $1`, [f.l1.userId]);
+  await ticketsMinute(MINUTE_JOB, new Date(due.resolution.getTime() + MINUTE));
+  await drainAutomation();
+  expect((await notices(f.l1.userId, 'sla_breach', t.ticketId)).map((n) => n.payload.breach)).toEqual(['resolution']);
+  expect((await notices(f.adminStaff.userId, 'sla_breach', t.ticketId)).map((n) => n.payload.breach)).toEqual(['first_response']);
+});
+
 test('P1 после первого ответа: правило сработало, менять нечего, сообщения нет', async () => {
   const t = f.tickets.aOrg;
   await postStaffMessage(staffCtx(f.l1), { number: t.number, body: 'Смотрим', internal: false, seenVersion: await versionOf(t.number) });

@@ -5,7 +5,8 @@ import { getEnv } from '@/env';
 import { channelAccounts } from '@/modules/hdh/api/accounts';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { Button, buttonVariants } from '@/ui/components/button';
+import { Link } from '@/i18n/navigation';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -29,16 +30,18 @@ const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.settings.channels');
   const d = await getDates();
-  const { done, error, group, gq } = await searchParams;
+  const { done, error, group, gq, confirm } = await searchParams;
   const { accounts, testChannel, telegram } = isAdmin ? await channelAccounts(staff) : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false } };
   const groups = await channelGroups(staff);
+  // Выключение канала идёт через подтверждение (аудит 06.12.2026, Н1): параметр confirm с аккаунтом канала.
+  const disabling = typeof confirm === 'string' ? (accounts.find((account) => account.accountId === confirm && account.status === 'active') ?? null) : null;
   return (
     <>
       <PageHeader
@@ -50,6 +53,26 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         {done && DONE.has(done) && <Alert tone="success">{c(`done.${done}`)}</Alert>}
         {error && ERRORS.has(error) && <Alert tone="danger">{c(`errors.${error}`)}</Alert>}
         {isAdmin && <p className="text-secondary-foreground">{c('intro')}</p>}
+        {disabling && (
+          <Card data-channel-confirm="">
+            <CardContent className="flex flex-col gap-3 pt-6">
+              <h2 className="text-base font-semibold">{c('confirmDisableTitle', { name: disabling.name })}</h2>
+              <p className="text-sm text-secondary-foreground">{c('confirmDisableText')}</p>
+              <div className="flex flex-wrap gap-2">
+                <form action={setChannelStatusAction}>
+                  <input type="hidden" name="accountId" value={disabling.accountId} />
+                  <input type="hidden" name="status" value="disabled" />
+                  <Button type="submit" variant="danger">
+                    {c('confirmDisable')}
+                  </Button>
+                </form>
+                <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
+                  {c('cancel')}
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
         {isAdmin && (
         <Card data-telegram-connect="">
           <CardContent className="flex flex-col gap-3 pt-6">
@@ -105,13 +128,22 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                     <td className="px-3 py-3">{c('messages', { count: account.messages30d })}</td>
                     <td className="px-3 py-3">{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</td>
                     <td className="px-3 py-3">
-                      <form action={setChannelStatusAction}>
-                        <input type="hidden" name="accountId" value={account.accountId} />
-                        <input type="hidden" name="status" value={account.status === 'active' ? 'disabled' : 'active'} />
-                        <Button type="submit" variant="secondary" size="small" aria-label={c(account.status === 'active' ? 'disableOf' : 'enableOf', { name: account.name })}>
-                          {c(account.status === 'active' ? 'disable' : 'enable')}
-                        </Button>
-                      </form>
+                      {account.status === 'active' ? (
+                        <form method="get">
+                          <input type="hidden" name="confirm" value={account.accountId} />
+                          <Button type="submit" variant="secondary" size="small" aria-label={c('disableOf', { name: account.name })}>
+                            {c('disable')}
+                          </Button>
+                        </form>
+                      ) : (
+                        <form action={setChannelStatusAction}>
+                          <input type="hidden" name="accountId" value={account.accountId} />
+                          <input type="hidden" name="status" value="active" />
+                          <Button type="submit" variant="secondary" size="small" aria-label={c('enableOf', { name: account.name })}>
+                            {c('enable')}
+                          </Button>
+                        </form>
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -45,6 +45,22 @@ test('администратор добавляет сервер Smartup, сек
   await expect(main(page).getByRole('status')).toContainText('Сервер сохранён');
   await expect(main(page)).toContainText('Секрет задан');
 
+  // Новый общий секрет виджета ломает виджет у клиента до замены: только через подтверждение (аудит 06.12.2026, Н1).
+  await main(page).getByLabel('Общий секрет: HS256').check();
+  await page.getByRole('button', { name: 'Сохранить настройки виджета' }).click();
+  const first = (await main(page).getByTestId('context-secret').innerText()).trim();
+  await page.getByRole('button', { name: 'Создать новый секрет' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Создать новый общий секрет?' });
+  await expect(dialog).toContainText('виджет на сервере клиента не откроется');
+  await dialog.getByRole('button', { name: 'Отмена' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(main(page).getByTestId('context-secret')).toHaveText(first);
+  await page.getByRole('button', { name: 'Создать новый секрет' }).click();
+  await page.getByRole('dialog', { name: 'Создать новый общий секрет?' }).getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(main(page).getByTestId('context-secret')).not.toHaveText(first);
+  // Сообщения формы виджета живут в её состоянии: карточка открывается заново, чтобы итог отключения был единственным.
+  await page.goto(page.url());
+
   // Отключение закрывает вход клиентам сервера: сначала подтверждение.
   await page.getByRole('link', { name: 'Отключить' }).click();
   await expect(main(page)).toContainText('Отключить сервер Проверочный 2?');

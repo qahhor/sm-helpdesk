@@ -56,6 +56,9 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   // Номера участников (веха C1, решение 5): по ним бот узнаёт человека, поделившегося номером в Telegram.
   const phones = await memberPhones(staff, members.map((m) => m.userId));
   const confirming = confirmMember?.state === 'active' ? confirmMember : null;
+  // Назначение и снятие администратора организации тоже через подтверждение (аудит 06.12.2026, Н1): параметр role.
+  const roleId = firstParam(query.role);
+  const roleMember = canManage && roleId ? await memberForStaff(staff, org.orgId, roleId) : null;
   const isAdmin = staff.actor.staffRole === 'admin';
   // Обезличивание по запросу (ТЗ 14.6): только администратор, сначала подтверждение.
   const anonymizeId = firstParam(query.anonymize);
@@ -123,6 +126,30 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                 <input type="hidden" name="userId" value={anonymizing.userId} />
                 <Button type="submit" variant="danger">
                   {t('orgs.anonymize.confirm')}
+                </Button>
+              </form>
+              <Link href={`/agent/organizations/${org.orgId}`} className={buttonVariants({ variant: 'secondary' })}>
+                {t('orgs.cancel')}
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {canManage && roleMember && (
+        <Card data-role-confirm="">
+          <CardContent className="flex flex-col gap-3 pt-6">
+            <h2 className="text-base font-semibold">
+              {t(roleMember.role === 'client_admin' ? 'orgs.confirmRoleTitleUser' : 'orgs.confirmRoleTitleAdmin', { name: roleMember.name })}
+            </h2>
+            <p className="text-sm text-secondary-foreground">{t(roleMember.role === 'client_admin' ? 'orgs.confirmRoleTextUser' : 'orgs.confirmRoleTextAdmin')}</p>
+            <div className="flex gap-2">
+              <form action={changeRoleAction}>
+                <input type="hidden" name="orgId" value={org.orgId} />
+                <input type="hidden" name="userId" value={roleMember.userId} />
+                <input type="hidden" name="role" value={roleMember.role === 'client_admin' ? 'client_user' : 'client_admin'} />
+                <Button type="submit" variant="danger">
+                  {t(roleMember.role === 'client_admin' ? 'orgs.confirmRoleUser' : 'orgs.confirmRoleAdmin')}
                 </Button>
               </form>
               <Link href={`/agent/organizations/${org.orgId}`} className={buttonVariants({ variant: 'secondary' })}>
@@ -386,10 +413,8 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                 {canManage && (
                   <td className={`${cell} py-1`}>
                     <div className="flex justify-end gap-2">
-                      <form action={changeRoleAction}>
-                        <input type="hidden" name="orgId" value={org.orgId} />
-                        <input type="hidden" name="userId" value={member.userId} />
-                        <input type="hidden" name="role" value={member.role === 'client_admin' ? 'client_user' : 'client_admin'} />
+                      <form method="get">
+                        <input type="hidden" name="role" value={member.userId} />
                         <Button type="submit" variant="secondary" size="small">
                           {t(member.role === 'client_admin' ? 'orgs.makeUser' : 'orgs.makeAdmin')}
                         </Button>

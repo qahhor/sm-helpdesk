@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { saveCalendar } from '@/modules/hdr/api';
-import { createTicket, getTicket, needsSlaRefresh, refreshTicketSla, replyToTicket } from '@/modules/hdt/api';
+import { createTicket, getAgentTicket, getTicket, listQueue, needsSlaRefresh, refreshTicketSla, replyToTicket } from '@/modules/hdt/api';
 import { addWorkingDays, addWorkingMinutes, TASHKENT_DEFAULT } from '@/modules/hdt/sla';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -128,9 +128,34 @@ test('страница клиента: "Ответим до" до первого
   const id = f.tickets.aOrg.ticketId;
   await refreshTicketSla(SYSTEM, id);
   const row = await sla(id);
-  expect((await getTicket(ctx, String(f.tickets.aOrg.number)))?.nextReply).toEqual({ kind: 'first_response', at: row.first_response_due_on, timeZone: 'Asia/Tashkent' });
+  expect((await getTicket(ctx, String(f.tickets.aOrg.number)))?.nextReply).toEqual({ kind: 'first_response', at: row.first_response_due_on, timeZone: 'Asia/Tashkent', late: false });
   await pools.root.query(`update hdt_tickets set first_responded_on = now(), status = 'in_progress' where ticket_id = $1`, [id]);
-  expect((await getTicket(ctx, String(f.tickets.aOrg.number)))?.nextReply).toEqual({ kind: 'resolution', at: row.resolution_due_on, timeZone: 'Asia/Tashkent' });
+  expect((await getTicket(ctx, String(f.tickets.aOrg.number)))?.nextReply).toEqual({ kind: 'resolution', at: row.resolution_due_on, timeZone: 'Asia/Tashkent', late: false });
   await pools.root.query(`update hdt_tickets set status = 'waiting_customer' where ticket_id = $1`, [id]);
   expect((await getTicket(ctx, String(f.tickets.aOrg.number)))?.nextReply).toBeNull();
+});
+
+test('страница клиента после срока: обещание помечено прошедшим, время клиенту не показывается (аудит 06.12.2026, С2; решение 0281)', async () => {
+  const f = await seedTwoOrgs();
+  const ctx = await clientCtx(f.aUser);
+  const id = f.tickets.aOrg.ticketId;
+  await refreshTicketSla(SYSTEM, id);
+  await pools.root.query(`update hdt_tickets set first_response_due_on = now() - interval '1 minute' where ticket_id = $1`, [id]);
+  expect((await getTicket(ctx, String(f.tickets.aOrg.number)))?.nextReply).toMatchObject({ kind: 'first_response', late: true });
+  await pools.root.query(`update hdt_tickets set first_responded_on = now(), status = 'in_progress', resolution_due_on = now() - interval '1 minute' where ticket_id = $1`, [id]);
+  expect((await getTicket(ctx, String(f.tickets.aOrg.number)))?.nextReply).toMatchObject({ kind: 'resolution', late: true });
+});
+
+test('рабочее место: "нарушен" только после наступления срока, а не при нуле рабочих минут (аудит 06.12.2026, С1)', async () => {
+  const f = await seedTwoOrgs();
+  const id = f.tickets.aOrg.ticketId;
+  const l1 = staffCtx(f.l1);
+  await refreshTicketSla(SYSTEM, id);
+  await pools.root.query(`update hdt_tickets set first_response_due_on = now() + interval '1 day' where ticket_id = $1`, [id]);
+  const row = (await listQueue(l1, { queue: 'all' })).items.find((item) => item.number === f.tickets.aOrg.number);
+  expect(row?.overdue).toBe(false);
+  expect((await getAgentTicket(l1, f.tickets.aOrg.number))?.sla.overdue).toBe(false);
+  await pools.root.query(`update hdt_tickets set first_response_due_on = now() - interval '1 minute' where ticket_id = $1`, [id]);
+  expect((await listQueue(l1, { queue: 'all' })).items.find((item) => item.number === f.tickets.aOrg.number)?.overdue).toBe(true);
+  expect((await getAgentTicket(l1, f.tickets.aOrg.number))?.sla.overdue).toBe(true);
 });

@@ -48,6 +48,8 @@ export type QueueRow = {
   slaPhase: SlaPhase;
   /** Рабочих минут до срока; у нарушенного 0. */
   minutesLeft: number | null;
+  /** Срок наступил (аудит 06.12.2026, С1): ночью до срока в начале дня рабочих минут тоже 0, но срок не нарушен. */
+  overdue: boolean;
   snoozedUntil: Date | null;
   /** Вернулось из отложенных, и сотрудник с ним ещё ничего не сделал (FR-AG-13). */
   snoozeReturned: boolean;
@@ -115,6 +117,7 @@ export async function listQueue(
         dueOn: row.dueOn,
         slaPhase: row.status === 'waiting_customer' || row.status === 'resolved' || row.status === 'closed' ? 'calm' : slaPhase(row.dueOn, row.createdOn, now, cal),
         minutesLeft: row.dueOn ? workingMinutesBetween(now, row.dueOn, cal) : null,
+        overdue: row.dueOn !== null && row.dueOn.getTime() <= now.getTime(),
         snoozedUntil: row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime() ? row.snoozedUntil : null,
         snoozeReturned: row.snoozeReturnedOn !== null && row.status !== 'resolved' && row.status !== 'closed',
         clientWaitingSince: row.clientWaitingSince,
@@ -217,7 +220,7 @@ export type AgentTicketView = {
   guestSender: { address: string } | null;
   assignee: { id: string; name: string | null } | null;
   org: OrgSummary | null;
-  sla: { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; firstRespondedOn: Date | null; pausedSince: Date | null; phase: SlaPhase; minutesLeft: number | null };
+  sla: { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; firstRespondedOn: Date | null; pausedSince: Date | null; phase: SlaPhase; minutesLeft: number | null; overdue: boolean };
   context: unknown;
   resolutionType: string | null;
   resolvedVersion: string | null;
@@ -353,6 +356,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
       pausedSince: ticket.slaPausedOn,
       phase: settled ? 'calm' : slaPhase(dueOn, ticket.createdOn, now, cal),
       minutesLeft: dueOn ? workingMinutesBetween(now, dueOn, cal) : null,
+      overdue: dueOn !== null && dueOn.getTime() <= now.getTime(),
     },
     context: ticket.context,
     resolutionType: ticket.resolutionType,
@@ -437,7 +441,8 @@ export async function setStatus(ctx: StaffContext, input: unknown, opts: StaffAc
 export async function setPriority(ctx: StaffContext, input: unknown, opts: StaffActionOptions = {}): Promise<void> {
   assertCanWrite(ctx.actor);
   const data = parseInput(priorityInput, input);
-  if (!data.reason) throw new HdtError('reason_required');
+  // Причина обязательна при смене приоритета; подтверждение того же приоритета идёт без неё (аудит 06.12.2026, Р-4).
+  // Текущий приоритет знает только транзакция: проверка в setPriorityTx.
   await setPriorityTx(ctx.actor, data.number, data.priority, data.reason, data.seenVersion ? new Date(data.seenVersion) : undefined, { byRule: opts.byMacro === true });
   await wakeAutomation();
 }
@@ -445,7 +450,7 @@ export async function setPriority(ctx: StaffContext, input: unknown, opts: Staff
 export async function setTicketType(ctx: StaffContext, input: unknown): Promise<void> {
   assertCanWrite(ctx.actor);
   const data = parseInput(typeInput, input);
-  await setTypeTx(ctx.actor, data.number, data.type);
+  await setTypeTx(ctx.actor, data.number, data.type, data.seenVersion ? new Date(data.seenVersion) : undefined);
 }
 
 /** Модуль из справочника; отключённый и неизвестный отклоняются. */
@@ -453,19 +458,19 @@ export async function setTicketModule(ctx: StaffContext, input: unknown): Promis
   assertCanWrite(ctx.actor);
   const data = parseInput(moduleInput, input);
   if (data.moduleId && !(await isActiveModule(ctx.actor, data.moduleId))) throw new HdtError('invalid_input');
-  await setModuleTx(ctx.actor, data.number, data.moduleId);
+  await setModuleTx(ctx.actor, data.number, data.moduleId, data.seenVersion ? new Date(data.seenVersion) : undefined);
 }
 
 /** Отложить до момента в будущем, не дальше года (FR-AG-13, UX-A-11); null снимает. */
 export async function snoozeTicket(ctx: StaffContext, input: unknown): Promise<void> {
   assertCanWrite(ctx.actor);
   const data = parseInput(snoozeInput, input);
-  await snoozeTx(ctx.actor, data.number, data.until);
+  await snoozeTx(ctx.actor, data.number, data.until, data.seenVersion ? new Date(data.seenVersion) : undefined);
 }
 
 export type { SavedFilter } from '../core/agent-queues';
 export { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from '../core/agent-queue-keys';
-export { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, ticketQueueLocation, type QueueLocation, type QueueTarget } from '../queue-href';
+export { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, searchAllHref, ticketQueueLocation, type QueueLocation, type QueueTarget } from '../queue-href';
 
 // --- Благодарности, не открывшие обращение (FR-TK-14; план M3, задача 13) ---
 

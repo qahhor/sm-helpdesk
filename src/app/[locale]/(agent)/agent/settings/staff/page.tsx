@@ -36,7 +36,7 @@ const NO_MAIL: Record<string, { done: string; command: string }> = {
 
 // Сотрудники (FR-ADM-03): список, приглашения, роль, блокировка и сброс доступа.
 // Строка открывает карточку сотрудника над таблицей (параметр user): роль, блокировка, сброс доступа.
-// Опасные действия (блокировка, сброс) идут через подтверждение: параметр confirm.
+// Опасные действия (блокировка, сброс, смена роли) идут через подтверждение: параметр confirm.
 export default async function StaffSettingsPage({ searchParams }: PageProps<'/[locale]/agent/settings/staff'>) {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const query = await searchParams;
@@ -50,6 +50,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
   const inviting = firstParam(query.invite) === '1';
   const selected = rows.find((row) => row.userId === firstParam(query.user) && !row.isSelf);
   const confirm = firstParam(query.confirm);
+  // Новая роль на подтверждении: только из перечня ролей и отличная от текущей.
+  const wantedRole = firstParam(query.role);
+  const confirmRole = HUMAN_STAFF_ROLES.find((role) => role === wantedRole && role !== selected?.role) ?? null;
   const roles = Object.fromEntries(HUMAN_STAFF_ROLES.map((role) => [role, ts(`roles.${role}`)]));
   const here = `/${locale}/agent/settings/staff`;
   const cancel = (
@@ -145,7 +148,30 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
           </Card>
         )}
 
-        {selected && !confirm && (
+        {selected && confirm === 'role' && confirmRole && (
+          <Card data-role-confirm="">
+            <CardContent className="flex flex-col gap-3 pt-6">
+              <h2 className="text-base font-semibold">{ts('confirmRoleTitle', { name: selected.name, from: roles[selected.role] ?? selected.role, to: roles[confirmRole] })}</h2>
+              <p className="text-sm text-secondary-foreground">{ts('confirmRoleText')}</p>
+              {confirmRole === 'admin' && <p className="text-sm text-secondary-foreground">{ts('confirmRoleAdmin')}</p>}
+              <div className="flex flex-wrap gap-2">
+                <form action={changeStaffRoleAction}>
+                  <input type="hidden" name="userId" value={selected.userId} />
+                  <input type="hidden" name="role" value={confirmRole} />
+                  {firstParam(query.lead) === '1' && <input type="hidden" name="isLead" value="on" />}
+                  <input type="hidden" name="confirmed" value="1" />
+                  <Button type="submit" variant="danger">
+                    {ts('confirmRole')}
+                  </Button>
+                </form>
+                {cancel}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Роль на подтверждении уже совпала с текущей (коллега успел сменить, адрес открыт повторно): обычная карточка. */}
+        {selected && (!confirm || (confirm === 'role' && !confirmRole)) && (
           <Card>
             <CardHeader>
               <h2 className="text-base font-semibold">{ts('editTitle', { name: selected.name })}</h2>
@@ -154,6 +180,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
             <CardContent className="flex flex-col gap-4">
               <form action={changeStaffRoleAction} className="flex flex-col gap-4">
                 <input type="hidden" name="userId" value={selected.userId} />
+                <input type="hidden" name="currentRole" value={selected.role} />
                 <div className="flex flex-col gap-1">
                   <Label htmlFor="field-staff-role">{ts('role')}</Label>
                   <Select

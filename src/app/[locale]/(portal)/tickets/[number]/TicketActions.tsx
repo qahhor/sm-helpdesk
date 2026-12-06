@@ -1,9 +1,7 @@
 import { Button } from '@/ui/components/button';
-import { Label } from '@/ui/components/label';
-import { RadioGroup } from '@/ui/components/radio-group';
-import { Textarea } from '@/ui/components/textarea';
 import { Link } from '@/i18n/navigation';
-import { confirmAction, rateAction, reopenAction, visibilityAction, watchAction } from './actions';
+import { confirmAction, reopenAction, visibilityAction, watchAction } from './actions';
+import { RateForm } from './RateForm';
 
 // Действия клиента по обращению (FR-TK-09 - FR-TK-12): видны только разрешённые (TicketView.can).
 // Обычные формы: работают и без скриптов.
@@ -26,6 +24,8 @@ export type TicketActionLabels = {
   rateSubmit: string;
   scores: { value: string; label: string }[];
   reasons: { value: string; label: string }[];
+  /** Ошибки формы оценки по коду: score, reason, ошибки модуля обращений и invalid_input. */
+  rateErrors: Record<string, string>;
 };
 
 export function TicketActions({
@@ -92,19 +92,20 @@ export function TicketActions({
         </Link>
       )}
       {can.rate && (
-        <form action={rateAction} className="flex flex-col gap-3">
-          {hidden}
-          <h2 className="text-lg font-semibold">{labels.rateTitle}</h2>
-          <RadioGroup name="score" legend={labels.rateScore} options={labels.scores} defaultValue="5" />
-          <RadioGroup name="reason" legend={labels.rateReason} options={labels.reasons} hint={labels.rateReasonHint} />
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="field-comment">{labels.rateComment}</Label>
-            <Textarea id="field-comment" name="comment" maxLength={2000} className="min-h-20" />
-          </div>
-          <Button type="submit" variant="secondary" className="self-start">
-            {labels.rateSubmit}
-          </Button>
-        </form>
+        <RateForm
+          number={number}
+          labels={{
+            title: labels.rateTitle,
+            score: labels.rateScore,
+            reason: labels.rateReason,
+            reasonHint: labels.rateReasonHint,
+            comment: labels.rateComment,
+            submit: labels.rateSubmit,
+            scores: labels.scores,
+            reasons: labels.reasons,
+            errors: labels.rateErrors,
+          }}
+        />
       )}
     </div>
   );

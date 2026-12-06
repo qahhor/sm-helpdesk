@@ -1,6 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
+import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import {
   HDT_ERROR_CODES,
@@ -10,6 +11,8 @@ import {
   queueTicketHref,
   readQueueLocation,
   queueSidebar,
+  searchAllHref,
+  QUEUE_KEYS,
   type QueueTarget,
   TRANSFER_REASONS,
 } from '@/modules/hdt/api';
@@ -39,7 +42,7 @@ export const generateMetadata = localizedTitle('agent.queues.title');
 // Очереди рабочего места (FR-AG-01, FR-AG-10, FR-AG-14, FR-AG-18, UX-A-08, UX-A-09; экран 8.4 "Очередь").
 // Слева очереди со счётчиками и сохранённые списки, справа поиск, сортировка и таблица по ближайшему сроку.
 
-type Search = { queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; done?: string; error?: string; open?: string };
+type Search = { queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; done?: string; error?: string; open?: string; from?: string };
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
 
@@ -51,18 +54,23 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const location = readQueueLocation(params);
   const { queue, sort, sortChosen, q, tag, page, after } = location;
   const canWrite = staff.actor.staffRole !== 'product';
-  const [list, sidebar, tags, assignable] = await Promise.all([
-    listQueue(staff, { queue, sort, q, tag, ...(after ? { after } : { page }) }),
+  const list = await listQueue(staff, { queue, sort, q, tag, ...(after ? { after } : { page }) });
+  // Поиск в рабочей очереди ничего не нашёл: тот же запрос во всех обращениях (FR-AG-10; аудит 06.12.2026, Р-1). До
+  // остальных запросов страницы: при переходе они не нужны.
+  const everywhere = list.items.length === 0 && !list.searchTooShort && page === 1 && !after ? searchAllHref(location) : null;
+  if (everywhere) redirect(`/${await getLocale()}${everywhere}`);
+  const [sidebar, tags, assignable] = await Promise.all([
     queueSidebar(staff),
     listTags(staff),
     canWrite ? listAssignableStaff(staff) : Promise.resolve([]),
   ]);
+  const searchedIn = queue === 'all' && q ? QUEUE_KEYS.find((key) => key !== 'all' && key === params.from) : undefined;
   const { counts, filters, unidentified } = sidebar;
   const locale = await getLocale();
   const openNumber = Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
   const href = (next: QueueTarget) => queueHref(location, next);
-  const slaText = (minutesLeft: number | null) => {
-    const label = slaLabelKey(minutesLeft);
+  const slaText = (minutesLeft: number | null, overdue: boolean) => {
+    const label = slaLabelKey(minutesLeft, overdue);
     return t(`queues.sla.${label.key}`, { value: label.value });
   };
 
@@ -127,6 +135,11 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             <Button type="submit">{t('queues.show')}</Button>
           </form>
 
+          {searchedIn && (
+            <Alert tone="info">
+              <span data-searched-all="">{t('queues.searchedAll', { queue: t(`queues.names.${searchedIn}`) })}</span>
+            </Alert>
+          )}
           {list.searchTruncated && <Alert tone="info">{t('queues.searchTruncated')}</Alert>}
           {list.items.length === 0 ? (
             <Card>
@@ -241,7 +254,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                       <td className={cell}>{row.orgName}</td>
                       <td className={cn(cell, 'font-semibold')}>{row.priority.toUpperCase()}</td>
                       <td className={cell}>
-                        <SlaBadge phase={row.slaPhase} label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft)} />
+                        <SlaBadge phase={row.slaPhase} label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)} />
                       </td>
                       <td className={cell}>{row.assigneeName ?? <span className="text-muted-foreground">{t('queues.unassigned')}</span>}</td>
                     </tr>

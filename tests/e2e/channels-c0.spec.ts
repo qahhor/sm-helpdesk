@@ -109,5 +109,19 @@ test('C0: экран "Каналы" показывает аккаунт, сос�
   await expect(row.getByRole('button', { name: `Выключить канал ${account.name}` })).toBeVisible();
   const axe = await new AxeBuilder({ page }).include('main').analyze();
   expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  // Выключение только через подтверждение с последствием (аудит 06.12.2026, Н1): отмена ничего не меняет.
+  await row.getByRole('button', { name: `Выключить канал ${account.name}` }).click();
+  const confirm = main(page).locator('[data-channel-confirm]');
+  await expect(confirm.getByRole('heading', { name: `Выключить канал ${account.name}?` })).toBeVisible();
+  await expect(confirm).toContainText('перестанут становиться обращениями');
+  await confirm.getByRole('link', { name: 'Отмена' }).click();
+  await expect(row).toContainText('работает');
+  await row.getByRole('button', { name: `Выключить канал ${account.name}` }).click();
+  await main(page).locator('[data-channel-confirm]').getByRole('button', { name: 'Выключить', exact: true }).click();
+  await expect(main(page).getByRole('status')).toContainText('Состояние канала изменено');
+  await expect(row).toContainText('выключен');
+  // Включение одним нажатием: оно ничего не ломает.
+  await row.getByRole('button', { name: `Включить канал ${account.name}` }).click();
+  await expect(row).toContainText('работает');
   await context.close();
 });

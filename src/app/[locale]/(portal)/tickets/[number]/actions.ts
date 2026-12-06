@@ -16,6 +16,7 @@ import {
 } from '@/modules/hdt/api';
 import { aiFeedback } from '@/modules/hdt/api/ai-feedback';
 import { isHduError, requireClientActor, switchOrganizationOfRequest } from '@/modules/hdu/api';
+import { rateFormError, type RateState, rateValuesOf } from '@/ui/ticket/rate-check';
 
 // Действия на странице обращения (FR-TK-08 - FR-TK-12). Номер из формы проверяет модуль обращений:
 // невидимое клиенту обращение для него не существует. Организация и автор берутся из актора.
@@ -66,18 +67,27 @@ export async function reopenAction(formData: FormData): Promise<void> {
   await run(formData, (number) => reopenTicket(client, { number }), 'reopened');
 }
 
-export async function rateAction(formData: FormData): Promise<void> {
+/**
+ * Оценка (FR-TK-11; аудит 06.12.2026, К1). Ошибка проверки или модуля обращений возвращается состоянием формы вместе с
+ * введённым: оценка, причина и комментарий остаются на месте. Успех - переход на страницу обращения с отметкой.
+ */
+export async function rateFormAction(state: RateState, formData: FormData): Promise<RateState> {
   const client = await requireClientActor();
-  // При оценке 1-3 причина обязательна (FR-TK-11): своя понятная ошибка вместо общей.
-  if (Number(formData.get('score')) <= 3 && !formData.get('reason')) {
-    const number = numberOf(formData);
-    redirect(`/${await getLocale()}/tickets${number === null ? '' : `/SUP-${number}?error=reason`}`);
+  const locale = await getLocale();
+  const number = numberOf(formData);
+  if (number === null) redirect(`/${locale}/tickets`);
+  const values = rateValuesOf(formData);
+  const attempt = state.attempt + 1;
+  const invalid = rateFormError(formData);
+  if (invalid) return { error: invalid, values, attempt };
+  try {
+    await rateTicket(client, { number, score: values.score, reason: values.reason || null, comment: values.comment });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    if (error.code === 'not_found') redirect(`/${locale}/tickets`);
+    return { error: error.code, values, attempt };
   }
-  await run(
-    formData,
-    (number) => rateTicket(client, { number, score: formData.get('score'), reason: formData.get('reason'), comment: formData.get('comment') }),
-    'rated',
-  );
+  redirect(`/${locale}/tickets/SUP-${number}?done=rated`);
 }
 
 export async function visibilityAction(formData: FormData): Promise<void> {

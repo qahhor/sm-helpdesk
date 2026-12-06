@@ -238,10 +238,19 @@ export async function ruleOncallP1Tx(tx: Tx, ticket: LockedTicket): Promise<Rule
 
 /**
  * Нарушение срока (FR-SLA-06): руководителям линии обращения уведомление в портале и письмо по их настройке.
- * Линия берётся по очереди обращения, как раньше в задаче раз в минуту. Руководителей нет: отказ no_recipients.
+ * Линия берётся по очереди обращения, как раньше в задаче раз в минуту. Руководителей нет: администраторы; нет и их: отказ
+ * no_recipients.
  */
-export async function ruleNotifyBreachTx(tx: Tx, ticket: LockedTicket, deadline: 'first_response' | 'resolution'): Promise<RuleActionResult> {
-  const leads = await lineLeads(ticket.queue === 'l1' ? 'l1' : 'l2');
+export async function ruleNotifyBreachTx(
+  tx: Tx,
+  ticket: LockedTicket,
+  deadline: 'first_response' | 'resolution',
+  admins: () => Promise<readonly string[]>,
+): Promise<RuleActionResult> {
+  // У линии нет руководителя: уведомление получают администраторы портала (аудит 06.12.2026, С5; решение 0282). Их
+  // список даёт модуль правил из справочника сотрудников прогона.
+  let leads: string[] = await lineLeads(ticket.queue === 'l1' ? 'l1' : 'l2');
+  if (leads.length === 0) leads = [...(await admins())];
   if (leads.length === 0) return refused('no_recipients');
   await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'sla_breach', actorUserId: null, breach: deadline, leads });
   return done();

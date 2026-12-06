@@ -158,7 +158,7 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
       // Какой срок нарушен, говорит событие sla_breached. Другое событие срока не несёт: уведомлять не о чем.
       const deadline = c.eventPayload?.deadline;
       if (deadline !== 'first_response' && deadline !== 'resolution') return { ok: false, detail: 'event_mismatch' };
-      return ruleNotifyBreachTx(tx, ticket, deadline);
+      return ruleNotifyBreachTx(tx, ticket, deadline, async () => (await c.roster()).filter((item) => item.role === 'admin').map((item) => item.userId));
     }
     case 'notify_csat_low':
       return ruleNotifyCsatLowTx(tx, ticket, (await c.roster()).filter((item) => item.role === CSAT_LOW_ROLE).map((item) => item.userId));

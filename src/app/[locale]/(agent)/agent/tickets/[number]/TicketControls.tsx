@@ -74,7 +74,14 @@ export async function TicketControls({ ticket, me, role, staff, modules }: Props
             <label htmlFor="ctl-status" className={label}>
               {t('status')}
             </label>
-            <Select id="ctl-status" name="to" defaultValue={transitions[0]}>
+            {/* Текущий статус виден отдельно; поле не подставляет переход (аудит 06.12.2026, Р-3). */}
+            <p data-current-status="" className="text-sm">
+              {t('currentStatus', { status: tq(`statuses.${ticket.status}`) })}
+            </p>
+            <Select id="ctl-status" name="to" defaultValue="" required>
+              <option value="" disabled>
+                {t('changeTo')}
+              </option>
               {transitions.map((status) => (
                 <option key={status} value={status}>
                   {tq(`statuses.${status}`)}
@@ -132,7 +139,11 @@ export async function TicketControls({ ticket, me, role, staff, modules }: Props
           <label htmlFor="ctl-reason" className={label}>
             {t('reason')}
           </label>
-          <Input id="ctl-reason" name="reason" required maxLength={500} />
+          {/* Причина нужна при смене приоритета; подтверждение того же приоритета без неё (аудит 06.12.2026, Р-4). */}
+          <Input id="ctl-reason" name="reason" maxLength={500} aria-describedby="ctl-reason-hint" />
+          <span id="ctl-reason-hint" className="text-xs text-secondary-foreground">
+            {t('reasonHint')}
+          </span>
           <Button type="submit" variant="secondary">
             {ticket.priorityConfirmed ? t('changePriority') : t('confirmPriority')}
           </Button>
@@ -140,6 +151,7 @@ export async function TicketControls({ ticket, me, role, staff, modules }: Props
 
         <form action={typeAction} className={field}>
           {hidden}
+          {seen}
           <label htmlFor="ctl-type" className={label}>
             {t('type')}
           </label>
@@ -160,6 +172,7 @@ export async function TicketControls({ ticket, me, role, staff, modules }: Props
         {modules.length > 0 && (
           <form action={moduleAction} className={field}>
             {hidden}
+            {seen}
             <label htmlFor="ctl-module" className={label}>
               {t('module')}
             </label>
@@ -181,6 +194,7 @@ export async function TicketControls({ ticket, me, role, staff, modules }: Props
 
         <form action={snoozeAction} className={field}>
           {hidden}
+          {seen}
           <span className={label}>{t('snooze')}</span>
           <div className="flex flex-wrap gap-2">
             {(['hour', 'tomorrow', 'monday'] as const).map((preset, index) => (

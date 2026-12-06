@@ -32,6 +32,19 @@ export function readQueueLocation(params: QueueSearch, fallback: QueueKey = 'new
   return { queue, sort, sortChosen: Boolean(chosen), q, tag, page, after };
 }
 
+/**
+ * Поиск в рабочей очереди ничего не нашёл: тот же запрос во всех обращениях (FR-AG-10 "Поиск по всем обращениям";
+ * аудит 06.12.2026, Р-1; решение 0283). from называет очередь, где искали сначала: страница говорит об этом. Фильтр по
+ * тегу живёт в рабочей очереди и снимается. В очереди "Все" и без запроса продолжать некуда: null.
+ */
+export function searchAllHref(current: QueueLocation): string | null {
+  if (current.queue === 'all' || !current.q) return null;
+  // Сортировка по умолчанию рабочей очереди (по сроку) в "Все" не переносится: форма поиска отправляет её всегда, а в
+  // "Все" она идёт без индекса (аудит 06.12.2026, П8). Выбранная другая сортировка сохраняется.
+  const sort = current.sort === defaultQueueSort(current.queue) ? defaultQueueSort('all') : current.sort;
+  return `${queueHref({ ...current, sortChosen: false }, { queue: 'all', sort, tag: undefined })}&from=${current.queue}`;
+}
+
 export function queueReturnHref(search: QueueSearch): string {
   if (!QUEUE_KEYS.some((key) => key === search.queue)) return '/agent/queues';
   const location = readQueueLocation(search);

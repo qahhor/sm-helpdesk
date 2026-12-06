@@ -145,7 +145,7 @@ export async function removeTagAction(form: FormData): Promise<void> {
 }
 
 export async function typeAction(form: FormData): Promise<void> {
-  await run(form, (staff, number) => setTicketType(staff, { number, type: text(form, 'type') }), 'type');
+  await run(form, (staff, number) => setTicketType(staff, { number, type: text(form, 'type'), seenVersion: text(form, 'seen') || undefined }), 'type');
 }
 
 /** "Принять" у предложения разбора или "Принять всё" (план M5b, задача 7; FR-TRI-02). Поле меняет только это нажатие. */
@@ -184,7 +184,7 @@ export async function flagAiAnswerAction(form: FormData): Promise<void> {
 }
 
 export async function moduleAction(form: FormData): Promise<void> {
-  await run(form, (staff, number) => setTicketModule(staff, { number, moduleId: text(form, 'moduleId') || null }), 'module');
+  await run(form, (staff, number) => setTicketModule(staff, { number, moduleId: text(form, 'moduleId') || null, seenVersion: text(form, 'seen') || undefined }), 'module');
 }
 
 /** Отложить: быстрые варианты считаются в часовом поясе поддержки, своя дата вводится в нём же (UX-A-11). */
@@ -193,7 +193,8 @@ export async function snoozeAction(form: FormData): Promise<void> {
     form,
     async (staff, number) => {
       const preset = text(form, 'preset');
-      if (preset === 'clear') return snoozeTicket(staff, { number, until: null });
+      const seenVersion = text(form, 'seen') || undefined;
+      if (preset === 'clear') return snoozeTicket(staff, { number, until: null, seenVersion });
       const { timeZone } = (await loadSlaConfig(staff.actor)).calendar;
       let until: Date | null = null;
       try {
@@ -201,7 +202,7 @@ export async function snoozeAction(form: FormData): Promise<void> {
       } catch {
         until = null;
       }
-      await snoozeTicket(staff, { number, until: until ? until.toISOString() : 'invalid' });
+      await snoozeTicket(staff, { number, until: until ? until.toISOString() : 'invalid', seenVersion });
     },
     'snoozed',
   );

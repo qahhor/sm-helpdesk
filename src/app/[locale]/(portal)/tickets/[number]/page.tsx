@@ -230,8 +230,10 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           <span className="text-muted-foreground">{ticket.visibility === 'org' ? t('page.visibleOrg') : t('page.visiblePrivate')}</span>
         </div>
         {ticket.nextReply && (
-          <p className="text-sm" data-next-reply={ticket.nextReply.kind}>
-            {t(`page.nextReply.${ticket.nextReply.kind}`, { when: deadline(ticket.nextReply.at, ticket.nextReply.timeZone) })}
+          <p className="text-sm" data-next-reply={ticket.nextReply.kind} data-next-reply-late={ticket.nextReply.late ? '' : undefined}>
+            {ticket.nextReply.late
+              ? t(`page.nextReply.late_${ticket.nextReply.kind}`)
+              : t(`page.nextReply.${ticket.nextReply.kind}`, { when: deadline(ticket.nextReply.at, ticket.nextReply.timeZone) })}
           </p>
         )}
         {ticket.createdByStaff && <p className="text-sm text-muted-foreground">{t('page.createdByStaff')}</p>}
@@ -328,6 +330,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           rateSubmit: t('page.rate.submit'),
           scores: ['1', '2', '3', '4', '5'].map((value) => ({ value, label: t(`page.rate.scores.${value}`) })),
           reasons: CSAT_REASONS.map((value) => ({ value, label: t(`page.rate.reasons.${value}`) })),
+          rateErrors: Object.fromEntries(['score', 'reason', 'invalid_input', 'already_rated', 'rate_limited', 'transition_refused', 'forbidden'].map((code) => [code, t(`errors.${code}`)])),
         }}
       />
 

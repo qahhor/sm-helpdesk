@@ -181,8 +181,8 @@ export const priorityInput = z.object({
   seenVersion,
 });
 
-export const typeInput = z.object({ number: numberInput, type: z.enum(TICKET_TYPES) });
-export const moduleInput = z.object({ number: numberInput, moduleId: z.uuid().nullable() });
+export const typeInput = z.object({ number: numberInput, type: z.enum(TICKET_TYPES), seenVersion });
+export const moduleInput = z.object({ number: numberInput, moduleId: z.uuid().nullable(), seenVersion });
 
 export const snoozeInput = z.object({
   number: numberInput,
@@ -190,6 +190,7 @@ export const snoozeInput = z.object({
     .date()
     .nullable()
     .refine((value) => value === null || (value.getTime() > Date.now() && value.getTime() < Date.now() + MAX_SNOOZE_DAYS * 86_400_000)),
+  seenVersion,
 });
 
 /**

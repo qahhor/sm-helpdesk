@@ -5,12 +5,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH, LIVE_DIRTY_SELECTOR, type LiveSignal, useLive } from './live';
+import { checkChangedSince } from './poll-check';
 
 // Обновление страницы по сигналу потока (веха C0, решение 18): новое сообщение, смена статуса, доставка в канал.
 // Пока человек работает с полем ответа (текст, файл, выбранный канал, режим заметки), страница не перечитывается сама:
-// появляется плашка "Есть новое" с кнопкой. По кнопке поле ответа сначала сохраняет черновик. Запасной опрос при
-// работе с полем ничего не делает: изменений он не знает, плашка была бы ложной. Сигналы подряд сливаются в одно
-// обновление.
+// появляется плашка "Есть новое" с кнопкой. По кнопке поле ответа сначала сохраняет черновик. Сигналы подряд сливаются
+// в одно обновление. Запасной опрос (поток недоступен) сначала спрашивает короткую проверку "обращение изменилось после
+// показа" и перечитывает страницу или показывает плашку только при изменении (аудит 06.12.2026, П1; решение 0280).
 
 const DEBOUNCE_MS = 300;
 /**
@@ -28,6 +29,12 @@ export function LiveRefresh({ url, since, labels }: { url: string; since: string
   const [pending, setPending] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const submitted = useRef<{ at: number } | null>(null);
+  // С какого времени запасной опрос ищет изменения: время показа страницы, после найденного изменения время проверки.
+  const baseline = useRef(since);
+  const checking = useRef(false);
+  useEffect(() => {
+    if (since > baseline.current) baseline.current = since;
+  }, [since]);
   useEffect(() => {
     const onSubmit = () => {
       submitted.current = { at: Date.now() };
@@ -45,18 +52,33 @@ export function LiveRefresh({ url, since, labels }: { url: string; since: string
     setPending(false);
     router.refresh();
   }, [router]);
+  // Сигнал об изменении: перечитать страницу или, пока идёт работа с полем ответа, показать плашку.
+  const schedule = () => {
+    window.clearTimeout(timer.current);
+    const last = submitted.current;
+    const quiet = last ? Math.max(0, last.at + SUBMIT_QUIET_MS - Date.now()) : 0;
+    timer.current = window.setTimeout(() => {
+      const dirty = document.querySelector(LIVE_DIRTY_SELECTOR) !== null;
+      if (!dirty) router.refresh();
+      else setPending(true);
+    }, Math.max(DEBOUNCE_MS, quiet));
+  };
   useLive(
     url,
     (signal: LiveSignal) => {
       if (signal === 'presence' || signal === 'created') return;
-      window.clearTimeout(timer.current);
-      const last = submitted.current;
-      const quiet = last ? Math.max(0, last.at + SUBMIT_QUIET_MS - Date.now()) : 0;
-      timer.current = window.setTimeout(() => {
-        const dirty = document.querySelector(LIVE_DIRTY_SELECTOR) !== null;
-        if (!dirty) router.refresh();
-        else if (signal !== 'poll') setPending(true);
-      }, Math.max(DEBOUNCE_MS, quiet));
+      if (signal !== 'poll') return schedule();
+      if (checking.current) return;
+      checking.current = true;
+      void checkChangedSince(url, baseline.current)
+        .then((check) => {
+          if (!check?.changed) return;
+          baseline.current = check.at;
+          schedule();
+        })
+        .finally(() => {
+          checking.current = false;
+        });
     },
     since,
   );

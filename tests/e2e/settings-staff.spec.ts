@@ -54,6 +54,38 @@ test('заблокированный сотрудник на следующем 
   await victimContext.close();
 });
 
+test('смена роли сотрудника только через подтверждение, признак руководителя сохраняется сразу (аудит 06.12.2026, Н1)', async ({ page, browser }) => {
+  const email = uniqueEmail('e2e-role');
+  const context = await browser.newContext();
+  await acceptAndEnroll(await context.newPage(), { token: createStaffInvitation({ email, name: 'Меняемый', role: 'agent_l1' }), email, password: 'e2e-role-password-1' });
+  await context.close();
+  const row = () => page.getByRole('row', { name: new RegExp(email.replace(/[.]/g, '\\.')) });
+
+  await signInStaff(page, staffAccount('admin'));
+  await page.goto('/ru/agent/settings/staff');
+  await row().getByRole('button', { name: 'Управлять' }).click();
+  await page.getByLabel('Роль').selectOption('admin');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  const confirm = main(page).locator('[data-role-confirm]');
+  await expect(confirm.getByRole('heading', { name: 'Сменить роль Меняемый с «Первая линия» на «Администратор портала»?' })).toBeVisible();
+  await expect(confirm).toContainText('Администратор портала управляет сотрудниками');
+  await confirm.getByRole('link', { name: 'Отмена' }).click();
+  await expect(row()).toContainText('Первая линия');
+
+  await row().getByRole('button', { name: 'Управлять' }).click();
+  await page.getByLabel('Роль').selectOption('agent_l2');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await main(page).locator('[data-role-confirm]').getByRole('button', { name: 'Сменить роль' }).click();
+  await expect(main(page).getByRole('status')).toContainText('Роль изменена');
+  await expect(row()).toContainText('Вторая линия');
+
+  // Без смены роли подтверждения нет.
+  await row().getByRole('button', { name: 'Управлять' }).click();
+  await page.getByLabel('Руководитель своей линии').check();
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(main(page).getByRole('status')).toContainText('Роль изменена');
+});
+
 test('у своей строки нет действий, а care раздел не открывает', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
   await page.goto('/ru/agent/settings/staff');

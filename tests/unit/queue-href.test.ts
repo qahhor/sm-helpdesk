@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref } from '@/modules/hdt/queue-href';
+import { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref, searchAllHref } from '@/modules/hdt/queue-href';
 
 // Ссылки страницы очередей (итоговая проверка волны 1, замечание F2). У очереди "Все" своя сортировка по умолчанию
 // (по последнему изменению), у остальных по сроку: ссылка не должна терять выбранную сортировку и не должна
@@ -85,4 +85,17 @@ test('действие не переносит контекст с другог�
   expect(queueActionHref(target, '/ru/agent/settings?queue=all')).toBe(target);
   expect(queueActionHref(target, '/ru/agent/tickets/SUP-145?queue=all&queue=l2')).toBe(target);
   expect(queueActionHref(editor, '/ru/agent/tickets/SUP-145?queue=all')).toBe(editor);
+});
+
+test('поиск без результата в рабочей очереди продолжается во всех обращениях (FR-AG-10; аудит 06.12.2026, Р-1)', () => {
+  expect(searchAllHref({ queue: 'new', sort: 'sla', sortChosen: false, q: 'SUP-1042' })).toBe('/agent/queues?queue=all&q=SUP-1042&from=new');
+  // Форма поиска отправляет сортировку всегда: сортировка по умолчанию рабочей очереди в "Все" не уезжает (П8).
+  expect(searchAllHref({ queue: 'new', sort: 'sla', sortChosen: true, q: 'SUP-1042' })).toBe('/agent/queues?queue=all&q=SUP-1042&from=new');
+  // Выбранная сортировка сохраняется, фильтр по тегу рабочей очереди снимается.
+  expect(searchAllHref({ queue: 'mine', sort: 'client_waiting', sortChosen: true, q: 'склад', tag: '0192d2a4-0000-7000-8000-000000000001' })).toBe(
+    '/agent/queues?queue=all&sort=client_waiting&q=%D1%81%D0%BA%D0%BB%D0%B0%D0%B4&from=mine',
+  );
+  // В очереди "Все" и без запроса продолжать некуда.
+  expect(searchAllHref({ queue: 'all', sort: 'updated', sortChosen: false, q: 'SUP-1042' })).toBeNull();
+  expect(searchAllHref({ queue: 'new', sort: 'sla', sortChosen: false })).toBeNull();
 });

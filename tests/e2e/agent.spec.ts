@@ -49,6 +49,13 @@ test('очереди: новое обращение клиента в "Новы�
   await expect(row.locator('[data-sla]')).toHaveAttribute('data-sla', /calm|soon/);
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+  // Номер из другой очереди находится одним вводом: поиск продолжается во всех обращениях (FR-AG-10; аудит 06.12.2026, Р-1).
+  await page.goto('/ru/agent/queues?queue=mine');
+  await main(page).getByLabel('Поиск').fill(`SUP-${number}`);
+  await main(page).getByRole('button', { name: 'Показать' }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get('queue') === 'all' && url.searchParams.get('from') === 'mine');
+  await expect(main(page).locator('[data-searched-all]')).toContainText('ничего не нашлось');
+  await expect(main(page).locator(`tr[data-number="${number}"]`)).toContainText(description.slice(0, 20));
 });
 
 test('обращение у сотрудника открывается из очереди; клиенту адрес рабочего места отвечает "не найдено"', async ({ page, browser }) => {
@@ -91,6 +98,9 @@ test('действия агента: взять себе, подтвердить
   await expect(main(page).locator('[data-event="priority"]')).toContainText('Не проводятся накладные у всех агентов');
   await expect(panel.getByRole('button', { name: 'Сменить приоритет' })).toBeVisible();
 
+  // Текущий статус виден отдельно, поле не подставляет переход (аудит 06.12.2026, Р-3).
+  await expect(panel.locator('[data-current-status]')).toHaveText('Сейчас: В работе');
+  await expect(panel.getByLabel('Статус', { exact: true })).toHaveValue('');
   await panel.getByLabel('Статус', { exact: true }).selectOption('waiting_customer');
   await panel.getByRole('button', { name: 'Сменить статус' }).click();
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();

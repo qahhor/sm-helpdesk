@@ -40,6 +40,11 @@ test('care находит организацию и назначает адми�
   const row = page.getByRole('row', { name: new RegExp(name) });
   await expect(row).toContainText('Пользователь');
   await row.getByRole('button', { name: 'Сделать администратором' }).click();
+  // Назначение администратора только через подтверждение с последствием (аудит 06.12.2026, Н1).
+  const confirm = main(page).locator('[data-role-confirm]');
+  await expect(confirm.getByRole('heading', { name: `Сделать ${name} администратором организации?` })).toBeVisible();
+  await expect(row).toContainText('Пользователь');
+  await confirm.getByRole('button', { name: 'Сделать администратором' }).click();
   await expect(main(page).getByRole('status')).toContainText('Роль изменена');
   await expect(row).toContainText('Администратор');
 
@@ -64,6 +69,7 @@ test('смена роли со старым входом просит войти
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(company);
   const card = page.url();
   await page.getByRole('row', { name: new RegExp(name) }).getByRole('button', { name: 'Сделать администратором' }).click();
+  await main(page).locator('[data-role-confirm]').getByRole('button', { name: 'Сделать администратором' }).click();
   await expect(main(page).getByRole('alert')).toContainText('нужен свежий вход');
   await expect(page.getByRole('row', { name: new RegExp(name) })).toContainText('Пользователь');
 

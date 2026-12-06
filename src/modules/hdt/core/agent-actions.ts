@@ -218,6 +218,8 @@ export async function setPriorityTx(actor: StaffActor, number: number, priority:
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
+    // Причина нужна при смене приоритета (FR-SLA-03); подтверждение того же приоритета без неё (аудит 06.12.2026, Р-4).
+    if (!reason && ticket.priority !== priority) throw new HdtError('reason_required');
     stageTicket(ticket, { priority, priorityConfirmed: true }, { sla: true });
     await recordChange(tx, actor, ticket, { kind: 'priority', payload: { from: ticket.priority, to: priority, reason }, audit: 'ticket.priority_changed' });
     // Тот же приоритет это подтверждение, а не изменение: события для правил нет. Причина в событие не идёт: это текст сотрудника.
@@ -229,20 +231,22 @@ export async function setPriorityTx(actor: StaffActor, number: number, priority:
   });
 }
 
-export async function setTypeTx(actor: StaffActor, number: number, type: TicketType): Promise<void> {
+export async function setTypeTx(actor: StaffActor, number: number, type: TicketType, seen?: Date): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number);
+    await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.type === type) return;
     await tx.update(tickets).set({ type }).where(eq(tickets.ticketId, ticket.ticketId));
     await recordChange(tx, actor, ticket, { kind: 'type', payload: { from: ticket.type, to: type }, audit: 'ticket.type_changed' });
   });
 }
 
-export async function setModuleTx(actor: StaffActor, number: number, moduleId: string | null): Promise<void> {
+export async function setModuleTx(actor: StaffActor, number: number, moduleId: string | null, seen?: Date): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number);
+    await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.moduleId === moduleId) return;
     await tx.update(tickets).set({ moduleId }).where(eq(tickets.ticketId, ticket.ticketId));
     await recordChange(tx, actor, ticket, { kind: 'module', payload: { from: ticket.moduleId, to: moduleId }, audit: 'ticket.module_changed' });
@@ -250,10 +254,11 @@ export async function setModuleTx(actor: StaffActor, number: number, moduleId: s
 }
 
 /** Отложить до момента (FR-AG-13): сроки не останавливаются. null снимает отложение. */
-export async function snoozeTx(actor: StaffActor, number: number, until: Date | null): Promise<void> {
+export async function snoozeTx(actor: StaffActor, number: number, until: Date | null, seen?: Date): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number);
+    await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     await tx.update(tickets).set({ snoozedUntil: until, snoozeReturnedOn: null }).where(eq(tickets.ticketId, ticket.ticketId));
     await recordChange(tx, actor, ticket, { kind: 'snooze', payload: { until: until?.toISOString() ?? null }, audit: 'ticket.snoozed' });
   });

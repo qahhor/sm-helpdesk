@@ -1,9 +1,10 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { CopyButton } from '@/ui/components/copy-button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/ui/components/dialog';
 import { FormField } from '@/ui/components/form-field';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
@@ -28,6 +29,11 @@ export type WidgetFormLabels = {
   secretShownText: string;
   rotate: string;
   rotateHint: string;
+  rotateTitle: string;
+  rotateText: string;
+  rotateConfirm: string;
+  rotateCancel: string;
+  rotateClose: string;
   copy: string;
   copied: string;
   reauth: string;
@@ -70,6 +76,7 @@ export function WidgetForm({
 }) {
   const [state, action, pending] = useActionState(saveWidgetAction, START);
   const [rotated, rotate, rotating] = useActionState(rotateContextSecretAction, START);
+  const [confirming, setConfirming] = useState(false);
   const values = state.values ?? defaults;
   const secret = rotated.secret ?? state.secret;
   const error = rotated.error ?? state.error;
@@ -140,13 +147,36 @@ export function WidgetForm({
           <span className="font-medium">{labels.secret}:</span> {hasSecret || secret ? labels.secretSet : labels.secretMissing}
         </p>
         {(hasSecret || secret) && (
-          <form action={rotate} className="flex flex-col items-start gap-1">
-            <input type="hidden" name="code" value={code} />
-            <Button type="submit" variant="secondary" disabled={rotating}>
-              {labels.rotate}
-            </Button>
+          // Смена секрета только через подтверждение с последствием (аудит 06.12.2026, Н1), как у вебхуков.
+          <div className="flex flex-col items-start gap-1">
+            <Dialog open={confirming} onOpenChange={setConfirming}>
+              <DialogTrigger asChild>
+                <Button variant="secondary" disabled={rotating}>
+                  {labels.rotate}
+                </Button>
+              </DialogTrigger>
+              <DialogContent closeLabel={labels.rotateClose}>
+                <DialogTitle>{labels.rotateTitle}</DialogTitle>
+                <DialogDescription>{labels.rotateText}</DialogDescription>
+                <form
+                  action={(formData) => {
+                    setConfirming(false);
+                    rotate(formData);
+                  }}
+                  className="flex flex-wrap justify-end gap-2"
+                >
+                  <input type="hidden" name="code" value={code} />
+                  <DialogClose asChild>
+                    <Button variant="secondary">{labels.rotateCancel}</Button>
+                  </DialogClose>
+                  <Button type="submit" variant="danger" disabled={rotating}>
+                    {labels.rotateConfirm}
+                  </Button>
+                </form>
+              </DialogContent>
+            </Dialog>
             <p className="text-sm text-muted-foreground">{labels.rotateHint}</p>
-          </form>
+          </div>
         )}
       </div>
     </div>

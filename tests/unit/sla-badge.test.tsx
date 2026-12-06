@@ -20,10 +20,15 @@ test('SlaBadge: спокойно, скоро при остатке меньше 
     expect(html).toContain(text);
 });
 
-test('подпись срока: минуты до часа, часы до суток рабочего времени, нарушен при нуле', () => {
-  expect(slaLabelKey(41)).toEqual({ key: 'minutes', value: 41 });
-  expect(slaLabelKey(60)).toEqual({ key: 'hours', value: 1 });
-  expect(slaLabelKey(179)).toEqual({ key: 'hours', value: 2 });
-  expect(slaLabelKey(0)).toEqual({ key: 'breached', value: 0 });
-  expect(slaLabelKey(null)).toEqual({ key: 'none', value: 0 });
+test('подпись срока: минуты до часа, часы до суток рабочего времени, нарушен только после наступления срока', () => {
+  expect(slaLabelKey(41, false)).toEqual({ key: 'minutes', value: 41 });
+  expect(slaLabelKey(60, false)).toEqual({ key: 'hours', value: 1 });
+  expect(slaLabelKey(179, false)).toEqual({ key: 'hours', value: 2 });
+  expect(slaLabelKey(0, true)).toEqual({ key: 'breached', value: 0 });
+  expect(slaLabelKey(null, false)).toEqual({ key: 'none', value: 0 });
+});
+
+test('ночью и в выходной до срока в начале рабочего дня рабочих минут 0, но срок не нарушен (аудит 06.12.2026, С1)', () => {
+  // Обращение воскресенья 22:00 со сроком в понедельник 08:00: до срока 0 рабочих минут, срок ещё впереди.
+  expect(slaLabelKey(0, false)).toEqual({ key: 'workStart', value: 0 });
 });

@@ -103,3 +103,4 @@ test('меню разделов рабочего места подгружает
   await expect(page.getByRole('menu', { name: 'Знания' }).getByRole('menuitem').first()).toBeVisible();
   expect((await Promise.all(bodies)).filter((body) => body.includes(MENU_MARKER)).length).toBeGreaterThan(0);
 });
+

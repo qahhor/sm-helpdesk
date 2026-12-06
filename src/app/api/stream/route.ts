@@ -13,6 +13,8 @@ export const dynamic = 'force-dynamic';
 
 const query = z.union([
   z.object({ topic: z.literal('ticket'), ticket: z.string().trim().min(1).max(20), since: z.iso.datetime({ offset: true }).optional() }).strict(),
+  // Проверка запасного опроса (аудит 06.12.2026, П1; решение 0280): без потока, один ответ "изменилось после since".
+  z.object({ topic: z.literal('ticket'), ticket: z.string().trim().min(1).max(20), since: z.iso.datetime({ offset: true }), check: z.literal('1') }).strict(),
   z.object({ topic: z.literal('queue') }).strict(),
 ]);
 
@@ -31,6 +33,12 @@ export async function GET(request: Request): Promise<Response> {
   }
   const ticketId = await liveTicketId(actor, parsed.data.ticket);
   if (!ticketId) return problemResponse(404, 'not_found');
+  if ('check' in parsed.data) {
+    // Время берётся до запроса: изменение во время проверки попадёт в следующую.
+    const at = new Date().toISOString();
+    const changed = await liveChangedSince(actor, ticketId, new Date(parsed.data.since));
+    return Response.json({ changed, at }, { headers: { 'cache-control': 'no-store' } });
+  }
   // Раз в минуту: обращение всё ещё видно, у клиента членство в организации ещё действует.
   const recheck = async () => {
     if (staff) await touchAvailability(staff);

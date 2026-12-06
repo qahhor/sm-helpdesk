@@ -456,7 +456,9 @@
         },
         "nextReply": {
           "first_response": "We will reply by: {when}",
-          "resolution": "Resolution target: {when}"
+          "resolution": "Resolution target: {when}",
+          "late_first_response": "Your request is already with support. We will reply as soon as possible.",
+          "late_resolution": "We are working on a solution. We will post here when there is a result."
         },
         "mergedLink": "This request was merged with {number}. We will continue there.",
         "mergedHidden": "This request was merged with another request on the same topic.",
@@ -490,6 +492,7 @@
         "file_not_allowed": "This file cannot be attached",
         "file_too_large": "The file is larger than 25 MB, video larger than 50 MB",
         "upload": "The file did not upload. Try again",
+        "score": "Choose a rating",
         "reason": "Choose what went wrong",
         "file_unavailable": "One of the files is no longer available or failed the check. Remove it and attach it again",
         "merged": "This request was merged with another one: we will continue in the main request.",
@@ -1104,7 +1107,13 @@
       "phoneOf": "Phone of {name}",
       "phoneSave": "Save",
       "phoneNone": "none",
-      "phoneSaveOf": "Save the phone of {name}"
+      "phoneSaveOf": "Save the phone of {name}",
+      "confirmRoleTitleAdmin": "Make {name} an organization administrator?",
+      "confirmRoleTitleUser": "Remove organization administrator rights from {name}?",
+      "confirmRoleTextAdmin": "An organization administrator sees all its requests, including private ones, and invites and disables members.",
+      "confirmRoleTextUser": "The member will no longer see colleagues' private requests or manage the organization's members.",
+      "confirmRoleAdmin": "Make administrator",
+      "confirmRoleUser": "Remove rights"
     },
     "settings": {
       "title": "Settings",
@@ -1298,7 +1307,12 @@
             "server_taken": "This token issuer is already used by another server."
           },
           "copy": "Copy the secret",
-          "copied": "Copied"
+          "copied": "Copied",
+          "rotateTitle": "Create a new shared secret?",
+          "rotateText": "The old secret stops working at once: the widget on the client's server will not open until Smartup developers install the new secret.",
+          "rotateConfirm": "Create",
+          "rotateCancel": "Cancel",
+          "rotateClose": "Close"
         }
       },
       "staff": {
@@ -1375,7 +1389,11 @@
         },
         "reauth": "Sign in again",
         "manage": "Manage",
-        "close": "Close"
+        "close": "Close",
+        "confirmRoleTitle": "Change the role of {name} from \"{from}\" to \"{to}\"?",
+        "confirmRoleText": "The staff member's permissions change from their next action.",
+        "confirmRoleAdmin": "A portal administrator manages staff, settings, channels and Smartup servers.",
+        "confirmRole": "Change role"
       },
       "audit": {
         "title": "Audit log",
@@ -3076,7 +3094,11 @@
             "group_unavailable": "The group is already linked, the bot was removed from it, or the organization does not fit. Refresh the page.",
             "group_forbidden": "Support staff and the administrator link groups."
           }
-        }
+        },
+        "confirmDisableTitle": "Turn off channel {name}?",
+        "confirmDisableText": "New messages from this channel will stop becoming requests. You can turn the channel on again.",
+        "confirmDisable": "Turn off",
+        "cancel": "Cancel"
       }
     },
     "queues": {
@@ -3134,6 +3156,7 @@
         "minutes": "{value} min",
         "hours": "{value} h",
         "breached": "overdue",
+        "workStart": "by start of workday",
         "none": "no deadline",
         "paused": "paused"
       },
@@ -3227,7 +3250,8 @@
       "live": {
         "fresh": "There are new tickets.",
         "refresh": "Refresh the list"
-      }
+      },
+      "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all requests."
     },
     "ticket": {
       "files": "Files",
@@ -3463,7 +3487,10 @@
           "code_invalid_input": "That did not work: reload the page and try again."
         },
         "publishSolution": "Publish as a solution",
-        "publishSolutionHint": "After resolving or closing, a solution draft opens: AI prepares it from the conversation, staff publish it."
+        "publishSolutionHint": "After resolving or closing, a solution draft opens: AI prepares it from the conversation, staff publish it.",
+        "currentStatus": "Now: {status}",
+        "changeTo": "Change to...",
+        "reasonHint": "Required when changing the priority. You can confirm the current one without it."
       },
       "presence": {
         "viewing": "{name} has this ticket open",
@@ -3595,7 +3622,8 @@
           "invalid_input": "The macro did not start. Reload the page and try again.",
           "other": "The macro was not performed. Try again later."
         },
-        "resultNone": "Macro \"{name}\": no action was performed"
+        "resultNone": "Macro \"{name}\": no action was performed",
+        "failed": "The menu did not load. Check the connection and press again."
       },
       "devTask": {
         "title": "Development task",

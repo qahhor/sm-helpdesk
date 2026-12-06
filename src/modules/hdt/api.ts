@@ -120,6 +120,7 @@ export {
   queueReturnHref,
   queueTicketHref,
   readQueueLocation,
+  searchAllHref,
   ticketQueueLocation,
   type QueueLocation,
   type QueueTarget,
@@ -388,8 +389,11 @@ export type TicketView = {
   shown: number;
   hasEarlier: boolean;
   turn: 'client' | 'support' | 'none';
-  /** Срок, который поддержка обещает клиенту сейчас (FR-SLA-08): первый ответ или решение. На ходу клиента пусто. */
-  nextReply: { kind: 'first_response' | 'resolution'; at: Date; timeZone: string } | null;
+  /**
+   * Срок, который поддержка обещает клиенту сейчас (FR-SLA-08): первый ответ или решение. На ходу клиента пусто. late:
+   * срок уже прошёл, клиенту показывается текст без прошедшего времени (аудит 06.12.2026, С2; решение 0281).
+   */
+  nextReply: { kind: 'first_response' | 'resolution'; at: Date; timeZone: string; late: boolean } | null;
   can: TicketActions;
   /** Помощник ведёт обращение (план M5b): active, handed_off, resolved_by_ai или none. */
   aiState: AiState;
@@ -403,10 +407,12 @@ export type TicketView = {
 function nextReplyOf(
   ticket: { status: TicketStatus; firstRespondedOn: Date | null; firstResponseDueOn: Date | null; resolutionDueOn: Date | null },
   timeZone: string,
+  now: Date = new Date(),
 ): TicketView['nextReply'] {
   if (turnOf(ticket.status) !== 'support') return null;
-  if (!ticket.firstRespondedOn) return ticket.firstResponseDueOn ? { kind: 'first_response', at: ticket.firstResponseDueOn, timeZone } : null;
-  return ticket.resolutionDueOn ? { kind: 'resolution', at: ticket.resolutionDueOn, timeZone } : null;
+  const kind = ticket.firstRespondedOn ? 'resolution' : 'first_response';
+  const at = kind === 'first_response' ? ticket.firstResponseDueOn : ticket.resolutionDueOn;
+  return at ? { kind, at, timeZone, late: at.getTime() <= now.getTime() } : null;
 }
 
 /**

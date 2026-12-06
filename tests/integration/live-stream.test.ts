@@ -2,7 +2,7 @@ import { Client } from 'pg';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { openEventStream, STREAMS_PER_USER } from '@/modules/hdc/api';
 import { setListenFactoryForTests } from '@/modules/hdc/testing';
-import { liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
+import { liveChangedSince, liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
 import { appUrl, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -161,4 +161,24 @@ test('смена исполнителя приходит сотруднику, �
   const late = read({ userId: f.aUser.userId, ticketId: f.tickets.aOrg.ticketId, initial: 'changed' });
   await late.next('changed');
   late.abort();
+});
+
+test('проверка запасного опроса: изменение после времени показа видит сотрудник, внутреннюю заметку клиент не видит (П1, C-I1)', async () => {
+  const f = await seedTwoOrgs();
+  const since = new Date(Date.now() + 1000);
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  expect(await liveChangedSince(f.l1.actor, f.tickets.aOrg.ticketId, since)).toBe(false);
+  await pools.root.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal) values ($1, $2, $3, 'staff', 'Заметка', true)`, [
+    f.orgA.orgId,
+    f.tickets.aOrg.ticketId,
+    f.l1.userId,
+  ]);
+  expect(await liveChangedSince(f.l1.actor, f.tickets.aOrg.ticketId, since)).toBe(true);
+  expect(await liveChangedSince(f.aUser.actor, f.tickets.aOrg.ticketId, since)).toBe(false);
+  await pools.root.query(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal) values ($1, $2, $3, 'staff', 'Ответ', false)`, [
+    f.orgA.orgId,
+    f.tickets.aOrg.ticketId,
+    f.l1.userId,
+  ]);
+  expect(await liveChangedSince(f.aUser.actor, f.tickets.aOrg.ticketId, since)).toBe(true);
 });

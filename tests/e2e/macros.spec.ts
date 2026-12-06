@@ -96,14 +96,21 @@ test('администратор создаёт макрос "Запросить
   const number = await clientTicket(browser, `Не открывается отчёт по продажам ${stamp}`);
   const agentContext = await browser.newContext({ storageState: storageStateOf('l1') });
   const agent = await agentContext.newPage();
-  await agent.goto(`/ru/agent/tickets/SUP-${number}`);
+  // Код меню макросов (Radix) в первый экран не входит, подгружается по действию (аудит 06.12.2026, П6).
+  const scripts: Promise<string>[] = [];
+  agent.on('requestfinished', (request) => {
+    if (request.resourceType() === 'script') scripts.push((async () => (await (await request.response())?.text()) ?? '')());
+  });
+  await agent.goto(`/ru/agent/tickets/SUP-${number}`, { waitUntil: 'networkidle' });
   await expect(agent.locator('form[data-ready]').first()).toBeAttached();
   await expect(agent.getByLabel('Текст ответа')).toHaveValue('');
+  expect((await Promise.all(scripts)).filter((body) => body.includes('DropdownMenuContent'))).toHaveLength(0);
   const trigger = main(agent).getByRole('button', { name: 'Макросы' });
   await trigger.focus();
   await agent.keyboard.press('Enter');
   const item = agent.getByRole('menuitem', { name });
   await expect(item).toBeVisible();
+  expect((await Promise.all(scripts)).filter((body) => body.includes('DropdownMenuContent')).length).toBeGreaterThan(0);
   expect(await seriousAxe(agent)).toEqual([]);
   await item.focus();
   await agent.keyboard.press('Enter');

@@ -97,7 +97,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
   const slaLine = (due: Date | null) => (due ? when(due) : t('ticket.noDeadline'));
-  const left = slaLabelKey(ticket.sla.minutesLeft);
+  const left = slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue);
   const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
 
   return (
@@ -189,7 +189,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           <LiveRefresh key={ticket.version} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} />
           {canWrite && macros.length > 0 && (
-            <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy') }} />
+            <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy'), failed: t('ticket.macros.failed') }} />
           )}
           {canWrite && (
             <Composer

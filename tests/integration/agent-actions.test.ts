@@ -120,6 +120,34 @@ test('тип и модуль меняются с событием и аудит�
   expect((await events(t.ticketId, 'type')).map((e) => e.payload)).toEqual([{ from: 'bug', to: 'question' }]);
 });
 
+test('тип и модуль со старой страницы: изменение коллеги не затирается (FR-AG-12; аудит 06.12.2026, Р-4)', async () => {
+  const f = await seedTwoOrgs();
+  const l1 = staffCtx(f.l1);
+  const t = f.tickets.aOrg;
+  const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ('sales-r4', '{"ru": "Продажи"}') returning module_id`)).rows[0].module_id as string;
+  const seenVersion = new Date(Date.now() - 60_000).toISOString();
+  // Коллега сменил приоритет после того, как первая линия открыла страницу.
+  await setPriority(staffCtx(f.care), { number: t.number, priority: 'p1', reason: 'Стоит склад' });
+  await expect(setTicketType(l1, { number: t.number, type: 'question', seenVersion })).rejects.toMatchObject({ code: 'changed' });
+  await expect(setTicketModule(l1, { number: t.number, moduleId, seenVersion })).rejects.toMatchObject({ code: 'changed' });
+  expect(await row(t.ticketId)).toMatchObject({ type: 'bug', module_id: null });
+  const fresh = new Date().toISOString();
+  await setTicketType(l1, { number: t.number, type: 'question', seenVersion: fresh });
+  await setTicketModule(l1, { number: t.number, moduleId, seenVersion: fresh });
+  expect(await row(t.ticketId)).toMatchObject({ type: 'question', module_id: moduleId });
+});
+
+test('подтверждение приоритета без изменения не требует причины, смена требует (аудит 06.12.2026, Р-4)', async () => {
+  const f = await seedTwoOrgs();
+  const l1 = staffCtx(f.l1);
+  const t = f.tickets.aOrg;
+  await pools.root.query(`update hdt_tickets set priority_confirmed = false where ticket_id = $1`, [t.ticketId]);
+  await setPriority(l1, { number: t.number, priority: 'p2', reason: '' });
+  expect(await row(t.ticketId)).toMatchObject({ priority: 'p2', priority_confirmed: true });
+  await expect(setPriority(l1, { number: t.number, priority: 'p3', reason: '' })).rejects.toMatchObject({ code: 'reason_required' });
+  expect((await row(t.ticketId)).priority).toBe('p2');
+});
+
 test('отложить: в прошлое нельзя, сроки не останавливаются, снять отложение можно', async () => {
   const f = await seedTwoOrgs();
   const l1 = staffCtx(f.l1);

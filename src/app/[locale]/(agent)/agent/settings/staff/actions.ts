@@ -41,6 +41,16 @@ export async function inviteStaffAction(formData: FormData): Promise<void> {
 
 /** Роль и признак руководителя линии. */
 export async function changeStaffRoleAction(formData: FormData): Promise<void> {
+  // Смена роли идёт через подтверждение с последствием (аудит 06.12.2026, Н1): форма карточки передаёт прежнюю роль,
+  // и при другой роли без отметки confirmed страница сначала показывает подтверждение. Признак руководителя линии
+  // меняется сразу. Права и запреты по-прежнему проверяет модуль при сохранении.
+  const role = formData.get('role');
+  if (typeof role === 'string' && role !== formData.get('currentRole') && formData.get('confirmed') !== '1') {
+    await requireStaffActor({ roles: ['admin'] });
+    const params = new URLSearchParams({ user: String(formData.get('userId') ?? ''), confirm: 'role', role });
+    if (formData.get('isLead') === 'on') params.set('lead', '1');
+    redirect(`/${await getLocale()}/agent/settings/staff?${params.toString()}`);
+  }
   await run(async (staff) => {
     await changeStaffRole(staff, { userId: formData.get('userId'), role: formData.get('role'), isLead: formData.get('isLead') === 'on' });
     return 'roleChanged';

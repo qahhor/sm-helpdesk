@@ -7,7 +7,7 @@ import { telegramUpdate } from '@/modules/hdn/telegram-update';
 // Клиент Bot API, схема события и тексты бота (задача 16, решение 0018).
 
 type Init = { body: string; method: string };
-const okFetch = () => vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ ok: true, result: {} })));
+const okFetch = () => vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ ok: true, result: { message_id: 1 } })));
 
 test('клиент Bot API отправляет сообщение с кнопкой-ссылкой и не раскрывает токен в ошибке', async () => {
   const fetch = okFetch();
@@ -33,7 +33,7 @@ test('клиент Bot API отправляет сообщение с кнопк
 });
 
 test('кнопки выбора уходят как кнопки с данными, имя бота запрашивается один раз', async () => {
-  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ ok: true, result: { username: 'hub_bot' } })));
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ ok: true, result: { username: 'hub_bot', message_id: 1 } })));
   const bot = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org', fetch });
   await bot.sendMessage('1', 'Язык', { choices: [{ text: 'Русский', data: 'lang:ru' }, { text: 'English', data: 'lang:en' }] });
   expect(JSON.parse((fetch.mock.calls[0] as unknown as [string, Init])[1].body).reply_markup).toEqual({

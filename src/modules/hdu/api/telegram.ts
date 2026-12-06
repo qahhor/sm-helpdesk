@@ -16,6 +16,7 @@ import {
   telegramLinkedMail,
 } from '@/modules/hdn/api';
 import { notifyTelegramLinked } from '@/modules/hdn/api/notifications';
+import { findStaff } from '../core/staff';
 import { createTrustedSession } from '../core/trusted';
 import {
   consumeLinkCode,
@@ -137,8 +138,8 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   const fallback = () => reply(botText(locale, 'fallback'), portalButton(locale));
 
   async function unlink() {
-    if (!identity) return reply(botText(locale, 'notLinked'), portalButton(locale));
-    await unlinkByExternalId(externalId);
+    // Привязка по номеру (веха C1) тоже снимается командой: findTelegramIdentity её не находит.
+    if (!(await unlinkByExternalId(externalId))) return reply(botText(locale, 'notLinked'), portalButton(locale));
     return reply(botText(locale, 'unlinked'));
   }
 
@@ -161,6 +162,9 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     if (result === 'invalid') return reply(botText(locale, 'codeInvalid'), portalButton(locale));
     if (result === 'taken') return reply(botText(locale, 'alreadyLinked'));
     const replyLocale = result.locale ?? locale;
+    // Сотрудник привязывает Telegram для пересылки сообщений клиентов (веха C1, CH-29): свой ответ без организации и
+    // входа в кабинет клиента, письмо ведёт в учётную запись сотрудника (проверка C1).
+    const staff = await findStaff(result.userId);
     // Письмо о новой привязке на подтверждённый адрес и уведомление в портале (угроза T30, FR-NT-13): привязал
     // не человек, он отвяжет аккаунт. Оба ставятся до ответа бота: сбой ответа их не отменит. Письмо первым; сбой
     // уведомления не отменяет ни письмо, ни ответ бота и не становится ошибкой вебхука: повтор события ответил бы
@@ -169,13 +173,20 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
       queueMail({
         to: result.email,
         kind: 'telegram-linked',
-        ...telegramLinkedMail(replyLocale, { account: displayNameOf(from as TelegramUser), url: `${getEnv().HUB_URL}/${replyLocale}/settings` }),
+        ...telegramLinkedMail(replyLocale, { account: displayNameOf(from as TelegramUser), url: `${getEnv().HUB_URL}/${replyLocale}/${staff ? 'agent/account' : 'settings'}` }),
       });
     try {
       await notifyTelegramLinked(result.userId);
     } catch (error) {
       console.error(`Уведомление о привязке Telegram не поставлено: ${error instanceof Error ? error.message : 'ошибка'}`);
     }
+    if (staff)
+      return reply(botText(replyLocale, 'linkedStaff', { name: result.userName }), {
+        choices: [
+          { text: botText(replyLocale, 'buttonLanguage'), data: 'lang' },
+          { text: botText(replyLocale, 'buttonUnlink'), data: 'unlink' },
+        ],
+      });
     await reply(botText(replyLocale, 'linked', { name: result.userName, org: result.orgName ?? '' }), {
       choices: [
         { text: botText(replyLocale, 'buttonSignIn'), data: 'login' },

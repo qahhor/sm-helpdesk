@@ -5,6 +5,7 @@ import { getLocale } from 'next-intl/server';
 import { z } from 'zod';
 import { anonymizeIdeaAuthor } from '@/modules/hdi/api/anonymize';
 import { anonymizeCommentAuthor } from '@/modules/hdk/api/comments';
+import { setMemberPhone } from '@/modules/hdu/api/phones';
 import { isHdtError, setPilotOrg } from '@/modules/hdt/api';
 import {
   addOrgDomain,
@@ -43,6 +44,13 @@ async function run(formData: FormData, action: (staff: StaffContext, orgId: stri
 /** Смена роли участника (FR-ID-13): только care и admin, вход не старше 15 минут. */
 export async function changeRoleAction(formData: FormData): Promise<void> {
   await run(formData, (staff, orgId) => changeMemberRole(staff, { orgId, userId: formData.get('userId'), role: formData.get('role') }), 'roleChanged');
+}
+
+/** Номер телефона участника (веха C1, решение 5): по нему бот узнаёт человека, поделившегося номером. */
+export async function setMemberPhoneAction(formData: FormData): Promise<void> {
+  const phone = formData.get('phone');
+  const cleared = typeof phone !== 'string' || phone.trim() === '';
+  await run(formData, (staff, orgId) => setMemberPhone(staff, { orgId, userId: formData.get('userId'), phone: phone ?? '' }), cleared ? 'phoneCleared' : 'phoneSaved');
 }
 
 /** Отключить или включить участника (пункт 12 таблицы решений M1). */

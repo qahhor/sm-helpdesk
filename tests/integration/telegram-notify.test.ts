@@ -204,7 +204,7 @@ test('сообщение на языке пользователя, тема об
   expect(Array.from(shown)).toHaveLength(60);
   expect(shown).not.toContain('://');
   expect(sent.linkButton?.url).toBe(`${getEnv().HUB_URL}/uz/tickets/SUP-${t.number}`);
-  expect(Object.keys(sent).sort()).toEqual(['chatId', 'linkButton', 'text']);
+  expect(Object.keys(sent).sort()).toEqual(['chatId', 'linkButton', 'messageId', 'text']);
 });
 
 test('отключённый участник и подписчик личного обращения сообщений не получают', async () => {

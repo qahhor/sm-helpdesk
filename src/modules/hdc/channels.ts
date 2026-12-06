@@ -31,9 +31,18 @@ export interface ThreadSender {
   send(row: ThreadOutboxRow): Promise<ThreadSendOutcome>;
 }
 
+/** Ответ AI-помощника решением для канала: заголовок и строки шагов опубликованного решения, номер статьи. */
+export type AiChannelAnswer = { solutionTitle: string; lines: string[]; articleNumber: number; linked: boolean };
+
 /** Ответ сотрудника в выбранный канал (CH-11): строка очереди в транзакции ответа. null: канал недоступен. */
 export interface ReplyChannels {
   enqueueReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; threadId: string; locale: 'ru' | 'uz' | 'en' }): Promise<{ outboxId: string } | null>;
+  /**
+   * Ответ AI-помощника решением в канал последнего сообщения клиента (веха C1, CH-23; план C1, решение 8). Текст
+   * собирается из опубликованного решения (заголовок и шаги, как в письме), под ним кнопки "Помогло", "Не помогло",
+   * "Нужен сотрудник". Канала нет или он недоступен: null.
+   */
+  enqueueAiReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; locale: 'ru' | 'uz' | 'en'; answer: AiChannelAnswer }): Promise<{ outboxId: string } | null>;
 }
 
 const shared = globalThis as typeof globalThis & { __hubThreadSender?: ThreadSender; __hubReplyChannels?: ReplyChannels };

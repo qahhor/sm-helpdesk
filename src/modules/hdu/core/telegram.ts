@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { type ClientActor, withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import type { Locale } from '@/i18n/locales';
@@ -9,6 +9,8 @@ import { LOGIN_BOT_LINK_TTL_SEC } from '../pref';
 import { contactIdentities, linkCodes, loginCodes, memberships, organizations } from '../schema';
 import { newToken } from '../tokens';
 import { signInMemberships } from './access';
+import { recordGuestMergeTx } from './guests';
+import { removeMessengerPhoneTx } from './phones';
 import { isSyntheticEmail } from '../util';
 
 // Модуль hdu, слой core: привязка Telegram (FR-ID-14, решение 94 ТЗ, решение 0018).
@@ -40,8 +42,12 @@ export type LinkedAccount = { userId: string; userName: string; orgName: string 
 
 /**
  * Привязка по коду из команды /start. Одна транзакция от системы: код действует и тратится, аккаунт
- * Telegram не принадлежит другому пользователю (иначе ничего не меняется), прежняя привязка пользователя
+ * Telegram не привязан полностью к другому пользователю (иначе ничего не меняется), прежняя привязка пользователя
  * заменяется, запись telegram.linked в журнале аудита без идентификатора Telegram.
+ *
+ * Аккаунт уже писал боту гостем или был опознан по номеру (веха C1, план C1, решение 4): его строка переходит к
+ * пользователю, гость объединяется с пользователем той же задачей слияния, что у писем (19.6): обращения,
+ * сообщения, вложения и подписки гостя переходят к пользователю, членства гостя отключаются.
  */
 export async function consumeLinkCode(
   codeHash: string,
@@ -59,14 +65,20 @@ export async function consumeLinkCode(
     if (!code) return 'invalid';
     const owner = (
       await tx
-        .select({ userId: contactIdentities.userId })
+        .select({ identityId: contactIdentities.identityId, userId: contactIdentities.userId, verified: contactIdentities.verified })
         .from(contactIdentities)
         .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, telegram.externalId)))
         .limit(1)
     )[0];
-    if (owner && owner.userId !== code.userId) return 'taken';
+    if (owner && owner.userId !== code.userId && owner.verified === 'linked') return 'taken';
 
     await tx.update(linkCodes).set({ usedOn: sql`now()` }).where(eq(linkCodes.linkCodeId, code.linkCodeId));
+    if (owner && owner.userId !== code.userId) {
+      await tx.delete(contactIdentities).where(eq(contactIdentities.identityId, owner.identityId));
+      // Объединяется только гость; строка phone_match настоящего клиента просто переходит (проверка C1).
+      if (owner.verified === 'none' && (await recordGuestMergeTx(tx, owner.userId, code.userId)))
+        await writeAudit(tx, { action: 'telegram.guest_linked', objectType: 'user', objectId: code.userId, diff: { guestUserId: owner.userId } });
+    }
     await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, code.userId), eq(contactIdentities.kind, 'telegram')));
     await tx.insert(contactIdentities).values({
       userId: code.userId,
@@ -112,7 +124,7 @@ export async function findTelegramIdentity(externalId: string): Promise<{ userId
       .select({ userId: contactIdentities.userId, locale: authUser.locale, blocked: contactIdentities.isBlocked })
       .from(contactIdentities)
       .innerJoin(authUser, eq(authUser.id, contactIdentities.userId))
-      .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, externalId)))
+      .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, externalId), eq(contactIdentities.verified, 'linked')))
       .limit(1),
   );
   return rows[0] ?? null;
@@ -135,9 +147,14 @@ export async function unlinkByExternalId(externalId: string): Promise<boolean> {
   return withIdentity(SYSTEM, async (tx) => {
     const removed = await tx
       .delete(contactIdentities)
-      .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, externalId)))
+      // Полная привязка и опознание по номеру (проверка C1): человек, ошибочно опознанный по номеру, отвязывается сам.
+      .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, externalId), inArray(contactIdentities.verified, ['linked', 'phone_match'])))
       .returning({ userId: contactIdentities.userId });
-    for (const row of removed) await writeAudit(tx, { action: 'telegram.unlinked', objectType: 'user', objectId: row.userId });
+    for (const row of removed) {
+      // Номер из Telegram уходит вместе с отвязкой (19.17).
+      await removeMessengerPhoneTx(tx, row.userId);
+      await writeAudit(tx, { action: 'telegram.unlinked', objectType: 'user', objectId: row.userId });
+    }
     return removed.length > 0;
   });
 }
@@ -150,6 +167,7 @@ export async function unlinkOwn(actor: ClientActor): Promise<string | null> {
       .where(and(eq(contactIdentities.userId, actor.userId), eq(contactIdentities.kind, 'telegram')))
       .returning({ externalId: contactIdentities.externalId });
     if (removed.length === 0) return null;
+    await removeMessengerPhoneTx(tx, actor.userId);
     await writeAudit(tx, { action: 'telegram.unlinked', objectType: 'user', objectId: actor.userId });
     return removed[0]?.externalId ?? null;
   });
@@ -189,6 +207,7 @@ async function canSignInFromBot(tx: Tx, userId: string, externalId: string | nul
       and(
         eq(contactIdentities.userId, userId),
         eq(contactIdentities.kind, 'telegram'),
+        eq(contactIdentities.verified, 'linked'),
         eq(contactIdentities.isBlocked, false),
         ...(externalId ? [eq(contactIdentities.externalId, externalId)] : []),
       ),
@@ -210,7 +229,7 @@ export async function createLoginCode(externalId: string): Promise<{ token: stri
       await tx
         .select({ userId: contactIdentities.userId })
         .from(contactIdentities)
-        .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, externalId)))
+        .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, externalId), eq(contactIdentities.verified, 'linked')))
         .limit(1)
     )[0];
     if (!identity || !(await canSignInFromBot(tx, identity.userId, externalId))) return null;

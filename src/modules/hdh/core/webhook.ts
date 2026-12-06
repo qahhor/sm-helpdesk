@@ -5,7 +5,7 @@ import { readLimited } from '@/modules/hdc/api';
 import { adapterFor } from '../adapters';
 import { WEBHOOK_BODY_MAX } from '../pref';
 import { accountByWebhookKey } from './accounts';
-import { insertInboundOnce } from './inbound';
+import { insertInboundOnce } from './receive';
 
 // Модуль hdh, слой core: вебхук канала POST /api/webhooks/channels/{key} (ТЗ 19.15, 19.16; C-T1, CH-13; план C0,
 // решение 4). Обработчик только проверяет и записывает, разбор идёт в фоновом процессе. Любая ошибка (нет аккаунта,

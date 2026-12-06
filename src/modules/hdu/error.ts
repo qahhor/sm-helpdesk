@@ -29,6 +29,9 @@ export const HDU_ERROR_CODES = [
   'weak_password',
   // Запрос виджета без действующего токена виджета (план M6, решение 16): ответ 401, страница просит новый токен.
   'unauthenticated',
+  // Номер телефона уже записан у другого пользователя; номер не похож на номер (веха C1, решение 0262).
+  'phone_taken',
+  'phone_invalid',
 ] as const;
 
 export type HduErrorCode = (typeof HDU_ERROR_CODES)[number];

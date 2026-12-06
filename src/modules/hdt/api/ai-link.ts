@@ -20,6 +20,7 @@ import { aiFeedback } from './ai-feedback';
 const SYSTEM: SystemActor = { type: 'system', job: 'ai.link' };
 
 export type AiLinkResult = { ok: true; number: number; choice: AiLinkChoice } | { ok: false; code: 'link_invalid' | 'expired' | 'already_done' | 'rate_limited' };
+export type AiChannelResult = { ok: true; number: number; choice: AiLinkChoice | 'not_helped' } | { ok: false; code: 'link_invalid' | 'expired' | 'already_done' | 'rate_limited' };
 
 const secrets = (): string[] => {
   const cfg = replyConfig();
@@ -42,7 +43,7 @@ async function recipientOf(messageId: string, userId: string): Promise<{ actor: 
   return { actor: { type: 'client', userId, orgId: row.orgId, orgRole: role }, number: row.number };
 }
 
-async function apply(messageId: string, userId: string, choice: AiLinkChoice): Promise<AiLinkResult> {
+async function apply<C extends AiLinkChoice | 'not_helped'>(messageId: string, userId: string, choice: C): Promise<{ ok: true; number: number; choice: C } | Extract<AiLinkResult, { ok: false }>> {
   if (!(await consumeRateLimit(`ai-link:${messageId}`, RATE_RULES.csatLinkPerTicket)).allowed) return { ok: false, code: 'rate_limited' };
   const target = await recipientOf(messageId, userId);
   if (!target) return { ok: false, code: 'link_invalid' };
@@ -54,6 +55,16 @@ async function apply(messageId: string, userId: string, choice: AiLinkChoice): P
     return { ok: false, code: 'link_invalid' };
   }
   return { ok: true, number: target.number, choice };
+}
+
+/**
+ * Кнопка под ответом AI-помощника в диалоге канала (веха C1, CH-23): пользователя называет привязка канала, сообщение
+ * и выбор приходят в данных кнопки. Права те же, что у ссылки из письма: получатель видит обращение, сообщение от AI.
+ */
+export async function aiFeedbackByChannel(userId: string, messageId: string, choice: 'helped' | 'not_helped' | 'need_staff'): Promise<AiChannelResult> {
+  const parsed = z.strictObject({ userId: z.uuid(), messageId: z.uuid(), choice: z.enum(['helped', 'not_helped', 'need_staff']) }).safeParse({ userId, messageId, choice });
+  if (!parsed.success) return { ok: false, code: 'link_invalid' };
+  return apply(parsed.data.messageId, parsed.data.userId, parsed.data.choice);
 }
 
 const tokenInput = z.string().min(1).max(200);

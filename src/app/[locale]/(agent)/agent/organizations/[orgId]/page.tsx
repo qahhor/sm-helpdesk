@@ -11,7 +11,8 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { FormField } from '@/ui/components/form-field';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Label } from '@/ui/components/label';
-import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setContractEndAction, setMemberStateStaffAction, setOrgAiAction, setPilotAction, updateOrgSettingsAction } from './actions';
+import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setContractEndAction, setMemberPhoneAction, setMemberStateStaffAction, setOrgAiAction, setPilotAction, updateOrgSettingsAction } from './actions';
+import { memberPhones } from '@/modules/hdu/api/phones';
 import { canSeePilot, isPilotOrg } from '@/modules/hdt/api';
 import { Input } from '@/ui/components/input';
 import { firstParam } from '@/lib/search-params';
@@ -21,8 +22,8 @@ export const generateMetadata = localizedTitle('agent.orgs.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3';
-const ERRORS = new Set(['stale_session', 'forbidden', 'not_found', 'invalid_input', 'already_member', 'rate_limited']);
-const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized']);
+const ERRORS = new Set(['stale_session', 'forbidden', 'not_found', 'invalid_input', 'already_member', 'rate_limited', 'phone_taken', 'phone_invalid']);
+const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized', 'phoneSaved', 'phoneCleared']);
 /** Итог действий с доменами почты: свои тексты в orgs.domains. */
 const DOMAIN_ERRORS = new Set(['invalid_input', 'domain_taken', 'forbidden']);
 const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;
@@ -52,6 +53,8 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   // Участник окна подтверждения читается по идентификатору: он может быть не на показанной странице.
   const confirmId = firstParam(query.confirm);
   const confirmMember = canManage && confirmId ? await memberForStaff(staff, org.orgId, confirmId) : null;
+  // Номера участников (веха C1, решение 5): по ним бот узнаёт человека, поделившегося номером в Telegram.
+  const phones = await memberPhones(staff, members.map((m) => m.userId));
   const confirming = confirmMember?.state === 'active' ? confirmMember : null;
   const isAdmin = staff.actor.staffRole === 'admin';
   // Обезличивание по запросу (ТЗ 14.6): только администратор, сначала подтверждение.
@@ -338,6 +341,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
             <tr className="border-b border-border">
               <th scope="col" className={head}>{t('orgs.memberName')}</th>
               <th scope="col" className={head}>{t('orgs.email')}</th>
+              <th scope="col" className={head}>{t('orgs.phone')}</th>
               <th scope="col" className={head}>{t('orgs.role')}</th>
               <th scope="col" className={head}>{t('orgs.source')}</th>
               <th scope="col" className={head}>{t('orgs.memberState')}</th>
@@ -353,6 +357,29 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
               <tr key={member.userId} className="h-row border-b border-border last:border-b-0">
                 <td className={`${cell} font-medium`}>{member.name}</td>
                 <td className={cell}>{member.email ?? <span className="text-secondary-foreground">{t('orgs.emailNone')}</span>}</td>
+                <td className={`${cell} py-1`} data-member-phone={member.userId}>
+                  {canManage ? (
+                    <form action={setMemberPhoneAction} className="flex items-center gap-2">
+                      <input type="hidden" name="orgId" value={org.orgId} />
+                      <input type="hidden" name="userId" value={member.userId} />
+                      <Input
+                        name="phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="off"
+                        defaultValue={phones.get(member.userId) ?? ''}
+                        placeholder={t('orgs.phonePlaceholder')}
+                        aria-label={t('orgs.phoneOf', { name: member.name })}
+                        className="min-w-48"
+                      />
+                      <Button type="submit" variant="ghost" size="small" aria-label={t('orgs.phoneSaveOf', { name: member.name })}>
+                        {t('orgs.phoneSave')}
+                      </Button>
+                    </form>
+                  ) : (
+                    (phones.get(member.userId) ?? <span className="text-secondary-foreground">{t('orgs.phoneNone')}</span>)
+                  )}
+                </td>
                 <td className={cell}>{t(`orgs.roles.${member.role}`)}</td>
                 <td className={cell}>{t(`orgs.sources.${member.source}`)}</td>
                 <td className={cell}>{t(`orgs.memberStates.${member.state}`)}</td>

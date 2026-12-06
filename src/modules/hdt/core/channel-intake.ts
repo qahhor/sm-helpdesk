@@ -2,10 +2,10 @@ import 'server-only';
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
-import { enqueue, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
+import { enqueue, getStorage, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
-import type { TicketSource, TicketStatus, Visibility } from '../pref';
+import type { Impact, TicketSource, TicketStatus, Visibility } from '../pref';
 import { attachments, ticketMessages, tickets } from '../schema';
 import { startAssistant } from '../api/ai';
 import { thanksOnClientReply } from '../api/ai-messages';
@@ -23,7 +23,8 @@ export type ChannelIntakeHooks = {
   /** Начало транзакции: false, если событие уже разобрано. Тогда ничего не пишется. */
   claim(tx: Tx): Promise<boolean>;
   /** Конец транзакции: отметка события, связи диалога, подтверждение отправителю. */
-  record(tx: Tx, out: { ticketId: string; number: number; messageId: string | null }): Promise<void>;
+  /** dueOn: срок первого ответа нового обращения (веха C1: бот называет его клиенту). */
+  record(tx: Tx, out: { ticketId: string; number: number; messageId: string | null; dueOn?: Date | null }): Promise<void>;
 };
 
 export type ChannelSenderKind = 'linked' | 'phone_match' | 'guest';
@@ -67,7 +68,7 @@ export async function ownTicketBriefs(client: ClientActor, opts: { number?: numb
  * Публичное сообщение сотрудника, AI или системы для отправки в канал (CH-11): текст и число файлов. Заметка,
  * сообщение клиента и чужое обращение: null. Текст берётся в момент отправки, в очереди его нет.
  */
-export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number } | null> {
+export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number; authorType: string } | null> {
   return withActor(actor, async (tx) => {
     const row = (
       await tx
@@ -79,8 +80,63 @@ export async function messageForChannel(actor: SystemActor, messageId: string, t
     )[0];
     if (!row || row.internal || row.authorType === 'client') return null;
     const files = (await tx.select({ n: sql<number>`count(*)::int` }).from(attachments).where(and(eq(attachments.messageId, messageId), eq(attachments.isInternal, false))))[0]?.n ?? 0;
-    return { body: row.body, number: row.number, orgId: row.orgId, files };
+    return { body: row.body, number: row.number, orgId: row.orgId, files, authorType: row.authorType };
   });
+}
+
+/** Файлов ответа в одном сообщении канала и их общий объём (веха C1, решение 9). */
+const REPLY_FILES_MAX = 5;
+const REPLY_FILES_TOTAL_BYTES = 50 * 1024 * 1024;
+
+async function readAll(body: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | null> {
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
+}
+
+/**
+ * Файлы ответа сотрудника для отправки в канал (веха C1, решение 9): только открытые клиенту, прошедшие антивирус и
+ * не больше предела канала. left: сколько файлов остаётся только в портале (не проверены, велики, сверх числа).
+ */
+export async function replyFilesForChannel(actor: SystemActor, messageId: string, maxBytes: number): Promise<{ files: IntakeFile[]; left: number }> {
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ fileName: attachments.fileName, mime: attachments.mime, size: attachments.size, storageKey: attachments.storageKey, scanStatus: attachments.scanStatus })
+      .from(attachments)
+      .where(and(eq(attachments.messageId, messageId), eq(attachments.isInternal, false)))
+      .orderBy(attachments.createdOn)
+      .limit(20),
+  );
+  const files: IntakeFile[] = [];
+  let total = 0;
+  for (const row of rows) {
+    if (row.scanStatus !== 'clean' || row.size > maxBytes || files.length >= REPLY_FILES_MAX || total + row.size > REPLY_FILES_TOTAL_BYTES) continue;
+    const data = await getStorage()
+      .stream(row.storageKey)
+      .then(({ body }) => readAll(body, Math.min(maxBytes, row.size)))
+      .catch(() => null);
+    if (!data) continue;
+    files.push({ fileName: row.fileName, mime: row.mime, data });
+    total += row.size;
+  }
+  return { files, left: rows.length - files.length };
 }
 
 export type NewChannelTicket = {
@@ -92,6 +148,8 @@ export type NewChannelTicket = {
   body: string;
   source: TicketSource;
   files: IntakeFile[];
+  /** Влияние, которое клиент выбрал кнопкой (веха C1, CH-23). Нет: "неудобство", как у письма. */
+  impact?: Impact;
 };
 
 /**
@@ -116,9 +174,11 @@ export async function newChannelTicket(actor: SystemActor, input: NewChannelTick
       visibility,
       senderUnconfirmed: input.sender === 'phone_match',
       source: input.source,
+      ...(input.impact ? { impact: input.impact } : {}),
     });
     queued.push(...(await attachStagedTx(tx, { ticketId: ticket.ticketId, messageId: null }, staged)));
-    await hooks.record(tx, { ticketId: ticket.ticketId, number: ticket.number, messageId: null });
+    const due = (await tx.select({ due: tickets.firstResponseDueOn }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId)).limit(1))[0]?.due ?? null;
+    await hooks.record(tx, { ticketId: ticket.ticketId, number: ticket.number, messageId: null, dueOn: due });
     created = ticket;
   });
   const fresh = created as { ticketId: string; number: number } | null;

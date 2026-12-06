@@ -219,6 +219,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(portal)/ideas/[number]/files/[id]', path: `/ru/ideas/{idea}/files/${NO_ID}`, who: 'client' },
   // Код привязки Telegram создаётся только по переходу со страницы портала: без входа здесь перенаправление.
   { route: '[locale]/(portal)/settings/telegram', path: '/ru/settings/telegram', who: 'guest' },
+  // Код привязки Telegram сотрудника для пересылки (веха C1, CH-29): без входа перенаправление на вход сотрудника.
+  { route: `${A}/account/telegram`, path: '/ru/agent/account/telegram', who: 'guest' },
   { route: 'api/attachments/[id]', path: `/api/attachments/${NO_ID}`, who: 'client' },
   { route: 'api/auth/[...all]', path: '/api/auth/get-session', who: 'guest' },
   { route: 'api/csp-report', path: '/api/csp-report', who: 'guest' },

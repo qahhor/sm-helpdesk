@@ -2,7 +2,8 @@
 // пользователя подставляет страница из messages/*.json.
 
 // test_channel_off: заглушка канала выключена (production или HUB_TEST_CHANNEL не задан).
-export const HDH_ERROR_CODES = ['forbidden', 'invalid_input', 'not_found', 'stale_session', 'test_channel_off'] as const;
+// telegram_off: токен бота Telegram не задан; telegram_unavailable: Telegram не ответил (веха C1).
+export const HDH_ERROR_CODES = ['forbidden', 'invalid_input', 'not_found', 'stale_session', 'test_channel_off', 'telegram_off', 'telegram_unavailable'] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];
 

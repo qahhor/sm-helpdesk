@@ -116,7 +116,11 @@ export function setOncallBotFactoryForTests(factory: ((token: string) => OncallB
 
 function realBot(token: string): OncallBot {
   const bot = createTelegramBot({ token, apiUrl: getEnv().TELEGRAM_API_URL });
-  return { send: (chatId, text) => bot.sendMessage(chatId, text) };
+  return {
+    send: async (chatId, text) => {
+      await bot.sendMessage(chatId, text);
+    },
+  };
 }
 
 /** Отправитель сообщений в чат дежурных по настройкам в момент отправки. */

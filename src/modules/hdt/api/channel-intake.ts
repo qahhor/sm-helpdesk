@@ -1,7 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
-import { ALLOWED_FILES, MAX_FILES_PER_MESSAGE, TICKET_SOURCES } from '../pref';
+import { ALLOWED_FILES, CHANNEL_ONLY_FILES, IMPACTS, MAX_FILE_BYTES, MAX_FILES_PER_MESSAGE, TICKET_SOURCES } from '../pref';
 import { fileTypeOf, maxBytesFor } from '../util';
 import {
   appendChannelMessage as appendTx,
@@ -12,6 +12,7 @@ import {
   messageForChannel as messageTx,
   newChannelTicket as newTx,
   type NewChannelTicket,
+  replyFilesForChannel as replyFilesTx,
   ownTicketBriefs as ownTx,
   ticketBriefs as briefsTx,
 } from '../core/channel-intake';
@@ -37,6 +38,7 @@ const newInput = z.object({
   body,
   source,
   files,
+  impact: z.enum(IMPACTS).optional(),
 });
 const replyInput = z.object({ ticketId: uuid, orgId: uuid, authorId: uuid, body, source, files });
 
@@ -48,8 +50,13 @@ export async function appendChannelMessage(actor: SystemActor, input: ChannelRep
   return appendTx(actor, replyInput.parse(input), hooks);
 }
 
-export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number } | null> {
+export async function messageForChannel(actor: SystemActor, messageId: string, ticketId: string): Promise<{ body: string; number: number; orgId: string; files: number; authorType: string } | null> {
   return messageTx(actor, uuid.parse(messageId), uuid.parse(ticketId));
+}
+
+/** Файлы ответа сотрудника для канала: чистые, не больше предела канала (веха C1, решение 9). */
+export async function replyFilesForChannel(actor: SystemActor, messageId: string, maxBytes: number): Promise<{ files: IntakeFile[]; left: number }> {
+  return replyFilesTx(actor, uuid.parse(messageId), z.number().int().min(1).max(200 * 1024 * 1024).parse(maxBytes));
 }
 
 export async function ticketBriefs(actor: SystemActor, ticketIds: string[]): Promise<ChannelTicketBrief[]> {
@@ -71,6 +78,12 @@ const FILE_NAME_FORBIDDEN = /[\p{Cc}\u2028\u2029/\\]|(?![\u200C\u200D])\p{Cf}/gu
 export function channelFileType(name: string | undefined, declared: string | undefined, index: number): { fileName: string; mime: string; maxBytes: number } | null {
   const cleaned = (name ?? '').replace(FILE_NAME_FORBIDDEN, '').trim().slice(0, 255);
   const declaredType = (declared ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  // Голосовое сообщение (CH-30): только из канала, имя файла с расширением .ogg.
+  const voice = Object.entries(CHANNEL_ONLY_FILES).find(([, mime]) => mime === declaredType);
+  if (voice) {
+    const base = cleaned.replace(/\.[^.]*$/, '').slice(0, 200) || `voice-${index + 1}`;
+    return { fileName: `${base}.${voice[0]}`, mime: voice[1], maxBytes: MAX_FILE_BYTES };
+  }
   const ext = EXTENSION_OF[declaredType];
   const fileName = cleaned && fileTypeOf(cleaned, declaredType) ? cleaned : ext ? `${cleaned.replace(/\.[^.]*$/, '').slice(0, 200) || `file-${index + 1}`}.${ext}` : null;
   const mime = fileName ? fileTypeOf(fileName, declaredType) : null;

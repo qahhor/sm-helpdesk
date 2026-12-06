@@ -34,6 +34,9 @@ export const AUDIT_ACTIONS = [
   'member.joined',
   'member.role_changed',
   'member.state_changed',
+  // Номер телефона пользователя записан или снят: сотрудником, из мессенджера, самим клиентом (веха C1). Номера в
+  // журнале нет.
+  'member.phone_changed',
   // Приглашения
   'invitation.created',
   'invitation.revoked',
@@ -60,9 +63,13 @@ export const AUDIT_ACTIONS = [
   // Telegram отказал в доставке (человек заблокировал бота) и отметка снята (он снова написал боту).
   'telegram.bot_blocked',
   'telegram.bot_unblocked',
+  // Привязка кодом аккаунта, который писал боту гостем: гость объединяется с пользователем (веха C1, решение 0262).
+  'telegram.guest_linked',
   // Аккаунты каналов этапа 3 (веха C0, CH-20): создание и включение или выключение. Ключа вебхука в журнале нет.
   'channel.account_created',
   'channel.account_changed',
+  // Аккаунт канала опознан по номеру телефона (веха C1, CH-15): привязка phone_match.
+  'channel.phone_matched',
   'user.signed_in_telegram',
   // Вход клиента любым способом (волна 1, задача 8). Способ в описании: smartup, email_link, invitation, telegram.
   'user.signed_in',

@@ -44,7 +44,7 @@ export type CreatedAccount = { accountId: string; webhookKey: string };
  */
 export async function createTestAccountTx(actor: StaffActor, name: string): Promise<CreatedAccount | null> {
   if (!testChannelEnabled()) return null;
-  const webhookKey = randomBytes(32).toString('base64url');
+  const webhookKey = newWebhookKey();
   return withActor(actor, async (tx) => {
     const [row] = await tx
       .insert(channelAccounts)
@@ -54,6 +54,43 @@ export async function createTestAccountTx(actor: StaffActor, name: string): Prom
     await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'test', name } });
     return { accountId: row.accountId, webhookKey };
   });
+}
+
+/** Новый случайный ключ вебхука: 32 байта base64url, в базе только его sha256. */
+export const newWebhookKey = () => randomBytes(32).toString('base64url');
+
+/**
+ * Аккаунт клиентского бота Telegram (план C1, решение 1): создаёт его администратор или меняет ключ вебхука уже
+ * подключённого. Система (команда консоли) только меняет ключ: создавать аккаунты политика базы ей не даёт, и
+ * аккаунта нет: null. Бот один на портал (hdh_accounts_u2).
+ */
+export async function saveTelegramAccountTx(actor: StaffActor | SystemActor, input: { username: string; webhookKey: string }): Promise<{ accountId: string; created: boolean } | null> {
+  const name = `@${input.username}`.slice(0, 100);
+  return withActor(actor, async (tx) => {
+    const current = (await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1).for('update'))[0];
+    if (current) {
+      await tx
+        .update(channelAccounts)
+        .set({ webhookKeyHash: webhookKeyHash(input.webhookKey), name, config: { username: input.username, legacyForward: true } })
+        .where(eq(channelAccounts.accountId, current.accountId));
+      await writeAudit(tx, { action: 'channel.account_changed', objectType: 'channel_account', objectId: current.accountId, diff: { webhook: 'rotated', name } });
+      return { accountId: current.accountId, created: false };
+    }
+    if (actor.type !== 'staff') return null;
+    const [row] = await tx
+      .insert(channelAccounts)
+      .values({ kind: 'telegram_bot' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(input.webhookKey), secretRef: 'TELEGRAM_BOT_TOKEN', config: { username: input.username, legacyForward: true } })
+      .returning({ accountId: channelAccounts.accountId });
+    if (!row) throw new Error('hdh: аккаунт не создан');
+    await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'telegram_bot', name } });
+    return { accountId: row.accountId, created: true };
+  });
+}
+
+/** Аккаунт клиентского бота Telegram, если он подключён (переходный адрес вебхука, команда консоли). */
+export async function telegramAccount(actor: SystemActor): Promise<ChannelAccount | null> {
+  const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1));
+  return rows[0] ?? null;
 }
 
 /** Включение и выключение аккаунта (CH-20). Состояние не изменилось или аккаунта нет: false. */

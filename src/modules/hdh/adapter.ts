@@ -21,8 +21,13 @@ export type InboundEvent = {
   externalMessageId?: string;
   threadExternalId: string;
   threadKind: 'private' | 'group';
-  sender: { externalId: string; displayName?: string; phone?: string };
-  kind: 'text' | 'file' | 'voice' | 'button' | 'command' | 'delivery';
+  /**
+   * Отправитель. phone: номер, который канал подтвердил как номер самого отправителя (Telegram: контакт с user_id
+   * отправителя), в виде +цифры. languageCode: язык из настроек мессенджера (язык гостя, 19.7).
+   */
+  sender: { externalId: string; displayName?: string; phone?: string; languageCode?: string };
+  /** contact: человек поделился номером (веха C1, CH-08); sender.phone есть, только если номер его собственный. */
+  kind: 'text' | 'file' | 'voice' | 'button' | 'command' | 'delivery' | 'contact';
   text?: string;
   file?: { externalFileId: string; name?: string; size?: number; mime?: string };
   replyToExternalId?: string;
@@ -31,19 +36,33 @@ export type InboundEvent = {
   button?: { data: string };
   /** Отметка доставки: сообщение канала и его новое состояние. */
   delivery?: { externalMessageId: string; status: 'sent' | 'delivered' | 'read' | 'failed'; reason?: string };
+  /** Нажатие кнопки, на которое канал ждёт ответа (Telegram: callback_query.id). Адаптер снимает ожидание в ack. */
+  ackId?: string;
+  /** Пересланное сообщение (CH-29): кто написал исходное. externalUserId есть, если канал его раскрыл. */
+  forwarded?: { externalUserId?: string; name?: string };
   occurredAt: Date;
 };
 
 /** Кнопка под сообщением: данные возвращаются событием button. */
 export type OutboundButton = { text: string; data: string };
 
+/** Кнопка клавиатуры меню: текст или "Поделиться номером" (канал пришлёт контакт отправителя). */
+export type MenuButton = { text: string; requestContact?: true };
+/** Файл исходящего сообщения: уже прошёл антивирус и не больше предела канала (веха C1, решение 9). */
+export type OutboundFile = { name: string; mime: string; data: Uint8Array };
+
 /** Исходящее сообщение в общем виде. Ссылка на портал идёт кнопкой, если канал умеет кнопки, иначе строкой текста. */
 export type OutboundMessage = {
   threadExternalId: string;
   text: string;
   replyToExternalId?: string;
+  /** Кнопки под сообщением, каждая своей строкой. */
   buttons?: OutboundButton[];
   link?: { text: string; url: string };
+  /** Клавиатура меню под полем ввода (веха C1, решение 6) или её снятие. Канал без клавиатуры её не показывает. */
+  keyboard?: { rows: MenuButton[][] } | 'remove';
+  /** Файлы после текста. Канал без файлов их не получает: outgoing заменяет их ссылкой на портал. */
+  files?: OutboundFile[];
   /** Ключ повторной отправки: строка очереди. Канал, который его принимает, не отправит повтор (19.7). */
   idempotencyKey: string;
 };
@@ -58,7 +77,11 @@ export type SendResult =
   | { kind: 'blocked'; reason: string }
   | { kind: 'error'; reason: string };
 
-export type ChannelCapabilities = { buttons: boolean; readReceipts: boolean; maxFileMb: number; replyWindowHours?: number };
+/**
+ * maxFileMb: предел входящего файла. sendFileMb: предел исходящего файла (нет: канал файлов не отправляет).
+ * keyboard: канал показывает клавиатуру меню.
+ */
+export type ChannelCapabilities = { buttons: boolean; readReceipts: boolean; maxFileMb: number; sendFileMb?: number; keyboard?: boolean; replyWindowHours?: number };
 
 export interface ChannelAdapter {
   kind: MessagingKind;
@@ -75,5 +98,7 @@ export interface ChannelAdapter {
   send(account: ChannelAccount, out: OutboundMessage): Promise<SendResult>;
   /** Файл входящего сообщения, не больше maxBytes. Больше предела или нет файла: null. */
   fetchFile(account: ChannelAccount, externalFileId: string, maxBytes: number): Promise<{ data: Uint8Array; mime: string | null } | null>;
+  /** Снять ожидание с нажатой кнопки (ev.ackId). Сбой не мешает разбору. */
+  ack?(account: ChannelAccount, ev: InboundEvent): Promise<void>;
   capabilities: ChannelCapabilities;
 }

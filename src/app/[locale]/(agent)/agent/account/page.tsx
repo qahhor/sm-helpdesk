@@ -1,7 +1,11 @@
 import { localizedTitle } from '@/i18n/page-metadata';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { readIdeaMailPref, readPrefs, type StaffPrefs } from '@/modules/hdn/api/notifications';
-import { mySessions, requireStaffActor } from '@/modules/hdu/api';
+import { mySessions, requireStaffActor, telegramEnabled } from '@/modules/hdu/api';
+import { staffTelegramLink } from '@/modules/hdu/api/forward';
+import { formatDate } from '@/i18n/format';
+import type { Locale } from '@/i18n/locales';
+import { Button, buttonVariants } from '@/ui/components/button';
 import { NotificationPrefsForm } from '@/ui/components/NotificationPrefsForm';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
@@ -9,7 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SessionsList } from '@/ui/components/SessionsList';
 import { sessionItems } from '../../../sessions-view';
 import { PasswordForm } from './PasswordForm';
-import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction } from './actions';
+import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
 import { firstParam } from '@/lib/search-params';
 
 export const generateMetadata = localizedTitle('common.sessions.title');
@@ -25,6 +29,11 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
   const t = await getTranslations();
   const { items, labels } = await sessionItems(await mySessions());
   const status = firstParam(params.session);
+  // Telegram для пересылки сообщений клиентов боту (веха C1, CH-29): только когда клиентский бот включён.
+  const botOn = telegramEnabled();
+  const telegram = botOn ? await staffTelegramLink(staff) : null;
+  const telegramError = firstParam(params.telegram);
+  const locale = (await getLocale()) as Locale;
   return (
     <>
       <PageHeader
@@ -36,6 +45,31 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
       {status === 'revoked' && <Alert tone="success">{t('common.sessions.done')}</Alert>}
       {status === 'others' && <Alert tone="success">{t('common.sessions.othersDone')}</Alert>}
       {status === 'not_found' && <Alert tone="danger">{t('common.sessions.notFound')}</Alert>}
+      {botOn && (
+        <Card data-staff-telegram="">
+          <CardContent className="flex flex-col gap-3 pt-6">
+            <h2 className="text-lg font-semibold">{t('agent.account.telegram.title')}</h2>
+            <p className="text-secondary-foreground">{t('agent.account.telegram.intro')}</p>
+            {telegramError && ['disabled', 'rate_limited', 'unavailable'].includes(telegramError) && <Alert tone="danger">{t(`agent.account.telegram.errors.${telegramError as 'disabled'}`)}</Alert>}
+            {telegramError === 'unlinked' && <Alert tone="success">{t('agent.account.telegram.unlinked')}</Alert>}
+            {telegram ? (
+              <form action={unlinkStaffTelegramAction} className="flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
+                <p>{t('agent.account.telegram.linked', { account: telegram.displayName, date: formatDate(telegram.linkedOn, locale) })}</p>
+                <Button type="submit" variant="secondary" className="self-start">
+                  {t('agent.account.telegram.unlink')}
+                </Button>
+              </form>
+            ) : (
+              <>
+                <a href={`/${locale}/agent/account/telegram`} target="_blank" rel="noopener" className={buttonVariants({ variant: 'secondary', className: 'self-start' })}>
+                  {t('agent.account.telegram.link')}
+                </a>
+                <p className="text-sm text-secondary-foreground">{t('agent.account.telegram.hint')}</p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <NotificationPrefsForm
         title={t('common.notifications.settings.title')}
         intro={t('common.notifications.settings.intro')}

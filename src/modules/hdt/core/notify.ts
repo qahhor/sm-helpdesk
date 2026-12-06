@@ -3,11 +3,12 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { channelsForMany, emailAllowed, type NotificationKind, notifyTx, type PrefKind } from '@/modules/hdn/api/notifications';
 import { replyConfig } from '@/modules/hdn/api/inbound';
+import { type AiChannelAnswer, replyChannels } from '@/modules/hdc/api';
 import { enqueueTx, TELEGRAM_TEMPLATES } from '@/modules/hdn/api/outbox';
 import { organizationName, replyRoles } from '@/modules/hdu/api/recipients';
 import { aiCallbackData, aiLinkToken } from '../ai-link';
 import { csatToken } from '../csat-link';
-import type { TicketStatus, Visibility } from '../pref';
+import { CHANNEL_SOURCES, type TicketStatus, type Visibility } from '../pref';
 import { ticketMessages, tickets, ticketWatchers } from '../schema';
 
 // Модуль hdt, слой core: кто получает письмо и уведомление по событию обращения (FR-NT-01, FR-NT-04, FR-NT-10;
@@ -127,6 +128,27 @@ function withRating(mail: Mail, ticket: TicketInfo): Mail {
   // Ключ подписи общий с адресами ответа. Не задан: письмо уходит без ссылок, оценка остаётся на странице обращения.
   const cfg = replyConfig();
   return cfg ? { ...mail, rateUrl: `/rate?t=${csatToken(ticket.number, ticket.authorId, cfg.secret)}` } : mail;
+}
+
+/**
+ * Ответ AI-помощника в канал (веха C1, CH-23; план C1, решение 8): если последнее сообщение клиента пришло из канала,
+ * ответ уходит туда же строкой очереди диалога, как ответ сотрудника в C0. Тогда сообщение в Telegram этому человеку
+ * не ставится, а письмо становится запасным к строке канала (ответ владельца 0261). Канала нет: undefined.
+ */
+async function aiIntoChannelTx(tx: Tx, ticketId: string, ticket: TicketInfo, messageId: string, answer: AiChannelAnswer): Promise<{ outboxId: string; userId: string } | undefined> {
+  const last = (
+    await tx
+      .select({ source: ticketMessages.source })
+      .from(ticketMessages)
+      .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.authorType, 'client')))
+      .orderBy(sql`${ticketMessages.createdOn} desc`)
+      .limit(1)
+  )[0];
+  // Новое обращение из канала: сообщений клиента ещё нет, источник у самого обращения.
+  const source = last?.source ?? (await tx.select({ source: tickets.source }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.source;
+  if (!source || !(CHANNEL_SOURCES as readonly string[]).includes(source)) return undefined;
+  const queued = await replyChannels().enqueueAiReplyTx(tx, { ticketId, authorId: ticket.authorId, messageId, locale: ticket.locale as 'ru' | 'uz' | 'en', answer });
+  return queued ? { outboxId: queued.outboxId, userId: ticket.authorId } : undefined;
 }
 
 async function tell(
@@ -312,6 +334,12 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
             staffData: aiCallbackData({ messageId: e.messageId, userId: ticket.authorId, choice: 'need_staff' }, cfg.secret),
           }
         : {};
+      const viaChannel = await aiIntoChannelTx(tx, e.ticketId, ticket, e.messageId, {
+        solutionTitle: e.aiAnswer.solutionTitle,
+        lines: e.aiAnswer.lines.slice(0, 30),
+        articleNumber: e.aiAnswer.articleNumber,
+        linked: e.aiAnswer.linked !== false,
+      });
       return tell(tx, e.ticketId, ticket, [ticket.authorId], 'ticket_reply', {
         template: 'tez_answer',
         ...ref,
@@ -321,10 +349,11 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         // Фрагмент для AI страницей не открывается (веха K4, задача 10): письмо без ссылки на статью.
         ...(e.aiAnswer.linked === false ? {} : { solutionUrl: `/help/a/${e.aiAnswer.articleNumber}` }),
         ...signed,
-      }, e.messageId);
+      }, e.messageId, null, viaChannel);
     }
     case 'ai_notice':
       // Известная проблема или сбой (решения 22, 23): только автору, текст сотрудника, без кнопок ответа решением.
+      // В диалог канала не идёт (веха C1): короткое уведомление Telegram и письмо, как до C1.
       if (!e.aiNotice || !e.messageId) return;
       return tell(tx, e.ticketId, ticket, [ticket.authorId], 'ticket_reply', { template: 'tez_notice', ...ref, ...e.aiNotice }, e.messageId);
     case 'ai_ack':

@@ -1,0 +1,280 @@
+import 'server-only';
+import * as z from 'zod';
+import { logEvent } from '@/lib/log';
+import { getTelegramBot, type KeyboardButton, type SendOptions, TelegramError } from '@/modules/hdn/api';
+import type { ChannelAccount, ChannelAdapter, InboundEvent, OutboundMessage, SendResult } from '../adapter';
+
+// Модуль hdh: адаптер Telegram (веха C1, план C1, решения 1, 9, 10; ТЗ 19.7 "технические правила"). Клиентский бот
+// один на портал: токен TELEGRAM_BOT_TOKEN и секрет вебхука TELEGRAM_WEBHOOK_SECRET из окружения, клиент Bot API
+// общий с уведомлениями (hdn/telegram.ts). Адаптер только приводит обновление к общему виду и отправляет сообщение;
+// выбор обращения, права, сроки и ответы AI живут в общем коде (CH-10). Названия полей сверены с Bot API 9.x.
+
+/** Telegram отдаёт ботам файлы не больше 20 МБ, принимает документы до 50 МБ. */
+const DOWNLOAD_MAX_MB = 20;
+const UPLOAD_MAX_MB = 50;
+/** Общий предел отправки бота на процесс: Telegram допускает около 30 сообщений в секунду (решение 10). */
+const SEND_PER_SECOND = 25;
+
+const user = z.object({
+  id: z.number().int(),
+  is_bot: z.boolean(),
+  first_name: z.string().max(256),
+  last_name: z.string().max(256).optional(),
+  username: z.string().max(64).optional(),
+  language_code: z.string().max(16).optional(),
+});
+type TgUser = z.infer<typeof user>;
+const chat = z.object({ id: z.number().int(), type: z.string().max(32), title: z.string().max(256).optional() });
+const fileId = z.string().min(1).max(200);
+const size = z.number().int().nonnegative().optional();
+const fileName = z.string().max(255).optional();
+const mime = z.string().max(100).optional();
+
+const message = z.object({
+  message_id: z.number().int(),
+  from: user.optional(),
+  chat,
+  date: z.number().int().nonnegative(),
+  text: z.string().max(4096).optional(),
+  // Подписчики Telegram Premium присылают подписи длиннее 1024 знаков (проверка C1, В2).
+  caption: z.string().max(4096).optional(),
+  reply_to_message: z.object({ message_id: z.number().int() }).optional(),
+  contact: z.object({ phone_number: z.string().max(32), user_id: z.number().int().optional() }).optional(),
+  photo: z.array(z.object({ file_id: fileId, file_size: size, width: z.number().int(), height: z.number().int() })).max(20).optional(),
+  document: z.object({ file_id: fileId, file_name: fileName, mime_type: mime, file_size: size }).optional(),
+  voice: z.object({ file_id: fileId, mime_type: mime, file_size: size }).optional(),
+  audio: z.object({ file_id: fileId, file_name: fileName, mime_type: mime, file_size: size }).optional(),
+  video: z.object({ file_id: fileId, file_name: fileName, mime_type: mime, file_size: size }).optional(),
+  forward_origin: z
+    .object({
+      type: z.string().max(32),
+      sender_user: user.optional(),
+      sender_user_name: z.string().max(256).optional(),
+      chat: chat.optional(),
+    })
+    .optional(),
+});
+
+export const telegramChannelUpdate = z.object({
+  update_id: z.number().int().nonnegative(),
+  message: message.optional(),
+  callback_query: z
+    .object({
+      id: z.string().min(1).max(64),
+      from: user,
+      data: z.string().max(64).optional(),
+      message: z.object({ message_id: z.number().int(), chat }).optional(),
+    })
+    .optional(),
+});
+export type TelegramChannelUpdate = z.infer<typeof telegramChannelUpdate>;
+
+/** Номер обновления отдельной схемой: обновление, которое портал не разбирает, всё равно записывается один раз и не теряется. */
+const updateId = z.object({ update_id: z.number().int().nonnegative() });
+
+const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('');
+
+/** Имя для сотрудника: @имя, иначе имя и фамилия. Обрезка по знакам, а не по половинкам суррогатной пары. */
+export function telegramDisplayName(u: Pick<TgUser, 'first_name' | 'last_name' | 'username'>): string {
+  return cut(u.username ? `@${u.username}` : [u.first_name, u.last_name].filter(Boolean).join(' '), 100);
+}
+
+/** Номер в виде +цифры (hdu_contact_identities_c7). Не похож на номер: null. */
+export function normalizePhone(raw: string): string | null {
+  const digits = raw.replace(/\D/gu, '');
+  return digits.length >= 5 && digits.length <= 20 ? `+${digits}` : null;
+}
+
+function senderOf(u: TgUser): InboundEvent['sender'] {
+  return { externalId: String(u.id), displayName: telegramDisplayName(u), ...(u.language_code ? { languageCode: u.language_code } : {}) };
+}
+
+type Msg = z.infer<typeof message>;
+
+function fileOf(m: Msg): { file: NonNullable<InboundEvent['file']>; voice: boolean } | null {
+  const largest = m.photo?.at(-1);
+  if (largest) return { file: { externalFileId: largest.file_id, name: `photo-${m.message_id}.jpg`, mime: 'image/jpeg', ...(largest.file_size !== undefined ? { size: largest.file_size } : {}) }, voice: false };
+  if (m.voice) return { file: { externalFileId: m.voice.file_id, name: `voice-${m.message_id}.ogg`, mime: 'audio/ogg', ...(m.voice.file_size !== undefined ? { size: m.voice.file_size } : {}) }, voice: true };
+  const other = m.document ?? m.audio ?? m.video;
+  if (!other) return null;
+  return {
+    file: {
+      externalFileId: other.file_id,
+      ...(other.file_name ? { name: other.file_name } : {}),
+      ...(other.mime_type ? { mime: other.mime_type } : {}),
+      ...(other.file_size !== undefined ? { size: other.file_size } : {}),
+    },
+    voice: false,
+  };
+}
+
+function forwardedOf(m: Msg): InboundEvent['forwarded'] | undefined {
+  const origin = m.forward_origin;
+  if (!origin) return undefined;
+  if (origin.sender_user) return { externalUserId: String(origin.sender_user.id), name: telegramDisplayName(origin.sender_user) };
+  if (origin.sender_user_name) return { name: cut(origin.sender_user_name, 100) };
+  if (origin.chat?.title) return { name: cut(origin.chat.title, 100) };
+  return {};
+}
+
+/** Команда: "/имя" или "/имя@бот", затем аргумент. Имя бота отбрасывается. */
+function commandOf(text: string): { name: string; arg?: string } | null {
+  const match = /^\/([A-Za-z0-9_]{1,32})(?:@[A-Za-z0-9_]{1,64})?(?:\s+([\s\S]*))?$/u.exec(text.trim());
+  if (!match) return null;
+  const arg = match[2]?.trim();
+  return { name: (match[1] as string).toLowerCase(), ...(arg ? { arg: cut(arg, 100) } : {}) };
+}
+
+/** Обновление Telegram в общем виде. Сообщение бота, канала и всё, что портал не принимает: пустой список. */
+export function parseTelegramUpdate(raw: unknown): InboundEvent[] {
+  const parsed = telegramChannelUpdate.safeParse(raw);
+  if (!parsed.success) return [];
+  const update = parsed.data;
+  const eventId = String(update.update_id);
+  const cb = update.callback_query;
+  if (cb) {
+    if (cb.from.is_bot) return [];
+    const c = cb.message?.chat ?? { id: cb.from.id, type: 'private' };
+    return [
+      {
+        externalEventId: eventId,
+        externalMessageId: `cb-${cb.id}`.slice(0, 100),
+        threadExternalId: String(c.id),
+        threadKind: c.type === 'private' ? 'private' : 'group',
+        sender: senderOf(cb.from),
+        kind: 'button',
+        button: { data: cb.data ?? '' },
+        ackId: cb.id,
+        // Время нажатия Telegram не передаёт; сообщение под кнопкой может быть старым. Повтор отбрасывает update_id.
+        occurredAt: new Date(),
+      },
+    ];
+  }
+  const m = update.message;
+  if (!m?.from || m.from.is_bot) return [];
+  const base = {
+    externalEventId: eventId,
+    externalMessageId: String(m.message_id),
+    threadExternalId: String(m.chat.id),
+    threadKind: m.chat.type === 'private' ? ('private' as const) : ('group' as const),
+    sender: senderOf(m.from),
+    occurredAt: new Date(m.date * 1000),
+    ...(m.reply_to_message ? { replyToExternalId: String(m.reply_to_message.message_id) } : {}),
+  };
+  const forwarded = forwardedOf(m);
+  if (m.contact) {
+    // Свой номер: контакт с user_id отправителя (Telegram подтвердил номер). Чужой контакт номера не даёт (C-T4).
+    const own = m.contact.user_id === m.from.id ? normalizePhone(m.contact.phone_number) : null;
+    return [{ ...base, kind: 'contact', sender: { ...base.sender, ...(own ? { phone: own } : {}) } }];
+  }
+  const text = m.text ?? m.caption;
+  const command = !forwarded && m.text ? commandOf(m.text) : null;
+  if (command) return [{ ...base, kind: 'command', command }];
+  const file = fileOf(m);
+  return [
+    {
+      ...base,
+      kind: file ? (file.voice ? 'voice' : 'file') : 'text',
+      ...(text !== undefined ? { text } : {}),
+      ...(file ? { file: file.file } : {}),
+      ...(forwarded ? { forwarded } : {}),
+    },
+  ];
+}
+
+// Общий предел отправки бота в процессе: окно в секунду.
+const pace = { windowStart: 0, count: 0 };
+async function paceSend(): Promise<void> {
+  for (;;) {
+    const now = Date.now();
+    if (now - pace.windowStart >= 1000) {
+      pace.windowStart = now;
+      pace.count = 0;
+    }
+    if (pace.count < SEND_PER_SECOND) {
+      pace.count += 1;
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pace.windowStart + 1000 - now));
+  }
+}
+
+function sendOptions(out: OutboundMessage): SendOptions {
+  const replyTo = out.replyToExternalId && /^[0-9]{1,15}$/.test(out.replyToExternalId) ? Number(out.replyToExternalId) : undefined;
+  const keyboard: KeyboardButton[][] | undefined =
+    out.keyboard && out.keyboard !== 'remove' ? out.keyboard.rows.map((row) => row.map((b) => (b.requestContact ? { text: b.text, requestContact: true as const } : b.text))) : undefined;
+  return {
+    ...(out.link ? { linkButton: out.link } : {}),
+    ...(out.buttons?.length ? { choiceRows: out.buttons.map((b) => [b]) } : {}),
+    ...(keyboard ? { keyboard, keyboardPersistent: true } : {}),
+    ...(out.keyboard === 'remove' ? { removeKeyboard: true } : {}),
+    ...(replyTo !== undefined ? { replyTo } : {}),
+  };
+}
+
+function resultOf(error: unknown): SendResult {
+  if (error instanceof TelegramError) {
+    if (error.status === 429) return { kind: 'retry', retryAfterMs: Math.max(1, error.retryAfterSec ?? 1) * 1000 };
+    // 403: человек заблокировал бота; бот не может писать первым, пока он снова не откроет диалог (19.7).
+    if (error.status === 403) return { kind: 'blocked', reason: 'bot_blocked' };
+    return { kind: 'error', reason: error.message };
+  }
+  return { kind: 'error', reason: error instanceof Error ? error.name : 'error' };
+}
+
+export const telegramAdapter: ChannelAdapter = {
+  kind: 'telegram_bot',
+  capabilities: { buttons: true, readReceipts: false, maxFileMb: DOWNLOAD_MAX_MB, sendFileMb: UPLOAD_MAX_MB, keyboard: true },
+  // Секрет вебхука в заголовке x-telegram-bot-api-secret-token, сравнение за постоянное время (19.7, C-T1).
+  async verifyWebhook(req: Request): Promise<boolean> {
+    const bot = getTelegramBot();
+    return bot.enabled && bot.checkSecret(req.headers.get('x-telegram-bot-api-secret-token'));
+  },
+  eventId(raw: unknown): string | null {
+    const parsed = updateId.safeParse(raw);
+    return parsed.success ? String(parsed.data.update_id) : null;
+  },
+  parse: parseTelegramUpdate,
+  async send(_account: ChannelAccount, out: OutboundMessage): Promise<SendResult> {
+    const bot = getTelegramBot();
+    if (!bot.enabled) return { kind: 'error', reason: 'telegram_off' };
+    try {
+      await paceSend();
+      const sent = await bot.sendMessage(out.threadExternalId, cut(out.text, 4096), sendOptions(out));
+      // Текст ушёл: сбой файла не повторяет весь ответ (иначе клиент получил бы текст дважды, проверка C1, В3).
+      // Файлы ответа остаются в портале, ссылка на обращение есть под текстом.
+      try {
+        for (const file of out.files ?? []) {
+          await paceSend();
+          await bot.sendDocument(out.threadExternalId, file, { replyTo: sent.messageId });
+        }
+      } catch (error) {
+        logEvent('warn', 'channel.file_not_sent', { error: error instanceof TelegramError ? error.status : 'error' });
+      }
+      return { kind: 'sent', externalMessageId: String(sent.messageId) };
+    } catch (error) {
+      return resultOf(error);
+    }
+  },
+  // Больше предела или Telegram не отдаёт файл (400: файл больше 20 МБ): null. Временный сбой (сеть, 5xx, 429)
+  // бросает ошибку: задача разбора повторится, файл не теряется под видом "слишком большого" (проверка C1, В4).
+  async fetchFile(_account: ChannelAccount, externalFileId: string, maxBytes: number) {
+    const bot = getTelegramBot();
+    let info: { filePath: string | null; fileSize: number | null };
+    try {
+      info = await bot.getFile(externalFileId);
+    } catch (error) {
+      if (error instanceof TelegramError && error.status === 400) return null;
+      throw error;
+    }
+    if (!info.filePath || (info.fileSize !== null && info.fileSize > maxBytes)) return null;
+    const data = await bot.downloadFile(info.filePath, maxBytes);
+    return data ? { data, mime: null } : null;
+  },
+  async ack(_account: ChannelAccount, ev: InboundEvent): Promise<void> {
+    if (!ev.ackId) return;
+    await getTelegramBot()
+      .answerCallback(ev.ackId)
+      .catch(() => {});
+  },
+};

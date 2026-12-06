@@ -118,7 +118,10 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             <span className="text-muted-foreground">{t(`ticket.lines.${ticket.line}`)}</span>
             {ticket.snoozedUntil && <span className="text-muted-foreground">{t('ticket.snoozed', { time: when(ticket.snoozedUntil) })}</span>}
             {ticket.snoozeReturned && <StatusLabel tone="orange">{t('ticket.snoozeReturned')}</StatusLabel>}
-            {ticket.senderUnconfirmed && <StatusLabel tone="orange">{t('ticket.senderUnconfirmed')}</StatusLabel>}
+            {ticket.senderUnconfirmed && (
+              // Обращение из мессенджера от опознанного по номеру (веха C1, CH-15): совпал номер, личность не подтверждена.
+              <StatusLabel tone="orange">{t(!ticket.guestSender && ['telegram', 'whatsapp'].includes(ticket.source) ? 'ticket.phoneMatched' : 'ticket.senderUnconfirmed')}</StatusLabel>
+            )}
           </div>
           {ticket.guestSender && (
             <div className="flex flex-wrap items-center gap-2 text-sm">

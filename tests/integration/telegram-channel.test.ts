@@ -1,0 +1,163 @@
+import { expect, test } from 'vitest';
+import { channelAccounts, connectTelegram } from '@/modules/hdh/api/accounts';
+import { receiveLegacyTelegramWebhook } from '@/modules/hdh/api/webhook';
+import { botText } from '@/modules/hdn/api';
+import { dispatchOutbox } from '@/modules/hdn/api/outbox';
+import { MemoryTelegramBot } from '@/modules/hdn/testing';
+import { applyGuestMerges } from '@/modules/hdt/api';
+import { ensureOrg, staffCtx, staffWithRole, verifiedClientFixture } from './helpers/auth';
+import { CHANNEL_SYSTEM, channelsPerTest, ticketsOfThread, uid } from './helpers/channels';
+import { pools } from './helpers/db';
+import { linkCodeFor, linkTelegramFixture, memoryBotPerTest } from './helpers/telegram';
+import { deliverTelegram, noticeKinds, postTelegram, telegramAccountRow, tgMessage } from './helpers/telegram-channel';
+
+// Веха C1, поток А (план C1, задачи 1-5; решения 1-4): клиентский бот Telegram на общем приёме каналов. Подключение
+// кнопкой на экране "Каналы", новый и переходный адрес вебхука, команды привязки через прежний обработчик, гость и
+// привязка кодом.
+
+const box = channelsPerTest();
+const tg = memoryBotPerTest();
+const OUTBOX = { type: 'system', job: 'outbox.dispatch' } as const;
+let nextId = 880_000;
+const person = () => ({ id: ++nextId, first_name: 'Ali' });
+
+const audit = (accountId: string) =>
+  pools.root.query(`select action, diff from hdc_audit_log where object_id = $1 order by created_on`, [accountId]).then((r) => r.rows);
+
+async function client() {
+  const orgId = await ensureOrg(uid('Клиент бота'));
+  return verifiedClientFixture(`${uid('tg')}@example.uz`, { orgId });
+}
+
+test('администратор подключает бота: аккаунт, вебхук на адрес с ключом, меню команд на трёх языках; повтор меняет ключ', async () => {
+  const admin = staffCtx(await staffWithRole('admin'));
+  const first = await connectTelegram(admin);
+  const hook = tg.bot.webhooks.at(-1);
+  expect(hook?.url).toMatch(/\/api\/webhooks\/channels\/[A-Za-z0-9_-]{43}$/);
+  expect(hook?.secret).toBe(MemoryTelegramBot.SECRET);
+  expect(tg.bot.commands.map((c) => c.languageCode)).toEqual([null, 'ru', 'uz', 'en']);
+  expect(tg.bot.commands[1]?.commands.map((c) => c.command)).toEqual(['new', 'my', 'status', 'lang', 'help', 'unlink', 'login']);
+  const row = (await pools.root.query(`select kind, name, secret_ref, config from hdh_accounts where account_id = $1`, [first.accountId])).rows[0];
+  expect(row).toEqual({ kind: 'telegram_bot', name: '@hub_test_bot', secret_ref: 'TELEGRAM_BOT_TOKEN', config: { username: 'hub_test_bot', legacyForward: true } });
+
+  const key1 = hook?.url.split('/').at(-1) as string;
+  expect((await postTelegram(key1, tgMessage(person(), 'Привет'))).status).toBe(200);
+  const second = await connectTelegram(admin);
+  expect(second.accountId).toBe(first.accountId);
+  const key2 = tg.bot.webhooks.at(-1)?.url.split('/').at(-1) as string;
+  expect(key2).not.toBe(key1);
+  // Прежний ключ больше не принимает.
+  expect((await postTelegram(key1, tgMessage(person(), 'Ещё'))).status).toBe(404);
+  expect((await postTelegram(key2, tgMessage(person(), 'Ещё'))).status).toBe(200);
+  expect((await audit(first.accountId)).map((a) => a.action)).toEqual(['channel.account_created', 'channel.account_changed']);
+  expect((await channelAccounts(admin)).telegram).toEqual({ enabled: true, connected: true });
+  // Второй аккаунт этого вида база не примет (hdh_accounts_u2).
+  await expect(pools.root.query(`insert into hdh_accounts (kind, name, webhook_key_hash) values ('telegram_bot', 'второй', repeat('a', 64))`)).rejects.toThrow(/hdh_accounts_u2/);
+});
+
+test('вебхук: чужой секрет даёт 404 и ничего не пишет; повтор update_id пишет одну строку (C-T1, CH-13)', async () => {
+  const account = await telegramAccountRow();
+  const update = tgMessage(person(), 'Текст');
+  expect((await postTelegram(account.key, update, 'x'.repeat(40))).status).toBe(404);
+  expect((await pools.root.query(`select count(*)::int as n from hdh_inbound`)).rows[0].n).toBe(0);
+  expect((await postTelegram(account.key, update)).status).toBe(200);
+  expect((await postTelegram(account.key, update)).status).toBe(200);
+  expect((await pools.root.query(`select count(*)::int as n from hdh_inbound where account_id = $1`, [account.accountId])).rows[0].n).toBe(1);
+});
+
+test('переходный адрес после подключения пишет в общий приём, без дублей (решение 2)', async () => {
+  const account = await telegramAccountRow();
+  await pools.root.query(`update hdh_accounts set config = config || '{"legacyForward": true}' where account_id = $1`, [account.accountId]);
+  const update = tgMessage(person(), 'С прежнего адреса');
+  const post = () =>
+    receiveLegacyTelegramWebhook(
+      new Request('http://localhost:3000/api/webhooks/telegram', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': MemoryTelegramBot.SECRET },
+        body: JSON.stringify(update),
+      }),
+    );
+  expect((await post()).status).toBe(200);
+  expect((await post()).status).toBe(200);
+  const rows = (await pools.root.query(`select external_event_id from hdh_inbound where account_id = $1`, [account.accountId])).rows;
+  expect(rows).toEqual([{ external_event_id: String(update.update_id) }]);
+  expect((await pools.root.query(`select count(*)::int as n from hdn_telegram_updates`)).rows[0].n).toBe(0);
+});
+
+test('привязка кодом через общий приём: прежний ответ бота, клавиатура меню, повтор задачи ничего не повторяет (решение 3)', async () => {
+  const account = await telegramAccountRow();
+  const member = await client();
+  const code = await linkCodeFor(member);
+  const from = person();
+  const { inboundId, result } = await deliverTelegram(account, tgMessage(from, `/start ${code}`));
+  expect(result).toBe('command');
+  const identity = (await pools.root.query(`select user_id, verified from hdu_contact_identities where kind = 'telegram' and external_id = $1`, [String(from.id)])).rows[0];
+  expect(identity).toEqual({ user_id: member.userId, verified: 'linked' });
+  const replies = tg.bot.sent.filter((s) => s.chatId === String(from.id));
+  expect(replies).toHaveLength(1);
+  expect(replies[0]?.choices?.map((c) => c.data)).toEqual(['login', 'lang', 'unlink']);
+  expect(await noticeKinds(account.accountId, from.id)).toEqual(['menu']);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const menu = tg.bot.sent.at(-1);
+  expect(menu?.keyboardPersistent).toBe(true);
+  expect(menu?.keyboard?.[0]).toEqual(['Новое обращение', 'Мои обращения']);
+  // Повтор задачи: строка уже разобрана, второй ответ "код недействителен" не уходит.
+  const before = tg.bot.sent.length;
+  const { processInbound } = await import('@/modules/hdh/api/jobs');
+  expect(await processInbound(CHANNEL_SYSTEM, inboundId)).toBe('command');
+  expect(tg.bot.sent.length).toBe(before);
+});
+
+test('гость, затем привязка кодом: строка Telegram переходит к пользователю, обращения гостя переходят задачей слияния (решение 4)', async () => {
+  const account = await telegramAccountRow();
+  const from = person();
+  expect((await deliverTelegram(account, tgMessage(from, 'Не печатается чек'))).result).toBe('message');
+  const [ticket] = await ticketsOfThread(account.accountId, String(from.id));
+  const guestId = ticket.author_id as string;
+  // Гость получил номер и приглашение привязаться с кнопкой номера.
+  expect(await noticeKinds(account.accountId, from.id)).toEqual(['created_guest', 'link_prompt', 'phone_prompt']);
+
+  const member = await client();
+  const code = await linkCodeFor(member);
+  expect((await deliverTelegram(account, tgMessage(from, `/start ${code}`))).result).toBe('command');
+  expect((await pools.root.query(`select user_id, verified from hdu_contact_identities where kind = 'telegram' and external_id = $1`, [String(from.id)])).rows).toEqual([
+    { user_id: member.userId, verified: 'linked' },
+  ]);
+  expect((await pools.root.query(`select guest_user_id, user_id from hdu_guest_merges`)).rows).toEqual([{ guest_user_id: guestId, user_id: member.userId }]);
+  expect((await pools.root.query(`select action from hdc_audit_log where action = 'telegram.guest_linked' and object_id = $1`, [member.userId])).rowCount).toBe(1);
+  await applyGuestMerges(CHANNEL_SYSTEM);
+  const moved = (await pools.root.query(`select author_id, sender_unconfirmed from hdt_tickets where ticket_id = $1`, [ticket.ticket_id])).rows[0];
+  expect(moved).toEqual({ author_id: member.userId, sender_unconfirmed: true });
+});
+
+test('аккаунт, привязанный к другому человеку, не перехватывается (C-T3)', async () => {
+  const account = await telegramAccountRow();
+  const owner = await client();
+  const other = await client();
+  const from = person();
+  await linkTelegramFixture(owner, from.id);
+  const code = await linkCodeFor(other);
+  await deliverTelegram(account, tgMessage(from, `/start ${code}`));
+  expect(tg.bot.sent.at(-1)?.text).toBe(botText('ru', 'alreadyLinked'));
+  expect((await pools.root.query(`select user_id from hdu_contact_identities where kind = 'telegram' and external_id = $1`, [String(from.id)])).rows).toEqual([{ user_id: owner.userId }]);
+});
+
+test('/start без кода: гостю приглашение привязаться, привязанному меню; кнопка меню работает командой; язык гостя из Telegram', async () => {
+  const account = await telegramAccountRow();
+  const guest = { id: ++nextId, first_name: 'Guest', language_code: 'en' };
+  expect((await deliverTelegram(account, tgMessage(guest, '/start'))).result).toBe('command');
+  expect(await noticeKinds(account.accountId, guest.id)).toEqual(['link_prompt', 'phone_prompt']);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  expect(tg.bot.sent.at(-1)?.keyboard).toEqual([[{ text: 'Share phone number', requestContact: true }]]);
+
+  const member = await client();
+  const from = person();
+  await linkTelegramFixture(member, from.id);
+  await deliverTelegram(account, tgMessage(from, '/start'));
+  await deliverTelegram(account, tgMessage(from, 'Мои обращения'));
+  await deliverTelegram(account, tgMessage(from, '/help'));
+  await deliverTelegram(account, tgMessage(from, '/unknown'));
+  expect(await noticeKinds(account.accountId, from.id)).toEqual(['menu', 'my', 'help', 'help']);
+  // Ни одно из этих сообщений не создало обращения.
+  expect(await ticketsOfThread(account.accountId, String(from.id))).toEqual([]);
+});

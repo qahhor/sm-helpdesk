@@ -11,6 +11,8 @@ const MESSAGES = { ru, uz, en } as const;
 
 export const BOT_TEXT_KEYS = [
   'linked',
+  // Привязка Telegram сотрудником для пересылки (веха C1, CH-29).
+  'linkedStaff',
   'alreadyLinked',
   'codeInvalid',
   'unlinked',

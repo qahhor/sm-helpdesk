@@ -37,4 +37,7 @@ registerMailAccessCheck('release_published', async (input) => (await import('@/m
 // диалог канала и проверку выбранного канала даёт модуль каналов hdh.
 // Модуль каналов загружается при первой отправке или ответе в канал: сборка процесса не тянет его при запуске.
 registerThreadSender({ send: async (row) => (await import('@/modules/hdh/api/wiring')).threadSenderImpl.send(row) });
-registerReplyChannels({ enqueueReplyTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueReplyTx(tx, input) });
+registerReplyChannels({
+  enqueueReplyTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueReplyTx(tx, input),
+  enqueueAiReplyTx: async (tx, input) => (await import('@/modules/hdh/api/wiring')).replyChannelsImpl.enqueueAiReplyTx(tx, input),
+});

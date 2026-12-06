@@ -1,6 +1,10 @@
 import 'server-only';
 import * as z from 'zod';
-import { type ChannelSender, resolveChannelSenderTx } from '../core/channel-senders';
+import { and, eq } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
+import { type ChannelSender, channelVerifiedTx, resolveChannelSenderTx } from '../core/channel-senders';
+import { contactIdentities } from '../schema';
+import { matchPhoneTx, saveMessengerPhoneTx } from '../core/phones';
 
 // Модуль hdu, слой api: опознание отправителя сообщения из канала (ТЗ 19.6; веха C0). Узкий файл для разбора
 // событий каналов в фоновом процессе.
@@ -16,4 +20,35 @@ const input = z.object({
 export async function resolveChannelSender(value: { kind: 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'test'; externalId: string; displayName?: string }): Promise<ChannelSender> {
   const parsed = input.parse(value);
   return resolveChannelSenderTx({ kind: parsed.kind, externalId: parsed.externalId, ...(parsed.displayName !== undefined ? { displayName: parsed.displayName } : {}) });
+}
+
+const phone = z.string().regex(/^\+[0-9]{5,20}$/);
+
+/** Привязанный пользователь поделился своим номером в мессенджере (веха C1, CH-08). */
+export async function saveMessengerPhone(userId: string, value: string): Promise<'saved' | 'same' | 'taken'> {
+  return saveMessengerPhoneTx(z.uuid().parse(userId), phone.parse(value));
+}
+
+/** Неопознанный отправитель поделился своим номером: совпадение с клиентом даёт phone_match (CH-15, C-T4). */
+export async function matchChannelPhone(value: { kind: 'telegram' | 'whatsapp' | 'webchat' | 'test'; externalId: string; displayName?: string; phone: string }): Promise<{ state: 'matched'; userId: string } | { state: 'unknown' }> {
+  return matchPhoneTx({ kind: input.shape.kind.parse(value.kind), externalId: input.shape.externalId.parse(value.externalId), displayName: (value.displayName ?? '').slice(0, 100), phone: phone.parse(value.phone) });
+}
+
+/**
+ * Владелец аккаунта канала и вид привязки (веха C1: ответ AI уходит только в диалог автора). Читает в транзакции
+ * вызывающего от имени сотрудника или системы (политика hdu_contact_identities_internal_select): вызов идёт внутри
+ * транзакции уведомления, вложенная транзакция не открывается.
+ */
+export async function channelOwnerInTx(tx: Tx, kind: 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'test', externalId: string): Promise<{ userId: string; verified: 'linked' | 'phone_match' | 'none' } | null> {
+  const rows = await tx
+    .select({ userId: contactIdentities.userId, verified: contactIdentities.verified })
+    .from(contactIdentities)
+    .where(and(eq(contactIdentities.kind, input.shape.kind.parse(kind)), eq(contactIdentities.externalId, input.shape.externalId.parse(externalId))))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+/** Привязка аккаунта канала без создания гостя (веха C1: меню после привязки кодом). */
+export async function channelVerified(kind: 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'test', externalId: string): Promise<'linked' | 'phone_match' | 'none' | null> {
+  return channelVerifiedTx(input.shape.kind.parse(kind), input.shape.externalId.parse(externalId));
 }

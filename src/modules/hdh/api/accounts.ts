@@ -1,9 +1,12 @@
 import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
+import { getEnv } from '@/env';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
+import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
 import { testChannelEnabled } from '../adapters/test';
-import { type AccountRow, createTestAccountTx, listAccounts, setAccountStatusTx } from '../core/accounts';
+import { type AccountRow, createTestAccountTx, listAccounts, newWebhookKey, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
+import { telegramCommandMenus } from '../notice-text';
 import { HdhError } from '../error';
 import { ACCOUNT_STATUSES } from '../pref';
 
@@ -31,10 +34,47 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return parsed.data;
 }
 
-export async function channelAccounts(ctx: StaffContext): Promise<{ accounts: AccountRow[]; testChannel: boolean }> {
+export async function channelAccounts(ctx: StaffContext): Promise<{ accounts: AccountRow[]; testChannel: boolean; telegram: { enabled: boolean; connected: boolean } }> {
   requireAdmin(ctx);
-  return { accounts: await listAccounts(ctx.actor, SYSTEM, new Date()), testChannel: testChannelEnabled() };
+  const accounts = await listAccounts(ctx.actor, SYSTEM, new Date());
+  return {
+    accounts,
+    testChannel: testChannelEnabled(),
+    telegram: { enabled: getTelegramBot().enabled, connected: accounts.some((a) => a.kind === 'telegram_bot') },
+  };
 }
+
+/**
+ * Вебхук бота на новый ключ и меню команд на трёх языках (план C1, решение 1). Вебхук ставится до записи ключа: если
+ * Telegram не ответил, прежний ключ продолжает работать. Между ответом Telegram и записью ключа событие получает 404,
+ * и Telegram повторит его доставку.
+ */
+async function pointTelegram(save: (input: { username: string; webhookKey: string }) => Promise<{ accountId: string } | null>): Promise<{ accountId: string } | null> {
+  const bot = getTelegramBot();
+  if (!bot.enabled) throw new HdhError('telegram_off');
+  const webhookKey = newWebhookKey();
+  try {
+    const { username } = await bot.getMe();
+    await bot.setWebhook(`${getEnv().HUB_URL}/api/webhooks/channels/${webhookKey}`);
+    const saved = await save({ username, webhookKey });
+    if (!saved) return null;
+    // Меню команд не обязательно для приёма: его сбой не отменяет подключение, повтор кнопкой поставит его снова.
+    for (const menu of telegramCommandMenus()) await bot.setMyCommands(menu.commands, menu.languageCode ?? undefined).catch(() => {});
+    return saved;
+  } catch (error) {
+    if (error instanceof TelegramError) throw new HdhError('telegram_unavailable');
+    throw error;
+  }
+}
+
+/** Кнопка "Подключить Telegram" на экране "Каналы": новый аккаунт бота или новый ключ подключённого. */
+export async function connectTelegram(ctx: StaffContext): Promise<{ accountId: string }> {
+  requireFreshAdmin(ctx);
+  const saved = await pointTelegram((input) => saveTelegramAccountTx(ctx.actor, input));
+  if (!saved) throw new HdhError('not_found');
+  return saved;
+}
+
 
 /** Новый аккаунт заглушки канала. Адрес вебхука показывается один раз. */
 export async function createTestChannel(ctx: StaffContext, input: unknown): Promise<{ accountId: string; webhookPath: string }> {

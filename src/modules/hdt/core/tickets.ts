@@ -185,18 +185,21 @@ export async function createTicketForClientTx(
  */
 export async function createEmailTicketTx(
   tx: Tx,
-  input: { orgId: string; authorId: string; title: string; body: string; locale: string; visibility: Visibility; senderUnconfirmed: boolean; source?: TicketSource },
+  input: { orgId: string; authorId: string; title: string; body: string; locale: string; visibility: Visibility; senderUnconfirmed: boolean; source?: TicketSource; impact?: Impact },
 ): Promise<{ ticketId: string; number: number }> {
   // Письмо или сообщение канала (веха C0, CH-10): тот же путь создания, отличается только источник.
   const source = input.source ?? 'email';
+  // Влияние выбрал клиент кнопкой в канале (веха C1, CH-23); у письма "неудобство".
+  const impact: Impact = input.impact ?? 'minor';
+  const priority = PRIORITY_BY_IMPACT[impact];
   const [row] = await tx
     .insert(tickets)
     .values({
       orgId: input.orgId,
       authorId: input.authorId,
       type: 'question',
-      impact: 'minor',
-      priority: PRIORITY_BY_IMPACT.minor,
+      impact,
+      priority,
       visibility: input.visibility,
       title: input.title,
       description: input.body,
@@ -208,13 +211,13 @@ export async function createEmailTicketTx(
   if (!row) throw new Error('hdt: обращение из письма или канала не создано');
   await tx.insert(ticketWatchers).values({ orgId: input.orgId, ticketId: row.ticketId, userId: input.authorId, source: 'author' });
   await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: row.ticketId, kind: 'created', actorType: 'client', actorId: input.authorId });
-  await emitEventTx(tx, { orgId: input.orgId, ticketId: row.ticketId, kind: 'ticket_created', payload: { source, type: 'question', priority: PRIORITY_BY_IMPACT.minor } });
+  await emitEventTx(tx, { orgId: input.orgId, ticketId: row.ticketId, kind: 'ticket_created', payload: { source, type: 'question', priority } });
   await writeAudit(tx, {
     action: 'ticket.created',
     objectType: 'ticket',
     objectId: row.ticketId,
     orgId: input.orgId,
-    diff: { type: 'question', priority: PRIORITY_BY_IMPACT.minor, source, authorId: input.authorId },
+    diff: { type: 'question', priority, source, authorId: input.authorId },
   });
   await refreshSla(tx, row.ticketId, new Date());
   return row;

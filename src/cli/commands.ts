@@ -74,6 +74,14 @@ const HELP = `Использование: hub <команда> [ключи]
   telegram:info
       Включён ли бот и его имя в Telegram.
 
+  telegram:connect
+      Новый ключ вебхука бота, подключённого на экране "Каналы" (после смены адреса портала): вебхук ставится на
+      HUB_URL/api/webhooks/channels/<ключ>. Бот не подключён: код завершения 1.
+
+  telegram:poll [--once]
+      Только вне production: забирать обновления бота запросом getUpdates и записывать их в общий приём каналов
+      (проверка на тестовом боте без внешнего адреса). Снимает вебхук. Разбирает фоновый процесс. --once: одна выборка.
+
   modules:import --file <путь> --admin <адрес>
       Загрузить справочник модулей из выгрузки Smartup (JSON: code, parentCode, name {ru, uz, en}, screens).
       Справочник меняет только администратор портала: загрузка идёт от имени действующего администратора
@@ -199,6 +207,8 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   },
   'telegram:set-webhook': { options: {}, required: [] },
   'telegram:info': { options: {}, required: [] },
+  'telegram:connect': { options: {}, required: [] },
+  'telegram:poll': { options: { once: { type: 'boolean' } }, required: [] },
   'kb:distribute': { options: {}, required: [] },
   'kb:playbooks-transfer': { options: {}, required: [] },
   'kb:glossary-import': { options: { file: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: ['file'] },
@@ -660,6 +670,55 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       case 'telegram:info': {
         const info = await telegramInfo();
         io.out(info.enabled ? `Бот включён: @${info.username}` : 'Бот выключен: TELEGRAM_BOT_TOKEN не задан.');
+        return 0;
+      }
+      case 'telegram:connect': {
+        if (!io.env.TELEGRAM_BOT_TOKEN || !io.env.TELEGRAM_WEBHOOK_SECRET) {
+          io.err('Бот выключен: задайте TELEGRAM_BOT_TOKEN и TELEGRAM_WEBHOOK_SECRET.');
+          return 1;
+        }
+        if (!/^https?:\/\//.test(io.env.HUB_URL ?? '')) {
+          io.err('Не задан HUB_URL: адрес вебхука строится от него.');
+          return 1;
+        }
+        const { reconnectTelegramFromConsole } = await import('@/modules/hdh/api/poll');
+        if (!(await reconnectTelegramFromConsole(io.env.HUB_URL ?? ''))) {
+          io.err('Бот не подключён: подключите его на экране "Настройки > Каналы".');
+          return 1;
+        }
+        io.out('Вебхук бота поставлен на новый ключ.');
+        return 0;
+      }
+      case 'telegram:poll': {
+        // Только вне production: на сервере обновления приходят вебхуком (ответ владельца 0262, пункт 2).
+        const host = (() => {
+          try {
+            return new URL(io.env.HUB_URL ?? '').hostname;
+          } catch {
+            return '';
+          }
+        })();
+        if (io.env.NODE_ENV === 'production' && host !== 'localhost' && host !== '127.0.0.1') {
+          io.err('Опрос бота только вне production: на сервере обновления приходят вебхуком.');
+          return 1;
+        }
+        if (!io.env.TELEGRAM_BOT_TOKEN || !io.env.TELEGRAM_WEBHOOK_SECRET) {
+          io.err('Бот выключен: задайте TELEGRAM_BOT_TOKEN и TELEGRAM_WEBHOOK_SECRET.');
+          return 1;
+        }
+        const { pollTelegramOnce, startTelegramPolling } = await import('@/modules/hdh/api/poll');
+        const started = await startTelegramPolling();
+        if (!started) {
+          io.err('Бот не подключён: подключите его на экране "Настройки > Каналы".');
+          return 1;
+        }
+        io.out('Опрос бота начат, вебхук снят. Остановить: Ctrl+C. Вернуть вебхук: hub telegram:connect.');
+        let offset = 0;
+        do {
+          const { next, received } = await pollTelegramOnce(started.accountId, offset, values.once === true ? 0 : 25);
+          offset = next;
+          if (received > 0) io.out(`Получено обновлений: ${received}`);
+        } while (values.once !== true);
         return 0;
       }
     }

@@ -742,14 +742,23 @@
         "link": "Link Telegram",
         "linked": "The account {account} is linked since {date}.",
         "unlink": "Unlink",
-        "unlinked": "Telegram is unlinked.",
+        "unlinked": "Telegram is unlinked. The number from Telegram is removed.",
         "hint": "The Smartup Hub bot opens. Press \"Start\" there, then come back here.",
         "errors": {
           "rate_limited": "Too many attempts. Try again in an hour.",
           "disabled": "Linking Telegram is not available right now.",
           "unavailable": "Telegram is not responding right now. Try linking the bot again in a few minutes."
         },
-        "blocked": "The bot is blocked in Telegram, messages do not arrive. Unblock the bot and link Telegram again."
+        "blocked": "The bot is blocked in Telegram, messages do not arrive. Unblock the bot and link Telegram again.",
+        "phoneTitle": "Phone number",
+        "phoneFromMessenger": "confirmed in Telegram",
+        "phoneFromStaff": "recorded by support",
+        "phoneRemove": "Remove the number",
+        "phoneRemoved": "The number is removed.",
+        "phoneNone": "No number recorded.",
+        "phoneHint": "You can send the number to the bot with the \"Share phone number\" button. The bot recognises you by it even if the account is not linked.",
+        "sectionTitle": "Contact channels",
+        "linkNotice": "We will tell you by email about a new link."
       },
       "reauth": "Sign in again"
     },
@@ -1005,7 +1014,9 @@
         "not_found": "Record not found. Refresh the page.",
         "invalid_input": "Check the entered data.",
         "already_member": "This person is already a member of the organization.",
-        "rate_limited": "Too many invitations to this organization. Try again in an hour."
+        "rate_limited": "Too many invitations to this organization. Try again in an hour.",
+        "phone_taken": "This number is already recorded for another user.",
+        "phone_invalid": "Phone number: 5 to 20 digits, for example +998 90 123 45 67."
       },
       "done": {
         "roleChanged": "Role changed.",
@@ -1020,7 +1031,9 @@
         "pilotOff": "The organization is removed from the pilot.",
         "contractSaved": "The contract end date is saved.",
         "contractCleared": "The contract end date is cleared.",
-        "anonymized": "The account is anonymized."
+        "anonymized": "The account is anonymized.",
+        "phoneSaved": "The phone number is saved.",
+        "phoneCleared": "The phone number is removed."
       },
       "settingsTitle": "Organization settings",
       "categoryLabel": "Client category",
@@ -1083,7 +1096,13 @@
       "membersNext": "Show next",
       "membersFirst": "Back to start",
       "membersEmpty": "No members with this name.",
-      "membersNone": "No members yet."
+      "membersNone": "No members yet.",
+      "phone": "Phone",
+      "phonePlaceholder": "+998 90 123 45 67",
+      "phoneOf": "Phone of {name}",
+      "phoneSave": "Save",
+      "phoneNone": "none",
+      "phoneSaveOf": "Save the phone of {name}"
     },
     "settings": {
       "title": "Settings",
@@ -1450,7 +1469,8 @@
           "member": {
             "joined": "Member added",
             "role_changed": "Member role changed",
-            "state_changed": "Member disabled or enabled"
+            "state_changed": "Member disabled or enabled",
+            "phone_changed": "Phone number changed"
           },
           "invitation": {
             "created": "Invitation created",
@@ -1475,7 +1495,8 @@
             "linked": "Telegram linked",
             "unlinked": "Telegram unlinked",
             "bot_blocked": "Bot blocked in Telegram",
-            "bot_unblocked": "Bot unblocked in Telegram"
+            "bot_unblocked": "Bot unblocked in Telegram",
+            "guest_linked": "Telegram linked, the guest merged into the account"
           },
           "ticket": {
             "created": "Ticket created",
@@ -1758,7 +1779,8 @@
           },
           "channel": {
             "account_created": "Channel connected",
-            "account_changed": "Channel turned on or off"
+            "account_changed": "Channel turned on or off",
+            "phone_matched": "Channel identified by phone number"
           }
         },
         "words": {
@@ -2937,7 +2959,7 @@
       },
       "channels": {
         "title": "Channels",
-        "intro": "Channels customers use to write to support. A channel that is off does not create tickets and replies with a link to the portal. Telegram, WhatsApp and chat will appear here once connected.",
+        "intro": "Channels customers use to contact support. A disabled channel creates no requests and replies with a link to the portal. WhatsApp and chat appear here once connected.",
         "emptyTitle": "No channels connected",
         "emptyText": "Customers write through the portal, the widget and email.",
         "listLabel": "Contact channels",
@@ -2967,14 +2989,17 @@
         "enableOf": "Turn on channel {name}",
         "disableOf": "Turn off channel {name}",
         "done": {
-          "status": "Channel state changed."
+          "status": "Channel state changed.",
+          "telegram": "The Telegram bot is connected."
         },
         "errors": {
           "forbidden": "Only a portal administrator can change channels.",
           "stale_session": "Confirm your sign-in again: changing settings requires a sign-in no older than 15 minutes.",
           "invalid_input": "Check the data and try again.",
           "not_found": "Channel not found.",
-          "test_channel_off": "The channel stub is off on this environment."
+          "test_channel_off": "The channel stub is off on this environment.",
+          "telegram_off": "The Telegram bot token is not set in the server settings.",
+          "telegram_unavailable": "Telegram did not respond. Try again later."
         },
         "test": {
           "title": "Channel stub",
@@ -2985,6 +3010,15 @@
           "address": "Webhook address",
           "copy": "Copy",
           "copied": "Copied"
+        },
+        "telegram": {
+          "title": "Telegram: customer bot",
+          "text": "Customers write to the bot, the bot creates requests and delivers replies. The bot token and the webhook secret are set in the server settings. Connecting sets the webhook to the portal address and the bot command menu.",
+          "connect": "Connect Telegram",
+          "reconnect": "Reconnect",
+          "reconnectHint": "Reconnecting issues a new webhook address and sets the command menu again. Needed after the portal address changes.",
+          "off": "The bot token is not set in the server settings. Set it, then connect the bot.",
+          "reconnectOf": "Reconnect Telegram"
         }
       }
     },
@@ -3729,7 +3763,8 @@
       "live": {
         "fresh": "There is something new in this ticket. Your reply text is kept as a draft.",
         "refresh": "Show"
-      }
+      },
+      "phoneMatched": "Number matched, identity not confirmed"
     },
     "playbooks": {
       "title": "First-line playbooks",
@@ -6736,6 +6771,22 @@
         "filters": "List filters",
         "truncated": "Showing the first {count} articles. Narrow the filter to see the rest."
       }
+    },
+    "account": {
+      "telegram": {
+        "title": "Telegram for forwarding",
+        "intro": "Link your Telegram to forward customers' messages from private chats to the bot. The bot creates a request on the customer's behalf.",
+        "link": "Link Telegram",
+        "linked": "Linked {account} since {date}.",
+        "errors": {
+          "disabled": "The Telegram bot is turned off.",
+          "rate_limited": "Too many links in an hour. Try again later.",
+          "unavailable": "Telegram did not respond. Try again later."
+        },
+        "unlink": "Unlink",
+        "unlinked": "Telegram is unlinked.",
+        "hint": "The bot opens in Telegram. Press \"Start\", then come back here."
+      }
     }
   },
   "auth": {
@@ -7217,7 +7268,8 @@
       "needStaff": "I passed your request to staff.",
       "already": "Already counted.",
       "invalid": "This button no longer works. Open the request in the portal."
-    }
+    },
+    "linkedStaff": "Done: Telegram is linked to the staff account {name}. Forward customers' messages from private chats here. If you did not link it, press \"Unlink\"."
   },
   "dev": {
     "title": "Component showcase",
@@ -7621,7 +7673,67 @@
       "myLine": "SUP-{number} \"{title}\": {status}",
       "status": "SUP-{number} \"{title}\": {status}",
       "filesInPortal": "The files for this reply are in the portal.",
-      "buttonPortal": "Open in portal"
+      "buttonPortal": "Open in portal",
+      "menuNew": "New request",
+      "menuMy": "My requests",
+      "menuHelp": "Help",
+      "menuReady": "The menu is below the input field: new request, your requests and help.",
+      "help": "Write your question in one message, you can add a photo or a file.\n/new: new request\n/my: your requests\n/status SUP-number: request status\n/lang: language\n/unlink: unlink the account\n/login: sign in to the portal",
+      "buttonHelpPortal": "Help in the portal",
+      "linkPrompt": "Link your account to see your requests: sign in to the portal and press \"Link Telegram\" in the settings.",
+      "buttonLink": "Link in the portal",
+      "buttonSharePhone": "Share phone number",
+      "commands": {
+        "new": "New request",
+        "my": "My requests",
+        "status": "Request status by number",
+        "lang": "Language",
+        "help": "Help",
+        "unlink": "Unlink the account",
+        "login": "Sign in to the portal"
+      },
+      "phonePrompt": "Or share your phone number with the button below the input field: if the number is in the portal, requests will be created on your behalf.",
+      "newPrompt": "Describe your question in one message. You can attach a photo or a file.",
+      "suggest": "This may already be solved: \"{title}\"",
+      "buttonOpenSolution": "Open the solution",
+      "buttonHelped": "It helped",
+      "buttonNotHelped": "It did not help",
+      "buttonNeedStaff": "Need staff",
+      "deflected": "Glad it helped. If the question comes back, just write.",
+      "impactAsk": "How much does it affect your work?",
+      "impact": {
+        "blocker": "Work has stopped",
+        "major": "Seriously gets in the way",
+        "minor": "Inconvenience",
+        "question": "Question"
+      },
+      "aiAnswer": "This solution may fit: \"{title}\"",
+      "aiHelped": "Glad it helped. The request is resolved.",
+      "aiNotHelped": "Understood. We have passed your question to our team. The reply will come here.",
+      "aiNeedStaff": "We have passed your question to our team. The reply will come here.",
+      "aiAlready": "Your answer is already recorded.",
+      "aiInvalid": "This button no longer works. Open the request in the portal.",
+      "phoneSaved": "The number is saved in your portal account.",
+      "phoneTaken": "This number is already recorded for another portal account. If this is a mistake, write to support.",
+      "phoneMatched": "The number is found in the portal. Requests will be created on your behalf, visible to you and support. To see requests in the portal and get notifications, link the account in the portal.",
+      "phoneUnknown": "This number is not in the portal. Your messages still reach support, a person will contact you.",
+      "phoneNotOwn": "This is not your number. Share your own number with the \"Share phone number\" button.",
+      "forward": {
+        "help": "Forward a customer's message from a private chat here: the bot creates a request on their behalf and sends you the request number.",
+        "empty": "The forwarded message has no text. Forward a message with text or a caption.",
+        "search": "On whose behalf should the request be created? Write part of the person's name or the organization name.",
+        "searchNamed": "Message from {name}. On whose behalf should the request be created? Write part of the person's name or the organization name.",
+        "choose": "Choose on whose behalf to create the request:",
+        "option": "{person}, {org}",
+        "none": "None of these",
+        "nothing": "Nobody found. Write it differently or press \"None of these\".",
+        "created": "Request SUP-{number} is created on behalf of {person}. Link for the customer: {url}",
+        "createdGuest": "Request SUP-{number} is created in \"Unidentified\". Bind it to an organization in the portal.",
+        "expired": "The forward has expired. Forward the message again.",
+        "hidden": "The author is hidden by Telegram settings. Find the customer by searching their name or organization.",
+        "failed": "The request is not created. Create it in the portal."
+      },
+      "createdDue": "Request SUP-{number} is created. We will reply by {due}."
     }
   }
 }

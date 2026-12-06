@@ -101,3 +101,16 @@ async function createChannelGuest(input: { kind: IdentityKind; externalId: strin
     return { state: 'guest', userId, orgId: SERVICE_ORG_ID, locale: null };
   });
 }
+
+/** Привязка аккаунта канала без создания гостя: linked, phone_match, none (гость) или нет строки. */
+export async function channelVerifiedTx(kind: IdentityKind, externalId: string): Promise<'linked' | 'phone_match' | 'none' | null> {
+  const rows = await withIdentity(SYSTEM, (tx) =>
+    tx
+      .select({ verified: contactIdentities.verified })
+      .from(contactIdentities)
+      .where(and(eq(contactIdentities.kind, kind), eq(contactIdentities.externalId, externalId)))
+      .limit(1),
+  );
+  return rows[0]?.verified ?? null;
+}
+

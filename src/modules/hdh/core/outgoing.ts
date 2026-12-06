@@ -4,17 +4,18 @@ import { createTranslator } from 'next-intl';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
-import type { ReplyChannels, ThreadOutboxRow, ThreadSender, ThreadSendOutcome } from '@/modules/hdc/api';
+import type { AiChannelAnswer, ReplyChannels, ThreadOutboxRow, ThreadSender, ThreadSendOutcome } from '@/modules/hdc/api';
 import { enqueueThreadTx } from '@/modules/hdn/api/outbox';
-import { messageForChannel } from '@/modules/hdt/api/channel-intake';
+import { messageForChannel, replyFilesForChannel } from '@/modules/hdt/api/channel-intake';
+import { channelOwnerInTx } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import en from '../../../../messages/en.json';
 import ru from '../../../../messages/ru.json';
 import uz from '../../../../messages/uz.json';
-import type { OutboundMessage } from '../adapter';
+import type { OutboundFile, OutboundMessage } from '../adapter';
 import { adapterFor } from '../adapters';
-import { type ChannelNotice, noticeText } from '../notice-text';
-import { CHANNEL_OF_KIND, MESSAGING_KINDS, type MessagingKind, type OutboxChannel, type UnavailableReason } from '../pref';
+import { type ChannelNotice, type NoticeText, noticeText } from '../notice-text';
+import { AI_PREFIX, CHANNEL_OF_KIND, IDENTITY_OF_KIND, MESSAGING_KINDS, type MessagingKind, type OutboxChannel, type UnavailableReason } from '../pref';
 import { channelAccounts, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 
 // Модуль hdh, слой core: исходящие в канал (ТЗ 19.6 "куда уходит ответ"; CH-11, CH-17; план C0, решения 12, 13, 15).
@@ -81,7 +82,9 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
 }
 
 /** Ответ сотрудника в канал: в транзакции ответа под актором сотрудника. Канал недоступен или чужой: null. */
-export const replyChannelsImpl: ReplyChannels = {
+export const replyChannelsImpl: ReplyChannels & {
+  enqueueReplyTx(tx: Tx, input: Parameters<ReplyChannels['enqueueReplyTx']>[1] & { answer?: AiChannelAnswer }): Promise<{ outboxId: string } | null>;
+} = {
   async enqueueReplyTx(tx: Tx, input) {
     const row = (
       await tx
@@ -99,16 +102,65 @@ export const replyChannelsImpl: ReplyChannels = {
       channel: CHANNEL_OF_KIND[row.kind],
       threadId: row.threadId,
       template: 'channel_reply',
-      payload: {},
+      payload: 'answer' in input && input.answer ? { ai: input.answer } : {},
       ticketId: input.ticketId,
       messageId: input.messageId,
       locale: input.locale,
     });
     return { outboxId };
   },
+  async enqueueAiReplyTx(tx: Tx, input) {
+    // Канал последнего сообщения клиента в этом обращении (как выбор по умолчанию в поле ответа, 19.14).
+    const last = (
+      await tx
+        .select({ threadId: channelMessageRefs.threadId })
+        .from(channelMessageRefs)
+        .where(and(eq(channelMessageRefs.ticketId, input.ticketId), eq(channelMessageRefs.direction, 'in')))
+        .orderBy(desc(channelMessageRefs.createdOn))
+        .limit(1)
+    )[0];
+    if (!last) return null;
+    // Ответ уходит сам, без выбора сотрудника: диалог должен по-прежнему принадлежать автору (аккаунт не отвязан и
+    // не передан другому человеку; проверка C1, В6).
+    const thread = (
+      await tx
+        .select({ externalId: channelThreads.externalId, kind: channelThreads.kind, accountKind: channelAccounts.kind })
+        .from(channelThreads)
+        .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
+        .where(eq(channelThreads.threadId, last.threadId))
+        .limit(1)
+    )[0];
+    if (!thread || thread.kind !== 'private' || !isMessaging(thread.accountKind)) return null;
+    const owner = await channelOwnerInTx(tx, IDENTITY_OF_KIND[thread.accountKind], thread.externalId);
+    if (!owner || owner.userId !== input.authorId || owner.verified === 'none') return null;
+    return replyChannelsImpl.enqueueReplyTx(tx, { ticketId: input.ticketId, authorId: input.authorId, messageId: input.messageId, threadId: last.threadId, locale: input.locale, answer: input.answer });
+  },
 };
 
 // --- Отправка (фоновый процесс) ---
+
+function aiAnswerOf(payload: Record<string, unknown>): AiChannelAnswer | null {
+  const ai = payload.ai as Partial<AiChannelAnswer> | undefined;
+  if (!ai || typeof ai.solutionTitle !== 'string' || !Array.isArray(ai.lines) || typeof ai.articleNumber !== 'number') return null;
+  return { solutionTitle: ai.solutionTitle, lines: ai.lines.filter((l): l is string => typeof l === 'string'), articleNumber: ai.articleNumber, linked: ai.linked !== false };
+}
+
+/** Текст ответа решением: вступление с заголовком и шаги решения. Telegram принимает до 4096 знаков. */
+function aiAnswerText(t: (key: 'aiAnswer', values: { title: string }) => string, answer: AiChannelAnswer): string {
+  const head = t('aiAnswer', { title: answer.solutionTitle.replace(/\s+/gu, ' ').trim().slice(0, 200) });
+  const steps = answer.lines.join('\n').trim();
+  const text = steps ? `${head}\n\n${steps}` : head;
+  return Array.from(text).length > 3500 ? `${Array.from(text).slice(0, 3499).join('')}…` : text;
+}
+
+/** Кнопки ответа AI-помощника: "a:<h|n|s>:<сообщение>", не длиннее 64 байт (Telegram). */
+function aiButtons(t: (key: 'buttonHelped' | 'buttonNotHelped' | 'buttonNeedStaff') => string, messageId: string): { text: string; data: string }[] {
+  return [
+    { text: t('buttonHelped'), data: `${AI_PREFIX}h:${messageId}` },
+    { text: t('buttonNotHelped'), data: `${AI_PREFIX}n:${messageId}` },
+    { text: t('buttonNeedStaff'), data: `${AI_PREFIX}s:${messageId}` },
+  ];
+}
 
 function buttonsAsText(text: string, buttons: { text: string }[] | undefined): string {
   return buttons && buttons.length > 0 ? `${text}\n\n${buttons.map((b, i) => `${i + 1}. ${b.text}`).join('\n')}` : text;
@@ -136,16 +188,31 @@ export const threadSenderImpl: ThreadSender = {
     if (thread.status !== 'active') return { kind: 'blocked', reason: `thread_${thread.status}` };
     const locale = row.locale ?? 'ru';
     const hubUrl = getEnv().HUB_URL;
-    let message: { text: string; buttons?: { text: string; data: string }[]; link?: { text: string; url: string } };
+    let message: NoticeText & { files?: OutboundFile[] };
     if (row.template === 'channel_reply') {
       if (!row.messageId || !row.ticketId) return { kind: 'skipped' };
       const reply = await messageForChannel(SYSTEM, row.messageId, row.ticketId);
       if (!reply) return { kind: 'skipped' };
       const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
-      // Файлы ответа остаются в портале: адаптер вехи C0 отправляет только текст (CH-18, план C0, решение 16).
-      const text = reply.files > 0 ? `${reply.body}\n\n${t('filesInPortal')}` : reply.body;
-      // Неопознанному ссылки на портал нет: войти он не может (CH-14).
-      message = reply.orgId === SERVICE_ORG_ID ? { text } : { text, link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/tickets/SUP-${reply.number}` } };
+      const answer = aiAnswerOf(row.payload);
+      if (answer && reply.authorType === 'ai') {
+        // Ответ AI-помощника решением (CH-23): текст из опубликованного решения, как в письме; у сообщения AI в базе
+        // только служебная строка. Кнопки идут в ту же функцию, что кнопки портала.
+        message = { text: aiAnswerText(t, answer), buttons: aiButtons(t, row.messageId), link: answer.linked ? { text: t('buttonOpenSolution'), url: `${hubUrl}/${locale}/help/a/${answer.articleNumber}` } : { text: t('buttonPortal'), url: `${hubUrl}/${locale}/tickets/SUP-${reply.number}` } };
+      } else {
+        // Файлы ответа (CH-18; веха C1, решение 9): канал с отправкой файлов получает проверенные файлы документами,
+        // остальные (не проверены, больше предела) остаются в портале строкой "Файлы к ответу в портале".
+        let files: OutboundFile[] = [];
+        let left = reply.files;
+        if (reply.files > 0 && adapter.capabilities.sendFileMb) {
+          const got = await replyFilesForChannel(SYSTEM, row.messageId, adapter.capabilities.sendFileMb * 1024 * 1024);
+          files = got.files.map((f) => ({ name: f.fileName, mime: f.mime, data: f.data }));
+          left = got.left;
+        }
+        const text = left > 0 ? `${reply.body}\n\n${t('filesInPortal')}` : reply.body;
+        // Неопознанному ссылки на портал нет: войти он не может (CH-14).
+        message = reply.orgId === SERVICE_ORG_ID ? { text, files } : { text, files, link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/tickets/SUP-${reply.number}` } };
+      }
     } else if (notice) {
       message = noticeText(notice, locale, hubUrl);
     } else return { kind: 'skipped' };
@@ -154,6 +221,9 @@ export const threadSenderImpl: ThreadSender = {
       text: adapter.capabilities.buttons ? message.text : buttonsAsText(message.text, message.buttons),
       ...(adapter.capabilities.buttons && message.buttons ? { buttons: message.buttons } : {}),
       ...(message.link ? { link: message.link } : {}),
+      // Клавиатура меню только у канала, который её показывает (веха C1, решение 6).
+      ...(message.keyboard && adapter.capabilities.keyboard ? { keyboard: message.keyboard } : {}),
+      ...(message.files?.length && adapter.capabilities.sendFileMb ? { files: message.files } : {}),
       idempotencyKey: row.outboxId,
     };
     const result = await adapter.send(account, out);

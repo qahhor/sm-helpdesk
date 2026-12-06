@@ -31,6 +31,7 @@ export const INBOUND_RESULTS = [
   'awaiting_choice',
   'disabled',
   'failed',
+  'deflected',
 ] as const;
 export type InboundResult = (typeof INBOUND_RESULTS)[number];
 
@@ -78,8 +79,25 @@ export const INBOUND_MAX_ATTEMPTS = 5;
 
 /** Данные кнопки выбора обращения: "t:<номер>" или "t:new" (19.6, правила 3а и 5). */
 export const CHOICE_PREFIX = 't:';
-/** Точные команды без модели (19.10): мои обращения, статус по номеру. */
-export const COMMANDS = ['my', 'status'] as const;
+/** Кнопки под ответом AI-помощника: "a:h|n|s:<сообщение>" (веха C1, CH-23). */
+export const AI_PREFIX = 'a:';
+/** Кнопки подсказки решения: "d:h|n:<номер решения>:<строка ожидания>" (веха C1, решение 7). */
+export const DEFLECT_PREFIX = 'd:';
+/** Кнопки влияния: "i:<влияние>:<строка ожидания>" (веха C1, решение 7). */
+export const IMPACT_PREFIX = 'i:';
+/** Кнопки пересылки сотрудника: "f:<номер варианта|g>:<строка пересланного сообщения>" (веха C1, решение 12). */
+export const FORWARD_PREFIX = 'f:';
+/** Сколько ждать выбора клиента для пересланного сообщения (веха C1, решение 12). */
+export const FORWARD_WAIT_MS = 30 * 60_000;
+/** Виды аккаунтов, где новое обращение начинается с подсказки решения и вопроса о влиянии (веха C1, решение 7). */
+export const GUIDED_KINDS = ['telegram_bot'] as const satisfies readonly MessagingKind[];
+/**
+ * Команды без модели (19.10; CH-22): мои обращения, статус по номеру, новое обращение, справка, первое открытие
+ * бота. Привязка, вход, язык и отвязка Telegram разбираются отдельно (hdh/core/telegram-identity.ts).
+ */
+export const COMMANDS = ['my', 'status', 'new', 'help', 'start'] as const;
+/** Сколько ждать первого сообщения после /new или кнопки "Новое обращение" (веха C1, решение 6). */
+export const NEW_PROMPT_MS = 30 * 60_000;
 export type ChannelCommand = (typeof COMMANDS)[number];
 
 /** Состояния доставки сообщения в канал, которые видит сотрудник (CH-17). */

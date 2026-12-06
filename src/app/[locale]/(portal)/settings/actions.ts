@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isHdnError, saveIdeaMailPref, savePrefs } from '@/modules/hdn/api/notifications';
+import { removeOwnPhone } from '@/modules/hdu/api/phones';
 import {
   isHduError,
   nextRequest,
@@ -62,6 +63,13 @@ export async function reauthAction(formData: FormData): Promise<void> {
   const next = safeReturnPath(formData.get('next'), `/${locale}/settings`);
   await signOut(await nextRequest());
   redirect(`/${locale}/login?reauth=1&next=${encodeURIComponent(next)}`);
+}
+
+/** "Удалить номер" в профиле (веха C1, CH-16). */
+export async function removePhoneAction(): Promise<void> {
+  const client = await requireClientActor();
+  await removeOwnPhone(client);
+  redirect(`/${await getLocale()}/settings?telegram=phone_removed`);
 }
 
 /** Отвязка Telegram кнопкой в профиле. Бот подтверждает отвязку в диалоге. */

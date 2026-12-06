@@ -12,17 +12,17 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
-import { setChannelStatusAction } from './actions';
+import { connectTelegramAction, setChannelStatusAction } from './actions';
 import { CreateTestChannel } from './CreateTestChannel';
 
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
 // "Настройки > Каналы" (ТЗ 19.14, CH-20; веха C0): аккаунты каналов, их состояние, последний приём и сообщений за
-// 30 дней. Включает и выключает администратор. Telegram, WhatsApp и чат подключаются в вехах C1, C5 и C3; до этого
-// здесь только заглушка канала вне production.
+// 30 дней. Включает и выключает администратор. Клиентский бот Telegram подключается кнопкой (веха C1, решение 1),
+// WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production.
 
-const DONE = new Set(['status']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off']);
+const DONE = new Set(['status', 'telegram']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable']);
 
 export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string }> }) {
   const staff = await requireStaffActor({ roles: ['admin'] });
@@ -30,7 +30,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
   const c = await getTranslations('agent.settings.channels');
   const d = await getDates();
   const { done, error } = await searchParams;
-  const { accounts, testChannel } = await channelAccounts(staff);
+  const { accounts, testChannel, telegram } = await channelAccounts(staff);
   return (
     <>
       <PageHeader
@@ -42,6 +42,22 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         {done && DONE.has(done) && <Alert tone="success">{c(`done.${done}`)}</Alert>}
         {error && ERRORS.has(error) && <Alert tone="danger">{c(`errors.${error}`)}</Alert>}
         <p className="text-secondary-foreground">{c('intro')}</p>
+        <Card data-telegram-connect="">
+          <CardContent className="flex flex-col gap-3 pt-6">
+            <h2 className="text-base font-semibold">{c('telegram.title')}</h2>
+            <p className="text-secondary-foreground">{c('telegram.text')}</p>
+            {telegram.enabled ? (
+              <form action={connectTelegramAction} className="flex flex-wrap items-center gap-3">
+                <Button type="submit" variant={telegram.connected ? 'secondary' : 'primary'} size="small" {...(telegram.connected ? { 'aria-label': c('telegram.reconnectOf') } : {})}>
+                  {c(telegram.connected ? 'telegram.reconnect' : 'telegram.connect')}
+                </Button>
+                {telegram.connected && <span className="text-sm text-muted-foreground">{c('telegram.reconnectHint')}</span>}
+              </form>
+            ) : (
+              <p className="text-sm text-muted-foreground">{c('telegram.off')}</p>
+            )}
+          </CardContent>
+        </Card>
         {accounts.length === 0 ? (
           <Card>
             <EmptyState title={c('emptyTitle')} text={c('emptyText')} />

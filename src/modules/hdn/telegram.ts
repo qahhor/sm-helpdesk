@@ -2,52 +2,104 @@ import 'server-only';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getEnv } from '@/env';
 
-// Клиент Telegram Bot API (задача 16, решение 0018). Без токена бот выключен: портал работает без него,
-// раздел "Каналы связи" не показывается. Запросы: POST <TELEGRAM_API_URL>/bot<токен>/<метод> с телом JSON.
-// Токен не попадает ни в журнал, ни в текст ошибок.
+// Клиент Telegram Bot API (задача 16, решение 0018; веха C1, план C1, решения 9 и 10). Без токена бот выключен:
+// портал работает без него, раздел "Каналы связи" не показывается. Запросы: POST <TELEGRAM_API_URL>/bot<токен>/<метод>
+// с телом JSON (документ формой), файлы: GET <TELEGRAM_API_URL>/file/bot<токен>/<путь>. Токен не попадает ни в журнал,
+// ни в текст ошибок.
+
+export type Choice = { text: string; data: string };
+/** Кнопка клавиатуры меню: текст или кнопка "Поделиться номером" (Telegram пришлёт контакт отправителя). */
+export type KeyboardButton = string | { text: string; requestContact: true };
 
 export type SendOptions = {
   /** Кнопка-ссылка под сообщением. */
   linkButton?: { text: string; url: string };
   /** Кнопки выбора в одну строку: нажатие присылает боту data. */
-  choices?: { text: string; data: string }[];
-  /** Клавиатура вместо обычной: строки кнопок с текстом. */
-  keyboard?: string[][];
+  choices?: Choice[];
+  /** Кнопки выбора по строкам (веха C1: влияние, обращения, ответ AI-помощника). Идут после choices. */
+  choiceRows?: Choice[][];
+  /** Клавиатура вместо обычной: строки кнопок. Без keyboardPersistent исчезает после нажатия. */
+  keyboard?: KeyboardButton[][];
+  /** Клавиатура меню остаётся под полем ввода (веха C1, решение 6). */
+  keyboardPersistent?: boolean;
+  /** Убрать клавиатуру меню (после "Поделиться номером"). */
+  removeKeyboard?: boolean;
+  /** Ответ на сообщение диалога: Telegram покажет цитату. Сообщения нет: уходит без цитаты. */
+  replyTo?: number;
 };
+
+export type SentMessage = { messageId: number };
+export type OutgoingFile = { name: string; mime: string; data: Uint8Array };
 
 export interface TelegramBot {
   readonly enabled: boolean;
   getMe(): Promise<{ username: string }>;
-  sendMessage(chatId: string, text: string, opts?: SendOptions): Promise<void>;
-  setWebhook(url: string, secret: string): Promise<void>;
+  sendMessage(chatId: string, text: string, opts?: SendOptions): Promise<SentMessage>;
+  /** Файл документом (веха C1, решение 9). Подпись не длиннее 1024 знаков. */
+  sendDocument(chatId: string, file: OutgoingFile, opts?: { caption?: string; replyTo?: number }): Promise<SentMessage>;
+  /** Вебхук с секретом в заголовке. Без secret: секрет вебхука из настроек бота (TELEGRAM_WEBHOOK_SECRET). */
+  setWebhook(url: string, secret?: string): Promise<void>;
   /** Ответ на нажатие кнопки: снимает ожидание на кнопке у человека. */
   answerCallback(callbackId: string): Promise<void>;
+  /** Путь файла для скачивания и его размер. Telegram отдаёт ботам файлы не больше 20 МБ. */
+  getFile(fileId: string): Promise<{ filePath: string | null; fileSize: number | null }>;
+  /** Содержимое файла не больше maxBytes; больше предела: null. Сбой сети или ответ не 200: TelegramError. */
+  downloadFile(filePath: string, maxBytes: number): Promise<Uint8Array | null>;
+  /** Список команд меню бота на языке (без языка: для всех остальных). */
+  setMyCommands(commands: { command: string; description: string }[], languageCode?: string): Promise<void>;
+  /** Обновления без вебхука (только вне production, команда hub telegram:poll, решение 0262). */
+  getUpdates(offset: number, timeoutSec: number): Promise<unknown[]>;
+  deleteWebhook(): Promise<void>;
   /** Заголовок x-telegram-bot-api-secret-token совпадает с секретом вебхука. Сравнение за постоянное время. */
   checkSecret(header: string | null): boolean;
 }
 
-/** Ошибка Bot API без токена и без текста сообщения: метод и код ответа. */
+/**
+ * Ошибка Bot API без токена и без текста сообщения: метод, код ответа и время ожидания, которое Telegram просит при
+ * "слишком часто" (429, parameters.retry_after).
+ */
 export class TelegramError extends Error {
   readonly status: number | null;
+  readonly retryAfterSec: number | null;
 
-  constructor(method: string, status: number | null) {
+  constructor(method: string, status: number | null, retryAfterSec: number | null = null) {
     super(status === null ? `Telegram не ответил на ${method}` : `Telegram ответил ${status} на ${method}`);
     this.name = 'TelegramError';
     this.status = status;
+    this.retryAfterSec = retryAfterSec;
   }
 }
 
 const DEFAULT_TIMEOUT_MS = 5000;
+/** Скачивание файла и отправка документа дольше обычного запроса. */
+const FILE_TIMEOUT_MS = 30_000;
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
 function replyMarkup(opts: SendOptions): Record<string, unknown> | undefined {
   const rows: Record<string, string>[][] = [];
   if (opts.linkButton) rows.push([{ text: opts.linkButton.text, url: opts.linkButton.url }]);
   if (opts.choices?.length) rows.push(opts.choices.map((choice) => ({ text: choice.text, callback_data: choice.data })));
+  for (const row of opts.choiceRows ?? []) if (row.length > 0) rows.push(row.map((choice) => ({ text: choice.text, callback_data: choice.data })));
   if (rows.length > 0) return { inline_keyboard: rows };
-  if (opts.keyboard?.length)
-    return { keyboard: opts.keyboard.map((row) => row.map((text) => ({ text }))), resize_keyboard: true, one_time_keyboard: true };
+  if (opts.keyboard?.length) {
+    const keyboard = opts.keyboard.map((row) => row.map((b) => (typeof b === 'string' ? { text: b } : { text: b.text, request_contact: true })));
+    return opts.keyboardPersistent ? { keyboard, resize_keyboard: true, is_persistent: true } : { keyboard, resize_keyboard: true, one_time_keyboard: true };
+  }
+  if (opts.removeKeyboard) return { remove_keyboard: true };
   return undefined;
+}
+
+const replyParameters = (replyTo: number | undefined) => (replyTo !== undefined ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {});
+
+function retryAfterOf(parsed: { parameters?: unknown }): number | null {
+  const value = (parsed.parameters as { retry_after?: unknown } | undefined)?.retry_after;
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.min(value, 3600) : null;
+}
+
+function messageIdOf(method: string, result: unknown): SentMessage {
+  const id = (result as { message_id?: unknown } | null)?.message_id;
+  if (typeof id !== 'number') throw new TelegramError(method, null);
+  return { messageId: id };
 }
 
 type Config = { token?: string; secret?: string; apiUrl: string; fetch?: typeof fetch; timeoutMs?: number };
@@ -59,42 +111,72 @@ export function createTelegramBot(cfg: Config): TelegramBot {
   const timeoutMs = cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let username: string | null = null;
 
-  async function call<T = unknown>(method: string, body: Record<string, unknown>): Promise<T> {
-    if (!token) throw new TelegramError(method, null);
+  /** Запрос с пределом времени. Токен только в адресе запроса, в ошибку он не попадает. */
+  async function withTimeout<T>(method: string, ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
         reject(new TelegramError(method, null));
-      }, timeoutMs);
+      }, ms);
     });
-    const request = (async () => {
+    try {
+      return await Promise.race([run(controller.signal), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function call<T = unknown>(method: string, body: Record<string, unknown> | FormData, ms: number = timeoutMs): Promise<T> {
+    if (!token) throw new TelegramError(method, null);
+    return withTimeout(method, ms, async (signal) => {
       let response: Response;
       try {
         response = await doFetch(`${cfg.apiUrl}/bot${token}/${method}`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: controller.signal,
+          ...(body instanceof FormData ? { body } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+          signal,
         });
       } catch {
         throw new TelegramError(method, null);
       }
-      let parsed: { ok?: unknown; result?: unknown };
+      let parsed: { ok?: unknown; result?: unknown; parameters?: unknown };
       try {
         parsed = (await response.json()) as typeof parsed;
       } catch {
         throw new TelegramError(method, response.status);
       }
-      if (!response.ok || parsed.ok !== true) throw new TelegramError(method, response.status);
+      if (!response.ok || parsed.ok !== true) throw new TelegramError(method, response.status, retryAfterOf(parsed));
       return parsed.result as T;
-    })();
-    try {
-      return await Promise.race([request, timeout]);
-    } finally {
-      clearTimeout(timer);
+    });
+  }
+
+  async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array | null> {
+    if (!response.ok || !response.body) return null;
+    const declared = Number(response.headers.get('content-length') ?? '0');
+    if (declared > maxBytes) return null;
+    // Чтение с пределом: заголовок длины может отсутствовать или врать.
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
     }
+    const out = new Uint8Array(size);
+    let at = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, at);
+      at += chunk.byteLength;
+    }
+    return out;
   }
 
   return {
@@ -109,19 +191,59 @@ export function createTelegramBot(cfg: Config): TelegramBot {
     },
     async sendMessage(chatId, text, opts = {}) {
       const markup = replyMarkup(opts);
-      await call('sendMessage', {
+      const result = await call('sendMessage', {
         chat_id: chatId,
         text,
         // Предпросмотр ссылок не нужен: ссылки в сообщениях бота служебные.
         link_preview_options: { is_disabled: true },
+        ...replyParameters(opts.replyTo),
         ...(markup ? { reply_markup: markup } : {}),
       });
+      return messageIdOf('sendMessage', result);
+    },
+    async sendDocument(chatId, file, opts = {}) {
+      const form = new FormData();
+      form.set('chat_id', chatId);
+      if (opts.caption) form.set('caption', Array.from(opts.caption).slice(0, 1024).join(''));
+      if (opts.replyTo !== undefined) form.set('reply_parameters', JSON.stringify({ message_id: opts.replyTo, allow_sending_without_reply: true }));
+      form.set('document', new File([new Uint8Array(file.data)], file.name, { type: file.mime }));
+      return messageIdOf('sendDocument', await call('sendDocument', form, FILE_TIMEOUT_MS));
     },
     async setWebhook(url, webhookSecret) {
-      await call('setWebhook', { url, secret_token: webhookSecret, allowed_updates: ['message', 'callback_query'] });
+      await call('setWebhook', { url, secret_token: webhookSecret ?? secret, allowed_updates: ['message', 'callback_query'] });
     },
     async answerCallback(callbackId) {
       await call('answerCallbackQuery', { callback_query_id: callbackId });
+    },
+    async getFile(fileId) {
+      const result = await call<{ file_path?: unknown; file_size?: unknown }>('getFile', { file_id: fileId });
+      return {
+        filePath: typeof result?.file_path === 'string' ? result.file_path : null,
+        fileSize: typeof result?.file_size === 'number' ? result.file_size : null,
+      };
+    },
+    async downloadFile(filePath, maxBytes) {
+      if (!token || !/^[A-Za-z0-9_./-]{1,300}$/.test(filePath) || filePath.includes('..')) return null;
+      return withTimeout('file', FILE_TIMEOUT_MS, async (signal) => {
+        let response: Response;
+        try {
+          response = await doFetch(`${cfg.apiUrl}/file/bot${token}/${filePath}`, { signal });
+        } catch {
+          throw new TelegramError('file', null);
+        }
+        if (!response.ok || !response.body) throw new TelegramError('file', response.status);
+        return readLimited(response, maxBytes);
+      });
+    },
+    async setMyCommands(commands, languageCode) {
+      await call('setMyCommands', { commands, ...(languageCode ? { language_code: languageCode } : {}) });
+    },
+    async getUpdates(offset, timeoutSec) {
+      const result = await call<unknown[]>('getUpdates', { offset, timeout: timeoutSec, allowed_updates: ['message', 'callback_query'] }, (timeoutSec + 10) * 1000);
+      return Array.isArray(result) ? result : [];
+    },
+    async deleteWebhook() {
+      await call('deleteWebhook', {});
     },
     checkSecret(header) {
       if (!secret || !header) return false;
@@ -130,47 +252,89 @@ export function createTelegramBot(cfg: Config): TelegramBot {
   };
 }
 
-type SentMessage = { chatId: string; text: string } & SendOptions;
+type MemorySent = { chatId: string; text: string; messageId: number } & SendOptions;
 
 /** Бот в памяти для тестов: запоминает отправленное, может отказать один раз. */
 export class MemoryTelegramBot implements TelegramBot {
   /** Секрет вебхука бота в памяти. */
   static readonly SECRET = 'memory-bot-webhook-secret-0123456789';
   readonly enabled = true;
-  readonly sent: SentMessage[] = [];
+  readonly sent: MemorySent[] = [];
+  readonly documents: { chatId: string; name: string; mime: string; size: number; caption?: string; messageId: number }[] = [];
   readonly answered: string[] = [];
   readonly webhooks: { url: string; secret: string }[] = [];
+  readonly commands: { languageCode: string | null; commands: { command: string; description: string }[] }[] = [];
+  /** Файлы для getFile и downloadFile: идентификатор файла Telegram, путь и содержимое. */
+  readonly files = new Map<string, { path: string; data: Uint8Array }>();
   /** Код ответа следующей неудачной отправки; null: Telegram не ответил. undefined: отправка удаётся. */
   private failStatus: number | null | undefined = undefined;
+  private failRetryAfter: number | null = null;
+  private nextId = 1000;
 
   async getMe() {
     return { username: 'hub_test_bot' };
   }
 
-  async sendMessage(chatId: string, text: string, opts: SendOptions = {}) {
-    if (this.failStatus !== undefined) {
-      const status = this.failStatus;
-      this.failStatus = undefined;
-      throw new TelegramError('sendMessage', status);
-    }
-    this.sent.push({ chatId, text, ...opts });
+  private failIfAsked(method: string): void {
+    if (this.failStatus === undefined) return;
+    const status = this.failStatus;
+    const retry = this.failRetryAfter;
+    this.failStatus = undefined;
+    this.failRetryAfter = null;
+    throw new TelegramError(method, status, retry);
   }
 
-  async setWebhook(url: string, secret: string) {
-    this.webhooks.push({ url, secret });
+  async sendMessage(chatId: string, text: string, opts: SendOptions = {}) {
+    this.failIfAsked('sendMessage');
+    const messageId = this.nextId++;
+    this.sent.push({ chatId, text, messageId, ...opts });
+    return { messageId };
+  }
+
+  async sendDocument(chatId: string, file: OutgoingFile, opts: { caption?: string; replyTo?: number } = {}) {
+    this.failIfAsked('sendDocument');
+    const messageId = this.nextId++;
+    this.documents.push({ chatId, name: file.name, mime: file.mime, size: file.data.byteLength, messageId, ...(opts.caption ? { caption: opts.caption } : {}) });
+    return { messageId };
+  }
+
+  async setWebhook(url: string, secret?: string) {
+    this.webhooks.push({ url, secret: secret ?? MemoryTelegramBot.SECRET });
   }
 
   async answerCallback(callbackId: string) {
     this.answered.push(callbackId);
   }
 
+  async getFile(fileId: string) {
+    const file = this.files.get(fileId);
+    if (!file) throw new TelegramError('getFile', 400);
+    return { filePath: file.path, fileSize: file.data.byteLength };
+  }
+
+  async downloadFile(filePath: string, maxBytes: number) {
+    const file = [...this.files.values()].find((f) => f.path === filePath);
+    return file && file.data.byteLength <= maxBytes ? file.data : null;
+  }
+
+  async setMyCommands(commands: { command: string; description: string }[], languageCode?: string) {
+    this.commands.push({ languageCode: languageCode ?? null, commands });
+  }
+
+  async getUpdates() {
+    return [];
+  }
+
+  async deleteWebhook() {}
+
   checkSecret(header: string | null) {
     return header !== null && header.length === MemoryTelegramBot.SECRET.length && timingSafeEqual(digest(header), digest(MemoryTelegramBot.SECRET));
   }
 
-  /** Следующая отправка сообщения упадёт: проверка повторной доставки события. */
-  failNext(status: number | null = 502) {
+  /** Следующая отправка упадёт: проверка повторной доставки события. retryAfter: время ожидания для 429. */
+  failNext(status: number | null = 502, retryAfter: number | null = null) {
     this.failStatus = status;
+    this.failRetryAfter = retryAfter;
   }
 }
 

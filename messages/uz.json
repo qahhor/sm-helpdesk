@@ -742,14 +742,23 @@
         "link": "Telegramni bog'lash",
         "linked": "{account} akkaunti {date} dan bog'langan.",
         "unlink": "Uzish",
-        "unlinked": "Telegram uzildi.",
+        "unlinked": "Telegram uzildi. Telegramdagi raqam o'chirildi.",
         "hint": "Smartup Hub boti ochiladi. Unda «Boshlash» tugmasini bosing va bu yerga qayting.",
         "errors": {
           "rate_limited": "Urinishlar juda ko'p. Bir soatdan keyin urinib ko'ring.",
           "disabled": "Telegramni bog'lash hozir mavjud emas.",
           "unavailable": "Telegram hozir javob bermayapti. Botni bir necha daqiqadan keyin bog'lab ko'ring."
         },
-        "blocked": "Bot Telegramda bloklangan, xabarlar kelmayapti. Botni blokdan chiqaring va Telegramni qayta bog'lang."
+        "blocked": "Bot Telegramda bloklangan, xabarlar kelmayapti. Botni blokdan chiqaring va Telegramni qayta bog'lang.",
+        "phoneTitle": "Telefon raqami",
+        "phoneFromMessenger": "Telegramda tasdiqlangan",
+        "phoneFromStaff": "yordam xizmati tomonidan yozilgan",
+        "phoneRemove": "Raqamni o'chirish",
+        "phoneRemoved": "Raqam o'chirildi.",
+        "phoneNone": "Raqam yozilmagan.",
+        "phoneHint": "Raqamni botga «Raqamni yuborish» tugmasi orqali yuborish mumkin. Akkaunt bog'lanmagan bo'lsa ham, bot sizni raqam orqali taniydi.",
+        "sectionTitle": "Aloqa kanallari",
+        "linkNotice": "Yangi bog'lanish haqida xat orqali xabar beramiz."
       },
       "reauth": "Qayta kirish"
     },
@@ -1005,7 +1014,9 @@
         "not_found": "Yozuv topilmadi. Sahifani yangilang.",
         "invalid_input": "Kiritilgan ma'lumotlarni tekshiring.",
         "already_member": "Bu odam allaqachon tashkilot a'zosi.",
-        "rate_limited": "Bu tashkilotga takliflar juda ko'p. Bir soatdan keyin urinib ko'ring."
+        "rate_limited": "Bu tashkilotga takliflar juda ko'p. Bir soatdan keyin urinib ko'ring.",
+        "phone_taken": "Bu raqam boshqa foydalanuvchiga yozilgan.",
+        "phone_invalid": "Telefon raqami: 5 dan 20 gacha raqam, masalan +998 90 123 45 67."
       },
       "done": {
         "roleChanged": "Rol o'zgartirildi.",
@@ -1020,7 +1031,9 @@
         "pilotOff": "Tashkilot pilotdan olib tashlandi.",
         "contractSaved": "Shartnoma tugash sanasi saqlandi.",
         "contractCleared": "Shartnoma tugash sanasi olib tashlandi.",
-        "anonymized": "Hisob shaxssizlantirildi."
+        "anonymized": "Hisob shaxssizlantirildi.",
+        "phoneSaved": "Telefon raqami saqlandi.",
+        "phoneCleared": "Telefon raqami olib tashlandi."
       },
       "settingsTitle": "Tashkilot sozlamalari",
       "categoryLabel": "Mijoz toifasi",
@@ -1083,7 +1096,13 @@
       "membersNext": "Keyingilarini ko'rsatish",
       "membersFirst": "Ro'yxat boshiga",
       "membersEmpty": "Bunday ismli ishtirokchi yo'q.",
-      "membersNone": "Hozircha a'zolar yo'q."
+      "membersNone": "Hozircha a'zolar yo'q.",
+      "phone": "Telefon",
+      "phonePlaceholder": "+998 90 123 45 67",
+      "phoneOf": "{name} ishtirokchisining telefoni",
+      "phoneSave": "Saqlash",
+      "phoneNone": "yo'q",
+      "phoneSaveOf": "{name} ishtirokchisining telefonini saqlash"
     },
     "settings": {
       "title": "Sozlamalar",
@@ -1450,7 +1469,8 @@
           "member": {
             "joined": "Ishtirokchi qo'shildi",
             "role_changed": "Ishtirokchi roli o'zgartirildi",
-            "state_changed": "Ishtirokchi o'chirildi yoki yoqildi"
+            "state_changed": "Ishtirokchi o'chirildi yoki yoqildi",
+            "phone_changed": "Telefon raqami o'zgartirildi"
           },
           "invitation": {
             "created": "Taklif yaratildi",
@@ -1475,7 +1495,8 @@
             "linked": "Telegram bog'landi",
             "unlinked": "Telegram uzildi",
             "bot_blocked": "Telegramda bot bloklangan",
-            "bot_unblocked": "Telegramda bot blokdan chiqarildi"
+            "bot_unblocked": "Telegramda bot blokdan chiqarildi",
+            "guest_linked": "Telegram bog'landi, mehmon hisob bilan birlashtirildi"
           },
           "ticket": {
             "created": "Murojaat yaratildi",
@@ -1758,7 +1779,8 @@
           },
           "channel": {
             "account_created": "Kanal ulandi",
-            "account_changed": "Kanal yoqildi yoki o'chirildi"
+            "account_changed": "Kanal yoqildi yoki o'chirildi",
+            "phone_matched": "Kanal telefon raqami bo'yicha aniqlandi"
           }
         },
         "words": {
@@ -2937,7 +2959,7 @@
       },
       "channels": {
         "title": "Kanallar",
-        "intro": "Mijozlar qo'llab-quvvatlashga yozadigan kanallar. O'chirilgan kanal murojaat yaratmaydi va mijozga portal havolasini yuboradi. Telegram, WhatsApp va chat ulanganda shu yerda paydo bo'ladi.",
+        "intro": "Mijozlar yordamga yozadigan kanallar. O'chirilgan kanal murojaat yaratmaydi va mijozga portal havolasini yuboradi. WhatsApp va chat ulanishi bilan shu yerda paydo bo'ladi.",
         "emptyTitle": "Kanallar ulanmagan",
         "emptyText": "Mijozlar portal, vidjet va pochta orqali yozadi.",
         "listLabel": "Aloqa kanallari",
@@ -2967,14 +2989,17 @@
         "enableOf": "{name} kanalini yoqish",
         "disableOf": "{name} kanalini o'chirish",
         "done": {
-          "status": "Kanal holati o'zgartirildi."
+          "status": "Kanal holati o'zgartirildi.",
+          "telegram": "Telegram boti ulandi."
         },
         "errors": {
           "forbidden": "Kanallarni faqat portal administratori o'zgartiradi.",
           "stale_session": "Kirishni qayta tasdiqlang: sozlamalarni o'zgartirish uchun kirish 15 daqiqadan eski bo'lmasligi kerak.",
           "invalid_input": "Ma'lumotlarni tekshiring va qaytadan urinib ko'ring.",
           "not_found": "Kanal topilmadi.",
-          "test_channel_off": "Bu stendda sinov kanali o'chirilgan."
+          "test_channel_off": "Bu stendda sinov kanali o'chirilgan.",
+          "telegram_off": "Telegram bot tokeni server sozlamalarida berilmagan.",
+          "telegram_unavailable": "Telegram javob bermadi. Keyinroq qaytadan urinib ko'ring."
         },
         "test": {
           "title": "Sinov kanali",
@@ -2985,6 +3010,15 @@
           "address": "Vebxuk manzili",
           "copy": "Nusxalash",
           "copied": "Nusxalandi"
+        },
+        "telegram": {
+          "title": "Telegram: mijozlar boti",
+          "text": "Mijozlar botga yozadi, bot murojaat yaratadi va javoblarni yetkazadi. Bot tokeni va vebxuk siri server sozlamalarida beriladi. Ulash vebxukni portal manziliga va bot buyruqlari menyusini o'rnatadi.",
+          "connect": "Telegramni ulash",
+          "reconnect": "Qayta ulash",
+          "reconnectHint": "Qayta ulash yangi vebxuk manzilini beradi va buyruqlar menyusini qayta o'rnatadi. Portal manzili o'zgargandan keyin kerak.",
+          "off": "Bot tokeni server sozlamalarida berilmagan. Uni bering, so'ng botni ulang.",
+          "reconnectOf": "Telegramni qayta ulash"
         }
       }
     },
@@ -3729,7 +3763,8 @@
       "live": {
         "fresh": "Murojaatda yangilik bor. Javob maydonidagi matn qoralamada saqlanadi.",
         "refresh": "Ko'rsatish"
-      }
+      },
+      "phoneMatched": "Raqam mos keldi, shaxs tasdiqlanmagan"
     },
     "playbooks": {
       "title": "Birinchi liniya eslatmalari",
@@ -6736,6 +6771,22 @@
         "filters": "Ro'yxat filtrlari",
         "truncated": "Birinchi {count} ta maqola ko'rsatilgan. Qolganlarini ko'rish uchun filtrni aniqlang."
       }
+    },
+    "account": {
+      "telegram": {
+        "title": "Xabarlarni uzatish uchun Telegram",
+        "intro": "Mijozlarning shaxsiy yozishmalaridagi xabarlarni botga yuborish uchun Telegramingizni bog'lang. Bot mijoz nomidan murojaat yaratadi.",
+        "link": "Telegramni bog'lash",
+        "linked": "{account} {date} dan bog'langan.",
+        "errors": {
+          "disabled": "Telegram boti o'chirilgan.",
+          "rate_limited": "Bir soatda juda ko'p havola. Keyinroq urinib ko'ring.",
+          "unavailable": "Telegram javob bermadi. Keyinroq qaytadan urinib ko'ring."
+        },
+        "unlink": "Uzish",
+        "unlinked": "Telegram uzildi.",
+        "hint": "Telegramda bot ochiladi. «Boshlash» tugmasini bosing, so'ng bu yerga qayting."
+      }
     }
   },
   "auth": {
@@ -7217,7 +7268,8 @@
       "needStaff": "Murojaatni xodimga o'tkazdim.",
       "already": "Allaqachon hisobga olingan.",
       "invalid": "Tugma endi ishlamaydi. Murojaatni portalda oching."
-    }
+    },
+    "linkedStaff": "Tayyor: Telegram {name} xodim hisobiga bog'landi. Mijozlarning shaxsiy yozishmalaridagi xabarlarni shu yerga uzating. Agar bog'lagan siz bo'lmasangiz, «Uzish» tugmasini bosing."
   },
   "dev": {
     "title": "Komponentlar vitrinasi",
@@ -7621,7 +7673,67 @@
       "myLine": "SUP-{number} «{title}»: {status}",
       "status": "SUP-{number} «{title}»: {status}",
       "filesInPortal": "Javobga ilova qilingan fayllar portalda.",
-      "buttonPortal": "Portalda ochish"
+      "buttonPortal": "Portalda ochish",
+      "menuNew": "Yangi murojaat",
+      "menuMy": "Murojaatlarim",
+      "menuHelp": "Yordam",
+      "menuReady": "Menyu kiritish maydoni ostida: yangi murojaat, murojaatlaringiz va yordam.",
+      "help": "Savolingizni bitta xabarda yozing, rasm yoki fayl bilan ham bo'ladi.\n/new: yangi murojaat\n/my: murojaatlaringiz\n/status SUP-raqam: murojaat holati\n/lang: til\n/unlink: akkauntni uzish\n/login: portalga kirish",
+      "buttonHelpPortal": "Portaldagi yordam",
+      "linkPrompt": "Murojaatlaringizni ko'rish uchun akkauntni bog'lang: portalga kiring va sozlamalarda «Telegramni bog'lash» tugmasini bosing.",
+      "buttonLink": "Portalda bog'lash",
+      "buttonSharePhone": "Raqamni yuborish",
+      "commands": {
+        "new": "Yangi murojaat",
+        "my": "Murojaatlarim",
+        "status": "Raqam bo'yicha murojaat holati",
+        "lang": "Til",
+        "help": "Yordam",
+        "unlink": "Akkauntni uzish",
+        "login": "Portalga kirish"
+      },
+      "phonePrompt": "Yoki kiritish maydoni ostidagi tugma orqali telefon raqamingizni yuboring: raqam portalda bo'lsa, murojaatlar sizning nomingizdan yaratiladi.",
+      "newPrompt": "Savolingizni bitta xabarda yozing. Rasm yoki fayl ilova qilish mumkin.",
+      "suggest": "Bu allaqachon hal qilingan bo'lishi mumkin: «{title}»",
+      "buttonOpenSolution": "Yechimni ochish",
+      "buttonHelped": "Yordam berdi",
+      "buttonNotHelped": "Yordam bermadi",
+      "buttonNeedStaff": "Xodim kerak",
+      "deflected": "Yordam berganidan xursandmiz. Savol qaytsa, shunchaki yozing.",
+      "impactAsk": "Bu ishga qanchalik xalaqit beryapti?",
+      "impact": {
+        "blocker": "Ish to'xtab qoldi",
+        "major": "Jiddiy xalaqit beryapti",
+        "minor": "Noqulaylik",
+        "question": "Savol"
+      },
+      "aiAnswer": "Ushbu yechim mos kelishi mumkin: «{title}»",
+      "aiHelped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
+      "aiNotHelped": "Tushunarli. Savolni xodimga topshirdik. Javob shu yerga keladi.",
+      "aiNeedStaff": "Savolni xodimga topshirdik. Javob shu yerga keladi.",
+      "aiAlready": "Javob allaqachon hisobga olingan.",
+      "aiInvalid": "Bu tugma endi ishlamaydi. Murojaatni portalda oching.",
+      "phoneSaved": "Raqam portaldagi hisobingizga saqlandi.",
+      "phoneTaken": "Bu raqam portaldagi boshqa hisobga yozilgan. Agar bu xato bo'lsa, yordamga yozing.",
+      "phoneMatched": "Raqam portalda topildi. Murojaatlar sizning nomingizdan yaratiladi, ularni siz va yordam xizmati ko'radi. Murojaatlarni portalda ko'rish va bildirishnomalar olish uchun akkauntni portalda bog'lang.",
+      "phoneUnknown": "Bu raqam portalda yo'q. Xabarlar baribir yordam xizmatiga yetib boradi, xodim siz bilan bog'lanadi.",
+      "phoneNotOwn": "Bu sizning raqamingiz emas. O'z raqamingizni «Raqamni yuborish» tugmasi orqali yuboring.",
+      "forward": {
+        "help": "Mijozning shaxsiy yozishmadagi xabarini shu yerga uzating: bot uning nomidan murojaat yaratadi va murojaat raqamini yuboradi.",
+        "empty": "Yuborilgan xabarda matn yo'q. Matnli yoki izohli xabarni yuboring.",
+        "search": "Murojaat kimning nomidan yaratilsin? Inson ismi yoki tashkilot nomining bir qismini yozing.",
+        "searchNamed": "{name} dan xabar. Murojaat kimning nomidan yaratilsin? Inson ismi yoki tashkilot nomining bir qismini yozing.",
+        "choose": "Murojaat kimning nomidan yaratilishini tanlang:",
+        "option": "{person}, {org}",
+        "none": "Ro'yxatda yo'q",
+        "nothing": "Hech kim topilmadi. Boshqacha yozing yoki «Ro'yxatda yo'q» tugmasini bosing.",
+        "created": "{person} nomidan SUP-{number} murojaati yaratildi. Mijoz uchun havola: {url}",
+        "createdGuest": "«Aniqlanmaganlar» bo'limida SUP-{number} murojaati yaratildi. Uni portalda tashkilotga bog'lang.",
+        "expired": "Uzatish eskirdi. Xabarni yana bir bor uzating.",
+        "hidden": "Xabar muallifi Telegram sozlamalari bilan yashirilgan. Mijozni ism yoki tashkilot bo'yicha qidiring.",
+        "failed": "Murojaat yaratilmadi. Uni portalda yarating."
+      },
+      "createdDue": "SUP-{number} murojaati yaratildi. {due} gacha javob beramiz."
     }
   }
 }

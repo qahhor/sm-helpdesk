@@ -1,0 +1,49 @@
+import 'server-only';
+import { z } from 'zod';
+import { findOrgMember } from '../core/members';
+import { ownPhoneTx, phonesOfTx, removeOwnPhoneTx, setStaffPhoneTx } from '../core/phones';
+import { HduError } from '../error';
+import { parseInput, uuidInput } from '../input';
+import type { ClientContext } from './orgs';
+import { requireHumanStaff } from './scope';
+import type { StaffContext } from './session';
+
+// Модуль hdu, слой api: номера телефонов (веха C1, CH-08, CH-16; план C1, решение 5). Номер в карточке пользователя
+// меняет care или admin; клиент видит и удаляет свой номер в профиле. Номер хранится в виде +цифры.
+
+/** Номер в виде +цифры: от 5 до 20 цифр после удаления пробелов, скобок и дефисов. */
+export function normalizePhoneInput(raw: string): string | null {
+  const digits = raw.replace(/[\s()+-]/gu, '');
+  return /^[0-9]{5,20}$/.test(digits) ? `+${digits}` : null;
+}
+
+const phoneInput = z.object({ orgId: uuidInput, userId: uuidInput, phone: z.string().max(40) });
+
+/** Номер участника организации в карточке у сотрудника. Пустая строка снимает номер. */
+export async function setMemberPhone(ctx: StaffContext, input: unknown): Promise<void> {
+  requireHumanStaff(ctx);
+  if (ctx.actor.staffRole !== 'care' && ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
+  const data = parseInput(phoneInput, input);
+  const member = await findOrgMember(ctx.actor, data.orgId, data.userId);
+  if (!member) throw new HduError('not_found');
+  const phone = data.phone.trim() === '' ? null : normalizePhoneInput(data.phone);
+  if (data.phone.trim() !== '' && !phone) throw new HduError('phone_invalid');
+  if ((await setStaffPhoneTx(ctx.actor.userId, data.orgId, data.userId, phone)) === 'taken') throw new HduError('phone_taken');
+}
+
+/** Номера участников для таблицы карточки организации. */
+export async function memberPhones(ctx: StaffContext, userIds: string[]): Promise<Map<string, string>> {
+  requireHumanStaff(ctx);
+  return phonesOfTx(z.array(uuidInput).max(200).parse(userIds));
+}
+
+/** Свой номер в профиле "Каналы связи" (CH-16). */
+export async function getOwnPhone(ctx: ClientContext): Promise<{ phone: string; fromMessenger: boolean } | null> {
+  const found = await ownPhoneTx(ctx.actor);
+  return found ? { phone: found.phone, fromMessenger: found.source === 'messenger' } : null;
+}
+
+/** "Удалить номер" в профиле. */
+export async function removeOwnPhone(ctx: ClientContext): Promise<boolean> {
+  return removeOwnPhoneTx(ctx.actor);
+}

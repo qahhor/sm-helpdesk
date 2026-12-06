@@ -2,7 +2,8 @@
 // подделать легко, поэтому перед выдачей файл сверяется по содержимому. HTML и SVG узнаются всегда:
 // их нельзя отдавать ни под каким расширением.
 
-export const DETECTED_TYPES = ['png', 'jpeg', 'gif', 'webp', 'heic', 'pdf', 'zip', 'ole', 'mp4', 'text', 'html', 'svg', 'executable', 'unknown'] as const;
+// ogg: голосовое сообщение мессенджера (веха C1, CH-30), принимается только у сообщений из каналов.
+export const DETECTED_TYPES = ['png', 'jpeg', 'gif', 'webp', 'heic', 'pdf', 'zip', 'ole', 'mp4', 'ogg', 'text', 'html', 'svg', 'executable', 'unknown'] as const;
 export type DetectedType = (typeof DETECTED_TYPES)[number];
 
 /** Сколько первых байт достаточно для определения. */
@@ -50,6 +51,7 @@ export function sniffFileType(head: Uint8Array): DetectedType {
   if (ascii(head, 0, 5) === '%PDF-') return 'pdf';
   if (startsWith(head, [0x50, 0x4b, 0x03, 0x04]) || startsWith(head, [0x50, 0x4b, 0x05, 0x06])) return 'zip';
   if (startsWith(head, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'ole';
+  if (ascii(head, 0, 4) === 'OggS') return 'ogg';
   // Windows (MZ), Linux (ELF), macOS (Mach-O, в том числе универсальный).
   if (ascii(head, 0, 2) === 'MZ' || ascii(head, 0, 4) === '\x7fELF') return 'executable';
   for (const magic of [

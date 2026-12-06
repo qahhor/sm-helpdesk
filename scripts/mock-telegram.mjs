@@ -1,7 +1,9 @@
 // Ложный Telegram Bot API для разработки и браузерных тестов (задача 16, решение 0018). Только локально.
 //
-// Принимает POST /bot<токен>/<метод> для методов getMe, sendMessage, setWebhook, answerCallbackQuery,
-// запоминает отправленные сообщения и отдаёт их по адресу GET /__sent (DELETE /__sent очищает список).
+// Принимает POST /bot<токен>/<метод> для методов getMe, sendMessage, sendDocument, setWebhook, deleteWebhook,
+// setMyCommands, answerCallbackQuery, getFile, getUpdates (веха C1), запоминает отправленные сообщения и отдаёт их по
+// адресу GET /__sent (DELETE /__sent очищает список). Файл любого идентификатора отдаётся маленькой картинкой JPEG по
+// адресу GET /file/bot<токен>/<путь>.
 // Портал направляют сюда переменной TELEGRAM_API_URL=http://localhost:3192 (только на localhost).
 //
 // Запуск: pnpm dev:telegram
@@ -9,6 +11,8 @@ import { createServer } from 'node:http';
 
 export const MOCK_TELEGRAM_PORT = Number(process.env.MOCK_TELEGRAM_PORT ?? 3192);
 export const MOCK_BOT_USERNAME = 'smartup_hub_dev_bot';
+/** Наименьший файл JPEG: начало и конец изображения. */
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
 
 /** @typedef {{ chat_id: string; text: string; reply_markup?: unknown }} SentMessage */
 
@@ -26,6 +30,19 @@ export function startMockTelegram(port = MOCK_TELEGRAM_PORT) {
     if (url.pathname === '/__sent') {
       if (req.method === 'DELETE') sent.length = 0;
       return json(res, 200, sent);
+    }
+    if (req.method === 'GET' && /^\/file\/bot[^/]+\//.test(url.pathname)) {
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': String(JPEG.byteLength) });
+      return res.end(JPEG);
+    }
+    // Документ приходит формой: содержимое не разбирается, запоминается только факт отправки.
+    if (req.method === 'POST' && /^\/bot[^/]+\/sendDocument$/.test(url.pathname)) {
+      req.resume();
+      req.on('end', () => {
+        sent.push({ chat_id: 'document', text: '' });
+        json(res, 200, { ok: true, result: { message_id: ++messageId } });
+      });
+      return;
     }
     const match = /^\/bot[^/]+\/(\w+)$/.exec(url.pathname);
     if (req.method !== 'POST' || !match) return json(res, 404, { ok: false, description: 'Not Found' });
@@ -46,8 +63,14 @@ export function startMockTelegram(port = MOCK_TELEGRAM_PORT) {
           sent.push({ chat_id: String(data.chat_id), text: String(data.text), reply_markup: data.reply_markup });
           return json(res, 200, { ok: true, result: { message_id: ++messageId } });
         case 'setWebhook':
+        case 'deleteWebhook':
+        case 'setMyCommands':
         case 'answerCallbackQuery':
           return json(res, 200, { ok: true, result: true });
+        case 'getFile':
+          return json(res, 200, { ok: true, result: { file_id: String(data.file_id), file_size: JPEG.byteLength, file_path: `photos/${String(data.file_id).replace(/[^A-Za-z0-9_-]/g, '')}.jpg` } });
+        case 'getUpdates':
+          return json(res, 200, { ok: true, result: [] });
         default:
           return json(res, 404, { ok: false, description: 'Not Found: method not found' });
       }

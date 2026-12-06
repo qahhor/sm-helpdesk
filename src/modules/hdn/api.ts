@@ -21,6 +21,8 @@ export { type Mailer, mailDelivers, type MailKind, type MailMessage, queueMail }
 export {
   createTelegramBot,
   getTelegramBot,
+  type KeyboardButton,
+  type OutgoingFile,
   type SendOptions,
   type TelegramBot,
   TelegramError,

@@ -2,6 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { type ClientPrefs, readIdeaMailPref, readPrefs } from '@/modules/hdn/api/notifications';
 import { getTelegramLink, mySessions, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
+import { getOwnPhone } from '@/modules/hdu/api/phones';
 import { telegramLinked } from '@/modules/hdu/api/recipients';
 import { ClientChannelsForm } from '@/ui/components/ClientChannelsForm';
 import { NotificationPrefsForm } from '@/ui/components/NotificationPrefsForm';
@@ -32,6 +33,7 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
   const botOn = telegramEnabled();
   const telegramActive = botOn && (await telegramLinked(client.actor.userId));
   const link = botOn ? await getTelegramLink(client) : null;
+  const phone = botOn ? await getOwnPhone(client) : null;
   const here = `/${locale}/settings`;
   return (
     <>
@@ -41,7 +43,7 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
         status={firstParam(params.email)}
         reauth={<ReauthNotice text={t('client.settings.email.errors.stale')} label={t('client.settings.reauth')} next={here} action={reauthAction} />}
       />
-      {botOn && <ChannelsSection link={link} status={firstParam(params.telegram)} />}
+      {botOn && <ChannelsSection link={link} phone={phone} status={firstParam(params.telegram)} />}
       <ClientChannelsForm
         rows={[
           { key: 'own', label: t('common.notifications.settings.own'), ...prefs.own },

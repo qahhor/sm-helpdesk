@@ -167,7 +167,14 @@ export const ACCEPTED_TYPES: Readonly<Record<string, readonly DetectedType[]>> =
   'application/json': ['text'],
   'application/xml': ['text'],
   'video/mp4': ['mp4'],
+  'audio/ogg': ['ogg'],
 };
+
+/**
+ * Типы, которые принимаются только у сообщений из каналов (веха C1, CH-30): голосовое сообщение мессенджера. Форма
+ * портала и письмо их не принимают (перечень FR-TK-13 не меняется). Звук в модель не уходит (19.17).
+ */
+export const CHANNEL_ONLY_FILES: Readonly<Record<string, string>> = { ogg: 'audio/ogg' };
 
 /**
  * Почему файл не принят, если причину можно назвать клиенту (решение 0027, пункт 20): зашифрован (архив или

@@ -122,3 +122,19 @@ test('настоящий Telegram принимает вебхук только �
   const mock = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'http://localhost:3192' });
   expect(mock.acceptsWebhook('http://localhost:3100/api/webhooks/channels/k')).toBe(true);
 });
+
+test('настоящий Telegram не принимает кнопку-ссылку на эту машину: ссылка уходит текстом под сообщением (решение 0265)', async () => {
+  const fetch = okFetch();
+  const real = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org', fetch });
+  await real.sendMessage('777001', 'Привяжите Telegram', { linkButton: { text: 'Привязать', url: 'http://localhost:3300/ru/settings#telegram' }, choiceRows: [[{ text: 'Да', data: 'y' }]] });
+  const body = JSON.parse((fetch.mock.calls[0] as unknown as [string, Init])[1].body);
+  expect(body.text).toBe('Привяжите Telegram\n\nПривязать: http://localhost:3300/ru/settings#telegram');
+  expect(body.reply_markup).toEqual({ inline_keyboard: [[{ text: 'Да', callback_data: 'y' }]] });
+  // Ложный Bot API на этой машине и настоящий адрес портала: кнопка остаётся кнопкой.
+  const mockFetch = okFetch();
+  const mock = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'http://localhost:3192', fetch: mockFetch });
+  await mock.sendMessage('1', 'x', { linkButton: { text: 'Открыть', url: 'http://localhost:3100/ru' } });
+  expect(JSON.parse((mockFetch.mock.calls[0] as unknown as [string, Init])[1].body).reply_markup).toEqual({ inline_keyboard: [[{ text: 'Открыть', url: 'http://localhost:3100/ru' }]] });
+  expect(real.acceptsLinkButton('https://hub.smartup24.com/ru')).toBe(true);
+  expect(real.acceptsLinkButton('http://127.0.0.1:3300/ru')).toBe(false);
+});

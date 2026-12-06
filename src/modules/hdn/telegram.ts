@@ -44,6 +44,11 @@ export interface TelegramBot {
    * не подключить, обновления тогда забирает hub telegram:poll (проверка на тестовом боте, решение 0264).
    */
   acceptsWebhook(url: string): boolean;
+  /**
+   * Telegram примет кнопку-ссылку на этот адрес. Настоящий Telegram отклоняет ссылки на эту машину (localhost,
+   * 127.0.0.1): тогда sendMessage кладёт ссылку текстом под сообщением (проверка на тестовом боте, решение 0265).
+   */
+  acceptsLinkButton(url: string): boolean;
   /** Ответ на нажатие кнопки: снимает ожидание на кнопке у человека. */
   answerCallback(callbackId: string): Promise<void>;
   /** Путь файла для скачивания и его размер. Telegram отдаёт ботам файлы не больше 20 МБ. */
@@ -94,6 +99,12 @@ function replyMarkup(opts: SendOptions): Record<string, unknown> | undefined {
   return undefined;
 }
 
+function withoutLink(opts: SendOptions): SendOptions {
+  const copy = { ...opts };
+  delete copy.linkButton;
+  return copy;
+}
+
 const replyParameters = (replyTo: number | undefined) => (replyTo !== undefined ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {});
 
 function retryAfterOf(parsed: { parameters?: unknown }): number | null {
@@ -111,6 +122,16 @@ type Config = { token?: string; secret?: string; apiUrl: string; fetch?: typeof 
 
 /** Адрес настоящего Bot API: только он требует https для вебхука. Ложный Bot API на этой машине принимает любой. */
 const OFFICIAL_API = 'https://api.telegram.org';
+
+/** Адрес на этой машине: настоящий Telegram не принимает на него кнопку-ссылку ("Wrong HTTP URL"). */
+function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host.endsWith('.localhost');
+  } catch {
+    return false;
+  }
+}
 
 export function createTelegramBot(cfg: Config): TelegramBot {
   const token = cfg.token;
@@ -192,6 +213,9 @@ export function createTelegramBot(cfg: Config): TelegramBot {
     acceptsWebhook(url) {
       return cfg.apiUrl !== OFFICIAL_API || url.startsWith('https://');
     },
+    acceptsLinkButton(url) {
+      return cfg.apiUrl !== OFFICIAL_API || !isLocalUrl(url);
+    },
     async getMe() {
       if (username === null) {
         const me = await call<{ username?: unknown }>('getMe', {});
@@ -201,10 +225,12 @@ export function createTelegramBot(cfg: Config): TelegramBot {
       return { username };
     },
     async sendMessage(chatId, text, opts = {}) {
-      const markup = replyMarkup(opts);
+      // Ссылка на эту машину кнопкой не уходит (Telegram ответил бы 400): текстом под сообщением, остальное как есть.
+      const asText = opts.linkButton && cfg.apiUrl === OFFICIAL_API && isLocalUrl(opts.linkButton.url) ? opts.linkButton : null;
+      const markup = replyMarkup(asText ? withoutLink(opts) : opts);
       const result = await call('sendMessage', {
         chat_id: chatId,
-        text,
+        text: asText ? `${text}\n\n${asText.text}: ${asText.url}` : text,
         // Предпросмотр ссылок не нужен: ссылки в сообщениях бота служебные.
         link_preview_options: { is_disabled: true },
         ...replyParameters(opts.replyTo),
@@ -287,6 +313,10 @@ export class MemoryTelegramBot implements TelegramBot {
 
   acceptsWebhook(url: string): boolean {
     return !this.refuseHttpWebhook || url.startsWith('https://');
+  }
+
+  acceptsLinkButton(): boolean {
+    return true;
   }
 
   async getMe() {

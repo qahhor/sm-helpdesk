@@ -97,6 +97,9 @@ const body = z.string().overwrite(cleanUserText).trim().min(1).max(20000);
 
 export const replyInput = z.object({ number: numberInput, body, attachmentIds: z.array(z.uuid()).max(100).default([]) });
 
+/** Сообщение в онлайн-чат (веха C3, CH-36): текст, загрузки, язык нового обращения. Организация и автор из актора. */
+export const chatMessageInput = z.object({ body, attachmentIds: z.array(z.uuid()).max(100).default([]), locale: z.enum(LOCALES).default('ru') }).strict();
+
 export const reopenInput = z.object({ number: numberInput, body: optional(body) });
 
 /** Оценка 1..5, при 1-3 причина обязательна (FR-TK-11). */

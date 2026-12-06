@@ -4,7 +4,7 @@ import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { emitEventTx, readSetting, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
-import { ATTACHABLE_SCAN_STATUSES, canTransition, type CsatReason, REOPEN_DAYS_DEFAULT, REOPEN_DAYS_SETTING, type TicketStatus, type Visibility } from '../pref';
+import { ATTACHABLE_SCAN_STATUSES, canTransition, type CsatReason, REOPEN_DAYS_DEFAULT, REOPEN_DAYS_SETTING, type TicketMode, type TicketStatus, type Visibility } from '../pref';
 import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { isThanks } from './thanks';
 import { notifyTicketTx } from './notify';
@@ -13,6 +13,9 @@ import { clientTicketByNumber } from './tickets';
 // Модуль hdt, слой core: действия клиента над обращением (FR-TK-08..12). Каждое действие одной
 // транзакцией: обращение блокируется (одновременное второе нажатие видит уже новый статус), меняется
 // фиксированный набор колонок, пишутся событие истории и запись журнала аудита.
+
+/** Источник сообщения клиента в портале и виджете: политика RLS сообщений клиента принимает только эти значения. */
+export type ClientMessageSource = 'portal' | 'widget_web' | 'widget_mobile';
 
 type Locked = {
   ticketId: string;
@@ -23,6 +26,7 @@ type Locked = {
   closedOn: Date | null;
   csatScore: number | null;
   mergedIntoId: string | null;
+  mode: TicketMode;
 };
 
 /** Видимое актору обращение по номеру с блокировкой строки. Невидимое и несуществующее: not_found. */
@@ -38,6 +42,7 @@ async function lockTicket(tx: Tx, actor: ClientActor, number: number): Promise<L
         closedOn: tickets.closedOn,
         csatScore: tickets.csatScore,
         mergedIntoId: tickets.mergedIntoId,
+        mode: tickets.mode,
       })
       .from(tickets)
       .where(clientTicketByNumber(actor, number))
@@ -64,11 +69,11 @@ async function changeStatus(tx: Tx, actor: ClientActor, ticket: Locked, to: Tick
 }
 
 /** Сообщение клиента с прикреплением его загрузок. Чужая или уже прикреплённая загрузка: invalid_input. */
-async function addClientMessage(tx: Tx, actor: ClientActor, ticket: Locked, body: string, attachmentIds: string[] = [], isThanks = false): Promise<void> {
+async function addClientMessage(tx: Tx, actor: ClientActor, ticket: Locked, body: string, attachmentIds: string[] = [], isThanks = false, source: ClientMessageSource = 'portal'): Promise<string> {
   const message = (
     await tx
       .insert(ticketMessages)
-      .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: actor.userId, authorType: 'client', body, isThanks })
+      .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: actor.userId, authorType: 'client', body, isThanks, source })
       .returning({ messageId: ticketMessages.messageId })
   )[0] as { messageId: string };
   if (attachmentIds.length > 0) {
@@ -87,25 +92,28 @@ async function addClientMessage(tx: Tx, actor: ClientActor, ticket: Locked, body
     if (attached.length !== attachmentIds.length) throw new HdtError('file_unavailable');
   }
   // Событие для правил автоматизации (FR-AUTO-02): без текста сообщения. Благодарность на решённое помечена.
-  await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'client_replied', payload: { source: 'portal', ...(isThanks ? { thanks: true } : {}) } });
+  await emitEventTx(tx, { orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'client_replied', payload: { source, ...(isThanks ? { thanks: true } : {}) } });
+  return message.messageId;
 }
 
 /**
  * Ответ клиента (FR-TK-08). "Ждём вашего ответа" и "Решено" переходят в "В работе", кроме благодарности на
  * решённое (FR-TK-14, решение 0026, пункт 4). В закрытое обращение ответить нельзя: его открывают заново.
  */
-export async function replyTx(actor: ClientActor, number: number, body: string, attachmentIds: string[]): Promise<string> {
+export async function replyTx(actor: ClientActor, number: number, body: string, attachmentIds: string[], opts: { source?: ClientMessageSource } = {}): Promise<string> {
   return withActor(actor, async (tx) => {
     const ticket = await lockTicket(tx, actor, number);
     if (ticket.status === 'closed') throw new HdtError('transition_refused');
+    // Источник сообщения: где клиент написал, портал или виджет (чат C3 пишет из обоих мест; режим чата в обращении).
+    const source = opts.source ?? 'portal';
     // Благодарность на решённое (FR-TK-14, решение 15): сообщение сохраняется, обращение остаётся решённым и не
     // считается ждущим ответа. Файл в сообщении это уже не просто "спасибо": открывается заново.
     if (ticket.status === 'resolved' && attachmentIds.length === 0 && isThanks(body)) {
-      await addClientMessage(tx, actor, ticket, body, [], true);
+      await addClientMessage(tx, actor, ticket, body, [], true, source);
       await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'client_reply', actorUserId: actor.userId });
       return ticket.ticketId;
     }
-    await addClientMessage(tx, actor, ticket, body, attachmentIds);
+    await addClientMessage(tx, actor, ticket, body, attachmentIds, false, source);
     if (ticket.status === 'waiting_customer' || ticket.status === 'resolved')
       await changeStatus(tx, actor, ticket, 'in_progress', { lastClientMessageOn: new Date() });
     else await tx.update(tickets).set({ lastClientMessageOn: new Date() }).where(eq(tickets.ticketId, ticket.ticketId));

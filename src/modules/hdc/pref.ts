@@ -83,6 +83,8 @@ export const AUDIT_ACTIONS = [
   'ticket.created',
   'ticket.status_changed',
   'ticket.visibility_changed',
+  // Смена режима обращения: живой чат и обычный (веха C3, CH-36, CH-40).
+  'ticket.mode_changed',
   // Антивирус нашёл заражённый файл во вложении (решение 0027).
   'attachment.infected',
   // Загрузка справочника модулей командой hub modules:import.
@@ -495,6 +497,8 @@ export const RATE_RULES = {
   unidentifiedAckPerSender: { limit: 1, windowSec: 3600 },
   /** Сообщения из канала: 30 в минуту на отправителя в аккаунте канала (веха C0, C-T9). Сверх предела: без обращения. */
   channelPerSender: { limit: 30, windowSec: 60 },
+  /** Сообщения в онлайн-чат: 30 в минуту на пользователя, как из канала (веха C3, C-T9). */
+  chatMessagePerUser: { limit: 30, windowSec: 60 },
   /** Новые обращения из канала: 10 в час на отправителя, как из почты (веха C0, C-T9). */
   channelTicketPerSender: { limit: 10, windowSec: 3600 },
   /** Ответ отправителю "канал выключен": не чаще раза в час на диалог (CH-20). */

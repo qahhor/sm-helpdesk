@@ -6,7 +6,7 @@ import type { Tx } from '@/db/client';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
-import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, TICKET_PAGE_SIZE, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
+import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, TICKET_PAGE_SIZE, type TicketMode, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { attachments, type TicketContext, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { finalMainNumberTx } from './merged-into';
 import { timelineWindowTx } from './timeline';
@@ -41,8 +41,10 @@ export type NewTicket = {
   relatedNumber?: number;
   attachmentIds: string[];
   locale: string;
-  /** Откуда пришло обращение клиента: портал или виджет (план M6, решение 12). По умолчанию портал. */
-  source?: 'portal' | 'widget_web' | 'widget_mobile';
+  /** Откуда пришло обращение клиента: портал, виджет (план M6, решение 12) или чат (C3). По умолчанию портал. */
+  source?: 'portal' | 'widget_web' | 'widget_mobile' | 'chat';
+  /** Режим: чат создаёт обращение сразу живым (C3, CH-36). По умолчанию обычный. */
+  mode?: TicketMode;
   /** Контекст из Smartup: только у обращения из виджета. */
   context?: TicketContext | null;
 };
@@ -79,6 +81,7 @@ export async function createTicketTx(actor: ClientActor, input: NewTicket): Prom
           relatedTicketId,
           source: input.source ?? 'portal',
           context: input.context ?? null,
+          mode: input.mode ?? 'async',
         })
         .returning({ ticketId: tickets.ticketId, number: tickets.number })
     )[0] as { ticketId: string; number: number };

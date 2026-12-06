@@ -38,7 +38,9 @@ test('лишний индекс по сроку решения убран, ин�
   expect(all.hdt_tickets_i28).toMatch(/\(known_problem_id\) WHERE \(known_problem_id IS NOT NULL\)/);
   // Плюс частичный индекс по отметке "ответ уже был в знаниях" (миграция 0137, волна W9, решение 0184): только отмеченные.
   expect(all.hdt_tickets_i29).toMatch(/\(knowledge_article_id\) WHERE \(knowledge_article_id IS NOT NULL\)/);
-  expect(Object.keys(all)).toHaveLength(28);
+  // Живые чаты по линии и исполнителю (веха C3, миграция 0270): частичный, только mode = 'live'.
+  expect(all.hdt_tickets_i30).toMatch(/\(queue, assignee_id\) WHERE \(mode = 'live'::text\)/);
+  expect(Object.keys(all)).toHaveLength(29);
 });
 
 test('обычное обращение без подписи ошибки и связей входит не больше чем в 16 индексов из 25: 13 прежних, два индекса поиска по тексту и индекс даты создания для показателей (было 17 из 20)', async () => {

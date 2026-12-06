@@ -1505,6 +1505,7 @@
             "created": "Ticket created",
             "status_changed": "Ticket status changed",
             "visibility_changed": "Ticket visibility changed",
+            "mode_changed": "Ticket mode changed: chat or regular",
             "assigned": "Assignee set",
             "priority_changed": "Priority changed",
             "type_changed": "Ticket type changed",

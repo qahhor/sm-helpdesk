@@ -18,6 +18,12 @@ export const PRIORITY_BY_IMPACT: Record<Impact, Priority> = { blocker: 'p1', maj
 
 /** Статусы обращения (раздел 7.2). */
 export const TICKET_STATUSES = ['new', 'in_progress', 'waiting_customer', 'in_development', 'resolved', 'closed'] as const;
+
+/** Режим обращения (веха C3, ТЗ 19.13, CH-36): обычный или живой диалог в чате. Меняет только код. */
+export const TICKET_MODES = ['async', 'live'] as const;
+export type TicketMode = (typeof TICKET_MODES)[number];
+/** Статусы, при которых чат продолжает обращение (план C3, решение 2): решённое и закрытое не продолжаются. */
+export const CHAT_OPEN_STATUSES = ['new', 'in_progress', 'waiting_customer', 'in_development'] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 /** Разрешённые переходы статуса (раздел 7.2). Любой другой переход сервис отклоняет. */
@@ -51,7 +57,7 @@ export type TicketSource = (typeof TICKET_SOURCES)[number];
 export const AUTHOR_TYPES = ['client', 'staff', 'system', 'ai', 'agent'] as const;
 export type AuthorType = (typeof AUTHOR_TYPES)[number];
 
-export const EVENT_KINDS = ['created', 'status', 'visibility', 'rated', 'priority', 'assignee', 'queue', 'due', 'rule', 'merge', 'type', 'module', 'snooze', 'bound', 'tag', 'dev_task', 'csat_review', 'ai_state', 'ai_answer', 'ai_handoff', 'ai_feedback', 'triage_accepted', 'known_problem'] as const;
+export const EVENT_KINDS = ['created', 'status', 'visibility', 'rated', 'priority', 'assignee', 'queue', 'due', 'rule', 'merge', 'type', 'module', 'snooze', 'bound', 'tag', 'dev_task', 'csat_review', 'ai_state', 'ai_answer', 'ai_handoff', 'ai_feedback', 'triage_accepted', 'known_problem', 'mode'] as const;
 /** События, которые клиент может видеть. Остальные база принимает только внутренними (миграция 0021). */
 export const CLIENT_VISIBLE_EVENT_KINDS: readonly EventKind[] = ['created', 'status', 'visibility', 'rated', 'merge'];
 /** Кто из сотрудников ведёт обращения: product только читает (ТЗ 5.2). */

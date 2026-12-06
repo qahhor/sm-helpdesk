@@ -12,6 +12,7 @@ import type {
   IntakeChannel,
   Priority,
   PresenceMode,
+  TicketMode,
   Queue,
   ScanStatus,
   TicketSource,
@@ -109,6 +110,9 @@ export const tickets = pgTable('hdt_tickets', {
   knowledgeArticleId: uuid('knowledge_article_id'),
   knowledgeMarkedBy: uuid('knowledge_marked_by'),
   knowledgeMarkedOn: moment('knowledge_marked_on'),
+  // Режим обращения (веха C3, миграция 0270): обычный или живой чат.
+  mode: text('mode').$type<TicketMode>().notNull().default('async'),
+  modeChangedOn: moment('mode_changed_on'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {

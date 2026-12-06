@@ -5,7 +5,7 @@ import { pingDatabases, type ReadyOptions } from '@/db/ready';
 
 export { healthResponse, readyResponse } from './util';
 // Журнал аудита для экрана администратора (FR-ADM-07).
-export { AUDIT_PAGE_SIZE, AUDIT_RETENTION_YEARS, type AuditRow, cleanupAudit, listAudit } from './audit';
+export { AUDIT_EXPORT_MAX_ROWS, AUDIT_PAGE_SIZE, AUDIT_RETENTION_YEARS, type AuditRow, cleanupAudit, exportAudit, listAudit } from './audit';
 export { HdcError, isHdcError } from './error';
 // Для других модулей: запись аудита в транзакции их действия, счётчики частоты, адрес посетителя,
 // ответы обработчиков. Внутренние файлы модуля другим модулям не видны (правило линтера, проверка main, Q6).
@@ -24,7 +24,7 @@ export { type DetectedType, SNIFF_BYTES, sniffFileType } from './filetype';
 export { type QuarantineResult, scanQuarantinedImage } from './scan';
 // Настройки портала (hdc_settings).
 export { lockSettingTx, readSetting, readSettings, readSettingTx, writeSettingTx } from './settings';
-export { AUDIT_ACTIONS, type AuditAction } from './pref';
+export { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType } from './pref';
 // События предметной области (FR-AUTO-02; план M8, задача 2): запись в транзакции действия, разбор фоновой задачей.
 export {
   cleanupDomainEvents,

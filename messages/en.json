@@ -1436,6 +1436,7 @@
           "actor": "Author",
           "action": "Action",
           "object": "Object",
+          "objectId": "Object ID",
           "org": "Organization",
           "changes": "Changes",
           "ip": "Address"
@@ -1475,8 +1476,64 @@
           "kb_import_item": "Imported material",
           "kb_media": "Media library image",
           "channel_account": "Contact channel",
-          "channel_thread": "Telegram group"
+          "channel_thread": "Telegram group",
+          "sender": "Email sender",
+          "retention": "Retention period",
+          "setting": "Setting",
+          "outbox": "Outgoing message",
+          "search": "Search",
+          "audit_log": "Audit log",
+          "channel_secret": "Channel secret",
+          "agent_report": "AI staff report",
+          "candidate": "Solution candidate",
+          "code_analysis": "Code analysis",
+          "code_entry": "Code knowledge entry",
+          "code_module_note": "Module note from code",
+          "code_scan": "Code scan",
+          "solution": "Solution",
+          "solution_file": "Solution file",
+          "article": "Article",
+          "kb_space": "Knowledge base space",
+          "kb_section": "Knowledge base section",
+          "kb_tag": "Article tag",
+          "kb_template": "Article template",
+          "kb_staff_note": "Staff note on article",
+          "kb_reusable_block": "Reusable block",
+          "kb_gap": "Knowledge base gap",
+          "kb_glossary_term": "Glossary term",
+          "kb_release": "Release",
+          "idea": "Idea",
+          "idea_attachment": "Idea file",
+          "idea_comment": "Idea comment",
+          "idea_cycle": "Idea of the month selection",
+          "problem": "Known problem",
+          "known_problem": "Known problem",
+          "announcement": "Announcement"
         },
+        "actionGroups": {
+          "tickets": "Tickets",
+          "people": "People and access",
+          "knowledge": "Knowledge base and solutions",
+          "ideas": "Ideas",
+          "problems": "Problems and announcements",
+          "automation": "Rules and replies",
+          "settings": "Settings and channels",
+          "agents": "AI staff",
+          "other": "Other"
+        },
+        "object": "Object",
+        "objectHint": "Ticket number (SUP-1234) or an ID from a log row",
+        "showReads": "Show views and downloads",
+        "objectHistory": "All entries for the object",
+        "export": "Export to CSV",
+        "exportHint": "Up to {count} entries for the current filters. The export is logged too.",
+        "exportErrors": {
+          "stale_session": "Sign in again to export: confirmation lasts 15 minutes.",
+          "rate_limited": "No more than 10 exports per hour. Try again later.",
+          "invalid_input": "Check the filters: dates and values."
+        },
+        "exportTruncated": "The first {count} entries are shown. Narrow the period to export the rest.",
+        "reauth": "Sign in again",
         "none": "none",
         "empty": "No entries for the selected period.",
         "invalid": "Check the filters: dates and values.",
@@ -1829,6 +1886,9 @@
             "group_linked": "Telegram group linked to an organization",
             "group_unlinked": "Telegram group unlinked",
             "group_changed": "Bot language in a group changed"
+          },
+          "audit": {
+            "exported": "Audit log exported to CSV"
           }
         },
         "words": {
@@ -1904,7 +1964,9 @@
           "purpose": "Purpose",
           "reason": "Reason",
           "replaced": "replaced",
-          "not_sent": "event not sent"
+          "not_sent": "event not sent",
+          "rows": "Rows",
+          "filters": "Filters"
         }
       },
       "sla": {

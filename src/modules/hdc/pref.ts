@@ -388,9 +388,36 @@ export const AUDIT_ACTIONS = [
   'kb.export_status',
   'kb.release_published',
   'kb.release_draft_saved',
+  // Выгрузка журнала аудита администратором (аудит удобства 06.12.2026, А6; решение 0290).
+  'audit.exported',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * Виды объектов журнала аудита. Закрытый перечень, как у действий: запись с другим видом отклоняется, экран журнала
+ * отбирает по любому виду из перечня (аудит удобства 06.12.2026, А1; решение 0290). Новый вид добавляется сюда и
+ * подписью в messages (agent.settings.audit.objectTypes).
+ */
+export const AUDIT_OBJECT_TYPES = [
+  'staff', 'server', 'membership', 'invitation', 'user', 'session', 'organization', 'sender', 'retention', 'setting',
+  'ticket', 'attachment', 'module', 'sla_policy', 'business_calendar', 'playbook', 'reply_template', 'tag', 'rule',
+  'webhook', 'webhook_secret', 'macro', 'dev_task', 'metrics', 'ops_backup', 'outbox', 'search', 'audit_log',
+  'channel_account', 'channel_secret', 'channel_thread',
+  'agent_token', 'agent_report', 'candidate', 'code_analysis', 'code_entry', 'code_module_note', 'code_scan',
+  'solution', 'solution_file', 'article', 'kb_space', 'kb_section', 'kb_tag', 'kb_template', 'kb_staff_note',
+  'kb_reusable_block', 'kb_media', 'kb_gap', 'kb_glossary_term', 'kb_export', 'kb_import', 'kb_import_item', 'kb_release',
+  'idea', 'idea_attachment', 'idea_comment', 'idea_cycle',
+  'problem', 'known_problem', 'announcement',
+] as const;
+
+export type AuditObjectType = (typeof AUDIT_OBJECT_TYPES)[number];
+
+/**
+ * Чтения в журнале: след просмотра, а не изменение. Экран журнала по умолчанию их не показывает, они видны флажком
+ * или отбором по самому действию (аудит удобства 06.12.2026, А5).
+ */
+export const AUDIT_READ_ACTIONS = ['ticket.viewed_by_staff', 'attachment.downloaded_by_staff', 'solution.text_read'] as const satisfies readonly AuditAction[];
 
 /**
  * Наименьшая длина текста в поиске (аудит 23.11.2026, находка P9). Запрос короче совпадает почти со всем и не может
@@ -452,6 +479,8 @@ export const RATE_RULES = {
   trackerWebhookPerIp: { limit: 600, windowSec: 60 },
   /** Выгрузка показателей в CSV (веха M8, решение 16): 20 в час на сотрудника. Каждая выгрузка читает до 50 тысяч обращений. */
   metricsExportPerUser: { limit: 20, windowSec: 3600 },
+  /** Выгрузка журнала аудита: 10 в час на администратора (аудит удобства 06.12.2026, А6). */
+  auditExportPerUser: { limit: 10, windowSec: 3600 },
   /** Выгрузка статьи или раздела базы знаний (K7, решение 0253): 30 в час на пользователя, каждая занимает очередь export. */
   kbExportPerUser: { limit: 30, windowSec: 3600 },
   /** Неудачные проверки токена сервера MCP с адреса (план M8b, решение 12): 30 за 10 минут, как одноразовые ссылки. */

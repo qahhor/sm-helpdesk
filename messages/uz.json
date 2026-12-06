@@ -1436,6 +1436,7 @@
           "actor": "Muallif",
           "action": "Amal",
           "object": "Obyekt",
+          "objectId": "Obyekt identifikatori",
           "org": "Tashkilot",
           "changes": "O'zgarishlar",
           "ip": "Manzil"
@@ -1475,8 +1476,64 @@
           "kb_import_item": "Import materiali",
           "kb_media": "Media kutubxonasi rasmi",
           "channel_account": "Aloqa kanali",
-          "channel_thread": "Telegram guruhi"
+          "channel_thread": "Telegram guruhi",
+          "sender": "Xat yuboruvchi",
+          "retention": "Saqlash muddati",
+          "setting": "Sozlama",
+          "outbox": "Chiquvchi xabar",
+          "search": "Qidiruv",
+          "audit_log": "Audit jurnali",
+          "channel_secret": "Kanal maxfiy kaliti",
+          "agent_report": "AI-xodim hisoboti",
+          "candidate": "Yechimga nomzod",
+          "code_analysis": "Kod tahlili",
+          "code_entry": "Koddan olingan bilim yozuvi",
+          "code_module_note": "Koddan olingan modul eslatmasi",
+          "code_scan": "Kod tekshiruvi",
+          "solution": "Yechim",
+          "solution_file": "Yechim fayli",
+          "article": "Maqola",
+          "kb_space": "Ma'lumotnoma bo'limi",
+          "kb_section": "Ma'lumotnoma kichik bo'limi",
+          "kb_tag": "Maqola belgisi",
+          "kb_template": "Maqola shabloni",
+          "kb_staff_note": "Maqolaga xodim eslatmasi",
+          "kb_reusable_block": "Qayta ishlatiladigan blok",
+          "kb_gap": "Ma'lumotnomadagi bo'shliq",
+          "kb_glossary_term": "Lug'at atamasi",
+          "kb_release": "Reliz",
+          "idea": "G'oya",
+          "idea_attachment": "G'oya fayli",
+          "idea_comment": "G'oyaga izoh",
+          "idea_cycle": "Oy g'oyasi tanlovi",
+          "problem": "Ma'lum muammo",
+          "known_problem": "Ma'lum muammo",
+          "announcement": "E'lon"
         },
+        "actionGroups": {
+          "tickets": "Murojaatlar",
+          "people": "Odamlar va kirish",
+          "knowledge": "Ma'lumotnoma va yechimlar",
+          "ideas": "G'oyalar",
+          "problems": "Muammolar va e'lonlar",
+          "automation": "Qoidalar va javoblar",
+          "settings": "Sozlamalar va kanallar",
+          "agents": "AI-xodimlar",
+          "other": "Boshqa"
+        },
+        "object": "Obyekt",
+        "objectHint": "Murojaat raqami (SUP-1234) yoki jurnal qatoridagi identifikator",
+        "showReads": "Ko'rishlar va yuklab olishlarni ko'rsatish",
+        "objectHistory": "Obyektning barcha yozuvlari",
+        "export": "CSV ga yuklab olish",
+        "exportHint": "Joriy filtrlar bo'yicha {count} tagacha yozuv. Yuklab olish ham jurnalga yoziladi.",
+        "exportErrors": {
+          "stale_session": "Yuklab olish uchun qaytadan kiring: tasdiq 15 daqiqa amal qiladi.",
+          "rate_limited": "Soatiga 10 tadan ko'p yuklab olib bo'lmaydi. Keyinroq urinib ko'ring.",
+          "invalid_input": "Filtrlarni tekshiring: sanalar va qiymatlar."
+        },
+        "exportTruncated": "Birinchi {count} ta yozuv ko'rsatildi. Qolganini yuklab olish uchun davrni qisqartiring.",
+        "reauth": "Qaytadan kirish",
         "none": "yo'q",
         "empty": "Tanlangan davr uchun yozuvlar yo'q.",
         "invalid": "Filtrlarni tekshiring: sanalar va qiymatlar.",
@@ -1829,6 +1886,9 @@
             "group_linked": "Telegram guruhi tashkilotga bog'landi",
             "group_unlinked": "Telegram guruhi tashkilotdan uzildi",
             "group_changed": "Guruhdagi bot tili o'zgartirildi"
+          },
+          "audit": {
+            "exported": "Audit jurnali CSV ga yuklab olindi"
           }
         },
         "words": {
@@ -1904,7 +1964,9 @@
           "purpose": "Maqsad",
           "reason": "Sabab",
           "replaced": "yangisi bilan almashtirildi",
-          "not_sent": "hodisa yuborilmadi"
+          "not_sent": "hodisa yuborilmadi",
+          "rows": "Qatorlar",
+          "filters": "Filtrlar"
         }
       },
       "sla": {

@@ -1,9 +1,9 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
-import { type Locale, TIME_ZONE } from '@/i18n/locales';
+import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
-import { AUDIT_ACTIONS, isHdcError } from '@/modules/hdc/api';
+import { AUDIT_EXPORT_MAX_ROWS, AUDIT_OBJECT_TYPES, isHdcError } from '@/modules/hdc/api';
 import { listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
@@ -15,29 +15,16 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../sections';
 import { firstParam } from '@/lib/search-params';
 import { diffLines } from './diff';
+import { auditActionGroups } from './groups';
+import { auditInput, readAuditFilters } from './query';
 import { Select } from '@/ui/components/select';
 
 export const generateMetadata = localizedTitle('agent.settings.audit.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
-const OBJECT_TYPES = ['staff', 'server', 'membership', 'invitation', 'user', 'session', 'organization', 'ticket', 'attachment', 'module', 'sla_policy', 'business_calendar', 'rule', 'webhook', 'macro', 'dev_task', 'metrics', 'ops_backup', 'agent_token', 'kb_export', 'kb_import', 'kb_import_item', 'kb_media', 'channel_account', 'channel_thread'] as const;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** Дата из поля формы как начало или конец дня в часовом поясе портала. */
-function dayBoundary(date: string | undefined, end: boolean): string | undefined {
-  if (!date || !DATE.test(date)) return undefined;
-  const zone = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, timeZoneName: 'longOffset' })
-    .formatToParts(new Date(`${date}T12:00:00Z`))
-    .find((part) => part.type === 'timeZoneName')?.value;
-  const offset = zone && zone !== 'GMT' ? zone.replace('GMT', '') : 'Z';
-  return `${date}T${end ? '23:59:59.999' : '00:00:00'}${offset}`;
-}
-
-/** Дата семь дней назад для поля "С": так видно, какой период показан по умолчанию. */
-function weekAgo(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date(Date.now() - 7 * 86400e3));
-}
+const OBJECT_TYPES = AUDIT_OBJECT_TYPES;
+const EXPORT_ERRORS = ['stale_session', 'rate_limited', 'invalid_input'] as const;
 
 // Журнал аудита (FR-ADM-07): только admin, от новых к старым, по 50 строк. Кнопок изменения и удаления нет:
 // прав на них нет ни у одной роли приложения. Отбор по автору и организации ставится ссылкой из строки.
@@ -50,34 +37,21 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
   // Поля и коды значений словами интерфейса; неизвестное как есть (проверка main, Q14).
   const word = (raw: string) => (/^[A-Za-z_][A-Za-z0-9_]*$/.test(raw) && ta.has(`words.${raw}`) ? ta(`words.${raw}`) : raw);
 
-  const filters = {
-    from: firstParam(query.from) ?? weekAgo(),
-    to: firstParam(query.to) ?? '',
-    action: firstParam(query.action) ?? '',
-    type: firstParam(query.type) ?? '',
-    actor: firstParam(query.actor) ?? '',
-    org: firstParam(query.org) ?? '',
-  };
+  const filters = readAuditFilters(query);
   const cursor = firstParam(query.cursor);
+  const exportError = EXPORT_ERRORS.find((code) => code === firstParam(query.exportError));
   let page: Awaited<ReturnType<typeof listAuditNamed>> | null = null;
   try {
-    page = await listAuditNamed(staff, {
-      from: dayBoundary(filters.from, false),
-      to: dayBoundary(filters.to, true),
-      action: filters.action || undefined,
-      objectType: filters.type || undefined,
-      actorId: filters.actor || undefined,
-      orgId: filters.org || undefined,
-      cursor,
-    });
+    page = await listAuditNamed(staff, { ...(await auditInput(staff.actor, filters)), cursor });
   } catch (error) {
     if (!isHdcError(error) || error.code !== 'invalid_input') throw error;
   }
   /** Адрес журнала с текущими фильтрами и изменениями. */
-  const hrefWith = (changes: Record<string, string | undefined>) => {
+  const hrefWith = (changes: Record<string, string | undefined>, path = '/agent/settings/audit') => {
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries({ ...filters, ...changes })) if (value) params.set(key, value);
-    return `/agent/settings/audit?${params}`;
+    const current = { ...filters, reads: filters.reads ? 'show' : '' };
+    for (const [key, value] of Object.entries({ ...current, ...changes })) if (value) params.set(key, value);
+    return `${path}?${params}`;
   };
   const actorFilterName = filters.actor ? page?.items.find((row) => row.actorId === filters.actor)?.actorName ?? filters.actor : null;
   const orgFilterName = filters.org ? page?.items.find((row) => row.orgId === filters.org)?.orgName ?? filters.org : null;
@@ -110,10 +84,15 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
             <Label htmlFor="audit-action">{ta('action')}</Label>
             <Select id="audit-action" name="action" defaultValue={filters.action}>
               <option value="">{ta('allActions')}</option>
-              {AUDIT_ACTIONS.map((action) => (
-                <option key={action} value={action}>
-                  {ta(`actions.${action}`)}
-                </option>
+              {/* Действия по разделам вместо списка из сотен пунктов (аудит 06.12.2026, А2). */}
+              {auditActionGroups().map((group) => (
+                <optgroup key={group.key} label={ta(`actionGroups.${group.key}`)}>
+                  {group.actions.map((action) => (
+                    <option key={action} value={action}>
+                      {ta(`actions.${action}`)}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </Select>
           </div>
@@ -128,13 +107,42 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
               ))}
             </Select>
           </div>
+          <div className="flex flex-col gap-1 tablet:col-span-2">
+            <Label htmlFor="audit-object">{ta('object')}</Label>
+            <Input id="audit-object" name="object" defaultValue={filters.object} maxLength={200} aria-describedby="audit-object-hint" />
+            <p id="audit-object-hint" className="text-sm text-secondary-foreground">
+              {ta('objectHint')}
+            </p>
+          </div>
+          <label className="inline-flex min-h-control items-center gap-3 tablet:col-span-2">
+            <input type="checkbox" name="reads" value="show" defaultChecked={filters.reads} className="size-5 shrink-0 accent-primary" />
+            {ta('showReads')}
+          </label>
           <div className="flex flex-wrap gap-2 tablet:col-span-2 desktop:col-span-4">
             <Button type="submit">{ta('show')}</Button>
             <Link href="/agent/settings/audit" className={buttonVariants({ variant: 'secondary' })}>
               {ta('reset')}
             </Link>
+            {/* Выгрузка по тем же отборам (аудит 06.12.2026, А6): обычная ссылка без download, чтобы отказ (свежий вход, предел) вернул на эту страницу с ошибкой, а файл отдал заголовок attachment. */}
+            <a href={hrefWith({ cursor: undefined }, `/${locale}/agent/settings/audit/export`)} className={buttonVariants({ variant: 'secondary' })}>
+              {ta('export')}
+            </a>
           </div>
+          <p className="text-sm text-secondary-foreground tablet:col-span-2 desktop:col-span-4">{ta('exportHint', { count: AUDIT_EXPORT_MAX_ROWS })}</p>
         </form>
+        {exportError && (
+          <Alert tone="danger">
+            {ta(`exportErrors.${exportError}`)}
+            {exportError === 'stale_session' && (
+              <>
+                {' '}
+                <a href={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/audit`)}`} className="font-semibold underline">
+                  {ta('reauth')}
+                </a>
+              </>
+            )}
+          </Alert>
+        )}
 
         {(actorFilterName || orgFilterName) && (
           <div className="flex flex-wrap gap-3 text-sm">
@@ -199,7 +207,15 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
                     </td>
                     <td className={`${cell} wrap-anywhere`}>
                       {(OBJECT_TYPES as readonly string[]).includes(row.objectType) ? ta(`objectTypes.${row.objectType}`) : row.objectType}
-                      {row.objectId && <span className="block text-xs text-secondary-foreground">{row.objectId}</span>}
+                      {row.objectId && (
+                        <Link
+                          href={hrefWith({ object: row.objectId, type: undefined, action: undefined, cursor: undefined, reads: 'show' })}
+                          className="block text-xs text-link underline-offset-2 hover:underline"
+                          title={ta('objectHistory')}
+                        >
+                          {row.objectId}
+                        </Link>
+                      )}
                     </td>
                     <td className={cell}>
                       {row.orgId ? (

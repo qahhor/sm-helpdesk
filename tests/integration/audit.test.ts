@@ -3,7 +3,7 @@ import { withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/audit';
 import { listAudit } from '@/modules/hdc/api';
-import { listAuditNamed } from '@/modules/hdu/api/audit-view';
+import { exportAuditNamed, listAuditNamed } from '@/modules/hdu/api/audit-view';
 import { staffCtx } from './helpers/auth';
 import { admin, agentL1, asActor, clientA, pools, system } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -143,6 +143,45 @@ test('список журнала фильтруется и листается �
   await expect(listAudit(staffCtx(f.care), {})).rejects.toMatchObject({ code: 'forbidden' });
   await expect(listAudit(ctx, { action: 'drop table' })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(listAudit(ctx, { cursor: 'не курсор' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('неизвестный вид объекта в журнал не попадает (аудит 06.12.2026, А1)', async () => {
+  await expect(withActor(admin, (tx) => writeAudit(tx, { action: 'server.added', objectType: 'made_up' as never }))).rejects.toThrow();
+  expect((await pools.root.query('select 1 from hdc_audit_log')).rowCount).toBe(0);
+});
+
+test('чтения по умолчанию скрыты, показываются по отбору; отбор по объекту (аудит 06.12.2026, А3, А5)', async () => {
+  const f = await seedTwoOrgs();
+  const ctx = staffCtx(f.adminStaff);
+  await withActor(f.adminStaff.actor, async (tx) => {
+    await writeAudit(tx, { action: 'ticket.viewed_by_staff', objectType: 'ticket', objectId: 'reads-t1' });
+    await writeAudit(tx, { action: 'ticket.status_changed', objectType: 'ticket', objectId: 'reads-t1', diff: { from: 'new', to: 'in_progress' } });
+    await writeAudit(tx, { action: 'attachment.downloaded_by_staff', objectType: 'attachment', objectId: 'reads-a1' });
+    await writeAudit(tx, { action: 'server.added', objectType: 'server', objectId: 'reads-s1' });
+  });
+  const ids = (page: Awaited<ReturnType<typeof listAudit>>) => page.items.map((row) => `${row.action}:${row.objectId}`).sort();
+  expect(ids(await listAudit(ctx, {}))).toEqual(['server.added:reads-s1', 'ticket.status_changed:reads-t1']);
+  expect(ids(await listAudit(ctx, { reads: 'show' }))).toHaveLength(4);
+  // Отбор по самому действию чтения показывает его и без флажка.
+  expect(ids(await listAudit(ctx, { action: 'ticket.viewed_by_staff' }))).toEqual(['ticket.viewed_by_staff:reads-t1']);
+  expect(ids(await listAudit(ctx, { objectId: 'reads-t1', reads: 'show' }))).toEqual(['ticket.status_changed:reads-t1', 'ticket.viewed_by_staff:reads-t1']);
+  await expect(listAudit(ctx, { reads: 'all' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+test('выгрузка журнала: только администратор со свежим входом, по отборам, сама пишется в журнал (аудит 06.12.2026, А6)', async () => {
+  const f = await seedTwoOrgs();
+  await withActor(f.adminStaff.actor, async (tx) => {
+    await writeAudit(tx, { action: 'server.added', objectType: 'server', objectId: 'exp-s1' });
+    await writeAudit(tx, { action: 'server.disabled', objectType: 'server', objectId: 'exp-s2' });
+  });
+  const fresh = staffCtx(f.adminStaff);
+  const out = await exportAuditNamed(fresh, { action: 'server.added' });
+  expect(out.items.map((row) => row.objectId)).toEqual(['exp-s1']);
+  expect(out.truncated).toBe(false);
+  const logged = await pools.root.query(`select action, diff from hdc_audit_log where action = 'audit.exported'`);
+  expect(logged.rows).toEqual([{ action: 'audit.exported', diff: { rows: 1, filters: { action: 'server.added' } } }]);
+  await expect(exportAuditNamed({ ...staffCtx(f.adminStaff), freshAuthAt: new Date(Date.now() - 3600e3) }, {})).rejects.toMatchObject({ code: 'stale_session' });
+  await expect(exportAuditNamed(staffCtx(f.care), {})).rejects.toMatchObject({ code: 'forbidden' });
 });
 
 test('строка журнала называет автора и организацию, период по умолчанию последние 7 дней', async () => {

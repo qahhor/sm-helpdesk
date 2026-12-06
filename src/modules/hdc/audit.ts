@@ -1,11 +1,14 @@
 import 'server-only';
 import { isIP } from 'node:net';
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, notInArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { HdcError } from './error';
-import { AUDIT_ACTIONS, type AuditAction } from './pref';
+import { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType, RATE_RULES } from './pref';
+import { consumeRateLimit } from './rate-limit';
+import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './staff-session';
+import { rateKey } from './util';
 import { auditLog } from './schema';
 
 // Журнал аудита (ТЗ 14.3). Запись делается в транзакции самого действия: откатилось действие,
@@ -13,8 +16,8 @@ import { auditLog } from './schema';
 
 export type AuditEntry = {
   action: AuditAction;
-  /** Вид объекта: staff, server, membership, invitation, user, session. */
-  objectType: string;
+  /** Вид объекта из закрытого перечня AUDIT_OBJECT_TYPES (аудит удобства 06.12.2026, А1). */
+  objectType: AuditObjectType;
   objectId?: string;
   /** Организация клиента, которой касается действие. */
   orgId?: string;
@@ -24,6 +27,7 @@ export type AuditEntry = {
 };
 
 const KNOWN_ACTIONS: ReadonlySet<string> = new Set(AUDIT_ACTIONS);
+const KNOWN_OBJECT_TYPES: ReadonlySet<string> = new Set(AUDIT_OBJECT_TYPES);
 // Слова, под которыми в журнал мог бы попасть секрет. Имя поля делится на слова (camelCase, snake_case,
 // дефисы), поле со словом из списка отклоняется на любой глубине. Отдельные слова, а не подстроки:
 // код сервера (code) и состояние passive секретами не являются (проверка main, Q4).
@@ -54,6 +58,7 @@ function hasSecretKey(value: unknown): boolean {
 /** Добавляет запись в журнал аудита внутри транзакции действия (withActor или withIdentity). */
 export async function writeAudit(tx: Tx, entry: AuditEntry): Promise<void> {
   if (!KNOWN_ACTIONS.has(entry.action)) throw new Error('Журнал аудита: неизвестное действие');
+  if (!KNOWN_OBJECT_TYPES.has(entry.objectType)) throw new Error('Журнал аудита: неизвестный вид объекта');
   if (entry.diff !== undefined) {
     if (hasSecretKey(entry.diff)) throw new Error('Журнал аудита: в описании изменения есть поле, похожее на секрет');
     if (JSON.stringify(entry.diff).length > MAX_DIFF_CHARS)
@@ -101,6 +106,8 @@ const auditQuery = z
     objectType: z.string().regex(/^[a-z_]{1,40}$/).optional(),
     objectId: z.string().trim().min(1).max(200).optional(),
     orgId: z.uuid().optional(),
+    // Чтения (просмотр обращения, скачивание вложения) по умолчанию скрыты; show показывает их (аудит 06.12.2026, А5).
+    reads: z.literal('show').optional(),
     // Курсор: идентификатор последней строки прошлой страницы.
     cursor: z.uuid().optional(),
   })
@@ -114,14 +121,29 @@ const auditQuery = z
  */
 export async function listAudit(ctx: { actor: Actor }, input: unknown): Promise<{ items: AuditRow[]; nextCursor: string | null }> {
   if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
+  const q = parseAuditQuery(input);
+  const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, auditWhere(q), AUDIT_PAGE_SIZE + 1));
+  const items = rows.slice(0, AUDIT_PAGE_SIZE);
+  return { items, nextCursor: rows.length > AUDIT_PAGE_SIZE ? (items.at(-1)?.auditId ?? null) : null };
+}
+
+type AuditQuery = z.infer<typeof auditQuery>;
+
+function parseAuditQuery(input: unknown): AuditQuery {
   const parsed = auditQuery.safeParse(input ?? {});
   if (!parsed.success) throw new HdcError('invalid_input');
-  const q = parsed.data;
+  return parsed.data;
+}
+
+/** Условие отбора журнала: одно и то же для страницы и выгрузки. */
+function auditWhere(q: AuditQuery) {
   const from = q.from ?? new Date(Date.now() - DEFAULT_PERIOD_MS);
-  const where = and(
+  return and(
     gte(auditLog.createdOn, from),
     q.to ? lte(auditLog.createdOn, q.to) : undefined,
     q.action ? eq(auditLog.action, q.action) : undefined,
+    // Чтения скрыты, если их не просят флажком; отбор по самому действию чтения показывает его и без флажка.
+    !q.action && q.reads !== 'show' ? notInArray(auditLog.action, [...AUDIT_READ_ACTIONS]) : undefined,
     q.actorId ? eq(auditLog.actorId, q.actorId) : undefined,
     q.objectType ? eq(auditLog.objectType, q.objectType) : undefined,
     q.objectId ? eq(auditLog.objectId, q.objectId) : undefined,
@@ -131,28 +153,53 @@ export async function listAudit(ctx: { actor: Actor }, input: unknown): Promise<
       ? sql`(${auditLog.createdOn}, ${auditLog.auditId}) < (select c.created_on, c.audit_id from hdc_audit_log c where c.audit_id = ${q.cursor})`
       : undefined,
   );
-  const rows = await withActor(ctx.actor, (tx) =>
-    tx
-      .select({
-        auditId: auditLog.auditId,
-        createdOn: auditLog.createdOn,
-        actorType: auditLog.actorType,
-        actorId: auditLog.actorId,
-        action: auditLog.action,
-        objectType: auditLog.objectType,
-        objectId: auditLog.objectId,
-        orgId: auditLog.orgId,
-        diff: auditLog.diff,
-        ip: sql<string | null>`host(${auditLog.ip})`,
-      })
-      .from(auditLog)
-      .where(where)
-      .orderBy(desc(auditLog.createdOn), desc(auditLog.auditId))
-      .limit(AUDIT_PAGE_SIZE + 1),
-  );
-  const items = rows.slice(0, AUDIT_PAGE_SIZE).map((row) => ({ ...row, action: row.action as AuditAction, diff: row.diff ?? null }));
-  return { items, nextCursor: rows.length > AUDIT_PAGE_SIZE ? (items.at(-1)?.auditId ?? null) : null };
 }
+
+async function selectAuditTx(tx: Tx, where: ReturnType<typeof auditWhere>, limit: number): Promise<AuditRow[]> {
+  const rows = await tx
+    .select({
+      auditId: auditLog.auditId,
+      createdOn: auditLog.createdOn,
+      actorType: auditLog.actorType,
+      actorId: auditLog.actorId,
+      action: auditLog.action,
+      objectType: auditLog.objectType,
+      objectId: auditLog.objectId,
+      orgId: auditLog.orgId,
+      diff: auditLog.diff,
+      ip: sql<string | null>`host(${auditLog.ip})`,
+    })
+    .from(auditLog)
+    .where(where)
+    .orderBy(desc(auditLog.createdOn), desc(auditLog.auditId))
+    .limit(limit);
+  return rows.map((row) => ({ ...row, action: row.action as AuditAction, diff: row.diff ?? null }));
+}
+
+/** Строк в одной выгрузке журнала. */
+export const AUDIT_EXPORT_MAX_ROWS = 10_000;
+
+/**
+ * Выгрузка журнала по тем же отборам, что и экран (аудит удобства 06.12.2026, А6; решение 0290): только администратор,
+ * вход не старше 15 минут, не больше 10 выгрузок в час, не больше AUDIT_EXPORT_MAX_ROWS строк. Сама выгрузка пишется в
+ * журнал в той же транзакции: число строк и отборы, без содержимого строк.
+ */
+export async function exportAudit(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<{ items: AuditRow[]; truncated: boolean }> {
+  if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
+  if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HdcError('stale_session');
+  // Выгрузка идёт с начала отбора: курсор страницы экрана не учитывается.
+  const q: AuditQuery = { ...parseAuditQuery(input), cursor: undefined };
+  const limit = await consumeRateLimit(rateKey('audit-export:user', ctx.actor.userId), RATE_RULES.auditExportPerUser, now);
+  if (!limit.allowed) throw new HdcError('rate_limited');
+  const filters = Object.fromEntries(Object.entries(q).filter(([, value]) => value !== undefined).map(([key, value]) => [key, value instanceof Date ? value.toISOString() : value]));
+  return withActor(ctx.actor, async (tx) => {
+    const rows = await selectAuditTx(tx, auditWhere(q), AUDIT_EXPORT_MAX_ROWS + 1);
+    const items = rows.slice(0, AUDIT_EXPORT_MAX_ROWS);
+    await writeAudit(tx, { action: 'audit.exported', objectType: 'audit_log', diff: { rows: items.length, filters } });
+    return { items, truncated: rows.length > AUDIT_EXPORT_MAX_ROWS };
+  });
+}
+
 
 /** Срок хранения журнала аудита, лет (ТЗ 14.6; решение владельца 24.11.2026). Тот же срок стоит в политике базы. */
 export const AUDIT_RETENTION_YEARS = 3;

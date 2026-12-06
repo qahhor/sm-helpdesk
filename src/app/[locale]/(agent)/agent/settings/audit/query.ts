@@ -1,0 +1,58 @@
+import type { StaffActor } from '@/db/with-actor';
+import { TIME_ZONE } from '@/i18n/locales';
+import { firstParam } from '@/lib/search-params';
+import { liveTicketId } from '@/modules/hdt/api/live';
+
+// Отборы журнала аудита из адреса страницы: одни и те же для экрана и выгрузки (аудит удобства 06.12.2026, А3, А6).
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TICKET_NUMBER = /^(?:SUP-)?\d{1,12}$/i;
+
+export type AuditFilters = { from: string; to: string; action: string; type: string; actor: string; org: string; object: string; reads: boolean };
+
+/** Дата из поля формы как начало или конец дня в часовом поясе портала. */
+function dayBoundary(date: string | undefined, end: boolean): string | undefined {
+  if (!date || !DATE.test(date)) return undefined;
+  const zone = new Intl.DateTimeFormat('en-US', { timeZone: TIME_ZONE, timeZoneName: 'longOffset' })
+    .formatToParts(new Date(`${date}T12:00:00Z`))
+    .find((part) => part.type === 'timeZoneName')?.value;
+  const offset = zone && zone !== 'GMT' ? zone.replace('GMT', '') : 'Z';
+  return `${date}T${end ? '23:59:59.999' : '00:00:00'}${offset}`;
+}
+
+/** Дата семь дней назад для поля "С": так видно, какой период показан по умолчанию. */
+function weekAgo(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(new Date(Date.now() - 7 * 86400e3));
+}
+
+export function readAuditFilters(query: Record<string, string | string[] | undefined>): AuditFilters {
+  return {
+    from: firstParam(query.from) ?? weekAgo(),
+    to: firstParam(query.to) ?? '',
+    action: firstParam(query.action) ?? '',
+    type: firstParam(query.type) ?? '',
+    actor: firstParam(query.actor) ?? '',
+    org: firstParam(query.org) ?? '',
+    object: (firstParam(query.object) ?? '').trim().slice(0, 200),
+    reads: firstParam(query.reads) === 'show',
+  };
+}
+
+/**
+ * Ввод для listAudit и exportAudit. Объект: номер обращения (SUP-1234 или 1234) переводится в идентификатор
+ * обращения запросом от актора (RLS), остальное идёт как есть. Номер, которого нет, даёт отбор без совпадений.
+ */
+export async function auditInput(actor: StaffActor, filters: AuditFilters): Promise<Record<string, string | undefined>> {
+  let objectId: string | undefined = filters.object || undefined;
+  if (objectId && TICKET_NUMBER.test(objectId)) objectId = (await liveTicketId(actor, objectId)) ?? `missing:${objectId}`;
+  return {
+    from: dayBoundary(filters.from, false),
+    to: dayBoundary(filters.to, true),
+    action: filters.action || undefined,
+    objectType: filters.type || undefined,
+    actorId: filters.actor || undefined,
+    orgId: filters.org || undefined,
+    objectId,
+    reads: filters.reads ? 'show' : undefined,
+  };
+}

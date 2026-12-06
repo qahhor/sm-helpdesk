@@ -499,6 +499,8 @@ export const RATE_RULES = {
   channelPerSender: { limit: 30, windowSec: 60 },
   /** Сообщения в онлайн-чат: 30 в минуту на пользователя, как из канала (веха C3, C-T9). */
   chatMessagePerUser: { limit: 30, windowSec: 60 },
+  /** Сигнал "печатает" в чат: не чаще раза в 3 секунды на пользователя (веха C3, CH-41). */
+  chatTypingPerUser: { limit: 1, windowSec: 3 },
   /** Новые обращения из канала: 10 в час на отправителя, как из почты (веха C0, C-T9). */
   channelTicketPerSender: { limit: 10, windowSec: 3600 },
   /** Ответ отправителю "канал выключен": не чаще раза в час на диалог (CH-20). */

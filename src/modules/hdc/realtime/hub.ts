@@ -2,13 +2,14 @@ import 'server-only';
 import { createListenClient, type ListenClient } from '@/db/listen';
 import { logEvent } from '@/lib/log';
 
-// Модуль hdc: раздача уведомлений потоку событий (ТЗ 19.9, 19.15; веха C0, план C0, решение 18; решение 0261).
+// Модуль hdc: раздача уведомлений потоку событий (ТЗ 19.9, 19.15; веха C0, план C0, решение 18; решение 0261; веха C3,
+// сигналы "печатает" k и y).
 // Одно соединение LISTEN hub_tickets на процесс web. Уведомление несёт только вид, идентификатор обращения и кому оно
 // видно (миграция 0263). Подписчик подписан на одно обращение, право на которое проверено запросом от его актора при
 // подписке и раз в минуту, или на появление новых обращений (сотрудник, плашка очереди). Содержимое в поток не
 // идёт: страница по сигналу перечитывает свои данные сама.
 
-export type LiveKind = 'changed' | 'presence' | 'created' | 'resync';
+export type LiveKind = 'changed' | 'presence' | 'created' | 'resync' | 'typing';
 
 export type Subscriber = {
   userId: string;
@@ -25,8 +26,8 @@ export type Subscriber = {
 export const STREAMS_PER_USER = 3;
 export const STREAMS_PER_PROCESS = 1000;
 
-const KIND: Record<string, LiveKind> = { m: 'changed', e: 'changed', t: 'changed', d: 'changed', p: 'presence', c: 'created' };
-const PAYLOAD = /^([metdpc]):([0-9a-f-]{36}):([as])$/;
+const KIND: Record<string, LiveKind> = { m: 'changed', e: 'changed', t: 'changed', d: 'changed', p: 'presence', c: 'created', k: 'typing', y: 'typing' };
+const PAYLOAD = /^([metdpcky]):([0-9a-f-]{36}):([as])$/;
 
 type State = { subs: Set<Subscriber>; client: ListenClient | null; connecting: Promise<void> | null; retry: number; timer: ReturnType<typeof setTimeout> | null; factory: () => ListenClient };
 const shared = globalThis as typeof globalThis & { __hubLive?: State };
@@ -45,6 +46,10 @@ export function dispatchNotification(payload: string): void {
       continue;
     }
     if (sub.ticketId !== ticketId) continue;
+    // "Печатает" в живом чате (веха C3, CH-41): k - печатает клиент, видят сотрудники; y - печатает поддержка, видит
+    // клиент (без имени сотрудника). Сигнал без данных и без записи в журнал (ТЗ 19.9).
+    if (code === 'k' && !sub.staff) continue;
+    if (code === 'y' && sub.staff) continue;
     if (scope === 's' && !sub.staff) continue;
     sub.send(kind);
   }

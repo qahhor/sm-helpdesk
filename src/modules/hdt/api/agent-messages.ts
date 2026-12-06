@@ -44,7 +44,7 @@ export async function loadDraft(ctx: StaffContext, number: unknown): Promise<{ b
 /** Отметка присутствия (решение 10): страница вызывает раз в 10 секунд. */
 export async function touchPresence(ctx: StaffContext, input: unknown): Promise<void> {
   const data = parseInput(presenceInput, input);
-  await touchPresenceTx(ctx.actor, data.number, data.mode);
+  await touchPresenceTx(ctx.actor, data.number, data.mode, data.reply === true);
 }
 
 /**
@@ -53,7 +53,7 @@ export async function touchPresence(ctx: StaffContext, input: unknown): Promise<
  */
 export async function syncPresence(ctx: StaffContext, input: unknown): Promise<PresenceEntry[]> {
   const data = parseInput(presenceInput, input);
-  const rows = await syncPresenceTx(ctx.actor, data.number, data.mode);
+  const rows = await syncPresenceTx(ctx.actor, data.number, data.mode, data.reply === true);
   if (rows.length === 0) return [];
   const names = await namesOf(ctx.actor, rows.map((row) => row.userId));
   return rows.map((row) => ({ userId: row.userId, name: names.get(row.userId) ?? '', mode: row.mode }));

@@ -5,11 +5,18 @@ import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { type ClientMessageSource, replyTx } from '../core/actions';
-import { goAsyncTx, openChatTicket, returnChatToLive, silentLiveChatsTx } from '../core/chat';
+import { type ChatMessageRow, chatViewTx, goAsyncTx, openChatTicket, returnChatToLive, signalClientTypingTx, silentLiveChatsTx } from '../core/chat';
+import { liveCandidates } from '../core/live-assign';
+import { calendarFor } from '../core/sla';
+import { nextWorkStart } from '../sla';
 import { createTicketTx } from '../core/tickets';
 import { HdtError } from '../error';
-import { chatMessageInput, parseInput } from '../input';
-import { MAX_FILES_PER_MESSAGE } from '../pref';
+import { chatMessageInput, chatViewInput, parseInput } from '../input';
+import { LIVE_SEEN_TIMEOUT_MIN, MAX_FILES_PER_MESSAGE, type Priority, type Queue } from '../pref';
+import { loadSlaConfig } from '@/modules/hdr/api';
+import { staffRoster } from '@/modules/hdu/api/automation';
+import { agentAvailability } from '../schema';
+import { and, eq, gte, inArray } from 'drizzle-orm';
 import { titleFromDescription } from '../util';
 import { assistantOnClientReply, startAssistant } from './ai';
 import { availabilityTick, tryAssignLiveChat } from './availability';
@@ -91,4 +98,62 @@ export async function chatMinute(actor: SystemActor, now: Date = new Date()): Pr
   }
   if (silenced > 0) await wakeOutbox();
   return { offline, assigned, silenced };
+}
+
+export type ChatMessageView = Omit<ChatMessageRow, 'createdOn'> & { createdOn: string };
+export type ChatView = {
+  ticket: { number: number; mode: 'async' | 'live'; status: string; aiAnswering: boolean; assigned: boolean; staffOnline: boolean; working: boolean; dueOn: string | null; responded: boolean } | null;
+  messages: ChatMessageView[];
+};
+
+/**
+ * Чат клиента: состояние для полосы над перепиской (CH-39: отвечает AI, сотрудник на линии или срок ответа) и
+ * сообщения после указанного (догрузка по сигналу потока, CH-41, CH-42). Сотрудник подписан "Поддержка Smartup":
+ * имён сотрудников и их состояния в ответе нет, только признак "кто-то на линии".
+ */
+export async function chatView(ctx: ClientActorContext, input: unknown): Promise<ChatView> {
+  const data = parseInput(chatViewInput, input);
+  const view = await chatViewTx(ctx.actor, data.after ?? null, 100);
+  if (!view) return { ticket: null, messages: [] };
+  const t = view.ticket;
+  const config = await loadSlaConfig(ctx.actor);
+  const working = nextWorkStart(new Date(), calendarFor(config, t.priority as Priority)) === null;
+  const staffOnline = working ? await anyoneOnline(t.queue as Queue) : false;
+  return {
+    ticket: {
+      number: t.number,
+      mode: t.mode,
+      status: t.status,
+      aiAnswering: t.aiState === 'active',
+      assigned: t.assigned,
+      staffOnline,
+      working,
+      dueOn: t.firstResponseDueOn?.toISOString() ?? null,
+      responded: t.firstRespondedOn !== null,
+    },
+    messages: view.messages.map((m) => ({ ...m, createdOn: m.createdOn.toISOString() })),
+  };
+}
+
+/** Есть ли на линии хоть один сотрудник, который может получить чат этой линии. Читает система: клиенту строки закрыты. */
+async function anyoneOnline(queue: Queue): Promise<boolean> {
+  const ids = liveCandidates(await staffRoster(), queue).map((m) => m.userId);
+  if (ids.length === 0) return false;
+  const border = new Date(Date.now() - LIVE_SEEN_TIMEOUT_MIN * 60_000);
+  const rows = await withActor(SYSTEM, (tx) =>
+    tx
+      .select({ userId: agentAvailability.userId })
+      .from(agentAvailability)
+      .where(and(eq(agentAvailability.status, 'online'), gte(agentAvailability.seenOn, border), inArray(agentAvailability.userId, ids)))
+      .limit(1),
+  );
+  return rows.length > 0;
+}
+
+/** "Клиент печатает" (CH-41): не чаще раза в 3 секунды, только в живом открытом чате, без записи. */
+export async function chatTyping(ctx: ClientActorContext): Promise<void> {
+  const limit = await consumeRateLimit(rateKey('chat-typing:user', ctx.actor.userId), RATE_RULES.chatTypingPerUser);
+  if (!limit.allowed) return;
+  const open = await openChatTicket(ctx.actor);
+  if (open) await signalClientTypingTx(ctx.actor, open.ticketId);
 }

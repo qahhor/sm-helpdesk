@@ -100,3 +100,66 @@ export async function goAsyncTx(tx: Tx, ticketId: string, now: Date): Promise<bo
   if (last?.authorType === 'staff') await notifyTicketTx(tx, { ticketId, kind: 'staff_reply', messageId: last.messageId, actorUserId: null, externalOnly: true });
   return true;
 }
+
+export type ChatMessageRow = { messageId: string; authorType: 'client' | 'staff' | 'ai' | 'system'; mine: boolean; body: string; aiPayload: unknown; createdOn: Date; files: number };
+export type ChatTicketRow = { ticketId: string; number: number; mode: 'async' | 'live'; status: string; aiState: string; assigned: boolean; queue: string; priority: string; firstResponseDueOn: Date | null; firstRespondedOn: Date | null };
+
+/**
+ * Чат клиента для показа: открытое обращение из чата и его публичные сообщения после указанного (догрузка по сигналу
+ * потока, CH-41, CH-42). Только сообщения этого обращения и только публичные; читает база от имени актора (C-I1).
+ */
+export async function chatViewTx(actor: ClientActor, afterId: string | null, limit: number): Promise<{ ticket: ChatTicketRow; messages: ChatMessageRow[] } | null> {
+  const open = await openChatTicket(actor);
+  if (!open) return null;
+  return withActor(actor, async (tx) => {
+    const [t] = await tx
+      .select({
+        ticketId: tickets.ticketId,
+        number: tickets.number,
+        mode: tickets.mode,
+        status: tickets.status,
+        aiState: tickets.aiState,
+        assigneeId: tickets.assigneeId,
+        queue: tickets.queue,
+        priority: tickets.priority,
+        firstResponseDueOn: tickets.firstResponseDueOn,
+        firstRespondedOn: tickets.firstRespondedOn,
+      })
+      .from(tickets)
+      .where(and(clientTicketScope(actor), eq(tickets.ticketId, open.ticketId)))
+      .limit(1);
+    if (!t) return null;
+    const result = await tx.execute<{ message_id: string; author_type: ChatMessageRow['authorType']; author_id: string | null; body: string; ai_payload: unknown; created_on: Date | string; files: number }>(sql`
+      select m.message_id, m.author_type, m.author_id, m.body, m.ai_payload, m.created_on,
+             (select count(*)::int from hdt_attachments a where a.message_id = m.message_id and not a.is_internal) as files
+        from hdt_ticket_messages m
+       where m.ticket_id = ${t.ticketId} and not m.is_internal
+         ${afterId ? sql`and (m.created_on, m.message_id) > (select a.created_on, a.message_id from hdt_ticket_messages a where a.ticket_id = ${t.ticketId} and a.message_id = ${afterId}::uuid)` : sql``}
+       order by m.created_on, m.message_id
+       limit ${limit}`);
+    return {
+      ticket: { ...t, assigned: t.assigneeId !== null, mode: t.mode, status: t.status, aiState: t.aiState, queue: t.queue, priority: t.priority },
+      messages: result.rows.map((r) => ({
+        messageId: r.message_id,
+        authorType: r.author_type,
+        mine: r.author_type === 'client' && r.author_id === actor.userId,
+        body: r.body,
+        aiPayload: r.ai_payload,
+        createdOn: new Date(r.created_on),
+        files: r.files,
+      })),
+    };
+  });
+}
+
+/** "Клиент печатает" в живом чате: сигнал сотрудникам на этом обращении (k), без записи (ТЗ 19.9, CH-41). */
+export async function signalClientTypingTx(actor: ClientActor, ticketId: string): Promise<void> {
+  await withActor(actor, (tx) =>
+    tx.execute(sql`select pg_notify('hub_tickets', 'k:' || t.ticket_id::text || ':s') from hdt_tickets t where t.ticket_id = ${ticketId} and t.org_id = ${actor.orgId} and t.mode = 'live'`),
+  );
+}
+
+/** "Поддержка печатает" в живом чате: сигнал клиенту (y), без имени сотрудника и без записи (план C3, решение 11). */
+export async function signalSupportTypingTx(tx: Tx, number: number): Promise<void> {
+  await tx.execute(sql`select pg_notify('hub_tickets', 'y:' || t.ticket_id::text || ':a') from hdt_tickets t where t.number = ${number} and t.mode = 'live'`);
+}

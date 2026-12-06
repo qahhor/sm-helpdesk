@@ -3,10 +3,11 @@ import { openEventStream, problemResponse } from '@/modules/hdc/api';
 import { touchAvailability } from '@/modules/hdt/api/availability';
 import { liveChangedSince, liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
 import { currentClient, currentStaff } from '@/modules/hdu/api';
+import { embedRequestActor, hasBearer } from '@/modules/hdu/api/embed';
 import { replyRole } from '@/modules/hdu/api/recipients';
 
 // Поток событий рабочего места и страницы обращения клиента (ТЗ 19.9, 19.15, 19.16; веха C0, план C0, решение 18).
-// Сессия сотрудника или клиента; токены виджета и посетителя подключаются в C3 и C4. Подписка на одно обращение,
+// Сессия сотрудника или клиента, токен виджета (C3); токен посетителя подключается в C4. Подписка на одно обращение,
 // которое видно актору (проверка базой, C-I1), или у сотрудника на новые обращения очереди. В поток идут только
 // сигналы без содержимого: страница перечитывает свои данные сама.
 export const dynamic = 'force-dynamic';
@@ -21,8 +22,18 @@ const query = z.union([
 export async function GET(request: Request): Promise<Response> {
   const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) return problemResponse(400, 'invalid_input');
-  const staff = await currentStaff();
-  const client = staff ? null : await currentClient();
+  // Виджет (веха C3, долг C0): токен виджета только в заголовке Authorization, поток читается через fetch; в адресе
+  // токен не принимается (схема запроса строгая). При заголовке сессия портала не читается.
+  let staff: Awaited<ReturnType<typeof currentStaff>> = null;
+  let client: { actor: NonNullable<Awaited<ReturnType<typeof currentClient>>>['actor'] } | null = null;
+  if (hasBearer(request)) {
+    const embed = await embedRequestActor(request);
+    if ('denied' in embed) return embed.denied;
+    client = embed;
+  } else {
+    staff = await currentStaff();
+    client = staff ? null : await currentClient();
+  }
   const actor = staff?.actor ?? client?.actor ?? null;
   if (!actor) return problemResponse(401, 'unauthenticated');
   const resumed = request.headers.has('last-event-id');

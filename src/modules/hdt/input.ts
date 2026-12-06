@@ -98,6 +98,9 @@ const body = z.string().overwrite(cleanUserText).trim().min(1).max(20000);
 export const replyInput = z.object({ number: numberInput, body, attachmentIds: z.array(z.uuid()).max(100).default([]) });
 
 /** Сообщение в онлайн-чат (веха C3, CH-36): текст, загрузки, язык нового обращения. Организация и автор из актора. */
+/** Догрузка чата: сообщения после указанного (C3, CH-41, CH-42). */
+export const chatViewInput = z.object({ after: optional(z.uuid()) }).strict();
+
 export const chatMessageInput = z.object({ body, attachmentIds: z.array(z.uuid()).max(100).default([]), locale: z.enum(LOCALES).default('ru') }).strict();
 
 export const reopenInput = z.object({ number: numberInput, body: optional(body) });
@@ -214,7 +217,8 @@ export const staffMessageInput = z
 /** Черновик: пустой текст удаляет черновик. */
 export const draftInput = z.object({ number: numberInput, body: z.string().overwrite(cleanUserText).trim().max(20000), internal: z.boolean() });
 
-export const presenceInput = z.object({ number: numberInput, mode: z.enum(PRESENCE_MODES) });
+// reply: сотрудник печатает публичный ответ, а не заметку: клиенту живого чата сигнал "поддержка печатает" (C3, решение 11).
+export const presenceInput = z.object({ number: numberInput, mode: z.enum(PRESENCE_MODES), reply: z.boolean().optional() });
 
 /** Загрузка сотрудника: организация файла берётся из обращения, поэтому нужен его номер. */
 export const staffPresignInput = z.union([presignUploadInput.extend({ number: numberInput }), presignUploadInput.extend({ orgId: z.uuid() })]);

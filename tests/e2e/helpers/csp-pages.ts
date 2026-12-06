@@ -223,6 +223,9 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: `${A}/account/telegram`, path: '/ru/agent/account/telegram', who: 'guest' },
   { route: 'api/attachments/[id]', path: `/api/attachments/${NO_ID}`, who: 'client' },
   { route: 'api/auth/[...all]', path: '/api/auth/get-session', who: 'guest' },
+  // Онлайн-чат (веха C3): без входа 401, сообщение и "печатает" только POST со страницы портала или виджета.
+  { route: 'api/chat/messages', path: '/api/chat/messages', who: 'guest' },
+  { route: 'api/chat/typing', path: '/api/chat/typing', who: 'guest' },
   { route: 'api/csp-report', path: '/api/csp-report', who: 'guest' },
   { route: 'api/embed/form', path: '/api/embed/form', who: 'guest' },
   { route: 'api/embed/help', path: '/api/embed/help?locale=ru', who: 'guest' },

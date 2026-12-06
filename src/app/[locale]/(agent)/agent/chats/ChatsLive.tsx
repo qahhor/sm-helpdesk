@@ -10,7 +10,8 @@ const REFRESH_MS = 10_000;
 export function ChatsLive() {
   const router = useRouter();
   useLive(QUEUE_STREAM_URL, (signal) => {
-    if (signal === 'created' || signal === 'resync' || signal === 'poll') router.refresh();
+    // Опрос раз в 5 секунд не нужен: страница и так обновляется раз в 10 секунд.
+    if (signal === 'created' || signal === 'resync') router.refresh();
   });
   useEffect(() => {
     const id = window.setInterval(() => {

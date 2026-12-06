@@ -18,6 +18,7 @@ import { InviteStaffForm } from './InviteStaffForm';
 import { STAFF_PAGE_ERRORS } from './errors';
 import { firstParam } from '@/lib/search-params';
 import { Select } from '@/ui/components/select';
+import { Input } from '@/ui/components/input';
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const recordRow = 'grid min-w-0 gap-2 border-b border-border p-4 last:border-b-0 laptop:table-row laptop:h-row';
@@ -211,14 +212,14 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   <input type="hidden" name="userId" value={selected.userId} />
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="field-staff-max-chats">{ts('maxChats')}</Label>
-                    <input
+                    <Input
                       id="field-staff-max-chats"
                       name="max"
                       type="number"
                       min={1}
                       max={MAX_LIVE_CHATS_LIMIT}
                       defaultValue={availability.find((a) => a.userId === selected.userId)?.maxLiveChats ?? MAX_LIVE_CHATS_DEFAULT}
-                      className="h-control w-24 rounded-control border border-input bg-card px-2"
+                      className="w-24"
                     />
                   </div>
                   <Button type="submit" variant="secondary" size="small">

@@ -59,8 +59,10 @@ export async function handleChatMessages(request: Request): Promise<Response> {
   if ('denied' in client) return client.denied;
   try {
     if (request.method === 'GET') {
-      const after = new URL(request.url).searchParams.get('after');
-      return Response.json(await chatView(client.ctx, after ? { after } : {}), { headers: NO_STORE });
+      const params = new URL(request.url).searchParams;
+      const after = params.get('after');
+      const state = params.get('state');
+      return Response.json(await chatView(client.ctx, { ...(after ? { after } : {}), ...(state ? { state } : {}) }), { headers: NO_STORE });
     }
     const json = await readJson(request);
     if ('denied' in json) return json.denied;

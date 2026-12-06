@@ -6,6 +6,7 @@ import { chatsBoard, type LiveChatItem } from '@/modules/hdt/api/chats-board';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { Select } from '@/ui/components/select';
 import { setAvailabilityAction } from './actions';
 import { ChatsLive } from './ChatsLive';
 import { WaitTimer } from './WaitTimer';
@@ -16,7 +17,7 @@ export const generateMetadata = localizedTitle('agent.chats.title');
 // таймером до срока первого ответа, свои чаты "n из предела", очередь AI, число сотрудников на линии. Чат открывается
 // полной страницей обращения: переписка, контекст экрана, ответ с шаблонами и передача (решение 0268, отступление 9).
 export default async function ChatsPage() {
-  const staff = await requireStaffActor();
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
   const t = await getTranslations('agent.chats');
   const board = await chatsBoard(staff);
   const timerLabels = { soon: t('timer.soon'), breached: t('timer.breached') };
@@ -55,13 +56,13 @@ export default async function ChatsPage() {
             <label htmlFor="chat-status" className="text-sm text-secondary-foreground">
               {t('status.label')}
             </label>
-            <select id="chat-status" name="status" defaultValue={board.me.status} className="h-control rounded-control border border-input bg-card px-2">
+            <Select id="chat-status" name="status" defaultValue={board.me.status}>
               {AVAILABILITY_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {t(`status.${s}`)}
                 </option>
               ))}
-            </select>
+            </Select>
             <Button type="submit" variant="secondary" size="small">
               {t('status.apply')}
             </Button>

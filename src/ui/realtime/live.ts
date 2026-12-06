@@ -75,8 +75,8 @@ class HeaderSource implements Source {
 
 type Channel = {
   url: string;
-  /** Заголовки запроса потока: у виджета токен (C3). Есть заголовки: поток читается через fetch. */
-  headers: Record<string, string> | null;
+  /** Заголовки запроса потока: у виджета токен (C3), берутся заново при каждом открытии (токен продлевается). */
+  headers: (() => Record<string, string>) | null;
   /** Время показа страницы: при первом открытии сервер сообщит, если обращение изменилось после него. */
   since: string | null;
   source: Source | null;
@@ -135,7 +135,7 @@ function open(channel: Channel): void {
   close(channel);
   const address = channel.since ? `${channel.url}&since=${encodeURIComponent(channel.since)}` : channel.url;
   if (!channel.headers && typeof EventSource === 'undefined') return startPolling(channel);
-  const source: Source = channel.headers ? new HeaderSource(address, channel.headers) : new EventSource(address);
+  const source: Source = channel.headers ? new HeaderSource(address, channel.headers()) : new EventSource(address);
   channel.since = null;
   channel.source = source;
   waitForOpen(channel);
@@ -144,7 +144,10 @@ function open(channel: Channel): void {
     channel.wait = null;
     clear(channel.reopen, 'timeout');
     channel.reopen = null;
+    // Поток вернулся после опроса: между последним опросом и открытием могли быть изменения, страница перечитывается.
+    const wasPolling = channel.poll !== null;
     stopPolling(channel);
+    if (wasPolling) emit(channel, 'resync');
   });
   for (const signal of SIGNALS) source.addEventListener(signal, () => emit(channel, signal));
   source.addEventListener('limit', () => {
@@ -159,7 +162,7 @@ function open(channel: Channel): void {
   });
 }
 
-export function subscribeLive(url: string, handler: Handler, since: string | null = null, headers: Record<string, string> | null = null): () => void {
+export function subscribeLive(url: string, handler: Handler, since: string | null = null, headers: (() => Record<string, string>) | null = null): () => void {
   let channel = channels.get(url);
   if (!channel) {
     const created: Channel = {
@@ -203,7 +206,7 @@ export function subscribeLive(url: string, handler: Handler, since: string | nul
 }
 
 /** Подписка компонента. Обработчик берётся последний, переподписки на каждый показ нет. */
-export function useLive(url: string | null, handler: Handler, since: string | null = null, headers: Record<string, string> | null = null): void {
+export function useLive(url: string | null, handler: Handler, since: string | null = null, headers: (() => Record<string, string>) | null = null): void {
   const latest = useRef(handler);
   useEffect(() => {
     latest.current = handler;

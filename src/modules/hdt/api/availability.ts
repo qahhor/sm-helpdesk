@@ -10,6 +10,7 @@ import {
   type LiveAssignResult,
   offlineMissingTx,
   offlineStaleTx,
+  releaseUnavailableAssigneeTx,
   setMaxLiveChatsTx,
   setOwnAvailabilityTx,
   touchOwnAvailabilityTx,
@@ -38,7 +39,8 @@ export async function setAvailability(ctx: Pick<StaffContext, 'actor'>, input: u
   const data = parseInput(statusInput, input);
   if (!canGoLive(ctx.actor.staffRole)) throw new HdtError('forbidden');
   await setOwnAvailabilityTx(ctx.actor, data.status, now);
-  if (data.status === 'online') await distributeWaitingChats({ type: 'system', job: 'chat.assign' }, now);
+  // Сбой распределения не превращает сохранённое состояние в ошибку (проверка C3, находка 13).
+  if (data.status === 'online') await distributeWaitingChats({ type: 'system', job: 'chat.assign' }, now).catch(() => 0);
 }
 
 /** Признак открытого рабочего места: перепроверка потока событий сотрудника раз в минуту. Сбой не мешает потоку. */
@@ -51,6 +53,8 @@ export async function touchAvailability(ctx: Pick<StaffContext, 'actor'>, now: D
 export async function setMaxLiveChats(ctx: Pick<StaffContext, 'actor'>, input: unknown): Promise<void> {
   const data = parseInput(maxInput, input);
   if (ctx.actor.staffRole !== 'admin') throw new HdtError('forbidden');
+  // Только сотрудник с ролью чата (проверка C3, находка 9): не клиент и не несуществующий пользователь.
+  if (!(await staffRoster()).some((m) => m.userId === data.userId && canGoLive(m.role))) throw new HdtError('invalid_input');
   // Строки ещё нет (сотрудник не выходил на линию): система заводит её "Не на линии", дальше предел ставит администратор.
   await withActor({ type: 'system', job: 'chat.availability' }, (tx) => tx.insert(agentAvailability).values({ userId: data.userId }).onConflictDoNothing());
   await setMaxLiveChatsTx(ctx.actor, data.userId, data.max);
@@ -77,18 +81,35 @@ export async function tryAssignLiveChat(actor: SystemActor, ticketId: string, no
   }
 }
 
-/** Ждущие живые чаты по очереди создания, каждый своей транзакцией, пока назначаются. Возвращает число назначенных. */
+/**
+ * Ждущие живые чаты по очереди создания, каждый своей транзакцией. Чат линии без свободного сотрудника не держит чаты
+ * других линий (проверка C3, находка 2); сбой одного чата не останавливает остальные. Возвращает число назначенных.
+ */
 export async function distributeWaitingChats(actor: SystemActor, now: Date = new Date(), limit = 50): Promise<number> {
   assertSystem(actor);
   const roster = await staffRoster();
   const waiting = await withActor(actor, (tx) => waitingLiveChatsTx(tx, limit));
   let assigned = 0;
   for (const ticketId of waiting) {
-    const result = await withActor(actor, (tx) => assignLiveChatTx(tx, ticketId, roster, now));
-    if ('assignedTo' in result) assigned += 1;
-    else if (result.skipped === 'nobody' || result.skipped === 'off_hours') break;
+    try {
+      const result = await withActor(actor, (tx) => assignLiveChatTx(tx, ticketId, roster, now));
+      if ('assignedTo' in result) assigned += 1;
+    } catch (error) {
+      console.error(`Чат ${ticketId} не назначен: ${error instanceof Error ? error.message : 'ошибка'}`);
+    }
   }
   return assigned;
+}
+
+/** Чат вернулся в живой режим: недоступный исполнитель снимается, чат распределяется заново (решение 8). */
+export async function recheckLiveAssignee(actor: SystemActor, ticketId: string, now: Date = new Date()): Promise<void> {
+  assertSystem(actor);
+  try {
+    const released = await withActor(actor, (tx) => releaseUnavailableAssigneeTx(tx, ticketId, now));
+    if (released) await tryAssignLiveChat(actor, ticketId, now);
+  } catch (error) {
+    console.error(`Исполнитель чата ${ticketId} не перепроверен: ${error instanceof Error ? error.message : 'ошибка'}`);
+  }
 }
 
 /**

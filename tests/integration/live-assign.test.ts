@@ -183,3 +183,40 @@ test('живой чат: подтверждение передачи без пи
   expect(await acks(ticketId)).toBe(0);
   expect(await acks(portal.ticketId)).toBeGreaterThan(0);
 });
+
+test('проверка C3: решённый живой чат замолкает с письмом о последнем ответе; ждущий чат чужой линии не держит остальные', async () => {
+  const { ticketId, number } = await sendChatMessage(await clientCtx(f.aUser), { body: 'Вопрос' });
+  const care = staffCtx(f.care);
+  await postStaffMessage(care, { number, body: 'Ответ и решение', internal: false, seenVersion: (await getAgentTicket(care, number))!.version });
+  await pools.root.query(`update hdt_tickets set status = 'resolved' where ticket_id = $1`, [ticketId]);
+  const at = (await pools.root.query(`select max(created_on) as at from hdt_ticket_messages where ticket_id = $1`, [ticketId])).rows[0].at as Date;
+  expect((await chatMinute(SYSTEM, new Date(at.getTime() + 11 * 60_000))).silenced).toBe(1);
+  expect((await ticketState(ticketId)).mode).toBe('async');
+  expect(await replyMails(ticketId)).toEqual(['email']);
+
+  const l2chat = await waitingChat('Вторая линия', f.aAdmin);
+  await pools.root.query(`update hdt_tickets set queue = 'l2' where ticket_id = $1`, [l2chat]);
+  const l1chat = await waitingChat('Первая линия', f.bUser);
+  await online(f.l1);
+  expect(await distributeWaitingChats(SYSTEM, NOW)).toBe(1);
+  expect(await assigneeOf(l1chat)).toBe(f.l1.userId);
+  expect(await assigneeOf(l2chat)).toBeNull();
+});
+
+test('проверка C3: возврат в чат к ушедшему исполнителю переназначает его; два одновременных первых сообщения дают один чат', async () => {
+  const chat = await waitingChat('Вопрос');
+  await online(f.l1);
+  await assignLiveChat(SYSTEM, chat, NOW);
+  await pools.root.query(`update hdt_tickets set mode = 'async' where ticket_id = $1`, [chat]);
+  await pools.root.query(`update hdt_agent_availability set status = 'offline' where user_id = $1`, [f.l1.userId]);
+  const other = await staffWithRole('agent_l1');
+  await pools.root.query(`insert into hdt_agent_availability (user_id, status, seen_on) values ($1, 'online', now())`, [other.userId]);
+  await sendChatMessage(await clientCtx(f.aUser), { body: 'Я вернулся' });
+  const now = (await pools.root.query(`select assignee_id from hdt_tickets where ticket_id = $1`, [chat])).rows[0].assignee_id as string | null;
+  expect(now).not.toBe(f.l1.userId);
+
+  const ctx = await clientCtx(f.bAdmin);
+  const [a, b] = await Promise.all([sendChatMessage(ctx, { body: 'Первое' }), sendChatMessage(ctx, { body: 'Второе' })]);
+  expect(a.ticketId).toBe(b.ticketId);
+  expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
+});

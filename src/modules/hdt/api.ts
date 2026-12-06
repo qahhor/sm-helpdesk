@@ -9,6 +9,7 @@ import { thanksOnClientReply } from './api/ai-messages';
 import { confirmTx, rateTx, reopenDays, reopenTx, replyTx, unwatchTx, visibilityTx, watchTx } from './core/actions';
 import { createTicketTx, listTicketRows, readTicket, ticketExists } from './core/tickets';
 import { returnChatToLive } from './core/chat';
+import { recheckLiveAssignee } from './api/availability';
 import { HdtError } from './error';
 import { createTicketInput, listTicketsInput, modeBContext, numberInput, parseInput, rateInput, reopenInput, replyInput, visibilityInput, widgetTicketInput } from './input';
 import type { TicketContext } from './schema';
@@ -538,7 +539,7 @@ export async function replyToTicket(ctx: ClientActorContext, input: unknown): Pr
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   const ticketId = await replyTx(ctx.actor, data.number, data.body, ids);
   // Ответ в обращении из чата (страница чата в портале или виджете): клиент вернулся в чат, режим снова живой (C3, CH-40).
-  await returnChatToLive({ type: 'system', job: 'chat.mode' }, ticketId);
+  if (await returnChatToLive({ type: 'system', job: 'chat.mode' }, ticketId)) await recheckLiveAssignee({ type: 'system', job: 'chat.mode' }, ticketId);
   await refreshSlaAfterClient(ticketId);
   // Помощник включён: отвечает снова, не больше трёх ответов на обращение (план M5b, задача 4; FR-AI-09).
   await assistantOnClientReply(ticketId);

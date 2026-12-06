@@ -207,3 +207,31 @@ export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]>
     lastMessageOn: date(r.last_message_on),
   }));
 }
+
+/**
+ * Чат вернулся в живой режим (CH-40; план C3, решение 8): исполнитель остаётся, если он на линии, рабочее место
+ * открыто и предел не превышен; иначе система снимает его (событие истории и журнал в той же транзакции), чтобы чат
+ * распределился заново. true: исполнитель снят.
+ */
+export async function releaseUnavailableAssigneeTx(tx: Tx, ticketId: string, now: Date): Promise<boolean> {
+  const [t] = await tx
+    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, mode: tickets.mode, assigneeId: tickets.assigneeId })
+    .from(tickets)
+    .where(eq(tickets.ticketId, ticketId))
+    .limit(1)
+    .for('update');
+  if (!t || t.mode !== 'live' || !t.assigneeId) return false;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hdt.live_assign'))`);
+  const border = new Date(now.getTime() - LIVE_SEEN_TIMEOUT_MIN * 60_000).toISOString();
+  const open = sql.join(OPEN.map((s) => sql`${s}`), sql`, `);
+  const ok = await tx.execute<{ ok: boolean }>(sql`
+    select (a.status = 'online' and a.seen_on >= ${border}::timestamptz
+            and (select count(*) from hdt_tickets x where x.assignee_id = a.user_id and x.mode = 'live' and x.status in (${open})) <= a.max_live_chats) as ok
+      from hdt_agent_availability a where a.user_id = ${t.assigneeId}`);
+  if (ok.rows[0]?.ok) return false;
+  await tx.update(tickets).set({ assigneeId: null }).where(eq(tickets.ticketId, t.ticketId));
+  const payload = { from: t.assigneeId, to: null, toName: null, live: true };
+  await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: t.ticketId, kind: 'assignee', actorType: 'system', payload, isInternal: true });
+  await writeAudit(tx, { action: 'ticket.assigned', objectType: 'ticket', objectId: t.ticketId, orgId: t.orgId, diff: payload });
+  return true;
+}

@@ -472,9 +472,14 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       );
     void presenceRemoved;
     // Онлайн-чат (веха C3): "Не на линии" без рабочего места, распределение ждущих чатов, молчание 10 минут.
-    const chat = await chatMinute(actor('chat.tick'));
-    if (chat.offline + chat.assigned + chat.silenced > 0)
-      console.info(`Чаты: не на линии ${chat.offline}, назначено ${chat.assigned}, стали обычными ${chat.silenced}`);
+    // Сбой шага чата не обрывает остальную минутную задачу (проверка C3, находка 5).
+    try {
+      const chat = await chatMinute(actor('chat.tick'));
+      if (chat.offline + chat.assigned + chat.silenced > 0)
+        console.info(`Чаты: не на линии ${chat.offline}, назначено ${chat.assigned}, стали обычными ${chat.silenced}`);
+    } catch (error) {
+      logEvent('warn', 'chat.tick_failed', { error: error instanceof Error ? error.message : 'ошибка' });
+    }
     // Письма, разбор которых не встал в очередь или исчерпал повторы, ставятся снова (итоговая проверка M4).
     const requeued = await requeueStaleInbound(actor('email.sweep'));
     if (requeued > 0) console.info(`Входящие письма: снова на разборе ${requeued}`);

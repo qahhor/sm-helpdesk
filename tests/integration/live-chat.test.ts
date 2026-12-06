@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
+import { rateKey, resetRateLimit } from '@/modules/hdc/api';
 import { sendChatMessage } from '@/modules/hdt/api/chat';
 import { createTicket, replyToTicket } from '@/modules/hdt/api';
 import { clientCtx } from './helpers/auth';
@@ -53,6 +54,8 @@ test('чат не подхватывает обращение из портал�
   expect(chat.created).toBe(true);
   expect(chat.number).not.toBe(portal.number);
   await pools.root.query(`update hdt_tickets set status = 'resolved' where ticket_id = $1`, [chat.ticketId]);
+  // Защита от двойного создания чата (один раз в 5 секунд) здесь не нужна: прежний чат решён.
+  await resetRateLimit(rateKey('chat-create:user', f.aUser.userId));
   const next = await sendChatMessage(ctx, { body: 'Новый вопрос' });
   expect(next.created).toBe(true);
   expect(next.ticketId).not.toBe(chat.ticketId);

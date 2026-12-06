@@ -66,7 +66,8 @@ export function LiveRefresh({ url, since, labels }: { url: string; since: string
   useLive(
     url,
     (signal: LiveSignal) => {
-      if (signal === 'presence' || signal === 'created') return;
+      // "Печатает" (C3) страницу не меняет: перечитывание и плашка "Есть новое" на него не нужны.
+      if (signal === 'presence' || signal === 'created' || signal === 'typing') return;
       if (signal !== 'poll') return schedule();
       if (checking.current) return;
       checking.current = true;

@@ -17,6 +17,15 @@ export async function readSetting(code: string): Promise<unknown> {
 }
 
 /**
+ * Значение настройки в транзакции вызывающего (без вложенной транзакции). Таблицу читают система и администратор:
+ * для других акторов значение пустое, вызывающий берёт значение по умолчанию.
+ */
+export async function readSettingTx(tx: Tx, code: string): Promise<unknown> {
+  const rows = await tx.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.code, code)).limit(1);
+  return rows[0]?.value;
+}
+
+/**
  * Значения нескольких настроек одной выборкой (проверка качества, Q3): экран или задача, которым нужно несколько
  * настроек, не открывают по транзакции на каждую. Кода без строки в ответе нет.
  */

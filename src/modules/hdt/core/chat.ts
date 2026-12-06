@@ -55,8 +55,6 @@ export async function returnChatToLive(system: SystemActor, ticketId: string): P
   });
 }
 
-const OPEN = [...CHAT_OPEN_STATUSES];
-const openList = () => sql.join(OPEN.map((s) => sql`${s}`), sql`, `);
 
 /**
  * Живые чаты, где 10 минут не было публичных сообщений ни одной стороны (CH-40; план C3, решение 8): клиент, которому
@@ -66,7 +64,7 @@ export async function silentLiveChatsTx(tx: Tx, now: Date, limit: number): Promi
   const border = new Date(now.getTime() - CHAT_SILENCE_MIN * 60_000).toISOString();
   const result = await tx.execute<{ ticket_id: string }>(sql`
     select t.ticket_id from hdt_tickets t
-     where t.mode = 'live' and t.status in (${openList()})
+     where t.mode = 'live'
        and coalesce((select max(m.created_on) from hdt_ticket_messages m where m.ticket_id = t.ticket_id and not m.is_internal), t.created_on) < ${border}::timestamptz
      order by t.ticket_id
      limit ${limit}`);
@@ -87,6 +85,8 @@ export async function goAsyncTx(tx: Tx, ticketId: string, now: Date): Promise<bo
       .limit(1)
       .for('update')
   )[0];
+  // Решённый, закрытый или объединённый живой чат тоже становится обычным: иначе ответы в нём навсегда шли бы только
+  // в портал (проверка C3, находка 1).
   if (!row || row.mode !== 'live') return false;
   const [last] = await tx
     .select({ messageId: ticketMessages.messageId, authorType: ticketMessages.authorType, createdOn: ticketMessages.createdOn })
@@ -97,7 +97,22 @@ export async function goAsyncTx(tx: Tx, ticketId: string, now: Date): Promise<bo
   if (last && last.createdOn.getTime() > now.getTime() - CHAT_SILENCE_MIN * 60_000) return false;
   await setModeTx(tx, row, 'async', { type: 'system', userId: null });
   await refreshSla(tx, ticketId, now, { liveSlaOn: null });
-  if (last?.authorType === 'staff') await notifyTicketTx(tx, { ticketId, kind: 'staff_reply', messageId: last.messageId, actorUserId: null, externalOnly: true });
+  // Последний ответ сотрудника после последнего сообщения клиента ушёл только в портал (живой чат): теперь письмо и
+  // Telegram (CH-40). Автоответ правила или ответ Теза после него ответ сотрудника не "закрывает" (проверка C3, находка 1).
+  const [lastClient] = await tx
+    .select({ createdOn: ticketMessages.createdOn })
+    .from(ticketMessages)
+    .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.isInternal, false), eq(ticketMessages.authorType, 'client')))
+    .orderBy(desc(ticketMessages.createdOn))
+    .limit(1);
+  const [lastStaff] = await tx
+    .select({ messageId: ticketMessages.messageId, createdOn: ticketMessages.createdOn })
+    .from(ticketMessages)
+    .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.isInternal, false), eq(ticketMessages.authorType, 'staff')))
+    .orderBy(desc(ticketMessages.createdOn))
+    .limit(1);
+  if (lastStaff && (!lastClient || lastStaff.createdOn > lastClient.createdOn))
+    await notifyTicketTx(tx, { ticketId, kind: 'staff_reply', messageId: lastStaff.messageId, actorUserId: null, externalOnly: true });
   return true;
 }
 
@@ -129,7 +144,8 @@ export async function chatViewTx(actor: ClientActor, afterId: string | null, lim
       .where(and(clientTicketScope(actor), eq(tickets.ticketId, open.ticketId)))
       .limit(1);
     if (!t) return null;
-    const result = await tx.execute<{ message_id: string; author_type: ChatMessageRow['authorType']; author_id: string | null; body: string; ai_payload: unknown; created_on: Date | string; files: number }>(sql`
+    // limit 0: только состояние (полоса чата), сообщения не читаются.
+    const result = limit === 0 ? { rows: [] } : await tx.execute<{ message_id: string; author_type: ChatMessageRow['authorType']; author_id: string | null; body: string; ai_payload: unknown; created_on: Date | string; files: number }>(sql`
       select m.message_id, m.author_type, m.author_id, m.body, m.ai_payload, m.created_on,
              (select count(*)::int from hdt_attachments a where a.message_id = m.message_id and not a.is_internal) as files
         from hdt_ticket_messages m

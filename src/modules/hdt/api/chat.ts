@@ -12,14 +12,14 @@ import { nextWorkStart } from '../sla';
 import { createTicketTx } from '../core/tickets';
 import { HdtError } from '../error';
 import { chatMessageInput, chatViewInput, parseInput } from '../input';
-import { LIVE_SEEN_TIMEOUT_MIN, MAX_FILES_PER_MESSAGE, type Priority, type Queue } from '../pref';
+import { CHAT_CREATE_RULE, LIVE_SEEN_TIMEOUT_MIN, MAX_FILES_PER_MESSAGE, type Priority, type Queue } from '../pref';
 import { loadSlaConfig } from '@/modules/hdr/api';
 import { staffRoster } from '@/modules/hdu/api/automation';
 import { agentAvailability } from '../schema';
 import { and, eq, gte, inArray } from 'drizzle-orm';
 import { titleFromDescription } from '../util';
 import { assistantOnClientReply, startAssistant } from './ai';
-import { availabilityTick, tryAssignLiveChat } from './availability';
+import { availabilityTick, recheckLiveAssignee, tryAssignLiveChat } from './availability';
 import { thanksOnClientReply } from './ai-messages';
 import { refreshSlaAfterClient } from './jobs';
 
@@ -49,10 +49,19 @@ export async function sendChatMessage(ctx: ClientActorContext, input: unknown, o
   const limit = await consumeRateLimit(rateKey('chat-message:user', ctx.actor.userId), RATE_RULES.chatMessagePerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
 
-  const open = await openChatTicket(ctx.actor);
+  let open = await openChatTicket(ctx.actor);
+  // Двойное нажатие или одновременная отправка из портала и виджета (проверка C3, находка 4): создаёт чат только один
+  // запрос в 5 секунд, второй ждёт его и дописывает сообщение в уже созданный чат.
+  if (!open && !(await consumeRateLimit(rateKey('chat-create:user', ctx.actor.userId), CHAT_CREATE_RULE)).allowed) {
+    for (let i = 0; i < 10 && !open; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      open = await openChatTicket(ctx.actor);
+    }
+    if (!open) throw new HdtError('rate_limited', { retryAfterSec: 5 });
+  }
   if (open) {
     await replyTx(ctx.actor, open.number, data.body, ids, { source: opts.place ?? 'portal' });
-    await returnChatToLive(SYSTEM, open.ticketId);
+    if (await returnChatToLive(SYSTEM, open.ticketId)) await recheckLiveAssignee(SYSTEM, open.ticketId);
     await refreshSlaAfterClient(open.ticketId);
     await assistantOnClientReply(open.ticketId);
     await thanksOnClientReply(open.ticketId);
@@ -115,7 +124,8 @@ export type ChatView = {
  */
 export async function chatView(ctx: ClientActorContext, input: unknown): Promise<ChatView> {
   const data = parseInput(chatViewInput, input);
-  const view = await chatViewTx(ctx.actor, data.after ?? null, 100);
+  // state=1: только состояние для полосы чата, без сообщений (лёгкий запрос на каждый сигнал и опрос).
+  const view = await chatViewTx(ctx.actor, data.after ?? null, data.state ? 0 : 100);
   if (!view) return { ticket: null, messages: [] };
   const t = view.ticket;
   const config = await loadSlaConfig(ctx.actor);

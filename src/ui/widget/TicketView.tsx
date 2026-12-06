@@ -1,7 +1,7 @@
 'use client';
 
 import { Paperclip } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { FilePicker } from '@/ui/components/file-picker';
@@ -11,6 +11,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { STATUS_TONE } from '@/ui/ticket-status';
 import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
 import { useLive } from '@/ui/realtime/live';
+import { checkChangedSince } from '@/ui/realtime/poll-check';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
@@ -63,17 +64,33 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [number]);
 
-  // Чат (C3, CH-41, CH-42): по сигналу потока обращение перечитывается; поток по токену в заголовке, не в адресе.
+  // Чат (C3, CH-41, CH-42): по сигналу потока обращение перечитывается; поток по токену в заголовке, не в адресе, и
+  // заголовок берётся заново при каждом открытии (токен виджета продлевается). Без потока опрос раз в 5 секунд
+  // сначала спрашивает "изменилось ли" и перечитывает только при изменении (решение 0280).
+  const loadedAt = useRef(new Date().toISOString());
   const reload = useCallback(() => {
+    const at = new Date().toISOString();
     void w
       .request(path)
       .then(async (response) => (response.ok ? ((await response.json()) as Ticket) : null))
-      .then((loaded) => loaded && setTicket(loaded))
+      .then((loaded) => {
+        if (!loaded) return;
+        loadedAt.current = at;
+        setTicket(loaded);
+      })
       .catch(() => undefined);
   }, [w, path]);
-  const headers = useMemo(() => (chat ? w.authHeaders() : null), [chat, w]);
+  const headers = chat ? w.authHeaders : null;
+  const checking = useRef(false);
   useLive(chat ? ticketStreamUrl(number) : null, (signal) => {
-    if (signal === 'changed' || signal === 'resync' || signal === 'poll') reload();
+    if (signal === 'changed' || signal === 'resync') return reload();
+    if (signal !== 'poll' || checking.current) return;
+    checking.current = true;
+    void checkChangedSince(ticketStreamUrl(number), loadedAt.current, (url) => w.request(url))
+      .then((check) => check?.changed && reload())
+      .finally(() => {
+        checking.current = false;
+      });
   }, null, headers);
   const chatRequest = useCallback(
     (target: string, init?: RequestInit) => w.request(target, { ...(init?.method ? { method: init.method } : {}), ...(typeof init?.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}) }),
@@ -172,7 +189,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       {files(ticket.attachments)}
 
       {ticket.messages.length > 0 && (
-        <section className="flex flex-col gap-3" aria-label={l['page.history']}>
+        <section className="flex flex-col gap-3" aria-label={l['page.history']} {...(chat ? { role: 'log', 'aria-live': 'polite' as const } : {})}>
           {ticket.messages.map((m) =>
             // Вид Теза только у сообщения с автором ai и данными ответа: из данных проекции, а не из текста.
             m.authorType === 'ai' && m.ai ? (

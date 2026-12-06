@@ -173,7 +173,7 @@ export async function loadDraftTx(actor: StaffActor, number: number): Promise<{ 
 export async function touchPresenceTx(actor: StaffActor, number: number, mode: PresenceMode, reply = false): Promise<void> {
   await withActor(actor, async (tx) => {
     const ticketId = await ticketIdOf(tx, number);
-    if (mode === 'typing' && reply) await signalSupportTypingTx(tx, number);
+    if (mode === 'typing' && reply && actor.staffRole !== 'product') await signalSupportTypingTx(tx, number);
     const expiresOn = sql`now() + make_interval(secs => ${PRESENCE_TTL_SEC})`;
     await tx
       .insert(ticketPresence)
@@ -189,7 +189,7 @@ export async function touchPresenceTx(actor: StaffActor, number: number, mode: P
 export async function syncPresenceTx(actor: StaffActor, number: number, mode: PresenceMode, reply = false): Promise<{ userId: string; mode: PresenceMode }[]> {
   const result = await withActor(actor, async (tx) => {
     // Публичный ответ в живом чате: клиент видит "поддержка печатает" без имени (C3, решение 11). Заметку не видит.
-    if (mode === 'typing' && reply) await signalSupportTypingTx(tx, number);
+    if (mode === 'typing' && reply && actor.staffRole !== 'product') await signalSupportTypingTx(tx, number);
     return tx.execute<{ user_id: string; mode: PresenceMode }>(sql`
       with ticket as (select ticket_id from hdt_tickets where number = ${number}),
       mine as (

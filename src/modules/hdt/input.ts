@@ -99,7 +99,7 @@ export const replyInput = z.object({ number: numberInput, body, attachmentIds: z
 
 /** Сообщение в онлайн-чат (веха C3, CH-36): текст, загрузки, язык нового обращения. Организация и автор из актора. */
 /** Догрузка чата: сообщения после указанного (C3, CH-41, CH-42). */
-export const chatViewInput = z.object({ after: optional(z.uuid()) }).strict();
+export const chatViewInput = z.object({ after: optional(z.uuid()), state: optional(z.literal('1')) }).strict();
 
 // context: подсказки экрана Smartup из виджета (C3, решение 2), берутся только у первого сообщения из виджета.
 export const chatMessageInput = z.object({ body, attachmentIds: z.array(z.uuid()).max(100).default([]), locale: z.enum(LOCALES).default('ru'), context: widgetContextInput.optional() }).strict();

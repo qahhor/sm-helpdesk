@@ -21,10 +21,11 @@ const STATUS_TEXT: Record<Exclude<WidgetStatus, 'ready'>, string> = {
 };
 
 const TABS: { id: WidgetTab; label: string }[] = [
+  // Порядок по макету 19.14: Справка, Чат, Сообщить, Новое; "Мои обращения" последней (C3).
   { id: 'help', label: 'panel.tabHelp' },
-  { id: 'whatsNew', label: 'release.title' },
   { id: 'chat', label: 'panel.tabChat' },
   { id: 'report', label: 'panel.tabReport' },
+  { id: 'whatsNew', label: 'release.title' },
   { id: 'tickets', label: 'panel.tabTickets' },
 ];
 

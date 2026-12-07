@@ -141,6 +141,7 @@
   | `ENCRYPTION_KEY` | `openssl rand -base64 32`: ровно 32 байта, 44 знака со знаком `=` в конце; не совпадает с `BETTER_AUTH_SECRET` | `.env` |
   | `TELEGRAM_WEBHOOK_SECRET` | `openssl rand -hex 32` | `.env` |
   | `WHATSAPP_VERIFY_TOKEN` | `openssl rand -hex 32` (вводится в кабинете Meta при подтверждении адреса вебхука, веха C5) | `.env` |
+  | `ONLINEPBX_API_KEY` | ключ API АТС вида `key_id:key` из запроса `{domain}/auth.json` OnlinePBX (по желанию: без него звонок из обращения выключен, события АТС принимаются только с адресов из настроек аккаунта АТС, веха C6) | `.env` |
   | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET` | постоянный токен системного пользователя и секрет приложения из кабинета Meta (по желанию: без них WhatsApp выключен) | `.env` |
   | `REPLY_HMAC_SECRET` | `openssl rand -hex 32` | `.env` |
   | `EMBED_TOKEN_SECRET` | `openssl rand -base64 32` (не меньше 32 знаков, не совпадает с `BETTER_AUTH_SECRET` и `ENCRYPTION_KEY`) | `.env` |
@@ -220,7 +221,7 @@
   | `HUB_OAUTH_CLIENT_SECRET` | Не в файле: переменная оболочки для одного вызова `hub server:add`, иначе команда спросит секрет без показа на экране |
   | `HUB_DB_NAME` | В `.env.bootstrap`, если база называется не `hub` |
 
-  `TELEGRAM_API_URL`, `WHATSAPP_API_URL`, `CLAMAV_PORT`, `MAIL_FILE_DIR` и `FILE_STORAGE_DIR` на сервере не задаются. `DEV_TRACKER` не задаётся: передача в разработку работает в ручном режиме, пока нет описания API таск-менеджера Smartup (`docs/integrations/dev-tracker.md`). Полный перечень с пояснениями: `.env.example`. При неверном значении портал не запускается и в журнале называет переменную, не печатая значение.
+  `TELEGRAM_API_URL`, `WHATSAPP_API_URL`, `ONLINEPBX_API_URL`, `CLAMAV_PORT`, `MAIL_FILE_DIR` и `FILE_STORAGE_DIR` на сервере не задаются. `DEV_TRACKER` не задаётся: передача в разработку работает в ручном режиме, пока нет описания API таск-менеджера Smartup (`docs/integrations/dev-tracker.md`). Полный перечень с пояснениями: `.env.example`. При неверном значении портал не запускается и в журнале называет переменную, не печатая значение.
 
 - [ ] Файл `/opt/smartup-hub/.env.migrate` (только для миграций):
 

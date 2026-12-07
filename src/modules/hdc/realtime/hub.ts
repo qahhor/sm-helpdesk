@@ -9,7 +9,7 @@ import { logEvent } from '@/lib/log';
 // подписке и раз в минуту, или на появление новых обращений (сотрудник, плашка очереди). Содержимое в поток не
 // идёт: страница по сигналу перечитывает свои данные сама.
 
-export type LiveKind = 'changed' | 'presence' | 'created' | 'resync' | 'typing';
+export type LiveKind = 'changed' | 'presence' | 'created' | 'resync' | 'typing' | 'call';
 
 export type Subscriber = {
   userId: string;
@@ -26,8 +26,8 @@ export type Subscriber = {
 export const STREAMS_PER_USER = 3;
 export const STREAMS_PER_PROCESS = 1000;
 
-const KIND: Record<string, LiveKind> = { m: 'changed', e: 'changed', t: 'changed', d: 'changed', p: 'presence', c: 'created', k: 'typing', y: 'typing' };
-const PAYLOAD = /^([metdpcky]):([0-9a-f-]{36}):([as])$/;
+const KIND: Record<string, LiveKind> = { m: 'changed', e: 'changed', t: 'changed', d: 'changed', p: 'presence', c: 'created', k: 'typing', y: 'typing', v: 'call' };
+const PAYLOAD = /^([metdpckyv]):([0-9a-f-]{36}):([as])$/;
 
 type State = { subs: Set<Subscriber>; client: ListenClient | null; connecting: Promise<void> | null; retry: number; timer: ReturnType<typeof setTimeout> | null; factory: () => ListenClient };
 const shared = globalThis as typeof globalThis & { __hubLive?: State };
@@ -43,6 +43,12 @@ export function dispatchNotification(payload: string): void {
   for (const sub of state().subs) {
     if (kind === 'created') {
       if (sub.queue && sub.staff) sub.send('created');
+      continue;
+    }
+    // Карточка звонка (веха C6, CH-46): v несёт идентификатор сотрудника, чей внутренний номер звонит. Сигнал только
+    // его подписке рабочего места, без данных звонка: карточка читает звонок от имени сотрудника.
+    if (kind === 'call') {
+      if (sub.queue && sub.staff && sub.userId === ticketId) sub.send('call');
       continue;
     }
     if (sub.ticketId !== ticketId) continue;

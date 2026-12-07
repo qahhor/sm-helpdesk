@@ -141,7 +141,7 @@ export const emailTokens = pgTable('hdu_email_tokens', {
   ...stampColumns,
 });
 
-export type IdentityKind = 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'test';
+export type IdentityKind = 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'call' | 'test';
 export type IdentityVerified = 'none' | 'phone_match' | 'linked';
 
 /** Аккаунты пользователя в каналах связи (миграции 0006, 0260): привязка кодом, совпадение номера или гость из канала. */

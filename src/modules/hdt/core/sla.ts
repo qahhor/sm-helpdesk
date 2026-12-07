@@ -4,7 +4,7 @@ import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Tx } from '@/db/client';
 import type { SlaConfig } from '@/modules/hdr/api';
 import { readSlaConfig } from '@/modules/hdr/api';
-import { LIVE_SLA_DEFAULT_MIN, LIVE_SLA_SETTING, type Priority, type TicketStatus } from '../pref';
+import { CALLBACK_SLA_DEFAULT_MIN, CALLBACK_SLA_SETTING, LIVE_SLA_DEFAULT_MIN, LIVE_SLA_SETTING, type Priority, type TicketStatus } from '../pref';
 import { readSettingTx } from '@/modules/hdc/api';
 import { addWorkingDays, addWorkingMinutes, type Calendar, workingMinutesBetween } from '../sla';
 import { ticketEvents, tickets } from '../schema';
@@ -21,6 +21,12 @@ export async function liveSlaMinutes(tx: Tx): Promise<number> {
   // В транзакции вызывающего: без вложенной транзакции под блокировкой строки обращения (проверка C3, находка 6).
   const value = await readSettingTx(tx, LIVE_SLA_SETTING);
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 120 ? value : LIVE_SLA_DEFAULT_MIN;
+}
+
+/** Срок перезвона по пропущенному звонку в рабочих минутах: настройка, иначе 30 (ТЗ 19.18, решение 85; веха C6). */
+export async function callbackSlaMinutes(tx: Tx): Promise<number> {
+  const value = await readSettingTx(tx, CALLBACK_SLA_SETTING);
+  return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 480 ? value : CALLBACK_SLA_DEFAULT_MIN;
 }
 
 export const calendarFor = (config: SlaConfig, priority: Priority): Calendar =>
@@ -93,6 +99,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
       mode: tickets.mode,
       liveSlaOn: tickets.liveSlaOn,
       boundOn: tickets.boundOn,
+      callbackSlaOn: tickets.callbackSlaOn,
     })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
@@ -130,6 +137,10 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   const liveSlaOn = set.liveSlaOn !== undefined ? (set.liveSlaOn as Date | null) : t.liveSlaOn;
   const liveSla = mode === 'live' && liveSlaOn instanceof Date ? liveSlaOn : null;
   if (liveSla) due.firstResponseDueOn = addWorkingMinutes(liveSla, await liveSlaMinutes(tx), cal);
+  // Пропущенный звонок (веха C6, CH-48, ТЗ 19.18): первый ответ - перезвон за 30 рабочих минут от звонка; в нерабочее
+  // время от начала рабочего дня (рабочие минуты так и считаются).
+  const callbackOn = set.callbackSlaOn !== undefined ? (set.callbackSlaOn as Date | null) : t.callbackSlaOn;
+  if (callbackOn instanceof Date && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), cal);
   const next = {
     firstResponseDueOn: settled && t.firstResponseDueOn ? t.firstResponseDueOn : due.firstResponseDueOn,
     resolutionDueOn: settled && t.resolutionDueOn ? t.resolutionDueOn : due.resolutionDueOn,
@@ -143,7 +154,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   const responded = set.firstRespondedOn !== undefined ? set.firstRespondedOn !== null : t.firstRespondedOn !== null;
   const soon = {
     firstResponseSoonOn:
-      settled || responded ? null : same(next.firstResponseDueOn, t.firstResponseDueOn) ? t.firstResponseSoonOn : soonMoment(liveSla ?? firstFrom, next.firstResponseDueOn, cal),
+      settled || responded ? null : same(next.firstResponseDueOn, t.firstResponseDueOn) ? t.firstResponseSoonOn : soonMoment(liveSla ?? (callbackOn instanceof Date ? callbackOn : null) ?? firstFrom, next.firstResponseDueOn, cal),
     resolutionSoonOn: settled ? null : same(next.resolutionDueOn, t.resolutionDueOn) ? t.resolutionSoonOn : soonMoment(base, next.resolutionDueOn, cal),
   };
   const soonChanged = !same(soon.firstResponseSoonOn, t.firstResponseSoonOn) || !same(soon.resolutionSoonOn, t.resolutionSoonOn);

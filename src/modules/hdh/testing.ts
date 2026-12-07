@@ -35,3 +35,6 @@ export function scriptTestChannel(...results: SendResult[]): void {
 
 // WhatsApp Cloud API в памяти (веха C5): клиент, подпись тела и разбор для тестов.
 export { MemoryWhatsApp, setWhatsAppForTests, signatureOf, WhatsAppError } from './whatsapp';
+
+// АТС в памяти (веха C6): обратная проверка звонка и звонок из обращения.
+export { MemoryPbx, setPbxForTests } from './pbx';

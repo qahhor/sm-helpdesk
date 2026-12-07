@@ -7,13 +7,13 @@ import { useEffect, useRef } from 'react';
 // заново с сигналом resync: предел три потока на пользователя расходуют только видимые вкладки. Нет соединения
 // 10 секунд, сервер отказал пределом или поток закрылся: опрос раз в 5 секунд и попытка вернуть поток раз в 30 секунд.
 
-export type LiveSignal = 'changed' | 'presence' | 'created' | 'resync' | 'poll' | 'typing';
+export type LiveSignal = 'changed' | 'presence' | 'created' | 'resync' | 'poll' | 'typing' | 'call';
 type Handler = (signal: LiveSignal) => void;
 
 const POLL_MS = 5_000;
 const OPEN_WAIT_MS = 10_000;
 const REOPEN_MS = 30_000;
-const SIGNALS: readonly LiveSignal[] = ['changed', 'presence', 'created', 'resync', 'typing'];
+const SIGNALS: readonly LiveSignal[] = ['changed', 'presence', 'created', 'resync', 'typing', 'call'];
 
 /** Конец блока события Server-Sent Events: пустая строка. */
 const BLOCK_END = String.fromCharCode(10, 10);

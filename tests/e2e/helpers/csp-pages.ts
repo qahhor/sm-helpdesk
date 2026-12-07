@@ -282,6 +282,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: 'api/stream', path: '/api/stream?topic=queue', who: 'guest' },
   // Вебхук канала связи (веха C0): неизвестный ключ отвечает 404 без тела.
   { route: 'api/webhooks/channels/[key]', path: '/api/webhooks/channels/unknown-key', who: 'guest' },
+  // Вебхук АТС (веха C6): неизвестный ключ отвечает 404 без тела.
+  { route: 'api/webhooks/telephony/[key]', path: '/api/webhooks/telephony/unknown-key', who: 'guest' },
   { route: 'api/webhooks/email', path: '/api/webhooks/email', who: 'guest' },
   { route: 'api/webhooks/tracker', path: '/api/webhooks/tracker', who: 'guest' },
 ];

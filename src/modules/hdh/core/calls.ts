@@ -1,0 +1,346 @@
+import 'server-only';
+import { randomUUID } from 'node:crypto';
+import { and, desc, eq, gte, inArray, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
+import { createTranslator } from 'next-intl';
+import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
+import { formatDateTime } from '@/i18n/format';
+import { writeAudit } from '@/modules/hdc/api';
+import { activeTicketOfAuthor, addCallTx, addMissedCall, addOutgoingCall, type CallEventPayload, newMissedCallTicket, ticketForCallTx } from '@/modules/hdt/api/calls';
+import { phoneOwner, resolveChannelSender } from '@/modules/hdu/api/channel-senders';
+import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
+import en from '../../../../messages/en.json';
+import ru from '../../../../messages/ru.json';
+import uz from '../../../../messages/uz.json';
+import type { ChannelAccount } from '../adapter';
+import { HdhError } from '../error';
+import { getPbx } from '../pbx';
+import { type PbxEvent, storedPbxEvent } from '../pbx-events';
+import { type CallStatus, type InboundResult, MISSED_ACTIVE_HOURS, MISSED_MERGE_MIN, MISSED_MIN_RING_S, ORIGINATE_MATCH_S } from '../pref';
+import { calls, staffExtensions } from '../schema';
+
+// Модуль hdh, слой core: звонки АТС (веха C6; ТЗ 19.11, CH-06, CH-46, CH-47, CH-48, CH-51; план C6, решения 2-8;
+// решение 0271). Событие АТС уже записано один раз (приём каналов, CH-13); здесь оно меняет строку звонка:
+// начался, звонит сотруднику, ответили, пропущен, завершён. Новый звонок подтверждается обратным запросом к АТС;
+// АТС без такой проверки: только если адреса АТС заданы в настройках аккаунта (ответ владельца 0271, п. 3).
+// Пропущенный входящий ложится событием в недавнее обращение или создаёт обращение "Пропущенный звонок".
+
+const MESSAGES = { ru, uz, en } as const;
+const STALE_MS = 86_400_000;
+
+/** Адреса АТС из настроек аккаунта: события принимаются только с них (пусто: без проверки адреса). */
+export function allowedIpsOf(account: Pick<ChannelAccount, 'config'>): string[] {
+  const value = account.config.allowedIps;
+  return Array.isArray(value) ? value.filter((ip): ip is string => typeof ip === 'string' && ip.length > 0 && ip.length <= 45) : [];
+}
+
+const domainOf = (account: Pick<ChannelAccount, 'config'>) => (typeof account.config.domain === 'string' ? account.config.domain : '');
+
+/** Новый звонок настоящий: обратная проверка в АТС, иначе только при заданных адресах АТС. */
+async function confirmed(account: ChannelAccount, callId: string): Promise<boolean> {
+  const api = getPbx();
+  const answer = api.enabled ? await api.confirmCall(domainOf(account), callId) : null;
+  if (answer !== null) return answer;
+  return allowedIpsOf(account).length > 0;
+}
+
+async function staffOfExtension(system: SystemActor, extension: string | null): Promise<string | null> {
+  if (!extension) return null;
+  const [row] = await withActor(system, (tx) => tx.select({ userId: staffExtensions.userId }).from(staffExtensions).where(eq(staffExtensions.extension, extension)).limit(1));
+  return row?.userId ?? null;
+}
+
+type CallRow = typeof calls.$inferSelect;
+
+/**
+ * Событие АТС на строку звонка. Итог разбора строки приёма: message (применено), ignored (не наш или не подтверждён),
+ * stale (старше суток), disabled (АТС выключена).
+ */
+export async function applyPbxEvent(system: SystemActor, account: ChannelAccount, raw: unknown, now: Date = new Date()): Promise<InboundResult> {
+  const ev = storedPbxEvent(raw);
+  if (!ev) return 'ignored';
+  if (account.status !== 'active') return 'disabled';
+  if (now.getTime() - ev.at * 1000 > STALE_MS) return 'stale';
+  const at = new Date(Math.min(ev.at * 1000, now.getTime()));
+  let call = await findCall(system, account.accountId, ev.callId);
+  if (!call) {
+    call = await adoptOriginated(system, account.accountId, ev);
+    if (!call) {
+      if (!(await confirmed(account, ev.callId))) return 'ignored';
+      call = await insertCall(system, account.accountId, ev, at);
+    }
+  }
+  const staffUserId = await staffOfExtension(system, ev.extension);
+  const change = await withActor(system, async (tx) => {
+    const [row] = await tx.select().from(calls).where(eq(calls.callId, call.callId)).limit(1).for('update');
+    if (!row) return null;
+    const next = transition(row, ev, at, staffUserId);
+    if (!next) return null;
+    await tx.update(calls).set(next.set).where(eq(calls.callId, row.callId));
+    return { before: row.status, after: next.set.status ?? row.status, row: { ...row, ...next.set } as CallRow };
+  });
+  if (!change || change.before === change.after) return 'message';
+  const ended = change.after === 'missed' || change.after === 'ended';
+  // Пропущенный входящий (CH-48): сброшенный раньше 5 секунд обращения не создаёт (ответ владельца 0271, п. 1).
+  if (change.after === 'missed' && change.row.direction === 'in' && change.row.clientNumber) {
+    const ringS = ev.callS ?? Math.round((at.getTime() - change.row.startedOn.getTime()) / 1000);
+    if (ringS >= MISSED_MIN_RING_S) await onMissed(system, change.row, at);
+  }
+  // Звонок из обращения завершился (CH-51): событие "звонок" в обращении.
+  if (ended && change.row.direction === 'out' && change.row.ticketId && change.row.outcome === 'ticket')
+    await addOutgoingCall(system, { ticketId: change.row.ticketId, payload: payloadOf(change.row) });
+  return 'message';
+}
+
+function transition(row: CallRow, ev: PbxEvent, at: Date, staffUserId: string | null): { set: Partial<CallRow> } | null {
+  const staff = ev.extension ? { extension: ev.extension, staffUserId } : {};
+  const final = row.status === 'missed' || row.status === 'ended';
+  switch (ev.kind) {
+    case 'start':
+      return row.direction === 'out' && ev.extension && !row.extension ? { set: staff } : null;
+    case 'ringing':
+      return row.status === 'ringing' && ev.extension ? { set: staff } : null;
+    case 'answered':
+      // Ответ и перевод на другого сотрудника: разговор идёт у того, кто ответил последним.
+      return final ? null : { set: { status: 'answered', answeredOn: row.answeredOn ?? at, ...staff } };
+    case 'missed':
+      return row.status === 'ringing' ? { set: { status: 'missed', endedOn: at } } : null;
+    case 'end': {
+      if (final) return null;
+      const status: CallStatus = row.status === 'answered' ? 'ended' : 'missed';
+      return { set: { status, endedOn: at, durationS: status === 'ended' ? (ev.dialogS ?? Math.max(0, Math.round((at.getTime() - (row.answeredOn ?? at).getTime()) / 1000))) : 0 } };
+    }
+  }
+}
+
+async function findCall(system: SystemActor, accountId: string, externalCallId: string): Promise<CallRow | null> {
+  const [row] = await withActor(system, (tx) => tx.select().from(calls).where(and(eq(calls.accountId, accountId), eq(calls.externalCallId, externalCallId))).limit(1));
+  return row ?? null;
+}
+
+/** Звонок из обращения (CH-51): первое событие исходящего с тем же внутренним номером и номером клиента. */
+async function adoptOriginated(system: SystemActor, accountId: string, ev: PbxEvent): Promise<CallRow | null> {
+  if (ev.direction !== 'out' || !ev.extension || !ev.clientNumber) return null;
+  return withActor(system, async (tx) => {
+    const [pending] = await tx
+      .select({ callId: calls.callId })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.accountId, accountId),
+          like(calls.externalCallId, 'pending:%'),
+          eq(calls.extension, ev.extension as string),
+          eq(calls.clientNumber, ev.clientNumber as string),
+          gte(calls.createdOn, sql`now() - make_interval(secs => ${ORIGINATE_MATCH_S})`),
+        ),
+      )
+      .orderBy(desc(calls.createdOn))
+      .limit(1)
+      .for('update', { skipLocked: true });
+    if (!pending) return null;
+    const [row] = await tx.update(calls).set({ externalCallId: ev.callId }).where(eq(calls.callId, pending.callId)).returning();
+    return row ?? null;
+  });
+}
+
+async function insertCall(system: SystemActor, accountId: string, ev: PbxEvent, at: Date): Promise<CallRow> {
+  // Подсказка по номеру (CH-46, C-T4): пользователь и организация, личность не подтверждена.
+  const owner = ev.clientNumber ? await phoneOwner(ev.clientNumber) : null;
+  return withActor(system, async (tx) => {
+    await tx
+      .insert(calls)
+      .values({ accountId, externalCallId: ev.callId, direction: ev.direction, clientNumber: ev.clientNumber, startedOn: at, status: 'ringing', userId: owner?.userId ?? null, orgId: owner?.orgId ?? null })
+      .onConflictDoNothing({ target: [calls.accountId, calls.externalCallId] });
+    const [row] = await tx.select().from(calls).where(and(eq(calls.accountId, accountId), eq(calls.externalCallId, ev.callId))).limit(1);
+    if (!row) throw new Error('hdh: звонок не записан');
+    return row;
+  });
+}
+
+const payloadOf = (row: Pick<CallRow, 'direction' | 'durationS' | 'extension'>): CallEventPayload => ({ direction: row.direction, durationS: row.durationS, extension: row.extension });
+
+async function setCallTicket(system: SystemActor, callId: string, ticketId: string): Promise<void> {
+  await withActor(system, (tx) => tx.update(calls).set({ ticketId }).where(eq(calls.callId, callId)));
+}
+
+/**
+ * Пропущенный входящий (CH-48; ответ владельца 0271, п. 1). Повтор с того же номера за час: событием в то же
+ * обращение. Опознанный клиент с открытым обращением, которое менялось за сутки: событием в него и уведомление
+ * исполнителю. Иначе новое обращение "Пропущенный звонок" со сроком перезвона.
+ */
+async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<void> {
+  const number = row.clientNumber as string;
+  const payload = payloadOf(row);
+  const [recent] = await withActor(system, (tx) =>
+    tx
+      .select({ ticketId: calls.ticketId })
+      .from(calls)
+      .where(
+        and(
+          eq(calls.clientNumber, number),
+          eq(calls.status, 'missed'),
+          isNotNull(calls.ticketId),
+          ne(calls.callId, row.callId),
+          gte(calls.startedOn, new Date(at.getTime() - MISSED_MERGE_MIN * 60_000)),
+        ),
+      )
+      .orderBy(desc(calls.startedOn))
+      .limit(1),
+  );
+  if (recent?.ticketId && (await addMissedCall(system, { ticketId: recent.ticketId, payload }))) return setCallTicket(system, row.callId, recent.ticketId);
+  if (row.userId && row.orgId) {
+    const active = await activeTicketOfAuthor(system, { authorId: row.userId, orgId: row.orgId, since: new Date(at.getTime() - MISSED_ACTIVE_HOURS * 3_600_000) });
+    if (active && (await addMissedCall(system, { ticketId: active.ticketId, payload }))) return setCallTicket(system, row.callId, active.ticketId);
+  }
+  // Неизвестный номер: гость "Неопознанных" вида call (миграция 0281), номер ничего не подтверждает (C-T4).
+  const author = row.userId && row.orgId ? { orgId: row.orgId, authorId: row.userId, locale: null } : await guestOf(number);
+  const locale = author.locale ?? 'ru';
+  const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.calls' });
+  const created = await newMissedCallTicket(system, {
+    orgId: author.orgId,
+    authorId: author.authorId,
+    unconfirmed: author.orgId !== SERVICE_ORG_ID,
+    locale,
+    title: t('missedTitle'),
+    body: t('missedBody', { time: formatDateTime(at, locale) }),
+    at,
+    payload,
+  });
+  await setCallTicket(system, row.callId, created.ticketId);
+}
+
+async function guestOf(number: string): Promise<{ orgId: string; authorId: string; locale: 'ru' | 'uz' | 'en' | null }> {
+  const sender = await resolveChannelSender({ kind: 'call', externalId: number });
+  if (sender.state === 'none') throw new Error('hdh: гость звонка без организации');
+  return { orgId: sender.orgId, authorId: sender.userId, locale: sender.locale };
+}
+
+// --- Сотрудник: карточка, разбор, список ---
+
+/** Звонок для карточки (CH-46): звонит или идёт разговор на внутреннем номере сотрудника, либо завершён за 30 минут и не разобран. */
+export async function currentCallOf(actor: StaffActor): Promise<CallRow | null> {
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select()
+      .from(calls)
+      .where(
+        and(
+          eq(calls.staffUserId, actor.userId),
+          or(
+            inArray(calls.status, ['ringing', 'answered']),
+            and(eq(calls.status, 'ended'), isNull(calls.outcome), isNull(calls.ticketId), gte(calls.endedOn, sql`now() - interval '30 minutes'`)),
+          ),
+          gte(calls.startedOn, sql`now() - interval '1 day'`),
+        ),
+      )
+      .orderBy(desc(calls.startedOn))
+      .limit(1),
+  );
+  return row ?? null;
+}
+
+export async function callById(actor: StaffActor, callId: string): Promise<CallRow | null> {
+  const [row] = await withActor(actor, (tx) => tx.select().from(calls).where(eq(calls.callId, callId)).limit(1));
+  return row ?? null;
+}
+
+/**
+ * Разбор звонка сотрудником (CH-47): к обращению (событие и итог заметкой), "не клиент" или только итог у уже
+ * привязанного. Один раз: разобранный звонок второй раз не разбирается. В одной транзакции сотрудника с событием
+ * обращения и журналом аудита.
+ */
+export async function bindCallTx(actor: StaffActor, input: { callId: string; ticketNumber: number | null; notClient: boolean; summary: string | null }): Promise<{ number: number | null }> {
+  return withActor(actor, async (tx) => {
+    const [row] = await tx.select().from(calls).where(eq(calls.callId, input.callId)).limit(1).for('update');
+    if (!row) throw new HdhError('not_found');
+    if (row.outcome !== null) throw new HdhError('already_bound');
+    const stamp = { boundBy: actor.userId, boundOn: new Date(), summary: input.summary };
+    if (input.notClient) {
+      await tx.update(calls).set({ outcome: 'not_client', ...stamp }).where(eq(calls.callId, row.callId));
+      await writeAudit(tx, { action: 'call.not_client', objectType: 'call', objectId: row.callId });
+      return { number: null };
+    }
+    if (input.ticketNumber === null) throw new HdhError('invalid_input');
+    const ticket = await ticketForCallTx(tx, input.ticketNumber);
+    if (!ticket) throw new HdhError('not_found');
+    await addCallTx(tx, actor, { ticketId: ticket.ticketId, orgId: ticket.orgId, payload: payloadOf(row), summary: input.summary });
+    await tx.update(calls).set({ outcome: 'ticket', ticketId: ticket.ticketId, ...stamp }).where(eq(calls.callId, row.callId));
+    return { number: input.ticketNumber };
+  });
+}
+
+export type CallFilter = 'all' | 'missed' | 'unbound' | 'mine';
+
+/** Раздел "Звонки" (план C6, решение 9): за 30 дней, свежие сверху, страница по 50. */
+export async function listCallsOf(actor: StaffActor, input: { filter: CallFilter; days: number; page: number; size: number }): Promise<CallRow[]> {
+  const since = sql`now() - make_interval(days => ${input.days})`;
+  const where = and(
+    gte(calls.startedOn, since),
+    input.filter === 'missed' ? eq(calls.status, 'missed') : undefined,
+    input.filter === 'unbound' ? and(isNull(calls.outcome), isNull(calls.ticketId), inArray(calls.status, ['answered', 'ended'])) : undefined,
+    input.filter === 'mine' ? eq(calls.staffUserId, actor.userId) : undefined,
+  );
+  return withActor(actor, (tx) =>
+    tx
+      .select()
+      .from(calls)
+      .where(where)
+      .orderBy(desc(calls.startedOn))
+      .limit(input.size)
+      .offset((input.page - 1) * input.size),
+  );
+}
+
+// --- Звонок из обращения (CH-51) ---
+
+/** Внутренний номер сотрудника. */
+export async function extensionOf(actor: StaffActor, userId: string): Promise<string | null> {
+  const [row] = await withActor(actor, (tx) => tx.select({ extension: staffExtensions.extension }).from(staffExtensions).where(eq(staffExtensions.userId, userId)).limit(1));
+  return row?.extension ?? null;
+}
+
+/** Номер клиента обращения для звонка: последний звонок этого обращения. */
+export async function lastCallNumberOf(actor: StaffActor, ticketId: string): Promise<string | null> {
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select({ number: calls.clientNumber })
+      .from(calls)
+      .where(and(eq(calls.ticketId, ticketId), isNotNull(calls.clientNumber)))
+      .orderBy(desc(calls.startedOn))
+      .limit(1),
+  );
+  return row?.number ?? null;
+}
+
+/**
+ * Запрос звонка из обращения: строка звонка с обращением и сотрудником ставится до запроса к АТС (первое событие
+ * АТС присоединится к ней), разбор уже сделан: звонок привязан к обращению сам.
+ */
+export async function startOriginated(system: SystemActor, input: { accountId: string; staffUserId: string; extension: string; number: string; ticketId: string }): Promise<string> {
+  return withActor(system, async (tx) => {
+    const [row] = await tx
+      .insert(calls)
+      .values({
+      accountId: input.accountId,
+      externalCallId: `pending:${randomUUID()}`,
+      direction: 'out',
+      clientNumber: input.number,
+      extension: input.extension,
+      staffUserId: input.staffUserId,
+      ticketId: input.ticketId,
+      status: 'ringing',
+      outcome: 'ticket',
+      boundBy: input.staffUserId,
+      boundOn: new Date(),
+      startedOn: new Date(),
+    })
+      .returning({ callId: calls.callId });
+    if (!row) throw new Error('hdh: звонок из обращения не записан');
+    await writeAudit(tx, { action: 'call.originated', objectType: 'call', objectId: row.callId, diff: { ticketId: input.ticketId, staffUserId: input.staffUserId } });
+    return row.callId;
+  });
+}
+
+/** АТС отказала в звонке из обращения: строка закрывается без разговора. */
+export async function failOriginated(system: SystemActor, callId: string): Promise<void> {
+  await withActor(system, (tx) => tx.update(calls).set({ status: 'ended', endedOn: new Date(), durationS: 0 }).where(and(eq(calls.callId, callId), eq(calls.status, 'ringing'))));
+}

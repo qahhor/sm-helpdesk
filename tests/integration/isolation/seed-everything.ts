@@ -85,6 +85,15 @@ export async function seedEverything() {
   // Шаблон WhatsApp (веха C5) у аккаунта заглушки.
   await pools.root.query(`insert into hdh_wa_templates (account_id, name, locale, category, status) select account_id, 'smartup_ticket_answer', 'ru', 'UTILITY', 'APPROVED' from hdh_accounts limit 1`);
   await pools.root.query(`insert into hdh_channel_usage (account_id, month, category, count, est_cost) select account_id, date_trunc('month', now())::date, 'service', 1, 0.004 from hdh_accounts limit 1`);
+  // Звонок АТС (веха C6) по обращению клиента A с подсказкой по номеру и внутренний номер сотрудника.
+  await pools.root.query(
+    `with account as (
+       insert into hdh_accounts (kind, name, webhook_key_hash) values ('pbx', 'АТС', encode(sha256('pbx'::bytea), 'hex')) returning account_id
+     )
+     insert into hdh_calls (account_id, external_call_id, direction, client_number, user_id, org_id, ticket_id, status, started_on) select account_id, 'call-1', 'in', '+998901110099', $1, $2, $3, 'missed', now() from account`,
+    [f.aUser.userId, f.orgA.orgId, f.tickets.aOrg.ticketId],
+  );
+  await pools.root.query(`insert into hdh_staff_extensions (user_id, extension) values ($1, '101')`, [f.care.userId]);
   // Сессия посетителя сайта (веха C4): строка без гостя и обращения.
   await pools.root.query(
     `insert into hdh_visitor_sessions (token_hash, name, phone, locale, expires_on) values (encode(sha256('v'::bytea), 'hex'), 'Посетитель', '+998901234567', 'ru', now() + interval '1 day')`,

@@ -12,12 +12,12 @@ import { matchPhoneTx, phoneOwnerTx, saveMessengerPhoneTx } from '../core/phones
 export type { ChannelSender };
 
 const input = z.object({
-  kind: z.enum(['telegram', 'whatsapp', 'phone', 'webchat', 'test']),
+  kind: z.enum(['telegram', 'whatsapp', 'phone', 'webchat', 'call', 'test']),
   externalId: z.string().min(1).max(100),
   displayName: z.string().max(200).optional(),
 });
 
-export async function resolveChannelSender(value: { kind: 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'test'; externalId: string; displayName?: string }): Promise<ChannelSender> {
+export async function resolveChannelSender(value: { kind: 'telegram' | 'whatsapp' | 'phone' | 'webchat' | 'call' | 'test'; externalId: string; displayName?: string }): Promise<ChannelSender> {
   const parsed = input.parse(value);
   return resolveChannelSenderTx({ kind: parsed.kind, externalId: parsed.externalId, ...(parsed.displayName !== undefined ? { displayName: parsed.displayName } : {}) });
 }

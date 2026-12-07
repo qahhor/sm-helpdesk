@@ -1,0 +1,207 @@
+import { randomBytes } from 'node:crypto';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { processInbound } from '@/modules/hdh/api/jobs';
+import { bindCall, callFromTicket, canCallFromTicket, listCalls, myCallCard, receivePbxWebhook, setStaffExtension } from '@/modules/hdh/api/calls';
+import { MemoryPbx, setPbxForTests, webhookKeyHash } from '@/modules/hdh/testing';
+import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
+import { staffCtx } from './helpers/auth';
+import { CHANNEL_SYSTEM, channelsPerTest } from './helpers/channels';
+import { pools } from './helpers/db';
+import { seedTwoOrgs } from './isolation/fixture';
+
+// Веха C6 (ТЗ 19.11, 19.12 SC6 и SC7, CH-06, CH-46, CH-47, CH-48, CH-51; C-T1, C-T2, C-T4; решение 0271): события АТС
+// на общем приёме каналов, карточка звонка у сотрудника с этим внутренним номером, разбор после разговора,
+// пропущенный звонок и звонок из обращения на заглушке АТС.
+
+channelsPerTest();
+let pbx: MemoryPbx;
+beforeEach(() => {
+  pbx = new MemoryPbx();
+  setPbxForTests(pbx);
+});
+afterEach(() => setPbxForTests(null));
+
+async function pbxAccount(config: Record<string, unknown> = { domain: 'smartup.onpbx.ru', allowedIps: [], originate: true }): Promise<{ accountId: string; key: string }> {
+  const key = randomBytes(32).toString('base64url');
+  const r = await pools.root.query(`insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('pbx', 'АТС', $1, 'ONLINEPBX_API_KEY', $2) returning account_id`, [
+    webhookKeyHash(key),
+    JSON.stringify(config),
+  ]);
+  return { accountId: r.rows[0].account_id as string, key };
+}
+
+const nowS = () => Math.floor(Date.now() / 1000);
+
+function post(key: string, body: Record<string, unknown>, headers: Record<string, string> = {}): Promise<Response> {
+  return receivePbxWebhook(
+    new Request(`http://localhost:3000/api/webhooks/telephony/${key}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }),
+    key,
+  );
+}
+
+/** Событие АТС вебхуком и разбор задачей channel.inbound. */
+async function deliver(account: { accountId: string; key: string }, body: Record<string, unknown>): Promise<string | null> {
+  expect((await post(account.key, body)).status).toBe(200);
+  const rows = (await pools.root.query(`select inbound_id from hdh_inbound where account_id = $1 and processed_on is null order by received_on`, [account.accountId])).rows;
+  let result: string | null = null;
+  for (const row of rows) result = await processInbound(CHANNEL_SYSTEM, row.inbound_id as string);
+  return result;
+}
+
+const incoming = (uuid: string, caller: string, extra: Record<string, unknown> = {}) => ({ event: 'call-start', uuid, direction: 'inbound', caller, callee: '712000000', date: nowS(), ...extra });
+
+async function call(uuid: string) {
+  return (await pools.root.query(`select * from hdh_calls where external_call_id = $1`, [uuid])).rows[0];
+}
+
+test('вебхук: чужой ключ и чужой адрес отклоняются одинаково; неподтверждённый звонок не пишется; повтор без дублей; ссылки на запись нет (C-T1, C-T2)', async () => {
+  const account = await pbxAccount({ domain: 'smartup.onpbx.ru', allowedIps: ['203.0.113.10'], originate: false });
+  const body = incoming('call-a1', '998901110201');
+  expect((await post('x'.repeat(43), body)).status).toBe(404);
+  expect((await post(account.key, body, { 'x-forwarded-for': '198.51.100.7' })).status).toBe(404);
+  // АТС не знает такого звонка: обратная проверка отказывает, строки звонка нет.
+  expect((await post(account.key, body, { 'x-forwarded-for': '203.0.113.10' })).status).toBe(200);
+  const [row] = (await pools.root.query(`select inbound_id, raw from hdh_inbound where account_id = $1`, [account.accountId])).rows;
+  expect(await processInbound(CHANNEL_SYSTEM, row.inbound_id as string)).toBe('ignored');
+  expect(await call('call-a1')).toBeUndefined();
+  // Звонок есть в АТС: строка одна, повтор события не создаёт второй; ссылка на запись в сыром событии не хранится.
+  pbx.known.add('call-a2');
+  const end = { event: 'call-end', uuid: 'call-a2', direction: 'inbound', caller: '998901110202', callee: '101', date: nowS(), call_duration: '20', dialog_duration: '0', download_url: 'https://records.example/1.mp3' };
+  for (let i = 0; i < 2; i++) expect((await post(account.key, end, { 'x-forwarded-for': '203.0.113.10' })).status).toBe(200);
+  const raws = (await pools.root.query(`select raw from hdh_inbound where external_event_id like 'c:call-a2:%'`)).rows;
+  expect(raws).toHaveLength(1);
+  expect(JSON.stringify(raws[0].raw)).not.toContain('records.example');
+  // Старое событие (больше суток) ничего не создаёт.
+  pbx.known.add('call-a3');
+  await post(account.key, incoming('call-a3', '998901110203', { date: nowS() - 2 * 86_400 }), { 'x-forwarded-for': '203.0.113.10' });
+  const old = (await pools.root.query(`select inbound_id from hdh_inbound where external_event_id = 'c:call-a3:start'`)).rows[0];
+  expect(await processInbound(CHANNEL_SYSTEM, old.inbound_id as string)).toBe('stale');
+});
+
+test('АТС без обратной проверки: звонок принимается, только если заданы адреса АТС (решение 0271, ответ 3)', async () => {
+  pbx.confirms = false;
+  const open = await pbxAccount({ domain: 'smartup.onpbx.ru', allowedIps: [], originate: false });
+  expect(await deliver(open, incoming('call-b1', '998901110211'))).toBe('ignored');
+  await pools.root.query(`update hdh_accounts set config = jsonb_set(config, '{allowedIps}', '["203.0.113.10"]') where account_id = $1`, [open.accountId]);
+  expect((await post(open.key, incoming('call-b2', '998901110212'), { 'x-forwarded-for': '203.0.113.10' })).status).toBe(200);
+  const row = (await pools.root.query(`select inbound_id from hdh_inbound where external_event_id = 'c:call-b2:start'`)).rows[0];
+  expect(await processInbound(CHANNEL_SYSTEM, row.inbound_id as string)).toBe('message');
+  expect((await call('call-b2')).status).toBe('ringing');
+});
+
+test('SC6: карточка у сотрудника с этим внутренним номером, подсказка "личность не подтверждена", разбор к обращению с итогом (CH-46, CH-47)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await pbxAccount();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110221', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  await setStaffExtension(staffCtx(f.adminStaff), { userId: f.l1.userId, extension: '101' });
+  pbx.known.add('call-c1');
+  await deliver(account, incoming('call-c1', '+998 90 111 02 21'));
+  await deliver(account, { event: 'call-user-start', uuid: 'call-c1', direction: 'inbound', caller: '998901110221', callee: '101', date: nowS() });
+  const l1 = staffCtx(f.l1);
+  const card = await myCallCard(l1);
+  expect(card).toMatchObject({ status: 'ringing', direction: 'in', number: '+998 90 *** ** 21', hint: { userId: f.aUser.userId, orgId: f.orgA.orgId } });
+  expect(card!.tickets.map((t) => t.number)).toContain(f.tickets.aOrg.number);
+  // Звонок на чужом внутреннем номере коллега не видит.
+  expect(await myCallCard(staffCtx(f.care))).toBeNull();
+  await deliver(account, { event: 'call-answered', uuid: 'call-c1', direction: 'inbound', caller: '998901110221', callee: '101', date: nowS() });
+  await deliver(account, { event: 'call-end', uuid: 'call-c1', direction: 'inbound', caller: '998901110221', callee: '101', date: nowS(), call_duration: '260', dialog_duration: '252' });
+  expect(await call('call-c1')).toMatchObject({ status: 'ended', duration_s: 252, staff_user_id: f.l1.userId });
+  // После разговора карточка ещё видна: звонок не разобран.
+  const after = await myCallCard(l1);
+  expect(after?.status).toBe('ended');
+  expect(await bindCall(l1, { callId: after!.callId, ticketNumber: f.tickets.aOrg.number, summary: 'Объяснил, как перезапустить печать.' })).toEqual({ number: f.tickets.aOrg.number });
+  const ticketId = f.tickets.aOrg.ticketId;
+  expect((await pools.root.query(`select kind, is_internal, payload from hdt_ticket_events where ticket_id = $1 and kind = 'call'`, [ticketId])).rows).toEqual([
+    { kind: 'call', is_internal: true, payload: { direction: 'in', durationS: 252, extension: '101' } },
+  ]);
+  expect((await pools.root.query(`select body, is_internal, source from hdt_ticket_messages where ticket_id = $1 and source = 'phone'`, [ticketId])).rows).toEqual([
+    { body: 'Объяснил, как перезапустить печать.', is_internal: true, source: 'phone' },
+  ]);
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'ticket.call_added' and object_id = $1`, [ticketId])).rows[0].n).toBe(1);
+  // Разобранный звонок второй раз не разбирается, карточка закрылась.
+  await expect(bindCall(l1, { callId: after!.callId, notClient: true })).rejects.toMatchObject({ code: 'already_bound' });
+  expect(await myCallCard(l1)).toBeNull();
+});
+
+test('"Не клиент": звонок закрыт без обращения, запись в журнале', async () => {
+  const f = await seedTwoOrgs();
+  const account = await pbxAccount();
+  await setStaffExtension(staffCtx(f.adminStaff), { userId: f.l1.userId, extension: '102' });
+  pbx.known.add('call-d1');
+  await deliver(account, incoming('call-d1', '998901110231', { callee: '102' }));
+  await deliver(account, { event: 'call-user-start', uuid: 'call-d1', direction: 'inbound', caller: '998901110231', callee: '102', date: nowS() });
+  const card = await myCallCard(staffCtx(f.l1));
+  expect(card?.hint).toBeNull();
+  await bindCall(staffCtx(f.l1), { callId: card!.callId, notClient: true });
+  expect(await call('call-d1')).toMatchObject({ outcome: 'not_client', bound_by: f.l1.userId });
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'call.not_client'`)).rows[0].n).toBe(1);
+});
+
+test('SC7: пропущенный с неизвестного номера даёт обращение в "Неопознанных" со сроком перезвона; повтор за час в то же обращение; сброс раньше 5 секунд не считается (CH-48)', async () => {
+  await seedTwoOrgs();
+  const account = await pbxAccount();
+  pbx.known.add('call-e1');
+  const started = nowS() - 30;
+  await deliver(account, incoming('call-e1', '998901110241', { date: started }));
+  await deliver(account, { event: 'call-end', uuid: 'call-e1', direction: 'inbound', caller: '998901110241', callee: '712000000', date: nowS(), call_duration: '30', dialog_duration: '0' });
+  const first = await call('call-e1');
+  expect(first.status).toBe('missed');
+  const ticket = (await pools.root.query(`select ticket_id, org_id, source, type, visibility, title, callback_sla_on, first_response_due_on from hdt_tickets where ticket_id = $1`, [first.ticket_id])).rows[0];
+  expect(ticket).toMatchObject({ org_id: SERVICE_ORG_ID, source: 'phone', type: 'question', visibility: 'private', title: 'Пропущенный звонок' });
+  expect(ticket.callback_sla_on).not.toBeNull();
+  expect(ticket.first_response_due_on.getTime()).toBeGreaterThan(ticket.callback_sla_on.getTime());
+  expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_events where ticket_id = $1 and kind = 'missed_call' and is_internal`, [first.ticket_id])).rows[0].n).toBe(1);
+  // Второй пропущенный с того же номера: событием в то же обращение.
+  pbx.known.add('call-e2');
+  await deliver(account, incoming('call-e2', '998901110241', { date: nowS() - 20 }));
+  await deliver(account, { event: 'call-missed', uuid: 'call-e2', direction: 'inbound', caller: '998901110241', callee: '712000000', date: nowS() });
+  expect((await call('call-e2')).ticket_id).toBe(first.ticket_id);
+  expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_events where ticket_id = $1 and kind = 'missed_call'`, [first.ticket_id])).rows[0].n).toBe(2);
+  // Сброшен через 2 секунды: пропущен, но без обращения.
+  pbx.known.add('call-e3');
+  await deliver(account, incoming('call-e3', '998901110243', { date: nowS() - 2 }));
+  await deliver(account, { event: 'call-end', uuid: 'call-e3', direction: 'inbound', caller: '998901110243', callee: '712000000', date: nowS(), call_duration: '2', dialog_duration: '0' });
+  expect(await call('call-e3')).toMatchObject({ status: 'missed', ticket_id: null });
+});
+
+test('пропущенный от опознанного клиента с открытым обращением за сутки: событие в нём и уведомление исполнителю (CH-48)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await pbxAccount();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110251', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  // Обращение aOrg свежее остальных обращений клиента: исполнитель и изменение сейчас.
+  await pools.root.query(`update hdt_tickets set modified_on = now() - interval '2 days' where author_id = $1`, [f.aUser.userId]);
+  await pools.root.query(`update hdt_tickets set assignee_id = $1, modified_on = now() where ticket_id = $2`, [f.l1.userId, f.tickets.aOrg.ticketId]);
+  pbx.known.add('call-f1');
+  await deliver(account, incoming('call-f1', '998901110251', { date: nowS() - 15 }));
+  await deliver(account, { event: 'call-missed', uuid: 'call-f1', direction: 'inbound', caller: '998901110251', callee: '712000000', date: nowS() });
+  expect((await call('call-f1')).ticket_id).toBe(f.tickets.aOrg.ticketId);
+  expect((await pools.root.query(`select user_id from hdn_notifications where kind = 'missed_call' and ticket_id = $1`, [f.tickets.aOrg.ticketId])).rows).toEqual([{ user_id: f.l1.userId }]);
+  // Нового обращения "Пропущенный звонок" нет.
+  expect((await pools.root.query(`select count(*)::int as n from hdt_tickets where source = 'phone'`)).rows[0].n).toBe(0);
+});
+
+test('звонок из обращения: АТС звонит сотруднику и клиенту, звонок привязан к обращению сам (CH-51, SC7 шаг 3)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await pbxAccount();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110261', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  const l1 = staffCtx(f.l1);
+  // Без внутреннего номера кнопки нет.
+  expect(await canCallFromTicket(l1)).toBe(false);
+  await setStaffExtension(staffCtx(f.adminStaff), { userId: f.l1.userId, extension: '103' });
+  expect(await canCallFromTicket(l1)).toBe(true);
+  await callFromTicket(l1, f.tickets.aOrg.number);
+  expect(pbx.originated).toEqual([{ domain: 'smartup.onpbx.ru', extension: '103', number: '+998901110261' }]);
+  // Первое событие исходящего присоединяется к строке звонка, завершение даёт событие "звонок" в обращении.
+  await deliver(account, { event: 'call-start', uuid: 'call-g1', direction: 'outbound', caller: '103', callee: '998901110261', date: nowS() });
+  await deliver(account, { event: 'call-answered', uuid: 'call-g1', direction: 'outbound', caller: '103', callee: '998901110261', date: nowS() });
+  await deliver(account, { event: 'call-end', uuid: 'call-g1', direction: 'outbound', caller: '103', callee: '998901110261', date: nowS(), call_duration: '70', dialog_duration: '61' });
+  expect(await call('call-g1')).toMatchObject({ direction: 'out', ticket_id: f.tickets.aOrg.ticketId, outcome: 'ticket', status: 'ended', duration_s: 61 });
+  expect((await pools.root.query(`select payload from hdt_ticket_events where ticket_id = $1 and kind = 'call'`, [f.tickets.aOrg.ticketId])).rows).toEqual([{ payload: { direction: 'out', durationS: 61, extension: '103' } }]);
+  // АТС не поддерживает звонок из портала: понятная ошибка, строка закрыта.
+  pbx.canOriginate = false;
+  await expect(callFromTicket(l1, f.tickets.aOrg.number)).rejects.toMatchObject({ code: 'call_unavailable' });
+  // Раздел "Звонки": свой звонок в отборе "мои".
+  const mine = await listCalls(l1, { filter: 'mine' });
+  expect(mine.rows.map((r) => r.ticketNumber)).toContain(f.tickets.aOrg.number);
+  expect((await listCalls(staffCtx(f.care), { filter: 'mine' })).rows).toHaveLength(0);
+});

@@ -1,0 +1,308 @@
+import 'server-only';
+import * as z from 'zod';
+import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
+import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
+import { openTicketsOfUser, ticketForOutgoingCall, ticketNumbers } from '@/modules/hdt/api/calls';
+import { getOrganization, memberForStaff } from '@/modules/hdu/api';
+import { memberPhones } from '@/modules/hdu/api/phones';
+import { eq } from 'drizzle-orm';
+import type { TicketStatus } from '@/modules/hdt/pref';
+import { createPbxAccountTx, pbxAccount, savePbxConfigTx } from '../core/accounts';
+import { bindCallTx, callById, type CallFilter, currentCallOf, extensionOf, failOriginated, lastCallNumberOf, listCallsOf, startOriginated } from '../core/calls';
+import { receivePbxWebhook as receive } from '../core/pbx-webhook';
+import { HdhError } from '../error';
+import { getPbx } from '../pbx';
+import { CALL_SUMMARY_MAX, CALLS_LIST_DAYS, type CallDirection, type CallOutcome, type CallStatus } from '../pref';
+import { staffExtensions } from '../schema';
+
+// Модуль hdh, слой api: телефония для сотрудника (веха C6; ТЗ 19.11, 19.14, CH-46, CH-47, CH-48, CH-51; план C6,
+// решения 4-9; решение 0271). Карточка звонка на внутреннем номере сотрудника, разбор после разговора, раздел
+// "Звонки", звонок из обращения. Подключение АТС и внутренние номера - администратор со свежим входом. Номер клиента
+// в карточке показывается не целиком; подсказка по номеру помечена "личность не подтверждена" (C-T4).
+
+export { isHdhError } from '../error';
+export type { CallFilter };
+
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.calls' };
+const LINE_ROLES: StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin'];
+
+function requireLine(ctx: StaffContext): StaffActor {
+  if (ctx?.actor?.type !== 'staff' || !LINE_ROLES.includes(ctx.actor.staffRole)) throw new HdhError('forbidden');
+  return ctx.actor;
+}
+
+function requireFreshAdmin(ctx: StaffContext): StaffActor {
+  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
+  if (!isFresh(ctx, new Date(), FRESH_SIGN_IN_SEC)) throw new HdhError('stale_session');
+  return ctx.actor;
+}
+
+function parse<T>(schema: z.ZodType<T>, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw new HdhError('invalid_input');
+  return parsed.data;
+}
+
+/** Номер для экрана не целиком: код страны, код оператора и две последние цифры (+998 90 *** ** 17). */
+export function maskedNumber(number: string | null): string | null {
+  if (!number) return null;
+  const d = number.replace(/[^0-9]/g, '');
+  return d.length >= 9 ? `+${d.slice(0, d.length - 9)} ${d.slice(-9, -7)} *** ** ${d.slice(-2)}` : '+***';
+}
+
+/** Вебхук АТС (ТЗ 19.16). */
+export function receivePbxWebhook(request: Request, key: string): Promise<Response> {
+  return receive(request, key);
+}
+
+export type CallCard = {
+  callId: string;
+  status: CallStatus;
+  direction: CallDirection;
+  number: string | null;
+  startedOn: Date;
+  answeredOn: Date | null;
+  durationS: number | null;
+  /** Подсказка по номеру: пользователь и организация, личность не подтверждена (C-T4). */
+  hint: { userId: string; name: string; orgId: string; orgName: string } | null;
+  tickets: { number: number; title: string; status: TicketStatus }[];
+  /** Обращение, к которому звонок уже относится (пропущенный, из обращения). */
+  ticketNumber: number | null;
+};
+
+/** Карточка звонка сотрудника (CH-46): звонок на его внутреннем номере или завершённый и не разобранный. */
+export async function myCallCard(ctx: StaffContext): Promise<CallCard | null> {
+  const actor = requireLine(ctx);
+  const call = await currentCallOf(actor);
+  if (!call) return null;
+  let hint: CallCard['hint'] = null;
+  let tickets: CallCard['tickets'] = [];
+  if (call.userId && call.orgId) {
+    const [member, org] = await Promise.all([memberForStaff(ctx, call.orgId, call.userId), getOrganization(ctx, call.orgId)]);
+    if (member && org) {
+      hint = { userId: call.userId, name: member.name, orgId: call.orgId, orgName: org.name };
+      tickets = await openTicketsOfUser(actor, call.userId);
+    }
+  }
+  const numbers = call.ticketId ? await ticketNumbers(actor, [call.ticketId]) : new Map<string, number>();
+  return {
+    callId: call.callId,
+    status: call.status,
+    direction: call.direction,
+    number: maskedNumber(call.clientNumber),
+    startedOn: call.startedOn,
+    answeredOn: call.answeredOn,
+    durationS: call.durationS,
+    hint,
+    tickets,
+    ticketNumber: call.ticketId ? (numbers.get(call.ticketId) ?? null) : null,
+  };
+}
+
+const bindInput = z
+  .object({
+    callId: z.uuid(),
+    ticketNumber: z.coerce.number().int().min(1).max(2_147_483_647).nullable().default(null),
+    notClient: z.boolean().default(false),
+    summary: z
+      .string()
+      .max(CALL_SUMMARY_MAX)
+      .transform((v) => v.trim() || null)
+      .nullable()
+      .default(null),
+  })
+  .strict();
+
+/** Разбор звонка после разговора (CH-47): к обращению с итогом или "не клиент". Один раз. */
+export async function bindCall(ctx: StaffContext, input: unknown): Promise<{ number: number | null }> {
+  const actor = requireLine(ctx);
+  const data = parse(bindInput, input);
+  return bindCallTx(actor, data);
+}
+
+/** Звонок по идентификатору (переход "Новое обращение" из карточки). */
+export async function callForNewTicket(ctx: StaffContext, callId: unknown): Promise<{ callId: string; orgId: string | null } | null> {
+  const actor = requireLine(ctx);
+  const id = z.uuid().safeParse(callId);
+  if (!id.success) return null;
+  const call = await callById(actor, id.data);
+  return call && call.outcome === null ? { callId: call.callId, orgId: call.orgId } : null;
+}
+
+export type CallRowView = {
+  callId: string;
+  direction: CallDirection;
+  number: string | null;
+  status: CallStatus;
+  outcome: CallOutcome | null;
+  startedOn: Date;
+  durationS: number | null;
+  extension: string | null;
+  ticketNumber: number | null;
+  mine: boolean;
+};
+
+/** Раздел "Звонки" (план C6, решение 9): за 30 дней, отборы "пропущенные", "не разобраны", "мои". */
+export async function listCalls(ctx: StaffContext, input: unknown): Promise<{ rows: CallRowView[]; hasMore: boolean }> {
+  const actor = requireLine(ctx);
+  const data = parse(z.object({ filter: z.enum(['all', 'missed', 'unbound', 'mine']).default('all'), page: z.coerce.number().int().min(1).max(100).default(1) }).strict(), input);
+  const size = 50;
+  const rows = await listCallsOf(actor, { filter: data.filter, days: CALLS_LIST_DAYS, page: data.page, size: size + 1 });
+  const page = rows.slice(0, size);
+  const numbers = await ticketNumbers(actor, [...new Set(page.flatMap((r) => (r.ticketId ? [r.ticketId] : [])))]);
+  return {
+    hasMore: rows.length > size,
+    rows: page.map((r) => ({
+      callId: r.callId,
+      direction: r.direction,
+      // В разделе номер целиком: перезвонить вручную, пока звонок из обращения не подключён (решение 0271, ответ 2).
+      number: r.clientNumber,
+      status: r.status,
+      outcome: r.outcome,
+      startedOn: r.startedOn,
+      durationS: r.durationS,
+      extension: r.extension,
+      ticketNumber: r.ticketId ? (numbers.get(r.ticketId) ?? null) : null,
+      mine: r.staffUserId === actor.userId,
+    })),
+  };
+}
+
+// --- Настройки: АТС и внутренние номера (администратор) ---
+
+const ipList = z
+  .string()
+  .max(2000)
+  .transform((v) =>
+    v
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+  )
+  .pipe(z.array(z.union([z.ipv4(), z.ipv6()])).max(20));
+
+const pbxInput = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    // Домен АТС OnlinePBX вида company.onpbx.ru.
+    domain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/),
+    allowedIps: ipList,
+    originate: z.boolean().default(false),
+  })
+  .strict();
+
+/** Подключение АТС (C6): адрес вебхука с ключом показывается один раз. */
+export async function connectPbx(ctx: StaffContext, input: unknown): Promise<{ accountId: string; webhookPath: string }> {
+  const actor = requireFreshAdmin(ctx);
+  const data = parse(pbxInput, input);
+  const created = await createPbxAccountTx(actor, data);
+  if (!created) throw new HdhError('invalid_input');
+  return { accountId: created.accountId, webhookPath: `/api/webhooks/telephony/${created.webhookKey}` };
+}
+
+export async function savePbxSettings(ctx: StaffContext, input: unknown): Promise<void> {
+  const actor = requireFreshAdmin(ctx);
+  const data = parse(z.object({ allowedIps: ipList, originate: z.boolean().default(false) }).strict(), input);
+  if (!(await savePbxConfigTx(actor, data))) throw new HdhError('pbx_off');
+}
+
+export type PbxOverview = {
+  connected: boolean;
+  /** Ключ API АТС задан в окружении. */
+  apiKey: boolean;
+  /** Реализация умеет звонок из портала (сверено на тестовом номере). */
+  canOriginate: boolean;
+  account: { accountId: string; name: string; domain: string; allowedIps: string[]; originate: boolean; status: string } | null;
+  extensions: { userId: string; extension: string }[];
+};
+
+export async function pbxOverview(ctx: StaffContext): Promise<PbxOverview> {
+  const actor = requireLine(ctx);
+  const api = getPbx();
+  const account = await pbxAccount(actor);
+  const extensions = await withActor(actor, (tx) => tx.select({ userId: staffExtensions.userId, extension: staffExtensions.extension }).from(staffExtensions));
+  return {
+    connected: account !== null,
+    apiKey: api.enabled,
+    canOriginate: api.canOriginate,
+    account: account
+      ? {
+          accountId: account.accountId,
+          name: account.name,
+          domain: typeof account.config.domain === 'string' ? account.config.domain : '',
+          allowedIps: Array.isArray(account.config.allowedIps) ? account.config.allowedIps.filter((v): v is string => typeof v === 'string') : [],
+          originate: account.config.originate === true,
+          status: account.status,
+        }
+      : null,
+    extensions,
+  };
+}
+
+/** Внутренний номер сотрудника (план C6, решение 4): задать, сменить или снять (пустая строка). */
+export async function setStaffExtension(ctx: StaffContext, input: unknown): Promise<void> {
+  const actor = requireFreshAdmin(ctx);
+  const data = parse(z.object({ userId: z.uuid(), extension: z.union([z.literal(''), z.string().trim().regex(/^[0-9]{1,6}$/)]) }).strict(), input);
+  await withActor(actor, async (tx) => {
+    if (data.extension === '') {
+      const removed = await tx.delete(staffExtensions).where(eq(staffExtensions.userId, data.userId)).returning({ userId: staffExtensions.userId });
+      if (removed.length > 0) await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: data.userId, diff: { extension: null } });
+      return;
+    }
+    const [taken] = await tx.select({ userId: staffExtensions.userId }).from(staffExtensions).where(eq(staffExtensions.extension, data.extension)).limit(1);
+    if (taken && taken.userId !== data.userId) throw new HdhError('invalid_input');
+    await tx
+      .insert(staffExtensions)
+      .values({ userId: data.userId, extension: data.extension })
+      .onConflictDoUpdate({ target: staffExtensions.userId, set: { extension: data.extension } });
+    await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: data.userId, diff: { extension: data.extension } });
+  });
+}
+
+// --- Звонок из обращения (CH-51) ---
+
+/** Кнопка "Позвонить" у обращения: АТС подключена и включена, звонок из портала разрешён, у сотрудника внутренний номер. */
+export async function canCallFromTicket(ctx: StaffContext): Promise<boolean> {
+  if (ctx?.actor?.type !== 'staff' || !LINE_ROLES.includes(ctx.actor.staffRole)) return false;
+  const api = getPbx();
+  if (!api.enabled || !api.canOriginate) return false;
+  const account = await pbxAccount(ctx.actor);
+  if (!account || account.status !== 'active' || account.config.originate !== true) return false;
+  return (await extensionOf(ctx.actor, ctx.actor.userId)) !== null;
+}
+
+/**
+ * Звонок клиенту из обращения одним нажатием (CH-51, SC7 шаг 3): АТС звонит на внутренний номер сотрудника, затем
+ * клиенту; звонок сразу привязан к обращению. Номер клиента: последний звонок этого обращения, иначе номер автора.
+ */
+export async function callFromTicket(ctx: StaffContext, input: unknown): Promise<void> {
+  const actor = requireLine(ctx);
+  const number = parse(z.coerce.number().int().min(1).max(2_147_483_647), input);
+  const api = getPbx();
+  const account = await pbxAccount(actor);
+  if (!api.enabled || !account || account.status !== 'active') throw new HdhError('pbx_off');
+  if (!api.canOriginate || account.config.originate !== true) throw new HdhError('call_unavailable');
+  const extension = await extensionOf(actor, actor.userId);
+  if (!extension) throw new HdhError('no_extension');
+  const ticket = await ticketForOutgoingCall(actor, number);
+  if (!ticket) throw new HdhError('not_found');
+  const target = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhones(ctx, [ticket.authorId])).get(ticket.authorId) ?? null;
+  if (!target) throw new HdhError('no_number');
+  const callId = await startOriginated(SYSTEM, { accountId: account.accountId, staffUserId: actor.userId, extension, number: target, ticketId: ticket.ticketId });
+  const result = await api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', { extension, number: target });
+  if (!result.ok) {
+    await failOriginated(SYSTEM, callId);
+    throw new HdhError(result.reason === 'unsupported' ? 'call_unavailable' : 'call_failed');
+  }
+}
+
+/** Есть ли у сотрудника внутренний номер (страница профиля, подсказка). */
+export async function myExtension(ctx: StaffContext): Promise<string | null> {
+  const actor = requireLine(ctx);
+  return extensionOf(actor, actor.userId);
+}
+

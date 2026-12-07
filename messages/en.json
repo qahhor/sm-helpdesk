@@ -222,7 +222,8 @@
         "kb_block_review_returned": "A reusable block was returned to you for changes",
         "kb_block_review_approved": "A reusable block passed its review",
         "kb_feedback_bad": "Article {number}: a reader gave a bad rating",
-        "kb_comment_pending": "Article {number}: a client comment is awaiting review"
+        "kb_comment_pending": "Article {number}: a client comment is awaiting review",
+        "missed_call": "Missed call from the client on request SUP-{number}"
       },
       "settings": {
         "title": "Emails",
@@ -1527,7 +1528,8 @@
           "idea_cycle": "Idea of the month selection",
           "problem": "Known problem",
           "known_problem": "Known problem",
-          "announcement": "Announcement"
+          "announcement": "Announcement",
+          "call": "Call"
         },
         "actionGroups": {
           "tickets": "Tickets",
@@ -8137,6 +8139,10 @@
         "files": "A file is attached to the message. It cannot be opened in this chat, the agent will send it another way.",
         "phonePlaceholder": "+998 90 123 45 67"
       }
+    },
+    "calls": {
+      "missedTitle": "Missed call",
+      "missedBody": "You called Smartup support at {time}, but we could not answer in time. We will call you back during working hours."
     }
   }
 }

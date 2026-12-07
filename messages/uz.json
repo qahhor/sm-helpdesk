@@ -222,7 +222,8 @@
         "kb_block_review_returned": "Qayta ishlatiladigan blok sizga qayta ishlash uchun qaytarildi",
         "kb_block_review_approved": "Qayta ishlatiladigan blok tekshiruvdan o'tdi",
         "kb_feedback_bad": "{number}-maqola: o'quvchi salbiy baho qo'ydi",
-        "kb_comment_pending": "{number}-maqola: mijoz izohi tekshiruvni kutmoqda"
+        "kb_comment_pending": "{number}-maqola: mijoz izohi tekshiruvni kutmoqda",
+        "missed_call": "SUP-{number} murojaati bo'yicha mijozning o'tkazib yuborilgan qo'ng'irog'i"
       },
       "settings": {
         "title": "Xatlar",
@@ -1527,7 +1528,8 @@
           "idea_cycle": "Oy g'oyasi tanlovi",
           "problem": "Ma'lum muammo",
           "known_problem": "Ma'lum muammo",
-          "announcement": "E'lon"
+          "announcement": "E'lon",
+          "call": "Qo'ng'iroq"
         },
         "actionGroups": {
           "tickets": "Murojaatlar",
@@ -8137,6 +8139,10 @@
         "files": "Xabarga fayl biriktirilgan. Uni bu chatda ochib bo'lmaydi, xodim uni boshqa yo'l bilan yuboradi.",
         "phonePlaceholder": "+998 90 123 45 67"
       }
+    },
+    "calls": {
+      "missedTitle": "O'tkazib yuborilgan qo'ng'iroq",
+      "missedBody": "Siz {time} da Smartup qo'llab-quvvatlashiga qo'ng'iroq qildingiz, lekin javob berishga ulgurmadik. Ish vaqtida sizga qayta qo'ng'iroq qilamiz."
     }
   }
 }

@@ -97,6 +97,8 @@ export const NOTIFICATION_KINDS = [
   // владельцу; комментарий клиента ждёт модерации (сотрудникам с уровнем 3 в пространстве статьи). Текста нет.
   'kb_feedback_bad',
   'kb_comment_pending',
+  // Пропущенный звонок клиента в открытом обращении (веха C6, CH-48): исполнителю.
+  'missed_call',
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

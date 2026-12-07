@@ -80,6 +80,11 @@ export const AUDIT_ACTIONS = [
   'channel.group_linked',
   'channel.group_unlinked',
   'channel.group_changed',
+  // Телефония (веха C6, решение 0271): внутренний номер сотрудника задан или снят; звонок отмечен "не клиент";
+  // звонок из обращения запрошен у АТС. Номеров телефонов в журнале нет.
+  'channel.extension_set',
+  'call.not_client',
+  'call.originated',
   'user.signed_in_telegram',
   // Вход клиента любым способом (волна 1, задача 8). Способ в описании: smartup, email_link, invitation, telegram.
   'user.signed_in',
@@ -89,6 +94,8 @@ export const AUDIT_ACTIONS = [
   'ticket.created',
   'ticket.status_changed',
   'ticket.visibility_changed',
+  // Звонок привязан к обращению (веха C6, CH-47): направление и длительность, без номера.
+  'ticket.call_added',
   // Смена режима обращения: живой чат и обычный (веха C3, CH-36, CH-40).
   'ticket.mode_changed',
   // Антивирус нашёл заражённый файл во вложении (решение 0027).
@@ -409,7 +416,7 @@ export const AUDIT_OBJECT_TYPES = [
   'staff', 'server', 'membership', 'invitation', 'user', 'session', 'organization', 'sender', 'retention', 'setting',
   'ticket', 'attachment', 'module', 'sla_policy', 'business_calendar', 'playbook', 'reply_template', 'tag', 'rule',
   'webhook', 'webhook_secret', 'macro', 'dev_task', 'metrics', 'ops_backup', 'outbox', 'search', 'audit_log',
-  'channel_account', 'channel_secret', 'channel_thread',
+  'channel_account', 'channel_secret', 'channel_thread', 'call',
   'agent_token', 'agent_report', 'candidate', 'code_analysis', 'code_entry', 'code_module_note', 'code_scan',
   'solution', 'solution_file', 'article', 'kb_space', 'kb_section', 'kb_tag', 'kb_template', 'kb_staff_note',
   'kb_reusable_block', 'kb_media', 'kb_gap', 'kb_glossary_term', 'kb_export', 'kb_import', 'kb_import_item', 'kb_release',

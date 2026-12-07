@@ -118,6 +118,8 @@ export const tickets = pgTable('hdt_tickets', {
   liveSlaOn: moment('live_sla_on'),
   // Привязка обращения из "Неопознанных" к организации (веха C4, миграция 0275): от неё сроки перед клиентом.
   boundOn: moment('bound_on'),
+  /** Миграция 0281 (веха C6, CH-48): пропущенный звонок, от него срок перезвона. */
+  callbackSlaOn: moment('callback_sla_on'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {

@@ -153,3 +153,27 @@ export const WA_PRICES_SETTING = 'whatsapp.prices';
 export const WA_LIMIT_SETTING = 'whatsapp.monthly_limit_usd';
 /** Пороги предупреждения администратора: 80% и 100% предела (решение 6 плана C5). */
 export const WA_ALERT_PERCENTS = [80, 100] as const;
+
+// --- Телефония (веха C6; ТЗ 19.11; план C6; решение 0271) ---
+
+export const CALL_DIRECTIONS = ['in', 'out'] as const;
+export type CallDirection = (typeof CALL_DIRECTIONS)[number];
+/** ringing: звонит; answered: разговор; missed: пропущен; ended: завершён после разговора (hdh_calls_c5). */
+export const CALL_STATUSES = ['ringing', 'answered', 'missed', 'ended'] as const;
+export type CallStatus = (typeof CALL_STATUSES)[number];
+/** Итог разбора сотрудником (hdh_calls_c6). */
+export const CALL_OUTCOMES = ['ticket', 'not_client'] as const;
+export type CallOutcome = (typeof CALL_OUTCOMES)[number];
+/** Пропущенным считается звонок, который звонил не меньше стольких секунд (ответ владельца 0271, п. 1). */
+export const MISSED_MIN_RING_S = 5;
+/** Повторные пропущенные с того же номера за столько минут идут в одно обращение (ответ владельца 0271, п. 1). */
+export const MISSED_MERGE_MIN = 60;
+/** Открытое обращение клиента с активностью за столько часов получает пропущенный звонок событием (CH-48). */
+export const MISSED_ACTIVE_HOURS = 24;
+/** Раздел "Звонки": за сколько дней список (план C6, решение 9). */
+export const CALLS_LIST_DAYS = 30;
+/** Итог звонка, знаков (hdh_calls_c8). */
+export const CALL_SUMMARY_MAX = 2000;
+/** Звонок из обращения ждёт первого события АТС столько секунд, потом событие исходящего звонка с тем же внутренним
+ * номером и номером клиента присоединяется к нему (план C6, решение 8). */
+export const ORIGINATE_MATCH_S = 120;

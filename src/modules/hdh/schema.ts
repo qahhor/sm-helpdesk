@@ -1,11 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
-import type { AccountKind, AccountStatus, InboundResult, ThreadKind, ThreadStatus, VisitorTurn } from './pref';
+import type { AccountKind, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, VisitorTurn } from './pref';
 
 // Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
 // drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql, шаблоны WhatsApp
-// drizzle/0276_hdh_whatsapp.sql. Здесь только описание
+// drizzle/0276_hdh_whatsapp.sql, звонки АТС drizzle/0280_hdh_calls.sql. Здесь только описание
 // колонок для запросов.
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -138,5 +138,38 @@ export const channelUsage = pgTable('hdh_channel_usage', {
   category: text('category').notNull(),
   count: integer('count').notNull().default(0),
   estCost: usd4('est_cost').notNull().default('0'),
+  ...stampColumns,
+});
+
+/** Звонки АТС (C6, ТЗ 19.13 "calls"): читают сотрудники и система, разбор пишет сотрудник, остальное система. */
+export const calls = pgTable('hdh_calls', {
+  callId: uuid('call_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  accountId: uuid('account_id').notNull(),
+  externalCallId: text('external_call_id').notNull(),
+  direction: text('direction').$type<CallDirection>().notNull(),
+  clientNumber: text('client_number'),
+  extension: text('extension'),
+  staffUserId: uuid('staff_user_id'),
+  userId: uuid('user_id'),
+  orgId: uuid('org_id'),
+  ticketId: uuid('ticket_id'),
+  status: text('status').$type<CallStatus>().notNull().default('ringing'),
+  outcome: text('outcome').$type<CallOutcome>(),
+  startedOn: moment('started_on').notNull(),
+  answeredOn: moment('answered_on'),
+  endedOn: moment('ended_on'),
+  durationS: integer('duration_s'),
+  summary: text('summary'),
+  boundBy: uuid('bound_by'),
+  boundOn: moment('bound_on'),
+  ...stampColumns,
+});
+
+/** Внутренние номера сотрудников на АТС (C6, ТЗ 19.13 "staff_extensions"): читают сотрудники, пишет admin. */
+export const staffExtensions = pgTable('hdh_staff_extensions', {
+  userId: uuid('user_id').primaryKey(),
+  extension: text('extension').notNull(),
   ...stampColumns,
 });

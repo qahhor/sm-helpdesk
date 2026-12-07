@@ -45,6 +45,9 @@ export const LIVE_SLA_DEFAULT_MIN = 3;
 /** Срок привязки или закрытия обращения в "Неопознанных", рабочих часов (веха C4, ТЗ 19.18, решение 85; ответ 0269). */
 export const UNIDENTIFIED_BIND_SETTING = 'sla.unidentified_bind_hours';
 export const UNIDENTIFIED_BIND_DEFAULT_HOURS = 4;
+/** Срок перезвона по пропущенному звонку, рабочих минут (веха C6, ТЗ 19.18, решение 85; CH-48). */
+export const CALLBACK_SLA_SETTING = 'sla.callback_minutes';
+export const CALLBACK_SLA_DEFAULT_MIN = 30;
 /** Создание чата: один раз в 5 секунд на пользователя, второй запрос дописывает в созданный (проверка C3, находка 4). */
 export const CHAT_CREATE_RULE = { limit: 1, windowSec: 5 } as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
@@ -80,7 +83,7 @@ export type TicketSource = (typeof TICKET_SOURCES)[number];
 export const AUTHOR_TYPES = ['client', 'staff', 'system', 'ai', 'agent'] as const;
 export type AuthorType = (typeof AUTHOR_TYPES)[number];
 
-export const EVENT_KINDS = ['created', 'status', 'visibility', 'rated', 'priority', 'assignee', 'queue', 'due', 'rule', 'merge', 'type', 'module', 'snooze', 'bound', 'tag', 'dev_task', 'csat_review', 'ai_state', 'ai_answer', 'ai_handoff', 'ai_feedback', 'triage_accepted', 'known_problem', 'mode'] as const;
+export const EVENT_KINDS = ['created', 'status', 'visibility', 'rated', 'priority', 'assignee', 'queue', 'due', 'rule', 'merge', 'type', 'module', 'snooze', 'bound', 'tag', 'dev_task', 'csat_review', 'ai_state', 'ai_answer', 'ai_handoff', 'ai_feedback', 'triage_accepted', 'known_problem', 'mode', 'call', 'missed_call'] as const;
 /** События, которые клиент может видеть. Остальные база принимает только внутренними (миграция 0021). */
 export const CLIENT_VISIBLE_EVENT_KINDS: readonly EventKind[] = ['created', 'status', 'visibility', 'rated', 'merge'];
 /** Кто из сотрудников ведёт обращения: product только читает (ТЗ 5.2). */

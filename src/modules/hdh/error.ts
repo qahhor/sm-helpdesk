@@ -22,6 +22,15 @@ export const HDH_ERROR_CODES = [
   'rate_limited',
   'turns_full',
   'session_closed',
+  // Телефония (веха C6): already_bound звонок уже разобран; pbx_off АТС не подключена или выключена; no_extension у
+  // сотрудника нет внутреннего номера; no_number у обращения нет номера клиента; call_unavailable АТС не поддерживает
+  // звонок из портала; call_failed АТС отказала в звонке.
+  'already_bound',
+  'pbx_off',
+  'no_extension',
+  'no_number',
+  'call_unavailable',
+  'call_failed',
 ] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];

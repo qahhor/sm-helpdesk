@@ -375,6 +375,10 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdh_wa_templates: { client: 'none', app: IUD },
   // Учёт платных сообщений WhatsApp (веха C5, миграция 0277): читает admin, пишет система.
   hdh_channel_usage: { client: 'none', app: IUD },
+  // Звонки АТС и внутренние номера (веха C6, миграция 0280): читают сотрудники и система, клиент не видит ничего;
+  // звонки не удаляются (GRANT без DELETE).
+  hdh_calls: { client: 'none', app: IU },
+  hdh_staff_extensions: { client: 'none', app: IUD },
   // Справочники
   // Справочники с политикой "любой актор": агент тоже читает их целиком (веха M8b, задача 1), данных клиентов в них нет.
   // Посетитель (веха K0, задача 1) читает только модули: календари и сроки SLA ему закрыты явным перечнем акторов.

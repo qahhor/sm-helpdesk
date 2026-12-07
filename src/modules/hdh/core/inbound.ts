@@ -65,6 +65,7 @@ import {
 } from '../pref';
 import { channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 import { accountById } from './accounts';
+import { applyPbxEvent } from './calls';
 import { askForWindow } from './outgoing';
 import { monthOf, recordBillableTx, waLimit } from './usage';
 import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
@@ -121,6 +122,8 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   if (row.attempts > INBOUND_MAX_ATTEMPTS) return finishRow(system, row, 'failed');
 
   const account = await accountById(system, row.accountId);
+  // События АТС (веха C6): свой путь, звонок не сообщение (ТЗ 19.15, интерфейс Telephony).
+  if (account?.kind === 'pbx') return finishRow(system, row, await applyPbxEvent(system, account, row.raw));
   const adapter = account && isMessaging(account.kind) ? adapterFor(account.kind) : null;
   const ev = adapter?.parse(row.raw)[0];
   if (!account || !adapter || !ev || !isMessaging(account.kind)) return finishRow(system, row, 'ignored');

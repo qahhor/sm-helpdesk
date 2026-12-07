@@ -128,6 +128,44 @@ export async function createWhatsAppAccountTx(actor: StaffActor, input: { name: 
   });
 }
 
+/**
+ * АТС (веха C6, решение 0271): одна на портал (hdh_accounts_u5), создаёт администратор. В настройках домен АТС,
+ * адреса, с которых АТС шлёт события, и включён ли звонок из обращения; ключ API в окружении. Адрес вебхука с новым
+ * ключом показывается один раз. Уже есть: null.
+ */
+export async function createPbxAccountTx(actor: StaffActor, input: { name: string; domain: string; allowedIps: string[]; originate: boolean }): Promise<CreatedAccount | null> {
+  const webhookKey = newWebhookKey();
+  return withActor(actor, async (tx) => {
+    const current = await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'pbx')).limit(1);
+    if (current.length > 0) return null;
+    const [row] = await tx
+      .insert(channelAccounts)
+      .values({ kind: 'pbx' satisfies AccountKind, name: input.name, webhookKeyHash: webhookKeyHash(webhookKey), secretRef: 'ONLINEPBX_API_KEY', config: { domain: input.domain, allowedIps: input.allowedIps, originate: input.originate } })
+      .onConflictDoNothing()
+      .returning({ accountId: channelAccounts.accountId });
+    if (!row) return null;
+    await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'pbx', name: input.name } });
+    return { accountId: row.accountId, webhookKey };
+  });
+}
+
+/** Настройки АТС: адреса событий и звонок из обращения (C6). Запись в журнале аудита без адресов. */
+export async function savePbxConfigTx(actor: StaffActor, input: { allowedIps: string[]; originate: boolean }): Promise<boolean> {
+  return withActor(actor, async (tx) => {
+    const [row] = await tx.select({ accountId: channelAccounts.accountId, config: channelAccounts.config }).from(channelAccounts).where(eq(channelAccounts.kind, 'pbx')).limit(1).for('update');
+    if (!row) return false;
+    await tx.update(channelAccounts).set({ config: { ...row.config, allowedIps: input.allowedIps, originate: input.originate } }).where(eq(channelAccounts.accountId, row.accountId));
+    await writeAudit(tx, { action: 'channel.account_changed', objectType: 'channel_account', objectId: row.accountId, diff: { allowedIps: input.allowedIps.length, originate: input.originate } });
+    return true;
+  });
+}
+
+/** Аккаунт АТС, если подключён. */
+export async function pbxAccount(actor: SystemActor | StaffActor): Promise<ChannelAccount | null> {
+  const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'pbx')).limit(1));
+  return rows[0] ?? null;
+}
+
 /** Аккаунт клиентского бота Telegram, если он подключён (переходный адрес вебхука, команда консоли). */
 export async function telegramAccount(actor: SystemActor): Promise<ChannelAccount | null> {
   const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1));

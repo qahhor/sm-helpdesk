@@ -1,6 +1,6 @@
 import 'server-only';
 import * as z from 'zod';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ChannelSender, channelVerifiedTx, groupAuthorTx, resolveChannelSenderTx } from '../core/channel-senders';
 import { contactIdentities } from '../schema';
@@ -63,4 +63,18 @@ export async function groupAuthor(value: { orgId: string; externalId: string; di
 export async function phoneOwner(value: string): Promise<{ userId: string; name: string; orgId: string } | null> {
   const parsed = phone.safeParse(value);
   return parsed.success ? phoneOwnerTx(parsed.data) : null;
+}
+
+/**
+ * У кого из пользователей есть привязка WhatsApp, полная или по номеру (веха C5, CH-35). В транзакции вызывающего от
+ * имени сотрудника или системы (политика hdu_contact_identities_internal_select): без вложенной транзакции.
+ */
+export async function whatsappLinkedManyInTx(tx: Tx, userIds: string[]): Promise<Set<string>> {
+  const ids = userIds.filter((id) => z.uuid().safeParse(id).success).slice(0, 500);
+  if (ids.length === 0) return new Set();
+  const rows = await tx
+    .select({ userId: contactIdentities.userId })
+    .from(contactIdentities)
+    .where(and(inArray(contactIdentities.userId, ids), eq(contactIdentities.kind, 'whatsapp'), inArray(contactIdentities.verified, ['linked', 'phone_match']), eq(contactIdentities.isBlocked, false)));
+  return new Set(rows.map((row) => row.userId));
 }

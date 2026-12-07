@@ -179,7 +179,10 @@ async function tell(
     // Живой чат (C3, CH-40): ответ уже на экране клиента, письмо и Telegram уйдут, если чат станет обычным обращением.
     if (only === 'portal') continue;
     const own = userId === ticket.authorId;
-    const channels = channelsOf.get(userId) ?? { email: true, telegram: false };
+    const channels = channelsOf.get(userId) ?? { email: true, telegram: false, whatsapp: false };
+    // Согласие на WhatsApp (веха C5, CH-35): автору о новом ответе шаблон "есть ответ"; статусы в WhatsApp не идут (19.8).
+    if (channels.whatsapp && own && kind === 'ticket_reply' && mail.template === 'ticket_reply' && channelReply?.userId !== userId)
+      await replyChannels().enqueueAnswerNoticeTx(tx, { ticketId, userId, number: ticket.number, locale });
     // Ответ уже ушёл этому человеку в канал (решение 0261): письмо только запасным к строке канала, Telegram не нужен.
     if (channelReply && channelReply.userId === userId) {
       await enqueueTx(tx, {

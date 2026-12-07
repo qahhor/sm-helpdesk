@@ -7500,7 +7500,8 @@
       "host_pressure": "Smartup Hub: server 80% va undan ko'p band: {kinds}. disk: baza yoki nusxalar tomi, mem: xotira, cpu: protsessor. Navbatchi eslatmasining 6-bo'limiga qarang.",
       "host_mark_stale": "Smartup Hub: server resurslari belgisi 15 daqiqadan ortiq yo'q (serverlar: {count}). Serverdagi host-watch taymerini tekshiring.",
       "broadcast_stuck": "Smartup Hub: 30 daqiqa ichida barcha oluvchilarga yetib bormagan ma'lum muammolar bo'yicha xabarnomalar: {count}.",
-      "cdn_purge_failed": "Smartup Hub: besh urinishdan keyin Cloudflare keshidan tozalanmagan ma'lumotnoma manzillari: {count}. Sahifalar 5 daqiqa ichida yangilanadi."
+      "cdn_purge_failed": "Smartup Hub: besh urinishdan keyin Cloudflare keshidan tozalanmagan ma'lumotnoma manzillari: {count}. Sahifalar 5 daqiqa ichida yangilanadi.",
+      "whatsapp_spend": "WhatsApp: oylik xarajatlar chegaraning {count}% iga yetdi. 100% da WhatsApp xabar yuborishni to'xtatadi, mijozlar xat oladi. Chegara: Sozlamalar, Kanallar."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",

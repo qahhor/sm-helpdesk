@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { confirmChannelWebhook } from '@/modules/hdh/api/webhook';
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { MemoryWhatsApp, WhatsAppError } from '@/modules/hdh/testing';
+import { savePrefs } from '@/modules/hdn/api/notifications';
 import { dispatchOutbox, threadDeliveryStates } from '@/modules/hdn/api/outbox';
 import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
@@ -182,4 +183,58 @@ test('шаблоны синхронизируются с Meta: новые, из�
     { name: 'smartup_ticket_answer', locale: 'ru', status: 'APPROVED' },
     { name: 'smartup_ticket_answer', locale: 'uz', status: 'APPROVED' },
   ]);
+});
+
+test('учёт платных сообщений по категориям; на 100% предела WhatsApp не отправляет, ответ уходит письмом (CH-34, C-T10)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await pools.root.query(`delete from hdc_settings where code like 'whatsapp.%'`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('whatsapp.prices', '{"service": 0.5, "utility": 0.25}'::jsonb), ('whatsapp.monthly_limit_usd', '1'::jsonb)`);
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110011', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  const first = waText({ waId: '998901110011' }, 'Вопрос о расходах');
+  await deliverWhatsApp(account, first.body, [`m:${first.id}`]);
+  const [ticket] = await ticketsOfThread(account.accountId, '998901110011');
+  const threadId = (await pools.root.query(`select thread_id from hdh_threads where account_id = $1 and external_id = '998901110011'`, [account.accountId])).rows[0].thread_id as string;
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  // Две платные доставки по 0,5 доллара: 100% предела в 1 доллар.
+  for (const id of ['wamid.paid.1', 'wamid.paid.2'])
+    await deliverWhatsApp(account, waStatus(id, 'delivered', { recipient_id: '998901110011', pricing: { billable: true, category: 'service' } }), [`s:${id}:delivered`]);
+  // Бесплатное не считается.
+  await deliverWhatsApp(account, waStatus('wamid.free.1', 'delivered', { recipient_id: '998901110011', pricing: { billable: false, category: 'service' } }), ['s:wamid.free.1:delivered']);
+  expect((await pools.root.query(`select category, count, est_cost::text from hdh_channel_usage where account_id = $1`, [account.accountId])).rows).toEqual([{ category: 'service', count: 2, est_cost: '1.0000' }]);
+  const before = wa.api.sent.length;
+  const care = staffCtx(f.care);
+  const view = await getAgentTicket(care, ticket.number);
+  await postStaffMessage(care, { number: ticket.number, body: 'Ответ на пределе', internal: false, seenVersion: view!.version, channelThreadId: threadId });
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  expect(wa.api.sent.length).toBe(before);
+  const row = (await pools.root.query(`select outbox_id, status from hdn_outbox where thread_id = $1 and template = 'channel_reply'`, [threadId])).rows[0];
+  expect(row.status).toBe('skipped');
+  expect((await pools.root.query(`select channel from hdn_outbox where fallback_for = $1`, [row.outbox_id])).rows).toEqual([{ channel: 'email' }]);
+  await pools.root.query(`delete from hdc_settings where code like 'whatsapp.%'`);
+});
+
+test('согласие (CH-35): без него ответ по обращению из портала в WhatsApp не уходит; с ним шаблон "есть ответ" и запись в журнале', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await pools.root.query(`insert into hdh_wa_templates (account_id, name, locale, category, status, variables) values ($1, 'smartup_ticket_answer', 'ru', 'UTILITY', 'APPROVED', 1)`, [account.accountId]);
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110012', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  // Клиент однажды писал в WhatsApp: диалог есть, номер опознан.
+  const hello = waText({ waId: '998901110012' }, 'Здравствуйте');
+  await deliverWhatsApp(account, hello.body, [`m:${hello.id}`]);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const care = staffCtx(f.care);
+  const portalTicket = f.tickets.aOrg;
+  const reply = async (body: string) => {
+    const view = await getAgentTicket(care, portalTicket.number);
+    await postStaffMessage(care, { number: portalTicket.number, body, internal: false, seenVersion: view!.version });
+    await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  };
+  const templates = () => wa.api.sent.filter((s) => s.body.type === 'template' && JSON.stringify(s.body).includes(`SUP-${portalTicket.number}`));
+  await reply('Ответ без согласия');
+  expect(templates()).toHaveLength(0);
+  await savePrefs((await clientCtx(f.aUser)).actor, { own: { email: true, telegram: true, whatsapp: true }, watched: { email: true, telegram: true, whatsapp: false } });
+  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'notify.channels_changed' and object_id = $1 order by created_on desc limit 1`, [f.aUser.userId])).rows[0].diff).toMatchObject({ own: { whatsapp: true } });
+  await reply('Ответ с согласием');
+  expect(templates()).toHaveLength(1);
 });

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { AccountKind, AccountStatus, InboundResult, ThreadKind, ThreadStatus, VisitorTurn } from './pref';
 
@@ -9,6 +9,8 @@ import type { AccountKind, AccountStatus, InboundResult, ThreadKind, ThreadStatu
 // колонок для запросов.
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
+/** Доллары с четырьмя знаками (учёт WhatsApp, C5): тип записан так же, как в миграции. */
+const usd4 = customType<{ data: string }>({ dataType: () => 'numeric(12,4)' });
 
 /** Аккаунты каналов (ТЗ 19.13). Секретов нет: secret_ref называет переменную окружения. */
 export const channelAccounts = pgTable('hdh_accounts', {
@@ -123,5 +125,18 @@ export const waTemplates = pgTable('hdh_wa_templates', {
   body: text('body').notNull().default(''),
   variables: smallint('variables').notNull().default(0),
   syncedOn: moment('synced_on').notNull().defaultNow(),
+  ...stampColumns,
+});
+
+/** Платные сообщения WhatsApp по месяцам и категориям (C5, ТЗ 19.13 "channel_usage", CH-34). Читает admin. */
+export const channelUsage = pgTable('hdh_channel_usage', {
+  usageId: uuid('usage_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  accountId: uuid('account_id').notNull(),
+  month: date('month').notNull(),
+  category: text('category').notNull(),
+  count: integer('count').notNull().default(0),
+  estCost: usd4('est_cost').notNull().default('0'),
   ...stampColumns,
 });

@@ -54,6 +54,11 @@ export interface ReplyChannels {
    */
   enqueueAiReplyTx(tx: Tx, input: { ticketId: string; authorId: string; messageId: string; locale: 'ru' | 'uz' | 'en'; answer: AiChannelAnswer; visibility?: 'org' | 'private'; orgId?: string }): Promise<{ outboxId: string } | null>;
   /**
+   * Шаблон "есть ответ" в WhatsApp автору с согласием (веха C5, CH-35): по обращению, которое не ведётся в WhatsApp.
+   * Нет номера, привязки или канал выключен: null.
+   */
+  enqueueAnswerNoticeTx(tx: Tx, input: { ticketId: string; userId: string; number: number; locale: 'ru' | 'uz' | 'en' }): Promise<{ outboxId: string } | null>;
+  /**
    * Смена статуса в цепочку обращения в группе проекта (веха C2, CH-28; SC2): "решено", "закрыто". Только группы,
    * где обращение создано, и только обращение с видимостью "организация".
    */

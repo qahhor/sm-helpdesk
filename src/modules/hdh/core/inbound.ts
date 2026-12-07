@@ -29,6 +29,7 @@ import type { StaffContext } from '@/modules/hdc/api';
 import type { Impact } from '@/modules/hdt/pref';
 import { type ChannelSender, channelVerified, groupAuthor, matchChannelPhone, resolveChannelSender, saveMessengerPhone } from '@/modules/hdu/api/channel-senders';
 import { consumeWhatsAppLink } from '@/modules/hdu/api/whatsapp';
+import { sendOpsAlert } from '@/modules/hdn/api/ops';
 import { aiHandoff } from '@/modules/hdt/api/ai';
 import { organizationName } from '@/modules/hdu/api/recipients';
 import { replyRole } from '@/modules/hdu/api/recipients';
@@ -58,11 +59,13 @@ import {
   SOURCE_OF_KIND,
   STALE_EVENT_MS,
   TITLE_MAX,
+  WA_ALERT_PERCENTS,
   WA_RELEASE_MAX,
   WA_WAIT_MAX_DAYS,
 } from '../pref';
 import { channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 import { accountById } from './accounts';
+import { monthOf, recordBillableTx, waLimit } from './usage';
 import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
 
 // Модуль hdh, слой core: разбор входящего события канала (ТЗ 19.6, шаги 2-8; CH-12, CH-13, CH-14, CH-18, CH-20;
@@ -366,6 +369,21 @@ async function applyDelivery(system: SystemActor, account: ChannelAccount, ev: I
     )[0];
     if (ref?.outboxId) await markThreadDeliveryTx(tx, ref.outboxId, delivery.status, delivery.reason);
   });
+  // Платное доставленное сообщение WhatsApp (веха C5, CH-34): учёт и предупреждение администратору на 80% и 100%.
+  if (account.kind === 'whatsapp_number' && delivery.status === 'delivered' && delivery.billable === true) await countBillable(system, account.accountId, delivery.category ?? 'unknown');
+}
+
+/** Учёт платного сообщения и сигнал администратору на порогах предела, один раз за месяц на порог. */
+async function countBillable(system: SystemActor, accountId: string, category: string): Promise<void> {
+  const now = new Date();
+  const spent = await recordBillableTx(system, { accountId, category, now });
+  const limit = await waLimit();
+  if (limit === null) return;
+  for (const percent of WA_ALERT_PERCENTS) {
+    if (spent < (limit * percent) / 100) continue;
+    if (!(await consumeRateLimit(`wa-spend:${monthOf(now)}:${percent}`, { limit: 1, windowSec: 32 * 86_400 })).allowed) continue;
+    await sendOpsAlert({ code: 'whatsapp_spend', count: percent }, now).catch((error: unknown) => logEvent('error', 'channel.spend_alert_failed', { error: error instanceof Error ? error.name : 'error' }));
+  }
 }
 
 // --- Выбор обращения (CH-12, ТЗ 19.6 и 19.15) ---

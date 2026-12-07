@@ -13,3 +13,8 @@ COMMENT ON CONSTRAINT hdn_outbox_c7 ON hdn_outbox IS 'Состояние стр�
 
 CREATE INDEX hdn_outbox_i10 ON hdn_outbox (thread_id, created_on) WHERE status = 'waiting';
 COMMENT ON INDEX hdn_outbox_i10 IS 'Ответы, ждущие окна WhatsApp в диалоге: выпуск при новом сообщении клиента';
+
+-- Согласие клиента на уведомления в WhatsApp (CH-35, 19.14 "WhatsApp (только с согласия)"): по умолчанию выключено.
+-- Изменение пишется в журнал аудита событием notify.channels_changed с временем: это и есть запись согласия.
+ALTER TABLE hdn_notification_prefs ADD COLUMN whatsapp_enabled boolean NOT NULL DEFAULT false;
+COMMENT ON COLUMN hdn_notification_prefs.whatsapp_enabled IS 'Клиент согласился получать уведомления в WhatsApp (CH-35, C5). По умолчанию нет';

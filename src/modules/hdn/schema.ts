@@ -128,6 +128,8 @@ export const notificationPrefs = pgTable(
     emailEnabled: boolean('email_enabled').notNull().default(true),
     telegramEnabled: boolean('telegram_enabled').notNull().default(true),
     ...stampColumns,
+    // Согласие на уведомления в WhatsApp (веха C5, CH-35, миграция 0278): по умолчанию нет.
+    whatsappEnabled: boolean('whatsapp_enabled').notNull().default(false),
   },
   (table) => [primaryKey({ name: 'hdn_notification_prefs_pk', columns: [table.userId, table.kind] })],
 );

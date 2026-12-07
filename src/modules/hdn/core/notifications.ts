@@ -137,9 +137,10 @@ export async function emailAllowed(tx: Tx, userId: string, pref: PrefKind): Prom
   return row?.enabled ?? true;
 }
 
-export type Channels = { email: boolean; telegram: boolean };
+export type Channels = { email: boolean; telegram: boolean; whatsapp: boolean };
 
-const channel = z.object({ email: z.boolean(), telegram: z.boolean() }).strict();
+// WhatsApp (веха C5, CH-35): согласие клиента, по умолчанию нет; прежние формы поле не присылают.
+const channel = z.object({ email: z.boolean(), telegram: z.boolean(), whatsapp: z.boolean().default(false) }).strict();
 // Клиент: о своих обращениях и об обращениях коллег, почта и Telegram (решение 3 вехи M4b). Портал всегда.
 const clientPrefs = z.object({ own: channel, watched: channel }).strict();
 const staffPrefs = z.object({ staffMention: z.boolean(), staffBreach: z.boolean() }).strict();
@@ -149,12 +150,12 @@ export type StaffPrefs = z.infer<typeof staffPrefs>;
 async function prefChannels(tx: Tx, userId: string, kind: PrefKind): Promise<Channels> {
   const row = (
     await tx
-      .select({ email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled })
+      .select({ email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled, whatsapp: notificationPrefs.whatsappEnabled })
       .from(notificationPrefs)
       .where(and(eq(notificationPrefs.userId, userId), eq(notificationPrefs.kind, kind)))
       .limit(1)
   )[0];
-  return row ?? { email: true, telegram: true };
+  return row ?? { email: true, telegram: true, whatsapp: false };
 }
 
 /** Действует ли Telegram у пользователя: бот портала включён, привязка есть и бот не заблокирован. */
@@ -170,7 +171,8 @@ async function telegramActive(userId: string): Promise<boolean> {
 export async function channelsFor(tx: Tx, userId: string, scope: 'own' | 'watched'): Promise<Channels> {
   const pref = await prefChannels(tx, userId, scope === 'own' ? 'own_tickets' : 'watched_tickets');
   const telegram = pref.telegram && (await telegramActive(userId));
-  return { email: pref.email || (scope === 'own' && !telegram), telegram };
+  const whatsapp = pref.whatsapp && (await contacts().whatsappLinkedManyInTx(tx, [userId])).has(userId);
+  return { email: pref.email || (scope === 'own' && !telegram), telegram, whatsapp };
 }
 
 /**
@@ -181,15 +183,17 @@ export async function channelsForMany(tx: Tx, userIds: string[], own: string | n
   const result = new Map<string, Channels>();
   if (userIds.length === 0) return result;
   const rows = await tx
-    .select({ userId: notificationPrefs.userId, kind: notificationPrefs.kind, email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled })
+    .select({ userId: notificationPrefs.userId, kind: notificationPrefs.kind, email: notificationPrefs.emailEnabled, telegram: notificationPrefs.telegramEnabled, whatsapp: notificationPrefs.whatsappEnabled })
     .from(notificationPrefs)
     .where(and(inArray(notificationPrefs.userId, userIds), inArray(notificationPrefs.kind, ['own_tickets', 'watched_tickets'])));
   const linked = getTelegramBot().enabled ? await contacts().telegramLinkedMany(userIds) : new Set<string>();
+  // Привязка WhatsApp читается, только если кто-то из получателей дал согласие (обычно никто: лишнего запроса нет).
+  const waLinked = rows.some((row) => row.whatsapp) ? await contacts().whatsappLinkedManyInTx(tx, userIds.filter((id) => rows.some((row) => row.userId === id && row.whatsapp))) : new Set<string>();
   for (const userId of userIds) {
     const scope = userId === own ? 'own' : 'watched';
-    const pref = rows.find((row) => row.userId === userId && row.kind === (scope === 'own' ? 'own_tickets' : 'watched_tickets')) ?? { email: true, telegram: true };
+    const pref = rows.find((row) => row.userId === userId && row.kind === (scope === 'own' ? 'own_tickets' : 'watched_tickets')) ?? { email: true, telegram: true, whatsapp: false };
     const telegram = pref.telegram && linked.has(userId);
-    result.set(userId, { email: pref.email || (scope === 'own' && !telegram), telegram });
+    result.set(userId, { email: pref.email || (scope === 'own' && !telegram), telegram, whatsapp: pref.whatsapp && waLinked.has(userId) });
   }
   return result;
 }
@@ -204,7 +208,7 @@ async function readPrefsIn(tx: Tx, actor: PersonActor): Promise<ClientPrefs | St
 }
 
 async function upsertPref(tx: Tx, userId: string, kind: PrefKind, value: Channels | boolean): Promise<void> {
-  const set = typeof value === 'boolean' ? { emailEnabled: value } : { emailEnabled: value.email, telegramEnabled: value.telegram };
+  const set = typeof value === 'boolean' ? { emailEnabled: value } : { emailEnabled: value.email, telegramEnabled: value.telegram, whatsappEnabled: value.whatsapp };
   await tx
     .insert(notificationPrefs)
     .values({ userId, kind, ...set })

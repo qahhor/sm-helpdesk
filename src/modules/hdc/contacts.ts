@@ -1,4 +1,5 @@
 import 'server-only';
+import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 
 // Модуль hdc: справочник контактов, "куда писать человеку" (аудит 23.11.2026, находка A1; план W2, задача 8).
@@ -20,6 +21,11 @@ export interface ContactDirectory {
   telegramLinked(userId: string): Promise<boolean>;
   /** У кого из пользователей действует привязка Telegram: одним запросом на всех. */
   telegramLinkedMany(userIds: string[]): Promise<Set<string>>;
+  /**
+   * У кого есть привязка WhatsApp (полная или по номеру, веха C5): одним запросом в транзакции вызывающего (сотрудник
+   * или система), без вложенной транзакции.
+   */
+  whatsappLinkedManyInTx(tx: Tx, userIds: string[]): Promise<Set<string>>;
   /** Telegram ответил 403 на сообщение в этот чат: бот заблокирован, уведомления в Telegram прекращаются. */
   markTelegramBlocked(chatId: string): Promise<void>;
 }

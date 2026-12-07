@@ -146,3 +146,9 @@ export const WA_ANSWER_TEMPLATE = 'smartup_ticket_answer';
 export const WA_RELEASE_MAX = 3;
 /** Ждущий ответ старше 30 дней не отправляется: он есть в портале и в письме. */
 export const WA_WAIT_MAX_DAYS = 30;
+/** Цены категорий WhatsApp в долларах за сообщение (настройка администратора, сверяется с тарифами Meta). */
+export const WA_PRICES_SETTING = 'whatsapp.prices';
+/** Предел расходов WhatsApp на месяц в долларах (CH-34): без него учёт идёт, остановки нет. */
+export const WA_LIMIT_SETTING = 'whatsapp.monthly_limit_usd';
+/** Пороги предупреждения администратора: 80% и 100% предела (решение 6 плана C5). */
+export const WA_ALERT_PERCENTS = [80, 100] as const;

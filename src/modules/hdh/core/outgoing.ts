@@ -17,6 +17,7 @@ import { adapterFor } from '../adapters';
 import { type ChannelNotice, type NoticeText, noticeText } from '../notice-text';
 import { AI_PREFIX, CHANNEL_OF_KIND, IDENTITY_OF_KIND, MESSAGING_KINDS, WA_ANSWER_TEMPLATE, type MessagingKind, type OutboxChannel, type UnavailableReason } from '../pref';
 import { channelAccounts, channelMessageRefs, channelThreads, ticketChannelLinks, waTemplates } from '../schema';
+import { spendLimitReached } from './usage';
 
 // Модуль hdh, слой core: исходящие в канал (ТЗ 19.6 "куда уходит ответ"; CH-11, CH-17; план C0, решения 12, 13, 15).
 // Ответ сотрудника всегда сохранён в портале; в канал уходит, только если сотрудник выбрал доступный канал. Строка
@@ -147,6 +148,32 @@ export const replyChannelsImpl: ReplyChannels & {
       messageId: input.messageId,
       locale: input.locale,
     });
+    return { outboxId };
+  },
+  /**
+   * Шаблон "есть ответ" в WhatsApp по согласию (веха C5, CH-35; ответ владельца 0270, п. 3): в личный диалог WhatsApp
+   * автора, если обращение не ведётся в этом диалоге (тогда ответ идёт туда сам), один раз до нового сообщения клиента.
+   * Диалог создаёт разбор входящих: и привязка кодом, и сверка номера начинаются с сообщения клиента.
+   */
+  async enqueueAnswerNoticeTx(tx: Tx, input) {
+    const row = (
+      await tx
+        .select({ threadId: channelThreads.threadId, lastInboundOn: channelThreads.lastInboundOn, accountStatus: channelAccounts.status, threadStatus: channelThreads.status })
+        .from(channelThreads)
+        .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
+        .where(and(eq(channelAccounts.kind, 'whatsapp_number'), eq(channelThreads.kind, 'private'), eq(channelThreads.userId, input.userId)))
+        .limit(1)
+    )[0];
+    if (!row || reasonOf(row.accountStatus, row.threadStatus) !== null) return null;
+    const linked = await tx
+      .select({ linkId: ticketChannelLinks.linkId })
+      .from(ticketChannelLinks)
+      .where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.threadId, row.threadId), eq(ticketChannelLinks.isActive, true)))
+      .limit(1);
+    if (linked.length > 0) return null;
+    if (await threadNoticeSinceTx(tx, { threadId: row.threadId, ticketId: input.ticketId, notice: 'wa_has_answer', since: row.lastInboundOn })) return null;
+    const payload: ChannelNotice = { notice: 'wa_has_answer', number: input.number };
+    const outboxId = await enqueueThreadTx(tx, { channel: 'whatsapp', threadId: row.threadId, template: 'channel_notice', payload: payload as unknown as Record<string, unknown>, ticketId: input.ticketId, locale: input.locale });
     return { outboxId };
   },
   async enqueueAiReplyTx(tx: Tx, input) {
@@ -320,6 +347,9 @@ export const threadSenderImpl: ThreadSender = {
       await askForWindow(row, thread);
       return { kind: 'wait' };
     }
+    // Предел расходов WhatsApp достигнут (веха C5, CH-34, ответ владельца 0270, п. 2): не уходит ничего. Ответ
+    // остаётся в портале, клиенту уходит запасное письмо очереди к недоставленной строке.
+    if (account.kind === 'whatsapp_number' && (await spendLimitReached(SYSTEM, account.accountId, new Date()))) return { kind: 'skipped' };
     let templateLanguage: string | null = null;
     if (notice?.notice === 'wa_has_answer') {
       templateLanguage = await approvedTemplateLanguage(account.accountId, locale);

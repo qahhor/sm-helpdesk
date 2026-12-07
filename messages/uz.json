@@ -3478,6 +3478,7 @@
       "paused": "pauzada, mijoz kutilmoqda",
       "noDeadline": "belgilanmagan",
       "workTitle": "ISH",
+      "auditHistory": "Audit jurnalidagi tarix",
       "assignee": "Ijrochi: {name}",
       "source": "Manba: {source}",
       "controls": {

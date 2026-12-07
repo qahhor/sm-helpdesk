@@ -3478,6 +3478,7 @@
       "paused": "на паузе, ждём клиента",
       "noDeadline": "не задан",
       "workTitle": "РАБОТА",
+      "auditHistory": "История в журнале аудита",
       "assignee": "Исполнитель: {name}",
       "source": "Источник: {source}",
       "controls": {

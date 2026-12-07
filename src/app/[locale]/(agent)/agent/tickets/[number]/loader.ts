@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { messageTranslations } from '@/modules/hda/api/message-ai';
 import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
@@ -50,21 +51,28 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   const canTransfer = canWrite && ticket.line === 'l1' && TRANSFERABLE_STATUSES.includes(ticket.status);
   const canReturn =
     (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole) && ticket.line !== 'l1' && ticket.status !== 'resolved' && ticket.status !== 'closed';
-  // Регламент или памятка первой линии для модуля и типа (KB-54, веха K4): опубликованный регламент модуля, памятка
-  // модуля, общий регламент типа, общая памятка. Пока регламент не опубликован, видна прежняя памятка.
-  const playbook = canTransfer ? await regulationForTicket(staff, { moduleId: ticket.moduleId, type: ticket.type, locale: isLocale(locale) ? locale : 'ru' }) : null;
-  // Задача разработки (FR-DEV): блок читают все сотрудники; передать, отвязать и сменить статус задачи могут вторая
-  // линия, care и admin. Кнопка "Передать в разработку" есть, когда переход разрешён (из "В работе") или обращение
-  // уже "В разработке", но ещё без задачи.
-  const devTask = await readDevTaskForTicket(staff, ticket.number);
+  // Второй этап: четыре независимых чтения параллельно (аудит удобства 06.12.2026, П2; решение 0291). Раньше они шли
+  // друг за другом после первого этапа. Этапы не сливаются в один: первый уже держит шесть соединений, а пул - десять
+  // на процесс, одна страница не должна занимать его целиком.
+  const [playbook, devTask, channels, translations] = await Promise.all([
+    // Регламент или памятка первой линии для модуля и типа (KB-54, веха K4): опубликованный регламент модуля, памятка
+    // модуля, общий регламент типа, общая памятка. Пока регламент не опубликован, видна прежняя памятка.
+    canTransfer ? regulationForTicket(staff, { moduleId: ticket.moduleId, type: ticket.type, locale: isLocale(locale) ? locale : 'ru' }) : null,
+    // Задача разработки (FR-DEV): блок читают все сотрудники; передать, отвязать и сменить статус задачи могут вторая
+    // линия, care и admin.
+    readDevTaskForTicket(staff, ticket.number),
+    // Каналы для ответа (веха C0, 19.14): диалоги обращения и личные диалоги автора. В объединённое не отвечают.
+    canWrite && ticket.mergedInto === null
+      ? replyChannelChoice(staff.actor, { ticketId: ticket.ticketId, authorId: ticket.author.id, lastClientFromChannel: ticket.lastClientFromChannel, visibility: ticket.visibility, ...(ticket.org ? { orgId: ticket.org.orgId } : {}) })
+      : { options: [], defaultThreadId: null },
+    // Машинные переводы сообщений клиента (FR-AG-11): только сотруднику, только при включённой AI-обработке организации.
+    ticket.org ? messageTranslations(staff, { ticketId: ticket.ticketId, orgId: ticket.org.orgId }) : { aiAllowed: false, items: [] },
+  ]);
+  // Кнопка "Передать в разработку" есть, когда переход разрешён (из "В работе") или обращение уже "В разработке", но
+  // ещё без задачи.
   const canDevelop = (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole);
   const canHandOver = canDevelop && !devTask && ticket.mergedInto === null && (ticket.status === 'in_progress' || ticket.status === 'in_development');
   const { queue: fromQueue, sort: fromSort } = readQueueLocation(search, 'mine');
-  // Каналы для ответа (веха C0, 19.14): диалоги обращения и личные диалоги автора. В объединённое не отвечают.
-  const channels =
-    canWrite && ticket.mergedInto === null
-      ? await replyChannelChoice(staff.actor, { ticketId: ticket.ticketId, authorId: ticket.author.id, lastClientFromChannel: ticket.lastClientFromChannel, visibility: ticket.visibility, ...(ticket.org ? { orgId: ticket.org.orgId } : {}) })
-      : { options: [], defaultThreadId: null };
   return {
     ticket,
     canWrite,
@@ -81,6 +89,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
     canDevelop,
     canHandOver,
     channels,
+    translations,
     devMode: devTrackerMode(),
     // Очередь и сортировка, из которых открыто обращение (FR-AG-17): по ним "Отправить и к следующему".
     fromQueue,

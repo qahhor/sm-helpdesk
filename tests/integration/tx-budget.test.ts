@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
 import { getAgentTicket, getTicket, listQueue, listTickets, queueSidebar } from '@/modules/hdt/api';
 import { clientCtx, staffCtx } from './helpers/auth';
+import { getAppPool } from '@/db/client';
+import { loadTicketPage } from '@/app/[locale]/(agent)/agent/tickets/[number]/loader';
 import { countTransactions } from './helpers/bulk';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -20,6 +22,45 @@ test('страница очередей: список и боковая пане
   // Было 6: счётчики, фильтры и "Неопознанные" шли тремя транзакциями.
   expect(counted.app).toBeLessThanOrEqual(4);
   expect(counted.auth).toBe(0);
+});
+
+/** Сколько соединений пула приложения занято одновременно за время fn. */
+async function peakConnections<T>(fn: () => Promise<T>): Promise<{ result: T; peak: number }> {
+  const pool = getAppPool();
+  const original = pool.connect.bind(pool);
+  let active = 0;
+  let peak = 0;
+  (pool as unknown as { connect: unknown }).connect = async () => {
+    const client = await original();
+    active++;
+    peak = Math.max(peak, active);
+    const release = client.release.bind(client);
+    (client as unknown as { release: unknown }).release = (...args: unknown[]) => {
+      active--;
+      (client as unknown as { release: unknown }).release = release;
+      return (release as (...a: unknown[]) => unknown)(...args);
+    };
+    return client;
+  };
+  try {
+    return { result: await fn(), peak };
+  } finally {
+    (pool as unknown as { connect: unknown }).connect = original;
+  }
+}
+
+test('страница обращения сотрудника: загрузчик целиком, независимые шаги параллельно (аудит 06.12.2026, П2)', async () => {
+  const f = await seedTwoOrgs();
+  const l1 = staffCtx(f.l1);
+  const counted = await countTransactions(() => peakConnections(() => loadTicketPage(l1, String(f.tickets.aOrg.number), {}, 'ru')));
+  const page = counted.result.result;
+  expect(page?.ticket.number).toBe(f.tickets.aOrg.number);
+  // Переводы сообщений читает загрузчик вместе с остальным, а не страница после него.
+  expect(page?.translations).toEqual({ aiAllowed: expect.any(Boolean), items: expect.any(Array) });
+  // Пул - 10 соединений на процесс: одна страница не занимает больше шести одновременно.
+  expect(counted.result.peak).toBeLessThanOrEqual(6);
+  // Бюджет транзакций всей страницы: рост числа разбирается, а не лечится поднятием предела.
+  expect(counted.app).toBeLessThanOrEqual(20);
 });
 
 test('обращение в рабочем месте, обращение и список клиента', async () => {

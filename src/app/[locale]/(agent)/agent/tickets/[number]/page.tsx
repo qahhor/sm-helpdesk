@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -12,11 +13,11 @@ import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { Skeleton } from '@/ui/components/skeleton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptOf, STATUS_TONE } from '@/ui/ticket-status';
 import { inviteSenderAction } from './actions';
 import { AiBlock } from './AiBlock';
-import { messageTranslations } from '@/modules/hda/api/message-ai';
 import { Composer } from './Composer';
 import { DevTaskBlock } from './DevTaskBlock';
 import { MacroMenu } from './MacroMenu';
@@ -80,13 +81,11 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const tc = await getTranslations('client.tickets');
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
   if (!data) notFound();
-  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, canTransfer, canReturn, playbook, devTask, canDevelop, canHandOver, channels, devMode, fromQueue, fromSort, done, error, changed } = data;
+  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, canTransfer, canReturn, playbook, devTask, canDevelop, canHandOver, channels, translations: translated, devMode, fromQueue, fromSort, done, error, changed } = data;
   const playbookScope = playbook
     ? `${playbook.moduleId ? (modules.find((m) => m.moduleId === playbook.moduleId)?.name ?? '') : t('ticket.transfer.anyModule')} / ${t(`ticket.types.${ticket.type}`)}`
     : null;
   const d = await getDates();
-  // Машинные переводы сообщений клиента (FR-AG-11): только сотруднику, только при включённой AI-обработке организации.
-  const translated = ticket.org ? await messageTranslations(staff, { ticketId: ticket.ticketId, orgId: ticket.org.orgId }) : { aiAllowed: false, items: [] };
   const uiLocale = await getLocale();
   const translations = {
     canTranslate: translated.aiAllowed && canWrite,
@@ -264,21 +263,21 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           )}
         </div>
         {/* min-w-0 у обеих колонок: иначе на 360 колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}
+        {/*
+          Порядок по макету 8.4 (аудит удобства 06.12.2026, Р-2; решение 0291): клиент, сроки, действия и работа с
+          обращением сверху, подсказки и похожие ниже, редкие блоки в конце. Блоки, которые ждут поиска и AI, идут
+          под Suspense: переписка и действия видны, не дожидаясь их (П4).
+        */}
         <aside className="flex min-w-0 flex-col gap-4" aria-label={t('ticket.details')}>
-          <TicketControls ticket={ticket} me={staff.user.id} role={staff.actor.staffRole} staff={assignable} modules={modules} />
-          <AiBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} locale={ticket.locale} canWrite={canWrite} />
-          <TicketTags number={ticket.number} tags={ticket.tags} known={knownTags} canWrite={canWrite} />
-          <KnownProblemBlock staff={staff} number={ticket.number} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
-          <KnowledgeMark staff={staff} number={ticket.number} canMark={markable} />
-          <CodeKnowledgeBlock staff={staff} number={ticket.number} />
-          <DevTaskBlock number={ticket.number} devTask={devTask} canManage={canDevelop} canHandOver={canHandOver} mode={devMode} />
-          <SolutionBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} status={ticket.status} />
-          <RelatedSolutions staff={staff} ticketId={ticket.ticketId} locale={ticket.locale} canWrite={canWrite} />
-          <SimilarTickets staff={staff} ticketId={ticket.ticketId} />
           <Card>
             <CardContent className="flex flex-col gap-1 pt-6 text-sm">
               <h2 className="text-xs font-medium text-secondary-foreground">{t('ticket.clientTitle')}</h2>
-              <p className="font-semibold">{ticket.org?.name ?? ''}</p>
+              {/* Организация ссылкой на её карточку: история клиента в одно нажатие (аудит 06.12.2026, Р-7). */}
+              {ticket.org ? (
+                <Link href={`/agent/organizations/${ticket.org.orgId}`} className="font-semibold text-link underline-offset-2 hover:underline">
+                  {ticket.org.name}
+                </Link>
+              ) : null}
               {ticket.org?.inn && <p>{t('ticket.inn', { inn: ticket.org.inn })}</p>}
               {ticket.org && <p>{t('ticket.server', { server: ticket.org.serverName })}</p>}
               {ticket.org?.category && <p>{t('ticket.category', { category: ticket.org.category })}</p>}
@@ -296,6 +295,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               )}
             </CardContent>
           </Card>
+          <TicketControls ticket={ticket} me={staff.user.id} role={staff.actor.staffRole} staff={assignable} modules={modules} />
           <Card>
             <CardContent className="flex flex-col gap-1 pt-6 text-sm">
               <h2 className="text-xs font-medium text-secondary-foreground">{t('ticket.workTitle')}</h2>
@@ -310,6 +310,11 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               {ticket.pickup && <p data-pickup>{t('ticket.pickupDue', { time: when(ticket.pickup.dueOn) })}</p>}
               <p>{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</p>
               <p>{t('ticket.source', { source: t(`ticket.sources.${ticket.source}`) })}</p>
+              {staff.actor.staffRole === 'admin' && (
+                <Link href={`/agent/settings/audit?object=${ticket.ticketId}&reads=show`} className="text-link underline-offset-2 hover:underline" data-audit-history>
+                  {t('ticket.auditHistory')}
+                </Link>
+              )}
               {/* Контекст из Smartup (виджет, план M6): подсказки не подписаны, поэтому только текстом (решение 11). */}
               {contextLines(ticket.context).map(([field, value]) => (
                 <p key={field} className="break-words" data-context={field}>
@@ -380,6 +385,29 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               )}
             </CardContent>
           </Card>
+          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+            <AiBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} locale={ticket.locale} canWrite={canWrite} />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+            <RelatedSolutions staff={staff} ticketId={ticket.ticketId} locale={ticket.locale} canWrite={canWrite} />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+            <SimilarTickets staff={staff} ticketId={ticket.ticketId} />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+            <KnownProblemBlock staff={staff} number={ticket.number} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
+          </Suspense>
+          <TicketTags number={ticket.number} tags={ticket.tags} known={knownTags} canWrite={canWrite} />
+          <DevTaskBlock number={ticket.number} devTask={devTask} canManage={canDevelop} canHandOver={canHandOver} mode={devMode} />
+          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+            <SolutionBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} status={ticket.status} />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+            <KnowledgeMark staff={staff} number={ticket.number} canMark={markable} />
+          </Suspense>
+          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
+            <CodeKnowledgeBlock staff={staff} number={ticket.number} />
+          </Suspense>
         </aside>
       </div>
     </>

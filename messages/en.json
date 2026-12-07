@@ -3478,6 +3478,7 @@
       "paused": "paused, waiting for the client",
       "noDeadline": "not set",
       "workTitle": "WORK",
+      "auditHistory": "History in the audit log",
       "assignee": "Assignee: {name}",
       "source": "Source: {source}",
       "controls": {

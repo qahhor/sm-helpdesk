@@ -29,6 +29,11 @@ export type SendOptions = {
 };
 
 export type SentMessage = { messageId: number };
+/**
+ * Состояние вебхука у Telegram (getWebhookInfo; веха C7, поток Д). url пустой: вебхука нет (опрос hub telegram:poll).
+ * pendingUpdateCount: события, которые Telegram ещё не доставил порталу. lastErrorDate: последняя неудачная доставка.
+ */
+export type WebhookInfo = { url: string; pendingUpdateCount: number; lastErrorDate: Date | null };
 export type OutgoingFile = { name: string; mime: string; data: Uint8Array };
 
 export interface TelegramBot {
@@ -60,6 +65,8 @@ export interface TelegramBot {
   /** Обновления без вебхука (только вне production, команда hub telegram:poll, решение 0262). */
   getUpdates(offset: number, timeoutSec: number): Promise<unknown[]>;
   deleteWebhook(): Promise<void>;
+  /** Очередь недоставленных событий и последняя ошибка доставки вебхука (веха C7: сигнал дежурным). */
+  getWebhookInfo(): Promise<WebhookInfo>;
   /** Заголовок x-telegram-bot-api-secret-token совпадает с секретом вебхука. Сравнение за постоянное время. */
   checkSecret(header: string | null): boolean;
 }
@@ -283,6 +290,17 @@ export function createTelegramBot(cfg: Config): TelegramBot {
     async deleteWebhook() {
       await call('deleteWebhook', {});
     },
+    async getWebhookInfo() {
+      const result = await call<{ url?: unknown; pending_update_count?: unknown; last_error_date?: unknown }>('getWebhookInfo', {});
+      const pending = result?.pending_update_count;
+      const errorAt = result?.last_error_date;
+      return {
+        url: typeof result?.url === 'string' ? result.url : '',
+        pendingUpdateCount: typeof pending === 'number' && Number.isFinite(pending) && pending >= 0 ? Math.floor(pending) : 0,
+        // Время Bot API в секундах Unix.
+        lastErrorDate: typeof errorAt === 'number' && Number.isFinite(errorAt) && errorAt > 0 ? new Date(errorAt * 1000) : null,
+      };
+    },
     checkSecret(header) {
       if (!secret || !header) return false;
       return timingSafeEqual(digest(header), digest(secret));
@@ -374,6 +392,15 @@ export class MemoryTelegramBot implements TelegramBot {
   }
 
   async deleteWebhook() {}
+
+  /** Состояние вебхука для getWebhookInfo; webhookInfoError: Telegram не ответил. */
+  webhookInfo: WebhookInfo = { url: '', pendingUpdateCount: 0, lastErrorDate: null };
+  webhookInfoError: TelegramError | null = null;
+
+  async getWebhookInfo() {
+    if (this.webhookInfoError) throw this.webhookInfoError;
+    return { ...this.webhookInfo };
+  }
 
   checkSecret(header: string | null) {
     return header !== null && header.length === MemoryTelegramBot.SECRET.length && timingSafeEqual(digest(header), digest(MemoryTelegramBot.SECRET));

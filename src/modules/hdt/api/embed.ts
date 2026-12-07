@@ -148,7 +148,8 @@ export async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: Ti
 }
 
 const actionInput = z.discriminatedUnion('action', [
-  z.strictObject({ action: z.literal('reply'), body: z.string(), attachmentIds: z.array(z.string()).max(100).default([]) }),
+  // clientKey: ключ сообщения с устройства (C7, поток Д), повтор после сбоя второго сообщения не пишет.
+  z.strictObject({ action: z.literal('reply'), body: z.string(), attachmentIds: z.array(z.string()).max(100).default([]), clientKey: z.uuid().optional() }),
   z.strictObject({ action: z.literal('confirm') }),
   // Кнопки под ответом AI-помощника (волна 7, T1; FR-AI-08): та же операция модуля, что у портала и письма.
   z.strictObject({ action: z.literal('ai_feedback'), messageId: z.uuid(), choice: z.enum(AI_FEEDBACK_CHOICES), articleId: z.uuid().optional() }),
@@ -170,7 +171,10 @@ export function handleEmbedTicket(request: Request, numberRaw: string): Promise<
       const parsed = actionInput.safeParse(body);
       if (!parsed.success) return problemResponse(400, 'invalid_input');
       const number = numberRaw.replace(/^SUP-/i, '');
-      if (parsed.data.action === 'reply') await replyToTicket(ctx, { number, body: parsed.data.body, attachmentIds: parsed.data.attachmentIds });
+      if (parsed.data.action === 'reply') {
+        const { body: text, attachmentIds, clientKey } = parsed.data;
+        await replyToTicket(ctx, { number, body: text, attachmentIds, ...(clientKey ? { clientKey } : {}) });
+      }
       else if (parsed.data.action === 'ai_feedback') {
         const { messageId, choice, articleId } = parsed.data;
         await aiFeedback(ctx, { number, messageId, choice, ...(articleId ? { articleId } : {}) });

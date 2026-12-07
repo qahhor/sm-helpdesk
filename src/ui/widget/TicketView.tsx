@@ -13,15 +13,19 @@ import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
 import { latestOnly } from '@/ui/realtime/latest';
 import { useLive } from '@/ui/realtime/live';
 import { checkChangedSince } from '@/ui/realtime/poll-check';
+import { responseOutcome } from '@/ui/realtime/send-queue';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
+import { UnsentNotice, useUnsent } from '@/ui/chat/unsent';
 import { useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
+import { unsentWidgetLabels } from './unsent-labels';
 
 // Обращение в виджете (план M6, задача 6; решение 13): переписка, ответ с файлами, вложения и подтверждение решения.
 // Остальное (подписки, видимость, оценка с причиной, повторное открытие) по ссылке "Открыть в портале" в новой
 // вкладке с обычным входом. Данные только клиентской проекции (GET /api/embed/tickets/{номер}); ответ сотрудника
 // подписан "Поддержка Smartup" без имени. Ответ AI-помощника (автор ai) рисуется видом Теза с кнопками (волна 7, T1;
-// FR-AI-08): клиент видит, что ответил AI, а не сотрудник.
+// FR-AI-08): клиент видит, что ответил AI, а не сотрудник. Ответ в чате при сбое связи (веха C7, поток Д) остаётся в
+// поле с пометкой "не отправлено" и уходит сам с тем же ключом клиента; файлы ответа только в памяти страницы.
 
 type Attachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean };
 type Message = { messageId: string; authorType: 'client' | 'support' | 'ai'; authorName: string | null; isMine: boolean; isAuto: boolean; body: string; createdOn: string; attachments: Attachment[]; ai?: TezAi };
@@ -105,6 +109,30 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
     [w],
   );
   const typing = useChatTyping(chatRequest, chat);
+  const replyFiles = useRef<string[]>([]);
+  const queue = useUnsent({
+    scope: w.draftScope ? `${w.draftScope}:chat-${number}` : null,
+    enabled: chat,
+    send: async ({ key, body: text }) => {
+      const token = order.begin();
+      const response = await w.request(path, { body: { action: 'reply', body: text, attachmentIds: replyFiles.current, clientKey: key } }).catch(() => null);
+      const outcome = await responseOutcome(response);
+      if (outcome.kind === 'sent' && response) {
+        const saved = (await response.json()) as Ticket;
+        if (order.current(token)) setTicket(saved);
+      }
+      return outcome;
+    },
+    onSent: (message) => {
+      replyFiles.current = [];
+      setAttachmentIds([]);
+      setPickerKey((k) => k + 1);
+      setBody((current) => (current === message.body ? '' : current));
+    },
+    onRestore: (text) => setBody((current) => (current.trim() === '' ? text : current)),
+  });
+  const refusedCode = chat && queue.state.refused ? queue.state.refused.code : undefined;
+  const shownError = error ?? (refusedCode !== undefined ? ((refusedCode ? l[`errors.${refusedCode}`] : undefined) ?? l['report.errors.failed'] ?? '') : null);
 
   const act = async (payload: Record<string, unknown>) => {
     setBusy(true);
@@ -219,7 +247,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
         </section>
       )}
 
-      {error && <Alert tone="danger">{error}</Alert>}
+      {shownError && <Alert tone="danger">{shownError}</Alert>}
       {ticket.can.confirm && (
         <Button disabled={busy} onClick={() => void act({ action: 'confirm' })}>
           {l['page.confirm']}
@@ -231,14 +259,42 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
-            if (body.trim() !== '') void act({ action: 'reply', body, attachmentIds });
+            if (body.trim() === '') return;
+            if (!chat) {
+              void act({ action: 'reply', body, attachmentIds });
+              return;
+            }
+            if (queue.state.phase === 'sending' || uploading) return;
+            replyFiles.current = attachmentIds;
+            queue.submit(body);
           }}
         >
           <Label htmlFor="widget-reply">{l['page.reply']}</Label>
-          <Textarea id="widget-reply" value={body} maxLength={20000} placeholder={l['page.replyPlaceholder']} onChange={(event) => {
+          <Textarea
+            id="widget-reply"
+            value={body}
+            maxLength={20000}
+            placeholder={l['page.replyPlaceholder']}
+            aria-describedby={chat && queue.state.unsent ? 'widget-reply-unsent' : undefined}
+            onChange={(event) => {
               setBody(event.target.value);
               typing();
-            }} />
+              if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
+            }}
+          />
+          {chat && (
+            <UnsentNotice
+              id="widget-reply-unsent"
+              state={queue.state}
+              labels={unsentWidgetLabels(l)}
+              onRetry={queue.retry}
+              fallback={
+                <button type="button" className="text-link underline underline-offset-2" onClick={w.nav.report}>
+                  {l['chat.unsent.newRequest']}
+                </button>
+              }
+            />
+          )}
           <FilePicker
             key={pickerKey}
             accept={accept}
@@ -256,7 +312,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             onReadyChange={setAttachmentIds}
             requestHeaders={w.authHeaders}
           />
-          <Button type="submit" disabled={busy || uploading || body.trim() === ''}>
+          <Button type="submit" disabled={busy || uploading || body.trim() === '' || queue.state.phase === 'sending'}>
             {l['page.send']}
           </Button>
         </form>

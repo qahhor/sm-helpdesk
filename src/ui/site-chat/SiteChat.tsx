@@ -6,6 +6,7 @@ import type { VisitorView } from '@/modules/hdh/api/visitor';
 import type { VisitorTurn } from '@/modules/hdh/pref';
 import { publicArticlePath } from '@/modules/hdk/api/search-paths';
 import { ChatBar, type ChatBarLabels, useChatTyping } from '@/ui/chat/ChatBar';
+import { UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
 import { Button } from '@/ui/components/button';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -16,6 +17,7 @@ import { readAnswerPayload } from '@/ui/kb/search-client';
 import { POLL_MS, POLL_TRIES } from '@/ui/kb/search-flow';
 import type { SearchResultsLabels } from '@/ui/kb/SearchResults';
 import { useLive } from '@/ui/realtime/live';
+import { responseOutcome } from '@/ui/realtime/send-queue';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 
 // Чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", CH-05, CH-37, CH-43, CH-44, CH-54; план C4, решения
@@ -23,7 +25,9 @@ import { ticketStreamUrl } from '@/ui/realtime/urls';
 // опубликованных статей (тот же блок, что в поиске), "Помогло", "Не помогло", "Нужен сотрудник", статьи-варианты, если
 // готового ответа нет. После передачи: номер обращения, полоса состояния, ответы сотрудника без обновления страницы.
 // Токен посетителя живёт в sessionStorage адреса портала внутри рамки (решение 2): перезагрузка не обрывает чат,
-// закрытие вкладки обрывает. В запросы он идёт только заголовком "Authorization: Visitor".
+// закрытие вкладки обрывает. В запросы он идёт только заголовком "Authorization: Visitor". Сбой связи (веха C7, поток
+// Д): сообщение остаётся в поле с пометкой "не отправлено", лежит в sessionStorage рядом с токеном (без токена его
+// не отправить) и уходит само с тем же ключом клиента; ключ на устройстве привязан к отпечатку токена сессии.
 
 export type SiteChatLabels = {
   title: string;
@@ -56,6 +60,7 @@ export type SiteChatLabels = {
   files: string;
   phonePlaceholder: string;
   errors: Record<'bot_check' | 'rate_limited' | 'visitor_blocked' | 'invalid_input' | 'turns_full' | 'session_closed' | 'other', string>;
+  unsent: UnsentLabels;
 };
 
 const KEY = 'hub:site-chat';
@@ -88,6 +93,19 @@ type Answer = { state: 'waiting' } | { state: 'answered'; data: AnswerCardData }
 type BotTurn = Extract<VisitorTurn, { kind: 'bot' }>;
 const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
 const ERROR_CODES = ['bot_check', 'rate_limited', 'visitor_blocked', 'invalid_input', 'turns_full', 'session_closed'] as const;
+
+/**
+ * Отпечаток токена для ключа на устройстве (FNV-1a, 32 бита): сообщение одной сессии не уйдёт в другую, а сам
+ * токен в имени ключа не хранится.
+ */
+function tokenPrint(token: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < token.length; i++) {
+    hash ^= token.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36);
+}
 
 async function errorCode(response: Response): Promise<string> {
   const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
@@ -186,6 +204,31 @@ export function SiteChat({
     streamHeaders,
   );
   const typing = useChatTyping(request, view?.state === 'staff');
+  const [text, setText] = useState('');
+  const queue = useUnsent({
+    scope: token ? `site:${tokenPrint(token)}` : null,
+    storage: 'session',
+    enabled: Boolean(token),
+    send: async ({ key, body }) => {
+      const response = await request('/api/chat/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: body, clientKey: key }) }).catch(() => null);
+      const outcome = await responseOutcome(response);
+      if (outcome.kind !== 'refused') return outcome;
+      if (outcome.status === 404) {
+        // Срок сессии вышел: снова форма начала чата (проверка C4).
+        writeToken(null);
+        setView(null);
+      } else if (outcome.code === 'session_closed') await load();
+      else if (outcome.code === 'site_chat_off') setOff(true);
+      else setError(outcome.code ?? 'other');
+      return outcome;
+    },
+    onSent: (message) => {
+      setText((current) => (current === message.body ? '' : current));
+      void load();
+    },
+    onRestore: (body) => setText((current) => (current.trim() === '' ? body : current)),
+  });
+  const sending = queue.state.phase === 'sending';
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -215,30 +258,11 @@ export function SiteChat({
     }
   }
 
-  async function send(event: FormEvent<HTMLFormElement>) {
+  function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const target = event.currentTarget;
-    const text = String(new FormData(target).get('text') ?? '').trim();
-    if (!text) return;
-    setBusy(true);
+    if (!text.trim() || sending) return;
     setError(null);
-    const response = await request('/api/chat/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) }).catch(() => null);
-    setBusy(false);
-    if (response?.ok) {
-      target.reset();
-      await load();
-      return;
-    }
-    if (response?.status === 404) {
-      // Срок сессии вышел: снова форма начала чата (проверка C4).
-      writeToken(null);
-      setView(null);
-      return;
-    }
-    const code = response ? await errorCode(response) : 'other';
-    if (code === 'session_closed') await load();
-    else if (code === 'site_chat_off') setOff(true);
-    else setError(code);
+    queue.submit(text);
   }
 
   async function handoff() {
@@ -446,10 +470,27 @@ export function SiteChat({
             <Label htmlFor="site-chat-text" className="sr-only">
               {labels.message}
             </Label>
-            <Textarea ref={input} id="site-chat-text" name="text" required maxLength={2000} rows={3} onInput={typing} placeholder={labels.message} />
+            <Textarea
+              ref={input}
+              id="site-chat-text"
+              name="text"
+              required
+              maxLength={2000}
+              rows={3}
+              value={text}
+              onChange={(event) => {
+                setText(event.target.value);
+                // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт.
+                if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
+              }}
+              onInput={typing}
+              placeholder={labels.message}
+              aria-describedby={queue.state.unsent ? 'site-chat-unsent' : undefined}
+            />
+            <UnsentNotice id="site-chat-unsent" state={queue.state} labels={labels.unsent} onRetry={queue.retry} />
             <div className="flex flex-wrap gap-2">
               {/* aria-disabled, а не disabled: фокус остаётся на кнопке во время отправки (проверка C4). */}
-              <Button type="submit" aria-disabled={busy} onClick={(event) => busy && event.preventDefault()}>
+              <Button type="submit" aria-disabled={busy || sending} onClick={(event) => (busy || sending) && event.preventDefault()}>
                 {labels.send}
               </Button>
               {state === 'bot' && (

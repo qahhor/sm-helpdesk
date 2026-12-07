@@ -1,24 +1,44 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
+import { responseOutcome } from '@/ui/realtime/send-queue';
+import { UnsentNotice, useUnsent } from '@/ui/chat/unsent';
 import { useWidget } from './session';
 import { TicketView } from './TicketView';
+import { unsentWidgetLabels } from './unsent-labels';
 
 // Вкладка "Чат" в виджете Smartup (веха C3, ТЗ 19.9, 19.14, CH-04, CH-37; план C3, решения 2 и 3). Есть открытое
 // обращение из чата: его переписка с обновлением по потоку и полосой чата. Нет: поле первого сообщения. Контекст
-// экрана Smartup сервер берёт из токена виджета, клиент его не задаёт.
+// экрана Smartup сервер берёт из токена виджета, клиент его не задаёт. Сбой связи (веха C7, поток Д): первое
+// сообщение остаётся в поле с пометкой "не отправлено" и уходит само с тем же ключом клиента.
 
 export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number }) {
   const w = useWidget();
   const l = w.labels;
   const [number, setNumber] = useState<number | null | undefined>(undefined);
   const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const created = useRef<number | null>(null);
+  const queue = useUnsent({
+    // Ключ на устройстве: пользователь и организация из токена виджета; без них только память страницы.
+    scope: w.draftScope ? `${w.draftScope}:chat-new` : null,
+    send: async ({ key, body: text }) => {
+      const h = w.hints;
+      const context = { moduleCode: h.module, screen: h.form, version: h.appVersion, errorCode: h.errorCode, errorText: h.errorText };
+      const response = await w.request('/api/chat/messages', { method: 'POST', body: { body: text, locale: w.locale, context, clientKey: key } }).catch(() => null);
+      const outcome = await responseOutcome(response);
+      if (outcome.kind === 'sent' && response) created.current = ((await response.json()) as { number: number }).number;
+      return outcome;
+    },
+    onSent: () => {
+      setBody('');
+      if (created.current !== null) setNumber(created.current);
+    },
+    onRestore: (text) => setBody((current) => (current.trim() === '' ? text : current)),
+  });
 
   useEffect(() => {
     let live = true;
@@ -37,22 +57,13 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
   if (number === undefined) return <p className="text-secondary-foreground" role="status">{l['panel.waiting']}</p>;
   if (number !== null) return <TicketView key={number} number={number} accept={accept} maxFiles={maxFiles} chat />;
 
-  const send = async (event: React.FormEvent) => {
+  const busy = queue.state.phase === 'sending';
+  const refused = queue.state.refused;
+  const error = refused ? (refused.status === 429 ? (l['chat.errors.rateLimited'] ?? '') : (l['chat.errors.send'] ?? '')) : null;
+  const send = (event: React.FormEvent) => {
     event.preventDefault();
     if (!body.trim() || busy) return;
-    setBusy(true);
-    setError(null);
-    const h = w.hints;
-    const context = { moduleCode: h.module, screen: h.form, version: h.appVersion, errorCode: h.errorCode, errorText: h.errorText };
-    const response = await w.request('/api/chat/messages', { method: 'POST', body: { body, locale: w.locale, context } }).catch(() => null);
-    setBusy(false);
-    if (response?.ok) {
-      const created = (await response.json()) as { number: number };
-      setBody('');
-      setNumber(created.number);
-      return;
-    }
-    setError(response?.status === 429 ? (l['chat.errors.rateLimited'] ?? '') : (l['chat.errors.send'] ?? ''));
+    queue.submit(body);
   };
 
   return (
@@ -63,7 +74,29 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
       <Label htmlFor="widget-chat-first" className="sr-only">
         {l['chat.placeholder']}
       </Label>
-      <Textarea id="widget-chat-first" value={body} maxLength={20000} rows={4} placeholder={l['chat.placeholder']} onChange={(e) => setBody(e.target.value)} />
+      <Textarea
+        id="widget-chat-first"
+        value={body}
+        maxLength={20000}
+        rows={4}
+        placeholder={l['chat.placeholder']}
+        onChange={(e) => {
+          setBody(e.target.value);
+          if (queue.state.unsent && e.target.value !== queue.state.unsent.body) queue.drop();
+        }}
+        aria-describedby={queue.state.unsent ? 'widget-chat-unsent' : undefined}
+      />
+      <UnsentNotice
+        id="widget-chat-unsent"
+        state={queue.state}
+        labels={unsentWidgetLabels(l)}
+        onRetry={queue.retry}
+        fallback={
+          <button type="button" className="text-link underline underline-offset-2" onClick={w.nav.report}>
+            {l['chat.unsent.newRequest']}
+          </button>
+        }
+      />
       <Button type="submit" disabled={busy || !body.trim()} className="self-end">
         {busy ? l['chat.sending'] : l['chat.send']}
       </Button>

@@ -95,14 +95,23 @@ export const listTicketsInput = z.object({
 
 const body = z.string().overwrite(cleanUserText).trim().min(1).max(20000);
 
-export const replyInput = z.object({ number: numberInput, body, attachmentIds: z.array(z.uuid()).max(100).default([]) });
+/**
+ * Ключ сообщения, созданный устройством клиента (веха C7, поток Д; решение 0277): повтор отправки с тем же ключом
+ * сервер узнаёт и второго сообщения не пишет. Только UUID: устройство создаёт его crypto.randomUUID().
+ */
+export const clientKeyInput = optional(z.uuid());
+
+export const replyInput = z.object({ number: numberInput, body, attachmentIds: z.array(z.uuid()).max(100).default([]), clientKey: clientKeyInput });
 
 /** Сообщение в онлайн-чат (веха C3, CH-36): текст, загрузки, язык нового обращения. Организация и автор из актора. */
 /** Догрузка чата: сообщения после указанного (C3, CH-41, CH-42). */
 export const chatViewInput = z.object({ after: optional(z.uuid()), state: optional(z.literal('1')) }).strict();
 
 // context: подсказки экрана Smartup из виджета (C3, решение 2), берутся только у первого сообщения из виджета.
-export const chatMessageInput = z.object({ body, attachmentIds: z.array(z.uuid()).max(100).default([]), locale: z.enum(LOCALES).default('ru'), context: widgetContextInput.optional() }).strict();
+// number: страница обращения-чата в портале пишет в своё обращение (C7, поток Д: отправка с ключом клиента вместо формы).
+export const chatMessageInput = z
+  .object({ body, attachmentIds: z.array(z.uuid()).max(100).default([]), locale: z.enum(LOCALES).default('ru'), context: widgetContextInput.optional(), number: optional(numberInput), clientKey: clientKeyInput })
+  .strict();
 
 export const reopenInput = z.object({ number: numberInput, body: optional(body) });
 

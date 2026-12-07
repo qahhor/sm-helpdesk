@@ -22,6 +22,8 @@ export type ClientReplyInput = {
   /** Есть ли файлы: благодарностью считается только сообщение без файлов. */
   hasFiles: boolean;
   emailMessageId?: string | null;
+  /** Ключ сообщения с устройства клиента (C7, поток Д): уникален в пределах автора (hdt_ticket_messages_u3). */
+  clientKey?: string;
 };
 
 /** Пишет сообщение и всё, что за ним следует. Строка обращения блокируется. Возвращает сообщение. */
@@ -40,6 +42,7 @@ export async function clientReplyTx(tx: Tx, input: ClientReplyInput): Promise<{ 
       body: input.body,
       source: input.source,
       ...(input.emailMessageId !== undefined ? { emailMessageId: input.emailMessageId } : {}),
+      ...(input.clientKey ? { clientKey: input.clientKey } : {}),
       isThanks: thanks,
     })
     .returning({ messageId: ticketMessages.messageId });

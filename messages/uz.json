@@ -942,6 +942,15 @@
       "errors": {
         "send": "Xabarni yuborib bo'lmadi. Qayta urinib ko'ring.",
         "rateLimited": "Ketma-ket juda ko'p xabar. Biroz kutib, qayta yuboring."
+      },
+      "unsent": {
+        "mark": "Yuborilmadi",
+        "waiting": "Portal bilan aloqa yo'q. Matn shu qurilmada saqlandi va aloqa tiklanganda o'zi yuboriladi.",
+        "busy": "Ketma-ket juda ko'p xabar. Matn saqlandi va bir daqiqadan keyin o'zi yuboriladi.",
+        "sending": "Qayta yuborilmoqda",
+        "retry": "Qayta urinish",
+        "offer": "Aloqa 5 daqiqadan beri yo'q. Bu matnni oddiy murojaat sifatida yoki qo'llab-quvvatlash xizmatiga xat orqali yuboring.",
+        "newRequest": "Murojaat yaratish"
       }
     }
   },
@@ -7710,7 +7719,8 @@
       "broadcast_stuck": "Smartup Hub: 30 daqiqa ichida barcha oluvchilarga yetib bormagan ma'lum muammolar bo'yicha xabarnomalar: {count}.",
       "cdn_purge_failed": "Smartup Hub: besh urinishdan keyin Cloudflare keshidan tozalanmagan ma'lumotnoma manzillari: {count}. Sahifalar 5 daqiqa ichida yangilanadi.",
       "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari chegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborishni to'xtatadi, mijozlar xat oladi. Chegara: Sozlamalar, Kanallar.",
-      "channel_inbound_failed": "Smartup Hub: barcha urinishlardan keyin tahlil qilib bo'lmagan kanal xabarlari: {count}. Ular murojaatlarga tushmadi, hodisalar saqlangan. Navbatchi qo'llanmasiga qarang."
+      "channel_inbound_failed": "Smartup Hub: barcha urinishlardan keyin tahlil qilib bo'lmagan kanal xabarlari: {count}. Ular murojaatlarga tushmadi, hodisalar saqlangan. Navbatchi qo'llanmasiga qarang.",
+      "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazishni kutayotgan xabarlar: {count}. Xabarlar yo'qolmagan, Telegram yetkazishni qayta urinmoqda. Navbatchi qo'llanmasiga qarang."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
@@ -8272,7 +8282,15 @@
         },
         "loading": "Chat yuklanmoqda...",
         "files": "Xabarga fayl biriktirilgan. Uni bu chatda ochib bo'lmaydi, xodim uni boshqa yo'l bilan yuboradi.",
-        "phonePlaceholder": "+998 90 123 45 67"
+        "phonePlaceholder": "+998 90 123 45 67",
+        "unsent": {
+          "mark": "Yuborilmadi",
+          "waiting": "Aloqa yo'q. Matn shu oynada saqlandi va aloqa tiklanganda o'zi yuboriladi.",
+          "busy": "Ketma-ket juda ko'p xabar. Matn saqlandi va bir daqiqadan keyin o'zi yuboriladi.",
+          "sending": "Qayta yuborilmoqda",
+          "retry": "Qayta urinish",
+          "offer": "Aloqa 5 daqiqadan beri yo'q. Matnni nusxalab, Smartup qo'llab-quvvatlash xizmatiga xat orqali yuboring."
+        }
       }
     },
     "calls": {

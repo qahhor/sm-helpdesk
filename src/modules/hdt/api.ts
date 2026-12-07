@@ -537,7 +537,10 @@ export async function replyToTicket(ctx: ClientActorContext, input: unknown): Pr
   if (ids.length > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
   const limit = await consumeRateLimit(rateKey('ticket-reply:user', ctx.actor.userId), RATE_RULES.ticketReplyPerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
-  const ticketId = await replyTx(ctx.actor, data.number, data.body, ids);
+  // Ключ клиента (C7, поток Д): ответ из виджета, повторённый после сбоя, второго сообщения не пишет.
+  const reply = await replyTx(ctx.actor, data.number, data.body, ids, data.clientKey ? { clientKey: data.clientKey } : {});
+  if (reply.duplicate) return;
+  const ticketId = reply.ticketId;
   // Ответ в обращении из чата (страница чата в портале или виджете): клиент вернулся в чат, режим снова живой (C3, CH-40).
   if (await returnChatToLive({ type: 'system', job: 'chat.mode' }, ticketId)) await recheckLiveAssignee({ type: 'system', job: 'chat.mode' }, ticketId);
   await refreshSlaAfterClient(ticketId);

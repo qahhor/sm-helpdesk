@@ -4,6 +4,10 @@ import type { SystemActor } from '@/db/with-actor';
 import { closeStuckCalls } from '../core/calls';
 import { cleanupInbound as cleanup, processInbound as process, requeueStaleInbound as requeue, resolveStalePending as resolvePending } from '../core/inbound';
 import type { InboundResult } from '../pref';
+import { logEvent } from '@/lib/log';
+import { checkTelegramBacklog } from './telegram-backlog';
+
+export { checkTelegramBacklog };
 
 // Модуль hdh, слой api: задачи фонового процесса. channel.inbound разбирает одно событие (CH-13), ночная очистка
 // удаляет сырые события старше 30 дней (C-T7).
@@ -23,6 +27,8 @@ export async function cleanupInbound(actor: SystemActor, now: Date): Promise<num
 export async function requeueStaleInbound(actor: SystemActor, now: Date): Promise<number> {
   const requeued = await requeue(actor, now);
   await closeStuckCalls(actor, now);
+  // Очередь недоставленных событий у Telegram (веха C7, поток Д): сбой проверки не мешает остальному обходу.
+  await checkTelegramBacklog(actor, now).catch((error: unknown) => logEvent('warn', 'channel.telegram_backlog_check_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
   return requeued;
 }
 

@@ -135,7 +135,8 @@ export type VisitorArticle = { number: number; slug: string; title: string; loca
  * no_answer со статьями-вариантами, limited при исчерпанном пределе); rating: "Помогло" или "Не помогло" на ответ.
  */
 export type VisitorTurn =
-  | { kind: 'visitor'; at: string; text: string }
+  // key: ключ сообщения с устройства посетителя (C7, поток Д): повтор вопроса с тем же ключом не пишет второй реплики.
+  | { kind: 'visitor'; at: string; text: string; key?: string }
   | { kind: 'bot'; at: string; status: 'pending' | 'no_answer' | 'limited'; answerId?: string; pollToken?: string; articles: VisitorArticle[] }
   | { kind: 'rating'; at: string; answerId: string; helped: boolean };
 

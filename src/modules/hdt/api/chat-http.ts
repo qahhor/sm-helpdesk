@@ -67,7 +67,8 @@ export async function handleChatMessages(request: Request): Promise<Response> {
     const json = await readJson(request);
     if ('denied' in json) return json.denied;
     const sent = await sendChatMessage(client.ctx, json.body, { place: client.place, ...(client.platform ? { platform: client.platform } : {}) });
-    return Response.json({ number: sent.number, created: sent.created }, { status: sent.created ? 201 : 200, headers: NO_STORE });
+    // Повтор с ключом клиента (C7): 200 и уже записанное, устройство снимает сообщение с очереди отправки.
+    return Response.json({ number: sent.number, created: sent.created, duplicate: sent.duplicate, messageId: sent.messageId }, { status: sent.created ? 201 : 200, headers: NO_STORE });
   } catch (error) {
     return problem(error);
   }

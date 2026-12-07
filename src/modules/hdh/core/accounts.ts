@@ -107,6 +107,27 @@ export async function createSiteChatAccountTx(actor: StaffActor, name: string): 
   });
 }
 
+/**
+ * Номер WhatsApp (веха C5, решение 0270): один на портал (hdh_accounts_u4), создаёт администратор. В настройках только
+ * идентификаторы номера и бизнес-аккаунта Meta; токен и секрет приложения в окружении. Адрес вебхука с новым ключом
+ * показывается один раз. Уже есть: null.
+ */
+export async function createWhatsAppAccountTx(actor: StaffActor, input: { name: string; phoneNumberId: string; wabaId: string }): Promise<CreatedAccount | null> {
+  const webhookKey = newWebhookKey();
+  return withActor(actor, async (tx) => {
+    const current = await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number')).limit(1);
+    if (current.length > 0) return null;
+    const [row] = await tx
+      .insert(channelAccounts)
+      .values({ kind: 'whatsapp_number' satisfies AccountKind, name: input.name, webhookKeyHash: webhookKeyHash(webhookKey), secretRef: 'WHATSAPP_ACCESS_TOKEN', config: { phoneNumberId: input.phoneNumberId, wabaId: input.wabaId } })
+      .onConflictDoNothing()
+      .returning({ accountId: channelAccounts.accountId });
+    if (!row) return null;
+    await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'whatsapp_number', name: input.name } });
+    return { accountId: row.accountId, webhookKey };
+  });
+}
+
 /** Аккаунт клиентского бота Telegram, если он подключён (переходный адрес вебхука, команда консоли). */
 export async function telegramAccount(actor: SystemActor): Promise<ChannelAccount | null> {
   const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1));

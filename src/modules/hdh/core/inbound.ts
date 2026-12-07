@@ -154,6 +154,13 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   }
   // "Поделиться номером" (веха C1, CH-08, CH-15): до опознания, совпадение номера меняет привязку отправителя.
   if (ev.kind === 'contact') return runContact(ctx);
+  // WhatsApp сам называет номер отправителя (веха C5, ТЗ 19.8, CH-15): аккаунт без привязки сверяется с номерами
+  // пользователей при каждом сообщении. Совпадение даёт только "опознан предварительно" (C-T4).
+  if (messaging.kind === 'whatsapp_number' && ev.sender.phone) {
+    const verified = await channelVerified('whatsapp', ev.sender.externalId);
+    if (verified === null || verified === 'none')
+      await matchChannelPhone({ kind: 'whatsapp', externalId: ev.sender.externalId, ...(ev.sender.displayName ? { displayName: ev.sender.displayName } : {}), phone: ev.sender.phone });
+  }
   const found = await resolveChannelSender({
     kind: IDENTITY_OF_KIND[messaging.kind],
     externalId: ev.sender.externalId,

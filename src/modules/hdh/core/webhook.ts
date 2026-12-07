@@ -29,11 +29,36 @@ export async function receiveChannelWebhook(request: Request, key: string): Prom
   } catch {
     return notFound();
   }
-  const eventId = adapter.eventId(raw);
-  if (!eventId) return notFound();
-  const occurredOn = adapter.parse(raw)[0]?.occurredAt ?? null;
-  const inboundId = await insertInboundOnce(SYSTEM, account.accountId, eventId, raw, occurredOn && !Number.isNaN(occurredOn.getTime()) ? occurredOn : null);
-  // Текст события в журнал не попадает: только аккаунт и признак повтора.
-  logEvent('info', 'channel.webhook', { accountId: account.accountId, duplicate: inboundId === null });
-  return new Response(null, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+  // Тело с несколькими событиями (WhatsApp, веха C5) делится: каждое событие пишется своей строкой один раз.
+  const events = adapter.split ? adapter.split(raw) : [raw];
+  const ids = events.map((event) => adapter.eventId(event));
+  if (events.length === 0 || ids.some((id) => !id)) return adapter.split && events.length === 0 && isEmptyBatch(raw) ? ok() : notFound();
+  let fresh = 0;
+  for (const [i, event] of events.entries()) {
+    const occurredOn = adapter.parse(event)[0]?.occurredAt ?? null;
+    const inboundId = await insertInboundOnce(SYSTEM, account.accountId, ids[i] as string, event, occurredOn && !Number.isNaN(occurredOn.getTime()) ? occurredOn : null);
+    if (inboundId) fresh += 1;
+  }
+  // Текст события в журнал не попадает: только аккаунт, число событий и признак повтора.
+  logEvent('info', 'channel.webhook', { accountId: account.accountId, events: events.length, duplicate: fresh === 0 });
+  return ok();
+}
+
+const ok = () => new Response(null, { status: 200, headers: { 'Cache-Control': 'no-store' } });
+
+/** Подписанное тело без событий, которые портал разбирает (например, только изменения профиля): ответ 200, иначе канал повторяет. */
+function isEmptyBatch(raw: unknown): boolean {
+  return typeof raw === 'object' && raw !== null && Array.isArray((raw as { entry?: unknown }).entry);
+}
+
+/**
+ * Подтверждение адреса вебхука (GET /api/webhooks/channels/{key}, ТЗ 19.16; WhatsApp, веха C5): канал присылает
+ * проверочный код и число, портал возвращает число, если код верный. Любая ошибка: 404, как у POST.
+ */
+export async function confirmChannelWebhook(request: Request, key: string): Promise<Response> {
+  const account = await accountByWebhookKey(SYSTEM, key);
+  const adapter = account ? adapterFor(account.kind) : null;
+  const challenge = account && adapter?.confirm ? adapter.confirm(new URL(request.url).searchParams, account) : null;
+  if (!challenge) return notFound();
+  return new Response(challenge, { status: 200, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' } });
 }

@@ -5,7 +5,7 @@ import { getEnv } from '@/env';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
 import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
 import { testChannelEnabled } from '../adapters/test';
-import { type AccountRow, createSiteChatAccountTx, createTestAccountTx, listAccounts, newWebhookKey, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
+import { type AccountRow, createSiteChatAccountTx, createTestAccountTx, createWhatsAppAccountTx, listAccounts, newWebhookKey, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
 import { telegramCommandMenus } from '../notice-text';
 import { HdhError } from '../error';
 import { ACCOUNT_STATUSES } from '../pref';
@@ -96,6 +96,21 @@ export async function connectSiteChat(ctx: StaffContext, input: unknown): Promis
   const created = await createSiteChatAccountTx(ctx.actor, data.name);
   if (!created) throw new HdhError('invalid_input');
   return created;
+}
+
+/**
+ * "Подключить WhatsApp" (веха C5, решение 0270): название, идентификатор номера и бизнес-аккаунта из кабинета Meta.
+ * Адрес вебхука показывается один раз; его и проверочный код администратор вводит в кабинете Meta.
+ */
+export async function connectWhatsApp(ctx: StaffContext, input: unknown): Promise<{ accountId: string; webhookPath: string }> {
+  requireFreshAdmin(ctx);
+  const data = parse(
+    z.object({ name: z.string().trim().min(1).max(100), phoneNumberId: z.string().trim().regex(/^[0-9]{5,40}$/), wabaId: z.string().trim().regex(/^[0-9]{5,40}$/) }).strict(),
+    input,
+  );
+  const created = await createWhatsAppAccountTx(ctx.actor, data);
+  if (!created) throw new HdhError('invalid_input');
+  return { accountId: created.accountId, webhookPath: `/api/webhooks/channels/${created.webhookKey}` };
 }
 
 export async function setChannelStatus(ctx: StaffContext, input: unknown): Promise<boolean> {

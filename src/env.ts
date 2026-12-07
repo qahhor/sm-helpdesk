@@ -213,6 +213,16 @@ const schema = z
       .regex(/^[A-Za-z0-9_-]{32,256}$/, { error: 'ожидается от 32 до 256 знаков: латинские буквы, цифры, _ и -' })
       .optional(),
     TELEGRAM_API_URL: z.url({ error: 'ожидается адрес' }).default('https://api.telegram.org'),
+    // WhatsApp Cloud API (веха C5, решение 0270): токен доступа и секрет приложения задаются парой, без них канал
+    // выключен. Проверочный код нужен для подтверждения адреса вебхука в кабинете Meta.
+    WHATSAPP_ACCESS_TOKEN: z.string().trim().min(1, { error: 'пустое значение' }).optional(),
+    WHATSAPP_APP_SECRET: z.string().trim().min(1, { error: 'пустое значение' }).optional(),
+    WHATSAPP_VERIFY_TOKEN: z
+      .string()
+      .trim()
+      .regex(/^[A-Za-z0-9_-]{16,256}$/, { error: 'ожидается от 16 до 256 знаков: латинские буквы, цифры, _ и -' })
+      .optional(),
+    WHATSAPP_API_URL: z.url({ error: 'ожидается адрес' }).default('https://graph.facebook.com'),
     HUB_SHOWCASE: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
     // Заглушка канала (веха C0, решение 0261): аккаунт вида test для тестов и локального демо, не в production.
     HUB_TEST_CHANNEL: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
@@ -368,6 +378,12 @@ const schema = z
     // Другой адрес Bot API нужен только ложному Telegram на машине разработчика: токен бота уходит туда.
     if (value.TELEGRAM_API_URL !== 'https://api.telegram.org' && !LOCAL_HOSTS.has(host))
       ctx.addIssue({ code: 'custom', path: ['TELEGRAM_API_URL'], message: 'другой адрес допускается только для localhost и 127.0.0.1' });
+    if (value.WHATSAPP_ACCESS_TOKEN && !value.WHATSAPP_APP_SECRET)
+      ctx.addIssue({ code: 'custom', path: ['WHATSAPP_APP_SECRET'], message: 'не задан, а WHATSAPP_ACCESS_TOKEN задан: задаются парой' });
+    if (value.WHATSAPP_APP_SECRET && !value.WHATSAPP_ACCESS_TOKEN)
+      ctx.addIssue({ code: 'custom', path: ['WHATSAPP_ACCESS_TOKEN'], message: 'не задан, а WHATSAPP_APP_SECRET задан: задаются парой' });
+    if (value.WHATSAPP_API_URL !== 'https://graph.facebook.com' && !LOCAL_HOSTS.has(host))
+      ctx.addIssue({ code: 'custom', path: ['WHATSAPP_API_URL'], message: 'другой адрес допускается только для localhost и 127.0.0.1' });
     if (value.TURNSTILE_SITE_KEY && !value.TURNSTILE_SECRET)
       ctx.addIssue({ code: 'custom', path: ['TURNSTILE_SECRET'], message: 'не задан, а TURNSTILE_SITE_KEY задан: ключи задаются парой' });
     if (value.TURNSTILE_SECRET && !value.TURNSTILE_SITE_KEY)

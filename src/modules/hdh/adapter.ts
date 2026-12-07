@@ -39,7 +39,14 @@ export type InboundEvent = {
   /** Нажатая кнопка: данные, которые портал положил в кнопку. */
   button?: { data: string };
   /** Отметка доставки: сообщение канала и его новое состояние. */
-  delivery?: { externalMessageId: string; status: 'sent' | 'delivered' | 'read' | 'failed'; reason?: string };
+  delivery?: {
+    externalMessageId: string;
+    status: 'sent' | 'delivered' | 'read' | 'failed';
+    reason?: string;
+    /** Платное ли сообщение и его категория (WhatsApp, веха C5: учёт расходов CH-34). */
+    billable?: boolean;
+    category?: string;
+  };
   /** Нажатие кнопки, на которое канал ждёт ответа (Telegram: callback_query.id). Адаптер снимает ожидание в ack. */
   ackId?: string;
   /** Пересланное сообщение (CH-29): кто написал исходное. externalUserId есть, если канал его раскрыл. */
@@ -80,6 +87,11 @@ export type OutboundMessage = {
   files?: OutboundFile[];
   /** Ключ повторной отправки: строка очереди. Канал, который его принимает, не отправит повтор (19.7). */
   idempotencyKey: string;
+  /**
+   * Утверждённый шаблон вместо текста (WhatsApp вне суточного окна, веха C5, CH-32): название, язык и значения
+   * переменных по порядку. Канал без шаблонов такую строку не получает.
+   */
+  template?: { name: string; language: string; params: string[] };
 };
 
 /**
@@ -107,6 +119,13 @@ export interface ChannelAdapter {
   verifyWebhook(req: Request, account: ChannelAccount, body: string): Promise<boolean>;
   /** Идентификатор события для обработки ровно один раз (CH-13). null: тело не похоже на событие канала. */
   eventId(raw: unknown): string | null;
+  /**
+   * Тело вебхука с несколькими событиями (WhatsApp, веха C5): отдельные события, каждое со своим идентификатором и
+   * своей строкой приёма. Нет метода: тело это одно событие.
+   */
+  split?(raw: unknown): unknown[];
+  /** Подтверждение адреса вебхука по параметрам GET-запроса: ответное значение или null. */
+  confirm?(params: URLSearchParams, account: ChannelAccount): string | null;
   /** Общий вид события. Пустой список: событие канала, которое портал не обрабатывает. */
   parse(raw: unknown): InboundEvent[];
   /** Отправка. Вызывает фоновый процесс из очереди исходящих. */

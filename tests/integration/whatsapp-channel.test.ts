@@ -1,0 +1,87 @@
+import { expect, test } from 'vitest';
+import { confirmChannelWebhook } from '@/modules/hdh/api/webhook';
+import { MemoryWhatsApp } from '@/modules/hdh/testing';
+import { dispatchOutbox, threadDeliveryStates } from '@/modules/hdn/api/outbox';
+import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
+import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
+import { staffCtx } from './helpers/auth';
+import { channelsPerTest, ticketsOfThread } from './helpers/channels';
+import { pools } from './helpers/db';
+import { deliverWhatsApp, memoryWhatsAppPerTest, PHONE_NUMBER_ID, postWhatsApp, waBody, waStatus, waText, whatsappAccountRow } from './helpers/whatsapp-channel';
+import { seedTwoOrgs } from './isolation/fixture';
+
+// Веха C5, поток А (ТЗ 19.8, CH-03, CH-31, CH-15, CH-17; C-T1, C-T2, C-T4; решение 0270): номер WhatsApp на общем
+// приёме каналов. Подпись тела секретом приложения, подтверждение адреса проверочным кодом, несколько событий в одном
+// теле, сверка номера отправителя, ответ сотрудника и состояния доставки.
+
+const box = channelsPerTest();
+const wa = memoryWhatsAppPerTest();
+const OUTBOX = { type: 'system', job: 'outbox.dispatch' } as const;
+
+test('вебхук: чужая подпись и неверный проверочный код отклоняются одинаково; верный код возвращает число (C-T1)', async () => {
+  const account = await whatsappAccountRow();
+  const { body } = waText({ waId: '998901110001' }, 'Привет');
+  expect((await postWhatsApp(account.key, body, 'чужой-секрет')).status).toBe(404);
+  expect((await postWhatsApp('x'.repeat(43), body)).status).toBe(404);
+  const confirm = (token: string) =>
+    confirmChannelWebhook(new Request(`http://localhost:3000/api/webhooks/channels/${account.key}?hub.mode=subscribe&hub.verify_token=${token}&hub.challenge=1158201444`), account.key);
+  const ok = await confirm(MemoryWhatsApp.VERIFY_TOKEN);
+  expect(ok.status).toBe(200);
+  expect(await ok.text()).toBe('1158201444');
+  expect((await confirm('wrong-token-0000000')).status).toBe(404);
+  // Подписанное тело без сообщений (изменения профиля и другие поля): 200, иначе Meta повторяет доставку 36 часов.
+  expect((await postWhatsApp(account.key, { object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'account_update', value: {} }] }] })).status).toBe(200);
+});
+
+test('несколько событий в одном теле пишутся по одному; повтор доставки дублей не создаёт (CH-13, C-T2)', async () => {
+  const account = await whatsappAccountRow();
+  const one = waText({ waId: '998901110002' }, 'Первое');
+  const two = waText({ waId: '998901110003' }, 'Второе');
+  const both = waBody({ messages: [...((one.body.entry as { changes: { value: { messages: unknown[] } }[] }[])[0]!.changes[0]!.value.messages), ...((two.body.entry as { changes: { value: { messages: unknown[] } }[] }[])[0]!.changes[0]!.value.messages)] });
+  expect((await postWhatsApp(account.key, both)).status).toBe(200);
+  expect((await postWhatsApp(account.key, both)).status).toBe(200);
+  const rows = await pools.root.query(`select external_event_id from hdh_inbound where account_id = $1 order by external_event_id`, [account.accountId]);
+  expect(rows.rows.map((r) => r.external_event_id)).toEqual([`m:${one.id}`, `m:${two.id}`].sort());
+});
+
+test('номер пользователя: обращение в его организации с пометкой "личность не подтверждена"; чужой номер: "Неопознанные" (CH-15, C-T4)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110004', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  const known = waText({ waId: '998901110004', name: 'Алишер' }, 'Не печатается чек');
+  await deliverWhatsApp(account, known.body, [`m:${known.id}`]);
+  const [mine] = await ticketsOfThread(account.accountId, '998901110004');
+  const t = (await pools.root.query(`select org_id, visibility, sender_unconfirmed, source from hdt_tickets where ticket_id = $1`, [mine.ticket_id])).rows[0];
+  expect(t).toEqual({ org_id: f.orgA.orgId, visibility: 'private', sender_unconfirmed: true, source: 'whatsapp' });
+  const identity = (await pools.root.query(`select verified from hdu_contact_identities where kind = 'whatsapp' and external_id = '998901110004'`)).rows[0];
+  expect(identity).toEqual({ verified: 'phone_match' });
+
+  const stranger = waText({ waId: '998901110005' }, 'Кто вы?');
+  await deliverWhatsApp(account, stranger.body, [`m:${stranger.id}`]);
+  const [guest] = await ticketsOfThread(account.accountId, '998901110005');
+  expect((await pools.root.query(`select org_id from hdt_tickets where ticket_id = $1`, [guest.ticket_id])).rows[0].org_id).toBe(SERVICE_ORG_ID);
+});
+
+test('ответ сотрудника уходит текстом на номер; состояния доставки и отметка платного сообщения (CH-17)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110006', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  const first = waText({ waId: '998901110006' }, 'Не работает касса');
+  await deliverWhatsApp(account, first.body, [`m:${first.id}`]);
+  const [ticket] = await ticketsOfThread(account.accountId, '998901110006');
+  const threadId = (await pools.root.query(`select thread_id from hdh_threads where account_id = $1 and external_id = '998901110006'`, [account.accountId])).rows[0].thread_id as string;
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const care = staffCtx(f.care);
+  const view = await getAgentTicket(care, ticket.number);
+  expect(await postStaffMessage(care, { number: ticket.number, body: 'Перезапустите кассу', internal: false, seenVersion: view!.version, channelThreadId: threadId })).toEqual({ ok: true });
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const sent = wa.api.sent.find((s) => (s.body.text as { body?: string } | undefined)?.body?.startsWith('Перезапустите кассу'));
+  expect(sent).toMatchObject({ phoneNumberId: PHONE_NUMBER_ID, body: { to: '998901110006', type: 'text' } });
+  const messageId = (await pools.root.query(`select message_id from hdn_outbox where thread_id = $1 and template = 'channel_reply'`, [threadId])).rows[0].message_id as string;
+  const state = async () => (await threadDeliveryStates(care.actor, [messageId])).get(messageId)?.status;
+  expect(await state()).toBe('sent');
+  await deliverWhatsApp(account, waStatus(sent!.messageId, 'delivered', { recipient_id: '998901110006', pricing: { billable: true, pricing_model: 'PMP', category: 'service' } }), [`s:${sent!.messageId}:delivered`]);
+  expect(await state()).toBe('delivered');
+  await deliverWhatsApp(account, waStatus(sent!.messageId, 'read', { recipient_id: '998901110006' }), [`s:${sent!.messageId}:read`]);
+  expect(await state()).toBe('read');
+});

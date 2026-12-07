@@ -32,3 +32,6 @@ export function putTestChannelFile(id: string, data: Uint8Array, mime: string | 
 export function scriptTestChannel(...results: SendResult[]): void {
   testChannelBox().results.push(...results);
 }
+
+// WhatsApp Cloud API в памяти (веха C5): клиент, подпись тела и разбор для тестов.
+export { MemoryWhatsApp, setWhatsAppForTests, signatureOf } from './whatsapp';

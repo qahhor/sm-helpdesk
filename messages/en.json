@@ -3100,7 +3100,8 @@
         "disableOf": "Turn off channel {name}",
         "done": {
           "status": "Channel state changed.",
-          "telegram": "The Telegram bot is connected."
+          "telegram": "The Telegram bot is connected.",
+          "site": "Site chat is connected."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3183,7 +3184,14 @@
         "confirmDisableTitle": "Turn off channel {name}?",
         "confirmDisableText": "New messages from this channel will stop becoming requests. You can turn the channel on again.",
         "confirmDisable": "Turn off",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "site": {
+          "title": "Site chat",
+          "text": "Smartup site visitors ask the chat bot about the open help without signing in and call a support agent when needed. Their requests go to \"Unidentified\".",
+          "connect": "Connect site chat",
+          "connected": "Site chat is connected. Turn it on or off in the channel list below.",
+          "defaultName": "Smartup site"
+        }
       }
     },
     "queues": {
@@ -3325,7 +3333,13 @@
           "invalid_input": "Check the chosen organization.",
           "other": "That did not work. Try again."
         },
-        "addressOwned": "This address belongs to a portal client, but the email did not pass the DMARC check: it may be forged. Do not mark it as spam or link it until you confirm with the client."
+        "addressOwned": "This address belongs to a portal client, but the email did not pass the DMARC check: it may be forged. Do not mark it as spam or link it until you confirm with the client.",
+        "siteChat": "Site chat",
+        "visitor": "Visitor: {name}, phone {phone}",
+        "visitorPage": "Site page: {page}",
+        "visitorHint": "Possibly: {name}, {org}. The phone matched, identity not confirmed",
+        "bindDue": "Link by {time}",
+        "bindLate": "Linking deadline passed: {time}"
       },
       "tag": "Tag",
       "anyTag": "All tags",
@@ -7953,6 +7967,22 @@
         "exists": "This message is already request SUP-{number}.",
         "unconfirmed": "The author of this message is not confirmed in the portal. Create the request in the portal or ask the author to link Telegram in the profile.",
         "untitled": "untitled"
+      }
+    },
+    "site": {
+      "summary": {
+        "title": "Site visitor conversation with the chat bot",
+        "visitor": "Visitor: {name}, phone {phone} (identity not confirmed)",
+        "page": "Site page: {page}",
+        "question": "Question: {text}",
+        "answered": "The chat bot answered from articles: {articles}",
+        "noAnswer": "The chat bot found no answer",
+        "options": "The chat bot suggested articles: {articles}",
+        "limited": "The question limit for the chat bot is used up",
+        "helped": "The visitor marked: helped",
+        "notHelped": "The visitor marked: did not help",
+        "reason": "The visitor asked for a support agent",
+        "ticketTitle": "Site chat: {name}"
       }
     }
   }

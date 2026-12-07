@@ -18,6 +18,9 @@ import { staffRoster } from '@/modules/hdu/api/automation';
 import { agentAvailability } from '../schema';
 import { and, eq, gte, inArray } from 'drizzle-orm';
 import { titleFromDescription } from '../util';
+import { tickets } from '../schema';
+import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
+import { appendChannelMessage } from './channel-intake';
 import { assistantOnClientReply, startAssistant } from './ai';
 import { availabilityTick, recheckLiveAssignee, tryAssignLiveChat } from './availability';
 import { thanksOnClientReply } from './ai-messages';
@@ -90,6 +93,34 @@ export async function sendChatMessage(ctx: ClientActorContext, input: unknown, o
   await wakeOutbox();
   await wakeAutomation();
   return { ticketId, number, created: true };
+}
+
+/**
+ * Посетитель сайта передан сотруднику (веха C4; план C4, решение 6): чат распределяется на линии, как живой чат C3.
+ * Вызывает модуль каналов после фиксации обращения.
+ */
+export async function startVisitorChat(system: SystemActor, ticketId: string): Promise<void> {
+  if (system?.type !== 'system') throw new Error('Чат посетителя распределяет только система');
+  await tryAssignLiveChat(SYSTEM, ticketId);
+}
+
+/**
+ * Сообщение посетителя после передачи (веха C4; план C4, решение 6): от имени системы, как сообщение из канала, в
+ * обращение его гостя. Обращение уже привязано к организации, закрыто или чужое: not_found (посетитель видит только
+ * "разговор завершён"). Предел частоты как у чата клиента; чат возвращается в живой режим, AI-помощник не отвечает.
+ */
+export async function visitorChatMessage(system: SystemActor, input: { ticketId: string; guestUserId: string; body: string }): Promise<void> {
+  if (system?.type !== 'system') throw new Error('Сообщение посетителя пишет только система');
+  const data = parseInput(chatMessageInput, { body: input.body, attachmentIds: [] });
+  const limit = await consumeRateLimit(rateKey('chat-message:user', input.guestUserId), RATE_RULES.chatMessagePerUser);
+  if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
+  const [ticket] = await withActor(SYSTEM, (tx) =>
+    tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1),
+  );
+  if (!ticket || ticket.orgId !== SERVICE_ORG_ID || ticket.authorId !== input.guestUserId || ticket.status === 'closed') throw new HdtError('not_found');
+  await appendChannelMessage(SYSTEM, { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: [] }, { claim: async () => true, record: async () => {} });
+  if (await returnChatToLive(SYSTEM, input.ticketId)) await recheckLiveAssignee(SYSTEM, input.ticketId);
+  await refreshSlaAfterClient(input.ticketId);
 }
 
 /**

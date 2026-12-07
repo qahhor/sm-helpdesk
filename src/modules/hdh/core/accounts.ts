@@ -87,6 +87,26 @@ export async function saveTelegramAccountTx(actor: StaffActor | SystemActor, inp
   });
 }
 
+/**
+ * Аккаунт чата на сайте (веха C4, CH-20; план C4, решение 10): один на портал (hdh_accounts_u3), создаёт администратор.
+ * Ключ вебхука каналу не нужен (посетитель пишет через /api/chat/*), но колонка обязательна: случайный ключ, который
+ * никому не показывается. Уже есть: null.
+ */
+export async function createSiteChatAccountTx(actor: StaffActor, name: string): Promise<{ accountId: string } | null> {
+  return withActor(actor, async (tx) => {
+    const current = await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'webchat_site')).limit(1);
+    if (current.length > 0) return null;
+    const [row] = await tx
+      .insert(channelAccounts)
+      .values({ kind: 'webchat_site' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(newWebhookKey()) })
+      .onConflictDoNothing()
+      .returning({ accountId: channelAccounts.accountId });
+    if (!row) return null;
+    await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'webchat_site', name } });
+    return { accountId: row.accountId };
+  });
+}
+
 /** Аккаунт клиентского бота Telegram, если он подключён (переходный адрес вебхука, команда консоли). */
 export async function telegramAccount(actor: SystemActor): Promise<ChannelAccount | null> {
   const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1));

@@ -92,6 +92,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
       aiHandoffOn: tickets.aiHandoffOn,
       mode: tickets.mode,
       liveSlaOn: tickets.liveSlaOn,
+      boundOn: tickets.boundOn,
     })
     .from(tickets)
     .where(eq(tickets.ticketId, ticketId))
@@ -112,11 +113,16 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
     pausedOn = null;
   }
   const settled = status === 'resolved' || status === 'closed';
-  const due = dueDates(t.createdOn, priority, pausedMinutes, config);
+  // Обращение из "Неопознанных" привязано к организации (веха C4, ТЗ 19.18, решение 85): сроки перед клиентом
+  // считаются от привязки, а не от создания.
+  const boundOn = set.boundOn instanceof Date ? set.boundOn : t.boundOn;
+  const base = boundOn ?? t.createdOn;
+  const due = dueDates(base, priority, pausedMinutes, config);
   // Помощник передал обращение (FR-SLA-10, план M5b, решение 15): срок первого ответа сотрудника считается заново
-  // от момента передачи. Срок решения по-прежнему от создания.
-  const handoffOn = set.aiHandoffOn instanceof Date ? set.aiHandoffOn : t.aiHandoffOn;
-  const firstFrom = handoffOn ?? t.createdOn;
+  // от момента передачи. Срок решения по-прежнему от создания (или привязки).
+  const setHandoff = set.aiHandoffOn instanceof Date ? set.aiHandoffOn : t.aiHandoffOn;
+  const handoffOn = setHandoff && (!boundOn || setHandoff > boundOn) ? setHandoff : null;
+  const firstFrom = handoffOn ?? base;
   if (handoffOn) due.firstResponseDueOn = dueDates(handoffOn, priority, 0, config).firstResponseDueOn;
   // Живой чат назначен сотруднику в рабочее время (C3, ТЗ 19.18, решение 85): первый ответ за 3 рабочие минуты
   // (настройка), пока обращение живое. Переход в обычный режим снимает отметку: срок снова по приоритету.
@@ -138,7 +144,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   const soon = {
     firstResponseSoonOn:
       settled || responded ? null : same(next.firstResponseDueOn, t.firstResponseDueOn) ? t.firstResponseSoonOn : soonMoment(liveSla ?? firstFrom, next.firstResponseDueOn, cal),
-    resolutionSoonOn: settled ? null : same(next.resolutionDueOn, t.resolutionDueOn) ? t.resolutionSoonOn : soonMoment(t.createdOn, next.resolutionDueOn, cal),
+    resolutionSoonOn: settled ? null : same(next.resolutionDueOn, t.resolutionDueOn) ? t.resolutionSoonOn : soonMoment(base, next.resolutionDueOn, cal),
   };
   const soonChanged = !same(soon.firstResponseSoonOn, t.firstResponseSoonOn) || !same(soon.resolutionSoonOn, t.resolutionSoonOn);
   // Сроки не изменились и действию нечего писать: строка не переписывается.

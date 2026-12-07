@@ -5,7 +5,7 @@ import { getEnv } from '@/env';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
 import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
 import { testChannelEnabled } from '../adapters/test';
-import { type AccountRow, createTestAccountTx, listAccounts, newWebhookKey, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
+import { type AccountRow, createSiteChatAccountTx, createTestAccountTx, listAccounts, newWebhookKey, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
 import { telegramCommandMenus } from '../notice-text';
 import { HdhError } from '../error';
 import { ACCOUNT_STATUSES } from '../pref';
@@ -34,13 +34,14 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return parsed.data;
 }
 
-export async function channelAccounts(ctx: StaffContext): Promise<{ accounts: AccountRow[]; testChannel: boolean; telegram: { enabled: boolean; connected: boolean } }> {
+export async function channelAccounts(ctx: StaffContext): Promise<{ accounts: AccountRow[]; testChannel: boolean; telegram: { enabled: boolean; connected: boolean }; siteChat: { connected: boolean } }> {
   requireAdmin(ctx);
   const accounts = await listAccounts(ctx.actor, SYSTEM, new Date());
   return {
     accounts,
     testChannel: testChannelEnabled(),
     telegram: { enabled: getTelegramBot().enabled, connected: accounts.some((a) => a.kind === 'telegram_bot') },
+    siteChat: { connected: accounts.some((a) => a.kind === 'webchat_site') },
   };
 }
 
@@ -86,6 +87,15 @@ export async function createTestChannel(ctx: StaffContext, input: unknown): Prom
   const created = await createTestAccountTx(ctx.actor, data.name);
   if (!created) throw new HdhError('test_channel_off');
   return { accountId: created.accountId, webhookPath: `/api/webhooks/channels/${created.webhookKey}` };
+}
+
+/** Кнопка "Подключить чат на сайте" (веха C4, CH-20; план C4, решение 10): аккаунт один на портал, сразу включён. */
+export async function connectSiteChat(ctx: StaffContext, input: unknown): Promise<{ accountId: string }> {
+  requireFreshAdmin(ctx);
+  const data = parse(z.object({ name: z.string().trim().min(1).max(100) }).strict(), input);
+  const created = await createSiteChatAccountTx(ctx.actor, data.name);
+  if (!created) throw new HdhError('invalid_input');
+  return created;
 }
 
 export async function setChannelStatus(ctx: StaffContext, input: unknown): Promise<boolean> {

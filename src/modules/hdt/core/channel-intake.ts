@@ -12,6 +12,7 @@ import { thanksOnClientReply } from '../api/ai-messages';
 import { clientReplyTx } from './client-reply';
 import { attachStagedTx, type IntakeFile, stageFiles } from './intake-files';
 import { withActorForAuthor } from './notice-identity';
+import { setModeTx } from './mode';
 import { createEmailTicketTx } from './tickets';
 
 // Модуль hdt, слой core: сообщения из каналов связи (веха C0; ТЗ 19.6, CH-10, CH-14, CH-18). Обращение создаётся и
@@ -192,6 +193,31 @@ export async function newChannelTicket(actor: SystemActor, input: NewChannelTick
   if (fresh && !guest) await startAssistant({ ticketId: fresh.ticketId, orgId: input.orgId });
   await afterCommit(fresh ? queued : []);
   return fresh;
+}
+
+/**
+ * Обращение посетителя сайта при передаче сотруднику (веха C4; CH-05, CH-14, CH-44; план C4, решения 1, 5, 6; решение
+ * 0269). Гость служебной организации, личное, источник chat, без AI-помощника. В той же транзакции режим live (событие
+ * и журнал аудита) и резюме разговора с чат-ботом внутренней заметкой (пишет код, не модель), затем отметка сессии
+ * ловушкой record. null: сессия уже передана (claim вернул false).
+ */
+export async function newVisitorChatTicket(
+  actor: SystemActor,
+  input: { authorId: string; locale: 'ru' | 'uz' | 'en'; title: string; body: string; note: string },
+  hooks: ChannelIntakeHooks,
+): Promise<{ ticketId: string; number: number } | null> {
+  return newChannelTicket(
+    actor,
+    { orgId: SERVICE_ORG_ID, authorId: input.authorId, sender: 'guest', locale: input.locale, title: input.title, body: input.body, source: 'chat', files: [] },
+    {
+      claim: hooks.claim,
+      record: async (tx, out) => {
+        await setModeTx(tx, { ticketId: out.ticketId, orgId: SERVICE_ORG_ID, mode: 'async' }, 'live', { type: 'system', userId: null });
+        await tx.insert(ticketMessages).values({ orgId: SERVICE_ORG_ID, ticketId: out.ticketId, authorType: 'system', body: input.note, isInternal: true, source: 'chat' });
+        await hooks.record(tx, out);
+      },
+    },
+  );
 }
 
 export type ChannelReply = { ticketId: string; orgId: string; authorId: string; body: string; source: TicketSource; files: IntakeFile[] };

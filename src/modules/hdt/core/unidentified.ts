@@ -7,6 +7,7 @@ import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { HdtError } from '../error';
 import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { lockAgentTicket } from './agent-actions';
+import { refreshSla } from './sla';
 
 // Модуль hdt, слой core: очередь "Неопознанные" (FR-EM-04, решения 12-14 вехи M4). Письма с неизвестных адресов лежат
 // в служебной организации. Сотрудник привязывает обращение к организации клиента, закрывает как "Это не клиент" или
@@ -52,12 +53,14 @@ export async function bindTicketTx(actor: StaffActor, number: number, orgId: str
     if (ticket.orgId !== SERVICE_ORG_ID || ticket.status === 'closed') throw new HdtError('transition_refused');
     const [row] = await tx
       .update(tickets)
-      .set({ orgId, visibility: 'org' })
+      .set({ orgId, visibility: 'org', boundOn: sql`now()` })
       .where(and(eq(tickets.ticketId, ticket.ticketId), eq(tickets.orgId, SERVICE_ORG_ID)))
       .returning({ authorId: tickets.authorId, description: tickets.description, moduleId: tickets.moduleId });
     if (!row) throw new HdtError('transition_refused');
     await tx.insert(ticketEvents).values({ orgId, ticketId: ticket.ticketId, kind: 'bound', actorType: 'staff', actorId: actor.userId, payload: { orgId }, isInternal: true });
     await writeAudit(tx, { action: 'ticket.bound', objectType: 'ticket', objectId: ticket.ticketId, orgId, diff: { from: SERVICE_ORG_ID, to: orgId } });
+    // Сроки перед клиентом начинаются после привязки (веха C4, ТЗ 19.18, решение 85; миграция 0275).
+    await refreshSla(tx, ticket.ticketId, new Date());
     return { ticketId: ticket.ticketId, authorId: row.authorId, description: row.description, moduleId: row.moduleId };
   });
 }

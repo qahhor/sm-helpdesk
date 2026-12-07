@@ -2,6 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
+import { siteVisitors } from '@/modules/hdh/api/visitor-staff';
 import { listUnidentified } from '@/modules/hdt/api';
 import { requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -14,7 +15,8 @@ import { BindPanel } from './BindPanel';
 export const generateMetadata = localizedTitle('agent.queues.unidentified.title');
 
 // "Неопознанные" (FR-EM-04, решения 12-14 вехи M4): письма с адресов, которых портал не узнал. Слева список (номер,
-// от кого, тема), справа панель привязки выбранного письма.
+// от кого, тема, срок привязки), справа панель привязки выбранного письма. Посетитель чата на сайте (веха C4, решение
+// 8 плана C4): имя, телефон и метка "Чат на сайте" вместо адреса.
 
 type Search = { number?: string; q?: string; page?: string; done?: string; error?: string };
 
@@ -28,6 +30,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
   const params = await searchParams;
   const page = Math.max(1, Math.min(1000, Number(params.page) || 1));
   const { items, count, hasMore } = await listUnidentified(staff, { page });
+  const visitors = await siteVisitors(staff, items.map((item) => item.authorId));
   const selected = items.find((item) => String(item.number) === params.number) ?? null;
   const canWrite = staff.actor.staffRole !== 'product';
   const q = params.q?.trim().slice(0, 100) ?? '';
@@ -65,8 +68,18 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
                       >
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-link">SUP-{item.number}</span>
-                          <span className="break-all">{item.fromAddress ?? ''}</span>
+                          {visitors.has(item.authorId) ? (
+                            <>
+                              <span className="rounded-control bg-card-soft px-1.5 text-xs text-secondary-foreground">{t('queues.unidentified.siteChat')}</span>
+                              <span className="break-all">{visitors.get(item.authorId)?.name}</span>
+                            </>
+                          ) : (
+                            <span className="break-all">{item.fromAddress ?? ''}</span>
+                          )}
                           <span className="text-muted-foreground">{d.dateTime(item.createdOn)}</span>
+                        </span>
+                        <span className={cn('text-xs', item.bindLate ? 'text-destructive-on-bg' : 'text-muted-foreground')}>
+                          {t(item.bindLate ? 'queues.unidentified.bindLate' : 'queues.unidentified.bindDue', { time: d.dateTime(item.bindDueOn) })}
                         </span>
                         <span className="break-words">{item.title}</span>
                       </Link>
@@ -88,7 +101,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
               </CardContent>
             </Card>
             {selected ? (
-              <BindPanel item={selected} q={q} found={found} tooShort={search?.searchTooShort ?? false} canWrite={canWrite} />
+              <BindPanel item={selected} visitor={visitors.get(selected.authorId) ?? null} q={q} found={found} tooShort={search?.searchTooShort ?? false} canWrite={canWrite} />
             ) : (
               <Card>
                 <CardContent className="pt-6 text-sm text-secondary-foreground">{t('queues.unidentified.choose')}</CardContent>

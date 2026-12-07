@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
+import type { SiteVisitor } from '@/modules/hdh/api/visitor-staff';
 import type { UnidentifiedItem } from '@/modules/hdt/api';
 import type { OrgRow } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -12,8 +13,9 @@ import { bindAction, notClientAction, spamAction } from './actions';
 
 // Панель привязки письма (экран по образцу 8.12): от кого, имя из письма, подсказка по домену, поиск организации по
 // названию и ИНН, кнопки "Привязать и пригласить", "Это не клиент", "Спам". Роль product видит панель без кнопок.
+// Посетитель чата на сайте (веха C4): имя, телефон, страница и подсказка по телефону "личность не подтверждена" (C-T4).
 
-type Props = { item: UnidentifiedItem; q: string; found: OrgRow[] | null; tooShort: boolean; canWrite: boolean };
+type Props = { item: UnidentifiedItem; visitor: SiteVisitor | null; q: string; found: OrgRow[] | null; tooShort: boolean; canWrite: boolean };
 
 function BindButton({ number, orgId, label }: { number: number; orgId: string; label: string }) {
   return (
@@ -27,7 +29,7 @@ function BindButton({ number, orgId, label }: { number: number; orgId: string; l
   );
 }
 
-export async function BindPanel({ item, q, found, tooShort, canWrite }: Props) {
+export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }: Props) {
   const t = await getTranslations('agent.queues.unidentified');
   const ta = await getTranslations('agent');
   const d = await getDates();
@@ -42,11 +44,19 @@ export async function BindPanel({ item, q, found, tooShort, canWrite }: Props) {
         </h2>
         <div className="flex flex-col gap-1 text-sm">
           {item.fromAddress && <p className="break-all">{t('from', { address: item.fromAddress })}</p>}
-          {item.fromName && <p>{t('name', { name: item.fromName })}</p>}
+          {item.fromName && !visitor && <p>{t('name', { name: item.fromName })}</p>}
+          {visitor && (
+            <>
+              <p>{t('siteChat')}</p>
+              <p className="break-all">{t('visitor', { name: visitor.name, phone: visitor.phone })}</p>
+              {visitor.page && <p className="break-all text-muted-foreground">{t('visitorPage', { page: visitor.page })}</p>}
+            </>
+          )}
           <p className="text-muted-foreground">{t('received', { time: d.dateTime(item.createdOn) })}</p>
         </div>
         <p className="text-sm text-secondary-foreground">{t('onlyNumber')}</p>
         {item.addressOwned && <Alert tone="info">{t('addressOwned')}</Alert>}
+        {visitor?.hint && <Alert tone="info">{t('visitorHint', { name: visitor.hint.name, org: visitor.hint.orgName })}</Alert>}
         {item.hint && (
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>{t('hint', { name: item.hint.name })}</span>

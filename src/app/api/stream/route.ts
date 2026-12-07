@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { openEventStream, problemResponse } from '@/modules/hdc/api';
+import { hasVisitorToken, visitorRequestActor } from '@/modules/hdh/api/visitor-http';
 import { touchAvailability } from '@/modules/hdt/api/availability';
 import { liveChangedSince, liveTicketId, liveTicketVisible } from '@/modules/hdt/api/live';
 import { currentClient, currentStaff } from '@/modules/hdu/api';
@@ -7,7 +8,7 @@ import { embedRequestActor, hasBearer } from '@/modules/hdu/api/embed';
 import { replyRole } from '@/modules/hdu/api/recipients';
 
 // Поток событий рабочего места и страницы обращения клиента (ТЗ 19.9, 19.15, 19.16; веха C0, план C0, решение 18).
-// Сессия сотрудника или клиента, токен виджета (C3); токен посетителя подключается в C4. Подписка на одно обращение,
+// Сессия сотрудника или клиента, токен виджета (C3), токен посетителя сайта после передачи сотруднику (C4). Подписка на одно обращение,
 // которое видно актору (проверка базой, C-I1), или у сотрудника на новые обращения очереди. В поток идут только
 // сигналы без содержимого: страница перечитывает свои данные сама.
 export const dynamic = 'force-dynamic';
@@ -26,7 +27,12 @@ export async function GET(request: Request): Promise<Response> {
   // токен не принимается (схема запроса строгая). При заголовке сессия портала не читается.
   let staff: Awaited<ReturnType<typeof currentStaff>> = null;
   let client: { actor: NonNullable<Awaited<ReturnType<typeof currentClient>>>['actor'] } | null = null;
-  if (hasBearer(request)) {
+  if (hasVisitorToken(request)) {
+    // Посетитель сайта (веха C4, C-T14): гость служебной организации, только своё обращение. До передачи потока нет.
+    const visitor = await visitorRequestActor(request);
+    if (!visitor) return problemResponse(401, 'unauthenticated');
+    client = { actor: visitor };
+  } else if (hasBearer(request)) {
     const embed = await embedRequestActor(request);
     if ('denied' in embed) return embed.denied;
     client = embed;

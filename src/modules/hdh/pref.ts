@@ -110,3 +110,30 @@ export const DELIVERY_RANK: Readonly<Record<'queued' | 'sent' | 'delivered' | 'r
 /** ticket_private: личное обращение в группу проекта не пишется (веха C2, C-T6). */
 export const UNAVAILABLE_REASONS = ['account_disabled', 'thread_blocked', 'thread_closed', 'window_closed', 'ticket_private'] as const;
 export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];
+
+// --- Чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", 19.13, CH-37, CH-54; план C4, решения 2-5). ---
+
+/** Сессия посетителя живёт 24 часа от последнего сообщения (решение 2 плана C4). */
+export const VISITOR_SESSION_HOURS = 24;
+/** Реплик до передачи не больше 30: дальше чат-бот предлагает сотрудника. */
+export const VISITOR_TURNS_MAX = 30;
+/** Длина вопроса посетителя, как у ответа справки (K4). */
+export const VISITOR_TEXT_MAX = 2000;
+/** "Спам" закрывает новые сессии с того же адреса на 30 дней (решение 8 плана C4). */
+export const VISITOR_SPAM_DAYS = 30;
+/** Строки сессий удаляются через 30 дней после срока (решение 11 плана C4). */
+export const VISITOR_KEEP_DAYS = 30;
+/** Найденных статей кнопками-вариантами, когда готового ответа нет (решение 4 плана C4). */
+export const VISITOR_PICKS_MAX = 3;
+
+/** Статья в реплике чат-бота: то, что нужно ссылке и кнопке. */
+export type VisitorArticle = { number: number; slug: string; title: string; locale: 'ru' | 'uz' | 'en' };
+
+/**
+ * Реплика разговора до передачи. visitor: вопрос посетителя; bot: ответ справки (pending с токеном опроса ответа K4,
+ * no_answer со статьями-вариантами, limited при исчерпанном пределе); rating: "Помогло" или "Не помогло" на ответ.
+ */
+export type VisitorTurn =
+  | { kind: 'visitor'; at: string; text: string }
+  | { kind: 'bot'; at: string; status: 'pending' | 'no_answer' | 'limited'; answerId?: string; pollToken?: string; articles: VisitorArticle[] }
+  | { kind: 'rating'; at: string; answerId: string; helped: boolean };

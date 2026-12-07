@@ -2,7 +2,8 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { bindTicket, isHdtError, markNotClient, markSpam } from '@/modules/hdt/api';
+import { markVisitorSpam } from '@/modules/hdh/api/visitor-staff';
+import { bindTicket, getAgentTicket, isHdtError, markNotClient, markSpam } from '@/modules/hdt/api';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
 // Действия очереди "Неопознанные" (план M4, задача 11): привязать и пригласить, "Это не клиент", "Спам". Права и данные
@@ -37,7 +38,10 @@ export async function notClientAction(form: FormData): Promise<void> {
 
 export async function spamAction(form: FormData): Promise<void> {
   await run(form, async (staff, number) => {
+    const ticket = await getAgentTicket(staff, number);
     await markSpam(staff, number);
+    // Посетитель сайта (веха C4, решение 8): новые сессии с его адреса закрыты 30 дней.
+    if (ticket) await markVisitorSpam(staff, ticket.ticketId);
     return 'spam';
   });
 }

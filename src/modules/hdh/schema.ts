@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
-import type { AccountKind, AccountStatus, InboundResult, ThreadKind, ThreadStatus } from './pref';
+import type { AccountKind, AccountStatus, InboundResult, ThreadKind, ThreadStatus, VisitorTurn } from './pref';
 
 // Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
-// drizzle/0259_hdh_inbound.sql. Здесь только описание колонок для запросов.
+// drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql. Здесь только описание
+// колонок для запросов.
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -84,5 +85,26 @@ export const channelInbound = pgTable('hdh_inbound', {
   attempts: integer('attempts').notNull().default(0),
   threadId: uuid('thread_id'),
   ticketId: uuid('ticket_id'),
+  ...stampColumns,
+});
+
+/** Сессии посетителя сайта в чате без входа (C4, ТЗ 19.13 "visitor_sessions"). Только система. */
+export const visitorSessions = pgTable('hdh_visitor_sessions', {
+  sessionId: uuid('session_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  tokenHash: text('token_hash').notNull(),
+  name: text('name').notNull(),
+  phone: text('phone').notNull(),
+  locale: text('locale').$type<'ru' | 'uz' | 'en'>().notNull(),
+  ipHash: text('ip_hash'),
+  page: text('page'),
+  turns: jsonb('turns').$type<VisitorTurn[]>().notNull().default([]),
+  guestUserId: uuid('guest_user_id'),
+  ticketId: uuid('ticket_id'),
+  handedOffOn: moment('handed_off_on'),
+  spamOn: moment('spam_on'),
+  lastActiveOn: moment('last_active_on').notNull().defaultNow(),
+  expiresOn: moment('expires_on').notNull(),
   ...stampColumns,
 });

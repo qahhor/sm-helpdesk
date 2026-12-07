@@ -2,8 +2,8 @@
 
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { getLocale } from 'next-intl/server';
-import { connectTelegram, createTestChannel, isHdhError, setChannelStatus } from '@/modules/hdh/api/accounts';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { connectSiteChat, connectTelegram, createTestChannel, isHdhError, setChannelStatus } from '@/modules/hdh/api/accounts';
 import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { requireStaffActor } from '@/modules/hdu/api';
 
@@ -69,6 +69,20 @@ export async function connectTelegramAction(): Promise<void> {
   let outcome = 'done=telegram';
   try {
     await connectTelegram(staff);
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+}
+
+/** "Подключить чат на сайте" (веха C4, CH-20): аккаунт канала с названием из текстов страницы. */
+export async function connectSiteChatAction(): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  const c = await getTranslations('agent.settings.channels');
+  let outcome = 'done=site';
+  try {
+    await connectSiteChat(staff, { name: c('site.defaultName') });
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }

@@ -13,7 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
-import { connectTelegramAction, setChannelStatusAction } from './actions';
+import { connectSiteChatAction, connectTelegramAction, setChannelStatusAction } from './actions';
 import { CreateTestChannel } from './CreateTestChannel';
 import { GroupsSection } from './GroupsSection';
 import { channelGroups } from '@/modules/hdh/api/groups';
@@ -24,7 +24,7 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // 30 дней. Включает и выключает администратор. Клиентский бот Telegram подключается кнопкой (веха C1, решение 1),
 // WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production.
 
-const DONE = new Set(['status', 'telegram']);
+const DONE = new Set(['status', 'telegram', 'site']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
@@ -38,7 +38,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
   const c = await getTranslations('agent.settings.channels');
   const d = await getDates();
   const { done, error, group, gq, confirm } = await searchParams;
-  const { accounts, testChannel, telegram } = isAdmin ? await channelAccounts(staff) : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false } };
+  const { accounts, testChannel, telegram, siteChat } = isAdmin
+    ? await channelAccounts(staff)
+    : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false }, siteChat: { connected: false } };
   const groups = await channelGroups(staff);
   // Выключение канала идёт через подтверждение (аудит 06.12.2026, Н1): параметр confirm с аккаунтом канала.
   const disabling = typeof confirm === 'string' ? (accounts.find((account) => account.accountId === confirm && account.status === 'active') ?? null) : null;
@@ -90,6 +92,23 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             )}
           </CardContent>
         </Card>
+        )}
+        {isAdmin && (
+          <Card data-site-chat-connect="">
+            <CardContent className="flex flex-col gap-3 pt-6">
+              <h2 className="text-base font-semibold">{c('site.title')}</h2>
+              <p className="text-secondary-foreground">{c('site.text')}</p>
+              {siteChat.connected ? (
+                <p className="text-sm text-muted-foreground">{c('site.connected')}</p>
+              ) : (
+                <form action={connectSiteChatAction}>
+                  <Button type="submit" size="small">
+                    {c('site.connect')}
+                  </Button>
+                </form>
+              )}
+            </CardContent>
+          </Card>
         )}
         <GroupsSection
           staff={staff}

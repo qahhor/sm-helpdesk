@@ -5,7 +5,11 @@ import { domainHint, findVerifiedUser, guestSenders, SERVICE_ORG_ID } from '@/mo
 import { mailRecipient } from '@/modules/hdu/api/recipients';
 import { addGuestMembership } from '@/modules/hdu/api/guests';
 import { getOrganization, inviteGuest, isHduError, type StaffContext } from '@/modules/hdu/api';
+import { readSetting } from '@/modules/hdc/api';
+import { loadSlaConfig } from '@/modules/hdr/api';
 import { assertCanWrite } from '../core/agent-actions';
+import { UNIDENTIFIED_BIND_DEFAULT_HOURS, UNIDENTIFIED_BIND_SETTING } from '../pref';
+import { addWorkingMinutes } from '../sla';
 import { bindTicketTx, closeUnidentifiedTx, ticketAuthorTx, UNIDENTIFIED_PAGE_SIZE, unidentifiedCountTx, unidentifiedRowsTx } from '../core/unidentified';
 import { HdtError } from '../error';
 import { numberInput, parseInput } from '../input';
@@ -15,6 +19,12 @@ import { numberInput, parseInput } from '../input';
 
 export type UnidentifiedItem = {
   number: number;
+  /** Автор-гость: страница добавляет имя и телефон посетителя сайта (веха C4). */
+  authorId: string;
+  /** Привязать или закрыть до (веха C4, ТЗ 19.18: 4 рабочих часа от создания, настройка sla.unidentified_bind_hours). */
+  bindDueOn: Date;
+  /** Срок привязки прошёл. */
+  bindLate: boolean;
   title: string;
   fromAddress: string | null;
   fromName: string | null;
@@ -33,6 +43,9 @@ export async function listUnidentified(ctx: StaffContext, input: unknown = {}): 
   const { rows, count } = await unidentifiedRowsTx(ctx.actor, page);
   const shown = rows.slice(0, UNIDENTIFIED_PAGE_SIZE);
   const senders = await guestSenders(shown.map((r) => r.authorId));
+  const config = await loadSlaConfig(ctx.actor);
+  const bindMinutes = (await unidentifiedBindHours()) * 60;
+  const now = Date.now();
   const items = await Promise.all(
     shown.map(async (row) => {
       const sender = senders.get(row.authorId);
@@ -40,6 +53,9 @@ export async function listUnidentified(ctx: StaffContext, input: unknown = {}): 
       const fromAddress = sender?.address ?? (await mailRecipient(row.authorId))?.address ?? null;
       return {
         number: row.number,
+        authorId: row.authorId,
+        bindDueOn: addWorkingMinutes(row.createdOn, bindMinutes, config.calendar),
+        bindLate: addWorkingMinutes(row.createdOn, bindMinutes, config.calendar).getTime() < now,
         title: row.title,
         fromAddress,
         fromName: sender?.name ?? null,
@@ -50,6 +66,12 @@ export async function listUnidentified(ctx: StaffContext, input: unknown = {}): 
     }),
   );
   return { items, count, hasMore: rows.length > UNIDENTIFIED_PAGE_SIZE };
+}
+
+/** Срок привязки "Неопознанных" в рабочих часах: настройка, иначе 4 (веха C4, ТЗ 19.18, решение 85; ответ 0269, п. 3). */
+async function unidentifiedBindHours(): Promise<number> {
+  const value = await readSetting(UNIDENTIFIED_BIND_SETTING);
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 72 ? value : UNIDENTIFIED_BIND_DEFAULT_HOURS;
 }
 
 export function unidentifiedCount(ctx: StaffContext): Promise<number> {

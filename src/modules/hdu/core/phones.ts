@@ -27,6 +27,25 @@ export async function phonesOfTx(userIds: string[]): Promise<Map<string, string>
   return new Map(rows.map((r) => [r.userId, r.phone]));
 }
 
+/**
+ * Владелец номера для подсказки сотруднику (веха C4; план C4, решение 8; C-T4): пользователь с этим номером и его
+ * организация. Только подсказка "Возможно: ...": права посетителю она не даёт, привязку не создаёт.
+ */
+export async function phoneOwnerTx(phone: string): Promise<{ userId: string; name: string; orgId: string } | null> {
+  const rows = await withIdentity(SYSTEM, (tx) =>
+    tx
+      .select({ userId: contactIdentities.userId, name: authUser.name, lastOrgId: authUser.lastOrgId })
+      .from(contactIdentities)
+      .innerJoin(authUser, eq(authUser.id, contactIdentities.userId))
+      .where(and(eq(contactIdentities.kind, 'phone'), eq(contactIdentities.externalId, phone)))
+      .limit(1),
+  );
+  const found = rows[0];
+  if (!found) return null;
+  const orgId = await senderOrgTx(found.userId, found.lastOrgId);
+  return orgId ? { userId: found.userId, name: found.name, orgId } : null;
+}
+
 /** Свой номер глазами клиента: номер и откуда он. */
 export async function ownPhoneTx(actor: ClientActor): Promise<{ phone: string; source: string } | null> {
   const rows = await withActor(actor, (tx) =>

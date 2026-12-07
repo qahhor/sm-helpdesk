@@ -42,6 +42,9 @@ export const CHAT_SILENCE_MIN = 10;
 /** Срок первого ответа сотрудника в живом чате, рабочих минут (ТЗ 19.18, решение 85; план C3, решение 7). */
 export const LIVE_SLA_SETTING = 'sla.live_first_response_minutes';
 export const LIVE_SLA_DEFAULT_MIN = 3;
+/** Срок привязки или закрытия обращения в "Неопознанных", рабочих часов (веха C4, ТЗ 19.18, решение 85; ответ 0269). */
+export const UNIDENTIFIED_BIND_SETTING = 'sla.unidentified_bind_hours';
+export const UNIDENTIFIED_BIND_DEFAULT_HOURS = 4;
 /** Создание чата: один раз в 5 секунд на пользователя, второй запрос дописывает в созданный (проверка C3, находка 4). */
 export const CHAT_CREATE_RULE = { limit: 1, windowSec: 5 } as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];

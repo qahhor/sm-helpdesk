@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ChannelSender, channelVerifiedTx, groupAuthorTx, resolveChannelSenderTx } from '../core/channel-senders';
 import { contactIdentities } from '../schema';
-import { matchPhoneTx, saveMessengerPhoneTx } from '../core/phones';
+import { matchPhoneTx, phoneOwnerTx, saveMessengerPhoneTx } from '../core/phones';
 
 // Модуль hdu, слой api: опознание отправителя сообщения из канала (ТЗ 19.6; веха C0). Узкий файл для разбора
 // событий каналов в фоновом процессе.
@@ -57,4 +57,10 @@ export async function channelVerified(kind: 'telegram' | 'whatsapp' | 'phone' | 
 export async function groupAuthor(value: { orgId: string; externalId: string; displayName?: string }): Promise<{ userId: string; unconfirmed?: true } | 'staff' | 'unconfirmed'> {
   const parsed = z.object({ orgId: z.uuid(), externalId: z.string().regex(/^[0-9]{1,20}$/), displayName: z.string().max(200).optional() }).parse(value);
   return groupAuthorTx({ orgId: parsed.orgId, externalId: parsed.externalId, ...(parsed.displayName !== undefined ? { displayName: parsed.displayName } : {}) });
+}
+
+/** Владелец номера для подсказки сотруднику в "Неопознанных" (веха C4, C-T4): только подсказка, прав не даёт. */
+export async function phoneOwner(value: string): Promise<{ userId: string; name: string; orgId: string } | null> {
+  const parsed = phone.safeParse(value);
+  return parsed.success ? phoneOwnerTx(parsed.data) : null;
 }

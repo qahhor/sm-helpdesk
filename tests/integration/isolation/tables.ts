@@ -369,6 +369,8 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   hdh_ticket_links: { client: 'none', app: IUD },
   hdh_message_refs: { client: 'none', app: IUD },
   hdh_inbound: { client: 'none', app: IUD },
+  // Сессии посетителя сайта (веха C4, миграция 0274): только система, клиент не видит ничего (C-T14).
+  hdh_visitor_sessions: { client: 'none', app: IUD },
   // Справочники
   // Справочники с политикой "любой актор": агент тоже читает их целиком (веха M8b, задача 1), данных клиентов в них нет.
   // Посетитель (веха K0, задача 1) читает только модули: календари и сроки SLA ему закрыты явным перечнем акторов.

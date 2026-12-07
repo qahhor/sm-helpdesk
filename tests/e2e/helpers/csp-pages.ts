@@ -233,6 +233,9 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   // Онлайн-чат (веха C3): без входа 401, сообщение и "печатает" только POST со страницы портала или виджета.
   { route: 'api/chat/messages', path: '/api/chat/messages', who: 'guest' },
   { route: 'api/chat/typing', path: '/api/chat/typing', who: 'guest' },
+  { route: 'api/chat/visitor-session', path: '/api/chat/visitor-session', who: 'guest' },
+  { route: 'api/chat/visitor-handoff', path: '/api/chat/visitor-handoff', who: 'guest' },
+  { route: 'api/chat/visitor-rate', path: '/api/chat/visitor-rate', who: 'guest' },
   { route: 'api/csp-report', path: '/api/csp-report', who: 'guest' },
   { route: 'api/embed/form', path: '/api/embed/form', who: 'guest' },
   { route: 'api/embed/help', path: '/api/embed/help?locale=ru', who: 'guest' },

@@ -11,6 +11,7 @@ import {
   type ChannelTicketBrief,
   messageForChannel as messageTx,
   newChannelTicket as newTx,
+  newVisitorChatTicket as newVisitorTx,
   type NewChannelTicket,
   replyFilesForChannel as replyFilesTx,
   ownTicketBriefs as ownTx,
@@ -45,6 +46,19 @@ const replyInput = z.object({ ticketId: uuid, orgId: uuid, authorId: uuid, body,
 
 export async function newChannelTicket(actor: SystemActor, input: NewChannelTicket, hooks: ChannelIntakeHooks): Promise<{ ticketId: string; number: number } | null> {
   return newTx(actor, newInput.parse(input), hooks);
+}
+
+const visitorInput = z.object({
+  authorId: uuid,
+  locale: z.enum(['ru', 'uz', 'en']),
+  title: z.string().trim().min(1).max(200),
+  body,
+  note: body,
+});
+
+/** Обращение посетителя сайта при передаче сотруднику (веха C4): гость, "Неопознанные", живой режим, резюме. */
+export async function newVisitorChat(actor: SystemActor, input: z.input<typeof visitorInput>, hooks: ChannelIntakeHooks): Promise<{ ticketId: string; number: number } | null> {
+  return newVisitorTx(actor, visitorInput.parse(input), hooks);
 }
 
 export async function appendChannelMessage(actor: SystemActor, input: ChannelReply, hooks: ChannelIntakeHooks): Promise<{ messageId: string } | null> {

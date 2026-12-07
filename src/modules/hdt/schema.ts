@@ -116,6 +116,8 @@ export const tickets = pgTable('hdt_tickets', {
   modeChangedOn: moment('mode_changed_on'),
   // Начало срока первого ответа живого чата (миграция 0272): чат назначен сотруднику в рабочее время.
   liveSlaOn: moment('live_sla_on'),
+  // Привязка обращения из "Неопознанных" к организации (веха C4, миграция 0275): от неё сроки перед клиентом.
+  boundOn: moment('bound_on'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {

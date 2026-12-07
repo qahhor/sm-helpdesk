@@ -3100,7 +3100,8 @@
         "disableOf": "{name} kanalini o'chirish",
         "done": {
           "status": "Kanal holati o'zgartirildi.",
-          "telegram": "Telegram boti ulandi."
+          "telegram": "Telegram boti ulandi.",
+          "site": "Saytdagi chat ulandi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori o'zgartiradi.",
@@ -3183,7 +3184,14 @@
         "confirmDisableTitle": "{name} kanali o'chirilsinmi?",
         "confirmDisableText": "Bu kanaldan kelgan yangi xabarlar murojaatga aylanmaydi. Kanalni qayta yoqish mumkin.",
         "confirmDisable": "O'chirish",
-        "cancel": "Bekor qilish"
+        "cancel": "Bekor qilish",
+        "site": {
+          "title": "Saytdagi chat",
+          "text": "Smartup sayti tashrifchilari kirishsiz ochiq ma'lumotnoma bo'yicha chat-botga savol beradi va kerak bo'lsa xodimni chaqiradi. Murojaatlar \"Aniqlanmaganlar\" ga tushadi.",
+          "connect": "Saytdagi chatni ulash",
+          "connected": "Saytdagi chat ulangan. Uni quyidagi kanallar ro'yxatida yoqish yoki o'chirish mumkin.",
+          "defaultName": "Smartup sayti"
+        }
       }
     },
     "queues": {
@@ -3325,7 +3333,13 @@
           "invalid_input": "Tanlangan tashkilotni tekshiring.",
           "other": "Bo'lmadi. Yana urinib ko'ring."
         },
-        "addressOwned": "Bu manzil portal mijoziga tegishli, lekin xat DMARC tekshiruvidan o'tmadi: uni soxtalashtirgan bo'lishlari mumkin. Mijozdan aniqlamaguncha uni spam deb belgilamang va bog'lamang."
+        "addressOwned": "Bu manzil portal mijoziga tegishli, lekin xat DMARC tekshiruvidan o'tmadi: uni soxtalashtirgan bo'lishlari mumkin. Mijozdan aniqlamaguncha uni spam deb belgilamang va bog'lamang.",
+        "siteChat": "Saytdagi chat",
+        "visitor": "Tashrifchi: {name}, telefon {phone}",
+        "visitorPage": "Sayt sahifasi: {page}",
+        "visitorHint": "Ehtimol: {name}, {org}. Telefon mos keldi, shaxsi tasdiqlanmagan",
+        "bindDue": "{time} gacha bog'lang",
+        "bindLate": "Bog'lash muddati o'tdi: {time}"
       },
       "tag": "Teg",
       "anyTag": "Barcha teglar",
@@ -7953,6 +7967,22 @@
         "exists": "Bu xabar allaqachon SUP-{number} murojaatiga aylangan.",
         "unconfirmed": "Xabar muallifi portalda tasdiqlanmagan. Murojaatni portalda yarating yoki muallifdan profilda Telegramni bog'lashni so'rang.",
         "untitled": "nomsiz"
+      }
+    },
+    "site": {
+      "summary": {
+        "title": "Sayt tashrifchisining chat-bot bilan suhbati",
+        "visitor": "Tashrifchi: {name}, telefon {phone} (shaxsi tasdiqlanmagan)",
+        "page": "Sayt sahifasi: {page}",
+        "question": "Savol: {text}",
+        "answered": "Chat-bot quyidagi maqolalar asosida javob berdi: {articles}",
+        "noAnswer": "Chat-bot javob topmadi",
+        "options": "Chat-bot maqolalarni taklif qildi: {articles}",
+        "limited": "Chat-botga savollar chegarasi tugadi",
+        "helped": "Tashrifchi belgiladi: yordam berdi",
+        "notHelped": "Tashrifchi belgiladi: yordam bermadi",
+        "reason": "Tashrifchi xodimni so'radi",
+        "ticketTitle": "Saytdagi chat: {name}"
       }
     }
   }

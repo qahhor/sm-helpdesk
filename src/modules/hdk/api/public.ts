@@ -25,7 +25,7 @@ import { buildReleaseRss, buildRss } from '../feed';
 import { ARTICLE_NUMBER_MAX, FEEDBACK_REASONS, PRODUCT_VERSION_PATTERN, READER_TYPES } from '../pref';
 import { parseSolutionRef } from '../slug';
 import { publicArticlePath, publicSectionPath } from '../urls';
-import { type AnswerDeps, type AnswerView, type AskResult, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, readAs } from './answer';
+import { type AnswerDeps, type AnswerView, type AskResult, askAs, askInput, DEFAULT_ANSWER_DEPS, KB_ANSWER_PUBLIC_DAY_RATE, KB_ANSWER_PUBLIC_RATE, prepareAnswer, rateAnswer, readAs } from './answer';
 import { KB_SEARCH_LIMIT_MAX, KB_SEARCH_QUERY_MAX, type KbSearchResult, type KbTitleSuggestion, searchKbAs, suggestTitlesAs } from './kb-search';
 import { streamMediaResponse } from './media';
 
@@ -423,6 +423,28 @@ export async function publicAskQuestion(input: unknown, guard: { rateKey: string
   const spend = await publicAnswerSpend(SYSTEM);
   if (spend.spentUsd >= spend.budgetUsd) return { status: 'limited', articles: [] };
   return askAs(VISITOR, parsed.data, deps);
+}
+
+/**
+ * Вопрос посетителя из чата на сайте (веха C4, CH-43, CH-54; план C4, решение 3): тот же ответ справки, что в поиске,
+ * от актора public, с теми же пределами адреса и месячным пределом расходов посетителей. Проверку "не робот"
+ * посетитель прошёл при начале чата (POST /api/chat/visitor-session), поэтому на каждый вопрос она не повторяется.
+ * Вызывает только модуль каналов после проверки токена посетителя.
+ */
+export async function publicAskFromChat(input: unknown, guard: { rateKey: string }, deps: AnswerDeps = DEFAULT_ANSWER_DEPS): Promise<AskResult> {
+  const parsed = askInput.safeParse(input);
+  const who = z.strictObject({ rateKey: z.string().min(1).max(200) }).safeParse(guard);
+  if (!parsed.success || !who.success) throw new HdkError('invalid_input');
+  if (!(await consumeRateLimit(`${who.data.rateKey}:short`, KB_ANSWER_PUBLIC_RATE)).allowed) return { status: 'limited', articles: [] };
+  if (!(await consumeRateLimit(`${who.data.rateKey}:day`, KB_ANSWER_PUBLIC_DAY_RATE)).allowed) return { status: 'limited', articles: [] };
+  const spend = await publicAnswerSpend(SYSTEM);
+  if (spend.spentUsd >= spend.budgetUsd) return { status: 'limited', articles: [] };
+  return askAs(VISITOR, parsed.data, deps);
+}
+
+/** Оценка ответа из чата посетителя: тот же путь, что у страницы поиска (токен опроса проверяет rateAnswer). */
+export async function publicRateFromChat(input: { answerId: string; pollToken: string; helpful: boolean }): Promise<void> {
+  await rateAnswer(input);
 }
 
 /** Состояние ответа посетителю (GET /api/kb/answer, zone=site): блоки только из копий для всех. */

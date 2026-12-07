@@ -1,0 +1,9 @@
+# Настройки graphify для Smartup Hub (docs/decisions/graphify.md).
+# Граф строится только из кода, локально, без LLM.
+
+# Ответ graphify query: до 2000 токенов, обход на 2 шага.
+query_budget=2000
+query_depth=2
+
+# HTML-просмотр графа ограничен 5000 узлами: на полном графе браузер тормозит.
+viz_node_limit=5000

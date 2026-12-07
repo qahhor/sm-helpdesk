@@ -1,0 +1,13 @@
+# Граф кода для graphify (docs/decisions/graphify.md).
+# .gitignore учитывается автоматически: node_modules, .next, dist, .env* уже исключены.
+
+# Сгенерированное и шум
+pnpm-lock.yaml
+public/widget/
+graphify-out/
+.claude/
+.superpowers/
+.full-run/
+
+# Переводы: тысячи ключей без связей с кодом, ищутся обычным поиском
+messages/*.json

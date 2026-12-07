@@ -38,13 +38,23 @@ export async function addCallTx(tx: Tx, actor: StaffActor, input: { ticketId: st
   await writeAudit(tx, { action: 'ticket.call_added', objectType: 'ticket', objectId: input.ticketId, orgId: input.orgId, diff: { direction: input.payload.direction, durationS: input.payload.durationS } });
 }
 
-/** Звонок из обращения завершился (CH-51): событие "звонок" от имени системы, привязка уже есть. */
-export async function addOutgoingCall(actor: SystemActor, input: { ticketId: string; payload: CallEventPayload }): Promise<void> {
+/** Звонок из обращения завершился (CH-51): событие "звонок" от имени сотрудника, который звонил; привязка уже есть. */
+export async function addOutgoingCall(actor: SystemActor, input: { ticketId: string; actorId: string | null; payload: CallEventPayload }): Promise<void> {
   await withActor(actor, async (tx) => {
     const [t] = await tx.select({ orgId: tickets.orgId }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1);
     if (!t) return;
-    await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: input.ticketId, kind: 'call', actorType: 'system', actorId: null, payload: input.payload, isInternal: true });
+    await tx
+      .insert(ticketEvents)
+      .values({ orgId: t.orgId, ticketId: input.ticketId, kind: 'call', actorType: input.actorId ? 'staff' : 'system', actorId: input.actorId, payload: input.payload, isInternal: true });
   });
+}
+
+/** Итог к звонку, который уже привязан к обращению (звонок из обращения, CH-47): внутренняя заметка сотрудника. */
+export async function addCallSummaryTx(tx: Tx, actor: StaffActor, input: { ticketId: string; summary: string }): Promise<boolean> {
+  const [t] = await tx.select({ orgId: tickets.orgId }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1);
+  if (!t) return false;
+  await tx.insert(ticketMessages).values({ orgId: t.orgId, ticketId: input.ticketId, authorId: actor.userId, authorType: 'staff', body: input.summary, isInternal: true, source: 'phone' });
+  return true;
 }
 
 /**

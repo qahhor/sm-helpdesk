@@ -5,7 +5,7 @@ import { clientIp, readLimited } from '@/modules/hdc/api';
 import { parsePbxBody, pbxBodyOf, pbxEventKey } from '../pbx-events';
 import { WEBHOOK_BODY_MAX } from '../pref';
 import { accountByWebhookKey } from './accounts';
-import { allowedIpsOf } from './calls';
+import { allowedIpsOf, ipAllowed } from './calls';
 import { insertInboundOnce } from './receive';
 
 // Модуль hdh, слой core: вебхук АТС POST /api/webhooks/telephony/{key} (ТЗ 19.11, 19.16; C-T1; план C6, решение 3;
@@ -24,7 +24,7 @@ export async function receivePbxWebhook(request: Request, key: string, now: Date
   const allowed = allowedIpsOf(account);
   if (allowed.length > 0) {
     const ip = clientIp(request.headers);
-    if (!ip || !allowed.includes(ip)) return notFound();
+    if (!ip || !ipAllowed(ip, allowed)) return notFound();
   }
   const text = await readLimited(request, WEBHOOK_BODY_MAX);
   if (text === null) return notFound();

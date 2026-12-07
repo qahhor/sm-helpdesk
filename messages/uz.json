@@ -971,7 +971,8 @@
         "aiReview": "AI javoblari tahlili",
         "all": "Barcha sozlamalar",
         "kb": "Bilimlar bazasi",
-        "telegramGroups": "Telegram guruhlari"
+        "telegramGroups": "Telegram guruhlari",
+        "calls": "Qo'ng'iroqlar"
       },
       "menuFailed": "Menyu yuklanmadi. Aloqani tekshirib, yana bosing.",
       "menuLoading": "Menyu yuklanmoqda"
@@ -3142,7 +3143,9 @@
           "telegram": "Telegram boti ulandi.",
           "site": "Saytdagi chat ulandi.",
           "templates": "WhatsApp shablonlari sinxronlandi.",
-          "billing": "WhatsApp narxlari va chegarasi saqlandi."
+          "billing": "WhatsApp narxlari va chegarasi saqlandi.",
+          "pbx": "ATS sozlamalari saqlandi.",
+          "extension": "Ichki raqam saqlandi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori o'zgartiradi.",
@@ -3152,7 +3155,9 @@
           "test_channel_off": "Bu stendda sinov kanali o'chirilgan.",
           "telegram_off": "Telegram bot tokeni server sozlamalarida berilmagan.",
           "telegram_unavailable": "Telegram javob bermadi. Keyinroq qaytadan urinib ko'ring.",
-          "whatsapp_unavailable": "WhatsApp javob bermadi. Keyinroq qayta urinib ko'ring."
+          "whatsapp_unavailable": "WhatsApp javob bermadi. Keyinroq qayta urinib ko'ring.",
+          "pbx_off": "ATS ulanmagan.",
+          "extension_taken": "Bu ichki raqam boshqa xodimda."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3277,6 +3282,35 @@
             "marketing": "marketing",
             "authentication": "kirish kodlari",
             "unknown": "toifasiz"
+          }
+        },
+        "telephony": {
+          "title": "Telefoniya",
+          "text": "OnlinePBX ATS: qo'llab-quvvatlashga qo'ng'iroqlar portalga tushadi. Ichki raqami jiringlayotgan xodimda qo'ng'iroq kartasi chiqadi; o'tkazib yuborilgan qo'ng'iroq qayta qo'ng'iroq muddati bilan murojaat yaratadi yoki mijozning ochiq murojaatiga qo'shiladi. Suhbat yozuvlarini portal saqlamaydi.",
+          "noKey": "Serverda ATS API kaliti (ONLINEPBX_API_KEY) berilmagan: murojaatdan qo'ng'iroq o'chirilgan, hodisalar faqat ATS manzillaridan qabul qilinadi.",
+          "noCheck": "ATS manzillari berilmagan, API kaliti ham yo'q: portal qo'ng'iroqlarni tekshira olmaydi va qabul qilmaydi. OnlinePBX hodisalarni yuboradigan manzillarni kiriting.",
+          "connected": "\"{name}\" ATS ulangan, domen {domain}.",
+          "allowedIps": "ATS manzillari",
+          "allowedIpsHint": "OnlinePBX hodisalarni yuboradigan IPv4 yoki IPv6 manzillar, vergul bilan. Bo'sh: manzil tekshirilmaydi (unda qo'ng'iroqlarni API kaliti tekshiradi).",
+          "originate": "Murojaatdan mijozga qo'ng'iroq",
+          "originateHint": "Ichki raqami bor xodimlarda murojaatda \"Mijozga qo'ng'iroq qilish\" tugmasi.",
+          "originateUnavailable": "Portaldan qo'ng'iroq hali OnlinePBX API bilan tekshirilmagan: belgi yoqilgan bo'lsa ham tugma chiqmaydi.",
+          "save": "Saqlash",
+          "connect": {
+            "name": "Nomi",
+            "defaultName": "Qo'llab-quvvatlash ATS",
+            "domain": "ATS domeni",
+            "domainHint": "Masalan, company.onpbx.ru",
+            "submit": "ATSni ulash",
+            "created": "ATS ulandi. Vebhuk manzilini OnlinePBX vebhuk sozlamalariga nusxalang: u bir marta ko'rsatiladi.",
+            "continue": "Manzil OnlinePBXga o'tkazildi: davom etish",
+            "invalid": "Nom, domen va manzillarni tekshiring. ATS allaqachon ulangan bo'lishi mumkin."
+          },
+          "extensions": {
+            "title": "Ichki raqamlar",
+            "hint": "Qo'ng'iroq kartasi ichki raqami jiringlayotgan xodimda chiqadi. Raqam 1 dan 6 gacha raqamdan iborat; bo'sh maydon raqamni olib tashlaydi.",
+            "label": "Ichki raqam: {name}",
+            "save": "Saqlash"
           }
         }
       }
@@ -3497,7 +3531,12 @@
         "ai_feedback": "{actor}: yordamchi xabariga javob",
         "problemLinked": "{actor}: {ref} ma'lum muammoga bog'landi",
         "problemUnlinked": "{actor}: {ref} ma'lum muammodan ajratildi",
-        "priorityConfirmed": "{actor}: {to} ustuvorligi tasdiqlandi. Sabab: {reason}"
+        "priorityConfirmed": "{actor}: {to} ustuvorligi tasdiqlandi. Sabab: {reason}",
+        "callIn": "{actor}: kiruvchi qo'ng'iroq",
+        "callOut": "{actor}: chiquvchi qo'ng'iroq",
+        "callLength": "{minutes} daq {seconds} s",
+        "missedCall": "Mijozning o'tkazib yuborilgan qo'ng'irog'i",
+        "callSeconds": "{seconds} s"
       },
       "ruleActions": {
         "set_queue": "navbat {to}",
@@ -7098,6 +7137,93 @@
       "live": "Jonli chat",
       "typing": "Mijoz yozmoqda",
       "visitor": "Sayt tashrif buyuruvchisi"
+    },
+    "calls": {
+      "title": "Qo'ng'iroqlar",
+      "intro": "So'nggi 30 kundagi qo'llab-quvvatlashga qo'ng'iroqlar. Suhbat qo'ng'iroq kartasida murojaatga bog'lanadi; o'tkazib yuborilgan qo'ng'iroq qayta qo'ng'iroq muddati bilan murojaat yaratadi yoki mijozning ochiq murojaatiga qo'shiladi.",
+      "filters": {
+        "label": "Qo'ng'iroqlarni saralash",
+        "all": "Hammasi",
+        "missed": "O'tkazib yuborilgan",
+        "unbound": "Ko'rib chiqilmagan",
+        "mine": "Meniki"
+      },
+      "caption": "Qo'ng'iroqlar, yangilari yuqorida",
+      "columns": {
+        "time": "Vaqt",
+        "direction": "Yo'nalish",
+        "number": "Raqam",
+        "status": "Holat",
+        "duration": "Suhbat",
+        "extension": "Ichki raqam",
+        "ticket": "Murojaat"
+      },
+      "direction": {
+        "in": "Kiruvchi",
+        "out": "Chiquvchi"
+      },
+      "status": {
+        "ringing": "Jiringlayapti",
+        "answered": "Suhbat ketmoqda",
+        "missed": "O'tkazib yuborilgan",
+        "ended": "Tugagan"
+      },
+      "hidden": "Raqam yashirin",
+      "notClient": "mijoz emas",
+      "unbound": "ko'rib chiqilmagan",
+      "empty": "Qo'ng'iroqlar yo'q.",
+      "pages": "Sahifalar",
+      "prev": "Orqaga",
+      "next": "Keyingi",
+      "callClient": "Mijozga qo'ng'iroq qilish",
+      "callClientHint": "ATS avval ichki raqamingizga, keyin mijozga qo'ng'iroq qiladi.",
+      "result": {
+        "started": "ATS ichki raqamingizga qo'ng'iroq qilmoqda. Trubkani oling: keyin u mijoz bilan ulaydi.",
+        "pbx_off": "ATS ulanmagan yoki o'chirilgan.",
+        "call_unavailable": "ATS hozircha portaldan qo'ng'iroqni qo'llab-quvvatlamaydi. Raqamni qo'lda tering.",
+        "no_extension": "Sizda ichki raqam yo'q. Uni administrator kanallar sozlamalarida belgilaydi.",
+        "no_number": "Murojaatda mijoz raqami yo'q.",
+        "call_failed": "ATS qo'ng'iroqni boshlay olmadi. Yana urinib ko'ring.",
+        "not_found": "Murojaat topilmadi, yopilgan yoki birlashtirilgan.",
+        "already_bound": "Murojaat yaratildi, lekin qo'ng'iroqni boshqa xodim allaqachon ko'rib chiqqan."
+      },
+      "card": {
+        "region": "Qo'ng'iroq kartasi",
+        "incoming": "Kiruvchi qo'ng'iroq",
+        "outgoing": "Chiquvchi qo'ng'iroq",
+        "ended": "Qo'ng'iroq tugadi",
+        "hidden": "Raqam yashirin",
+        "maybe": "Ehtimol: {name}, {org}",
+        "unconfirmed": "Raqam mos keldi, shaxs tasdiqlanmagan. Kim qo'ng'iroq qilayotganini aniqlang.",
+        "openTickets": "Ochiq murojaatlar",
+        "open": "Ochish",
+        "ofTicket": "{number} murojaati bo'yicha qo'ng'iroq",
+        "newTicket": "Yangi murojaat",
+        "notClient": "Mijoz emas",
+        "summary": "Qo'ng'iroq natijasi",
+        "ticketNumber": "Murojaat raqami",
+        "ticketHint": "Qo'ng'iroq va natija shu murojaatda paydo bo'ladi. Mijoz ularni ko'rmaydi.",
+        "save": "Saqlash",
+        "errors": {
+          "already_bound": "Qo'ng'iroq allaqachon ko'rib chiqilgan.",
+          "not_found": "Bunday raqamli murojaat topilmadi.",
+          "invalid_input": "Murojaat raqamini kiriting yoki \"Mijoz emas\" tugmasini bosing.",
+          "forbidden": "Qo'ng'iroqlarni ko'rib chiqishga huquq yo'q.",
+          "call_in_progress": "Qo'ng'iroq hali davom etmoqda. Uni suhbatdan keyin ko'rib chiqing."
+        },
+        "linkHere": "{number} ga bog'lash",
+        "linkHereShort": "Shu yerga",
+        "summaryFor": "Murojaatga qo'ng'iroq natijasi",
+        "afterTalk": "Qo'ng'iroqni murojaatga suhbatdan keyin bog'lash mumkin.",
+        "collapse": "Kartani yig'ish",
+        "expand": "Kartani ochish"
+      },
+      "emptyText": "ATS kanallar sozlamalarida ulanganda qo'ng'iroqlar shu yerda paydo bo'ladi.",
+      "handle": "Ko'rib chiqish",
+      "link": "Bog'lash",
+      "bound": "Qo'ng'iroq ko'rib chiqildi.",
+      "callbackNumber": "Qayta qo'ng'iroq uchun raqam: {number}",
+      "newTicketNote": "Murojaat qo'ng'iroq bo'yicha ochilmoqda: qo'ng'iroq unga bog'lanadi."
     }
   },
   "auth": {
@@ -8142,7 +8268,7 @@
     },
     "calls": {
       "missedTitle": "O'tkazib yuborilgan qo'ng'iroq",
-      "missedBody": "Siz {time} da Smartup qo'llab-quvvatlashiga qo'ng'iroq qildingiz, lekin javob berishga ulgurmadik. Ish vaqtida sizga qayta qo'ng'iroq qilamiz."
+      "missedBody": "Siz {time}da Smartup qo'llab-quvvatlashiga qo'ng'iroq qildingiz, lekin javob berishga ulgurmadik. Ish vaqtida sizga qayta qo'ng'iroq qilamiz."
     }
   }
 }

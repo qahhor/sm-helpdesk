@@ -48,6 +48,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/candidates`, path: '/ru/agent/candidates', who: 'admin' },
   // Раздел "Чаты" (веха C3).
   { route: `${A}/chats`, path: '/ru/agent/chats', who: 'admin' },
+  // Раздел "Звонки" (веха C6).
+  { route: `${A}/calls`, path: '/ru/agent/calls', who: 'admin' },
   { route: `${A}/candidates/[id]`, path: '/ru/agent/candidates/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
   // Сводки AI-сотрудника (веха M8b, задача 10).
   { route: `${A}/digests`, path: '/ru/agent/digests', who: 'admin' },

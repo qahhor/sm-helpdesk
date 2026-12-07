@@ -23,7 +23,7 @@ const SOLUTION_ERROR_CODES = ['solution_not_resolved', 'solution_forbidden', 'so
 /** Отказы действий с известной проблемой (план M5c): код модуля проблем с приставкой problem_. */
 const PROBLEM_ERROR_CODES = HDP_ERROR_CODES.map((code) => `problem_${code}` as const);
 
-export type TicketPageSearch = { done?: string; error?: string; ch?: string; queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; shown?: string };
+export type TicketPageSearch = { done?: string; error?: string; call?: string; ch?: string; queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; shown?: string };
 
 // Метаданные и экран делят запрос только в пределах текущего рендера и актора.
 export const readAgentTicket = cache((staff: StaffContext, raw: string | null, shown: string | undefined) =>

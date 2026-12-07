@@ -7,7 +7,7 @@
 -- личность он не подтверждает (C-T4). Записей и ссылок на записи в C6 нет (CH-45, CH-49 в C7). Клиент звонков не
 -- видит.
 -- hdh_staff_extensions: внутренний номер сотрудника на АТС. Один номер на сотрудника и один сотрудник на номер.
--- Читают сотрудники и система (карточка звонка), меняет администратор.
+-- Читают администратор, сам сотрудник свой номер и система (карточка звонка), меняет администратор.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -140,13 +140,16 @@ CREATE TRIGGER t_hdh_calls_staff_guard BEFORE UPDATE ON hdh_calls FOR EACH ROW E
 CREATE FUNCTION app.hub_notify_call() RETURNS trigger LANGUAGE plpgsql AS
 $$
 BEGIN
-  IF NEW.staff_user_id IS NULL THEN
+  IF TG_OP = 'UPDATE' AND (NEW.status, NEW.staff_user_id, NEW.outcome, NEW.summary) IS NOT DISTINCT FROM (OLD.status, OLD.staff_user_id, OLD.outcome, OLD.summary) THEN
     RETURN NULL;
   END IF;
-  IF TG_OP = 'UPDATE' AND (NEW.status, NEW.staff_user_id, NEW.outcome) IS NOT DISTINCT FROM (OLD.status, OLD.staff_user_id, OLD.outcome) THEN
-    RETURN NULL;
+  IF NEW.staff_user_id IS NOT NULL THEN
+    PERFORM pg_notify('hub_tickets', 'v:' || NEW.staff_user_id::text || ':s');
   END IF;
-  PERFORM pg_notify('hub_tickets', 'v:' || NEW.staff_user_id::text || ':s');
+  -- Звонок перешёл к другому сотруднику (дозвон на другой номер, перевод): у прежнего карточка закрывается.
+  IF TG_OP = 'UPDATE' AND OLD.staff_user_id IS NOT NULL AND OLD.staff_user_id IS DISTINCT FROM NEW.staff_user_id THEN
+    PERFORM pg_notify('hub_tickets', 'v:' || OLD.staff_user_id::text || ':s');
+  END IF;
   RETURN NULL;
 END
 $$;
@@ -183,8 +186,9 @@ CREATE TRIGGER t_hdh_staff_extensions_stamp
 ALTER TABLE hdh_staff_extensions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hdh_staff_extensions FORCE ROW LEVEL SECURITY;
 CREATE POLICY hdh_staff_extensions_select ON hdh_staff_extensions FOR SELECT TO hub_app
-  USING (app.actor_type() IN ('staff', 'system'));
-COMMENT ON POLICY hdh_staff_extensions_select ON hdh_staff_extensions IS 'Внутренние номера читают сотрудники и система';
+  USING (app.actor_type() = 'system'
+         OR (app.actor_type() = 'staff' AND (app.staff_role() = 'admin' OR user_id::text = app.user_id()::text)));
+COMMENT ON POLICY hdh_staff_extensions_select ON hdh_staff_extensions IS 'Внутренние номера читают администратор (ТЗ 19.13), сам сотрудник свой номер (кнопка "Позвонить") и система';
 CREATE POLICY hdh_staff_extensions_admin_write ON hdh_staff_extensions FOR ALL TO hub_app
   USING (app.actor_type() = 'staff' AND app.staff_role() = 'admin')
   WITH CHECK (app.actor_type() = 'staff' AND app.staff_role() = 'admin');

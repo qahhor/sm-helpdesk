@@ -1,11 +1,12 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
+import { BlockList, isIP } from 'node:net';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
 import { createTranslator } from 'next-intl';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { formatDateTime } from '@/i18n/format';
 import { writeAudit } from '@/modules/hdc/api';
-import { activeTicketOfAuthor, addCallTx, addMissedCall, addOutgoingCall, type CallEventPayload, newMissedCallTicket, ticketForCallTx } from '@/modules/hdt/api/calls';
+import { activeTicketOfAuthor, addCallSummaryTx, addCallTx, addMissedCall, addOutgoingCall, type CallEventPayload, newMissedCallTicket, ticketForCallTx } from '@/modules/hdt/api/calls';
 import { phoneOwner, resolveChannelSender } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import en from '../../../../messages/en.json';
@@ -30,7 +31,17 @@ const STALE_MS = 86_400_000;
 /** Адреса АТС из настроек аккаунта: события принимаются только с них (пусто: без проверки адреса). */
 export function allowedIpsOf(account: Pick<ChannelAccount, 'config'>): string[] {
   const value = account.config.allowedIps;
-  return Array.isArray(value) ? value.filter((ip): ip is string => typeof ip === 'string' && ip.length > 0 && ip.length <= 45) : [];
+  return Array.isArray(value) ? value.filter((ip): ip is string => typeof ip === 'string' && isIP(ip) !== 0) : [];
+}
+
+/** Адрес из списка АТС. Сравнение адресов, а не строк: IPv6 в другой записи и IPv4 внутри IPv6 (::ffff:) совпадают. */
+export function ipAllowed(ip: string, allowed: string[]): boolean {
+  const list = new BlockList();
+  for (const a of allowed) list.addAddress(a, isIP(a) === 6 ? 'ipv6' : 'ipv4');
+  const mapped = /^::ffff:([0-9.]+)$/i.exec(ip)?.[1];
+  const value = mapped ?? ip;
+  const family = isIP(value);
+  return family !== 0 && list.check(value, family === 6 ? 'ipv6' : 'ipv4');
 }
 
 const domainOf = (account: Pick<ChannelAccount, 'config'>) => (typeof account.config.domain === 'string' ? account.config.domain : '');
@@ -74,29 +85,39 @@ export async function applyPbxEvent(system: SystemActor, account: ChannelAccount
     const [row] = await tx.select().from(calls).where(eq(calls.callId, call.callId)).limit(1).for('update');
     if (!row) return null;
     const next = transition(row, ev, at, staffUserId);
-    if (!next) return null;
-    await tx.update(calls).set(next.set).where(eq(calls.callId, row.callId));
-    return { before: row.status, after: next.set.status ?? row.status, row: { ...row, ...next.set } as CallRow };
+    if (next) await tx.update(calls).set(next.set).where(eq(calls.callId, row.callId));
+    return { before: row.status, row: { ...row, ...(next?.set ?? {}) } as CallRow };
   });
-  if (!change || change.before === change.after) return 'message';
-  const ended = change.after === 'missed' || change.after === 'ended';
+  if (!change) return 'message';
+  const row = change.row;
   // Пропущенный входящий (CH-48): сброшенный раньше 5 секунд обращения не создаёт (ответ владельца 0271, п. 1).
-  if (change.after === 'missed' && change.row.direction === 'in' && change.row.clientNumber) {
-    const ringS = ev.callS ?? Math.round((at.getTime() - change.row.startedOn.getTime()) / 1000);
-    if (ringS >= MISSED_MIN_RING_S) await onMissed(system, change.row, at);
-  }
-  // Звонок из обращения завершился (CH-51): событие "звонок" в обращении.
-  if (ended && change.row.direction === 'out' && change.row.ticketId && change.row.outcome === 'ticket')
-    await addOutgoingCall(system, { ticketId: change.row.ticketId, payload: payloadOf(change.row) });
+  // Проверяется по строке, а не по переходу: повтор задачи после сбоя (обращение не создалось) доделывает работу.
+  if (row.status === 'missed' && row.direction === 'in' && row.clientNumber && !row.ticketId && ringSeconds(row) >= MISSED_MIN_RING_S) await onMissed(system, row, row.endedOn ?? at);
+  // Звонок из обращения завершился (CH-51): событие "звонок" в обращении, один раз на переходе.
+  const ended = row.status === 'missed' || row.status === 'ended';
+  if (ended && change.before !== row.status && row.direction === 'out' && row.ticketId && row.outcome === 'ticket')
+    await addOutgoingCall(system, { ticketId: row.ticketId, actorId: row.staffUserId, payload: payloadOf(row) });
   return 'message';
 }
 
+/** Сколько звонил звонок до конца: от начала по АТС до завершения. */
+const ringSeconds = (row: CallRow) => (row.endedOn ? Math.round((row.endedOn.getTime() - row.startedOn.getTime()) / 1000) : 0);
+
+/**
+ * Переход строки звонка по событию. События могут прийти не по порядку (повтор задачи): начало звонка сдвигается к
+ * самому раннему известному моменту, завершение с длительностью разговора означает ответ, а не пропуск.
+ */
 function transition(row: CallRow, ev: PbxEvent, at: Date, staffUserId: string | null): { set: Partial<CallRow> } | null {
   const staff = ev.extension ? { extension: ev.extension, staffUserId } : {};
   const final = row.status === 'missed' || row.status === 'ended';
+  // Начало по АТС: событие "начался" или завершение с полной длительностью звонка.
+  const begin = ev.kind === 'start' ? at : ev.kind === 'end' && ev.callS !== null ? new Date(at.getTime() - ev.callS * 1000) : null;
+  const earlier = begin && begin < row.startedOn ? { startedOn: begin } : {};
   switch (ev.kind) {
-    case 'start':
-      return row.direction === 'out' && ev.extension && !row.extension ? { set: staff } : null;
+    case 'start': {
+      const set = { ...earlier, ...(row.direction === 'out' && ev.extension && !row.extension ? staff : {}) };
+      return Object.keys(set).length > 0 ? { set } : null;
+    }
     case 'ringing':
       return row.status === 'ringing' && ev.extension ? { set: staff } : null;
     case 'answered':
@@ -105,9 +126,15 @@ function transition(row: CallRow, ev: PbxEvent, at: Date, staffUserId: string | 
     case 'missed':
       return row.status === 'ringing' ? { set: { status: 'missed', endedOn: at } } : null;
     case 'end': {
-      if (final) return null;
-      const status: CallStatus = row.status === 'answered' ? 'ended' : 'missed';
-      return { set: { status, endedOn: at, durationS: status === 'ended' ? (ev.dialogS ?? Math.max(0, Math.round((at.getTime() - (row.answeredOn ?? at).getTime()) / 1000))) : 0 } };
+      if (row.status === 'ended') return null;
+      // Был разговор (длительность разговора больше нуля): звонок отвечен, даже если событие ответа ещё не разобрано
+      // или его разбор сочёл звонок пропущенным.
+      const talked = row.status === 'answered' || (ev.dialogS !== null && ev.dialogS > 0);
+      if (!talked) return row.status === 'missed' ? (Object.keys(earlier).length > 0 ? { set: earlier } : null) : { set: { status: 'missed', endedOn: at, durationS: 0, ...earlier } };
+      const answeredOn = row.answeredOn ?? new Date(at.getTime() - (ev.dialogS ?? 0) * 1000);
+      return {
+        set: { status: 'ended', endedOn: at, answeredOn, durationS: ev.dialogS ?? Math.max(0, Math.round((at.getTime() - answeredOn.getTime()) / 1000)), ...earlier },
+      };
     }
   }
 }
@@ -216,7 +243,11 @@ async function guestOf(number: string): Promise<{ orgId: string; authorId: strin
 
 // --- Сотрудник: карточка, разбор, список ---
 
-/** Звонок для карточки (CH-46): звонит или идёт разговор на внутреннем номере сотрудника, либо завершён за 30 минут и не разобран. */
+/**
+ * Звонок для карточки (CH-46): звонит (не дольше 10 минут) или идёт разговор (не дольше 4 часов) на внутреннем номере
+ * сотрудника, либо завершён за 30 минут и не разобран; звонок из обращения ждёт итога. Строка, у которой АТС не
+ * прислала завершения, карточку дольше этого не держит.
+ */
 export async function currentCallOf(actor: StaffActor): Promise<CallRow | null> {
   const [row] = await withActor(actor, (tx) =>
     tx
@@ -226,10 +257,14 @@ export async function currentCallOf(actor: StaffActor): Promise<CallRow | null> 
         and(
           eq(calls.staffUserId, actor.userId),
           or(
-            inArray(calls.status, ['ringing', 'answered']),
-            and(eq(calls.status, 'ended'), isNull(calls.outcome), isNull(calls.ticketId), gte(calls.endedOn, sql`now() - interval '30 minutes'`)),
+            and(eq(calls.status, 'ringing'), gte(calls.startedOn, sql`now() - interval '10 minutes'`)),
+            and(eq(calls.status, 'answered'), gte(calls.startedOn, sql`now() - interval '4 hours'`)),
+            and(
+              eq(calls.status, 'ended'),
+              gte(calls.endedOn, sql`now() - interval '30 minutes'`),
+              or(and(isNull(calls.outcome), isNull(calls.ticketId)), and(eq(calls.outcome, 'ticket'), isNull(calls.summary))),
+            ),
           ),
-          gte(calls.startedOn, sql`now() - interval '1 day'`),
         ),
       )
       .orderBy(desc(calls.startedOn))
@@ -244,14 +279,21 @@ export async function callById(actor: StaffActor, callId: string): Promise<CallR
 }
 
 /**
- * Разбор звонка сотрудником (CH-47): к обращению (событие и итог заметкой), "не клиент" или только итог у уже
- * привязанного. Один раз: разобранный звонок второй раз не разбирается. В одной транзакции сотрудника с событием
- * обращения и журналом аудита.
+ * Разбор звонка сотрудником (CH-47) после разговора: к обращению (событие и итог заметкой) или "не клиент". У звонка,
+ * который уже привязан (звонок из обращения), можно один раз дописать итог. Разобранный звонок второй раз не
+ * разбирается. В одной транзакции сотрудника с событием обращения и журналом аудита.
  */
 export async function bindCallTx(actor: StaffActor, input: { callId: string; ticketNumber: number | null; notClient: boolean; summary: string | null }): Promise<{ number: number | null }> {
   return withActor(actor, async (tx) => {
     const [row] = await tx.select().from(calls).where(eq(calls.callId, input.callId)).limit(1).for('update');
     if (!row) throw new HdhError('not_found');
+    // Во время звонка и разговора разбора нет: длительность ещё неизвестна (ТЗ 19.14 "после разговора").
+    if (row.status === 'ringing' || row.status === 'answered') throw new HdhError('call_in_progress');
+    if (row.outcome === 'ticket' && row.ticketId && row.summary === null && input.summary && !input.notClient) {
+      await addCallSummaryTx(tx, actor, { ticketId: row.ticketId, summary: input.summary });
+      await tx.update(calls).set({ summary: input.summary, boundBy: actor.userId }).where(eq(calls.callId, row.callId));
+      return { number: input.ticketNumber };
+    }
     if (row.outcome !== null) throw new HdhError('already_bound');
     const stamp = { boundBy: actor.userId, boundOn: new Date(), summary: input.summary };
     if (input.notClient) {
@@ -335,7 +377,6 @@ export async function startOriginated(system: SystemActor, input: { accountId: s
     })
       .returning({ callId: calls.callId });
     if (!row) throw new Error('hdh: звонок из обращения не записан');
-    await writeAudit(tx, { action: 'call.originated', objectType: 'call', objectId: row.callId, diff: { ticketId: input.ticketId, staffUserId: input.staffUserId } });
     return row.callId;
   });
 }

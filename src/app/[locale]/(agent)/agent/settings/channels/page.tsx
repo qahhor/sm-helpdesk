@@ -14,6 +14,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { connectSiteChatAction, connectTelegramAction, setChannelStatusAction } from './actions';
+import { TelephonySection } from './TelephonySection';
 import { WhatsAppSection } from './WhatsAppSection';
 import { CreateTestChannel } from './CreateTestChannel';
 import { GroupsSection } from './GroupsSection';
@@ -26,6 +27,9 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production.
 
 const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing']);
+// Итоги телефонии показывает раздел "Телефония" рядом с формой (проверка C6).
+const PBX_DONE = new Set(['pbx', 'extension']);
+const PBX_ERRORS = new Set(['pbx_off', 'extension_taken']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
@@ -95,6 +99,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         </Card>
         )}
         {isAdmin && <WhatsAppSection staff={staff} />}
+        {isAdmin && <TelephonySection staff={staff} done={done && PBX_DONE.has(done) ? c(`done.${done}`) : null} error={error && PBX_ERRORS.has(error) ? c(`errors.${error}`) : null} />}
         {isAdmin && (
           <Card data-site-chat-connect="">
             <CardContent className="flex flex-col gap-3 pt-6">

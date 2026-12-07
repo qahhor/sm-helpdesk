@@ -971,7 +971,8 @@
         "aiReview": "AI answer review",
         "all": "All settings",
         "kb": "Knowledge base",
-        "telegramGroups": "Telegram groups"
+        "telegramGroups": "Telegram groups",
+        "calls": "Calls"
       },
       "menuFailed": "The menu did not load. Check the connection and press again.",
       "menuLoading": "The menu is loading"
@@ -3142,7 +3143,9 @@
           "telegram": "The Telegram bot is connected.",
           "site": "Website chat is connected.",
           "templates": "WhatsApp templates are synced.",
-          "billing": "WhatsApp prices and limit are saved."
+          "billing": "WhatsApp prices and limit are saved.",
+          "pbx": "PBX settings are saved.",
+          "extension": "Extension is saved."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3152,7 +3155,9 @@
           "test_channel_off": "The channel stub is off on this environment.",
           "telegram_off": "The Telegram bot token is not set in the server settings.",
           "telegram_unavailable": "Telegram did not respond. Try again later.",
-          "whatsapp_unavailable": "WhatsApp did not respond. Try again later."
+          "whatsapp_unavailable": "WhatsApp did not respond. Try again later.",
+          "pbx_off": "The PBX is not connected.",
+          "extension_taken": "This extension already belongs to another staff member."
         },
         "test": {
           "title": "Channel stub",
@@ -3277,6 +3282,35 @@
             "marketing": "marketing",
             "authentication": "authentication",
             "unknown": "no category"
+          }
+        },
+        "telephony": {
+          "title": "Telephony",
+          "text": "OnlinePBX: calls to support come into the portal. The staff member whose extension rings sees a call card; a missed call creates a request with a callback deadline or is added to the client's open request. The portal does not store call recordings.",
+          "noKey": "The PBX API key (ONLINEPBX_API_KEY) is not set on the server: calls from requests are off, events are accepted only from PBX addresses.",
+          "noCheck": "No PBX addresses and no API key: the portal cannot check calls and does not accept them. Enter the addresses OnlinePBX sends events from.",
+          "connected": "PBX \"{name}\" is connected, domain {domain}.",
+          "allowedIps": "PBX addresses",
+          "allowedIpsHint": "IPv4 or IPv6 addresses separated by commas that OnlinePBX sends events from. Empty: the address is not checked (then the API key checks calls).",
+          "originate": "Call the client from a request",
+          "originateHint": "The \"Call the client\" button in a request for staff with an extension.",
+          "originateUnavailable": "Calls from the portal are not yet verified with the OnlinePBX API: the button does not show even if the box is checked.",
+          "save": "Save",
+          "connect": {
+            "name": "Name",
+            "defaultName": "Support PBX",
+            "domain": "PBX domain",
+            "domainHint": "For example, company.onpbx.ru",
+            "submit": "Connect PBX",
+            "created": "The PBX is connected. Copy the webhook address into the OnlinePBX webhook settings: it is shown once.",
+            "continue": "I have added the address to OnlinePBX, continue",
+            "invalid": "Check the name, domain and addresses. The PBX may already be connected."
+          },
+          "extensions": {
+            "title": "Extensions",
+            "hint": "The call card shows to the staff member whose extension rings. An extension has 1 to 6 digits; an empty field removes it.",
+            "label": "Extension: {name}",
+            "save": "Save"
           }
         }
       }
@@ -3497,7 +3531,12 @@
         "ai_feedback": "{actor}: reaction to the assistant message",
         "problemLinked": "{actor}: linked to known problem {ref}",
         "problemUnlinked": "{actor}: unlinked from known problem {ref}",
-        "priorityConfirmed": "{actor}: priority {to} confirmed. Reason: {reason}"
+        "priorityConfirmed": "{actor}: priority {to} confirmed. Reason: {reason}",
+        "callIn": "{actor}: incoming call",
+        "callOut": "{actor}: outgoing call",
+        "callLength": "{minutes} min {seconds} s",
+        "missedCall": "Missed call from the client",
+        "callSeconds": "{seconds} s"
       },
       "ruleActions": {
         "set_queue": "queue {to}",
@@ -7098,6 +7137,93 @@
       "live": "Live chat",
       "typing": "Client is typing",
       "visitor": "Website visitor"
+    },
+    "calls": {
+      "title": "Calls",
+      "intro": "Calls to support over the last 30 days. A conversation is linked to a request in the call card; a missed call automatically creates a request with a callback deadline or is added to the client's open request.",
+      "filters": {
+        "label": "Call filter",
+        "all": "All",
+        "missed": "Missed",
+        "unbound": "Not handled",
+        "mine": "Mine"
+      },
+      "caption": "Calls, newest first",
+      "columns": {
+        "time": "Time",
+        "direction": "Direction",
+        "number": "Number",
+        "status": "Status",
+        "duration": "Duration",
+        "extension": "Extension",
+        "ticket": "Request"
+      },
+      "direction": {
+        "in": "Incoming",
+        "out": "Outgoing"
+      },
+      "status": {
+        "ringing": "Ringing",
+        "answered": "In progress",
+        "missed": "Missed",
+        "ended": "Ended"
+      },
+      "hidden": "Number hidden",
+      "notClient": "not a client",
+      "unbound": "not handled",
+      "empty": "No calls.",
+      "pages": "Pages",
+      "prev": "Back",
+      "next": "Next",
+      "callClient": "Call the client",
+      "callClientHint": "The PBX calls your extension first, then the client.",
+      "result": {
+        "started": "The PBX is calling your extension. Pick up: it then connects you to the client.",
+        "pbx_off": "The PBX is not connected or is turned off.",
+        "call_unavailable": "The PBX does not support calls from the portal yet. Dial the number manually.",
+        "no_extension": "You have no extension. An administrator sets it in the channel settings.",
+        "no_number": "The request has no client number.",
+        "call_failed": "The PBX could not start the call. Try again.",
+        "not_found": "The request is not found, closed or merged.",
+        "already_bound": "The request is created, but another staff member has already handled the call."
+      },
+      "card": {
+        "region": "Call card",
+        "incoming": "Incoming call",
+        "outgoing": "Outgoing call",
+        "ended": "Call ended",
+        "hidden": "Number hidden",
+        "maybe": "Possibly: {name}, {org}",
+        "unconfirmed": "The number matched, identity not confirmed. Ask who is calling.",
+        "openTickets": "Open requests",
+        "open": "Open",
+        "ofTicket": "Call about request {number}",
+        "newTicket": "New request",
+        "notClient": "Not a client",
+        "summary": "Call summary",
+        "ticketNumber": "Request number",
+        "ticketHint": "The call and summary appear in this request. The client does not see them.",
+        "save": "Save",
+        "errors": {
+          "already_bound": "This call has already been handled.",
+          "not_found": "No request with this number.",
+          "invalid_input": "Enter a request number or press \"Not a client\".",
+          "forbidden": "You do not have permission to handle calls.",
+          "call_in_progress": "The call is still in progress. Handle it after the conversation."
+        },
+        "linkHere": "Link to {number}",
+        "linkHereShort": "Here",
+        "summaryFor": "Call summary for the request",
+        "afterTalk": "You can link the call to a request after the conversation.",
+        "collapse": "Collapse card",
+        "expand": "Expand card"
+      },
+      "emptyText": "Calls appear here once the PBX is connected in the channel settings.",
+      "handle": "Handle",
+      "link": "Link",
+      "bound": "The call is handled.",
+      "callbackNumber": "Number to call back: {number}",
+      "newTicketNote": "This request is created from a call: the call will be linked to it."
     }
   },
   "auth": {

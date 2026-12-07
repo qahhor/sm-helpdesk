@@ -140,7 +140,7 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   // Пропущенный звонок (веха C6, CH-48, ТЗ 19.18): первый ответ - перезвон за 30 рабочих минут от звонка; в нерабочее
   // время от начала рабочего дня (рабочие минуты так и считаются).
   const callbackOn = set.callbackSlaOn !== undefined ? (set.callbackSlaOn as Date | null) : t.callbackSlaOn;
-  if (callbackOn instanceof Date && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), cal);
+  if (callbackOn instanceof Date && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), config.calendar);
   const next = {
     firstResponseDueOn: settled && t.firstResponseDueOn ? t.firstResponseDueOn : due.firstResponseDueOn,
     resolutionDueOn: settled && t.resolutionDueOn ? t.resolutionDueOn : due.resolutionDueOn,

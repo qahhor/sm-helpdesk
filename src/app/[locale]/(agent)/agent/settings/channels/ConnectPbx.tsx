@@ -1,0 +1,82 @@
+'use client';
+
+import { useActionState } from 'react';
+import { Alert } from '@/ui/components/alert';
+import { buttonVariants } from '@/ui/components/button';
+import { CopyButton } from '@/ui/components/copy-button';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { connectPbxAction, type CreateChannelState } from './actions';
+
+// Подключение АТС (веха C6; ТЗ 19.11, 19.16; решение 0271). Домен АТС OnlinePBX, адреса, с которых АТС шлёт события,
+// и звонок из обращения. Адрес вебхука с ключом показывается один раз: его администратор вводит в настройках
+// вебхуков OnlinePBX. Страница не обновляется, пока адрес не перенесён: иначе он пропадёт.
+
+export type ConnectPbxLabels = {
+  name: string;
+  defaultName: string;
+  domain: string;
+  domainHint: string;
+  allowedIps: string;
+  allowedIpsHint: string;
+  originate: string;
+  submit: string;
+  created: string;
+  address: string;
+  copy: string;
+  copied: string;
+  continue: string;
+  continueHref: string;
+  errors: Record<string, string>;
+};
+
+export function ConnectPbx({ hubUrl, labels }: { hubUrl: string; labels: ConnectPbxLabels }) {
+  const [state, action] = useActionState<CreateChannelState, FormData>(connectPbxAction, {});
+  const address = state.created ? `${hubUrl}${state.created.webhookPath}` : null;
+  return (
+    <form action={action} className="flex flex-col gap-3" data-pbx-connect-form="">
+      {state.error && <Alert tone="danger">{labels.errors[state.error] ?? labels.errors.invalid_input}</Alert>}
+      {address && (
+        <div className="flex flex-col gap-2" data-pbx-created="">
+          <Alert tone="success">{labels.created}</Alert>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-secondary-foreground">{labels.address}:</span>
+            <code data-webhook-address className="wrap-anywhere rounded-control bg-card-soft px-2 py-1">
+              {address}
+            </code>
+            <CopyButton text={address} label={labels.copy} copiedLabel={labels.copied} />
+          </div>
+          <a href={labels.continueHref} className={buttonVariants({ size: 'small', className: 'self-start' })}>
+            {labels.continue}
+          </a>
+        </div>
+      )}
+      <div className="grid gap-3 tablet:grid-cols-2" hidden={address !== null}>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="pbx-name">{labels.name}</Label>
+          <Input id="pbx-name" name="name" required maxLength={100} defaultValue={labels.defaultName} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="pbx-domain">{labels.domain}</Label>
+          <Input id="pbx-domain" name="domain" required maxLength={253} aria-describedby="pbx-domain-hint" />
+          <p id="pbx-domain-hint" className="text-xs text-muted-foreground">
+            {labels.domainHint}
+          </p>
+        </div>
+        <div className="flex flex-col gap-1 tablet:col-span-2">
+          <Label htmlFor="pbx-ips">{labels.allowedIps}</Label>
+          <Input id="pbx-ips" name="allowedIps" maxLength={2000} aria-describedby="pbx-ips-hint" />
+          <p id="pbx-ips-hint" className="text-xs text-muted-foreground">
+            {labels.allowedIpsHint}
+          </p>
+        </div>
+        <label className="inline-flex min-h-control items-center gap-3 text-sm tablet:col-span-2">
+          <input type="checkbox" name="originate" className="size-5 accent-primary" />
+          {labels.originate}
+        </label>
+      </div>
+      {!address && <SubmitButton className="self-start">{labels.submit}</SubmitButton>}
+    </form>
+  );
+}

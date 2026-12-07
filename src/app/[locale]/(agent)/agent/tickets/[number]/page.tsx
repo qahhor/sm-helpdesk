@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { callFromTicketAction } from '../../calls/actions';
+import { callbackNumberOf, canCallFromTicket } from '@/modules/hdh/api/calls';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -74,6 +76,9 @@ export async function generateMetadata({ params, searchParams }: TicketProps): P
   return { title: `${title} | ${t('common.appName')}` };
 }
 
+/** Итоги "Позвонить" (веха C6) из адреса: только известные коды. */
+const CALL_RESULTS = new Set(['started', 'pbx_off', 'call_unavailable', 'no_extension', 'no_number', 'call_failed', 'not_found', 'already_bound']);
+
 export default async function AgentTicketPage({ params, searchParams }: TicketProps) {
   const staff = await requireStaffActor();
   const search = await searchParams;
@@ -98,6 +103,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const slaLine = (due: Date | null) => (due ? when(due) : t('ticket.noDeadline'));
   const left = slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue);
   const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
+  const canCall = canWrite && (await canCallFromTicket(staff));
+  // Номер для перезвона по звонку обращения (CH-48, SC7): целиком, только сотруднику линии.
+  const callback = await callbackNumberOf(staff, ticket.number);
 
   return (
     <>
@@ -122,6 +130,22 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               <StatusLabel tone="orange">{t(!ticket.guestSender && ['telegram', 'whatsapp'].includes(ticket.source) ? 'ticket.phoneMatched' : 'ticket.senderUnconfirmed')}</StatusLabel>
             )}
           </div>
+          {/* Звонок клиенту одним нажатием (веха C6, CH-51): АТС звонит на внутренний номер сотрудника, затем клиенту. */}
+          {canCall && ticket.status !== 'closed' && ticket.mergedInto === null && (
+            <form action={callFromTicketAction} className="flex flex-wrap items-center gap-2 text-sm" data-call-from-ticket="">
+              <input type="hidden" name="number" value={ticket.number} />
+              <Button type="submit" variant="secondary" size="small">
+                {t('calls.callClient')}
+              </Button>
+              <span className="text-muted-foreground">{t('calls.callClientHint')}</span>
+            </form>
+          )}
+          {callback && (
+            <p className="text-sm" data-callback-number="">
+              {t('calls.callbackNumber', { number: callback })}
+            </p>
+          )}
+          {search.call && CALL_RESULTS.has(search.call) && <Alert tone={search.call === 'started' ? 'success' : 'danger'}>{t(`calls.result.${search.call}`)}</Alert>}
           {ticket.guestSender && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               {ticket.senderUnconfirmed && <span className="text-secondary-foreground">{t('ticket.senderUnconfirmedHint')}</span>}

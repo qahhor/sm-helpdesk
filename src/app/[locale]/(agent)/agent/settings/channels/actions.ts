@@ -7,12 +7,13 @@ import { connectSiteChat, connectTelegram, connectWhatsApp, createTestChannel, i
 import { saveWhatsAppBilling, WA_CATEGORIES } from '@/modules/hdh/api/whatsapp-admin';
 import { syncWhatsAppTemplatesNow } from '@/modules/hdh/api/whatsapp-templates';
 import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
+import { connectPbx, savePbxSettings, setStaffExtension } from '@/modules/hdh/api/calls';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
 // раз проверяют политики базы. Адрес вебхука заглушки возвращается только в ответе на создание и показывается один раз.
 
-const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable']);
+const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken']);
 
 export type CreateChannelState = { error?: string; created?: { webhookPath: string } };
 
@@ -140,4 +141,41 @@ export async function saveWhatsAppBillingAction(form: FormData): Promise<void> {
     outcome = `error=${codeOf(error)}`;
   }
   redirect(`/${locale}/agent/settings/channels?${outcome}`);
+}
+
+/** Подключение АТС (веха C6): адрес вебхука показывается один раз из состояния формы, страница не обновляется. */
+export async function connectPbxAction(_previous: CreateChannelState, form: FormData): Promise<CreateChannelState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  try {
+    const created = await connectPbx(staff, { name: text(form, 'name'), domain: text(form, 'domain'), allowedIps: text(form, 'allowedIps'), originate: form.get('originate') === 'on' });
+    return { created: { webhookPath: created.webhookPath } };
+  } catch (error) {
+    return { error: codeOf(error) };
+  }
+}
+
+/** Адреса событий АТС и звонок из обращения (веха C6). */
+export async function savePbxSettingsAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=pbx';
+  try {
+    await savePbxSettings(staff, { allowedIps: text(form, 'allowedIps'), originate: form.get('originate') === 'on' });
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}#telephony`);
+}
+
+/** Внутренний номер сотрудника (веха C6): пустое поле снимает номер. */
+export async function setExtensionAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=extension';
+  try {
+    await setStaffExtension(staff, { userId: text(form, 'userId'), extension: text(form, 'extension').trim() });
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}#telephony`);
 }

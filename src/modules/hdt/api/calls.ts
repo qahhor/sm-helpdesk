@@ -6,6 +6,7 @@ import 'server-only';
 
 export {
   activeTicketOfAuthor,
+  addCallSummaryTx,
   addCallTx,
   addMissedCall,
   addOutgoingCall,

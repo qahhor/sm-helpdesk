@@ -132,6 +132,15 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
       case 'ai_handoff':
         // Передача помощником сотруднику (план M5b, задача 7): причина из перечня FR-AI-14.
         return t('ticket.events.ai_handoff', { reason: t.has(`ticket.aiReasons.${String(p.reason)}`) ? t(`ticket.aiReasons.${String(p.reason)}`) : '' });
+      case 'call':
+      case 'missed_call': {
+        // Звонок (веха C6, CH-47, CH-48): направление и длительность разговора; номера телефона в истории нет.
+        if (entry.kind === 'missed_call') return t('ticket.events.missedCall');
+        const seconds = typeof p.durationS === 'number' ? p.durationS : null;
+        const base = t(p.direction === 'out' ? 'ticket.events.callOut' : 'ticket.events.callIn', { actor });
+        if (seconds === null) return base;
+        return `${base}, ${seconds < 60 ? t('ticket.events.callSeconds', { seconds }) : t('ticket.events.callLength', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 })}`;
+      }
       case 'due':
         return t('ticket.events.due', { kind: t.has(`ticket.dueKinds.${String(p.kind)}`) ? t(`ticket.dueKinds.${String(p.kind)}`) : '' });
       default:

@@ -9,11 +9,42 @@ import { StaffActivity } from '@/ui/shell/agent/StaffActivity';
 import { NotificationBell } from '@/ui/shell/NotificationBell';
 import { UserMenu } from '@/ui/shell/UserMenu';
 import { bellLabels } from '../../notifications-view';
+import { CallCard } from './calls/CallCard';
 import { staffUnreadAction } from './notifications/actions';
 
 // Все страницы рабочего места идут в общей оболочке и только для сотрудников (FR-ID-09).
 // Раскладка при переходе между страницами не перерисовывается, поэтому каждая страница
 // тоже вызывает requireStaffActor: проверка на каждом запросе (ТЗ 9.4, правило 7).
+const LINE_ROLES = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
+
+async function callCardLabels() {
+  const t = await getTranslations('agent.calls.card');
+  return {
+    region: t('region'),
+    incoming: t('incoming'),
+    outgoing: t('outgoing'),
+    ended: t('ended'),
+    hidden: t('hidden'),
+    maybe: t.raw('maybe') as string,
+    unconfirmed: t('unconfirmed'),
+    openTickets: t('openTickets'),
+    open: t('open'),
+    linkHere: t.raw('linkHere') as string,
+    linkHereShort: t('linkHereShort'),
+    ofTicket: t.raw('ofTicket') as string,
+    newTicket: t('newTicket'),
+    notClient: t('notClient'),
+    summary: t('summary'),
+    summaryFor: t('summaryFor'),
+    afterTalk: t('afterTalk'),
+    ticketNumber: t('ticketNumber'),
+    ticketHint: t('ticketHint'),
+    save: t('save'),
+    collapse: t('collapse'),
+    expand: t('expand'),
+  };
+}
+
 export default async function AgentLayout({ children }: LayoutProps<'/[locale]/agent'>) {
   const staff = await requireStaffActor();
   const t = await getTranslations('common.userMenu');
@@ -40,6 +71,8 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
     >
       {/* Срок бездействия 30 минут: отметку шлют только действия человека (план M9, решение 8). */}
       <StaffActivity touch={staffActivityAction} passwordAccessUntil={staff.passwordAccessUntil} />
+      {/* Карточка звонка (веха C6, CH-46): у сотрудников линий, чей внутренний номер звонит. */}
+      {LINE_ROLES.has(staff.actor.staffRole) && <CallCard labels={await callCardLabels()} />}
       {/* Экран ошибки рабочего места ведёт сотрудника в рабочее место, а не в кабинет клиента (проверка интерфейса, U6). */}
       <ErrorTextsProvider value={{ title: e('title'), text: e('text'), retry: e('retry'), home: e('agentHome'), homeHref: `/${locale}/agent` }}>{children}</ErrorTextsProvider>
     </AgentShell>

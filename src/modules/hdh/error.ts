@@ -31,6 +31,9 @@ export const HDH_ERROR_CODES = [
   'no_number',
   'call_unavailable',
   'call_failed',
+  // call_in_progress звонок ещё идёт; extension_taken внутренний номер уже у другого сотрудника (проверка C6).
+  'call_in_progress',
+  'extension_taken',
 ] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];

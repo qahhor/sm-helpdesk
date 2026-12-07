@@ -4,6 +4,7 @@ import { LOCALES } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
 import { listActiveModules } from '@/modules/hdr/api';
 import { ALLOWED_FILE_EXTENSIONS, HDT_ERROR_CODES, IMPACTS, INTAKE_CHANNELS, MAX_FILES_PER_MESSAGE, PRIORITIES, TICKET_TYPES, VISIBILITIES } from '@/modules/hdt/api';
+import { callForNewTicket } from '@/modules/hdh/api/calls';
 import { getOrganization, pageMembersForStaff, requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -19,14 +20,20 @@ export const generateMetadata = localizedTitle('agent.newTicket.title');
 // Обращение от имени клиента (FR-AG-08): после звонка сотрудник находит организацию, выбирает участника и
 // заводит обращение. Клиент увидит, что его создал сотрудник. Роль product обращений не создаёт.
 
-type Search = { q?: string; org?: string; error?: string };
+type Search = { q?: string; org?: string; error?: string; call?: string };
 
 export default async function NewTicketForClientPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
   const t = await getTranslations('agent');
   const tc = await getTranslations('client.tickets');
   const params = await searchParams;
-  const org = params.org ? await getOrganization(staff, params.org) : null;
+  // После звонка (веха C6): организация из подсказки по номеру, звонок привяжется к обращению.
+  const call = params.call ? await callForNewTicket(staff, params.call) : null;
+  const callQuery = call ? `&call=${call.callId}` : '';
+  // Поиск организации (q, даже пустой) отменяет подсказку: сотрудник выбирает организацию сам.
+  const orgId = params.org ?? (params.q === undefined ? call?.orgId : null) ?? null;
+  const org = orgId ? await getOrganization(staff, orgId) : null;
+  const hintUser = call && call.orgId === org?.orgId ? call.userId : undefined;
   const q = params.q?.trim().slice(0, 100) ?? '';
   const found = !org && q ? await searchOrganizations(staff, { query: q }) : null;
   // Действующие участники для списка "От чьего имени": не больше 200 (проверка качества, Q20).
@@ -43,12 +50,14 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <div className="flex max-w-3xl flex-col gap-4">
+        {call && <Alert tone="info">{t('calls.newTicketNote')}</Alert>}
         {error && <Alert tone="danger">{t.has(`newTicket.errors.${error}`) ? t(`newTicket.errors.${error}`) : t('newTicket.errors.invalid_input')}</Alert>}
         {!org ? (
           <Card>
             <CardContent className="flex flex-col gap-3 pt-6">
               <p className="text-secondary-foreground">{t('newTicket.intro')}</p>
               <form className="flex flex-wrap items-end gap-2">
+                {call && <input type="hidden" name="call" value={call.callId} />}
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Label htmlFor="org-search">{t('newTicket.orgSearch')}</Label>
                   <Input id="org-search" name="q" defaultValue={q} maxLength={100} />
@@ -60,7 +69,7 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
                 <ul className="flex flex-col gap-1" aria-label={t('newTicket.orgResults')}>
                   {found.items.map((item) => (
                     <li key={item.orgId}>
-                      <Link href={`/agent/tickets/new?org=${item.orgId}`} className="text-link underline-offset-2 hover:underline">
+                      <Link href={`/agent/tickets/new?org=${item.orgId}${callQuery}`} className="text-link underline-offset-2 hover:underline">
                         {item.name}
                       </Link>
                       {item.inn && <span className="text-sm text-muted-foreground"> · {t('ticket.inn', { inn: item.inn })}</span>}
@@ -75,7 +84,7 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
             <CardContent className="flex flex-col gap-3 pt-6">
               <p className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold">{org.name}</span>
-                <Link href="/agent/tickets/new" className="text-sm text-link underline-offset-2 hover:underline">
+                <Link href={call ? `/agent/tickets/new?call=${call.callId}&q=` : '/agent/tickets/new'} className="text-sm text-link underline-offset-2 hover:underline">
                   {t('newTicket.changeOrg')}
                 </Link>
               </p>
@@ -85,6 +94,8 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
                 <StaffTicketForm
                   key={org.orgId}
                   orgId={org.orgId}
+                  {...(call ? { callId: call.callId } : {})}
+                  {...(hintUser ? { defaultAuthor: hintUser } : {})}
                   members={members.map((m) => ({ value: m.userId, label: m.email ? `${m.name} (${m.email})` : m.name }))}
                   intakeChannels={INTAKE_CHANNELS.map((value) => ({ value, label: t(`newTicket.intakeChannels.${value}`) }))}
                   types={TICKET_TYPES.map((value) => ({ value, label: t(`ticket.types.${value}`) }))}

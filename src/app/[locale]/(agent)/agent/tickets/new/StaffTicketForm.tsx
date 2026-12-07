@@ -52,6 +52,9 @@ type Props = {
   accept: string;
   maxFiles: number;
   labels: StaffTicketLabels;
+  /** Обращение после звонка (веха C6, CH-47): звонок привяжется к нему, канал приёма "телефон". */
+  callId?: string;
+  defaultAuthor?: string;
 };
 
 export function StaffTicketForm(props: Props) {
@@ -82,10 +85,11 @@ export function StaffTicketForm(props: Props) {
     }} className="flex flex-col gap-4">
       {error && <FormError ref={errorRef}>{error.message}</FormError>}
       <input type="hidden" name="orgId" value={orgId} />
-      {select('new-author', 'authorId', labels.author, props.members, props.members[0]?.value ?? '')}
+      {props.callId && <input type="hidden" name="callId" value={props.callId} />}
+      {select('new-author', 'authorId', labels.author, props.members, props.defaultAuthor && props.members.some((m) => m.value === props.defaultAuthor) ? props.defaultAuthor : (props.members[0]?.value ?? ''))}
       <div className="flex flex-col gap-1">
         <Label htmlFor="new-intake">{labels.intake}</Label>
-        <Select id="new-intake" name="intakeChannel" required defaultValue="" aria-describedby="new-intake-hint">
+        <Select id="new-intake" name="intakeChannel" required defaultValue={props.callId ? 'phone' : ''} aria-describedby="new-intake-hint">
           <option value="" disabled>
             {labels.intakeChoose}
           </option>

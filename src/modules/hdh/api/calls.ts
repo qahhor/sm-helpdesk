@@ -3,9 +3,9 @@ import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { openTicketsOfUser, ticketForOutgoingCall, ticketNumbers } from '@/modules/hdt/api/calls';
-import { getOrganization, memberForStaff } from '@/modules/hdu/api';
+import { getOrganization, listStaff, memberForStaff } from '@/modules/hdu/api';
 import { memberPhones } from '@/modules/hdu/api/phones';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { TicketStatus } from '@/modules/hdt/pref';
 import { createPbxAccountTx, pbxAccount, savePbxConfigTx } from '../core/accounts';
 import { bindCallTx, callById, type CallFilter, currentCallOf, extensionOf, failOriginated, lastCallNumberOf, listCallsOf, startOriginated } from '../core/calls';
@@ -68,6 +68,9 @@ export type CallCard = {
   tickets: { number: number; title: string; status: TicketStatus }[];
   /** Обращение, к которому звонок уже относится (пропущенный, из обращения). */
   ticketNumber: number | null;
+  /** Разбор: ticket (привязан), not_client или нет; ждёт ли привязанный звонок итога. */
+  outcome: CallOutcome | null;
+  needsSummary: boolean;
 };
 
 /** Карточка звонка сотрудника (CH-46): звонок на его внутреннем номере или завершённый и не разобранный. */
@@ -96,6 +99,8 @@ export async function myCallCard(ctx: StaffContext): Promise<CallCard | null> {
     hint,
     tickets,
     ticketNumber: call.ticketId ? (numbers.get(call.ticketId) ?? null) : null,
+    outcome: call.outcome,
+    needsSummary: call.outcome === 'ticket' && call.summary === null,
   };
 }
 
@@ -121,12 +126,12 @@ export async function bindCall(ctx: StaffContext, input: unknown): Promise<{ num
 }
 
 /** Звонок по идентификатору (переход "Новое обращение" из карточки). */
-export async function callForNewTicket(ctx: StaffContext, callId: unknown): Promise<{ callId: string; orgId: string | null } | null> {
+export async function callForNewTicket(ctx: StaffContext, callId: unknown): Promise<{ callId: string; orgId: string | null; userId: string | null } | null> {
   const actor = requireLine(ctx);
   const id = z.uuid().safeParse(callId);
   if (!id.success) return null;
   const call = await callById(actor, id.data);
-  return call && call.outcome === null ? { callId: call.callId, orgId: call.orgId } : null;
+  return call && call.outcome === null ? { callId: call.callId, orgId: call.orgId, userId: call.userId } : null;
 }
 
 export type CallRowView = {
@@ -155,8 +160,8 @@ export async function listCalls(ctx: StaffContext, input: unknown): Promise<{ ro
     rows: page.map((r) => ({
       callId: r.callId,
       direction: r.direction,
-      // В разделе номер целиком: перезвонить вручную, пока звонок из обращения не подключён (решение 0271, ответ 2).
-      number: r.clientNumber,
+      // Номер частично, как в карточке (план C6, решение 9). Перезвонить: номер целиком в обращении звонка.
+      number: maskedNumber(r.clientNumber),
       status: r.status,
       outcome: r.outcome,
       startedOn: r.startedOn,
@@ -221,7 +226,8 @@ export type PbxOverview = {
 };
 
 export async function pbxOverview(ctx: StaffContext): Promise<PbxOverview> {
-  const actor = requireLine(ctx);
+  if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
+  const actor = ctx.actor;
   const api = getPbx();
   const account = await pbxAccount(actor);
   const extensions = await withActor(actor, (tx) => tx.select({ userId: staffExtensions.userId, extension: staffExtensions.extension }).from(staffExtensions));
@@ -247,14 +253,17 @@ export async function pbxOverview(ctx: StaffContext): Promise<PbxOverview> {
 export async function setStaffExtension(ctx: StaffContext, input: unknown): Promise<void> {
   const actor = requireFreshAdmin(ctx);
   const data = parse(z.object({ userId: z.uuid(), extension: z.union([z.literal(''), z.string().trim().regex(/^[0-9]{1,6}$/)]) }).strict(), input);
+  const person = (await listStaff(ctx)).find((p) => p.userId === data.userId);
+  if (!person || person.state !== 'active' || !LINE_ROLES.includes(person.role as StaffActor['staffRole'])) throw new HdhError('invalid_input');
   await withActor(actor, async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('hdh.staff_extensions', 0))`);
     if (data.extension === '') {
       const removed = await tx.delete(staffExtensions).where(eq(staffExtensions.userId, data.userId)).returning({ userId: staffExtensions.userId });
       if (removed.length > 0) await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: data.userId, diff: { extension: null } });
       return;
     }
     const [taken] = await tx.select({ userId: staffExtensions.userId }).from(staffExtensions).where(eq(staffExtensions.extension, data.extension)).limit(1);
-    if (taken && taken.userId !== data.userId) throw new HdhError('invalid_input');
+    if (taken && taken.userId !== data.userId) throw new HdhError('extension_taken');
     await tx
       .insert(staffExtensions)
       .values({ userId: data.userId, extension: data.extension })
@@ -293,7 +302,13 @@ export async function callFromTicket(ctx: StaffContext, input: unknown): Promise
   const target = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhones(ctx, [ticket.authorId])).get(ticket.authorId) ?? null;
   if (!target) throw new HdhError('no_number');
   const callId = await startOriginated(SYSTEM, { accountId: account.accountId, staffUserId: actor.userId, extension, number: target, ticketId: ticket.ticketId });
-  const result = await api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', { extension, number: target });
+  await withActor(actor, (tx) => writeAudit(tx, { action: 'call.originated', objectType: 'call', objectId: callId, diff: { ticketId: ticket.ticketId } }));
+  let result: Awaited<ReturnType<typeof api.originate>>;
+  try {
+    result = await api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', { extension, number: target });
+  } catch {
+    result = { ok: false, reason: 'failed' };
+  }
   if (!result.ok) {
     await failOriginated(SYSTEM, callId);
     throw new HdhError(result.reason === 'unsupported' ? 'call_unavailable' : 'call_failed');
@@ -306,3 +321,12 @@ export async function myExtension(ctx: StaffContext): Promise<string | null> {
   return extensionOf(actor, actor.userId);
 }
 
+/**
+ * Номер клиента для перезвона у обращения (CH-48, SC7): последний звонок этого обращения, целиком, только сотруднику
+ * линии. Пока звонок из обращения не подключён у АТС, сотрудник набирает его сам.
+ */
+export async function callbackNumberOf(ctx: StaffContext, ticketNumber: number): Promise<string | null> {
+  if (ctx?.actor?.type !== 'staff' || !LINE_ROLES.includes(ctx.actor.staffRole)) return null;
+  const ticket = await ticketForOutgoingCall(ctx.actor, ticketNumber);
+  return ticket ? lastCallNumberOf(ctx.actor, ticket.ticketId) : null;
+}

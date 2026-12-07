@@ -5,6 +5,7 @@ import { withActor } from '@/db/with-actor';
 import { FRESH_SIGN_IN_SEC, isFresh, readSetting, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
 import { orgFactsTx } from '@/modules/hdu/api/automation';
 import { KB_ANSWER_ENABLED_SETTING } from '@/modules/hdk/pref';
+import { AI_REPLY_CHANNELS, AI_REPLY_LIMIT, AI_REPLY_LIMITS_SETTING, type AiReplyChannel, aiReplyLimitOf } from '@/modules/hdt/pref';
 import { currentMonth, monthSpendTx, publicAnswerSpendTx } from '../core/runs';
 import { HdaError } from '../error';
 import { type CandidateConfig, candidateConfig, candidateConfigSchemas } from '../candidates/run';
@@ -169,6 +170,27 @@ export async function saveRestrictedTopics(ctx: StaffContext, input: unknown): P
   const parsed = aiConfigSchemas.restrictedTopics.safeParse(lists);
   if (!parsed.success) throw new HdaError('invalid_input');
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, AI_SETTINGS.restrictedTopics, parsed.data));
+}
+
+// --- Предел ответов Теза по виду канала (веха C4, ТЗ 19.10; ответ владельца 0269, п. 4) ---
+
+/** Пределы по каналам для экрана: 1..3, по умолчанию 3. */
+export async function aiReplyLimits(ctx: StaffContext): Promise<Record<AiReplyChannel, number>> {
+  requireAdmin(ctx);
+  const setting = await readSetting(AI_REPLY_LIMITS_SETTING);
+  return Object.fromEntries(AI_REPLY_CHANNELS.map((c) => [c, aiReplyLimitOf(setting, c)])) as Record<AiReplyChannel, number>;
+}
+
+const replyLimitsInput = z.strictObject(
+  Object.fromEntries(AI_REPLY_CHANNELS.map((c) => [c, z.coerce.number().int().min(1).max(AI_REPLY_LIMIT)])) as Record<AiReplyChannel, z.ZodCoercedNumber>,
+);
+
+/** Сохранить пределы по каналам. Запись настройки идёт в журнал аудита общим путём настроек. */
+export async function saveAiReplyLimits(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const parsed = replyLimitsInput.safeParse(input);
+  if (!parsed.success) throw new HdaError('invalid_input');
+  await withActor(ctx.actor, (tx) => writeSettingTx(tx, AI_REPLY_LIMITS_SETTING, parsed.data));
 }
 
 // --- Кандидаты в решения (план M5c, задача 9, решения 26, 28) ---

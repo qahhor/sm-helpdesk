@@ -224,6 +224,8 @@ export type VisitorView = {
   number: number | null;
   turns: VisitorTurn[];
   chat: ChatView | null;
+  /** Состояние обращения для полосы чата (тот же ответ, что у чата клиента на ?state=1). */
+  ticket: ChatView['ticket'];
 };
 
 /**
@@ -235,10 +237,10 @@ export async function visitorView(token: string, input: unknown, now: Date = new
   const session = await sessionOf(token, now);
   const base = { name: session.name, locale: session.locale, turns: session.turns };
   const actor = guestActor(session);
-  if (!session.handedOffOn || !actor) return { ...base, state: session.handedOffOn ? 'closed' : 'bot', number: null, chat: null };
+  if (!session.handedOffOn || !actor) return { ...base, state: session.handedOffOn ? 'closed' : 'bot', number: null, chat: null, ticket: null };
   const chat = await chatView({ actor }, { ...(data.after ? { after: data.after } : {}), ...(data.state ? { state: data.state } : {}) });
-  if (!chat.ticket || chat.ticket.status === 'closed') return { ...base, state: 'closed', number: null, chat: null };
-  return { ...base, state: 'staff', number: chat.ticket.number, chat };
+  if (!chat.ticket || chat.ticket.status === 'closed') return { ...base, state: 'closed', number: null, chat: null, ticket: null };
+  return { ...base, state: 'staff', number: chat.ticket.number, chat, ticket: chat.ticket };
 }
 
 /** "Посетитель печатает" после передачи (CH-41): тот же сигнал, что у клиента. До передачи сигнала нет. */

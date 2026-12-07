@@ -4,10 +4,9 @@ import * as z from 'zod';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import { wakeAutomation } from '@/modules/hdc/api';
-import { aiFeedbackEventTx, aiResolveTx, lastAiMessageTx } from '../core/ai';
+import { aiFeedbackEventTx, aiReplyLimitTx, aiResolveTx, lastAiMessageTx } from '../core/ai';
 import { clientTicketByNumber } from '../core/tickets';
 import { HdtError } from '../error';
-import { AI_REPLY_LIMIT } from '../pref';
 import { tickets } from '../schema';
 import { assistantSolution } from '@/modules/hdk/api/assistant';
 import { isListedType } from '@/modules/hdk/pref';
@@ -74,7 +73,8 @@ export async function aiFeedback(ctx: { actor: ClientActor }, raw: unknown): Pro
   }
   if (data.choice === 'pick' && option && last.payload.kind === 'clarify') {
     // Выбор клиента ставит выбранное решение ответом без нового вызова модели (решение 9).
-    if (ticket.aiReplyCount >= AI_REPLY_LIMIT) {
+    // Предел по виду канала последнего сообщения клиента (веха C4, 19.10).
+    if (ticket.aiReplyCount >= (await withActor(SYSTEM, (tx) => aiReplyLimitTx(tx, ticket.ticketId)))) {
       await aiHandoff(SYSTEM, { ticketId: ticket.ticketId, reason: 'reply_limit', questionIds: [], now });
       return 'need_staff';
     }

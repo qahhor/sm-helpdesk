@@ -85,6 +85,8 @@ export async function postAiMessage(
     expectLastClientMessageId?: string | null;
     /** linked: false у статьи, которая не открывается страницей (фрагмент для AI, веха K4): письмо без ссылки на неё. */
     mail?: { solutionTitle: string; lines: string[]; linked?: boolean };
+    /** Заголовки вариантов уточняющего вопроса для диалога канала (веха C4, CH-44). */
+    clarifyTitles?: string[];
     /** Передача сразу после ответа в той же транзакции (точный ответ при P1; долг M5b M4). */
     thenHandoff?: ThenHandoff;
   },
@@ -103,6 +105,7 @@ export async function postAiMessage(
       ...(input.mail
         ? { mail: { solutionTitle: input.mail.solutionTitle.slice(0, 200), lines: input.mail.lines.slice(0, 30).map((l) => l.slice(0, 500)), ...(input.mail.linked === false ? { linked: false } : {}) } }
         : {}),
+      ...(input.payload.kind === 'clarify' && input.clarifyTitles?.length === 2 ? { clarifyTitles: input.clarifyTitles.map((title) => title.replace(/\s+/gu, ' ').trim().slice(0, 200)) } : {}),
       ...(thenHandoff ? { thenHandoff } : {}),
     }),
   );

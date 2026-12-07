@@ -208,7 +208,30 @@ async function replyTargetOf(row: ThreadOutboxRow, thread: { threadId: string; k
 function aiAnswerOf(payload: Record<string, unknown>): AiChannelAnswer | null {
   const ai = payload.ai as Partial<AiChannelAnswer> | undefined;
   if (!ai || typeof ai.solutionTitle !== 'string' || !Array.isArray(ai.lines) || typeof ai.articleNumber !== 'number') return null;
-  return { solutionTitle: ai.solutionTitle, lines: ai.lines.filter((l): l is string => typeof l === 'string'), articleNumber: ai.articleNumber, linked: ai.linked !== false };
+  const clarify = Array.isArray(ai.clarify) ? ai.clarify.filter((title): title is string => typeof title === 'string').slice(0, 2) : [];
+  return {
+    solutionTitle: ai.solutionTitle,
+    lines: ai.lines.filter((l): l is string => typeof l === 'string'),
+    articleNumber: ai.articleNumber,
+    linked: ai.linked !== false,
+    ...(clarify.length === 2 ? { clarify } : {}),
+  };
+}
+
+/**
+ * Уточняющий вопрос Теза (веха C4, CH-44; 19.10 "один вопрос с кнопками-вариантами"): вступление и по кнопке на
+ * вариант, каждая в своей строке (заголовки длинные), "Нужен сотрудник" последней строкой. Данные кнопки:
+ * "a:p<номер варианта>:<сообщение>"; выбор разбирает та же функция, что кнопки портала.
+ */
+function aiClarifyMessage(t: (key: 'aiClarify' | 'buttonNeedStaff') => string, titles: string[], messageId: string): { text: string; buttons: { text: string; data: string; row: number }[] } {
+  const short = (title: string) => {
+    const plain = title.replace(/\s+/gu, ' ').trim();
+    return Array.from(plain).length > 60 ? `${Array.from(plain).slice(0, 59).join('')}…` : plain;
+  };
+  return {
+    text: [t('aiClarify'), ...titles.map((title, i) => `${i + 1}. ${title.replace(/\s+/gu, ' ').trim().slice(0, 200)}`)].join('\n'),
+    buttons: [...titles.map((title, i) => ({ text: short(title), data: `${AI_PREFIX}p${i}:${messageId}`, row: i })), { text: t('buttonNeedStaff'), data: `${AI_PREFIX}s:${messageId}`, row: titles.length }],
+  };
 }
 
 /** Текст ответа решением: вступление с заголовком и шаги решения. Telegram принимает до 4096 знаков. */
@@ -265,7 +288,11 @@ export const threadSenderImpl: ThreadSender = {
       if (thread.kind === 'group' && thread.orgId !== reply.orgId) return { kind: 'blocked', reason: 'group_moved' };
       const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
       const answer = aiAnswerOf(row.payload);
-      if (answer && reply.authorType === 'ai') {
+      if (answer?.clarify && reply.authorType === 'ai') {
+        // Уточняющий вопрос: в группу не уходит (кнопки нажал бы любой участник), в личный диалог кнопками.
+        if ((row.payload as { ai?: { group?: unknown } }).ai?.group === true) return { kind: 'skipped' };
+        message = aiClarifyMessage(t, answer.clarify, row.messageId);
+      } else if (answer && reply.authorType === 'ai') {
         // Ответ AI-помощника решением (CH-23): текст из опубликованного решения, как в письме; у сообщения AI в базе
         // только служебная строка. Кнопки идут в ту же функцию, что кнопки портала.
         // В группе без кнопок: их нажал бы любой участник (ответ владельца 0263, пункт 2).

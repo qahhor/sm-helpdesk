@@ -32,7 +32,14 @@ export interface ThreadSender {
 }
 
 /** Ответ AI-помощника решением для канала: заголовок и строки шагов опубликованного решения, номер статьи. */
-export type AiChannelAnswer = { solutionTitle: string; lines: string[]; articleNumber: number; linked: boolean };
+export type AiChannelAnswer = {
+  solutionTitle: string;
+  lines: string[];
+  articleNumber: number;
+  linked: boolean;
+  /** Уточняющий вопрос (веха C4, CH-44): заголовки двух решений-вариантов, кнопки строит канал. */
+  clarify?: string[];
+};
 
 /** Ответ сотрудника в выбранный канал (CH-11): строка очереди в транзакции ответа. null: канал недоступен. */
 export interface ReplyChannels {

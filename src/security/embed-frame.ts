@@ -66,8 +66,12 @@ export async function embedAncestors(key: string | null): Promise<string[]> {
 const EMBED_PATH = /^\/[a-z]{2}\/embed(?:\/|$)/;
 const MOBILE_PATH = /^\/[a-z]{2}\/m(?:\/|$)/;
 
+/**
+ * Страницы для сайта Smartup: поиск по справке (K4) и чат посетителя (C4). Встраивать их можно только сайтам из
+ * SITE_SEARCH_EMBED_ORIGINS, ключ сервера Smartup им не нужен.
+ */
 export function isSiteSearchPath(pathname: string): boolean {
-  return /^\/(ru|uz|en)\/embed\/site-search\/?$/.test(pathname);
+  return /^\/(ru|uz|en)\/embed\/site-(search|chat)\/?$/.test(pathname);
 }
 
 /** Страница виджета для встраивания: /{язык}/embed и всё под ним. */

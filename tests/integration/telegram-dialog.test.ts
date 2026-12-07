@@ -159,6 +159,61 @@ test('ответ AI-помощника уходит в диалог из опу�
   expect(await lastNotice(account.accountId, from.id)).toMatchObject({ notice: 'ai_result', result: 'need_staff' });
 });
 
+test('уточняющий вопрос Теза уходит в диалог кнопками-вариантами; выбор варианта даёт ответ решением (C4, CH-44)', async () => {
+  const first = await solution('Касса не открывает смену', 'Смена не открывается после обновления', 'Перезапустите кассу');
+  const second = await solution('Касса не закрывает смену', 'Смена не закрывается в конце дня', 'Отправьте отчёт в налоговую');
+  const { account, from } = await linked();
+  await deliverTelegram(account, tgMessage(from, 'Совсем редкий вопрос про смену'));
+  const anchor = (await lastNotice(account.accountId, from.id)).anchor as string;
+  await deliverTelegram(account, tgButton(from, `i:minor:${anchor}`));
+  const [ticket] = await ticketsOfThread(account.accountId, String(from.id));
+  const ids = (await pools.root.query(`select number, article_id from hdk_articles where number = any($1::int[]) order by number`, [[first, second]])).rows as { number: number; article_id: string }[];
+  const messageId = await postAiMessage(AI, {
+    ticketId: ticket.ticket_id,
+    payload: { kind: 'clarify', introId: 'which_one', options: ids.map((r) => ({ articleId: r.article_id, articleNumber: Number(r.number) })), locale: 'ru' },
+    now: new Date(),
+    clarifyTitles: ['Касса не открывает смену', 'Касса не закрывает смену'],
+  });
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const sent = tg.bot.sent.find((m) => m.text.includes('Касса не закрывает смену'));
+  expect(sent?.text).toContain('1. Касса не открывает смену');
+  // Каждый вариант в своей строке, "Нужен сотрудник" последней.
+  expect(sent?.choiceRows?.map((r) => r.map((b) => b.data))).toEqual([[`a:p0:${messageId}`], [`a:p1:${messageId}`], [`a:s:${messageId}`]]);
+  await deliverTelegram(account, tgButton(from, `a:p1:${messageId}`));
+  const answer = (
+    await pools.root.query(`select ai_payload from hdt_ticket_messages where ticket_id = $1 and author_type = 'ai' order by created_on desc limit 1`, [ticket.ticket_id])
+  ).rows[0].ai_payload as { kind: string; articleNumber: number };
+  expect(answer).toMatchObject({ kind: 'answer', articleNumber: Number(ids[1]!.number) });
+  // Повторное нажатие: вопрос уже не последний, выбор не повторяется.
+  await deliverTelegram(account, tgButton(from, `a:p0:${messageId}`));
+  expect(await lastNotice(account.accountId, from.id)).toMatchObject({ notice: 'ai_result', result: 'already' });
+});
+
+test('предел ответов Теза по виду канала: Telegram с пределом 1 после вопроса передаёт сотруднику (C4, 19.10)', async () => {
+  await pools.root.query(`insert into hdc_settings (code, value) values ('ai.reply_limits', '{"telegram": 1}'::jsonb) on conflict (code) do update set value = excluded.value`);
+  const first = await solution('Склад не списывает остаток', 'Остаток не списывается после продажи', 'Проверьте склад продажи');
+  const second = await solution('Склад не принимает приход', 'Приход не проводится на склад', 'Проверьте права на склад');
+  const { account, from } = await linked();
+  await deliverTelegram(account, tgMessage(from, 'Совсем редкий вопрос про склад'));
+  const anchor = (await lastNotice(account.accountId, from.id)).anchor as string;
+  await deliverTelegram(account, tgButton(from, `i:minor:${anchor}`));
+  const [ticket] = await ticketsOfThread(account.accountId, String(from.id));
+  const ids = (await pools.root.query(`select number, article_id from hdk_articles where number = any($1::int[]) order by number`, [[first, second]])).rows as { number: number; article_id: string }[];
+  const messageId = await postAiMessage(AI, {
+    ticketId: ticket.ticket_id,
+    payload: { kind: 'clarify', introId: 'which_one', options: ids.map((r) => ({ articleId: r.article_id, articleNumber: Number(r.number) })), locale: 'ru' },
+    now: new Date(),
+    clarifyTitles: ['Склад не списывает остаток', 'Склад не принимает приход'],
+  });
+  // Второй ответ сверх предела канала не пишется.
+  await expect(
+    postAiMessage(AI, { ticketId: ticket.ticket_id, payload: { kind: 'answer', introId: 'likely_solution', articleId: ids[0]!.article_id, articleNumber: Number(ids[0]!.number), locale: 'ru' }, now: new Date() }),
+  ).rejects.toMatchObject({ code: 'transition_refused' });
+  await deliverTelegram(account, tgButton(from, `a:p0:${messageId}`));
+  expect((await pools.root.query(`select ai_state, ai_handoff_reason from hdt_tickets where ticket_id = $1`, [ticket.ticket_id])).rows[0]).toEqual({ ai_state: 'handed_off', ai_handoff_reason: 'reply_limit' });
+  await pools.root.query(`delete from hdc_settings where code = 'ai.reply_limits'`);
+});
+
 test('аккаунт Telegram отвязан: ответ AI-помощника в диалог не уходит (проверка C1, В6)', async () => {
   const number = await solution('Отчёт пустой', 'Отчёт открывается пустым', 'Обновите фильтр периода');
   const { account, from } = await linked();

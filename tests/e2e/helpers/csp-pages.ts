@@ -150,6 +150,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(embed)/embed/report', path: '/ru/embed/report?key={embedKey}', who: 'guest', embedKey: true, walk: true },
   { route: '[locale]/(embed)/embed/help', path: '/ru/embed/help?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(public)/embed/site-search', path: '/ru/embed/site-search', who: 'guest', siteSearch: true, walk: true },
+  // Чат на сайте для посетителя (веха C4): встраивается теми же сайтами, что поиск по справке.
+  { route: '[locale]/(public)/embed/site-chat', path: '/ru/embed/site-chat', who: 'guest', siteSearch: true, walk: true },
   // Вкладка "Чат" виджета (веха C3).
   { route: '[locale]/(embed)/embed/chat', path: '/ru/embed/chat?key={embedKey}', who: 'guest', embedKey: true },
   { route: '[locale]/(embed)/embed/tickets', path: '/uz/embed/tickets?key={embedKey}', who: 'guest', embedKey: true },

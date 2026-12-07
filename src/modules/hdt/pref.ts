@@ -304,6 +304,21 @@ export type AiHandoffReason = (typeof AI_HANDOFF_REASONS)[number];
 
 /** Не больше трёх ответов помощника на обращение (FR-AI-09). */
 export const AI_REPLY_LIMIT = 3;
+/**
+ * Предел ответов помощника по виду канала последнего сообщения клиента (ТЗ 19.10 "3, настраивается на канал"; веха C4,
+ * ответ владельца 0269, п. 4): настройка { канал: 1..3 }, нет значения - 3. Выше общего предела FR-AI-09 не поднимается.
+ */
+export const AI_REPLY_LIMITS_SETTING = 'ai.reply_limits';
+export const AI_REPLY_CHANNELS = ['portal', 'telegram', 'whatsapp', 'chat'] as const;
+export type AiReplyChannel = (typeof AI_REPLY_CHANNELS)[number];
+/** Вид канала по источнику сообщения: портал, виджет и почта считаются порталом. */
+export const aiReplyChannelOf = (source: string | null | undefined): AiReplyChannel =>
+  source === 'telegram' || source === 'whatsapp' || source === 'chat' ? source : 'portal';
+/** Предел из значения настройки: целое 1..3, иначе общий предел. */
+export function aiReplyLimitOf(setting: unknown, channel: AiReplyChannel): number {
+  const value = setting && typeof setting === 'object' ? (setting as Record<string, unknown>)[channel] : undefined;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= AI_REPLY_LIMIT ? value : AI_REPLY_LIMIT;
+}
 /** Помощник молчит дольше этого: обращение стоит в "Новых" первой линии (решение 5, слой в). */
 export const AI_SILENCE_SEC = 90;
 

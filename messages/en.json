@@ -2805,7 +2805,8 @@
           "field_on": "Triage field turned on again.",
           "candidates": "Candidate settings saved.",
           "spikes": "Spike settings saved",
-          "kb_answer": "Help answer settings saved."
+          "kb_answer": "Help answer settings saved.",
+          "replyLimits": "Answer limits by channel are saved."
         },
         "errors": {
           "stale_session": "Sign in again to change settings.",
@@ -2922,6 +2923,15 @@
           "budgetHint": "When spending reaches the limit, visitor answers are off until the end of the month, search keeps working. Client answers in the cabinet count toward the general limit.",
           "spend": "Spent on visitor answers: {spent} of {budget}.",
           "save": "Save answers"
+        },
+        "replyLimits": {
+          "title": "How many times Tez answers in a channel",
+          "intro": "The limit of AI assistant answers per request by the channel where the client wrote last. After it the request goes to a support agent. From 1 to 3.",
+          "portal": "Portal, widget and email",
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "chat": "Online chat",
+          "save": "Save limits"
         }
       },
       "agents": {
@@ -6999,7 +7009,8 @@
         "breached": "first reply overdue"
       },
       "live": "Live chat",
-      "typing": "Client is typing"
+      "typing": "Client is typing",
+      "visitor": "Site visitor"
     }
   },
   "auth": {
@@ -7967,7 +7978,8 @@
         "exists": "This message is already request SUP-{number}.",
         "unconfirmed": "The author of this message is not confirmed in the portal. Create the request in the portal or ask the author to link Telegram in the profile.",
         "untitled": "untitled"
-      }
+      },
+      "aiClarify": "Please tell me which one is closer to your question:"
     },
     "site": {
       "summary": {
@@ -7983,6 +7995,50 @@
         "notHelped": "The visitor marked: did not help",
         "reason": "The visitor asked for a support agent",
         "ticketTitle": "Site chat: {name}"
+      },
+      "chat": {
+        "title": "Chat with Smartup support",
+        "intro": "Ask a question: the answer comes from the Smartup help. If it does not help, call a support agent.",
+        "name": "Your name",
+        "phone": "Phone",
+        "phoneHint": "In international format, for example +998 90 123 45 67. An agent calls you back on it if you leave the chat.",
+        "start": "Start chat",
+        "starting": "Starting...",
+        "privacy": "Only Smartup support agents see your name and phone. Questions to the chat bot are handled by AI using the open help.",
+        "off": "Site chat is turned off right now. You can find the answer in the Smartup help.",
+        "helpLink": "Open the Smartup help",
+        "you": "You",
+        "bot": "Tez, the help chat bot",
+        "support": "Smartup support",
+        "message": "Your question",
+        "send": "Send",
+        "needStaff": "I need an agent",
+        "helped": "Helped",
+        "notHelped": "Did not help",
+        "thanks": "Thank you for the rating.",
+        "preparing": "Looking for the answer in the help...",
+        "noAnswer": "The help has no ready answer. Call an agent, they will help.",
+        "options": "There is no ready answer. One of these articles may fit:",
+        "limited": "Too many questions to the chat bot. Call an agent or try again later.",
+        "handedOff": "Your request SUP-{number}. An agent will answer here.",
+        "closed": "The conversation is over. If you still have a question, start a new chat.",
+        "restart": "Start a new chat",
+        "errors": {
+          "bot_check": "The \"not a robot\" check failed. Try again.",
+          "rate_limited": "Too many attempts. Try again in a few minutes.",
+          "visitor_blocked": "Chat from this address is unavailable for now.",
+          "invalid_input": "Check your name and phone: the phone in international format, with a plus.",
+          "turns_full": "There are many questions to the chat bot. Call an agent, they will continue the conversation.",
+          "session_closed": "The conversation is over. Start a new chat.",
+          "other": "Something went wrong. Check your connection and try again."
+        },
+        "bar": {
+          "waitingStaff": "Waiting for a free agent, they will join here.",
+          "staffLater": "Agents are not online right now. We will call you back during working hours.",
+          "staffInChat": "A support agent is in the chat.",
+          "async": "An agent will answer here while this tab is open. If you close it, we will call you back.",
+          "typing": "Smartup support is typing"
+        }
       }
     }
   }

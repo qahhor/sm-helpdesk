@@ -1,7 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
-import { AI_MODELS, AI_PURPOSES, RESTRICTED_TOPICS, TRIAGE_FIELDS } from '@/modules/hda/api/constants';
-import { aiSettingsView, candidateSettingsView, kbAnswerSettingsView } from '@/modules/hda/api/settings';
+import { AI_MODELS, AI_PURPOSES, AI_REPLY_CHANNELS, AI_REPLY_LIMIT, RESTRICTED_TOPICS, TRIAGE_FIELDS } from '@/modules/hda/api/constants';
+import { aiReplyLimits, aiSettingsView, candidateSettingsView, kbAnswerSettingsView } from '@/modules/hda/api/settings';
 import { spikeSettingsView } from '@/modules/hda/api/agent-jobs';
 import { triageFieldOffs } from '@/modules/hda/api/triage';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -15,7 +15,7 @@ import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveKbAnswerSettingsAction, saveRestrictedTopicsAction, saveSpikeSettingsAction } from './actions';
+import { liftAiCutoffAction, liftTriageFieldOffAction, saveAiModelsAction, saveAiSettingsAction, saveCandidateSettingsAction, saveKbAnswerSettingsAction, saveRestrictedTopicsAction, saveAiReplyLimitsAction, saveSpikeSettingsAction } from './actions';
 
 export const generateMetadata = localizedTitle('agent.settings.ai.title');
 
@@ -23,7 +23,7 @@ export const generateMetadata = localizedTitle('agent.settings.ai.title');
 // уверенности, пределы и расход за месяц, отключённые организации, ответы AI в справке (веха K4), модели по целям,
 // отключённые поля разбора. Меняет только администратор со свежим входом; каждое изменение пишется в журнал аудита.
 
-const DONE = new Set(['saved', 'models', 'models_changed', 'lifted', 'topics', 'field_on', 'candidates', 'spikes', 'kb_answer']);
+const DONE = new Set(['saved', 'models', 'models_changed', 'lifted', 'topics', 'field_on', 'candidates', 'spikes', 'kb_answer', 'replyLimits']);
 const LANGS = ['ru', 'uz', 'en'] as const;
 const ERRORS = new Set(['forbidden', 'invalid_input']);
 
@@ -43,6 +43,8 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
   const spikes = await spikeSettingsView(staff);
   // Ответ AI по справке (веха K4, поток Д; решение 0238): включение и месячный предел посетителей.
   const kbAnswer = await kbAnswerSettingsView(staff);
+  // Предел ответов Теза по виду канала (веха C4, ТЗ 19.10).
+  const replyLimits = await aiReplyLimits(staff);
   const money = (usd: number) => format.number(usd, { style: 'currency', currency: 'USD' });
   const reauth = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/ai`)}`;
   return (
@@ -233,6 +235,26 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
               <p className="text-sm text-secondary-foreground">{a('candidates.hint')}</p>
               <Button type="submit" className="self-start">
                 {a('candidates.save')}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-6">
+            <form action={saveAiReplyLimitsAction} className="flex flex-col gap-4" data-testid="ai-reply-limits">
+              <h2 className="text-lg font-semibold">{a('replyLimits.title')}</h2>
+              <p className="text-sm text-secondary-foreground">{a('replyLimits.intro')}</p>
+              <div className="grid gap-4 tablet:grid-cols-2">
+                {AI_REPLY_CHANNELS.map((channel) => (
+                  <div key={channel} className="flex flex-col gap-1">
+                    <Label htmlFor={`reply-limit-${channel}`}>{a(`replyLimits.${channel}`)}</Label>
+                    <Input id={`reply-limit-${channel}`} name={channel} type="number" min={1} max={AI_REPLY_LIMIT} step={1} required defaultValue={replyLimits[channel]} />
+                  </div>
+                ))}
+              </div>
+              <Button type="submit" className="self-start">
+                {a('replyLimits.save')}
               </Button>
             </form>
           </CardContent>

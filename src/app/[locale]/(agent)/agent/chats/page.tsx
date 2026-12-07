@@ -30,7 +30,7 @@ export default async function ChatsPage() {
           <li key={c.number} className="flex items-center justify-between gap-3 py-2">
             <Link href={`/agent/tickets/SUP-${c.number}`} className="flex min-w-0 flex-col text-link underline-offset-2 hover:underline">
               <span className="truncate font-medium">
-                SUP-{c.number} {c.orgName}
+                SUP-{c.number} {c.visitor ? t('visitor') : c.orgName}
               </span>
               <span className="truncate text-sm text-secondary-foreground">{c.title}</span>
             </Link>

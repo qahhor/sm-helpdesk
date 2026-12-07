@@ -39,6 +39,7 @@ export type TicketNotice = {
     | 'dev_task_closed'
     | 'csat_low'
     | 'ai_answer'
+    | 'ai_clarify'
     | 'ai_ack'
     | 'ai_notice'
     | 'problem_update';
@@ -72,6 +73,8 @@ export type TicketNotice = {
   score?: number;
   /** Ответ Теза решением (план M5b, задача 6): вступление и решение из hdk_published, без слов модели. */
   aiAnswer?: { introId: string; solutionTitle: string; lines: string[]; articleNumber: number; linked?: boolean };
+  /** Уточняющий вопрос Теза (веха C4, CH-44): заголовки двух вариантов из опубликованных решений, без слов модели. */
+  aiClarify?: { titles: string[] };
   /** Рассылка по известной проблеме (веха M5c, FR-NT-12): номер и статус проблемы, итог закрытия. */
   problemUpdate?: { problemRef: string; problemStatus: string; closing: boolean };
   /**
@@ -366,6 +369,12 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         // Живой чат (C3): ответ Теза уже на экране клиента, письмо и Telegram не дублируют его.
       }, e.messageId, null, viaChannel, ticket.mode === 'live' && !viaChannel ? 'portal' : undefined);
     }
+    case 'ai_clarify':
+      // Уточняющий вопрос Теза (веха C4, CH-44; долг C3, решение 0268, отступление 13): в диалог канала последнего
+      // сообщения клиента, кнопками-вариантами. Письма нет, как и раньше: вопрос виден в портале и виджете.
+      if (!e.aiClarify || !e.messageId) return;
+      await aiIntoChannelTx(tx, e.ticketId, ticket, e.messageId, { solutionTitle: '', lines: [], articleNumber: 0, linked: false, clarify: e.aiClarify.titles.slice(0, 2) });
+      return;
     case 'ai_notice':
       // Известная проблема или сбой (решения 22, 23): только автору, текст сотрудника, без кнопок ответа решением.
       // В диалог канала не идёт (веха C1): короткое уведомление Telegram и письмо, как до C1.

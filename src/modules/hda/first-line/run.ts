@@ -124,7 +124,7 @@ type Handoff = (reason: AiHandoffReason, questionIds?: readonly string[], locale
 async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff, now: () => Date): Promise<FirstLineResult> {
   // Помощник уже ответил, а клиент после этого не писал: лишнее задание (решение 5; независимая проверка M5b, I2).
   if (t.hasAiMessage && t.clientMessages.length === 0) return { status: 'skipped', why: 'busy' };
-  if (t.aiReplyCount >= 3) return handoff('reply_limit');
+  if (t.aiReplyCount >= t.aiReplyLimit) return handoff('reply_limit');
   const config = await aiConfig();
   const profile = await orgAiProfile(system, { orgId: t.orgId, userIds: [t.authorId] });
   if (!config.enabled || !profile?.isAiEnabled) return handoff('ai_disabled');
@@ -263,6 +263,8 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
       await postAiMessage(system, {
         ticketId: t.ticketId,
         payload: { kind: 'clarify', introId: out.introId, options: pair.map((s) => ({ articleId: s!.articleId, articleNumber: s!.number })), locale: lang },
+        // Заголовки вариантов для кнопок в диалоге канала (веха C4, CH-44): из опубликованных решений, не от модели.
+        clarifyTitles: pair.map((s) => s!.title),
         now: now(),
         expectReplyCount: t.aiReplyCount,
         expectLastClientMessageId: t.lastClientMessageId,

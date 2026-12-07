@@ -2805,7 +2805,8 @@
           "field_on": "Saralash maydoni qayta yoqildi.",
           "candidates": "Nomzodlar sozlamalari saqlandi.",
           "spikes": "Keskin oshish sozlamalari saqlandi",
-          "kb_answer": "Ma'lumotnoma javoblari sozlamalari saqlandi."
+          "kb_answer": "Ma'lumotnoma javoblari sozlamalari saqlandi.",
+          "replyLimits": "Kanallar bo'yicha javob chegaralari saqlandi."
         },
         "errors": {
           "stale_session": "Sozlamalarni o'zgartirish uchun qayta kiring.",
@@ -2922,6 +2923,15 @@
           "budgetHint": "Xarajat chegaraga yetganda tashrif buyuruvchilarga javoblar oy oxirigacha o'chadi, qidiruv ishlaydi. Kabinetdagi mijozlarga javoblar umumiy chegarada hisoblanadi.",
           "spend": "Tashrif buyuruvchilarga javoblarga sarflangan: {spent} / {budget}.",
           "save": "Javoblarni saqlash"
+        },
+        "replyLimits": {
+          "title": "Tez kanalda necha marta javob beradi",
+          "intro": "Mijoz oxirgi marta yozgan kanal bo'yicha bitta murojaatga AI-yordamchi javoblari chegarasi. Keyin murojaat xodimga o'tadi. 1 dan 3 gacha.",
+          "portal": "Portal, vidjet va pochta",
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "chat": "Onlayn chat",
+          "save": "Chegaralarni saqlash"
         }
       },
       "agents": {
@@ -6999,7 +7009,8 @@
         "breached": "birinchi javob muddati o'tdi"
       },
       "live": "Jonli chat",
-      "typing": "Mijoz yozmoqda"
+      "typing": "Mijoz yozmoqda",
+      "visitor": "Sayt tashrifchisi"
     }
   },
   "auth": {
@@ -7967,7 +7978,8 @@
         "exists": "Bu xabar allaqachon SUP-{number} murojaatiga aylangan.",
         "unconfirmed": "Xabar muallifi portalda tasdiqlanmagan. Murojaatni portalda yarating yoki muallifdan profilda Telegramni bog'lashni so'rang.",
         "untitled": "nomsiz"
-      }
+      },
+      "aiClarify": "Iltimos, aniqlashtiring, savolingizga qaysi biri yaqinroq:"
     },
     "site": {
       "summary": {
@@ -7983,6 +7995,50 @@
         "notHelped": "Tashrifchi belgiladi: yordam bermadi",
         "reason": "Tashrifchi xodimni so'radi",
         "ticketTitle": "Saytdagi chat: {name}"
+      },
+      "chat": {
+        "title": "Smartup qo'llab-quvvatlash bilan chat",
+        "intro": "Savol bering: javob Smartup ma'lumotnomasidan topiladi. Yordam bermasa, qo'llab-quvvatlash xodimini chaqiring.",
+        "name": "Sizga qanday murojaat qilaylik",
+        "phone": "Telefon",
+        "phoneHint": "Xalqaro ko'rinishda, masalan +998 90 123 45 67. Chatdan chiqsangiz, xodim shu raqamga qo'ng'iroq qiladi.",
+        "start": "Chatni boshlash",
+        "starting": "Boshlanmoqda...",
+        "privacy": "Ism va telefonni faqat Smartup qo'llab-quvvatlash xodimlari ko'radi. Chat-botga savollarni AI ochiq ma'lumotnoma bo'yicha ko'rib chiqadi.",
+        "off": "Saytdagi chat hozir o'chirilgan. Javobni Smartup ma'lumotnomasidan topish mumkin.",
+        "helpLink": "Smartup ma'lumotnomasini ochish",
+        "you": "Siz",
+        "bot": "Tez, ma'lumotnoma chat-boti",
+        "support": "Smartup qo'llab-quvvatlash xizmati",
+        "message": "Savolingiz",
+        "send": "Yuborish",
+        "needStaff": "Xodim kerak",
+        "helped": "Yordam berdi",
+        "notHelped": "Yordam bermadi",
+        "thanks": "Baho uchun rahmat.",
+        "preparing": "Ma'lumotnomadan javob qidiryapman...",
+        "noAnswer": "Ma'lumotnomada tayyor javob yo'q. Xodimni chaqiring, u yordam beradi.",
+        "options": "Tayyor javob yo'q. Balki shu maqolalardan biri mos keladi:",
+        "limited": "Chat-botga savollar juda ko'p bo'ldi. Xodimni chaqiring yoki keyinroq urinib ko'ring.",
+        "handedOff": "Murojaatingiz SUP-{number}. Xodim shu yerda javob beradi.",
+        "closed": "Suhbat yakunlandi. Savol qolgan bo'lsa, yangi chat boshlang.",
+        "restart": "Yangi chat boshlash",
+        "errors": {
+          "bot_check": "\"Robot emasman\" tekshiruvidan o'tib bo'lmadi. Yana urinib ko'ring.",
+          "rate_limited": "Urinishlar juda ko'p. Bir necha daqiqadan keyin urinib ko'ring.",
+          "visitor_blocked": "Bu manzildan chat vaqtincha mavjud emas.",
+          "invalid_input": "Ism va telefonni tekshiring: telefon xalqaro ko'rinishda, plyus bilan.",
+          "turns_full": "Chat-botga savollar ko'p. Xodimni chaqiring, u suhbatni davom ettiradi.",
+          "session_closed": "Suhbat yakunlandi. Yangi chat boshlang.",
+          "other": "Bo'lmadi. Ulanishni tekshirib, yana urinib ko'ring."
+        },
+        "bar": {
+          "waitingStaff": "Bo'sh xodimni kutyapmiz, u shu yerda ulanadi.",
+          "staffLater": "Xodimlar hozir liniyada emas. Ish vaqtida sizga qo'ng'iroq qilamiz.",
+          "staffInChat": "Qo'llab-quvvatlash xodimi chatda.",
+          "async": "Bu varaq ochiq ekan, xodim shu yerda javob beradi. Uni yopsangiz, qo'ng'iroq qilamiz.",
+          "typing": "Smartup qo'llab-quvvatlash xizmati yozmoqda"
+        }
       }
     }
   }

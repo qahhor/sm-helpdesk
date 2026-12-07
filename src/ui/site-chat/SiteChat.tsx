@@ -1,0 +1,421 @@
+'use client';
+
+import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import type { Locale } from '@/i18n/locales';
+import type { VisitorView } from '@/modules/hdh/api/visitor';
+import type { VisitorTurn } from '@/modules/hdh/pref';
+import { publicArticlePath } from '@/modules/hdk/api/search-paths';
+import { ChatBar, type ChatBarLabels, useChatTyping } from '@/ui/chat/ChatBar';
+import { Button } from '@/ui/components/button';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { Textarea } from '@/ui/components/textarea';
+import { AnswerCard, type AnswerCardData, type AnswerCardLabels } from '@/ui/kb/AnswerCard';
+import { useBotToken } from '@/ui/kb/bot-token';
+import { readAnswerPayload } from '@/ui/kb/search-client';
+import { POLL_MS, POLL_TRIES } from '@/ui/kb/search-flow';
+import type { SearchResultsLabels } from '@/ui/kb/SearchResults';
+import { useLive } from '@/ui/realtime/live';
+import { ticketStreamUrl } from '@/ui/realtime/urls';
+
+// Чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", CH-05, CH-37, CH-43, CH-44, CH-54; план C4, решения
+// 1-7; решение 0269). Имя, телефон и проверка "не робот", затем разговор с чат-ботом справки: ответ блоками
+// опубликованных статей (тот же блок, что в поиске), "Помогло", "Не помогло", "Нужен сотрудник", статьи-варианты, если
+// готового ответа нет. После передачи: номер обращения, полоса состояния, ответы сотрудника без обновления страницы.
+// Токен посетителя живёт в sessionStorage адреса портала внутри рамки (решение 2): перезагрузка не обрывает чат,
+// закрытие вкладки обрывает. В запросы он идёт только заголовком "Authorization: Visitor".
+
+export type SiteChatLabels = {
+  title: string;
+  intro: string;
+  name: string;
+  phone: string;
+  phoneHint: string;
+  start: string;
+  starting: string;
+  privacy: string;
+  off: string;
+  helpLink: string;
+  you: string;
+  bot: string;
+  support: string;
+  message: string;
+  send: string;
+  needStaff: string;
+  helped: string;
+  notHelped: string;
+  thanks: string;
+  preparing: string;
+  noAnswer: string;
+  options: string;
+  limited: string;
+  handedOff: string;
+  closed: string;
+  restart: string;
+  errors: Record<'bot_check' | 'rate_limited' | 'visitor_blocked' | 'invalid_input' | 'turns_full' | 'session_closed' | 'other', string>;
+};
+
+const KEY = 'hub:site-chat';
+const listeners = new Set<() => void>();
+const readToken = (): string | null => {
+  try {
+    return window.sessionStorage.getItem(KEY);
+  } catch {
+    return memory;
+  }
+};
+// Хранилище недоступно (запрет третьих сторон в рамке): токен живёт только в памяти страницы.
+let memory: string | null = null;
+function writeToken(token: string | null): void {
+  memory = token;
+  try {
+    if (token) window.sessionStorage.setItem(KEY, token);
+    else window.sessionStorage.removeItem(KEY);
+  } catch {
+    // память страницы уже обновлена
+  }
+  for (const listener of listeners) listener();
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+type Answer = { state: 'waiting' } | { state: 'answered'; data: AnswerCardData } | { state: 'none' };
+type BotTurn = Extract<VisitorTurn, { kind: 'bot' }>;
+const fill = (text: string, values: Record<string, string>) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
+const ERROR_CODES = ['bot_check', 'rate_limited', 'visitor_blocked', 'invalid_input', 'turns_full', 'session_closed'] as const;
+
+async function errorCode(response: Response): Promise<string> {
+  const body = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  return typeof body?.code === 'string' ? body.code : 'other';
+}
+
+export function SiteChat({
+  locale,
+  botSiteKey,
+  timeZone,
+  labels,
+  answerLabels,
+  barLabels,
+}: {
+  locale: Locale;
+  botSiteKey: string | undefined;
+  timeZone: string;
+  labels: SiteChatLabels;
+  answerLabels: SearchResultsLabels['answer'];
+  barLabels: ChatBarLabels;
+}) {
+  const token = useSyncExternalStore(subscribe, readToken, () => null);
+  const [view, setView] = useState<VisitorView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [off, setOff] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [rated, setRated] = useState<Record<string, true>>({});
+  const { request: botRequest, setSlot: botSlot } = useBotToken(botSiteKey, locale);
+  const polled = useRef(new Set<string>());
+
+  const request = useCallback(
+    (path: string, init: RequestInit = {}) => fetch(path, { ...init, cache: 'no-store', headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Visitor ${token ?? ''}` } }),
+    [token],
+  );
+  const streamHeaders = useCallback((): Record<string, string> => ({ authorization: `Visitor ${readToken() ?? ''}` }), []);
+
+  // Чтение состояния без побочных действий; применяет его apply (в обработчике ответа, не в теле эффекта).
+  type Fetched = { kind: 'view'; view: VisitorView } | { kind: 'gone' } | { kind: 'failed' };
+  const fetchView = useCallback(async (): Promise<Fetched> => {
+    if (!token) return { kind: 'failed' };
+    const response = await request('/api/chat/messages').catch(() => null);
+    if (!response) return { kind: 'failed' };
+    if (response.status === 404) return { kind: 'gone' };
+    return response.ok ? { kind: 'view', view: (await response.json()) as VisitorView } : { kind: 'failed' };
+  }, [token, request]);
+  const apply = useCallback((fetched: Fetched) => {
+    if (fetched.kind === 'view') setView(fetched.view);
+    if (fetched.kind === 'gone') {
+      // Срок сессии вышел: снова форма начала чата.
+      writeToken(null);
+      setView(null);
+    }
+  }, []);
+  const load = useCallback(() => fetchView().then(apply), [fetchView, apply]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchView().then((fetched) => alive && apply(fetched));
+    return () => {
+      alive = false;
+    };
+  }, [fetchView, apply]);
+
+  // Ответы бота готовятся в фоне: опрос по токену опроса ответа справки, как в поиске (K4).
+  useEffect(() => {
+    for (const turn of view?.turns ?? []) {
+      if (turn.kind !== 'bot' || turn.status !== 'pending' || !turn.answerId || !turn.pollToken || polled.current.has(turn.answerId)) continue;
+      const { answerId, pollToken } = turn;
+      polled.current.add(answerId);
+      void (async () => {
+        for (let i = 0; i < POLL_TRIES; i++) {
+          const response = await fetch(`/api/kb/answer?zone=site&answerId=${encodeURIComponent(answerId)}&pollToken=${encodeURIComponent(pollToken)}`, { cache: 'no-store' }).catch(() => null);
+          const payload = response?.ok ? readAnswerPayload(await response.json().catch(() => null)) : null;
+          if (payload?.status === 'answered') {
+            setAnswers((all) => ({ ...all, [answerId]: { state: 'answered', data: { leadId: payload.leadId, blocks: payload.blocks, sources: payload.sources } } }));
+            return;
+          }
+          if (payload && payload.status !== 'pending') break;
+          if (i === 0) setAnswers((all) => ({ ...all, [answerId]: all[answerId] ?? { state: 'waiting' } }));
+          await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        }
+        setAnswers((all) => ({ ...all, [answerId]: { state: 'none' } }));
+      })();
+    }
+  }, [view]);
+
+  const number = view?.state === 'staff' ? view.number : null;
+  useLive(
+    number ? ticketStreamUrl(number) : null,
+    (signal) => {
+      if (signal !== 'presence' && signal !== 'typing') void load();
+    },
+    null,
+    streamHeaders,
+  );
+  const typing = useChatTyping(request, view?.state === 'staff');
+
+  async function start(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(null);
+    try {
+      const botToken = await botRequest();
+      const response = await fetch('/api/chat/visitor-session', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: String(form.get('name') ?? ''), phone: String(form.get('phone') ?? ''), locale, page: document.referrer || null, botToken }),
+      });
+      if (response.ok) {
+        writeToken(((await response.json()) as { token: string }).token);
+        return;
+      }
+      const code = await errorCode(response);
+      if (code === 'site_chat_off') setOff(true);
+      else setError(code);
+    } catch {
+      setError('other');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const target = event.currentTarget;
+    const text = String(new FormData(target).get('text') ?? '').trim();
+    if (!text) return;
+    setBusy(true);
+    setError(null);
+    const response = await request('/api/chat/messages', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) }).catch(() => null);
+    setBusy(false);
+    if (response?.ok) {
+      target.reset();
+      await load();
+      return;
+    }
+    setError(response ? await errorCode(response) : 'other');
+  }
+
+  async function handoff() {
+    setBusy(true);
+    setError(null);
+    const response = await request('/api/chat/visitor-handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
+    setBusy(false);
+    if (response?.ok) await load();
+    else setError(response ? await errorCode(response) : 'other');
+  }
+
+  async function rate(answerId: string, helped: boolean) {
+    setRated((all) => ({ ...all, [answerId]: true }));
+    await request('/api/chat/visitor-rate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answerId, helped }) }).catch(() => null);
+  }
+
+  const { view: viewLabels, ...cardRest } = answerLabels;
+  const cardLabels: AnswerCardLabels = { ...cardRest, view: { warning: viewLabels.warning, info: viewLabels.info, step: (n) => viewLabels.step.replace('{n}', String(n)) } };
+  const errorText = error ? labels.errors[(ERROR_CODES as readonly string[]).includes(error) ? (error as (typeof ERROR_CODES)[number]) : 'other'] : null;
+  const helpHref = `/${locale}/kb`;
+
+  if (off) {
+    return (
+      <section className="flex flex-col gap-3" aria-labelledby="site-chat-title">
+        <h1 id="site-chat-title" className="text-lg font-semibold">
+          {labels.title}
+        </h1>
+        <p className="text-secondary-foreground">{labels.off}</p>
+        <a href={helpHref} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+          {labels.helpLink}
+        </a>
+      </section>
+    );
+  }
+
+  if (!token) {
+    return (
+      <section className="flex flex-col gap-3" aria-labelledby="site-chat-title">
+        <h1 id="site-chat-title" className="text-lg font-semibold">
+          {labels.title}
+        </h1>
+        <p className="text-secondary-foreground">{labels.intro}</p>
+        <form onSubmit={start} className="flex flex-col gap-3" data-testid="site-chat-start">
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="site-chat-name">{labels.name}</Label>
+            <Input id="site-chat-name" name="name" required maxLength={100} autoComplete="name" />
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor="site-chat-phone">{labels.phone}</Label>
+            <Input id="site-chat-phone" name="phone" type="tel" required maxLength={40} autoComplete="tel" placeholder="+998 90 123 45 67" aria-describedby="site-chat-phone-hint" />
+            <p id="site-chat-phone-hint" className="text-xs text-muted-foreground">
+              {labels.phoneHint}
+            </p>
+          </div>
+          <div ref={botSlot} />
+          <p className="text-xs text-muted-foreground">{labels.privacy}</p>
+          {errorText && (
+            <p role="alert" className="text-sm text-destructive-on-bg">
+              {errorText}
+            </p>
+          )}
+          <Button type="submit" disabled={busy}>
+            {busy ? labels.starting : labels.start}
+          </Button>
+        </form>
+      </section>
+    );
+  }
+
+  const state = view?.state ?? 'bot';
+  const lastBot = [...(view?.turns ?? [])].reverse().find((t): t is BotTurn => t.kind === 'bot');
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="site-chat-title" data-site-chat-state={state}>
+      <h1 id="site-chat-title" className="text-lg font-semibold">
+        {labels.title}
+      </h1>
+      <ol className="flex flex-col gap-3" aria-label={labels.title}>
+        {(view?.turns ?? []).map((turn, index) => {
+          if (turn.kind === 'rating') return null;
+          if (turn.kind === 'visitor')
+            return (
+              <li key={index} className="self-end rounded-card bg-card-soft px-3 py-2 text-sm">
+                <span className="sr-only">{labels.you}: </span>
+                <span className="whitespace-pre-wrap break-words">{turn.text}</span>
+              </li>
+            );
+          const answer = turn.answerId ? answers[turn.answerId] : undefined;
+          return (
+            <li key={index} className="flex flex-col gap-2 text-sm" data-bot-status={turn.status}>
+              <span className="text-xs text-muted-foreground">{labels.bot}</span>
+              {turn.status === 'pending' && answer?.state === 'answered' && (
+                <AnswerCard
+                  embedded
+                  answer={answer.data}
+                  labels={cardLabels}
+                  articleHref={(card) => publicArticlePath(locale, card.number, card.slug)}
+                  imageHref={(articleNumber, fileId) => {
+                    const card = answer.data.sources.find((s) => s.number === articleNumber);
+                    return `${publicArticlePath(locale, articleNumber, card?.slug ?? '')}/files/${fileId.toLowerCase()}`;
+                  }}
+                  rating={
+                    turn.answerId && state === 'bot' ? (
+                      rated[turn.answerId] ? (
+                        <p className="text-sm text-secondary-foreground">{labels.thanks}</p>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="button" size="small" variant="secondary" onClick={() => void rate(turn.answerId as string, true)}>
+                            {labels.helped}
+                          </Button>
+                          <Button type="button" size="small" variant="secondary" onClick={() => void rate(turn.answerId as string, false)}>
+                            {labels.notHelped}
+                          </Button>
+                        </div>
+                      )
+                    ) : undefined
+                  }
+                />
+              )}
+              {turn.status === 'pending' && (!answer || answer.state === 'waiting') && <p className="text-secondary-foreground">{labels.preparing}</p>}
+              {((turn.status === 'pending' && answer?.state === 'none') || (turn.status === 'no_answer' && turn.articles.length === 0)) && <p>{labels.noAnswer}</p>}
+              {turn.status === 'no_answer' && turn.articles.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <p>{labels.options}</p>
+                  <ul className="flex flex-col gap-1">
+                    {turn.articles.map((a) => (
+                      <li key={a.number}>
+                        <a href={publicArticlePath(a.locale, a.number, a.slug)} target="_blank" rel="noopener" className="text-link underline underline-offset-2">
+                          {a.title}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {turn.status === 'limited' && <p>{labels.limited}</p>}
+            </li>
+          );
+        })}
+        {state !== 'bot' &&
+          (view?.chat?.messages ?? []).map((m) => (
+            <li key={m.messageId} className={m.authorType === 'client' ? 'self-end rounded-card bg-card-soft px-3 py-2 text-sm' : 'flex flex-col gap-1 text-sm'}>
+              {m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.support}</span>}
+              {m.authorType === 'client' && <span className="sr-only">{labels.you}: </span>}
+              <span className="whitespace-pre-wrap break-words">{m.body}</span>
+            </li>
+          ))}
+      </ol>
+      {state === 'staff' && number && (
+        <>
+          <p className="text-sm font-semibold" data-testid="site-chat-number">
+            {fill(labels.handedOff, { number: String(number) })}
+          </p>
+          <ChatBar number={number} labels={barLabels} locale={locale} timeZone={timeZone} request={request} headers={streamHeaders} />
+        </>
+      )}
+      {state === 'closed' ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-secondary-foreground">{labels.closed}</p>
+          <Button type="button" variant="secondary" onClick={() => writeToken(null)}>
+            {labels.restart}
+          </Button>
+        </div>
+      ) : (
+        <>
+          {errorText && (
+            <p role="alert" className="text-sm text-destructive-on-bg">
+              {errorText}
+            </p>
+          )}
+          <form onSubmit={send} className="flex flex-col gap-2">
+            <Label htmlFor="site-chat-text" className="sr-only">
+              {labels.message}
+            </Label>
+            <Textarea id="site-chat-text" name="text" required maxLength={2000} rows={3} onInput={typing} placeholder={labels.message} />
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={busy}>
+                {labels.send}
+              </Button>
+              {state === 'bot' && (
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => void handoff()} data-testid="site-chat-need-staff">
+                  {labels.needStaff}
+                </Button>
+              )}
+            </div>
+          </form>
+          {state === 'bot' && lastBot === undefined && (
+            <a href={helpHref} target="_blank" rel="noopener" className="text-sm text-link underline underline-offset-2">
+              {labels.helpLink}
+            </a>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

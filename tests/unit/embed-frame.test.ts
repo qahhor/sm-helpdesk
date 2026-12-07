@@ -6,9 +6,13 @@ import { embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath, refreshEmb
 const A = 'a'.repeat(32);
 const B = 'b'.repeat(32);
 
-test('список разрешённых сайтов применим только к странице публичного поиска', () => {
-  for (const locale of ['ru', 'uz', 'en']) expect(isSiteSearchPath(`/${locale}/embed/site-search`)).toBe(true);
-  for (const path of ['/ru/embed/report', '/api/embed/site-search', '/ru/embed/site-search/details', '/ru/embed/site-search-other']) expect(isSiteSearchPath(path)).toBe(false);
+test('список разрешённых сайтов применим только к странице публичного поиска и чату на сайте (C4)', () => {
+  for (const locale of ['ru', 'uz', 'en']) {
+    expect(isSiteSearchPath(`/${locale}/embed/site-search`)).toBe(true);
+    expect(isSiteSearchPath(`/${locale}/embed/site-chat`)).toBe(true);
+  }
+  for (const path of ['/ru/embed/report', '/ru/embed/chat', '/api/embed/site-search', '/ru/embed/site-search/details', '/ru/embed/site-search-other', '/ru/embed/site-chat/x'])
+    expect(isSiteSearchPath(path)).toBe(false);
 });
 
 afterEach(() => {

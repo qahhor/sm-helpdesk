@@ -43,12 +43,12 @@ async function recipientOf(messageId: string, userId: string): Promise<{ actor: 
   return { actor: { type: 'client', userId, orgId: row.orgId, orgRole: role }, number: row.number };
 }
 
-async function apply<C extends AiLinkChoice | 'not_helped'>(messageId: string, userId: string, choice: C): Promise<{ ok: true; number: number; choice: C } | Extract<AiLinkResult, { ok: false }>> {
+async function apply<C extends AiLinkChoice | 'not_helped' | 'pick'>(messageId: string, userId: string, choice: C, articleId?: string): Promise<{ ok: true; number: number; choice: C } | Extract<AiLinkResult, { ok: false }>> {
   if (!(await consumeRateLimit(`ai-link:${messageId}`, RATE_RULES.csatLinkPerTicket)).allowed) return { ok: false, code: 'rate_limited' };
   const target = await recipientOf(messageId, userId);
   if (!target) return { ok: false, code: 'link_invalid' };
   try {
-    await aiFeedback({ actor: target.actor }, { number: target.number, messageId, choice });
+    await aiFeedback({ actor: target.actor }, { number: target.number, messageId, choice, ...(articleId ? { articleId } : {}) });
   } catch (error) {
     if (!isHdtError(error)) throw error;
     if (error.code === 'transition_refused' || error.code === 'invalid_input') return { ok: false, code: 'already_done' };
@@ -93,4 +93,19 @@ export async function aiFeedbackByTelegram(userId: string, data: string): Promis
   const parsed = parseAiCallbackData(data, userId, secrets());
   if (!parsed) return { ok: false, code: 'link_invalid' };
   return apply(parsed.messageId, userId, parsed.choice);
+}
+
+/**
+ * Вариант уточняющего вопроса кнопкой в диалоге канала (веха C4, CH-44): номер варианта из данных кнопки, решение
+ * берётся из самого сообщения Теза. Права и проверки те же, что у кнопки портала (aiFeedback, выбор pick).
+ */
+export async function aiPickByChannel(userId: string, messageId: string, index: number): Promise<{ ok: true; number: number } | { ok: false; code: 'link_invalid' | 'expired' | 'already_done' | 'rate_limited' }> {
+  const parsed = z.strictObject({ userId: z.uuid(), messageId: z.uuid(), index: z.int().min(0).max(1) }).safeParse({ userId, messageId, index });
+  if (!parsed.success) return { ok: false, code: 'link_invalid' };
+  const [row] = await withActor(SYSTEM, (tx) => tx.select({ payload: ticketMessages.aiPayload }).from(ticketMessages).where(eq(ticketMessages.messageId, parsed.data.messageId)).limit(1));
+  const payload = row?.payload as { kind?: unknown; options?: { articleId?: unknown }[] } | null | undefined;
+  const articleId = payload?.kind === 'clarify' ? payload.options?.[parsed.data.index]?.articleId : undefined;
+  if (typeof articleId !== 'string') return { ok: false, code: 'link_invalid' };
+  const result = await apply(parsed.data.messageId, parsed.data.userId, 'pick', articleId);
+  return result.ok ? { ok: true, number: result.number } : result;
 }

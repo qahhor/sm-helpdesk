@@ -5,3 +5,6 @@ export { RESTRICTED_TOPICS, type RestrictedTopic } from '../topics';
 // Знания из кода (веха M8c): статусы, род записи и кто видит знания (FR-CODE-11).
 export { CODE_CHECK_ROLES, CODE_ENTRY_STATUSES, CODE_KINDS, CODE_READER_ROLES, type CodeEntryStatus, type CodeKind } from '../pref';
 export { CODE_TEMPLATE_LOCALES } from '../code/report';
+
+// Предел ответов Теза по виду канала (веха C4, ТЗ 19.10): виды каналов и общий предел для экрана настроек.
+export { AI_REPLY_CHANNELS, AI_REPLY_LIMIT } from '@/modules/hdt/pref';

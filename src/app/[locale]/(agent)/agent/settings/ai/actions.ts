@@ -2,8 +2,8 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { AI_PURPOSES, RESTRICTED_TOPICS } from '@/modules/hda/api/constants';
-import { isHdaError, liftAiCutoff, saveAiModels, saveAiSettings, saveCandidateSettings, saveKbAnswerSettings, saveRestrictedTopics } from '@/modules/hda/api/settings';
+import { AI_PURPOSES, AI_REPLY_CHANNELS, RESTRICTED_TOPICS } from '@/modules/hda/api/constants';
+import { isHdaError, liftAiCutoff, saveAiModels, saveAiReplyLimits, saveAiSettings, saveCandidateSettings, saveKbAnswerSettings, saveRestrictedTopics } from '@/modules/hda/api/settings';
 import { liftTriageFieldOff } from '@/modules/hda/api/triage';
 import { saveSpikeSettings } from '@/modules/hda/api/agent-jobs';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -94,4 +94,10 @@ export async function saveKbAnswerSettingsAction(form: FormData): Promise<void> 
       publicBudgetUsd: String(form.get('publicBudgetUsd') ?? ''),
     }),
   );
+}
+
+/** Предел ответов Теза по виду канала (веха C4, ТЗ 19.10). */
+export async function saveAiReplyLimitsAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  await run('replyLimits', () => saveAiReplyLimits(staff, Object.fromEntries(AI_REPLY_CHANNELS.map((c) => [c, String(form.get(c) ?? '')]))));
 }

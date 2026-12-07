@@ -4,7 +4,8 @@ import type { Tx } from '@/db/client';
 import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { HdtError } from '../error';
-import { AI_REPLY_LIMIT, type AiHandoffReason, type AiPayload, canTransition, type TicketStatus } from '../pref';
+import { readSettingTx } from '@/modules/hdc/api';
+import { AI_REPLY_LIMITS_SETTING, type AiHandoffReason, type AiPayload, aiReplyChannelOf, aiReplyLimitOf, canTransition, type TicketStatus } from '../pref';
 import { ticketEvents, ticketMessages, tickets } from '../schema';
 import { nextWorkStart } from '../sla';
 import { type AiNoticeMail, notifyTicketTx } from './notify';
@@ -92,6 +93,8 @@ export async function postAiMessageTx(
      * (фрагмент для AI, веха K4): письмо без ссылки на неё.
      */
     mail?: { solutionTitle: string; lines: string[]; linked?: boolean };
+    /** Заголовки двух вариантов уточняющего вопроса для канала (веха C4, CH-44): из опубликованных решений. */
+    clarifyTitles?: string[];
     /**
      * Передача сотруднику сразу после ответа в той же транзакции (точный ответ при P1, FR-AI-07; долг M5b M4): статус
      * "Ждём вашего ответа" не ставится, обращение у сотрудника. Сбой между ответом и передачей невозможен.
@@ -136,6 +139,8 @@ export async function postAiMessageTx(
         ...(input.mail.linked === false ? { linked: false } : {}),
       },
     });
+  if (input.payload.kind === 'clarify' && input.clarifyTitles?.length === 2)
+    await notifyTicketTx(tx, { ticketId: t.ticketId, kind: 'ai_clarify', actorUserId: null, messageId: message!.messageId, aiClarify: { titles: input.clarifyTitles } });
   if (input.thenHandoff) await handoffTx(tx, { ticketId: t.ticketId, now: input.now, ...input.thenHandoff });
   return message!.messageId;
 }
@@ -143,9 +148,24 @@ export async function postAiMessageTx(
 /** Передача, которая идёт сразу за сообщением помощника в той же транзакции. */
 export type ThenHandoff = { reason: AiHandoffReason; questionIds: readonly string[]; locale: string };
 
+/**
+ * Предел ответов помощника на обращение по виду канала последнего сообщения клиента (веха C4, 19.10): из настройки
+ * ai.reply_limits, иначе 3. Нового сообщения клиента ещё нет: канал самого обращения.
+ */
+export async function aiReplyLimitTx(tx: Tx, ticketId: string): Promise<number> {
+  const [last] = await tx
+    .select({ source: ticketMessages.source })
+    .from(ticketMessages)
+    .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.authorType, 'client')))
+    .orderBy(sql`${ticketMessages.createdOn} desc`)
+    .limit(1);
+  const source = last?.source ?? (await tx.select({ source: tickets.source }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.source;
+  return aiReplyLimitOf(await readSettingTx(tx, AI_REPLY_LIMITS_SETTING), aiReplyChannelOf(source));
+}
+
 /** Помощник может написать: активен, ответов меньше трёх, нет другого ответа и нового сообщения клиента (решение 5, I2). */
 async function assertCanPostTx(tx: Tx, t: Locked, input: { expectReplyCount?: number; expectLastClientMessageId?: string | null }): Promise<void> {
-  if (t.aiState !== 'active' || t.aiReplyCount >= AI_REPLY_LIMIT) throw new HdtError('transition_refused');
+  if (t.aiState !== 'active' || t.aiReplyCount >= (await aiReplyLimitTx(tx, t.ticketId))) throw new HdtError('transition_refused');
   // Второе задание на то же обращение уже ответило, пока это ждало модель: второго ответа нет (решение 5).
   if (input.expectReplyCount !== undefined && t.aiReplyCount !== input.expectReplyCount) throw new HdtError('transition_refused');
   if (input.expectLastClientMessageId !== undefined && (await lastClientMessageIdTx(tx, t.ticketId)) !== input.expectLastClientMessageId) throw new HdtError('transition_refused');
@@ -263,6 +283,8 @@ export type FirstLineTicket = {
   status: TicketStatus;
   aiState: string;
   aiReplyCount: number;
+  /** Предел ответов по виду канала (веха C4, 19.10). */
+  aiReplyLimit: number;
   createdOn: Date;
   /** Публичные сообщения клиента после последнего сообщения помощника, по порядку. Сотрудников, системы и заметок нет. */
   clientMessages: string[];
@@ -304,7 +326,7 @@ export async function firstLineTicketTx(tx: Tx, ticketId: string): Promise<First
   const lastAi = rows.map((r) => r.authorType).lastIndexOf('ai');
   const clientMessages = rows.slice(lastAi + 1).filter((r) => r.authorType === 'client' && !r.isInternal).map((r) => r.body);
   const lastClient = rows.filter((r) => r.authorType === 'client' && !r.isInternal).at(-1);
-  return { ...t, clientMessages, hasAiMessage: lastAi >= 0, lastClientMessageId: lastClient?.messageId ?? null };
+  return { ...t, clientMessages, hasAiMessage: lastAi >= 0, lastClientMessageId: lastClient?.messageId ?? null, aiReplyLimit: await aiReplyLimitTx(tx, ticketId) };
 }
 
 /**

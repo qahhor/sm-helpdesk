@@ -22,7 +22,7 @@ import {
 import { recordSolutionFeedback } from '@/modules/hdk/api/client';
 import { recordSuggestNotHelped, recordSuggestTicket, suggestForClient } from '@/modules/hdk/api/suggest';
 import { SUGGEST_QUERY_MAX } from '@/modules/hdk/pref';
-import { aiFeedbackByChannel } from '@/modules/hdt/api/ai-link';
+import { aiFeedbackByChannel, aiPickByChannel } from '@/modules/hdt/api/ai-link';
 import { createTicketForClient, isHdtError } from '@/modules/hdt/api';
 import { type ForwardOption, forwardOptionsOfTelegram, searchForwardOptions, staffContextOfTelegram } from '@/modules/hdu/api/forward';
 import type { StaffContext } from '@/modules/hdc/api';
@@ -638,7 +638,7 @@ async function runChoice(ctx: Ctx, sender: Sender): Promise<InboundResult> {
 
 const DEFLECT_RE = new RegExp(`^${DEFLECT_PREFIX}(h|n):([0-9]{1,9}):([0-9a-f-]{36})$`);
 const IMPACT_RE = new RegExp(`^${IMPACT_PREFIX}(blocker|major|minor|question):([0-9a-f-]{36})$`);
-const AI_RE = new RegExp(`^${AI_PREFIX}(h|n|s):([0-9a-f-]{36})$`);
+const AI_RE = new RegExp(`^${AI_PREFIX}(h|n|s|p0|p1):([0-9a-f-]{36})$`);
 
 /** Ждущие сообщения диалога, если нажатая кнопка относится к текущему ожиданию; иначе null ("выбор устарел"). */
 async function waitingFor(ctx: Ctx, anchor: string): Promise<Row[] | null> {
@@ -697,8 +697,13 @@ async function runImpact(ctx: Ctx, sender: Sender, data: string): Promise<Inboun
 async function runAiButton(ctx: Ctx, sender: Sender, data: string): Promise<InboundResult> {
   const match = AI_RE.exec(data);
   if (!match) return finish(ctx, 'ignored');
-  const [, code, messageId] = match as unknown as [string, 'h' | 'n' | 's', string];
+  const [, code, messageId] = match as unknown as [string, 'h' | 'n' | 's' | 'p0' | 'p1', string];
   if (sender.state === 'guest') return finish(ctx, 'button', [{ notice: 'ai_result', result: 'invalid' }], sender);
+  // Вариант уточняющего вопроса (веха C4, CH-44): ответ решением уйдёт в диалог тем же путём, что ответ Теза.
+  if (code === 'p0' || code === 'p1') {
+    const picked = await aiPickByChannel(sender.userId, messageId, code === 'p0' ? 0 : 1);
+    return picked.ok ? finish(ctx, 'button') : finish(ctx, 'button', [{ notice: 'ai_result', result: picked.code === 'already_done' ? 'already' : 'invalid' }], sender);
+  }
   const result = await aiFeedbackByChannel(sender.userId, messageId, code === 'h' ? 'helped' : code === 'n' ? 'not_helped' : 'need_staff');
   const shown = result.ok ? (result.choice === 'helped' ? 'helped' : result.choice === 'not_helped' ? 'not_helped' : 'need_staff') : result.code === 'already_done' ? 'already' : 'invalid';
   return finish(ctx, 'button', [{ notice: 'ai_result', result: shown }], sender);

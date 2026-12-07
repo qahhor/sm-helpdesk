@@ -34,4 +34,4 @@ export function scriptTestChannel(...results: SendResult[]): void {
 }
 
 // WhatsApp Cloud API в памяти (веха C5): клиент, подпись тела и разбор для тестов.
-export { MemoryWhatsApp, setWhatsAppForTests, signatureOf } from './whatsapp';
+export { MemoryWhatsApp, setWhatsAppForTests, signatureOf, WhatsAppError } from './whatsapp';

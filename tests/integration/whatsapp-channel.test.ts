@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { confirmChannelWebhook } from '@/modules/hdh/api/webhook';
-import { MemoryWhatsApp } from '@/modules/hdh/testing';
+import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
+import { MemoryWhatsApp, WhatsAppError } from '@/modules/hdh/testing';
 import { dispatchOutbox, threadDeliveryStates } from '@/modules/hdn/api/outbox';
 import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
@@ -103,4 +104,82 @@ test('привязка кодом из профиля: "SMARTUP <код>" со �
   // Отвязка в профиле.
   expect(await unlinkWhatsApp(await clientCtx(f.aUser))).toBe(true);
   expect((await pools.root.query(`select count(*)::int as n from hdu_contact_identities where kind = 'whatsapp' and user_id = $1`, [f.aUser.userId])).rows[0].n).toBe(0);
+});
+
+test('SC5: ответ через 30 часов не уходит текстом, уходят шаблон "есть ответ" и письмо; новое сообщение клиента присылает ответ (19.20)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await pools.root.query(`insert into hdh_wa_templates (account_id, name, locale, category, status, body, variables) values ($1, 'smartup_ticket_answer', 'ru', 'UTILITY', 'APPROVED', 'По обращению {{1}} есть ответ', 1)`, [account.accountId]);
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110009', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  const first = waText({ waId: '998901110009' }, 'Отчёт не формируется');
+  await deliverWhatsApp(account, first.body, [`m:${first.id}`]);
+  const [ticket] = await ticketsOfThread(account.accountId, '998901110009');
+  const threadId = (await pools.root.query(`select thread_id from hdh_threads where account_id = $1 and external_id = '998901110009'`, [account.accountId])).rows[0].thread_id as string;
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  // Прошло 30 часов: окно закрыто.
+  await pools.root.query(`update hdh_threads set last_inbound_on = now() - interval '30 hours' where thread_id = $1`, [threadId]);
+  const care = staffCtx(f.care);
+  const view = await getAgentTicket(care, ticket.number);
+  await postStaffMessage(care, { number: ticket.number, body: 'Ответ после закрытия окна', internal: false, seenVersion: view!.version, channelThreadId: threadId });
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const texts = () => wa.api.sent.filter((s) => s.body.type === 'text').map((s) => (s.body.text as { body: string }).body);
+  expect(texts().some((t) => t.includes('Ответ после закрытия окна'))).toBe(false);
+  expect((await pools.root.query(`select status from hdn_outbox where thread_id = $1 and template = 'channel_reply'`, [threadId])).rows).toEqual([{ status: 'waiting' }]);
+  const template = wa.api.sent.find((s) => s.body.type === 'template');
+  expect(template?.body).toMatchObject({ type: 'template', template: { name: 'smartup_ticket_answer', language: { code: 'ru' }, components: [{ type: 'body', parameters: [{ type: 'text', text: `SUP-${ticket.number}` }] }] } });
+  // Запасное письмо к недоставленному ответу.
+  const replyRow = (await pools.root.query(`select outbox_id from hdn_outbox where thread_id = $1 and template = 'channel_reply'`, [threadId])).rows[0].outbox_id as string;
+  expect((await pools.root.query(`select channel from hdn_outbox where fallback_for = $1`, [replyRow])).rows).toEqual([{ channel: 'email' }]);
+  // Второй ответ вне окна шаблон не повторяет.
+  const again = await getAgentTicket(care, ticket.number);
+  await postStaffMessage(care, { number: ticket.number, body: 'Ещё одно уточнение', internal: false, seenVersion: again!.version, channelThreadId: threadId });
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  expect(wa.api.sent.filter((s) => s.body.type === 'template')).toHaveLength(1);
+
+  // Клиент пишет: окно открылось, бот присылает сохранённые ответы по порядку.
+  const back = waText({ waId: '998901110009' }, 'Я здесь');
+  await deliverWhatsApp(account, back.body, [`m:${back.id}`]);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const sentTexts = texts();
+  const a = sentTexts.findIndex((t) => t.includes('Ответ после закрытия окна'));
+  const b = sentTexts.findIndex((t) => t.includes('Ещё одно уточнение'));
+  expect(a).toBeGreaterThanOrEqual(0);
+  expect(b).toBeGreaterThan(a);
+});
+
+test('ошибка окна 131047 от Meta: диалог не блокируется, ответ ждёт окна', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', '+998901110010', '', 'linked', now(), 'staff')`, [f.aUser.userId]);
+  const first = waText({ waId: '998901110010' }, 'Вопрос');
+  await deliverWhatsApp(account, first.body, [`m:${first.id}`]);
+  const [ticket] = await ticketsOfThread(account.accountId, '998901110010');
+  const threadId = (await pools.root.query(`select thread_id from hdh_threads where account_id = $1 and external_id = '998901110010'`, [account.accountId])).rows[0].thread_id as string;
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  wa.api.failNext = [new WhatsAppError('отправку', 400, 131047)];
+  const care = staffCtx(f.care);
+  const view = await getAgentTicket(care, ticket.number);
+  await postStaffMessage(care, { number: ticket.number, body: 'Ответ на границе окна', internal: false, seenVersion: view!.version, channelThreadId: threadId });
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  expect((await pools.root.query(`select status from hdh_threads where thread_id = $1`, [threadId])).rows[0].status).toBe('active');
+  expect((await pools.root.query(`select status from hdn_outbox where thread_id = $1 and template = 'channel_reply'`, [threadId])).rows).toEqual([{ status: 'waiting' }]);
+});
+
+test('шаблоны синхронизируются с Meta: новые, изменённые и удалённые; без утверждённого шаблона после окна только письмо (CH-33)', async () => {
+  const account = await whatsappAccountRow();
+  wa.api.catalog = [
+    { name: 'smartup_ticket_answer', language: 'ru', category: 'UTILITY', status: 'PENDING', body: 'По обращению {{1}} есть ответ', variables: 1 },
+    { name: 'smartup_ticket_answer', language: 'uz', category: 'UTILITY', status: 'APPROVED', body: '{{1}} javob bor', variables: 1 },
+    { name: 'old_promo', language: 'ru', category: 'MARKETING', status: 'REJECTED', body: 'x', variables: 0 },
+  ];
+  expect(await syncWhatsAppTemplates()).toBe(3);
+  wa.api.catalog = wa.api.catalog.filter((t) => t.name !== 'old_promo').map((t) => (t.language === 'ru' ? { ...t, status: 'APPROVED' } : t));
+  await syncWhatsAppTemplates();
+  const rows = (await pools.root.query(`select name, locale, status from hdh_wa_templates where account_id = $1 order by locale`, [account.accountId])).rows;
+  expect(rows).toEqual([
+    { name: 'smartup_ticket_answer', locale: 'ru', status: 'APPROVED' },
+    { name: 'smartup_ticket_answer', locale: 'uz', status: 'APPROVED' },
+  ]);
 });

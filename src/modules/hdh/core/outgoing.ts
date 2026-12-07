@@ -5,7 +5,7 @@ import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import type { AiChannelAnswer, ReplyChannels, ThreadOutboxRow, ThreadSender, ThreadSendOutcome } from '@/modules/hdc/api';
-import { enqueueThreadTx } from '@/modules/hdn/api/outbox';
+import { enqueueThreadTx, threadNoticeSinceTx } from '@/modules/hdn/api/outbox';
 import { messageForChannel, replyFilesForChannel } from '@/modules/hdt/api/channel-intake';
 import { channelOwnerInTx } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
@@ -15,8 +15,8 @@ import uz from '../../../../messages/uz.json';
 import type { OutboundFile, OutboundMessage } from '../adapter';
 import { adapterFor } from '../adapters';
 import { type ChannelNotice, type NoticeText, noticeText } from '../notice-text';
-import { AI_PREFIX, CHANNEL_OF_KIND, IDENTITY_OF_KIND, MESSAGING_KINDS, type MessagingKind, type OutboxChannel, type UnavailableReason } from '../pref';
-import { channelAccounts, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
+import { AI_PREFIX, CHANNEL_OF_KIND, IDENTITY_OF_KIND, MESSAGING_KINDS, WA_ANSWER_TEMPLATE, type MessagingKind, type OutboxChannel, type UnavailableReason } from '../pref';
+import { channelAccounts, channelMessageRefs, channelThreads, ticketChannelLinks, waTemplates } from '../schema';
 
 // Модуль hdh, слой core: исходящие в канал (ТЗ 19.6 "куда уходит ответ"; CH-11, CH-17; план C0, решения 12, 13, 15).
 // Ответ сотрудника всегда сохранён в портале; в канал уходит, только если сотрудник выбрал доступный канал. Строка
@@ -26,6 +26,37 @@ import { channelAccounts, channelMessageRefs, channelThreads, ticketChannelLinks
 const MESSAGES = { ru, uz, en } as const;
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.send' };
 const isMessaging = (kind: string): kind is MessagingKind => (MESSAGING_KINDS as readonly string[]).includes(kind);
+
+// --- Суточное окно WhatsApp (веха C5; 19.8, SC5) ---
+
+/**
+ * Шаблон "есть ответ" к ответу, который ждёт окна: один на обращение, пока клиент снова не написал (иначе каждый
+ * ответ сотрудника вне окна стоил бы отдельного платного шаблона).
+ */
+async function askForWindow(row: ThreadOutboxRow, thread: { threadId: string; lastInboundOn: Date | null }): Promise<void> {
+  if (!row.ticketId || !row.messageId) return;
+  const ticketId = row.ticketId;
+  const reply = await messageForChannel(SYSTEM, row.messageId, ticketId);
+  if (!reply) return;
+  const number = reply.number;
+  await withActor(SYSTEM, async (tx) => {
+    if (await threadNoticeSinceTx(tx, { threadId: thread.threadId, ticketId, notice: 'wa_has_answer', since: thread.lastInboundOn })) return;
+    const payload: ChannelNotice = { notice: 'wa_has_answer', number };
+    await enqueueThreadTx(tx, { channel: 'whatsapp', threadId: thread.threadId, template: 'channel_notice', payload: payload as unknown as Record<string, unknown>, ticketId, locale: (row.locale as 'ru' | 'uz' | 'en' | null) ?? 'ru' });
+  });
+}
+
+/** Язык утверждённого шаблона "есть ответ": язык клиента, иначе русский. Не утверждён ни на одном: null. */
+async function approvedTemplateLanguage(accountId: string, locale: string): Promise<string | null> {
+  const rows = await withActor(SYSTEM, (tx) =>
+    tx
+      .select({ locale: waTemplates.locale })
+      .from(waTemplates)
+      .where(and(eq(waTemplates.accountId, accountId), eq(waTemplates.name, WA_ANSWER_TEMPLATE), eq(waTemplates.status, 'APPROVED'))),
+  );
+  const languages = rows.map((r) => r.locale);
+  return languages.find((l) => l === locale || l.startsWith(`${locale}_`)) ?? languages.find((l) => l === 'ru' || l.startsWith('ru_')) ?? null;
+}
 
 // --- Выбор канала в поле ответа (19.14) ---
 
@@ -279,6 +310,21 @@ export const threadSenderImpl: ThreadSender = {
     if (thread.status !== 'active') return { kind: 'blocked', reason: `thread_${thread.status}` };
     const locale = row.locale ?? 'ru';
     const hubUrl = getEnv().HUB_URL;
+    // Суточное окно (WhatsApp, веха C5; 19.8, 19.20, CH-32): вне окна свободный текст не уходит никогда. Ответ ждёт
+    // нового сообщения клиента, вместо него шаблон "есть ответ" (и запасное письмо очереди); прочие сообщения бота
+    // пропускаются. Окно считается от последнего сообщения клиента в этом диалоге.
+    const windowHours = adapter.capabilities.replyWindowHours;
+    const windowOpen = !windowHours || (thread.lastInboundOn !== null && Date.now() - thread.lastInboundOn.getTime() < windowHours * 3_600_000);
+    if (!windowOpen && notice?.notice !== 'wa_has_answer') {
+      if (row.template !== 'channel_reply' || !row.ticketId) return { kind: 'skipped' };
+      await askForWindow(row, thread);
+      return { kind: 'wait' };
+    }
+    let templateLanguage: string | null = null;
+    if (notice?.notice === 'wa_has_answer') {
+      templateLanguage = await approvedTemplateLanguage(account.accountId, locale);
+      if (!templateLanguage) return { kind: 'skipped' };
+    }
     let message: NoticeText & { files?: OutboundFile[] };
     if (row.template === 'channel_reply') {
       if (!row.messageId || !row.ticketId) return { kind: 'skipped' };
@@ -330,6 +376,7 @@ export const threadSenderImpl: ThreadSender = {
       // Клавиатура меню только у канала, который её показывает (веха C1, решение 6).
       ...(message.keyboard && adapter.capabilities.keyboard ? { keyboard: message.keyboard } : {}),
       ...(message.files?.length && adapter.capabilities.sendFileMb ? { files: message.files } : {}),
+      ...(message.template && templateLanguage ? { template: { name: message.template.name, language: templateLanguage, params: message.template.params } } : {}),
       idempotencyKey: row.outboxId,
     };
     const result = await adapter.send(account, out);
@@ -351,6 +398,12 @@ export const threadSenderImpl: ThreadSender = {
       return { kind: 'sent', externalId: `thread-${row.outboxId}` };
     }
     if (result.kind === 'retry') return { kind: 'retry', retryAfterMs: result.retryAfterMs };
+    // Канал сам сказал, что окно закрыто (WhatsApp 131047): диалог не блокируется, ответ ждёт окна.
+    if (result.kind === 'blocked' && result.reason === 'window_closed') {
+      if (row.template !== 'channel_reply' || !row.ticketId) return { kind: 'skipped' };
+      await askForWindow(row, thread);
+      return { kind: 'wait' };
+    }
     if (result.kind === 'blocked') {
       await withActor(SYSTEM, (tx) => tx.update(channelThreads).set({ status: 'blocked', statusReason: result.reason.slice(0, 200) }).where(eq(channelThreads.threadId, thread.threadId)));
       return { kind: 'blocked', reason: result.reason };

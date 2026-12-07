@@ -15,6 +15,8 @@ export {
   type OncallSender,
   type OutboxItem,
   recordDelivery,
+  releaseWaitingTx,
+  threadNoticeSinceTx,
   type ThreadItem,
   threadDeliveryStates,
   undeliveredMessages,

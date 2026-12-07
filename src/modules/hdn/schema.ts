@@ -7,7 +7,7 @@ import { stampColumns } from '@/db/columns';
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
 
-export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped';
+export type OutboxStatus = 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped' | 'waiting';
 /** Канал строки очереди: почта, Telegram и каналы этапа 3 (миграция 0261). */
 export type OutboxChannel = 'email' | 'telegram' | 'whatsapp' | 'webchat' | 'test';
 

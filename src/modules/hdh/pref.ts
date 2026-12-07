@@ -137,3 +137,12 @@ export type VisitorTurn =
   | { kind: 'visitor'; at: string; text: string }
   | { kind: 'bot'; at: string; status: 'pending' | 'no_answer' | 'limited'; answerId?: string; pollToken?: string; articles: VisitorArticle[] }
   | { kind: 'rating'; at: string; answerId: string; helped: boolean };
+
+// --- WhatsApp (веха C5; ТЗ 19.8; план C5, решения 3-5; решение 0270). ---
+
+/** Служебный шаблон "есть ответ" в кабинете Meta (ответ владельца 0270, п. 1): одна переменная, номер обращения. */
+export const WA_ANSWER_TEMPLATE = 'smartup_ticket_answer';
+/** После нового сообщения клиента уходят не больше трёх последних ждущих ответов (решение 4 плана C5). */
+export const WA_RELEASE_MAX = 3;
+/** Ждущий ответ старше 30 дней не отправляется: он есть в портале и в письме. */
+export const WA_WAIT_MAX_DAYS = 30;

@@ -2171,7 +2171,8 @@
             "delivered": "Delivered",
             "failed": "Not delivered",
             "skipped": "Skipped",
-            "read": "Read"
+            "read": "Read",
+            "waiting": "Waiting for the WhatsApp window"
           },
           "kinds": {
             "review": "On review",
@@ -7996,7 +7997,8 @@
       "aiClarify": "Please tell me which one is closer to your question:",
       "waLinked": "WhatsApp is linked to the account of {name}. You will now see your requests and support replies here.",
       "waLinkInvalid": "The link code did not match or has expired. Get a new one in the portal profile: Contact channels.",
-      "waLinkTaken": "This WhatsApp number is already linked to another account. Unlink it there or contact support."
+      "waLinkTaken": "This WhatsApp number is already linked to another account. Unlink it there or contact support.",
+      "waHasAnswer": "There is a reply from Smartup support on your request {number}. Write to us here to read it."
     },
     "site": {
       "summary": {

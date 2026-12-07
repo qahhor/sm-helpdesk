@@ -100,6 +100,46 @@ export type ThreadItem = {
   locale?: Locale;
 };
 
+/**
+ * Окно канала снова открыто (WhatsApp: клиент написал, веха C5, SC5): ждущие ответы диалога возвращаются в очередь по
+ * порядку, не больше max последних и не старше maxAgeDays; остальные пропускаются (они есть в портале и в письме).
+ * Возвращает число выпущенных.
+ */
+/** Есть ли в диалоге сообщение бота этого вида по обращению после момента since (WhatsApp: шаблон "есть ответ"). */
+export async function threadNoticeSinceTx(tx: Tx, input: { threadId: string; ticketId: string; notice: string; since: Date | null }): Promise<boolean> {
+  const rows = await tx
+    .select({ outboxId: outbox.outboxId })
+    .from(outbox)
+    .where(
+      and(
+        eq(outbox.threadId, input.threadId),
+        eq(outbox.ticketId, input.ticketId),
+        eq(outbox.template, 'channel_notice'),
+        sql`${outbox.payload} ->> 'notice' = ${input.notice}`,
+        ...(input.since ? [gt(outbox.createdOn, input.since)] : []),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+export async function releaseWaitingTx(tx: Tx, threadId: string, opts: { max: number; maxAgeDays: number }): Promise<number> {
+  const waiting = await tx
+    .select({ outboxId: outbox.outboxId, createdOn: outbox.createdOn })
+    .from(outbox)
+    .where(and(eq(outbox.threadId, threadId), eq(outbox.status, 'waiting')))
+    .orderBy(asc(outbox.createdOn), asc(outbox.outboxId))
+    .limit(200);
+  if (waiting.length === 0) return 0;
+  const border = Date.now() - opts.maxAgeDays * 86_400_000;
+  const fresh = waiting.filter((w) => w.createdOn.getTime() >= border);
+  const release = fresh.slice(-opts.max).map((w) => w.outboxId);
+  const drop = waiting.map((w) => w.outboxId).filter((id) => !release.includes(id));
+  if (release.length > 0) await tx.update(outbox).set({ status: 'queued', nextAttemptOn: sql`now()`, lastError: null }).where(inArray(outbox.outboxId, release));
+  if (drop.length > 0) await tx.update(outbox).set({ status: 'skipped', lastError: 'window_expired' }).where(inArray(outbox.outboxId, drop));
+  return release.length;
+}
+
 export async function enqueueThreadTx(tx: Tx, item: ThreadItem): Promise<string> {
   // Идентификатор задаёт база (uuidv7, растёт в пределах сеанса): строки одной транзакции с одинаковым created_on уходят
   // в порядке постановки, "создано обращение" раньше "файл слишком большой" (проверка C0). Строку ставят только
@@ -139,7 +179,9 @@ type Outcome =
   /** Канал просит подождать: попытка не тратится (19.7). */
   | { kind: 'retry'; retryAfterMs: number }
   /** Канал больше не доставит в диалог: без повторов, причина видна сотруднику. */
-  | { kind: 'blocked'; reason: string };
+  | { kind: 'blocked'; reason: string }
+  /** Ответ ждёт окна канала (WhatsApp, веха C5): строка в waiting, запасное письмо уходит как к недоставленной. */
+  | { kind: 'wait' };
 
 /** Код ошибки без адреса, темы и текста письма (проверка main, Q16). */
 function errorCode(error: unknown): string {
@@ -488,6 +530,9 @@ async function sendRow(actor: SystemActor, now: Date, row: Row, email: EmailProv
         .update(outbox)
         .set({ attempts: sql`greatest(${outbox.attempts} - 1, 0)`, lastError: 'retry_after', nextAttemptOn: new Date(now.getTime() + pause) })
         .where(queuedRow);
+    } else if (outcome.kind === 'wait') {
+      result.skipped++;
+      await tx.update(outbox).set({ status: 'waiting', attempts: sql`greatest(${outbox.attempts} - 1, 0)`, lastError: 'window_closed' }).where(queuedRow);
     } else if (outcome.kind === 'blocked') {
       result.failed++;
       await tx.update(outbox).set({ status: 'failed', lastError: outcome.reason.slice(0, 500) }).where(queuedRow);

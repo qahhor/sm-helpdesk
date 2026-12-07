@@ -5,7 +5,7 @@ import en from '../../../messages/en.json';
 import ru from '../../../messages/ru.json';
 import uz from '../../../messages/uz.json';
 import type { MenuButton, OutboundButton } from './adapter';
-import { CHOICE_PREFIX, DEFLECT_PREFIX, FORWARD_PREFIX, IMPACT_PREFIX } from './pref';
+import { CHOICE_PREFIX, DEFLECT_PREFIX, FORWARD_PREFIX, IMPACT_PREFIX, WA_ANSWER_TEMPLATE } from './pref';
 
 // Модуль hdh: тексты бота в диалоге канала (веха C0). Строки только из messages/*.json (channels.bot), язык
 // отправителя, иначе язык обращения. Тема обращения это текст клиента: она обрезается и идёт без переводов строк.
@@ -47,6 +47,8 @@ export type ChannelNotice =
   | { notice: 'wa_linked'; name: string }
   | { notice: 'wa_link_invalid' }
   | { notice: 'wa_link_taken' }
+  // Шаблон "есть ответ" вне суточного окна WhatsApp (веха C5, SC5, CH-32).
+  | { notice: 'wa_has_answer'; number: number }
   | { notice: 'phone_not_own' }
   // Пересылка от сотрудника (CH-29; решение 12).
   | { notice: 'staff_help' }
@@ -92,7 +94,14 @@ function shortTitle(title: string): string {
   return chars.length > TITLE_MAX ? `${chars.slice(0, TITLE_MAX - 1).join('')}…` : flat;
 }
 
-export type NoticeText = { text: string; buttons?: OutboundButton[]; link?: { text: string; url: string }; keyboard?: { rows: MenuButton[][] } | 'remove' };
+export type NoticeText = {
+  text: string;
+  buttons?: OutboundButton[];
+  link?: { text: string; url: string };
+  keyboard?: { rows: MenuButton[][] } | 'remove';
+  /** Утверждённый шаблон WhatsApp вместо текста (веха C5): название и значения переменных; язык подставляет отправитель. */
+  template?: { name: string; params: string[] };
+};
 
 const MENU_KEYS = { new: 'menuNew', my: 'menuMy', help: 'menuHelp' } as const;
 
@@ -190,6 +199,8 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
       return { text: t('waLinkInvalid'), link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/settings/channels` } };
     case 'wa_link_taken':
       return { text: t('waLinkTaken') };
+    case 'wa_has_answer':
+      return { text: t('waHasAnswer', { number: `SUP-${notice.number}` }), template: { name: WA_ANSWER_TEMPLATE, params: [`SUP-${notice.number}`] } };
     case 'phone_not_own':
       return { text: t('phoneNotOwn') };
     case 'staff_help':

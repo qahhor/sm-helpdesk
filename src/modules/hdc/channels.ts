@@ -25,7 +25,9 @@ export type ThreadSendOutcome =
   | { kind: 'sent'; externalId: string }
   | { kind: 'retry'; retryAfterMs: number }
   | { kind: 'blocked'; reason: string }
-  | { kind: 'skipped' };
+  | { kind: 'skipped' }
+  /** Ответ ждёт окна канала (WhatsApp вне суточного окна, веха C5): строка в waiting до нового сообщения клиента. */
+  | { kind: 'wait' };
 
 export interface ThreadSender {
   send(row: ThreadOutboxRow): Promise<ThreadSendOutcome>;

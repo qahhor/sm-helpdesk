@@ -7,7 +7,7 @@ import { resolveLocale } from '@/i18n/resolve-locale';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, enqueue, rateKey, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { enqueueThreadTx, markThreadDeliveryTx, wakeOutbox } from '@/modules/hdn/api/outbox';
+import { enqueueThreadTx, markThreadDeliveryTx, releaseWaitingTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import {
   appendChannelMessage,
   CHANNEL_FILES_MAX,
@@ -58,6 +58,8 @@ import {
   SOURCE_OF_KIND,
   STALE_EVENT_MS,
   TITLE_MAX,
+  WA_RELEASE_MAX,
+  WA_WAIT_MAX_DAYS,
 } from '../pref';
 import { channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 import { accountById } from './accounts';
@@ -155,6 +157,11 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   }
   // "Поделиться номером" (веха C1, CH-08, CH-15): до опознания, совпадение номера меняет привязку отправителя.
   if (ev.kind === 'contact') return runContact(ctx);
+  // Клиент написал в WhatsApp: окно открылось, ждущие ответы этого диалога снова в очереди (веха C5, SC5, шаг 4).
+  if (messaging.kind === 'whatsapp_number') {
+    const released = await withActor(system, (tx) => releaseWaitingTx(tx, thread.threadId, { max: WA_RELEASE_MAX, maxAgeDays: WA_WAIT_MAX_DAYS }));
+    if (released > 0) await wakeOutbox();
+  }
   // Код привязки из профиля (веха C5, план C5, решение 2): "SMARTUP <код>" со своего WhatsApp.
   if (messaging.kind === 'whatsapp_number' && ev.kind === 'text') {
     const code = WA_LINK_RE.exec((ev.text ?? '').trim())?.[1];

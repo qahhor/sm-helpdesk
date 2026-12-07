@@ -9,6 +9,7 @@ import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHost
 import { cleanupInbound, cleanupOutbox } from '@/modules/hdn/api/maintenance';
 import { cleanupInbound as cleanupChannelInbound, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
 import { purgeVisitorSessions } from '@/modules/hdh/api/visitor-staff';
+import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
 import { runAiBudget } from '@/modules/hda/api/budget';
@@ -558,6 +559,13 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('channel_inbound', 'события каналов старше 30 суток', () => cleanupChannelInbound(system, new Date())),
       // Сессии посетителей чата на сайте: через 30 суток после срока и после отметки "Спам" (веха C4, решение 11).
       step('visitor_sessions', 'сессии посетителей сайта', () => purgeVisitorSessions(system, new Date())),
+      // Шаблоны WhatsApp из кабинета Meta раз в сутки (веха C5, CH-33): ночной шаг, без номера ничего не делает.
+      {
+        step: 'whatsapp_templates',
+        run: async () => {
+          await syncWhatsAppTemplates();
+        },
+      },
       // Разобранные события предметной области хранятся 30 суток (план M8, задача 2).
       step('domain_events', 'разобранные события старше 30 суток', () => cleanupDomainEvents(system)),
       // Срабатывания правил автоматизации хранятся 90 суток (план M8, задача 3).

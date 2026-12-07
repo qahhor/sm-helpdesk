@@ -2171,7 +2171,8 @@
             "delivered": "Yetkazildi",
             "failed": "Yetkazilmadi",
             "skipped": "O'tkazib yuborildi",
-            "read": "O'qildi"
+            "read": "O'qildi",
+            "waiting": "WhatsApp oynasini kutmoqda"
           },
           "kinds": {
             "review": "Tekshiruvda",
@@ -7996,7 +7997,8 @@
       "aiClarify": "Iltimos, aniqlashtiring, savolingizga qaysi biri yaqinroq:",
       "waLinked": "WhatsApp {name} hisobiga bog'landi. Endi bu yerda murojaatlaringiz va qo'llab-quvvatlash javoblarini ko'rasiz.",
       "waLinkInvalid": "Bog'lash kodi mos kelmadi yoki eskirgan. Portal profilida yangisini oling: Aloqa kanallari.",
-      "waLinkTaken": "Bu WhatsApp raqami boshqa hisobga bog'langan. Uni o'sha yerda uzing yoki qo'llab-quvvatlashga murojaat qiling."
+      "waLinkTaken": "Bu WhatsApp raqami boshqa hisobga bog'langan. Uni o'sha yerda uzing yoki qo'llab-quvvatlashga murojaat qiling.",
+      "waHasAnswer": "{number} murojaatingiz bo'yicha Smartup qo'llab-quvvatlash xizmatidan javob bor. Uni o'qish uchun shu yerga yozing."
     },
     "site": {
       "summary": {

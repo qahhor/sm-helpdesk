@@ -40,7 +40,9 @@ test('лишний индекс по сроку решения убран, ин�
   expect(all.hdt_tickets_i29).toMatch(/\(knowledge_article_id\) WHERE \(knowledge_article_id IS NOT NULL\)/);
   // Живые чаты по линии и исполнителю (веха C3, миграция 0270): частичный, только mode = 'live'.
   expect(all.hdt_tickets_i30).toMatch(/\(queue, assignee_id\) WHERE \(mode = 'live'::text\)/);
-  expect(Object.keys(all)).toHaveLength(29);
+  // Ключ отправки первого сообщения чата (веха C7, поток Д, миграция 0288): уникальный частичный, только с ключом.
+  expect(all.hdt_tickets_u3).toMatch(/UNIQUE INDEX hdt_tickets_u3 ON public\.hdt_tickets USING btree \(author_id, client_key\) WHERE \(client_key IS NOT NULL\)/);
+  expect(Object.keys(all)).toHaveLength(30);
 });
 
 test('обычное обращение без подписи ошибки и связей входит не больше чем в 16 индексов из 25: 13 прежних, два индекса поиска по тексту и индекс даты создания для показателей (было 17 из 20)', async () => {

@@ -213,6 +213,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                   label: option.groupTitle !== undefined ? t('ticket.delivery.channels.telegramGroup', { title: option.groupTitle || t('ticket.delivery.channels.untitledGroup') }) : `${t(`ticket.delivery.channels.${option.channel}`)}: ${option.accountName}`,
                   available: option.available,
                   reason: option.reason ? t(`ticket.composer.channelReasons.${option.reason}`) : null,
+                  // WhatsApp (веха C5, CH-32): остаток окна или "окно закрыто: шаблон и письмо".
+                  ...(option.windowLeftMinutes !== undefined
+                    ? {
+                        note:
+                          option.windowLeftMinutes === null
+                            ? t('ticket.composer.window.closed')
+                            : t('ticket.composer.window.left', { hours: Math.floor(option.windowLeftMinutes / 60), minutes: option.windowLeftMinutes % 60 }),
+                      }
+                    : {}),
                 })),
               }}
               templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale), isEnabled: true as const }))}

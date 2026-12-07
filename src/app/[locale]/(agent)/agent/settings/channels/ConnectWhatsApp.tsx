@@ -1,0 +1,68 @@
+'use client';
+
+import { useActionState } from 'react';
+import { Alert } from '@/ui/components/alert';
+import { CopyButton } from '@/ui/components/copy-button';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { SubmitButton } from '@/ui/components/SubmitButton';
+import { connectWhatsAppAction, type CreateChannelState } from './actions';
+
+// Подключение номера WhatsApp (веха C5; ТЗ 19.8, 19.16; решение 0270). Идентификаторы номера и бизнес-аккаунта из
+// кабинета Meta, номер для ссылки wa.me. Адрес вебхука с ключом показывается один раз: его и проверочный код
+// WHATSAPP_VERIFY_TOKEN администратор вводит в кабинете Meta.
+
+export type ConnectWhatsAppLabels = {
+  name: string;
+  defaultName: string;
+  phoneNumberId: string;
+  wabaId: string;
+  displayPhone: string;
+  submit: string;
+  created: string;
+  address: string;
+  copy: string;
+  copied: string;
+  errors: Record<string, string>;
+};
+
+export function ConnectWhatsApp({ hubUrl, labels }: { hubUrl: string; labels: ConnectWhatsAppLabels }) {
+  const [state, action] = useActionState<CreateChannelState, FormData>(connectWhatsAppAction, {});
+  const address = state.created ? `${hubUrl}${state.created.webhookPath}` : null;
+  return (
+    <form action={action} className="flex flex-col gap-3" data-whatsapp-connect-form="">
+      {state.error && <Alert tone="danger">{labels.errors[state.error] ?? labels.errors.invalid_input}</Alert>}
+      {address && (
+        <div className="flex flex-col gap-2" data-whatsapp-created="">
+          <Alert tone="success">{labels.created}</Alert>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-secondary-foreground">{labels.address}:</span>
+            <code data-webhook-address className="wrap-anywhere rounded-control bg-card-soft px-2 py-1">
+              {address}
+            </code>
+            <CopyButton text={address} label={labels.copy} copiedLabel={labels.copied} />
+          </div>
+        </div>
+      )}
+      <div className="grid gap-3 tablet:grid-cols-2">
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="wa-name">{labels.name}</Label>
+          <Input id="wa-name" name="name" required maxLength={100} defaultValue={labels.defaultName} />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="wa-display">{labels.displayPhone}</Label>
+          <Input id="wa-display" name="displayPhone" required maxLength={20} inputMode="tel" />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="wa-phone-id">{labels.phoneNumberId}</Label>
+          <Input id="wa-phone-id" name="phoneNumberId" required maxLength={40} inputMode="numeric" />
+        </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="wa-waba">{labels.wabaId}</Label>
+          <Input id="wa-waba" name="wabaId" required maxLength={40} inputMode="numeric" />
+        </div>
+      </div>
+      <SubmitButton className="self-start">{labels.submit}</SubmitButton>
+    </form>
+  );
+}

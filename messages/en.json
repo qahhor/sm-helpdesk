@@ -763,7 +763,26 @@
         "sectionTitle": "Contact channels",
         "linkNotice": "We will tell you by email about a new link."
       },
-      "reauth": "Sign in again"
+      "reauth": "Sign in again",
+      "whatsapp": {
+        "title": "WhatsApp",
+        "intro": "Write to Smartup support in WhatsApp. Linking shows your requests there; WhatsApp itself confirms the number.",
+        "notLinked": "WhatsApp is not linked.",
+        "linked": "Number {number} linked since {date}.",
+        "phoneMatch": "Number {number} matches yours: you can write to support. For a full link press \"Link WhatsApp\".",
+        "link": "Link WhatsApp",
+        "unlink": "Unlink",
+        "unlinkedDone": "WhatsApp is unlinked.",
+        "consent": "Tell me in WhatsApp when my request has a reply",
+        "consentHint": "Only with your consent. You read the reply itself in the portal or in WhatsApp when you write to us. Request statuses come by email.",
+        "consentNeedsLink": "Link WhatsApp first.",
+        "consentSave": "Save",
+        "consentSaved": "WhatsApp setting is saved.",
+        "errors": {
+          "unavailable": "WhatsApp is unavailable right now. Try later.",
+          "rate_limited": "Too many link attempts. Try again in an hour."
+        }
+      }
     },
     "footer": {
       "support": "Support: <address></address>"
@@ -3118,7 +3137,9 @@
         "done": {
           "status": "Channel state changed.",
           "telegram": "The Telegram bot is connected.",
-          "site": "Website chat is connected."
+          "site": "Website chat is connected.",
+          "templates": "WhatsApp templates are synced.",
+          "billing": "WhatsApp prices and limit are saved."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3127,7 +3148,8 @@
           "not_found": "Channel not found.",
           "test_channel_off": "The channel stub is off on this environment.",
           "telegram_off": "The Telegram bot token is not set in the server settings.",
-          "telegram_unavailable": "Telegram did not respond. Try again later."
+          "telegram_unavailable": "Telegram did not respond. Try again later.",
+          "whatsapp_unavailable": "WhatsApp did not respond. Try again later."
         },
         "test": {
           "title": "Channel stub",
@@ -3208,6 +3230,43 @@
           "connect": "Connect website chat",
           "connected": "Website chat is connected. Turn it on or off in the channel list below.",
           "defaultName": "Smartup site"
+        },
+        "whatsapp": {
+          "title": "WhatsApp",
+          "text": "The Smartup support number in WhatsApp Business. Clients write to it, replies go there while the 24-hour window is open; after it the client gets the \"reply available\" template and an email.",
+          "off": "WhatsApp is off: the Meta app token and secret are not set on the server (WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET).",
+          "connect": {
+            "name": "Name",
+            "defaultName": "Support WhatsApp",
+            "phoneNumberId": "Phone number ID",
+            "wabaId": "Business account ID (WABA ID)",
+            "displayPhone": "WhatsApp number with country code",
+            "submit": "Connect WhatsApp",
+            "created": "The number is connected. Enter this webhook address and the WHATSAPP_VERIFY_TOKEN verify code in the Meta dashboard. The address is shown once.",
+            "invalid": "Check the fields: IDs are digits, the number has a country code. Only one number can be connected."
+          },
+          "templates": {
+            "title": "Message templates",
+            "sync": "Sync templates",
+            "hint": "The portal sends only the smartup_ticket_answer (\"reply available\") template; create it in the Meta dashboard in three languages and submit it for approval.",
+            "empty": "No templates yet. Press \"Sync templates\" after creating them in Meta.",
+            "approved": "approved",
+            "notApproved": "not approved ({status})"
+          },
+          "usage": {
+            "title": "Spend for {month}",
+            "empty": "No paid messages this month.",
+            "row": "{category}: {count} messages, {cost}",
+            "noLimit": "Total {spent}. No limit set: set one before launch.",
+            "ofLimit": "Total {spent} of {limit}. At the limit WhatsApp stops sending, clients get emails."
+          },
+          "billing": {
+            "title": "Prices and limit",
+            "hint": "Check per-category prices for delivered messages against the Meta rate card: Meta changes them at the start of a quarter.",
+            "limit": "Monthly spend limit, USD",
+            "price": "Price of the {category} category, USD",
+            "save": "Save prices and limit"
+          }
         }
       }
     },
@@ -3665,7 +3724,12 @@
           "thread_blocked": "client is unreachable in this channel",
           "thread_closed": "conversation is closed",
           "window_closed": "reply window is closed",
-          "ticket_private": "the request is private and is not posted to the group"
+          "ticket_private": "the request is private and is not posted to the group",
+          "spend_limit": "monthly WhatsApp spend limit reached, the reply goes by email"
+        },
+        "window": {
+          "left": "WhatsApp window: {hours} h {minutes} min left",
+          "closed": "WhatsApp window closed: the client gets the \"reply available\" template and an email, the reply arrives when they write"
         }
       },
       "line": "Line: {line}",
@@ -3965,7 +4029,8 @@
           "delivered": "delivered",
           "read": "read",
           "failed": "delivery failed",
-          "skipped": "not sent"
+          "skipped": "not sent",
+          "waiting": "waiting for the WhatsApp window, the client got the template and an email"
         },
         "failedHint": "The message was not delivered to the channel. The client sees the reply in the portal; choose another channel if needed."
       },

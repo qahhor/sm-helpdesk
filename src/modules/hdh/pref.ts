@@ -108,7 +108,8 @@ export const DELIVERY_RANK: Readonly<Record<'queued' | 'sent' | 'delivered' | 'r
 
 /** Почему канал недоступен для ответа (план C0, решение 15). */
 /** ticket_private: личное обращение в группу проекта не пишется (веха C2, C-T6). */
-export const UNAVAILABLE_REASONS = ['account_disabled', 'thread_blocked', 'thread_closed', 'window_closed', 'ticket_private'] as const;
+/** spend_limit: предел расходов WhatsApp за месяц достигнут (веха C5, CH-34). */
+export const UNAVAILABLE_REASONS = ['account_disabled', 'thread_blocked', 'thread_closed', 'window_closed', 'ticket_private', 'spend_limit'] as const;
 export type UnavailableReason = (typeof UNAVAILABLE_REASONS)[number];
 
 // --- Чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", 19.13, CH-37, CH-54; план C4, решения 2-5). ---

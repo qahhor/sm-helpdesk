@@ -69,6 +69,8 @@ export type ReplyChannelOption = {
   accountName: string;
   available: boolean;
   reason: UnavailableReason | null;
+  /** WhatsApp (веха C5, CH-32): минут до закрытия суточного окна; null - окно закрыто. Нет поля: у канала окна нет. */
+  windowLeftMinutes?: number | null;
 };
 
 export type ReplyChannelChoice = { options: ReplyChannelOption[]; defaultThreadId: string | null };
@@ -84,7 +86,7 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
   return withActor(actor, async (tx) => {
     const linked = await tx.select({ threadId: ticketChannelLinks.threadId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.isActive, true))).limit(50);
     const rows = await tx
-      .select({ threadId: channelThreads.threadId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, kind: channelAccounts.kind, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
+      .select({ threadId: channelThreads.threadId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, lastInboundOn: channelThreads.lastInboundOn, kind: channelAccounts.kind, accountId: channelAccounts.accountId, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
       .from(channelThreads)
       .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
       .where(
@@ -94,14 +96,22 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
         ),
       )
       .limit(20);
+    // Предел расходов WhatsApp (веха C5, CH-34): канал недоступен с причиной, ответ уйдёт письмом.
+    const waAccount = rows.find((row) => row.kind === 'whatsapp_number')?.accountId;
+    const spendStop = waAccount ? await spendLimitReached(SYSTEM, waAccount, new Date()) : false;
     const options = rows.flatMap((row): ReplyChannelOption[] => {
       if (!isMessaging(row.kind)) return [];
       // Группа, перепривязанная к другой организации, в поле ответа не предлагается (проверка C2).
       if (row.threadKind === 'group' && (!input.orgId || row.threadOrgId !== input.orgId)) return [];
       // Личное обращение в группу проекта не пишется (C-T6).
-      const reason = reasonOf(row.accountStatus, row.threadStatus) ?? (row.threadKind === 'group' && input.visibility !== 'org' ? 'ticket_private' : null);
+      const reason =
+        reasonOf(row.accountStatus, row.threadStatus) ?? (row.threadKind === 'group' && input.visibility !== 'org' ? 'ticket_private' : null) ?? (row.kind === 'whatsapp_number' && spendStop ? 'spend_limit' : null);
+      const windowHours = isMessaging(row.kind) ? adapterFor(row.kind)?.capabilities.replyWindowHours : undefined;
+      const closes = windowHours && row.lastInboundOn ? new Date(row.lastInboundOn.getTime() + windowHours * 3_600_000) : null;
+      const left = closes ? Math.floor((closes.getTime() - Date.now()) / 60_000) : 0;
+      const window = windowHours ? { windowLeftMinutes: left > 0 ? left : null } : {};
       const groupTitle = row.threadKind === 'group' ? (typeof row.settings.title === 'string' ? row.settings.title : '') : null;
-      return [{ threadId: row.threadId, channel: CHANNEL_OF_KIND[row.kind], accountName: row.accountName, available: reason === null, reason, ...(groupTitle !== null ? { groupTitle } : {}) }];
+      return [{ threadId: row.threadId, channel: CHANNEL_OF_KIND[row.kind], accountName: row.accountName, available: reason === null, reason, ...window, ...(groupTitle !== null ? { groupTitle } : {}) }];
     });
     let defaultThreadId: string | null = null;
     if (input.lastClientFromChannel) {

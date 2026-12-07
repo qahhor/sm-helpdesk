@@ -14,6 +14,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { connectSiteChatAction, connectTelegramAction, setChannelStatusAction } from './actions';
+import { WhatsAppSection } from './WhatsAppSection';
 import { CreateTestChannel } from './CreateTestChannel';
 import { GroupsSection } from './GroupsSection';
 import { channelGroups } from '@/modules/hdh/api/groups';
@@ -24,11 +25,11 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // 30 дней. Включает и выключает администратор. Клиентский бот Telegram подключается кнопкой (веха C1, решение 1),
 // WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production.
 
-const DONE = new Set(['status', 'telegram', 'site']);
+const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable']);
 
 export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
@@ -93,6 +94,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
           </CardContent>
         </Card>
         )}
+        {isAdmin && <WhatsAppSection staff={staff} />}
         {isAdmin && (
           <Card data-site-chat-connect="">
             <CardContent className="flex flex-col gap-3 pt-6">

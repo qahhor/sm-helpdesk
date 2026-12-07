@@ -1,0 +1,120 @@
+import { getFormatter, getTranslations } from 'next-intl/server';
+import { getEnv } from '@/env';
+import { getDates } from '@/i18n/dates';
+import { WA_CATEGORIES, whatsappOverview } from '@/modules/hdh/api/whatsapp-admin';
+import { whatsappTemplates } from '@/modules/hdh/api/whatsapp-templates';
+import type { StaffContext } from '@/modules/hdu/api';
+import { Button } from '@/ui/components/button';
+import { Card, CardContent } from '@/ui/components/card';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { saveWhatsAppBillingAction, syncWhatsAppTemplatesAction } from './actions';
+import { ConnectWhatsApp } from './ConnectWhatsApp';
+
+// WhatsApp на экране "Настройки > Каналы" (веха C5; ТЗ 19.14; план C5, решение 9): подключение номера, шаблоны и их
+// утверждение в Meta (CH-33), расходы месяца по категориям, цены и предел (CH-34). Только администратор.
+
+export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
+  const c = await getTranslations('agent.settings.channels.whatsapp');
+  const ce = await getTranslations('agent.settings.channels');
+  const d = await getDates();
+  const format = await getFormatter();
+  const overview = await whatsappOverview(staff);
+  const templates = overview.connected ? await whatsappTemplates(staff) : [];
+  const money = (usd: number) => format.number(usd, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
+  return (
+    <Card data-whatsapp-section="">
+      <CardContent className="flex flex-col gap-4 pt-6">
+        <h2 className="text-base font-semibold">{c('title')}</h2>
+        <p className="text-secondary-foreground">{c('text')}</p>
+        {!overview.enabled && <p className="text-sm text-muted-foreground">{c('off')}</p>}
+        {!overview.connected ? (
+          <ConnectWhatsApp
+            hubUrl={getEnv().HUB_URL}
+            labels={{
+              name: c('connect.name'),
+              defaultName: c('connect.defaultName'),
+              phoneNumberId: c('connect.phoneNumberId'),
+              wabaId: c('connect.wabaId'),
+              displayPhone: c('connect.displayPhone'),
+              submit: c('connect.submit'),
+              created: c('connect.created'),
+              address: ce('test.address'),
+              copy: ce('test.copy'),
+              copied: ce('test.copied'),
+              errors: { invalid_input: c('connect.invalid'), forbidden: ce('errors.forbidden'), stale_session: ce('errors.stale_session') },
+            }}
+          />
+        ) : (
+          <>
+            <section className="flex flex-col gap-2" aria-labelledby="wa-templates">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 id="wa-templates" className="font-semibold">
+                  {c('templates.title')}
+                </h3>
+                <form action={syncWhatsAppTemplatesAction}>
+                  <Button type="submit" size="small" variant="secondary">
+                    {c('templates.sync')}
+                  </Button>
+                </form>
+              </div>
+              <p className="text-sm text-muted-foreground">{c('templates.hint')}</p>
+              {templates.length === 0 ? (
+                <p className="text-sm text-secondary-foreground">{c('templates.empty')}</p>
+              ) : (
+                <ul className="flex flex-col divide-y divide-border text-sm" data-wa-templates="">
+                  {templates.map((t) => (
+                    <li key={`${t.name}-${t.locale}`} className="flex flex-wrap justify-between gap-2 py-2">
+                      <span>
+                        <code>{t.name}</code> · {t.locale} · {t.category}
+                      </span>
+                      <span className={t.status === 'APPROVED' ? 'text-success-on-bg' : 'text-muted-foreground'}>
+                        {t.status === 'APPROVED' ? c('templates.approved') : c('templates.notApproved', { status: t.status })} · {d.dateTime(t.syncedOn)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className="flex flex-col gap-2" aria-labelledby="wa-usage">
+              <h3 id="wa-usage" className="font-semibold">
+                {c('usage.title', { month: overview.month.slice(0, 7) })}
+              </h3>
+              {overview.usage.length === 0 ? (
+                <p className="text-sm text-secondary-foreground">{c('usage.empty')}</p>
+              ) : (
+                <ul className="flex flex-col text-sm" data-wa-usage="">
+                  {overview.usage.map((u) => (
+                    <li key={u.category}>{c('usage.row', { category: u.category, count: u.count, cost: money(u.cost) })}</li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-sm" data-wa-spent="">
+                {overview.limit === null ? c('usage.noLimit', { spent: money(overview.spent) }) : c('usage.ofLimit', { spent: money(overview.spent), limit: money(overview.limit) })}
+              </p>
+            </section>
+            <form action={saveWhatsAppBillingAction} className="flex flex-col gap-3" data-wa-billing="">
+              <h3 className="font-semibold">{c('billing.title')}</h3>
+              <p className="text-sm text-muted-foreground">{c('billing.hint')}</p>
+              <div className="grid gap-3 tablet:grid-cols-2">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="wa-limit">{c('billing.limit')}</Label>
+                  <Input id="wa-limit" name="limit" type="number" min={0} step="0.01" defaultValue={overview.limit ?? ''} />
+                </div>
+                {WA_CATEGORIES.map((category) => (
+                  <div key={category} className="flex flex-col gap-1">
+                    <Label htmlFor={`wa-price-${category}`}>{c('billing.price', { category })}</Label>
+                    <Input id={`wa-price-${category}`} name={category} type="number" min={0} max={10} step="0.0001" required defaultValue={overview.prices[category]} />
+                  </div>
+                ))}
+              </div>
+              <Button type="submit" className="self-start">
+                {c('billing.save')}
+              </Button>
+            </form>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

@@ -105,7 +105,15 @@ export async function connectSiteChat(ctx: StaffContext, input: unknown): Promis
 export async function connectWhatsApp(ctx: StaffContext, input: unknown): Promise<{ accountId: string; webhookPath: string }> {
   requireFreshAdmin(ctx);
   const data = parse(
-    z.object({ name: z.string().trim().min(1).max(100), phoneNumberId: z.string().trim().regex(/^[0-9]{5,40}$/), wabaId: z.string().trim().regex(/^[0-9]{5,40}$/) }).strict(),
+    z
+      .object({
+        name: z.string().trim().min(1).max(100),
+        phoneNumberId: z.string().trim().regex(/^[0-9]{5,40}$/),
+        wabaId: z.string().trim().regex(/^[0-9]{5,40}$/),
+        // Номер для ссылки wa.me при привязке из профиля: только цифры с кодом страны.
+        displayPhone: z.string().transform((v) => v.replace(/[^0-9]/g, '')).pipe(z.string().regex(/^[0-9]{8,15}$/)),
+      })
+      .strict(),
     input,
   );
   const created = await createWhatsAppAccountTx(ctx.actor, data);

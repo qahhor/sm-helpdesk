@@ -47,7 +47,7 @@ export type ComposerLabels = {
 };
 
 /** Канал ответа (CH-11): диалог канала, подпись и причина недоступности. */
-export type ComposerChannel = { threadId: string; label: string; available: boolean; reason: string | null };
+export type ComposerChannel = { threadId: string; label: string; available: boolean; reason: string | null; note?: string | null };
 
 type Props = {
   number: number;
@@ -317,6 +317,12 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
           <span id="composer-channel-hint" className="text-sm text-muted-foreground">
             {labels.channel.portalAlways}
           </span>
+          {/* WhatsApp (веха C5, CH-32): остаток суточного окна или что уйдёт после его закрытия. */}
+          {channels.options.find((option) => option.threadId === channelThreadId)?.note && (
+            <span className="text-sm text-secondary-foreground" data-window-note="" aria-live="polite">
+              {channels.options.find((option) => option.threadId === channelThreadId)?.note}
+            </span>
+          )}
         </div>
       )}
       {!internal && (

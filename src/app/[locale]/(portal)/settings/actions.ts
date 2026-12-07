@@ -2,7 +2,9 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { isHdnError, saveIdeaMailPref, savePrefs } from '@/modules/hdn/api/notifications';
+import { isHdnError, readPrefs, saveIdeaMailPref, savePrefs } from '@/modules/hdn/api/notifications';
+import { startWhatsAppLink } from '@/modules/hdh/api/whatsapp-link';
+import { unlinkWhatsApp } from '@/modules/hdu/api/whatsapp';
 import { removeOwnPhone } from '@/modules/hdu/api/phones';
 import {
   isHduError,
@@ -88,9 +90,12 @@ export async function saveClientPrefsAction(formData: FormData): Promise<void> {
   const client = await requireClientActor();
   const on = (name: string) => formData.get(name) === 'on';
   try {
+    // Согласие на WhatsApp (веха C5) меняется своей формой: эта форма его сохраняет как было.
+    const current = await readPrefs(client.actor);
+    const whatsapp = 'own' in current ? current.own.whatsapp : false;
     await savePrefs(client.actor, {
-      own: { email: on('ownEmail'), telegram: on('ownTelegram') },
-      watched: { email: on('watchedEmail'), telegram: on('watchedTelegram') },
+      own: { email: on('ownEmail'), telegram: on('ownTelegram'), whatsapp },
+      watched: { email: on('watchedEmail'), telegram: on('watchedTelegram'), whatsapp: false },
     });
   } catch (error) {
     if (!isHdnError(error)) throw error;
@@ -104,4 +109,30 @@ export async function saveClientIdeaPrefAction(formData: FormData): Promise<void
   const client = await requireClientActor();
   await saveIdeaMailPref(client.actor, { email: formData.get('ideasEmail') === 'on' });
   redirect(`/${await getLocale()}/settings?prefs=ideas`);
+}
+
+/** "Привязать WhatsApp" (веха C5, CH-16): новый код и переход по ссылке wa.me с готовым текстом. */
+export async function startWhatsAppLinkAction(): Promise<void> {
+  const locale = await getLocale();
+  const client = await requireClientActor();
+  const result = await startWhatsAppLink(client);
+  if ('error' in result) redirect(`/${locale}/settings?whatsapp=${result.error}#whatsapp`);
+  redirect(result.url);
+}
+
+/** Отвязать свой WhatsApp (CH-16): одним нажатием, запись в журнале аудита. */
+export async function unlinkWhatsAppAction(): Promise<void> {
+  const locale = await getLocale();
+  const client = await requireClientActor();
+  await unlinkWhatsApp(client);
+  redirect(`/${locale}/settings?whatsapp=unlinked#whatsapp`);
+}
+
+/** Согласие на уведомления в WhatsApp (CH-35): остальные каналы как были, изменение в журнале аудита. */
+export async function saveWhatsAppConsentAction(formData: FormData): Promise<void> {
+  const locale = await getLocale();
+  const client = await requireClientActor();
+  const current = await readPrefs(client.actor);
+  if ('own' in current) await savePrefs(client.actor, { own: { ...current.own, whatsapp: formData.get('consent') === 'on' }, watched: { ...current.watched, whatsapp: false } });
+  redirect(`/${locale}/settings?whatsapp=consent#whatsapp`);
 }

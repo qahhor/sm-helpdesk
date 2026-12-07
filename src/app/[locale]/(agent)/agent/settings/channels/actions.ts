@@ -3,7 +3,9 @@
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { connectSiteChat, connectTelegram, createTestChannel, isHdhError, setChannelStatus } from '@/modules/hdh/api/accounts';
+import { connectSiteChat, connectTelegram, connectWhatsApp, createTestChannel, isHdhError, setChannelStatus } from '@/modules/hdh/api/accounts';
+import { saveWhatsAppBilling, WA_CATEGORIES } from '@/modules/hdh/api/whatsapp-admin';
+import { syncWhatsAppTemplatesNow } from '@/modules/hdh/api/whatsapp-templates';
 import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { requireStaffActor } from '@/modules/hdu/api';
 
@@ -95,6 +97,44 @@ export async function setChannelStatusAction(form: FormData): Promise<void> {
   let outcome = 'done=status';
   try {
     await setChannelStatus(staff, { accountId: text(form, 'accountId'), status: text(form, 'status') });
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+}
+
+/** Подключение номера WhatsApp (веха C5): адрес вебхука показывается один раз из состояния формы. */
+export async function connectWhatsAppAction(_previous: CreateChannelState, form: FormData): Promise<CreateChannelState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  try {
+    const created = await connectWhatsApp(staff, { name: text(form, 'name'), phoneNumberId: text(form, 'phoneNumberId'), wabaId: text(form, 'wabaId'), displayPhone: text(form, 'displayPhone') });
+    refresh();
+    return { created: { webhookPath: created.webhookPath } };
+  } catch (error) {
+    return { error: codeOf(error) };
+  }
+}
+
+/** "Синхронизировать шаблоны" (веха C5, CH-33). */
+export async function syncWhatsAppTemplatesAction(): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=templates';
+  try {
+    await syncWhatsAppTemplatesNow(staff);
+  } catch (error) {
+    outcome = `error=${isHdhError(error) ? codeOf(error) : 'whatsapp_unavailable'}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}`);
+}
+
+/** Цены категорий и предел расходов WhatsApp (веха C5, CH-34). */
+export async function saveWhatsAppBillingAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=billing';
+  try {
+    await saveWhatsAppBilling(staff, { limit: text(form, 'limit').trim(), ...Object.fromEntries(WA_CATEGORIES.map((c) => [c, text(form, c).trim() || '0'])) });
   } catch (error) {
     outcome = `error=${codeOf(error)}`;
   }

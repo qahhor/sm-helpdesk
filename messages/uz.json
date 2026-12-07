@@ -763,7 +763,26 @@
         "sectionTitle": "Aloqa kanallari",
         "linkNotice": "Yangi bog'lanish haqida xat orqali xabar beramiz."
       },
-      "reauth": "Qayta kirish"
+      "reauth": "Qayta kirish",
+      "whatsapp": {
+        "title": "WhatsApp",
+        "intro": "Smartup qo'llab-quvvatlashiga WhatsApp orqali yozing. Bog'lash u yerda murojaatlaringizni ko'rsatadi; raqamni WhatsApp o'zi tasdiqlaydi.",
+        "notLinked": "WhatsApp bog'lanmagan.",
+        "linked": "{number} raqami {date} dan bog'langan.",
+        "phoneMatch": "{number} raqami sizniki bilan mos keldi: qo'llab-quvvatlashga yozish mumkin. To'liq bog'lash uchun \"WhatsApp ni bog'lash\" ni bosing.",
+        "link": "WhatsApp ni bog'lash",
+        "unlink": "Uzish",
+        "unlinkedDone": "WhatsApp uzildi.",
+        "consent": "Murojaatim bo'yicha javob borligini WhatsApp ga yuboring",
+        "consentHint": "Faqat roziligingiz bilan. Javobning o'zini portalda yoki bizga yozganingizda WhatsApp da o'qiysiz. Murojaat holatlari xat orqali keladi.",
+        "consentNeedsLink": "Avval WhatsApp ni bog'lang.",
+        "consentSave": "Saqlash",
+        "consentSaved": "WhatsApp sozlamasi saqlandi.",
+        "errors": {
+          "unavailable": "WhatsApp hozir mavjud emas. Keyinroq urinib ko'ring.",
+          "rate_limited": "Bog'lash urinishlari juda ko'p. Bir soatdan keyin urinib ko'ring."
+        }
+      }
     },
     "footer": {
       "support": "Qo'llab-quvvatlash: <address></address>"
@@ -3118,7 +3137,9 @@
         "done": {
           "status": "Kanal holati o'zgartirildi.",
           "telegram": "Telegram boti ulandi.",
-          "site": "Saytdagi chat ulandi."
+          "site": "Saytdagi chat ulandi.",
+          "templates": "WhatsApp shablonlari sinxronlandi.",
+          "billing": "WhatsApp narxlari va chegarasi saqlandi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori o'zgartiradi.",
@@ -3127,7 +3148,8 @@
           "not_found": "Kanal topilmadi.",
           "test_channel_off": "Bu stendda sinov kanali o'chirilgan.",
           "telegram_off": "Telegram bot tokeni server sozlamalarida berilmagan.",
-          "telegram_unavailable": "Telegram javob bermadi. Keyinroq qaytadan urinib ko'ring."
+          "telegram_unavailable": "Telegram javob bermadi. Keyinroq qaytadan urinib ko'ring.",
+          "whatsapp_unavailable": "WhatsApp javob bermadi. Keyinroq qayta urinib ko'ring."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3208,6 +3230,43 @@
           "connect": "Saytdagi chatni ulash",
           "connected": "Saytdagi chat ulangan. Uni quyidagi kanallar ro'yxatida yoqish yoki o'chirish mumkin.",
           "defaultName": "Smartup sayti"
+        },
+        "whatsapp": {
+          "title": "WhatsApp",
+          "text": "Smartup qo'llab-quvvatlashining WhatsApp Business raqami. Mijozlar unga yozadi, javoblar sutkalik oyna ochiq ekan o'sha yerga ketadi; keyin mijoz \"javob bor\" shabloni va xat oladi.",
+          "off": "WhatsApp o'chirilgan: serverda Meta ilovasining tokeni va siri berilmagan (WHATSAPP_ACCESS_TOKEN, WHATSAPP_APP_SECRET).",
+          "connect": {
+            "name": "Nomi",
+            "defaultName": "Qo'llab-quvvatlash WhatsApp",
+            "phoneNumberId": "Raqam identifikatori (Phone number ID)",
+            "wabaId": "Biznes-akkaunt identifikatori (WABA ID)",
+            "displayPhone": "Mamlakat kodi bilan WhatsApp raqami",
+            "submit": "WhatsApp ni ulash",
+            "created": "Raqam ulandi. Ushbu vebhuk manzilini va WHATSAPP_VERIFY_TOKEN tekshiruv kodini Meta kabinetida ko'rsating. Manzil bir marta ko'rsatiladi.",
+            "invalid": "Maydonlarni tekshiring: identifikatorlar raqamlardan, raqam mamlakat kodi bilan. Faqat bitta raqam ulanadi."
+          },
+          "templates": {
+            "title": "Xabar shablonlari",
+            "sync": "Shablonlarni sinxronlash",
+            "hint": "Portal faqat smartup_ticket_answer (\"javob bor\") shablonini yuboradi; uni Meta kabinetida uch tilda yarating va tasdiqlashga yuboring.",
+            "empty": "Hozircha shablonlar yo'q. Meta da yaratgandan keyin \"Shablonlarni sinxronlash\" ni bosing.",
+            "approved": "tasdiqlangan",
+            "notApproved": "tasdiqlanmagan ({status})"
+          },
+          "usage": {
+            "title": "{month} xarajatlari",
+            "empty": "Bu oyda pullik xabarlar yo'q.",
+            "row": "{category}: {count} xabar, {cost}",
+            "noLimit": "Jami {spent}. Chegara berilmagan: ishga tushirishdan oldin bering.",
+            "ofLimit": "Jami {spent}, chegara {limit}. Chegarada WhatsApp yuborishni to'xtatadi, mijozlar xat oladi."
+          },
+          "billing": {
+            "title": "Narxlar va chegara",
+            "hint": "Toifalar bo'yicha yetkazilgan xabar narxlarini Meta tariflari sahifasi bilan solishtiring: Meta ularni chorak boshidan o'zgartiradi.",
+            "limit": "Oylik xarajat chegarasi, dollar",
+            "price": "{category} toifasi narxi, dollar",
+            "save": "Narxlar va chegarani saqlash"
+          }
         }
       }
     },
@@ -3665,7 +3724,12 @@
           "thread_blocked": "mijoz bu kanalda mavjud emas",
           "thread_closed": "suhbat yopilgan",
           "window_closed": "javob oynasi yopilgan",
-          "ticket_private": "murojaat shaxsiy, guruhga yuborilmaydi"
+          "ticket_private": "murojaat shaxsiy, guruhga yuborilmaydi",
+          "spend_limit": "WhatsApp oylik xarajat chegarasiga yetildi, javob xat bilan ketadi"
+        },
+        "window": {
+          "left": "WhatsApp oynasi: {hours} soat {minutes} daqiqa qoldi",
+          "closed": "WhatsApp oynasi yopiq: mijozga \"javob bor\" shabloni va xat ketadi, javob mijoz yozganda keladi"
         }
       },
       "line": "Liniya: {line}",
@@ -3965,7 +4029,8 @@
           "delivered": "yetkazildi",
           "read": "o'qildi",
           "failed": "yetkazishda xato",
-          "skipped": "yuborilmadi"
+          "skipped": "yuborilmadi",
+          "waiting": "WhatsApp oynasini kutmoqda, mijozga shablon va xat ketdi"
         },
         "failedHint": "Kanalga xabar yetkazilmadi. Javob mijozga portalda ko'rinadi, kerak bo'lsa boshqa kanalni tanlang."
       },

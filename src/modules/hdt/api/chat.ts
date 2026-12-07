@@ -5,6 +5,7 @@ import { RATE_RULES } from '@/modules/hdc/pref';
 import type { ClientContext } from '@/modules/hdu/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { type ClientMessageSource, replyTx } from '../core/actions';
+import { isClientKeyConflict, type KeyedSend, sentWithKeyTx } from '../core/client-key';
 import { type ChatMessageRow, chatViewTx, goAsyncTx, openChatTicket, returnChatToLive, signalClientTypingTx, silentLiveChatsTx } from '../core/chat';
 import { liveCandidates } from '../core/live-assign';
 import { calendarFor } from '../core/sla';
@@ -31,7 +32,12 @@ import { refreshSlaAfterClient } from './jobs';
 
 type ClientActorContext = Pick<ClientContext, 'actor'>;
 
-export type ChatSendResult = { ticketId: string; number: number; created: boolean };
+/**
+ * created: сообщение создало обращение. duplicate: повтор с ключом клиента, уже записанным раньше (C7, поток Д):
+ * ничего не записано, ticketId, number и messageId указывают на записанное. messageId нет у первого сообщения чата
+ * (его текст в описании обращения).
+ */
+export type ChatSendResult = { ticketId: string; number: number; created: boolean; duplicate: boolean; messageId: string | null };
 
 /**
  * Сообщение в чат. Есть открытое обращение из чата этого пользователя: сообщение продолжает его и возвращает живой
@@ -49,8 +55,53 @@ export async function sendChatMessage(ctx: ClientActorContext, input: unknown, o
   const data = parseInput(chatMessageInput, input);
   const ids = [...new Set(data.attachmentIds)];
   if (ids.length > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
+  // Повтор отправки с ключом клиента (C7, поток Д): уже записанное возвращается до пределов частоты, повторы после
+  // сбоя их не расходуют. Автор ключа только из актора.
+  const key = data.clientKey;
+  if (key) {
+    const sent = await keyedSend(ctx, key);
+    if (sent) return sent;
+  }
+  try {
+    return await writeChatMessage(ctx, data, ids, opts);
+  } catch (error) {
+    // Одновременная попытка с тем же ключом записала первой (частичный уникальный индекс): возвращается её запись.
+    const sent = key && isClientKeyConflict(error) ? await keyedSend(ctx, key) : null;
+    if (sent) return sent;
+    throw error;
+  }
+}
+
+async function keyedSend(ctx: ClientActorContext, key: string): Promise<ChatSendResult | null> {
+  const sent: KeyedSend | null = await withActor(ctx.actor, (tx) => sentWithKeyTx(tx, ctx.actor.userId, key));
+  return sent ? { ...sent, created: false, duplicate: true } : null;
+}
+
+/** После ответа клиента в чат: живой режим, сроки, помощник, благодарность, правила. */
+async function afterChatReply(ticketId: string): Promise<void> {
+  if (await returnChatToLive(SYSTEM, ticketId)) await recheckLiveAssignee(SYSTEM, ticketId);
+  await refreshSlaAfterClient(ticketId);
+  await assistantOnClientReply(ticketId);
+  await thanksOnClientReply(ticketId);
+  await wakeAutomation();
+}
+
+async function writeChatMessage(
+  ctx: ClientActorContext,
+  data: ReturnType<typeof chatMessageInput.parse>,
+  ids: string[],
+  opts: { place?: ChatPlace; platform?: 'web' | 'android' | 'ios' },
+): Promise<ChatSendResult> {
   const limit = await consumeRateLimit(rateKey('chat-message:user', ctx.actor.userId), RATE_RULES.chatMessagePerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
+  const clientKey = data.clientKey ? { clientKey: data.clientKey } : {};
+
+  // Страница обращения-чата в портале (C7): сообщение в это обращение, права и видимость проверяет replyTx.
+  if (data.number !== undefined) {
+    const reply = await replyTx(ctx.actor, data.number, data.body, ids, { source: opts.place ?? 'portal', ...clientKey });
+    if (!reply.duplicate) await afterChatReply(reply.ticketId);
+    return { ticketId: reply.ticketId, number: reply.number, created: false, duplicate: reply.duplicate, messageId: reply.messageId };
+  }
 
   let open = await openChatTicket(ctx.actor);
   // Двойное нажатие или одновременная отправка из портала и виджета (проверка C3, находка 4): создаёт чат только один
@@ -63,13 +114,11 @@ export async function sendChatMessage(ctx: ClientActorContext, input: unknown, o
     if (!open) throw new HdtError('rate_limited', { retryAfterSec: 5 });
   }
   if (open) {
-    await replyTx(ctx.actor, open.number, data.body, ids, { source: opts.place ?? 'portal' });
-    if (await returnChatToLive(SYSTEM, open.ticketId)) await recheckLiveAssignee(SYSTEM, open.ticketId);
-    await refreshSlaAfterClient(open.ticketId);
-    await assistantOnClientReply(open.ticketId);
-    await thanksOnClientReply(open.ticketId);
-    await wakeAutomation();
-    return { ...open, created: false };
+    const reply = await replyTx(ctx.actor, open.number, data.body, ids, { source: opts.place ?? 'portal', ...clientKey });
+    // Повтор первого сообщения, пока первая попытка создавала обращение: ключ уже у обращения, второго нет.
+    if (reply.duplicate) return { ticketId: reply.ticketId, number: reply.number, created: false, duplicate: true, messageId: reply.messageId };
+    await afterChatReply(open.ticketId);
+    return { ...open, created: false, duplicate: false, messageId: reply.messageId };
   }
 
   const create = await consumeRateLimit(rateKey('ticket-create:user', ctx.actor.userId), RATE_RULES.ticketCreatePerUser);
@@ -86,13 +135,14 @@ export async function sendChatMessage(ctx: ClientActorContext, input: unknown, o
     mode: 'live',
     // Контекст экрана только из виджета (решение 2): платформа из проверенного токена, остальное из подсказок.
     ...(opts.platform ? { context: { ...stripUndefined(data.context ?? {}), platform: opts.platform } } : {}),
+    ...clientKey,
   });
   await refreshSlaAfterClient(ticketId);
   // Помощник не включён (AI-обработка организации выключена, C-I10): модель не вызывается, чат сразу сотруднику.
   if (!(await startAssistant({ ticketId, orgId: ctx.actor.orgId }))) await tryAssignLiveChat(SYSTEM, ticketId);
   await wakeOutbox();
   await wakeAutomation();
-  return { ticketId, number, created: true };
+  return { ticketId, number, created: true, duplicate: false, messageId: null };
 }
 
 /**
@@ -109,24 +159,35 @@ export async function startVisitorChat(system: SystemActor, ticketId: string): P
  * обращение его гостя. Обращение уже привязано к организации, закрыто или чужое: not_found (посетитель видит только
  * "разговор завершён"). Предел частоты как у чата клиента; чат возвращается в живой режим, AI-помощник не отвечает.
  */
-export async function visitorChatMessage(system: SystemActor, input: { ticketId: string; guestUserId: string; body: string }): Promise<void> {
+export async function visitorChatMessage(system: SystemActor, input: { ticketId: string; guestUserId: string; body: string; clientKey?: string }): Promise<void> {
   if (system?.type !== 'system') throw new Error('Сообщение посетителя пишет только система');
-  const data = parseInput(chatMessageInput, { body: input.body, attachmentIds: [] });
+  const data = parseInput(chatMessageInput, { body: input.body, attachmentIds: [], ...(input.clientKey ? { clientKey: input.clientKey } : {}) });
+  // Повтор отправки посетителя с тем же ключом (C7, поток Д): уже записанное, пределы частоты не расходуются. Автор
+  // ключа - гость сессии посетителя (из сессии по токену, не из запроса).
+  const key = data.clientKey;
+  if (key && (await withActor(SYSTEM, (tx) => sentWithKeyTx(tx, input.guestUserId, key)))) return;
   const limit = await consumeRateLimit(rateKey('chat-message:user', input.guestUserId), RATE_RULES.chatMessagePerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
+  let duplicate = false;
   // Проверка в транзакции записи под блокировкой строки обращения: закрытие ("Спам", "не клиент") или привязка,
   // зафиксированные между отдельной проверкой и записью, иначе дали бы сообщению переоткрыть закрытое обращение.
   const written = await appendChannelMessage(
     SYSTEM,
-    { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: [] },
+    { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: [], ...(key ? { clientKey: key } : {}) },
     {
       claim: async (tx) => {
         const [ticket] = await tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1).for('update');
+        // Одновременная попытка с тем же ключом записала, пока эта ждала блокировки строки обращения.
+        if (key && (await sentWithKeyTx(tx, input.guestUserId, key))) {
+          duplicate = true;
+          return false;
+        }
         return Boolean(ticket && ticket.orgId === SERVICE_ORG_ID && ticket.authorId === input.guestUserId && ticket.status !== 'closed');
       },
       record: async () => {},
     },
   );
+  if (duplicate) return;
   if (!written) throw new HdtError('not_found');
   if (await returnChatToLive(SYSTEM, input.ticketId)) await recheckLiveAssignee(SYSTEM, input.ticketId);
   await refreshSlaAfterClient(input.ticketId);

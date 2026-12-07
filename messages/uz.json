@@ -942,6 +942,15 @@
       "errors": {
         "send": "Xabarni yuborib bõlmadi. Qayta urinib kõring.",
         "rateLimited": "Ketma-ket juda kõp xabar. Biroz kutib, qayta yuboring."
+      },
+      "unsent": {
+        "mark": "Yuborilmadi",
+        "waiting": "Portal bilan aloqa yõq. Matn şu qurilmada saqlandi va aloqa tiklanganda õzi yuboriladi.",
+        "busy": "Ketma-ket juda kõp xabar. Matn saqlandi va bir daqiqadan keyin õzi yuboriladi.",
+        "sending": "Qayta yuborilmoqda",
+        "retry": "Qayta uriniş",
+        "offer": "Aloqa 5 daqiqadan beri yõq. Bu matnni oddiy murojaat sifatida yoki qõllab-quvvatlaş xizmatiga xat orqali yuboring.",
+        "newRequest": "Murojaat yaratiş"
       }
     }
   },
@@ -7938,7 +7947,8 @@
       "broadcast_stuck": "Smartup Hub: 30 daqiqa içida barça oluvçilarga yetib bormagan ma'lum muammolar bõyiça xabarnomalar: {count}.",
       "cdn_purge_failed": "Smartup Hub: beş urinişdan keyin Cloudflare keşidan tozalanmagan yordam manzillari: {count}. Sahifalar 5 daqiqa içida yangilanadi.",
       "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari çegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborişni tõxtatadi, mijozlar xat oladi. Çegara: Sozlamalar, Kanallar.",
-      "channel_inbound_failed": "Smartup Hub: barça urinişlardan keyin tahlil qilib bõlmagan kanal xabarlari: {count}. Ular murojaatlarga tuşmadi, hodisalar saqlangan. Navbatçi yõriqnomasiga qarang."
+      "channel_inbound_failed": "Smartup Hub: barça urinişlardan keyin tahlil qilib bõlmagan kanal xabarlari: {count}. Ular murojaatlarga tuşmadi, hodisalar saqlangan. Navbatçi yõriqnomasiga qarang.",
+      "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazişni kutayotgan xabarlar: {count}. Xabarlar yõqolmagan, Telegram yetkazişni qayta urinmoqda. Navbatçi qõllanmasiga qarang."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
@@ -8500,7 +8510,15 @@
         },
         "loading": "Çat yuklanmoqda...",
         "files": "Xabarga fayl biriktirilgan. Uni bu çatda oçib bõlmaydi, xodim uni boşqa yõl bilan yuboradi.",
-        "phonePlaceholder": "+998 90 123 45 67"
+        "phonePlaceholder": "+998 90 123 45 67",
+        "unsent": {
+          "mark": "Yuborilmadi",
+          "waiting": "Aloqa yõq. Matn şu oynada saqlandi va aloqa tiklanganda õzi yuboriladi.",
+          "busy": "Ketma-ket juda kõp xabar. Matn saqlandi va bir daqiqadan keyin õzi yuboriladi.",
+          "sending": "Qayta yuborilmoqda",
+          "retry": "Qayta uriniş",
+          "offer": "Aloqa 5 daqiqadan beri yõq. Matnni nusxalab, Smartup qõllab-quvvatlaş xizmatiga xat orqali yuboring."
+        }
       }
     },
     "calls": {

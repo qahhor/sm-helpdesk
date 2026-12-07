@@ -52,7 +52,8 @@ const startInput = z.strictObject({
   page: z.string().max(500).nullable().optional(),
   botToken: z.string().max(4096).nullable().optional(),
 });
-const askInput = z.strictObject({ text: z.string().trim().min(1).max(VISITOR_TEXT_MAX) });
+// clientKey: ключ сообщения с устройства посетителя (C7, поток Д; решение 0277), повтор отправки без второй записи.
+const askInput = z.strictObject({ text: z.string().trim().min(1).max(VISITOR_TEXT_MAX), clientKey: z.uuid().optional() });
 const rateInput = z.strictObject({ answerId: z.uuid(), helped: z.boolean() });
 const viewInput = z.strictObject({ after: z.uuid().optional(), state: z.literal('1').optional() });
 
@@ -126,7 +127,7 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
   if (session.handedOffOn) {
     if (!session.guestUserId || !session.ticketId) throw new HdhError('session_closed');
     try {
-      await visitorChatMessage(SYSTEM, { ticketId: session.ticketId, guestUserId: session.guestUserId, body: data.text });
+      await visitorChatMessage(SYSTEM, { ticketId: session.ticketId, guestUserId: session.guestUserId, body: data.text, ...(data.clientKey ? { clientKey: data.clientKey } : {}) });
     } catch (error) {
       if (isHdtError(error) && error.code === 'not_found') throw new HdhError('session_closed');
       if (isHdtError(error) && error.code === 'rate_limited') throw new HdhError('rate_limited');
@@ -137,15 +138,21 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
     return { bot: null };
   }
   // Канал выключен (CH-20): чат-бот больше не отвечает и новых обращений нет; разговор с сотрудником выше продолжается.
+  // Повтор вопроса с тем же ключом (ответ потерян при сбое): тот же ответ бота, второй реплики и вопроса справке нет.
+  const asked = data.clientKey ? session.turns.findIndex((t) => t.kind === 'visitor' && t.key === data.clientKey) : -1;
+  if (asked >= 0) {
+    const answer = session.turns.slice(asked + 1).find((t): t is VisitorBotTurn => t.kind === 'bot');
+    return { bot: answer ?? null };
+  }
   if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
   if (session.turns.length + 2 > VISITOR_TURNS_MAX) throw new HdhError('turns_full');
-  const asked = await publicAskFromChat({ question: data.text, locale: session.locale }, { rateKey: guard.rateKey }, guard.answerDeps);
+  const reply = await publicAskFromChat({ question: data.text, locale: session.locale }, { rateKey: guard.rateKey }, guard.answerDeps);
   const at = now.toISOString();
   const bot: VisitorBotTurn =
-    asked.status === 'pending'
-      ? { kind: 'bot', at, status: 'pending', answerId: asked.answerId, pollToken: asked.pollToken, articles: [] }
-      : { kind: 'bot', at, status: asked.status === 'no_answer' ? 'no_answer' : 'limited', articles: asked.articles.slice(0, VISITOR_PICKS_MAX).map(article) };
-  if (!(await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'visitor', at, text: data.text }, bot], now))) throw new HdhError('turns_full');
+    reply.status === 'pending'
+      ? { kind: 'bot', at, status: 'pending', answerId: reply.answerId, pollToken: reply.pollToken, articles: [] }
+      : { kind: 'bot', at, status: reply.status === 'no_answer' ? 'no_answer' : 'limited', articles: reply.articles.slice(0, VISITOR_PICKS_MAX).map(article) };
+  if (!(await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'visitor', at, text: data.text, ...(data.clientKey ? { key: data.clientKey } : {}) }, bot], now))) throw new HdhError('turns_full');
   return { bot };
 }
 

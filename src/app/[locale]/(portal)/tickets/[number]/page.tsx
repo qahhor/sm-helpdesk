@@ -34,6 +34,7 @@ import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { ReplyForm } from './ReplyForm';
 import { PortalChatBar } from '@/ui/chat/PortalChatBar';
+import { unsentLabels } from '@/ui/chat/unsent-labels';
 import { StatusLine } from './StatusLine';
 import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';
@@ -370,6 +371,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
             send: t('page.send'),
             busy: t('files.busy'),
             errors: Object.fromEntries(['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload'].map((code) => [code, t(`errors.${code}`)])),
+            // Пометка "не отправлено" живого чата (веха C7, поток Д).
+            unsent: unsentLabels(tc),
             files: {
               add: t('files.add'),
               hint: t('files.hint'),

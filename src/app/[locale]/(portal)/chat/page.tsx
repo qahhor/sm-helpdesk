@@ -3,6 +3,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { redirect } from 'next/navigation';
 import { chatView } from '@/modules/hdt/api/chat';
 import { requireClientActor } from '@/modules/hdu/api';
+import { unsentLabels } from '@/ui/chat/unsent-labels';
 import { ChatStart } from './ChatStart';
 
 export const generateMetadata = localizedTitle('client.chat.title');
@@ -20,6 +21,7 @@ export default async function ChatPage() {
       <h1 className="text-2xl font-bold">{t('title')}</h1>
       <ChatStart
         locale={locale}
+        userId={client.actor.userId}
         labels={{
           intro: t('intro'),
           placeholder: t('placeholder'),
@@ -27,6 +29,7 @@ export default async function ChatPage() {
           sending: t('sending'),
           errorSend: t('errors.send'),
           errorRate: t('errors.rateLimited'),
+          unsent: unsentLabels(t),
         }}
       />
     </>

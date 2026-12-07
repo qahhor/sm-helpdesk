@@ -42,7 +42,7 @@ const newInput = z.object({
   impact: z.enum(IMPACTS).optional(),
   unconfirmed: z.boolean().optional(),
 });
-const replyInput = z.object({ ticketId: uuid, orgId: uuid, authorId: uuid, body, source, files });
+const replyInput = z.object({ ticketId: uuid, orgId: uuid, authorId: uuid, body, source, files, clientKey: uuid.optional() });
 
 export async function newChannelTicket(actor: SystemActor, input: NewChannelTicket, hooks: ChannelIntakeHooks): Promise<{ ticketId: string; number: number } | null> {
   return newTx(actor, newInput.parse(input), hooks);

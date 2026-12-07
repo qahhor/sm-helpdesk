@@ -1,6 +1,8 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useState } from 'react';
+import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
@@ -10,10 +12,24 @@ import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forget
 import { replyAction, type ReplyState } from './actions';
 import { useChatTyping } from '@/ui/chat/ChatBar';
 import { portalRequest } from '@/ui/chat/PortalChatBar';
+import { UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
+import { responseOutcome } from '@/ui/realtime/send-queue';
 
 // Ответ клиента (FR-TK-08): текст с файлами, черновик на устройстве (UX-C-02), ошибка без потери текста (UX-C-10).
+// Живой чат (веха C7, поток Д): ответ уходит запросом POST /api/chat/messages с ключом клиента, а не формой. Сбой
+// связи или портала: текст остаётся в поле с пометкой "не отправлено" и уходит сам, когда связь вернётся; сервер
+// повтор с тем же ключом узнаёт и второго сообщения не пишет.
 
-export type ReplyLabels = { reply: string; placeholder: string; send: string; busy: string; errors: Record<string, string>; files: FilePickerLabels };
+export type ReplyLabels = {
+  reply: string;
+  placeholder: string;
+  send: string;
+  busy: string;
+  errors: Record<string, string>;
+  files: FilePickerLabels;
+  /** Пометка "не отправлено" в живом чате. */
+  unsent?: UnsentLabels & { newRequest: string };
+};
 
 const INITIAL: ReplyState = { error: null };
 
@@ -27,11 +43,34 @@ export function ReplyForm(props: ReplyProps) {
   return <Fields key={`${hydrated ? 'client' : 'server'}-${props.sent}`} {...props} draftKey={key} hydrated={hydrated} draft={draft} />;
 }
 
-function Fields({ number, accept, maxFiles, labels, chat = false, draftKey: key, hydrated, draft }: ReplyProps & { draftKey: string; hydrated: boolean; draft: Draft | null }) {
+function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftKey: key, hydrated, draft }: ReplyProps & { draftKey: string; hydrated: boolean; draft: Draft | null }) {
+  const router = useRouter();
   const typing = useChatTyping(portalRequest, chat);
   const [state, action, pending] = useActionState(replyAction, INITIAL);
   const [body, setBody] = useState(draft?.body ?? '');
   const [uploading, setUploading] = useState(false);
+  const [pickerKey, setPickerKey] = useState(0);
+  // Файлы сообщения живого чата: только в памяти страницы, на устройство уходит один текст (решение 0277).
+  const files = useRef<string[]>([]);
+  const queue = useUnsent({
+    scope: `${userId}:chat-${number}`,
+    enabled: chat && hydrated,
+    send: async ({ key: clientKey, body: text }) =>
+      responseOutcome(
+        await portalRequest('/api/chat/messages', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ number, body: text, attachmentIds: files.current, clientKey }),
+        }).catch(() => null),
+      ),
+    onSent: (message) => {
+      files.current = [];
+      setPickerKey((k) => k + 1);
+      setBody((current) => (current === message.body ? '' : current));
+      router.refresh();
+    },
+    onRestore: (text) => setBody((current) => (current.trim() === '' ? text : current)),
+  });
 
   useEffect(() => {
     if (!hydrated) return;
@@ -42,11 +81,23 @@ function Fields({ number, accept, maxFiles, labels, chat = false, draftKey: key,
     if (state.error) forgetSent(browserSession(), key);
   }, [state, key]);
 
-  const error = state.error ? (labels.errors[state.error] ?? labels.errors.invalid_input) : null;
+  const refused = chat ? queue.state.refused : null;
+  const code = state.error ?? (refused ? (refused.code ?? 'invalid_input') : null);
+  const error = code ? (labels.errors[code] ?? labels.errors.invalid_input) : null;
+  const chatBusy = chat && queue.state.phase === 'sending';
   return (
     <form
       action={action}
-      onSubmit={() => rememberSent(browserSession(), key, { body })}
+      onSubmit={(event) => {
+        if (!chat) {
+          rememberSent(browserSession(), key, { body });
+          return;
+        }
+        event.preventDefault();
+        if (body.trim() === '' || chatBusy || uploading) return;
+        files.current = new FormData(event.currentTarget).getAll('attachmentIds').map(String);
+        queue.submit(body);
+      }}
       className="flex flex-col gap-3"
       noValidate
       data-ready={hydrated ? '' : undefined}
@@ -64,13 +115,29 @@ function Fields({ number, accept, maxFiles, labels, chat = false, draftKey: key,
         onChange={(event) => {
           setBody(event.target.value);
           typing();
+          // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт.
+          if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
         }}
         className="min-h-24"
         aria-invalid={error ? true : undefined}
+        aria-describedby={chat && queue.state.unsent ? 'field-body-unsent' : undefined}
       />
-      <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
+      {chat && labels.unsent && (
+        <UnsentNotice
+          id="field-body-unsent"
+          state={queue.state}
+          labels={labels.unsent}
+          onRetry={queue.retry}
+          fallback={
+            <Link href="/tickets/new" className="text-link underline underline-offset-2">
+              {labels.unsent.newRequest}
+            </Link>
+          }
+        />
+      )}
+      <FilePicker key={pickerKey} accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
       {uploading && <p className="text-sm text-muted-foreground">{labels.busy}</p>}
-      <Button type="submit" disabled={pending || uploading} className="self-end">
+      <Button type="submit" disabled={pending || uploading || chatBusy} className="self-end">
         {labels.send}
       </Button>
     </form>

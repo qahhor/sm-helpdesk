@@ -55,6 +55,15 @@ export default async function SiteChatPage() {
     // Номер обращения подставляет браузер.
     handedOff: t.raw('handedOff') as string,
     errors: Object.fromEntries(ERRORS.map((code) => [code, t(`errors.${code}`)])) as SiteChatLabels['errors'],
+    // Пометка "не отправлено" (веха C7, поток Д).
+    unsent: {
+      mark: t('unsent.mark'),
+      waiting: t('unsent.waiting'),
+      busy: t('unsent.busy'),
+      sending: t('unsent.sending'),
+      retry: t('unsent.retry'),
+      offer: t('unsent.offer'),
+    },
   } satisfies SiteChatLabels;
   const bar = {
     aiWithStaff: t('bar.waitingStaff'),

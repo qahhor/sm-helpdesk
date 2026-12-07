@@ -942,6 +942,15 @@
       "errors": {
         "send": "The message was not sent. Please try again.",
         "rateLimited": "Too many messages in a row. Wait a moment and send again."
+      },
+      "unsent": {
+        "mark": "Not sent",
+        "waiting": "No connection to the portal. The text is saved on this device and will be sent automatically when the connection is back.",
+        "busy": "Too many messages in a row. The text is saved and will be sent automatically in a minute.",
+        "sending": "Sending again",
+        "retry": "Retry",
+        "offer": "There has been no connection for 5 minutes. Send this text as a regular request or by email to support.",
+        "newRequest": "Create a request"
       }
     }
   },
@@ -7938,7 +7947,8 @@
       "broadcast_stuck": "Smartup Hub: known problem updates not delivered to every recipient within 30 minutes: {count}.",
       "cdn_purge_failed": "Smartup Hub: help addresses that could not be purged from the Cloudflare cache after five attempts: {count}. The pages will update within 5 minutes.",
       "whatsapp_spend": "Smartup Hub: WhatsApp monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels.",
-      "channel_inbound_failed": "Smartup Hub: channel messages that could not be processed after all attempts: {count}. They did not reach any request; the events are saved. See the on-call runbook."
+      "channel_inbound_failed": "Smartup Hub: channel messages that could not be processed after all attempts: {count}. They did not reach any request; the events are saved. See the on-call runbook.",
+      "telegram_backlog": "Smartup Hub: Telegram cannot deliver customer messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",
@@ -8500,7 +8510,15 @@
         },
         "loading": "Loading the chat...",
         "files": "A file is attached to the message. It cannot be opened in this chat, the agent will send it another way.",
-        "phonePlaceholder": "+998 90 123 45 67"
+        "phonePlaceholder": "+998 90 123 45 67",
+        "unsent": {
+          "mark": "Not sent",
+          "waiting": "No connection. The text is saved in this tab and will be sent automatically when the connection is back.",
+          "busy": "Too many messages in a row. The text is saved and will be sent automatically in a minute.",
+          "sending": "Sending again",
+          "retry": "Retry",
+          "offer": "There has been no connection for 5 minutes. Copy the text and send it by email to Smartup support."
+        }
       }
     },
     "calls": {

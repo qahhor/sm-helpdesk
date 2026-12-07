@@ -120,6 +120,8 @@ export const tickets = pgTable('hdt_tickets', {
   boundOn: moment('bound_on'),
   /** Миграция 0281 (веха C6, CH-48): пропущенный звонок, от него срок перезвона. */
   callbackSlaOn: moment('callback_sla_on'),
+  /** Миграция 0288 (веха C7, поток Д): ключ первого сообщения чата с устройства клиента, повтор не создаёт второго обращения. */
+  clientKey: uuid('client_key'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {
@@ -146,6 +148,8 @@ export const ticketMessages = pgTable('hdt_ticket_messages', {
   broadcastId: uuid('broadcast_id'),
   // Миграция 0113 (веха M8b): вид записи AI-сотрудника, только у author_type = agent (решение 19 плана M8b).
   agentNoteKind: text('agent_note_kind').$type<'note' | 'handoff_memo' | 'code_analysis'>(),
+  /** Миграция 0288 (веха C7, поток Д): ключ сообщения с устройства клиента, повтор отправки не пишет второго сообщения. */
+  clientKey: uuid('client_key'),
 });
 
 export const ticketEvents = pgTable('hdt_ticket_events', {

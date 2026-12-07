@@ -47,6 +47,8 @@ export type NewTicket = {
   mode?: TicketMode;
   /** Контекст из Smartup: только у обращения из виджета. */
   context?: TicketContext | null;
+  /** Ключ первого сообщения чата с устройства клиента (C7, поток Д): повтор отправки не создаёт второго обращения. */
+  clientKey?: string;
 };
 
 /**
@@ -82,6 +84,7 @@ export async function createTicketTx(actor: ClientActor, input: NewTicket): Prom
           source: input.source ?? 'portal',
           context: input.context ?? null,
           mode: input.mode ?? 'async',
+          clientKey: input.clientKey ?? null,
         })
         .returning({ ticketId: tickets.ticketId, number: tickets.number })
     )[0] as { ticketId: string; number: number };

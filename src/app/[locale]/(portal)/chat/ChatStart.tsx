@@ -1,48 +1,85 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Link } from '@/i18n/navigation';
 import { useRouter } from 'next/navigation';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
+import { UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
+import { responseOutcome } from '@/ui/realtime/send-queue';
 
 // Первое сообщение в чат из портала (веха C3): создаёт обращение в режиме живого диалога и открывает его страницу.
+// Сбой связи или портала (веха C7, поток Д): текст остаётся в поле с пометкой "не отправлено", лежит на устройстве
+// и уходит сам с тем же ключом клиента; сервер повтор узнаёт и второго обращения не создаёт.
 
-export type ChatStartLabels = { intro: string; placeholder: string; send: string; sending: string; errorSend: string; errorRate: string };
+export type ChatStartLabels = { intro: string; placeholder: string; send: string; sending: string; errorSend: string; errorRate: string; unsent: UnsentLabels & { newRequest: string } };
 
-export function ChatStart({ locale, labels }: { locale: string; labels: ChatStartLabels }) {
+export function ChatStart({ locale, userId, labels }: { locale: string; userId: string; labels: ChatStartLabels }) {
   const router = useRouter();
   const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const send = async (event: React.FormEvent) => {
+  const created = useRef<number | null>(null);
+  const queue = useUnsent({
+    scope: `${userId}:chat-new`,
+    send: async ({ key, body: text }) => {
+      const response = await fetch('/api/chat/messages', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ body: text, locale, clientKey: key }),
+      }).catch(() => null);
+      const outcome = await responseOutcome(response);
+      if (outcome.kind === 'sent' && response) created.current = ((await response.json()) as { number: number }).number;
+      return outcome;
+    },
+    onSent: () => {
+      if (created.current !== null) router.push(`/${locale}/tickets/SUP-${created.current}`);
+    },
+    onRestore: (text) => setBody((current) => (current.trim() === '' ? text : current)),
+  });
+  const busy = queue.state.phase === 'sending';
+  const refused = queue.state.refused;
+  const shownError = error ?? (refused ? (refused.status === 429 ? labels.errorRate : labels.errorSend) : null);
+
+  const send = (event: React.FormEvent) => {
     event.preventDefault();
     if (!body.trim() || busy) return;
-    setBusy(true);
     setError(null);
-    const response = await fetch('/api/chat/messages', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ body, locale }),
-    }).catch(() => null);
-    if (response?.ok) {
-      const { number } = (await response.json()) as { number: number };
-      router.push(`/${locale}/tickets/SUP-${number}`);
-      return;
-    }
-    setBusy(false);
-    setError(response?.status === 429 ? labels.errorRate : labels.errorSend);
+    queue.submit(body);
   };
   return (
     <form onSubmit={send} className="flex flex-col gap-3">
       <p className="text-secondary-foreground">{labels.intro}</p>
-      {error && <Alert tone="danger">{error}</Alert>}
+      {shownError && <Alert tone="danger">{shownError}</Alert>}
       <Label htmlFor="chat-first" className="sr-only">
         {labels.placeholder}
       </Label>
-      <Textarea id="chat-first" value={body} onChange={(e) => setBody(e.target.value)} placeholder={labels.placeholder} rows={4} maxLength={20000} />
+      <Textarea
+        id="chat-first"
+        value={body}
+        onChange={(e) => {
+          setBody(e.target.value);
+          // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт (решение 0277).
+          if (queue.state.unsent && e.target.value !== queue.state.unsent.body) queue.drop();
+        }}
+        placeholder={labels.placeholder}
+        rows={4}
+        maxLength={20000}
+        aria-describedby={queue.state.unsent ? 'chat-first-unsent' : undefined}
+      />
+      <UnsentNotice
+        id="chat-first-unsent"
+        state={queue.state}
+        labels={labels.unsent}
+        onRetry={queue.retry}
+        fallback={
+          <Link href="/tickets/new" className="text-link underline underline-offset-2">
+            {labels.unsent.newRequest}
+          </Link>
+        }
+      />
       <Button type="submit" disabled={busy || !body.trim()} className="self-end">
         {busy ? labels.sending : labels.send}
       </Button>

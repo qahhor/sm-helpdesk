@@ -6,6 +6,7 @@ import { emitEventTx, readSetting, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import { ATTACHABLE_SCAN_STATUSES, canTransition, type CsatReason, REOPEN_DAYS_DEFAULT, REOPEN_DAYS_SETTING, type TicketMode, type TicketStatus, type Visibility } from '../pref';
 import { attachments, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
+import { sentWithKeyTx } from './client-key';
 import { isThanks } from './thanks';
 import { notifyTicketTx } from './notify';
 import { clientTicketByNumber } from './tickets';
@@ -69,11 +70,20 @@ async function changeStatus(tx: Tx, actor: ClientActor, ticket: Locked, to: Tick
 }
 
 /** Сообщение клиента с прикреплением его загрузок. Чужая или уже прикреплённая загрузка: invalid_input. */
-async function addClientMessage(tx: Tx, actor: ClientActor, ticket: Locked, body: string, attachmentIds: string[] = [], isThanks = false, source: ClientMessageSource = 'portal'): Promise<string> {
+async function addClientMessage(
+  tx: Tx,
+  actor: ClientActor,
+  ticket: Locked,
+  body: string,
+  attachmentIds: string[] = [],
+  isThanks = false,
+  source: ClientMessageSource = 'portal',
+  clientKey: string | null = null,
+): Promise<string> {
   const message = (
     await tx
       .insert(ticketMessages)
-      .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: actor.userId, authorType: 'client', body, isThanks, source })
+      .values({ orgId: ticket.orgId, ticketId: ticket.ticketId, authorId: actor.userId, authorType: 'client', body, isThanks, source, clientKey })
       .returning({ messageId: ticketMessages.messageId })
   )[0] as { messageId: string };
   if (attachmentIds.length > 0) {
@@ -100,25 +110,44 @@ async function addClientMessage(tx: Tx, actor: ClientActor, ticket: Locked, body
  * Ответ клиента (FR-TK-08). "Ждём вашего ответа" и "Решено" переходят в "В работе", кроме благодарности на
  * решённое (FR-TK-14, решение 0026, пункт 4). В закрытое обращение ответить нельзя: его открывают заново.
  */
-export async function replyTx(actor: ClientActor, number: number, body: string, attachmentIds: string[], opts: { source?: ClientMessageSource } = {}): Promise<string> {
+/**
+ * Итог ответа клиента. duplicate: сообщение с этим ключом клиента уже записано (повтор отправки после сбоя, C7):
+ * ничего не изменилось, ticketId и messageId указывают на записанное раньше.
+ */
+export type ReplyResult = { ticketId: string; number: number; messageId: string | null; duplicate: boolean };
+
+export async function replyTx(
+  actor: ClientActor,
+  number: number,
+  body: string,
+  attachmentIds: string[],
+  opts: { source?: ClientMessageSource; clientKey?: string } = {},
+): Promise<ReplyResult> {
   return withActor(actor, async (tx) => {
     const ticket = await lockTicket(tx, actor, number);
+    // Повтор с тем же ключом клиента (C7, поток Д): проверка после блокировки строки обращения, поэтому две
+    // одновременные попытки в одно обращение идут по очереди и вторая видит запись первой.
+    if (opts.clientKey) {
+      const sent = await sentWithKeyTx(tx, actor.userId, opts.clientKey);
+      if (sent) return { ...sent, duplicate: true };
+    }
     if (ticket.status === 'closed') throw new HdtError('transition_refused');
+    const clientKey = opts.clientKey ?? null;
     // Источник сообщения: где клиент написал, портал или виджет (чат C3 пишет из обоих мест; режим чата в обращении).
     const source = opts.source ?? 'portal';
     // Благодарность на решённое (FR-TK-14, решение 15): сообщение сохраняется, обращение остаётся решённым и не
     // считается ждущим ответа. Файл в сообщении это уже не просто "спасибо": открывается заново.
     if (ticket.status === 'resolved' && attachmentIds.length === 0 && isThanks(body)) {
-      await addClientMessage(tx, actor, ticket, body, [], true, source);
+      const messageId = await addClientMessage(tx, actor, ticket, body, [], true, source, clientKey);
       await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'client_reply', actorUserId: actor.userId });
-      return ticket.ticketId;
+      return { ticketId: ticket.ticketId, number, messageId, duplicate: false };
     }
-    await addClientMessage(tx, actor, ticket, body, attachmentIds, false, source);
+    const messageId = await addClientMessage(tx, actor, ticket, body, attachmentIds, false, source, clientKey);
     if (ticket.status === 'waiting_customer' || ticket.status === 'resolved')
       await changeStatus(tx, actor, ticket, 'in_progress', { lastClientMessageOn: new Date() });
     else await tx.update(tickets).set({ lastClientMessageOn: new Date() }).where(eq(tickets.ticketId, ticket.ticketId));
     await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'client_reply', actorUserId: actor.userId });
-    return ticket.ticketId;
+    return { ticketId: ticket.ticketId, number, messageId, duplicate: false };
   });
 }
 

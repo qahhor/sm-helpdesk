@@ -220,7 +220,8 @@ export async function newVisitorChatTicket(
   );
 }
 
-export type ChannelReply = { ticketId: string; orgId: string; authorId: string; body: string; source: TicketSource; files: IntakeFile[] };
+/** clientKey: ключ сообщения с устройства (чат на сайте после передачи, C7): повтор отправки не пишет второго. */
+export type ChannelReply = { ticketId: string; orgId: string; authorId: string; body: string; source: TicketSource; files: IntakeFile[]; clientKey?: string };
 
 /** Сообщение из канала в найденное обращение: как ответ клиента в портале. null: событие уже разобрано. */
 export async function appendChannelMessage(actor: SystemActor, input: ChannelReply, hooks: ChannelIntakeHooks): Promise<{ messageId: string } | null> {
@@ -231,7 +232,15 @@ export async function appendChannelMessage(actor: SystemActor, input: ChannelRep
     if (!(await hooks.claim(tx))) return;
     const number = (await tx.select({ number: tickets.number }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1))[0]?.number;
     if (number === undefined) throw new Error('hdt: обращение канала не найдено');
-    const { messageId } = await clientReplyTx(tx, { orgId: input.orgId, ticketId: input.ticketId, authorId: input.authorId, body: input.body, source: input.source, hasFiles: input.files.length > 0 });
+    const { messageId } = await clientReplyTx(tx, {
+      orgId: input.orgId,
+      ticketId: input.ticketId,
+      authorId: input.authorId,
+      body: input.body,
+      source: input.source,
+      hasFiles: input.files.length > 0,
+      ...(input.clientKey ? { clientKey: input.clientKey } : {}),
+    });
     queued.push(...(await attachStagedTx(tx, { ticketId: input.ticketId, messageId }, staged)));
     await hooks.record(tx, { ticketId: input.ticketId, number, messageId });
     done = { messageId };

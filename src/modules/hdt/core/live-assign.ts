@@ -38,7 +38,11 @@ export async function touchOwnAvailabilityTx(actor: StaffActor, now: Date): Prom
 /** Предел одновременных чатов сотрудника: только администратор (защитный триггер). Строки нет: заводится "Не на линии". */
 export async function setMaxLiveChatsTx(admin: StaffActor, userId: string, max: number): Promise<void> {
   await withActor(admin, async (tx) => {
+    const before = (await tx.select({ max: agentAvailability.maxLiveChats }).from(agentAvailability).where(eq(agentAvailability.userId, userId)).limit(1).for('update'))[0];
     const updated = await tx.update(agentAvailability).set({ maxLiveChats: max }).where(eq(agentAvailability.userId, userId)).returning({ userId: agentAvailability.userId });
+    // Смена параметра сотрудника в журнале аудита в той же транзакции (проверка C3, находка 9).
+    if (updated.length > 0 && before && before.max !== max)
+      await writeAudit(tx, { action: 'staff.max_live_chats_changed', objectType: 'staff', objectId: userId, diff: { from: before.max, to: max } });
     if (updated.length > 0) return;
     // Своей строки у администратора может не быть: чужую заводит система, а не администратор (политика вставки своей строки).
     if (userId === admin.userId) await tx.insert(agentAvailability).values({ userId, maxLiveChats: max });

@@ -15,6 +15,8 @@ export const AUDIT_ACTIONS = [
   'staff.sign_in_failed',
   'staff.role_changed',
   'staff.state_changed',
+  // Предел одновременных живых чатов сотрудника (веха C3, CH-38): меняет администратор.
+  'staff.max_live_chats_changed',
   // Реестр серверов Smartup
   'server.added',
   'server.disabled',

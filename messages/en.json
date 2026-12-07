@@ -912,14 +912,13 @@
       "placeholder": "Message",
       "send": "Send",
       "sending": "Sending",
-      "aiWithStaff": "The AI assistant is answering now. A support agent is online, call them any time.",
+      "aiWithStaff": "The AI assistant is answering now. A support agent is online, ask for one any time.",
       "aiDue": "The AI assistant is answering now. A support agent will reply by {time}.",
       "waitingStaff": "Connecting a support agent.",
       "staffInChat": "A support agent is in the chat.",
       "staffDue": "A support agent will reply by {time}.",
       "async": "The chat became a regular request. You will get a notification when we reply.",
       "typing": "Smartup support is typing",
-      "open": "Open chat",
       "errors": {
         "send": "The message was not sent. Please try again.",
         "rateLimited": "Too many messages in a row. Wait a moment and send again."
@@ -1548,6 +1547,7 @@
             "signed_in": "Staff sign-in",
             "role_changed": "Staff role changed",
             "state_changed": "Staff member blocked or unblocked",
+            "max_live_chats_changed": "Agent concurrent chats limit changed",
             "sign_in_failed": "Failed staff sign-in"
           },
           "server": {
@@ -6985,7 +6985,7 @@
         "breached": "first reply overdue"
       },
       "live": "Live chat",
-      "typing": "Customer is typing"
+      "typing": "Client is typing"
     }
   },
   "auth": {

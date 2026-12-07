@@ -44,6 +44,8 @@ test('состояние: сотрудник линии выходит на ли
   await expect(setAvailability(staffCtx(product), { status: 'online' })).rejects.toMatchObject({ code: 'forbidden' });
   await expect(setMaxLiveChats(staffCtx(f.l1), { userId: f.l1.userId, max: 6 })).rejects.toMatchObject({ code: 'forbidden' });
   await setMaxLiveChats(staffCtx(f.adminStaff), { userId: f.l1.userId, max: 6 });
+  // Смена предела в журнале аудита (проверка C3, находка 9).
+  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'staff.max_live_chats_changed' and object_id = $1`, [f.l1.userId])).rows).toEqual([{ diff: { from: 4, to: 6 } }]);
   expect((await listAvailability(staffCtx(f.care))).find((r) => r.userId === f.l1.userId)).toMatchObject({ status: 'online', maxLiveChats: 6, liveChats: 0 });
   // Сотрудник не задаёт чужое состояние даже запросом мимо сервиса: защитный триггер базы.
   await expect(asActor(pools.app, f.adminStaff.actor, (c) => c.query(`update hdt_agent_availability set status = 'offline' where user_id = $1`, [f.l1.userId]))).rejects.toThrow(/только себе/);

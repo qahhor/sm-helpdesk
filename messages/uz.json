@@ -918,8 +918,7 @@
       "staffInChat": "Qo'llab-quvvatlash xodimi chatda.",
       "staffDue": "Xodim {time} gacha javob beradi.",
       "async": "Chat oddiy murojaatga aylandi. Javob bildirishnoma bilan keladi.",
-      "typing": "Smartup qo'llab-quvvatlash yozmoqda",
-      "open": "Chatni ochish",
+      "typing": "Smartup qo'llab-quvvatlash xizmati yozmoqda",
       "errors": {
         "send": "Xabarni yuborib bo'lmadi. Qayta urinib ko'ring.",
         "rateLimited": "Ketma-ket juda ko'p xabar. Biroz kutib, qayta yuboring."
@@ -1548,6 +1547,7 @@
             "signed_in": "Xodim kirdi",
             "role_changed": "Xodim roli o'zgartirildi",
             "state_changed": "Xodim bloklandi yoki blokdan chiqarildi",
+            "max_live_chats_changed": "Xodimning bir vaqtdagi chatlar chegarasi o'zgartirildi",
             "sign_in_failed": "Xodimning muvaffaqiyatsiz kirishi"
           },
           "server": {
@@ -6967,13 +6967,13 @@
       "status": {
         "label": "Holatim",
         "online": "Liniyada",
-        "away": "Chetga chiqdim",
+        "away": "Vaqtincha yo'q",
         "offline": "Liniyada emas",
         "apply": "Saqlash"
       },
       "online": "Liniyada: {count} xodim",
       "waiting": "Javob kutmoqda ({count})",
-      "mine": "Meniki ({count} / {max})",
+      "mine": "Mening chatlarim ({count} / {max})",
       "ai": "AI navbati ({count})",
       "empty": {
         "waiting": "Kutayotgan chatlar yo'q.",

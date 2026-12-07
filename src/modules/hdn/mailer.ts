@@ -10,7 +10,7 @@ import { createResendMailer, MailError } from './resend';
 // Четыре реализации одного интерфейса: none молчит, console и file нужны разработке и тестам
 // и работают только на localhost (проверка в src/env.ts), resend отправляет по-настоящему (решение 0018).
 
-export type MailKind = 'login-link' | 'confirm-email' | 'invitation' | 'telegram-linked' | 'staff-invitation' | 'staff-reset';
+export type MailKind = 'login-link' | 'confirm-email' | 'invitation' | 'telegram-linked' | 'whatsapp-linked' | 'staff-invitation' | 'staff-reset';
 
 /** html: оформленная часть письма (решение 4 вехи M4), text остаётся для программ без HTML. */
 export type MailMessage = { to: string; subject: string; text: string; html?: string; kind: MailKind };

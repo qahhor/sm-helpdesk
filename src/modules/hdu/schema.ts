@@ -167,7 +167,7 @@ export const linkCodes = pgTable('hdu_link_codes', {
     .primaryKey()
     .default(sql`uuidv7()`),
   userId: uuid('user_id').notNull(),
-  kind: text('kind').$type<'telegram'>().notNull(),
+  kind: text('kind').$type<'telegram' | 'whatsapp'>().notNull(),
   codeHash: text('code_hash').notNull(),
   expiresOn: moment('expires_on').notNull(),
   usedOn: moment('used_on'),

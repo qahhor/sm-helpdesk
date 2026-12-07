@@ -77,6 +77,14 @@ export function telegramLinkedMail(locale: Locale, input: { account: string; url
   return withHtml(locale, input.url, { subject: t('telegramLinked.subject'), text: t('telegramLinked.text', { url: input.url, account }) });
 }
 
+/** Письмо о новой привязке WhatsApp (веха C5, CH-16, C-T3): номер в виде +998 ** *** 45 67, ссылка на профиль. */
+export function whatsappLinkedMail(locale: Locale, input: { number: string; url: string }): MailText {
+  const t = mailOf(locale);
+  const digits = input.number.replace(/[^0-9]/g, '');
+  const phone = digits.length > 6 ? `+${digits.slice(0, 3)} ** *** ${digits.slice(-4, -2)} ${digits.slice(-2)}` : '+***';
+  return withHtml(locale, input.url, { subject: t('whatsappLinked.subject'), text: t('whatsappLinked.text', { url: input.url, phone }) });
+}
+
 /** Приглашение сотрудника в рабочее место (FR-ADM-03): пароль и второй фактор человек задаёт сам по ссылке. */
 export function staffInvitationMail(locale: Locale, input: { url: string; inviterName: string }): MailText {
   const t = mailOf(locale);

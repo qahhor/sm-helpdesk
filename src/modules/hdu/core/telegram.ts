@@ -20,17 +20,20 @@ import { isSyntheticEmail } from '../util';
 export const LINK_CODE_TTL_SEC = 10 * 60;
 const SYSTEM = { type: 'system', job: 'identity.telegram' } as const;
 
-/** Новый код привязки для самого клиента. Прежние неиспользованные коды отменяются. */
-export async function createLinkCode(actor: ClientActor): Promise<string> {
+/** Каналы с привязкой кодом из профиля: Telegram (M4b) и WhatsApp (веха C5, решение 2 плана C5). */
+export type LinkKind = 'telegram' | 'whatsapp';
+
+/** Новый код привязки для самого клиента. Прежние неиспользованные коды того же канала отменяются. */
+export async function createLinkCode(actor: ClientActor, kind: LinkKind = 'telegram'): Promise<string> {
   const { token, hash } = newToken();
   await withIdentity(actor, async (tx) => {
     await tx
       .update(linkCodes)
       .set({ usedOn: sql`now()` })
-      .where(and(eq(linkCodes.userId, actor.userId), eq(linkCodes.kind, 'telegram'), isNull(linkCodes.usedOn)));
+      .where(and(eq(linkCodes.userId, actor.userId), eq(linkCodes.kind, kind), isNull(linkCodes.usedOn)));
     await tx.insert(linkCodes).values({
       userId: actor.userId,
-      kind: 'telegram',
+      kind,
       codeHash: hash,
       expiresOn: sql`now() + make_interval(secs => ${LINK_CODE_TTL_SEC})`,
     });
@@ -52,13 +55,14 @@ export type LinkedAccount = { userId: string; userName: string; orgName: string 
 export async function consumeLinkCode(
   codeHash: string,
   telegram: { externalId: string; displayName: string },
+  kind: LinkKind = 'telegram',
 ): Promise<LinkedAccount | 'invalid' | 'taken'> {
   return withIdentity(SYSTEM, async (tx) => {
     const code = (
       await tx
         .select({ linkCodeId: linkCodes.linkCodeId, userId: linkCodes.userId })
         .from(linkCodes)
-        .where(and(eq(linkCodes.codeHash, codeHash), eq(linkCodes.kind, 'telegram'), isNull(linkCodes.usedOn), gt(linkCodes.expiresOn, sql`now()`)))
+        .where(and(eq(linkCodes.codeHash, codeHash), eq(linkCodes.kind, kind), isNull(linkCodes.usedOn), gt(linkCodes.expiresOn, sql`now()`)))
         .limit(1)
         .for('update')
     )[0];
@@ -67,7 +71,7 @@ export async function consumeLinkCode(
       await tx
         .select({ identityId: contactIdentities.identityId, userId: contactIdentities.userId, verified: contactIdentities.verified })
         .from(contactIdentities)
-        .where(and(eq(contactIdentities.kind, 'telegram'), eq(contactIdentities.externalId, telegram.externalId)))
+        .where(and(eq(contactIdentities.kind, kind), eq(contactIdentities.externalId, telegram.externalId)))
         .limit(1)
     )[0];
     if (owner && owner.userId !== code.userId && owner.verified === 'linked') return 'taken';
@@ -77,18 +81,18 @@ export async function consumeLinkCode(
       await tx.delete(contactIdentities).where(eq(contactIdentities.identityId, owner.identityId));
       // Объединяется только гость; строка phone_match настоящего клиента просто переходит (проверка C1).
       if (owner.verified === 'none' && (await recordGuestMergeTx(tx, owner.userId, code.userId)))
-        await writeAudit(tx, { action: 'telegram.guest_linked', objectType: 'user', objectId: code.userId, diff: { guestUserId: owner.userId } });
+        await writeAudit(tx, { action: kind === 'whatsapp' ? 'whatsapp.guest_linked' : 'telegram.guest_linked', objectType: 'user', objectId: code.userId, diff: { guestUserId: owner.userId } });
     }
-    await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, code.userId), eq(contactIdentities.kind, 'telegram')));
+    await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, code.userId), eq(contactIdentities.kind, kind)));
     await tx.insert(contactIdentities).values({
       userId: code.userId,
-      kind: 'telegram',
+      kind,
       externalId: telegram.externalId,
       displayName: telegram.displayName,
       verified: 'linked',
       verifiedOn: sql`now()`,
     });
-    await writeAudit(tx, { action: 'telegram.linked', objectType: 'user', objectId: code.userId });
+    await writeAudit(tx, { action: kind === 'whatsapp' ? 'whatsapp.linked' : 'telegram.linked', objectType: 'user', objectId: code.userId });
     // Привязка Telegram завершает шаг первого входа наравне с email (FR-ID-07, решение 0266): иначе клиент без email
     // при следующем входе снова видит шаг с предложением привязать уже привязанный Telegram.
     await tx.update(authUser).set({ onboardedAt: sql`now()` }).where(and(eq(authUser.id, code.userId), isNull(authUser.onboardedAt)));
@@ -174,6 +178,32 @@ export async function unlinkOwn(actor: ClientActor): Promise<string | null> {
     await writeAudit(tx, { action: 'telegram.unlinked', objectType: 'user', objectId: actor.userId });
     return removed[0]?.externalId ?? null;
   });
+}
+
+/** Клиент отвязывает свой WhatsApp (веха C5, CH-16): строка привязки удаляется, запись в журнале аудита. */
+export async function unlinkOwnWhatsApp(actor: ClientActor): Promise<boolean> {
+  return withIdentity(actor, async (tx) => {
+    const removed = await tx
+      .delete(contactIdentities)
+      .where(and(eq(contactIdentities.userId, actor.userId), eq(contactIdentities.kind, 'whatsapp')))
+      .returning({ identityId: contactIdentities.identityId });
+    if (removed.length === 0) return false;
+    await writeAudit(tx, { action: 'whatsapp.unlinked', objectType: 'user', objectId: actor.userId });
+    return true;
+  });
+}
+
+/** Своя привязка WhatsApp глазами клиента: номер и полная ли привязка. */
+export async function findOwnWhatsApp(actor: ClientActor): Promise<{ number: string; verified: 'linked' | 'phone_match' | 'none'; verifiedOn: Date } | null> {
+  const rows = await withIdentity(actor, (tx) =>
+    tx
+      .select({ number: contactIdentities.externalId, verified: contactIdentities.verified, verifiedOn: contactIdentities.verifiedOn })
+      .from(contactIdentities)
+      .where(and(eq(contactIdentities.userId, actor.userId), eq(contactIdentities.kind, 'whatsapp')))
+      .limit(1),
+  );
+  const row = rows[0];
+  return row ? { number: row.number, verified: row.verified as 'linked' | 'phone_match' | 'none', verifiedOn: row.verifiedOn } : null;
 }
 
 /** Своя привязка Telegram глазами клиента. */

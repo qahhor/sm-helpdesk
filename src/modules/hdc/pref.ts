@@ -67,6 +67,9 @@ export const AUDIT_ACTIONS = [
   'telegram.bot_unblocked',
   // Привязка кодом аккаунта, который писал боту гостем: гость объединяется с пользователем (веха C1, решение 0262).
   'telegram.guest_linked',
+  'whatsapp.linked',
+  'whatsapp.unlinked',
+  'whatsapp.guest_linked',
   // Аккаунты каналов этапа 3 (веха C0, CH-20): создание и включение или выключение. Ключа вебхука в журнале нет.
   'channel.account_created',
   'channel.account_changed',
@@ -469,6 +472,8 @@ export const RATE_RULES = {
   invitationsPerOrg: { limit: 20, windowSec: 3600 },
   /** Ссылки привязки Telegram на пользователя (решение 0018). */
   telegramLinkPerUser: { limit: 5, windowSec: 3600 },
+  /** Коды привязки WhatsApp: 5 в час на пользователя, как у Telegram (веха C5). */
+  whatsappLinkPerUser: { limit: 5, windowSec: 3600 },
   /** Ссылки входа из бота на аккаунт Telegram (раздел 14.5 ТЗ). */
   loginLinkPerTelegram: { limit: 5, windowSec: 3600 },
   /** Начало входа через Smartup: каждое начало оставляет в базе одноразовое значение состояния. Предел на адрес

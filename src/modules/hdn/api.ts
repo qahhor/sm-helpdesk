@@ -16,6 +16,7 @@ export {
   staffInvitationMail,
   staffResetMail,
   telegramLinkedMail,
+  whatsappLinkedMail,
 } from './mail-text';
 export { type Mailer, mailDelivers, type MailKind, type MailMessage, queueMail } from './mailer';
 export {

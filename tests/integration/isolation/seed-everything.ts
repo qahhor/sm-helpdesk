@@ -82,6 +82,8 @@ export async function seedEverything() {
      insert into hdh_inbound (account_id, external_event_id, raw, thread_id, ticket_id) select account_id, 'e-1', '{"id": "e-1"}', thread_id, $2 from thread`,
     [f.aUser.userId, f.tickets.aOrg.ticketId],
   );
+  // Шаблон WhatsApp (веха C5) у аккаунта заглушки.
+  await pools.root.query(`insert into hdh_wa_templates (account_id, name, locale, category, status) select account_id, 'smartup_ticket_answer', 'ru', 'UTILITY', 'APPROVED' from hdh_accounts limit 1`);
   // Сессия посетителя сайта (веха C4): строка без гостя и обращения.
   await pools.root.query(
     `insert into hdh_visitor_sessions (token_hash, name, phone, locale, expires_on) values (encode(sha256('v'::bytea), 'hex'), 'Посетитель', '+998901234567', 'ru', now() + interval '1 day')`,

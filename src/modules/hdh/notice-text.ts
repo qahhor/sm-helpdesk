@@ -43,6 +43,10 @@ export type ChannelNotice =
   | { notice: 'phone_taken' }
   | { notice: 'phone_matched' }
   | { notice: 'phone_unknown' }
+  // Привязка WhatsApp кодом из профиля (веха C5, план C5, решение 2).
+  | { notice: 'wa_linked'; name: string }
+  | { notice: 'wa_link_invalid' }
+  | { notice: 'wa_link_taken' }
   | { notice: 'phone_not_own' }
   // Пересылка от сотрудника (CH-29; решение 12).
   | { notice: 'staff_help' }
@@ -180,6 +184,12 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
       return { text: t('phoneMatched'), keyboard: mainMenu(locale) };
     case 'phone_unknown':
       return { text: t('phoneUnknown'), keyboard: 'remove' };
+    case 'wa_linked':
+      return { text: t('waLinked', { name: notice.name }) };
+    case 'wa_link_invalid':
+      return { text: t('waLinkInvalid'), link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/settings/channels` } };
+    case 'wa_link_taken':
+      return { text: t('waLinkTaken') };
     case 'phone_not_own':
       return { text: t('phoneNotOwn') };
     case 'staff_help':

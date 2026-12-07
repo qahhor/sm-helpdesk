@@ -1890,6 +1890,11 @@
           },
           "audit": {
             "exported": "Audit jurnali CSV ga yuklab olindi"
+          },
+          "whatsapp": {
+            "linked": "WhatsApp bog'landi",
+            "unlinked": "WhatsApp uzildi",
+            "guest_linked": "WhatsApp mehmonining murojaatlari foydalanuvchiga o'tkazildi"
           }
         },
         "words": {
@@ -7427,6 +7432,10 @@
         "verify_escalated": "{number} maqola 14 kundan ortiq dolzarblik tekshiruvini kutmoqda"
       },
       "text": "\"{title}\". Davom etish uchun maqolani portal ish joyida oching."
+    },
+    "whatsappLinked": {
+      "subject": "Smartup Hub hisobingizga WhatsApp bog'landi",
+      "text": "Hisobingizga {phone} raqamli WhatsApp bog'landi. Agar buni siz qilmagan bo'lsangiz, uni profilda uzing: {url}"
     }
   },
   "bot": {
@@ -7984,7 +7993,10 @@
         "unconfirmed": "Xabar muallifi portalda tasdiqlanmagan. Murojaatni portalda yarating yoki muallifdan profilda Telegramni bog'lashni so'rang.",
         "untitled": "nomsiz"
       },
-      "aiClarify": "Iltimos, aniqlashtiring, savolingizga qaysi biri yaqinroq:"
+      "aiClarify": "Iltimos, aniqlashtiring, savolingizga qaysi biri yaqinroq:",
+      "waLinked": "WhatsApp {name} hisobiga bog'landi. Endi bu yerda murojaatlaringiz va qo'llab-quvvatlash javoblarini ko'rasiz.",
+      "waLinkInvalid": "Bog'lash kodi mos kelmadi yoki eskirgan. Portal profilida yangisini oling: Aloqa kanallari.",
+      "waLinkTaken": "Bu WhatsApp raqami boshqa hisobga bog'langan. Uni o'sha yerda uzing yoki qo'llab-quvvatlashga murojaat qiling."
     },
     "site": {
       "summary": {

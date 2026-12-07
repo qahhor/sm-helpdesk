@@ -28,6 +28,7 @@ import { type ForwardOption, forwardOptionsOfTelegram, searchForwardOptions, sta
 import type { StaffContext } from '@/modules/hdc/api';
 import type { Impact } from '@/modules/hdt/pref';
 import { type ChannelSender, channelVerified, groupAuthor, matchChannelPhone, resolveChannelSender, saveMessengerPhone } from '@/modules/hdu/api/channel-senders';
+import { consumeWhatsAppLink } from '@/modules/hdu/api/whatsapp';
 import { aiHandoff } from '@/modules/hdt/api/ai';
 import { organizationName } from '@/modules/hdu/api/recipients';
 import { replyRole } from '@/modules/hdu/api/recipients';
@@ -154,6 +155,11 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   }
   // "Поделиться номером" (веха C1, CH-08, CH-15): до опознания, совпадение номера меняет привязку отправителя.
   if (ev.kind === 'contact') return runContact(ctx);
+  // Код привязки из профиля (веха C5, план C5, решение 2): "SMARTUP <код>" со своего WhatsApp.
+  if (messaging.kind === 'whatsapp_number' && ev.kind === 'text') {
+    const code = WA_LINK_RE.exec((ev.text ?? '').trim())?.[1];
+    if (code) return runWhatsAppLink(ctx, code);
+  }
   // WhatsApp сам называет номер отправителя (веха C5, ТЗ 19.8, CH-15): аккаунт без привязки сверяется с номерами
   // пользователей при каждом сообщении. Совпадение даёт только "опознан предварительно" (C-T4).
   if (messaging.kind === 'whatsapp_number' && ev.sender.phone) {
@@ -214,6 +220,34 @@ async function runIdentity(system: SystemActor, row: Row, account: Ctx['account'
     await withActor(system, (tx) => enqueueNoticesTx(tx, { account, thread }, [{ notice: staff ? 'staff_help' : 'menu' }], sender.locale ?? 'ru'));
     await wakeOutbox();
   }
+  return 'command';
+}
+
+/** Сообщение с кодом привязки WhatsApp: "SMARTUP" и код из профиля (43 знака base64url). */
+const WA_LINK_RE = /^SMARTUP\s+([A-Za-z0-9_-]{43})$/i;
+
+/**
+ * Привязка WhatsApp кодом (веха C5, CH-16, C-T3). Код не остаётся в сыром событии на 30 дней; строка отмечается
+ * разобранной до вызова, повтор задачи код не тратит повторно. Ответ на языке привязанного пользователя.
+ */
+async function runWhatsAppLink(ctx: Ctx, code: string): Promise<InboundResult> {
+  const claimed = await withActor(ctx.system, async (tx) => {
+    const done = await tx
+      .update(channelInbound)
+      .set({ processedOn: sql`now()`, result: 'command', raw: sql`jsonb_set(${channelInbound.raw}, '{message,text,body}', '"SMARTUP"'::jsonb, false)` })
+      .where(and(eq(channelInbound.inboundId, ctx.row.inboundId), isNull(channelInbound.processedOn)))
+      .returning({ inboundId: channelInbound.inboundId });
+    return done.length > 0;
+  });
+  if (!claimed) return 'command';
+  const result = await consumeWhatsAppLink(code, { externalId: ctx.ev.sender.externalId, displayName: (ctx.ev.sender.displayName ?? '').slice(0, 100) });
+  if (result.status === 'linked') {
+    const sender = await resolveChannelSender({ kind: 'whatsapp', externalId: ctx.ev.sender.externalId });
+    if (ctx.thread.userId !== sender.userId) await setThreadUser(ctx.system, ctx.thread.threadId, sender.userId);
+  }
+  const notice: ChannelNotice = result.status === 'linked' ? { notice: 'wa_linked', name: result.userName } : { notice: result.status === 'taken' ? 'wa_link_taken' : 'wa_link_invalid' };
+  await withActor(ctx.system, (tx) => enqueueNoticesTx(tx, { account: ctx.account, thread: ctx.thread }, [notice], result.status === 'linked' ? (result.locale ?? 'ru') : 'ru'));
+  await wakeOutbox();
   return 'command';
 }
 

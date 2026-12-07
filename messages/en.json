@@ -1890,6 +1890,11 @@
           },
           "audit": {
             "exported": "Audit log exported to CSV"
+          },
+          "whatsapp": {
+            "linked": "WhatsApp linked",
+            "unlinked": "WhatsApp unlinked",
+            "guest_linked": "WhatsApp guest requests moved to the user"
           }
         },
         "words": {
@@ -7427,6 +7432,10 @@
         "verify_escalated": "Article {number} has been waiting for verification for more than 14 days"
       },
       "text": "\"{title}\". Open the article in the portal workspace to continue."
+    },
+    "whatsappLinked": {
+      "subject": "WhatsApp is linked to your Smartup Hub account",
+      "text": "WhatsApp with the number {phone} is linked to your account. If it was not you, unlink it in your profile: {url}"
     }
   },
   "bot": {
@@ -7984,7 +7993,10 @@
         "unconfirmed": "The author of this message is not confirmed in the portal. Create the request in the portal or ask the author to link Telegram in the profile.",
         "untitled": "untitled"
       },
-      "aiClarify": "Please tell me which one is closer to your question:"
+      "aiClarify": "Please tell me which one is closer to your question:",
+      "waLinked": "WhatsApp is linked to the account of {name}. You will now see your requests and support replies here.",
+      "waLinkInvalid": "The link code did not match or has expired. Get a new one in the portal profile: Contact channels.",
+      "waLinkTaken": "This WhatsApp number is already linked to another account. Unlink it there or contact support."
     },
     "site": {
       "summary": {

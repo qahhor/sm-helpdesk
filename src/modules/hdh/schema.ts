@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
-import { boolean, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { boolean, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
 import type { AccountKind, AccountStatus, InboundResult, ThreadKind, ThreadStatus, VisitorTurn } from './pref';
 
 // Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
-// drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql. Здесь только описание
+// drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql, шаблоны WhatsApp
+// drizzle/0276_hdh_whatsapp.sql. Здесь только описание
 // колонок для запросов.
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -106,5 +107,21 @@ export const visitorSessions = pgTable('hdh_visitor_sessions', {
   spamOn: moment('spam_on'),
   lastActiveOn: moment('last_active_on').notNull().defaultNow(),
   expiresOn: moment('expires_on').notNull(),
+  ...stampColumns,
+});
+
+/** Шаблоны WhatsApp из кабинета Meta (C5, ТЗ 19.13 "wa_templates", CH-33). Читают сотрудники, пишет система. */
+export const waTemplates = pgTable('hdh_wa_templates', {
+  templateId: uuid('template_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  accountId: uuid('account_id').notNull(),
+  name: text('name').notNull(),
+  locale: text('locale').notNull(),
+  category: text('category').notNull(),
+  status: text('status').notNull(),
+  body: text('body').notNull().default(''),
+  variables: smallint('variables').notNull().default(0),
+  syncedOn: moment('synced_on').notNull().defaultNow(),
   ...stampColumns,
 });

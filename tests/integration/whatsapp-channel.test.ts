@@ -4,7 +4,8 @@ import { MemoryWhatsApp } from '@/modules/hdh/testing';
 import { dispatchOutbox, threadDeliveryStates } from '@/modules/hdn/api/outbox';
 import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
-import { staffCtx } from './helpers/auth';
+import { createWhatsAppLinkCode, unlinkWhatsApp } from '@/modules/hdu/api/whatsapp';
+import { clientCtx, staffCtx } from './helpers/auth';
 import { channelsPerTest, ticketsOfThread } from './helpers/channels';
 import { pools } from './helpers/db';
 import { deliverWhatsApp, memoryWhatsAppPerTest, PHONE_NUMBER_ID, postWhatsApp, waBody, waStatus, waText, whatsappAccountRow } from './helpers/whatsapp-channel';
@@ -84,4 +85,22 @@ test('ответ сотрудника уходит текстом на номе�
   expect(await state()).toBe('delivered');
   await deliverWhatsApp(account, waStatus(sent!.messageId, 'read', { recipient_id: '998901110006' }), [`s:${sent!.messageId}:read`]);
   expect(await state()).toBe('read');
+});
+
+test('привязка кодом из профиля: "SMARTUP <код>" со своего WhatsApp, письмо, повтор кода не срабатывает (CH-16, C-T3)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  const { code } = (await createWhatsAppLinkCode(await clientCtx(f.aUser))) as { code: string };
+  const msg = waText({ waId: '998901110007', name: 'Алишер' }, `SMARTUP ${code}`);
+  await deliverWhatsApp(account, msg.body, [`m:${msg.id}`]);
+  expect((await pools.root.query(`select user_id, verified from hdu_contact_identities where kind = 'whatsapp' and external_id = '998901110007'`)).rows).toEqual([{ user_id: f.aUser.userId, verified: 'linked' }]);
+  // Код не остаётся в сыром событии.
+  expect(JSON.stringify((await pools.root.query(`select raw from hdh_inbound where external_event_id = $1`, [`m:${msg.id}`])).rows[0].raw)).not.toContain(code);
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'whatsapp.linked' and object_id = $1`, [f.aUser.userId])).rows[0].n).toBe(1);
+  const again = waText({ waId: '998901110008' }, `SMARTUP ${code}`);
+  await deliverWhatsApp(account, again.body, [`m:${again.id}`]);
+  expect((await pools.root.query(`select count(*)::int as n from hdu_contact_identities where kind = 'whatsapp' and external_id = '998901110008' and verified = 'linked'`)).rows[0].n).toBe(0);
+  // Отвязка в профиле.
+  expect(await unlinkWhatsApp(await clientCtx(f.aUser))).toBe(true);
+  expect((await pools.root.query(`select count(*)::int as n from hdu_contact_identities where kind = 'whatsapp' and user_id = $1`, [f.aUser.userId])).rows[0].n).toBe(0);
 });

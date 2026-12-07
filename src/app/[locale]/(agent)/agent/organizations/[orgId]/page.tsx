@@ -4,7 +4,10 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { getOrganization, listInvitations, memberForStaff, pageMembersForStaff, listOrgDomains, requireStaffActor } from '@/modules/hdu/api';
+import { orgChannels } from '@/modules/hdh/api/history';
+import { OrgTabs } from '@/ui/agent/OrgTabs';
 import { EmailDomains } from './EmailDomains';
+import { OrgChannels } from './OrgChannels';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
@@ -37,6 +40,23 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   if (!org) notFound();
   const canManage = staff.actor.staffRole === 'care' || staff.actor.staffRole === 'admin';
   const query = await searchParams;
+  // Вкладка "Все каналы" (веха C7, CH-07, CH-52; план C7, решение 11): параметр адреса tab, без новой страницы.
+  // Сервис отдаёт null служебной организации: у неё вкладки нет, адрес с параметром показывает сведения.
+  const channels = firstParam(query.tab) === 'channels' ? await orgChannels(staff, org.orgId) : null;
+  if (channels) {
+    const a = await getTranslations('agent');
+    return (
+      <>
+        <PageHeader
+          title={org.name}
+          breadcrumbs={[{ label: a('home.title'), href: '/agent' }, { label: a('orgs.title'), href: '/agent/organizations' }, { label: org.name }]}
+          breadcrumbsLabel={a('breadcrumbs')}
+        />
+        <OrgTabs orgId={org.orgId} current="channels" label={a('clientCard.tabs.label')} detailsLabel={a('clientCard.tabs.details')} channelsLabel={a('clientCard.tabs.channels')} />
+        <OrgChannels orgId={org.orgId} orgName={org.name} view={channels} />
+      </>
+    );
+  }
   // Участники страницами по ключу с поиском по имени (проверка качества, Q20; проверка интерфейса, U8). Негодный ключ
   // из адреса показывает первую страницу.
   const memberQuery = firstParam(query.mq)?.trim().slice(0, 100) ?? '';
@@ -75,6 +95,9 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('orgs.title'), href: '/agent/organizations' }, { label: org.name }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
+      {org.kind !== 'service' && (
+        <OrgTabs orgId={org.orgId} current="details" label={t('clientCard.tabs.label')} detailsLabel={t('clientCard.tabs.details')} channelsLabel={t('clientCard.tabs.channels')} />
+      )}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm tablet:grid-cols-4">
         <dt className="text-secondary-foreground">{t('orgs.inn')}</dt>
         <dd>{org.inn ?? t('orgs.none')}</dd>
@@ -382,7 +405,12 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
           <tbody>
             {members.map((member) => (
               <tr key={member.userId} className="h-row border-b border-border last:border-b-0">
-                <td className={`${cell} font-medium`}>{member.name}</td>
+                <td className={`${cell} font-medium`}>
+                  {/* Имя ведёт в карточку клиента: его каналы, обращения и звонки (веха C7, CH-52). */}
+                  <Link href={`/agent/organizations/${org.orgId}/members/${member.userId}`} className="text-link underline-offset-2 hover:underline" data-member-card={member.userId}>
+                    {member.name}
+                  </Link>
+                </td>
                 <td className={cell}>{member.email ?? <span className="text-secondary-foreground">{t('orgs.emailNone')}</span>}</td>
                 <td className={`${cell} py-1`} data-member-phone={member.userId}>
                   {canManage ? (

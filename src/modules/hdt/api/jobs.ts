@@ -72,10 +72,10 @@ export async function refreshSlaAfterClient(ticketId: string): Promise<void> {
 export type { MinuteResult } from '../core/housekeeping';
 
 /** Нарушения сроков, отложенные, автозакрытие, досчёт сроков, присутствие (расписание tickets.minute). */
-export async function ticketsMinute(actor: SystemActor, now: Date = new Date()): Promise<MinuteResult> {
+export async function ticketsMinute(actor: SystemActor, now: Date = new Date(), hooks: { guestMoved?: GuestMovedHook } = {}): Promise<MinuteResult> {
   assertSystem(actor);
   const result = await ticketsMinuteTx(actor, now);
-  result.guestsMerged = await applyGuestMerges(actor);
+  result.guestsMerged = await applyGuestMerges(actor, hooks.guestMoved);
   // Письма автозакрытия, напоминаний, нарушений и праздников уже в очереди: отправка будится после фиксации.
   await wakeOutbox();
   // События сроков и автозакрытия записаны: разбор правил будится, если было что писать.
@@ -89,15 +89,22 @@ export async function ticketsMinute(actor: SystemActor, now: Date = new Date()):
 const MERGE_BATCH = 50;
 
 /**
+ * Что ещё переходит от гостя к пользователю в модулях над hdt (веха C7, решение 12: звонки модуля каналов). Модуль
+ * обращений этих модулей не знает: связь даёт вызывающий (фоновый процесс). Сбой оставляет слияние ждущим.
+ */
+export type GuestMovedHook = (guestUserId: string, userId: string) => Promise<unknown>;
+
+/**
  * Применяет ждущие слияния: обращения, сообщения, вложения и подписки гостя переходят пользователю, гостевые членства
  * становятся passive. Сбой одного слияния не останавливает остальные: оно повторится следующим шагом.
  */
-export async function applyGuestMerges(actor: SystemActor): Promise<number> {
+export async function applyGuestMerges(actor: SystemActor, onMoved?: GuestMovedHook): Promise<number> {
   assertSystem(actor);
   let applied = 0;
   for (const merge of await pendingGuestMerges(MERGE_BATCH)) {
     try {
       await moveGuestTx(actor, merge.guestUserId, merge.userId);
+      await onMoved?.(merge.guestUserId, merge.userId);
       await finishGuestMerge(merge.mergeId, merge.guestUserId);
       applied++;
     } catch (error) {

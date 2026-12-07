@@ -316,6 +316,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               {ticket.org?.category && <p>{t('ticket.category', { category: ticket.org.category })}</p>}
               <p className="mt-2">{ticket.author.name ?? ''}</p>
               {ticket.author.email && <p className="break-all text-muted-foreground">{ticket.author.email}</p>}
+              {/* Единая история клиента (веха C7; CH-07, CH-52; ТЗ 19.14): карточка автора с его каналами, обращениями и
+                  звонками. У гостя "Неопознанных" она тоже есть (план C7, решение 12). */}
+              <Link
+                href={`/agent/organizations/${ticket.orgId}/members/${ticket.author.id}`}
+                className="mt-2 self-start font-medium text-link underline-offset-2 hover:underline"
+                data-testid="ticket-all-channels"
+              >
+                {t('clientCard.allChannelsLink')}
+              </Link>
             </CardContent>
           </Card>
           <Card>

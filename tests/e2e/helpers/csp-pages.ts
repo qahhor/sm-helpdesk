@@ -66,6 +66,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/notifications`, path: '/ru/agent/notifications', who: 'admin' },
   { route: `${A}/organizations`, path: '/ru/agent/organizations', who: 'admin' },
   { route: `${A}/organizations/[orgId]`, path: '/ru/agent/organizations/{org}', who: 'admin' },
+  // Карточка клиента (веха C7): человека с таким идентификатором в организации нет, страница "не найдено".
+  { route: `${A}/organizations/[orgId]/members/[userId]`, path: '/ru/agent/organizations/{org}/members/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
   { route: `${A}/playbooks`, path: '/ru/agent/playbooks', who: 'admin' },
   { route: `${A}/queues`, path: '/ru/agent/queues?queue=all', who: 'admin', walk: true },
   { route: `${A}/queues/thanks`, path: '/ru/agent/queues/thanks', who: 'admin' },

@@ -7230,6 +7230,100 @@
       "bound": "Qõnğiroq kõrib çiqildi.",
       "callbackNumber": "Qayta qõnğiroq uçun raqam: {number}",
       "newTicketNote": "Murojaat qõnğiroq bõyiça oçilmoqda: qõnğiroq unga boğlanadi."
+    },
+    "clientCard": {
+      "title": "Mijoz kartasi",
+      "tabs": {
+        "label": "Taşkilot kartasi bõlimlari",
+        "details": "Ma'lumotlar",
+        "channels": "Barça kanallar"
+      },
+      "allChannelsLink": "Barça kanallar va qõnğiroqlar",
+      "unidentified": "Aniqlanmaganlar",
+      "person": {
+        "summary": "Şaxs haqida ma'lumot",
+        "org": "Taşkilot",
+        "role": "Rol",
+        "state": "Holat",
+        "email": "Email",
+        "emailNone": "Tasdiqlanmagan",
+        "source": "Manba",
+        "guest": "\"Aniqlanmaganlar\"dagi mehmon: bu şaxs yozgan yoki qõnğiroq qilgan, lekin portal uni tanimadi. Şaxsi tasdiqlanmagan.",
+        "pendingMerge": "Mehmon portal foydalanuvçisiga boğlangan. Uning murojaatlari va qõnğiroqlari bir daqiqa içida şu foydalanuvçiga õtadi."
+      },
+      "channels": {
+        "title": "Kanallar",
+        "caption": "Şaxsning aloqa kanallari",
+        "empty": "Kanallar boğlanmagan.",
+        "columns": {
+          "kind": "Kanal",
+          "who": "Raqam yoki kanaldagi ism",
+          "verified": "Tasdiqlaş",
+          "since": "Sana"
+        },
+        "kinds": {
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "phone": "Telefon",
+          "webchat": "Saytdagi çat",
+          "call": "Noma'lum raqamdan qõnğiroq",
+          "test": "Sinov kanali"
+        },
+        "verified": {
+          "linked": "Boğlangan",
+          "phone_match": "Raqam mos keldi, şaxsi tasdiqlanmagan",
+          "none": "Tasdiqlanmagan"
+        },
+        "noLabel": "Ismi noma'lum",
+        "blocked": "Bot bloklangan: xabarlar yetib bormaydi"
+      },
+      "tickets": {
+        "title": "Murojaatlar",
+        "caption": "Şaxsning murojaatlari, yangilari yuqorida",
+        "hint": "Şaxs muallif yoki a'zo bõlgan murojaatlar.",
+        "empty": "Murojaatlar yõq.",
+        "limit": "Oxirgi {count} tasi kõrsatilgan.",
+        "all": "Barça murojaatlarni navbatdan qidiriş",
+        "columns": {
+          "number": "Raqam",
+          "title": "Mavzu",
+          "source": "Manba",
+          "status": "Holat",
+          "created": "Yaratilgan"
+        }
+      },
+      "calls": {
+        "title": "Qõnğiroqlar",
+        "caption": "Şaxsning qõnğiroqlari, yangilari yuqorida",
+        "unconfirmed": "Qõnğiroqlar şaxsga telefon raqami bõyiça biriktirilgan. Raqam şaxsni tasdiqlamaydi.",
+        "empty": "Qõnğiroqlar yõq.",
+        "limit": "Oxirgi {count} tasi kõrsatilgan. 30 kunlik barça qõnğiroqlar \"Qõnğiroqlar\" bõlimida."
+      },
+      "org": {
+        "groupsTitle": "Telegram guruhlari",
+        "groupsEmpty": "Taşkilotga birorta guruh boğlanmagan.",
+        "groupNoTitle": "Nomsiz guruh",
+        "groupStates": {
+          "active": "Amalda",
+          "blocked": "Bot guruhdan çiqarilgan",
+          "closed": "Yopilgan"
+        },
+        "lastInbound": "Oxirgi xabar: {time}",
+        "lastInboundNone": "Hali xabar bõlmagan",
+        "identitiesTitle": "A'zolarning kanallari",
+        "identitiesHint": "Har bir kanalni neçta amaldagi a'zo boğlagan.",
+        "identitiesEmpty": "A'zolarda boğlangan kanallar yõq.",
+        "sourcesTitle": "{days} kun içidagi murojaatlar manbalar bõyiça",
+        "sourcesEmpty": "{days} kun içida murojaat bõlmagan.",
+        "feedTitle": "Oxirgi murojaatlar va qõnğiroqlar",
+        "feedHint": "Barça a'zolarning {tickets} tagaça murojaati va {calls} tagaça qõnğiroği, yangilari yuqorida.",
+        "feedHintNoCalls": "Barça a'zolarning {tickets} tagaça murojaati, yangilari yuqorida. Qõnğiroqlarni yordam liniyalari xodimlari kõradi.",
+        "feedEmpty": "Hozirça murojaat va qõnğiroqlar yõq.",
+        "feedMore": "Murojaatlar kõrsatilganidan kõp. Qolganlari navbatda.",
+        "feedAll": "Taşkilotning barça murojaatlarini navbatdan qidiriş",
+        "call": "Qõnğiroq",
+        "callUnconfirmed": "şaxsi raqam bõyiça tasdiqlanmagan"
+      }
     }
   },
   "auth": {

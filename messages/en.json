@@ -7230,6 +7230,100 @@
       "bound": "The call is handled.",
       "callbackNumber": "Number to call back: {number}",
       "newTicketNote": "This request is created from a call: the call will be linked to it."
+    },
+    "clientCard": {
+      "title": "Client card",
+      "tabs": {
+        "label": "Organization card sections",
+        "details": "Details",
+        "channels": "All channels"
+      },
+      "allChannelsLink": "All channels and calls",
+      "unidentified": "Unidentified",
+      "person": {
+        "summary": "About this person",
+        "org": "Organization",
+        "role": "Role",
+        "state": "State",
+        "email": "Email",
+        "emailNone": "Not confirmed",
+        "source": "Source",
+        "guest": "A guest from \"Unidentified\": this person wrote or called, but the portal did not recognize them. Identity is not confirmed.",
+        "pendingMerge": "This guest is already linked to a portal user. Their requests and calls will move to that user within a minute."
+      },
+      "channels": {
+        "title": "Channels",
+        "caption": "This person's contact channels",
+        "empty": "No channels linked.",
+        "columns": {
+          "kind": "Channel",
+          "who": "Number or name in the channel",
+          "verified": "Confirmation",
+          "since": "Date"
+        },
+        "kinds": {
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "phone": "Phone",
+          "webchat": "Website chat",
+          "call": "Call from an unknown number",
+          "test": "Channel stub"
+        },
+        "verified": {
+          "linked": "Linked",
+          "phone_match": "Number matched, identity not confirmed",
+          "none": "Not confirmed"
+        },
+        "noLabel": "Name unknown",
+        "blocked": "Bot blocked: messages are not delivered"
+      },
+      "tickets": {
+        "title": "Requests",
+        "caption": "This person's requests, newest first",
+        "hint": "Requests where this person is the author or a participant.",
+        "empty": "No requests.",
+        "limit": "Showing the latest {count}.",
+        "all": "Search all requests in the queue",
+        "columns": {
+          "number": "Number",
+          "title": "Subject",
+          "source": "Source",
+          "status": "Status",
+          "created": "Created"
+        }
+      },
+      "calls": {
+        "title": "Calls",
+        "caption": "This person's calls, newest first",
+        "unconfirmed": "Calls are attributed to this person by phone number. A number does not confirm identity.",
+        "empty": "No calls.",
+        "limit": "Showing the latest {count}. All calls for 30 days are in the \"Calls\" section."
+      },
+      "org": {
+        "groupsTitle": "Telegram groups",
+        "groupsEmpty": "No groups are linked to this organization.",
+        "groupNoTitle": "Untitled group",
+        "groupStates": {
+          "active": "Active",
+          "blocked": "Bot removed from the group",
+          "closed": "Closed"
+        },
+        "lastInbound": "Last message: {time}",
+        "lastInboundNone": "No messages yet",
+        "identitiesTitle": "Members' channels",
+        "identitiesHint": "How many active members have linked each channel.",
+        "identitiesEmpty": "Members have no linked channels.",
+        "sourcesTitle": "Requests by source for {days} days",
+        "sourcesEmpty": "No requests in {days} days.",
+        "feedTitle": "Latest requests and calls",
+        "feedHint": "Up to {tickets} requests and {calls} calls of all members, newest first.",
+        "feedHintNoCalls": "Up to {tickets} requests of all members, newest first. Calls are visible to support line staff.",
+        "feedEmpty": "No requests or calls yet.",
+        "feedMore": "There are more requests than shown. The rest are in the queue.",
+        "feedAll": "Search all requests of this organization in the queue",
+        "call": "Call",
+        "callUnconfirmed": "identity not confirmed by number"
+      }
     }
   },
   "auth": {

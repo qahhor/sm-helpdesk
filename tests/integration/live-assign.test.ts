@@ -133,7 +133,9 @@ test('срок первого ответа живого чата: 3 рабочи
   const live = await ticketState(chat);
   expect(new Date(live.live_sla_on).getTime()).toBe(NOW.getTime());
   expect(new Date(live.first_response_due_on).getTime()).toBe(NOW.getTime() + 3 * 60_000);
-  const silent = new Date(NOW.getTime() + 11 * 60_000);
+  // Сообщение записано настоящим временем: молчание отсчитывается от более позднего из NOW и часов (тест не зависит от
+  // того, когда его запускают).
+  const silent = new Date(Math.max(NOW.getTime(), Date.now()) + 11 * 60_000);
   expect((await chatMinute(SYSTEM, silent)).silenced).toBe(1);
   const after = await ticketState(chat);
   expect(after).toMatchObject({ mode: 'async', live_sla_on: null, assignee_id: f.l1.userId });

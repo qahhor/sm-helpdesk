@@ -38,3 +38,6 @@ export { MemoryWhatsApp, setWhatsAppForTests, signatureOf, WhatsAppError } from 
 
 // АТС в памяти (веха C6): обратная проверка звонка и звонок из обращения.
 export { MemoryPbx, setPbxForTests } from './pbx';
+
+// Сервис расшифровки в памяти (веха C7): заданный текст и итог, отказ по требованию, счётчик вызовов.
+export { MemoryTranscriber, setTranscriberForTests } from './transcriber';

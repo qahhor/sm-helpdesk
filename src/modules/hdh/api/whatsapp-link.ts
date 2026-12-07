@@ -2,6 +2,7 @@ import 'server-only';
 import { and, eq, inArray } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import type { ClientContext } from '@/modules/hdu/api';
+import { forgetOwnVoiceTranscripts } from './recordings';
 import { releaseWaitingTx } from '@/modules/hdn/api/outbox';
 import { createWhatsAppLinkCode, unlinkWhatsApp } from '@/modules/hdu/api/whatsapp';
 import { channelAccounts, channelThreads } from '../schema';
@@ -45,5 +46,7 @@ export async function unlinkOwnWhatsAppEverywhere(ctx: ClientContext): Promise<b
       .returning({ threadId: channelThreads.threadId });
     for (const thread of threads) await releaseWaitingTx(tx, thread.threadId, { max: 0, maxAgeDays: 0 });
   });
+  // Расшифровки его голосовых сообщений из WhatsApp удаляются вместе с привязкой (веха C7, решение 0273).
+  await forgetOwnVoiceTranscripts(ctx, 'whatsapp');
   return true;
 }

@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { boolean, customType, date, integer, jsonb, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { stampColumns } from '@/db/columns';
-import type { AccountKind, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, VisitorTurn } from './pref';
+import type { AccountKind, AccountStatus, CallDirection, CallOutcome, CallStatus, InboundResult, ThreadKind, ThreadStatus, TranscriptFailure, TranscriptState, VisitorTurn } from './pref';
 
 // Модуль hdh: каналы связи. Таблицы и политики RLS создают миграции drizzle/0258_hdh_channels.sql и
 // drizzle/0259_hdh_inbound.sql, сессии посетителей сайта drizzle/0274_hdh_visitor_sessions.sql, шаблоны WhatsApp
@@ -171,5 +171,43 @@ export const calls = pgTable('hdh_calls', {
 export const staffExtensions = pgTable('hdh_staff_extensions', {
   userId: uuid('user_id').primaryKey(),
   extension: text('extension').notNull(),
+  ...stampColumns,
+});
+
+/**
+ * Ссылки АТС на записи разговоров (C7, миграция 0283; CH-45, CH-49): зашифрованы secret-box, один звонок - одна
+ * ссылка. Читают сотрудники и система, пишет система. Звука в портале нет.
+ */
+export const callRecordings = pgTable('hdh_call_recordings', {
+  recordingId: uuid('recording_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  callId: uuid('call_id').notNull(),
+  sealedUrl: text('sealed_url').notNull(),
+  receivedOn: moment('received_on').notNull().defaultNow(),
+  deleteAfter: moment('delete_after').notNull(),
+  ...stampColumns,
+});
+
+/**
+ * Машинные расшифровки звонков и голосовых вложений (C7, миграция 0284; CH-50, CH-30). Источник ровно один. Читают
+ * сотрудники и система; сотрудник ставит запрос и повторяет неудачный, текст пишет система.
+ */
+export const callTranscripts = pgTable('hdh_call_transcripts', {
+  transcriptId: uuid('transcript_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  callId: uuid('call_id'),
+  attachmentId: uuid('attachment_id'),
+  provider: text('provider').notNull(),
+  language: text('language'),
+  state: text('state').$type<TranscriptState>().notNull().default('pending'),
+  body: text('body'),
+  summary: text('summary'),
+  isMachine: boolean('is_machine').notNull().default(true),
+  durationS: integer('duration_s'),
+  failure: text('failure').$type<TranscriptFailure>(),
+  requestedBy: uuid('requested_by'),
+  deleteAfter: moment('delete_after').notNull(),
   ...stampColumns,
 });

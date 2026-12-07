@@ -1911,7 +1911,9 @@
             "group_linked": "Telegram guruhi taşkilotga boğlandi",
             "group_unlinked": "Telegram guruhi taşkilotdan uzildi",
             "group_changed": "Guruhdagi bot tili õzgartirildi",
-            "extension_set": "Xodimning içki raqami belgilandi"
+            "extension_set": "Xodimning içki raqami belgilandi",
+            "recording_changed": "Suhbatlarni yoziş yoqildi yoki õçirib qõyildi",
+            "transcription_changed": "Maşina matnga aylantirişi yoqildi yoki õçirib qõyildi"
           },
           "audit": {
             "exported": "Audit jurnali CSV ga yuklab olindi"
@@ -1923,7 +1925,10 @@
           },
           "call": {
             "not_client": "Qõnğiroq \"mijoz emas\" deb belgilandi",
-            "originated": "Murojaatdan mijozga qõnğiroq"
+            "originated": "Murojaatdan mijozga qõnğiroq",
+            "recording_listened": "Qõnğiroq yozuvi tinglandi",
+            "transcript_requested": "Matnga aylantiriş sõraldi",
+            "transcript_read": "Qõnğiroq matni oçildi"
           }
         },
         "words": {
@@ -3151,7 +3156,8 @@
           "templates": "WhatsApp şablonlari sinxronlandi.",
           "billing": "WhatsApp narxlari va çegarasi saqlandi.",
           "pbx": "ATS sozlamalari saqlandi.",
-          "extension": "Içki raqam saqlandi."
+          "extension": "Içki raqam saqlandi.",
+          "recording": "Yozuv va matnga aylantiriş sozlamalari saqlandi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori õzgartiradi.",
@@ -3163,7 +3169,8 @@
           "telegram_unavailable": "Telegram javob bermadi. Keyinroq qaytadan urinib kõring.",
           "whatsapp_unavailable": "WhatsApp javob bermadi. Keyinroq qayta urinib kõring.",
           "pbx_off": "ATS ulanmagan.",
-          "extension_taken": "Bu içki raqam boşqa xodimda."
+          "extension_taken": "Bu içki raqam boşqa xodimda.",
+          "reason_required": "Asosni kiriting: yurist xulosasining raqami va sanasi."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3316,6 +3323,26 @@
             "title": "Içki raqamlar",
             "hint": "Qõnğiroq kartasi içki raqami jiringlayotgan xodimda çiqadi. Raqam 1 dan 6 gaça raqamdan iborat; bõş maydon raqamni olib taşlaydi.",
             "label": "Içki raqam: {name}",
+            "save": "Saqlaş"
+          },
+          "recording": {
+            "title": "Yozuv va matnga aylantiriş",
+            "text": "Suhbat yozuvining õzi ATS da saqlanadi. Portal faqat unga şifrlangan havolani va maşina matnini saqlaydi. Tinglaş va matnga aylantirişni liniya xodimlari qila oladi; har bir tinglaş va matnni oçiş jurnalga yoziladi.",
+            "warning": "Qõnğiroq boşida yozuv haqidagi ogohlantirişni ATS ovozli salomlaşuv bilan eşittiradi. Uni qõllab-quvvatlaş bõlimi rahbari OnlinePBX da sozlaydi. Yozişni faqat salomlaşuv sozlangandan keyin yoqing.",
+            "stateRecording": "Yozuv: {state}.",
+            "stateTranscription": "Matnga aylantiriş: {state}.",
+            "on": "yoqilgan",
+            "off": "õçirib qõyilgan",
+            "recording": "Suhbat yozuvlariga havolalarni saqlaş",
+            "transcription": "Tugma bilan maşina matnga aylantirişi",
+            "transcriptionHint": "Qõnğiroq faqat yozuv ham yoqilgan bõlsa matnga aylantiriladi. Telegram va WhatsApp ovozli xabarlari matnga aylantiriş yoqilganda aylantiriladi.",
+            "transcriberOff": "KotibAI matnga aylantiriş xizmati hali ulanmagan: u ulanmagunça \"Matnga aylantiriş\" tugmasi bõlmaydi.",
+            "reason": "Asos",
+            "reasonHint": "Yurist xulosasining raqami va sanasi. Yoqişda majburiy, jurnalga yoziladi.",
+            "keepDays": "Saqlaş muddati, kun",
+            "keepDaysHint": "30 dan 3650 gaça. Muddatidan eski havolalar va matnlar tunda õçiriladi.",
+            "hosts": "ATS yozuvlari uzellari",
+            "hostsHint": "ATS yozuvlarni beradigan uzellar nomlari vergul bilan, ATS domenidan taşqari. Tinglaş faqat şu uzellarda oçiladi.",
             "save": "Saqlaş"
           }
         }
@@ -4094,7 +4121,8 @@
         "fresh": "Murojaatda yangilik bor. Javob maydonidagi matn qoralamada saqlanadi.",
         "refresh": "Kõrsatiş"
       },
-      "phoneMatched": "Raqam mos keldi, şaxs tasdiqlanmagan"
+      "phoneMatched": "Raqam mos keldi, şaxs tasdiqlanmagan",
+      "voiceTranscript": "Matni"
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",
@@ -7271,14 +7299,71 @@
         "summaryFor": "Murojaatga qõnğiroq natijasi",
         "afterTalk": "Qõnğiroqni murojaatga suhbatdan keyin boğlaş mumkin.",
         "collapse": "Kartani yiğiş",
-        "expand": "Kartani oçiş"
+        "expand": "Kartani oçiş",
+        "media": "Yozuv va matni"
       },
       "emptyText": "ATS kanallar sozlamalarida ulanganda qõnğiroqlar şu yerda paydo bõladi.",
       "handle": "Kõrib çiqiş",
       "link": "Boğlaş",
       "bound": "Qõnğiroq kõrib çiqildi.",
       "callbackNumber": "Qayta qõnğiroq uçun raqam: {number}",
-      "newTicketNote": "Murojaat qõnğiroq bõyiça oçilmoqda: qõnğiroq unga boğlanadi."
+      "newTicketNote": "Murojaat qõnğiroq bõyiça oçilmoqda: qõnğiroq unga boğlanadi.",
+      "media": {
+        "pageTitle": "Qõnğiroq yozuvi va matni",
+        "voiceTitle": "Ovozli xabar matni",
+        "back": "Qõnğiroqlarga",
+        "backToTicket": "{number} murojaatiga",
+        "column": "Yozuv",
+        "open": "Oçiş",
+        "details": "Qõnğiroq",
+        "recording": "Suhbat yozuvi",
+        "listen": "Yozuvni tinglaş",
+        "listenHint": "Yozuv ATS saytida yangi oynada oçiladi. Har bir tinglaş jurnalga yoziladi.",
+        "listenStale": "Yozuv oçilmasa, uni ATS kabinetidan toping: havola eskirgan bõlişi mumkin.",
+        "noRecording": "Bu qõnğiroqning yozuvi yõq.",
+        "recordingOff": "Suhbatlarni yoziş sozlamalarda õçirib qõyilgan.",
+        "transcript": "Matni",
+        "machine": "Maşina matnga aylantirgan, xatolar bõlişi mumkin",
+        "machineSummary": "Suhbatning maşina xulosasi",
+        "transcribe": "Matnga aylantiriş",
+        "transcribeHint": "Ovoz matnga aylantiriş xizmatiga yuboriladi. Matnni faqat xodimlar kõradi.",
+        "retry": "Qayta matnga aylantiriş",
+        "pending": "Matn tayyorlanmoqda. Bir daqiqadan sõng sahifani yangilang.",
+        "show": "Matnni kõrsatiş",
+        "showHint": "Matnni oçiş jurnalga yoziladi.",
+        "hide": "Matnni yaşiriş",
+        "emptyText": "Matnga aylantiriş xizmati bõş matn qaytardi.",
+        "language": "Til: {language}",
+        "duration": "Ovoz davomiyligi: {duration}",
+        "requested": "Matnga aylantiriş navbatga qõyildi.",
+        "transcriberOff": "Matnga aylantiriş xizmati ulanmagan.",
+        "ticketBlock": "Qõnğiroqlar yozuvlari va matnlari",
+        "voice": "Matni",
+        "states": {
+          "pending": "tayyorlanmoqda",
+          "done": "matn tayyor",
+          "failed": "matnga aylantirib bõlmadi"
+        },
+        "hasRecording": "yozuv bor",
+        "failed": {
+          "not_connected": "Matnga aylantiriş xizmati ulanmagan.",
+          "disabled": "Matnga aylantiriş sozlamalarda õçirib qõyilgan.",
+          "unavailable": "Ovoz mavjud emas: ATS dagi yozuv yoki fayl topilmadi.",
+          "failed": "Matnga aylantiriş xizmati javob bermadi. Keyinroq qayta urinib kõring.",
+          "too_large": "Ovoz matnga aylantiriş xizmati uçun juda uzun."
+        },
+        "errors": {
+          "transcription_off": "Matnga aylantiriş sozlamalarda õçirib qõyilgan.",
+          "recording_off": "Suhbatlarni yoziş õçirib qõyilgan: qõnğiroqni matnga aylantirib bõlmaydi.",
+          "transcriber_off": "Matnga aylantiriş xizmati ulanmagan.",
+          "no_recording": "Matnga aylantiriş uçun yozuv yoki ovozli fayl yõq.",
+          "not_found": "Qõnğiroq topilmadi.",
+          "forbidden": "Yozuvlar va matnlarga huquq yõq.",
+          "invalid_input": "Ma'lumotlarni tekşirib, qayta urinib kõring."
+        },
+        "rowLabel": "{time} qõnğiroğining yozuvi va matni",
+        "openFile": "Ovozli xabarni oçiş"
+      }
     },
     "clientCard": {
       "title": "Mijoz kartasi",

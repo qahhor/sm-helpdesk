@@ -1911,7 +1911,9 @@
             "group_linked": "Telegram group linked to an organization",
             "group_unlinked": "Telegram group unlinked",
             "group_changed": "Bot language in a group changed",
-            "extension_set": "Staff extension set"
+            "extension_set": "Staff extension set",
+            "recording_changed": "Call recording turned on or off",
+            "transcription_changed": "Machine transcription turned on or off"
           },
           "audit": {
             "exported": "Audit log exported to CSV"
@@ -1923,7 +1925,10 @@
           },
           "call": {
             "not_client": "Call marked \"not a client\"",
-            "originated": "Call to the client from a request"
+            "originated": "Call to the client from a request",
+            "recording_listened": "Call recording listened to",
+            "transcript_requested": "Transcript requested",
+            "transcript_read": "Transcript text opened"
           }
         },
         "words": {
@@ -3151,7 +3156,8 @@
           "templates": "WhatsApp templates are synced.",
           "billing": "WhatsApp prices and limit are saved.",
           "pbx": "PBX settings are saved.",
-          "extension": "Extension is saved."
+          "extension": "Extension is saved.",
+          "recording": "Recording and transcription settings saved."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3163,7 +3169,8 @@
           "telegram_unavailable": "Telegram did not respond. Try again later.",
           "whatsapp_unavailable": "WhatsApp did not respond. Try again later.",
           "pbx_off": "The PBX is not connected.",
-          "extension_taken": "This extension already belongs to another staff member."
+          "extension_taken": "This extension already belongs to another staff member.",
+          "reason_required": "Enter the basis: number and date of the lawyer's opinion."
         },
         "test": {
           "title": "Channel stub",
@@ -3316,6 +3323,26 @@
             "title": "Extensions",
             "hint": "The call card shows to the staff member whose extension rings. An extension has 1 to 6 digits; an empty field removes it.",
             "label": "Extension: {name}",
+            "save": "Save"
+          },
+          "recording": {
+            "title": "Recording and transcription",
+            "text": "The call recording itself stays with the PBX. The portal keeps only an encrypted link to it and the machine transcript. Line staff can listen and transcribe; every listen and every opening of the text is logged.",
+            "warning": "The PBX plays the recording notice at the start of a call as a voice greeting. The head of support sets it up in OnlinePBX. Turn recording on only after the greeting is set up.",
+            "stateRecording": "Recording: {state}.",
+            "stateTranscription": "Transcription: {state}.",
+            "on": "on",
+            "off": "off",
+            "recording": "Keep links to call recordings",
+            "transcription": "Machine transcription on request",
+            "transcriptionHint": "A call is transcribed only if recording is also on. Telegram and WhatsApp voice messages are transcribed when transcription is on.",
+            "transcriberOff": "The KotibAI transcription service is not connected yet: there is no \"Transcribe\" button until it is connected.",
+            "reason": "Basis",
+            "reasonHint": "Number and date of the lawyer's opinion. Required to turn on, logged.",
+            "keepDays": "Retention, days",
+            "keepDaysHint": "From 30 to 3650. Links and transcripts older than this are deleted at night.",
+            "hosts": "PBX recording hosts",
+            "hostsHint": "Comma-separated host names the PBX serves recordings from, besides the PBX domain. Listening opens only on these hosts.",
             "save": "Save"
           }
         }
@@ -4094,7 +4121,8 @@
         "fresh": "There is something new in this ticket. Your reply text is kept as a draft.",
         "refresh": "Show"
       },
-      "phoneMatched": "Number matched, identity not confirmed"
+      "phoneMatched": "Number matched, identity not confirmed",
+      "voiceTranscript": "Transcript"
     },
     "playbooks": {
       "title": "First-line playbooks",
@@ -7271,14 +7299,71 @@
         "summaryFor": "Call summary for the request",
         "afterTalk": "You can link the call to a request after the conversation.",
         "collapse": "Collapse card",
-        "expand": "Expand card"
+        "expand": "Expand card",
+        "media": "Recording and transcript"
       },
       "emptyText": "Calls appear here once the PBX is connected in the channel settings.",
       "handle": "Handle",
       "link": "Link",
       "bound": "The call is handled.",
       "callbackNumber": "Number to call back: {number}",
-      "newTicketNote": "This request is created from a call: the call will be linked to it."
+      "newTicketNote": "This request is created from a call: the call will be linked to it.",
+      "media": {
+        "pageTitle": "Call recording and transcript",
+        "voiceTitle": "Voice message transcript",
+        "back": "Back to calls",
+        "backToTicket": "Back to request {number}",
+        "column": "Recording",
+        "open": "Open",
+        "details": "Call",
+        "recording": "Call recording",
+        "listen": "Listen to recording",
+        "listenHint": "The recording opens in a new tab on the PBX site. Every listen is logged.",
+        "listenStale": "If the recording does not open, find it in the PBX account: the link may have expired.",
+        "noRecording": "This call has no recording.",
+        "recordingOff": "Call recording is turned off in settings.",
+        "transcript": "Transcript",
+        "machine": "Machine transcript, may contain errors",
+        "machineSummary": "Machine summary of the call",
+        "transcribe": "Transcribe",
+        "transcribeHint": "The audio goes to the transcription service. Only staff see the transcript.",
+        "retry": "Transcribe again",
+        "pending": "The transcript is being prepared. Refresh the page in a minute.",
+        "show": "Show transcript",
+        "showHint": "Opening the text is logged.",
+        "hide": "Hide transcript",
+        "emptyText": "The transcription service returned empty text.",
+        "language": "Language: {language}",
+        "duration": "Audio length: {duration}",
+        "requested": "The transcript is queued.",
+        "transcriberOff": "The transcription service is not connected.",
+        "ticketBlock": "Call recordings and transcripts",
+        "voice": "Transcript",
+        "states": {
+          "pending": "in progress",
+          "done": "transcript ready",
+          "failed": "transcript failed"
+        },
+        "hasRecording": "recorded",
+        "failed": {
+          "not_connected": "The transcription service is not connected.",
+          "disabled": "Transcription is turned off in settings.",
+          "unavailable": "The audio is unavailable: the PBX recording or the file was not found.",
+          "failed": "The transcription service did not respond. Try again later.",
+          "too_large": "The audio is too long for the transcription service."
+        },
+        "errors": {
+          "transcription_off": "Transcription is turned off in settings.",
+          "recording_off": "Call recording is off: the call cannot be transcribed.",
+          "transcriber_off": "The transcription service is not connected.",
+          "no_recording": "There is no recording or voice file to transcribe.",
+          "not_found": "Call not found.",
+          "forbidden": "You have no access to recordings and transcripts.",
+          "invalid_input": "Check the data and try again."
+        },
+        "rowLabel": "Recording and transcript of the call at {time}",
+        "openFile": "Open voice message"
+      }
     },
     "clientCard": {
       "title": "Client card",

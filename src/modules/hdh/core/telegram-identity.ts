@@ -1,7 +1,11 @@
 import 'server-only';
 import { telegramUpdate } from '@/modules/hdn/api';
 import { handleTelegramUpdate } from '@/modules/hdu/api/telegram';
+import { type SystemActor, withActor } from '@/db/with-actor';
+import { voiceAttachmentIdsOf } from '@/modules/hdt/api/voice';
+import { channelOwnerInTx } from '@/modules/hdu/api/channel-senders';
 import type { InboundEvent } from '../adapter';
+import { forgetVoiceTx } from './recordings';
 
 // Модуль hdh, слой core: команды привязки и входа клиентского бота (веха C1, план C1, решение 3). /start с кодом,
 // /login, /unlink, /lang и их кнопки, кнопки ответа Теза из уведомлений разбирает прежний обработчик hdu: те же
@@ -23,9 +27,25 @@ export function isIdentityEvent(ev: InboundEvent): boolean {
   return false;
 }
 
+const SYSTEM: SystemActor = { type: 'system', job: 'channel.inbound' };
+
+async function forgetVoiceOfUser(userId: string, source: 'telegram' | 'whatsapp'): Promise<void> {
+  await forgetVoiceTx(SYSTEM, await voiceAttachmentIdsOf(SYSTEM, { userId, source }));
+}
+
 /** Прежний обработчик бота для события привязки. Сбой отправки ответа он сам не превращает в ошибку. */
 export async function runIdentityEvent(raw: unknown): Promise<void> {
   const parsed = telegramUpdate.safeParse(raw);
   if (!parsed.success) return;
+  // Отвязка командой или кнопкой бота (веха C7, решение 0273): владелец привязки до отвязки; если привязки не стало,
+  // расшифровки его голосовых сообщений из Telegram удаляются, как при отвязке в портале.
+  const from = parsed.data.message?.from ?? parsed.data.callback_query?.from;
+  const isUnlink = parsed.data.message?.text?.trim().startsWith('/unlink') === true || parsed.data.callback_query?.data === 'unlink';
+  const externalId = isUnlink && from ? String(from.id) : null;
+  const before = externalId ? await withActor(SYSTEM, (tx) => channelOwnerInTx(tx, 'telegram', externalId)) : null;
   await handleTelegramUpdate(parsed.data);
+  if (!before || !externalId) return;
+  const after = await withActor(SYSTEM, (tx) => channelOwnerInTx(tx, 'telegram', externalId));
+  if (after?.userId !== before.userId) await forgetVoiceOfUser(before.userId, 'telegram');
 }
+

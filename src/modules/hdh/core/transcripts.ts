@@ -1,0 +1,239 @@
+import 'server-only';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
+import { logEvent } from '@/lib/log';
+import { getStorage, writeAudit } from '@/modules/hdc/api';
+import { voiceAttachmentFor } from '@/modules/hdt/api/voice';
+import { getPbx } from '../pbx';
+import { TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, type TranscriptFailure, type TranscriptState } from '../pref';
+import { calls, callTranscripts, channelMessageRefs, channelThreads, channelUsage } from '../schema';
+import { getTranscriber, type TranscribeOutcome, type TranscribeSource } from '../transcriber';
+import { recordingConfig, transcriptionUrl } from './recordings';
+import { monthOf } from './usage';
+
+// Модуль hdh, слой core: машинная расшифровка звонков и голосовых вложений (веха C7; ТЗ 19.11, CH-50, CH-30; план
+// C7, решения 5-9; ответы владельца 0272, пункты 2-4; решение 0273).
+//
+// Запрос ставит сотрудник линии ("Расшифровать"): строка pending от его имени и запись call.transcript_requested в
+// одной транзакции; повторное нажатие второй строки не создаёт, неудачную расшифровку возвращает в pending. Задача
+// channel.transcribe фонового процесса берёт звук потоком (запись у АТС по ссылке или голосовое вложение из
+// хранилища) и передаёт его прямо в сервис расшифровки. Звук нигде не сохраняется: ни на диск, ни в хранилище, ни в
+// базу; поток закрывается при любом исходе. Текст и итог пишутся только в hdh_call_transcripts: в переписку
+// обращения, события, уведомления и поиск они не попадают (C-I8: внутренние заметки читает AI-сотрудник).
+
+export type TranscriptSource = { callId: string } | { attachmentId: string };
+
+export type TranscriptRow = typeof callTranscripts.$inferSelect;
+
+const whereSource = (source: TranscriptSource) => ('callId' in source ? eq(callTranscripts.callId, source.callId) : eq(callTranscripts.attachmentId, source.attachmentId));
+
+/** Строка расшифровки источника под актором вызывающего (сотрудник читает по политике базы). */
+export async function transcriptRow(actor: StaffActor | SystemActor, source: TranscriptSource): Promise<TranscriptRow | null> {
+  const [row] = await withActor(actor, (tx) => tx.select().from(callTranscripts).where(whereSource(source)).limit(1));
+  return row ?? null;
+}
+
+/** Состояния расшифровок звонков одной выборкой (список "Звонки"). */
+export async function transcriptStatesOf(actor: StaffActor, callIds: string[]): Promise<Map<string, TranscriptState>> {
+  if (callIds.length === 0) return new Map();
+  const rows = await withActor(actor, (tx) => tx.select({ callId: callTranscripts.callId, state: callTranscripts.state }).from(callTranscripts).where(inArray(callTranscripts.callId, callIds)));
+  return new Map(rows.flatMap((row) => (row.callId ? [[row.callId, row.state] as const] : [])));
+}
+
+/**
+ * Запрос "Расшифровать" (план C7, решение 7). Новая строка pending или возврат неудачной в pending - с записью
+ * call.transcript_requested в той же транзакции. Строка уже ждёт или готова: как есть, без записи. queued: нужна задача.
+ */
+export async function requestTranscriptionTx(
+  actor: StaffActor,
+  source: TranscriptSource,
+  opts: { provider: string; keepDays: number; orgId: string | null },
+): Promise<{ transcriptId: string; state: TranscriptState; queued: boolean }> {
+  const objectType: 'call' | 'attachment' = 'callId' in source ? 'call' : 'attachment';
+  const objectId = 'callId' in source ? source.callId : source.attachmentId;
+  const audit = { action: 'call.transcript_requested' as const, objectType, objectId, ...(opts.orgId ? { orgId: opts.orgId } : {}) };
+  return withActor(actor, async (tx) => {
+    const [existing] = await tx.select({ transcriptId: callTranscripts.transcriptId, state: callTranscripts.state }).from(callTranscripts).where(whereSource(source)).limit(1);
+    if (existing) {
+      if (existing.state !== 'failed') return { transcriptId: existing.transcriptId, state: existing.state, queued: existing.state === 'pending' };
+      const retried = await tx
+        .update(callTranscripts)
+        .set({ state: 'pending', failure: null, requestedBy: actor.userId })
+        .where(and(eq(callTranscripts.transcriptId, existing.transcriptId), eq(callTranscripts.state, 'failed')))
+        .returning({ transcriptId: callTranscripts.transcriptId });
+      if (retried.length > 0) await writeAudit(tx, { ...audit, diff: { retry: true } });
+      return { transcriptId: existing.transcriptId, state: 'pending', queued: true };
+    }
+    const [created] = await tx
+      .insert(callTranscripts)
+      .values({
+        ...('callId' in source ? { callId: source.callId } : { attachmentId: source.attachmentId }),
+        provider: opts.provider,
+        state: 'pending',
+        requestedBy: actor.userId,
+        deleteAfter: sql`now() + make_interval(days => ${opts.keepDays})`,
+      })
+      .onConflictDoNothing()
+      .returning({ transcriptId: callTranscripts.transcriptId });
+    if (!created) {
+      // Коллега нажал одновременно: его строка.
+      const [row] = await tx.select({ transcriptId: callTranscripts.transcriptId, state: callTranscripts.state }).from(callTranscripts).where(whereSource(source)).limit(1);
+      if (!row) throw new Error('hdh: расшифровка не записана');
+      return { transcriptId: row.transcriptId, state: row.state, queued: row.state === 'pending' };
+    }
+    await writeAudit(tx, audit);
+    return { transcriptId: created.transcriptId, state: 'pending', queued: true };
+  });
+}
+
+/** Текст расшифровки сотруднику (решение 6): готовая строка и запись call.transcript_read в той же транзакции. */
+export async function readTranscriptTx(actor: StaffActor, source: TranscriptSource, orgId: string | null): Promise<TranscriptRow | null> {
+  return withActor(actor, async (tx) => {
+    const [row] = await tx.select().from(callTranscripts).where(whereSource(source)).limit(1);
+    if (!row) return null;
+    if (row.state === 'done')
+      await writeAudit(tx, {
+        action: 'call.transcript_read',
+        objectType: 'callId' in source ? 'call' : 'attachment',
+        objectId: 'callId' in source ? source.callId : source.attachmentId,
+        ...(orgId ? { orgId } : {}),
+      });
+    return row;
+  });
+}
+
+export type TranscriptionAttempt = { retryCount: number; retryLimit: number };
+export type TranscriptionResult = 'done' | 'failed' | 'skipped';
+
+/** Сбой, после которого задача повторяется по правилам очереди (pg-boss): строка остаётся pending. */
+export class TranscriptionRetry extends Error {
+  constructor() {
+    super('hdh: расшифровка не получилась, повтор по правилам очереди');
+    this.name = 'TranscriptionRetry';
+  }
+}
+
+async function markFailed(system: SystemActor, transcriptId: string, failure: TranscriptFailure): Promise<'failed'> {
+  await withActor(system, (tx) =>
+    tx
+      .update(callTranscripts)
+      .set({ state: 'failed', failure })
+      .where(and(eq(callTranscripts.transcriptId, transcriptId), eq(callTranscripts.state, 'pending'))),
+  );
+  logEvent('info', 'channel.transcript_failed', { transcriptId, failure });
+  return 'failed';
+}
+
+/** Аккаунт канала голосового сообщения (для учёта секунд): по ссылке на сообщение канала. */
+async function accountOfMessage(system: SystemActor, messageId: string | null): Promise<string | null> {
+  if (!messageId) return null;
+  const [row] = await withActor(system, (tx) =>
+    tx
+      .select({ accountId: channelThreads.accountId })
+      .from(channelMessageRefs)
+      .innerJoin(channelThreads, eq(channelThreads.threadId, channelMessageRefs.threadId))
+      .where(eq(channelMessageRefs.messageId, messageId))
+      .limit(1),
+  );
+  return row?.accountId ?? null;
+}
+
+type Opened = { source: TranscribeSource; accountId: string | null } | { failure: TranscriptFailure } | 'retry';
+
+/** Звук источника потоком: запись у АТС по ссылке или голосовое вложение из хранилища. */
+async function openSource(system: SystemActor, row: TranscriptRow, hosts: readonly string[]): Promise<Opened> {
+  if (row.callId) {
+    const url = await transcriptionUrl(system, row.callId, hosts);
+    if (!url) return { failure: 'unavailable' };
+    const callId = row.callId;
+    const [call] = await withActor(system, (tx) => tx.select({ accountId: calls.accountId }).from(calls).where(eq(calls.callId, callId)).limit(1));
+    let opened: Awaited<ReturnType<ReturnType<typeof getPbx>['openRecording']>>;
+    try {
+      opened = await getPbx().openRecording(url);
+    } catch {
+      return 'retry';
+    }
+    if (!opened.ok) return opened.reason === 'unsupported' ? { failure: 'unavailable' } : 'retry';
+    return { source: { body: opened.body, contentType: opened.contentType }, accountId: call?.accountId ?? null };
+  }
+  if (!row.attachmentId) return { failure: 'unavailable' };
+  const voice = await voiceAttachmentFor(system, row.attachmentId);
+  if (!voice) return { failure: 'unavailable' };
+  let stream: { body: ReadableStream<Uint8Array> };
+  try {
+    stream = await getStorage().stream(voice.storageKey);
+  } catch (error) {
+    return error instanceof Error && error.name === 'StorageObjectMissingError' ? { failure: 'unavailable' } : 'retry';
+  }
+  return { source: { body: stream.body, contentType: voice.mime }, accountId: await accountOfMessage(system, voice.messageId) };
+}
+
+/** Закрывает поток звука, что бы с ним ни случилось: прочитан, оборван или не тронут. */
+async function closeQuietly(body: ReadableStream<Uint8Array>): Promise<void> {
+  try {
+    if (!body.locked) await body.cancel();
+  } catch {
+    // Поток уже закрыт или оборван: закрывать нечего.
+  }
+}
+
+const clampText = (value: string, max: number) => [...value].slice(0, max).join('');
+
+/**
+ * Задача channel.transcribe (план C7, решение 7). Строка не ждёт: skipped. Настройка выключена, сервис не подключён,
+ * звук недоступен или больше предела: failed без повторов. Сбой сервиса или передачи: TranscriptionRetry, пока не
+ * последняя попытка, затем failed. Готово: текст, итог, язык и длительность, секунды в учёте одной транзакцией.
+ */
+export async function runTranscription(system: SystemActor, transcriptId: string, attempt: TranscriptionAttempt, now: Date = new Date()): Promise<TranscriptionResult> {
+  const [row] = await withActor(system, (tx) => tx.select().from(callTranscripts).where(eq(callTranscripts.transcriptId, transcriptId)).limit(1));
+  if (!row || row.state !== 'pending') return 'skipped';
+  const cfg = await recordingConfig();
+  if (!cfg.transcription || (row.callId && !cfg.recording)) return markFailed(system, transcriptId, 'disabled');
+  const transcriber = getTranscriber();
+  if (!transcriber.enabled) return markFailed(system, transcriptId, 'not_connected');
+  const last = attempt.retryCount >= attempt.retryLimit;
+  const retryOrFail = async (): Promise<TranscriptionResult> => {
+    if (!last) throw new TranscriptionRetry();
+    return markFailed(system, transcriptId, 'failed');
+  };
+  const opened = await openSource(system, row, cfg.hosts);
+  if (opened === 'retry') return retryOrFail();
+  if ('failure' in opened) return markFailed(system, transcriptId, opened.failure);
+  let outcome: TranscribeOutcome;
+  try {
+    outcome = await transcriber.transcribe(opened.source, { language: null });
+  } catch {
+    // Обрыв посреди передачи: звук нигде не остался, повтор возьмёт его заново.
+    outcome = { ok: false, reason: 'failed' };
+  } finally {
+    await closeQuietly(opened.source.body);
+  }
+  if (!outcome.ok) return outcome.reason === 'failed' ? retryOrFail() : markFailed(system, transcriptId, outcome.reason === 'too_large' ? 'too_large' : 'not_connected');
+  const seconds = outcome.durationS !== null && Number.isInteger(outcome.durationS) && outcome.durationS >= 0 && outcome.durationS <= 86_400 ? outcome.durationS : null;
+  const language = outcome.language && /^[a-z]{2,3}$/.test(outcome.language) ? outcome.language : null;
+  const accountId = opened.accountId;
+  await withActor(system, async (tx) => {
+    const done = await tx
+      .update(callTranscripts)
+      .set({
+        state: 'done',
+        body: clampText(outcome.text, TRANSCRIPT_TEXT_MAX),
+        summary: outcome.summary ? clampText(outcome.summary, TRANSCRIPT_SUMMARY_MAX) : null,
+        language,
+        durationS: seconds,
+        provider: transcriber.provider,
+        failure: null,
+      })
+      .where(and(eq(callTranscripts.transcriptId, transcriptId), eq(callTranscripts.state, 'pending')))
+      .returning({ transcriptId: callTranscripts.transcriptId });
+    // Секунды расшифрованного звука (план C7, решение 7): без оценки стоимости, цена сервиса неизвестна.
+    if (done.length > 0 && accountId && seconds)
+      await tx
+        .insert(channelUsage)
+        .values({ accountId, month: monthOf(now), category: TRANSCRIPTION_USAGE_CATEGORY, count: seconds, estCost: '0' })
+        .onConflictDoUpdate({ target: [channelUsage.accountId, channelUsage.month, channelUsage.category], set: { count: sql`${channelUsage.count} + ${seconds}` } });
+  });
+  // Ни текста, ни итога в журнале работы.
+  logEvent('info', 'channel.transcript_done', { transcriptId, seconds });
+  return 'done';
+}

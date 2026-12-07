@@ -28,8 +28,8 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
 const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing']);
 // Итоги телефонии показывает раздел "Телефония" рядом с формой (проверка C6).
-const PBX_DONE = new Set(['pbx', 'extension']);
-const PBX_ERRORS = new Set(['pbx_off', 'extension_taken']);
+const PBX_DONE = new Set(['pbx', 'extension', 'recording']);
+const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);

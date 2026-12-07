@@ -3,6 +3,7 @@ import { getDates } from '@/i18n/dates';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { Link } from '@/i18n/navigation';
 import { type CallFilter, listCalls } from '@/modules/hdh/api/calls';
+import { callMediaOf, type CallMediaView, mediaAccess } from '@/modules/hdh/api/recordings';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -33,6 +34,11 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const filter = FILTERS.find((f) => f === params.filter) ?? 'all';
   const page = Math.min(Math.max(Number(params.page) || 1, 1), 100);
   const { rows, hasMore } = await listCalls(staff, { filter, page });
+  // Записи и расшифровка (веха C7): столбец только при включённой настройке, иначе раздел как в C6.
+  const access = await mediaAccess(staff);
+  const withMedia = access.recording || access.transcription;
+  const media: Map<string, CallMediaView> = withMedia ? await callMediaOf(staff, rows.map((r) => r.callId)) : new Map();
+  const mediaLabel = (m: CallMediaView | undefined) => (m?.transcript ? t(`media.states.${m.transcript}`) : m?.recording ? t('media.hasRecording') : t('media.open'));
   return (
     <>
       <h1 className="text-2xl font-bold">{t('title')}</h1>
@@ -68,6 +74,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                     <th scope="col" className="py-2 pe-3 font-medium">{t('columns.duration')}</th>
                     <th scope="col" className="py-2 pe-3 font-medium">{t('columns.extension')}</th>
                     <th scope="col" className="py-2 font-medium">{t('columns.ticket')}</th>
+                    {withMedia && <th scope="col" className="py-2 ps-3 font-medium">{t('media.column')}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -118,6 +125,15 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                           </details>
                         ) : null}
                       </td>
+                      {withMedia && (
+                        <td className="py-2 ps-3 whitespace-nowrap" data-call-media-cell="">
+                          {media.has(r.callId) || r.status === 'ended' ? (
+                            <Link href={`/agent/calls/${r.callId}`} aria-label={t('media.rowLabel', { time: d.dateTime(r.startedOn) })} className="text-link underline-offset-2 hover:underline">
+                              {mediaLabel(media.get(r.callId))}
+                            </Link>
+                          ) : null}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>

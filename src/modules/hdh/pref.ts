@@ -177,3 +177,39 @@ export const CALL_SUMMARY_MAX = 2000;
 /** Звонок из обращения ждёт первого события АТС столько секунд, потом событие исходящего звонка с тем же внутренним
  * номером и номером клиента присоединяется к нему (план C6, решение 8). */
 export const ORIGINATE_MATCH_S = 120;
+
+// --- Записи и расшифровка (веха C7; ТЗ 19.11, CH-45, CH-49, CH-50, CH-30; план C7, решения 1-9; решения 0272, 0273) ---
+
+/** Запись разговоров включена (ссылка АТС хранится и выдаётся). По умолчанию выключена, включает admin с основанием. */
+export const RECORDING_SETTING = 'telephony.recording';
+/** Машинная расшифровка включена. По умолчанию выключена; звонок расшифровывается, только если включена и запись. */
+export const TRANSCRIPTION_SETTING = 'telephony.transcription';
+/** Срок хранения ссылок на записи и расшифровок в сутках (ответ владельца 0272, п. 5). */
+export const KEEP_DAYS_SETTING = 'telephony.keep_days';
+/** Узлы, на которые разрешено перенаправлять за записью, кроме домена АТС (C7-I9: нет открытого перенаправления). */
+export const RECORDING_HOSTS_SETTING = 'telephony.recording_hosts';
+export const KEEP_DAYS_DEFAULT = 365;
+export const KEEP_DAYS_MIN = 30;
+export const KEEP_DAYS_MAX = 3650;
+/** Основание включения (номер и дата заключения юриста), знаков. */
+export const RECORDING_REASON_MIN = 5;
+export const RECORDING_REASON_MAX = 300;
+/** Узлов записи в настройке не больше. */
+export const RECORDING_HOSTS_MAX = 10;
+/** Ссылка на запись из события АТС не длиннее, знаков. */
+export const RECORDING_URL_MAX = 2000;
+
+/** Состояния расшифровки (hdh_call_transcripts_c4). */
+export const TRANSCRIPT_STATES = ['pending', 'done', 'failed'] as const;
+export type TranscriptState = (typeof TRANSCRIPT_STATES)[number];
+/**
+ * Причина неудачи (hdh_call_transcripts_c12): сервис не подключён, настройка выключена, запись или файл недоступны,
+ * сбой сервиса после всех повторов, звук больше предела сервиса.
+ */
+export const TRANSCRIPT_FAILURES = ['not_connected', 'disabled', 'unavailable', 'failed', 'too_large'] as const;
+export type TranscriptFailure = (typeof TRANSCRIPT_FAILURES)[number];
+/** Текст и итог расшифровки, знаков (hdh_call_transcripts_c5, c6). */
+export const TRANSCRIPT_TEXT_MAX = 100_000;
+export const TRANSCRIPT_SUMMARY_MAX = 4000;
+/** Категория учёта секунд расшифрованного звука в hdh_channel_usage (план C7, решение 7): без оценки стоимости. */
+export const TRANSCRIPTION_USAGE_CATEGORY = 'transcription';

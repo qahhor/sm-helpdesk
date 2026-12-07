@@ -85,6 +85,13 @@ export const AUDIT_ACTIONS = [
   'channel.extension_set',
   'call.not_client',
   'call.originated',
+  // Записи и расшифровка (веха C7, решение 0273): запись и расшифровка включены или выключены (с основанием),
+  // прослушивание записи, запрос расшифровки, открытие текста расшифровки. Ни ссылок, ни текста в журнале нет.
+  'channel.recording_changed',
+  'channel.transcription_changed',
+  'call.recording_listened',
+  'call.transcript_requested',
+  'call.transcript_read',
   'user.signed_in_telegram',
   // Вход клиента любым способом (волна 1, задача 8). Способ в описании: smartup, email_link, invitation, telegram.
   'user.signed_in',
@@ -430,7 +437,7 @@ export type AuditObjectType = (typeof AUDIT_OBJECT_TYPES)[number];
  * Чтения в журнале: след просмотра, а не изменение. Экран журнала по умолчанию их не показывает, они видны флажком
  * или отбором по самому действию (аудит удобства 06.12.2026, А5).
  */
-export const AUDIT_READ_ACTIONS = ['ticket.viewed_by_staff', 'attachment.downloaded_by_staff', 'solution.text_read'] as const satisfies readonly AuditAction[];
+export const AUDIT_READ_ACTIONS = ['ticket.viewed_by_staff', 'attachment.downloaded_by_staff', 'solution.text_read', 'call.recording_listened', 'call.transcript_read'] as const satisfies readonly AuditAction[];
 
 /**
  * Наименьшая длина текста в поиске (аудит 23.11.2026, находка P9). Запрос короче совпадает почти со всем и не может

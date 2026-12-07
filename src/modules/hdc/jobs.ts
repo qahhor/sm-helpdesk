@@ -30,6 +30,8 @@ export const JOB_NAMES = [
   'automation.process',
   // Каналы связи (веха C0, CH-13): разбор одного сырого события канала.
   'channel.inbound',
+  // Машинная расшифровка звонка или голосового сообщения по нажатию сотрудника (веха C7, CH-50, CH-30).
+  'channel.transcribe',
   'devtasks.sync',
   'email.inbound',
   'ideas.cycle',
@@ -116,8 +118,8 @@ export function createPgBossQueue(boss: PgBoss): JobQueue {
       // Одна задача на файл или входящее письмо (exclusive); на решение одна ждущая и одна выполняемая (stately, kb.index).
       // Первая линия и разбор: одна ждущая и одна выполняемая на обращение (stately, план M5b, решения 5, 6).
       // Проверка качества и проверка ссылок (веха K5, решение 20): ключ одиночки по версии статьи; ночной обход ссылок
-      // без версии идёт без ключа (short: не больше одного ждущего обхода).
-      const key = [name === 'kb.quality' || name === 'kb.links' ? data.versionId : undefined, data.attachmentId, data.inboundId, data.fileId, data.articleId, data.ideaId, data.translationId, data.messageId, name === 'problems.broadcast' ? data.broadcastId : undefined, name === 'ai.first_line' || name === 'ai.triage' ? data.ticketId : undefined].find(
+      // без версии идёт без ключа (short: не больше одного ждущего обхода). Расшифровка (веха C7): одна задача на строку.
+      const key = [name === 'kb.quality' || name === 'kb.links' ? data.versionId : undefined, data.attachmentId, data.inboundId, data.fileId, data.articleId, data.ideaId, data.translationId, data.messageId, name === 'problems.broadcast' ? data.broadcastId : undefined, name === 'ai.first_line' || name === 'ai.triage' ? data.ticketId : undefined, data.transcriptId].find(
         (value): value is string => typeof value === 'string',
       );
       await boss.send(name, data, { ...(key ? { singletonKey: key } : {}), ...(opts?.startAfterSeconds ? { startAfter: opts.startAfterSeconds } : {}) });

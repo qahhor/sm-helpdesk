@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isHdnError, readPrefs, saveIdeaMailPref, savePrefs } from '@/modules/hdn/api/notifications';
+import { forgetOwnVoiceTranscripts } from '@/modules/hdh/api/recordings';
 import { startWhatsAppLink, unlinkOwnWhatsAppEverywhere } from '@/modules/hdh/api/whatsapp-link';
 import { removeOwnPhone } from '@/modules/hdu/api/phones';
 import {
@@ -77,6 +78,8 @@ export async function removePhoneAction(): Promise<void> {
 export async function unlinkTelegramAction(): Promise<void> {
   const client = await requireClientActor();
   await unlinkTelegram(client);
+  // Расшифровки его голосовых сообщений из Telegram удаляются вместе с привязкой (веха C7, решение 0273).
+  await forgetOwnVoiceTranscripts(client, 'telegram');
   redirect(`/${await getLocale()}/settings?telegram=unlinked`);
 }
 

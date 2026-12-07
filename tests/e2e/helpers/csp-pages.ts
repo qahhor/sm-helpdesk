@@ -50,6 +50,9 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: `${A}/chats`, path: '/ru/agent/chats', who: 'admin' },
   // Раздел "Звонки" (веха C6).
   { route: `${A}/calls`, path: '/ru/agent/calls', who: 'admin' },
+  // Запись и расшифровка звонка и голосового сообщения (веха C7): несуществующий звонок и вложение - "не найдено".
+  { route: `${A}/calls/[callId]`, path: '/ru/agent/calls/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
+  { route: `${A}/calls/voice/[attachmentId]`, path: '/ru/agent/calls/voice/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
   { route: `${A}/candidates/[id]`, path: '/ru/agent/candidates/00000000-0000-7000-8000-000000000000', who: 'admin', status: 404 },
   // Сводки AI-сотрудника (веха M8b, задача 10).
   { route: `${A}/digests`, path: '/ru/agent/digests', who: 'admin' },
@@ -235,6 +238,8 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   // Код привязки Telegram сотрудника для пересылки (веха C1, CH-29): без входа перенаправление на вход сотрудника.
   { route: `${A}/account/telegram`, path: '/ru/agent/account/telegram', who: 'guest' },
   { route: 'api/attachments/[id]', path: `/api/attachments/${NO_ID}`, who: 'client' },
+  // Прослушивание записи звонка (веха C7, ТЗ 19.16): без записи и без права - 404 без перенаправления.
+  { route: 'api/calls/[id]/recording', path: `/api/calls/${NO_ID}/recording`, who: 'admin' },
   { route: 'api/auth/[...all]', path: '/api/auth/get-session', who: 'guest' },
   // Онлайн-чат (веха C3): без входа 401, сообщение и "печатает" только POST со страницы портала или виджета.
   { route: 'api/chat/messages', path: '/api/chat/messages', who: 'guest' },

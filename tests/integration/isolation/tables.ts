@@ -379,6 +379,10 @@ export const DOMAIN_OBJECTS: Record<string, DomainObject> = {
   // звонки не удаляются (GRANT без DELETE).
   hdh_calls: { client: 'none', app: IU },
   hdh_staff_extensions: { client: 'none', app: IUD },
+  // Ссылки на записи и машинные расшифровки (веха C7, миграции 0283 и 0284; C-I5, C7-I1): читают сотрудники и
+  // система; клиент, посетитель и AI-сотрудник не видят ни строки.
+  hdh_call_recordings: { client: 'none', app: IUD },
+  hdh_call_transcripts: { client: 'none', app: IUD },
   // Справочники
   // Справочники с политикой "любой актор": агент тоже читает их целиком (веха M8b, задача 1), данных клиентов в них нет.
   // Посетитель (веха K0, задача 1) читает только модули: календари и сроки SLA ему закрыты явным перечнем акторов.

@@ -9,6 +9,7 @@ import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHost
 import { cleanupInbound, cleanupOutbox } from '@/modules/hdn/api/maintenance';
 import { cleanupInbound as cleanupChannelInbound, moveGuestCalls, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
 import { purgeVisitorSessions } from '@/modules/hdh/api/visitor-staff';
+import { cleanupCallMedia, runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
@@ -374,6 +375,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     const { inboundId } = inboundJob.parse(job?.data);
     await processChannelInbound(actor('channel.inbound'), inboundId);
   }));
+  // Машинная расшифровка (веха C7, CH-50, CH-30): в задаче только идентификатор строки; сбой сервиса до последней
+  // попытки бросает ошибку, pg-boss повторяет; звук идёт потоком прямо в сервис и нигде не сохраняется.
+  await boss.work('channel.transcribe', { ...polling, includeMetadata: true }, ([job]) => timedJob('channel.transcribe', async () => {
+    await runTranscriptionJob(actor('channel.transcribe'), job?.data, job ? { retryCount: job.retryCount, retryLimit: job.retryLimit } : undefined);
+  }));
   await boss.work('attachment.sweep', polling, () => timedJob('attachment.sweep', async () => {
     const { requeued, removed, failed } = await sweepAttachments(actor('attachment.sweep'));
     if (requeued > 0 || removed > 0 || failed > 0)
@@ -562,6 +568,8 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('channel_inbound', 'события каналов старше 30 суток', () => cleanupChannelInbound(system, new Date())),
       // Сессии посетителей чата на сайте: через 30 суток после срока и после отметки "Спам" (веха C4, решение 11).
       step('visitor_sessions', 'сессии посетителей сайта', () => purgeVisitorSessions(system, new Date())),
+      // Ссылки на записи и машинные расшифровки: срок telephony.keep_days, 365 суток (веха C7, ответ владельца 0272, п. 5).
+      step('call_media', 'ссылки на записи и расшифровки старше срока', () => cleanupCallMedia(system, new Date())),
       // Шаблоны WhatsApp из кабинета Meta раз в сутки (веха C5, CH-33): ночной шаг, без номера ничего не делает.
       {
         step: 'whatsapp_templates',

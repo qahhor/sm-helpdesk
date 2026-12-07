@@ -18,7 +18,20 @@ export interface PbxApi {
   originate(domain: string, input: { extension: string; number: string }): Promise<OriginateResult>;
   /** Поддерживает ли реализация звонок из портала (кнопка "Позвонить"). */
   readonly canOriginate: boolean;
+  /**
+   * Свежая ссылка на запись звонка по идентификатору АТС (веха C7, план C7, решение 4). unsupported: метода нет
+   * (вопрос 31 к OnlinePBX без ответа), тогда портал выдаёт ссылку, сохранённую из события call-end.
+   */
+  recordingLink(domain: string, callId: string): Promise<RecordingLinkResult>;
+  /**
+   * Запись потоком для передачи в сервис расшифровки (ответ владельца 0272, п. 3). Портал её не сохраняет: поток
+   * уходит прямо в Transcriber и закрывается. unsupported: способ получения записи у АТС ещё не сверен.
+   */
+  openRecording(url: string): Promise<RecordingStreamResult>;
 }
+
+export type RecordingLinkResult = { ok: true; url: string } | { ok: false; reason: 'unsupported' | 'failed' };
+export type RecordingStreamResult = { ok: true; body: ReadableStream<Uint8Array>; contentType: string } | { ok: false; reason: 'unsupported' | 'failed' };
 
 type Config = { apiKey?: string | undefined; apiUrl: string };
 
@@ -34,6 +47,13 @@ export function createOnlinePbx(cfg: Config): PbxApi {
       return null;
     },
     async originate() {
+      return { ok: false, reason: 'unsupported' };
+    },
+    // Записи (веха C7): методы не сверены с OnlinePBX (вопрос 31), сетевых запросов нет.
+    async recordingLink() {
+      return { ok: false, reason: 'unsupported' };
+    },
+    async openRecording() {
       return { ok: false, reason: 'unsupported' };
     },
   };
@@ -57,6 +77,56 @@ export class MemoryPbx implements PbxApi {
     if (this.failOriginate) return { ok: false, reason: 'failed' };
     this.originated.push({ domain, ...input });
     return { ok: true };
+  }
+
+  // --- Записи (веха C7) ---
+  /** Свежие ссылки по идентификатору звонка АТС; пусто: метода нет, как у настоящей АТС до сверки. */
+  readonly links = new Map<string, string>();
+  linkSupported = false;
+  /** Записи по ссылке: байты, тип и обрыв потока после стольких байт (сбой посреди передачи). */
+  readonly recordings = new Map<string, { bytes: Uint8Array; contentType: string; breakAfter?: number }>();
+  /** Открытые и закрытые потоки записей: тест проверяет, что портал закрывает каждый. */
+  opened = 0;
+  closed = 0;
+
+  async recordingLink(_domain: string, callId: string): Promise<RecordingLinkResult> {
+    if (!this.linkSupported) return { ok: false, reason: 'unsupported' };
+    const url = this.links.get(callId);
+    return url ? { ok: true, url } : { ok: false, reason: 'failed' };
+  }
+
+  async openRecording(url: string): Promise<RecordingStreamResult> {
+    const found = this.recordings.get(url);
+    if (!found) return { ok: false, reason: 'failed' };
+    this.opened += 1;
+    let offset = 0;
+    let finished = false;
+    const done = () => {
+      if (!finished) {
+        finished = true;
+        this.closed += 1;
+      }
+    };
+    const chunk = 1024;
+    const body = new ReadableStream<Uint8Array>({
+      pull: (controller) => {
+        if (found.breakAfter !== undefined && offset >= found.breakAfter) {
+          done();
+          controller.error(new Error('АТС оборвала передачу записи'));
+          return;
+        }
+        if (offset >= found.bytes.byteLength) {
+          done();
+          controller.close();
+          return;
+        }
+        const end = Math.min(found.bytes.byteLength, offset + chunk, found.breakAfter ?? Number.MAX_SAFE_INTEGER);
+        controller.enqueue(found.bytes.slice(offset, end));
+        offset = end;
+      },
+      cancel: () => done(),
+    });
+    return { ok: true, body, contentType: found.contentType };
   }
 }
 

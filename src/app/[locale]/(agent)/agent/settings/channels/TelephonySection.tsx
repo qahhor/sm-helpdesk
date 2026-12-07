@@ -9,6 +9,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { savePbxSettingsAction, setExtensionAction } from './actions';
 import { ConnectPbx } from './ConnectPbx';
+import { RecordingSection } from './RecordingSection';
 
 // Телефония на экране "Настройки > Каналы" (веха C6; ТЗ 19.14; план C6, решения 3, 4, 8; решение 0271): подключение
 // АТС, адреса событий АТС, звонок из обращения и внутренние номера сотрудников. Только администратор.
@@ -81,6 +82,8 @@ export async function TelephonySection({ staff, done, error }: { staff: StaffCon
             </form>
           </>
         )}
+        {/* Запись и расшифровка (веха C7): по умолчанию выключены, включает администратор с основанием. */}
+        <RecordingSection staff={staff} />
         <section className="flex flex-col gap-2 border-t border-border pt-3" aria-labelledby="pbx-extensions">
           <h3 id="pbx-extensions" className="font-semibold">
             {c('extensions.title')}

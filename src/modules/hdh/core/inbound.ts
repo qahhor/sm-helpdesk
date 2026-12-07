@@ -66,6 +66,7 @@ import {
 import { channelAccounts, channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 import { accountById } from './accounts';
 import { applyPbxEvent } from './calls';
+import { keepRecording } from './recordings';
 import { askForWindow } from './outgoing';
 import { monthOf, monthSpendTx, recordBillableTx, waLimit } from './usage';
 import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
@@ -124,7 +125,12 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
 
   const account = await accountById(system, row.accountId);
   // События АТС (веха C6): свой путь, звонок не сообщение (ТЗ 19.15, интерфейс Telephony).
-  if (account?.kind === 'pbx') return finishRow(system, row, await applyPbxEvent(system, account, row.raw));
+  if (account?.kind === 'pbx') {
+    const result = await applyPbxEvent(system, account, row.raw);
+    // Веха C7: шифр ссылки на запись из сырого события в hdh_call_recordings и стирание из события одной транзакцией.
+    await keepRecording(system, account, row);
+    return finishRow(system, row, result);
+  }
   const adapter = account && isMessaging(account.kind) ? adapterFor(account.kind) : null;
   const ev = adapter?.parse(row.raw)[0];
   if (!account || !adapter || !ev || !isMessaging(account.kind)) return finishRow(system, row, 'ignored');

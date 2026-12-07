@@ -63,6 +63,8 @@ export default async function SiteChatPage() {
       sending: t('unsent.sending'),
       retry: t('unsent.retry'),
       offer: t('unsent.offer'),
+      held: t('unsent.held'),
+      send: t('unsent.send'),
     },
   } satisfies SiteChatLabels;
   const bar = {

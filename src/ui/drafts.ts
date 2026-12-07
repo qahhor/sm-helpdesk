@@ -42,6 +42,18 @@ export function loadDraft(store: DraftStore | null, key: string): Draft | null {
   }
 }
 
+/**
+ * Текст в поле черновика другой формы: неотправленное сообщение чата переходит в новое обращение по ссылке из
+ * предложения (проверка C7, И2). Пустое поле получает текст, начатое дополняется им с новой строки, тот же текст
+ * второй раз не добавляется; остальные поля черновика не трогаются.
+ */
+export function addToDraft(store: DraftStore | null, key: string, field: string, text: string): void {
+  const draft = loadDraft(store, key) ?? {};
+  const current = (draft[field] ?? '').trim();
+  if (text.trim() === '' || current.includes(text.trim())) return;
+  saveDraft(store, key, { ...draft, [field]: current ? `${current}\n\n${text}` : text });
+}
+
 export function clearDraft(store: DraftStore | null, key: string): void {
   try {
     store?.removeItem(key);

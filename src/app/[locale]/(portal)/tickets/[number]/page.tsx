@@ -370,7 +370,9 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
             placeholder: t('page.replyPlaceholder'),
             send: t('page.send'),
             busy: t('files.busy'),
-            errors: Object.fromEntries(['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload'].map((code) => [code, t(`errors.${code}`)])),
+            errors: Object.fromEntries(
+              ['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload', 'forbidden', 'not_found', 'too_large', 'unauthenticated'].map((code) => [code, t(`errors.${code}`)]),
+            ),
             // Пометка "не отправлено" живого чата (веха C7, поток Д).
             unsent: unsentLabels(tc),
             files: {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clearDeviceData, clearDraft, clearIfSent, draftKey, forgetSent, loadDraft, rememberSent, saveDraft, sentMatches } from '@/ui/drafts';
+import { addToDraft, clearDeviceData, clearDraft, clearIfSent, draftKey, forgetSent, loadDraft, rememberSent, saveDraft, sentMatches } from '@/ui/drafts';
 
 // Черновик обращения и ответа на устройстве (UX-C-02, FR-TK-16, решение 0026 пункт 8).
 
@@ -129,4 +129,20 @@ test('при выходе удаляются все записи портала 
   clearDeviceData([local, session, null]);
   expect([...local.data.keys()]).toEqual(['other-site']);
   expect([...session.data.keys()]).toEqual([]);
+});
+
+test('текст неотправленного сообщения чата переходит в черновик нового обращения (проверка C7, И2)', () => {
+  const store = new MemoryStore();
+  const key = draftKey('user-1', 'new-ticket');
+  addToDraft(store, key, 'description', 'Не печатается чек');
+  expect(loadDraft(store, key)).toEqual({ description: 'Не печатается чек' });
+  // Повторный переход с тем же текстом его не удваивает.
+  addToDraft(store, key, 'description', 'Не печатается чек');
+  expect(loadDraft(store, key)).toEqual({ description: 'Не печатается чек' });
+  // Начатый черновик не теряется: текст чата дописывается после него, остальные поля на месте.
+  saveDraft(store, key, { description: 'Начатое обращение', title: 'Касса' });
+  addToDraft(store, key, 'description', 'Текст из чата');
+  expect(loadDraft(store, key)).toEqual({ description: 'Начатое обращение\n\nТекст из чата', title: 'Касса' });
+  // Без хранилища ничего не падает.
+  expect(() => addToDraft(null, key, 'description', 'x')).not.toThrow();
 });

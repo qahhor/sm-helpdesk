@@ -497,7 +497,9 @@
         "reason": "Nima yoqmaganini tanlang",
         "file_unavailable": "Fayllardan biri endi mavjud emas yoki tekşiruvdan õtmagan. Uni olib taşlang va qaytadan qõşing",
         "merged": "Murojaat boşqasi bilan birlaştirildi: asosiy murojaatda davom etamiz.",
-        "ai_feedback": "Bu amal endi mavjud emas. Sahifani yangilang."
+        "ai_feedback": "Bu amal endi mavjud emas. Sahifani yangilang.",
+        "too_large": "Xabar juda katta. Matnni qisqartiring va qayta yuboring.",
+        "unauthenticated": "Qayta kiring, matn saqlangan."
       },
       "system": {
         "autoCloseResolved": "Murojaatni yopdik: yeçim {days} iş kuni davomida tasdiqlanmadi. Savol qaytsa, murojaatni qayta oçing.",
@@ -944,13 +946,15 @@
         "rateLimited": "Ketma-ket juda kõp xabar. Biroz kutib, qayta yuboring."
       },
       "unsent": {
-        "mark": "Yuborilmadi",
+        "mark": "Yuborilmadi.",
         "waiting": "Portal bilan aloqa yõq. Matn şu qurilmada saqlandi va aloqa tiklanganda õzi yuboriladi.",
-        "busy": "Ketma-ket juda kõp xabar. Matn saqlandi va bir daqiqadan keyin õzi yuboriladi.",
+        "busy": "Hozir yuborib bõlmaydi: xabarlar yoki yangi murojaatlar çegarasiga yetildi. Matn şu qurilmada saqlandi va çegara yangilanganda õzi yuboriladi, bunga bir soatgaça vaqt ketişi mumkin.",
         "sending": "Qayta yuborilmoqda",
         "retry": "Qayta uriniş",
         "offer": "Aloqa 5 daqiqadan beri yõq. Bu matnni oddiy murojaat sifatida yoki qõllab-quvvatlaş xizmatiga xat orqali yuboring.",
-        "newRequest": "Murojaat yaratiş"
+        "newRequest": "Murojaat yaratiş",
+        "held": "Bu xabar 6 soatdan ham avval yuborilmagan. Matnni tekşiring va hali kerak bõlsa, yuboring.",
+        "send": "Yuboriş"
       }
     }
   },
@@ -1937,7 +1941,7 @@
             "originated": "Murojaatdan mijozga qõnğiroq",
             "recording_listened": "Qõnğiroq yozuvi tinglandi",
             "transcript_requested": "Matnga aylantiriş sõraldi",
-            "transcript_read": "Qõnğiroq matni oçildi"
+            "transcript_read": "Ovoz matni oçildi"
           }
         },
         "words": {
@@ -3336,8 +3340,8 @@
           },
           "recording": {
             "title": "Yozuv va matnga aylantiriş",
-            "text": "Suhbat yozuvining õzi ATS da saqlanadi. Portal faqat unga şifrlangan havolani va maşina matnini saqlaydi. Tinglaş va matnga aylantirişni liniya xodimlari qila oladi; har bir tinglaş va matnni oçiş jurnalga yoziladi.",
-            "warning": "Qõnğiroq boşida yozuv haqidagi ogohlantirişni ATS ovozli salomlaşuv bilan eşittiradi. Uni qõllab-quvvatlaş bõlimi rahbari OnlinePBX da sozlaydi. Yozişni faqat salomlaşuv sozlangandan keyin yoqing.",
+            "text": "Suhbat yozuvining õzi ATSda saqlanadi. Portal faqat unga şifrlangan havolani va maşina matnini saqlaydi. Tinglaş va matnga aylantirişni liniya xodimlari qila oladi; har bir tinglaş va matnni oçiş jurnalga yoziladi.",
+            "warning": "Qõnğiroq boşida yozuv haqidagi ogohlantirişni ATS ovozli salomlaşuv bilan eşittiradi. Uni qõllab-quvvatlaş bõlimi rahbari OnlinePBXda sozlaydi. Yozişni faqat salomlaşuv sozlangandan keyin yoqing.",
             "stateRecording": "Yozuv: {state}.",
             "stateTranscription": "Matnga aylantiriş: {state}.",
             "on": "yoqilgan",
@@ -4131,7 +4135,7 @@
         "refresh": "Kõrsatiş"
       },
       "phoneMatched": "Raqam mos keldi, şaxs tasdiqlanmagan",
-      "voiceTranscript": "Matni"
+      "voiceTranscript": "Matn"
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",
@@ -4321,7 +4325,7 @@
       },
       "channelReport": {
         "title": "Kanallar kõrsatkiçlari",
-        "hint": "Xabarlar kanal murojaatlaridagi xabar sanasi bõyiça hisoblanadi: mijozdan kelgan xabarlar (yangi murojaat tavsifi uning birinçi xabari), xodimlar, AI-yordamçi va tizimdan çiqqan xabarlar, içki qaydlarsiz. Murojaatlar, AI-yordamçi uluşi va birinçi javob davrda yaratilgan murojaatlar bõyiça hisoblanadi. Xodim yaratgan murojaatlar hisobotga kirmaydi.",
+        "hint": "Xabarlar kanal murojaatlaridagi xabar sanasi bõyiça hisoblanadi: mijozdan kelgan xabarlar (yangi murojaat tavsifi uning birinçi xabari), xodimlar, AI-yordamçi va tizimdan çiqqan xabarlar, içki eslatmalarsiz. Murojaatlar, AI-yordamçi uluşi va birinçi javob davrda yaratilgan murojaatlar bõyiça hisoblanadi. Xodim yaratgan murojaatlar hisobotga kirmaydi.",
         "liveHint": "Çatda iş vaqtida birinçi javob muddati {minutes} daq, boşqa vaqtda muddat ustuvorlik bõyiça.",
         "channel": "Kanal",
         "messagesIn": "Kiruvçi xabarlar",
@@ -4335,7 +4339,7 @@
         "paid": "{count, plural, other {# ta pullik xabar}}",
         "free": "bepul",
         "costHint": "Xarajatlarni faqat administrator kõradi. Ular oylar bõyiça yuritiladi: davr qamragan barça oylar summaga tõliq kiradi. Bu WhatsApp sozlamalaridagi narxlar bõyiça baholaş.",
-        "transcription": "Şu oylardagi matnga õgiriş, soniya: {seconds}",
+        "transcription": "Şu oylardagi matnga aylantiriş, soniya: {seconds}",
         "names": {
           "portal": "Portal",
           "widget": "Vidjet",
@@ -4477,7 +4481,8 @@
           "aiResolvedPercent": "AI-yordamçi hal qilgan, %",
           "firstResponseAverage": "Birinçi javob õrtaça, iş daqiqalari",
           "paidMessages": "Pullik xabarlar",
-          "costUsd": "Xarajatlar, AQŞ dollari"
+          "costUsd": "Xarajatlar, AQŞ dollari",
+          "tickets": "Murojaatlar"
         }
       },
       "done": {
@@ -7331,7 +7336,7 @@
         "listenStale": "Yozuv oçilmasa, uni ATS kabinetidan toping: havola eskirgan bõlişi mumkin.",
         "noRecording": "Bu qõnğiroqning yozuvi yõq.",
         "recordingOff": "Suhbatlarni yoziş sozlamalarda õçirib qõyilgan.",
-        "transcript": "Matni",
+        "transcript": "Matn",
         "machine": "Maşina matnga aylantirgan, xatolar bõlişi mumkin",
         "machineSummary": "Suhbatning maşina xulosasi",
         "transcribe": "Matnga aylantiriş",
@@ -7347,7 +7352,7 @@
         "requested": "Matnga aylantiriş navbatga qõyildi.",
         "transcriberOff": "Matnga aylantiriş xizmati ulanmagan.",
         "ticketBlock": "Qõnğiroqlar yozuvlari va matnlari",
-        "voice": "Matni",
+        "voice": "Matn",
         "states": {
           "pending": "tayyorlanmoqda",
           "done": "matn tayyor",
@@ -7357,7 +7362,7 @@
         "failed": {
           "not_connected": "Matnga aylantiriş xizmati ulanmagan.",
           "disabled": "Matnga aylantiriş sozlamalarda õçirib qõyilgan.",
-          "unavailable": "Ovoz mavjud emas: ATS dagi yozuv yoki fayl topilmadi.",
+          "unavailable": "Ovoz mavjud emas: ATSdagi yozuv yoki fayl topilmadi.",
           "failed": "Matnga aylantiriş xizmati javob bermadi. Keyinroq qayta urinib kõring.",
           "too_large": "Ovoz matnga aylantiriş xizmati uçun juda uzun."
         },
@@ -7368,10 +7373,11 @@
           "no_recording": "Matnga aylantiriş uçun yozuv yoki ovozli fayl yõq.",
           "not_found": "Qõnğiroq topilmadi.",
           "forbidden": "Yozuvlar va matnlarga huquq yõq.",
-          "invalid_input": "Ma'lumotlarni tekşirib, qayta urinib kõring."
+          "invalid_input": "Ma'lumotlarni tekşirib, qayta urinib kõring.",
+          "voiceNotFound": "Ovozli xabar topilmadi."
         },
-        "rowLabel": "{time} qõnğiroğining yozuvi va matni",
-        "openFile": "Ovozli xabarni oçiş"
+        "openFile": "Ovozli xabarni oçiş",
+        "rowContext": ", {time} qõnğiroği"
       }
     },
     "clientCard": {
@@ -7402,7 +7408,7 @@
           "kind": "Kanal",
           "who": "Raqam yoki kanaldagi ism",
           "verified": "Tasdiqlaş",
-          "since": "Sana"
+          "since": "Boğlangan"
         },
         "kinds": {
           "telegram": "Telegram",
@@ -7464,8 +7470,8 @@
         "feedEmpty": "Hozirça murojaat va qõnğiroqlar yõq.",
         "feedMore": "Murojaatlar kõrsatilganidan kõp. Qolganlari navbatda.",
         "feedAll": "Taşkilotning barça murojaatlarini navbatdan qidiriş",
-        "call": "Qõnğiroq",
-        "callUnconfirmed": "şaxsi raqam bõyiça tasdiqlanmagan"
+        "callUnconfirmed": "şaxsi raqam bõyiça tasdiqlanmagan",
+        "callTitle": "Qõnğiroq: {direction, select, in {kiruvçi} out {çiquvçi} other {}}, <num>{number}</num>"
       }
     }
   },
@@ -7948,7 +7954,7 @@
       "cdn_purge_failed": "Smartup Hub: beş urinişdan keyin Cloudflare keşidan tozalanmagan yordam manzillari: {count}. Sahifalar 5 daqiqa içida yangilanadi.",
       "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari çegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborişni tõxtatadi, mijozlar xat oladi. Çegara: Sozlamalar, Kanallar.",
       "channel_inbound_failed": "Smartup Hub: barça urinişlardan keyin tahlil qilib bõlmagan kanal xabarlari: {count}. Ular murojaatlarga tuşmadi, hodisalar saqlangan. Navbatçi yõriqnomasiga qarang.",
-      "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazişni kutayotgan xabarlar: {count}. Xabarlar yõqolmagan, Telegram yetkazişni qayta urinmoqda. Navbatçi qõllanmasiga qarang."
+      "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazişni kutayotgan xabarlar: {count}. Xabarlar yõqolmagan, Telegram qayta yetkazişga urinmoqda. Navbatçi yõriqnomasiga qarang."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
@@ -8512,12 +8518,14 @@
         "files": "Xabarga fayl biriktirilgan. Uni bu çatda oçib bõlmaydi, xodim uni boşqa yõl bilan yuboradi.",
         "phonePlaceholder": "+998 90 123 45 67",
         "unsent": {
-          "mark": "Yuborilmadi",
+          "mark": "Yuborilmadi.",
           "waiting": "Aloqa yõq. Matn şu oynada saqlandi va aloqa tiklanganda õzi yuboriladi.",
-          "busy": "Ketma-ket juda kõp xabar. Matn saqlandi va bir daqiqadan keyin õzi yuboriladi.",
+          "busy": "Ketma-ket juda kõp xabar. Matn saqlandi va çegara yangilanganda õzi yuboriladi.",
           "sending": "Qayta yuborilmoqda",
           "retry": "Qayta uriniş",
-          "offer": "Aloqa 5 daqiqadan beri yõq. Matnni nusxalab, Smartup qõllab-quvvatlaş xizmatiga xat orqali yuboring."
+          "offer": "Aloqa 5 daqiqadan beri yõq. Matnni nusxalab, Smartup qõllab-quvvatlaş xizmatiga xat orqali yuboring.",
+          "held": "Bu xabar 6 soatdan ham avval yuborilmagan. Matnni tekşiring va hali kerak bõlsa, yuboring.",
+          "send": "Yuboriş"
         }
       }
     },

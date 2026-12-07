@@ -13,9 +13,10 @@ import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
 import { latestOnly } from '@/ui/realtime/latest';
 import { useLive } from '@/ui/realtime/live';
 import { checkChangedSince } from '@/ui/realtime/poll-check';
-import { responseOutcome } from '@/ui/realtime/send-queue';
+import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
-import { UnsentNotice, useUnsent } from '@/ui/chat/unsent';
+import { handOverUnsent, UnsentNotice, useUnsent } from '@/ui/chat/unsent';
+import { draftKey } from '@/ui/drafts';
 import { useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
 import { unsentWidgetLabels } from './unsent-labels';
@@ -275,7 +276,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             value={body}
             maxLength={20000}
             placeholder={l['page.replyPlaceholder']}
-            aria-describedby={chat && queue.state.unsent ? 'widget-reply-unsent' : undefined}
+            aria-describedby={chat && unsentVisible(queue.state) ? 'widget-reply-unsent' : undefined}
             onChange={(event) => {
               setBody(event.target.value);
               typing();
@@ -288,8 +289,17 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
               state={queue.state}
               labels={unsentWidgetLabels(l)}
               onRetry={queue.retry}
+              onResume={queue.resume}
               fallback={
-                <button type="button" className="text-link underline underline-offset-2" onClick={w.nav.report}>
+                // Текст уходит в черновик вкладки "Сообщить", очередь снимается (проверка C7, И2).
+                <button
+                  type="button"
+                  className="text-link underline underline-offset-2"
+                  onClick={() => {
+                    handOverUnsent(queue, w.draftScope ? draftKey(w.draftScope, 'widget-report') : null);
+                    w.nav.report();
+                  }}
+                >
                   {l['chat.unsent.newRequest']}
                 </button>
               }

@@ -1,12 +1,12 @@
 import 'server-only';
 import * as z from 'zod';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { FRESH_SIGN_IN_SEC, isFresh, writeSettingTx } from '@/modules/hdc/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { monthOf, waLimit, waPrices } from '../core/usage';
 import { HdhError } from '../error';
-import { WA_LIMIT_SETTING, WA_PRICES_SETTING } from '../pref';
+import { TRANSCRIPTION_USAGE_CATEGORY, WA_LIMIT_SETTING, WA_PRICES_SETTING } from '../pref';
 import { channelAccounts, channelUsage } from '../schema';
 import { getWhatsApp } from '../whatsapp';
 
@@ -41,7 +41,8 @@ export async function whatsappOverview(ctx: StaffContext, now: Date = new Date()
         tx
           .select({ category: channelUsage.category, count: channelUsage.count, cost: channelUsage.estCost })
           .from(channelUsage)
-          .where(and(eq(channelUsage.accountId, account.accountId), eq(channelUsage.month, month)))
+          // Секунды расшифровки голосовых ведутся в том же учёте аккаунта, но это не платные сообщения (проверка C7, С3).
+          .where(and(eq(channelUsage.accountId, account.accountId), eq(channelUsage.month, month), ne(channelUsage.category, TRANSCRIPTION_USAGE_CATEGORY)))
           .orderBy(asc(channelUsage.category)),
       )
     : [];

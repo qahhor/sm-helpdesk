@@ -62,11 +62,12 @@ export async function OrgChannels({ orgId, orgName, view }: { orgId: string; org
       kind: 'call',
       icon: call.status === 'missed' ? 'missed' : 'call',
       when: d.dateTime(entry.at),
-      title: (
-        <>
-          {c('org.call')}: {t(`calls.direction.${call.direction}`).toLowerCase()}, <span className="tabular-nums">{call.number ?? t('calls.hidden')}</span>
-        </>
-      ),
+      // Фраза целиком в messages: порядок слов и регистр задаёт перевод (проверка C7, И12).
+      title: c.rich('org.callTitle', {
+        direction: call.direction,
+        number: call.number ?? t('calls.hidden'),
+        num: (chunks) => <span className="tabular-nums">{chunks}</span>,
+      }),
       meta: (
         <>
           {t(`calls.status.${call.status}`)}

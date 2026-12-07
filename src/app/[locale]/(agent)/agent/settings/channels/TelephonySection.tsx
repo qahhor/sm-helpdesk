@@ -16,7 +16,18 @@ import { RecordingSection } from './RecordingSection';
 
 const LINE_ROLES = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
 
-export async function TelephonySection({ staff, done, error }: { staff: StaffContext; done: string | null; error: string | null }) {
+export async function TelephonySection({
+  staff,
+  done,
+  error,
+  recording,
+}: {
+  staff: StaffContext;
+  done: string | null;
+  error: string | null;
+  /** Итог и ошибка сохранения записи и расшифровки: выводятся в их разделе, у якоря перехода (проверка C7, И5). */
+  recording: { done: string | null; error: string | null };
+}) {
   const c = await getTranslations('agent.settings.channels.telephony');
   const ce = await getTranslations('agent.settings.channels');
   const locale = await getLocale();
@@ -83,7 +94,7 @@ export async function TelephonySection({ staff, done, error }: { staff: StaffCon
           </>
         )}
         {/* Запись и расшифровка (веха C7): по умолчанию выключены, включает администратор с основанием. */}
-        <RecordingSection staff={staff} />
+        <RecordingSection staff={staff} done={recording.done} error={recording.error} />
         <section className="flex flex-col gap-2 border-t border-border pt-3" aria-labelledby="pbx-extensions">
           <h3 id="pbx-extensions" className="font-semibold">
             {c('extensions.title')}

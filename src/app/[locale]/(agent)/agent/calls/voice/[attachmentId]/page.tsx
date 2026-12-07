@@ -38,7 +38,8 @@ export default async function VoiceTranscriptPage({ params, searchParams }: { pa
       )}
       <h1 className="text-2xl font-bold">{t('voiceTitle')}</h1>
       {query.done === 'requested' && <Alert tone="success">{t('requested')}</Alert>}
-      {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(`errors.${query.error}`)}</Alert>}
+      {/* "Не найдено" здесь о голосовом сообщении, а не о звонке (проверка C7, И9). */}
+      {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(query.error === 'not_found' ? 'errors.voiceNotFound' : `errors.${query.error}`)}</Alert>}
       <Card>
         <CardContent className="flex flex-col gap-4 pt-6" data-voice-media={voice.attachmentId}>
           <p>

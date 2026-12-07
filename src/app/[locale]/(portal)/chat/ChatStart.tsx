@@ -7,8 +7,9 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
-import { responseOutcome } from '@/ui/realtime/send-queue';
+import { handOverUnsent, UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
+import { draftKey } from '@/ui/drafts';
+import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 
 // Первое сообщение в чат из портала (веха C3): создаёт обращение в режиме живого диалога и открывает его страницу.
 // Сбой связи или портала (веха C7, поток Д): текст остаётся в поле с пометкой "не отправлено", лежит на устройстве
@@ -67,15 +68,17 @@ export function ChatStart({ locale, userId, labels }: { locale: string; userId: 
         placeholder={labels.placeholder}
         rows={4}
         maxLength={20000}
-        aria-describedby={queue.state.unsent ? 'chat-first-unsent' : undefined}
+        aria-describedby={unsentVisible(queue.state) ? 'chat-first-unsent' : undefined}
       />
       <UnsentNotice
         id="chat-first-unsent"
         state={queue.state}
         labels={labels.unsent}
         onRetry={queue.retry}
+        onResume={queue.resume}
         fallback={
-          <Link href="/tickets/new" className="text-link underline underline-offset-2">
+          // Текст уходит в черновик нового обращения, очередь снимается (проверка C7, И2).
+          <Link href="/tickets/new" className="text-link underline underline-offset-2" onClick={() => handOverUnsent(queue, draftKey(userId, 'new-ticket'))}>
             {labels.unsent.newRequest}
           </Link>
         }

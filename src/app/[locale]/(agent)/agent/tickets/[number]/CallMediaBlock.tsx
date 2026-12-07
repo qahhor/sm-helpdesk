@@ -24,8 +24,10 @@ export async function CallMediaBlock({ staff, ticketId }: { staff: StaffContext;
               <span>
                 {t(`direction.${item.direction}`)}, {d.dateTime(item.startedOn)}
               </span>
-              <Link href={`/agent/calls/${item.callId}`} aria-label={t('media.rowLabel', { time: d.dateTime(item.startedOn) })} className="text-link underline-offset-2 hover:underline">
+              {/* Видимый текст ссылки входит в её имя, время звонка только дополнением для чтения с экрана (WCAG 2.5.3). */}
+              <Link href={`/agent/calls/${item.callId}`} className="text-link underline-offset-2 hover:underline">
                 {item.transcript ? t(`media.states.${item.transcript}`) : t('media.hasRecording')}
+                <span className="sr-only">{t('media.rowContext', { time: d.dateTime(item.startedOn) })}</span>
               </Link>
             </li>
           ))}

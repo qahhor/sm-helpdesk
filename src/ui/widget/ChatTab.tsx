@@ -5,8 +5,9 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { responseOutcome } from '@/ui/realtime/send-queue';
-import { UnsentNotice, useUnsent } from '@/ui/chat/unsent';
+import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
+import { handOverUnsent, UnsentNotice, useUnsent } from '@/ui/chat/unsent';
+import { draftKey } from '@/ui/drafts';
 import { useWidget } from './session';
 import { TicketView } from './TicketView';
 import { unsentWidgetLabels } from './unsent-labels';
@@ -84,15 +85,24 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
           setBody(e.target.value);
           if (queue.state.unsent && e.target.value !== queue.state.unsent.body) queue.drop();
         }}
-        aria-describedby={queue.state.unsent ? 'widget-chat-unsent' : undefined}
+        aria-describedby={unsentVisible(queue.state) ? 'widget-chat-unsent' : undefined}
       />
       <UnsentNotice
         id="widget-chat-unsent"
         state={queue.state}
         labels={unsentWidgetLabels(l)}
         onRetry={queue.retry}
+        onResume={queue.resume}
         fallback={
-          <button type="button" className="text-link underline underline-offset-2" onClick={w.nav.report}>
+          // Текст уходит в черновик вкладки "Сообщить", очередь снимается (проверка C7, И2).
+          <button
+            type="button"
+            className="text-link underline underline-offset-2"
+            onClick={() => {
+              handOverUnsent(queue, w.draftScope ? draftKey(w.draftScope, 'widget-report') : null);
+              w.nav.report();
+            }}
+          >
             {l['chat.unsent.newRequest']}
           </button>
         }

@@ -128,8 +128,10 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                       {withMedia && (
                         <td className="py-2 ps-3 whitespace-nowrap" data-call-media-cell="">
                           {media.has(r.callId) || r.status === 'ended' ? (
-                            <Link href={`/agent/calls/${r.callId}`} aria-label={t('media.rowLabel', { time: d.dateTime(r.startedOn) })} className="text-link underline-offset-2 hover:underline">
+                            // Видимый текст ссылки входит в её имя, время звонка только дополнением для чтения с экрана (WCAG 2.5.3).
+                            <Link href={`/agent/calls/${r.callId}`} className="text-link underline-offset-2 hover:underline">
                               {mediaLabel(media.get(r.callId))}
+                              <span className="sr-only">{t('media.rowContext', { time: d.dateTime(r.startedOn) })}</span>
                             </Link>
                           ) : null}
                         </td>

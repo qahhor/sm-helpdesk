@@ -497,7 +497,9 @@
         "reason": "Choose what went wrong",
         "file_unavailable": "One of the files is no longer available or failed the check. Remove it and attach it again",
         "merged": "This request was merged with another one: we will continue in the main request.",
-        "ai_feedback": "This action is no longer available. Refresh the page."
+        "ai_feedback": "This action is no longer available. Refresh the page.",
+        "too_large": "The message is too large. Shorten the text and send it again.",
+        "unauthenticated": "Sign in again, your text is saved."
       },
       "system": {
         "autoCloseResolved": "We closed this request: the solution was not confirmed for {days, plural, one {# working day} other {# working days}}. If the issue returns, reopen the request.",
@@ -944,13 +946,15 @@
         "rateLimited": "Too many messages in a row. Wait a moment and send again."
       },
       "unsent": {
-        "mark": "Not sent",
+        "mark": "Not sent.",
         "waiting": "No connection to the portal. The text is saved on this device and will be sent automatically when the connection is back.",
-        "busy": "Too many messages in a row. The text is saved and will be sent automatically in a minute.",
+        "busy": "Cannot send right now: the limit on messages or new requests has been reached. The text is saved on this device and will be sent automatically when the limit resets, which may take up to an hour.",
         "sending": "Sending again",
         "retry": "Retry",
         "offer": "There has been no connection for 5 minutes. Send this text as a regular request or by email to support.",
-        "newRequest": "Create a request"
+        "newRequest": "Create a request",
+        "held": "This message failed to send more than 6 hours ago. Check the text and send it if you still need it.",
+        "send": "Send"
       }
     }
   },
@@ -3346,7 +3350,7 @@
             "transcription": "Machine transcription on request",
             "transcriptionHint": "A call is transcribed only if recording is also on. Telegram and WhatsApp voice messages are transcribed when transcription is on.",
             "transcriberOff": "The KotibAI transcription service is not connected yet: there is no \"Transcribe\" button until it is connected.",
-            "reason": "Basis",
+            "reason": "Legal basis",
             "reasonHint": "Number and date of the lawyer's opinion. Required to turn on, logged.",
             "keepDays": "Retention, days",
             "keepDaysHint": "From 30 to 3650. Links and transcripts older than this are deleted at night.",
@@ -4477,7 +4481,8 @@
           "aiResolvedPercent": "Resolved by the AI assistant, %",
           "firstResponseAverage": "Average first response, working minutes",
           "paidMessages": "Paid messages",
-          "costUsd": "Costs, US dollars"
+          "costUsd": "Costs, US dollars",
+          "tickets": "Requests"
         }
       },
       "done": {
@@ -7368,10 +7373,11 @@
           "no_recording": "There is no recording or voice file to transcribe.",
           "not_found": "Call not found.",
           "forbidden": "You have no access to recordings and transcripts.",
-          "invalid_input": "Check the data and try again."
+          "invalid_input": "Check the data and try again.",
+          "voiceNotFound": "Voice message not found."
         },
-        "rowLabel": "Recording and transcript of the call at {time}",
-        "openFile": "Open voice message"
+        "openFile": "Open voice message",
+        "rowContext": ", call at {time}"
       }
     },
     "clientCard": {
@@ -7402,7 +7408,7 @@
           "kind": "Channel",
           "who": "Number or name in the channel",
           "verified": "Confirmation",
-          "since": "Date"
+          "since": "Linked"
         },
         "kinds": {
           "telegram": "Telegram",
@@ -7464,8 +7470,8 @@
         "feedEmpty": "No requests or calls yet.",
         "feedMore": "There are more requests than shown. The rest are in the queue.",
         "feedAll": "Search all requests of this organization in the queue",
-        "call": "Call",
-        "callUnconfirmed": "identity not confirmed by number"
+        "callUnconfirmed": "identity not confirmed by number",
+        "callTitle": "Call: {direction, select, in {incoming} out {outgoing} other {}}, <num>{number}</num>"
       }
     }
   },
@@ -7948,7 +7954,7 @@
       "cdn_purge_failed": "Smartup Hub: help addresses that could not be purged from the Cloudflare cache after five attempts: {count}. The pages will update within 5 minutes.",
       "whatsapp_spend": "Smartup Hub: WhatsApp monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels.",
       "channel_inbound_failed": "Smartup Hub: channel messages that could not be processed after all attempts: {count}. They did not reach any request; the events are saved. See the on-call runbook.",
-      "telegram_backlog": "Smartup Hub: Telegram cannot deliver customer messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook."
+      "telegram_backlog": "Smartup Hub: Telegram cannot deliver client messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",
@@ -8512,12 +8518,14 @@
         "files": "A file is attached to the message. It cannot be opened in this chat, the agent will send it another way.",
         "phonePlaceholder": "+998 90 123 45 67",
         "unsent": {
-          "mark": "Not sent",
+          "mark": "Not sent.",
           "waiting": "No connection. The text is saved in this tab and will be sent automatically when the connection is back.",
-          "busy": "Too many messages in a row. The text is saved and will be sent automatically in a minute.",
+          "busy": "Too many messages in a row. The text is saved and will be sent automatically when the limit resets.",
           "sending": "Sending again",
           "retry": "Retry",
-          "offer": "There has been no connection for 5 minutes. Copy the text and send it by email to Smartup support."
+          "offer": "There has been no connection for 5 minutes. Copy the text and send it by email to Smartup support.",
+          "held": "This message failed to send more than 6 hours ago. Check the text and send it if you still need it.",
+          "send": "Send"
         }
       }
     },

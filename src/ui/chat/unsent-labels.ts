@@ -12,6 +12,8 @@ export function unsentLabels(t: Translate): UnsentLabels & { newRequest: string 
     sending: t('unsent.sending'),
     retry: t('unsent.retry'),
     offer: t('unsent.offer'),
+    held: t('unsent.held'),
+    send: t('unsent.send'),
     newRequest: t('unsent.newRequest'),
   };
 }

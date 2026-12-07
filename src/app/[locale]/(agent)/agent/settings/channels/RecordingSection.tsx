@@ -12,7 +12,7 @@ import { saveRecordingSettingsAction } from './actions';
 // включает администратор со свежим входом и основанием (номер и дата заключения юриста). Напоминание: предупреждение о
 // записи в начале звонка проигрывает АТС, его настраивает руководитель отдела поддержки. Только администратор.
 
-export async function RecordingSection({ staff }: { staff: StaffContext }) {
+export async function RecordingSection({ staff, done, error }: { staff: StaffContext; done: string | null; error: string | null }) {
   const t = await getTranslations('agent.settings.channels.telephony.recording');
   const settings = await recordingSettings(staff);
   return (
@@ -20,6 +20,8 @@ export async function RecordingSection({ staff }: { staff: StaffContext }) {
       <h3 id="pbx-recording" className="font-semibold">
         {t('title')}
       </h3>
+      {done && <Alert tone="success">{done}</Alert>}
+      {error && <Alert tone="danger">{error}</Alert>}
       <p className="text-sm text-secondary-foreground">{t('text')}</p>
       <p className="text-sm" data-recording-state={settings.recording ? 'on' : 'off'}>
         {t('stateRecording', { state: t(settings.recording ? 'on' : 'off') })} {t('stateTranscription', { state: t(settings.transcription ? 'on' : 'off') })}

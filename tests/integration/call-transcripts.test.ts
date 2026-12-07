@@ -8,6 +8,7 @@ import { MemoryPbx, MemoryTranscriber, setPbxForTests, setTranscriberForTests } 
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
 import { channelsPerTest } from './helpers/channels';
 import { pools } from './helpers/db';
+import { channelAccount } from './helpers/history';
 import { auditCount, endedCallWithRecording, pbxAccount, setSetting } from './helpers/recordings';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
@@ -223,6 +224,29 @@ test('CH-30: голосовое вложение расшифровываетс�
   expect(await auditCount('call.transcript_read', id)).toBe(1);
   // Вложение по-прежнему одно, копий звука нет.
   expect([...box.storage.objects.keys()].filter((key) => key.includes(id))).toHaveLength(1);
+});
+
+test('голосовое, которым открыто обращение из Telegram (вложение без сообщения): секунды в учёте аккаунта бота (проверка C7, С2)', async () => {
+  const bot = await channelAccount('telegram_bot');
+  const [ticket] = (
+    await pools.root.query(
+      `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source) values ($1, $2, 'question', 'minor', 'p3', 'private', 'Голосовое', 'Голосовое', 'ru', 'telegram') returning ticket_id`,
+      [f.orgA.orgId, f.aUser.userId],
+    )
+  ).rows;
+  const [thread] = (await pools.root.query(`insert into hdh_threads (account_id, kind, external_id, user_id, org_id) values ($1, 'private', '700500', $2, $3) returning thread_id`, [bot, f.aUser.userId, f.orgA.orgId])).rows;
+  await pools.root.query(`insert into hdh_ticket_links (ticket_id, thread_id) values ($1, $2)`, [ticket.ticket_id, thread.thread_id]);
+  const id = (await pools.root.query(`select uuidv7() as id`)).rows[0].id as string;
+  const key = `files/${f.orgA.orgId}/${id}`;
+  await pools.root.query(
+    `insert into hdt_attachments (attachment_id, org_id, ticket_id, message_id, uploader_id, storage_key, file_name, mime, size, scan_status) values ($1, $2, $3, null, $4, $5, 'voice-1.ogg', 'audio/ogg', $6, 'clean')`,
+    [id, f.orgA.orgId, ticket.ticket_id, f.aUser.userId, key, AUDIO.byteLength],
+  );
+  box.storage.seed(key, AUDIO);
+  const { transcriptId } = await requestTranscription(staffCtx(f.l1), { attachmentId: id });
+  expect(await runTranscriptionJob(SYSTEM, { transcriptId }, FIRST)).toBe('done');
+  const usage = (await pools.root.query(`select account_id, count from hdh_channel_usage where category = 'transcription'`)).rows;
+  expect(usage).toEqual([{ account_id: bot, count: 50 }]);
 });
 
 test('CH-30: вложение в карантине, с вирусом или не звук не отправляется', async () => {

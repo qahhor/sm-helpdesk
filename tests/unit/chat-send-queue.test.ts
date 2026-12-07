@@ -7,10 +7,12 @@ import {
   outcomeOf,
   retryDelayMs,
   saveUnsent,
+  STALE_UNSENT_MS,
   type SendOutcome,
   type SenderState,
   type SendStore,
   unsentStorageKey,
+  unsentVisible,
 } from '@/ui/realtime/send-queue';
 
 // Веха C7, поток Д (решение 0277): сообщение чата, не ушедшее из-за сбоя связи или портала, остаётся на устройстве
@@ -270,4 +272,92 @@ test('без хранилища (приватный режим) очередь �
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(sender.state()).toMatchObject({ phase: 'waiting', unsent: { key: 'k', body: 'Вопрос' } });
   sender.dispose();
+});
+
+test('обычная отправка без сбоя: пометки "не отправлено" нет ни во время отправки, ни после (проверка C7, И1)', async () => {
+  const h = harness(['hang']);
+  h.sender.submit('Вопрос');
+  expect(h.last()?.phase).toBe('sending');
+  expect(h.states.some(unsentVisible)).toBe(false);
+  h.pending[0]?.(OK);
+  await h.flush();
+  expect(h.states.some(unsentVisible)).toBe(false);
+});
+
+test('после сбоя пометка видна и во время повторной отправки, пока сообщение не уйдёт (проверка C7, И1)', async () => {
+  const h = harness([FAIL, 'hang']);
+  h.sender.submit('Вопрос');
+  await h.flush();
+  expect(h.last()).toMatchObject({ phase: 'waiting', failed: true });
+  expect(unsentVisible(h.last() as SenderState)).toBe(true);
+  h.sender.retry();
+  expect(h.last()).toMatchObject({ phase: 'sending', failed: true });
+  expect(unsentVisible(h.last() as SenderState)).toBe(true);
+  h.pending[0]?.(OK);
+  await h.flush();
+  expect(h.last()).toMatchObject({ phase: 'idle', failed: false });
+  expect(unsentVisible(h.last() as SenderState)).toBe(false);
+  // Следующее сообщение снова без пометки во время отправки.
+  h.sender.submit('Другое');
+  expect(unsentVisible(h.last() as SenderState)).toBe(false);
+});
+
+test('429: предложение "связи нет 5 минут" не показывается, это предел частоты, а не сбой связи (проверка C7, И4)', async () => {
+  const busy: SendOutcome = { kind: 'retry', afterMs: null, status: 429 };
+  const h = harness([busy, busy, FAIL]);
+  h.sender.submit('Вопрос');
+  await h.flush();
+  h.advance(OFFER_FALLBACK_MS + 1);
+  await h.fire();
+  expect(h.last()).toMatchObject({ phase: 'waiting', retryStatus: 429, offer: false });
+  // Связь пропала по-настоящему: предложение появляется.
+  await h.fire();
+  expect(h.last()).toMatchObject({ phase: 'waiting', retryStatus: null, offer: true });
+});
+
+test('запись на устройстве старше 6 часов сама не уходит: текст в поле и кнопка "Отправить" (проверка C7, И2)', async () => {
+  const store = new MemoryStore();
+  saveUnsent(store, 'u1:chat-7', { key: 'old', body: 'Вчерашний текст', since: 1_000_000 - STALE_UNSENT_MS - 1 });
+  const h = harness([OK], { store });
+  h.sender.restore();
+  expect(h.last()).toMatchObject({ phase: 'waiting', held: true, offer: false, unsent: { key: 'old', body: 'Вчерашний текст' } });
+  expect(unsentVisible(h.last() as SenderState)).toBe(true);
+  expect(h.live()).toEqual([]);
+  // Ни возврат связи, ни возврат на вкладку старое сообщение не отправляют.
+  h.sender.retry();
+  await h.flush();
+  expect(h.calls).toEqual([]);
+  // Клиент нажал "Отправить": уходит с прежним ключом (сервер узнает, если оно всё же дошло тогда).
+  h.sender.resume();
+  await h.flush();
+  expect(h.calls).toEqual([{ key: 'old', body: 'Вчерашний текст' }]);
+  expect(h.last()).toMatchObject({ phase: 'idle', held: false, unsent: null });
+  expect(STALE_UNSENT_MS).toBe(6 * 60 * 60_000);
+});
+
+test('запись моложе 6 часов после перезагрузки уходит сама по таймеру', async () => {
+  const store = new MemoryStore();
+  saveUnsent(store, 'u1:chat-7', { key: 'fresh', body: 'Текст', since: 1_000_000 - STALE_UNSENT_MS + 60_000 });
+  const h = harness([OK], { store });
+  h.sender.restore();
+  expect(h.last()).toMatchObject({ phase: 'waiting', held: false, failed: true });
+  await h.fire();
+  expect(h.calls).toEqual([{ key: 'fresh', body: 'Текст' }]);
+});
+
+test('переход по ссылке предложения снимает очередь: запись с устройства и таймер удаляются (проверка C7, И2)', async () => {
+  const h = harness([FAIL, FAIL]);
+  h.sender.submit('Вопрос');
+  await h.flush();
+  h.advance(OFFER_FALLBACK_MS);
+  await h.fire();
+  expect(h.last()?.offer).toBe(true);
+  h.sender.drop();
+  expect(stored(h.store)).toBeNull();
+  expect(h.live()).toEqual([]);
+  // Следующее открытие страницы ничего само не отправит.
+  const next = harness([OK], { store: h.store });
+  next.sender.restore();
+  expect(next.calls).toEqual([]);
+  expect(next.last()).toBeUndefined();
 });

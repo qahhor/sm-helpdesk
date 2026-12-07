@@ -47,6 +47,8 @@ export type PersonCardView = {
   ticketsMore: boolean;
   /** Звонки человека; null: роль сотрудника блока звонков не видит. Человек по номеру не подтверждён (C-T4). */
   calls: HistoryCall[] | null;
+  /** Звонков больше, чем показано (HISTORY_CALLS): только тогда пометка "показаны последние". */
+  callsMore: boolean;
 };
 
 export type FeedEntry = { at: Date; personId: string | null; personName: string | null } & ({ kind: 'ticket'; ticket: HistoryTicket } | { kind: 'call'; call: HistoryCall });
@@ -104,14 +106,16 @@ export async function personCard(ctx: StaffContext, input: unknown): Promise<Per
   // У гостя организацией не ограничиваются: его обращение сотрудник мог уже привязать к организации клиента.
   const [tickets, callRows] = await Promise.all([
     ticketsOfPerson(ctx, { userId: person.userId, orgIds: isService ? null : [org.orgId, SERVICE_ORG_ID] }),
-    seesCalls(actor) ? personCallNumbers(ctx, person.userId).then((numbers) => callsOfUserTx(actor, { userId: person.userId, numbers, limit: HISTORY_CALLS })) : Promise.resolve(null),
+    // На один звонок больше предела: признак "есть ещё" (проверка C7, И12).
+    seesCalls(actor) ? personCallNumbers(ctx, person.userId).then((numbers) => callsOfUserTx(actor, { userId: person.userId, numbers, limit: HISTORY_CALLS + 1 })) : Promise.resolve(null),
   ]);
   return {
     org,
     person,
     tickets: tickets.rows,
     ticketsMore: tickets.hasMore,
-    calls: callRows ? await callViews(actor, callRows) : null,
+    calls: callRows ? await callViews(actor, callRows.slice(0, HISTORY_CALLS)) : null,
+    callsMore: (callRows?.length ?? 0) > HISTORY_CALLS,
   };
 }
 

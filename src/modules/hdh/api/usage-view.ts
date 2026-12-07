@@ -85,7 +85,8 @@ export async function getChannelReport(ctx: StaffContext, input: unknown, now: D
 
 /** Колонки выгрузки: заголовки на языке сотрудника подставляет обработчик адреса. Расходы только у администратора. */
 export const CHANNEL_EXPORT_COLUMNS = {
-  base: ['channel', 'messagesIn', 'messagesOut', 'created', 'aiResolvedPercent', 'firstResponsePercent', 'firstResponseAverage'],
+  // tickets: обращения канала, созданные в периоде; свой заголовок "Обращения" (проверка C7, И12).
+  base: ['channel', 'messagesIn', 'messagesOut', 'tickets', 'aiResolvedPercent', 'firstResponsePercent', 'firstResponseAverage'],
   costs: ['paidMessages', 'costUsd'],
 } as const;
 

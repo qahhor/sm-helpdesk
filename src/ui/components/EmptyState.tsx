@@ -18,8 +18,8 @@ export function EmptyState({
   text: string;
   action?: ReactNode;
   withTez?: boolean;
-  /** Уровень заголовка: h1, когда пустой экран и есть вся страница (не найдено). */
-  heading?: 'h1' | 'h2';
+  /** Уровень заголовка: h1, когда пустой экран и есть вся страница (не найдено); h3 внутри карточки с заголовком h2. */
+  heading?: 'h1' | 'h2' | 'h3';
   className?: string;
 }) {
   return (

@@ -1,12 +1,19 @@
 import 'server-only';
-import { and, eq, like } from 'drizzle-orm';
+import { and, eq, like, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
-import { attachments, ticketMessages } from '../schema';
+import { attachments, ticketMessages, tickets } from '../schema';
 
 // Модуль hdt, слой core: голосовые вложения для машинной расшифровки (веха C7; ТЗ CH-30, CH-50; план C7, решения
 // 5-8; решение 0273). Модуль каналов (hdh) расшифровывает звук вложения: здесь только чистое вложение-звук в
 // постоянном хранилище (не карантин, не заражённое) и голосовые вложения человека для удаления расшифровок при
 // отвязке канала и обезличивании. Читается под актором вызывающего: сотрудник видит вложения по политикам базы.
+
+/**
+ * Канал голосового вложения: источник сообщения, а у вложения без сообщения (голосовое, которым открыто обращение
+ * из канала, channel-intake) источник обращения. Проверка C7, С2: без этого отвязка канала не удаляла расшифровку
+ * первого голосового, а учёт секунд его не видел.
+ */
+const voiceSource = sql<string | null>`coalesce(${ticketMessages.source}, ${tickets.source})`;
 
 export type VoiceAttachment = {
   attachmentId: string;
@@ -15,7 +22,7 @@ export type VoiceAttachment = {
   messageId: string | null;
   storageKey: string;
   mime: string;
-  /** Канал сообщения: telegram, whatsapp, portal и другие; пусто, если вложение не у сообщения. */
+  /** Канал: источник сообщения или, у вложения без сообщения, источник обращения; пусто без обоих. */
   source: string | null;
 };
 
@@ -30,10 +37,11 @@ export async function voiceAttachmentFor(actor: StaffActor | SystemActor, attach
         messageId: attachments.messageId,
         storageKey: attachments.storageKey,
         mime: attachments.mime,
-        source: ticketMessages.source,
+        source: voiceSource,
       })
       .from(attachments)
       .leftJoin(ticketMessages, eq(ticketMessages.messageId, attachments.messageId))
+      .leftJoin(tickets, eq(tickets.ticketId, attachments.ticketId))
       .where(and(eq(attachments.attachmentId, attachmentId), eq(attachments.scanStatus, 'clean'), like(attachments.storageKey, 'files/%'), like(attachments.mime, 'audio/%')))
       .limit(1),
   );
@@ -47,7 +55,8 @@ export async function voiceAttachmentIdsOf(system: SystemActor, input: { userId:
       .select({ attachmentId: attachments.attachmentId })
       .from(attachments)
       .leftJoin(ticketMessages, eq(ticketMessages.messageId, attachments.messageId))
-      .where(and(eq(attachments.uploaderId, input.userId), like(attachments.mime, 'audio/%'), input.source ? eq(ticketMessages.source, input.source) : undefined))
+      .leftJoin(tickets, eq(tickets.ticketId, attachments.ticketId))
+      .where(and(eq(attachments.uploaderId, input.userId), like(attachments.mime, 'audio/%'), input.source ? sql`${voiceSource} = ${input.source}` : undefined))
       .limit(10_000),
   );
   return rows.map((row) => row.attachmentId);

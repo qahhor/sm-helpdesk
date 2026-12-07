@@ -11,5 +11,7 @@ export function unsentWidgetLabels(l: WidgetLabels): UnsentLabels {
     sending: l['chat.unsent.sending'] ?? '',
     retry: l['chat.unsent.retry'] ?? '',
     offer: l['chat.unsent.offer'] ?? '',
+    held: l['chat.unsent.held'] ?? '',
+    send: l['chat.unsent.send'] ?? '',
   };
 }

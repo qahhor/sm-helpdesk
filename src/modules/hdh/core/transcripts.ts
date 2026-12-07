@@ -1,12 +1,12 @@
 import 'server-only';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { getStorage, writeAudit } from '@/modules/hdc/api';
 import { voiceAttachmentFor } from '@/modules/hdt/api/voice';
 import { getPbx } from '../pbx';
 import { TRANSCRIPT_SUMMARY_MAX, TRANSCRIPT_TEXT_MAX, TRANSCRIPTION_USAGE_CATEGORY, type TranscriptFailure, type TranscriptState } from '../pref';
-import { calls, callTranscripts, channelMessageRefs, channelThreads, channelUsage } from '../schema';
+import { calls, callTranscripts, channelMessageRefs, channelThreads, channelUsage, ticketChannelLinks } from '../schema';
 import { getTranscriber, type TranscribeOutcome, type TranscribeSource } from '../transcriber';
 import { recordingConfig, transcriptionUrl } from './recordings';
 import { monthOf } from './usage';
@@ -124,15 +124,31 @@ async function markFailed(system: SystemActor, transcriptId: string, failure: Tr
   return 'failed';
 }
 
-/** Аккаунт канала голосового сообщения (для учёта секунд): по ссылке на сообщение канала. */
-async function accountOfMessage(system: SystemActor, messageId: string | null): Promise<string | null> {
-  if (!messageId) return null;
+/**
+ * Аккаунт канала голосового сообщения (для учёта секунд): по ссылке на сообщение канала, а у голосового, которым
+ * открыто обращение (вложение без сообщения), по диалогу обращения (проверка C7, С2).
+ */
+async function accountOfVoice(system: SystemActor, voice: { messageId: string | null; ticketId: string | null }): Promise<string | null> {
+  const { messageId, ticketId } = voice;
+  if (messageId) {
+    const [row] = await withActor(system, (tx) =>
+      tx
+        .select({ accountId: channelThreads.accountId })
+        .from(channelMessageRefs)
+        .innerJoin(channelThreads, eq(channelThreads.threadId, channelMessageRefs.threadId))
+        .where(eq(channelMessageRefs.messageId, messageId))
+        .limit(1),
+    );
+    return row?.accountId ?? null;
+  }
+  if (!ticketId) return null;
   const [row] = await withActor(system, (tx) =>
     tx
       .select({ accountId: channelThreads.accountId })
-      .from(channelMessageRefs)
-      .innerJoin(channelThreads, eq(channelThreads.threadId, channelMessageRefs.threadId))
-      .where(eq(channelMessageRefs.messageId, messageId))
+      .from(ticketChannelLinks)
+      .innerJoin(channelThreads, eq(channelThreads.threadId, ticketChannelLinks.threadId))
+      .where(eq(ticketChannelLinks.ticketId, ticketId))
+      .orderBy(asc(ticketChannelLinks.createdOn))
       .limit(1),
   );
   return row?.accountId ?? null;
@@ -165,7 +181,7 @@ async function openSource(system: SystemActor, row: TranscriptRow, hosts: readon
   } catch (error) {
     return error instanceof Error && error.name === 'StorageObjectMissingError' ? { failure: 'unavailable' } : 'retry';
   }
-  return { source: { body: stream.body, contentType: voice.mime }, accountId: await accountOfMessage(system, voice.messageId) };
+  return { source: { body: stream.body, contentType: voice.mime }, accountId: await accountOfVoice(system, voice) };
 }
 
 /** Закрывает поток звука, что бы с ним ни случилось: прочитан, оборван или не тронут. */

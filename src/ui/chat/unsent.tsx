@@ -2,15 +2,16 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/components/button';
-import { createSender, type Sender, type SenderState, type SendOutcome, type SendStore } from '@/ui/realtime/send-queue';
+import { addToDraft, browserDrafts } from '@/ui/drafts';
+import { createSender, type Sender, type SenderState, type SendOutcome, type SendStore, unsentVisible } from '@/ui/realtime/send-queue';
 
 // Неотправленное сообщение чата в портале, виджете и на сайте (веха C7, поток Д; решение 0277). Логика очереди в
 // src/ui/realtime/send-queue.ts; здесь только связь с браузером: хранилище, событие online, возврат на вкладку и
 // пометка "не отправлено" под полем с кнопкой "Повторить" и предложением отправить текст обращением или письмом.
 
-export type UnsentLabels = { mark: string; waiting: string; busy: string; sending: string; retry: string; offer: string };
+export type UnsentLabels = { mark: string; waiting: string; busy: string; sending: string; retry: string; offer: string; held: string; send: string };
 
-const IDLE: SenderState = { phase: 'idle', unsent: null, offer: false, refused: null, retryStatus: null };
+const IDLE: SenderState = { phase: 'idle', unsent: null, offer: false, refused: null, retryStatus: null, failed: false, held: false };
 
 function storageOf(kind: 'local' | 'session'): SendStore | null {
   try {
@@ -33,7 +34,7 @@ export function useUnsent(opts: {
   send(message: { key: string; body: string }): Promise<SendOutcome>;
   onSent?(message: { key: string; body: string }): void;
   onRestore?(body: string): void;
-}): { state: SenderState; submit(body: string): void; retry(): void; drop(): void } {
+}): { state: SenderState; submit(body: string): void; retry(): void; drop(): void; resume(): void } {
   const [state, setState] = useState<SenderState>(IDLE);
   const sender = useRef<Sender | null>(null);
   // Обработчики страницы меняются при каждой отрисовке: очередь берёт последние через ссылку.
@@ -75,28 +76,54 @@ export function useUnsent(opts: {
     submit: (body) => sender.current?.submit(body),
     retry: () => sender.current?.retry(),
     drop: () => sender.current?.drop(),
+    resume: () => sender.current?.resume(),
   };
 }
 
 /**
- * Пометка под полем: "не отправлено", что будет дальше, "Повторить"; через 5 минут без связи предложение отправить
- * текст обычным обращением или письмом (fallback: ссылка или кнопка страницы).
+ * Переход по ссылке предложения "отправьте обычным обращением" (проверка C7, И2): текст уходит в черновик формы
+ * нового обращения (draftKey: черновик этой формы на устройстве; null - некуда), запись очереди снимается, и при
+ * следующем открытии страницы сообщение само не уйдёт вторым обращением.
  */
-export function UnsentNotice({ state, labels, onRetry, fallback = null, id }: { state: SenderState; labels: UnsentLabels; onRetry(): void; fallback?: ReactNode; id?: string }) {
-  if (!state.unsent || state.phase === 'idle') return null;
+export function handOverUnsent(queue: { state: SenderState; drop(): void }, draftKey: string | null): void {
+  const unsent = queue.state.unsent;
+  if (unsent && draftKey) addToDraft(browserDrafts(), draftKey, 'description', unsent.body);
+  queue.drop();
+}
+
+/**
+ * Пометка под полем: "не отправлено", что будет дальше, "Повторить"; через 5 минут без связи предложение отправить
+ * текст обычным обращением или письмом (fallback: ссылка или кнопка страницы). Только после неудачной попытки:
+ * обычная отправка пометки не показывает (проверка C7, И1). Старая запись с устройства (held) сама не уходит: текст в
+ * поле и кнопка "Отправить" (onResume; проверка C7, И2). Живая область только на строке текста; кнопка во время
+ * отправки aria-disabled, а не disabled: фокус на ней остаётся (проверка C7, И7).
+ */
+export function UnsentNotice({ state, labels, onRetry, onResume, fallback = null, id }: { state: SenderState; labels: UnsentLabels; onRetry(): void; onResume?(): void; fallback?: ReactNode; id?: string }) {
+  if (!unsentVisible(state)) return null;
   const sending = state.phase === 'sending';
+  const text = state.held ? labels.held : sending ? labels.sending : state.retryStatus === 429 ? labels.busy : labels.waiting;
+  const act = state.held ? (onResume ?? onRetry) : onRetry;
   return (
-    <div id={id} role="status" className="flex flex-col gap-2 rounded-card border border-warning bg-warning-bg px-3 py-2 text-sm text-foreground" data-unsent={state.phase}>
-      <p>
-        <span className="font-semibold">{labels.mark}.</span> {sending ? labels.sending : state.retryStatus === 429 ? labels.busy : labels.waiting}
+    <div id={id} className="flex flex-col gap-2 rounded-card border border-warning bg-warning-bg px-3 py-2 text-sm text-foreground" data-unsent={state.held ? 'held' : state.phase}>
+      <p role="status">
+        <span className="font-semibold">{labels.mark}</span> {text}
       </p>
       {state.offer && (
         <p data-unsent-offer="">
           {labels.offer} {fallback}
         </p>
       )}
-      <Button type="button" size="small" variant="secondary" className="self-start" disabled={sending} onClick={onRetry}>
-        {labels.retry}
+      <Button
+        type="button"
+        size="small"
+        variant="secondary"
+        className="self-start aria-disabled:opacity-50"
+        aria-disabled={sending || undefined}
+        onClick={() => {
+          if (!sending) act();
+        }}
+      >
+        {state.held ? labels.send : labels.retry}
       </Button>
     </div>
   );

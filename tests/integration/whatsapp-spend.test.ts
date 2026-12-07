@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { processInbound } from '@/modules/hdh/api/jobs';
+import { whatsappOverview } from '@/modules/hdh/api/whatsapp-admin';
+import { staffCtx } from './helpers/auth';
 import { CHANNEL_SYSTEM, channelsPerTest } from './helpers/channels';
 import { pools } from './helpers/db';
+import { seedTwoOrgs } from './isolation/fixture';
 import { deliverWhatsApp, memoryWhatsAppPerTest, postWhatsApp, waStatus, whatsappAccountRow } from './helpers/whatsapp-channel';
 
 // Проверка 08.12.2026 (веха C5, CH-34, C-T10): учёт платного сообщения WhatsApp и сигнал о пределе расходов не
@@ -81,4 +84,14 @@ test('запись счётчика упала: повтор задачи счи
   await pools.root.query(`update hdh_inbound set processed_on = null, result = null where inbound_id = $1`, [inboundId]);
   expect(await processInbound(CHANNEL_SYSTEM, inboundId)).toBe('delivery');
   expect(await usage(account.accountId)).toEqual([{ count: 1 }]);
+});
+
+test('расходы WhatsApp в настройках: секунды расшифровки голосовых не выводятся строкой расходов (проверка C7, С3)', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  const month = `date_trunc('month', now() at time zone 'UTC')::date`;
+  await pools.root.query(`insert into hdh_channel_usage (account_id, month, category, count, est_cost) values ($1, ${month}, 'service', 3, '0.0300'), ($1, ${month}, 'transcription', 95, '0')`, [account.accountId]);
+  const overview = await whatsappOverview(staffCtx(f.adminStaff));
+  expect(overview.usage.map((row) => row.category)).toEqual(['service']);
+  expect(overview.spent).toBeCloseTo(0.03);
 });

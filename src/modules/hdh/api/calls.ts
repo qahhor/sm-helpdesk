@@ -4,7 +4,7 @@ import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { openTicketsOfUser, ticketForOutgoingCall, ticketNumbers } from '@/modules/hdt/api/calls';
 import { getOrganization, listStaff, memberForStaff } from '@/modules/hdu/api';
-import { memberPhones } from '@/modules/hdu/api/phones';
+import { memberPhoneForCall } from '@/modules/hdu/api/phones';
 import { eq, sql } from 'drizzle-orm';
 import type { TicketStatus } from '@/modules/hdt/pref';
 import { createPbxAccountTx, pbxAccount, savePbxConfigTx } from '../core/accounts';
@@ -305,7 +305,7 @@ export async function callFromTicket(ctx: StaffContext, input: unknown): Promise
   if (!extension) throw new HdhError('no_extension');
   const ticket = await ticketForOutgoingCall(actor, number);
   if (!ticket) throw new HdhError('not_found');
-  const target = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhones(ctx, [ticket.authorId])).get(ticket.authorId) ?? null;
+  const target = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhoneForCall(ctx, ticket.authorId));
   if (!target) throw new HdhError('no_number');
   const callId = await startOriginated(SYSTEM, { accountId: account.accountId, staffUserId: actor.userId, extension, number: target, ticketId: ticket.ticketId });
   await withActor(actor, (tx) => writeAudit(tx, { action: 'call.originated', objectType: 'call', objectId: callId, diff: { ticketId: ticket.ticketId } }));

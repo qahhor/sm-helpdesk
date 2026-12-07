@@ -4282,6 +4282,47 @@
           "test": "Sinov kanali"
         }
       },
+      "channelReport": {
+        "title": "Kanallar kõrsatkiçlari",
+        "hint": "Xabarlar kanal murojaatlaridagi xabar sanasi bõyiça hisoblanadi: mijozdan kelgan xabarlar (yangi murojaat tavsifi uning birinçi xabari), xodimlar, AI-yordamçi va tizimdan çiqqan xabarlar, içki qaydlarsiz. Murojaatlar, AI-yordamçi uluşi va birinçi javob davrda yaratilgan murojaatlar bõyiça hisoblanadi. Xodim yaratgan murojaatlar hisobotga kirmaydi.",
+        "liveHint": "Çatda iş vaqtida birinçi javob muddati {minutes} daq, boşqa vaqtda muddat ustuvorlik bõyiça.",
+        "channel": "Kanal",
+        "messagesIn": "Kiruvçi xabarlar",
+        "messagesOut": "Çiquvçi xabarlar",
+        "tickets": "Murojaatlar",
+        "aiResolved": "AI-yordamçi hal qilgan",
+        "firstResponse": "Birinçi javob õz vaqtida",
+        "firstResponseTime": "Birinçi javobning õrtaça vaqti",
+        "cost": "Xarajatlar",
+        "usd": "{amount} $",
+        "paid": "{count, plural, other {# ta pullik xabar}}",
+        "free": "bepul",
+        "costHint": "Xarajatlarni faqat administrator kõradi. Ular oylar bõyiça yuritiladi: davr qamragan barça oylar summaga tõliq kiradi. Bu WhatsApp sozlamalaridagi narxlar bõyiça baholaş.",
+        "transcription": "Şu oylardagi matnga õgiriş, soniya: {seconds}",
+        "names": {
+          "portal": "Portal",
+          "widget": "Vidjet",
+          "email": "Poçta",
+          "telegram_private": "Telegram, şaxsiy suhbat",
+          "telegram_group": "Telegram, guruhlar",
+          "chat_online": "Onlayn çat",
+          "chat_site": "Saytdagi çat",
+          "whatsapp": "WhatsApp",
+          "phone": "Telefon"
+        },
+        "calls": {
+          "title": "Davrdagi qõnğiroqlar",
+          "total": "Jami qõnğiroqlar",
+          "incoming": "Kiruvçi",
+          "outgoing": "Çiquvçi",
+          "missed": "Õtkazib yuborilgan",
+          "callback": "Õz vaqtida qayta qõnğiroq"
+        },
+        "empty": {
+          "title": "Bu davrda kanallarda heç narsa yõq",
+          "text": "Xabarlar, murojaatlar va qõnğiroqlar yõq. Boşqa davrni tanlang."
+        }
+      },
       "channels": {
         "title": "Kanallar: portal, vidjet, poçta",
         "hint": "Vidjet Smartup Web va mobil ilovani birlaştiradi. Xodim yaratgan murojaatlar alohida kõrsatiladi, şunda uluşlar 100% ni taşkil qiladi.",
@@ -4360,6 +4401,7 @@
         "modules": "Modullar",
         "low_ratings": "Past baholar",
         "requests": "Davr murojaatlari",
+        "channels": "Kanallar",
         "truncated": "Birinçi {count} ta qator kõrsatildi, davrda ular kõproq. Davrni qisqartiring."
       },
       "csv": {
@@ -4391,7 +4433,14 @@
           "metric": "Kõrsatkiç",
           "value": "Qiymat",
           "target": "Maqsad",
-          "met": "Maqsad bajarildi"
+          "met": "Maqsad bajarildi",
+          "channel": "Kanal",
+          "messagesIn": "Kiruvçi xabarlar",
+          "messagesOut": "Çiquvçi xabarlar",
+          "aiResolvedPercent": "AI-yordamçi hal qilgan, %",
+          "firstResponseAverage": "Birinçi javob õrtaça, iş daqiqalari",
+          "paidMessages": "Pullik xabarlar",
+          "costUsd": "Xarajatlar, AQŞ dollari"
         }
       },
       "done": {

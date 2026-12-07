@@ -366,3 +366,73 @@ test('AI staff block shows notes and approved share for the period', async ({ br
   await expect(main(l1).locator('[data-block="ai-staff"]')).toContainText('AI-сотрудник за период ничего не записал');
   await l1Context.close();
 });
+
+// Показатели каналов (веха C7, CH-19; план C7, задача 15; решение 0275): отчёт видят все сотрудники, расходы только
+// администратор, выгрузку получают те же роли, что и остальные выгрузки.
+test.describe('показатели каналов', () => {
+  const NAMES = [/^Портал/, /^Виджет/, /^Почта/, /^Telegram, личный диалог/, /^Telegram, группы/, /^Онлайн-чат/, /^Чат на сайте/, /^WhatsApp/, /^Телефон/];
+  const report = (page: Page) => main(page).locator('[data-block="channel-report"]');
+
+  test('первая линия видит отчёт по каналам без расходов, пустой период показывает пустое состояние, выгрузки нет', async ({ browser }) => {
+    await clientTicket(browser, `Обращение для каналов ${Date.now()}`);
+    const context = await browser.newContext({ storageState: storageStateOf('l1') });
+    const page = await context.newPage();
+    await page.goto('/ru/agent/metrics');
+    await expect(report(page).getByRole('heading', { name: 'Показатели каналов' })).toBeVisible();
+    await expect(page.getByTestId('metrics-sections').getByRole('link', { name: 'Показатели каналов' })).toHaveAttribute('href', '#metrics-channel-report');
+    await expect(report(page).locator('tbody tr')).toHaveText(NAMES);
+    // Портал: только что созданное обращение и его описание первым входящим сообщением.
+    const portal = report(page).locator('tr[data-channel-row="portal"] td');
+    expect(Number((await portal.nth(0).innerText()).replace(/\D/g, ''))).toBeGreaterThan(0);
+    expect(Number((await portal.nth(2).innerText()).replace(/\D/g, ''))).toBeGreaterThan(0);
+    await expect(report(page).locator('[data-calls] [data-call-stat]')).toHaveCount(5);
+    // Расходов у первой линии нет ни столбцом, ни пояснением (C7-I8).
+    await expect(report(page).getByRole('columnheader', { name: 'Расходы' })).toHaveCount(0);
+    await expect(report(page).locator('[data-cost], [data-cost-hint]')).toHaveCount(0);
+
+    const axe = await new AxeBuilder({ page }).include('[data-block="channel-report"]').analyze();
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+
+    await page.goto('/ru/agent/metrics?period=custom&from=2020-01-01&to=2020-01-07');
+    await expect(report(page).getByRole('heading', { name: 'За этот период в каналах пусто' })).toBeVisible();
+    await expect(report(page).locator('table')).toHaveCount(0);
+
+    await resetLimits();
+    expect((await page.request.get('/ru/agent/metrics/export?report=channels&period=30')).status()).toBe(403);
+    await context.close();
+  });
+
+  test('администратор видит расходы только у WhatsApp; care скачивает CSV без столбцов расходов', async ({ browser }) => {
+    await clientTicket(browser, `Обращение для расходов ${Date.now()}`);
+    await resetLimits();
+    const adminContext = await browser.newContext({ storageState: storageStateOf('admin') });
+    const admin = await adminContext.newPage();
+    await admin.goto('/ru/agent/metrics');
+    await expect(report(admin).getByRole('columnheader', { name: 'Расходы' })).toBeVisible();
+    await expect(report(admin).locator('[data-cost]')).toHaveCount(9);
+    await expect(report(admin).locator('[data-cost="whatsapp"]')).toContainText('$');
+    await expect(report(admin).locator('[data-cost="portal"]')).toHaveText('бесплатно');
+    await expect(report(admin).locator('[data-cost-hint]')).toContainText('Расходы видит только администратор');
+    const adminCsv = await admin.request.get('/ru/agent/metrics/export?report=channels&period=30');
+    expect(adminCsv.status()).toBe(200);
+    expect((await adminCsv.body()).toString('utf8').slice(1).split('\r\n')[0]).toBe(
+      'Канал;Входящие сообщения;Исходящие сообщения;Создано;Решено AI-помощником, %;Первый ответ в срок, %;Первый ответ в среднем, рабочих минут;Платные сообщения;Расходы, долларов',
+    );
+    await adminContext.close();
+
+    const careContext = await browser.newContext({ storageState: storageStateOf('care') });
+    const care = await careContext.newPage();
+    await care.goto('/ru/agent/metrics');
+    await expect(report(care).locator('[data-cost], [data-cost-hint]')).toHaveCount(0);
+    const [download] = await Promise.all([care.waitForEvent('download'), main(care).locator('[data-block="export"]').getByRole('link', { name: 'Каналы', exact: true }).click()]);
+    expect(download.suggestedFilename()).toMatch(/^smartup-hub-channels-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv$/);
+    const response = await care.request.get('/ru/agent/metrics/export?report=channels&period=30');
+    expect(response.status()).toBe(200);
+    expect(response.headers()['cache-control']).toBe('no-store');
+    const lines = (await response.body()).toString('utf8').slice(1).split('\r\n');
+    expect(lines[0]).toBe('Канал;Входящие сообщения;Исходящие сообщения;Создано;Решено AI-помощником, %;Первый ответ в срок, %;Первый ответ в среднем, рабочих минут');
+    expect(lines.slice(1, 10).map((line) => line.split(';')[0])).toEqual(['Портал', 'Виджет', 'Почта', 'Telegram, личный диалог', 'Telegram, группы', 'Онлайн-чат', 'Чат на сайте', 'WhatsApp', 'Телефон']);
+    expect((await care.request.get('/ru/agent/metrics/export?report=channels&period=custom&from=2020-01-01&to=2026-01-01')).status()).toBe(400);
+    await careContext.close();
+  });
+});

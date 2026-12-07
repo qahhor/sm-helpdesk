@@ -134,6 +134,37 @@ export function channelOfSource(source: string): string {
   return MESSENGER_SOURCES.has(source) ? 'messenger' : source;
 }
 
+/**
+ * Строки отчёта "Каналы" (веха C7, CH-19; решение 0275) в постоянном порядке. Telegram делится на личный диалог и
+ * группы, чат на онлайн-чат клиента (C3) и чат на сайте (C4). Обращения, созданные сотрудником, и заглушка канала в
+ * отчёт не входят: это не каналы связи с клиентом.
+ */
+export const CHANNEL_REPORT_ROWS = ['portal', 'widget', 'email', 'telegram_private', 'telegram_group', 'chat_online', 'chat_site', 'whatsapp', 'phone'] as const;
+export type ChannelReportKey = (typeof CHANNEL_REPORT_ROWS)[number];
+
+/**
+ * Строка отчёта "Каналы" для обращения. inGroup: обращение ведётся в группе Telegram; siteChat: обращение начато
+ * посетителем сайта. Источник вне отчёта: null.
+ */
+export function channelReportKey(row: { source: string; inGroup: boolean; siteChat: boolean }): ChannelReportKey | null {
+  switch (row.source) {
+    case 'portal':
+    case 'email':
+    case 'whatsapp':
+    case 'phone':
+      return row.source;
+    case 'widget_web':
+    case 'widget_mobile':
+      return 'widget';
+    case 'telegram':
+      return row.inGroup ? 'telegram_group' : 'telegram_private';
+    case 'chat':
+      return row.siteChat ? 'chat_site' : 'chat_online';
+    default:
+      return null;
+  }
+}
+
 /** Счётчики, общие для сводки и срезов (core/metrics.ts). */
 export type Counters = {
   created: number;

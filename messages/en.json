@@ -4282,6 +4282,47 @@
           "test": "Channel stub"
         }
       },
+      "channelReport": {
+        "title": "Channel metrics",
+        "hint": "Messages are counted by message date in the requests of a channel: incoming from the client (the description of a new request is its first message), outgoing from staff, the AI assistant and the system, without internal notes. Requests, the AI assistant share and the first response are counted on requests created in the period. Requests created by staff are not in the report.",
+        "liveHint": "In chat the first response is due in {minutes} min during working hours, at other times by priority.",
+        "channel": "Channel",
+        "messagesIn": "Incoming messages",
+        "messagesOut": "Outgoing messages",
+        "tickets": "Requests",
+        "aiResolved": "Resolved by the AI assistant",
+        "firstResponse": "First response on time",
+        "firstResponseTime": "Average first response time",
+        "cost": "Costs",
+        "usd": "${amount}",
+        "paid": "{count, plural, one {# paid message} other {# paid messages}}",
+        "free": "free",
+        "costHint": "Only the administrator sees costs. They are kept by month: the total includes every month the period touches, in full. This is an estimate based on the prices in the WhatsApp settings.",
+        "transcription": "Transcription in the same months, seconds: {seconds}",
+        "names": {
+          "portal": "Portal",
+          "widget": "Widget",
+          "email": "Email",
+          "telegram_private": "Telegram, private chat",
+          "telegram_group": "Telegram, groups",
+          "chat_online": "Online chat",
+          "chat_site": "Website chat",
+          "whatsapp": "WhatsApp",
+          "phone": "Phone"
+        },
+        "calls": {
+          "title": "Calls in the period",
+          "total": "Calls in total",
+          "incoming": "Incoming",
+          "outgoing": "Outgoing",
+          "missed": "Missed",
+          "callback": "Called back on time"
+        },
+        "empty": {
+          "title": "Nothing in the channels for this period",
+          "text": "There are no messages, requests or calls. Choose another period."
+        }
+      },
       "channels": {
         "title": "Channels: portal, widget, email",
         "hint": "The widget combines Smartup Web and the mobile app. Requests created by staff are shown separately so that shares add up to 100%.",
@@ -4360,6 +4401,7 @@
         "modules": "Modules",
         "low_ratings": "Low ratings",
         "requests": "Requests of the period",
+        "channels": "Channels",
         "truncated": "The first {count} rows are shown, the period has more. Narrow the period."
       },
       "csv": {
@@ -4391,7 +4433,14 @@
           "metric": "Metric",
           "value": "Value",
           "target": "Target",
-          "met": "Target met"
+          "met": "Target met",
+          "channel": "Channel",
+          "messagesIn": "Incoming messages",
+          "messagesOut": "Outgoing messages",
+          "aiResolvedPercent": "Resolved by the AI assistant, %",
+          "firstResponseAverage": "Average first response, working minutes",
+          "paidMessages": "Paid messages",
+          "costUsd": "Costs, US dollars"
         }
       },
       "done": {

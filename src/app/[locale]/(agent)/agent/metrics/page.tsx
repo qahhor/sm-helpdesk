@@ -22,6 +22,7 @@ import {
 } from '@/modules/hdt/api';
 import { assistantRunStats } from '@/modules/hda/api/metrics';
 import { getAssistantMetrics } from '@/modules/hdt/api/metrics';
+import { CHANNELS_REPORT, type ChannelReport, getChannelReport } from '@/modules/hdh/api/usage-view';
 import { getKnowledgeMetrics, type KnowledgeMetrics } from '@/modules/hdk/api/metrics';
 import { type CandidateMetrics, candidateMetrics, canSeeCandidateMetrics } from '@/modules/hda/api/candidate-metrics';
 import { type ProblemMetrics, problemMetrics } from '@/modules/hdp/api/metrics';
@@ -49,7 +50,9 @@ export const generateMetadata = localizedTitle('agent.metrics.title');
 // сотрудники; срез по организациям и модулям и выгрузку видят Customer Care, продукт, администратор и руководители
 // линий. Период выбирается обычной формой GET и работает без скриптов. Числа считаются при каждом показе, кеша нет.
 // Графиков нет: доли показаны числом и полосой <progress>. Блоки знаний (FR-MET-02, 05; план M5, задача 11) считает
-// модуль hdk за тот же период: подсказка решений и частые ошибки без решения.
+// модуль hdk за тот же период: подсказка решений и частые ошибки без решения. Показатели каналов (веха C7, CH-19;
+// решение 0275) считает модуль каналов: сообщения, обращения, доля AI-помощника и первый ответ по каждому каналу,
+// звонки; расходы приходят в ответе только администратору, поэтому столбец расходов строится по наличию поля.
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3 py-2 align-top';
@@ -111,6 +114,8 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
   const candidatesBlock: CandidateMetrics | null = (await canSeeCandidateMetrics(staff)) ? await candidateMetrics(staff, { from: view.period.from, to: view.period.to }) : null;
   // Показатели AI-помощника (план M5b, задача 10; FR-MET-06, FR-AI-18): по обращениям периода и журналу вызовов.
   const [assistant, runs] = await Promise.all([getAssistantMetrics(staff, invalid ? {} : input), assistantRunStats(staff, { from: view.period.from, to: view.period.to })]);
+  // Показатели каналов (веха C7, CH-19): своё пустое состояние, от обращений периода не зависит (звонки, сообщения).
+  const channelReport: ChannelReport = await getChannelReport(staff, invalid ? {} : input);
   // Что клиенты ищут и не находят (план W6, решение 17): администратор и роли публикации решений.
   const misses: MissSummary | null = canSeeSuggestMisses(staff) ? await suggestMisses(staff) : null;
   const t = await getTranslations('agent');
@@ -145,6 +150,8 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
   const bar = (value: number | null, label: string) => <progress value={value ?? 0} max={100} aria-label={label} className="h-2 w-24 shrink-0 accent-primary" />;
   const sourceName = (source: string) => (t.has(`metrics.sources.names.${source}`) ? t(`metrics.sources.names.${source}`) : source);
   const error = firstParam(query.error);
+  // Сумма приходит из базы строкой с точкой: число с плавающей точкой из неё не делается, меняется только знак дроби.
+  const money = (amount: string) => t('metrics.channelReport.usd', { amount: locale === 'en' ? amount : amount.replace('.', ',') });
   // Разделы страницы для якорного меню: те же условия показа, что у самих блоков ниже.
   const sections: { id: string; label: string }[] = [
     ...(empty
@@ -158,6 +165,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
           ...(modules ? [{ id: 'metrics-module', label: t('metrics.breakdown.modulesTitle') }] : []),
           { id: 'low-ratings', label: t('metrics.low.title') },
         ]),
+    { id: 'metrics-channel-report', label: t('metrics.channelReport.title') },
     { id: 'metrics-problems', label: t('metrics.problems.title') },
     ...(candidatesBlock ? [{ id: 'metrics-candidates', label: t('metrics.candidates.title') }] : []),
     { id: 'metrics-ai-staff', label: t('metrics.aiStaff.title') },
@@ -433,7 +441,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
                 <p className="text-sm text-muted-foreground">{t('metrics.export.hint')}</p>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
-                {METRICS_REPORTS.filter((report) => report !== 'pilot').map((report) => (
+                {[...METRICS_REPORTS.filter((report) => report !== 'pilot'), CHANNELS_REPORT].map((report) => (
                   // Обычная ссылка, а не Link: предзагрузка ссылки не должна запускать выгрузку.
                   <a key={report} href={`/${locale}/agent/metrics/export?report=${report}&${periodQuery}`} download className={buttonVariants({ variant: 'secondary', size: 'small' })} data-export={report}>
                     {t(`metrics.export.${report}`)}
@@ -522,6 +530,84 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
           </Card>
         </>
       )}
+
+      {/* Показатели каналов (веха C7, CH-19; решение 0275). Столбец расходов есть, только когда расходы пришли в ответе. */}
+      <Card className="overflow-x-auto" id="metrics-channel-report" data-block="channel-report">
+        <CardHeader>
+          <h2 className="text-base font-semibold">{t('metrics.channelReport.title')}</h2>
+          <Explain label={t('metrics.explain')}>
+            {t('metrics.channelReport.hint')} {t('metrics.channelReport.liveHint', { minutes: channelReport.liveSlaMinutes })}
+          </Explain>
+        </CardHeader>
+        {channelReport.empty ? (
+          <EmptyState title={t('metrics.channelReport.empty.title')} text={t('metrics.channelReport.empty.text')} />
+        ) : (
+          <>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border">
+                  <th scope="col" className={head}>{t('metrics.channelReport.channel')}</th>
+                  <th scope="col" className={head}>{t('metrics.channelReport.messagesIn')}</th>
+                  <th scope="col" className={head}>{t('metrics.channelReport.messagesOut')}</th>
+                  <th scope="col" className={head}>{t('metrics.channelReport.tickets')}</th>
+                  <th scope="col" className={head}>{t('metrics.channelReport.aiResolved')}</th>
+                  <th scope="col" className={head}>{t('metrics.channelReport.firstResponse')}</th>
+                  <th scope="col" className={head}>{t('metrics.channelReport.firstResponseTime')}</th>
+                  {channelReport.costs && <th scope="col" className={head}>{t('metrics.channelReport.cost')}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {channelReport.rows.map((row) => (
+                  <tr key={row.channel} className="border-b border-border last:border-b-0" data-channel-row={row.channel}>
+                    <th scope="row" className={`${cell} text-start font-medium`}>{t(`metrics.channelReport.names.${row.channel}`)}</th>
+                    <td className={numeric}>{format.number(row.messagesIn)}</td>
+                    <td className={numeric}>{format.number(row.messagesOut)}</td>
+                    <td className={numeric}>{format.number(row.tickets)}</td>
+                    <td className={numeric}>{share(row.aiResolvedPercent)}</td>
+                    <td className={numeric}>{share(row.firstResponse.percent)}</td>
+                    <td className={numeric}>{duration(row.firstResponseMinutes)}</td>
+                    {channelReport.costs && (
+                      <td className={numeric} data-cost={row.channel}>
+                        {row.channel === 'whatsapp' ? (
+                          <>
+                            {money(channelReport.costs.whatsapp.amountShort)}
+                            <span className="block text-muted-foreground">{t('metrics.channelReport.paid', { count: channelReport.costs.whatsapp.messages })}</span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">{t('metrics.channelReport.free')}</span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <CardContent className="flex flex-col gap-3 pt-4">
+              {channelReport.capped && <p className="text-sm text-muted-foreground">{t('metrics.capped', { count: METRICS_ROW_CAP })}</p>}
+              <h3 className="text-sm font-semibold">{t('metrics.channelReport.calls.title')}</h3>
+              <dl className="grid grid-cols-2 gap-3 text-sm tablet:grid-cols-5" data-calls>
+                {(['total', 'incoming', 'outgoing', 'missed'] as const).map((key) => (
+                  <div key={key} className="flex flex-col gap-1" data-call-stat={key}>
+                    <dt className="text-secondary-foreground">{t(`metrics.channelReport.calls.${key}`)}</dt>
+                    <dd className="font-semibold tabular-nums">{format.number(channelReport.calls[key])}</dd>
+                  </div>
+                ))}
+                <div className="flex flex-col gap-1" data-call-stat="callback">
+                  <dt className="text-secondary-foreground">{t('metrics.channelReport.calls.callback')}</dt>
+                  <dd className="font-semibold tabular-nums">{share(channelReport.calls.callback.percent)}</dd>
+                  <dd className="text-muted-foreground">{t('metrics.overview.slaOf', { ok: channelReport.calls.callback.ok, total: channelReport.calls.callback.total })}</dd>
+                </div>
+              </dl>
+              {channelReport.costs && (
+                <p className="text-sm text-muted-foreground" data-cost-hint>
+                  {t('metrics.channelReport.costHint')}
+                  {channelReport.costs.transcriptionSeconds > 0 && ` ${t('metrics.channelReport.transcription', { seconds: channelReport.costs.transcriptionSeconds })}`}
+                </p>
+              )}
+            </CardContent>
+          </>
+        )}
+      </Card>
 
       {/* Известные проблемы и кандидаты (FR-MET-08, 09): активные проблемы на сейчас, остальное по периоду. */}
       <section aria-labelledby="metrics-problems" className="flex flex-col gap-3" data-block="problems">

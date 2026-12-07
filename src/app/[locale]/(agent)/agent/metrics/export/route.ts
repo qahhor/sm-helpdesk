@@ -2,12 +2,14 @@ import type { NextRequest } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { isOwnNavigation } from '@/modules/hdc/api';
+import { CHANNELS_REPORT, exportChannelReport, isHdhError } from '@/modules/hdh/api/usage-view';
 import { buildCsv, CSV_MAX_ROWS, exportFileName, exportMetrics, isHdtError } from '@/modules/hdt/api';
 import { currentStaff } from '@/modules/hdu/api';
 
 // Выгрузка показателей в CSV (FR-MET-04; план M8, задача 9, решение 16). Только сотрудник из проверенной сессии;
 // права (Customer Care, продукт, администратор, руководители линий), предел частоты и запись в журнал аудита
-// делает модуль hdt. Ответ не кешируется и отдаётся файлом.
+// делает модуль hdt. Ответ не кешируется и отдаётся файлом. Отчёт "Каналы" (веха C7, CH-19) считает модуль каналов
+// с теми же правами, пределом и записью в журнале; колонки расходов есть только в файле администратора.
 export const dynamic = 'force-dynamic';
 
 const STATUS: Record<string, number> = { forbidden: 403, invalid_input: 400, rate_limited: 429 };
@@ -24,10 +26,16 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
   if (!staff) return plain(401);
   const query = request.nextUrl.searchParams;
   try {
-    const out = await exportMetrics(staff, { report: query.get('report') ?? undefined, period: query.get('period') ?? undefined, from: query.get('from') ?? undefined, to: query.get('to') ?? undefined, locale });
+    const period = { period: query.get('period') ?? undefined, from: query.get('from') ?? undefined, to: query.get('to') ?? undefined };
+    const out = query.get('report') === CHANNELS_REPORT ? await exportChannelReport(staff, period) : await exportMetrics(staff, { report: query.get('report') ?? undefined, ...period, locale });
     const t = await getTranslations({ locale, namespace: 'agent.metrics' });
-    // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13).
-    const rows = out.report === 'pilot' ? out.rows.map(([key, ...rest]) => [t(`pilot.metrics.${String(key)}`), ...rest]) : out.rows;
+    // Сводка пилота: код показателя первой колонки словами интерфейса (план M9, решение 13). Отчёт "Каналы": название канала.
+    const rows =
+      out.report === 'pilot'
+        ? out.rows.map(([key, ...rest]) => [t(`pilot.metrics.${String(key)}`), ...rest])
+        : out.report === CHANNELS_REPORT
+          ? out.rows.map(([key, ...rest]) => [t(`channelReport.names.${String(key)}`), ...rest])
+          : out.rows;
     const csv = buildCsv(
       out.columns.map((column) => t(`csv.columns.${column}`)),
       rows,
@@ -43,6 +51,7 @@ export async function GET(request: NextRequest, { params }: RouteContext<'/[loca
       },
     });
   } catch (error) {
+    if (isHdhError(error)) return plain(STATUS[error.code] ?? 400);
     if (!isHdtError(error)) throw error;
     return plain(STATUS[error.code] ?? 400, error.code === 'rate_limited' && error.retryAfterSec ? { 'Retry-After': String(error.retryAfterSec) } : {});
   }

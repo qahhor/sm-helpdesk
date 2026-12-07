@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { TASHKENT_DEFAULT } from '@/modules/hdt/sla';
-import { average, buildCsv, channelOfSource, combineCounters, CSV_BOM, csvCell, decimal, lineOf, lineUsage, median, METRICS_MAX_DAYS, parsePeriod, percent, splitMinutes } from '@/modules/hdt/metrics-util';
+import { average, buildCsv, CHANNEL_REPORT_ROWS, channelOfSource, channelReportKey, combineCounters, CSV_BOM, csvCell, decimal, lineOf, lineUsage, median, METRICS_MAX_DAYS, parsePeriod, percent, splitMinutes } from '@/modules/hdt/metrics-util';
 
 // Показатели (FR-MET-01, 04; план M8, задача 9, решения 15 и 16): разбор периода, сборка CSV и расчёт линии.
 // Чистые функции без базы.
@@ -195,4 +195,19 @@ test('ячейка CSV: полноширинные и малые знаки фо
   // Обычный текст с полноширинной буквой и знак не в начале апостроф не получают.
   expect(csvCell('Ａcme')).toBe('Ａcme');
   expect(csvCell('a＝b')).toBe('a＝b');
+});
+
+test('строка отчёта "Каналы" (CH-19): Telegram делится на личный и группы, чат на онлайн-чат и чат на сайте, сотрудник и заглушка не входят', () => {
+  const key = (source: string, flags: { inGroup?: boolean; siteChat?: boolean } = {}) => channelReportKey({ source, inGroup: flags.inGroup ?? false, siteChat: flags.siteChat ?? false });
+  expect(CHANNEL_REPORT_ROWS).toEqual(['portal', 'widget', 'email', 'telegram_private', 'telegram_group', 'chat_online', 'chat_site', 'whatsapp', 'phone']);
+  expect(['portal', 'widget_web', 'widget_mobile', 'email', 'whatsapp', 'phone'].map((source) => key(source))).toEqual(['portal', 'widget', 'widget', 'email', 'whatsapp', 'phone']);
+  expect(key('telegram')).toBe('telegram_private');
+  expect(key('telegram', { inGroup: true })).toBe('telegram_group');
+  expect(key('chat')).toBe('chat_online');
+  expect(key('chat', { siteChat: true })).toBe('chat_site');
+  // Признаки чужого канала строку не меняют.
+  expect(key('portal', { inGroup: true, siteChat: true })).toBe('portal');
+  expect(key('staff')).toBeNull();
+  expect(key('test')).toBeNull();
+  expect(key('unknown')).toBeNull();
 });

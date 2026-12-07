@@ -281,7 +281,6 @@
     "nav": {
       "home": "Home",
       "tickets": "Requests",
-      "chat": "Chat",
       "ideas": "Ideas",
       "profile": "Profile",
       "label": "Main menu"
@@ -1377,6 +1376,7 @@
         "editTitle": "Staff member {name}",
         "save": "Save",
         "maxChats": "Concurrent chats limit",
+        "maxChatsSave": "Save limit",
         "confirmBlockTitle": "Block staff member {name}?",
         "confirmBlockText": "All their sessions end at once, and they cannot sign in again until unblocked.",
         "confirmBlock": "Block staff member",

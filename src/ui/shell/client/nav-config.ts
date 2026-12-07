@@ -1,11 +1,10 @@
-// Разделы кабинета клиента. Пятый пункт "База знаний" добавится на этапе 2.
+// Разделы кабинета клиента: ровно четыре пункта, пятый ломает нижнюю панель на ширине 320-360 (решение 0231, п. 12).
+// Справка (решение 0233) и чат с поддержкой (веха C3; решение 0292) открываются ссылками с главной и из меню пользователя.
 // Подписи лежат в сообщениях: client.nav.<key>.
 
 export const CLIENT_NAV = [
   { key: 'home', href: '/', icon: 'House' },
   { key: 'tickets', href: '/tickets', icon: 'MessageSquareText' },
-  // Онлайн-чат (веха C3, CH-37).
-  { key: 'chat', href: '/chat', icon: 'MessagesSquare' },
   { key: 'ideas', href: '/ideas', icon: 'Lightbulb' },
   { key: 'profile', href: '/settings', icon: 'UserRound' },
 ] as const satisfies readonly { key: string; href: string; icon: string }[];

@@ -71,6 +71,10 @@ export default async function ClientHomePage() {
         <Link href="/help" className={cn(TAP_LINK, 'text-sm text-link underline underline-offset-2')}>
           {t('help.link')}
         </Link>
+        {/* Чат с поддержкой (веха C3, CH-37; решение 0292): ссылкой, как справка, без пятого пункта меню. */}
+        <Link href="/chat" className={cn(TAP_LINK, 'text-sm text-link underline underline-offset-2')}>
+          {t('chat.title')}
+        </Link>
       </div>
       <Card>
         {items.length === 0 ? (

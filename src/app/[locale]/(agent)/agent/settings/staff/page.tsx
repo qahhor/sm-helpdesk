@@ -223,7 +223,7 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                     />
                   </div>
                   <Button type="submit" variant="secondary" size="small">
-                    {ts('save')}
+                    {ts('maxChatsSave')}
                   </Button>
                 </form>
               )}

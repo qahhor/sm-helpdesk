@@ -44,6 +44,8 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
           links={[
             // Справка кабинета (веха K3, задача Г5; решение 0233): пятого пункта основного меню нет (решение 0231, п. 12).
             { href: '/help', label: t('client.help.link') },
+            // Чат с поддержкой (веха C3; решение 0292): ссылкой, без пятого пункта основного меню.
+            { href: '/chat', label: t('client.chat.title') },
             { href: '/settings', label: t('common.userMenu.settings') },
             // Страница организации только администратору клиента (FR-ID-08).
             ...(client.actor.orgRole === 'client_admin' ? [{ href: '/org', label: t('common.userMenu.organization') }] : []),

@@ -207,6 +207,9 @@ test('макрос со старой страницы: клиент написа
   const agent = await context.newPage();
   await agent.goto(`/ru/agent/tickets/SUP-${number}`);
   await expect(agent.locator('form[data-ready]').first()).toBeAttached();
+  // Сотрудник начал писать ответ: с потоком событий (веха C0) страница без ввода перечитывается сама, а с начатым
+  // ответом остаётся прежней, пока он не закончит. Это и есть "старая страница" FR-AG-12.
+  await agent.getByLabel('Текст ответа').fill('Сейчас посмотрю');
 
   // Клиент дописал, пока у сотрудника была открыта страница.
   const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
@@ -231,9 +234,15 @@ test('макрос со старой страницы: клиент написа
   expect(
     await dbRows(`select t.status, (select count(*)::int from hdt_ticket_messages m where m.ticket_id = t.ticket_id and m.author_type = 'staff') as staff from hdt_tickets t where t.number = $1`, [number]),
   ).toEqual([{ status: 'new', staff: 0 }]);
-  // Страница уже свежая: повтор макроса проходит.
-  await main(agent).getByRole('button', { name: 'Макросы' }).click();
-  await agent.getByRole('menuitem', { name }).click();
+  // Страница уже свежая: сотрудник убрал начатый ответ, повтор макроса проходит.
+  await agent.getByLabel('Текст ответа').fill('');
+  await expect(agent.locator('[data-live-dirty]')).toHaveCount(0);
+  // Без начатого ответа страница может один раз перечитаться по отложенному сигналу потока и закрыть меню: открытие
+  // повторяется, пока пункт меню не нажат.
+  await expect(async () => {
+    await main(agent).getByRole('button', { name: 'Макросы' }).click();
+    await agent.getByRole('menuitem', { name }).click({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   await expect(main(agent).locator('[data-macro-result]')).toContainText(`Макрос «${name}» выполнен`);
   expect((await dbRows(`select status from hdt_tickets where number = $1`, [number]))[0]).toEqual({ status: 'waiting_customer' });
   await context.close();

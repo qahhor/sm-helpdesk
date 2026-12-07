@@ -281,7 +281,6 @@
     "nav": {
       "home": "Bosh sahifa",
       "tickets": "Murojaatlar",
-      "chat": "Chat",
       "ideas": "G'oyalar",
       "profile": "Profil",
       "label": "Asosiy menyu"
@@ -1377,6 +1376,7 @@
         "editTitle": "{name} xodimi",
         "save": "Saqlash",
         "maxChats": "Bir vaqtdagi chatlar chegarasi",
+        "maxChatsSave": "Chegarani saqlash",
         "confirmBlockTitle": "{name} xodimini bloklaysizmi?",
         "confirmBlockText": "Uning barcha sessiyalari darhol yakunlanadi, blokdan chiqarilmaguncha u qayta kira olmaydi.",
         "confirmBlock": "Xodimni bloklash",

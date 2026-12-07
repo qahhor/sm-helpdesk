@@ -34,6 +34,14 @@ export const HDH_ERROR_CODES = [
   // call_in_progress звонок ещё идёт; extension_taken внутренний номер уже у другого сотрудника (проверка C6).
   'call_in_progress',
   'extension_taken',
+  // Записи и расшифровка (веха C7): reason_required включение без основания; recording_off запись выключена;
+  // transcription_off расшифровка выключена; transcriber_off сервис расшифровки не подключён; no_recording у звонка
+  // нет записи или файл не голосовой.
+  'reason_required',
+  'recording_off',
+  'transcription_off',
+  'transcriber_off',
+  'no_recording',
 ] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];

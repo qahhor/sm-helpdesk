@@ -94,6 +94,13 @@ export async function seedEverything() {
     [f.aUser.userId, f.orgA.orgId, f.tickets.aOrg.ticketId],
   );
   await pools.root.query(`insert into hdh_staff_extensions (user_id, extension) values ($1, '101')`, [f.care.userId]);
+  // Ссылка на запись и машинная расшифровка этого звонка (веха C7): ссылка только зашифрованной.
+  await pools.root.query(
+    `insert into hdh_call_recordings (call_id, sealed_url, delete_after) select call_id, 'v1.aaaa.bbbb.cccc', now() + interval '365 days' from hdh_calls where external_call_id = 'call-1'`,
+  );
+  await pools.root.query(
+    `insert into hdh_call_transcripts (call_id, provider, state, body, summary, delete_after) select call_id, 'memory', 'done', 'Машинная расшифровка', 'Итог', now() + interval '365 days' from hdh_calls where external_call_id = 'call-1'`,
+  );
   // Сессия посетителя сайта (веха C4): строка без гостя и обращения.
   await pools.root.query(
     `insert into hdh_visitor_sessions (token_hash, name, phone, locale, expires_on) values (encode(sha256('v'::bytea), 'hex'), 'Посетитель', '+998901234567', 'ru', now() + interval '1 day')`,

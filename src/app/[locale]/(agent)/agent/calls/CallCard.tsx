@@ -38,6 +38,8 @@ export type CallCardLabels = {
   ticketNumber: string;
   ticketHint: string;
   afterTalk: string;
+  /** Ссылка на страницу записи и расшифровки завершённого разговора (веха C7). */
+  media?: string;
   save: string;
   collapse: string;
   expand: string;
@@ -143,6 +145,12 @@ function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCa
           )}
           {state?.error && <Alert tone="danger">{state.error}</Alert>}
           {!done && <p className="text-sm text-muted-foreground">{labels.afterTalk}</p>}
+          {/* Запись и расшифровка (веха C7): страница звонка, кнопки на ней показываются только при включённых настройках. */}
+          {card.status === 'ended' && labels.media && (
+            <Link href={`/agent/calls/${card.callId}`} className="self-start text-sm text-link underline-offset-2 hover:underline" data-call-card-media="">
+              {labels.media}
+            </Link>
+          )}
           {done && !bound && (
             <div className="flex flex-wrap gap-2">
               <Link href={`/agent/tickets/new?call=${card.callId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })}>

@@ -8,6 +8,7 @@ import { saveWhatsAppBilling, WA_CATEGORIES } from '@/modules/hdh/api/whatsapp-a
 import { syncWhatsAppTemplatesNow } from '@/modules/hdh/api/whatsapp-templates';
 import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { connectPbx, savePbxSettings, setStaffExtension } from '@/modules/hdh/api/calls';
+import { saveRecordingSettings } from '@/modules/hdh/api/recordings';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
@@ -165,6 +166,26 @@ export async function savePbxSettingsAction(form: FormData): Promise<void> {
     outcome = `error=${codeOf(error)}`;
   }
   redirect(`/${locale}/agent/settings/channels?${outcome}#telephony`);
+}
+
+/** Запись и расшифровка (веха C7): включение с основанием, срок хранения, узлы записей АТС. */
+export async function saveRecordingSettingsAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=recording';
+  try {
+    await saveRecordingSettings(staff, {
+      recording: form.get('recording') === 'on',
+      transcription: form.get('transcription') === 'on',
+      reason: text(form, 'reason'),
+      keepDays: text(form, 'keepDays').trim(),
+      hosts: text(form, 'hosts'),
+    });
+  } catch (error) {
+    if (isHdhError(error) && error.code === 'reason_required') outcome = 'error=reason_required';
+    else outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?${outcome}#pbx-recording`);
 }
 
 /** Внутренний номер сотрудника (веха C6): пустое поле снимает номер. */

@@ -26,9 +26,11 @@ type Props = {
   canFlag?: boolean;
   /** Машинные переводы сообщений клиента (FR-AG-11): по идентификатору сообщения; canTranslate: кнопка "Перевести". */
   translations?: { canTranslate: boolean; byMessage: Map<string, { status: 'pending' | 'ready' | 'failed'; text: string | null }> };
+  /** Ссылка "Расшифровка" у голосовых вложений (веха C7, CH-30): расшифровка включена, сотрудник линии. */
+  voiceTranscripts?: boolean;
 };
 
-export async function TicketTimeline({ ticket, from, canFlag = false, translations }: Props) {
+export async function TicketTimeline({ ticket, from, canFlag = false, translations, voiceTranscripts = false }: Props) {
   const older = new URLSearchParams(queueReturnHref(from).split('?')[1]);
   older.set('shown', String(ticket.shown + TIMELINE_PAGE));
   const t = await getTranslations('agent');
@@ -55,6 +57,11 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
                   >
                     {t('ticket.preview')}
                   </a>
+                )}
+                {voiceTranscripts && file.mime.startsWith('audio/') && (
+                  <Link href={`/agent/calls/voice/${file.attachmentId}`} className="text-xs text-link underline-offset-2 hover:underline" data-voice-transcript="">
+                    {t('ticket.voiceTranscript')}
+                  </Link>
                 )}
               </span>
             ) : (

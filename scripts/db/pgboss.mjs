@@ -130,6 +130,9 @@ export const QUEUES = {
   // Разбор события канала связи (веха C0, CH-13): одна задача на событие (ключ inboundId), повторы при сбое. Отметку
   // разбора ставит транзакция сообщения: повтор задачи ничего не дублирует.
   'channel.inbound': { policy: 'exclusive', retryLimit: 5, retryDelay: 30, retryBackoff: true, retryDelayMax: 900, expireInSeconds: 300 },
+  // Машинная расшифровка (веха C7, CH-50): одна задача на строку расшифровки (ключ transcriptId), три повтора при сбое
+  // сервиса или обрыве передачи; после последней строка получает failed. Передача звука может идти минуты.
+  'channel.transcribe': { policy: 'exclusive', retryLimit: 3, retryDelay: 60, retryBackoff: true, retryDelayMax: 1800, expireInSeconds: 1800 },
 };
 
 const GRANTS_FILE = resolve(import.meta.dirname, '../../drizzle/0012_pgboss_grants.sql');

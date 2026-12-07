@@ -3,7 +3,8 @@ import * as z from 'zod';
 // Модуль hdh: события АТС OnlinePBX в общем виде (веха C6; ТЗ 19.4 "параметры OnlinePBX", 19.11; план C6, решение 2;
 // решение 0271). Поля из открытых описаний интеграций: event, uuid, direction, caller, callee, date, в завершении
 // call_duration и dialog_duration. Формат тела не подтверждён (вопрос 31): разбирается JSON и форма. Ссылка на запись
-// (download_url) и прочие поля не берутся: записей в C6 нет (CH-45, CH-49 в C7), в базу попадает только этот вид.
+// (download_url) в общий вид не входит: при включённой записи (веха C7) её берёт recordingUrlOf, и в сырое событие она
+// ложится только зашифрованной (поле recording), откуда разбор переносит её в hdh_call_recordings.
 
 export type PbxEventKind = 'start' | 'ringing' | 'answered' | 'missed' | 'end';
 
@@ -128,6 +129,29 @@ const stored = z.object({
 export function storedPbxEvent(raw: unknown): PbxEvent | null {
   const parsed = stored.safeParse(raw);
   return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Ссылка на запись из тела события завершения (веха C7, CH-45; план C7, решения 2, 4): только https, без имени и
+ * пароля в адресе, не длиннее 2000 знаков. null: ссылки нет или она негодная. Узел проверяется при выдаче (C7-I9).
+ */
+export function recordingUrlOf(raw: unknown): string | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = (raw as Record<string, unknown>).download_url;
+  if (typeof value !== 'string' || value.length > 2000) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && !url.username && !url.password && url.hostname ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Зашифрованная ссылка на запись в сохранённом событии (поле recording, веха C7). null: её нет. */
+export function sealedRecordingOf(raw: unknown): string | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = (raw as Record<string, unknown>).recording;
+  return typeof value === 'string' && /^v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value) && value.length <= 4000 ? value : null;
 }
 
 /** Ключ события для приёма ровно один раз: звонок, вид и внутренний номер (дозвон идёт на несколько номеров). */

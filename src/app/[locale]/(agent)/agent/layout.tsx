@@ -2,7 +2,8 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutStaffAction, staffActivityAction } from '@/app/[locale]/session-actions';
 import { knowledgeNavRights } from '@/modules/hdk/api/levels';
 import { unreadCount } from '@/modules/hdn/api/notifications';
-import { requireStaffActor } from '@/modules/hdu/api';
+import { mediaAccess } from '@/modules/hdh/api/recordings';
+import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 import { ErrorTextsProvider } from '@/ui/errors/ErrorScreen';
 import { AgentShell } from '@/ui/shell/agent/AgentShell';
 import { StaffActivity } from '@/ui/shell/agent/StaffActivity';
@@ -45,6 +46,12 @@ async function callCardLabels() {
   };
 }
 
+/** Ссылка "Запись и расшифровка" в карточке звонка (веха C7): только при включённой записи или расшифровке. */
+async function callCardMedia(staff: StaffContext): Promise<{ media?: string }> {
+  const access = await mediaAccess(staff);
+  return access.recording || access.transcription ? { media: (await getTranslations('agent.calls.card'))('media') } : {};
+}
+
 export default async function AgentLayout({ children }: LayoutProps<'/[locale]/agent'>) {
   const staff = await requireStaffActor();
   const t = await getTranslations('common.userMenu');
@@ -72,7 +79,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
       {/* Срок бездействия 30 минут: отметку шлют только действия человека (план M9, решение 8). */}
       <StaffActivity touch={staffActivityAction} passwordAccessUntil={staff.passwordAccessUntil} />
       {/* Карточка звонка (веха C6, CH-46): у сотрудников линий, чей внутренний номер звонит. */}
-      {LINE_ROLES.has(staff.actor.staffRole) && <CallCard labels={await callCardLabels()} />}
+      {LINE_ROLES.has(staff.actor.staffRole) && <CallCard labels={{ ...(await callCardLabels()), ...(await callCardMedia(staff)) }} />}
       {/* Экран ошибки рабочего места ведёт сотрудника в рабочее место, а не в кабинет клиента (проверка интерфейса, U6). */}
       <ErrorTextsProvider value={{ title: e('title'), text: e('text'), retry: e('retry'), home: e('agentHome'), homeHref: `/${locale}/agent` }}>{children}</ErrorTextsProvider>
     </AgentShell>

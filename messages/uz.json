@@ -1911,7 +1911,9 @@
             "group_linked": "Telegram guruhi tashkilotga bog'landi",
             "group_unlinked": "Telegram guruhi tashkilotdan uzildi",
             "group_changed": "Guruhdagi bot tili o'zgartirildi",
-            "extension_set": "Xodimning ichki raqami belgilandi"
+            "extension_set": "Xodimning ichki raqami belgilandi",
+            "recording_changed": "Suhbatlarni yozish yoqildi yoki o'chirib qo'yildi",
+            "transcription_changed": "Mashina matnga aylantirishi yoqildi yoki o'chirib qo'yildi"
           },
           "audit": {
             "exported": "Audit jurnali CSV ga yuklab olindi"
@@ -1923,7 +1925,10 @@
           },
           "call": {
             "not_client": "Qo'ng'iroq \"mijoz emas\" deb belgilandi",
-            "originated": "Murojaatdan mijozga qo'ng'iroq"
+            "originated": "Murojaatdan mijozga qo'ng'iroq",
+            "recording_listened": "Qo'ng'iroq yozuvi tinglandi",
+            "transcript_requested": "Matnga aylantirish so'raldi",
+            "transcript_read": "Qo'ng'iroq matni ochildi"
           }
         },
         "words": {
@@ -3151,7 +3156,8 @@
           "templates": "WhatsApp shablonlari sinxronlandi.",
           "billing": "WhatsApp narxlari va chegarasi saqlandi.",
           "pbx": "ATS sozlamalari saqlandi.",
-          "extension": "Ichki raqam saqlandi."
+          "extension": "Ichki raqam saqlandi.",
+          "recording": "Yozuv va matnga aylantirish sozlamalari saqlandi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori o'zgartiradi.",
@@ -3163,7 +3169,8 @@
           "telegram_unavailable": "Telegram javob bermadi. Keyinroq qaytadan urinib ko'ring.",
           "whatsapp_unavailable": "WhatsApp javob bermadi. Keyinroq qayta urinib ko'ring.",
           "pbx_off": "ATS ulanmagan.",
-          "extension_taken": "Bu ichki raqam boshqa xodimda."
+          "extension_taken": "Bu ichki raqam boshqa xodimda.",
+          "reason_required": "Asosni kiriting: yurist xulosasining raqami va sanasi."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3316,6 +3323,26 @@
             "title": "Ichki raqamlar",
             "hint": "Qo'ng'iroq kartasi ichki raqami jiringlayotgan xodimda chiqadi. Raqam 1 dan 6 gacha raqamdan iborat; bo'sh maydon raqamni olib tashlaydi.",
             "label": "Ichki raqam: {name}",
+            "save": "Saqlash"
+          },
+          "recording": {
+            "title": "Yozuv va matnga aylantirish",
+            "text": "Suhbat yozuvining o'zi ATS da saqlanadi. Portal faqat unga shifrlangan havolani va mashina matnini saqlaydi. Tinglash va matnga aylantirishni liniya xodimlari qila oladi; har bir tinglash va matnni ochish jurnalga yoziladi.",
+            "warning": "Qo'ng'iroq boshida yozuv haqidagi ogohlantirishni ATS ovozli salomlashuv bilan eshittiradi. Uni qo'llab-quvvatlash bo'limi rahbari OnlinePBX da sozlaydi. Yozishni faqat salomlashuv sozlangandan keyin yoqing.",
+            "stateRecording": "Yozuv: {state}.",
+            "stateTranscription": "Matnga aylantirish: {state}.",
+            "on": "yoqilgan",
+            "off": "o'chirib qo'yilgan",
+            "recording": "Suhbat yozuvlariga havolalarni saqlash",
+            "transcription": "Tugma bilan mashina matnga aylantirishi",
+            "transcriptionHint": "Qo'ng'iroq faqat yozuv ham yoqilgan bo'lsa matnga aylantiriladi. Telegram va WhatsApp ovozli xabarlari matnga aylantirish yoqilganda aylantiriladi.",
+            "transcriberOff": "KotibAI matnga aylantirish xizmati hali ulanmagan: u ulanmaguncha \"Matnga aylantirish\" tugmasi bo'lmaydi.",
+            "reason": "Asos",
+            "reasonHint": "Yurist xulosasining raqami va sanasi. Yoqishda majburiy, jurnalga yoziladi.",
+            "keepDays": "Saqlash muddati, kun",
+            "keepDaysHint": "30 dan 3650 gacha. Muddatidan eski havolalar va matnlar tunda o'chiriladi.",
+            "hosts": "ATS yozuvlari uzellari",
+            "hostsHint": "ATS yozuvlarni beradigan uzellar nomlari vergul bilan, ATS domenidan tashqari. Tinglash faqat shu uzellarda ochiladi.",
             "save": "Saqlash"
           }
         }
@@ -4094,7 +4121,8 @@
         "fresh": "Murojaatda yangilik bor. Javob maydonidagi matn qoralamada saqlanadi.",
         "refresh": "Ko'rsatish"
       },
-      "phoneMatched": "Raqam mos keldi, shaxs tasdiqlanmagan"
+      "phoneMatched": "Raqam mos keldi, shaxs tasdiqlanmagan",
+      "voiceTranscript": "Matni"
     },
     "playbooks": {
       "title": "Birinchi liniya eslatmalari",
@@ -7222,14 +7250,71 @@
         "summaryFor": "Murojaatga qo'ng'iroq natijasi",
         "afterTalk": "Qo'ng'iroqni murojaatga suhbatdan keyin bog'lash mumkin.",
         "collapse": "Kartani yig'ish",
-        "expand": "Kartani ochish"
+        "expand": "Kartani ochish",
+        "media": "Yozuv va matni"
       },
       "emptyText": "ATS kanallar sozlamalarida ulanganda qo'ng'iroqlar shu yerda paydo bo'ladi.",
       "handle": "Ko'rib chiqish",
       "link": "Bog'lash",
       "bound": "Qo'ng'iroq ko'rib chiqildi.",
       "callbackNumber": "Qayta qo'ng'iroq uchun raqam: {number}",
-      "newTicketNote": "Murojaat qo'ng'iroq bo'yicha ochilmoqda: qo'ng'iroq unga bog'lanadi."
+      "newTicketNote": "Murojaat qo'ng'iroq bo'yicha ochilmoqda: qo'ng'iroq unga bog'lanadi.",
+      "media": {
+        "pageTitle": "Qo'ng'iroq yozuvi va matni",
+        "voiceTitle": "Ovozli xabar matni",
+        "back": "Qo'ng'iroqlarga",
+        "backToTicket": "{number} murojaatiga",
+        "column": "Yozuv",
+        "open": "Ochish",
+        "details": "Qo'ng'iroq",
+        "recording": "Suhbat yozuvi",
+        "listen": "Yozuvni tinglash",
+        "listenHint": "Yozuv ATS saytida yangi oynada ochiladi. Har bir tinglash jurnalga yoziladi.",
+        "listenStale": "Yozuv ochilmasa, uni ATS kabinetidan toping: havola eskirgan bo'lishi mumkin.",
+        "noRecording": "Bu qo'ng'iroqning yozuvi yo'q.",
+        "recordingOff": "Suhbatlarni yozish sozlamalarda o'chirib qo'yilgan.",
+        "transcript": "Matni",
+        "machine": "Mashina matnga aylantirgan, xatolar bo'lishi mumkin",
+        "machineSummary": "Suhbatning mashina xulosasi",
+        "transcribe": "Matnga aylantirish",
+        "transcribeHint": "Ovoz matnga aylantirish xizmatiga yuboriladi. Matnni faqat xodimlar ko'radi.",
+        "retry": "Qayta matnga aylantirish",
+        "pending": "Matn tayyorlanmoqda. Bir daqiqadan so'ng sahifani yangilang.",
+        "show": "Matnni ko'rsatish",
+        "showHint": "Matnni ochish jurnalga yoziladi.",
+        "hide": "Matnni yashirish",
+        "emptyText": "Matnga aylantirish xizmati bo'sh matn qaytardi.",
+        "language": "Til: {language}",
+        "duration": "Ovoz davomiyligi: {duration}",
+        "requested": "Matnga aylantirish navbatga qo'yildi.",
+        "transcriberOff": "Matnga aylantirish xizmati ulanmagan.",
+        "ticketBlock": "Qo'ng'iroqlar yozuvlari va matnlari",
+        "voice": "Matni",
+        "states": {
+          "pending": "tayyorlanmoqda",
+          "done": "matn tayyor",
+          "failed": "matnga aylantirib bo'lmadi"
+        },
+        "hasRecording": "yozuv bor",
+        "failed": {
+          "not_connected": "Matnga aylantirish xizmati ulanmagan.",
+          "disabled": "Matnga aylantirish sozlamalarda o'chirib qo'yilgan.",
+          "unavailable": "Ovoz mavjud emas: ATS dagi yozuv yoki fayl topilmadi.",
+          "failed": "Matnga aylantirish xizmati javob bermadi. Keyinroq qayta urinib ko'ring.",
+          "too_large": "Ovoz matnga aylantirish xizmati uchun juda uzun."
+        },
+        "errors": {
+          "transcription_off": "Matnga aylantirish sozlamalarda o'chirib qo'yilgan.",
+          "recording_off": "Suhbatlarni yozish o'chirib qo'yilgan: qo'ng'iroqni matnga aylantirib bo'lmaydi.",
+          "transcriber_off": "Matnga aylantirish xizmati ulanmagan.",
+          "no_recording": "Matnga aylantirish uchun yozuv yoki ovozli fayl yo'q.",
+          "not_found": "Qo'ng'iroq topilmadi.",
+          "forbidden": "Yozuvlar va matnlarga huquq yo'q.",
+          "invalid_input": "Ma'lumotlarni tekshirib, qayta urinib ko'ring."
+        },
+        "rowLabel": "{time} qo'ng'irog'ining yozuvi va matni",
+        "openFile": "Ovozli xabarni ochish"
+      }
     }
   },
   "auth": {

@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { z } from 'zod';
+import { forgetPersonCallTraces } from '@/modules/hdh/api/recordings';
 import { anonymizeIdeaAuthor } from '@/modules/hdi/api/anonymize';
 import { anonymizeCommentAuthor } from '@/modules/hdk/api/comments';
 import { setMemberPhone } from '@/modules/hdu/api/phones';
@@ -111,6 +112,8 @@ export async function anonymizeMemberAction(formData: FormData): Promise<void> {
       await anonymizeIdeaAuthor(staff, { userId, name });
       // Имя автора в комментариях к статьям снимается, сами комментарии остаются (веха K3, задача В2).
       await anonymizeCommentAuthor(staff, { userId });
+      // Ссылки на записи и расшифровки его звонков и голосовых сообщений удаляются сразу (веха C7, решение 0273).
+      await forgetPersonCallTraces(staff, { userId });
     },
     'anonymized',
   );

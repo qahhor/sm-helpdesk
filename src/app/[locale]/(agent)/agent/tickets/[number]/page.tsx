@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { callFromTicketAction } from '../../calls/actions';
 import { callbackNumberOf, canCallFromTicket } from '@/modules/hdh/api/calls';
+import { mediaAccess } from '@/modules/hdh/api/recordings';
+import { CallMediaBlock } from './CallMediaBlock';
 import { Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -106,6 +108,8 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const canCall = canWrite && (await canCallFromTicket(staff));
   // Номер для перезвона по звонку обращения (CH-48, SC7): целиком, только сотруднику линии.
   const callback = await callbackNumberOf(staff, ticket.number);
+  // Записи и расшифровка (веха C7): ссылка "Расшифровка" у голосовых вложений и блок звонков с записью.
+  const media = await mediaAccess(staff);
 
   return (
     <>
@@ -214,7 +218,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           />
           {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. */}
           <LiveRefresh key={ticket.version} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
-          <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} />
+          <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} />
+          {/* Записи и расшифровки звонков обращения (веха C7): только при включённых настройках. */}
+          {(media.recording || media.transcription) && <CallMediaBlock staff={staff} ticketId={ticket.ticketId} />}
           {canWrite && macros.length > 0 && (
             <MacroMenu number={ticket.number} version={ticket.version} macros={macros} labels={{ open: t('ticket.macros.open'), list: t('ticket.macros.list'), busy: t('ticket.macros.busy'), failed: t('ticket.macros.failed') }} />
           )}

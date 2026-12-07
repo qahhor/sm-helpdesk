@@ -215,7 +215,7 @@ test('machine translation is marked and not indexed until a publisher confirms i
   await expect(page.getByRole('heading', { level: 1, name: `Qoldiq hisobdan chiqarilmaydi ${mark}` })).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
   // Пометка "машинный перевод" и ссылка на оригинал в шапке статьи.
-  await expect(page.getByTestId('reader-article')).toContainText('Mashina tarjimasi.');
+  await expect(page.getByTestId('reader-article')).toContainText('Maşina tarjimasi.');
   await expect(page.getByRole('link', { name: 'Asl nusxa: rus tili' })).toHaveAttribute('href', `/ru/kb/a/${article.number}`);
 
   // Публикующий Справки (Customer Care) подтверждает опубликованный машинный перевод рядом с оригиналом.
@@ -232,7 +232,7 @@ test('machine translation is marked and not indexed until a publisher confirms i
   await page.goto(path);
   await expect(page.getByRole('heading', { level: 1, name: `Qoldiq hisobdan chiqarilmaydi ${mark}` })).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
-  await expect(page.getByTestId('reader-article')).not.toContainText('Mashina tarjimasi.');
+  await expect(page.getByTestId('reader-article')).not.toContainText('Maşina tarjimasi.');
 });
 
 test.describe('signed-in reader', () => {

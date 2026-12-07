@@ -1,167 +1,187 @@
-# Smartup Hub: qo'llab-quvvatlash xodimi uchun qo'llanma
+# Smartup Hub: qõllab-quvvatlaş xodimi uçun qõllanma
 
-> **Qoralama.** Matnni ona tili egasi hali tekshirmagan (reja qarori 11). Tugma va bo'lim nomlari portaldagi kabi.
+> **Qoralama.** Matnni ona tili egasi hali tekşirmagan (reja qarori 11). Tugma va bõlim nomlari portaldagi kabi.
 
-Smartup Hub ish joyi portal manzilida, `/agent` bo'limida ochiladi. Huquqlar rolga bog'liq: birinchi liniya, ikkinchi liniya, Customer Care, mahsulot, administrator. Rolingizga ruxsat berilmagan narsa ekranda ham yo'q.
+Smartup Hub iş joyi portal manzilida, `/agent` bõlimida oçiladi. Huquqlar rolga boğliq: birinçi liniya, ikkinçi liniya, Customer Care, mahsulot, administrator. Rolingizga ruxsat berilmagan narsa ekranda ham yõq.
 
-## 1. Birinchi kirish va ikkinchi omil
+## 1. Birinçi kiriş va ikkinçi omil
 
-1. Administrator taklifni xat bilan yuboradi. Havolani oching (u 24 soat amal qiladi), «Parol o'rnating» sahifasida «Parol» va «Parolni takrorlang» ni to'ldiring va «Parolni saqlash» ni bosing. Parol kamida 12 belgi, ko'p uchraydigan parollarni portal qabul qilmaydi.
-2. «Xodimlar uchun kirish» sahifasida kiring: «Email», «Parol», «Kirish».
-3. Birinchi kirishda portal «Ikkinchi omilni ulang» ni ko'rsatadi: QR-kodni kodlar ilovasi (Google Authenticator, Aegis yoki boshqa) bilan skanerlang, «Ilovadagi kod» ni kiriting va «Tasdiqlash» ni bosing.
-4. Keyin har bir kirish parol va ilovadagi kod bilan bo'ladi. Seans 12 soat yashaydi va uzaytirilmaydi. Besh marta noto'g'ri koddan keyin tekshiruv 15 daqiqaga yopiladi.
+1. Administrator taklifni xat bilan yuboradi. Havolani oçing (u 24 soat amal qiladi), «Parol õrnating» sahifasida «Parol» va «Parolni takrorlang» ni tõldiring va «Parolni saqlaş» ni bosing. Parol kamida 12 belgi, kõp uçraydigan parollarni portal qabul qilmaydi.
+2. «Xodimlar uçun kiriş» sahifasida kiring: «Email», «Parol», «Kiriş».
+3. Birinçi kirişda portal «Ikkinçi omilni ulang» ni kõrsatadi: QR-kodni kodlar ilovasi (Google Authenticator, Aegis yoki boşqa) bilan skanerlang, «Ilovadagi kod» ni kiriting va «Tasdiqlaş» ni bosing.
+4. Keyin har bir kiriş parol va ilovadagi kod bilan bõladi. Seans 12 soat yaşaydi va uzaytirilmaydi. Beş marta notõğri koddan keyin tekşiruv 15 daqiqaga yopiladi.
 
-Parolni almashtirish: foydalanuvchi menyusi, «Seanslar», «Parol» bloki, «Parolni o'zgartirish» tugmasi. Almashtirishdan keyin barcha seanslar tugaydi, qaytadan kiring. Kodlar bor telefon yo'qolsa: administrator kirishni tiklaydi, siz yangi havola olasiz.
+Parolni almaştiriş: foydalanuvçi menyusi, «Seanslar», «Parol» bloki, «Parolni õzgartiriş» tugmasi. Almaştirişdan keyin barça seanslar tugaydi, qaytadan kiring. Kodlar bor telefon yõqolsa: administrator kirişni tiklaydi, siz yangi havola olasiz.
 
 ## 2. Navbatlar
 
-«Navbatlar» bo'limi murojaatlarni javob muddati bo'yicha jamlaydi:
+«Navbatlar» bõlimi murojaatlarni javob muddati bõyiça jamlaydi:
 
 | Navbat | Unda nima bor |
 |---|---|
-| «Yangi» | Ijrochisiz murojaatlar |
+| «Yangi» | Ijroçisiz murojaatlar |
 | «Meniki» | Sizning murojaatlaringiz |
-| «Ikkinchi liniya» | Ikkinchi liniyaga berilganlar |
-| «Mijozni kutmoqda» | Mijoz javobi kutilmoqda, muddat to'xtatilgan |
-| «Ishlab chiqishda» | Ishlab chiqishga berilganlar |
-| «Muddat buzilgan» | Javob yoki yechim muddati buzilgan |
-| «Hammasi» | Filtrli barcha murojaatlar |
+| «Ikkinçi liniya» | Ikkinçi liniyaga berilganlar |
+| «Mijozni kutmoqda» | Mijoz javobi kutilmoqda, muddat tõxtatilgan |
+| «Işlab çiqişda» | Işlab çiqişga berilganlar |
+| «Muddat buzilgan» | Javob yoki yeçim muddati buzilgan |
+| «Hammasi» | Filtrli barça murojaatlar |
 
-«Qidiruv» raqam, matn, tashkilot, STIR va muallif bo'yicha qidiradi. Murojaatni oching va o'zingizga olish uchun «O'zimga olish» ni bosing.
+«Qidiruv» raqam, matn, taşkilot, STIR va muallif bõyiça qidiradi. Murojaatni oçing va õzingizga oliş uçun «Õzimga oliş» ni bosing.
 
-## 3. Mijozga javob va ichki eslatma
+## 3. Mijozga javob va içki eslatma
 
-1. «Qayerga yozamiz» blokida «Mijozga javob» yoki «Ichki eslatma» ni tanlang. Eslatmani mijoz hech qachon ko'rmaydi.
-2. Tayyor matnni «Shablon» tugmasi yoki qator boshida shablon kodi bilan `/` belgisi qo'yadi.
-3. Mijoz javobisiz ish to'xtab qolsa, «Mijoz javobini kutamiz» ni belgilang: murojaat kutish holatiga o'tadi, muddat to'xtaydi.
-4. «Yuborish» ni bosing (eslatma uchun «Eslatmani saqlash»). Yozayotganingizda mijoz javob bergan yoki holat o'zgargan bo'lsa, portal o'zgarishlarni va «Baribir yuborish» tugmasini ko'rsatadi.
+1. «Qayerga yozamiz» blokida «Mijozga javob» yoki «Içki eslatma» ni tanlang. Eslatmani mijoz heç qaçon kõrmaydi.
+2. Tayyor matnni «Şablon» tugmasi yoki qator boşida şablon kodi bilan `/` belgisi qõyadi.
+3. Mijoz javobisiz iş tõxtab qolsa, «Mijoz javobini kutamiz» ni belgilang: murojaat kutiş holatiga õtadi, muddat tõxtaydi.
+4. «Yuboriş» ni bosing (eslatma uçun «Eslatmani saqlaş»). Yozayotganingizda mijoz javob bergan yoki holat õzgargan bõlsa, portal õzgarişlarni va «Baribir yuboriş» tugmasini kõrsatadi.
 
-Javob qoralamasi o'zi saqlanadi: «Qoralama saqlandi» qatori.
+Javob qoralamasi õzi saqlanadi: «Qoralama saqlandi» qatori.
 
-Holat, ustuvorlik, tur va modul o'ngdagi amallar blokida o'zgaradi: «Holatni o'zgartirish», «Muhimlikni o'zgartirish». Murojaatni yopishda «Natija» ni tanlang. «Keyinga qoldirish» murojaatni tanlangan vaqtgacha yashiradi. Teglar: «Teg qo'shish». Takror murojaat «Asosiy bilan birlashtirish» tugmasi bilan yopiladi.
+Holat, ustuvorlik, tur va modul õngdagi amallar blokida õzgaradi: «Holatni õzgartiriş», «Ustuvorlikni õzgartiriş». Murojaatni yopişda «Natija» ni tanlang. «Keyinga qoldiriş» murojaatni tanlangan vaqtgaça yaşiradi. Teglar: «Teg qõşiş». Takror murojaat «Asosiy bilan birlaştiriş» tugmasi bilan yopiladi.
 
 ## 4. Tezkor tugmalar
 
 | Tugmalar | Amal |
 |---|---|
-| `?` | «Ushbu yordam» |
+| `?` | «Uşbu yordam» |
 | `F2` yoki `Ctrl+K` | «Buyruqlar palitrasi» |
 | `R` | «Mijozga javob» |
-| `N` | «Ichki eslatma» |
-| `T` | «O'zimga olish» |
-| `S` | «Keyinga qoldirish» |
-| `Ctrl+Enter` | «Yuborish» |
-| `Ctrl+Shift+Enter` | «Yuborish va keyingisiga» |
+| `N` | «Içki eslatma» |
+| `T` | «Õzimga oliş» |
+| `S` | «Keyinga qoldiriş» |
+| `Ctrl+Enter` | «Yuboriş» |
+| `Ctrl+Shift+Enter` | «Yuboriş va keyingisiga» |
 | Yuqori va pastki strelkalar | «Oldingi murojaat», «Keyingi murojaat» |
-| `F7` | «Ro'yxatni yangilash» |
+| `F7` | «Rõyxatni yangilaş» |
 
-Buyruqlar palitrasida murojaat raqamini yozib, uni darhol ochish mumkin.
+Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
-## 5. Ikkinchi liniya va ishlab chiqish
+## 5. Ikkinçi liniya va işlab çiqiş
 
-**Ikkinchi liniyaga berish.** «Ikkinchi liniyaga o'tkazish» ni bosing. Oyna modul va murojaat turi uchun birinchi liniya eslatmasini ko'rsatadi: uning bandlarini tekshiring. «Sabab» ni tanlang, «Nima tekshirildi» va «Ikkinchi liniyadan nima kerak» ni to'ldiring va «Ikkinchiga o'tkazish» ni bosing. Mijoz oldidagi muddat o'zgarmaydi. Barcha eslatmalar: «Birinchi liniya eslatmalari».
+**Ikkinçi liniyaga beriş.** «Ikkinçi liniyaga õtkaziş» ni bosing. Oyna modul va murojaat turi uçun birinçi liniya yõriqnomasini kõrsatadi: uning bandlarini tekşiring. «Sabab» ni tanlang, «Nima tekşirildi» va «Ikkinçi liniyadan nima kerak» ni tõldiring va «Ikkinçiga õtkaziş» ni bosing. Mijoz oldidagi muddat õzgarmaydi. Barça yõriqnomalar: «Birinçi liniya yõriqnomalari».
 
-**Ishlab chiqishga berish.** «Ishlab chiqishga berish» ni bosing, vazifalar tizimidagi «Vazifa raqami» va «Vazifa havolasi» ni kiriting va «Berish» ni bosing. Murojaat «Dasturchilarda» holatini oladi, vazifa holati «Ishlab chiqish vazifasi» blokida ko'rinadi. Tuzatish chiqqach, murojaatni «Versiyada tuzatildi» natijasi va versiya raqami bilan yoping.
+**Işlab çiqişga beriş.** «Işlab çiqişga beriş» ni bosing, vazifalar tizimidagi «Vazifa raqami» va «Vazifa havolasi» ni kiriting va «Beriş» ni bosing. Murojaat «Işlab çiqişda» holatini oladi, vazifa holati «Işlab çiqiş vazifasi» blokida kõrinadi. Tuzatiş çiqqaç, murojaatni «Versiyada tuzatildi» natijasi va versiya raqami bilan yoping.
 
-## 6. Yechimlar va nashr
+## 6. Yeçimlar va naşr
 
-1. «Yechimlar» bo'limi: «Mening vazifalarim» (qoralamalaringiz va qayta ko'rib chiqiladigan yechimlar) va «Barcha yechimlar».
-2. Yangi yechim: «Yangi yechim», keyin «Yaratish». Murojaatdan: «Yechim sifatida e'lon qilish».
-3. Muharrir matnni o'zi saqlaydi («Barcha o'zgarishlar saqlandi»). Qadamlarni mijoz ularni xodimsiz takrorlay oladigan qilib yozing.
-4. O'ngda «E'lon qilishga tayyorlik» bloki: sarlavha, modul, kamida bitta qadam, matn tekshiruvi. Tekshiruv telefon, STIR yoki server manzilini topsa, ularni olib tashlang yoki bu mijoz ma'lumoti emasligini belgilang.
-5. «E'lon qilish» ni bosing. Mijozlar faqat nashr qilingan versiyani ko'radi. O'zbek va ingliz tarjimalarini shu tillarda nashr qilishdan oldin tekshiring.
+1. «Yeçimlar» bõlimi: «Mening vazifalarim» (qoralamalaringiz va qayta kõrib çiqiladigan yeçimlar) va «Barça yeçimlar».
+2. Yangi yeçim: «Yangi yeçim», keyin «Yaratiş». Murojaatdan: «Yeçim sifatida e'lon qiliş».
+3. Muharrir matnni õzi saqlaydi («Barça õzgarişlar saqlandi»). Qadamlarni mijoz ularni xodimsiz takrorlay oladigan qilib yozing.
+4. Õngda «E'lon qilişga tayyorlik» bloki: sarlavha, modul, kamida bitta qadam, matn tekşiruvi. Tekşiruv telefon, STIR yoki server manzilini topsa, ularni olib taşlang yoki bu mijoz ma'lumoti emasligini belgilang.
+5. «E'lon qiliş» ni bosing. Mijozlar faqat naşr qilingan versiyani kõradi. Õzbek va ingliz tarjimalarini şu tillarda naşr qilişdan oldin tekşiring.
 
-## 7. G'oyalar: moderatsiya va oy tanlovi
+## 7. Ğoyalar: moderatsiya va oy tanlovi
 
-«G'oyalar» bo'limi (mahsulot va administrator rollari moderatsiya qiladi).
+«Ğoyalar» bõlimi (mahsulot va administrator rollari moderatsiya qiladi).
 
-1. «Moderatsiya» yorlig'i: mijozlarning yangi g'oyalari, eskilari birinchi. G'oyani oching va matnni tekshiring. Unda mijoz ma'lumoti bo'lsa, matnni tuzating va «Tahrirni saqlash» ni bosing.
-2. «E'lon qilish» g'oyani ovozga qo'yadi. Portal matnda telefon yoki STIR topsa, avval «Tekshirildi: matnda mijoz ma'lumotlari yo'q» ni belgilang.
-3. Takror: asosiy g'oya raqami bilan «Birlashtirish», ovozlar o'sha yerga o'tadi. Rad etish: sababi bilan «Rad etish», sababni muallif ko'radi.
-4. «Tekshiruvdagi izohlar» yorlig'i: matndagi ma'lumotlar sababli portal ushlab qolgan izohlar.
-5. «Tashkilotlar bo'yicha ovozlar» bloki tashkilotlarni ovoz berganlar ismisiz ko'rsatadi.
+1. «Moderatsiya» yorliği: mijozlarning yangi ğoyalari, eskilari birinçi. Ğoyani oçing va matnni tekşiring. Unda mijoz ma'lumoti bõlsa, matnni tuzating va «Tahrirni saqlaş» ni bosing.
+2. «E'lon qiliş» ğoyani ovozga qõyadi. Portal matnda telefon yoki STIR topsa, avval «Tekşirildi: matnda mijoz ma'lumotlari yõq» ni belgilang.
+3. Takror: asosiy ğoya raqami bilan «Birlaştiriş», ovozlar õşa yerga õtadi. Rad etiş: sababi bilan «Rad etiş», sababni muallif kõradi.
+4. «Tekşiruvdagi izohlar» yorliği: matndagi ma'lumotlar sababli portal uşlab qolgan izohlar.
+5. «Taşkilotlar bõyiça ovozlar» bloki taşkilotlarni ovoz berganlar ismisiz kõrsatadi.
 
-**Oy tanlovi.** Har oyning 1-kuni Toshkent vaqti bilan 09:00 da portal yetakchi beshlikni yig'adi. «Oy saralashi» sahifasida «Oy g'oyasi» ni tanlang, uch tilda izoh yozing va «Oy g'oyasini tanlash» ni bosing. Izohning mashina qoralamasini o'qib, «Matn tekshirildi» deb belgilash kerak.
+**Oy tanlovi.** Har oyning 1-kuni Toşkent vaqti bilan 09:00 da portal yetakçi beşlikni yiğadi. «Oy saralaşi» sahifasida «Oy ğoyasi» ni tanlang, uç tilda izoh yozing va «Oy ğoyasini tanlaş» ni bosing. Izohning maşina qoralamasini õqib, «Matn tekşirildi» deb belgilaş kerak.
 
 ## 8. Qoidalar va makroslar
 
-**Avtomatlashtirish qoidalari** (administrator): «Barcha sozlamalar» menyusi, «Avtomatlashtirish qoidalari» bo'limi. Qoida gap kabi o'qiladi: hodisa bo'lganda, shartlar bajarilsa, amallarni bajar.
+**Avtomatlaştiriş qoidalari** (administrator): «Barça sozlamalar» menyusi, «Avtomatlaştiriş qoidalari» bõlimi. Qoida gap kabi õqiladi: hodisa bõlganda, şartlar bajarilsa, amallarni bajar.
 
 1. «Yangi qoida», «Qoida nomi» va «Hodisa» ni belgilang.
-2. «Shart» va «Amal» qo'shing.
-3. «Sinovni boshlash» qoida so'nggi murojaatlarning qaysilariga ishlashini ko'rsatadi. Sinov hech narsani o'zgartirmaydi.
-4. «Saqlash», keyin ro'yxatda «Yoqish».
+2. «Şart» va «Amal» qõşing.
+3. «Sinovni boşlaş» qoida sõnggi murojaatlarning qaysilariga işlaşini kõrsatadi. Sinov heç narsani õzgartirmaydi.
+4. «Saqlaş», keyin rõyxatda «Yoqiş».
 
-Uchta oldindan o'rnatilgan qoidani (P1 haqida navbatchilarga xabar, buzilgan muddat, past baho) o'chirib bo'lmaydi, ularni tuzatish mumkin.
+Uçta oldindan õrnatilgan qoidani (P1 haqida navbatçilarga xabar, buzilgan muddat, past baho) õçirib bõlmaydi, ularni tuzatiş mumkin.
 
-**Makroslar**: «Makroslar» bo'limi, «Yangi makros» tugmasi. Murojaat sahifasida makros «Makroslar» menyusidan ishga tushadi. Sahifa ochiq turganda murojaat o'zgargan bo'lsa, makros hech narsa qilmaydi va sahifa nima o'zgarganini aytadi.
+**Makroslar**: «Makroslar» bõlimi, «Yangi makros» tugmasi. Murojaat sahifasida makros «Makroslar» menyusidan işga tuşadi. Sahifa oçiq turganda murojaat õzgargan bõlsa, makros heç narsa qilmaydi va sahifa nima õzgarganini aytadi.
 
-## 9. Ko'rsatkichlar
+## 9. Kõrsatkiçlar
 
-«Ko'rsatkichlar» bo'limi: birinchi javob va yechim vaqti, muddatida hal qilinganlar ulushi, baholar. «Davr»: «7 kun», «30 kun», «90 kun» yoki «O'z davringiz». «CSV ga eksport» bloki kesimlarni CSV fayl bilan yuklaydi, har bir yuklash audit jurnaliga yoziladi.
+«Kõrsatkiçlar» bõlimi: birinçi javob va yeçim vaqti, muddatida hal qilinganlar uluşi, baholar. «Davr»: «7 kun», «30 kun», «90 kun» yoki «Õz davringiz». «CSV ga eksport» bloki kesimlarni CSV fayl bilan yuklaydi, har bir yuklaş audit jurnaliga yoziladi.
 
-«Pilot» yorlig'i (Customer Care va administrator) pilot tashkilotlari bo'yicha pilot ko'rsatkichlarini maqsadlar bilan jamlaydi; tashkilotni administrator uning kartasida, «Pilot» blokida pilot deb belgilaydi. Portalni chetlab kelgan murojaatni (Telegram, qo'ng'iroq, xodimga xat, Jira) «Mijoz nomidan murojaat» tugmasi bilan kiriting va «Qayerdan keldi» ni ko'rsating: belgisiz forma yuborilmaydi, mijoz belgini ko'rmaydi.
+«Pilot» yorliği (Customer Care va administrator) pilot taşkilotlari bõyiça pilot kõrsatkiçlarini maqsadlar bilan jamlaydi; taşkilotni administrator uning kartasida, «Pilot» blokida pilot deb belgilaydi. Portalni çetlab kelgan murojaatni (Telegram, qõnğiroq, xodimga xat, Jira) «Mijoz nomidan murojaat» tugmasi bilan kiriting va «Qayerdan keldi» ni kõrsating: belgisiz forma yuborilmaydi, mijoz belgini kõrmaydi.
 
 ## 10. Administrator sozlamalari
 
-«Barcha sozlamalar» menyusi. Sozlamalarni o'zgartirish uchun 15 daqiqadan eski bo'lmagan kirish kerak: oldinroq kirgan bo'lsangiz, portal qaytadan kirishni so'raydi.
+«Barça sozlamalar» menyusi. Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak: oldinroq kirgan bõlsangiz, portal qaytadan kirişni sõraydi.
 
-| Bo'lim | Nima sozlanadi |
+| Bõlim | Nima sozlanadi |
 |---|---|
-| «Xodimlar» | «Xodimni taklif qilish», rol, liniya rahbari, bloklash va kirishni tiklash |
+| «Xodimlar» | «Xodimni taklif qiliş», rol, liniya rahbari, bloklaş va kirişni tiklaş |
 | «Smartup serverlari» | Mijozlar kiradigan serverlar va vidjet sozlamalari |
-| «Muddatlar va ish vaqti» | Ustuvorlik bo'yicha muddatlar, hafta jadvali, bayramlar |
-| «Javob shablonlari» | Uch tildagi shablonlar: «Shablon qo'shish» |
+| «Muddatlar va iş vaqti» | Ustuvorlik bõyiça muddatlar, hafta jadvali, bayramlar |
+| «Javob şablonlari» | Uç tildagi şablonlar: «Şablon qõşiş» |
 | «Teglar» | Teg nomlari va ranglari |
-| «Bildirishnomalar va pochta» | Qo'llab-quvvatlash manzillari, navbatchilar, navbatchilar boti |
-| «Vebhuklar» | Murojaat hodisalari uchun manzillar |
-| «Yechimlar» | Yechimlar havola qilishi mumkin bo'lgan domenlar |
-| «Audit jurnali» | Kim, nimani va qachon o'zgartirgan |
+| «Bildirişnomalar va poçta» | Qõllab-quvvatlaş manzillari, navbatçilar, navbatçilar boti |
+| «Vebhuklar» | Murojaat hodisalari uçun manzillar |
+| «Yeçimlar» | Yeçimlar havola qilişi mumkin bõlgan domenlar |
+| «Audit jurnali» | Kim, nimani va qaçon õzgartirgan |
 
-Pilotning boshlang'ich ma'lumotnomalari (modullar, bayramlar, shablonlar, eslatmalar, xodimlar) serverda `hub seed:pilot` buyrug'i bilan yuklanadi: `docs/runbooks/launch.md` ga qarang.
+Pilotning boşlanğiç ma'lumotnomalari (modullar, bayramlar, şablonlar, yõriqnomalar, xodimlar) serverda `hub seed:pilot` buyruği bilan yuklanadi: `docs/runbooks/launch.md` ga qarang.
 
-## 11. AI-yordamchi
+## 11. AI-yordamçi
 
-Tez tashkilot uchun AI bilan qayta ishlash va yordamchi yoqilgan bo'lsa, portal, vidjet va tanilgan mijozlar xatlaridagi murojaatlarga birinchi javob beradi.
+Tez taşkilot uçun AI bilan qayta işlaş va yordamçi yoqilgan bõlsa, portal, vidjet va tanilgan mijozlar xatlaridagi murojaatlarga birinçi javob beradi.
 
-Tashkilotni AI orqali ko'rib chiqishni Customer Care va administrator tashkilot kartasida yoqadi, faqat mijozning yozma roziligidan keyin: «Rozilik sanasi» va «Asos» (xat yoki shartnoma raqami) ni kiriting va «AI orqali ko'rib chiqishni yoqish» tugmasini bosing. Smartup orqali birinchi marta kirgan yangi tashkilot rozilik belgilanmaguncha AI'siz ishlaydi. Mijoz voz kechsa, «AI orqali ko'rib chiqishni o'chirish» tugmasini bosing: rozilik belgisi saqlanadi. Yordamchi topshirgan murojaatlar topshirish sababi bilan «AI'dan keyin» navbatida va bir vaqtda «Yangi»larda turadi.
+Taşkilotni AI orqali kõrib çiqişni Customer Care va administrator taşkilot kartasida yoqadi, faqat mijozning yozma roziligidan keyin: «Rozilik sanasi» va «Asos» (xat yoki şartnoma raqami) ni kiriting va «AI orqali kõrib çiqişni yoqiş» tugmasini bosing. Smartup orqali birinçi marta kirgan yangi taşkilot rozilik belgilanmagunça AI'siz işlaydi. Mijoz voz keçsa, «AI orqali kõrib çiqişni õçirib qõyiş» tugmasini bosing: rozilik belgisi saqlanadi. Yordamçi topşirgan murojaatlar topşiriş sababi bilan «AI'dan keyin» navbatida va bir vaqtda «Yangi»larda turadi.
 
-Murojaat kartasining o'ng tomonida AI-yordamchi bloki: topshirish sababi, javoblar soni, asl matn yonida «AI, tekshirilmagan» belgisi bilan qisqacha mazmun, topilgan yechimlar va saralash takliflari. Murojaat maydoni faqat «Qabul qilish» yoki «Hammasini qabul qilish» tugmasi bilan o'zgaradi. Yordamchining noto'g'ri javobini xabari ostidagi «Javobni noto'g'ri deb belgilash» havolasi bilan belgilang: u «AI javoblari tahlili»ga tushadi. Boshqa tildagi mijoz xabarini «Tarjima qilish» tugmasi bilan tarjima qilish mumkin: tarjimani faqat xodimlar ko'radi.
+Murojaat kartasining õng tomonida AI-yordamçi bloki: topşiriş sababi, javoblar soni, asl matn yonida «AI, tekşirilmagan» belgisi bilan qisqaça mazmun, topilgan yeçimlar va saralaş takliflari. Murojaat maydoni faqat «Qabul qiliş» yoki «Hammasini qabul qiliş» tugmasi bilan õzgaradi. Yordamçining notõğri javobini xabari ostidagi «Javobni notõğri deb belgilaş» havolasi bilan belgilang: u «AI javoblari tahlili»ga tuşadi. Boşqa tildagi mijoz xabarini «Tarjima qiliş» tugmasi bilan tarjima qiliş mumkin: tarjimani faqat xodimlar kõradi.
 
 ## 12. Ma'lum muammolar, e'lonlar va nomzodlar
 
-**Ma'lum muammo.** Murojaatda «Ma'lum muammo» bloki: «Ma'lum muammo yaratish» (ikkinchi liniya, Customer Care, administrator) ichki nom, modul va signaturani o'tkazadi va murojaatni bog'laydi; ommaviy matn kartochkada alohida yoziladi, mijoz mavzusi unga o'tmaydi. Murojaatni murojaatlarni yurituvchi istalgan xodim bog'lashi mumkin: murojaat blokida, navbatda ommaviy (100 tagacha) yoki qoida bilan. Xuddi shu xatoli yangi murojaatlar signatura bo'yicha o'zi bog'lanadi. Mijozlarga ko'rsatish faqat telefon, pochta, STIR va tashkilot nomlarisiz ommaviy matn bilan yoqiladi.
+**Ma'lum muammo.** Murojaatda «Ma'lum muammo» bloki: «Ma'lum muammo yaratiş» (ikkinçi liniya, Customer Care, administrator) içki nom, modul va signaturani õtkazadi va murojaatni boğlaydi; ommaviy matn kartoçkada alohida yoziladi, mijoz mavzusi unga õtmaydi. Murojaatni murojaatlarni yurituvçi istalgan xodim boğlaşi mumkin: murojaat blokida, navbatda ommaviy (100 tagaça) yoki qoida bilan. Xuddi şu xatoli yangi murojaatlar signatura bõyiça õzi boğlanadi. Mijozlarga kõrsatiş faqat telefon, poçta, STIR va taşkilot nomlarisiz ommaviy matn bilan yoqiladi.
 
-**Tarqatma va yopish.** Kartochkadagi «Hammaga yangilanish yozish»: o'z tilingizdagi matn, qabul qiluvchilar tillariga mashina tarjimalari (qabul qilish yoki tuzatish kerak), murojaatlar va tashkilotlar soni. Har bir qabul qiluvchi bitta xabar, xat va Telegram oladi. «Muammoni yopish» yakuniy matnni talab qiladi va ochiq bog'langan murojaatlarni «Hal qilindi» holatiga o'tkazadi; muammoning versiyali ishlab chiqish vazifasi bo'lsa, natija «Versiyada tuzatildi». Ishlab chiqish vazifasi kartochkadagi «Ishlab chiqish vazifasi» blokida bog'lanadi; uning holati o'zgarganda muammo egasi muammo holatini yangilash haqida xabarnoma oladi.
+**Tarqatma va yopiş.** Kartoçkadagi «Hammaga yangilaniş yoziş»: õz tilingizdagi matn, qabul qiluvçilar tillariga maşina tarjimalari (qabul qiliş yoki tuzatiş kerak), murojaatlar va taşkilotlar soni. Har bir qabul qiluvçi bitta xabar, xat va Telegram oladi. «Muammoni yopiş» yakuniy matnni talab qiladi va oçiq boğlangan murojaatlarni «Hal qilindi» holatiga õtkazadi; muammoning versiyali işlab çiqiş vazifasi bõlsa, natija «Versiyada tuzatildi». Işlab çiqiş vazifasi kartoçkadagi «Işlab çiqiş vazifasi» blokida boğlanadi; uning holati õzgarganda muammo egasi muammo holatini yangilaş haqida xabarnoma oladi.
 
-**Tez va muammo.** Agar murojaat ko'rsatilgan faol muammoga bog'langan bo'lsa, Tez model chaqirmasdan uning ommaviy tavsifi bilan javob beradi va murojaatni «AI'dan keyin» navbatiga «ma'lum muammo» sababi bilan topshiradi. «Nosozlik» e'loni paytida Tez nosozlik haqida xabar beradi va murojaatni «nosozlik davom etmoqda» sababi bilan topshiradi.
+**Tez va muammo.** Agar murojaat kõrsatilgan faol muammoga boğlangan bõlsa, Tez model çaqirmasdan uning ommaviy tavsifi bilan javob beradi va murojaatni «AI'dan keyin» navbatiga «ma'lum muammo» sababi bilan topşiradi. «Nosozlik» e'loni paytida Tez nosozlik haqida xabar beradi va murojaatni «nosozlik davom etmoqda» sababi bilan topşiradi.
 
-**E'lonlar** (Customer Care, administrator): «Mijozlar» guruhidagi «E'lonlar»: tur, 90 kundan oshmaydigan davr (Toshkent vaqti), auditoriya (hamma, Smartup serveri, modul), matn va qabul qilingan tarjimalar, muddatidan oldin tugatish.
+**E'lonlar** (Customer Care, administrator): «Mijozlar» guruhidagi «E'lonlar»: tur, 90 kundan oşmaydigan davr (Toşkent vaqti), auditoriya (hamma, Smartup serveri, modul), matn va qabul qilingan tarjimalar, muddatidan oldin tugatiş.
 
-**Yechim nomzodlari.** «Bilimlar» guruhidagi «Nomzodlar»: AI yechimsiz yopilgan murojaatlardan tayyorlagan yechim qoralamalari; o'xshashlari birlashtiriladi, murojaat va tashkilotlar ko'p bo'lganlari yuqorida. Mijozlar ularni ko'rmaydi, maslahat ularni topmaydi. Kartochkada: «Yechim qoralamasi qilish» (barcha manba murojaatlari bilan ichki yechim), raqam bo'yicha «Yechim bilan birlashtirish», sabab bilan «Rad etish». Nomzoddan olingan yechim oddiy tartibda e'lon qilinadi, lekin har bir «Telefon», «Pochta», «Buyruq», «Kod» topilmasini «tekshirildi» deb belgilash kerak; matnni tahrirlash belgilarni olib tashlaydi. Nomzodlar sozlamalari (o'chirgich, kunlik chegara, birlashtirish chegaralari) administratorda «AI-yordamchi» sahifasida.
+**Yeçim nomzodlari.** «Bilimlar» guruhidagi «Nomzodlar»: AI yeçimsiz yopilgan murojaatlardan tayyorlagan yeçim qoralamalari; õxşaşlari birlaştiriladi, murojaat va taşkilotlar kõp bõlganlari yuqorida. Mijozlar ularni kõrmaydi, maslahat ularni topmaydi. Kartoçkada: «Yeçim qoralamasi qiliş» (barça manba murojaatlari bilan içki yeçim), raqam bõyiça «Yeçim bilan birlaştiriş», sabab bilan «Rad etiş». Nomzoddan olingan yeçim oddiy tartibda e'lon qilinadi, lekin har bir «Telefon», «Poçta», «Buyruq», «Kod» topilmasini «tekşirildi» deb belgilaş kerak; matnni tahrirlaş belgilarni olib taşlaydi. Nomzodlar sozlamalari (õçirgiç, kunlik çegara, birlaştiriş çegaralari) administratorda «AI-yordamçi» sahifasida.
 
 ## 13. AI-xodim
 
-AI-xodim (Hermes Agent va boshqa ichki agentlar) portal bilan faqat MCP serveri orqali, administrator «AI-xodimlar» bo'limida chiqaradigan token bilan ishlaydi. Agent AI-ishlov yoqilgan tashkilotlar murojaatlarini ismlar, pochta, telefon va tashkilot nomlarisiz o'qiydi va faqat xodimlar ko'radigan narsalarni yozadi. Mijoz uning yozuvlarini hech qachon ko'rmaydi.
+AI-xodim (Hermes Agent va boşqa içki agentlar) portal bilan faqat MCP serveri orqali, administrator «AI-xodimlar» bõlimida çiqaradigan token bilan işlaydi. Agent AI-işlov yoqilgan taşkilotlar murojaatlarini ismlar, poçta, telefon va taşkilot nomlarisiz õqiydi va faqat xodimlar kõradigan narsalarni yozadi. Mijoz uning yozuvlarini heç qaçon kõrmaydi.
 
-**Belgi.** Agentning har bir yozuvida «AI-xodim, tekshirilmagan» belgisi bor va u oddiy matn sifatida, belgilash va faol havolalarsiz ko'rsatiladi. Bu siz uchun material, tayyor yechim emas: harakat qilishdan oldin tekshiring.
+**Belgi.** Agentning har bir yozuvida «AI-xodim, tekşirilmagan» belgisi bor va u oddiy matn sifatida, belgilaş va faol havolalarsiz kõrsatiladi. Bu siz uçun material, tayyor yeçim emas: harakat qilişdan oldin tekşiring.
 
-**Eslatmalar va ikkinchi liniya uchun eslatma.** Agent eslatmasi murojaat lentasida ichki eslatmalar orasida turadi; u holat, muddat va ijrochini o'zgartirmaydi, bildirishnoma yubormaydi. Ikkinchi liniya uchun eslatmani «Ikkinchi liniyaga o'tkazish» oynasida «AI-xodim eslatmasi qoralamasi» sifatida ko'rasiz: u uzatish maydonlarini to'ldirmaydi, ularni o'zingiz yozing.
+**Eslatmalar va ikkinçi liniya uçun eslatma.** Agent eslatmasi murojaat lentasida içki eslatmalar orasida turadi; u holat, muddat va ijroçini õzgartirmaydi, bildirişnoma yubormaydi. Ikkinçi liniya uçun eslatmani «Ikkinçi liniyaga õtkaziş» oynasida «AI-xodim eslatmasi qoralamasi» sifatida kõrasiz: u uzatiş maydonlarini tõldirmaydi, ularni õzingiz yozing.
 
-**Ma'lum muammo qoralamalari.** Muammo qoralamasi (holat «AI-xodim qoralamasi») mijozlarga ko'rinmaydi, signaturasi ishlamaydi, murojaatlar faqat taklif qilingan. Ikkinchi liniya, Customer Care va administrator «Qoralamani qabul qilish», keyin «Taklif qilinganlarni bog'lash» tugmasini bosadi; keraksiz qoralama «Qoralamani rad etish» bilan yopiladi.
+**Ma'lum muammo qoralamalari.** Muammo qoralamasi (holat «AI-xodim qoralamasi») mijozlarga kõrinmaydi, signaturasi işlamaydi, murojaatlar faqat taklif qilingan. Ikkinçi liniya, Customer Care va administrator «Qoralamani qabul qiliş», keyin «Taklif qilinganlarni boğlaş» tugmasini bosadi; keraksiz qoralama «Qoralamani rad etiş» bilan yopiladi.
 
-**Xulosalar.** «Tahlil» guruhidagi «Xulosalar» bo'limi: agentning ertalabki xulosalari va boshqa materiallari. Tekshirib bo'lgach, xulosani ochib «Ko'rib chiqildi» tugmasini bosing. Agar administrator jamoa chatini belgilagan bo'lsa, portal o'zi u yerga raqamlar va murojaat raqamlari bilan qisqa xabar yozadi; agent matni chatga tushmaydi.
+**Xulosalar.** «Tahlil» guruhidagi «Xulosalar» bõlimi: agentning ertalabki xulosalari va boşqa materiallari. Tekşirib bõlgaç, xulosani oçib «Kõrib çiqildi» tugmasini bosing. Agar administrator jamoa çatini belgilagan bõlsa, portal õzi u yerga raqamlar va murojaat raqamlari bilan qisqa xabar yozadi; agent matni çatga tuşmaydi.
 
 ## 14. Koddan bilimlar
 
-AI-xodim har hafta Smartup kodini tahlil qilib, xulosalar yuboradi: qanday xatolar bor, qachon chiqadi va nimani tekshirish kerak. Portalda kod yo'q: koddagi joy faqat havola bilan yoziladi (obyekt, fayl, qator). Mijoz, AI-yordamchi va maslahat bu xulosalarni ko'rmaydi. «Bilimlar» guruhidagi «Koddan bilimlar» bo'limini ikkinchi liniya, Customer Care va administrator ko'radi.
+AI-xodim har hafta Smartup kodini tahlil qilib, xulosalar yuboradi: qanday xatolar bor, qaçon çiqadi va nimani tekşiriş kerak. Portalda kod yõq: koddagi joy faqat havola bilan yoziladi (obyekt, fayl, qator). Mijoz, AI-yordamçi va maslahat bu xulosalarni kõrmaydi. «Bilimlar» guruhidagi «Koddan bilimlar» bõlimini ikkinçi liniya, Customer Care va administrator kõradi.
 
-**Tasdiqlash navbati.** Yangi va o'zgargan yozuvlar qoralama bo'lib keladi va ajratib ko'rsatiladi. Yozuvni oching, xabar shabloni, shartlar va nimani tekshirishni ko'rib chiqing, keyin «Tasdiqlash» yoki «Rad etish» tugmasini bosing. «Tahrirlash» matnlar va shablonni o'zgartiradi; shablon oddiy matn bilan, almashtirishlar figurali qavsda, muntazam ifodalarsiz yoziladi. Keyingi skanerlashda yozuv o'zgarsa, u yana qoralamaga aylanadi.
+**Tasdiqlaş navbati.** Yangi va õzgargan yozuvlar qoralama bõlib keladi va ajratib kõrsatiladi. Yozuvni oçing, xabar şabloni, şartlar va nimani tekşirişni kõrib çiqing, keyin «Tasdiqlaş» yoki «Rad etiş» tugmasini bosing. «Tahrirlaş» matnlar va şablonni õzgartiradi; şablon oddiy matn bilan, almaştirişlar figurali qavsda, muntazam ifodalarsiz yoziladi. Keyingi skanerlaşda yozuv õzgarsa, u yana qoralamaga aylanadi.
 
-**Aniq imzo.** Tasdiqlangan shablon yangi murojaatlardagi xatoni taniydi: murojaat imzosi yozuv kalitiga aylanadi. Shu imzoli yechimlar va ma'lum muammolar o'zi topiladi.
+**Aniq imzo.** Tasdiqlangan şablon yangi murojaatlardagi xatoni taniydi: murojaat imzosi yozuv kalitiga aylanadi. Şu imzoli yeçimlar va ma'lum muammolar õzi topiladi.
 
-**Murojaatda.** O'ng ustundagi «Kod bo'yicha nima ma'lum» bloki xato qachon chiqishi, nimani tekshirish va koddagi joyni ko'rsatadi. Tasdiqlanmagan yozuvlar «tekshirilmagan» belgisi bilan. Birinchi liniya blokda faqat tasdiqlangan yozuvlarning «Nimani tekshirish kerak:» qismini ko'radi. «Yozuvdan yechim yaratish» mijozlar uchun ichki nomlarsiz yechim qoralamasini yaratadi; uni tekshirib, odatdagidek e'lon qiling.
+**Murojaatda.** Õng ustundagi «Kod bõyiça nima ma'lum» bloki xato qaçon çiqişi, nimani tekşiriş va koddagi joyni kõrsatadi. Tasdiqlanmagan yozuvlar «tekşirilmagan» belgisi bilan. Birinçi liniya blokda faqat tasdiqlangan yozuvlarning «Nimani tekşiriş kerak:» qismini kõradi. «Yozuvdan yeçim yaratiş» mijozlar uçun içki nomlarsiz yeçim qoralamasini yaratadi; uni tekşirib, odatdagidek e'lon qiling.
 
-**Kod bo'yicha tahlil.** «Kod bo'yicha tahlil qilish» tugmasi murojaatni mijoz kontaktlarisiz AI-xodimga yuboradi. Bir necha daqiqadan keyin yozishmada «AI-xodim, tekshirilmagan» va «Kod bo'yicha tahlil» belgilari bilan ichki qayd paydo bo'ladi: sabab gipotezasi, koddagi joy, mijozda nimani tekshirish kerak. Agent 10 daqiqada javob bermasa, blok tahlil bajarilmaganini yozadi: murojaat bilan odatdagidek ishlang. Mijozga o'z so'zlaringiz bilan javob bering. Birinchi liniya bu qaydni ko'rmaydi. Administrator tahlilni «Kod bo'yicha tahlil so'rash» amali bor qoida bilan ishga tushirishi mumkin.
+**Kod bõyiça tahlil.** «Kod bõyiça tahlil qiliş» tugmasi murojaatni mijoz kontaktlarisiz AI-xodimga yuboradi. Bir neça daqiqadan keyin yozişmada «AI-xodim, tekşirilmagan» va «Kod bõyiça tahlil» belgilari bilan içki qayd paydo bõladi: sabab gipotezasi, koddagi joy, mijozda nimani tekşiriş kerak. Agent 10 daqiqada javob bermasa, blok tahlil bajarilmaganini yozadi: murojaat bilan odatdagidek işlang. Mijozga õz sõzlaringiz bilan javob bering. Birinçi liniya bu qaydni kõrmaydi. Administrator tahlilni «Kod bõyiça tahlil sõraş» amali bor qoida bilan işga tuşirişi mumkin.
 
-**Tarix va modullar xaritasi.** «Skanerlashlar tarixi» sanani, kod versiyasini va yangi, o'zgargan va yo'qolgan xatolar sonini, rad etilgan hisobot sabablarini ko'rsatadi. «Modullar xaritasi» modullar ma'lumotnomasini yangilashni taklif qiladi; «Ma'lumotnomaga qo'llash» tugmasini administrator bosadi.
+**Tarix va modullar xaritasi.** «Skanerlaşlar tarixi» sanani, kod versiyasini va yangi, õzgargan va yõqolgan xatolar sonini, rad etilgan hisobot sabablarini kõrsatadi. «Modullar xaritasi» modullar ma'lumotnomasini yangilaşni taklif qiladi; «Ma'lumotnomaga qõllaş» tugmasini administrator bosadi.
+
+## 15. Kanallar
+
+Mijoz Telegram, WhatsApp, portal, vidjet yoki sayt çatida yozişi va qõnğiroq qilişi mumkin. U qayerdan yozmasin, murojaat bitta va butun yozişma portalda turadi. Kanal faqat xabarlarni yetkazadi: muddatlar, huquqlar va javob qoidalari umumiy. Imzolaş uçun qisqa yõriqnoma: `docs/guides/staff-channels-memo.uz.md`.
+
+**«Kanal» maydoni.** Mijozga javob ustidagi «Kanal» maydoni javob qayerga ketişini kõrsatadi: odatda bu mijozning oxirgi xabari kelgan kanal. Işlamayotgan kanal sababi bilan kõrinadi (kanal õçirib qõyilgan, mijoz bu kanalda mavjud emas, WhatsApp sutkalik oynasi yopilgan, murojaat şaxsiy va guruhga yuborilmaydi, WhatsApp xarajat çegarasiga yetildi). «Faqat portal» har doim mavjud: mijoz javobni portalda kõradi va xat oladi. Yuborilgan javob ostida yetkaziş holati turadi: navbatda, yuborildi, yetkazildi, õqildi, yetkazişda xato. Yetkazişda xato bõlsa ham javob yõqolmaydi: mijoz uni portalda kõradi.
+
+**Şaxsiy çat va Telegram guruhlari.** Mijoz şaxsiy Telegram'ingizga yozdi: uning xabarini qõllab-quvvatlaş botiga yõnaltiring. Bot murojaat kim nomidan yaratilişini sõraydi va raqamini yuboradi; mijoz rõyxatda bõlmasa, murojaat «Aniqlanmaganlar»ga tuşadi. Yõnaltirilgan xabarning fayllari õtmaydi. Loyiha guruhida murojaat faqat aniq amal bilan yaratiladi: mijoz xabariga javoban `/ticket` buyruği yoki botni eslatiş. Bot zanjirda murojaat raqami bilan javob beradi va qõllab-quvvatlaş javoblarini şu yerga çiqaradi. Guruhda qõllab-quvvatlaş nomidan faqat bot gapiradi: õz nomingizdan mazmunli javob bermang. Guruhni taşkilotga Customer Care va administrator «Telegram guruhlari» bõlimida «Boğlaş» tugmasi bilan boğlaydi.
+
+**WhatsApp.** Erkin matnli javob mijozning oxirgi xabaridan keyin bir sutka içida ketadi; qança vaqt qolgani javob maydoni ustida yozilgan. Oyna yopiq bõlsa, javob murojaatda saqlanadi, mijoz javob borligi haqida qisqa xabar va xat oladi, javobning õzi esa mijoz yozganda yetib boradi. Javob fayllari WhatsApp'ga yuborilmaydi va portalda qoladi.
+
+**«Çatlar» bõlimi.** «Holatim» bloki: «Liniyada», «Vaqtinça yõq», «Liniyada emas». Jonli çatlarni faqat liniyadagi xodimlar oladi, bir vaqtda tõrttadan kõp emas. Bõlimda uçta rõyxat bor: javob kutayotgan çatlar, sizning çatlaringiz va hozir Tez javob berayotgan çatlar. Çat «Jonli çat» belgisi bilan oddiy murojaat sahifasida oçiladi; jonli çatda birinçi javob muddati 3 daqiqa. Mijoz qõllab-quvvatlaş yozayotganini kõradi, xodim ismini kõrmaydi. 10 daqiqa jimlikdan keyin çat oddiy murojaatga aylanadi, şundan keyingi javob mijozga bildirişnoma bilan keladi. Ketayotganda «Liniyada emas» holatini qõying: portal jonli çatlaringizni qayta taqsimlaydi. Iş joyi 10 daqiqadan ortiq yopiq tursa, portal buni õzi qiladi.
+
+**«Qõnğiroqlar» bõlimi va qõnğiroq kartasi.** Içki raqamingiz jiringlaganda iş joyida qõnğiroq kartasi paydo bõladi: kim qõnğiroq qilayotgan bõlişi mumkin, taşkilot va oçiq murojaatlar. Telefon raqami şaxsni tasdiqlamaydi: kim qõnğiroq qilayotganini aniqlang. Suhbatdan keyin «Qõnğiroq natijasi»ni yozing, «Murojaat raqami»ni kiriting va «Saqlaş»ni bosing yoki «Yangi murojaat» yoxud «Mijoz emas»ni tanlang. Qõnğiroq va natija murojaatda paydo bõladi, mijoz ularni kõrmaydi. «Qõnğiroqlar» bõlimi 30 kunlik qõnğiroqlarni, «Õtkazib yuborilgan», «Kõrib çiqilmagan», «Meniki» saralaşlarini va murojaatsiz qõnğiroq yonida «Kõrib çiqiş» tugmasini kõrsatadi. Mijoz raqami kartada va bõlimda qisman kõrsatiladi. Õtkazib yuborilgan qõnğiroq qayta qõnğiroq muddati (30 iş daqiqasi) bilan murojaat yaratadi yoki mijozning oçiq murojaatiga qõşiladi; muddatni bõlib õtgan suhbat yopadi. Murojaatdagi «Mijozga qõnğiroq qiliş» tugmasi administrator uni yoqqan va sizda içki raqam bõlsa kõrinadi.
+
+**Yozib oliş va rasşifrovka.** Suhbatni yozib oliş faqat administrator uni yoqqan bõlsa işlaydi. Yozuv ATSda saqlanadi va ATS havolasi bilan oçiladi; har bir tinglaş va rasşifrovkaning har bir oçilişi audit jurnaliga yoziladi. Xizmat bergan rasşifrovka va xulosa maşina tomonidan tuzilgan, ularda xato bõlişi mumkin. Ularni faqat xodimlar kõradi: mijozga kõrsatilmaydi va yuborilmaydi.
+
+**«Aniqlanmaganlar» navbati.** Bu yerga noma'lum manzillardan kelgan xatlar, messenjerlardagi mehmonlar va saytdagi çat taşrifçilarining murojaatlari tuşadi. Mehmon boğlanmagunça faqat murojaat raqamini oladi. Kimligini tekşiring va murojaatni taşkilotga boğlang: xat uçun «Boğlaş va taklif qiliş», sayt taşrifçisi uçun «Boğlaş». Mijoz emas: «Bu mijoz emas». Spam: «Spam». Boğlaş muddati 4 iş soati. Sayt taşrifçisi bilan uning varaği oçiq turganda çatda yozişiş mumkin; boğlaş uning çatini yakunlaydi, keyin aloqa telefon orqali.
+
+**Kanal işlamasa.** Portalda javob berişda davom eting, boşqa kanalni yoki «Faqat portal»ni tanlang va qõllab-quvvatlaş bõlimi rahbariga xabar bering. Suhbatni şaxsiy messenjerga kõçirmang. Harakatlar tartibi: `docs/runbooks/channel-down.md`.

@@ -1,3 +1,4 @@
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 import { phoneLike, scanText } from '@/modules/hdc/pref';
 import type { SolutionDoc } from './doc-schema';
 
@@ -140,7 +141,8 @@ const AI_PHRASES: readonly RegExp[] = [
 
 /** Фразы текста, обращённые к модели, по порядку появления (текст находки до 80 знаков). */
 export function findAiPhrases(raw: string): string[] {
-  const text = scanText(raw).replace(/[\u02BB\u02BC\u2018\u2019`]/g, "'");
+  // Узбекские фразы списка записаны в действующей записи латиницы: новая (õ, ğ, ş, ç) приводится к ней.
+  const text = toLegacyUzLatin(scanText(raw)).replace(/[\u02BB\u02BC\u2018\u2019`]/g, "'");
   const hits: { start: number; text: string }[] = [];
   for (const pattern of AI_PHRASES) for (const match of text.matchAll(pattern)) hits.push({ start: match.index ?? 0, text: match[0].trim().slice(0, 80) });
   hits.sort((a, b) => a.start - b.start);

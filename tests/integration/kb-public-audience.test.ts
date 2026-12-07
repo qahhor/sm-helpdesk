@@ -343,6 +343,20 @@ test('the address of a public copy is checked when the copy is widened and when 
   expect(await slugOf()).toBe('kak-otkryt-otchyot');
 });
 
+test('database search reads the new Uzbek Latin script like the current one (decision 0295)', async () => {
+  const pairs: [string, string][] = [
+    ['Õzbekiston tõlov ğazna çiqiş şablon', "O'zbekiston to'lov g'azna chiqish shablon"],
+    ['ÇIQIŞ ŞABLON', 'CHIQISH SHABLON'],
+  ];
+  for (const [reform, legacy] of pairs) {
+    const row = (await pools.root.query(`select to_tsvector('pg_catalog.simple', app.hdk_search_text('uz', $1))::text as a, to_tsvector('pg_catalog.simple', app.hdk_search_text('uz', $2))::text as b`, [reform, legacy])).rows[0] as { a: string; b: string };
+    expect(row.a).toBe(row.b);
+  }
+  // Русский и английский текст функция не трогает.
+  const ru = (await pools.root.query(`select app.hdk_search_text('ru', 'Çiqiş') as v`)).rows[0] as { v: string };
+  expect(ru.v).toBe('Çiqiş');
+});
+
 test('the database builds the same address from a title as the portal', async () => {
   const titles = [...KB_SLUG_TITLES];
   const fromDb = (await pools.root.query(`select app.kb_slug(t) as slug from unnest($1::text[]) with ordinality as x(t, n) order by n`, [titles])).rows.map((r) => r.slug as string);

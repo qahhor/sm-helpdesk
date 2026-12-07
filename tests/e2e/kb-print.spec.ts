@@ -112,7 +112,7 @@ test('print of a machine translation keeps the machine and outdated notes with t
   const slug = (await dbRows<{ slug: string }>(`select slug from hdk_published where article_id = $1 and locale = 'uz'`, [article.articleId]))[0]!.slug;
   await page.goto(`/uz/kb/a/${article.number}-${slug}/print`);
   const print = page.getByTestId('print-article');
-  await expect(print).toContainText('Mashina tarjimasi.');
-  await expect(print).toContainText('Tarjima asl nusxadan orqada qolishi mumkin.');
+  await expect(print).toContainText('Maşina tarjimasi.');
+  await expect(print).toContainText('Tarjima asl nusxadan orqada qolişi mumkin.');
   await expect(print).toContainText(`${BASE}/ru/kb/a/${article.number}`);
 });

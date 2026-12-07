@@ -10,6 +10,14 @@ test('slug из заголовка: кириллица и узбекская л�
   expect(solutionSlug('Ёлка, щука и объём')).toBe('yolka-shchuka-i-obyom');
 });
 
+test('slug из узбекской латиницы новой записи (решение 0295) тот же, что из действующей: адреса не меняются', () => {
+  expect(solutionSlug('Õzbekiston: tõlov va ğazna, Çiqiş')).toBe(solutionSlug("O'zbekiston: to'lov va g'azna, Chiqish"));
+  expect(solutionSlug('Çiqiş')).toBe('chiqish');
+  expect(solutionSlug('ŞABLON Çat')).toBe('shablon-chat');
+  // Румынская ș (запятая снизу) читается как ş: так её вводят многие раскладки.
+  expect(solutionSlug('Iș')).toBe('ish');
+});
+
 test('slug не длиннее 80 знаков, без дефиса на конце; пустой заголовок даёт solution', () => {
   const slug = solutionSlug('очень '.repeat(40));
   expect(slug.length).toBeLessThanOrEqual(80);

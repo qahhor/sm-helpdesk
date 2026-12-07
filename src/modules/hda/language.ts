@@ -1,4 +1,5 @@
 import type { Locale } from '@/i18n/locales';
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 import { cleanUserText } from '@/modules/hdc/pref';
 
 // Модуль hda: язык обращения определяет код (FR-AI-06, FR-AI-12; план M5b, задача 2, решение 16). Модель язык не
@@ -15,6 +16,9 @@ const UZ_LATIN_WORDS = new Set(['va', 'bu', 'uchun', 'bilan', 'emas', 'kerak', '
 const EN_WORDS = new Set(['the', 'is', 'are', 'and', 'not', 'to', 'of', 'in', 'for', 'with', 'my', 'can', 'does', 'do', 'how', 'what', 'it', 'an', 'a', 'i', 'we', 'please', 'error', 'when', 'after', 'this', 'that', 'on', 'cannot', "can't", "doesn't", "don't", 'invoice', 'report', 'help', 'page', 'fix', 'prints', 'empty', 'open', 'opens', 'works', 'work']);
 /** Узбекская латиница: o' и g' (апостроф любого вида уже приведён к прямому). */
 const UZ_LATIN_MARKS = /\b[og]'/u;
+/** Буквы новой записи узбекской латиницы, которых нет в английском: õ и ğ. Буквы ş и ç есть и в турецком, и во
+ * французских словах английского текста, поэтому сами признаком не служат: они приводятся к sh и ch для словаря. */
+const UZ_REFORM_LETTERS = /[õğ]/u;
 /** Узбекская латиница: q без следующей u (qil-, qanday, qoldiq); в английском q почти всегда с u. */
 const UZ_LATIN_Q = /q(?!u)/u;
 
@@ -27,7 +31,9 @@ export function normalizeApostrophes(text: string): string {
 
 /** Язык текста обращения или null (передача language). userLocale: язык пользователя для короткого текста. */
 export function detectLanguage(text: string, userLocale: Locale): Locale | null {
-  const clean = normalizeApostrophes(cleanUserText(text).normalize('NFKC')).toLowerCase();
+  const typed = cleanUserText(text).normalize('NFKC').toLowerCase();
+  // Словари и признаки записаны в действующей записи: новая (õ, ğ, ş, ç) приводится к ней.
+  const clean = normalizeApostrophes(toLegacyUzLatin(typed));
   const words = clean.match(/[\p{L}']+/gu)?.filter((w) => /\p{L}/u.test(w)) ?? [];
   let cyrillic = 0;
   let latin = 0;
@@ -48,7 +54,7 @@ export function detectLanguage(text: string, userLocale: Locale): Locale | null 
     // Прочая кириллица: русский (решение 16). Кириллица другого языка портала не бывает.
     return 'ru';
   }
-  const uz = hits(UZ_LATIN_WORDS) + (UZ_LATIN_MARKS.test(clean) ? 2 : 0) + (UZ_LATIN_Q.test(clean) ? 2 : 0);
+  const uz = hits(UZ_LATIN_WORDS) + (UZ_LATIN_MARKS.test(clean) || UZ_REFORM_LETTERS.test(typed) ? 2 : 0) + (UZ_LATIN_Q.test(clean) ? 2 : 0);
   const en = hits(EN_WORDS);
   if (uz > 0 && uz >= en) return 'uz';
   return en > 0 ? 'en' : null;

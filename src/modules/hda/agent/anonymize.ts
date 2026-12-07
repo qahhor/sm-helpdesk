@@ -1,3 +1,4 @@
+import { toLegacyUzLatin, uzLatinPatternSource } from '@/lib/uz-latin';
 import { scanText } from '@/modules/hdc/pref';
 import { findInText } from '@/modules/hdk/api/text-checks';
 import { maskObfuscatedContacts, orgNameTerms } from '../util';
@@ -44,11 +45,12 @@ const HIT_LABEL = { email: AGENT_LABELS.email, phone: AGENT_LABELS.phone, inn: A
 const STEM_MIN = 4;
 const NAME_WORD_MIN = 3;
 
-const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Слово или фраза целиком, без учёта регистра; stem: с окончанием до 6 букв ("Каримову", "Rashidovaning"). */
+/**
+ * Слово или фраза целиком, без учёта регистра; stem: с окончанием до 6 букв ("Каримову", "Rashidovaning"). Узбекское
+ * имя находится в обеих записях латиницы и с любым апострофом: "G'aniyev" ловит и "Ğaniyev", и "Gʻaniyev".
+ */
 function termPattern(term: string, stem: boolean): RegExp {
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(term)}${stem ? '\\p{L}{0,6}' : ''}(?![\\p{L}\\p{N}])`, 'giu');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${uzLatinPatternSource(term)}${stem ? '\\p{L}{0,6}' : ''}(?![\\p{L}\\p{N}])`, 'giu');
 }
 
 /** Основа кириллического слова без конечных гласных: "Ромашка" ловит "Ромашке" (как orgNameTerms). */
@@ -63,7 +65,7 @@ function personTerms(person: AgentPerson): { term: string; stem: boolean }[] {
   if (full.length < NAME_WORD_MIN) return [];
   const words = (full.match(/[\p{L}ʻʼ'-]+/gu) ?? []).filter((word) => word.length >= NAME_WORD_MIN);
   const terms = [{ term: full, stem: true }, ...words.map((word) => ({ term: word.length >= STEM_MIN ? stemOf(word) : word, stem: word.length >= STEM_MIN }))];
-  return terms.filter((t, i) => terms.findIndex((o) => o.term.toLowerCase() === t.term.toLowerCase()) === i);
+  return terms.filter((t, i) => terms.findIndex((o) => toLegacyUzLatin(o.term).toLowerCase() === toLegacyUzLatin(t.term).toLowerCase()) === i);
 }
 
 /**

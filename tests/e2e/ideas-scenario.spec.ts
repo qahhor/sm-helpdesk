@@ -20,7 +20,7 @@ import { storageStateOf } from './helpers/staff';
 const SCENARIO_TITLE = 'Сценарий 7:%';
 const SCENARIO_CYCLES = '2100-01-01';
 /** Пометка машинного текста на узбекском (client.ideas.machine). */
-const UZ_MACHINE = 'Mashina tarjimasi';
+const UZ_MACHINE = 'Maşina tarjimasi';
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'отбор месяца общий для базы: сценарий идёт в одном проекте');

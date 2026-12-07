@@ -1,7 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { logEvent } from '@/lib/log';
 import { phoneLike, scanText } from '@/modules/hdc/pref';
-import { normalizeApostrophes, UZ_APOSTROPHES } from './language';
+import { toLegacyUzLatin, uzLatinPatternSource } from '@/lib/uz-latin';
+import { normalizeApostrophes } from './language';
 import { AI_INPUT_MAX_CHARS, AI_MODELS, AI_PRICE_PER_MTOK, type AiModel } from './pref';
 
 // Модуль hda, слой util: подготовка текста для модели без обращения к базе (ТЗ 14.3, поправка 101; план M5, задача 5).
@@ -70,14 +71,15 @@ export function sanitizeForAi(text: string): string {
 }
 
 /** Замена известных слов (имена, название организации) меткой, без учёта регистра, только целым словом. stem: слово
- * с окончанием (основа "Ромашк" ловит "Ромашке", "ромашкой"; "Bahor" ловит "Bahorning"). */
+ * с окончанием (основа "Ромашк" ловит "Ромашке", "ромашкой"; "Bahor" ловит "Bahorning"). Узбекское слово находится в
+ * обеих записях латиницы и с любым апострофом: "Sho'rtan" ловит и "Şõrtan". */
 export function redactTerms(text: string, terms: readonly { term: string; label: string; stem?: boolean }[]): string {
   let out = text;
   // Длинные первыми: "Иван Петров" раньше "Иван".
   for (const { term, label, stem } of [...terms].sort((a, b) => b.term.length - a.term.length)) {
     const clean = term.trim();
     if (clean.length < 2) continue;
-    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(UZ_APOSTROPHES, UZ_APOSTROPHES.source);
+    const escaped = uzLatinPatternSource(clean);
     out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}${stem ? '\\p{L}{0,6}' : ''}(?![\\p{L}\\p{N}])`, 'giu'), label);
   }
   return out;
@@ -198,8 +200,8 @@ export function extractJson(text: string): unknown {
   }
 }
 
-/** Слова текста для сравнения с подсказкой: строчные буквы и цифры, остальное разделитель. */
-const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** Слова текста для сравнения с подсказкой: строчные буквы и цифры, остальное разделитель; узбекская латиница в действующей записи. */
+const wordsOf = (text: string) => toLegacyUzLatin(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 /**
  * Столько слов подряд из системной подсказки в ответе считаются её утечкой. Было шесть (решение 0157): обычное резюме
  * "Проблема, похоже, серьёзнее, чем указал клиент" повторяет шесть слов правила и отклонялось вместе со всем ответом.

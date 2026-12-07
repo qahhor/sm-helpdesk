@@ -1,3 +1,4 @@
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 import { stripInvisible } from '@/modules/hdc/pref';
 import { normalizeApostrophes } from './language';
 
@@ -7,6 +8,8 @@ import { normalizeApostrophes } from './language';
 // Текст и слова списков приводятся к одному "скелету": NFKC (полноширинные буквы), без невидимых знаков, строчными,
 // апострофы ʻ ʼ ‘ ’ к прямому, буквы-двойники других письменностей (греческие и прочие) к латинице, латинские буквы-двойники внутри кириллического слова к кириллице, затем кириллица
 // (русская и узбекская) латиницей по одной таблице. Так "Тўлов" и "To'lov", "oплaтa" и "оплата" дают одно и то же.
+// Новая запись узбекской латиницы (õ, ğ, ş, ç) приводится к действующей (o', g', sh, ch) в общей части скелета: "Tõlov" и
+// "şartnoma" находятся теми же словами списков, а слово списка в новой записи находит обе записи и кириллицу.
 // Разрядка ("о п л а т а", "о.п.л.а.т.а") склеивается. Против обходов текст ищется ещё в двух скелетах (S-M4): без
 // знаков разметки внутри слова, с цифрами-двойниками буквами и со смешанным словом целиком в одной письменности. Слова списков ищутся как начало слова или подстрока: списки
 // составлены из основ и сочетаний, чтобы не ловить обычные вопросы о работе программы.
@@ -120,7 +123,9 @@ const INWORD_MARKUP = /(?<=[\p{L}\p{N}])(?:<[^<>]{0,40}>|[*_`~\\^])+(?=[\p{L}\p{
 /** Общая часть скелета: без невидимых и пустых знаков, NFKC, строчными, двойники других письменностей, разрядка. */
 function baseSkeleton(text: string): string {
   const base = normalizeApostrophes(stripInvisible(text).normalize('NFKC').replace(/[‌‍︀-️]/gu, '')).toLowerCase().replace(CONFUSABLE_RE, (ch) => CONFUSABLE[ch] ?? ch);
-  return base.replace(SPACED, (run) => run.replace(new RegExp(SEPARATORS, 'gu'), ''));
+  // Новая запись узбекской латиницы приводится к действующей после склейки разрядки: "ş a r t n o m a" сначала
+  // становится словом, потом ş становится sh.
+  return normalizeApostrophes(toLegacyUzLatin(base.replace(SPACED, (run) => run.replace(new RegExp(SEPARATORS, 'gu'), ''))));
 }
 
 const translit = (text: string) => text.replace(/[Ѐ-ӿ]/gu, (ch) => TRANSLIT[ch] ?? ch);

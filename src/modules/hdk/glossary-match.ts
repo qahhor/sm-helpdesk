@@ -1,4 +1,5 @@
 import type { Locale } from '@/i18n/locales';
+import { toLegacyUzLatin, uzLatinPatternSource } from '@/lib/uz-latin';
 import type { SolutionDoc } from './doc-schema';
 
 // Совпадение текста с глоссарием статей (веха K5, задача 0; KB-40, UX-W-15; решение 9 плана K5). Чистые функции без
@@ -12,6 +13,8 @@ import type { SolutionDoc } from './doc-schema';
 //   (узбекские окончания прибавляются к слову целиком); у остальных латинских слов только окончания числа (-s, -es,
 //   's). Окончание есть у последнего слова варианта, слово короче 4 букв ищется только целиком;
 // - узбекские апострофы (', ‘, ’, ʻ, ʼ, `) считаются одним знаком: o'zgartirish и oʻzgartirish одно слово;
+// - две записи узбекской латиницы равны: вариант o'chirish находится в тексте "õçiriş" и наоборот. Места считаются по
+//   исходному тексту, поэтому текст не приводится, а выражение варианта принимает обе записи;
 // - замена одним нажатием только у точной формы варианта; у формы с окончанием replacement пустой (подсказка без
 //   замены). Первая буква замены заглавная, если заглавная первая буква найденного;
 // - адреса внутри текста (http, https, www, почта, домен) не ищутся. В документе не ищутся блок кода, текст с отметкой
@@ -37,7 +40,6 @@ export type GlossaryTerm = {
 export type GlossaryHit = { start: number; end: number; termId: string; found: string; replacement: string | null };
 
 const APOSTROPHES = /['‘’ʻʼ`]/gu;
-const APOSTROPHE_CLASS = "['\\u2018\\u2019\\u02BB\\u02BC`]";
 /** Апострофы, которые не буквы по Unicode (ʻ и ʼ буквы сами): внутри слова они не граница. */
 const NON_LETTER_APOSTROPHE = "['\\u2018\\u2019`]";
 const BEFORE = `(?<![\\p{L}\\p{N}])(?<![\\p{L}\\p{N}]${NON_LETTER_APOSTROPHE})`;
@@ -56,9 +58,8 @@ const ADDRESSES = [
   /(?<![\p{L}\p{N}@._/-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}(?![\p{L}\p{N}_-])/giu,
 ];
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const normalize = (text: string) => text.replace(APOSTROPHES, 'ʻ').replace(/\s+/gu, ' ').trim().toLowerCase();
-const wordSource = (word: string) => escapeRegExp(word).replace(APOSTROPHES, APOSTROPHE_CLASS);
+const normalize = (text: string) => toLegacyUzLatin(text).replace(APOSTROPHES, 'ʻ').replace(/\s+/gu, ' ').trim().toLowerCase();
+const wordSource = (word: string) => uzLatinPatternSource(word);
 
 /**
  * Выражение варианта: regex, длина постоянной части, нормализованный вариант (точная форма) и probe: постоянная часть

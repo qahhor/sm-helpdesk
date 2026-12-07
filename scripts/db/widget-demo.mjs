@@ -7,7 +7,7 @@ const moduleName = { ru: 'Торговля', uz: 'Savdo', en: 'Trade' };
 const screen = { code: 'trade.order', name: { ru: 'Заказ', uz: 'Buyurtma', en: 'Order' } };
 const translations = [
   ['ru', 'Как заполнить новый заказ', 'Создание заказа в учебном примере Smartup.', 'Выберите клиента и склад, добавьте товар и укажите количество.'],
-  ['uz', 'Yangi buyurtmani qanday to‘ldirish mumkin', 'Smartup o‘quv misolida buyurtma yaratish.', 'Mijoz va omborni tanlang, mahsulotni qo‘shing va miqdorini kiriting.'],
+  ['uz', 'Yangi buyurtmani qanday tõldiriş mumkin', 'Smartup õquv misolida buyurtma yaratiş.', 'Mijoz va omborni tanlang, mahsulotni qõşing va miqdorini kiriting.'],
   ['en', 'How to fill in a new order', 'Create an order in the Smartup training example.', 'Select the customer and warehouse, add an item and enter the quantity.'],
 ];
 

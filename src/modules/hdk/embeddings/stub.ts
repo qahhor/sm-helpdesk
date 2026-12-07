@@ -1,3 +1,4 @@
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 import { EMBEDDING_DIMENSIONS, type EmbeddingProvider } from './types';
 
 // Заглушка векторов (план M5, решение 6): детерминированный вектор по словам и буквосочетаниям. Каждое слово и его
@@ -15,10 +16,11 @@ function hash(value: string): number {
   return h >>> 0;
 }
 
-/** Слова текста: строчные буквы и цифры; апострофы узбекской латиницы убираются, как в индексе (миграция 0074). */
+/** Слова текста: строчные буквы и цифры; апострофы узбекской латиницы убираются, как в индексе (миграция 0074);
+ * новая запись узбекской латиницы (õ, ğ, ş, ç) приводится к действующей. */
 export function stubWords(text: string): string[] {
   return (
-    text
+    toLegacyUzLatin(text)
       .toLowerCase()
       .replace(/[‘’ʻʼ`']/g, '')
       .match(/[\p{L}\p{N}]+/gu) ?? []

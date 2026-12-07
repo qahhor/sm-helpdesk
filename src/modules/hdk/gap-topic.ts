@@ -1,4 +1,5 @@
 import type { Locale } from '@/i18n/locales';
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 import type { GapSource } from './pref';
 
 // Модуль hdk: тема пробела в знаниях (веха K4, задача 5; KB-26; решение 9 плана K4; решение 0235). Тема это текст
@@ -27,8 +28,8 @@ const STOP_WORDS: ReadonlySet<string> = new Set([
 
 /** Ключ темы: свёрнутый текст без стоп-слов. Пусто: в тексте нет ни одного значащего слова. */
 export function topicKey(text: string): string {
-  const folded = text
-    .normalize('NFKC')
+  // Новая запись узбекской латиницы (õ, ğ, ş, ç) даёт тот же ключ, что действующая.
+  const folded = toLegacyUzLatin(text.normalize('NFKC'))
     .toLowerCase()
     .replaceAll('ё', 'е')
     .replace(/[ʻʼ‘’`ʹ]/g, "'");

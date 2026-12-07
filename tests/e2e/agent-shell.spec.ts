@@ -176,6 +176,6 @@ test('360: панель и страницы рабочего места поме
     expect(sizes.page, `${path}: ширина страницы`).toBeLessThanOrEqual(width);
     expect(sizes.barRight, `${path}: правый край панели`).toBeLessThanOrEqual(width);
     // Пункты панели на месте: разделы, язык, тема, уведомления и меню пользователя.
-    await expect(bar.getByRole('button', { name: /Разделы|Bo'limlar|Sections/ })).toBeVisible();
+    await expect(bar.getByRole('button', { name: /Разделы|Bõlimlar|Sections/ })).toBeVisible();
   }
 });

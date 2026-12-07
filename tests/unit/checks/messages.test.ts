@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { checkCompleteness, checkIcu, checkTerms, checkWords } from '../../../scripts/checks/messages.mjs';
+import { checkCompleteness, checkIcu, checkReform, checkTerms, checkWords } from '../../../scripts/checks/messages.mjs';
 import { LOCALES } from '@/i18n/locales';
 
 /** Строит вложенный объект по ключу с точками: nest('a.b', 1) даёт { a: { b: 1 } }. */
@@ -78,6 +78,10 @@ test.each([
   ['uz', 'bot.x', 'SLA muddati', 'forbidden:SLA'],
   // Публикация по-узбекски одним словом: e'lon qilish (glossary.csv; проверка K1-K2, F18).
   ['uz', 'agent.x', "Maqola chop etildi", "forbidden:chop et"],
+  // Правила записаны в действующей записи латиницы и ловят нарушение в новой (õ, ğ, ş, ç).
+  ['uz', 'agent.x', 'Maqolani çop etiş', 'forbidden:chop et'],
+  ['uz', 'client.x', 'Eskalatsiya qiliş', 'forbidden:eskalatsiya'],
+  ['uz', 'kb.x', 'Ma’lumotnoma bõyiça qidiruv', "forbidden:ma'lumotnoma"],
   ['uz', 'agent.x', "Maqola e'lon qilindi", null],
   // Справка по-узбекски Yordam: одно понятие одним словом на экранах читателя (glossary.csv; находка U-M9). В рабочем
   // месте ma'lumotnoma значит справочник модулей, там слово остаётся.
@@ -109,5 +113,23 @@ test('термины: пространство по-узбекски makon, а �
 test('ICU: лишняя подстановка, которой нет в русской строке (ревью I3)', () => {
   expect(checkIcu({ ru: { a: 'Привет, {name}' }, uz: { a: 'Salom, {name}, {count} ta' }, en: { a: 'Hello, {name}' } })).toEqual([
     { locale: 'uz', key: 'a', problem: 'extra-argument:count' },
+  ]);
+});
+
+test('термины: maydon ловится и в строке новой записи', () => {
+  expect(checkTerms({ ru: { a: 'Пространство не найдено.' }, uz: { a: 'Şu maydon topilmadi.' } })).toEqual([{ locale: 'uz', key: 'a', problem: 'term:maydon' }]);
+});
+
+test('запись: узбекская строка в действующей записи латиницы названа, в новой нет', () => {
+  const problem = 'legacy-script: выполните node scripts/i18n/uz-reform.mjs --write';
+  expect(
+    checkReform({
+      ru: { a: 'Удалить', b: 'Удалить', c: 'Откройте Chrome', d: '{n, plural, one {# чат} other {# чатов}}' },
+      uz: { a: "O'chirish", b: 'Õçiriş', c: 'Chrome brauzerini oçing', d: '{n, plural, one {# ta chat} other {# ta çat}}' },
+      en: { a: 'Delete', b: 'Delete', c: 'Open Chrome', d: '{n, plural, one {# chat} other {# chats}}' },
+    }),
+  ).toEqual([
+    { locale: 'uz', key: 'a', problem },
+    { locale: 'uz', key: 'd', problem },
   ]);
 });

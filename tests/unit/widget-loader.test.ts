@@ -199,7 +199,7 @@ describe('init и панель', () => {
     expect(host?.shadow?.adoptedStyleSheets).toHaveLength(1);
     expect(env.sheets[0]).toContain('width:400px');
     expect(env.created.some((el) => el.tag === 'style')).toBe(false);
-    expect(env.created.find((el) => el.className === 'btn')?.textContent).toBe('Muammo haqida xabar berish');
+    expect(env.created.find((el) => el.className === 'btn')?.textContent).toBe('Muammo haqida xabar beriş');
   });
 
   test('open рисует iframe страницы виджета с ключом встраивания и адресом хозяина, фокус уходит в панель', () => {
@@ -311,7 +311,7 @@ describe('режим B и уведомление об ошибке', () => {
     const toast = env.created.findLast((el) => el.className === 'toast') as FakeElement;
     expect(toast.hidden).toBe(false);
     const portal = toast.all().find((el) => el.className === 'primary') as FakeElement;
-    expect(portal.textContent).toBe('Portalni ochish');
+    expect(portal.textContent).toBe('Portalni oçiş');
     portal.click();
     expect(env.open).toHaveBeenCalledTimes(1);
     const [url, target, features] = env.open.mock.calls[0] as [string, string, string];

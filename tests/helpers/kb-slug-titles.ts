@@ -7,6 +7,9 @@ export const KB_SLUG_TITLES: readonly string[] = [
   'ЁЖ и ёлка: Щётка, Объём, Съезд',
   'Ўзбекистон Қарши Ғалла Ҳисоб',
   "O'zbekiston: to‘lov va g‘azna, Oʻrnatish ʼ ` ’",
+  // Новая запись узбекской латиницы (решение владельца от 08.12.2026): õ и ğ дают o и g, как o' и g'.
+  'Õzbekiston: tõlov va ğazna, Õrnatiş Çiqiş',
+  'ŞABLON Çat va Iș (ș румынская)',
   'Crème brûlée À LA carte',
   'İstanbul ǅ ﬁnal Ａ１',
   'Й и й (составная: й)',

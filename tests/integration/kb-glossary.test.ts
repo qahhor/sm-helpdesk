@@ -153,7 +153,7 @@ test('glossary.csv import creates the terms once, a repeat changes nothing and f
   expect(await importGlossary(SYSTEM, csv)).toEqual({ created: total, updated: 0, skipped: 0, conflicts: [] });
   const terms = await withActor(SYSTEM, (tx) => glossaryTermsTx(tx));
   expect(terms).toHaveLength(total);
-  expect(terms.find((t) => t.terms.ru === 'на маршруте')).toMatchObject({ terms: { ru: 'на маршруте', uz: "yo'nalishda", en: 'on the route' }, note: 'термин бренда, заменяет "в поле"; черновик, сверить с доской 4.02' });
+  expect(terms.find((t) => t.terms.ru === 'на маршруте')).toMatchObject({ terms: { ru: 'на маршруте', uz: 'yõnalişda', en: 'on the route' }, note: 'термин бренда, заменяет "в поле"; черновик, сверить с доской 4.02' });
   expect(await audit('kb.glossary_imported')).toMatchObject([{ diff: { created: total, updated: 0, skipped: 0 } }]);
 
   // Повтор: ничего не меняется, одна запись журнала на запуск.

@@ -139,7 +139,7 @@ test('тёмная тема и язык из init (UX-S-09)', async ({ page }, i
   await openHost(page, { key, persona: widgetPersona(), theme: 'dark', locale: 'uz' });
   await page.evaluate(() => window.SmartupHub.open());
   const frame = await widgetFrame(page, '/uz/embed/report');
-  await expect(frame.getByRole('heading', { name: 'Xato haqida xabar berish' })).toBeVisible();
+  await expect(frame.getByRole('heading', { name: 'Xato haqida xabar beriş' })).toBeVisible();
   expect(await frame.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(true);
 });
 

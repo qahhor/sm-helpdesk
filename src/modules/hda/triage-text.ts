@@ -1,3 +1,4 @@
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 import { scanText } from '@/modules/hdc/pref';
 import { matchRestrictedTopic, RESTRICTED_TOPICS_DEFAULT, type TopicLists } from './topics';
 
@@ -46,7 +47,9 @@ export function safeTriageTitle(raw: string, topics: TopicLists = RESTRICTED_TOP
   const title = tidy(raw);
   if (title === '' || title.length > TITLE_MAX) return null;
   if (URL_LIKE.test(title) || EMAIL_LIKE.test(title) || LONG_NUMBER.test(title) || MARKUP.test(title)) return null;
-  if (SPELLED_ADDRESS.test(title) || AT_WORD.test(title) || messengerContact(title)) return null;
+  // Узбекские слова выражений записаны в действующей записи: новая (õ, ğ, ş, ç) приводится к ней.
+  const legacy = toLegacyUzLatin(title);
+  if (SPELLED_ADDRESS.test(legacy) || AT_WORD.test(legacy) || messengerContact(legacy)) return null;
   if (matchRestrictedTopic(title, topics) !== null) return null;
   return title;
 }

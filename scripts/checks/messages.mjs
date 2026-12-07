@@ -2,8 +2,13 @@
 // - полнота: в каждом языке те же ключи, что в русском (FR-I18N-04);
 // - ICU: строка разбирается, подстановки те же, что в русском; аргументов {x, date} и {x, time} нет: дата приходит
 //   в сообщение готовой строкой помощника src/i18n/format.ts (решение 0194);
-// - слова: правила голоса и словаря (ТЗ, раздел 8.13), см. docs/decisions/0005-message-namespaces.md.
+// - слова: правила голоса и словаря (ТЗ, раздел 8.13), см. docs/decisions/0005-message-namespaces.md. Узбекские правила
+//   записаны в действующей записи латиницы (o', g', sh, ch): строка перед сравнением приводится к ней, и правило
+//   ловит нарушение в новой записи (õ, ğ, ş, ç);
+// - запись: узбекские строки записаны в новой записи латиницы (решение владельца от 08.12.2026).
 import { parse, TYPE } from '@formatjs/icu-messageformat-parser';
+import { toLegacyUzLatin, UZ_APOSTROPHE_CHARS } from '../../src/lib/uz-latin.mjs';
+import { notReformed } from '../i18n/uz-reform-core.mjs';
 
 const REFERENCE = 'ru';
 
@@ -158,6 +163,14 @@ const READER_NAMESPACES = new Set(['kb', 'kbReader', 'kbFeedback', 'kbComments']
 const LETTER = '[\\p{L}\\p{N}_]';
 const escape = (/** @type {string} */ text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+const ANY_APOSTROPHE = new RegExp(`[${UZ_APOSTROPHE_CHARS}]`, 'g');
+/**
+ * Текст, в котором ищутся слова правил: узбекский в действующей записи латиницы с прямым апострофом.
+ * @param {string} locale
+ * @param {string} text
+ */
+const forRules = (locale, text) => (locale === 'uz' ? toLegacyUzLatin(text).replace(ANY_APOSTROPHE, "'") : text);
+
 /** @param {WordRule} rule */
 function toRegExp(rule) {
   const word = escape(rule.word);
@@ -177,7 +190,8 @@ function toRegExp(rule) {
  */
 export function forbiddenWordsIn(locale, text, clientFacing, extra = []) {
   const rules = [...EVERYWHERE, ...(BY_LOCALE[locale] ?? []), ...extra, ...(clientFacing ? (CLIENT_ONLY[locale] ?? []) : [])];
-  return rules.filter((rule) => toRegExp(rule).test(text)).map((rule) => rule.word);
+  const checked = forRules(locale, text);
+  return rules.filter((rule) => toRegExp(rule).test(checked)).map((rule) => rule.word);
 }
 
 /** Правило слова начала: для проверок вне этого файла. */
@@ -202,8 +216,9 @@ export function checkWords(sources) {
         ...(CLIENT_NAMESPACES.has(namespace) ? (CLIENT_ONLY[locale] ?? []) : []),
         ...(READER_NAMESPACES.has(namespace) ? (READER_ONLY[locale] ?? []) : []),
       ];
+      const checked = forRules(locale, value);
       for (const rule of rules)
-        if (toRegExp(rule).test(value))
+        if (toRegExp(rule).test(checked))
           problems.push({ locale, key, problem: `forbidden:${DISPLAY[rule.word] ?? rule.word}` });
       if (value.includes('\u2014')) problems.push({ locale, key, problem: 'forbidden:U+2014' });
       if (value.includes('\u2013')) problems.push({ locale, key, problem: 'forbidden:U+2013' });
@@ -226,7 +241,17 @@ export function checkTerms(sources) {
   for (const [key, value] of flatten(sources.uz ?? {})) {
     const ru = (reference.get(key) ?? '').toLowerCase();
     if (!ru.includes('пространств') || /(?<![а-яё])пол[еяюйь]/u.test(ru)) continue;
-    if (/maydon/iu.test(value)) problems.push({ locale: 'uz', key, problem: 'term:maydon' });
+    if (/maydon/iu.test(toLegacyUzLatin(value))) problems.push({ locale: 'uz', key, problem: 'term:maydon' });
   }
   return problems;
+}
+
+/**
+ * Узбекские строки записаны в новой записи латиницы (õ, ğ, ş, ç): перевод строки в новую запись её не меняет. Так
+ * строка новой вехи не вернёт o', g', sh и ch. Исправление: node scripts/i18n/uz-reform.mjs --write.
+ * @param {Record<string, Tree>} sources
+ * @returns {Problem[]}
+ */
+export function checkReform(sources) {
+  return notReformed(flatten(sources.uz ?? {}), flatten(sources.en ?? {})).map((key) => ({ locale: 'uz', key, problem: 'legacy-script: выполните node scripts/i18n/uz-reform.mjs --write' }));
 }

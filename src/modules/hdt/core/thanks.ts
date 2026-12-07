@@ -5,6 +5,8 @@
 // решение 24) спрашивает модель о сообщении, которое здесь признано благодарностью; ответ "не благодарность" открывает
 // обращение заново (src/modules/hdt/api/ai-messages.ts). Сомнение кода модель не видит и отменить не может.
 
+import { toLegacyUzLatin } from '@/lib/uz-latin';
+
 const MAX_LENGTH = 200;
 
 /** Основы слов благодарности: слово начинается с основы. Узбекский в обеих письменностях. */
@@ -32,8 +34,9 @@ const DOUBT_PHRASES = ['не работает', 'не помогло', 'не п�
 /** Узбекское отрицание глагола: ishlamadi, ishlamaydi, bo'lmadi, ishlamayapti и то же кириллицей. */
 const UZ_NEGATIVE = /(madi|maydi|mayapti|mayman|мади|майди|маяпти|майман)$/;
 
+/** Узбекские слова списков записаны в действующей записи латиницы: новая (õ, ğ, ş, ç) приводится к ней. */
 const normalize = (text: string) =>
-  text
+  toLegacyUzLatin(text)
     .toLocaleLowerCase('ru')
     .replace(/[‘’ʻʼ`]/g, "'")
     .replace(/\s+/g, ' ')

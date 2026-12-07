@@ -132,6 +132,6 @@ test('перевод с AI рядом с оригиналом, публикац�
   const client = await clientContext.newPage();
   await client.goto(`/uz/help/a/${number}`);
   await expect(client.getByTestId('solution-page')).toHaveAttribute('data-locale', 'uz');
-  await expect(client.getByTestId('solution-page')).toContainText('Mashina tarjimasi.');
+  await expect(client.getByTestId('solution-page')).toContainText('Maşina tarjimasi.');
   await clientContext.close();
 });

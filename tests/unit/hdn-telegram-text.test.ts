@@ -34,8 +34,8 @@ test('каждый шаблон и статус даёт своё событие
 
 test('на языке пользователя: узбекский и английский', () => {
   const uz = telegramNoticeText({ template: 'ticket_reply', ...ref, body: '' }, 'uz', HUB);
-  expect(uz.text).toBe("SUP-1042 · Не печатается накладная\nQo'llab-quvvatlashdan yangi javob.");
-  expect(uz.button).toEqual({ text: 'Portalda ochish', url: `${HUB}/uz/tickets/SUP-1042` });
+  expect(uz.text).toBe("SUP-1042 · Не печатается накладная\nQõllab-quvvatlaşdan yangi javob.");
+  expect(uz.button).toEqual({ text: 'Portalda oçiş', url: `${HUB}/uz/tickets/SUP-1042` });
   const en = telegramNoticeText({ template: 'ticket_resolved', ...ref }, 'en', HUB);
   expect(en.text).toBe('SUP-1042 · Не печатается накладная\nThe request is resolved. Rate the answer or reopen the request.');
   expect(en.button.text).toBe('Open in the portal');

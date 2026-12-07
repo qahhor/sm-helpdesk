@@ -10,7 +10,7 @@ test.beforeEach(({}, testInfo) => {
 
 const TEXTS = {
   ru: { title: 'Не получилось открыть страницу', retry: 'Повторить' },
-  uz: { title: "Sahifani ochib bo'lmadi", retry: 'Takrorlash' },
+  uz: { title: "Sahifani oçib bõlmadi", retry: 'Takrorlaş' },
   en: { title: 'Could not open the page', retry: 'Retry' },
 } as const;
 

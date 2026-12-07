@@ -21,7 +21,7 @@ test('cabinet home links to help', async ({ page }) => {
 test('user menu links to help in every language', async ({ page }) => {
   for (const [locale, label, menu] of [
     ['ru', 'Справка', 'Меню пользователя'],
-    ['uz', 'Yordam', 'Foydalanuvchi menyusi'],
+    ['uz', 'Yordam', 'Foydalanuvçi menyusi'],
     ['en', 'Help', 'User menu'],
   ] as const) {
     await page.goto(`/${locale}`);

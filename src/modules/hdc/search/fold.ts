@@ -2,6 +2,9 @@
 // портал: кириллица русского и узбекского в латиницу по одной схеме, нижний регистр, апострофы узбекской латиницы
 // убраны, x, h и kh в h, q в k, ц и ts в s, ж и zh в j, ы в i, э и ё в e, ь и ъ убраны, двойные буквы в одну.
 // Свёрнутый текст лежит в полях *_fold, запрос сворачивается той же функцией. Чистая функция: и документ, и запрос.
+// Новая запись узбекской латиницы (õ, ğ, ş, ç) сначала приводится к действующей (o', g', sh, ch): "õçiriş",
+// "o'chirish" и "ўчириш" сворачиваются в одно.
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 
 const CYRILLIC: Record<string, string> = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'j', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
@@ -40,7 +43,7 @@ function foldWord(word: string): string {
 
 /** Свёрнутый текст: слова из латинских букв и цифр через один пробел. */
 export function foldText(text: string): string {
-  const words = text.toLowerCase().normalize('NFC').replace(APOSTROPHES, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = toLegacyUzLatin(text.normalize('NFC')).toLowerCase().replace(APOSTROPHES, '').match(/[\p{L}\p{N}]+/gu) ?? [];
   return words
     .map(foldWord)
     .filter((word) => word.length > 0)

@@ -85,8 +85,15 @@ test('начало чата: канал выключен, проверка "не
   for (let i = 0; i < 3; i++) await start(`Гость ${i}`, one);
   await expect(start('Гость 4', one)).rejects.toMatchObject({ code: 'rate_limited' });
 
+  const open = await start('Открытый чат');
   await pools.root.query(`update hdh_accounts set status = 'disabled' where kind = 'webchat_site'`);
   await expect(start()).rejects.toMatchObject({ code: 'site_chat_off' });
+  // Открытая сессия после выключения канала не спрашивает бота и не создаёт обращений (проверка C4).
+  await expect(ask(open, 'Вопрос после выключения')).rejects.toMatchObject({ code: 'site_chat_off' });
+  await expect(visitorHandoff(open)).rejects.toMatchObject({ code: 'site_chat_off' });
+  // Адрес неизвестен: предел адреса не общий на всех, сессии создаются.
+  await pools.root.query(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
+  for (let i = 0; i < 4; i++) await startVisitorSession({ name: 'Без адреса', phone: '+998901234569', locale: 'ru' }, { ip: null, ipHash: null, rateKey: 'visitor-session:ip:unknown' });
 });
 
 test('чат-бот: только публичные статьи, кнопки-варианты, оценка; чужой и истёкший токен не найден', async () => {
@@ -185,7 +192,8 @@ test('"Спам" закрывает новые сессии с того же а�
   const token = await start('Спамер', g);
   const { number } = await visitorHandoff(token);
   const ticketId = (await pools.root.query(`select ticket_id from hdt_tickets where number = $1`, [number])).rows[0].ticket_id as string;
-  expect(await markSpamTx({ type: 'system', job: 'test' }, ticketId)).toBe(true);
+  expect(await markSpamTx({ type: 'system', job: 'test' }, ticketId, f.care.userId)).toBe(true);
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'channel.visitor_blocked' and object_id = $1`, [ticketId])).rows[0].n).toBe(1);
   await expect(start('Спамер снова', { ...g, rateKey: `visitor-session:test:${randomUUID()}` })).rejects.toMatchObject({ code: 'visitor_blocked' });
   await expect(start('Другой адрес')).resolves.toBeTruthy();
 });
@@ -226,8 +234,11 @@ test('"Неопознанные": имя, телефон и подсказка �
   expect((await pools.root.query(`select org_id from hdt_tickets where number = $1`, [number])).rows[0].org_id).toBe(SERVICE_ORG_ID);
 
   await pools.root.query(`update hdt_tickets set created_on = now() - interval '30 days' where number = $1`, [number]);
+  await pools.root.query(`update hdt_tickets set first_response_breached_on = now(), resolution_breached_on = now() where number = $1`, [number]);
   await bindTicket(care, { number, orgId: f.orgA.orgId });
-  const bound = (await pools.root.query(`select bound_on, first_response_due_on, resolution_due_on from hdt_tickets where number = $1`, [number])).rows[0];
+  const bound = (await pools.root.query(`select bound_on, first_response_due_on, resolution_due_on, first_response_breached_on, resolution_breached_on from hdt_tickets where number = $1`, [number])).rows[0];
+  // Нарушения, отмеченные до привязки, сняты (проверка C4).
+  expect(bound).toMatchObject({ first_response_breached_on: null, resolution_breached_on: null });
   expect(bound.bound_on).not.toBeNull();
   expect(new Date(bound.resolution_due_on).getTime()).toBeGreaterThan(new Date(bound.bound_on).getTime());
   await expect(siteVisitors({ ...care, actor: { type: 'client' } } as never, [item.authorId])).rejects.toMatchObject({ code: 'forbidden' });

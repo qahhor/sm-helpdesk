@@ -4,6 +4,7 @@ import { and, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { env } from '@/env';
+import { writeAudit } from '@/modules/hdc/api';
 import { channelAccounts, visitorSessions } from '../schema';
 import { VISITOR_KEEP_DAYS, VISITOR_SESSION_HOURS, VISITOR_SPAM_DAYS, VISITOR_TURNS_MAX, type VisitorTurn } from '../pref';
 
@@ -155,11 +156,17 @@ export async function sessionsOfGuestsTx(actor: SystemActor, guestUserIds: strin
 }
 
 /** "Спам" по обращению посетителя: адрес сессии закрыт для новых сессий на 30 дней. Не сессия посетителя: false. */
-export async function markSpamTx(actor: SystemActor, ticketId: string): Promise<boolean> {
-  const rows = await withActor(actor, (tx) =>
-    tx.update(visitorSessions).set({ spamOn: sql`now()`, expiresOn: sql`least(${visitorSessions.expiresOn}, now())` }).where(eq(visitorSessions.ticketId, ticketId)).returning({ sessionId: visitorSessions.sessionId }),
-  );
-  return rows.length > 0;
+export async function markSpamTx(actor: SystemActor, ticketId: string, staffUserId: string): Promise<boolean> {
+  return withActor(actor, async (tx) => {
+    const rows = await tx
+      .update(visitorSessions)
+      .set({ spamOn: sql`now()`, expiresOn: sql`least(${visitorSessions.expiresOn}, now())` })
+      .where(eq(visitorSessions.ticketId, ticketId))
+      .returning({ sessionId: visitorSessions.sessionId });
+    // Закрытие адреса на 30 дней пишется в журнал в той же транзакции (проверка C4): кто отметил и какое обращение.
+    if (rows.length > 0) await writeAudit(tx, { action: 'channel.visitor_blocked', objectType: 'ticket', objectId: ticketId, diff: { by: staffUserId, days: VISITOR_SPAM_DAYS } });
+    return rows.length > 0;
+  });
 }
 
 /** Ночная очистка: сессии через 30 дней после срока и после отметки "Спам" (решение 11 плана C4). */

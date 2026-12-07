@@ -17,10 +17,11 @@ import { bindAction, notClientAction, spamAction } from './actions';
 
 type Props = { item: UnidentifiedItem; visitor: SiteVisitor | null; q: string; found: OrgRow[] | null; tooShort: boolean; canWrite: boolean };
 
-function BindButton({ number, orgId, label }: { number: number; orgId: string; label: string }) {
+function BindButton({ number, orgId, label, visitor = false }: { number: number; orgId: string; label: string; visitor?: boolean }) {
   return (
     <form action={bindAction}>
       <input type="hidden" name="number" value={number} />
+      {visitor && <input type="hidden" name="visitor" value="1" />}
       <input type="hidden" name="orgId" value={orgId} />
       <Button type="submit" size="small">
         {label}
@@ -54,7 +55,7 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }:
           )}
           <p className="text-muted-foreground">{t('received', { time: d.dateTime(item.createdOn) })}</p>
         </div>
-        <p className="text-sm text-secondary-foreground">{t('onlyNumber')}</p>
+        <p className="text-sm text-secondary-foreground">{t(visitor ? 'onlyNumberVisitor' : 'onlyNumber')}</p>
         {item.addressOwned && <Alert tone="info">{t('addressOwned')}</Alert>}
         {visitor?.hint && <Alert tone="info">{t('visitorHint', { name: visitor.hint.name, org: visitor.hint.orgName })}</Alert>}
         {item.hint && (
@@ -84,7 +85,7 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }:
                       <span className="font-semibold">{org.name}</span>
                       {org.inn && <span className="text-muted-foreground"> · {org.inn}</span>}
                     </span>
-                    <BindButton number={item.number} orgId={org.orgId} label={t('bind')} />
+                    <BindButton number={item.number} orgId={org.orgId} label={t(visitor ? 'bindVisitor' : 'bind')} visitor={visitor !== null} />
                   </li>
                 ))}
               </ul>
@@ -98,6 +99,7 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }:
               </form>
               <form action={spamAction}>
                 <input type="hidden" name="number" value={item.number} />
+                {visitor && <input type="hidden" name="visitor" value="1" />}
                 <Button type="submit" variant="ghost" size="small">
                   {t('spam')}
                 </Button>

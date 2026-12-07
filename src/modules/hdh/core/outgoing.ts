@@ -139,7 +139,8 @@ export const replyChannelsImpl: ReplyChannels & {
         .limit(1)
     )[0];
     if (group) {
-      if (group.aiPostedOn || input.visibility !== 'org') return null;
+      // Уточняющий вопрос в группу не уходит (кнопки нажал бы любой участник) и единственный ответ в группе не тратит.
+      if (input.answer.clarify || group.aiPostedOn || input.visibility !== 'org') return null;
       const queued = await replyChannelsImpl.enqueueReplyTx(tx, { ticketId: input.ticketId, authorId: input.authorId, messageId: input.messageId, threadId: last.threadId, locale: input.locale, visibility: 'org', ...(input.orgId ? { orgId: input.orgId } : {}), answer: { ...input.answer, group: true } });
       if (queued) await tx.update(ticketChannelLinks).set({ aiPostedOn: sql`now()` }).where(eq(ticketChannelLinks.linkId, group.linkId));
       return queued;

@@ -78,11 +78,15 @@ function cleanPage(value: string | null | undefined): string | null {
  * адреса, проверка "не робот" пройдена (без ключей проверка выключена; сервис не ответил: отказ, как у ответа справки).
  * Токен возвращается один раз.
  */
-export async function startVisitorSession(input: unknown, guard: { ip: string | null; ipHash: string; rateKey: string }, now: Date = new Date()): Promise<{ token: string }> {
+export async function startVisitorSession(input: unknown, guard: { ip: string | null; ipHash: string | null; rateKey: string }, now: Date = new Date()): Promise<{ token: string }> {
   const data = parse(startInput, input);
   if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
-  if (await ipBlockedTx(SYSTEM, guard.ipHash, now)) throw new HdhError('visitor_blocked');
-  if (!(await consumeRateLimit(guard.rateKey, RATE_RULES.visitorSessionPerIp)).allowed) throw new HdhError('rate_limited');
+  // Адрес посетителя неизвестен (прокси не передал заголовок): общий ключ закрыл бы чат всем сразу, поэтому предел
+  // адреса и "Спам" не применяются, остаются проверка "не робот" и пределы вопросов (проверка C4).
+  if (guard.ipHash) {
+    if (await ipBlockedTx(SYSTEM, guard.ipHash, now)) throw new HdhError('visitor_blocked');
+    if (!(await consumeRateLimit(guard.rateKey, RATE_RULES.visitorSessionPerIp)).allowed) throw new HdhError('rate_limited');
+  } else console.warn('Чат на сайте: адрес посетителя неизвестен, предел сессий с адреса не применяется (проверьте CLIENT_IP_HEADER)');
   if ((await getBotCheck().verify(data.botToken ?? null, guard.ip)) !== 'passed') throw new HdhError('bot_check');
   const { token } = await createSessionTx(SYSTEM, { name: data.name, phone: data.phone, locale: data.locale, ipHash: guard.ipHash, page: cleanPage(data.page) }, now);
   return { token };
@@ -131,6 +135,8 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
     await wakeAutomation();
     return { bot: null };
   }
+  // Канал выключен (CH-20): чат-бот больше не отвечает и новых обращений нет; разговор с сотрудником выше продолжается.
+  if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
   if (session.turns.length + 2 > VISITOR_TURNS_MAX) throw new HdhError('turns_full');
   const asked = await publicAskFromChat({ question: data.text, locale: session.locale }, { rateKey: guard.rateKey }, guard.answerDeps);
   const at = now.toISOString();
@@ -186,6 +192,7 @@ async function summary(session: VisitorSessionRow): Promise<{ lines: SummaryLine
 export async function visitorHandoff(token: string, now: Date = new Date()): Promise<{ number: number }> {
   const session = await sessionOf(token, now);
   if (session.handedOffOn) return { number: await numberOf(session.ticketId) };
+  if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
   const guest = await resolveChannelSender({ kind: 'webchat', externalId: session.sessionId, displayName: session.name });
   if (guest.state !== 'guest') throw new HdhError('session_closed');
   const { lines, questions } = await summary(session);

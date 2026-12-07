@@ -1882,6 +1882,7 @@
           "channel": {
             "account_created": "Kanal ulandi",
             "account_changed": "Kanal yoqildi yoki o'chirildi",
+            "visitor_blocked": "Saytdagi chat tashrif buyuruvchisining manzili 30 kunga yopildi (\"Spam\")",
             "phone_matched": "Kanal telefon raqami bo'yicha aniqlandi",
             "group_linked": "Telegram guruhi tashkilotga bog'landi",
             "group_unlinked": "Telegram guruhi tashkilotdan uzildi",
@@ -3197,7 +3198,7 @@
         "cancel": "Bekor qilish",
         "site": {
           "title": "Saytdagi chat",
-          "text": "Smartup sayti tashrifchilari kirishsiz ochiq ma'lumotnoma bo'yicha chat-botga savol beradi va kerak bo'lsa xodimni chaqiradi. Murojaatlar \"Aniqlanmaganlar\" ga tushadi.",
+          "text": "Smartup sayti tashrif buyuruvchilari kirishsiz ochiq ma'lumotnoma bo'yicha chat-botga savol beradi va kerak bo'lsa xodimni chaqiradi. Murojaatlar \"Aniqlanmaganlar\"ga tushadi.",
           "connect": "Saytdagi chatni ulash",
           "connected": "Saytdagi chat ulangan. Uni quyidagi kanallar ro'yxatida yoqish yoki o'chirish mumkin.",
           "defaultName": "Smartup sayti"
@@ -3334,7 +3335,9 @@
           "bound": "Xat bog'landi, yuboruvchiga taklif ketdi.",
           "boundNoInvite": "Xat bog'landi, lekin taklif yuborilmadi. Murojaatdagi \"Yuboruvchini taklif qilish\" tugmasi bilan takrorlang.",
           "notClient": "Murojaat yuboruvchiga xatsiz yopildi.",
-          "spam": "Murojaat yopildi, manzil spamga qo'shildi: undan keladigan keyingi xatlar murojaat bo'lmaydi."
+          "spam": "Murojaat yopildi, manzil spamga qo'shildi: undan keladigan keyingi xatlar murojaat bo'lmaydi.",
+          "boundVisitor": "Murojaat tashkilotga bog'landi. Tashrif buyuruvchining chati yakunlandi, aloqa telefon orqali.",
+          "spamVisitor": "Murojaat spam sifatida yopildi. Tashrif buyuruvchi manzilidan yangi chatlar 30 kunga yopildi."
         },
         "errors": {
           "forbidden": "Rolingiz bu amalga ruxsat bermaydi.",
@@ -3345,11 +3348,13 @@
         },
         "addressOwned": "Bu manzil portal mijoziga tegishli, lekin xat DMARC tekshiruvidan o'tmadi: uni soxtalashtirgan bo'lishlari mumkin. Mijozdan aniqlamaguncha uni spam deb belgilamang va bog'lamang.",
         "siteChat": "Saytdagi chat",
-        "visitor": "Tashrifchi: {name}, telefon {phone}",
+        "visitor": "Tashrif buyuruvchi: {name}, telefon {phone}",
         "visitorPage": "Sayt sahifasi: {page}",
         "visitorHint": "Ehtimol: {name}, {org}. Telefon mos keldi, shaxsi tasdiqlanmagan",
         "bindDue": "{time} gacha bog'lang",
-        "bindLate": "Bog'lash muddati o'tdi: {time}"
+        "bindLate": "Bog'lash muddati o'tdi: {time}",
+        "onlyNumberVisitor": "Sayt tashrif buyuruvchisi varaq ochiq ekan, xodim bilan chatda yozishadi. Bog'lash yoki \"Bu mijoz emas\" uning chatini yakunlaydi: keyin aloqa faqat telefon orqali.",
+        "bindVisitor": "Bog'lash"
       },
       "tag": "Teg",
       "anyTag": "Barcha teglar",
@@ -7010,7 +7015,7 @@
       },
       "live": "Jonli chat",
       "typing": "Mijoz yozmoqda",
-      "visitor": "Sayt tashrifchisi"
+      "visitor": "Sayt tashrif buyuruvchisi"
     }
   },
   "auth": {
@@ -7983,22 +7988,22 @@
     },
     "site": {
       "summary": {
-        "title": "Sayt tashrifchisining chat-bot bilan suhbati",
-        "visitor": "Tashrifchi: {name}, telefon {phone} (shaxsi tasdiqlanmagan)",
+        "title": "Sayt tashrif buyuruvchisining chat-bot bilan suhbati",
+        "visitor": "Tashrif buyuruvchi: {name}, telefon {phone} (shaxsi tasdiqlanmagan)",
         "page": "Sayt sahifasi: {page}",
         "question": "Savol: {text}",
         "answered": "Chat-bot quyidagi maqolalar asosida javob berdi: {articles}",
         "noAnswer": "Chat-bot javob topmadi",
         "options": "Chat-bot maqolalarni taklif qildi: {articles}",
         "limited": "Chat-botga savollar chegarasi tugadi",
-        "helped": "Tashrifchi belgiladi: yordam berdi",
-        "notHelped": "Tashrifchi belgiladi: yordam bermadi",
-        "reason": "Tashrifchi xodimni so'radi",
+        "helped": "Tashrif buyuruvchi belgiladi: yordam berdi",
+        "notHelped": "Tashrif buyuruvchi belgiladi: yordam bermadi",
+        "reason": "Tashrif buyuruvchi xodimni so'radi",
         "ticketTitle": "Saytdagi chat: {name}"
       },
       "chat": {
         "title": "Smartup qo'llab-quvvatlash bilan chat",
-        "intro": "Savol bering: javob Smartup ma'lumotnomasidan topiladi. Yordam bermasa, qo'llab-quvvatlash xodimini chaqiring.",
+        "intro": "Savol bering, men Smartup ma'lumotnomasidan javob qidiraman. Yordam bermasa, qo'llab-quvvatlash xodimini chaqiring.",
         "name": "Sizga qanday murojaat qilaylik",
         "phone": "Telefon",
         "phoneHint": "Xalqaro ko'rinishda, masalan +998 90 123 45 67. Chatdan chiqsangiz, xodim shu raqamga qo'ng'iroq qiladi.",
@@ -8008,7 +8013,7 @@
         "off": "Saytdagi chat hozir o'chirilgan. Javobni Smartup ma'lumotnomasidan topish mumkin.",
         "helpLink": "Smartup ma'lumotnomasini ochish",
         "you": "Siz",
-        "bot": "Tez, ma'lumotnoma chat-boti",
+        "bot": "Tez · AI-yordamchi",
         "support": "Smartup qo'llab-quvvatlash xizmati",
         "message": "Savolingiz",
         "send": "Yuborish",
@@ -8034,11 +8039,14 @@
         },
         "bar": {
           "waitingStaff": "Bo'sh xodimni kutyapmiz, u shu yerda ulanadi.",
-          "staffLater": "Xodimlar hozir liniyada emas. Ish vaqtida sizga qo'ng'iroq qilamiz.",
+          "staffLater": "Xodimlar hozir liniyada emas. Javob ish vaqtida keladi: varaq ochiq bo'lsa shu yerda yoki telefoningizga qo'ng'iroq orqali.",
           "staffInChat": "Qo'llab-quvvatlash xodimi chatda.",
-          "async": "Bu varaq ochiq ekan, xodim shu yerda javob beradi. Uni yopsangiz, qo'ng'iroq qilamiz.",
+          "async": "Bu varaq ochiq ekan, xodim shu yerda javob beradi. Uni yopsangiz, xodim qo'ng'iroq qilishi mumkin.",
           "typing": "Smartup qo'llab-quvvatlash xizmati yozmoqda"
-        }
+        },
+        "loading": "Chat yuklanmoqda...",
+        "files": "Xabarga fayl biriktirilgan. Uni bu chatda ochib bo'lmaydi, xodim uni boshqa yo'l bilan yuboradi.",
+        "phonePlaceholder": "+998 90 123 45 67"
       }
     }
   }

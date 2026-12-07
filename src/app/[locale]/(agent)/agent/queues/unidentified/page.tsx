@@ -20,7 +20,7 @@ export const generateMetadata = localizedTitle('agent.queues.unidentified.title'
 
 type Search = { number?: string; q?: string; page?: string; done?: string; error?: string };
 
-const DONE = ['bound', 'boundNoInvite', 'notClient', 'spam'] as const;
+const DONE = ['bound', 'boundNoInvite', 'boundVisitor', 'notClient', 'spam', 'spamVisitor'] as const;
 const ERRORS = ['forbidden', 'not_found', 'transition_refused', 'invalid_input'] as const;
 
 export default async function UnidentifiedPage({ searchParams }: { searchParams: Promise<Search> }) {

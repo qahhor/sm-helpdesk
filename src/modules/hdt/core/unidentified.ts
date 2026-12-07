@@ -60,7 +60,8 @@ export async function bindTicketTx(actor: StaffActor, number: number, orgId: str
     await tx.insert(ticketEvents).values({ orgId, ticketId: ticket.ticketId, kind: 'bound', actorType: 'staff', actorId: actor.userId, payload: { orgId }, isInternal: true });
     await writeAudit(tx, { action: 'ticket.bound', objectType: 'ticket', objectId: ticket.ticketId, orgId, diff: { from: SERVICE_ORG_ID, to: orgId } });
     // Сроки перед клиентом начинаются после привязки (веха C4, ТЗ 19.18, решение 85; миграция 0275).
-    await refreshSla(tx, ticket.ticketId, new Date());
+    // Отметки нарушения, поставленные до привязки, снимаются: срок перед клиентом считается заново (проверка C4).
+    await refreshSla(tx, ticket.ticketId, new Date(), { firstResponseBreachedOn: null, resolutionBreachedOn: null });
     return { ticketId: ticket.ticketId, authorId: row.authorId, description: row.description, moduleId: row.moduleId };
   });
 }

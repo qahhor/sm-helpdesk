@@ -17,12 +17,14 @@ import {
   languageSitemap,
   publicArticleLinks,
   publicArticlePage,
+  publicAskFromChat,
   publicAskQuestion,
   publicFeed,
   publicFeedResponse,
   publicHome,
   publicPrepareAnswer,
   publicPublishedArticle,
+  publicRateFromChat,
   publicReadAnswer,
   publicRelease,
   publicReleaseFeed,
@@ -140,6 +142,21 @@ export const leakRedirectPaths = (articleNumber: number) => ({ byArticle: `/kb/l
  * напрямую) и опрос. Отдано читателю всё: итог вопроса со статьями и состояние ответа с блоками и источниками.
  * Посетитель: функции api/public.ts, адрес для предела частоты свой на каждый вызов. Клиент: api/answer.ts.
  */
+/**
+ * Ответ чат-бота на сайте (веха C4, CH-54): тот же ответ справки от актора public, вопрос из чата посетителя и его
+ * оценка. Отдано посетителю: итог вопроса и состояние ответа.
+ */
+async function chatAnswerFlow(locale: Locale, probe: LeakProbe): Promise<string> {
+  const system = { type: 'system', job: 'kb.answer' } as const;
+  return answer(async () => {
+    const asked = await publicAskFromChat({ question: `Как найти ${probe.phrase}`, locale }, { rateKey: `leak-probe:${randomUUID()}` });
+    if (asked.status !== 'pending') return asked;
+    await publicPrepareAnswer(system, asked.answerId);
+    await publicRateFromChat({ answerId: asked.answerId, pollToken: asked.pollToken, helpful: true });
+    return [asked, await publicReadAnswer({ answerId: asked.answerId, pollToken: asked.pollToken })];
+  });
+}
+
 async function answerFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, zone: LeakZone): Promise<string> {
   const question = { question: `Как найти ${probe.phrase}`, locale };
   const system = { type: 'system', job: 'kb.answer' } as const;
@@ -226,6 +243,8 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicAskQuestion', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
   { name: 'publicPrepareAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
   { name: 'publicReadAnswer', zone: 'public', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'public') },
+  { name: 'publicAskFromChat', zone: 'public', fetch: (_actor, locale, probe) => chatAnswerFlow(locale, probe) },
+  { name: 'publicRateFromChat', zone: 'public', fetch: (_actor, locale, probe) => chatAnswerFlow(locale, probe) },
   { name: 'askQuestion и readAnswer', zone: 'help', fetch: (actor, locale, probe) => answerFlow(actor, locale, probe, 'help') },
   // --- Веха K3, поток Г, задача Г2: лента /kb/feed.xml (api/public.ts). Путь без цели: свежие публичные копии языка. Ответ
   // маршрута проверяется целиком (заголовки и XML), тексты канала подставляет маршрут. ---

@@ -56,7 +56,7 @@ export async function handleVisitorSession(request: Request): Promise<Response> 
   if ('denied' in json) return json.denied;
   const ip = clientIp(request.headers);
   try {
-    const { token } = await startVisitorSession(json.body, { ip, ipHash: visitorIpHash(ipBucket(ip)), rateKey: ipRateKey('visitor-session:ip', request.headers) });
+    const { token } = await startVisitorSession(json.body, { ip, ipHash: ip ? visitorIpHash(ipBucket(ip)) : null, rateKey: ipRateKey('visitor-session:ip', request.headers) });
     return Response.json({ token }, { status: 201, headers: NO_STORE });
   } catch (error) {
     return problem(error);

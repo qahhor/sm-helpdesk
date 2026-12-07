@@ -78,6 +78,9 @@ export function useBotToken(siteKey: string | undefined, locale: Locale): { requ
   }, [siteKey, locale]);
 
   const setSlot = useCallback((el: HTMLDivElement | null) => {
+    // Новое место (форма показана заново, например "Начать новый чат"): виджет старого места уже удалён вместе с ним,
+    // поэтому рисуется новый, а не сбрасывается старый (проверка C4).
+    if (el !== slot.current) widget.current = null;
     slot.current = el;
   }, []);
   return { request, setSlot };

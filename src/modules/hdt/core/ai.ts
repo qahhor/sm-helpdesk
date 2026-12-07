@@ -159,7 +159,9 @@ export async function aiReplyLimitTx(tx: Tx, ticketId: string): Promise<number> 
     .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.authorType, 'client')))
     .orderBy(sql`${ticketMessages.createdOn} desc`)
     .limit(1);
-  const source = last?.source ?? (await tx.select({ source: tickets.source }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.source;
+  // Обращение из онлайн-чата остаётся чатом, откуда бы клиент ни писал дальше (портал или виджет): предел чата.
+  const own = (await tx.select({ source: tickets.source }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1))[0]?.source;
+  const source = own === 'chat' ? 'chat' : (last?.source ?? own);
   return aiReplyLimitOf(await readSettingTx(tx, AI_REPLY_LIMITS_SETTING), aiReplyChannelOf(source));
 }
 

@@ -26,7 +26,12 @@ async function run(form: FormData, action: (staff: StaffContext, number: number)
 }
 
 export async function bindAction(form: FormData): Promise<void> {
-  await run(form, async (staff, number) => ((await bindTicket(staff, { number, orgId: text(form, 'orgId') })).invited ? 'bound' : 'boundNoInvite'));
+  // Посетитель сайта (веха C4): приглашения нет, итог свой.
+  const visitor = text(form, 'visitor') === '1';
+  await run(form, async (staff, number) => {
+    const { invited } = await bindTicket(staff, { number, orgId: text(form, 'orgId') });
+    return visitor ? 'boundVisitor' : invited ? 'bound' : 'boundNoInvite';
+  });
 }
 
 export async function notClientAction(form: FormData): Promise<void> {
@@ -41,7 +46,7 @@ export async function spamAction(form: FormData): Promise<void> {
     const ticket = await getAgentTicket(staff, number);
     await markSpam(staff, number);
     // Посетитель сайта (веха C4, решение 8): новые сессии с его адреса закрыты 30 дней.
-    if (ticket) await markVisitorSpam(staff, ticket.ticketId);
-    return 'spam';
+    const visitor = ticket ? await markVisitorSpam(staff, ticket.ticketId) : false;
+    return visitor ? 'spamVisitor' : 'spam';
   });
 }

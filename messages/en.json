@@ -1882,6 +1882,7 @@
           "channel": {
             "account_created": "Channel connected",
             "account_changed": "Channel turned on or off",
+            "visitor_blocked": "Website chat visitor address blocked for 30 days (\"Spam\")",
             "phone_matched": "Channel identified by phone number",
             "group_linked": "Telegram group linked to an organization",
             "group_unlinked": "Telegram group unlinked",
@@ -3111,7 +3112,7 @@
         "done": {
           "status": "Channel state changed.",
           "telegram": "The Telegram bot is connected.",
-          "site": "Site chat is connected."
+          "site": "Website chat is connected."
         },
         "errors": {
           "forbidden": "Only the portal administrator changes channel accounts.",
@@ -3196,10 +3197,10 @@
         "confirmDisable": "Turn off",
         "cancel": "Cancel",
         "site": {
-          "title": "Site chat",
-          "text": "Smartup site visitors ask the chat bot about the open help without signing in and call a support agent when needed. Their requests go to \"Unidentified\".",
-          "connect": "Connect site chat",
-          "connected": "Site chat is connected. Turn it on or off in the channel list below.",
+          "title": "Website chat",
+          "text": "Smartup website visitors ask the chat bot about the open help without signing in and call a support agent when needed. Their requests go to \"Unidentified\".",
+          "connect": "Connect website chat",
+          "connected": "Website chat is connected. Turn it on or off in the channel list below.",
           "defaultName": "Smartup site"
         }
       }
@@ -3334,7 +3335,9 @@
           "bound": "The email is linked, and the sender got an invitation.",
           "boundNoInvite": "The email is linked, but the invitation was not sent. Retry it with \"Invite the sender\" in the request.",
           "notClient": "The request is closed without an email to the sender.",
-          "spam": "The request is closed and the address is marked as spam: its next emails will not become requests."
+          "spam": "The request is closed and the address is marked as spam: its next emails will not become requests.",
+          "boundVisitor": "The request is linked to the organization. The visitor chat has ended, contact by phone.",
+          "spamVisitor": "The request is closed as spam. New chats from the visitor address are blocked for 30 days."
         },
         "errors": {
           "forbidden": "Your role does not allow this action.",
@@ -3344,12 +3347,14 @@
           "other": "That did not work. Try again."
         },
         "addressOwned": "This address belongs to a portal client, but the email did not pass the DMARC check: it may be forged. Do not mark it as spam or link it until you confirm with the client.",
-        "siteChat": "Site chat",
+        "siteChat": "Website chat",
         "visitor": "Visitor: {name}, phone {phone}",
         "visitorPage": "Site page: {page}",
         "visitorHint": "Possibly: {name}, {org}. The phone matched, identity not confirmed",
         "bindDue": "Link by {time}",
-        "bindLate": "Linking deadline passed: {time}"
+        "bindLate": "Linking deadline passed: {time}",
+        "onlyNumberVisitor": "The website visitor chats with an agent while the tab is open. Linking or \"Not a client\" ends their chat: after that, contact is by phone only.",
+        "bindVisitor": "Link"
       },
       "tag": "Tag",
       "anyTag": "All tags",
@@ -7010,7 +7015,7 @@
       },
       "live": "Live chat",
       "typing": "Client is typing",
-      "visitor": "Site visitor"
+      "visitor": "Website visitor"
     }
   },
   "auth": {
@@ -7983,7 +7988,7 @@
     },
     "site": {
       "summary": {
-        "title": "Site visitor conversation with the chat bot",
+        "title": "Website visitor conversation with the chat bot",
         "visitor": "Visitor: {name}, phone {phone} (identity not confirmed)",
         "page": "Site page: {page}",
         "question": "Question: {text}",
@@ -7994,21 +7999,21 @@
         "helped": "The visitor marked: helped",
         "notHelped": "The visitor marked: did not help",
         "reason": "The visitor asked for a support agent",
-        "ticketTitle": "Site chat: {name}"
+        "ticketTitle": "Website chat: {name}"
       },
       "chat": {
         "title": "Chat with Smartup support",
-        "intro": "Ask a question: the answer comes from the Smartup help. If it does not help, call a support agent.",
+        "intro": "Ask a question and I will look for the answer in the Smartup help. If it does not help, call a support agent.",
         "name": "Your name",
         "phone": "Phone",
         "phoneHint": "In international format, for example +998 90 123 45 67. An agent calls you back on it if you leave the chat.",
         "start": "Start chat",
         "starting": "Starting...",
         "privacy": "Only Smartup support agents see your name and phone. Questions to the chat bot are handled by AI using the open help.",
-        "off": "Site chat is turned off right now. You can find the answer in the Smartup help.",
+        "off": "Website chat is turned off right now. You can find the answer in the Smartup help.",
         "helpLink": "Open the Smartup help",
         "you": "You",
-        "bot": "Tez, the help chat bot",
+        "bot": "Tez · AI assistant",
         "support": "Smartup support",
         "message": "Your question",
         "send": "Send",
@@ -8034,11 +8039,14 @@
         },
         "bar": {
           "waitingStaff": "Waiting for a free agent, they will join here.",
-          "staffLater": "Agents are not online right now. We will call you back during working hours.",
+          "staffLater": "Agents are not online right now. The answer comes during working hours: here while this tab is open, or by a call to your phone.",
           "staffInChat": "A support agent is in the chat.",
-          "async": "An agent will answer here while this tab is open. If you close it, we will call you back.",
+          "async": "An agent will answer here while this tab is open. If you close it, the agent may call you back.",
           "typing": "Smartup support is typing"
-        }
+        },
+        "loading": "Loading the chat...",
+        "files": "A file is attached to the message. It cannot be opened in this chat, the agent will send it another way.",
+        "phonePlaceholder": "+998 90 123 45 67"
       }
     }
   }

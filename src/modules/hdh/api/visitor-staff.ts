@@ -34,7 +34,7 @@ export async function siteVisitors(ctx: StaffContext, guestUserIds: string[]): P
 export async function markVisitorSpam(ctx: StaffContext, ticketId: string): Promise<boolean> {
   requireStaff(ctx);
   if (ctx.actor.staffRole === 'product') throw new HdhError('forbidden');
-  return markSpamTx(SYSTEM, ticketId);
+  return markSpamTx(SYSTEM, ticketId, ctx.actor.userId);
 }
 
 /** Ночная очистка сессий посетителей (решение 11 плана C4). Только система. */

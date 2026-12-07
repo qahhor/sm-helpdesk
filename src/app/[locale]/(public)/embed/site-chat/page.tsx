@@ -42,6 +42,9 @@ const KEYS = [
   'limited',
   'closed',
   'restart',
+  'loading',
+  'files',
+  'phonePlaceholder',
 ] as const;
 
 export default async function SiteChatPage() {

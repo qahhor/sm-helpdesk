@@ -52,6 +52,9 @@ export type SiteChatLabels = {
   handedOff: string;
   closed: string;
   restart: string;
+  loading: string;
+  files: string;
+  phonePlaceholder: string;
   errors: Record<'bot_check' | 'rate_limited' | 'visitor_blocked' | 'invalid_input' | 'turns_full' | 'session_closed' | 'other', string>;
 };
 
@@ -115,6 +118,7 @@ export function SiteChat({
   const [rated, setRated] = useState<Record<string, true>>({});
   const { request: botRequest, setSlot: botSlot } = useBotToken(botSiteKey, locale);
   const polled = useRef(new Set<string>());
+  const input = useRef<HTMLTextAreaElement | null>(null);
 
   const request = useCallback(
     (path: string, init: RequestInit = {}) => fetch(path, { ...init, cache: 'no-store', headers: { ...(init.headers as Record<string, string> | undefined), authorization: `Visitor ${token ?? ''}` } }),
@@ -197,6 +201,8 @@ export function SiteChat({
       });
       if (response.ok) {
         writeToken(((await response.json()) as { token: string }).token);
+        // Форма начала исчезла: фокус в поле вопроса (проверка C4).
+        window.setTimeout(() => input.current?.focus(), 0);
         return;
       }
       const code = await errorCode(response);
@@ -223,7 +229,16 @@ export function SiteChat({
       await load();
       return;
     }
-    setError(response ? await errorCode(response) : 'other');
+    if (response?.status === 404) {
+      // Срок сессии вышел: снова форма начала чата (проверка C4).
+      writeToken(null);
+      setView(null);
+      return;
+    }
+    const code = response ? await errorCode(response) : 'other';
+    if (code === 'session_closed') await load();
+    else if (code === 'site_chat_off') setOff(true);
+    else setError(code);
   }
 
   async function handoff() {
@@ -231,12 +246,23 @@ export function SiteChat({
     setError(null);
     const response = await request('/api/chat/visitor-handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => null);
     setBusy(false);
-    if (response?.ok) await load();
-    else setError(response ? await errorCode(response) : 'other');
+    if (response?.ok) {
+      await load();
+      return;
+    }
+    if (response?.status === 404) {
+      writeToken(null);
+      setView(null);
+      return;
+    }
+    const code = response ? await errorCode(response) : 'other';
+    if (code === 'site_chat_off') setOff(true);
+    else setError(code);
   }
 
   async function rate(answerId: string, helped: boolean) {
     setRated((all) => ({ ...all, [answerId]: true }));
+    input.current?.focus();
     await request('/api/chat/visitor-rate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ answerId, helped }) }).catch(() => null);
   }
 
@@ -273,7 +299,7 @@ export function SiteChat({
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor="site-chat-phone">{labels.phone}</Label>
-            <Input id="site-chat-phone" name="phone" type="tel" required maxLength={40} autoComplete="tel" placeholder="+998 90 123 45 67" aria-describedby="site-chat-phone-hint" />
+            <Input id="site-chat-phone" name="phone" type="tel" required maxLength={40} autoComplete="tel" placeholder={labels.phonePlaceholder} aria-describedby="site-chat-phone-hint" />
             <p id="site-chat-phone-hint" className="text-xs text-muted-foreground">
               {labels.phoneHint}
             </p>
@@ -293,14 +319,29 @@ export function SiteChat({
     );
   }
 
-  const state = view?.state ?? 'bot';
+  if (!view) {
+    // Токен есть, состояние ещё не прочитано (или нет связи): без формы и кнопок, которые могли бы не совпасть с ним.
+    return (
+      <section className="flex flex-col gap-3" aria-labelledby="site-chat-title" aria-busy="true">
+        <h1 id="site-chat-title" className="text-lg font-semibold">
+          {labels.title}
+        </h1>
+        <p role="status" className="text-secondary-foreground">
+          {labels.loading}
+        </p>
+      </section>
+    );
+  }
+  const state = view.state;
+  // Оценка из реплик сессии: после перезагрузки кнопки не появляются снова (проверка C4).
+  const ratedIds = new Set([...Object.keys(rated), ...view.turns.flatMap((t) => (t.kind === 'rating' ? [t.answerId] : []))]);
   const lastBot = [...(view?.turns ?? [])].reverse().find((t): t is BotTurn => t.kind === 'bot');
   return (
     <section className="flex flex-col gap-3" aria-labelledby="site-chat-title" data-site-chat-state={state}>
       <h1 id="site-chat-title" className="text-lg font-semibold">
         {labels.title}
       </h1>
-      <ol className="flex flex-col gap-3" aria-label={labels.title}>
+      <ol className="flex flex-col gap-3" aria-label={labels.title} role="log" aria-live="polite">
         {(view?.turns ?? []).map((turn, index) => {
           if (turn.kind === 'rating') return null;
           if (turn.kind === 'visitor')
@@ -326,7 +367,7 @@ export function SiteChat({
                   }}
                   rating={
                     turn.answerId && state === 'bot' ? (
-                      rated[turn.answerId] ? (
+                      ratedIds.has(turn.answerId) ? (
                         <p className="text-sm text-secondary-foreground">{labels.thanks}</p>
                       ) : (
                         <div className="flex flex-wrap gap-2">
@@ -368,6 +409,7 @@ export function SiteChat({
               {m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.support}</span>}
               {m.authorType === 'client' && <span className="sr-only">{labels.you}: </span>}
               <span className="whitespace-pre-wrap break-words">{m.body}</span>
+              {m.files > 0 && m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.files}</span>}
             </li>
           ))}
       </ol>
@@ -382,7 +424,14 @@ export function SiteChat({
       {state === 'closed' ? (
         <div className="flex flex-col gap-2">
           <p className="text-secondary-foreground">{labels.closed}</p>
-          <Button type="button" variant="secondary" onClick={() => writeToken(null)}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setError(null);
+              writeToken(null);
+            }}
+          >
             {labels.restart}
           </Button>
         </div>
@@ -397,9 +446,10 @@ export function SiteChat({
             <Label htmlFor="site-chat-text" className="sr-only">
               {labels.message}
             </Label>
-            <Textarea id="site-chat-text" name="text" required maxLength={2000} rows={3} onInput={typing} placeholder={labels.message} />
+            <Textarea ref={input} id="site-chat-text" name="text" required maxLength={2000} rows={3} onInput={typing} placeholder={labels.message} />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={busy}>
+              {/* aria-disabled, а не disabled: фокус остаётся на кнопке во время отправки (проверка C4). */}
+              <Button type="submit" aria-disabled={busy} onClick={(event) => busy && event.preventDefault()}>
                 {labels.send}
               </Button>
               {state === 'bot' && (

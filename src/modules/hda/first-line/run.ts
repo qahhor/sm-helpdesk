@@ -258,7 +258,7 @@ async function decide(system: SystemActor, t: FirstLineTicket, handoff: Handoff,
     return answer(system, t, chosen, out.introId, scoreOf.get(chosen.articleId)?.score ?? null, record, now);
   }
   const pair = out.clarifyBetween?.map((id) => known.get(id));
-  if (out.action === 'clarify' && pair && pair.length === 2 && pair.every((s) => s && s.invariantsOk) && pair[0]!.articleId !== pair[1]!.articleId && t.aiReplyCount < 2) {
+  if (out.action === 'clarify' && pair && pair.length === 2 && pair.every((s) => s && s.invariantsOk) && pair[0]!.articleId !== pair[1]!.articleId && t.aiReplyCount < t.aiReplyLimit - 1) {
     try {
       await postAiMessage(system, {
         ticketId: t.ticketId,

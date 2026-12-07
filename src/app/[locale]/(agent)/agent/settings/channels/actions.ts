@@ -108,7 +108,8 @@ export async function connectWhatsAppAction(_previous: CreateChannelState, form:
   const staff = await requireStaffActor({ roles: ['admin'] });
   try {
     const created = await connectWhatsApp(staff, { name: text(form, 'name'), phoneNumberId: text(form, 'phoneNumberId'), wabaId: text(form, 'wabaId'), displayPhone: text(form, 'displayPhone') });
-    refresh();
+    // Без обновления страницы: иначе раздел сразу покажет подключённый номер, и адрес вебхука (виден один раз) пропадёт.
+    // Администратор переходит дальше ссылкой "Продолжить", когда перенёс адрес в кабинет Meta.
     return { created: { webhookPath: created.webhookPath } };
   } catch (error) {
     return { error: codeOf(error) };

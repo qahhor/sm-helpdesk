@@ -1,9 +1,10 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import type { ClientContext } from '@/modules/hdu/api';
-import { createWhatsAppLinkCode } from '@/modules/hdu/api/whatsapp';
-import { channelAccounts } from '../schema';
+import { releaseWaitingTx } from '@/modules/hdn/api/outbox';
+import { createWhatsAppLinkCode, unlinkWhatsApp } from '@/modules/hdu/api/whatsapp';
+import { channelAccounts, channelThreads } from '../schema';
 import { getWhatsApp } from '../whatsapp';
 
 // Модуль hdh, слой api: привязка WhatsApp из профиля клиента (веха C5; ТЗ 19.8, CH-16; план C5, решение 2). Ссылка
@@ -26,4 +27,23 @@ export async function startWhatsAppLink(ctx: ClientContext): Promise<{ url: stri
   const created = await createWhatsAppLinkCode(ctx);
   if ('error' in created) return created;
   return { url: `https://wa.me/${phone}?text=${encodeURIComponent(`SMARTUP ${created.code}`)}` };
+}
+
+/**
+ * Отвязка WhatsApp из профиля (CH-16): привязка снимается, личный диалог WhatsApp больше не считается диалогом этого
+ * клиента, ждущие окна ответы ему не уйдут (их текст есть в портале и в письме). false: привязки не было.
+ */
+export async function unlinkOwnWhatsAppEverywhere(ctx: ClientContext): Promise<boolean> {
+  if (!(await unlinkWhatsApp(ctx))) return false;
+  const userId = ctx.actor.userId;
+  await withActor(SYSTEM, async (tx) => {
+    const accounts = tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number'));
+    const threads = await tx
+      .update(channelThreads)
+      .set({ userId: null })
+      .where(and(eq(channelThreads.userId, userId), eq(channelThreads.kind, 'private'), inArray(channelThreads.accountId, accounts)))
+      .returning({ threadId: channelThreads.threadId });
+    for (const thread of threads) await releaseWaitingTx(tx, thread.threadId, { max: 0, maxAgeDays: 0 });
+  });
+  return true;
 }

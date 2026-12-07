@@ -1,4 +1,4 @@
-import { getFormatter, getTranslations } from 'next-intl/server';
+import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getEnv } from '@/env';
 import { getDates } from '@/i18n/dates';
 import { WA_CATEGORIES, whatsappOverview } from '@/modules/hdh/api/whatsapp-admin';
@@ -21,6 +21,9 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
   const format = await getFormatter();
   const overview = await whatsappOverview(staff);
   const templates = overview.connected ? await whatsappTemplates(staff) : [];
+  const locale = await getLocale();
+  // Категория Meta подписью на языке экрана; неизвестная как есть.
+  const category = (code: string) => (c.has(`categories.${code}`) ? c(`categories.${code}`) : code);
   const money = (usd: number) => format.number(usd, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
   return (
     <Card data-whatsapp-section="">
@@ -42,6 +45,8 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
               address: ce('test.address'),
               copy: ce('test.copy'),
               copied: ce('test.copied'),
+              continue: c('connect.continue'),
+              continueHref: `/${locale}/agent/settings/channels`,
               errors: { invalid_input: c('connect.invalid'), forbidden: ce('errors.forbidden'), stale_session: ce('errors.stale_session') },
             }}
           />
@@ -66,7 +71,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
                   {templates.map((t) => (
                     <li key={`${t.name}-${t.locale}`} className="flex flex-wrap justify-between gap-2 py-2">
                       <span>
-                        <code>{t.name}</code> · {t.locale} · {t.category}
+                        <code>{t.name}</code> · {t.locale} · {category(t.category.toLowerCase())}
                       </span>
                       <span className={t.status === 'APPROVED' ? 'text-success-on-bg' : 'text-muted-foreground'}>
                         {t.status === 'APPROVED' ? c('templates.approved') : c('templates.notApproved', { status: t.status })} · {d.dateTime(t.syncedOn)}
@@ -78,14 +83,14 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
             </section>
             <section className="flex flex-col gap-2" aria-labelledby="wa-usage">
               <h3 id="wa-usage" className="font-semibold">
-                {c('usage.title', { month: overview.month.slice(0, 7) })}
+                {c('usage.title', { month: d.month(new Date(`${overview.month}T00:00:00Z`), 'UTC') })}
               </h3>
               {overview.usage.length === 0 ? (
                 <p className="text-sm text-secondary-foreground">{c('usage.empty')}</p>
               ) : (
                 <ul className="flex flex-col text-sm" data-wa-usage="">
                   {overview.usage.map((u) => (
-                    <li key={u.category}>{c('usage.row', { category: u.category, count: u.count, cost: money(u.cost) })}</li>
+                    <li key={u.category}>{c('usage.row', { category: category(u.category), count: u.count, cost: money(u.cost) })}</li>
                   ))}
                 </ul>
               )}
@@ -101,10 +106,10 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
                   <Label htmlFor="wa-limit">{c('billing.limit')}</Label>
                   <Input id="wa-limit" name="limit" type="number" min={0} step="0.01" defaultValue={overview.limit ?? ''} />
                 </div>
-                {WA_CATEGORIES.map((category) => (
-                  <div key={category} className="flex flex-col gap-1">
-                    <Label htmlFor={`wa-price-${category}`}>{c('billing.price', { category })}</Label>
-                    <Input id={`wa-price-${category}`} name={category} type="number" min={0} max={10} step="0.0001" required defaultValue={overview.prices[category]} />
+                {WA_CATEGORIES.map((code) => (
+                  <div key={code} className="flex flex-col gap-1">
+                    <Label htmlFor={`wa-price-${code}`}>{c('billing.price', { category: category(code) })}</Label>
+                    <Input id={`wa-price-${code}`} name={code} type="number" min={0} max={10} step="0.0001" required defaultValue={overview.prices[code]} />
                   </div>
                 ))}
               </div>

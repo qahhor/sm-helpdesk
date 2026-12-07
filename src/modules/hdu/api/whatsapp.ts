@@ -31,7 +31,7 @@ export async function consumeWhatsAppLink(code: string, sender: { externalId: st
   const result = await consumeLinkCode(hashToken(parsed.data), sender, 'whatsapp');
   if (result === 'invalid' || result === 'taken') return { status: result };
   const locale = result.locale ?? 'ru';
-  if (result.email) queueMail({ to: result.email, kind: 'whatsapp-linked', ...whatsappLinkedMail(locale, { number: sender.externalId, url: `${getEnv().HUB_URL}/${locale}/settings/channels` }) });
+  if (result.email) queueMail({ to: result.email, kind: 'whatsapp-linked', ...whatsappLinkedMail(locale, { number: sender.externalId, url: `${getEnv().HUB_URL}/${locale}/settings#whatsapp` }) });
   return { status: 'linked', userName: result.userName, locale: result.locale };
 }
 

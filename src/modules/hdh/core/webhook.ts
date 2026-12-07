@@ -2,6 +2,7 @@ import 'server-only';
 import type { SystemActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { readLimited } from '@/modules/hdc/api';
+import type { ChannelAccount, ChannelAdapter } from '../adapter';
 import { adapterFor } from '../adapters';
 import { WEBHOOK_BODY_MAX } from '../pref';
 import { accountByWebhookKey } from './accounts';
@@ -29,25 +30,44 @@ export async function receiveChannelWebhook(request: Request, key: string): Prom
   } catch {
     return notFound();
   }
-  // Тело с несколькими событиями (WhatsApp, веха C5) делится: каждое событие пишется своей строкой один раз.
-  const events = adapter.split ? adapter.split(raw) : [raw];
-  const ids = events.map((event) => adapter.eventId(event));
-  if (events.length === 0 || ids.some((id) => !id)) return adapter.split && events.length === 0 && isEmptyBatch(raw) ? ok() : notFound();
-  let fresh = 0;
-  for (const [i, event] of events.entries()) {
-    const occurredOn = adapter.parse(event)[0]?.occurredAt ?? null;
-    const inboundId = await insertInboundOnce(SYSTEM, account.accountId, ids[i] as string, event, occurredOn && !Number.isNaN(occurredOn.getTime()) ? occurredOn : null);
-    if (inboundId) fresh += 1;
-  }
+  if (adapter.split) return receiveBatch(adapter, account, raw);
+  const id = adapter.eventId(raw);
+  if (!id) return notFound();
+  const inboundId = await insertInboundOnce(SYSTEM, account.accountId, id, raw, occurredOf(adapter, raw));
   // Текст события в журнал не попадает: только аккаунт, число событий и признак повтора.
-  logEvent('info', 'channel.webhook', { accountId: account.accountId, events: events.length, duplicate: fresh === 0 });
+  logEvent('info', 'channel.webhook', { accountId: account.accountId, events: 1, duplicate: !inboundId });
   return ok();
+}
+
+/**
+ * Тело с несколькими событиями (WhatsApp, веха C5) делится: каждое событие пишется своей строкой один раз. Событие,
+ * которое портал не разбирает (реакция, стикер, неизвестный вид), пропускается и не роняет остальные: иначе канал
+ * повторяет всё тело. Подписанное тело с полем entry отвечает 200, даже если в нём нечего разбирать.
+ */
+async function receiveBatch(adapter: ChannelAdapter, account: ChannelAccount, raw: unknown): Promise<Response> {
+  if (!isBatch(raw)) return notFound();
+  const all = adapter.split?.(raw, account) ?? [];
+  let fresh = 0;
+  let kept = 0;
+  for (const event of all) {
+    const id = adapter.eventId(event);
+    if (!id) continue;
+    kept += 1;
+    if (await insertInboundOnce(SYSTEM, account.accountId, id, event, occurredOf(adapter, event))) fresh += 1;
+  }
+  logEvent('info', 'channel.webhook', { accountId: account.accountId, events: kept, skipped: all.length - kept, duplicate: kept > 0 && fresh === 0 });
+  return ok();
+}
+
+function occurredOf(adapter: ChannelAdapter, event: unknown): Date | null {
+  const occurredOn = adapter.parse(event)[0]?.occurredAt ?? null;
+  return occurredOn && !Number.isNaN(occurredOn.getTime()) ? occurredOn : null;
 }
 
 const ok = () => new Response(null, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 
-/** Подписанное тело без событий, которые портал разбирает (например, только изменения профиля): ответ 200, иначе канал повторяет. */
-function isEmptyBatch(raw: unknown): boolean {
+/** Тело с полем entry: подписанное тело канала, даже без событий, которые портал разбирает (изменения профиля). */
+function isBatch(raw: unknown): boolean {
   return typeof raw === 'object' && raw !== null && Array.isArray((raw as { entry?: unknown }).entry);
 }
 

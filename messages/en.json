@@ -772,16 +772,17 @@
         "phoneMatch": "Number {number} matches yours: you can write to support. For a full link press \"Link WhatsApp\".",
         "link": "Link WhatsApp",
         "unlink": "Unlink",
-        "unlinkedDone": "WhatsApp is unlinked.",
+        "unlinkedDone": "WhatsApp is unlinked, WhatsApp notifications are off. If the WhatsApp number matches the phone in your profile, a new message from it is again recognised by the number.",
         "consent": "Tell me in WhatsApp when my request has a reply",
-        "consentHint": "Only with your consent. You read the reply itself in the portal or in WhatsApp when you write to us. Request statuses come by email.",
+        "consentHint": "Only with your consent. The message only says that a reply exists; you read the reply itself in the portal. Request statuses come by email.",
         "consentNeedsLink": "Link WhatsApp first.",
         "consentSave": "Save",
         "consentSaved": "WhatsApp setting is saved.",
         "errors": {
           "unavailable": "WhatsApp is unavailable right now. Try later.",
           "rate_limited": "Too many link attempts. Try again in an hour."
-        }
+        },
+        "linkHint": "WhatsApp opens with a ready message. Send it as is: the code is valid for 10 minutes."
       }
     },
     "footer": {
@@ -2191,7 +2192,7 @@
             "failed": "Not delivered",
             "skipped": "Skipped",
             "read": "Read",
-            "waiting": "Waiting for the WhatsApp window"
+            "waiting": "Waiting for the WhatsApp 24-hour window"
           },
           "kinds": {
             "review": "On review",
@@ -3243,7 +3244,8 @@
             "displayPhone": "WhatsApp number with country code",
             "submit": "Connect WhatsApp",
             "created": "The number is connected. Enter this webhook address and the WHATSAPP_VERIFY_TOKEN verify code in the Meta dashboard. The address is shown once.",
-            "invalid": "Check the fields: IDs are digits, the number has a country code. Only one number can be connected."
+            "invalid": "Check the fields: IDs are digits, the number has a country code. Only one number can be connected.",
+            "continue": "Address is in Meta: continue"
           },
           "templates": {
             "title": "Message templates",
@@ -3256,7 +3258,7 @@
           "usage": {
             "title": "Spend for {month}",
             "empty": "No paid messages this month.",
-            "row": "{category}: {count} messages, {cost}",
+            "row": "{category}: {count, plural, one {# message} other {# messages}}, {cost}",
             "noLimit": "Total {spent}. No limit set: set one before launch.",
             "ofLimit": "Total {spent} of {limit}. At the limit WhatsApp stops sending, clients get emails."
           },
@@ -3266,6 +3268,13 @@
             "limit": "Monthly spend limit, USD",
             "price": "Price of the {category} category, USD",
             "save": "Save prices and limit"
+          },
+          "categories": {
+            "service": "service",
+            "utility": "utility",
+            "marketing": "marketing",
+            "authentication": "authentication",
+            "unknown": "no category"
           }
         }
       }
@@ -3723,13 +3732,13 @@
           "account_disabled": "channel is off",
           "thread_blocked": "client is unreachable in this channel",
           "thread_closed": "conversation is closed",
-          "window_closed": "reply window is closed",
+          "window_closed": "the WhatsApp 24-hour window is closed",
           "ticket_private": "the request is private and is not posted to the group",
           "spend_limit": "monthly WhatsApp spend limit reached, the reply goes by email"
         },
         "window": {
-          "left": "WhatsApp window: {hours} h {minutes} min left",
-          "closed": "WhatsApp window closed: the client gets the \"reply available\" template and an email, the reply arrives when they write"
+          "left": "WhatsApp 24-hour window: {hours} h {minutes} min left",
+          "closed": "WhatsApp 24-hour window closed: the reply goes when the client writes. The client gets an email and, if the template is approved, a \"reply available\" message"
         }
       },
       "line": "Line: {line}",
@@ -4030,7 +4039,7 @@
           "read": "read",
           "failed": "delivery failed",
           "skipped": "not sent",
-          "waiting": "waiting for the WhatsApp window, the client got the template and an email"
+          "waiting": "waiting for the WhatsApp 24-hour window: goes when the client writes"
         },
         "failedHint": "The message was not delivered to the channel. The client sees the reply in the portal; choose another channel if needed."
       },
@@ -7566,7 +7575,7 @@
       "host_mark_stale": "Smartup Hub: no server resource marks for over 15 minutes (servers: {count}). Check the host-watch timer on the server.",
       "broadcast_stuck": "Smartup Hub: known problem updates not delivered to every recipient within 30 minutes: {count}.",
       "cdn_purge_failed": "Smartup Hub: help addresses that could not be purged from the Cloudflare cache after five attempts: {count}. The pages will update within 5 minutes.",
-      "whatsapp_spend": "WhatsApp: monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels."
+      "whatsapp_spend": "Smartup Hub: WhatsApp monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",
@@ -8061,8 +8070,8 @@
         "untitled": "untitled"
       },
       "aiClarify": "Please tell me which one is closer to your question:",
-      "waLinked": "WhatsApp is linked to the account of {name}. You will now see your requests and support replies here.",
-      "waLinkInvalid": "The link code did not match or has expired. Get a new one in the portal profile: Contact channels.",
+      "waLinked": "WhatsApp is linked to the account of {name}. Write here: messages go to your requests, support replies arrive here too.",
+      "waLinkInvalid": "The link code did not match or has expired. Get a new one in the portal profile, WhatsApp section.",
       "waLinkTaken": "This WhatsApp number is already linked to another account. Unlink it there or contact support.",
       "waHasAnswer": "There is a reply from Smartup support on your request {number}. Write to us here to read it."
     },

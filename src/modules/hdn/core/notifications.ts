@@ -158,6 +158,11 @@ async function prefChannels(tx: Tx, userId: string, kind: PrefKind): Promise<Cha
   return row ?? { email: true, telegram: true, whatsapp: false };
 }
 
+/** Согласие клиента на сообщения о своих обращениях в WhatsApp (веха C5, CH-35): в транзакции вызывающего. */
+export async function whatsappConsentTx(tx: Tx, userId: string): Promise<boolean> {
+  return (await prefChannels(tx, userId, 'own_tickets')).whatsapp;
+}
+
 /** Действует ли Telegram у пользователя: бот портала включён, привязка есть и бот не заблокирован. */
 async function telegramActive(userId: string): Promise<boolean> {
   return getTelegramBot().enabled && (await contacts().telegramLinked(userId));

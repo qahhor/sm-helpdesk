@@ -3,8 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isHdnError, readPrefs, saveIdeaMailPref, savePrefs } from '@/modules/hdn/api/notifications';
-import { startWhatsAppLink } from '@/modules/hdh/api/whatsapp-link';
-import { unlinkWhatsApp } from '@/modules/hdu/api/whatsapp';
+import { startWhatsAppLink, unlinkOwnWhatsAppEverywhere } from '@/modules/hdh/api/whatsapp-link';
 import { removeOwnPhone } from '@/modules/hdu/api/phones';
 import {
   isHduError,
@@ -124,7 +123,10 @@ export async function startWhatsAppLinkAction(): Promise<void> {
 export async function unlinkWhatsAppAction(): Promise<void> {
   const locale = await getLocale();
   const client = await requireClientActor();
-  await unlinkWhatsApp(client);
+  if (await unlinkOwnWhatsAppEverywhere(client)) {
+    const current = await readPrefs(client.actor);
+    if ('own' in current && current.own.whatsapp) await savePrefs(client.actor, { own: { ...current.own, whatsapp: false }, watched: { ...current.watched, whatsapp: false } });
+  }
   redirect(`/${locale}/settings?whatsapp=unlinked#whatsapp`);
 }
 

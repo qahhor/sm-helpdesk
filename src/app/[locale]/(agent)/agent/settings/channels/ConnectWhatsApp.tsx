@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { Alert } from '@/ui/components/alert';
+import { buttonVariants } from '@/ui/components/button';
 import { CopyButton } from '@/ui/components/copy-button';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -23,6 +24,8 @@ export type ConnectWhatsAppLabels = {
   address: string;
   copy: string;
   copied: string;
+  continue: string;
+  continueHref: string;
   errors: Record<string, string>;
 };
 
@@ -42,9 +45,12 @@ export function ConnectWhatsApp({ hubUrl, labels }: { hubUrl: string; labels: Co
             </code>
             <CopyButton text={address} label={labels.copy} copiedLabel={labels.copied} />
           </div>
+          <a href={labels.continueHref} className={buttonVariants({ size: 'small', className: 'self-start' })}>
+            {labels.continue}
+          </a>
         </div>
       )}
-      <div className="grid gap-3 tablet:grid-cols-2">
+      <div className="grid gap-3 tablet:grid-cols-2" hidden={address !== null}>
         <div className="flex flex-col gap-1">
           <Label htmlFor="wa-name">{labels.name}</Label>
           <Input id="wa-name" name="name" required maxLength={100} defaultValue={labels.defaultName} />
@@ -62,7 +68,7 @@ export function ConnectWhatsApp({ hubUrl, labels }: { hubUrl: string; labels: Co
           <Input id="wa-waba" name="wabaId" required maxLength={40} inputMode="numeric" />
         </div>
       </div>
-      <SubmitButton className="self-start">{labels.submit}</SubmitButton>
+      {!address && <SubmitButton className="self-start">{labels.submit}</SubmitButton>}
     </form>
   );
 }

@@ -93,6 +93,8 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
   const [active, setActive] = useState(0);
   const [fallbackNote, setFallbackNote] = useState(false);
   const [channelThreadId, setChannelThreadId] = useState(channels?.defaultThreadId ?? '');
+  // WhatsApp (веха C5, CH-32): остаток суточного окна у выбранного канала; поле выбора ссылается на подсказку.
+  const windowNote = channels?.options.find((option) => option.threadId === channelThreadId)?.note ?? null;
   const found = slash ? filterTemplates(templates, slash.query) : [];
 
   const onBodyChange = (value: string, caret: number) => {
@@ -305,7 +307,7 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             value={channelThreadId}
             onChange={(event) => setChannelThreadId(event.target.value)}
             data-channel-select=""
-            aria-describedby="composer-channel-hint"
+            aria-describedby={windowNote ? 'composer-channel-hint composer-window-note' : 'composer-channel-hint'}
           >
             <option value="">{labels.channel.portalOnly}</option>
             {channels.options.map((option) => (
@@ -318,9 +320,9 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             {labels.channel.portalAlways}
           </span>
           {/* WhatsApp (веха C5, CH-32): остаток суточного окна или что уйдёт после его закрытия. */}
-          {channels.options.find((option) => option.threadId === channelThreadId)?.note && (
-            <span className="text-sm text-secondary-foreground" data-window-note="" aria-live="polite">
-              {channels.options.find((option) => option.threadId === channelThreadId)?.note}
+          {windowNote && (
+            <span id="composer-window-note" className="text-sm text-secondary-foreground" data-window-note="" aria-live="polite">
+              {windowNote}
             </span>
           )}
         </div>

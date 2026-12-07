@@ -196,7 +196,7 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
     case 'wa_linked':
       return { text: t('waLinked', { name: notice.name }) };
     case 'wa_link_invalid':
-      return { text: t('waLinkInvalid'), link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/settings/channels` } };
+      return { text: t('waLinkInvalid'), link: { text: t('buttonPortal'), url: `${hubUrl}/${locale}/settings#whatsapp` } };
     case 'wa_link_taken':
       return { text: t('waLinkTaken') };
     case 'wa_has_answer':

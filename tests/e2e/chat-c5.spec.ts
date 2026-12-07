@@ -45,13 +45,13 @@ test('SC5: поле ответа показывает остаток окна Wh
   await expect(staff.locator('form[data-ready]').first()).toBeAttached();
   const select = staff.locator('[data-channel-select]');
   await select.selectOption({ label: 'WhatsApp: WhatsApp поддержки' });
-  await expect(staff.locator('[data-window-note]')).toContainText('Окно WhatsApp закрыто');
+  await expect(staff.locator('[data-window-note]')).toContainText('окно WhatsApp закрыто');
 
   // Клиент написал час назад: окно открыто, остаток около 23 часов.
   await dbRows(`update hdh_threads set last_inbound_on = now() - interval '1 hour' where thread_id = $1`, [thread!.thread_id]);
   await staff.reload();
   await expect(staff.locator('form[data-ready]').first()).toBeAttached();
   await staff.locator('[data-channel-select]').selectOption({ label: 'WhatsApp: WhatsApp поддержки' });
-  await expect(staff.locator('[data-window-note]')).toContainText(/Окно WhatsApp: осталось 2[23] ч/);
+  await expect(staff.locator('[data-window-note]')).toContainText(/окно WhatsApp: осталось 2[23] ч/);
   await staffContext.close();
 });

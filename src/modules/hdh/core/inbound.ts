@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
@@ -7,7 +7,7 @@ import { resolveLocale } from '@/i18n/resolve-locale';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, enqueue, rateKey, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { enqueueThreadTx, markThreadDeliveryTx, releaseWaitingTx, wakeOutbox } from '@/modules/hdn/api/outbox';
+import { enqueueThreadTx, markThreadDeliveryTx, releaseWaitingTx, waitThreadReplyTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import {
   appendChannelMessage,
   CHANNEL_FILES_MAX,
@@ -65,6 +65,7 @@ import {
 } from '../pref';
 import { channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 import { accountById } from './accounts';
+import { askForWindow } from './outgoing';
 import { monthOf, recordBillableTx, waLimit } from './usage';
 import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
 
@@ -160,11 +161,6 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   }
   // "Поделиться номером" (веха C1, CH-08, CH-15): до опознания, совпадение номера меняет привязку отправителя.
   if (ev.kind === 'contact') return runContact(ctx);
-  // Клиент написал в WhatsApp: окно открылось, ждущие ответы этого диалога снова в очереди (веха C5, SC5, шаг 4).
-  if (messaging.kind === 'whatsapp_number') {
-    const released = await withActor(system, (tx) => releaseWaitingTx(tx, thread.threadId, { max: WA_RELEASE_MAX, maxAgeDays: WA_WAIT_MAX_DAYS }));
-    if (released > 0) await wakeOutbox();
-  }
   // Код привязки из профиля (веха C5, план C5, решение 2): "SMARTUP <код>" со своего WhatsApp.
   if (messaging.kind === 'whatsapp_number' && ev.kind === 'text') {
     const code = WA_LINK_RE.exec((ev.text ?? '').trim())?.[1];
@@ -183,6 +179,13 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
     ...(ev.sender.displayName ? { displayName: ev.sender.displayName } : {}),
   });
   if (thread.userId !== found.userId) await setThreadUser(system, thread.threadId, found.userId);
+  // Клиент написал в WhatsApp: окно открылось, ждущие ответы этого диалога снова в очереди (веха C5, SC5, шаг 4).
+  // Пишет уже другой человек (отвязка, номер сменил владельца) или доступа нет: ждущие ответы не уходят никогда.
+  if (messaging.kind === 'whatsapp_number') {
+    const same = found.state !== 'none' && (thread.userId === null || thread.userId === found.userId);
+    const released = await withActor(system, (tx) => releaseWaitingTx(tx, thread.threadId, { max: same ? WA_RELEASE_MAX : 0, maxAgeDays: WA_WAIT_MAX_DAYS }));
+    if (released > 0) await wakeOutbox();
+  }
   if (found.state === 'none') {
     const tell = (await consumeRateLimit(`channel:no-access:${thread.threadId}`, RATE_RULES.channelDisabledNotice)).allowed;
     return finish(ctx, 'ignored', tell ? [{ notice: 'no_access' }] : []);
@@ -271,8 +274,8 @@ async function ensureThread(system: SystemActor, accountId: string, ev: InboundE
   return withActor(system, async (tx) => {
     const [row] = await tx
       .insert(channelThreads)
-      .values({ accountId, kind: ev.threadKind, externalId: ev.threadExternalId, lastInboundOn: sql`now()` })
-      .onConflictDoUpdate({ target: [channelThreads.accountId, channelThreads.externalId], set: { lastInboundOn: sql`now()` } })
+      .values({ accountId, kind: ev.threadKind, externalId: ev.threadExternalId, lastInboundOn: inboundMoment(ev) })
+      .onConflictDoUpdate({ target: [channelThreads.accountId, channelThreads.externalId], set: { lastInboundOn: sql`greatest(${channelThreads.lastInboundOn}, excluded.last_inbound_on)` } })
       .returning();
     if (!row) throw new Error('hdh: диалог не создан');
     // Отправитель снова пишет: канал снова доставляет в этот диалог (Telegram доставляет, только если бот не заблокирован).
@@ -283,6 +286,12 @@ async function ensureThread(system: SystemActor, accountId: string, ev: InboundE
     return row;
   });
 }
+
+/**
+ * Последнее сообщение клиента по времени канала, не позже текущего: суточное окно WhatsApp (веха C5) идёт от
+ * сообщения, а не от разбора, который мог задержаться. Порядок разбора событий не важен: берётся позднее.
+ */
+const inboundMoment = (ev: InboundEvent) => (Number.isNaN(ev.occurredAt.getTime()) ? sql`now()` : sql`least(now(), ${ev.occurredAt.toISOString()}::timestamptz)`);
 
 async function setThreadUser(system: SystemActor, threadId: string, userId: string): Promise<void> {
   await withActor(system, (tx) => tx.update(channelThreads).set({ userId }).where(and(eq(channelThreads.threadId, threadId), eq(channelThreads.kind, 'private'))));
@@ -311,11 +320,19 @@ const localeOf = (sender: { locale: Locale | null } | null): Locale => sender?.l
  */
 const GROUP_RAW = sql`case when coalesce(${channelInbound.raw} #>> '{message,chat,type}', ${channelInbound.raw} #>> '{my_chat_member,chat,type}', ${channelInbound.raw} #>> '{callback_query,message,chat,type}', 'private') in ('group', 'supergroup', 'channel') then jsonb_build_object('update_id', ${channelInbound.raw} -> 'update_id') else ${channelInbound.raw} end`;
 
+/**
+ * Код привязки WhatsApp ("SMARTUP <код>", веха C5) не остаётся в сыром событии ни на каком пути: выключенный канал,
+ * предел, старое событие. Остальные события как есть.
+ */
+const scrubWaCode = (raw: SQL) =>
+  sql`case when ${raw} ->> 'wa' = 'message' and ${raw} #>> '{message,text,body}' ~* ${WA_LINK_SQL} then jsonb_set(${raw}, '{message,text,body}', '"SMARTUP"'::jsonb, false) else ${raw} end`;
+const WA_LINK_SQL = '^\\s*SMARTUP\\s+[A-Za-z0-9_-]{43}\\s*$';
+
 async function finishRow(system: SystemActor, row: Row, result: InboundResult): Promise<InboundResult> {
   await withActor(system, (tx) =>
     tx
       .update(channelInbound)
-      .set({ processedOn: sql`now()`, result, ...(result === 'message' ? {} : { raw: GROUP_RAW }) })
+      .set({ processedOn: sql`now()`, result, ...(result === 'message' ? {} : { raw: scrubWaCode(GROUP_RAW) }) })
       .where(and(eq(channelInbound.inboundId, row.inboundId), isNull(channelInbound.processedOn))),
   );
   return result;
@@ -333,7 +350,7 @@ async function finish(
   const wrote = await withActor(ctx.system, async (tx) => {
     const locked = (await tx.select({ processedOn: channelInbound.processedOn }).from(channelInbound).where(eq(channelInbound.inboundId, ctx.row.inboundId)).limit(1).for('update'))[0];
     if (!locked || locked.processedOn) return false;
-    await tx.update(channelInbound).set({ processedOn: sql`now()`, result, threadId: ctx.thread.threadId }).where(eq(channelInbound.inboundId, ctx.row.inboundId));
+    await tx.update(channelInbound).set({ processedOn: sql`now()`, result, threadId: ctx.thread.threadId, raw: scrubWaCode(sql`${channelInbound.raw}`) }).where(eq(channelInbound.inboundId, ctx.row.inboundId));
     if (alsoDone.length > 0)
       await tx
         .update(channelInbound)
@@ -351,10 +368,13 @@ async function finish(
 async function applyDelivery(system: SystemActor, account: ChannelAccount, ev: InboundEvent): Promise<void> {
   const delivery = ev.delivery;
   if (!delivery) return;
-  await withActor(system, async (tx) => {
+  // Окно закрылось между отправкой и доставкой (WhatsApp 131047 в состоянии failed): ответ ждёт окна, как при отказе
+  // в ответ на отправку, и клиенту уходит шаблон "есть ответ".
+  const windowClosed = account.kind === 'whatsapp_number' && delivery.status === 'failed' && delivery.reason === '131047';
+  const waiting = await withActor(system, async (tx) => {
     const ref = (
       await tx
-        .select({ outboxId: channelMessageRefs.outboxId })
+        .select({ outboxId: channelMessageRefs.outboxId, threadId: channelThreads.threadId, lastInboundOn: channelThreads.lastInboundOn, userId: channelThreads.userId })
         .from(channelMessageRefs)
         .innerJoin(channelThreads, eq(channelThreads.threadId, channelMessageRefs.threadId))
         .where(
@@ -367,10 +387,19 @@ async function applyDelivery(system: SystemActor, account: ChannelAccount, ev: I
         )
         .limit(1)
     )[0];
-    if (ref?.outboxId) await markThreadDeliveryTx(tx, ref.outboxId, delivery.status, delivery.reason);
+    if (!ref?.outboxId) return null;
+    const row = windowClosed ? await waitThreadReplyTx(tx, ref.outboxId) : null;
+    if (row) return { row, thread: { threadId: ref.threadId, lastInboundOn: ref.lastInboundOn, userId: ref.userId } };
+    await markThreadDeliveryTx(tx, ref.outboxId, delivery.status, delivery.reason);
+    return null;
   });
+  if (waiting) await askForWindow(waiting.row, waiting.thread);
+  if (waiting) await wakeOutbox();
   // Платное доставленное сообщение WhatsApp (веха C5, CH-34): учёт и предупреждение администратору на 80% и 100%.
-  if (account.kind === 'whatsapp_number' && delivery.status === 'delivered' && delivery.billable === true) await countBillable(system, account.accountId, delivery.category ?? 'unknown');
+  // Только сообщения этого номера (чужие отсеяны при приёме) и один раз на сообщение: повтор задачи не считает снова.
+  if (account.kind === 'whatsapp_number' && delivery.status === 'delivered' && delivery.billable === true) {
+    if ((await consumeRateLimit(`wa-billable:${account.accountId}:${delivery.externalMessageId}`, RATE_RULES.channelEventOnce)).allowed) await countBillable(system, account.accountId, delivery.category ?? 'unknown');
+  }
 }
 
 /** Учёт платного сообщения и сигнал администратору на порогах предела, один раз за месяц на порог. */

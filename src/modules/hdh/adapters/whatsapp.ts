@@ -1,6 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { logEvent } from '@/lib/log';
+import { noProtoKeys } from '@/lib/no-proto';
 import type { ChannelAccount, ChannelAdapter, InboundEvent, OutboundMessage, SendResult } from '../adapter';
 import { getWhatsApp, type WaSendBody, WhatsAppError } from '../whatsapp';
 
@@ -68,10 +69,9 @@ const body = z.object({
                 .object({
                   metadata: z.object({ phone_number_id: z.string().max(40) }).optional(),
                   contacts: z.array(z.object({ wa_id: z.string().max(40), profile: z.object({ name: z.string().max(200).optional() }).optional() })).optional(),
-                  messages: z.array(z.unknown()).optional(),
-                  statuses: z.array(z.unknown()).optional(),
-                })
-                .passthrough(),
+                  messages: z.array(noProtoKeys(z.unknown())).optional(),
+                  statuses: z.array(noProtoKeys(z.unknown())).optional(),
+                }),
             }),
           )
           .max(100),
@@ -80,15 +80,19 @@ const body = z.object({
     .max(100),
 });
 
-/** Тело вебхука на отдельные события. Неизвестные виды и поля без сообщений пропускаются. */
-export function splitWhatsAppBody(raw: unknown): Single[] {
+/**
+ * Тело вебхука на отдельные события. Неизвестные виды и поля без сообщений пропускаются; события другого номера
+ * (phone_number_id не номер аккаунта) не берутся: ни сообщения, ни учёт платных доставок.
+ */
+export function splitWhatsAppBody(raw: unknown, ownPhoneNumberId: string | null): Single[] {
   const parsed = body.safeParse(raw);
-  if (!parsed.success) return [];
+  if (!parsed.success || !ownPhoneNumberId) return [];
   const out: Single[] = [];
   for (const entry of parsed.data.entry)
     for (const change of entry.changes) {
       if (change.field !== 'messages') continue;
       const phoneNumberId = change.value.metadata?.phone_number_id ?? '';
+      if (phoneNumberId !== ownPhoneNumberId) continue;
       for (const item of change.value.messages ?? []) {
         const m = message.safeParse(item);
         if (!m.success) continue;
@@ -173,7 +177,9 @@ export function whatsappBody(out: OutboundMessage): WaSendBody {
         ...(out.template.params.length > 0 ? { components: [{ type: 'body', parameters: out.template.params.map((text) => ({ type: 'text', text })) }] } : {}),
       },
     };
-  const text = out.link ? `${out.text}\n\n${out.link.text}: ${out.link.url}` : out.text;
+  // Ссылка на портал строкой в конце: при обрезке длинного ответа режется текст, а не ссылка.
+  const tail = out.link ? `\n\n${out.link.text}: ${out.link.url}` : '';
+  const withLink = (max: number) => `${cut(out.text, Math.max(max - Array.from(tail).length, 1))}${tail}`;
   const buttons = (out.buttons ?? []).slice(0, BUTTONS_MAX);
   if (buttons.length > 0)
     return {
@@ -181,12 +187,12 @@ export function whatsappBody(out: OutboundMessage): WaSendBody {
       type: 'interactive',
       interactive: {
         type: 'button',
-        body: { text: cut(text, BUTTON_BODY_MAX) },
+        body: { text: withLink(BUTTON_BODY_MAX) },
         action: { buttons: buttons.map((b) => ({ type: 'reply', reply: { id: b.data, title: cut(b.text, BUTTON_TITLE_MAX) } })) },
       },
       ...(out.replyToExternalId ? { context: { message_id: out.replyToExternalId } } : {}),
     };
-  return { to, type: 'text', text: { body: cut(text, TEXT_MAX), preview_url: false }, ...(out.replyToExternalId ? { context: { message_id: out.replyToExternalId } } : {}) };
+  return { to, type: 'text', text: { body: withLink(TEXT_MAX), preview_url: false }, ...(out.replyToExternalId ? { context: { message_id: out.replyToExternalId } } : {}) };
 }
 
 const phoneNumberIdOf = (account: ChannelAccount): string | null => (typeof account.config.phoneNumberId === 'string' && /^[0-9]{1,40}$/.test(account.config.phoneNumberId) ? account.config.phoneNumberId : null);
@@ -209,7 +215,7 @@ export const whatsappAdapter: ChannelAdapter = {
     const api = getWhatsApp();
     return api.enabled && api.checkSignature(raw, req.headers.get('x-hub-signature-256'));
   },
-  split: splitWhatsAppBody,
+  split: (raw, account) => splitWhatsAppBody(raw, phoneNumberIdOf(account)),
   confirm(params: URLSearchParams): string | null {
     const challenge = params.get('hub.challenge');
     if (params.get('hub.mode') !== 'subscribe' || !challenge || !/^[0-9A-Za-z_-]{1,100}$/.test(challenge)) return null;

@@ -17,6 +17,7 @@ const PREFIX_GROUP: Record<string, AuditGroupKey> = {
   session: 'people',
   org: 'people',
   telegram: 'people',
+  whatsapp: 'people',
   retention: 'people',
   kb: 'knowledge',
   solution: 'knowledge',

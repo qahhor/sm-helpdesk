@@ -769,19 +769,20 @@
         "intro": "Smartup qo'llab-quvvatlashiga WhatsApp orqali yozing. Bog'lash u yerda murojaatlaringizni ko'rsatadi; raqamni WhatsApp o'zi tasdiqlaydi.",
         "notLinked": "WhatsApp bog'lanmagan.",
         "linked": "{number} raqami {date} dan bog'langan.",
-        "phoneMatch": "{number} raqami sizniki bilan mos keldi: qo'llab-quvvatlashga yozish mumkin. To'liq bog'lash uchun \"WhatsApp ni bog'lash\" ni bosing.",
-        "link": "WhatsApp ni bog'lash",
+        "phoneMatch": "{number} raqami sizniki bilan mos keldi: qo'llab-quvvatlashga yozish mumkin. To'liq bog'lash uchun \"WhatsAppni bog'lash\" ni bosing.",
+        "link": "WhatsAppni bog'lash",
         "unlink": "Uzish",
-        "unlinkedDone": "WhatsApp uzildi.",
-        "consent": "Murojaatim bo'yicha javob borligini WhatsApp ga yuboring",
-        "consentHint": "Faqat roziligingiz bilan. Javobning o'zini portalda yoki bizga yozganingizda WhatsApp da o'qiysiz. Murojaat holatlari xat orqali keladi.",
-        "consentNeedsLink": "Avval WhatsApp ni bog'lang.",
+        "unlinkedDone": "WhatsApp uzildi, WhatsAppdagi bildirishnomalar o'chirildi. WhatsApp raqami profildagi telefon bilan mos kelsa, undan kelgan yangi xabar yana raqam bo'yicha aniqlanadi.",
+        "consent": "Murojaatim bo'yicha javob borligini WhatsAppga yuboring",
+        "consentHint": "Faqat roziligingiz bilan. Xabar faqat javob borligini aytadi; javobning o'zini portalda o'qiysiz. Murojaat holatlari xat orqali keladi.",
+        "consentNeedsLink": "Avval WhatsAppni bog'lang.",
         "consentSave": "Saqlash",
         "consentSaved": "WhatsApp sozlamasi saqlandi.",
         "errors": {
           "unavailable": "WhatsApp hozir mavjud emas. Keyinroq urinib ko'ring.",
           "rate_limited": "Bog'lash urinishlari juda ko'p. Bir soatdan keyin urinib ko'ring."
-        }
+        },
+        "linkHint": "WhatsApp tayyor xabar bilan ochiladi. Uni o'zgartirmasdan yuboring: kod 10 daqiqa amal qiladi."
       }
     },
     "footer": {
@@ -2191,7 +2192,7 @@
             "failed": "Yetkazilmadi",
             "skipped": "O'tkazib yuborildi",
             "read": "O'qildi",
-            "waiting": "WhatsApp oynasini kutmoqda"
+            "waiting": "WhatsApp sutkalik oynasini kutmoqda"
           },
           "kinds": {
             "review": "Tekshiruvda",
@@ -3243,7 +3244,8 @@
             "displayPhone": "Mamlakat kodi bilan WhatsApp raqami",
             "submit": "WhatsApp ni ulash",
             "created": "Raqam ulandi. Ushbu vebhuk manzilini va WHATSAPP_VERIFY_TOKEN tekshiruv kodini Meta kabinetida ko'rsating. Manzil bir marta ko'rsatiladi.",
-            "invalid": "Maydonlarni tekshiring: identifikatorlar raqamlardan, raqam mamlakat kodi bilan. Faqat bitta raqam ulanadi."
+            "invalid": "Maydonlarni tekshiring: identifikatorlar raqamlardan, raqam mamlakat kodi bilan. Faqat bitta raqam ulanadi.",
+            "continue": "Manzil Metaga o'tkazildi: davom etish"
           },
           "templates": {
             "title": "Xabar shablonlari",
@@ -3266,6 +3268,13 @@
             "limit": "Oylik xarajat chegarasi, dollar",
             "price": "{category} toifasi narxi, dollar",
             "save": "Narxlar va chegarani saqlash"
+          },
+          "categories": {
+            "service": "xizmat",
+            "utility": "xizmat xabarlari",
+            "marketing": "marketing",
+            "authentication": "kirish kodlari",
+            "unknown": "toifasiz"
           }
         }
       }
@@ -3723,13 +3732,13 @@
           "account_disabled": "kanal o'chirilgan",
           "thread_blocked": "mijoz bu kanalda mavjud emas",
           "thread_closed": "suhbat yopilgan",
-          "window_closed": "javob oynasi yopilgan",
+          "window_closed": "WhatsApp sutkalik oynasi yopilgan",
           "ticket_private": "murojaat shaxsiy, guruhga yuborilmaydi",
           "spend_limit": "WhatsApp oylik xarajat chegarasiga yetildi, javob xat bilan ketadi"
         },
         "window": {
-          "left": "WhatsApp oynasi: {hours} soat {minutes} daqiqa qoldi",
-          "closed": "WhatsApp oynasi yopiq: mijozga \"javob bor\" shabloni va xat ketadi, javob mijoz yozganda keladi"
+          "left": "WhatsApp sutkalik oynasi: {hours} soat {minutes} daqiqa qoldi",
+          "closed": "WhatsApp sutkalik oynasi yopiq: javob mijoz yozganda ketadi. Mijozga xat va, shablon tasdiqlangan bo'lsa, \"javob bor\" xabari keladi"
         }
       },
       "line": "Liniya: {line}",
@@ -4030,7 +4039,7 @@
           "read": "o'qildi",
           "failed": "yetkazishda xato",
           "skipped": "yuborilmadi",
-          "waiting": "WhatsApp oynasini kutmoqda, mijozga shablon va xat ketdi"
+          "waiting": "WhatsApp sutkalik oynasini kutmoqda: mijoz yozganda ketadi"
         },
         "failedHint": "Kanalga xabar yetkazilmadi. Javob mijozga portalda ko'rinadi, kerak bo'lsa boshqa kanalni tanlang."
       },
@@ -7566,7 +7575,7 @@
       "host_mark_stale": "Smartup Hub: server resurslari belgisi 15 daqiqadan ortiq yo'q (serverlar: {count}). Serverdagi host-watch taymerini tekshiring.",
       "broadcast_stuck": "Smartup Hub: 30 daqiqa ichida barcha oluvchilarga yetib bormagan ma'lum muammolar bo'yicha xabarnomalar: {count}.",
       "cdn_purge_failed": "Smartup Hub: besh urinishdan keyin Cloudflare keshidan tozalanmagan ma'lumotnoma manzillari: {count}. Sahifalar 5 daqiqa ichida yangilanadi.",
-      "whatsapp_spend": "WhatsApp: oylik xarajatlar chegaraning {count}% iga yetdi. 100% da WhatsApp xabar yuborishni to'xtatadi, mijozlar xat oladi. Chegara: Sozlamalar, Kanallar."
+      "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari chegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborishni to'xtatadi, mijozlar xat oladi. Chegara: Sozlamalar, Kanallar."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
@@ -8061,8 +8070,8 @@
         "untitled": "nomsiz"
       },
       "aiClarify": "Iltimos, aniqlashtiring, savolingizga qaysi biri yaqinroq:",
-      "waLinked": "WhatsApp {name} hisobiga bog'landi. Endi bu yerda murojaatlaringiz va qo'llab-quvvatlash javoblarini ko'rasiz.",
-      "waLinkInvalid": "Bog'lash kodi mos kelmadi yoki eskirgan. Portal profilida yangisini oling: Aloqa kanallari.",
+      "waLinked": "WhatsApp {name} hisobiga bog'landi. Shu yerga yozing: xabarlar murojaatlaringizga tushadi, qo'llab-quvvatlash javoblari shu yerga keladi.",
+      "waLinkInvalid": "Bog'lash kodi mos kelmadi yoki eskirgan. Portal profilida, WhatsApp bo'limida yangisini oling.",
       "waLinkTaken": "Bu WhatsApp raqami boshqa hisobga bog'langan. Uni o'sha yerda uzing yoki qo'llab-quvvatlashga murojaat qiling.",
       "waHasAnswer": "{number} murojaatingiz bo'yicha Smartup qo'llab-quvvatlash xizmatidan javob bor. Uni o'qish uchun shu yerga yozing."
     },

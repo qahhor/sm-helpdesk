@@ -35,10 +35,13 @@ export async function WhatsAppSection({
         </p>
         <div className="flex flex-wrap gap-2">
           {own?.verified !== 'linked' && (
-            <form action={startWhatsAppLinkAction}>
-              <Button type="submit" size="small">
+            <form action={startWhatsAppLinkAction} className="flex flex-col gap-1">
+              <Button type="submit" size="small" className="self-start" aria-describedby="wa-link-hint">
                 {t('link')}
               </Button>
+              <p id="wa-link-hint" className="text-xs text-muted-foreground">
+                {t('linkHint')}
+              </p>
             </form>
           )}
           {linked && (
@@ -51,10 +54,12 @@ export async function WhatsAppSection({
         </div>
         <form action={saveWhatsAppConsentAction} className="flex flex-col gap-2 border-t border-border pt-3">
           <label className="inline-flex min-h-control items-center gap-3 text-sm">
-            <input type="checkbox" name="consent" defaultChecked={consent} disabled={!linked} className="size-5 accent-primary" />
+            <input type="checkbox" name="consent" defaultChecked={consent && Boolean(linked)} disabled={!linked} aria-describedby="wa-consent-hint" className="size-5 accent-primary" />
             {t('consent')}
           </label>
-          <p className="text-xs text-muted-foreground">{linked ? t('consentHint') : t('consentNeedsLink')}</p>
+          <p id="wa-consent-hint" className="text-xs text-muted-foreground">
+            {linked ? t('consentHint') : t('consentNeedsLink')}
+          </p>
           {linked && (
             <Button type="submit" size="small" variant="secondary" className="self-start">
               {t('consentSave')}

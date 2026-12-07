@@ -20,6 +20,7 @@ export {
   type ThreadItem,
   threadDeliveryStates,
   undeliveredMessages,
+  waitThreadReplyTx,
   wakeOutbox,
 } from '../core/outbox';
 export { TELEGRAM_TEMPLATES } from '../core/telegram-text';

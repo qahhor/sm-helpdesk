@@ -100,11 +100,6 @@ export type ThreadItem = {
   locale?: Locale;
 };
 
-/**
- * Окно канала снова открыто (WhatsApp: клиент написал, веха C5, SC5): ждущие ответы диалога возвращаются в очередь по
- * порядку, не больше max последних и не старше maxAgeDays; остальные пропускаются (они есть в портале и в письме).
- * Возвращает число выпущенных.
- */
 /** Есть ли в диалоге сообщение бота этого вида по обращению после момента since (WhatsApp: шаблон "есть ответ"). */
 export async function threadNoticeSinceTx(tx: Tx, input: { threadId: string; ticketId: string; notice: string; since: Date | null }): Promise<boolean> {
   const rows = await tx
@@ -123,6 +118,11 @@ export async function threadNoticeSinceTx(tx: Tx, input: { threadId: string; tic
   return rows.length > 0;
 }
 
+/**
+ * Окно канала снова открыто (WhatsApp: клиент написал, веха C5, SC5): ждущие ответы диалога возвращаются в очередь по
+ * порядку, не больше max последних и не старше maxAgeDays; остальные пропускаются (они есть в портале и в письме).
+ * max 0: все ждущие пропускаются (написал уже другой человек, отвязка). Возвращает число выпущенных.
+ */
 export async function releaseWaitingTx(tx: Tx, threadId: string, opts: { max: number; maxAgeDays: number }): Promise<number> {
   const waiting = await tx
     .select({ outboxId: outbox.outboxId, createdOn: outbox.createdOn })
@@ -133,7 +133,7 @@ export async function releaseWaitingTx(tx: Tx, threadId: string, opts: { max: nu
   if (waiting.length === 0) return 0;
   const border = Date.now() - opts.maxAgeDays * 86_400_000;
   const fresh = waiting.filter((w) => w.createdOn.getTime() >= border);
-  const release = fresh.slice(-opts.max).map((w) => w.outboxId);
+  const release = opts.max > 0 ? fresh.slice(-opts.max).map((w) => w.outboxId) : [];
   const drop = waiting.map((w) => w.outboxId).filter((id) => !release.includes(id));
   if (release.length > 0) await tx.update(outbox).set({ status: 'queued', nextAttemptOn: sql`now()`, lastError: null }).where(inArray(outbox.outboxId, release));
   if (drop.length > 0) await tx.update(outbox).set({ status: 'skipped', lastError: 'window_expired' }).where(inArray(outbox.outboxId, drop));
@@ -606,6 +606,19 @@ export async function markThreadDeliveryTx(tx: Tx, outboxId: string, status: 'se
     .where(and(eq(outbox.outboxId, outboxId), eq(outbox.recipientKind, 'thread'), inArray(outbox.status, allowedFrom[status])))
     .returning({ outboxId: outbox.outboxId });
   return changed.length > 0;
+}
+
+/**
+ * Канал сообщил о закрытом окне уже после отправки (WhatsApp: состояние failed с кодом 131047, веха C5): ответ
+ * сотрудника снова ждёт окна, а не считается неудачным. Строка не ответ или уже доставлена: null.
+ */
+export async function waitThreadReplyTx(tx: Tx, outboxId: string): Promise<{ ticketId: string | null; messageId: string | null; locale: string | null } | null> {
+  const [row] = await tx
+    .update(outbox)
+    .set({ status: 'waiting', lastError: 'window_closed' })
+    .where(and(eq(outbox.outboxId, outboxId), eq(outbox.recipientKind, 'thread'), eq(outbox.template, 'channel_reply'), inArray(outbox.status, ['queued', 'sent'])))
+    .returning({ ticketId: outbox.ticketId, messageId: outbox.messageId, locale: outbox.locale });
+  return row ?? null;
 }
 
 /** Состояние доставки ответов в канал по сообщениям обращения (CH-17): для ленты сотрудника, под его актором. */

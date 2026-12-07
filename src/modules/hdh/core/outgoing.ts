@@ -5,6 +5,7 @@ import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import type { AiChannelAnswer, ReplyChannels, ThreadOutboxRow, ThreadSender, ThreadSendOutcome } from '@/modules/hdc/api';
+import { whatsappConsentTx } from '@/modules/hdn/api/notifications';
 import { enqueueThreadTx, threadNoticeSinceTx } from '@/modules/hdn/api/outbox';
 import { messageForChannel, replyFilesForChannel } from '@/modules/hdt/api/channel-intake';
 import { channelOwnerInTx } from '@/modules/hdu/api/channel-senders';
@@ -30,20 +31,31 @@ const isMessaging = (kind: string): kind is MessagingKind => (MESSAGING_KINDS as
 
 // --- Суточное окно WhatsApp (веха C5; 19.8, SC5) ---
 
+/** Один шаблон "есть ответ" на диалог и обращение: две отправки одновременно не ставят второй (проверка C5). */
+const lockAnswerNoticeTx = (tx: Tx, threadId: string, ticketId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`hdh.wa_answer:${threadId}:${ticketId}`}, 0))`);
+
 /**
  * Шаблон "есть ответ" к ответу, который ждёт окна: один на обращение, пока клиент снова не написал (иначе каждый
- * ответ сотрудника вне окна стоил бы отдельного платного шаблона).
+ * ответ сотрудника вне окна стоил бы отдельного платного шаблона). Обращение не ведётся в этом диалоге (сотрудник
+ * выбрал личный диалог автора): шаблон только с согласия клиента на WhatsApp (CH-35), как у уведомления из портала.
  */
-async function askForWindow(row: ThreadOutboxRow, thread: { threadId: string; lastInboundOn: Date | null }): Promise<void> {
+export async function askForWindow(row: { ticketId: string | null; messageId: string | null; locale: string | null }, thread: { threadId: string; lastInboundOn: Date | null; userId: string | null }): Promise<void> {
   if (!row.ticketId || !row.messageId) return;
   const ticketId = row.ticketId;
   const reply = await messageForChannel(SYSTEM, row.messageId, ticketId);
   if (!reply) return;
   const number = reply.number;
   await withActor(SYSTEM, async (tx) => {
+    await lockAnswerNoticeTx(tx, thread.threadId, ticketId);
     if (await threadNoticeSinceTx(tx, { threadId: thread.threadId, ticketId, notice: 'wa_has_answer', since: thread.lastInboundOn })) return;
+    const linked = await tx
+      .select({ linkId: ticketChannelLinks.linkId })
+      .from(ticketChannelLinks)
+      .where(and(eq(ticketChannelLinks.ticketId, ticketId), eq(ticketChannelLinks.threadId, thread.threadId), eq(ticketChannelLinks.isActive, true)))
+      .limit(1);
+    if (linked.length === 0 && !(thread.userId && (await whatsappConsentTx(tx, thread.userId)))) return;
     const payload: ChannelNotice = { notice: 'wa_has_answer', number };
-    await enqueueThreadTx(tx, { channel: 'whatsapp', threadId: thread.threadId, template: 'channel_notice', payload: payload as unknown as Record<string, unknown>, ticketId, locale: (row.locale as 'ru' | 'uz' | 'en' | null) ?? 'ru' });
+    await enqueueThreadTx(tx, { channel: 'whatsapp', threadId: thread.threadId, template: 'channel_notice', payload: payload as unknown as Record<string, unknown>, ticketId, locale: row.locale === 'uz' || row.locale === 'en' ? row.locale : 'ru' });
   });
 }
 
@@ -83,7 +95,7 @@ const reasonOf = (accountStatus: string, threadStatus: string): UnavailableReaso
  * канал последнего сообщения клиента, если оно пришло из канала и канал доступен; иначе "только портал".
  */
 export async function replyChannelChoice(actor: StaffActor, input: { ticketId: string; authorId: string; lastClientFromChannel: boolean; visibility?: 'org' | 'private'; orgId?: string }): Promise<ReplyChannelChoice> {
-  return withActor(actor, async (tx) => {
+  const found = await withActor(actor, async (tx) => {
     const linked = await tx.select({ threadId: ticketChannelLinks.threadId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.isActive, true))).limit(50);
     const rows = await tx
       .select({ threadId: channelThreads.threadId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, lastInboundOn: channelThreads.lastInboundOn, kind: channelAccounts.kind, accountId: channelAccounts.accountId, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
@@ -96,37 +108,39 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
         ),
       )
       .limit(20);
-    // Предел расходов WhatsApp (веха C5, CH-34): канал недоступен с причиной, ответ уйдёт письмом.
-    const waAccount = rows.find((row) => row.kind === 'whatsapp_number')?.accountId;
-    const spendStop = waAccount ? await spendLimitReached(SYSTEM, waAccount, new Date()) : false;
-    const options = rows.flatMap((row): ReplyChannelOption[] => {
-      if (!isMessaging(row.kind)) return [];
-      // Группа, перепривязанная к другой организации, в поле ответа не предлагается (проверка C2).
-      if (row.threadKind === 'group' && (!input.orgId || row.threadOrgId !== input.orgId)) return [];
-      // Личное обращение в группу проекта не пишется (C-T6).
-      const reason =
-        reasonOf(row.accountStatus, row.threadStatus) ?? (row.threadKind === 'group' && input.visibility !== 'org' ? 'ticket_private' : null) ?? (row.kind === 'whatsapp_number' && spendStop ? 'spend_limit' : null);
-      const windowHours = isMessaging(row.kind) ? adapterFor(row.kind)?.capabilities.replyWindowHours : undefined;
-      const closes = windowHours && row.lastInboundOn ? new Date(row.lastInboundOn.getTime() + windowHours * 3_600_000) : null;
-      const left = closes ? Math.floor((closes.getTime() - Date.now()) / 60_000) : 0;
-      const window = windowHours ? { windowLeftMinutes: left > 0 ? left : null } : {};
-      const groupTitle = row.threadKind === 'group' ? (typeof row.settings.title === 'string' ? row.settings.title : '') : null;
-      return [{ threadId: row.threadId, channel: CHANNEL_OF_KIND[row.kind], accountName: row.accountName, available: reason === null, reason, ...window, ...(groupTitle !== null ? { groupTitle } : {}) }];
-    });
-    let defaultThreadId: string | null = null;
-    if (input.lastClientFromChannel) {
-      const last = (
-        await tx
-          .select({ threadId: channelMessageRefs.threadId })
-          .from(channelMessageRefs)
-          .where(and(eq(channelMessageRefs.ticketId, input.ticketId), eq(channelMessageRefs.direction, 'in')))
-          .orderBy(desc(channelMessageRefs.createdOn))
-          .limit(1)
-      )[0];
-      defaultThreadId = options.find((o) => o.threadId === last?.threadId && o.available)?.threadId ?? null;
-    }
-    return { options, defaultThreadId };
+    const last = input.lastClientFromChannel
+      ? (
+          await tx
+            .select({ threadId: channelMessageRefs.threadId })
+            .from(channelMessageRefs)
+            .where(and(eq(channelMessageRefs.ticketId, input.ticketId), eq(channelMessageRefs.direction, 'in')))
+            .orderBy(desc(channelMessageRefs.createdOn))
+            .limit(1)
+        )[0]
+      : undefined;
+    return { rows, lastThreadId: last?.threadId ?? null };
   });
+  const { rows, lastThreadId } = found;
+  // Предел расходов WhatsApp (веха C5, CH-34): канал недоступен с причиной, ответ уйдёт письмом. Считается после
+  // транзакции сотрудника: своя транзакция системы внутри чужой не открывается.
+  const waAccount = rows.find((row) => row.kind === 'whatsapp_number')?.accountId;
+  const spendStop = waAccount ? await spendLimitReached(SYSTEM, waAccount, new Date()) : false;
+  const options = rows.flatMap((row): ReplyChannelOption[] => {
+    if (!isMessaging(row.kind)) return [];
+    // Группа, перепривязанная к другой организации, в поле ответа не предлагается (проверка C2).
+    if (row.threadKind === 'group' && (!input.orgId || row.threadOrgId !== input.orgId)) return [];
+    // Личное обращение в группу проекта не пишется (C-T6).
+    const reason =
+      reasonOf(row.accountStatus, row.threadStatus) ?? (row.threadKind === 'group' && input.visibility !== 'org' ? 'ticket_private' : null) ?? (row.kind === 'whatsapp_number' && spendStop ? 'spend_limit' : null);
+    const windowHours = isMessaging(row.kind) ? adapterFor(row.kind)?.capabilities.replyWindowHours : undefined;
+    const closes = windowHours && row.lastInboundOn ? new Date(row.lastInboundOn.getTime() + windowHours * 3_600_000) : null;
+    const left = closes ? Math.floor((closes.getTime() - Date.now()) / 60_000) : 0;
+    const window = windowHours ? { windowLeftMinutes: left > 0 ? left : null } : {};
+    const groupTitle = row.threadKind === 'group' ? (typeof row.settings.title === 'string' ? row.settings.title : '') : null;
+    return [{ threadId: row.threadId, channel: CHANNEL_OF_KIND[row.kind], accountName: row.accountName, available: reason === null, reason, ...window, ...(groupTitle !== null ? { groupTitle } : {}) }];
+  });
+  const defaultThreadId = lastThreadId ? (options.find((o) => o.threadId === lastThreadId && o.available)?.threadId ?? null) : null;
+  return { options, defaultThreadId };
 }
 
 /** Ответ сотрудника в канал: в транзакции ответа под актором сотрудника. Канал недоступен или чужой: null. */
@@ -181,6 +195,7 @@ export const replyChannelsImpl: ReplyChannels & {
       .where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.threadId, row.threadId), eq(ticketChannelLinks.isActive, true)))
       .limit(1);
     if (linked.length > 0) return null;
+    await lockAnswerNoticeTx(tx, row.threadId, input.ticketId);
     if (await threadNoticeSinceTx(tx, { threadId: row.threadId, ticketId: input.ticketId, notice: 'wa_has_answer', since: row.lastInboundOn })) return null;
     const payload: ChannelNotice = { notice: 'wa_has_answer', number: input.number };
     const outboxId = await enqueueThreadTx(tx, { channel: 'whatsapp', threadId: row.threadId, template: 'channel_notice', payload: payload as unknown as Record<string, unknown>, ticketId: input.ticketId, locale: input.locale });

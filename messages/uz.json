@@ -1650,7 +1650,8 @@
             "problem_linked": "Murojaat ma'lum muammoga bog'landi",
             "problem_unlinked": "Murojaat ma'lum muammodan ajratildi",
             "knowledge_marked": "Belgilandi: javob bilimlarda allaqachon bor edi",
-            "knowledge_unmarked": "\"Javob bilimlarda allaqachon bor edi\" belgisi olib tashlandi"
+            "knowledge_unmarked": "\"Javob bilimlarda allaqachon bor edi\" belgisi olib tashlandi",
+            "call_added": "Qo'ng'iroq murojaatga bog'landi"
           },
           "attachment": {
             "infected": "Zararlangan fayl topildi",
@@ -1909,7 +1910,8 @@
             "phone_matched": "Kanal telefon raqami bo'yicha aniqlandi",
             "group_linked": "Telegram guruhi tashkilotga bog'landi",
             "group_unlinked": "Telegram guruhi tashkilotdan uzildi",
-            "group_changed": "Guruhdagi bot tili o'zgartirildi"
+            "group_changed": "Guruhdagi bot tili o'zgartirildi",
+            "extension_set": "Xodimning ichki raqami belgilandi"
           },
           "audit": {
             "exported": "Audit jurnali CSV ga yuklab olindi"
@@ -1918,6 +1920,10 @@
             "linked": "WhatsApp bog'landi",
             "unlinked": "WhatsApp uzildi",
             "guest_linked": "WhatsApp mehmonining murojaatlari foydalanuvchiga o'tkazildi"
+          },
+          "call": {
+            "not_client": "Qo'ng'iroq \"mijoz emas\" deb belgilandi",
+            "originated": "Murojaatdan mijozga qo'ng'iroq"
           }
         },
         "words": {

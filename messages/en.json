@@ -1650,7 +1650,8 @@
             "problem_linked": "Request linked to a known problem",
             "problem_unlinked": "Request unlinked from a known problem",
             "knowledge_marked": "Marked: answer was already in the knowledge base",
-            "knowledge_unmarked": "Mark \"answer was already in the knowledge base\" removed"
+            "knowledge_unmarked": "Mark \"answer was already in the knowledge base\" removed",
+            "call_added": "Call linked to a request"
           },
           "attachment": {
             "infected": "Infected file found",
@@ -1909,7 +1910,8 @@
             "phone_matched": "Channel identified by phone number",
             "group_linked": "Telegram group linked to an organization",
             "group_unlinked": "Telegram group unlinked",
-            "group_changed": "Bot language in a group changed"
+            "group_changed": "Bot language in a group changed",
+            "extension_set": "Staff extension set"
           },
           "audit": {
             "exported": "Audit log exported to CSV"
@@ -1918,6 +1920,10 @@
             "linked": "WhatsApp linked",
             "unlinked": "WhatsApp unlinked",
             "guest_linked": "WhatsApp guest requests moved to the user"
+          },
+          "call": {
+            "not_client": "Call marked \"not a client\"",
+            "originated": "Call to the client from a request"
           }
         },
         "words": {

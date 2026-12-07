@@ -221,6 +221,8 @@ export type AgentTicketView = {
   /** Автор пока гость из письма: его можно пригласить в организацию обращения (решение 13 вехи M4). */
   guestSender: { address: string } | null;
   assignee: { id: string; name: string | null } | null;
+  /** Организация обращения. У служебной "Неопознанные" сведений org нет, а карточка автора-гостя есть (веха C7). */
+  orgId: string;
   org: OrgSummary | null;
   sla: { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; firstRespondedOn: Date | null; pausedSince: Date | null; phase: SlaPhase; minutesLeft: number | null; overdue: boolean };
   context: unknown;
@@ -348,6 +350,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
     moduleId: ticket.moduleId,
     createdOn: ticket.createdOn,
     author: { id: ticket.authorId, name: names.get(ticket.authorId) ?? null, email: emails.get(ticket.authorId) ?? guest?.address ?? null },
+    orgId: ticket.orgId,
     senderUnconfirmed: ticket.senderUnconfirmed,
     guestSender: guest && ticket.orgId !== SERVICE_ORG_ID ? { address: guest.address } : null,
     assignee: ticket.assigneeId ? { id: ticket.assigneeId, name: names.get(ticket.assigneeId) ?? null } : null,

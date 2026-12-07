@@ -1,7 +1,10 @@
 import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
+import { senderOrg } from '@/modules/hdu/api/guests';
+import { guestCallNumbers } from '@/modules/hdu/api/person-card';
 import { closeStuckCalls } from '../core/calls';
+import { moveGuestCallsTx } from '../core/history';
 import { cleanupInbound as cleanup, processInbound as process, requeueStaleInbound as requeue, resolveStalePending as resolvePending } from '../core/inbound';
 import type { InboundResult } from '../pref';
 
@@ -29,4 +32,17 @@ export async function requeueStaleInbound(actor: SystemActor, now: Date): Promis
 /** Сообщения, ждущие выбора обращения дольше суток, становятся новым обращением. */
 export async function resolveStalePending(actor: SystemActor, now: Date): Promise<number> {
   return resolvePending(actor, now);
+}
+
+/**
+ * Гость слит с пользователем (план C7, решение 12): звонки гостя переходят пользователю вместе с его обращениями.
+ * Вызывается задачей слияния между переносом обращений и отметкой "применено": сбой повторится следующим шагом.
+ * Организация звонка: та, в которой пользователь работает (как у подсказки по номеру). Итог: сколько звонков перешло.
+ */
+export async function moveGuestCalls(actor: SystemActor, guestUserId: string, userId: string): Promise<number> {
+  if (actor.type !== 'system') throw new Error('Задачи фонового процесса выполняет только система');
+  const guest = z.uuid().parse(guestUserId);
+  const user = z.uuid().parse(userId);
+  const [numbers, orgId] = await Promise.all([guestCallNumbers(guest), senderOrg(user, null)]);
+  return moveGuestCallsTx(actor, { guestUserId: guest, userId: user, orgId, numbers });
 }

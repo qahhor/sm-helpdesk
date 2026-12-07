@@ -6,6 +6,7 @@ import { createTranslator } from 'next-intl';
 import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { formatDateTime } from '@/i18n/format';
+import { maskedNumber } from '@/lib/masked-number';
 import { writeAudit } from '@/modules/hdc/api';
 import { activeTicketOfAuthor, addCallSummaryTx, addCallTx, addMissedCall, addOutgoingCall, type CallEventPayload, newMissedCallTicket, ticketForCallTx } from '@/modules/hdt/api/calls';
 import { staffRoster } from '@/modules/hdu/api/automation';
@@ -36,11 +37,7 @@ const STUCK_ANSWERED_HOURS = 4;
 const STUCK_BATCH = 200;
 
 /** Номер для экрана не целиком: код страны, код оператора и две последние цифры (+998 90 *** ** 17). */
-export function maskedNumber(number: string | null): string | null {
-  if (!number) return null;
-  const d = number.replace(/[^0-9]/g, '');
-  return d.length >= 9 ? `+${d.slice(0, d.length - 9)} ${d.slice(-9, -7)} *** ** ${d.slice(-2)}` : '+***';
-}
+export { maskedNumber };
 
 /** Адреса АТС из настроек аккаунта: события принимаются только с них (пусто: без проверки адреса). */
 export function allowedIpsOf(account: Pick<ChannelAccount, 'config'>): string[] {

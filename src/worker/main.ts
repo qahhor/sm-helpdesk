@@ -7,7 +7,7 @@ import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
 import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHostMarks, cleanupRateLimits, createPgBossQueue, eventsState, JOB_NAMES, processEvents, setJobQueue } from '@/modules/hdc/api';
 import { cleanupInbound, cleanupOutbox } from '@/modules/hdn/api/maintenance';
-import { cleanupInbound as cleanupChannelInbound, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
+import { cleanupInbound as cleanupChannelInbound, moveGuestCalls, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
 import { purgeVisitorSessions } from '@/modules/hdh/api/visitor-staff';
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
@@ -467,7 +467,10 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (handed > 0) console.info(`AI: сторож передал сотрудникам обращений ${handed}`);
   }));
   await boss.work('tickets.minute', polling, () => timedJob('tickets.minute', async () => {
-    const { breached, unsnoozed, closed, refreshed, presenceRemoved, reminded } = await ticketsMinute(actor('tickets.minute'));
+    const { breached, unsnoozed, closed, refreshed, presenceRemoved, reminded } = await ticketsMinute(actor('tickets.minute'), new Date(), {
+      // Звонки гостя переходят пользователю вместе с его обращениями (веха C7, решение 12).
+      guestMoved: (guestUserId, userId) => moveGuestCalls(actor('tickets.minute'), guestUserId, userId),
+    });
     if (breached + unsnoozed + closed + refreshed + reminded > 0)
       console.info(
         `Обращения: нарушено сроков ${breached}, вернулось отложенных ${unsnoozed}, напомнили клиентам ${reminded}, закрыто автоматически ${closed}, досчитано сроков ${refreshed}`,

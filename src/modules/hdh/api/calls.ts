@@ -25,6 +25,8 @@ export type { CallFilter };
 
 const SYSTEM: SystemActor = { type: 'system', job: 'channel.calls' };
 const LINE_ROLES: StaffActor['staffRole'][] = ['agent_l1', 'agent_l2', 'care', 'admin'];
+/** Роли линии: кому виден блок звонков в карточках (план C7, решение 10). */
+export { LINE_ROLES };
 
 function requireLine(ctx: StaffContext): StaffActor {
   if (ctx?.actor?.type !== 'staff' || !LINE_ROLES.includes(ctx.actor.staffRole)) throw new HdhError('forbidden');

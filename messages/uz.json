@@ -7230,6 +7230,100 @@
       "bound": "Qo'ng'iroq ko'rib chiqildi.",
       "callbackNumber": "Qayta qo'ng'iroq uchun raqam: {number}",
       "newTicketNote": "Murojaat qo'ng'iroq bo'yicha ochilmoqda: qo'ng'iroq unga bog'lanadi."
+    },
+    "clientCard": {
+      "title": "Mijoz kartasi",
+      "tabs": {
+        "label": "Tashkilot kartasi bo'limlari",
+        "details": "Ma'lumotlar",
+        "channels": "Barcha kanallar"
+      },
+      "allChannelsLink": "Barcha kanallar va qo'ng'iroqlar",
+      "unidentified": "Aniqlanmaganlar",
+      "person": {
+        "summary": "Shaxs haqida ma'lumot",
+        "org": "Tashkilot",
+        "role": "Rol",
+        "state": "Holat",
+        "email": "Email",
+        "emailNone": "Tasdiqlanmagan",
+        "source": "Manba",
+        "guest": "\"Aniqlanmaganlar\"dagi mehmon: bu shaxs yozgan yoki qo'ng'iroq qilgan, lekin portal uni tanimadi. Shaxsi tasdiqlanmagan.",
+        "pendingMerge": "Mehmon portal foydalanuvchisiga bog'langan. Uning murojaatlari va qo'ng'iroqlari bir daqiqa ichida shu foydalanuvchiga o'tadi."
+      },
+      "channels": {
+        "title": "Kanallar",
+        "caption": "Shaxsning aloqa kanallari",
+        "empty": "Kanallar bog'lanmagan.",
+        "columns": {
+          "kind": "Kanal",
+          "who": "Raqam yoki kanaldagi ism",
+          "verified": "Tasdiqlash",
+          "since": "Sana"
+        },
+        "kinds": {
+          "telegram": "Telegram",
+          "whatsapp": "WhatsApp",
+          "phone": "Telefon",
+          "webchat": "Saytdagi chat",
+          "call": "Noma'lum raqamdan qo'ng'iroq",
+          "test": "Sinov kanali"
+        },
+        "verified": {
+          "linked": "Bog'langan",
+          "phone_match": "Raqam mos keldi, shaxsi tasdiqlanmagan",
+          "none": "Tasdiqlanmagan"
+        },
+        "noLabel": "Ismi noma'lum",
+        "blocked": "Bot bloklangan: xabarlar yetib bormaydi"
+      },
+      "tickets": {
+        "title": "Murojaatlar",
+        "caption": "Shaxsning murojaatlari, yangilari yuqorida",
+        "hint": "Shaxs muallif yoki a'zo bo'lgan murojaatlar.",
+        "empty": "Murojaatlar yo'q.",
+        "limit": "Oxirgi {count} tasi ko'rsatilgan.",
+        "all": "Barcha murojaatlarni navbatdan qidirish",
+        "columns": {
+          "number": "Raqam",
+          "title": "Mavzu",
+          "source": "Manba",
+          "status": "Holat",
+          "created": "Yaratilgan"
+        }
+      },
+      "calls": {
+        "title": "Qo'ng'iroqlar",
+        "caption": "Shaxsning qo'ng'iroqlari, yangilari yuqorida",
+        "unconfirmed": "Qo'ng'iroqlar shaxsga telefon raqami bo'yicha biriktirilgan. Raqam shaxsni tasdiqlamaydi.",
+        "empty": "Qo'ng'iroqlar yo'q.",
+        "limit": "Oxirgi {count} tasi ko'rsatilgan. 30 kunlik barcha qo'ng'iroqlar \"Qo'ng'iroqlar\" bo'limida."
+      },
+      "org": {
+        "groupsTitle": "Telegram guruhlari",
+        "groupsEmpty": "Tashkilotga birorta guruh bog'lanmagan.",
+        "groupNoTitle": "Nomsiz guruh",
+        "groupStates": {
+          "active": "Amalda",
+          "blocked": "Bot guruhdan chiqarilgan",
+          "closed": "Yopilgan"
+        },
+        "lastInbound": "Oxirgi xabar: {time}",
+        "lastInboundNone": "Hali xabar bo'lmagan",
+        "identitiesTitle": "A'zolarning kanallari",
+        "identitiesHint": "Har bir kanalni nechta amaldagi a'zo bog'lagan.",
+        "identitiesEmpty": "A'zolarda bog'langan kanallar yo'q.",
+        "sourcesTitle": "{days} kun ichidagi murojaatlar manbalar bo'yicha",
+        "sourcesEmpty": "{days} kun ichida murojaat bo'lmagan.",
+        "feedTitle": "Oxirgi murojaatlar va qo'ng'iroqlar",
+        "feedHint": "Barcha a'zolarning {tickets} tagacha murojaati va {calls} tagacha qo'ng'irog'i, yangilari yuqorida.",
+        "feedHintNoCalls": "Barcha a'zolarning {tickets} tagacha murojaati, yangilari yuqorida. Qo'ng'iroqlarni yordam liniyalari xodimlari ko'radi.",
+        "feedEmpty": "Hozircha murojaat va qo'ng'iroqlar yo'q.",
+        "feedMore": "Murojaatlar ko'rsatilganidan ko'p. Qolganlari navbatda.",
+        "feedAll": "Tashkilotning barcha murojaatlarini navbatdan qidirish",
+        "call": "Qo'ng'iroq",
+        "callUnconfirmed": "shaxsi raqam bo'yicha tasdiqlanmagan"
+      }
     }
   },
   "auth": {

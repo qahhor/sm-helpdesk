@@ -7709,7 +7709,8 @@
       "host_mark_stale": "Smartup Hub: no server resource marks for over 15 minutes (servers: {count}). Check the host-watch timer on the server.",
       "broadcast_stuck": "Smartup Hub: known problem updates not delivered to every recipient within 30 minutes: {count}.",
       "cdn_purge_failed": "Smartup Hub: help addresses that could not be purged from the Cloudflare cache after five attempts: {count}. The pages will update within 5 minutes.",
-      "whatsapp_spend": "Smartup Hub: WhatsApp monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels."
+      "whatsapp_spend": "Smartup Hub: WhatsApp monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels.",
+      "channel_inbound_failed": "Smartup Hub: channel messages that could not be processed after all attempts: {count}. They did not reach any request; the events are saved. See the on-call runbook."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",
@@ -8116,6 +8117,8 @@
       "noAccess": "This account cannot use support through this channel. Please write to us in the portal.",
       "fileTooLarge": "Files over {mb} MB cannot be sent through this channel. Upload the file to your request in the portal.",
       "fileRejected": "This file type is not accepted. The allowed types are listed in the portal.",
+      "fileFailed": "We could not get your file. Your message was received without it. Please send the file again.",
+      "fileLostNote": "The file {name} could not be retrieved from the messenger.",
       "notFound": "Request not found.",
       "myEmpty": "You have no open requests.",
       "myTitle": "Your open requests:",

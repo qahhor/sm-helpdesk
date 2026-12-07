@@ -9,6 +9,16 @@ import { ticketEvents, tickets } from '../schema';
 // Режим меняет только код: сообщение в чат переводит обращение в live, задача молчания возвращает в async. Строка
 // обращения, внутреннее событие истории mode и запись журнала аудита пишутся в одной транзакции вызывающего.
 
+/**
+ * Сигнал клиенту в чате (проверка 07.12.2026): триггер потока (миграция 0263) шлёт смену исполнителя и режима только
+ * сотрудникам, а полоса чата клиента показывает "сотрудник в чате" и режим и перечитывает их только по сигналу.
+ * Сигнал без данных, в транзакции изменения (уходит при фиксации): клиент узнаёт то же, что уже отдаёт ему состояние
+ * чата (назначен или нет, режим), имени сотрудника нет.
+ */
+export async function notifyClientChatTx(tx: Tx, ticketId: string): Promise<void> {
+  await tx.execute(sql`select pg_notify('hub_tickets', 't:' || ${ticketId}::uuid::text || ':a')`);
+}
+
 export type ModeActor = { type: Extract<AuthorType, 'client' | 'system'>; userId: string | null };
 
 /** Меняет режим, если он другой. Строка обращения должна быть заблокирована вызывающим. true: режим сменился. */
@@ -18,6 +28,7 @@ export async function setModeTx(tx: Tx, ticket: { ticketId: string; orgId: strin
   const diff = { from: ticket.mode, to };
   await tx.insert(ticketEvents).values({ orgId: ticket.orgId, ticketId: ticket.ticketId, kind: 'mode', actorType: actor.type, actorId: actor.userId, payload: diff, isInternal: true });
   await writeAudit(tx, { action: 'ticket.mode_changed', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff });
+  await notifyClientChatTx(tx, ticket.ticketId);
   ticket.mode = to;
   return true;
 }

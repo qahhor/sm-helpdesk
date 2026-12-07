@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { checkChangedSince } from './poll-check';
 
 // Поток событий в браузере (ТЗ 19.9; веха C0, план C0, решение 18). Один EventSource на адрес потока для всей страницы:
 // подписчики (обновление страницы, присутствие) делят его. Скрытая вкладка поток закрывает и при возврате открывает
@@ -79,6 +80,11 @@ type Channel = {
   headers: (() => Record<string, string>) | null;
   /** Время показа страницы: при первом открытии сервер сообщит, если обращение изменилось после него. */
   since: string | null;
+  /**
+   * С каким since поток открыт сейчас: undefined - ещё не открывался, null - открыт без since (или открыт заново).
+   * Подписчик с более ранним since, пришедший позже, сам спрашивает сервер об изменениях.
+   */
+  openedSince: string | null | undefined;
   source: Source | null;
   handlers: Set<Handler>;
   poll: number | null;
@@ -136,6 +142,7 @@ function open(channel: Channel): void {
   const address = channel.since ? `${channel.url}&since=${encodeURIComponent(channel.since)}` : channel.url;
   if (!channel.headers && typeof EventSource === 'undefined') return startPolling(channel);
   const source: Source = channel.headers ? new HeaderSource(address, channel.headers()) : new EventSource(address);
+  channel.openedSince = channel.since;
   channel.since = null;
   channel.source = source;
   waitForOpen(channel);
@@ -162,6 +169,26 @@ function open(channel: Channel): void {
   });
 }
 
+const earlier = (a: string, b: string): boolean => Date.parse(a) < Date.parse(b);
+
+/**
+ * Подписчик со временем показа (since) пришёл в канал, который открыл другой подписчик (проверка 07.12.2026): адрес
+ * потока уже задан, сервер о более раннем since не знает. Поток ещё не открывался (скрытая вкладка): он откроется с
+ * самым ранним since. Иначе один короткий запрос "изменилось ли после since" (тот же, что у запасного опроса), и при
+ * изменении сигнал changed только этому подписчику.
+ */
+function catchUp(channel: Channel, since: string, handler: Handler): void {
+  if (channel.openedSince === undefined) {
+    if (!channel.since || earlier(since, channel.since)) channel.since = since;
+    return;
+  }
+  if (channel.openedSince !== null && !earlier(since, channel.openedSince)) return;
+  const request = (target: string, init?: RequestInit) => fetch(target, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...channel.headers?.() } });
+  void checkChangedSince(channel.url, since, request).then((check) => {
+    if (check?.changed && channel.handlers.has(handler)) handler('changed');
+  });
+}
+
 export function subscribeLive(url: string, handler: Handler, since: string | null = null, headers: (() => Record<string, string>) | null = null): () => void {
   let channel = channels.get(url);
   if (!channel) {
@@ -169,6 +196,7 @@ export function subscribeLive(url: string, handler: Handler, since: string | nul
       url,
       headers,
       since,
+      openedSince: undefined,
       source: null,
       handlers: new Set(),
       poll: null,
@@ -191,8 +219,11 @@ export function subscribeLive(url: string, handler: Handler, since: string | nul
     channels.set(url, channel);
     document.addEventListener('visibilitychange', channel.onVisibility);
     if (document.visibilityState !== 'hidden') open(channel);
+    channel.handlers.add(handler);
+  } else {
+    channel.handlers.add(handler);
+    if (since) catchUp(channel, since, handler);
   }
-  channel.handlers.add(handler);
   const own = channel;
   return () => {
     own.handlers.delete(handler);
@@ -214,7 +245,7 @@ export function useLive(url: string | null, handler: Handler, since: string | nu
   useEffect(() => {
     if (!url) return;
     return subscribeLive(url, (signal) => latest.current(signal), since, headers);
-    // since нужен только при первом открытии: смена времени показа поток не переоткрывает.
+    // since нужен только при подписке: смена времени показа поток не переоткрывает.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
 }

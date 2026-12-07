@@ -4,7 +4,8 @@ import { openEventStream } from '@/modules/hdc/api';
 import { setListenFactoryForTests } from '@/modules/hdc/testing';
 import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { syncPresence } from '@/modules/hdt/api/agent-messages';
-import { chatTyping, chatView, sendChatMessage } from '@/modules/hdt/api/chat';
+import { assignLiveChat, setAvailability } from '@/modules/hdt/api/availability';
+import { chatMinute, chatTyping, chatView, sendChatMessage } from '@/modules/hdt/api/chat';
 import { handleChatMessages, handleChatTyping } from '@/modules/hdt/api/chat-http';
 import { GET as streamGet } from '@/app/api/stream/route';
 import { signEmbedToken } from '@/modules/hdu/core/embed-token';
@@ -140,4 +141,36 @@ test('поток событий по токену виджета: свой ча�
   expect(stranger.status).toBe(404);
   const inUrl = await streamGet(new Request(`${HUB}/api/stream?topic=ticket&ticket=SUP-${number}&token=${await tokenFor(f.aUser, f.orgA.orgId)}`));
   expect(inUrl.status).toBe(400);
+});
+
+test('проверка 07.12: клиент в чате получает сигнал о назначении сотрудника, о снятии исполнителя и о переходе в обычный режим', async () => {
+  const SYSTEM = { type: 'system', job: 'chat.assign' } as const;
+  const ctx = await clientCtx(f.aUser);
+  const { ticketId } = await sendChatMessage(ctx, { body: 'Вопрос' });
+  await pools.root.query(`update hdt_tickets set ai_state = 'handed_off', assignee_id = null where ticket_id = $1`, [ticketId]);
+  await pools.root.query(`insert into hdt_agent_availability (user_id, status, seen_on) values ($1, 'online', now())`, [f.l1.userId]);
+  await settle();
+  const clientStream = listen(f.aUser.userId, false, ticketId);
+  const strangerStream = listen(f.bUser.userId, false, f.tickets.bOrg.ticketId);
+  await settle();
+  const changed = () => clientStream.events.filter((e) => e === 'changed').length;
+  expect(changed()).toBe(0);
+  // Понедельник 07.12.2026, 11:00 по Ташкенту: рабочее время.
+  expect(await assignLiveChat(SYSTEM, ticketId, new Date('2026-12-07T06:00:00.000Z'))).toEqual({ assignedTo: f.l1.userId });
+  await settle();
+  expect(changed()).toBe(1);
+  expect((await chatView(ctx, { state: '1' })).ticket).toMatchObject({ mode: 'live', assigned: true });
+  // Сотрудник ушёл с линии, больше никого: исполнитель снят, клиент снова видит ожидание.
+  await setAvailability(staffCtx(f.l1), { status: 'offline' });
+  await settle();
+  expect(changed()).toBe(2);
+  expect((await chatView(ctx, { state: '1' })).ticket).toMatchObject({ mode: 'live', assigned: false });
+  // Чат замолчал: обычный режим.
+  expect((await chatMinute(SYSTEM, new Date(Date.now() + 11 * 60_000))).silenced).toBe(1);
+  await settle();
+  expect(changed()).toBe(3);
+  expect((await chatView(ctx, { state: '1' })).ticket).toMatchObject({ mode: 'async' });
+  // Чужой организации сигнал не уходит (C-I1).
+  expect(strangerStream.events).not.toContain('changed');
+  for (const s of [clientStream, strangerStream]) s.abort();
 });

@@ -8,7 +8,7 @@ import { memberPhones } from '@/modules/hdu/api/phones';
 import { eq, sql } from 'drizzle-orm';
 import type { TicketStatus } from '@/modules/hdt/pref';
 import { createPbxAccountTx, pbxAccount, savePbxConfigTx } from '../core/accounts';
-import { bindCallTx, callById, type CallFilter, currentCallOf, extensionOf, failOriginated, lastCallNumberOf, listCallsOf, startOriginated } from '../core/calls';
+import { bindCallTx, callById, type CallFilter, currentCallOf, extensionOf, failOriginated, lastCallNumberOf, listCallsOf, maskedNumber, startOriginated } from '../core/calls';
 import { receivePbxWebhook as receive } from '../core/pbx-webhook';
 import { HdhError } from '../error';
 import { getPbx } from '../pbx';
@@ -43,12 +43,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   return parsed.data;
 }
 
-/** Номер для экрана не целиком: код страны, код оператора и две последние цифры (+998 90 *** ** 17). */
-export function maskedNumber(number: string | null): string | null {
-  if (!number) return null;
-  const d = number.replace(/[^0-9]/g, '');
-  return d.length >= 9 ? `+${d.slice(0, d.length - 9)} ${d.slice(-9, -7)} *** ** ${d.slice(-2)}` : '+***';
-}
+export { maskedNumber };
 
 /** Вебхук АТС (ТЗ 19.16). */
 export function receivePbxWebhook(request: Request, key: string): Promise<Response> {
@@ -249,12 +244,17 @@ export async function pbxOverview(ctx: StaffContext): Promise<PbxOverview> {
   };
 }
 
-/** Внутренний номер сотрудника (план C6, решение 4): задать, сменить или снять (пустая строка). */
+/**
+ * Внутренний номер сотрудника (план C6, решение 4): задать, сменить или снять (пустая строка). Задать можно только
+ * действующему сотруднику линии; снять у любого, в том числе отключённого. Номер, который остался у отключённого
+ * сотрудника, при назначении другому переходит к нему: старая строка удаляется с записью в журнале.
+ */
 export async function setStaffExtension(ctx: StaffContext, input: unknown): Promise<void> {
   const actor = requireFreshAdmin(ctx);
   const data = parse(z.object({ userId: z.uuid(), extension: z.union([z.literal(''), z.string().trim().regex(/^[0-9]{1,6}$/)]) }).strict(), input);
-  const person = (await listStaff(ctx)).find((p) => p.userId === data.userId);
-  if (!person || person.state !== 'active' || !LINE_ROLES.includes(person.role as StaffActor['staffRole'])) throw new HdhError('invalid_input');
+  const people = await listStaff(ctx);
+  const person = people.find((p) => p.userId === data.userId);
+  if (data.extension !== '' && (!person || person.state !== 'active' || !LINE_ROLES.includes(person.role as StaffActor['staffRole']))) throw new HdhError('invalid_input');
   await withActor(actor, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('hdh.staff_extensions', 0))`);
     if (data.extension === '') {
@@ -263,7 +263,11 @@ export async function setStaffExtension(ctx: StaffContext, input: unknown): Prom
       return;
     }
     const [taken] = await tx.select({ userId: staffExtensions.userId }).from(staffExtensions).where(eq(staffExtensions.extension, data.extension)).limit(1);
-    if (taken && taken.userId !== data.userId) throw new HdhError('extension_taken');
+    if (taken && taken.userId !== data.userId) {
+      if (people.some((p) => p.userId === taken.userId && p.state === 'active')) throw new HdhError('extension_taken');
+      await tx.delete(staffExtensions).where(eq(staffExtensions.userId, taken.userId));
+      await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: taken.userId, diff: { extension: null } });
+    }
     await tx
       .insert(staffExtensions)
       .values({ userId: data.userId, extension: data.extension })

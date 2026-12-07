@@ -198,6 +198,61 @@ test('"Спам" закрывает новые сессии с того же а�
   await expect(start('Другой адрес')).resolves.toBeTruthy();
 });
 
+test('"Спам" закрывает и уже открытые, ещё не переданные сессии того же адреса', async () => {
+  const g = guard();
+  const first = await start('Спамер', g);
+  const second = await start('Спамер во второй вкладке', { ...g, rateKey: `visitor-session:test:${randomUUID()}` });
+  const other = await start('Другой адрес');
+  const { number } = await visitorHandoff(first);
+  const ticketId = (await pools.root.query(`select ticket_id from hdt_tickets where number = $1`, [number])).rows[0].ticket_id as string;
+  expect(await markSpamTx({ type: 'system', job: 'test' }, ticketId, f.care.userId)).toBe(true);
+  const before = (await pools.root.query(`select count(*)::int as n from hdt_tickets`)).rows[0].n;
+  await expect(visitorHandoff(second)).rejects.toMatchObject({ code: expect.stringMatching(/^(not_found|visitor_blocked)$/) });
+  expect((await pools.root.query(`select count(*)::int as n from hdt_tickets`)).rows[0].n).toBe(before);
+  expect((await sessionRow(second)).expires_on.getTime()).toBeLessThanOrEqual(Date.now());
+  // Срок сессии продлён вопросом, который был в пути во время отметки: передача всё равно отказывает по адресу.
+  await pools.root.query(`update hdh_visitor_sessions set expires_on = now() + interval '1 hour' where session_id = $1`, [(await sessionRow(second)).session_id]);
+  await expect(visitorHandoff(second)).rejects.toMatchObject({ code: 'visitor_blocked' });
+  expect((await pools.root.query(`select count(*)::int as n from hdt_tickets`)).rows[0].n).toBe(before);
+  // Сессия с другого адреса не задета.
+  await expect(visitorHandoff(other)).resolves.toMatchObject({ number: expect.any(Number) });
+});
+
+test('сообщение посетителя не переоткрывает обращение, закрытое как "не клиент", даже одновременно с закрытием', async () => {
+  const statusOf = async (number: number) => (await pools.root.query(`select status from hdt_tickets where number = $1`, [number])).rows[0].status as string;
+  const reopened = async (number: number) =>
+    (await pools.root.query(`select count(*)::int as n from hdt_ticket_events e join hdt_tickets t using (ticket_id) where t.number = $1 and e.kind = 'status' and e.payload->>'to' = 'in_progress'`, [number])).rows[0].n as number;
+  const token = await start();
+  const { number } = await visitorHandoff(token);
+  await markNotClient(staffCtx(f.care), number);
+  await expect(ask(token, 'Вы ещё здесь?')).rejects.toMatchObject({ code: 'session_closed' });
+  expect(await statusOf(number)).toBe('closed');
+  expect(await reopened(number)).toBe(0);
+
+  // Закрытие ещё не зафиксировано, когда приходит сообщение: проверка идёт в транзакции записи под блокировкой строки.
+  const racing = await start('Второй');
+  const second = await visitorHandoff(racing);
+  const closing = await pools.root.connect();
+  let sent: Promise<unknown>;
+  try {
+    await closing.query('begin');
+    await closing.query(`update hdt_tickets set status = 'closed' where number = $1`, [second.number]);
+    sent = ask(racing, 'Успею написать').then(
+      () => 'written',
+      (error: { code?: string }) => error.code ?? 'error',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await closing.query('commit');
+  } finally {
+    closing.release();
+  }
+  expect(await sent).toBe('session_closed');
+  expect(await statusOf(second.number)).toBe('closed');
+  expect(await reopened(second.number)).toBe(0);
+  const written = await pools.root.query(`select 1 from hdt_ticket_messages m join hdt_tickets t using (ticket_id) where t.number = $1 and m.body = 'Успею написать'`, [second.number]);
+  expect(written.rowCount).toBe(0);
+});
+
 test('точки входа: токен только в заголовке Visitor, своё происхождение, коды ошибок', async () => {
   const post = (path: string, body: unknown, token?: string) =>
     new Request(`${HUB}${path}`, {

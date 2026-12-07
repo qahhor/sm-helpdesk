@@ -20,8 +20,9 @@ export async function TelephonySection({ staff, done, error }: { staff: StaffCon
   const ce = await getTranslations('agent.settings.channels');
   const locale = await getLocale();
   const overview = await pbxOverview(staff);
-  const people = (await listStaff(staff)).filter((p) => p.state === 'active' && LINE_ROLES.has(p.role));
   const extensionOf = new Map(overview.extensions.map((e) => [e.userId, e.extension]));
+  // Действующие сотрудники линий и те, у кого номер остался после отключения: его можно снять.
+  const people = (await listStaff(staff)).filter((p) => (p.state === 'active' && LINE_ROLES.has(p.role)) || extensionOf.has(p.userId));
   return (
     <Card data-telephony-section="">
       <CardContent className="flex flex-col gap-4 pt-6">

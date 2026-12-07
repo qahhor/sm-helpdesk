@@ -7709,7 +7709,8 @@
       "host_mark_stale": "Smartup Hub: server resurslari belgisi 15 daqiqadan ortiq yo'q (serverlar: {count}). Serverdagi host-watch taymerini tekshiring.",
       "broadcast_stuck": "Smartup Hub: 30 daqiqa ichida barcha oluvchilarga yetib bormagan ma'lum muammolar bo'yicha xabarnomalar: {count}.",
       "cdn_purge_failed": "Smartup Hub: besh urinishdan keyin Cloudflare keshidan tozalanmagan ma'lumotnoma manzillari: {count}. Sahifalar 5 daqiqa ichida yangilanadi.",
-      "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari chegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborishni to'xtatadi, mijozlar xat oladi. Chegara: Sozlamalar, Kanallar."
+      "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari chegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborishni to'xtatadi, mijozlar xat oladi. Chegara: Sozlamalar, Kanallar.",
+      "channel_inbound_failed": "Smartup Hub: barcha urinishlardan keyin tahlil qilib bo'lmagan kanal xabarlari: {count}. Ular murojaatlarga tushmadi, hodisalar saqlangan. Navbatchi qo'llanmasiga qarang."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",
@@ -8116,6 +8117,8 @@
       "noAccess": "Bu hisob qaydnomasida bu kanal orqali qo'llab-quvvatlashga kirish yo'q. Bizga portalda yozing.",
       "fileTooLarge": "{mb} MB dan katta fayl bu kanal orqali uzatilmaydi. Uni portaldagi murojaatga yuklang.",
       "fileRejected": "Bunday turdagi fayl qabul qilinmaydi. Ruxsat etilgan turlar portalda ko'rsatilgan.",
+      "fileFailed": "Faylingizni olib bo'lmadi. Xabaringizni faylsiz qabul qildik. Iltimos, faylni qaytadan yuboring.",
+      "fileLostNote": "{name} faylini messenjerdan olib bo'lmadi.",
       "notFound": "Murojaat topilmadi.",
       "myEmpty": "Ochiq murojaatlar yo'q.",
       "myTitle": "Sizning ochiq murojaatlaringiz:",

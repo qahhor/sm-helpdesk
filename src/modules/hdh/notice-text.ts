@@ -23,6 +23,8 @@ export type ChannelNotice =
   | { notice: 'no_access' }
   | { notice: 'file_too_large'; mb: number; number?: number }
   | { notice: 'file_rejected' }
+  // Канал так и не отдал файл (проверка 08.12.2026): сообщение принято без него, клиента просят прислать ещё раз.
+  | { notice: 'file_failed'; number?: number }
   | { notice: 'not_found' }
   | { notice: 'my'; tickets: { number: number; title: string; status: string }[] }
   | { notice: 'status'; number: number; title: string; status: string }
@@ -122,6 +124,14 @@ export function menuCommandOf(text: string): 'new' | 'my' | 'help' | null {
   return null;
 }
 
+/**
+ * Строка в сообщении обращения о файле, который канал не отдал: сотрудник видит, что файл был. Имя файла уже
+ * очищено правилами вложений; язык обращения.
+ */
+export function fileLostNote(locale: Locale, fileName: string): string {
+  return createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' })('fileLostNote', { name: fileName });
+}
+
 /** Текст бота. hubUrl и locale: ссылка "Открыть в портале" ведёт на обращение или на главную портала. */
 export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string): NoticeText {
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.bot' });
@@ -153,6 +163,8 @@ export function noticeText(notice: ChannelNotice, locale: Locale, hubUrl: string
       return { text: t('fileTooLarge', { mb: notice.mb }), link: portal(notice.number) };
     case 'file_rejected':
       return { text: t('fileRejected') };
+    case 'file_failed':
+      return { text: t('fileFailed') };
     case 'not_found':
       return { text: t('notFound') };
     case 'my':

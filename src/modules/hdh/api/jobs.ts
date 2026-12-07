@@ -1,6 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
+import { closeStuckCalls } from '../core/calls';
 import { cleanupInbound as cleanup, processInbound as process, requeueStaleInbound as requeue, resolveStalePending as resolvePending } from '../core/inbound';
 import type { InboundResult } from '../pref';
 
@@ -15,9 +16,14 @@ export async function cleanupInbound(actor: SystemActor, now: Date): Promise<num
   return cleanup(actor, now);
 }
 
-/** События без итога разбора старше 5 минут снова получают задачу (сообщение не теряется). */
+/**
+ * События без итога разбора старше 5 минут снова получают задачу (сообщение не теряется). Тем же обходом (раз в
+ * минуту) закрываются зависшие звонки, по которым АТС не прислала завершение (веха C6). Итог: число событий.
+ */
 export async function requeueStaleInbound(actor: SystemActor, now: Date): Promise<number> {
-  return requeue(actor, now);
+  const requeued = await requeue(actor, now);
+  await closeStuckCalls(actor, now);
+  return requeued;
 }
 
 /** Сообщения, ждущие выбора обращения дольше суток, становятся новым обращением. */

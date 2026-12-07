@@ -327,6 +327,12 @@ test('отвязка: диалог больше не клиента, ждущи�
   const account = await whatsappAccountRow();
   await pools.root.query(`insert into hdh_wa_templates (account_id, name, locale, category, status, variables) values ($1, 'smartup_ticket_answer', 'ru', 'UTILITY', 'APPROVED', 1)`, [account.accountId]);
   const { threadId } = await waThread(f, account, '998901110023');
+  // Привязка кодом: личный диалог автора, не связанный с обращением, принимает ответы только с полной привязкой
+  // (проверка 07.12.2026); диалог, опознанный по номеру, отвечает лишь по обращениям, созданным в нём.
+  const { code } = (await createWhatsAppLinkCode(await clientCtx(f.aUser))) as { code: string };
+  const link = waText({ waId: '998901110023' }, `SMARTUP ${code}`);
+  await deliverWhatsApp(account, link.body, [`m:${link.id}`]);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
   // Ответ по обращению из портала в личный диалог автора, окно закрыто, согласия нет: шаблона нет, ответ ждёт.
   await pools.root.query(`update hdh_threads set last_inbound_on = now() - interval '30 hours' where thread_id = $1`, [threadId]);
   const care = staffCtx(f.care);
@@ -338,10 +344,7 @@ test('отвязка: диалог больше не клиента, ждущи�
   const portalRow = async () => (await pools.root.query(`select o.status from hdn_outbox o join hdt_tickets t on t.ticket_id = o.ticket_id where o.thread_id = $1 and o.template = 'channel_reply' and t.number = $2`, [threadId, portalTicket.number])).rows;
   expect(wa.api.sent.filter((s) => s.body.type === 'template' && JSON.stringify(s.body).includes(`SUP-${portalTicket.number}`))).toHaveLength(0);
   expect(await portalRow()).toEqual([{ status: 'waiting' }]);
-  // Привязка кодом и отвязка в профиле: диалог забывает клиента, ждущий ответ не уйдёт.
-  const { code } = (await createWhatsAppLinkCode(await clientCtx(f.aUser))) as { code: string };
-  const link = waText({ waId: '998901110023' }, `SMARTUP ${code}`);
-  await deliverWhatsApp(account, link.body, [`m:${link.id}`]);
+  // Отвязка в профиле: диалог забывает клиента, ждущий ответ не уйдёт.
   expect(await unlinkOwnWhatsAppEverywhere(await clientCtx(f.aUser))).toBe(true);
   expect((await pools.root.query(`select user_id from hdh_threads where thread_id = $1`, [threadId])).rows[0].user_id).toBeNull();
   expect(await portalRow()).toEqual([{ status: 'skipped' }]);

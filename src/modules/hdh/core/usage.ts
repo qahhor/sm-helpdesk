@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, eq, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { readSetting } from '@/modules/hdc/api';
 import { WA_LIMIT_SETTING, WA_PRICES_SETTING } from '../pref';
@@ -26,12 +27,17 @@ export async function waLimit(): Promise<number | null> {
   return typeof value === 'number' && value > 0 && value < 1_000_000 ? value : null;
 }
 
-/** Платное доставленное сообщение: строка месяца и категории. Возвращает расходы месяца после записи. */
-export async function recordBillableTx(system: SystemActor, input: { accountId: string; category: string; now: Date }): Promise<number> {
+/**
+ * Платное доставленное сообщение: строка месяца и категории. Возвращает расходы месяца после записи.
+ * once: отметка "уже посчитано" в той же транзакции, что прибавляет счётчик; false: сообщение посчитано раньше,
+ * счётчик не меняется, результат null. Сбой записи счётчика откатывает и отметку: повтор посчитает.
+ */
+export async function recordBillableTx(system: SystemActor, input: { accountId: string; category: string; now: Date }, once?: (tx: Tx) => Promise<boolean>): Promise<number | null> {
   const category = /^[a-z_]{1,40}$/.test(input.category.toLowerCase()) ? input.category.toLowerCase() : 'unknown';
   const price = (await waPrices())[category] ?? 0;
   const month = monthOf(input.now);
   return withActor(system, async (tx) => {
+    if (once && !(await once(tx))) return null;
     await tx
       .insert(channelUsage)
       .values({ accountId: input.accountId, month, category, count: 1, estCost: String(price) })

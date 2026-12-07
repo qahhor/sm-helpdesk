@@ -10,6 +10,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { STATUS_TONE } from '@/ui/ticket-status';
 import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
+import { latestOnly } from '@/ui/realtime/latest';
 import { useLive } from '@/ui/realtime/live';
 import { checkChangedSince } from '@/ui/realtime/poll-check';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
@@ -50,13 +51,18 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   const [pickerKey, setPickerKey] = useState(0);
   // Язык текста решения в ответе помощника: язык страницы виджета.
   const path = `/api/embed/tickets/${number}?locale=${encodeURIComponent(w.locale)}`;
+  // Время открытия экрана: с него поток и запасной опрос ищут изменения, пришедшие во время первой загрузки.
+  const [openedAt] = useState(() => new Date().toISOString());
+  // Запросы состояния могут вернуться не по порядку: показывается ответ только самого позднего (проверка 07.12.2026).
+  const [order] = useState(latestOnly);
 
   useEffect(() => {
     let live = true;
+    const token = order.begin();
     w.request(path)
       .then(async (response) => (response.ok ? ((await response.json()) as Ticket) : ('missing' as const)))
       .catch(() => 'missing' as const)
-      .then((loaded) => live && setTicket(loaded));
+      .then((loaded) => live && order.current(token) && setTicket(loaded));
     return () => {
       live = false;
     };
@@ -67,19 +73,21 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   // Чат (C3, CH-41, CH-42): по сигналу потока обращение перечитывается; поток по токену в заголовке, не в адресе, и
   // заголовок берётся заново при каждом открытии (токен виджета продлевается). Без потока опрос раз в 5 секунд
   // сначала спрашивает "изменилось ли" и перечитывает только при изменении (решение 0280).
-  const loadedAt = useRef(new Date().toISOString());
+  const loadedAt = useRef(openedAt);
   const reload = useCallback(() => {
     const at = new Date().toISOString();
+    const token = order.begin();
     void w
       .request(path)
       .then(async (response) => (response.ok ? ((await response.json()) as Ticket) : null))
       .then((loaded) => {
-        if (!loaded) return;
+        // Устаревший ответ (после него уже начат более поздний запрос) свежее состояние не перезаписывает.
+        if (!loaded || !order.current(token)) return;
         loadedAt.current = at;
         setTicket(loaded);
       })
       .catch(() => undefined);
-  }, [w, path]);
+  }, [w, path, order]);
   const headers = chat ? w.authHeaders : null;
   const checking = useRef(false);
   useLive(chat ? ticketStreamUrl(number) : null, (signal) => {
@@ -91,7 +99,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
       .finally(() => {
         checking.current = false;
       });
-  }, null, headers);
+  }, openedAt, headers);
   const chatRequest = useCallback(
     (target: string, init?: RequestInit) => w.request(target, { ...(init?.method ? { method: init.method } : {}), ...(typeof init?.body === 'string' ? { body: JSON.parse(init.body) as unknown } : {}) }),
     [w],
@@ -101,11 +109,14 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   const act = async (payload: Record<string, unknown>) => {
     setBusy(true);
     setError(null);
+    const token = order.begin();
     const response = await w.request(path, { body: payload }).catch(() => null);
     setBusy(false);
     if (!response) return setError(l['panel.offline'] ?? '');
     if (response.ok) {
-      setTicket((await response.json()) as Ticket);
+      const saved = (await response.json()) as Ticket;
+      // После действия уже начато перечитывание: его ответ свежее, ответ действия состояние не перезаписывает.
+      if (order.current(token)) setTicket(saved);
       setBody('');
       setAttachmentIds([]);
       setPickerKey((k) => k + 1);

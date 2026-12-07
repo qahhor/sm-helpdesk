@@ -25,7 +25,7 @@ import {
 } from '../core/visitor';
 import { HdhError } from '../error';
 import { VISITOR_PICKS_MAX, VISITOR_TEXT_MAX, VISITOR_TURNS_MAX, type VisitorArticle, type VisitorTurn } from '../pref';
-import { type SummaryLine, summaryText, visitorTitle } from '../visitor-text';
+import { type SummaryLine, summaryText, visitorName, visitorTitle } from '../visitor-text';
 
 // Модуль hdh, слой api: чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", 19.16, CH-05, CH-14, CH-37,
 // CH-43, CH-44, CH-54, C-T9, C-T14; план C4, решения 1-8; решение 0269).
@@ -45,7 +45,8 @@ const phone = z
   .pipe(z.string().regex(/^\+[0-9]{8,15}$/));
 
 const startInput = z.strictObject({
-  name: z.string().trim().min(1).max(100),
+  // Имя одной строкой: с переводами строк оно подделывало бы строки резюме для сотрудника.
+  name: visitorName,
   phone,
   locale: z.enum(['ru', 'uz', 'en']),
   page: z.string().max(500).nullable().optional(),
@@ -193,6 +194,8 @@ export async function visitorHandoff(token: string, now: Date = new Date()): Pro
   const session = await sessionOf(token, now);
   if (session.handedOffOn) return { number: await numberOf(session.ticketId) };
   if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
+  // Адрес отмечен "Спам" после начала этой сессии (вторая вкладка, вопрос в пути продлил срок): обращения не будет.
+  if (session.ipHash && (await ipBlockedTx(SYSTEM, session.ipHash, now))) throw new HdhError('visitor_blocked');
   const guest = await resolveChannelSender({ kind: 'webchat', externalId: session.sessionId, displayName: session.name });
   if (guest.state !== 'guest') throw new HdhError('session_closed');
   const { lines, questions } = await summary(session);

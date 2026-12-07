@@ -128,3 +128,80 @@ test('больше 100 элементов разметки: сообщение �
   const [ev] = parseTelegramUpdate({ update_id: 15, message: { message_id: 8, from, chat, date: 1, text: '@hub_test_bot ' + '#'.repeat(150), entities: [{ type: 'mention', offset: 0, length: 13 }, ...tags] } });
   expect(ev).toMatchObject({ kind: 'text', mentions: ['hub_test_bot'] });
 });
+
+test('длинный ответ делится на части не длиннее 4096 единиц UTF-16 по границе строки, ничего не теряя', async () => {
+  const bot = new MemoryTelegramBot();
+  setTelegramBotForTests(bot);
+  const lines = Array.from({ length: 120 }, (_, i) => `Шаг ${i + 1}: ${'текст '.repeat(8)}конец`);
+  const text = `${lines.join('\n')}\n\nФайлы к ответу в портале`;
+  expect(text.length).toBeGreaterThan(6000);
+  expect(text.length).toBeLessThan(8192);
+  const result = await telegramAdapter.send(account, {
+    threadExternalId: '501',
+    text,
+    replyToExternalId: '77',
+    link: { text: 'Открыть в портале', url: 'https://hub.example/ru/tickets/SUP-1' },
+    files: [{ name: 'a.pdf', mime: 'application/pdf', data: new Uint8Array([1]) }],
+    idempotencyKey: 'long-1',
+  });
+  expect(bot.sent).toHaveLength(2);
+  expect(bot.sent.map((m) => m.text).join('')).toBe(text);
+  for (const part of bot.sent) expect(part.text.length).toBeLessThanOrEqual(4096);
+  // Деление по границе строки: первая часть кончается переводом строки, шаг не разорван.
+  expect(bot.sent[0]?.text.endsWith('конец\n')).toBe(true);
+  // Ответ на сообщение только у первой части, ссылка только у последней.
+  expect(bot.sent[0]?.replyTo).toBe(77);
+  expect(bot.sent[0]?.linkButton).toBeUndefined();
+  expect(bot.sent[1]?.replyTo).toBeUndefined();
+  expect(bot.sent[1]?.linkButton).toMatchObject({ text: 'Открыть в портале' });
+  // Внешний id и файлы относятся к последней части: на неё клиент отвечает и под ней кнопки.
+  expect(result).toEqual({ kind: 'sent', externalMessageId: String(bot.sent[1]?.messageId) });
+  expect(bot.documents).toHaveLength(1);
+});
+
+test('деление не разрывает суррогатную пару; без строк делит по пробелу, без пробелов жёстко', async () => {
+  const bot = new MemoryTelegramBot();
+  setTelegramBotForTests(bot);
+  const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
+  const emoji = `${'a'.repeat(4095)}\u{1F600}${'b'.repeat(1904)}`;
+  expect(emoji.length).toBe(6001);
+  await telegramAdapter.send(account, { threadExternalId: '501', text: emoji, idempotencyKey: 'long-2' });
+  expect(bot.sent.map((m) => m.text)).toEqual(['a'.repeat(4095), `\u{1F600}${'b'.repeat(1904)}`]);
+  expect(bot.sent.some((m) => lone.test(m.text))).toBe(false);
+
+  bot.sent.length = 0;
+  const words = `${'слово '.repeat(1000)}всё`;
+  await telegramAdapter.send(account, { threadExternalId: '501', text: words, idempotencyKey: 'long-3' });
+  expect(bot.sent).toHaveLength(2);
+  expect(bot.sent.map((m) => m.text).join('')).toBe(words);
+  expect(bot.sent[0]?.text.endsWith('слово ')).toBe(true);
+  expect(bot.sent[0]?.text.length).toBeLessThanOrEqual(4096);
+
+  bot.sent.length = 0;
+  await telegramAdapter.send(account, { threadExternalId: '501', text: 'Короткий ответ', idempotencyKey: 'long-4' });
+  expect(bot.sent.map((m) => m.text)).toEqual(['Короткий ответ']);
+});
+
+test('повтор после сбоя на второй части не шлёт первую часть заново', async () => {
+  class FailingSecond extends MemoryTelegramBot {
+    calls = 0;
+    override async sendMessage(...args: Parameters<MemoryTelegramBot['sendMessage']>) {
+      this.calls += 1;
+      if (this.calls === 2) this.failNext(429, 2);
+      return super.sendMessage(...args);
+    }
+  }
+  const bot = new FailingSecond();
+  setTelegramBotForTests(bot);
+  const text = `${'первая часть\n'.repeat(300)}${'вторая часть\n'.repeat(200)}`;
+  const out = { threadExternalId: '501', text, replyToExternalId: '77', idempotencyKey: 'long-5' };
+  expect(await telegramAdapter.send(account, out)).toEqual({ kind: 'retry', retryAfterMs: 2000 });
+  expect(bot.sent).toHaveLength(1);
+  const again = await telegramAdapter.send(account, out);
+  expect(bot.sent).toHaveLength(2);
+  expect(bot.sent.map((m) => m.text).join('')).toBe(text);
+  expect(again).toEqual({ kind: 'sent', externalMessageId: String(bot.sent[1]?.messageId) });
+  // Отправка завершена: тот же ключ с новым текстом начинает сначала (память о частях снята).
+  await telegramAdapter.send(account, out);
+  expect(bot.sent).toHaveLength(4);
+});

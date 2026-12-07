@@ -8,6 +8,7 @@ import type { StaffMember } from '@/modules/hdu/api/automation';
 import { type AvailabilityStatus, CHAT_OPEN_STATUSES, LIVE_LINE_ROLES, LIVE_SEEN_TIMEOUT_MIN, type Priority, type Queue } from '../pref';
 import { agentAvailability, ticketEvents, tickets } from '../schema';
 import { nextWorkStart } from '../sla';
+import { notifyClientChatTx } from './mode';
 import { calendarFor, refreshSla } from './sla';
 
 // Модуль hdt, слой core: доступность сотрудников и распределение живых чатов (веха C3, ТЗ 19.9, CH-38, CH-39;
@@ -72,13 +73,30 @@ export async function offlineStaleTx(tx: Tx, now: Date): Promise<string[]> {
   return rows.map((r) => r.userId);
 }
 
-/** Система: сотрудник ушёл из справочника (роль без чатов, отключён) - "Не на линии". */
-export async function offlineMissingTx(tx: Tx, keep: readonly string[]): Promise<void> {
+/** Система: сотрудник ушёл из справочника (роль без чатов, отключён) - "Не на линии". Возвращает таких сотрудников. */
+export async function offlineMissingTx(tx: Tx, keep: readonly string[]): Promise<string[]> {
   const ids = [...new Set(keep)];
-  await tx
+  const rows = await tx
     .update(agentAvailability)
     .set({ status: 'offline' })
-    .where(ids.length > 0 ? and(ne(agentAvailability.status, 'offline'), sql`${agentAvailability.userId} <> all(${sql`array[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[]`})`) : ne(agentAvailability.status, 'offline'));
+    .where(ids.length > 0 ? and(ne(agentAvailability.status, 'offline'), sql`${agentAvailability.userId} <> all(${sql`array[${sql.join(ids.map((id) => sql`${id}`), sql`, `)}]::uuid[]`})`) : ne(agentAvailability.status, 'offline'))
+    .returning({ userId: agentAvailability.userId });
+  return rows.map((r) => r.userId);
+}
+
+/**
+ * Живые открытые чаты этих сотрудников по очереди создания (проверка 07.12.2026): сотрудник ушёл с линии, клиент в
+ * чате ждёт сейчас, чат перепроверяется и распределяется заново.
+ */
+export async function liveChatsOfTx(tx: Tx, userIds: readonly string[]): Promise<string[]> {
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return [];
+  const rows = await tx
+    .select({ ticketId: tickets.ticketId })
+    .from(tickets)
+    .where(and(eq(tickets.mode, 'live'), inArray(tickets.assigneeId, ids), isNull(tickets.mergedIntoId), inArray(tickets.status, OPEN)))
+    .orderBy(tickets.createdOn);
+  return rows.map((r) => r.ticketId);
 }
 
 /**
@@ -147,6 +165,8 @@ export async function assignLiveChatTx(tx: Tx, ticketId: string, roster: readonl
   // Срок первого ответа живого чата от момента назначения (ТЗ 19.18; план C3, решение 7): назначение идёт только в
   // рабочее время и только при свободном сотруднике на линии.
   await refreshSla(tx, t.ticketId, now, { liveSlaOn: now });
+  // Полоса чата клиента узнаёт о сотруднике в чате сигналом без данных (проверка 07.12.2026).
+  await notifyClientChatTx(tx, t.ticketId);
   return { assignedTo: member.userId };
 }
 
@@ -213,9 +233,9 @@ export async function liveChatsTx(tx: Tx, limit: number): Promise<LiveChatRow[]>
 }
 
 /**
- * Чат вернулся в живой режим (CH-40; план C3, решение 8): исполнитель остаётся, если он на линии, рабочее место
- * открыто и предел не превышен; иначе система снимает его (событие истории и журнал в той же транзакции), чтобы чат
- * распределился заново. true: исполнитель снят.
+ * Чат вернулся в живой режим (CH-40; план C3, решение 8) или его исполнитель ушёл с линии (проверка 07.12.2026):
+ * исполнитель остаётся, если он на линии, рабочее место открыто и предел не превышен; иначе система снимает его
+ * (событие истории и журнал в той же транзакции), чтобы чат распределился заново. true: исполнитель снят.
  */
 export async function releaseUnavailableAssigneeTx(tx: Tx, ticketId: string, now: Date): Promise<boolean> {
   const [t] = await tx
@@ -237,5 +257,6 @@ export async function releaseUnavailableAssigneeTx(tx: Tx, ticketId: string, now
   const payload = { from: t.assigneeId, to: null, toName: null, live: true };
   await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: t.ticketId, kind: 'assignee', actorType: 'system', payload, isInternal: true });
   await writeAudit(tx, { action: 'ticket.assigned', objectType: 'ticket', objectId: t.ticketId, orgId: t.orgId, diff: payload });
+  await notifyClientChatTx(tx, t.ticketId);
   return true;
 }

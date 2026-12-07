@@ -7,8 +7,8 @@ import { getEnv } from '@/env';
 import type { AiChannelAnswer, ReplyChannels, ThreadOutboxRow, ThreadSender, ThreadSendOutcome } from '@/modules/hdc/api';
 import { whatsappConsentTx } from '@/modules/hdn/api/notifications';
 import { enqueueThreadTx, threadNoticeSinceTx } from '@/modules/hdn/api/outbox';
-import { messageForChannel, replyFilesForChannel } from '@/modules/hdt/api/channel-intake';
-import { channelOwnerInTx } from '@/modules/hdu/api/channel-senders';
+import { messageForChannel, replyFilesForChannel, ticketBriefs } from '@/modules/hdt/api/channel-intake';
+import { channelOwnerInTx, whatsappAccountInTx } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import en from '../../../../messages/en.json';
 import ru from '../../../../messages/ru.json';
@@ -91,14 +91,40 @@ const reasonOf = (accountStatus: string, threadStatus: string): UnavailableReaso
   accountStatus !== 'active' ? 'account_disabled' : threadStatus === 'blocked' ? 'thread_blocked' : threadStatus === 'closed' ? 'thread_closed' : null;
 
 /**
+ * Личный диалог годится для ответа по обращению, только пока аккаунт мессенджера принадлежит автору (проверка
+ * 07.12.2026): отвязка и смена владельца удаляют строку привязки, а у диалога остаются user_id и связи с обращениями.
+ * Диалог, не связанный с обращением, нужен с полной привязкой: опознанный только по номеру (phone_match) получает
+ * ответы лишь по обращениям, созданным в этом диалоге. Обращение гостя в "Неопознанных" ведётся в своём диалоге как
+ * раньше: гость и есть аккаунт канала.
+ */
+async function privateThreadOfAuthorTx(tx: Tx, thread: { kind: MessagingKind; externalId: string }, input: { authorId: string; orgId?: string | undefined }, linked: boolean): Promise<boolean> {
+  if (linked && input.orgId === SERVICE_ORG_ID) return true;
+  const owner = await channelOwnerInTx(tx, IDENTITY_OF_KIND[thread.kind], thread.externalId);
+  return owner !== null && owner.userId === input.authorId && (linked || owner.verified === 'linked');
+}
+
+/**
+ * Та же проверка перед отправкой строки очереди (проверка 08.12.2026): ответ поставлен, пока мессенджер был привязан,
+ * а до отправки клиент его отвязал или аккаунт перешёл к другому человеку. Такой ответ в личный диалог не уходит.
+ */
+async function privateThreadStillFits(ticketId: string, thread: { threadId: string; externalId: string }, kind: MessagingKind): Promise<boolean> {
+  const ticket = (await ticketBriefs(SYSTEM, [ticketId]))[0];
+  if (!ticket) return false;
+  return withActor(SYSTEM, async (tx) => {
+    const linked = (await tx.select({ linkId: ticketChannelLinks.linkId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, ticketId), eq(ticketChannelLinks.threadId, thread.threadId), eq(ticketChannelLinks.isActive, true))).limit(1)).length > 0;
+    return privateThreadOfAuthorTx(tx, { kind, externalId: thread.externalId }, { authorId: ticket.authorId, orgId: ticket.orgId }, linked);
+  });
+}
+
+/**
  * Каналы для ответа: диалоги, связанные с обращением, и личные диалоги автора (план C0, решение 15). По умолчанию
  * канал последнего сообщения клиента, если оно пришло из канала и канал доступен; иначе "только портал".
  */
 export async function replyChannelChoice(actor: StaffActor, input: { ticketId: string; authorId: string; lastClientFromChannel: boolean; visibility?: 'org' | 'private'; orgId?: string }): Promise<ReplyChannelChoice> {
   const found = await withActor(actor, async (tx) => {
     const linked = await tx.select({ threadId: ticketChannelLinks.threadId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.isActive, true))).limit(50);
-    const rows = await tx
-      .select({ threadId: channelThreads.threadId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, lastInboundOn: channelThreads.lastInboundOn, kind: channelAccounts.kind, accountId: channelAccounts.accountId, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
+    const all = await tx
+      .select({ threadId: channelThreads.threadId, externalId: channelThreads.externalId, threadStatus: channelThreads.status, threadKind: channelThreads.kind, threadOrgId: channelThreads.orgId, settings: channelThreads.settings, lastInboundOn: channelThreads.lastInboundOn, kind: channelAccounts.kind, accountId: channelAccounts.accountId, accountName: channelAccounts.name, accountStatus: channelAccounts.status })
       .from(channelThreads)
       .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
       .where(
@@ -108,6 +134,12 @@ export async function replyChannelChoice(actor: StaffActor, input: { ticketId: s
         ),
       )
       .limit(20);
+    // Личный диалог, который больше не принадлежит автору, в поле ответа не предлагается.
+    const rows: typeof all = [];
+    for (const row of all) {
+      if (row.threadKind === 'private' && isMessaging(row.kind) && !(await privateThreadOfAuthorTx(tx, { kind: row.kind, externalId: row.externalId }, input, linked.some((l) => l.threadId === row.threadId)))) continue;
+      rows.push(row);
+    }
     const last = input.lastClientFromChannel
       ? (
           await tx
@@ -150,7 +182,7 @@ export const replyChannelsImpl: ReplyChannels & {
   async enqueueReplyTx(tx: Tx, input) {
     const row = (
       await tx
-        .select({ threadId: channelThreads.threadId, kind: channelAccounts.kind, accountStatus: channelAccounts.status, threadStatus: channelThreads.status, threadKind: channelThreads.kind, userId: channelThreads.userId, threadOrgId: channelThreads.orgId })
+        .select({ threadId: channelThreads.threadId, externalId: channelThreads.externalId, kind: channelAccounts.kind, accountStatus: channelAccounts.status, threadStatus: channelThreads.status, threadKind: channelThreads.kind, userId: channelThreads.userId, threadOrgId: channelThreads.orgId })
         .from(channelThreads)
         .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
         .where(eq(channelThreads.threadId, input.threadId))
@@ -160,6 +192,8 @@ export const replyChannelsImpl: ReplyChannels & {
     // Канал этого обращения: диалог связан с ним или это личный диалог автора. Чужой диалог не выбирается.
     const linked = (await tx.select({ linkId: ticketChannelLinks.linkId }).from(ticketChannelLinks).where(and(eq(ticketChannelLinks.ticketId, input.ticketId), eq(ticketChannelLinks.threadId, input.threadId), eq(ticketChannelLinks.isActive, true))).limit(1)).length > 0;
     if (!linked && !(row.threadKind === 'private' && row.userId === input.authorId)) return null;
+    // Личный диалог: аккаунт мессенджера по-прежнему у автора (не отвязан, не перешёл к другому, не только по номеру).
+    if (row.threadKind === 'private' && !(await privateThreadOfAuthorTx(tx, { kind: row.kind, externalId: row.externalId }, input, linked))) return null;
     // Группа проекта (C-I7, C-T6): только обращение, созданное в ней, и только с видимостью "организация".
     // Группа перепривязана к другой организации: обращение прежней туда не пишет (проверка C2).
     if (row.threadKind === 'group' && (!linked || input.visibility !== 'org' || !input.orgId || row.threadOrgId !== input.orgId)) return null;
@@ -178,14 +212,19 @@ export const replyChannelsImpl: ReplyChannels & {
    * Шаблон "есть ответ" в WhatsApp по согласию (веха C5, CH-35; ответ владельца 0270, п. 3): в личный диалог WhatsApp
    * автора, если обращение не ведётся в этом диалоге (тогда ответ идёт туда сам), один раз до нового сообщения клиента.
    * Диалог создаёт разбор входящих: и привязка кодом, и сверка номера начинаются с сообщения клиента.
+   * Диалог берётся по номеру действующей привязки, а не по user_id диалога: у диалога прежнего номера после
+   * перепривязки остаётся прежний user_id (проверка 07.12.2026).
    */
   async enqueueAnswerNoticeTx(tx: Tx, input) {
+    const waId = await whatsappAccountInTx(tx, input.userId);
+    if (!waId) return null;
     const row = (
       await tx
         .select({ threadId: channelThreads.threadId, lastInboundOn: channelThreads.lastInboundOn, accountStatus: channelAccounts.status, threadStatus: channelThreads.status })
         .from(channelThreads)
         .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
-        .where(and(eq(channelAccounts.kind, 'whatsapp_number'), eq(channelThreads.kind, 'private'), eq(channelThreads.userId, input.userId)))
+        .where(and(eq(channelAccounts.kind, 'whatsapp_number'), eq(channelThreads.kind, 'private'), eq(channelThreads.externalId, waId)))
+        .orderBy(desc(channelThreads.lastInboundOn))
         .limit(1)
     )[0];
     if (!row || reasonOf(row.accountStatus, row.threadStatus) !== null) return null;
@@ -360,6 +399,11 @@ export const threadSenderImpl: ThreadSender = {
     // Выключенный канал отвечает только ссылкой на портал (CH-20); ответы сотрудника в него не уходят.
     if (account.status !== 'active' && notice?.notice !== 'disabled') return { kind: 'blocked', reason: 'account_disabled' };
     if (thread.status !== 'active') return { kind: 'blocked', reason: `thread_${thread.status}` };
+    // Ответ по обращению в личный диалог: диалог по-прежнему годится для этого обращения (мессенджер не отвязан и
+    // не перешёл к другому человеку после постановки в очередь). Нет: строка пропускается, ответ есть в портале и
+    // уйдёт запасным письмом очереди. Проверка стоит до окна WhatsApp: шаблон "есть ответ" чужому тоже не уходит.
+    // Обращения гостя служебной организации и группы проверка не затрагивает.
+    if (row.template === 'channel_reply' && thread.kind === 'private' && isMessaging(account.kind) && !(row.ticketId && (await privateThreadStillFits(row.ticketId, thread, account.kind)))) return { kind: 'skipped' };
     const locale = row.locale ?? 'ru';
     const hubUrl = getEnv().HUB_URL;
     // Суточное окно (WhatsApp, веха C5; 19.8, 19.20, CH-32): вне окна свободный текст не уходит никогда. Ответ ждёт

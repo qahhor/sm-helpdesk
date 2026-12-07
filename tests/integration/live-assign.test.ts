@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import type { SystemActor } from '@/db/with-actor';
 import { aiHandoff } from '@/modules/hdt/api/ai';
-import { assignLiveChat, availabilityTick, distributeWaitingChats, listAvailability, setAvailability, setMaxLiveChats } from '@/modules/hdt/api/availability';
+import { assignLiveChat, availabilityTick, distributeWaitingChats, listAvailability, setAvailability, setMaxLiveChats, signOutAvailability } from '@/modules/hdt/api/availability';
 import { chatMinute, sendChatMessage } from '@/modules/hdt/api/chat';
 import { chatsBoard } from '@/modules/hdt/api/chats-board';
 import { createTicket, getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
@@ -223,4 +223,62 @@ test('проверка C3: возврат в чат к ушедшему испо
   const [a, b] = await Promise.all([sendChatMessage(ctx, { body: 'Первое' }), sendChatMessage(ctx, { body: 'Второе' })]);
   expect(a.ticketId).toBe(b.ticketId);
   expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
+});
+
+const assigneeEvents = (ticketId: string) =>
+  pools.root.query(`select payload from hdt_ticket_events where ticket_id = $1 and kind = 'assignee' order by created_on, event_id`, [ticketId]).then((r) => r.rows.map((x) => [x.payload.from, x.payload.to] as [string | null, string | null]));
+const assignAudits = (ticketId: string) =>
+  pools.root.query(`select count(*)::int as n from hdc_audit_log where object_id = $1 and action = 'ticket.assigned'`, [ticketId]).then((r) => r.rows[0].n as number);
+
+test('проверка 07.12: сотрудник ушёл с линии вручную или по устаревшему рабочему месту, его живые чаты переходят тому, кто на линии', async () => {
+  const other = await staffWithRole('agent_l1');
+  const chat = await waitingChat('Вопрос');
+  await online(f.l1);
+  expect(await assignLiveChat(SYSTEM, chat, NOW)).toEqual({ assignedTo: f.l1.userId });
+  await online(other);
+  // Вручную: "Не на линии".
+  await setAvailability(staffCtx(f.l1), { status: 'offline' }, NOW);
+  expect(await assigneeOf(chat)).toBe(other.userId);
+  expect(await assigneeEvents(chat)).toEqual([[null, f.l1.userId], [f.l1.userId, null], [null, other.userId]]);
+  expect(await assignAudits(chat)).toBe(3);
+
+  // Минутный шаг: рабочее место закрыто дольше 10 минут.
+  const second = await waitingChat('Второй', f.aAdmin);
+  await online(f.l1);
+  expect(await assignLiveChat(SYSTEM, second, NOW)).toEqual({ assignedTo: f.l1.userId });
+  await online(f.l1, new Date(NOW.getTime() - 11 * 60_000));
+  expect((await availabilityTick(SYSTEM, NOW)).offline).toBe(1);
+  expect(await assigneeOf(second)).toBe(other.userId);
+  expect(await assigneeEvents(second)).toEqual([[null, f.l1.userId], [f.l1.userId, null], [null, other.userId]]);
+  expect(await assignAudits(second)).toBe(3);
+});
+
+test('проверка 07.12: никого больше на линии, чат ушедшего ждёт без исполнителя; сотрудника нет в справочнике чата, его чат освобождается', async () => {
+  const chat = await waitingChat('Вопрос');
+  await online(f.l1);
+  await assignLiveChat(SYSTEM, chat, NOW);
+  await setAvailability(staffCtx(f.l1), { status: 'away' }, NOW);
+  expect(await assigneeOf(chat)).toBeNull();
+  expect(await assigneeEvents(chat)).toEqual([[null, f.l1.userId], [f.l1.userId, null]]);
+  // Вернулся на линию: ждущий чат снова его.
+  await setAvailability(staffCtx(f.l1), { status: 'online' }, NOW);
+  expect(await assigneeOf(chat)).toBe(f.l1.userId);
+  // Роль без чатов: минутный шаг переводит в "Не на линии" и освобождает чат.
+  await pools.root.query(`update hdu_staff set role = 'product' where user_id = $1`, [f.l1.userId]);
+  await availabilityTick(SYSTEM, NOW);
+  expect((await pools.root.query(`select status from hdt_agent_availability where user_id = $1`, [f.l1.userId])).rows[0].status).toBe('offline');
+  expect(await assigneeOf(chat)).toBeNull();
+});
+
+test('проверка 07.12: выход из портала переводит в "Не на линии" (план C3, решение 4), чат ему не назначается, роль без чатов выходит без ошибки', async () => {
+  const chat = await waitingChat('Вопрос');
+  await setAvailability(staffCtx(f.l1), { status: 'online' }, NOW);
+  expect(await assigneeOf(chat)).toBe(f.l1.userId);
+  await signOutAvailability(staffCtx(f.l1), NOW);
+  expect((await pools.root.query(`select status from hdt_agent_availability where user_id = $1`, [f.l1.userId])).rows[0].status).toBe('offline');
+  expect(await assigneeOf(chat)).toBeNull();
+  expect(await assignLiveChat(SYSTEM, chat, NOW)).toEqual({ skipped: 'nobody' });
+  const product = await staffWithRole('product');
+  await expect(signOutAvailability(staffCtx(product), NOW)).resolves.toBeUndefined();
+  expect((await pools.root.query(`select count(*)::int as n from hdt_agent_availability where user_id = $1`, [product.userId])).rows[0].n).toBe(0);
 });

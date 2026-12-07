@@ -70,6 +70,29 @@ async function takenTx(tx: Tx, phone: string, userId: string): Promise<boolean> 
   return rows.length > 0;
 }
 
+/** Номер пользователя сейчас, в транзакции изменения. */
+async function currentPhoneTx(tx: Tx, userId: string): Promise<string | null> {
+  const rows = await tx.select({ phone: contactIdentities.externalId }).from(contactIdentities).where(and(eq(contactIdentities.userId, userId), eq(contactIdentities.kind, 'phone'))).limit(1);
+  return rows[0]?.phone ?? null;
+}
+
+/**
+ * Номер пользователя сменился или удалён (проверка 07.12.2026): опознание его каналов по номеру (phone_match) больше
+ * ничем не подтверждено и снимается в той же транзакции, с записью в журнале аудита. Полная привязка кодом остаётся.
+ * Аккаунт мессенджера при следующем сообщении опознаётся заново: по новому номеру или гостем.
+ */
+async function revokePhoneMatchTx(tx: Tx, userId: string, orgId?: string): Promise<void> {
+  const revoked = await tx
+    .delete(contactIdentities)
+    .where(and(eq(contactIdentities.userId, userId), ne(contactIdentities.kind, 'phone'), eq(contactIdentities.verified, 'phone_match')))
+    .returning({ kind: contactIdentities.kind });
+  for (const row of revoked) {
+    if (row.kind === 'telegram' || row.kind === 'whatsapp')
+      await writeAudit(tx, { action: row.kind === 'telegram' ? 'telegram.unlinked' : 'whatsapp.unlinked', objectType: 'user', objectId: userId, ...(orgId ? { orgId } : {}), diff: { reason: 'phone_changed' } });
+    else await writeAudit(tx, { action: 'member.phone_changed', objectType: 'user', objectId: userId, ...(orgId ? { orgId } : {}), diff: { source: 'system', set: false, revoked: row.kind } });
+  }
+}
+
 /**
  * Номер в карточке пользователя (сотрудник, решение 5). null: номер снимается. Права сотрудника и членство
  * пользователя в организации проверяет слой api. taken: номер уже у другого пользователя.
@@ -77,7 +100,9 @@ async function takenTx(tx: Tx, phone: string, userId: string): Promise<boolean> 
 export async function setStaffPhoneTx(staffUserId: string, orgId: string, userId: string, phone: string | null): Promise<'ok' | 'taken'> {
   return withIdentity(SYSTEM, async (tx) => {
     if (phone && (await takenTx(tx, phone, userId))) return 'taken';
+    const before = await currentPhoneTx(tx, userId);
     await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, userId), eq(contactIdentities.kind, 'phone')));
+    if (before !== null && before !== phone) await revokePhoneMatchTx(tx, userId, orgId);
     if (phone) await tx.insert(contactIdentities).values({ userId, kind: 'phone', externalId: phone, verified: 'none', verifiedOn: sql`now()`, source: 'staff' });
     await writeAudit(tx, { action: 'member.phone_changed', objectType: 'user', objectId: userId, orgId, diff: { by: staffUserId, source: 'staff', set: phone !== null } });
     return 'ok';
@@ -94,6 +119,7 @@ export async function saveMessengerPhoneTx(userId: string, phone: string): Promi
     if (current?.phone === phone && current.verified === 'linked') return 'same';
     if (await takenTx(tx, phone, userId)) return 'taken';
     await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, userId), eq(contactIdentities.kind, 'phone')));
+    if (current && current.phone !== phone) await revokePhoneMatchTx(tx, userId);
     await tx.insert(contactIdentities).values({ userId, kind: 'phone', externalId: phone, verified: 'linked', verifiedOn: sql`now()`, source: 'messenger' });
     await writeAudit(tx, { action: 'member.phone_changed', objectType: 'user', objectId: userId, diff: { source: 'messenger', set: true } });
     return 'saved';
@@ -141,6 +167,7 @@ export async function removeOwnPhoneTx(actor: ClientActor): Promise<boolean> {
   return withIdentity(actor, async (tx) => {
     const removed = await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, actor.userId), eq(contactIdentities.kind, 'phone'))).returning({ identityId: contactIdentities.identityId });
     if (removed.length === 0) return false;
+    await revokePhoneMatchTx(tx, actor.userId);
     await writeAudit(tx, { action: 'member.phone_changed', objectType: 'user', objectId: actor.userId, diff: { source: 'client', set: false } });
     return true;
   });
@@ -148,5 +175,6 @@ export async function removeOwnPhoneTx(actor: ClientActor): Promise<boolean> {
 
 /** Номер из мессенджера уходит вместе с отвязкой Telegram (19.17: отвязка удаляет идентификатор). */
 export async function removeMessengerPhoneTx(tx: Tx, userId: string): Promise<void> {
-  await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, userId), eq(contactIdentities.kind, 'phone'), eq(contactIdentities.source, 'messenger')));
+  const removed = await tx.delete(contactIdentities).where(and(eq(contactIdentities.userId, userId), eq(contactIdentities.kind, 'phone'), eq(contactIdentities.source, 'messenger'))).returning({ identityId: contactIdentities.identityId });
+  if (removed.length > 0) await revokePhoneMatchTx(tx, userId);
 }

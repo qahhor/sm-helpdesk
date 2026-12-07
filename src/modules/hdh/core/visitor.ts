@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { and, eq, gt, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { env } from '@/env';
@@ -33,6 +33,8 @@ export type VisitorSessionRow = {
   ticketId: string | null;
   handedOffOn: Date | null;
   expiresOn: Date;
+  /** HMAC сети адреса (не сам адрес): проверка отметки "Спам" при передаче. Наружу не отдаётся. */
+  ipHash: string | null;
 };
 
 const SELECT = {
@@ -46,6 +48,7 @@ const SELECT = {
   ticketId: visitorSessions.ticketId,
   handedOffOn: visitorSessions.handedOffOn,
   expiresOn: visitorSessions.expiresOn,
+  ipHash: visitorSessions.ipHash,
 };
 
 const expiry = (now: Date) => new Date(now.getTime() + VISITOR_SESSION_HOURS * 3_600_000);
@@ -155,14 +158,24 @@ export async function sessionsOfGuestsTx(actor: SystemActor, guestUserIds: strin
   return new Map(rows.filter((r) => r.guestUserId).map((r) => [r.guestUserId as string, { name: r.name, phone: r.phone, page: r.page }]));
 }
 
-/** "Спам" по обращению посетителя: адрес сессии закрыт для новых сессий на 30 дней. Не сессия посетителя: false. */
+/**
+ * "Спам" по обращению посетителя: адрес сессии закрыт для новых сессий на 30 дней, а уже открытые с того же адреса
+ * сессии, которые ещё не переданы сотруднику (вторая вкладка, второй токен), гасятся сразу. Переданные сессии того
+ * же адреса не трогаются: по их обращениям сотрудник решает отдельно. Не сессия посетителя: false.
+ */
 export async function markSpamTx(actor: SystemActor, ticketId: string, staffUserId: string): Promise<boolean> {
   return withActor(actor, async (tx) => {
     const rows = await tx
       .update(visitorSessions)
       .set({ spamOn: sql`now()`, expiresOn: sql`least(${visitorSessions.expiresOn}, now())` })
       .where(eq(visitorSessions.ticketId, ticketId))
-      .returning({ sessionId: visitorSessions.sessionId });
+      .returning({ sessionId: visitorSessions.sessionId, ipHash: visitorSessions.ipHash });
+    const hashes = [...new Set(rows.map((r) => r.ipHash).filter((h): h is string => h !== null))];
+    if (hashes.length > 0)
+      await tx
+        .update(visitorSessions)
+        .set({ expiresOn: sql`least(${visitorSessions.expiresOn}, now())` })
+        .where(and(inArray(visitorSessions.ipHash, hashes), isNull(visitorSessions.handedOffOn)));
     // Закрытие адреса на 30 дней пишется в журнал в той же транзакции (проверка C4): кто отметил и какое обращение.
     if (rows.length > 0) await writeAudit(tx, { action: 'channel.visitor_blocked', objectType: 'ticket', objectId: ticketId, diff: { by: staffUserId, days: VISITOR_SPAM_DAYS } });
     return rows.length > 0;

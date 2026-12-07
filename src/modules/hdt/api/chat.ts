@@ -114,22 +114,32 @@ export async function visitorChatMessage(system: SystemActor, input: { ticketId:
   const data = parseInput(chatMessageInput, { body: input.body, attachmentIds: [] });
   const limit = await consumeRateLimit(rateKey('chat-message:user', input.guestUserId), RATE_RULES.chatMessagePerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
-  const [ticket] = await withActor(SYSTEM, (tx) =>
-    tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1),
+  // Проверка в транзакции записи под блокировкой строки обращения: закрытие ("Спам", "не клиент") или привязка,
+  // зафиксированные между отдельной проверкой и записью, иначе дали бы сообщению переоткрыть закрытое обращение.
+  const written = await appendChannelMessage(
+    SYSTEM,
+    { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: [] },
+    {
+      claim: async (tx) => {
+        const [ticket] = await tx.select({ orgId: tickets.orgId, authorId: tickets.authorId, status: tickets.status }).from(tickets).where(eq(tickets.ticketId, input.ticketId)).limit(1).for('update');
+        return Boolean(ticket && ticket.orgId === SERVICE_ORG_ID && ticket.authorId === input.guestUserId && ticket.status !== 'closed');
+      },
+      record: async () => {},
+    },
   );
-  if (!ticket || ticket.orgId !== SERVICE_ORG_ID || ticket.authorId !== input.guestUserId || ticket.status === 'closed') throw new HdtError('not_found');
-  await appendChannelMessage(SYSTEM, { ticketId: input.ticketId, orgId: SERVICE_ORG_ID, authorId: input.guestUserId, body: data.body, source: 'chat', files: [] }, { claim: async () => true, record: async () => {} });
+  if (!written) throw new HdtError('not_found');
   if (await returnChatToLive(SYSTEM, input.ticketId)) await recheckLiveAssignee(SYSTEM, input.ticketId);
   await refreshSlaAfterClient(input.ticketId);
 }
 
 /**
- * Минутный шаг онлайн-чата (задача tickets.minute, C3): "Не на линии" без рабочего места, распределение ждущих
- * чатов, перевод замолчавших чатов в обычный режим (CH-40), каждый своей транзакцией.
+ * Минутный шаг онлайн-чата (задача tickets.minute, C3): перевод замолчавших чатов в обычный режим (CH-40), "Не на
+ * линии" без рабочего места с освобождением живых чатов ушедших, распределение ждущих чатов, каждый своей транзакцией.
  */
 export async function chatMinute(actor: SystemActor, now: Date = new Date()): Promise<{ offline: number; assigned: number; silenced: number }> {
   if (actor.type !== 'system') throw new Error('Шаг онлайн-чата выполняет только система');
-  const { offline, assigned } = await availabilityTick(actor, now);
+  // Сначала молчание, потом доступность (проверка 07.12.2026): замолчавший чат становится обычным обращением и
+  // остаётся за своим исполнителем; живые чаты ушедшего с линии шаг доступности освобождает и распределяет заново.
   let silenced = 0;
   for (const ticketId of await withActor(actor, (tx) => silentLiveChatsTx(tx, now, 100))) {
     try {
@@ -138,6 +148,7 @@ export async function chatMinute(actor: SystemActor, now: Date = new Date()): Pr
       console.error(`Чат ${ticketId} не переведён в обычный режим: ${error instanceof Error ? error.message : 'ошибка'}`);
     }
   }
+  const { offline, assigned } = await availabilityTick(actor, now);
   if (silenced > 0) await wakeOutbox();
   return { offline, assigned, silenced };
 }

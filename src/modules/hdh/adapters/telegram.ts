@@ -263,6 +263,43 @@ async function paceSend(): Promise<void> {
   }
 }
 
+/** Предел текста сообщения Telegram: 4096 единиц UTF-16 (так длину считает Bot API). */
+const TEXT_MAX = 4096;
+
+/**
+ * Текст частями не длиннее предела, вместе равными исходному тексту: по последнему переводу строки в пределах части,
+ * если его нет, по последнему пробелу, иначе жёстко, но не посередине суррогатной пары. Часть из одних пробельных
+ * знаков не отправляется: Telegram отклоняет пустое сообщение.
+ */
+export function splitTelegramText(text: string, max: number = TEXT_MAX): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    const window = rest.slice(0, max);
+    let at = window.lastIndexOf('\n') + 1;
+    if (at === 0) at = window.lastIndexOf(' ') + 1;
+    if (at === 0) {
+      const code = rest.charCodeAt(max - 1);
+      at = code >= 0xd800 && code <= 0xdbff ? max - 1 : max;
+    }
+    parts.push(rest.slice(0, at));
+    rest = rest.slice(at);
+  }
+  parts.push(rest);
+  const filled = parts.filter((part) => part.trim() !== '');
+  return filled.length > 0 ? filled : [cut(text, max)];
+}
+
+// Сколько частей длинного ответа уже ушло, по ключу отправки (строка очереди): повтор не шлёт их заново. Только в
+// памяти процесса: после перезапуска или у другого процесса очереди ответ уйдёт с начала.
+const PROGRESS_MAX = 500;
+const progress = new Map<string, { text: string; done: number }>();
+function remember(key: string, value: { text: string; done: number }): void {
+  progress.delete(key);
+  progress.set(key, value);
+  if (progress.size > PROGRESS_MAX) progress.delete(progress.keys().next().value as string);
+}
+
 function sendOptions(out: OutboundMessage): SendOptions {
   const replyTo = out.replyToExternalId && /^[0-9]{1,15}$/.test(out.replyToExternalId) ? Number(out.replyToExternalId) : undefined;
   const keyboard: KeyboardButton[][] | undefined =
@@ -302,9 +339,23 @@ export const telegramAdapter: ChannelAdapter = {
   async send(_account: ChannelAccount, out: OutboundMessage): Promise<SendResult> {
     const bot = getTelegramBot();
     if (!bot.enabled) return { kind: 'error', reason: 'telegram_off' };
+    // Ответ сотрудника бывает до 20 000 знаков, сообщение Telegram до 4096: текст уходит частями по порядку.
+    // Цитата (replyTo) только у первой части, кнопки, ссылка и клавиатура у последней: они остаются внизу ответа.
+    const parts = splitTelegramText(out.text);
+    const { replyTo, ...markup } = sendOptions(out);
+    // Повтор после сбоя (429, сеть) на части N продолжает с неё, а не шлёт ответ с начала.
+    const resume = progress.get(out.idempotencyKey);
+    let done = resume && resume.text === out.text ? resume.done : 0;
     try {
-      await paceSend();
-      const sent = await bot.sendMessage(out.threadExternalId, cut(out.text, 4096), sendOptions(out));
+      let sent = { messageId: 0 };
+      for (let i = done; i < parts.length; i++) {
+        await paceSend();
+        const last = i === parts.length - 1;
+        sent = await bot.sendMessage(out.threadExternalId, parts[i] as string, { ...(i === 0 && replyTo !== undefined ? { replyTo } : {}), ...(last ? markup : {}) });
+        done = i + 1;
+        if (!last) remember(out.idempotencyKey, { text: out.text, done });
+      }
+      progress.delete(out.idempotencyKey);
       // Текст ушёл: сбой файла не повторяет весь ответ (иначе клиент получил бы текст дважды, проверка C1, В3).
       // Файлы ответа остаются в портале, ссылка на обращение есть под текстом.
       try {
@@ -315,6 +366,7 @@ export const telegramAdapter: ChannelAdapter = {
       } catch (error) {
         logEvent('warn', 'channel.file_not_sent', { error: error instanceof TelegramError ? error.status : 'error' });
       }
+      // Внешний id последней части: под ней кнопки, на неё клиент отвечает чаще всего (связь ответа с обращением).
       return { kind: 'sent', externalMessageId: String(sent.messageId) };
     } catch (error) {
       return resultOf(error);

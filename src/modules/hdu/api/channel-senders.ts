@@ -78,3 +78,16 @@ export async function whatsappLinkedManyInTx(tx: Tx, userIds: string[]): Promise
     .where(and(inArray(contactIdentities.userId, ids), eq(contactIdentities.kind, 'whatsapp'), inArray(contactIdentities.verified, ['linked', 'phone_match']), eq(contactIdentities.isBlocked, false)));
   return new Set(rows.map((row) => row.userId));
 }
+
+/**
+ * Номер WhatsApp действующей привязки пользователя, полной или по номеру (проверка 07.12.2026): по нему выбирается
+ * диалог для шаблона "есть ответ". У диалога прежнего номера после перепривязки остаётся user_id, привязка одна.
+ */
+export async function whatsappAccountInTx(tx: Tx, userId: string): Promise<string | null> {
+  const rows = await tx
+    .select({ externalId: contactIdentities.externalId })
+    .from(contactIdentities)
+    .where(and(eq(contactIdentities.userId, z.uuid().parse(userId)), eq(contactIdentities.kind, 'whatsapp'), inArray(contactIdentities.verified, ['linked', 'phone_match']), eq(contactIdentities.isBlocked, false)))
+    .limit(1);
+  return rows[0]?.externalId ?? null;
+}

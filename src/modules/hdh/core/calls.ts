@@ -1,12 +1,14 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
-import { and, desc, eq, gte, inArray, isNotNull, isNull, like, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import { createTranslator } from 'next-intl';
+import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { formatDateTime } from '@/i18n/format';
 import { writeAudit } from '@/modules/hdc/api';
 import { activeTicketOfAuthor, addCallSummaryTx, addCallTx, addMissedCall, addOutgoingCall, type CallEventPayload, newMissedCallTicket, ticketForCallTx } from '@/modules/hdt/api/calls';
+import { staffRoster } from '@/modules/hdu/api/automation';
 import { phoneOwner, resolveChannelSender } from '@/modules/hdu/api/channel-senders';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import en from '../../../../messages/en.json';
@@ -16,7 +18,7 @@ import type { ChannelAccount } from '../adapter';
 import { HdhError } from '../error';
 import { getPbx } from '../pbx';
 import { type PbxEvent, storedPbxEvent } from '../pbx-events';
-import { type CallStatus, type InboundResult, MISSED_ACTIVE_HOURS, MISSED_MERGE_MIN, MISSED_MIN_RING_S, ORIGINATE_MATCH_S } from '../pref';
+import { type InboundResult, MISSED_ACTIVE_HOURS, MISSED_MERGE_MIN, MISSED_MIN_RING_S, ORIGINATE_MATCH_S } from '../pref';
 import { calls, staffExtensions } from '../schema';
 
 // Модуль hdh, слой core: звонки АТС (веха C6; ТЗ 19.11, CH-06, CH-46, CH-47, CH-48, CH-51; план C6, решения 2-8;
@@ -27,6 +29,18 @@ import { calls, staffExtensions } from '../schema';
 
 const MESSAGES = { ru, uz, en } as const;
 const STALE_MS = 86_400_000;
+// Обход зависших звонков: АТС не прислала завершение. Пороги те же, что держат карточку звонка у сотрудника
+// (currentCallOf): звонок без ответа дольше 10 минут считается пропущенным, разговор дольше 4 часов завершённым.
+const STUCK_RINGING_MIN = 10;
+const STUCK_ANSWERED_HOURS = 4;
+const STUCK_BATCH = 200;
+
+/** Номер для экрана не целиком: код страны, код оператора и две последние цифры (+998 90 *** ** 17). */
+export function maskedNumber(number: string | null): string | null {
+  if (!number) return null;
+  const d = number.replace(/[^0-9]/g, '');
+  return d.length >= 9 ? `+${d.slice(0, d.length - 9)} ${d.slice(-9, -7)} *** ** ${d.slice(-2)}` : '+***';
+}
 
 /** Адреса АТС из настроек аккаунта: события принимаются только с них (пусто: без проверки адреса). */
 export function allowedIpsOf(account: Pick<ChannelAccount, 'config'>): string[] {
@@ -57,7 +71,9 @@ async function confirmed(account: ChannelAccount, callId: string): Promise<boole
 async function staffOfExtension(system: SystemActor, extension: string | null): Promise<string | null> {
   if (!extension) return null;
   const [row] = await withActor(system, (tx) => tx.select({ userId: staffExtensions.userId }).from(staffExtensions).where(eq(staffExtensions.extension, extension)).limit(1));
-  return row?.userId ?? null;
+  if (!row) return null;
+  // Отключённому сотруднику звонок не привязывается: его внутренний номер ждёт снятия или передачи.
+  return (await staffRoster()).some((person) => person.userId === row.userId) ? row.userId : null;
 }
 
 type CallRow = typeof calls.$inferSelect;
@@ -81,14 +97,25 @@ export async function applyPbxEvent(system: SystemActor, account: ChannelAccount
     }
   }
   const staffUserId = await staffOfExtension(system, ev.extension);
+  await applyToCall(system, call.callId, ev, at, staffUserId);
+  return 'message';
+}
+
+/**
+ * Переход строки звонка и его последствия: обращение пропущенного, событие звонка из обращения. Общий путь для
+ * событий АТС и для обхода зависших звонков. durationUnknown: завершение без события АТС, длительность разговора
+ * неизвестна и не выдумывается.
+ */
+async function applyToCall(system: SystemActor, callId: string, ev: PbxEvent, at: Date, staffUserId: string | null, opts: { durationUnknown?: boolean } = {}): Promise<void> {
   const change = await withActor(system, async (tx) => {
-    const [row] = await tx.select().from(calls).where(eq(calls.callId, call.callId)).limit(1).for('update');
+    const [row] = await tx.select().from(calls).where(eq(calls.callId, callId)).limit(1).for('update');
     if (!row) return null;
     const next = transition(row, ev, at, staffUserId);
+    if (next && opts.durationUnknown && next.set.status === 'ended') next.set.durationS = null;
     if (next) await tx.update(calls).set(next.set).where(eq(calls.callId, row.callId));
     return { before: row.status, row: { ...row, ...(next?.set ?? {}) } as CallRow };
   });
-  if (!change) return 'message';
+  if (!change) return;
   const row = change.row;
   // Пропущенный входящий (CH-48): сброшенный раньше 5 секунд обращения не создаёт (ответ владельца 0271, п. 1).
   // Проверяется по строке, а не по переходу: повтор задачи после сбоя (обращение не создалось) доделывает работу.
@@ -97,7 +124,30 @@ export async function applyPbxEvent(system: SystemActor, account: ChannelAccount
   const ended = row.status === 'missed' || row.status === 'ended';
   if (ended && change.before !== row.status && row.direction === 'out' && row.ticketId && row.outcome === 'ticket')
     await addOutgoingCall(system, { ticketId: row.ticketId, actorId: row.staffUserId, payload: payloadOf(row) });
-  return 'message';
+}
+
+/**
+ * Обход зависших звонков (раз в минуту вместе с обходом событий каналов): звонок без ответа старше 10 минут
+ * становится пропущенным, разговор старше 4 часов завершённым. Тем же переходом, что у событий АТС: пропущенный
+ * входящий получает обращение со сроком перезвона и уведомление, завершённый можно разобрать.
+ */
+export async function closeStuckCalls(system: SystemActor, now: Date): Promise<number> {
+  const ringingBefore = new Date(now.getTime() - STUCK_RINGING_MIN * 60_000);
+  const answeredBefore = new Date(now.getTime() - STUCK_ANSWERED_HOURS * 3_600_000);
+  const rows = await withActor(system, (tx) =>
+    tx
+      .select({ callId: calls.callId, externalCallId: calls.externalCallId, direction: calls.direction, clientNumber: calls.clientNumber, status: calls.status })
+      .from(calls)
+      .where(or(and(eq(calls.status, 'ringing'), lt(calls.startedOn, ringingBefore)), and(eq(calls.status, 'answered'), lt(calls.startedOn, answeredBefore))))
+      .orderBy(asc(calls.startedOn))
+      .limit(STUCK_BATCH),
+  );
+  const at = Math.floor(now.getTime() / 1000);
+  for (const row of rows) {
+    const ev: PbxEvent = { kind: row.status === 'ringing' ? 'missed' : 'end', callId: row.externalCallId, direction: row.direction, clientNumber: row.clientNumber, extension: null, at, callS: null, dialogS: null };
+    await applyToCall(system, row.callId, ev, now, null, { durationUnknown: true });
+  }
+  return rows.length;
 }
 
 /** Сколько звонил звонок до конца: от начала по АТС до завершения. */
@@ -155,6 +205,8 @@ async function adoptOriginated(system: SystemActor, accountId: string, ev: PbxEv
         and(
           eq(calls.accountId, accountId),
           like(calls.externalCallId, 'pending:%'),
+          // Только строка, которая ждёт звонка: после отказа АТС она закрыта, и событие даёт отдельный звонок.
+          eq(calls.status, 'ringing'),
           eq(calls.extension, ev.extension as string),
           eq(calls.clientNumber, ev.clientNumber as string),
           gte(calls.createdOn, sql`now() - make_interval(secs => ${ORIGINATE_MATCH_S})`),
@@ -185,18 +237,29 @@ async function insertCall(system: SystemActor, accountId: string, ev: PbxEvent, 
 
 const payloadOf = (row: Pick<CallRow, 'direction' | 'durationS' | 'extension'>): CallEventPayload => ({ direction: row.direction, durationS: row.durationS, extension: row.extension });
 
-async function setCallTicket(system: SystemActor, callId: string, ticketId: string): Promise<void> {
-  await withActor(system, (tx) => tx.update(calls).set({ ticketId }).where(eq(calls.callId, callId)));
-}
-
 /**
  * Пропущенный входящий (CH-48; ответ владельца 0271, п. 1). Повтор с того же номера за час: событием в то же
  * обращение. Опознанный клиент с открытым обращением, которое менялось за сутки: событием в него и уведомление
  * исполнителю. Иначе новое обращение "Пропущенный звонок" со сроком перезвона.
+ *
+ * Один звонок даёт одно обращение и одно событие: транзакция, которая пишет событие или создаёт обращение, сначала
+ * блокирует строку звонка и проверяет, что обращения у него ещё нет, и в ней же записывает обращение звонку.
+ * Параллельный разбор двух событий одного звонка и повтор задачи после сбоя второго обращения не создают.
  */
 async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<void> {
   const number = row.clientNumber as string;
   const payload = payloadOf(row);
+  const state = { taken: false };
+  const link = {
+    claim: async (tx: Tx) => {
+      const [current] = await tx.select({ ticketId: calls.ticketId }).from(calls).where(eq(calls.callId, row.callId)).limit(1).for('update');
+      state.taken = !current || current.ticketId !== null;
+      return !state.taken;
+    },
+    attach: async (tx: Tx, ticketId: string) => {
+      await tx.update(calls).set({ ticketId }).where(eq(calls.callId, row.callId));
+    },
+  };
   const [recent] = await withActor(system, (tx) =>
     tx
       .select({ ticketId: calls.ticketId })
@@ -213,16 +276,16 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
       .orderBy(desc(calls.startedOn))
       .limit(1),
   );
-  if (recent?.ticketId && (await addMissedCall(system, { ticketId: recent.ticketId, payload }))) return setCallTicket(system, row.callId, recent.ticketId);
+  if (recent?.ticketId && ((await addMissedCall(system, { ticketId: recent.ticketId, payload, link })) || state.taken)) return;
   if (row.userId && row.orgId) {
     const active = await activeTicketOfAuthor(system, { authorId: row.userId, orgId: row.orgId, since: new Date(at.getTime() - MISSED_ACTIVE_HOURS * 3_600_000) });
-    if (active && (await addMissedCall(system, { ticketId: active.ticketId, payload }))) return setCallTicket(system, row.callId, active.ticketId);
+    if (active && ((await addMissedCall(system, { ticketId: active.ticketId, payload, link })) || state.taken)) return;
   }
   // Неизвестный номер: гость "Неопознанных" вида call (миграция 0281), номер ничего не подтверждает (C-T4).
   const author = row.userId && row.orgId ? { orgId: row.orgId, authorId: row.userId, locale: null } : await guestOf(number);
   const locale = author.locale ?? 'ru';
   const t = createTranslator({ locale, messages: MESSAGES[locale], namespace: 'channels.calls' });
-  const created = await newMissedCallTicket(system, {
+  await newMissedCallTicket(system, {
     orgId: author.orgId,
     authorId: author.authorId,
     unconfirmed: author.orgId !== SERVICE_ORG_ID,
@@ -231,12 +294,13 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
     body: t('missedBody', { time: formatDateTime(at, locale) }),
     at,
     payload,
+    link,
   });
-  await setCallTicket(system, row.callId, created.ticketId);
 }
 
 async function guestOf(number: string): Promise<{ orgId: string; authorId: string; locale: 'ru' | 'uz' | 'en' | null }> {
-  const sender = await resolveChannelSender({ kind: 'call', externalId: number });
+  // Имя гостя: номер частично (решение 0271, отступление 5). Целиком номер остаётся только внешним идентификатором.
+  const sender = await resolveChannelSender({ kind: 'call', externalId: number, displayName: maskedNumber(number) ?? undefined });
   if (sender.state === 'none') throw new Error('hdh: гость звонка без организации');
   return { orgId: sender.orgId, authorId: sender.userId, locale: sender.locale };
 }

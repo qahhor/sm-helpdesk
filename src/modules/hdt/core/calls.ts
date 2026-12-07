@@ -22,6 +22,26 @@ export type CallEventPayload = { direction: 'in' | 'out'; durationS: number | nu
 
 const CLOSED: TicketStatus[] = ['closed', 'resolved'];
 
+/**
+ * Связь пропущенного звонка с обращением со стороны модуля каналов. claim: звонок ещё без обращения (строка звонка
+ * блокируется до конца транзакции); attach: записать обращение звонку. Обе части идут в транзакции, которая пишет
+ * событие или создаёт обращение: параллельный разбор и повтор задачи после сбоя второго обращения не дают.
+ */
+export type MissedCallLink = { claim: (tx: Tx) => Promise<boolean>; attach: (tx: Tx, ticketId: string) => Promise<void> };
+
+/**
+ * Перезвон состоялся (CH-48, CH-51): исходящий звонок с разговором по обращению со сроком перезвона считается первым
+ * ответом. Срок перезвона устроен как срок первого ответа, поэтому отметка ставится тем же пересчётом сроков, что и
+ * у ответа сотрудника. Звонок без разговора (0 секунд) срок не закрывает.
+ */
+async function callbackDoneTx(tx: Tx, ticketId: string, payload: CallEventPayload): Promise<void> {
+  if (payload.direction !== 'out' || !payload.durationS || payload.durationS <= 0) return;
+  const [t] = await tx.select({ callbackSlaOn: tickets.callbackSlaOn, firstRespondedOn: tickets.firstRespondedOn }).from(tickets).where(eq(tickets.ticketId, ticketId)).limit(1).for('update');
+  if (!t || !t.callbackSlaOn || t.firstRespondedOn) return;
+  const now = new Date();
+  await refreshSla(tx, ticketId, now, { firstRespondedOn: now });
+}
+
 /** Обращение по номеру для привязки звонка, под актором сотрудника. Не видно или объединено: null. */
 export async function ticketForCallTx(tx: Tx, number: number): Promise<{ ticketId: string; orgId: string } | null> {
   const [row] = await tx.select({ ticketId: tickets.ticketId, orgId: tickets.orgId, mergedIntoId: tickets.mergedIntoId }).from(tickets).where(eq(tickets.number, number)).limit(1);
@@ -36,6 +56,7 @@ export async function addCallTx(tx: Tx, actor: StaffActor, input: { ticketId: st
   await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: input.ticketId, kind: 'call', actorType: 'staff', actorId: actor.userId, payload: input.payload, isInternal: true });
   if (input.summary) await tx.insert(ticketMessages).values({ orgId: input.orgId, ticketId: input.ticketId, authorId: actor.userId, authorType: 'staff', body: input.summary, isInternal: true, source: 'phone' });
   await writeAudit(tx, { action: 'ticket.call_added', objectType: 'ticket', objectId: input.ticketId, orgId: input.orgId, diff: { direction: input.payload.direction, durationS: input.payload.durationS } });
+  await callbackDoneTx(tx, input.ticketId, input.payload);
 }
 
 /** Звонок из обращения завершился (CH-51): событие "звонок" от имени сотрудника, который звонил; привязка уже есть. */
@@ -46,6 +67,7 @@ export async function addOutgoingCall(actor: SystemActor, input: { ticketId: str
     await tx
       .insert(ticketEvents)
       .values({ orgId: t.orgId, ticketId: input.ticketId, kind: 'call', actorType: input.actorId ? 'staff' : 'system', actorId: input.actorId, payload: input.payload, isInternal: true });
+    await callbackDoneTx(tx, input.ticketId, input.payload);
   });
 }
 
@@ -75,10 +97,13 @@ export async function activeTicketOfAuthor(actor: SystemActor, input: { authorId
 
 /**
  * Пропущенный звонок в существующее обращение (CH-48): событие и уведомление исполнителю. Обращение закрыто или
- * объединено: false (тогда модуль каналов создаёт новое).
+ * объединено: null (тогда модуль каналов создаёт новое). Звонок уже с обращением (link.claim): тоже null.
  */
-export async function addMissedCall(actor: SystemActor, input: { ticketId: string; payload: CallEventPayload }): Promise<{ number: number } | null> {
+export async function addMissedCall(actor: SystemActor, input: { ticketId: string; payload: CallEventPayload; link?: MissedCallLink }): Promise<{ number: number } | null> {
   const done = await withActor(actor, async (tx) => {
+    // Звонок уже получил обращение (параллельный разбор, повтор задачи): второго события и уведомления нет.
+    // Блокировки всегда в порядке "звонок, затем обращение", как у разбора звонка сотрудником.
+    if (input.link && !(await input.link.claim(tx))) return null;
     const [t] = await tx
       .select({ orgId: tickets.orgId, number: tickets.number, status: tickets.status, assigneeId: tickets.assigneeId, mergedIntoId: tickets.mergedIntoId })
       .from(tickets)
@@ -86,6 +111,7 @@ export async function addMissedCall(actor: SystemActor, input: { ticketId: strin
       .limit(1)
       .for('update');
     if (!t || t.mergedIntoId || CLOSED.includes(t.status)) return null;
+    await input.link?.attach(tx, input.ticketId);
     await tx.insert(ticketEvents).values({ orgId: t.orgId, ticketId: input.ticketId, kind: 'missed_call', actorType: 'system', actorId: null, payload: input.payload, isInternal: true });
     if (t.assigneeId) await notifyTx(tx, { userId: t.assigneeId, kind: 'missed_call', ticketId: input.ticketId, orgId: t.orgId, payload: { number: t.number } });
     return { number: t.number };
@@ -102,9 +128,11 @@ export async function addMissedCall(actor: SystemActor, input: { ticketId: strin
  */
 export async function newMissedCallTicket(
   actor: SystemActor,
-  input: { orgId: string; authorId: string; unconfirmed: boolean; locale: 'ru' | 'uz' | 'en'; title: string; body: string; at: Date; payload: CallEventPayload },
-): Promise<{ ticketId: string; number: number }> {
+  input: { orgId: string; authorId: string; unconfirmed: boolean; locale: 'ru' | 'uz' | 'en'; title: string; body: string; at: Date; payload: CallEventPayload; link?: MissedCallLink },
+): Promise<{ ticketId: string; number: number } | null> {
   const created = await withActorForAuthor(actor, { orgId: input.orgId, userId: input.authorId }, async (tx) => {
+    // Звонок уже получил обращение (параллельный разбор, повтор задачи): второе не создаётся.
+    if (input.link && !(await input.link.claim(tx))) return null;
     const ticket = await createEmailTicketTx(tx, {
       orgId: input.orgId,
       authorId: input.authorId,
@@ -117,8 +145,10 @@ export async function newMissedCallTicket(
     });
     await tx.insert(ticketEvents).values({ orgId: input.orgId, ticketId: ticket.ticketId, kind: 'missed_call', actorType: 'system', actorId: null, payload: input.payload, isInternal: true });
     await refreshSla(tx, ticket.ticketId, new Date(), { callbackSlaOn: input.at });
+    await input.link?.attach(tx, ticket.ticketId);
     return ticket;
   });
+  if (!created) return null;
   await wakeOutbox();
   await wakeAutomation();
   return created;

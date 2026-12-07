@@ -1,11 +1,11 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, isNull, lt, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { resolveLocale } from '@/i18n/resolve-locale';
 import { logEvent } from '@/lib/log';
-import { consumeRateLimit, enqueue, rateKey, writeAudit } from '@/modules/hdc/api';
+import { consumeRateLimit, enqueue, peekRateLimit, rateKey, writeAudit } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { enqueueThreadTx, markThreadDeliveryTx, releaseWaitingTx, waitThreadReplyTx, wakeOutbox } from '@/modules/hdn/api/outbox';
 import {
@@ -29,13 +29,13 @@ import type { StaffContext } from '@/modules/hdc/api';
 import type { Impact } from '@/modules/hdt/pref';
 import { type ChannelSender, channelVerified, groupAuthor, matchChannelPhone, resolveChannelSender, saveMessengerPhone } from '@/modules/hdu/api/channel-senders';
 import { consumeWhatsAppLink } from '@/modules/hdu/api/whatsapp';
-import { sendOpsAlert } from '@/modules/hdn/api/ops';
+import { opsAlertHasTargets, sendOpsAlert } from '@/modules/hdn/api/ops';
 import { aiHandoff } from '@/modules/hdt/api/ai';
 import { organizationName } from '@/modules/hdu/api/recipients';
 import { replyRole } from '@/modules/hdu/api/recipients';
 import type { ChannelAccount, ChannelAdapter, InboundEvent } from '../adapter';
 import { adapterFor } from '../adapters';
-import { type ChannelNotice, menuCommandOf } from '../notice-text';
+import { type ChannelNotice, fileLostNote, menuCommandOf } from '../notice-text';
 import {
   ACTIVE_WITHIN_MS,
   AI_PREFIX,
@@ -63,11 +63,11 @@ import {
   WA_RELEASE_MAX,
   WA_WAIT_MAX_DAYS,
 } from '../pref';
-import { channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
+import { channelAccounts, channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 import { accountById } from './accounts';
 import { applyPbxEvent } from './calls';
 import { askForWindow } from './outgoing';
-import { monthOf, recordBillableTx, waLimit } from './usage';
+import { monthOf, monthSpendTx, recordBillableTx, waLimit } from './usage';
 import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
 
 // Модуль hdh, слой core: разбор входящего события канала (ТЗ 19.6, шаги 2-8; CH-12, CH-13, CH-14, CH-18, CH-20;
@@ -77,7 +77,8 @@ import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
 
 type Row = typeof channelInbound.$inferSelect;
 type Thread = typeof channelThreads.$inferSelect;
-type Ctx = { system: SystemActor; row: Row; account: ChannelAccount & { kind: MessagingKind }; adapter: ChannelAdapter; ev: InboundEvent; thread: Thread };
+/** lastTry: повтора у этого разбора не будет (ночной разбор ожиданий): файл, который канал не отдал, не ждут. */
+type Ctx = { system: SystemActor; row: Row; account: ChannelAccount & { kind: MessagingKind }; adapter: ChannelAdapter; ev: InboundEvent; thread: Thread; lastTry?: boolean };
 type Sender = Exclude<ChannelSender, { state: 'none' }>;
 type Locale = 'ru' | 'uz' | 'en';
 
@@ -119,7 +120,7 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   });
   if (!row) return null;
   if (row.processedOn || row.result === 'awaiting_choice') return row.result;
-  if (row.attempts > INBOUND_MAX_ATTEMPTS) return finishRow(system, row, 'failed');
+  if (row.attempts > INBOUND_MAX_ATTEMPTS) return failRow(system, row);
 
   const account = await accountById(system, row.accountId);
   // События АТС (веха C6): свой путь, звонок не сообщение (ТЗ 19.15, интерфейс Telephony).
@@ -129,7 +130,7 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   if (!account || !adapter || !ev || !isMessaging(account.kind)) return finishRow(system, row, 'ignored');
   const messaging = { ...account, kind: account.kind };
   if (ev.kind === 'delivery') {
-    await applyDelivery(system, messaging, ev);
+    await applyDelivery(system, row, messaging, ev);
     return finishRow(system, row, 'delivery');
   }
   // Событие старше суток по времени канала (C-T2): повтор старого события ничего не создаёт.
@@ -259,7 +260,20 @@ async function runWhatsAppLink(ctx: Ctx, code: string): Promise<InboundResult> {
   const result = await consumeWhatsAppLink(code, { externalId: ctx.ev.sender.externalId, displayName: (ctx.ev.sender.displayName ?? '').slice(0, 100) });
   if (result.status === 'linked') {
     const sender = await resolveChannelSender({ kind: 'whatsapp', externalId: ctx.ev.sender.externalId });
-    if (ctx.thread.userId !== sender.userId) await setThreadUser(ctx.system, ctx.thread.threadId, sender.userId);
+    await withActor(ctx.system, async (tx) => {
+      // У диалога был другой владелец (номер опознан или привязан за другим человеком): его ждущие окна ответы новому
+      // владельцу не уходят, они есть в портале и в письме (проверка 08.12.2026).
+      if (ctx.thread.userId !== null && ctx.thread.userId !== sender.userId) await releaseWaitingTx(tx, ctx.thread.threadId, { max: 0, maxAgeDays: 0 });
+      if (ctx.thread.userId !== sender.userId) await tx.update(channelThreads).set({ userId: sender.userId }).where(and(eq(channelThreads.threadId, ctx.thread.threadId), eq(channelThreads.kind, 'private')));
+      // Привязка у человека одна: личные диалоги его прежних номеров WhatsApp больше не его, их ждущие ответы не уйдут.
+      const accounts = tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number'));
+      const former = await tx
+        .update(channelThreads)
+        .set({ userId: null })
+        .where(and(eq(channelThreads.userId, sender.userId), eq(channelThreads.kind, 'private'), inArray(channelThreads.accountId, accounts), ne(channelThreads.threadId, ctx.thread.threadId)))
+        .returning({ threadId: channelThreads.threadId });
+      for (const thread of former) await releaseWaitingTx(tx, thread.threadId, { max: 0, maxAgeDays: 0 });
+    });
   }
   const notice: ChannelNotice = result.status === 'linked' ? { notice: 'wa_linked', name: result.userName } : { notice: result.status === 'taken' ? 'wa_link_taken' : 'wa_link_invalid' };
   await withActor(ctx.system, (tx) => enqueueNoticesTx(tx, { account: ctx.account, thread: ctx.thread }, [notice], result.status === 'linked' ? (result.locale ?? 'ru') : 'ru'));
@@ -341,6 +355,25 @@ async function finishRow(system: SystemActor, row: Row, result: InboundResult): 
   return result;
 }
 
+/**
+ * Попытки разбора исчерпаны (ТЗ 19.20 "сообщение не теряется"): итог failed и сигнал дежурным, один раз на событие.
+ * В сигнале только вид и число: ни текста, ни отправителя. Событие лежит в hdh_inbound 30 суток, его видно в журнале.
+ */
+async function failRow(system: SystemActor, row: Row): Promise<InboundResult> {
+  const closed = await withActor(system, (tx) =>
+    tx
+      .update(channelInbound)
+      .set({ processedOn: sql`now()`, result: 'failed', raw: scrubWaCode(GROUP_RAW) })
+      .where(and(eq(channelInbound.inboundId, row.inboundId), isNull(channelInbound.processedOn)))
+      .returning({ inboundId: channelInbound.inboundId }),
+  );
+  if (closed.length > 0) {
+    logEvent('error', 'channel.inbound_failed', { inboundId: row.inboundId, accountId: row.accountId });
+    await sendOpsAlert({ code: 'channel_inbound_failed', count: 1 }, new Date());
+  }
+  return 'failed';
+}
+
 /** Итог без обращения: отметка и сообщения бота одной транзакцией. Событие уже разобрано: ничего. */
 async function finish(
   ctx: Ctx,
@@ -368,7 +401,7 @@ async function finish(
 
 // --- Отметки доставки (CH-17) ---
 
-async function applyDelivery(system: SystemActor, account: ChannelAccount, ev: InboundEvent): Promise<void> {
+async function applyDelivery(system: SystemActor, row: Row, account: ChannelAccount, ev: InboundEvent): Promise<void> {
   const delivery = ev.delivery;
   if (!delivery) return;
   // Окно закрылось между отправкой и доставкой (WhatsApp 131047 в состоянии failed): ответ ждёт окна, как при отказе
@@ -399,22 +432,47 @@ async function applyDelivery(system: SystemActor, account: ChannelAccount, ev: I
   if (waiting) await askForWindow(waiting.row, waiting.thread);
   if (waiting) await wakeOutbox();
   // Платное доставленное сообщение WhatsApp (веха C5, CH-34): учёт и предупреждение администратору на 80% и 100%.
-  // Только сообщения этого номера (чужие отсеяны при приёме) и один раз на сообщение: повтор задачи не считает снова.
+  // Только сообщения этого номера (чужие отсеяны при приёме). Событие доставки одно на сообщение (ключ приёма).
   if (account.kind === 'whatsapp_number' && delivery.status === 'delivered' && delivery.billable === true) {
-    if ((await consumeRateLimit(`wa-billable:${account.accountId}:${delivery.externalMessageId}`, RATE_RULES.channelEventOnce)).allowed) await countBillable(system, account.accountId, delivery.category ?? 'unknown');
+    const now = new Date();
+    await countBillable(system, row.inboundId, account.accountId, delivery.category ?? 'unknown', now);
+    await alertSpend(system, account.accountId, now);
   }
 }
 
-/** Учёт платного сообщения и сигнал администратору на порогах предела, один раз за месяц на порог. */
-async function countBillable(system: SystemActor, accountId: string, category: string): Promise<void> {
-  const now = new Date();
-  const spent = await recordBillableTx(system, { accountId, category, now });
+/**
+ * Учёт платного сообщения один раз: признак billed на строке события ставится в той же транзакции, что прибавляет
+ * счётчик (проверка 08.12.2026). Запись счётчика упала: признака нет, повтор задачи посчитает. Повтор после успеха
+ * видит признак и не считает снова.
+ */
+async function countBillable(system: SystemActor, inboundId: string, accountId: string, category: string, now: Date): Promise<void> {
+  await recordBillableTx(system, { accountId, category, now }, async (tx) => {
+    const claimed = await tx
+      .update(channelInbound)
+      .set({ raw: sql`${channelInbound.raw} || '{"billed": true}'::jsonb` })
+      .where(and(eq(channelInbound.inboundId, inboundId), sql`${channelInbound.raw} ->> 'billed' is distinct from 'true'`))
+      .returning({ inboundId: channelInbound.inboundId });
+    return claimed.length > 0;
+  });
+}
+
+/**
+ * Сигнал дежурным на порогах предела расходов: один раз за месяц на порог и значение предела (предел подняли и
+ * достигли снова: сигнал новый). Отметка ставится после удачной отправки. Сигнал не ушёл ни одним способом, хотя
+ * получатели заданы: ошибка, задача разбора повторится и отправит его (учёт при повторе не удваивается).
+ */
+async function alertSpend(system: SystemActor, accountId: string, now: Date): Promise<void> {
   const limit = await waLimit();
   if (limit === null) return;
+  const spent = await monthSpendTx(system, accountId, now);
+  const rule = { limit: 1, windowSec: 32 * 86_400 };
   for (const percent of WA_ALERT_PERCENTS) {
     if (spent < (limit * percent) / 100) continue;
-    if (!(await consumeRateLimit(`wa-spend:${monthOf(now)}:${percent}`, { limit: 1, windowSec: 32 * 86_400 })).allowed) continue;
-    await sendOpsAlert({ code: 'whatsapp_spend', count: percent }, now).catch((error: unknown) => logEvent('error', 'channel.spend_alert_failed', { error: error instanceof Error ? error.name : 'error' }));
+    const mark = `wa-spend:${accountId}:${monthOf(now)}:${limit}:${percent}`;
+    if (!(await peekRateLimit(mark, rule, now)).allowed) continue;
+    const delivered = await sendOpsAlert({ code: 'whatsapp_spend', count: percent, key: `${percent}-${Math.round(limit * 100)}` }, now);
+    if (delivered > 0) await consumeRateLimit(mark, rule, now);
+    else if (await opsAlertHasTargets()) throw new Error(`hdh: сигнал о расходах WhatsApp (${percent}%) не отправлен`);
   }
 }
 
@@ -479,7 +537,8 @@ export async function resolveTicket(system: SystemActor, thread: Thread, ev: Inb
 
 // --- Файлы (CH-18) ---
 
-type Files = { files: IntakeFile[]; tooLargeMb: number | null; rejected: boolean };
+/** failedName: канал так и не отдал файл с этим именем, сообщение принимается без него (19.20). */
+type Files = { files: IntakeFile[]; tooLargeMb: number | null; rejected: boolean; failedName?: string };
 
 async function downloadFiles(ctx: Ctx): Promise<Files> {
   const file = ctx.ev.file;
@@ -490,9 +549,28 @@ async function downloadFiles(ctx: Ctx): Promise<Files> {
   const limit = Math.min(channelMax, type.maxBytes);
   const tooLargeMb = Math.floor(limit / (1024 * 1024));
   if (file.size !== undefined && file.size > limit) return { files: [], tooLargeMb, rejected: false };
-  const got = await ctx.adapter.fetchFile(ctx.account, file.externalFileId, limit);
+  let got: Awaited<ReturnType<ChannelAdapter['fetchFile']>>;
+  try {
+    got = await ctx.adapter.fetchFile(ctx.account, file.externalFileId, limit);
+  } catch (error) {
+    // Канал не отдал файл. Пока попытки есть, задача повторится. На последней попытке сообщение принимается без
+    // файла: текст не теряется, в обращении видно, что файл был, клиента просят прислать его ещё раз.
+    if (!ctx.lastTry && ctx.row.attempts < INBOUND_MAX_ATTEMPTS) throw error;
+    logEvent('warn', 'channel.file_not_fetched', { accountId: ctx.account.accountId, inboundId: ctx.row.inboundId, error: error instanceof Error ? error.name : 'error' });
+    return { files: [], tooLargeMb: null, rejected: false, failedName: type.fileName };
+  }
   if (!got) return { files: [], tooLargeMb, rejected: false };
   return { files: [{ fileName: type.fileName, mime: type.mime, data: got.data }], tooLargeMb: null, rejected: false };
+}
+
+/**
+ * Текст сообщения обращения: текст отправителя, иначе имена файлов. Файл не получен (failedName): после текста строка
+ * об этом на языке обращения, чтобы сотрудник видел, что файл был; вместе не длиннее сообщения.
+ */
+function bodyOf(raw: string, got: Files, locale: Locale): { text: string; body: string } {
+  const lost = got.failedName ? fileLostNote(locale, got.failedName) : '';
+  const text = cut(raw, MESSAGE_BODY_MAX - (lost ? Array.from(lost).length + 2 : 0));
+  return { text, body: [text, lost].filter(Boolean).join('\n\n') || got.files.map((f) => f.fileName).join(', ') };
 }
 
 // --- Сообщение в обращение ---
@@ -566,9 +644,15 @@ async function intoTicketOutcome(ctx: Ctx, sender: Sender, pending: Pending | nu
     if (waiting.length > 0 || route.kind === 'ask' || draft) return { result: await awaitChoice(ctx, sender, route, waiting.length === 0), ticket: null };
   }
   const got = await downloadFiles(pending ? { ...ctx, ev } : ctx);
-  const body = cut((ev.text ?? '').trim(), MESSAGE_BODY_MAX) || got.files.map((f) => f.fileName).join(', ');
+  const { text, body } = bodyOf((ev.text ?? '').trim(), got, localeOf(sender));
   const fileNotices = (number?: number): ChannelNotice[] =>
-    got.tooLargeMb !== null ? [{ notice: 'file_too_large', mb: got.tooLargeMb, ...(number ? { number } : {}) }] : got.rejected ? [{ notice: 'file_rejected' }] : [];
+    got.failedName
+      ? [{ notice: 'file_failed', ...(number ? { number } : {}) }]
+      : got.tooLargeMb !== null
+        ? [{ notice: 'file_too_large', mb: got.tooLargeMb, ...(number ? { number } : {}) }]
+        : got.rejected
+          ? [{ notice: 'file_rejected' }]
+          : [];
   if (!body) {
     if (pending) {
       await closeRows(ctx, [pending.row.inboundId], 'ignored');
@@ -602,7 +686,7 @@ async function intoTicketOutcome(ctx: Ctx, sender: Sender, pending: Pending | nu
   const guest = sender.state === 'guest';
   // Неопознанному номер не чаще раза в час на отправителя (FR-EM-07), как у писем.
   const ack = !guest || (await consumeRateLimit(rateKey('channel:ack', `${ctx.account.accountId}:${ev.sender.externalId}`), RATE_RULES.unidentifiedAckPerSender)).allowed;
-  const title = cut(body.replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
+  const title = cut((text || body).replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
   const created = await newChannelTicket(
     ctx.system,
     { orgId: sender.orgId, authorId: sender.userId, sender: sender.state, locale: localeOf(sender), title, body, source, files: got.files, ...(route.impact ? { impact: route.impact } : {}) },
@@ -700,9 +784,13 @@ async function runChoice(ctx: Ctx, sender: Sender): Promise<InboundResult> {
   const parsed = choiceOf(data);
   if (!parsed) return finish(ctx, 'ignored');
   const waiting = await pendingOfThread(ctx.system, ctx.thread.threadId);
-  if (waiting.length === 0 || (parsed.anchor !== null && !waiting.some((r) => r.inboundId === parsed.anchor))) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
+  // Повтор задачи этой кнопки после сбоя посреди разбора: якорь уже стал сообщением обращения, остальные ждущие
+  // сообщения дописываются в то же обращение.
+  const resumed = parsed.anchor !== null && !waiting.some((r) => r.inboundId === parsed.anchor) ? await resumedTicket(ctx, sender, parsed.anchor) : null;
+  if (!resumed && (waiting.length === 0 || (parsed.anchor !== null && !waiting.some((r) => r.inboundId === parsed.anchor)))) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
   let route: Route;
-  if (parsed.choice === 'new') {
+  if (resumed) route = { kind: 'ticket', ticket: resumed };
+  else if (parsed.choice === 'new') {
     // "Новый вопрос" у опознанного в Telegram: сначала подсказка и влияние (веха C1, решение 7), ожидание остаётся.
     if (guided(ctx) && sender.state !== 'guest') {
       const first = waiting[0] as Row;
@@ -745,6 +833,35 @@ async function waitingFor(ctx: Ctx, anchor: string): Promise<Row[] | null> {
 }
 
 /**
+ * Обращение, в которое эта же кнопка уже начала разбирать ждущие сообщения (проверка 08.12.2026): строка вопроса
+ * стала сообщением обращения после того, как пришло это нажатие. Так бывает только при повторе задачи после сбоя
+ * посреди разбора (или у двойного нажатия на тот же вопрос): оставшиеся ждущие сообщения диалога идут в то же
+ * обращение, а не ждут ночного разбора. Старая кнопка давно отвеченного вопроса сюда не попадает: её вопрос разобран
+ * раньше нажатия. Обращение по-прежнему своё и открытое, иначе null.
+ */
+async function resumedTicket(ctx: Ctx, sender: Sender, anchor: string): Promise<ChannelTicketBrief | null> {
+  const row = (
+    await withActor(ctx.system, (tx) =>
+      tx
+        .select({ ticketId: channelInbound.ticketId })
+        .from(channelInbound)
+        .where(
+          and(
+            eq(channelInbound.inboundId, anchor),
+            eq(channelInbound.threadId, ctx.thread.threadId),
+            eq(channelInbound.result, 'message'),
+            isNotNull(channelInbound.ticketId),
+            gte(channelInbound.processedOn, ctx.row.receivedOn),
+          ),
+        )
+        .limit(1),
+    )
+  )[0];
+  if (!row?.ticketId) return null;
+  return (await ownOpen(await ticketBriefs(ctx.system, [row.ticketId]), sender.userId))[0] ?? null;
+}
+
+/**
  * "Помогло" под подсказкой: обращение не создаётся, исход подсказки и отметка решения пишутся тем же сервисом, что
  * кнопки портала. "Не помогло": исход not_helped и вопрос о влиянии с той же строкой ожидания.
  */
@@ -768,10 +885,13 @@ async function runImpact(ctx: Ctx, sender: Sender, data: string): Promise<Inboun
   const match = IMPACT_RE.exec(data);
   if (!match) return finish(ctx, 'ignored');
   const [, impact, anchor] = match as unknown as [string, Impact, string];
-  const waiting = await waitingFor(ctx, anchor);
+  let waiting = await waitingFor(ctx, anchor);
+  // Повтор задачи после сбоя посреди разбора: обращение уже создано первым сообщением, остальные дописываются в него.
+  const resumed = waiting ? null : await resumedTicket(ctx, sender, anchor);
+  if (resumed) waiting = await pendingOfThread(ctx.system, ctx.thread.threadId);
   if (!waiting) return finish(ctx, 'button', [{ notice: 'choice_expired' }], sender);
-  let route: Route = { kind: 'create', impact };
-  let createdId: string | null = null;
+  let route: Route = resumed ? { kind: 'ticket', ticket: resumed } : { kind: 'create', impact };
+  let createdId: string | null = resumed?.ticketId ?? null;
   for (const [index, row] of waiting.entries()) {
     const ev = ctx.adapter.parse(row.raw)[0];
     if (!ev) {
@@ -831,7 +951,7 @@ export async function resolveStalePending(system: SystemActor, now: Date): Promi
     const thread = (await withActor(system, (tx) => tx.select().from(channelThreads).where(eq(channelThreads.threadId, threadId)).limit(1)))[0];
     const ev = adapter?.parse(first.raw)[0];
     if (!account || !adapter || !thread || !ev || !isMessaging(account.kind)) continue;
-    const ctx: Ctx = { system, row: first, account: { ...account, kind: account.kind }, adapter, ev, thread };
+    const ctx: Ctx = { system, row: first, account: { ...account, kind: account.kind }, adapter, ev, thread, lastTry: true };
     const found = await resolveChannelSender({ kind: IDENTITY_OF_KIND[account.kind], externalId: ev.sender.externalId });
     if (found.state === 'none') {
       await closeRows(ctx, waiting.map((r) => r.inboundId), 'ignored');
@@ -938,9 +1058,9 @@ async function runGroup(ctx: Ctx): Promise<InboundResult> {
     const author = await groupAuthor({ orgId, externalId: ev.sender.externalId, ...(ev.sender.displayName ? { displayName: ev.sender.displayName } : {}) });
     if (author === 'staff' || author === 'unconfirmed') return finishGroup(ctx, 'ignored');
     const got = await downloadFiles(ctx);
-    const body = cut(withoutMention(ev.text ?? '', botName), MESSAGE_BODY_MAX) || got.files.map((f) => f.fileName).join(', ');
-    if (!body) return finishGroup(ctx, 'ignored');
     const lang = groupLocale(ctx.thread);
+    const { body } = bodyOf(withoutMention(ev.text ?? '', botName), got, lang.locale);
+    if (!body) return finishGroup(ctx, 'ignored');
     const done = await appendChannelMessage(
       ctx.system,
       { ticketId: replyTicket.ticketId, orgId: replyTicket.orgId, authorId: author.userId, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files },
@@ -965,10 +1085,10 @@ async function runGroup(ctx: Ctx): Promise<InboundResult> {
   const rootCtx: Ctx = { ...ctx, ev: { ...ev, externalMessageId: source.externalMessageId, ...(source.file ? { file: source.file } : {}) } };
   if (!source.file) delete (rootCtx.ev as { file?: unknown }).file;
   const got = await downloadFiles(rootCtx);
-  const body = cut(withoutMention(source.text ?? '', botName), MESSAGE_BODY_MAX) || got.files.map((f) => f.fileName).join(', ');
-  if (!body) return finishGroup(ctx, 'command', [{ notice: 'group_ticket_how' }], ev.externalMessageId);
   const lang = groupLocale(ctx.thread);
-  const title = cut(body.replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
+  const { text, body } = bodyOf(withoutMention(source.text ?? '', botName), got, lang.locale);
+  if (!body) return finishGroup(ctx, 'command', [{ notice: 'group_ticket_how' }], ev.externalMessageId);
+  const title = cut((text || body).replace(/\s+/gu, ' ').trim(), TITLE_MAX) || body.slice(0, TITLE_MAX);
   const created = await newChannelTicket(
     ctx.system,
     { orgId, authorId: author.userId, sender: 'group', locale: lang.locale, title, body, source: SOURCE_OF_KIND[ctx.account.kind], files: got.files, ...(author.unconfirmed ? { unconfirmed: true } : {}) },

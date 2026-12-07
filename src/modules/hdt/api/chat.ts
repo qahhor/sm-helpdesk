@@ -96,9 +96,10 @@ async function writeChatMessage(
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   const clientKey = data.clientKey ? { clientKey: data.clientKey } : {};
 
-  // Страница обращения-чата в портале (C7): сообщение в это обращение, права и видимость проверяет replyTx.
+  // Страница обращения-чата в портале (C7): сообщение в это обращение, права и видимость проверяет replyTx. Только
+  // обращение из чата: ответ в обычное обращение идёт своим путём с пределом ticket-reply (проверка C7, С1).
   if (data.number !== undefined) {
-    const reply = await replyTx(ctx.actor, data.number, data.body, ids, { source: opts.place ?? 'portal', ...clientKey });
+    const reply = await replyTx(ctx.actor, data.number, data.body, ids, { source: opts.place ?? 'portal', onlyChat: true, ...clientKey });
     if (!reply.duplicate) await afterChatReply(reply.ticketId);
     return { ticketId: reply.ticketId, number: reply.number, created: false, duplicate: reply.duplicate, messageId: reply.messageId };
   }

@@ -305,6 +305,8 @@ test('выгрузка CSV: права как у остальных выгруз
   expect(care.report).toBe('channels');
   expect(care.columns).toEqual(CHANNEL_EXPORT_COLUMNS.base);
   expect(care.columns).not.toContain('costUsd');
+  // Столбец обращений канала: свой заголовок "Обращения", а не "Создано" других выгрузок (проверка C7, И12).
+  expect(care.columns[3]).toBe('tickets');
   expect(care.rows).toEqual([
     ['portal', 4, 3, 3, '33,3', '50', '30'],
     ['widget', 2, 0, 2, '0', '100', '10'],

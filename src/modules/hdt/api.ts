@@ -1,4 +1,5 @@
 import 'server-only';
+import { withActor } from '@/db/with-actor';
 import { type ClientContext, namesOf, otherOrganizationActors } from '@/modules/hdu/api';
 import { consumeRateLimit, rateKey, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
@@ -9,6 +10,7 @@ import { thanksOnClientReply } from './api/ai-messages';
 import { confirmTx, rateTx, reopenDays, reopenTx, replyTx, unwatchTx, visibilityTx, watchTx } from './core/actions';
 import { createTicketTx, listTicketRows, readTicket, ticketExists } from './core/tickets';
 import { returnChatToLive } from './core/chat';
+import { sentWithKeyTx } from './core/client-key';
 import { recheckLiveAssignee } from './api/availability';
 import { HdtError } from './error';
 import { createTicketInput, listTicketsInput, modeBContext, numberInput, parseInput, rateInput, reopenInput, replyInput, visibilityInput, widgetTicketInput } from './input';
@@ -535,6 +537,12 @@ export async function replyToTicket(ctx: ClientActorContext, input: unknown): Pr
   const data = parseInput(replyInput, input);
   const ids = [...new Set(data.attachmentIds)];
   if (ids.length > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
+  // Повтор уже записанного ответа с тем же ключом клиента узнаётся до предела частоты: он его не расходует и не
+  // получает "слишком часто" (решение 0277, пункт 3; проверка C7, С4). Автор ключа только из актора.
+  if (data.clientKey) {
+    const key = data.clientKey;
+    if (await withActor(ctx.actor, (tx) => sentWithKeyTx(tx, ctx.actor.userId, key))) return;
+  }
   const limit = await consumeRateLimit(rateKey('ticket-reply:user', ctx.actor.userId), RATE_RULES.ticketReplyPerUser);
   if (!limit.allowed) throw new HdtError('rate_limited', { retryAfterSec: limit.retryAfterSec });
   // Ключ клиента (C7, поток Д): ответ из виджета, повторённый после сбоя, второго сообщения не пишет.

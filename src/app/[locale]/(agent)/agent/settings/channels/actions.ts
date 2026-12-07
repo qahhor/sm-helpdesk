@@ -182,8 +182,9 @@ export async function saveRecordingSettingsAction(form: FormData): Promise<void>
       hosts: text(form, 'hosts'),
     });
   } catch (error) {
-    if (isHdhError(error) && error.code === 'reason_required') outcome = 'error=reason_required';
-    else outcome = `error=${codeOf(error)}`;
+    // at=recording: итог и ошибка выводятся внутри раздела "Запись и расшифровка", куда ведёт якорь (проверка C7, И5).
+    if (isHdhError(error) && error.code === 'reason_required') outcome = 'error=reason_required&at=recording';
+    else outcome = `error=${codeOf(error)}&at=recording`;
   }
   redirect(`/${locale}/agent/settings/channels?${outcome}#pbx-recording`);
 }

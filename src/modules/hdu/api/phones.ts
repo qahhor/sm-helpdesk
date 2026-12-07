@@ -1,5 +1,6 @@
 import 'server-only';
 import { z } from 'zod';
+import { maskedNumber } from '@/lib/masked-number';
 import { findOrgMember } from '../core/members';
 import { ownPhoneTx, phonesOfTx, removeOwnPhoneTx, setStaffPhoneTx } from '../core/phones';
 import { HduError } from '../error';
@@ -31,10 +32,27 @@ export async function setMemberPhone(ctx: StaffContext, input: unknown): Promise
   if ((await setStaffPhoneTx(ctx.actor.userId, data.orgId, data.userId, phone)) === 'taken') throw new HduError('phone_taken');
 }
 
-/** Номера участников для таблицы карточки организации. */
+/** Полный номер участника видят и меняют care и admin (план C7, решение 13). */
+const seesFullPhone = (ctx: StaffContext) => ctx.actor.staffRole === 'care' || ctx.actor.staffRole === 'admin';
+
+/**
+ * Номера участников для таблицы карточки организации. Целиком только care и admin; остальным сотрудникам частично
+ * (+998 90 *** ** 17): полный номер в ответ сервиса не попадает (план C7, решение 13; проверка C7, С5).
+ */
 export async function memberPhones(ctx: StaffContext, userIds: string[]): Promise<Map<string, string>> {
   requireHumanStaff(ctx);
-  return phonesOfTx(z.array(uuidInput).max(200).parse(userIds));
+  const phones = await phonesOfTx(z.array(uuidInput).max(200).parse(userIds));
+  if (seesFullPhone(ctx)) return phones;
+  return new Map([...phones].map(([userId, phone]) => [userId, maskedNumber(phone) ?? '']));
+}
+
+/**
+ * Номер автора обращения для звонка из обращения (CH-51): целиком, потому что его набирает АТС. Сотруднику не
+ * показывается; права линии проверяет вызывающий (callFromTicket).
+ */
+export async function memberPhoneForCall(ctx: StaffContext, userId: string): Promise<string | null> {
+  requireHumanStaff(ctx);
+  return (await phonesOfTx([uuidInput.parse(userId)])).get(userId) ?? null;
 }
 
 /** Свой номер в профиле "Каналы связи" (CH-16). */

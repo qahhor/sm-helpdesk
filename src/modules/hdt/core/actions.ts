@@ -28,6 +28,7 @@ type Locked = {
   csatScore: number | null;
   mergedIntoId: string | null;
   mode: TicketMode;
+  source: string;
 };
 
 /** Видимое актору обращение по номеру с блокировкой строки. Невидимое и несуществующее: not_found. */
@@ -44,6 +45,7 @@ async function lockTicket(tx: Tx, actor: ClientActor, number: number): Promise<L
         csatScore: tickets.csatScore,
         mergedIntoId: tickets.mergedIntoId,
         mode: tickets.mode,
+        source: tickets.source,
       })
       .from(tickets)
       .where(clientTicketByNumber(actor, number))
@@ -121,10 +123,13 @@ export async function replyTx(
   number: number,
   body: string,
   attachmentIds: string[],
-  opts: { source?: ClientMessageSource; clientKey?: string } = {},
+  opts: { source?: ClientMessageSource; clientKey?: string; onlyChat?: boolean } = {},
 ): Promise<ReplyResult> {
   return withActor(actor, async (tx) => {
     const ticket = await lockTicket(tx, actor, number);
+    // Путь чата по номеру (POST /api/chat/messages с number, C7) пишет только в обращение из чата: иначе любой ответ
+    // в обычное обращение шёл бы мимо предела ответов ticket-reply (ТЗ 14.5; проверка C7, С1).
+    if (opts.onlyChat && ticket.source !== 'chat') throw new HdtError('not_found');
     // Повтор с тем же ключом клиента (C7, поток Д): проверка после блокировки строки обращения, поэтому две
     // одновременные попытки в одно обращение идут по очереди и вторая видит запись первой.
     if (opts.clientKey) {

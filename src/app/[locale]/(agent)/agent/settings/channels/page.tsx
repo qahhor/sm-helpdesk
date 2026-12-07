@@ -27,22 +27,26 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production.
 
 const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing']);
-// Итоги телефонии показывает раздел "Телефония" рядом с формой (проверка C6).
-const PBX_DONE = new Set(['pbx', 'extension', 'recording']);
+// Итоги телефонии показывает раздел "Телефония" рядом с формой (проверка C6). Итог и ошибки записи и расшифровки
+// (done=recording, at=recording) показывает сам раздел "Запись и расшифровка" у якоря #pbx-recording (проверка C7, И5).
+const PBX_DONE = new Set(['pbx', 'extension']);
 const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.settings.channels');
   const d = await getDates();
-  const { done, error, group, gq, confirm } = await searchParams;
+  const { done, error: rawError, group, gq, confirm, at } = await searchParams;
+  const recordingError = at === 'recording' && rawError && (ERRORS.has(rawError) || PBX_ERRORS.has(rawError)) ? c(`errors.${rawError}`) : null;
+  const error = at === 'recording' ? undefined : rawError;
+  const recording = { done: done === 'recording' ? c('done.recording') : null, error: recordingError };
   const { accounts, testChannel, telegram, siteChat } = isAdmin
     ? await channelAccounts(staff)
     : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false }, siteChat: { connected: false } };
@@ -99,7 +103,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         </Card>
         )}
         {isAdmin && <WhatsAppSection staff={staff} />}
-        {isAdmin && <TelephonySection staff={staff} done={done && PBX_DONE.has(done) ? c(`done.${done}`) : null} error={error && PBX_ERRORS.has(error) ? c(`errors.${error}`) : null} />}
+        {isAdmin && (
+          <TelephonySection staff={staff} done={done && PBX_DONE.has(done) ? c(`done.${done}`) : null} error={error && PBX_ERRORS.has(error) ? c(`errors.${error}`) : null} recording={recording} />
+        )}
         {isAdmin && (
           <Card data-site-chat-connect="">
             <CardContent className="flex flex-col gap-3 pt-6">

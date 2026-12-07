@@ -107,4 +107,13 @@ test('в карточке не больше 20 обращений и 20 звон
   expect(card!.tickets).toHaveLength(20);
   expect(card!.ticketsMore).toBe(true);
   expect(card!.calls).toHaveLength(20);
+  expect(card!.callsMore).toBe(true);
+});
+
+test('ровно 20 звонков: пометки "показаны последние 20" нет (проверка C7, И12)', async () => {
+  const { f, pbx } = await seed();
+  for (let i = 0; i < 19; i++) await seedCall({ accountId: pbx, number: PHONE, userId: f.aUser.userId, orgId: f.orgA.orgId, minutesAgo: 10 + i });
+  const card = await personCard(staffCtx(f.l1), { orgId: f.orgA.orgId, userId: f.aUser.userId });
+  expect(card!.calls).toHaveLength(20);
+  expect(card!.callsMore).toBe(false);
 });

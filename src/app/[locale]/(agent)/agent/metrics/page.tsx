@@ -540,7 +540,8 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
           </Explain>
         </CardHeader>
         {channelReport.empty ? (
-          <EmptyState title={t('metrics.channelReport.empty.title')} text={t('metrics.channelReport.empty.text')} />
+          // Заголовок пустого отчёта на уровень ниже заголовка карточки (проверка C7, И12).
+          <EmptyState heading="h3" title={t('metrics.channelReport.empty.title')} text={t('metrics.channelReport.empty.text')} />
         ) : (
           <>
             <table className="w-full text-sm">
@@ -601,7 +602,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
               {channelReport.costs && (
                 <p className="text-sm text-muted-foreground" data-cost-hint>
                   {t('metrics.channelReport.costHint')}
-                  {channelReport.costs.transcriptionSeconds > 0 && ` ${t('metrics.channelReport.transcription', { seconds: channelReport.costs.transcriptionSeconds })}`}
+                  {channelReport.costs.transcriptionSeconds > 0 && ` ${t('metrics.channelReport.transcription', { seconds: format.number(channelReport.costs.transcriptionSeconds) })}`}
                 </p>
               )}
             </CardContent>

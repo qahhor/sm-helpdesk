@@ -47,7 +47,8 @@ export async function TranscriptBlock({ source, href, access, transcript, text, 
       )}
       {transcript?.state === 'done' && !text && (
         <p className="flex flex-col gap-1">
-          <Link href={`${href}?show=1`} className="self-start text-link underline-offset-2 hover:underline" data-transcript-show="">
+          {/* Без предзагрузки: открытие текста пишется в журнал аудита, предзагрузка ссылки записала бы чтение без нажатия (проверка C7, И11). */}
+          <Link href={`${href}?show=1`} prefetch={false} className="self-start text-link underline-offset-2 hover:underline" data-transcript-show="">
             {t('show')}
           </Link>
           <span className="text-xs text-muted-foreground">{t('showHint')}</span>

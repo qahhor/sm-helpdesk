@@ -27,12 +27,24 @@ export type SenderState = {
   refused: { status: number; code: string | null } | null;
   /** Код ответа последней неудачной попытки: null - запрос не дошёл, 429 - слишком часто (тогда другой текст). */
   retryStatus: number | null;
+  /**
+   * У этого сообщения была неудачная попытка (или оно восстановлено с устройства): только тогда видна пометка "не
+   * отправлено". Обычная отправка без сбоя пометку не показывает (проверка C7, И1).
+   */
+  failed: boolean;
+  /** Восстановлено с устройства старше STALE_UNSENT_MS: само не уходит, ждёт нажатия "Отправить" (проверка C7, И2). */
+  held: boolean;
 };
 
 /** Начало ключей на устройстве: "hub:" удаляется при выходе из портала вместе с черновиками (clearDeviceData). */
 export const UNSENT_PREFIX = 'hub:unsent:';
 /** Через сколько без связи клиенту предлагается обычное обращение или письмо (план C7, поток Д, пункт 1). */
 export const OFFER_FALLBACK_MS = 5 * 60_000;
+/**
+ * Запись на устройстве старше этого срока после открытия страницы сама не уходит: клиент мог уже решить вопрос
+ * иначе, текст показывается в поле с кнопкой "Отправить" (проверка C7, И2).
+ */
+export const STALE_UNSENT_MS = 6 * 60 * 60_000;
 /**
  * Паузы между попытками: первые быстро (короткий обрыв сети), дальше раз в 30 секунд. Чаще не нужно: при возврате
  * связи браузер присылает событие online, и попытка идёт сразу.
@@ -44,6 +56,9 @@ const BODY_MAX = 20_000;
 export const retryDelayMs = (attempt: number): number => RETRY_DELAYS_MS[Math.min(Math.max(attempt, 0), RETRY_DELAYS_MS.length - 1)] as number;
 
 export const unsentStorageKey = (scope: string): string => `${UNSENT_PREFIX}${scope}`;
+
+/** Показывать ли пометку "не отправлено": ждёт повтора или повтор идёт после неудачи (проверка C7, И1). */
+export const unsentVisible = (state: SenderState): boolean => state.unsent !== null && (state.phase === 'waiting' || (state.phase === 'sending' && state.failed));
 
 export function loadUnsent(store: SendStore | null, scope: string): Unsent | null {
   try {
@@ -125,6 +140,8 @@ export type Sender = {
   retry(): void;
   /** Текст изменён или стёрт: автоматическая отправка снимается, запись с устройства удаляется. */
   drop(): void;
+  /** Клиент нажал "Отправить" у старой записи (held): уходит с прежним ключом, дальше обычная очередь. */
+  resume(): void;
   dispose(): void;
   state(): SenderState;
 };
@@ -138,7 +155,7 @@ export function createSender(deps: SenderDeps): Sender {
   const clearTimer = deps.clearTimer ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
   const visible = deps.visible ?? browserVisible;
 
-  let state: SenderState = { phase: 'idle', unsent: null, offer: false, refused: null, retryStatus: null };
+  let state: SenderState = { phase: 'idle', unsent: null, offer: false, refused: null, retryStatus: null, failed: false, held: false };
   let timer: unknown = null;
   let failures = 0;
   // Поколение: ответ попытки, начатой до drop или dispose, состояние уже не меняет.
@@ -176,19 +193,21 @@ export function createSender(deps: SenderDeps): Sender {
         if (outcome.kind === 'sent') {
           failures = 0;
           clearUnsent(deps.store, deps.scope);
-          emit({ phase: 'idle', unsent: null, offer: false, refused: null, retryStatus: null });
+          emit({ phase: 'idle', unsent: null, offer: false, refused: null, retryStatus: null, failed: false, held: false });
           deps.onSent?.(message);
           return;
         }
         if (outcome.kind === 'refused') {
           failures = 0;
           if (!outcome.keep) clearUnsent(deps.store, deps.scope);
-          emit({ phase: 'idle', unsent: null, offer: false, refused: { status: outcome.status, code: outcome.code } });
+          emit({ phase: 'idle', unsent: null, offer: false, refused: { status: outcome.status, code: outcome.code }, failed: false, held: false });
           return;
         }
         const delay = Math.max(retryDelayMs(failures), outcome.afterMs ?? 0);
         failures += 1;
-        emit({ phase: 'waiting', offer: now() - unsent.since >= OFFER_FALLBACK_MS, retryStatus: outcome.status ?? null });
+        // 429: предел частоты, а не сбой связи; предложение "связи нет 5 минут" было бы неправдой (проверка C7, И4).
+        const retryStatus = outcome.status ?? null;
+        emit({ phase: 'waiting', offer: retryStatus !== 429 && now() - unsent.since >= OFFER_FALLBACK_MS, retryStatus, failed: true });
         schedule(delay);
       });
   }
@@ -199,28 +218,42 @@ export function createSender(deps: SenderDeps): Sender {
       const stored = loadUnsent(deps.store, deps.scope);
       if (!stored) return;
       failures = 0;
-      emit({ phase: 'waiting', unsent: stored, offer: now() - stored.since >= OFFER_FALLBACK_MS, refused: null });
+      // Старая запись сама не уходит: текст в поле и кнопка "Отправить" (проверка C7, И2).
+      if (now() - stored.since >= STALE_UNSENT_MS) {
+        emit({ phase: 'waiting', unsent: stored, offer: false, refused: null, failed: true, held: true });
+        return;
+      }
+      emit({ phase: 'waiting', unsent: stored, offer: now() - stored.since >= OFFER_FALLBACK_MS, refused: null, failed: true, held: false });
       schedule(retryDelayMs(0));
     },
     submit(body) {
       if (disposed || state.phase === 'sending' || body.trim() === '') return;
       const unsent = state.unsent && state.unsent.body === body ? state.unsent : { key: newKey(), body, since: now() };
-      if (unsent !== state.unsent) failures = 0;
+      const same = unsent === state.unsent;
+      if (!same) failures = 0;
       // Запись на устройстве до запроса: вкладку закрыли во время отправки, текст не потерян (повтор с тем же
-      // ключом сервер узнает, если первая попытка всё же дошла).
-      saveUnsent(deps.store, deps.scope, unsent);
-      emit({ unsent, refused: null });
+      // ключом сервер узнает, если первая попытка всё же дошла). Старая запись, отправленная кнопкой, считается заново.
+      const fresh = state.held && same ? { ...unsent, since: now() } : unsent;
+      saveUnsent(deps.store, deps.scope, fresh);
+      emit({ unsent: fresh, refused: null, held: false, failed: same && state.failed });
       attempt();
     },
     retry() {
-      if (state.phase === 'waiting') attempt();
+      if (state.phase === 'waiting' && !state.held) attempt();
+    },
+    resume() {
+      if (!state.held || !state.unsent || disposed) return;
+      const unsent = { ...state.unsent, since: now() };
+      saveUnsent(deps.store, deps.scope, unsent);
+      emit({ unsent, held: false });
+      attempt();
     },
     drop() {
       generation += 1;
       stopTimer();
       failures = 0;
       clearUnsent(deps.store, deps.scope);
-      emit({ phase: 'idle', unsent: null, offer: false });
+      emit({ phase: 'idle', unsent: null, offer: false, failed: false, held: false });
     },
     dispose() {
       disposed = true;

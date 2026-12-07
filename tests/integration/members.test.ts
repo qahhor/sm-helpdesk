@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 import { changeMemberRole, memberForStaff, memberOfOrg, pageMembers, pageMembersForStaff, setMemberState } from '@/modules/hdu/api/members';
+import { memberPhones, setMemberPhone } from '@/modules/hdu/api/phones';
 import { getOrganization, resolveClient, searchOrganizations, updateOrganization } from '@/modules/hdu/api/orgs';
 import { clientCtx, clientSession, reload, staffCtx, staffWithRole, verifiedClientFixture } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -151,6 +152,18 @@ test('сотрудник видит подтверждённый адрес уч
   expect(members.find((m) => m.userId === f.aAdmin.userId)?.email).toBe('real@acme.test');
   expect(members.find((m) => m.userId === f.aUser.userId)?.email).toBeNull();
   expect(members.find((m) => m.userId === f.aUser.userId)?.isSelf).toBe(false);
+});
+
+test('номер участника в карточке организации: полностью только care и admin, остальным сотрудникам маска (план C7, решение 13)', async () => {
+  const f = await seedTwoOrgs();
+  await setMemberPhone(staffCtx(f.care), { orgId: f.orgA.orgId, userId: f.aUser.userId, phone: '+998 90 123-45-17' });
+  expect((await memberPhones(staffCtx(f.care), [f.aUser.userId])).get(f.aUser.userId)).toBe('+998901234517');
+  expect((await memberPhones(staffCtx(f.adminStaff), [f.aUser.userId])).get(f.aUser.userId)).toBe('+998901234517');
+  // Первая линия и product видят номер частично: полного номера в ответе сервиса нет.
+  for (const ctx of [staffCtx(f.l1), staffCtx(await staffWithRole('agent_l2')), staffCtx(await staffWithRole('product'))]) {
+    const shown = (await memberPhones(ctx, [f.aUser.userId])).get(f.aUser.userId);
+    expect(shown).toBe('+998 90 *** ** 17');
+  }
 });
 
 test('AI-сотрудник организации и участников не видит', async () => {

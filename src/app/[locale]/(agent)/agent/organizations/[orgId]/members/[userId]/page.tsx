@@ -233,7 +233,7 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
               </tbody>
             </table>
           )}
-          {card.calls.length >= HISTORY_CALLS && (
+          {card.callsMore && (
             <CardContent className="pt-3 text-sm text-secondary-foreground">{c('calls.limit', { count: HISTORY_CALLS })}</CardContent>
           )}
         </Card>

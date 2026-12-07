@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
@@ -62,4 +63,99 @@ test('C7: чат в виджете во время сбоя портала - "Н
   expect(await dbRows(`select 1 from hdt_ticket_messages where body = $1`, [text])).toEqual([]);
   // На устройстве не осталось неотправленного.
   expect(await frame.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith('hub:unsent:')))).toEqual([]);
+});
+
+// Проверка C7 (И10): тот же сбой в чате портала и в чате на сайте. Обычная отправка без сбоя пометки "Не отправлено"
+// не показывает (И1); после сбоя текст в поле, при возврате связи сообщение уходит само и записано один раз.
+
+test('C7: чат в портале во время сбоя - "Не отправлено" только после неудачи, после восстановления одно обращение', async ({ browser }, info) => {
+  test.skip(info.project.name !== 'desktop', 'поле чата одно на всех ширинах');
+  test.setTimeout(120_000);
+  // Открытый чат клиента ведёт со страницы "Чат" в его обращение: закрываем прежние чаты тестовой организации.
+  await dbRows(
+    `update hdt_tickets set status = 'closed', closed_on = now() where source = 'chat' and status <> 'closed' and org_id = (select org_id from hdu_organizations where name = 'ACME Trade' limit 1)`,
+  );
+  await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%' or code like 'chat-%'`);
+  const context = await browser.newContext({ storageState: CLIENT_STATE });
+  const page = await context.newPage();
+  const text = `Чат портала во время сбоя ${Date.now()}`;
+
+  let phase: 'down' | 'up' = 'down';
+  await page.route('**/api/chat/messages', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    if (phase === 'down') return route.fulfill({ status: 503, body: '' });
+    return route.continue();
+  });
+
+  await page.goto('/ru/chat');
+  await page.getByLabel('Сообщение').fill(text);
+  await page.getByRole('button', { name: 'Отправить' }).click();
+  await expect(page.locator('[data-unsent]')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Не отправлено' })).toBeVisible();
+  await expect(page.getByLabel('Сообщение')).toHaveValue(text);
+  // "Повторить" не выключается атрибутом disabled: фокус на кнопке не теряется (И7).
+  await expect(page.getByRole('button', { name: 'Повторить' })).toBeEnabled();
+  expect(await dbRows(`select 1 from hdt_tickets where description = $1`, [text])).toEqual([]);
+
+  phase = 'up';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 40_000 });
+  expect(await dbRows(`select 1 from hdt_tickets where description = $1`, [text])).toHaveLength(1);
+  expect(await page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith('hub:unsent:')))).toEqual([]);
+
+  // Ответ в живом чате без сбоя: пометки нет ни во время отправки, ни после (И1).
+  const reply = `Уточнение без сбоя ${Date.now()}`;
+  await page.getByLabel('Ответ').fill(reply);
+  await page.getByRole('button', { name: 'Отправить' }).click();
+  await expect.poll(async () => (await dbRows(`select 1 from hdt_ticket_messages where body = $1`, [reply])).length, { timeout: 15_000 }).toBe(1);
+  await expect(page.locator('[data-unsent]')).toHaveCount(0);
+  await context.close();
+});
+
+test('C7: чат на сайте во время сбоя - "Не отправлено", после восстановления сообщение у сотрудника один раз', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'страница чата одна на всех ширинах');
+  test.setTimeout(120_000);
+  await dbRows(
+    `insert into hdh_accounts (kind, name, webhook_key_hash) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'))
+     on conflict do nothing`,
+  );
+  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
+  const stamp = Date.now();
+  await page.goto('/ru/embed/site-chat');
+  await page.getByLabel('Как к вам обращаться').fill(`Посетитель ${stamp}`);
+  await page.getByLabel('Телефон').fill('+998 90 765 43 21');
+  await page.getByRole('button', { name: 'Начать чат' }).click();
+  // Сразу к сотруднику: сообщение после передачи пишется в обращение посетителя.
+  await page.getByTestId('site-chat-need-staff').click();
+  await expect(page.getByTestId('site-chat-number')).toBeVisible();
+  const number = Number(/SUP-(\d+)/.exec((await page.getByTestId('site-chat-number').textContent()) ?? '')?.[1]);
+  const text = `Сообщение посетителя во время сбоя ${stamp}`;
+  const written = async () =>
+    (await dbRows(`select 1 from hdt_ticket_messages m join hdt_tickets t on t.ticket_id = m.ticket_id where t.number = $1 and m.body = $2`, [number, text])).length;
+
+  let phase: 'down' | 'lost' | 'up' = 'down';
+  await page.route('**/api/chat/messages', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    if (phase === 'down') return route.fulfill({ status: 503, body: '' });
+    if (phase === 'lost') {
+      await route.fetch();
+      phase = 'down';
+      return route.fulfill({ status: 504, body: '' });
+    }
+    return route.continue();
+  });
+  await page.getByLabel('Ваш вопрос').fill(text);
+  await page.getByRole('button', { name: 'Отправить' }).click();
+  await expect(page.locator('[data-unsent]')).toBeVisible();
+  await expect(page.getByLabel('Ваш вопрос')).toHaveValue(text);
+
+  // Сервер записал, ответ потерян; затем связь вернулась: повтор с тем же ключом не пишет второе сообщение.
+  phase = 'lost';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(written, { timeout: 15_000 }).toBe(1);
+  phase = 'up';
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('[data-unsent]')).toHaveCount(0, { timeout: 40_000 });
+  expect(await written()).toBe(1);
+  expect(await page.evaluate(() => Object.keys(window.sessionStorage).filter((k) => k.startsWith('hub:unsent:')))).toEqual([]);
 });

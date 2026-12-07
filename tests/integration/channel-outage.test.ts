@@ -92,6 +92,33 @@ test('чат: первое сообщение и ответ, повторённ�
   expect(other.ticketId).not.toBe(first.ticketId);
 });
 
+test('чат по номеру пишет только в обращение из чата: обычное обращение портала получает "не найдено" (проверка C7, С1)', async () => {
+  const ctx = await clientCtx(f.aUser);
+  // Обращение портала, видимое клиенту: путь чата не пишет в него мимо предела ответов (ТЗ 14.5).
+  const portal = f.tickets.aMine;
+  await expect(sendChatMessage(ctx, { number: portal.number, body: 'Мимо предела ответов' })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(sendChatMessage(ctx, { number: portal.number, body: 'Мимо предела ответов', clientKey: randomUUID() })).rejects.toMatchObject({ code: 'not_found' });
+  expect(await clientMessages(portal.ticketId, 'Мимо предела ответов')).toEqual([]);
+  // Своё обращение из чата по номеру принимает.
+  const chat = await sendChatMessage(ctx, { body: 'Начало чата' });
+  await sendChatMessage(ctx, { number: chat.number, body: 'Со страницы чата' });
+  expect(await clientMessages(chat.ticketId, 'Со страницы чата')).toHaveLength(1);
+});
+
+test('ответ в обращении: повтор записанного ответа с тем же ключом проходит при исчерпанном пределе ответов (проверка C7, С4)', async () => {
+  const ctx = await clientCtx(f.aUser);
+  const { number, ticketId } = f.tickets.aMine;
+  const key = randomUUID();
+  await replyToTicket(ctx, { number, body: 'Ответ до сбоя', clientKey: key });
+  // Ответ сервера потерян, а предел ответов за час тем временем исчерпан другими ответами.
+  await pools.root.query(`update hdc_rate_limits set hits = 1000 where code like 'ticket-reply:user:%'`);
+  await expect(replyToTicket(ctx, { number, body: 'Ответ до сбоя', clientKey: key })).resolves.toBeUndefined();
+  expect(await clientMessages(ticketId, 'Ответ до сбоя')).toHaveLength(1);
+  // Новая запись по-прежнему расходует предел.
+  await expect(replyToTicket(ctx, { number, body: 'Новый ответ', clientKey: randomUUID() })).rejects.toMatchObject({ code: 'rate_limited' });
+  expect(await clientMessages(ticketId, 'Новый ответ')).toEqual([]);
+});
+
 test('чат: повтор первого сообщения одновременно с первой попыткой не создаёт второе обращение', async () => {
   const ctx = await clientCtx(f.aUser);
   const key = randomUUID();

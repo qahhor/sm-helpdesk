@@ -12,8 +12,8 @@ import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forget
 import { replyAction, type ReplyState } from './actions';
 import { useChatTyping } from '@/ui/chat/ChatBar';
 import { portalRequest } from '@/ui/chat/PortalChatBar';
-import { UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
-import { responseOutcome } from '@/ui/realtime/send-queue';
+import { handOverUnsent, UnsentNotice, type UnsentLabels, useUnsent } from '@/ui/chat/unsent';
+import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 
 // Ответ клиента (FR-TK-08): текст с файлами, черновик на устройстве (UX-C-02), ошибка без потери текста (UX-C-10).
 // Живой чат (веха C7, поток Д): ответ уходит запросом POST /api/chat/messages с ключом клиента, а не формой. Сбой
@@ -32,6 +32,12 @@ export type ReplyLabels = {
 };
 
 const INITIAL: ReplyState = { error: null };
+
+function refusedCode(refused: { status: number; code: string | null }): string {
+  if (refused.status === 401) return 'unauthenticated';
+  if (refused.status === 413) return 'too_large';
+  return refused.code ?? (refused.status === 403 ? 'forbidden' : refused.status === 404 ? 'not_found' : 'invalid_input');
+}
 
 /** chat: живой чат (C3): ввод шлёт сигнал "клиент печатает". */
 type ReplyProps = { userId: string; number: number; accept: string; maxFiles: number; labels: ReplyLabels; sent: boolean; chat?: boolean };
@@ -82,7 +88,9 @@ function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftK
   }, [state, key]);
 
   const refused = chat ? queue.state.refused : null;
-  const code = state.error ?? (refused ? (refused.code ?? 'invalid_input') : null);
+  // Отказ живого чата своим текстом (проверка C7, И3): истёк вход (текст на устройстве ждёт входа), нет прав, нет
+  // обращения, слишком большое сообщение; "Проверьте поля формы" только для отказа по данным.
+  const code = state.error ?? (refused ? refusedCode(refused) : null);
   const error = code ? (labels.errors[code] ?? labels.errors.invalid_input) : null;
   const chatBusy = chat && queue.state.phase === 'sending';
   return (
@@ -120,7 +128,7 @@ function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftK
         }}
         className="min-h-24"
         aria-invalid={error ? true : undefined}
-        aria-describedby={chat && queue.state.unsent ? 'field-body-unsent' : undefined}
+        aria-describedby={chat && unsentVisible(queue.state) ? 'field-body-unsent' : undefined}
       />
       {chat && labels.unsent && (
         <UnsentNotice
@@ -128,8 +136,10 @@ function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftK
           state={queue.state}
           labels={labels.unsent}
           onRetry={queue.retry}
+          onResume={queue.resume}
           fallback={
-            <Link href="/tickets/new" className="text-link underline underline-offset-2">
+            // Текст уходит в черновик нового обращения, очередь снимается (проверка C7, И2).
+            <Link href="/tickets/new" className="text-link underline underline-offset-2" onClick={() => handOverUnsent(queue, draftKey(userId, 'new-ticket'))}>
               {labels.unsent.newRequest}
             </Link>
           }

@@ -57,6 +57,27 @@ async function voiceOf(userId: string, source: string): Promise<string> {
   return att.attachment_id as string;
 }
 
+/**
+ * Голосовое, которым открыто обращение из канала: вложение у обращения без сообщения (message_id пусто), канал
+ * берётся из источника обращения (проверка C7, С2).
+ */
+async function firstVoiceOf(userId: string, source: string): Promise<string> {
+  const [ticket] = (
+    await pools.root.query(
+      `insert into hdt_tickets (org_id, author_id, type, impact, priority, visibility, title, description, locale, source) values ($1, $2, 'question', 'minor', 'p3', 'private', 'Голосовое', 'Голосовое', 'ru', $3) returning ticket_id`,
+      [f.orgA.orgId, userId, source],
+    )
+  ).rows;
+  const [att] = (
+    await pools.root.query(
+      `insert into hdt_attachments (org_id, ticket_id, message_id, uploader_id, storage_key, file_name, mime, size, scan_status) values ($1, $2, null, $3, $4, 'voice.ogg', 'audio/ogg', 10, 'clean') returning attachment_id`,
+      [f.orgA.orgId, ticket.ticket_id, userId, `files/${f.orgA.orgId}/v${++serial}`],
+    )
+  ).rows;
+  await pools.root.query(`insert into hdh_call_transcripts (attachment_id, provider, state, body, delete_after) values ($1, 'memory', 'done', 'Текст', now() + interval '365 days')`, [att.attachment_id]);
+  return att.attachment_id as string;
+}
+
 const count = async (table: string) => (await pools.root.query(`select count(*)::int as n from ${table}`)).rows[0].n as number;
 
 test('ночная очистка: строки старше срока удаляются, свежие остаются; укороченный срок применяется к прежним строкам', async () => {
@@ -103,6 +124,16 @@ test('отвязка канала клиентом: расшифровки ег�
   expect(left).not.toContain(telegram);
   expect(await forgetOwnVoiceTranscripts(await clientCtx(f.aUser), 'whatsapp')).toBe(1);
   expect(await count('hdh_call_transcripts')).toBe(1);
+});
+
+test('отвязка канала: расшифровка голосового, которым открыто обращение из этого канала, тоже удаляется (проверка C7, С2)', async () => {
+  const first = await firstVoiceOf(f.aUser.userId, 'telegram');
+  const firstWhatsapp = await firstVoiceOf(f.aUser.userId, 'whatsapp');
+  expect(await forgetOwnVoiceTranscripts(await clientCtx(f.aUser), 'telegram')).toBe(1);
+  expect((await pools.root.query(`select attachment_id from hdh_call_transcripts`)).rows.map((r) => r.attachment_id)).toEqual([firstWhatsapp]);
+  expect(first).not.toBe(firstWhatsapp);
+  expect(await forgetOwnVoiceTranscripts(await clientCtx(f.aUser), 'whatsapp')).toBe(1);
+  expect(await count('hdh_call_transcripts')).toBe(0);
 });
 
 test('отвязка командой бота: расшифровки его голосовых сообщений из Telegram удаляются, чужие остаются', async () => {

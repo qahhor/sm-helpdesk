@@ -17,7 +17,7 @@ import { readAnswerPayload } from '@/ui/kb/search-client';
 import { POLL_MS, POLL_TRIES } from '@/ui/kb/search-flow';
 import type { SearchResultsLabels } from '@/ui/kb/SearchResults';
 import { useLive } from '@/ui/realtime/live';
-import { responseOutcome } from '@/ui/realtime/send-queue';
+import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 
 // Чат на сайте для посетителя без входа (веха C4; ТЗ 19.9 "Сайт", CH-05, CH-37, CH-43, CH-44, CH-54; план C4, решения
@@ -485,9 +485,9 @@ export function SiteChat({
               }}
               onInput={typing}
               placeholder={labels.message}
-              aria-describedby={queue.state.unsent ? 'site-chat-unsent' : undefined}
+              aria-describedby={unsentVisible(queue.state) ? 'site-chat-unsent' : undefined}
             />
-            <UnsentNotice id="site-chat-unsent" state={queue.state} labels={labels.unsent} onRetry={queue.retry} />
+            <UnsentNotice id="site-chat-unsent" state={queue.state} labels={labels.unsent} onRetry={queue.retry} onResume={queue.resume} />
             <div className="flex flex-wrap gap-2">
               {/* aria-disabled, а не disabled: фокус остаётся на кнопке во время отправки (проверка C4). */}
               <Button type="submit" aria-disabled={busy || sending} onClick={(event) => (busy || sending) && event.preventDefault()}>

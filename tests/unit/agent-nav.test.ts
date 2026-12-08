@@ -107,7 +107,7 @@ test('"Решения" и "Пространства" не пункты меню:
 
 test('шестерёнка "Настройки": admin ведёт на все настройки, care на каналы, остальным нет', () => {
   expect(settingsHref('admin')).toBe('/agent/settings');
-  expect(settingsHref('care')).toBe('/agent/settings/channels#groups');
+  expect(settingsHref('care')).toBe('/agent/settings/channels?tab=groups');
   for (const role of ['agent_l1', 'agent_l2', 'product', null] as const) expect(settingsHref(role), String(role)).toBeNull();
   expect(settingsHref('admin', new Set(['M0']))).toBeNull();
 });
@@ -172,7 +172,7 @@ test('текущая группа и пункт по адресу страниц
   expect(at('/agent/metrics/pilot')).toEqual({ group: 'analytics', item: 'metrics' });
   for (const path of ['/agent', '/agent/notifications', '/agent/account', '/agent/settings/sla', '/agent/kbx', '/agent/queuesx']) expect(at(path), path).toBeNull();
   expect(isUnder('/agent/settings/sla', '/agent/settings')).toBe(true);
-  expect(isUnder('/agent/settings', '/agent/settings/channels#groups')).toBe(false);
+  expect(isUnder('/agent/settings', '/agent/settings/channels?tab=groups')).toBe(false);
   expect(isUnder('/agent/settingsx', '/agent/settings')).toBe(false);
 });
 

@@ -54,7 +54,9 @@ test('SC7: пропущенный с неизвестного номера, об
   await expect(main.getByRole('heading', { level: 1 })).toContainText('Пропущенный звонок');
   await expect(main.locator('[data-callback-number]')).toContainText('Номер для перезвона');
 
-  // "Позвонить клиенту": АТС звонит на внутренний номер 188, затем клиенту; строка звонка привязана к обращению.
+  // "Позвонить клиенту" в меню "Ещё" шапки обращения (решение 0300): АТС звонит на внутренний номер 188, затем
+  // клиенту; строка звонка привязана к обращению.
+  await main.locator('[data-menu="more"] summary').click();
   await main.locator('[data-call-from-ticket]').getByRole('button', { name: 'Позвонить клиенту' }).click();
   let callId = '';
   await expect

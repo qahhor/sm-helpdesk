@@ -8,6 +8,8 @@ import { expect, test } from 'vitest';
 // или описания (test, it, describe). Файл разбирается деревом TypeScript: метка в комментарии или строке не
 // засчитывается, пропущенный тест (skip, fixme, todo) тоже. Сценарий SK засчитывается и по имени браузерного теста
 // kb-sk<n>.spec.ts. Новая строка ТЗ без теста не пройдёт pnpm test.
+// Этап 3 (веха CA, решение 1 плана CA; решение 0314; ТЗ 19.20 и 19.12): то же для строк C-I из 19.20, а каждый
+// сценарий SC имеет браузерный тест с меткой в названии в tests/e2e.
 
 const TZ = readFileSync('docs/TZ.md', 'utf8');
 const CALLEES = new Set(['test', 'it', 'describe']);
@@ -64,6 +66,23 @@ test('every scenario SK of 18.6 has a browser test: kb-sk<n>.spec.ts or the labe
     return !byName && !labelled(sk).some((path) => path.startsWith('tests/e2e/'));
   });
   expect(missing).toEqual([]);
+});
+
+test('the TZ lists ten isolation rows C-I and seven scenarios SC', () => {
+  const rows = [...TZ.matchAll(/^\| (C-I\d+) \|/gm)].map((m) => m[1]);
+  expect(rows).toEqual(Array.from({ length: 10 }, (_, i) => `C-I${i + 1}`));
+  const scenarios = [...TZ.matchAll(/^\*\*(SC\d+)\. /gm)].map((m) => m[1]);
+  expect(scenarios).toEqual(Array.from({ length: 7 }, (_, i) => `SC${i + 1}`));
+});
+
+test('every isolation row C-I of 19.20 has a test with the label in its title', () => {
+  const rows = [...TZ.matchAll(/^\| (C-I\d+) \|/gm)].map((m) => m[1]!);
+  expect(rows.filter((row) => labelled(row).length === 0)).toEqual([]);
+});
+
+test('every scenario SC of 19.12 has a browser test with the label in a title of tests/e2e', () => {
+  const scenarios = [...TZ.matchAll(/^\*\*(SC\d+)\. /gm)].map((m) => m[1]!);
+  expect(scenarios.filter((sc) => !labelled(sc).some((path) => path.startsWith('tests/e2e/')))).toEqual([]);
 });
 
 test('a label in a comment or a string, and a skipped test do not count', () => {

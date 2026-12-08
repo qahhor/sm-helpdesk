@@ -78,6 +78,8 @@ const APP_ENV = {
   // Заглушка канала связи (веха C0): сквозной путь "сообщение, обращение, ответ, доставка". Секрет тот же, что в
   // tests/e2e/channels-c0.spec.ts.
   HUB_TEST_CHANNEL: '1',
+  // Заглушка АТС (веха CA, браузерный SC7): звонок из обращения без OnlinePBX.
+  HUB_TEST_PBX: '1',
   TEST_CHANNEL_SECRET: E2E_TEST_CHANNEL_SECRET,
 };
 

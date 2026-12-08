@@ -167,7 +167,12 @@ export function getPbx(): PbxApi {
   if (shared.__hubTestPbx) return shared.__hubTestPbx;
   if (!shared.__hubPbx) {
     const env = getEnv();
-    shared.__hubPbx = createOnlinePbx({ apiKey: env.ONLINEPBX_API_KEY, apiUrl: env.ONLINEPBX_API_URL });
+    if (env.HUB_TEST_PBX === '1') {
+      // Заглушка стенда (веха CA, браузерный SC7): обратной проверки нет, события только с адресов аккаунта АТС.
+      const stub = new MemoryPbx();
+      stub.confirms = false;
+      shared.__hubPbx = stub;
+    } else shared.__hubPbx = createOnlinePbx({ apiKey: env.ONLINEPBX_API_KEY, apiUrl: env.ONLINEPBX_API_URL });
   }
   return shared.__hubPbx;
 }

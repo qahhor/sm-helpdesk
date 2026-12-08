@@ -58,11 +58,11 @@ test.describe('client', () => {
     await expect(page.locator('main')).not.toContainText(/назад|дн(я|ей)/);
   });
 
-  test('deadline says today or tomorrow in the support calendar zone', async ({ page, browser }) => {
+  test('deadline says today or tomorrow in the client zone', async ({ page, browser }) => {
     const number = await createClientTicket(browser, 'Проверка срока ответа');
-    const [calendar] = await dbRows<{ time_zone: string }>(`select timezone as time_zone from hdr_business_calendars where code = 'default'`);
-    const zone = calendar?.time_zone ?? 'Asia/Tashkent';
-    // Срок через три часа: по поясу календаря это "сегодня" или "завтра" (около полуночи).
+    // Срок в поясе клиента, как время сообщений (решение 0313); устройство тестов в Ташкенте.
+    const zone = 'Asia/Tashkent';
+    // Срок через три часа: в поясе клиента это "сегодня" или "завтра" (около полуночи).
     const due = new Date(Math.ceil((Date.now() + 3 * 3_600_000) / 60_000) * 60_000);
     await dbRows(`update hdt_tickets set first_response_due_on = $2 where number = $1`, [number, due.toISOString()]);
     await page.goto(`/ru/tickets/SUP-${number}`);
@@ -85,7 +85,7 @@ test.describe('client', () => {
  * Обращение из виджета и подтверждение без помощника с известным сроком и временем FIXED: его пишет система (FR-AI-15).
  * Триггер отметок выключен на время вставки, иначе created_on станет текущим моментом.
  */
-async function widgetAck(page: Page, key: Awaited<ReturnType<typeof useMockContextKeys>>) {
+async function widgetAck(page: Page, key: Awaited<ReturnType<typeof useMockContextKeys>>, deviceZone = 'Asia/Tashkent') {
   await openHost(page, { key, persona: widgetPersona() });
   await page.evaluate(() => (window as unknown as { SmartupHub: { open(): void } }).SmartupHub.open());
   const frame = await widgetFrame(page, '/ru/embed/report');
@@ -104,13 +104,12 @@ async function widgetAck(page: Page, key: Awaited<ReturnType<typeof useMockConte
        values ('${ticket!.org_id}', '${ticket!.ticket_id}', 'ai', 'Тез', '${payload}'::jsonb, '${FIXED}');
      commit;`,
   );
-  const [calendar] = await dbRows<{ time_zone: string }>(`select timezone as time_zone from hdr_business_calendars where code = 'default'`);
-  const zone = calendar?.time_zone ?? 'Asia/Tashkent';
 
   await frame.getByRole('button', { name: 'Открыть мои обращения' }).click();
   const ack = frame.locator('[data-message-kind="ack"]');
   await expect(ack).toBeVisible();
-  return { ack, dueText: formatDateTime(new Date(due), 'ru', zone) };
+  // Срок в поясе устройства клиента, как время сообщения (решение 0313).
+  return { ack, dueText: formatDateTime(new Date(due), 'ru', deviceZone), dueTashkent: formatDateTime(new Date(due), 'ru', 'Asia/Tashkent') };
 }
 
 test.describe('widget', () => {
@@ -119,7 +118,7 @@ test.describe('widget', () => {
   test('widget message shows the same date as the portal', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'экран виджета один на всех ширинах');
     const { ack, dueText } = await widgetAck(page, await useMockContextKeys());
-    // Та же строка, что на портале: время сообщения в поясе устройства (здесь Ташкент), срок в поясе календаря поддержки.
+    // Та же строка, что на портале: время сообщения и срок в поясе устройства (здесь Ташкент).
     await expect(ack).toContainText(FIXED_TEXT);
     await expect(ack).toContainText(dueText);
     await expect(ack).not.toContainText(OLD_FORMAT);
@@ -128,27 +127,29 @@ test.describe('widget', () => {
   test.describe('device in Berlin', () => {
     test.use({ timezoneId: 'Europe/Berlin' });
 
-    test('widget message time follows the device zone, the deadline stays in the support calendar zone (FR-I18N-08)', async ({ page }, info) => {
+    test('widget message time and the deadline follow the device zone (FR-I18N-08)', async ({ page }, info) => {
       test.skip(info.project.name !== 'desktop', 'экран виджета один на всех ширинах');
-      const { ack, dueText } = await widgetAck(page, await useMockContextKeys());
-      // Куки третьей стороны закрыты: пояс берётся у устройства в браузере (решение 0313).
+      const { ack, dueText, dueTashkent } = await widgetAck(page, await useMockContextKeys(), 'Europe/Berlin');
+      // Куки третьей стороны закрыты: пояс берётся у устройства в браузере (решение 0313). Срок и время сообщения в
+      // одном поясе: клиент не сравнивает берлинское время сообщения с ташкентским сроком.
       await expect(ack).toContainText(FIXED_BERLIN);
       await expect(ack).not.toContainText(FIXED_TEXT);
       await expect(ack).toContainText(dueText);
+      await expect(ack).not.toContainText(dueTashkent);
     });
   });
 });
 
 // Пояс клиента (веха CA, поток В; FR-I18N-08, решения 0310 ответ 2 и 0313): устройство в Берлине. Кабинет после
-// первого захода пишет куку hub_tz и показывает даты по Берлину; срок обращения по поясу календаря поддержки; рабочее
-// место сотрудника по Ташкенту даже с той же кукой.
+// первого захода пишет куку hub_tz и показывает даты по Берлину; срок ответа тоже по Берлину (расчёт срока по календарю
+// поддержки не меняется, меняется только показ момента); рабочее место сотрудника по Ташкенту даже с той же кукой.
 test.describe('client in another time zone', () => {
   test.use({ storageState: CLIENT_STATE, timezoneId: 'Europe/Berlin' });
   test.beforeEach(({}, info) => {
     test.skip(info.project.name !== 'desktop', 'пояс не зависит от ширины экрана');
   });
 
-  test('cabinet dates follow the device zone, the deadline the support calendar, the staff page stays in Tashkent', async ({ page, browser, context }) => {
+  test('cabinet dates and the deadline follow the device zone, the staff page stays in Tashkent', async ({ page, browser, context }) => {
     const number = await ticketAt(browser);
     // Первый заход в кабинет: кука пишется, страница один раз обновляется и уже стоит в поясе устройства. Список
     // показывает время изменения обращения (FIXED), пока срок ниже его не переписал.
@@ -156,15 +157,13 @@ test.describe('client in another time zone', () => {
     await expect(page.locator('main')).toContainText(FIXED_BERLIN);
     expect((await context.cookies()).find((c) => c.name === 'hub_tz')?.value).toBe('Europe/Berlin');
 
-    // Страница обращения: сообщения по Берлину, срок ответа в поясе календаря поддержки.
-    const [calendar] = await dbRows<{ time_zone: string }>(`select timezone as time_zone from hdr_business_calendars where code = 'default'`);
-    const zone = calendar?.time_zone ?? 'Asia/Tashkent';
+    // Страница обращения: сообщения и срок ответа в одном поясе, по Берлину.
     const due = new Date(Math.ceil((Date.now() + 3 * 3_600_000) / 60_000) * 60_000);
     await dbRows(`update hdt_tickets set first_response_due_on = $2 where number = $1`, [number, due.toISOString()]);
     await page.goto(`/ru/tickets/SUP-${number}`);
     await expect(page.locator('main')).toContainText(FIXED_BERLIN);
     await expect(page.locator('main')).not.toContainText(FIXED_TEXT);
-    await expect(page.locator('[data-next-reply="first_response"]')).toHaveText(`Ответим до: ${formatCalendar(due, 'ru', new Date(), zone)}`);
+    await expect(page.locator('[data-next-reply="first_response"]')).toHaveText(`Ответим до: ${formatCalendar(due, 'ru', new Date(), 'Europe/Berlin')}`);
 
     // Рабочее место: кука пояса не действует.
     const staff = await browser.newContext({ storageState: storageStateOf('l1'), timezoneId: 'Europe/Berlin' });

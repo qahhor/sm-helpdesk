@@ -31,7 +31,7 @@ WhatsApp'ga erkin matnli javob mijozning oxirgi xabaridan keyin faqat 24 soat i�
 ## 5. Suhbatni yozib oliş
 
 - Yozib oliş faqat administrator uni yurist xulosasi asosida yoqqan bõlsa işlaydi. Yozuv portalda emas, ATSda saqlanadi.
-- Qõnğiroq boşida mijoz ATSning ovozli ogohlantiruvini eşitadi: "Assalomu alaykum, siz Smartup yordam xizmatiga qõnğiroq qildingiz. Xizmat sifati uçun suhbat yozib olinadi." (rus va ingliz tillarida ham şu ma'no). Mijoz yozib oliş haqida sõrasa, tasdiqlang: suhbat xizmat sifati uçun yozib olinadi.
+- Qõnğiroq boşida mijoz ATSning ovozli ogohlantirişini eşitadi: "Assalomu alaykum, siz Smartup yordam xizmatiga qõnğiroq qildingiz. Xizmat sifati uçun suhbat yozib olinadi." (rus va ingliz tillarida ham şu ma'no). Mijoz yozib oliş haqida sõrasa, tasdiqlang: suhbat xizmat sifati uçun yozib olinadi.
 - Har bir tinglaş va rasşifrovkaning har bir oçilişi audit jurnaliga ismingiz bilan yoziladi. Yozuvni faqat murojaat ustida işlaş uçun tinglang.
 - Xizmat bergan rasşifrovka va xulosa maşina tomonidan tuzilgan, ularda xato bõlişi mumkin. Ular mijozga kõrsatilmaydi va yuborilmaydi.
 

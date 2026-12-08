@@ -28,12 +28,17 @@ export const RETENTION_ENABLED_SETTING = 'retention.client_data_enabled';
 /** Вложения: год после закрытия обращения. Обращения: три года после окончания договора. */
 export const ATTACHMENT_RETENTION_DAYS = 365;
 export const TICKET_RETENTION_YEARS = 3;
-/** Файлов за один прогон: остальное в следующую ночь. */
+/** Файлов в пачке: остальное в следующую ночь. */
 const BATCH = 500;
+/** Пачек за прогон, если в пачках были неудачи удаления: следующая пачка идёт после неудачных строк. */
+const MAX_ROUNDS = 5;
+
+/** Курсор пачки: время создания текстом базы (микросекунды не теряются, как в Date) и идентификатор. */
+type Cursor = { createdOn: string; attachmentId: string };
 
 export type RetentionReport = {
   mode: 'dry_run' | 'delete';
-  /** Файлы обращений, закрытых больше года назад (в пределах одной пачки). */
+  /** Файлы обращений, закрытых больше года назад (в пределах взятых пачек). */
   attachmentsDue: number;
   /** Файл удалён из хранилища, строка помечена. */
   attachmentsExpired: number;
@@ -58,19 +63,31 @@ export async function runClientDataRetention(system: SystemActor, now: Date = ne
   const closedBefore = new Date(now.getTime() - ATTACHMENT_RETENTION_DAYS * 86_400_000);
   const orgIds = await contractEndedOrgIds(system, yearsBefore(now, TICKET_RETENTION_YEARS));
 
-  const { due, ticketsDue } = await withActor(system, async (tx) => {
-    const due = await tx
-      .select({ attachmentId: attachments.attachmentId, storageKey: attachments.storageKey })
-      .from(attachments)
-      .innerJoin(tickets, eq(tickets.ticketId, attachments.ticketId))
-      .where(and(isNotNull(attachments.ticketId), eq(attachments.scanStatus, 'clean'), eq(tickets.status, 'closed'), lt(tickets.closedOn, closedBefore)))
-      .orderBy(attachments.createdOn)
-      .limit(BATCH);
+  const batchAfter = (cursor: Cursor | null) =>
+    withActor(system, (tx) =>
+      tx
+        .select({ attachmentId: attachments.attachmentId, storageKey: attachments.storageKey, createdOn: sql<string>`${attachments.createdOn}::text` })
+        .from(attachments)
+        .innerJoin(tickets, eq(tickets.ticketId, attachments.ticketId))
+        .where(
+          and(
+            isNotNull(attachments.ticketId),
+            eq(attachments.scanStatus, 'clean'),
+            eq(tickets.status, 'closed'),
+            lt(tickets.closedOn, closedBefore),
+            cursor ? sql`(${attachments.createdOn}, ${attachments.attachmentId}) > (${cursor.createdOn}::timestamptz, ${cursor.attachmentId}::uuid)` : undefined,
+          ),
+        )
+        .orderBy(attachments.createdOn, attachments.attachmentId)
+        .limit(BATCH),
+    );
+  const ticketsDue = await withActor(system, async (tx) => {
     const [counted] = orgIds.length
       ? await tx.select({ count: sql<number>`count(*)::int` }).from(tickets).where(inArray(tickets.orgId, orgIds))
       : [{ count: 0 }];
-    return { due, ticketsDue: counted?.count ?? 0 };
+    return counted?.count ?? 0;
   });
+  let due = await batchAfter(null);
 
   const report: RetentionReport = { mode: enabled ? 'delete' : 'dry_run', attachmentsDue: due.length, attachmentsExpired: 0, attachmentsFailed: 0, orgsDue: orgIds.length, ticketsDue, ticketsDeleted: 0 };
   if (!enabled || due.length === 0) {
@@ -78,16 +95,28 @@ export async function runClientDataRetention(system: SystemActor, now: Date = ne
     return report;
   }
 
-  // Сначала файлы, затем отметка и запись журнала одной транзакцией, и только по удалённым файлам.
+  // Сначала файлы, затем отметка и запись журнала одной транзакцией, и только по удалённым файлам. Если в полной пачке
+  // были неудачи, прогон берёт следующую пачку после неё (курсор по времени и идентификатору), не больше MAX_ROUNDS
+  // пачек: файлы, которые хранилище стабильно не удаляет, не держат остальные (проверка 08.12.2026). Неудачные строки
+  // остаются clean и попадают в следующий прогон.
   const storage = getStorage();
   const removed: string[] = [];
-  for (const row of due) {
-    try {
-      await storage.remove(row.storageKey);
-      removed.push(row.attachmentId);
-    } catch {
-      report.attachmentsFailed += 1;
+  for (let round = 1; ; round += 1) {
+    let failed = 0;
+    for (const row of due) {
+      try {
+        await storage.remove(row.storageKey);
+        removed.push(row.attachmentId);
+      } catch {
+        failed += 1;
+      }
     }
+    report.attachmentsFailed += failed;
+    const last = due.at(-1);
+    if (failed === 0 || due.length < BATCH || round >= MAX_ROUNDS || !last) break;
+    due = await batchAfter({ createdOn: last.createdOn, attachmentId: last.attachmentId });
+    if (due.length === 0) break;
+    report.attachmentsDue += due.length;
   }
   if (removed.length > 0) {
     const marked = await withActor(system, async (tx) => {

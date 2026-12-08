@@ -41,7 +41,7 @@ test('migration 0292 turns attachment deletion on with a system audit row; the n
 
   expect((await pools.root.query(`select value from hdc_settings where code = 'retention.client_data_enabled'`)).rows).toEqual([{ value: true }]);
   expect((await pools.root.query(`select actor_type, actor_id, object_type, object_id, diff from hdc_audit_log where action = 'settings.changed'`)).rows).toEqual([
-    { actor_type: 'system', actor_id: null, object_type: 'setting', object_id: 'retention.client_data_enabled', diff: { on: true, migration: '0292', reason: 'решение 0296, ответ 7' } },
+    { actor_type: 'system', actor_id: null, object_type: 'setting', object_id: 'retention.client_data_enabled', diff: { on: true, from: null, migration: '0292', reason: 'решение 0296, ответ 7' } },
   ]);
   expect(await policies('hdc_settings')).toEqual(before.settings);
   expect(await policies('hdc_audit_log')).toEqual(before.audit);
@@ -72,4 +72,15 @@ test('migration 0292 turns attachment deletion on with a system audit row; the n
   expect(await storage.head(`files/${f.orgA.orgId}/${old}`)).toBeFalsy();
   expect((await pools.root.query(`select scan_status from hdt_attachments where attachment_id = $1`, [young])).rows[0].scan_status).toBe('clean');
   expect(await storage.head(`files/${f.orgB.orgId}/${young}`)).toBeTruthy();
+});
+
+test('migration 0292 keeps the previous value in the audit row: an explicit dry run (false) set before it is recorded as from', async () => {
+  await dropMigratedObjects();
+  await upTo('0292');
+  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'false'::jsonb)`);
+  await migrate();
+  expect((await pools.root.query(`select value from hdc_settings where code = 'retention.client_data_enabled'`)).rows).toEqual([{ value: true }]);
+  expect((await pools.root.query(`select diff from hdc_audit_log where action = 'settings.changed' and object_id = 'retention.client_data_enabled'`)).rows).toEqual([
+    { diff: { on: true, from: false, migration: '0292', reason: 'решение 0296, ответ 7' } },
+  ]);
 });

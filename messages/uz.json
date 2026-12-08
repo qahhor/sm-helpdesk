@@ -672,8 +672,8 @@
       "cycles": {
         "link": "Oy saralaşi",
         "title": "Oy saralaşi",
-        "intro": "Har oyning 1-kuni Toşkent vaqti bilan 09:00 da eng kõp ovoz olgan beşta ğoya qisqa rõyxatga kiradi va Smartup jamoasi ulardan oy ğoyasini tanlaydi. Agar yetakçi tanlanmasa, jamoa sababini tuşuntiradi.",
-        "countdown": "{month} saralaşi: {days, plural, one {# kun qoldi} other {# kun qoldi}}, boşlanişi Toşkent vaqti bilan {date}.",
+        "intro": "Har oyning 1-kuni eng kõp ovoz olgan beşta ğoya qisqa rõyxatga kiradi va Smartup jamoasi ulardan oy ğoyasini tanlaydi. Agar yetakçi tanlanmasa, jamoa sababini tuşuntiradi. Navbatdagi saralaş qaçon boşlanişi quyida yozilgan.",
+        "countdown": "{month} saralaşi: {days, plural, one {# kun qoldi} other {# kun qoldi}}, boşlanişi {date}.",
         "archiveTitle": "Oldingi saralaşlar",
         "archiveEmpty": "Hali saralaşlar bõlmagan",
         "archiveEmptyText": "Birinçi saralaş keyingi oyning 1-kunida õtadi.",
@@ -2661,7 +2661,7 @@
         },
         "builtinBlock": {
           "title": "Portalga õrnatilgan",
-          "intro": "Bu qoidalar doim işlaydi va bu yerda õzgartirilmaydi. Muddatlar sozlamalardan olingan, havola ular õzgartiriladigan joyga olib boradi.",
+          "intro": "Bu qoidalar doim işlaydi va bu yerda õzgartirilmaydi. Eslatma va avtomatik yopiş muddatlari sozlamalardan olingan, havola ular õzgartiriladigan joyga olib boradi. Muddat oldidan belgilaş uluşi õzgarmas, javob va hal qiliş muddatlarining õzi «Muddatlar va iş vaqti» da belgilanadi.",
           "days": "{days} iş kuni",
           "change": "Muddatni õzgartiriş",
           "changeOf": "Muddatni õzgartiriş: {name}",
@@ -2670,19 +2670,19 @@
           "items": {
             "reminder": {
               "name": "Mijozga eslatma",
-              "text": "Murojaat mijoz javobini kutmoqda: {days} dan keyin mijozga savolimiz haqida eslatma keladi."
+              "text": "Murojaat mijoz javobini kutmoqda: {days}dan keyin mijozga savolimiz haqida eslatma keladi."
             },
             "autocloseResolved": {
               "name": "Hal qilinganni avtomatik yopiş",
-              "text": "Mijoz tasdiqlamagan hal qilingan murojaat {days} dan keyin yopiladi."
+              "text": "Mijoz tasdiqlamagan hal qilingan murojaat {days}dan keyin yopiladi."
             },
             "autocloseWaiting": {
               "name": "Javob kutayotganni avtomatik yopiş",
-              "text": "Mijoz javobini kutayotgan murojaat undan xabar bõlmasa {days} dan keyin yopiladi."
+              "text": "Mijoz javobini kutayotgan murojaat undan xabar bõlmasa {days}dan keyin yopiladi."
             },
             "slaSoon": {
               "name": "Muddat oldidan belgilaş",
-              "text": "Javob yoki hal qiliş muddatigaça muddat iş vaqtining {percent}% dan kami qolganda murojaat navbatda belgilanadi."
+              "text": "Javob yoki hal qiliş muddatigaça uning iş vaqtidan {percent} foizdan kam qolganda, murojaat navbatda belgilanadi."
             }
           }
         }
@@ -3366,7 +3366,8 @@
           "errors": {
             "group_unavailable": "Guruh allaqaçon boğlangan, bot undan olib taşlangan yoki taşkilot mos emas. Sahifani yangilang.",
             "group_forbidden": "Guruhlarni yordam xodimlari va administrator boğlaydi.",
-            "group_bot_admin": "Guruh boğlanmadi: botda bu guruhda administrator huquqlari bor. Ularni Telegramdagi guruh sozlamalarida olib taşlang va qayta urinib kõring."
+            "group_bot_admin": "Guruh boğlanmadi: botda bu guruhda administrator huquqlari bor. Ularni Telegramdagi guruh sozlamalarida olib taşlang va qayta urinib kõring.",
+            "group_telegram_unavailable": "Guruh boğlanmadi: Telegram botda guruhda administrator huquqlari bor-yõqligiga javob bermadi. Bir neça daqiqadan keyin qayta urinib kõring."
           }
         },
         "confirmDisableTitle": "{name} kanali õçirib qõyilsinmi?",
@@ -4309,7 +4310,7 @@
         "chat": "çat",
         "phone": "telefon",
         "staff": "mijoz nomidan xodim",
-        "test": "kanal zagluşkasi"
+        "test": "sinov kanali"
       },
       "info": {
         "inn": "STIR",
@@ -8199,7 +8200,7 @@
       "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari çegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborişni tõxtatadi, mijozlar xat oladi. Çegara: Sozlamalar, Kanallar.",
       "channel_inbound_failed": "Smartup Hub: barça urinişlardan keyin tahlil qilib bõlmagan kanal xabarlari: {count}. Ular murojaatlarga tuşmadi, hodisalar saqlangan. Navbatçi yõriqnomasiga qarang.",
       "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazişni kutayotgan xabarlar: {count}. Xabarlar yõqolmagan, Telegram qayta yetkazişga urinmoqda. Navbatçi yõriqnomasiga qarang.",
-      "telegram_privacy": "Smartup Hub: Telegram boti guruhlarda portalga kerak bõlganidan kõproq õqiy oladi, buzilişlar: {count} (maxfiylik rejimi õçirilgan yoki bot guruh administratori bõlgan). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan. \"Sozlamalar > Kanallar\" va navbatçi yõriqnomasiga qarang.",
+      "telegram_privacy": "Smartup Hub: Telegram boti guruhlarda portalga kerak bõlganidan kõproq õqiy oladi, buzilişlar: {count} (maxfiylik rejimi õçirilgan yoki bot guruh administratori bõlgan). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan. Belgi: Sozlamalar, Kanallar. Nima qiliş kerak: navbatçi yõriqnomasi.",
       "pbx_silent": "Smartup Hub: iş vaqtida {minutes} daqiqa davomida ATSdan hodisalar yõq. Qõnğiroqlar portalga tuşmasligi mumkin. OnlinePBX va vebhukni tekşiring, navbatçi yõriqnomasiga qarang."
     },
     "tez": {

@@ -1,7 +1,9 @@
 import 'server-only';
 import { loadSlaConfig } from '@/modules/hdr/api';
 import type { ClientContext } from '@/modules/hdu/api';
-import { type ReturnDay, staffReturn } from '../sla';
+import { type ReturnDay, returnDayIn, staffReturn } from '../sla';
+
+export { returnDayIn };
 
 // Модуль hdt, слой api: текст "чего ждать" вне рабочего времени (UX-C-04; план U1, решение 10; решение 0302). График
 // работы сотрудников берётся из настроек сроков (рабочий календарь раздела 7.4), читает его актор клиента. Входа из

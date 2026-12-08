@@ -18,6 +18,7 @@ import { connectSiteChatAction, connectTelegramAction, setChannelStatusAction } 
 import { TelephonySection } from './TelephonySection';
 import { WhatsAppSection } from './WhatsAppSection';
 import { CreateTestChannel } from './CreateTestChannel';
+import { GROUP_ERRORS } from './group-outcome';
 import { GroupsSection } from './GroupsSection';
 import { RecordingSection } from './RecordingSection';
 import { channelTabsFor, channelsTabOf } from './tabs';
@@ -38,7 +39,6 @@ const PBX_DONE = new Set(['pbx', 'extension']);
 const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'warning_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
-const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden', 'group_bot_admin']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off']);
 
 export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string }> }) {

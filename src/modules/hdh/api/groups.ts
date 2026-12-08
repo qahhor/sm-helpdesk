@@ -8,7 +8,7 @@ import { organizationName } from '@/modules/hdu/api/recipients';
 import { logEvent } from '@/lib/log';
 import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
 import { telegramAccount, telegramCheckMarkOf } from '../core/accounts';
-import { type GroupRow, groupForBindTx, listGroupsTx, refuseGroupBindTx, setGroupLangTx, setGroupOrgTx } from '../core/groups';
+import { type GroupRow, groupForBindTx, listGroupsTx, refuseGroupBindTx, setGroupBotAdminTx, setGroupLangTx, setGroupOrgTx } from '../core/groups';
 import { HdhError } from '../error';
 
 // Модуль hdh, слой api: группы проектов на экране "Настройки > Каналы" (веха C2; CH-24, C-T5, C-I9; ТЗ 19.14).
@@ -38,20 +38,21 @@ export async function channelGroups(ctx: StaffContext): Promise<GroupView[]> {
 }
 
 /**
- * Права администратора у бота в группе (веха CA, CH-55): по последнему событию участия и по ответу Telegram на
- * getChatMember. Telegram не ответил: привязка не идёт вслепую (telegram_unavailable). Бот без токена или без метода
- * (заглушка канала): только по событию участия.
+ * Права администратора у бота в группе (веха CA, CH-55). Если Telegram можно спросить (getChatMember), решает только
+ * его ответ: сохранённая пометка botAdmin могла устареть (права сняли без события участия), устаревшая пометка
+ * снимается (проверка 08.12.2026). Telegram не ответил: привязка не идёт вслепую (telegram_unavailable). Бот без токена
+ * или без метода (заглушка канала): пометка по последнему событию участия как запасной вариант.
  */
-async function botIsAdmin(group: { externalId: string; accountKind: string; botAdmin: boolean }): Promise<boolean> {
-  if (group.botAdmin) return true;
-  if (group.accountKind !== 'telegram_bot') return false;
-  const bot = getTelegramBot();
-  if (!bot.enabled || !bot.getChatMember) return false;
+async function botIsAdmin(group: { threadId: string; externalId: string; accountKind: string; botAdmin: boolean }): Promise<boolean> {
+  const bot = group.accountKind === 'telegram_bot' ? getTelegramBot() : null;
+  if (!bot || !bot.enabled || !bot.getChatMember) return group.botAdmin;
   try {
     const me = await bot.getMe();
-    if (me.id === undefined) return false;
+    if (me.id === undefined) return group.botAdmin;
     const { status } = await bot.getChatMember(group.externalId, me.id);
-    return status === 'administrator' || status === 'creator';
+    const admin = status === 'administrator' || status === 'creator';
+    if (!admin && group.botAdmin) await setGroupBotAdminTx(SYSTEM, [{ threadId: group.threadId, botAdmin: false }]);
+    return admin;
   } catch (error) {
     if (!(error instanceof TelegramError)) throw error;
     logEvent('warn', 'channel.group_member_check_failed', { status: error.status });
@@ -71,7 +72,7 @@ export async function bindGroup(ctx: StaffContext, input: unknown): Promise<void
   if (!orgName) throw new HdhError('group_unavailable');
   const group = await groupForBindTx(ctx.actor, data.threadId);
   if (!group || group.status !== 'active') throw new HdhError('group_unavailable');
-  if (await botIsAdmin(group)) {
+  if (await botIsAdmin({ ...group, threadId: data.threadId })) {
     await refuseGroupBindTx(ctx.actor, { threadId: data.threadId, orgId: data.orgId });
     throw new HdhError('group_bot_admin');
   }
@@ -84,7 +85,8 @@ export async function bindGroup(ctx: StaffContext, input: unknown): Promise<void
  */
 export async function telegramPrivacyState(ctx: StaffContext): Promise<{ privacyOff: boolean; adminGroups: number; checkedOn: Date | null }> {
   requireCare(ctx);
-  const account = await telegramAccount(SYSTEM);
+  // Аккаунт бота читается под актором сотрудника (политика hdh_accounts_staff_select), а не системой.
+  const account = await telegramAccount(ctx.actor);
   if (!account) return { privacyOff: false, adminGroups: 0, checkedOn: null };
   const mark = telegramCheckMarkOf(account.config);
   const groups = await listGroupsTx(ctx.actor, new Date());

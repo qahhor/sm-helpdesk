@@ -26,18 +26,29 @@ const MARK_WINDOW_SEC = 7 * 86_400;
  */
 export type PbxSilenceResult = 'skipped' | 'ok' | 'alerted' | 'quiet';
 
+/** Время последнего включения аккаунта из настроек (setAccountStatusTx), если оно записано и читается. */
+function enabledOnOf(config: Record<string, unknown>): Date | null {
+  if (typeof config.enabledOn !== 'string') return null;
+  const at = new Date(config.enabledOn);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
 export async function checkPbxSilence(system: SystemActor, now: Date): Promise<PbxSilenceResult> {
   const { account, calendar } = await withActor(system, async (tx) => {
     const [row] = await tx
-      .select({ accountId: channelAccounts.accountId, status: channelAccounts.status, lastInboundOn: channelAccounts.lastInboundOn, createdOn: channelAccounts.createdOn })
+      .select({ accountId: channelAccounts.accountId, status: channelAccounts.status, lastInboundOn: channelAccounts.lastInboundOn, createdOn: channelAccounts.createdOn, config: channelAccounts.config })
       .from(channelAccounts)
       .where(eq(channelAccounts.kind, 'pbx'))
       .limit(1);
     return { account: row ?? null, calendar: row && row.status === 'active' ? (await readSlaConfig(tx)).calendar : null };
   });
   if (!account || account.status !== 'active' || !calendar) return 'skipped';
-  // Событий ещё не было: тишина считается от подключения АТС (вебхук так и не настроили).
-  const since = account.lastInboundOn ?? account.createdOn;
+  // Событий ещё не было: тишина считается от подключения АТС (вебхук так и не настроили). После повторного включения
+  // (кнопка "Включить" пишет enabledOn в настройки аккаунта) тишина считается не раньше включения: пока АТС была
+  // выключена, событий и не ждали (проверка 08.12.2026).
+  const enabledOn = enabledOnOf(account.config);
+  const last = account.lastInboundOn ?? account.createdOn;
+  const since = enabledOn && enabledOn.getTime() > last.getTime() ? enabledOn : last;
   const minutes = workingMinutesBetween(since, now, calendar, PBX_SILENCE_MINUTES * 100);
   if (minutes < PBX_SILENCE_MINUTES) return 'ok';
   const mark = `ops:pbx_silent:${account.accountId}:${since.getTime()}`;

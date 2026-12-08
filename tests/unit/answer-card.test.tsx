@@ -95,8 +95,16 @@ test('KB-61: "In short" of the main source from the published copy; no summary, 
     blocks: [{ article: 12, block: paragraph('p1', 'Откройте раздел Касса') }, { article: 14, block: paragraph('p2', 'Сверьте остаток') }],
     sources: [card(12, 'Закрытие смены', 'Смена закрывается в разделе Касса.'), card(14, 'Остатки', 'Остаток сверяется по журналу.')],
   });
-  expect(html).toMatch(/data-testid="kb-answer-summary"[^>]*lang="ru"[^>]*>[\s\S]*Коротко[\s\S]*Смена закрывается в разделе Касса\./);
+  expect(html).toMatch(/data-testid="kb-answer-summary"[^>]*>[\s\S]*Коротко[\s\S]*Смена закрывается в разделе Касса\./);
   expect(html).not.toContain('Остаток сверяется по журналу.');
+  // Язык копии только у текста "Коротко", а не у подписи на языке интерфейса (проверка 08.12.2026).
+  const english = render({
+    leadId: 'steps',
+    blocks: [{ article: 12, block: paragraph('p1', 'Open Cash') }],
+    sources: [{ ...card(12, 'Closing a shift', 'A shift closes in Cash.'), locale: 'en' }],
+  });
+  expect(/<p[^>]*data-testid="kb-answer-summary"[^>]*>/.exec(english)?.[0]).not.toContain('lang=');
+  expect(english).toMatch(/<span lang="en"[^>]*>A shift closes in Cash\.<\/span>/);
   // "Коротко" идёт до блоков статьи.
   expect(html.indexOf('Смена закрывается')).toBeLessThan(html.indexOf('Откройте раздел Касса'));
 

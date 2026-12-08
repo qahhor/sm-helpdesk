@@ -36,13 +36,16 @@ test('очереди: список очередей слева от таблиц
   expect(Math.abs(navBox.y - searchBox.y)).toBeLessThan(40);
 });
 
-test('показатели: сводка в четыре колонки', async ({ page }) => {
+test('показатели: обзор из шести чисел в две строки по три рядом с колонкой подразделов', async ({ page }) => {
+  // Обзор раздела с левой колонкой (U1-5, решение 0305): шесть главных чисел, на ноутбуке по три в строке.
   await page.goto('/ru/agent/metrics');
   const cells = page.locator('section[aria-labelledby="metrics-overview"] dl > *');
   await expect(cells.first()).toBeVisible();
-  const tops = await cells.evaluateAll((els) => els.slice(0, 4).map((el) => Math.round(el.getBoundingClientRect().top)));
-  expect(tops).toHaveLength(4);
-  expect(new Set(tops).size).toBe(1);
+  const tops = await cells.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+  expect(tops).toHaveLength(6);
+  expect(new Set(tops.slice(0, 3)).size).toBe(1);
+  expect(new Set(tops.slice(3)).size).toBe(1);
+  expect(tops[3]).toBeGreaterThan(tops[0]!);
 });
 
 test('карточка организации на 768: страница не прокручивается вбок, таблица участников прокручивается внутри карточки', async ({ page }) => {

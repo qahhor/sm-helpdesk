@@ -10,6 +10,8 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
 import { spaceName } from '../spaces/names';
@@ -45,81 +47,83 @@ export default async function KbTranslationsPage({ searchParams }: { searchParam
 
   return (
     <>
-      <PageHeader title={k('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: k('kb'), href: '/agent/kb' }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
-      <div className="flex flex-col gap-4" data-testid="kb-translations" data-kind={kind}>
-        <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
-        <nav aria-label={k('kindsLabel')}>
-          <ul className="flex flex-wrap gap-2 text-sm">
-            {TRANSLATION_LIST_KINDS.map((item) => (
-              <li key={item}>
-                <Link
-                  href={hrefFor(item)}
-                  aria-current={item === kind ? 'page' : undefined}
-                  className={cn('inline-flex min-h-control-small items-center rounded-control border px-3 text-link underline-offset-2 hover:underline', item === kind ? 'border-primary font-semibold' : 'border-border bg-card')}
-                >
-                  {k(`kinds.${item}`)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <form method="get" aria-label={k('filters')} className="grid gap-3 tablet:grid-cols-3" data-testid="kb-translations-filters">
-          <input type="hidden" name="kind" value={kind} />
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="tr-space">{k('space')}</Label>
-            <Select id="tr-space" name="space" defaultValue={spaceCode ?? ANY}>
-              <option value={ANY}>{k('anySpace')}</option>
-              {spaces.map((space) => (
-                <option key={space.code} value={space.code}>
-                  {spaceName(space.names, ui, space.code)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="tr-lang">{k('language')}</Label>
-            <Select id="tr-lang" name="lang" defaultValue={lang ?? ''}>
-              <option value="">{k('anyLanguage')}</option>
-              {LOCALES.map((code) => (
-                <option key={code} value={code}>
-                  {s(`locales.${code}`)}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <div className="flex items-end">
-            <Button type="submit" variant="secondary">
-              {k('apply')}
-            </Button>
-          </div>
-        </form>
-        <h2 className="text-lg font-semibold">
-          {k(`kinds.${kind}`)} <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
-        </h2>
-        {rows.length === 0 ? (
-          <p className="text-sm text-secondary-foreground">{k(`empty.${kind}`)}</p>
-        ) : (
-          <Card>
-            <ul className="divide-y divide-border">
-              {rows.map((row) => (
-                <li key={`${row.number}:${row.locale}`} data-number={row.number} data-locale={row.locale} className="flex flex-col gap-1 px-4 py-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="tabular-nums text-secondary-foreground">№{row.number}</span>
-                    <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
-                      {row.title || k('untitled')}
-                    </Link>
-                  </div>
-                  <p className="text-sm text-secondary-foreground">
-                    {k('row', { language: s(`locales.${row.locale}`), version: row.originalVersion })}
-                    {row.changedBlocks !== null && ` · ${k('changedBlocks', { count: row.changedBlocks })}`}
-                  </p>
+      <PageHeader title={k('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: k('kb'), href: '/agent/kb' }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
+      <SectionNav {...await kbSectionNav(staff, 'translations')}>
+        <div className="flex flex-col gap-4" data-testid="kb-translations" data-kind={kind}>
+          <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
+          <nav aria-label={k('kindsLabel')}>
+            <ul className="flex flex-wrap gap-2 text-sm">
+              {TRANSLATION_LIST_KINDS.map((item) => (
+                <li key={item}>
+                  <Link
+                    href={hrefFor(item)}
+                    aria-current={item === kind ? 'page' : undefined}
+                    className={cn('inline-flex min-h-control-small items-center rounded-control border px-3 text-link underline-offset-2 hover:underline', item === kind ? 'border-primary font-semibold' : 'border-border bg-card')}
+                  >
+                    {k(`kinds.${item}`)}
+                  </Link>
                 </li>
               ))}
             </ul>
-          </Card>
-        )}
-        {rows.length >= KB_LIST_LIMIT && <p className="text-sm text-secondary-foreground">{k('limit', { count: KB_LIST_LIMIT })}</p>}
-      </div>
+          </nav>
+          <form method="get" aria-label={k('filters')} className="grid gap-3 tablet:grid-cols-3" data-testid="kb-translations-filters">
+            <input type="hidden" name="kind" value={kind} />
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="tr-space">{k('space')}</Label>
+              <Select id="tr-space" name="space" defaultValue={spaceCode ?? ANY}>
+                <option value={ANY}>{k('anySpace')}</option>
+                {spaces.map((space) => (
+                  <option key={space.code} value={space.code}>
+                    {spaceName(space.names, ui, space.code)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="tr-lang">{k('language')}</Label>
+              <Select id="tr-lang" name="lang" defaultValue={lang ?? ''}>
+                <option value="">{k('anyLanguage')}</option>
+                {LOCALES.map((code) => (
+                  <option key={code} value={code}>
+                    {s(`locales.${code}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex items-end">
+              <Button type="submit" variant="secondary">
+                {k('apply')}
+              </Button>
+            </div>
+          </form>
+          <h2 className="text-lg font-semibold">
+            {k(`kinds.${kind}`)} <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
+          </h2>
+          {rows.length === 0 ? (
+            <p className="text-sm text-secondary-foreground">{k(`empty.${kind}`)}</p>
+          ) : (
+            <Card>
+              <ul className="divide-y divide-border">
+                {rows.map((row) => (
+                  <li key={`${row.number}:${row.locale}`} data-number={row.number} data-locale={row.locale} className="flex flex-col gap-1 px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="tabular-nums text-secondary-foreground">№{row.number}</span>
+                      <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
+                        {row.title || k('untitled')}
+                      </Link>
+                    </div>
+                    <p className="text-sm text-secondary-foreground">
+                      {k('row', { language: s(`locales.${row.locale}`), version: row.originalVersion })}
+                      {row.changedBlocks !== null && ` · ${k('changedBlocks', { count: row.changedBlocks })}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {rows.length >= KB_LIST_LIMIT && <p className="text-sm text-secondary-foreground">{k('limit', { count: KB_LIST_LIMIT })}</p>}
+        </div>
+      </SectionNav>
     </>
   );
 }

@@ -3053,6 +3053,16 @@
           "whatsapp": "WhatsApp",
           "chat": "Onlayn çat",
           "save": "Çegaralarni saqlaş"
+        },
+        "tabs": {
+          "label": "AI yordamçi bõlimlari",
+          "general": "Asosiy",
+          "kbAnswer": "Yordam",
+          "replyLimits": "Kanallar",
+          "candidates": "Nomzodlar",
+          "spikes": "Keskin õsişlar",
+          "topics": "Mavzular",
+          "models": "Modellar"
         }
       },
       "agents": {
@@ -3428,6 +3438,24 @@
           "recordingWarning": {}
         },
         "privacy": {}
+      },
+      "groups": {
+        "team": "Jamoa",
+        "tickets": "Murojaatlar",
+        "channels": "Kanallar",
+        "ai": "AI va bilimlar"
+      },
+      "home": {
+        "searchLabel": "Sozlamalar bõlimlari bõyiça qidiruv",
+        "search": "Topiş",
+        "searchHint": "Bõlim nomi yoki tavsifidagi sõz, masalan: poçta, muddatlar, tokenlar.",
+        "found": "Topilgan bõlimlar: {count}",
+        "noResults": "\"{query}\" sõrovi bõyiça bõlimlar yõq",
+        "noResultsText": "Boşqa sõz bilan urinib kõring yoki çapdagi ustundan bõlimni tanlang.",
+        "reset": "Qidiruvni tozalaş",
+        "recentTitle": "Sõnggi õzgarişlar",
+        "recentText": "Bir haftalik audit jurnali yozuvlari: kim nimani õzgartirgan.",
+        "allAudit": "Butun audit jurnali"
       }
     },
     "queues": {
@@ -4407,7 +4435,8 @@
         "csat": "Mijozlar bahosi",
         "csatAverage": "Õrtaça baho",
         "csatCount": "Baholar",
-        "csatHigh": "4 va 5 baholar uluşi"
+        "csatHigh": "4 va 5 baholar uluşi",
+        "slaTitle": "Muddatlar va javob vaqti"
       },
       "sources": {
         "title": "Murojaat manbalari",
@@ -4666,11 +4695,6 @@
         "rejected": "Rad etildi",
         "toPublish": "Paydo bõlişdan e'lon qilişgaça"
       },
-      "tabs": {
-        "label": "Kõrsatkiçlar bõlimlari",
-        "all": "Barça kõrsatkiçlar",
-        "pilot": "Pilot"
-      },
       "pilot": {
         "title": "Pilot hisoboti",
         "intro": "Davr uçun pilot taşkilotlari bõyiça pilot kõrsatkiçlari, maqsadlar pilot rejasidan. Faqat raqamlar, murojaat matnlarisiz.",
@@ -4713,7 +4737,6 @@
           "owner": "Maslahat faqat qoida natijasini aytadi: raqamlar va tanlovni egasi qarorlar jurnaliga yozadi."
         }
       },
-      "sectionsNav": "Kõrsatkiçlar bõlimlari",
       "explain": "Qanday hisoblanadi",
       "showAllRows": "Barça qatorlarni kõrsatiş: {count}",
       "aiStaff": {
@@ -4744,6 +4767,16 @@
           "shareOf": "Xatoli {total} murojaatdan {matched} tasi",
           "solutions": "Yozuvlardan yaratilgan yeçimlar"
         }
+      },
+      "nav": {
+        "label": "Kõrsatkiçlar bõlimlari",
+        "menu": "Bõlim: {name}",
+        "overview": "Umumiy kõriniş",
+        "lines": "Liniyalar va muddatlar",
+        "channels": "Kanallar",
+        "ai": "AI va Tez",
+        "knowledge": "Bilimlar bazasi",
+        "pilot": "Pilot"
       }
     },
     "solutions": {
@@ -6353,14 +6386,6 @@
         "kb": "Bilimlar bazasi",
         "title": "Bilimlar bazasi",
         "create": "Yangi maqola",
-        "sectionsNav": "Bilimlar bazasi bõlimlari",
-        "links": {
-          "templates": "Maqola şablonlari",
-          "spaces": "Makonlar",
-          "blocks": "Qayta işlatiladigan bloklar",
-          "gaps": "Bilimlardagi bõşliqlar",
-          "glossary": "Maqolalar atamalar luğati"
-        },
         "listLabel": "Bilimlar bazasi maqolalari",
         "columns": {
           "article": "Maqola",
@@ -6393,7 +6418,8 @@
           "any": "Istalgan",
           "apply": "Kõrsatiş",
           "reset": "Filtrlarni tozalaş",
-          "needsVerification": "Dolzarblikni tekşiriş kerak"
+          "needsVerification": "Dolzarblikni tekşiriş kerak",
+          "more": "Boşqa filtrlar"
         },
         "empty": {
           "title": "Hozirça maqolalar yõq",
@@ -7300,6 +7326,30 @@
         "noRights": "Rõyxatni kamida bitta makonda taqrizçi darajasi va undan yuqori xodim kõradi.",
         "filters": "Rõyxat filtrlari",
         "truncated": "Birinçi {count} ta maqola kõrsatilgan. Qolganlarini kõriş uçun filtrni aniqlang."
+      },
+      "sectionNav": {
+        "label": "Bilimlar bazasi bõlimlari",
+        "menu": "Bõlim: {name}",
+        "groups": {
+          "work": "Iş",
+          "materials": "Materiallar",
+          "manage": "Boşqaruv"
+        },
+        "items": {
+          "articles": "Barça maqolalar",
+          "tasks": "Mening vazifalarim",
+          "comments": "Mijozlar izohlari",
+          "attention": "E'tibor talab qiladi",
+          "gaps": "Bilimlardagi bõşliqlar",
+          "templates": "Maqola şablonlari",
+          "blocks": "Qayta işlatiladigan bloklar",
+          "media": "Media kutubxonasi",
+          "translations": "Tarjimalar",
+          "glossary": "Maqolalar atamalar luğati",
+          "spaces": "Makonlar",
+          "imports": "Materiallarni import qiliş",
+          "links": "Havolalarni tekşiriş"
+        }
       }
     },
     "account": {

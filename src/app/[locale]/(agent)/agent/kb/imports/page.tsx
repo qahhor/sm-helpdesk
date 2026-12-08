@@ -12,6 +12,8 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
@@ -43,83 +45,85 @@ export default async function KbImportsPage({ searchParams }: { searchParams: Pr
   const sourceLabels = { notion: t('sources.notion'), markdown: t('sources.markdown'), docx: t('sources.docx'), site: t('sources.site') };
   return (
     <>
-      <PageHeader title={t('title')} breadcrumbs={[{ label: a('home.title'), href: '/agent' }, { label: kb('title'), href: '/agent/kb' }, { label: t('title') }]} breadcrumbsLabel={a('breadcrumbs')} />
-      <div className="flex flex-col gap-4">
-        {error && <Alert tone="danger">{t(error === 'interrupted' ? 'interrupted' : 'invalid')}</Alert>}
-        <Card className="p-4">
-          <ImportForm locale={locale} labels={{ source: t('source'), sources: sourceLabels, upload: t('upload'), urlLabel: t('urls'), urlHint: t('urlHint'), start: t('start'), starting: t('starting') }}>
-            <div className="flex flex-wrap gap-3">
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="import-space">{t('space')}</Label>
-                <Select id="import-space" name="spaceCode" required>{spaces.map((space) => <option key={space.code} value={space.code}>{names.get(space.code)}</option>)}</Select>
+      <PageHeader title={t('title')} breadcrumbs={[{ label: a('nav.groups.knowledge') }, { label: kb('title'), href: '/agent/kb' }, { label: t('title') }]} breadcrumbsLabel={a('breadcrumbs')} />
+      <SectionNav {...await kbSectionNav(staff, 'imports')}>
+        <div className="flex flex-col gap-4">
+          {error && <Alert tone="danger">{t(error === 'interrupted' ? 'interrupted' : 'invalid')}</Alert>}
+          <Card className="p-4">
+            <ImportForm locale={locale} labels={{ source: t('source'), sources: sourceLabels, upload: t('upload'), urlLabel: t('urls'), urlHint: t('urlHint'), start: t('start'), starting: t('starting') }}>
+              <div className="flex flex-wrap gap-3">
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="import-space">{t('space')}</Label>
+                  <Select id="import-space" name="spaceCode" required>{spaces.map((space) => <option key={space.code} value={space.code}>{names.get(space.code)}</option>)}</Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="import-locale">{t('locale')}</Label>
+                  <Select id="import-locale" name="locale" defaultValue={locale} required>{LOCALES.map((value) => <option key={value} value={value}>{t(`languages.${value}`)}</option>)}</Select>
+                </div>
               </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="import-locale">{t('locale')}</Label>
-                <Select id="import-locale" name="locale" defaultValue={locale} required>{LOCALES.map((value) => <option key={value} value={value}>{t(`languages.${value}`)}</option>)}</Select>
+            </ImportForm>
+          </Card>
+          {report && (
+            <Card className="flex flex-col gap-3 p-4" aria-labelledby="import-report">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 id="import-report" className="text-lg font-medium">{t('report')}</h2>
+                <StatusLabel tone={tone[report.status]}>{t(`status.${report.status}`)}</StatusLabel>
               </div>
-            </div>
-          </ImportForm>
-        </Card>
-        {report && (
-          <Card className="flex flex-col gap-3 p-4" aria-labelledby="import-report">
-            <div className="flex flex-wrap items-center gap-3">
-              <h2 id="import-report" className="text-lg font-medium">{t('report')}</h2>
-              <StatusLabel tone={tone[report.status]}>{t(`status.${report.status}`)}</StatusLabel>
-            </div>
-            <p>{t('counts', report.counts)}</p>
-            {report.retryable ? (
-              <form method="post" action="/api/kb/imports" encType="multipart/form-data">
-                <input type="hidden" name="returnLocale" value={locale} />
-                <input type="hidden" name="runId" value={report.run_id} />
-                <Button type="submit" variant="secondary">{t('retry')}</Button>
-              </form>
-            ) : (report.status === 'running' || report.items.some((item) => item.warnings.some((warning) => warning.startsWith('image_pending:')))) && (
-              <form method="get">
-                <input type="hidden" name="run" value={report.run_id} />
-                <Button type="submit" variant="secondary">{t('refresh')}</Button>
-              </form>
-            )}
+              <p>{t('counts', report.counts)}</p>
+              {report.retryable ? (
+                <form method="post" action="/api/kb/imports" encType="multipart/form-data">
+                  <input type="hidden" name="returnLocale" value={locale} />
+                  <input type="hidden" name="runId" value={report.run_id} />
+                  <Button type="submit" variant="secondary">{t('retry')}</Button>
+                </form>
+              ) : (report.status === 'running' || report.items.some((item) => item.warnings.some((warning) => warning.startsWith('image_pending:')))) && (
+                <form method="get">
+                  <input type="hidden" name="run" value={report.run_id} />
+                  <Button type="submit" variant="secondary">{t('refresh')}</Button>
+                </form>
+              )}
+              <ul className="divide-y divide-border">
+                {report.items.map((item) => (
+                  <li key={item.source_ref} className="flex flex-col gap-1 py-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.article_number && (
+                        <Link href={`/agent/solutions/${item.article_number}?locale=${report.locale}`} className="text-link underline-offset-2 hover:underline">
+                          {item.title}
+                        </Link>
+                      )}
+                      <StatusLabel tone={tone[item.status]}>{t(`status.${item.status}`)}</StatusLabel>
+                    </div>
+                    <span className="break-all text-sm text-muted-foreground">{item.source_ref}</span>
+                    {item.warnings.length > 0 && <ul className="list-inside list-disc text-sm">
+                      {item.warnings.map((warning) => {
+                        const separator = warning.indexOf(':');
+                        const code = separator < 0 ? warning : warning.slice(0, separator);
+                        const detail = separator < 0 ? '' : warning.slice(separator + 1);
+                        const key = `warnings.${code}` as 'warnings.other';
+                        return <li key={warning}>{t.has(key) ? t(key) : t('warnings.other')}{detail ? ` (${detail})` : ''}</li>;
+                      })}
+                    </ul>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          <Card className="flex flex-col gap-3 p-4" aria-labelledby="import-history">
+            <h2 id="import-history" className="text-lg font-medium">{t('history')}</h2>
+            {!runs.length && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
             <ul className="divide-y divide-border">
-              {report.items.map((item) => (
-                <li key={item.source_ref} className="flex flex-col gap-1 py-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item.article_number && (
-                      <Link href={`/agent/solutions/${item.article_number}?locale=${report.locale}`} className="text-link underline-offset-2 hover:underline">
-                        {item.title}
-                      </Link>
-                    )}
-                    <StatusLabel tone={tone[item.status]}>{t(`status.${item.status}`)}</StatusLabel>
-                  </div>
-                  <span className="break-all text-sm text-muted-foreground">{item.source_ref}</span>
-                  {item.warnings.length > 0 && <ul className="list-inside list-disc text-sm">
-                    {item.warnings.map((warning) => {
-                      const separator = warning.indexOf(':');
-                      const code = separator < 0 ? warning : warning.slice(0, separator);
-                      const detail = separator < 0 ? '' : warning.slice(separator + 1);
-                      const key = `warnings.${code}` as 'warnings.other';
-                      return <li key={warning}>{t.has(key) ? t(key) : t('warnings.other')}{detail ? ` (${detail})` : ''}</li>;
-                    })}
-                  </ul>}
+              {runs.map((row) => (
+                <li key={row.run_id} className="flex flex-wrap items-center gap-3 py-2">
+                  <Link href={`/agent/kb/imports?run=${row.run_id}`} className="text-link underline-offset-2 hover:underline">
+                    {sourceLabels[row.source]} · {names.get(row.space_code)} · {dates.dateTime(row.created_on)}
+                  </Link>
+                  <StatusLabel tone={tone[row.status]}>{t(`status.${row.status}`)}</StatusLabel>
                 </li>
               ))}
             </ul>
           </Card>
-        )}
-        <Card className="flex flex-col gap-3 p-4" aria-labelledby="import-history">
-          <h2 id="import-history" className="text-lg font-medium">{t('history')}</h2>
-          {!runs.length && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
-          <ul className="divide-y divide-border">
-            {runs.map((row) => (
-              <li key={row.run_id} className="flex flex-wrap items-center gap-3 py-2">
-                <Link href={`/agent/kb/imports?run=${row.run_id}`} className="text-link underline-offset-2 hover:underline">
-                  {sourceLabels[row.source]} · {names.get(row.space_code)} · {dates.dateTime(row.created_on)}
-                </Link>
-                <StatusLabel tone={tone[row.status]}>{t(`status.${row.status}`)}</StatusLabel>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </div>
+        </div>
+      </SectionNav>
     </>
   );
 }

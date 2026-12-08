@@ -16,6 +16,8 @@ import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../section-nav';
 import { deleteGlossaryAction } from './actions';
 import { GlossaryForm, type GlossaryFormLabels } from './GlossaryForm';
 
@@ -79,114 +81,116 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
     <>
       <PageHeader
         title={g('title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: g('kb'), href: '/agent/kb' }, { label: g('title') }]}
+        breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: g('kb'), href: '/agent/kb' }, { label: g('title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
-      <div className="flex flex-col gap-6">
-        <p className="max-w-prose text-secondary-foreground">{manager ? g('intro') : g('introReader')}</p>
-        {error && ERRORS.has(error) && (
-          <FocusNotice className="scroll-mt-header">
-            <Alert tone="danger">{g(`errors.${error}`)}</Alert>
-          </FocusNotice>
-        )}
-        {done && DONE.has(done) && (
-          <FocusNotice className="scroll-mt-header">
-            <Alert tone="success">{g(`done.${done}`)}</Alert>
-          </FocusNotice>
-        )}
-        <form role="search" aria-label={g('search.label')} className="flex flex-wrap items-end gap-3">
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="glossary-q">{g('search.label')}</Label>
-            <Input id="glossary-q" name="q" type="search" defaultValue={q} maxLength={GLOSSARY_QUERY_MAX} autoComplete="off" />
-          </div>
-          <Button type="submit" variant="secondary">
-            {g('search.submit')}
-          </Button>
-          {q && (
-            <Link href="/agent/kb/glossary" className="text-link underline-offset-2 hover:underline">
-              {g('search.reset')}
-            </Link>
+      <SectionNav {...await kbSectionNav(staff, 'glossary')}>
+        <div className="flex flex-col gap-6">
+          <p className="max-w-prose text-secondary-foreground">{manager ? g('intro') : g('introReader')}</p>
+          {error && ERRORS.has(error) && (
+            <FocusNotice className="scroll-mt-header">
+              <Alert tone="danger">{g(`errors.${error}`)}</Alert>
+            </FocusNotice>
           )}
-        </form>
-        {terms.length === 0 ? (
-          q ? (
-            <EmptyState title={g('empty.searchTitle')} text={g('empty.searchText')} />
-          ) : (
-            <EmptyState title={g('empty.title')} text={manager ? g('empty.text') : g('empty.textReader')} />
-          )
-        ) : (
-          <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="kb-glossary-title">
-            <h2 id="kb-glossary-title" className="sr-only">
-              {g('listLabel')}
-            </h2>
-            <table className="w-full text-sm" aria-label={g('listLabel')} data-testid="kb-glossary">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
-                  {(['term', 'forbidden', 'allowed', 'note', ...(manager ? (['actions'] as const) : [])] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
-                      {g(`columns.${column}`)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {terms.map((term) => (
-                  <tr key={term.termId} data-term={term.termId} className="border-b border-border align-top last:border-b-0">
-                    <th scope="row" className="px-3 py-3 text-start font-normal">
-                      <ul className="flex flex-col gap-1">
-                        {LOCALES.filter((locale) => term.terms[locale]).map((locale) => (
-                          <li key={locale}>
-                            <span className="text-secondary-foreground">{locales[locale]}: </span>
-                            <span lang={locale} className={locale === 'ru' ? 'font-semibold' : undefined}>
-                              {term.terms[locale]}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </th>
-                    <td className="px-3 py-3">
-                      <Variants variants={term.forbidden} locales={locales} />
-                    </td>
-                    <td className="px-3 py-3">
-                      <Variants variants={term.allowed} locales={locales} />
-                    </td>
-                    <td className="max-w-prose px-3 py-3 break-words">{term.note}</td>
-                    {manager && (
-                      <td className="px-3 py-3">
-                        <Link href={`/agent/kb/glossary?edit=${term.termId}#glossary-form`} className="text-link underline-offset-2 hover:underline" aria-label={g('editOf', { term: term.terms.ru ?? '' })}>
-                          {g('edit')}
-                        </Link>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        )}
-
-        {manager && editing && (
-          <>
-            <GlossaryForm term={editing} labels={formLabels(g('form.editTitle', { term: editing.terms.ru ?? '' }), g('form.save'))} />
-            <div className="flex flex-wrap items-center gap-3">
-              <Link href="/agent/kb/glossary" className={buttonVariants({ variant: 'secondary', size: 'small' })}>
-                {g('form.cancel')}
-              </Link>
-              <form action={deleteGlossaryAction} className="flex flex-wrap items-center gap-3" data-testid="glossary-delete">
-                <input type="hidden" name="termId" value={editing.termId} />
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
-                  {g('form.deleteConfirm')}
-                </label>
-                <Button type="submit" variant="danger" size="small">
-                  {g('form.delete')}
-                </Button>
-              </form>
+          {done && DONE.has(done) && (
+            <FocusNotice className="scroll-mt-header">
+              <Alert tone="success">{g(`done.${done}`)}</Alert>
+            </FocusNotice>
+          )}
+          <form role="search" aria-label={g('search.label')} className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="glossary-q">{g('search.label')}</Label>
+              <Input id="glossary-q" name="q" type="search" defaultValue={q} maxLength={GLOSSARY_QUERY_MAX} autoComplete="off" />
             </div>
-          </>
-        )}
-        {manager && !editing && <GlossaryForm labels={formLabels(g('form.createTitle'), g('form.create'))} />}
-      </div>
+            <Button type="submit" variant="secondary">
+              {g('search.submit')}
+            </Button>
+            {q && (
+              <Link href="/agent/kb/glossary" className="text-link underline-offset-2 hover:underline">
+                {g('search.reset')}
+              </Link>
+            )}
+          </form>
+          {terms.length === 0 ? (
+            q ? (
+              <EmptyState title={g('empty.searchTitle')} text={g('empty.searchText')} />
+            ) : (
+              <EmptyState title={g('empty.title')} text={manager ? g('empty.text') : g('empty.textReader')} />
+            )
+          ) : (
+            <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-labelledby="kb-glossary-title">
+              <h2 id="kb-glossary-title" className="sr-only">
+                {g('listLabel')}
+              </h2>
+              <table className="w-full text-sm" aria-label={g('listLabel')} data-testid="kb-glossary">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground">
+                    {(['term', 'forbidden', 'allowed', 'note', ...(manager ? (['actions'] as const) : [])] as const).map((column) => (
+                      <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                        {g(`columns.${column}`)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {terms.map((term) => (
+                    <tr key={term.termId} data-term={term.termId} className="border-b border-border align-top last:border-b-0">
+                      <th scope="row" className="px-3 py-3 text-start font-normal">
+                        <ul className="flex flex-col gap-1">
+                          {LOCALES.filter((locale) => term.terms[locale]).map((locale) => (
+                            <li key={locale}>
+                              <span className="text-secondary-foreground">{locales[locale]}: </span>
+                              <span lang={locale} className={locale === 'ru' ? 'font-semibold' : undefined}>
+                                {term.terms[locale]}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </th>
+                      <td className="px-3 py-3">
+                        <Variants variants={term.forbidden} locales={locales} />
+                      </td>
+                      <td className="px-3 py-3">
+                        <Variants variants={term.allowed} locales={locales} />
+                      </td>
+                      <td className="max-w-prose px-3 py-3 break-words">{term.note}</td>
+                      {manager && (
+                        <td className="px-3 py-3">
+                          <Link href={`/agent/kb/glossary?edit=${term.termId}#glossary-form`} className="text-link underline-offset-2 hover:underline" aria-label={g('editOf', { term: term.terms.ru ?? '' })}>
+                            {g('edit')}
+                          </Link>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          {manager && editing && (
+            <>
+              <GlossaryForm term={editing} labels={formLabels(g('form.editTitle', { term: editing.terms.ru ?? '' }), g('form.save'))} />
+              <div className="flex flex-wrap items-center gap-3">
+                <Link href="/agent/kb/glossary" className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                  {g('form.cancel')}
+                </Link>
+                <form action={deleteGlossaryAction} className="flex flex-wrap items-center gap-3" data-testid="glossary-delete">
+                  <input type="hidden" name="termId" value={editing.termId} />
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
+                    {g('form.deleteConfirm')}
+                  </label>
+                  <Button type="submit" variant="danger" size="small">
+                    {g('form.delete')}
+                  </Button>
+                </form>
+              </div>
+            </>
+          )}
+          {manager && !editing && <GlossaryForm labels={formLabels(g('form.createTitle'), g('form.create'))} />}
+        </div>
+      </SectionNav>
     </>
   );
 }

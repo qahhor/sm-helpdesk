@@ -33,6 +33,8 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
 const main = (page: Page) => page.getByRole('main');
 const stat = (page: Page, id: string) => main(page).locator(`[data-stat="${id}"] dd`).first();
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+// Подразделы показателей в левой колонке (U1-5, решение 0305): у каждого свой адрес.
+const sectionsNav = (page: Page) => main(page).getByRole('navigation', { name: 'Разделы показателей' });
 
 test.describe('первая линия', () => {
   test.use({ storageState: storageStateOf('l1') });
@@ -51,21 +53,33 @@ test.describe('первая линия', () => {
     // Рядом с созданными: завершённые за период, когда бы ни созданы (FR-MET-01).
     await expect(main(page).locator('[data-stat="finished"]')).toContainText('Завершено за период');
     await expect(stat(page, 'finished')).toHaveText(/^[\d\s]+$/);
-    await expect(main(page).locator('[data-block="sources"] tr[data-source="portal"]')).toBeVisible();
+    // Обзор: шесть главных чисел, текущий подраздел отмечен в колонке.
+    await expect(main(page).locator('[data-stat]')).toHaveCount(6);
+    await expect(sectionsNav(page).getByRole('link', { name: 'Обзор' })).toHaveAttribute('aria-current', 'page');
+    const axe = await new AxeBuilder({ page }).analyze();
+    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+
+    // Линии и сроки: период переносится в ссылку колонки.
+    await sectionsNav(page).getByRole('link', { name: 'Линии и сроки' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/metrics\/lines$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Линии и сроки');
     // Четыре линии с вехи M5b: AI-помощник, первая, вторая, разработка (FR-LINE-08).
     await expect(main(page).locator('[data-block="lines"] tbody tr')).toHaveCount(4);
-    // Показатели AI-помощника (FR-MET-06, план M5b, задача 10).
-    await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-resolved"]')).toBeVisible();
-    await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-spend"]')).toBeVisible();
-    // Каналы FR-MET-10 (план M6, задача 8): портал, виджет, почта, созданные сотрудником, с вехи C0 мессенджеры и чат,
-    // телефон; всегда в этом порядке.
-    await expect(main(page).locator('[data-block="channels"] tbody tr')).toHaveText([/^Портал/, /^Виджет/, /^Почта/, /^Создано сотрудником/, /^Мессенджеры и чат/, /^Телефон/]);
     // Среза по организациям и выгрузки у первой линии нет (решение 14).
     await expect(main(page).locator('[data-breakdown]')).toHaveCount(0);
     await expect(main(page).locator('[data-block="export"]')).toHaveCount(0);
-
-    const axe = await new AxeBuilder({ page }).analyze();
-    expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    // Каналы FR-MET-10 (план M6, задача 8): портал, виджет, почта, созданные сотрудником, с вехи C0 мессенджеры и чат,
+    // телефон; всегда в этом порядке.
+    await sectionsNav(page).getByRole('link', { name: 'Каналы' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/metrics\/channels$/);
+    await expect(main(page).locator('[data-block="sources"] tr[data-source="portal"]')).toBeVisible();
+    await expect(main(page).locator('[data-block="channels"] tbody tr')).toHaveText([/^Портал/, /^Виджет/, /^Почта/, /^Создано сотрудником/, /^Мессенджеры и чат/, /^Телефон/]);
+    await expect(main(page).locator('[data-block="export"]')).toHaveCount(0);
+    // Показатели AI-помощника (FR-MET-06, план M5b, задача 10).
+    await sectionsNav(page).getByRole('link', { name: 'AI и Тез' }).click();
+    await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-resolved"]')).toBeVisible();
+    await expect(main(page).locator('[data-block="assistant"] [data-stat="ai-spend"]')).toBeVisible();
+    await page.goto('/ru/agent/metrics');
 
     // Точное имя (долг W14, находка 3): в общей базе повторного прогона любая таблица страницы длиннее десяти строк
     // даёт вторую кнопку "Показать все строки: N", и поиск по части имени находил две кнопки.
@@ -124,7 +138,7 @@ test.describe('Customer Care', () => {
     await clientTicket(browser, `Обращение для выгрузки ${Date.now()}`);
     await resetLimits();
     const before = Number((await dbRows<{ n: string }>(`select count(*) as n from hdc_audit_log where action = 'metrics.exported'`))[0]?.n);
-    await page.goto('/ru/agent/metrics');
+    await page.goto('/ru/agent/metrics/lines');
     await expect(main(page).locator('[data-breakdown="org"] tbody tr').first()).toBeVisible();
     await expect(main(page).locator('[data-breakdown="module"]')).toBeVisible();
     const [download] = await Promise.all([page.waitForEvent('download'), main(page).getByRole('link', { name: 'Организации', exact: true }).click()]);
@@ -156,7 +170,7 @@ test.describe('Customer Care', () => {
     const number = await clientTicket(browser, `Обращение с низкой оценкой ${stamp}`);
     // Обращение закрыто и оценено на двойку: так его оставил бы клиент после решения.
     await dbRows(`update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now(), csat_score = 2, csat_reason = 'slow', csat_comment = $2 where number = $1`, [number, `Долго ${stamp}`]);
-    await page.goto('/ru/agent/metrics?period=7');
+    await page.goto('/ru/agent/metrics/lines?period=7');
     const row = main(page).locator(`tr[data-low="${number}"]`);
     await expect(row).toContainText('Долго ждал ответа');
     await expect(row).toContainText(`Долго ${stamp}`);
@@ -165,7 +179,7 @@ test.describe('Customer Care', () => {
     const note = `Разобрали с клиентом ${stamp}: ответ задержали из-за передачи между линиями`;
     await row.getByLabel(`Заметка о разборе обращения SUP-${number}`).fill(note);
     await row.getByRole('button', { name: 'Сохранить заметку' }).click();
-    await expect(page).toHaveURL(/period=7&done=reviewed/);
+    await expect(page).toHaveURL(/\/metrics\/lines\?period=7&done=reviewed/);
     await expect(main(page).getByRole('status').filter({ hasText: 'Заметка о разборе сохранена' })).toBeVisible();
     await expect(row.locator('[data-review-note]')).toHaveText(note);
     const axe = await new AxeBuilder({ page }).analyze();
@@ -209,7 +223,7 @@ test.describe('длинная таблица', () => {
         [org!.org_id, author!.id],
       );
     }
-    await page.goto('/ru/agent/metrics');
+    await page.goto('/ru/agent/metrics/lines');
     const table = main(page).locator('[data-breakdown="org"]');
     await expect(table.locator('tbody tr:not([data-rows-more])')).toHaveCount(10);
     const more = table.getByRole('button', { name: /Показать все строки: \d+/ });
@@ -334,7 +348,8 @@ test('AI staff block shows notes and approved share for the period', async ({ br
   const careContext = await browser.newContext({ storageState: storageStateOf('care') });
   const care = await careContext.newPage();
   await care.goto(`/ru/agent/metrics?${period}`);
-  await main(care).getByRole('navigation', { name: 'Разделы показателей' }).getByRole('link', { name: 'AI-сотрудник' }).click();
+  await sectionsNav(care).getByRole('link', { name: 'AI и Тез' }).click();
+  await expect(care).toHaveURL(new RegExp(`/ru/agent/metrics/ai\\?${period}$`));
   const block = main(care).locator('[data-block="ai-staff"]');
   await expect(block.getByRole('heading', { name: 'AI-сотрудник' })).toBeVisible();
   await expect(block.locator('[data-stat="ai-staff-note"] dd')).toHaveText('2');
@@ -356,13 +371,13 @@ test('AI staff block shows notes and approved share for the period', async ({ br
   // Первая линия видит заметки и черновики, но не анализы по коду и не числа знаний из кода.
   const l1Context = await browser.newContext({ storageState: storageStateOf('l1') });
   const l1 = await l1Context.newPage();
-  await l1.goto(`/ru/agent/metrics?${period}`);
+  await l1.goto(`/ru/agent/metrics/ai?${period}`);
   const l1Block = main(l1).locator('[data-block="ai-staff"]');
   await expect(l1Block.locator('[data-stat="ai-staff-note"] dd')).toHaveText('2');
   await expect(l1Block.locator('[data-stat="ai-staff-code_analysis"]')).toHaveCount(0);
   await expect(l1Block.locator('[data-block="ai-staff-code"]')).toHaveCount(0);
   // Неделей раньше AI-сотрудник ничего не записал.
-  await l1.goto(`/ru/agent/metrics?period=custom&from=${day(-7)}&to=${day(-1)}`);
+  await l1.goto(`/ru/agent/metrics/ai?period=custom&from=${day(-7)}&to=${day(-1)}`);
   await expect(main(l1).locator('[data-block="ai-staff"]')).toContainText('AI-сотрудник за период ничего не записал');
   await l1Context.close();
 });
@@ -377,9 +392,9 @@ test.describe('показатели каналов', () => {
     await clientTicket(browser, `Обращение для каналов ${Date.now()}`);
     const context = await browser.newContext({ storageState: storageStateOf('l1') });
     const page = await context.newPage();
-    await page.goto('/ru/agent/metrics');
+    await page.goto('/ru/agent/metrics/channels');
     await expect(report(page).getByRole('heading', { name: 'Показатели каналов' })).toBeVisible();
-    await expect(page.getByTestId('metrics-sections').getByRole('link', { name: 'Показатели каналов' })).toHaveAttribute('href', '#metrics-channel-report');
+    await expect(sectionsNav(page).getByRole('link', { name: 'Каналы' })).toHaveAttribute('aria-current', 'page');
     await expect(report(page).locator('tbody tr')).toHaveText(NAMES);
     // Портал: только что созданное обращение и его описание первым входящим сообщением.
     const portal = report(page).locator('tr[data-channel-row="portal"] td');
@@ -393,7 +408,7 @@ test.describe('показатели каналов', () => {
     const axe = await new AxeBuilder({ page }).include('[data-block="channel-report"]').analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 
-    await page.goto('/ru/agent/metrics?period=custom&from=2020-01-01&to=2020-01-07');
+    await page.goto('/ru/agent/metrics/channels?period=custom&from=2020-01-01&to=2020-01-07');
     await expect(report(page).getByRole('heading', { name: 'За этот период в каналах пусто' })).toBeVisible();
     await expect(report(page).locator('table')).toHaveCount(0);
 
@@ -407,7 +422,7 @@ test.describe('показатели каналов', () => {
     await resetLimits();
     const adminContext = await browser.newContext({ storageState: storageStateOf('admin') });
     const admin = await adminContext.newPage();
-    await admin.goto('/ru/agent/metrics');
+    await admin.goto('/ru/agent/metrics/channels');
     await expect(report(admin).getByRole('columnheader', { name: 'Расходы' })).toBeVisible();
     await expect(report(admin).locator('[data-cost]')).toHaveCount(9);
     await expect(report(admin).locator('[data-cost="whatsapp"]')).toContainText('$');
@@ -422,7 +437,7 @@ test.describe('показатели каналов', () => {
 
     const careContext = await browser.newContext({ storageState: storageStateOf('care') });
     const care = await careContext.newPage();
-    await care.goto('/ru/agent/metrics');
+    await care.goto('/ru/agent/metrics/channels');
     await expect(report(care).locator('[data-cost], [data-cost-hint]')).toHaveCount(0);
     const [download] = await Promise.all([care.waitForEvent('download'), main(care).locator('[data-block="export"]').getByRole('link', { name: 'Каналы', exact: true }).click()]);
     expect(download.suggestedFilename()).toMatch(/^smartup-hub-channels-\d{4}-\d{2}-\d{2}-\d{4}-\d{2}-\d{2}\.csv$/);

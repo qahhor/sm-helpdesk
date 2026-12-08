@@ -1,0 +1,159 @@
+import type { ComponentProps } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test, vi } from 'vitest';
+
+// Разделы с левой колонкой U1-5 (план U1, решения 1, 8, 9; решение 0305): состав колонок базы знаний, настроек и
+// показателей по ролям и уровням, отметка текущего подраздела, вкладки раздела AI, поиск по разделам настроек и
+// тихий вид пустых чисел показателей.
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, ...props }: ComponentProps<'a'> & { href: string }) => <a href={href} {...props} />,
+}));
+
+const { kbNavFor } = await import('@/app/[locale]/(agent)/agent/kb/sections');
+const { settingsGroupsFor, searchSettings, SETTINGS_GROUPS } = await import('@/app/[locale]/(agent)/agent/settings/groups');
+const { metricsNavFor, periodCarry, METRICS_SECTIONS } = await import('@/app/[locale]/(agent)/agent/metrics/sections');
+const { aiTabOf, AI_TABS } = await import('@/app/[locale]/(agent)/agent/settings/ai/tabs');
+const { Stat } = await import('@/app/[locale]/(agent)/agent/metrics/_view/parts');
+const { SettingsLayout } = await import('@/ui/components/SettingsLayout');
+const { ListPage } = await import('@/ui/components/ListPage');
+
+const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
+const keys = (groups: { key: string; items: { key: string }[] }[]) => groups.map((group) => `${group.key}: ${group.items.map((item) => item.key).join(' ')}`);
+
+// --- База знаний ---
+
+test('колонка базы знаний: три группы, пункты по уровню в пространствах', () => {
+  // Читатель: рабочие списки и справочники, без пробелов, проверки внимания и управления.
+  expect(keys(kbNavFor(1))).toEqual(['work: articles tasks comments', 'materials: templates blocks media translations glossary', 'manage: links']);
+  // Автор: пробелы и "Требуют внимания".
+  expect(keys(kbNavFor(2))).toEqual(['work: articles tasks comments attention gaps', 'materials: templates blocks media translations glossary', 'manage: links']);
+  // Управляющий: пространства и импорт.
+  expect(keys(kbNavFor(5))).toEqual(['work: articles tasks comments attention gaps', 'materials: templates blocks media translations glossary', 'manage: spaces imports links']);
+  // Без уровня ни в одном пространстве: только то, что страницы открывают всем; пустая группа не показывается.
+  expect(keys(kbNavFor(0))).toEqual(['work: articles tasks comments', 'materials: translations']);
+  expect(kbNavFor(5).flatMap((group) => group.items).find((item) => item.key === 'articles')?.href).toBe('/agent/kb');
+});
+
+// --- Настройки ---
+
+test('колонка настроек: четыре группы у администратора, у care только "Каналы"', () => {
+  expect(SETTINGS_GROUPS.map((group) => group.key)).toEqual(['team', 'tickets', 'channels', 'ai']);
+  expect(keys(settingsGroupsFor('admin'))).toEqual([
+    'team: staff audit',
+    'tickets: sla tags templates macros rules',
+    'channels: channels mail servers webhooks',
+    'ai: ai agents search knowledge',
+  ]);
+  // Все 15 разделов на месте, ни один не потерян и не повторён.
+  const all = settingsGroupsFor('admin').flatMap((group) => group.items.map((item) => item.key));
+  expect(new Set(all).size).toBe(15);
+  expect(keys(settingsGroupsFor('care'))).toEqual(['channels: channels']);
+  expect(settingsGroupsFor('agent_l1')).toEqual([]);
+});
+
+test('SettingsLayout: группы с заголовками и отметка открытого раздела', () => {
+  const out = html(
+    <SettingsLayout
+      label="Разделы настроек"
+      menuLabel="Раздел: Теги"
+      current="tags"
+      groups={[
+        { key: 'team', title: 'Команда', items: [{ key: 'staff', href: '/agent/settings/staff', label: 'Сотрудники' }] },
+        { key: 'tickets', title: 'Обращения', items: [{ key: 'tags', href: '/agent/settings/tags', label: 'Теги' }] },
+      ]}
+    >
+      <p>форма</p>
+    </SettingsLayout>,
+  );
+  expect(out).toContain('>Команда<');
+  expect(out).toContain('>Обращения<');
+  expect(out).toMatch(/href="\/agent\/settings\/tags"[^>]*aria-current="page"/);
+  expect(out).not.toMatch(/href="\/agent\/settings\/staff"[^>]*aria-current/);
+});
+
+test('поиск по разделам настроек: по названию и описанию, без учёта регистра, все слова', () => {
+  const items = [
+    { key: 'mail', label: 'Уведомления и почта', text: 'Адреса поддержки, дежурные, спам.' },
+    { key: 'sla', label: 'Сроки и рабочее время', text: 'Сроки первого ответа и решения, график работы.' },
+    { key: 'search', label: 'Поиск', text: 'Синонимы и словарь узбекского.' },
+  ];
+  expect(searchSettings(items, 'почта').map((item) => item.key)).toEqual(['mail']);
+  expect(searchSettings(items, 'СРОКИ').map((item) => item.key)).toEqual(['sla']);
+  expect(searchSettings(items, 'сроки график').map((item) => item.key)).toEqual(['sla']);
+  expect(searchSettings(items, 'синонимы').map((item) => item.key)).toEqual(['search']);
+  expect(searchSettings(items, '  ')).toEqual(items);
+  expect(searchSettings(items, 'нет такого')).toEqual([]);
+});
+
+test('вкладки раздела AI: вкладка из адреса, иначе по итогу сохранения, иначе "Основное"', () => {
+  expect(AI_TABS).toEqual(['general', 'kbAnswer', 'replyLimits', 'candidates', 'spikes', 'topics', 'models']);
+  expect(aiTabOf('models', undefined)).toBe('models');
+  expect(aiTabOf(undefined, 'models_changed')).toBe('models');
+  expect(aiTabOf(undefined, 'kb_answer')).toBe('kbAnswer');
+  expect(aiTabOf(undefined, 'replyLimits')).toBe('replyLimits');
+  expect(aiTabOf(undefined, 'topics')).toBe('topics');
+  expect(aiTabOf(undefined, 'spikes')).toBe('spikes');
+  expect(aiTabOf(undefined, 'candidates')).toBe('candidates');
+  expect(aiTabOf(undefined, 'lifted')).toBe('general');
+  expect(aiTabOf('нет', 'нет')).toBe('general');
+});
+
+// --- Показатели ---
+
+test('колонка показателей: шесть подразделов отдельными адресами, период переносится, пилот по праву', () => {
+  expect(METRICS_SECTIONS.map((section) => section.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge', 'pilot']);
+  const [group] = metricsNavFor('period=7', true);
+  expect(group!.items.map((item) => item.href)).toEqual([
+    '/agent/metrics?period=7',
+    '/agent/metrics/lines?period=7',
+    '/agent/metrics/channels?period=7',
+    '/agent/metrics/ai?period=7',
+    '/agent/metrics/knowledge?period=7',
+    '/agent/metrics/pilot?period=7',
+  ]);
+  expect(metricsNavFor('', false)[0]!.items.map((item) => item.key)).toEqual(['overview', 'lines', 'channels', 'ai', 'knowledge']);
+  expect(metricsNavFor('', false)[0]!.items[0]!.href).toBe('/agent/metrics');
+});
+
+test('период в ссылках колонки: только известные параметры с допустимыми значениями', () => {
+  expect(periodCarry({ period: '7' })).toBe('period=7');
+  expect(periodCarry({ period: 'custom', from: '2026-01-01', to: '2026-01-07', noProblems: 'on' })).toBe('period=custom&from=2026-01-01&to=2026-01-07&noProblems=on');
+  expect(periodCarry({ period: '7', orgPages: '3', done: 'reviewed' })).toBe('period=7');
+  expect(periodCarry({ period: '<script>', from: '2026-13-45x' })).toBe('');
+  expect(periodCarry({ period: ['30', '7'] })).toBe('period=30');
+});
+
+test('число показателя: "нет данных" и ноль минут обычным текстом, остальное крупно', () => {
+  const big = html(
+    <dl>
+      <Stat id="created" label="Создано" value="12" />
+    </dl>,
+  );
+  expect(big).toContain('text-figure');
+  const quiet = html(
+    <dl>
+      <Stat id="first-response-time" label="Первый ответ" value="нет данных" quiet />
+    </dl>,
+  );
+  expect(quiet).not.toContain('text-figure');
+  expect(quiet).toContain('data-quiet');
+  expect(quiet).toContain('нет данных');
+});
+
+// --- Шаблон списка в разделе с колонкой ---
+
+test('ListPage с колонкой раздела: путь и заголовок над колонкой, вкладки и список справа от неё', () => {
+  const out = html(
+    <ListPage
+      title="База знаний"
+      sectionNav={{ label: 'Разделы базы знаний', menuLabel: 'Раздел: Все статьи', current: 'articles', groups: [{ key: 'work', title: 'Работа', items: [{ key: 'articles', href: '/agent/kb', label: 'Все статьи' }] }] }}
+      tabs={<nav aria-label="Статьи и решения">вкладки</nav>}
+    >
+      <table data-testid="kb-list" />
+    </ListPage>,
+  );
+  expect(out.indexOf('<h1')).toBeLessThan(out.indexOf('Разделы базы знаний'));
+  expect(out.indexOf('Разделы базы знаний')).toBeLessThan(out.indexOf('вкладки'));
+  expect(out).toMatch(/href="\/agent\/kb"[^>]*aria-current="page"/);
+  expect(out).toContain('data-testid="kb-list"');
+});

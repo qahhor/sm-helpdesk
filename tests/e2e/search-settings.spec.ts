@@ -18,7 +18,10 @@ const main = (page: Page) => page.getByRole('main');
 test('администратор сохраняет синонимы, словарь и закрепление; неверная строка называется', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
   await page.goto('/ru/agent/settings');
-  await main(page).getByRole('link', { name: /Поиск/ }).first().click();
+  // Главная настроек: поиск по разделам вместо второго оглавления (решение 0305).
+  await main(page).getByLabel('Поиск по разделам настроек').fill('синонимы');
+  await main(page).getByRole('button', { name: 'Найти' }).click();
+  await main(page).getByTestId('settings-found').getByRole('link', { name: 'Поиск', exact: true }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/settings\/search/);
 
   await main(page).getByLabel('Наборы синонимов').fill('склад, ombor, warehouse\nнакладная => yuk xati, invoice');
@@ -39,7 +42,8 @@ test('администратор сохраняет синонимы, слова
 
 test('страница показателей: блок запросов подсказки без результата у администратора', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/metrics');
+  // Подраздел "База знаний" показателей (U1-5, решение 0305).
+  await page.goto('/ru/agent/metrics/knowledge');
   const block = main(page).locator('[data-block="suggest-misses"]');
   await expect(block.getByRole('heading', { name: 'Что клиенты ищут и не находят' })).toBeVisible();
 });

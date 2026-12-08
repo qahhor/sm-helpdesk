@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale, type Locale, LOCALES } from '@/i18n/locales';
-import { ARTICLE_TYPES, type ArticleType, KB_LEVEL_MAX, KB_LEVELS, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
+import { ARTICLE_TYPES, type ArticleType, KB_LEVELS, SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { type KbLanguageState, listKbArticles, visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTags } from '@/modules/hdk/api/tags';
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
@@ -13,10 +13,12 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { Tabs } from '@/ui/components/Tabs';
+import { TextLink } from '@/ui/components/TextLink';
 import { BulkBar, BulkCheckbox } from './_flow/BulkBar';
 import { bulkBarLabels } from './_flow/bulk-labels';
 import { STATE_TONE } from './_flow/tones';
 import { KbFilters } from './KbFilters';
+import { kbSectionNav } from './section-nav';
 import { kbTabs } from './tabs';
 import { sectionPaths, spaceName } from './spaces/names';
 
@@ -30,8 +32,8 @@ export const generateMetadata = localizedTitle('agent.kb.list.title');
 // в одном пространстве; переносить можно в пространства, где он автор, права по каждой статье проверяет модуль hdk.
 // Поток Д (строки 4521-4524; KB-20, KB-21): столбцы "Состояние" (версия языка оригинала, пометка "требует проверки") и
 // "Проверена до" (просроченный срок назван словом), фильтр "Требуют проверки".
-// Шаблон списка ListPage и таблица DataTable (план U1; решение 0303). Строка ссылок на подразделы остаётся до левой
-// колонки базы знаний (шаг U1-5).
+// Шаблон списка ListPage и таблица DataTable (план U1; решение 0303). Подразделы базы знаний в левой колонке SectionNav
+// вместо строки из 14 ссылок под заголовком (шаг U1-5, решение 0305); под заголовком только ссылка на публичную справку.
 
 const BULK_FORM = 'kb-bulk';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -44,11 +46,6 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   const t = await getTranslations('agent');
   const k = await getTranslations('agent.kb');
   const l = await getTranslations('agent.kb.list');
-  const linksNav = await getTranslations('agent.kb.links');
-  const attentionNav = await getTranslations('agent.kb.attention');
-  const imports = await getTranslations('agent.kb.imports');
-  const media = await getTranslations('agent.kb.media');
-  const translations = await getTranslations('agent.kb.translations');
   const s = await getTranslations('agent.solutions');
   const page = await getLocale();
   const place: Locale = isLocale(page) ? page : 'ru';
@@ -68,7 +65,6 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
   ]);
   const nameOf = new Map(directory.map((person) => [person.userId, person.name]));
   const canCreate = spaces.some((space) => space.level >= KB_LEVELS.author);
-  const manager = spaces.some((space) => space.level >= KB_LEVEL_MAX);
   const filtered = Boolean(spaceCode || sectionId || type || lang || ownerId || q || verify);
   const f = await getTranslations('agent.kb.flow');
   const sectionName = (names: Partial<Record<Locale, string>>) => spaceName(names, place, s('space.noSection'));
@@ -89,6 +85,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
 
   return (
     <ListPage
+      sectionNav={await kbSectionNav(staff, 'articles', spaces)}
       title={l('title')}
       breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: l('title') }]}
       breadcrumbsLabel={t('breadcrumbs')}
@@ -101,49 +98,10 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
       }
       tabs={<Tabs label={l('tabs.label')} items={kbTabs(l)} current="articles" />}
       intro={
-        <nav aria-label={l('sectionsNav')} className="flex flex-wrap gap-3 text-sm">
-          <Link href="/kb" className="text-link underline">{k('discovery.openHelp')}</Link>
-          <Link href="/agent/kb/templates" className="text-link underline-offset-2 hover:underline">
-            {l('links.templates')}
-          </Link>
-          <Link href="/agent/kb/blocks" className="text-link underline-offset-2 hover:underline">
-            {l('links.blocks')}
-          </Link>
-          <Link href="/agent/kb/media" className="text-link underline-offset-2 hover:underline">
-            {media('title')}
-          </Link>
-          <Link href="/agent/kb/translations" className="text-link underline-offset-2 hover:underline">
-            {translations('title')}
-          </Link>
-          <Link href="/agent/kb/glossary" className="text-link underline-offset-2 hover:underline">
-            {l('links.glossary')}
-          </Link>
-          {manager && (
-            <>
-              <Link href="/agent/kb/spaces" className="text-link underline-offset-2 hover:underline">
-                {l('links.spaces')}
-              </Link>
-              <Link href="/agent/kb/imports" className="text-link underline-offset-2 hover:underline">
-                {imports('title')}
-              </Link>
-            </>
-          )}
-          {canCreate && (
-            <Link href="/agent/kb/gaps" className="text-link underline-offset-2 hover:underline">
-              {l('links.gaps')}
-            </Link>
-          )}
-          {/* Веха K5, задача 12: нерабочие ссылки опубликованных статей видимых пространств. */}
-          <Link href="/agent/kb/links" className="text-link underline-offset-2 hover:underline">
-            {linksNav('nav')}
-          </Link>
-          {/* Веха K8, KB-53: статьи с причинами проверить текст, пространства с уровнем 2. */}
-          <Link href="/agent/kb/attention" className="text-link underline-offset-2 hover:underline">
-            {attentionNav('nav')}
-          </Link>
-        </nav>
-      }
-      toolbar={
+        <TextLink href="/kb" className="text-sm">
+          {k('discovery.openHelp')}
+        </TextLink>
+      }      toolbar={
         <div className="flex flex-col gap-2">
           <KbFilters
             values={{ spaceCode: spaceCode ?? '', sectionId: sectionId ?? '', type: type ?? '', locale: lang ?? '', ownerId: ownerId ?? '', q: q ?? '', verify }}
@@ -160,6 +118,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
             owners={[{ value: staff.actor.userId, label: l('filters.mine') }, ...directory.filter((person) => person.userId !== staff.actor.userId).map((person) => ({ value: person.userId, label: person.name }))]}
             labels={{
               label: l('filters.label'),
+              more: l('filters.more'),
               q: l('filters.q'),
               space: l('filters.space'),
               section: l('filters.section'),

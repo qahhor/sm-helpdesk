@@ -1,0 +1,66 @@
+// Разделы "Настроек" группами левой колонки (план U1, решение 8; аудит 08.12.2026, Н-06; решение 0305): "Команда",
+// "Обращения", "Каналы", "AI и знания". Порядок внутри группы: от частого к редкому. Сроки и рабочее время с вехи M3,
+// уведомления и почта с вехи M4, правила, макросы и вебхуки с вехи M8, решения (разрешённые домены ссылок) с вехи M5,
+// AI-помощник с вехи M5b, токены AI-сотрудников с вехи M8b, поиск с волны W6, каналы связи с вехи C0.
+
+export const SETTINGS_GROUPS = [
+  {
+    key: 'team',
+    items: [
+      { key: 'staff', href: '/agent/settings/staff' },
+      { key: 'audit', href: '/agent/settings/audit' },
+    ],
+  },
+  {
+    key: 'tickets',
+    items: [
+      { key: 'sla', href: '/agent/settings/sla' },
+      { key: 'tags', href: '/agent/settings/tags' },
+      { key: 'templates', href: '/agent/settings/templates' },
+      { key: 'macros', href: '/agent/settings/macros' },
+      { key: 'rules', href: '/agent/settings/rules' },
+    ],
+  },
+  {
+    key: 'channels',
+    items: [
+      { key: 'channels', href: '/agent/settings/channels' },
+      { key: 'mail', href: '/agent/settings/mail' },
+      { key: 'servers', href: '/agent/settings/servers' },
+      { key: 'webhooks', href: '/agent/settings/webhooks' },
+    ],
+  },
+  {
+    key: 'ai',
+    items: [
+      { key: 'ai', href: '/agent/settings/ai' },
+      { key: 'agents', href: '/agent/settings/agents' },
+      { key: 'search', href: '/agent/settings/search' },
+      { key: 'knowledge', href: '/agent/settings/knowledge' },
+    ],
+  },
+] as const;
+
+export type SettingsGroupKey = (typeof SETTINGS_GROUPS)[number]['key'];
+export type SettingsSectionKey = (typeof SETTINGS_GROUPS)[number]['items'][number]['key'];
+
+/** Разделы, которые видит сотрудник поддержки (care): только "Каналы" (веха C2, группы проектов; решение 0263). */
+const CARE_SECTIONS: ReadonlySet<SettingsSectionKey> = new Set(['channels']);
+
+/** Группы и разделы, которые видит роль: администратор все, care только "Каналы", остальные ничего. Пустых групп нет. */
+export function settingsGroupsFor(role: string): { key: SettingsGroupKey; items: { key: SettingsSectionKey; href: string }[] }[] {
+  const visible = (key: SettingsSectionKey) => role === 'admin' || (role === 'care' && CARE_SECTIONS.has(key));
+  return SETTINGS_GROUPS.map((group) => ({ key: group.key, items: group.items.filter((item) => visible(item.key)).map((item) => ({ ...item })) })).filter(
+    (group) => group.items.length > 0,
+  );
+}
+
+/** Поиск по разделам на главной настроек: все слова запроса в названии или описании, без учёта регистра. */
+export function searchSettings<T extends { label: string; text: string }>(items: T[], query: string): T[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return items;
+  return items.filter((item) => {
+    const haystack = `${item.label} ${item.text}`.toLocaleLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
+}

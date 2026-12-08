@@ -9,6 +9,8 @@ import { Alert } from '@/ui/components/alert';
 import { Card } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../section-nav';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { CommentBody } from '@/ui/reader/Comments';
 import { moderateCommentAction } from './actions';
@@ -34,62 +36,64 @@ export default async function KbCommentsPage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title={k('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: k('kb') }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
-      <div className="flex flex-col gap-6" data-testid="kb-comments">
-        <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
-        {done && <Alert tone="success">{k(`done.${done}`)}</Alert>}
-        {error && <Alert tone="danger">{k(`errors.${error}`, { max: COMMENT_REJECT_REASON_MAX })}</Alert>}
-        {comments.length === 0 ? (
-          <p className="text-secondary-foreground">{k('empty')}</p>
-        ) : (
-          <>
-            <p className="text-sm text-secondary-foreground">{k('count', { count: comments.length })}</p>
-            <Card>
-              <ul className="divide-y divide-border">
-                {comments.map((comment) => (
-                  <li key={comment.commentId} data-comment={comment.commentId} className="flex flex-col gap-3 px-4 py-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="tabular-nums text-secondary-foreground">{k('article', { number: comment.articleNumber })}</span>
-                      <Link href={`/agent/solutions/${comment.articleNumber}?locale=${comment.locale}`} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
-                        {comment.articleTitle || k('untitled')}
-                      </Link>
-                    </div>
-                    <p className="text-sm text-secondary-foreground">
-                      {comment.authorName ? k('author', { name: comment.authorName }) : k('anonymous')} · {k('language', { language: k(`locales.${comment.locale}`) })} ·{' '}
-                      <time dateTime={comment.createdOn.toISOString()} title={d.dateTime(comment.createdOn)}>
-                        {d.relative(comment.createdOn)}
-                      </time>
-                    </p>
-                    <CommentBody body={comment.body} />
-                    <div className="flex flex-wrap items-end gap-3">
-                      <form action={moderateCommentAction}>
-                        <input type="hidden" name="commentId" value={comment.commentId} />
-                        <input type="hidden" name="decision" value="published" />
-                        <SubmitButton>{k('publish')}</SubmitButton>
-                      </form>
-                      <form action={moderateCommentAction} className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
-                        <input type="hidden" name="commentId" value={comment.commentId} />
-                        <input type="hidden" name="decision" value="rejected" />
-                        <div className="flex min-w-0 flex-1 flex-col gap-1">
-                          <label htmlFor={`reason-${comment.commentId}`} className="text-sm font-medium text-foreground">
-                            {k('reasonLabel')}
-                          </label>
-                          <Input id={`reason-${comment.commentId}`} name="reason" maxLength={COMMENT_REJECT_REASON_MAX} aria-describedby={`reason-hint-${comment.commentId}`} />
-                          <p id={`reason-hint-${comment.commentId}`} className="text-sm text-muted-foreground">
-                            {k('reasonHint', { max: COMMENT_REJECT_REASON_MAX })}
-                          </p>
-                        </div>
-                        <SubmitButton variant="danger">{k('reject')}</SubmitButton>
-                      </form>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Card>
-            {comments.length >= COMMENTS_PAGE_LIMIT && <p className="text-sm text-secondary-foreground">{k('limit', { count: COMMENTS_PAGE_LIMIT })}</p>}
-          </>
-        )}
-      </div>
+      <PageHeader title={k('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: k('kb'), href: '/agent/kb' }, { label: k('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
+      <SectionNav {...await kbSectionNav(staff, 'comments')}>
+        <div className="flex flex-col gap-6" data-testid="kb-comments">
+          <p className="max-w-prose text-secondary-foreground">{k('intro')}</p>
+          {done && <Alert tone="success">{k(`done.${done}`)}</Alert>}
+          {error && <Alert tone="danger">{k(`errors.${error}`, { max: COMMENT_REJECT_REASON_MAX })}</Alert>}
+          {comments.length === 0 ? (
+            <p className="text-secondary-foreground">{k('empty')}</p>
+          ) : (
+            <>
+              <p className="text-sm text-secondary-foreground">{k('count', { count: comments.length })}</p>
+              <Card>
+                <ul className="divide-y divide-border">
+                  {comments.map((comment) => (
+                    <li key={comment.commentId} data-comment={comment.commentId} className="flex flex-col gap-3 px-4 py-4">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="tabular-nums text-secondary-foreground">{k('article', { number: comment.articleNumber })}</span>
+                        <Link href={`/agent/solutions/${comment.articleNumber}?locale=${comment.locale}`} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
+                          {comment.articleTitle || k('untitled')}
+                        </Link>
+                      </div>
+                      <p className="text-sm text-secondary-foreground">
+                        {comment.authorName ? k('author', { name: comment.authorName }) : k('anonymous')} · {k('language', { language: k(`locales.${comment.locale}`) })} ·{' '}
+                        <time dateTime={comment.createdOn.toISOString()} title={d.dateTime(comment.createdOn)}>
+                          {d.relative(comment.createdOn)}
+                        </time>
+                      </p>
+                      <CommentBody body={comment.body} />
+                      <div className="flex flex-wrap items-end gap-3">
+                        <form action={moderateCommentAction}>
+                          <input type="hidden" name="commentId" value={comment.commentId} />
+                          <input type="hidden" name="decision" value="published" />
+                          <SubmitButton>{k('publish')}</SubmitButton>
+                        </form>
+                        <form action={moderateCommentAction} className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
+                          <input type="hidden" name="commentId" value={comment.commentId} />
+                          <input type="hidden" name="decision" value="rejected" />
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <label htmlFor={`reason-${comment.commentId}`} className="text-sm font-medium text-foreground">
+                              {k('reasonLabel')}
+                            </label>
+                            <Input id={`reason-${comment.commentId}`} name="reason" maxLength={COMMENT_REJECT_REASON_MAX} aria-describedby={`reason-hint-${comment.commentId}`} />
+                            <p id={`reason-hint-${comment.commentId}`} className="text-sm text-muted-foreground">
+                              {k('reasonHint', { max: COMMENT_REJECT_REASON_MAX })}
+                            </p>
+                          </div>
+                          <SubmitButton variant="danger">{k('reject')}</SubmitButton>
+                        </form>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+              {comments.length >= COMMENTS_PAGE_LIMIT && <p className="text-sm text-secondary-foreground">{k('limit', { count: COMMENTS_PAGE_LIMIT })}</p>}
+            </>
+          )}
+        </div>
+      </SectionNav>
     </>
   );
 }

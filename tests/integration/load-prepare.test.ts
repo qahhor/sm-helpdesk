@@ -32,15 +32,23 @@ function fakeIo(env: Record<string, string | undefined>) {
 const loadOrgs = () => pools.root.query(`select org_id, name, state from hdu_organizations where server_id = $1 and external_company_id like 'load-%'`, [f.server.serverId]).then((r) => r.rows);
 const chatView = (token: string) => handleChatMessages(new Request(`${HUB}/api/chat/messages`, { headers: { authorization: `Bearer ${token}` } }));
 
-test('где команды разрешены: локальный стенд, разработка и staging; production нет', () => {
-  expect(loadStandAllowed({ NODE_ENV: 'development', HUB_URL: 'https://hub.smartup24.com' })).toBe(true);
-  expect(loadStandAllowed({ NODE_ENV: 'production', HUB_URL: 'http://localhost:3000' })).toBe(true);
-  expect(loadStandAllowed({ NODE_ENV: 'production', HUB_URL: 'https://staging.hub.smartup24.com' })).toBe(true);
-  expect(loadStandAllowed({ NODE_ENV: 'production', HUB_URL: 'https://hub-staging.smartup24.com' })).toBe(true);
-  expect(loadStandAllowed({ NODE_ENV: 'production', HUB_URL: 'https://hub.smartup24.com' })).toBe(false);
-  expect(loadStandAllowed({ NODE_ENV: 'production', HUB_URL: 'https://nostaging.smartup24.com' })).toBe(false);
-  expect(loadStandAllowed({ NODE_ENV: 'production', HUB_URL: 'не адрес' })).toBe(false);
-  expect(loadStandAllowed({ NODE_ENV: undefined, HUB_URL: undefined })).toBe(false);
+test('где команды разрешены: только по адресу портала (локальный стенд и staging); production нет при любом NODE_ENV', () => {
+  const allowed = (NODE_ENV: string | undefined, HUB_URL: string | undefined) => {
+    const env = { NODE_ENV, HUB_URL };
+    return loadStandAllowed(env);
+  };
+  // NODE_ENV=development или test на машине с адресом production не открывает команды (проверка 08.12.2026).
+  expect(allowed('development', 'https://hub.smartup24.com')).toBe(false);
+  expect(allowed('test', 'https://hub.smartup24.com')).toBe(false);
+  expect(allowed('development', 'http://localhost:3000')).toBe(true);
+  expect(allowed('production', 'http://localhost:3000')).toBe(true);
+  expect(allowed('production', 'http://hub.localhost:3000')).toBe(true);
+  expect(allowed('production', 'https://staging.hub.smartup24.com')).toBe(true);
+  expect(allowed('production', 'https://hub-staging.smartup24.com')).toBe(true);
+  expect(allowed('production', 'https://hub.smartup24.com')).toBe(false);
+  expect(allowed('production', 'https://nostaging.smartup24.com')).toBe(false);
+  expect(allowed('production', 'не адрес')).toBe(false);
+  expect(allowed('development', undefined)).toBe(false);
 });
 
 test('CA-S5: load:prepare и load:cleanup в production отказывают, данных не создано', async () => {

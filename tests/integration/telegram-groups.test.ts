@@ -86,7 +86,8 @@ test('CA-S3: привязка группы, где у бота права адм
   await deliverTelegram(account, member(chat, person(), 'administrator'));
   const { thread_id: threadId } = await threadOf(account.accountId, chat);
   const refusals = async () => (await pools.root.query(`select actor_id, diff from hdc_audit_log where action = 'channel.group_refused' and object_id = $1 order by created_on`, [threadId])).rows;
-  // Последнее событие участия: бот администратор.
+  // Последнее событие участия: бот администратор, Telegram на getChatMember отвечает так же.
+  tg.bot.chatMembers.set(String(chat), 'administrator');
   await expect(bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'group_bot_admin' });
   expect((await threadOf(account.accountId, chat)).org_id).toBeNull();
   expect(await refusals()).toEqual([{ actor_id: f.care.userId, diff: { reason: 'bot_admin', orgId: f.orgA.orgId } }]);
@@ -107,9 +108,12 @@ test('CA-S3: привязка группы, где у бота права адм
   await expect(bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'telegram_unavailable' });
   tg.bot.chatMemberError = null;
 
+  // Сохранённая пометка устарела (права сняли без события участия): решает ответ Telegram, пометка снимается.
+  await pools.root.query(`update hdh_threads set settings = settings || '{"botAdmin": true}'::jsonb where thread_id = $1`, [threadId]);
   await bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId });
   expect((await threadOf(account.accountId, chat)).org_id).toBe(f.orgA.orgId);
   expect((await threadOf(account.accountId, chat)).settings.botAdmin).toBe(false);
+  expect(await refusals()).toHaveLength(2);
 });
 
 test('группа стала супергруппой: диалог переходит на новый идентификатор вместе с привязкой', async () => {

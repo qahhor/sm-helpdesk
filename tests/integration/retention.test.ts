@@ -230,6 +230,30 @@ test('сбой хранилища: строка не помечается, по�
   ]);
 });
 
+test('полная пачка файлов, которые хранилище стабильно не удаляет, не держит остальные: прогон берёт следующую пачку после них', async () => {
+  const old = await closedWithFile(f.tickets.aOrg.ticketId, f.orgA.orgId, 400);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
+  // 500 более старых файлов того же обращения (целая пачка), удаление каждого стабильно отказывает.
+  await pools.root.query(
+    `insert into hdt_attachments (org_id, ticket_id, uploader_id, storage_key, file_name, mime, size, scan_status, created_on)
+     select $1, $2, $3, 'stuck/' || n, 'old.png', 'image/png', 10, 'clean', now() - interval '2 years' + make_interval(secs => n) from generate_series(1, 500) n`,
+    [f.orgA.orgId, f.tickets.aOrg.ticketId, f.aUser.userId],
+  );
+  const remove = storage.remove.bind(storage);
+  storage.remove = async (target: string) => {
+    if (target.startsWith('stuck/')) throw new Error('хранилище отказывает');
+    await remove(target);
+  };
+  const report = await runClientDataRetention(SYSTEM);
+  expect(report).toMatchObject({ mode: 'delete', attachmentsFailed: 500 });
+  expect(report.attachmentsExpired).toBeGreaterThanOrEqual(1);
+  expect(await storage.head(`files/${f.orgA.orgId}/${old}`)).toBeFalsy();
+  expect((await pools.root.query(`select scan_status from hdt_attachments where attachment_id = $1`, [old])).rows[0].scan_status).toBe('expired');
+  // Неудалённые файлы остаются clean и берутся следующим прогоном; одна запись журнала на прогон.
+  expect((await pools.root.query(`select count(*)::int as n from hdt_attachments where storage_key like 'stuck/%' and scan_status = 'clean'`)).rows[0].n).toBe(500);
+  expect(await audit('retention.attachments_expired')).toHaveLength(1);
+});
+
 test('файл удалён, а отметка не записалась (процесс упал): повторный прогон помечает строку, удаление повторяется без ошибки', async () => {
   const old = await closedWithFile(f.tickets.aOrg.ticketId, f.orgA.orgId, 400);
   await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);

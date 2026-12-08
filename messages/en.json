@@ -2637,7 +2637,8 @@
             "linked": "linked",
             "unlinked": "not linked"
           }
-        }
+        },
+        "builtinBlock": {}
       },
       "webhooks": {
         "title": "Webhooks",
@@ -3401,8 +3402,10 @@
             "hosts": "PBX recording hosts",
             "hostsHint": "Comma-separated host names the PBX serves recordings from, besides the PBX domain. Listening opens only on these hosts.",
             "save": "Save"
-          }
-        }
+          },
+          "recordingWarning": {}
+        },
+        "privacy": {}
       }
     },
     "queues": {
@@ -4192,7 +4195,8 @@
         "refresh": "Show"
       },
       "phoneMatched": "Number matched, identity not confirmed",
-      "voiceTranscript": "Transcript"
+      "voiceTranscript": "Transcript",
+      "channelIcon": {}
     },
     "playbooks": {
       "title": "First-line playbooks",
@@ -8014,7 +8018,9 @@
       "cdn_purge_failed": "Smartup Hub: help addresses that could not be purged from the Cloudflare cache after five attempts: {count}. The pages will update within 5 minutes.",
       "whatsapp_spend": "Smartup Hub: WhatsApp monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels.",
       "channel_inbound_failed": "Smartup Hub: channel messages that could not be processed after all attempts: {count}. They did not reach any request; the events are saved. See the on-call runbook.",
-      "telegram_backlog": "Smartup Hub: Telegram cannot deliver client messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook."
+      "telegram_backlog": "Smartup Hub: Telegram cannot deliver client messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook.",
+      "telegram_privacy": "Smartup Hub: the Telegram bot can read more in groups than the portal needs, issues: {count} (privacy mode is off or the bot became a group admin). Intake from groups is not stopped. See \"Settings > Channels\" and the on-call runbook.",
+      "pbx_silent": "Smartup Hub: no events from the PBX for {minutes} min during working hours. Calls may not reach the portal. Check OnlinePBX and the webhook, see the on-call runbook."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",

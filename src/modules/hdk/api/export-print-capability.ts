@@ -1,3 +1,4 @@
+import 'server-only';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { MEDIA_MAX_BYTES, MEDIA_STORED_PREFIXES, ownMediaKeys } from '../pref';

@@ -16,7 +16,7 @@ import { envVarsMissingInLaunch, missingInEnvExample } from './env-example.mjs';
 import { mailTokensDrift } from './mail-tokens.mjs';
 import { checkCompleteness, checkIcu, checkReform, checkTerms, checkWords } from './messages.mjs';
 import { findForbiddenApis } from './forbidden-apis.mjs';
-import { findMissingServerOnly } from './server-only.mjs';
+import { findMissingServerOnly, serverOnlyExceptionImports, staleServerOnlyExceptions } from './server-only.mjs';
 import { findUiRuleViolations } from './ui-rules.mjs';
 import { fontsOutOfDate } from '../fonts/build.mjs';
 import { widgetOutOfDate } from '../widget-build.mjs';
@@ -64,6 +64,7 @@ for (const path of listFiles()) {
     }
     for (const v of findUiRuleViolations(path, text)) violations.push({ path, line: v.line, rule: v.rule });
     if (findMissingServerOnly(path, text)) violations.push({ path, line: 1, rule: 'server-only' });
+    for (const spec of serverOnlyExceptionImports(path, text)) violations.push({ path, line: 1, rule: `server-only: файл из перечня исключений импортирует ${spec}` });
   }
 }
 
@@ -74,6 +75,11 @@ const extraChecks = [
     // исключения проверки date-format ещё нужны: файл есть и в нём есть машинная запись даты (решение 0194)
     name: 'date-format',
     run: () => staleDateFormatExceptions(readText).map((path) => `${path}: исключение больше не нужно, снимите его в scripts/checks/date-format.mjs`),
+  },
+  {
+    // исключения проверки server-only ещё нужны: файл есть и не начинается с server-only (веха CA, решение 0311)
+    name: 'server-only',
+    run: () => staleServerOnlyExceptions(readText).map((path) => `${path}: исключение server-only больше не нужно, снимите его в scripts/checks/server-only.mjs`),
   },
   {
     // контраст пар "текст, фон" в обеих темах

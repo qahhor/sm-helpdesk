@@ -1,3 +1,4 @@
+import 'server-only';
 import { orgRedactions, REDACTED, redactTerms, sanitizeForAi } from '../util';
 
 // Модуль hda, слой api: очистка текста от данных клиента для других модулей (план M5, задача 8). Те же правила, что

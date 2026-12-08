@@ -35,10 +35,22 @@ export type SentMessage = { messageId: number };
  */
 export type WebhookInfo = { url: string; pendingUpdateCount: number; lastErrorDate: Date | null };
 export type OutgoingFile = { name: string; mime: string; data: Uint8Array };
+/**
+ * Ответ getMe (веха CA, CH-55). canReadAllGroupMessages: поле can_read_all_group_messages Bot API, true значит режим
+ * приватности в группах выключен. Пока поле не читается (реализацию даёт поток Б вехи CA), его нет.
+ */
+export type BotIdentity = { username: string; canReadAllGroupMessages?: boolean };
+/** Статус участника группы из getChatMember (веха CA, CH-55: бот не должен быть администратором группы). */
+export type ChatMemberStatus = 'creator' | 'administrator' | 'member' | 'restricted' | 'left' | 'kicked';
 
 export interface TelegramBot {
   readonly enabled: boolean;
-  getMe(): Promise<{ username: string }>;
+  getMe(): Promise<BotIdentity>;
+  /**
+   * Статус участника userId в группе chatId (веха CA, CH-55). Сигнатура задана задачей 0 вехи CA, реализацию даёт
+   * поток Б; до неё метода нет.
+   */
+  getChatMember?(chatId: string, userId: number): Promise<{ status: ChatMemberStatus }>;
   sendMessage(chatId: string, text: string, opts?: SendOptions): Promise<SentMessage>;
   /** Файл документом (веха C1, решение 9). Подпись не длиннее 1024 знаков. */
   sendDocument(chatId: string, file: OutgoingFile, opts?: { caption?: string; replyTo?: number }): Promise<SentMessage>;

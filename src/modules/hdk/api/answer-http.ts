@@ -1,6 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
-import { clientIp, ipRateKey, problemResponse, readLimited } from '@/modules/hdc/api';
+import { getEnv } from '@/env';
+import { clientIp, ipRateKey, isSameOriginJson, problemResponse, readLimited } from '@/modules/hdc/api';
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { hasBearer, withEmbedRequest } from '@/modules/hdu/api/embed';
 import { HdkError } from '../error';
@@ -85,6 +86,9 @@ export async function handleKbAnswerRequest(request: Request, deps: KbAnswerDeps
         if (!body.success) return problemResponse(400, 'invalid_input', NO_CACHE);
         return asked(await askQuestion(ctx.actor, question(body.data), deps));
       });
+    // Кабинет: запрос только со страницы портала (Origin и Sec-Fetch-Site, как у остальных обработчиков с сессией; ТЗ
+    // 14.3, веха CA, решение 0311). До чтения тела и сессии: чужой источник не тратит бюджет AI.
+    if (zone.data.zone === 'portal' && !isSameOriginJson(request, getEnv().HUB_URL)) return problemResponse(403, 'forbidden', NO_CACHE);
     // Чужая страница не пришлёт application/json без предварительного запроса CORS.
     if ((request.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase() !== 'application/json') return problemResponse(415, 'unsupported_media_type', NO_CACHE);
     const text = await readLimited(request, BODY_LIMIT);

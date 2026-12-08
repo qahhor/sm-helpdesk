@@ -30,6 +30,12 @@ export const FORMAT_LOCALES: Record<Locale, { date: string; number: string }> = 
 /** Все даты портала показываются по времени Ташкента (FR-I18N-08). */
 export const TIME_ZONE = 'Asia/Tashkent';
 
+/**
+ * Кука с часовым поясом устройства клиента (веха CA, FR-I18N-08, решение 0310, ответ 2): только кабинет клиента и
+ * виджет. Значение проверяется по списку поясов, иначе действует TIME_ZONE. Сроки обращений идут по календарю поддержки.
+ */
+export const TIME_ZONE_COOKIE = 'hub_tz';
+
 /** Кука с языком, который выбрал посетитель. Срок: год. */
 export const LOCALE_COOKIE = 'hub_locale';
 export const LOCALE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;

@@ -2637,7 +2637,8 @@
             "linked": "boğlangan",
             "unlinked": "boğlanmagan"
           }
-        }
+        },
+        "builtinBlock": {}
       },
       "webhooks": {
         "title": "Vebhuklar",
@@ -3401,8 +3402,10 @@
             "hosts": "ATS yozuvlari uzellari",
             "hostsHint": "ATS yozuvlarni beradigan uzellar nomlari vergul bilan, ATS domenidan taşqari. Tinglaş faqat şu uzellarda oçiladi.",
             "save": "Saqlaş"
-          }
-        }
+          },
+          "recordingWarning": {}
+        },
+        "privacy": {}
       }
     },
     "queues": {
@@ -4192,7 +4195,8 @@
         "refresh": "Kõrsatiş"
       },
       "phoneMatched": "Raqam mos keldi, şaxs tasdiqlanmagan",
-      "voiceTranscript": "Matn"
+      "voiceTranscript": "Matn",
+      "channelIcon": {}
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",
@@ -8014,7 +8018,9 @@
       "cdn_purge_failed": "Smartup Hub: beş urinişdan keyin Cloudflare keşidan tozalanmagan yordam manzillari: {count}. Sahifalar 5 daqiqa içida yangilanadi.",
       "whatsapp_spend": "Smartup Hub: WhatsApp oylik xarajatlari çegaraning {count} foiziga yetdi. 100 foizda WhatsApp xabar yuborişni tõxtatadi, mijozlar xat oladi. Çegara: Sozlamalar, Kanallar.",
       "channel_inbound_failed": "Smartup Hub: barça urinişlardan keyin tahlil qilib bõlmagan kanal xabarlari: {count}. Ular murojaatlarga tuşmadi, hodisalar saqlangan. Navbatçi yõriqnomasiga qarang.",
-      "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazişni kutayotgan xabarlar: {count}. Xabarlar yõqolmagan, Telegram qayta yetkazişga urinmoqda. Navbatçi yõriqnomasiga qarang."
+      "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazişni kutayotgan xabarlar: {count}. Xabarlar yõqolmagan, Telegram qayta yetkazişga urinmoqda. Navbatçi yõriqnomasiga qarang.",
+      "telegram_privacy": "Smartup Hub: Telegram boti guruhlarda portalga kerak bõlganidan kõproq õqiy oladi, buzilişlar: {count} (maxfiylik rejimi õçirilgan yoki bot guruh administratori bõlgan). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan. \"Sozlamalar > Kanallar\" va navbatçi yõriqnomasiga qarang.",
+      "pbx_silent": "Smartup Hub: iş vaqtida {minutes} daqiqa davomida ATSdan hodisalar yõq. Qõnğiroqlar portalga tuşmasligi mumkin. OnlinePBX va vebhukni tekşiring, navbatçi yõriqnomasiga qarang."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",

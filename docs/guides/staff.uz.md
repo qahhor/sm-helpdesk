@@ -38,7 +38,7 @@ Parolni almaştiriş: foydalanuvçi menyusi, «Seanslar», «Parol» bloki, «Pa
 
 Javob qoralamasi õzi saqlanadi: «Qoralama saqlandi» qatori.
 
-Holat, ustuvorlik, tur va modul õngdagi amallar blokida õzgaradi: «Holatni õzgartiriş», «Ustuvorlikni õzgartiriş». Murojaatni yopişda «Natija» ni tanlang. «Keyinga qoldiriş» murojaatni tanlangan vaqtgaça yaşiradi. Teglar: «Teg qõşiş». Takror murojaat «Asosiy bilan birlaştiriş» tugmasi bilan yopiladi.
+Amallar murojaat sarlavhasida: asosiy tugma («Õzimga oliş» yoki «Hal qilindi»), «Holat» menyusi («Holatni õzgartiriş»), «Õtkaziş» va «Yana». Murojaatni yopişda «Natija» ni tanlang. «Yana» menyusida: «Keyinga qoldiriş» murojaatni tanlangan vaqtgaça yaşiradi, takror murojaat «Asosiy bilan birlaştiriş» tugmasi bilan yopiladi. Õngdagi «Ma'lumotlar» bõlimida ijroçi, tur va modul tanlanişi bilan saqlanadi, ustuvorlik «Ustuvorlikni õzgartiriş» tugmasi bilan õzgaradi. Teglar: «Boğlanişlar» bõlimida «Teg qõşiş».
 
 ## 4. Tezkor tugmalar
 
@@ -65,7 +65,7 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 ## 6. Yeçimlar va naşr
 
-1. «Yeçimlar» bõlimi: «Mening vazifalarim» (qoralamalaringiz va qayta kõrib çiqiladigan yeçimlar) va «Barça yeçimlar».
+1. «Bilimlar bazasi» bõlimida («Bilimlar» guruhi) «Maqolalar» yonidagi «Yeçimlar» yorliği: «Mening vazifalarim» (qoralamalaringiz va qayta kõrib çiqiladigan yeçimlar) va «Barça yeçimlar».
 2. Yangi yeçim: «Yangi yeçim», keyin «Yaratiş». Murojaatdan: «Yeçim sifatida e'lon qiliş».
 3. Muharrir matnni õzi saqlaydi («Barça õzgarişlar saqlandi»). Qadamlarni mijoz ularni xodimsiz takrorlay oladigan qilib yozing.
 4. Õngda «E'lon qilişga tayyorlik» bloki: sarlavha, modul, kamida bitta qadam, matn tekşiruvi. Tekşiruv telefon, STIR yoki server manzilini topsa, ularni olib taşlang yoki bu mijoz ma'lumoti emasligini belgilang.
@@ -98,13 +98,13 @@ Uçta oldindan õrnatilgan qoidani (P1 haqida navbatçilarga xabar, buzilgan mud
 
 ## 9. Kõrsatkiçlar
 
-«Kõrsatkiçlar» bõlimi: birinçi javob va yeçim vaqti, muddatida hal qilinganlar uluşi, baholar. «Davr»: «7 kun», «30 kun», «90 kun» yoki «Õz davringiz». «CSV ga eksport» bloki kesimlarni CSV fayl bilan yuklaydi, har bir yuklaş audit jurnaliga yoziladi.
+«Kõrsatkiçlar» bõlimi: birinçi javob va yeçim vaqti, muddatida hal qilinganlar uluşi, baholar. «Davr»: «7 kun», «30 kun», «90 kun» yoki «Õz davringiz». Kiçik bõlimlar çap ustunda tanlanadi. «Liniyalar va muddatlar» kiçik bõlimidagi «CSV ga eksport» bloki kesimlarni CSV fayl bilan yuklaydi, har bir yuklaş audit jurnaliga yoziladi.
 
-«Pilot» yorliği (Customer Care va administrator) pilot taşkilotlari bõyiça pilot kõrsatkiçlarini maqsadlar bilan jamlaydi; taşkilotni administrator uning kartasida, «Pilot» blokida pilot deb belgilaydi. Portalni çetlab kelgan murojaatni (Telegram, qõnğiroq, xodimga xat, Jira) «Mijoz nomidan murojaat» tugmasi bilan kiriting va «Qayerdan keldi» ni kõrsating: belgisiz forma yuborilmaydi, mijoz belgini kõrmaydi.
+«Pilot» kiçik bõlimi (Customer Care va administrator) pilot taşkilotlari bõyiça pilot kõrsatkiçlarini maqsadlar bilan jamlaydi; taşkilotni administrator uning kartasidagi «Sozlamalar» yorliğida, «Pilot» blokida pilot deb belgilaydi. Portalni çetlab kelgan murojaatni (Telegram, qõnğiroq, xodimga xat, Jira) «Mijoz nomidan murojaat» tugmasi bilan kiriting va «Qayerdan keldi» ni kõrsating: belgisiz forma yuborilmaydi, mijoz belgini kõrmaydi.
 
 ## 10. Administrator sozlamalari
 
-Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «Bõlimlar» menyusidagi «Sozlamalar» bandi). Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak: oldinroq kirgan bõlsangiz, portal qaytadan kirişni sõraydi.
+Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «Bõlimlar» menyusidagi «Sozlamalar» bandi). Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak: oldinroq kirgan bõlsangiz, portal qaytadan kirişni sõraydi. Bõlimlar çap ustunda «Jamoa», «Murojaatlar», «Kanallar», «AI va bilimlar» guruhlariga jamlangan.
 
 | Bõlim | Nima sozlanadi |
 |---|---|
@@ -124,7 +124,7 @@ Pilotning boşlanğiç ma'lumotnomalari (modullar, bayramlar, şablonlar, yõriq
 
 Tez taşkilot uçun AI bilan qayta işlaş va yordamçi yoqilgan bõlsa, portal, vidjet va tanilgan mijozlar xatlaridagi murojaatlarga birinçi javob beradi.
 
-Taşkilotni AI orqali kõrib çiqişni Customer Care va administrator taşkilot kartasida yoqadi, faqat mijozning yozma roziligidan keyin: «Rozilik sanasi» va «Asos» (xat yoki şartnoma raqami) ni kiriting va «AI orqali kõrib çiqişni yoqiş» tugmasini bosing. Smartup orqali birinçi marta kirgan yangi taşkilot rozilik belgilanmagunça AI'siz işlaydi. Mijoz voz keçsa, «AI orqali kõrib çiqişni õçirib qõyiş» tugmasini bosing: rozilik belgisi saqlanadi. Yordamçi topşirgan murojaatlar topşiriş sababi bilan «AI'dan keyin» navbatida va bir vaqtda «Yangi»larda turadi.
+Taşkilotni AI orqali kõrib çiqişni Customer Care va administrator taşkilot kartasining «Sozlamalar» yorliğida yoqadi, faqat mijozning yozma roziligidan keyin: «Rozilik sanasi» va «Asos» (xat yoki şartnoma raqami) ni kiriting va «AI orqali kõrib çiqişni yoqiş» tugmasini bosing. Smartup orqali birinçi marta kirgan yangi taşkilot rozilik belgilanmagunça AI'siz işlaydi. Mijoz voz keçsa, «AI orqali kõrib çiqişni õçirib qõyiş» tugmasini bosing: rozilik belgisi saqlanadi. Yordamçi topşirgan murojaatlar topşiriş sababi bilan «AI'dan keyin» navbatida va bir vaqtda «Yangi»larda turadi.
 
 Murojaat kartasining õng tomonida AI-yordamçi bloki: topşiriş sababi, javoblar soni, asl matn yonida «AI, tekşirilmagan» belgisi bilan qisqaça mazmun, topilgan yeçimlar va saralaş takliflari. Murojaat maydoni faqat «Qabul qiliş» yoki «Hammasini qabul qiliş» tugmasi bilan õzgaradi. Yordamçining notõğri javobini xabari ostidagi «Javobni notõğri deb belgilaş» havolasi bilan belgilang: u «AI javoblari tahlili»ga tuşadi. Boşqa tildagi mijoz xabarini «Tarjima qiliş» tugmasi bilan tarjima qiliş mumkin: tarjimani faqat xodimlar kõradi.
 
@@ -138,7 +138,7 @@ Murojaat kartasining õng tomonida AI-yordamçi bloki: topşiriş sababi, javobl
 
 **E'lonlar** (Customer Care, administrator): «Mijozlar» guruhidagi «E'lonlar»: tur, 90 kundan oşmaydigan davr (Toşkent vaqti), auditoriya (hamma, Smartup serveri, modul), matn va qabul qilingan tarjimalar, muddatidan oldin tugatiş.
 
-**Yeçim nomzodlari.** «Bilimlar» guruhidagi «Nomzodlar»: AI yeçimsiz yopilgan murojaatlardan tayyorlagan yeçim qoralamalari; õxşaşlari birlaştiriladi, murojaat va taşkilotlar kõp bõlganlari yuqorida. Mijozlar ularni kõrmaydi, maslahat ularni topmaydi. Kartoçkada: «Yeçim qoralamasi qiliş» (barça manba murojaatlari bilan içki yeçim), raqam bõyiça «Yeçim bilan birlaştiriş», sabab bilan «Rad etiş». Nomzoddan olingan yeçim oddiy tartibda e'lon qilinadi, lekin har bir «Telefon», «Poçta», «Buyruq», «Kod» topilmasini «tekşirildi» deb belgilaş kerak; matnni tahrirlaş belgilarni olib taşlaydi. Nomzodlar sozlamalari (õçirgiç, kunlik çegara, birlaştiriş çegaralari) administratorda «AI-yordamçi» sahifasida.
+**Yeçim nomzodlari.** «Bilimlar» guruhidagi «Nomzodlar»: AI yeçimsiz yopilgan murojaatlardan tayyorlagan yeçim qoralamalari; õxşaşlari birlaştiriladi, murojaat va taşkilotlar kõp bõlganlari yuqorida. Mijozlar ularni kõrmaydi, maslahat ularni topmaydi. Kartoçkada: «Yeçim qoralamasi qiliş» (barça manba murojaatlari bilan içki yeçim), raqam bõyiça «Yeçim bilan birlaştiriş», sabab bilan «Rad etiş». Nomzoddan olingan yeçim oddiy tartibda e'lon qilinadi, lekin har bir «Telefon», «Poçta», «Buyruq», «Kod» topilmasini «tekşirildi» deb belgilaş kerak; matnni tahrirlaş belgilarni olib taşlaydi. Nomzodlar sozlamalari (õçirgiç, kunlik çegara, birlaştiriş çegaralari) administratorda «AI-yordamçi» sahifasining «Nomzodlar» yorliğida.
 
 ## 13. AI-xodim
 
@@ -172,7 +172,7 @@ Mijoz Telegram, WhatsApp, portal, vidjet yoki sayt çatida yozişi va qõnğiroq
 
 **«Kanal» maydoni.** Mijozga javob ustidagi «Kanal» maydoni javob qayerga ketişini kõrsatadi: odatda bu mijozning oxirgi xabari kelgan kanal. Işlamayotgan kanal sababi bilan kõrinadi (kanal õçirib qõyilgan, mijoz bu kanalda mavjud emas, WhatsApp sutkalik oynasi yopilgan, murojaat şaxsiy va guruhga yuborilmaydi, WhatsApp xarajat çegarasiga yetildi). «Faqat portal» har doim mavjud: mijoz javobni portalda kõradi va xat oladi. Yuborilgan javob ostida yetkaziş holati turadi: navbatda, yuborildi, yetkazildi, õqildi, yetkazişda xato. Yetkazişda xato bõlsa ham javob yõqolmaydi: mijoz uni portalda kõradi.
 
-**Şaxsiy çat va Telegram guruhlari.** Mijoz şaxsiy Telegram'ingizga yozdi: uning xabarini qõllab-quvvatlaş botiga yõnaltiring. Bot murojaat kim nomidan yaratilişini sõraydi va raqamini yuboradi; mijoz rõyxatda bõlmasa, murojaat «Aniqlanmaganlar»ga tuşadi. Yõnaltirilgan xabarning fayllari õtmaydi. Loyiha guruhida murojaat faqat aniq amal bilan yaratiladi: mijoz xabariga javoban `/ticket` buyruği yoki botni eslatiş. Bot zanjirda murojaat raqami bilan javob beradi va qõllab-quvvatlaş javoblarini şu yerga çiqaradi. Guruhda qõllab-quvvatlaş nomidan faqat bot gapiradi: õz nomingizdan mazmunli javob bermang. Guruhni taşkilotga Customer Care va administrator «Telegram guruhlari» bõlimida «Boğlaş» tugmasi bilan boğlaydi.
+**Şaxsiy çat va Telegram guruhlari.** Mijoz şaxsiy Telegram'ingizga yozdi: uning xabarini qõllab-quvvatlaş botiga yõnaltiring. Bot murojaat kim nomidan yaratilişini sõraydi va raqamini yuboradi; mijoz rõyxatda bõlmasa, murojaat «Aniqlanmaganlar»ga tuşadi. Yõnaltirilgan xabarning fayllari õtmaydi. Loyiha guruhida murojaat faqat aniq amal bilan yaratiladi: mijoz xabariga javoban `/ticket` buyruği yoki botni eslatiş. Bot zanjirda murojaat raqami bilan javob beradi va qõllab-quvvatlaş javoblarini şu yerga çiqaradi. Guruhda qõllab-quvvatlaş nomidan faqat bot gapiradi: õz nomingizdan mazmunli javob bermang. Guruhni taşkilotga Customer Care va administrator sozlamalardagi «Kanallar» bõlimining «Telegram guruhlari» yorliğida «Boğlaş» tugmasi bilan boğlaydi.
 
 **WhatsApp.** Erkin matnli javob mijozning oxirgi xabaridan keyin bir sutka içida ketadi; qança vaqt qolgani javob maydoni ustida yozilgan. Oyna yopiq bõlsa, javob murojaatda saqlanadi, mijoz javob borligi haqida qisqa xabar va xat oladi, javobning õzi esa mijoz yozganda yetib boradi. Javob fayllari WhatsApp'ga yuborilmaydi va portalda qoladi.
 

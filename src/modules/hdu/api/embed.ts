@@ -122,7 +122,7 @@ export async function withEmbedRequest(request: Request, run: (ctx: EmbedContext
   return response;
 }
 
-type Exchange = { embedToken: string } | { denied: 'forbidden' } | { denied: 'rate_limited'; retryAfterSec: number };
+type Exchange = { embedToken: string; chatEnabled: boolean } | { denied: 'forbidden' } | { denied: 'rate_limited'; retryAfterSec: number };
 
 /** Обмен проверенного по подписи токена контекста. Отказы проверки бросают ContextRejected. */
 async function exchange(token: string, cfg: EmbedConfig, current: EmbedClaims | null, ip: string | null): Promise<Exchange> {
@@ -149,7 +149,9 @@ async function exchange(token: string, cfg: EmbedConfig, current: EmbedClaims | 
   const renewal = current !== null && current.userId === user.userId && current.orgId === provisioned.orgId && current.serverId === server.serverId;
   if (!renewal) await noteEmbedSession({ userId: user.userId, orgId: provisioned.orgId, serverCode: server.code, platform: claims.platform, ip });
   logEvent('info', 'embed.session', { server: server.code, platform: claims.platform, renewal });
-  return { embedToken };
+  // Включён ли чат организации (решение 0304): страница виджета показывает по нему вкладку "Чат". Подсказка экрану,
+  // права на каждом запросе чата проверяет модуль обращений.
+  return { embedToken, chatEnabled: member.chatEnabled };
 }
 
 const tooMany = (retryAfterSec: number) => problemResponse(429, 'rate_limited', { 'Retry-After': String(retryAfterSec) });
@@ -185,7 +187,8 @@ export async function handleEmbedSession(request: Request): Promise<Response> {
 
   try {
     const result = await exchange(parsed.data.contextToken, cfg, await bearerClaims(request, cfg), ip);
-    if ('embedToken' in result) return Response.json({ embedToken: result.embedToken, expiresIn: EMBED_TOKEN_TTL_SEC }, { headers: NO_STORE });
+    if ('embedToken' in result)
+      return Response.json({ embedToken: result.embedToken, expiresIn: EMBED_TOKEN_TTL_SEC, chatEnabled: result.chatEnabled }, { headers: NO_STORE });
     if (result.denied === 'rate_limited') return tooMany(result.retryAfterSec);
     return problemResponse(403, 'forbidden');
   } catch (error) {

@@ -40,6 +40,7 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
   const [hints, setHints] = useState<WidgetHints>({});
   const [draftScope, setDraftScope] = useState<string | null>(null);
   const [platform, setPlatform] = useState<WidgetSession['platform']>(null);
+  const [chatEnabled, setChatEnabled] = useState(false);
   const token = useRef<string | null>(null);
   const hostOrigin = useRef<string | null>(null);
   const renewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -84,6 +85,7 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       settle(result.token);
       setDraftScope(draftScopeOf(result.token));
       setPlatform(platformOf(result.token));
+      setChatEnabled(result.chatEnabled);
       setStatus('ready');
       if (renewTimer.current) clearTimeout(renewTimer.current);
       renewTimer.current = setTimeout(askForToken, Math.max(5, result.expiresIn - RENEW_BEFORE_SEC) * 1000);
@@ -152,6 +154,7 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       platform,
       locale,
       draftScope,
+      chatEnabled,
       hints,
       labels,
       // Ответ 401 (токен истёк, пока компьютер спал): новый токен у хозяина и один повтор (решение 0061).
@@ -162,7 +165,7 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       close: () => sendToHost(window.parent, hostOrigin.current, { type: 'close' }),
       nav,
     }),
-    [status, platform, locale, draftScope, hints, labels, nextToken, nav],
+    [status, platform, locale, draftScope, chatEnabled, hints, labels, nextToken, nav],
   );
 
   return <WidgetContext.Provider value={session}>{children}</WidgetContext.Provider>;

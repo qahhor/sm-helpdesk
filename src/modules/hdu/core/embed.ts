@@ -69,12 +69,12 @@ export async function findOrCreateSmartupUser(serverCode: string, sub: string, n
  * с включённым виджетом и человек не сотрудник. Иначе null. Проверяется на каждом запросе виджета: отключение
  * действует сразу (решение 16).
  */
-export async function embedMembership(userId: string, orgId: string, serverId: string): Promise<{ role: ClientRole; serverCode: string } | null> {
+export async function embedMembership(userId: string, orgId: string, serverId: string): Promise<{ role: ClientRole; serverCode: string; chatEnabled: boolean } | null> {
   return withIdentity(SYSTEM, async (tx) => {
     const isStaff = await tx.select({ userId: staff.userId }).from(staff).where(eq(staff.userId, userId)).limit(1);
     if (isStaff.length > 0) return null;
     const rows = await tx
-      .select({ role: memberships.role, serverCode: servers.code })
+      .select({ role: memberships.role, serverCode: servers.code, chatEnabled: organizations.isChatEnabled })
       .from(memberships)
       .innerJoin(organizations, eq(organizations.orgId, memberships.orgId))
       .innerJoin(servers, eq(servers.serverId, organizations.serverId))

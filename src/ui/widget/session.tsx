@@ -25,6 +25,8 @@ export type WidgetSession = {
   locale: string;
   /** Пользователь и организация из токена виджета: только для ключа черновика на устройстве, не для прав. */
   draftScope: string | null;
+  /** Чат с поддержкой включён организации из токена (решение 0304): по нему видна вкладка "Чат". Права проверяет сервер. */
+  chatEnabled: boolean;
   hints: WidgetHints;
   labels: WidgetLabels;
   /** Запрос к API портала с токеном виджета. 401: поставщик просит новый токен контекста. */
@@ -72,7 +74,7 @@ export function platformOf(token: string): WidgetSession['platform'] {
   }
 }
 
-export type Exchange = { token: string; expiresIn: number } | { failed: Exclude<WidgetStatus, 'waiting' | 'ready' | 'refused'> };
+export type Exchange = { token: string; expiresIn: number; chatEnabled: boolean } | { failed: Exclude<WidgetStatus, 'waiting' | 'ready' | 'refused'> };
 
 /** Обмен токена контекста на токен виджета (POST /api/embed/session). Текущий токен виджета отличает продление. */
 export async function exchangeContextToken(contextToken: string, current: string | null): Promise<Exchange> {
@@ -91,9 +93,9 @@ export async function exchangeContextToken(contextToken: string, current: string
   if (response.status === 401) return { failed: 'expired' };
   if (response.status === 403) return { failed: 'denied' };
   if (!response.ok) return { failed: 'unavailable' };
-  const body = (await response.json().catch(() => null)) as { embedToken?: unknown; expiresIn?: unknown } | null;
+  const body = (await response.json().catch(() => null)) as { embedToken?: unknown; expiresIn?: unknown; chatEnabled?: unknown } | null;
   if (typeof body?.embedToken !== 'string' || typeof body.expiresIn !== 'number') return { failed: 'unavailable' };
-  return { token: body.embedToken, expiresIn: body.expiresIn };
+  return { token: body.embedToken, expiresIn: body.expiresIn, chatEnabled: body.chatEnabled === true };
 }
 
 /** Запрос к API виджета с токеном. Без кук: credentials omit. */

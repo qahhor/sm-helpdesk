@@ -17,11 +17,14 @@ import { PageTitle } from '@/ui/components/typography';
 // обращение из чата: его переписка с обновлением по потоку и полосой чата. Нет: поле первого сообщения. Контекст
 // экрана Smartup сервер берёт из токена виджета, клиент его не задаёт. Сбой связи (веха C7, поток Д): первое
 // сообщение остаётся в поле с пометкой "не отправлено" и уходит само с тем же ключом клиента.
+// Чат не включён организации (решение 0304): вкладки в рамке нет, а открытый напрямую экран объясняет это и ведёт на
+// вкладку "Сообщить"; сервер отклоняет чат и сам (403 chat_disabled).
 
 export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number }) {
   const w = useWidget();
   const l = w.labels;
-  const [number, setNumber] = useState<number | null | undefined>(undefined);
+  // undefined: ещё ищется; null: чата нет, поле первого сообщения; 'disabled': чат не включён организации.
+  const [number, setNumber] = useState<number | null | undefined | 'disabled'>(w.chatEnabled ? undefined : 'disabled');
   const [body, setBody] = useState('');
   const created = useRef<number | null>(null);
   const queue = useUnsent({
@@ -44,10 +47,14 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
 
   useEffect(() => {
     let live = true;
+    if (!w.chatEnabled) return;
     void w
       .request('/api/chat/messages')
-      .then(async (response) => (response.ok ? ((await response.json()) as { ticket: { number: number } | null }) : null))
-      .then((view) => live && setNumber(view?.ticket?.number ?? null))
+      .then(async (response) => {
+        if (response.status === 403) return ((await response.json().catch(() => null)) as { code?: string } | null)?.code === 'chat_disabled' ? ('disabled' as const) : null;
+        return response.ok ? (((await response.json()) as { ticket: { number: number } | null }).ticket?.number ?? null) : null;
+      })
+      .then((found) => live && setNumber(found))
       .catch(() => live && setNumber(null));
     return () => {
       live = false;
@@ -57,6 +64,16 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
   }, []);
 
   if (number === undefined) return <p className="text-secondary-foreground" role="status">{l['panel.waiting']}</p>;
+  if (number === 'disabled')
+    return (
+      <div className="flex flex-col gap-3" data-testid="widget-chat-disabled">
+        <PageTitle>{l['chat.title']}</PageTitle>
+        <p className="text-secondary-foreground">{l['chat.disabled']}</p>
+        <Button type="button" className="self-start" onClick={w.nav.report}>
+          {l['chat.disabledAction']}
+        </Button>
+      </div>
+    );
   if (number !== null) return <TicketView key={number} number={number} accept={accept} maxFiles={maxFiles} chat />;
 
   const busy = queue.state.phase === 'sending';

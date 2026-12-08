@@ -26,6 +26,7 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
   const [status, setStatus] = useState<WidgetStatus>('waiting');
   const [draftScope, setDraftScope] = useState<string | null>(null);
   const [platform, setPlatform] = useState<WidgetSession['platform']>(null);
+  const [chatEnabled, setChatEnabled] = useState(false);
   const [view, setView] = useState<View>({ name: initialMode });
   const token = useRef<string | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -40,6 +41,7 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
     token.current = result.token;
     setDraftScope(draftScopeOf(result.token));
     setPlatform(platformOf(result.token));
+    setChatEnabled(result.chatEnabled);
     setStatus('ready');
     if (expiry.current) clearTimeout(expiry.current);
     expiry.current = setTimeout(() => {
@@ -92,6 +94,7 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
       platform,
       locale,
       draftScope,
+      chatEnabled,
       hints,
       // Отказ и истёкший сеанс на этой странице лечатся одним: открыть её заново из приложения.
       labels: { ...labels, 'panel.expired': labels['mobile.reopen'] ?? '', 'panel.refused': labels['mobile.reopen'] ?? '' },
@@ -108,7 +111,7 @@ export function MobileApp({ locale, labels, accept, maxFiles, initialMode, hints
       close: null,
       nav,
     }),
-    [status, platform, locale, draftScope, labels, hints, nav],
+    [status, platform, locale, draftScope, chatEnabled, labels, hints, nav],
   );
 
   return (

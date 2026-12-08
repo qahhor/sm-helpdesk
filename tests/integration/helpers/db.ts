@@ -102,3 +102,11 @@ export const system: SystemActor = { type: 'system', job: 'integration-test' };
 export async function analyzeAll(): Promise<void> {
   await pools.root.query('analyze');
 }
+
+/**
+ * Чат с поддержкой включён организациям (решение 0304): по умолчанию он выключен всем, тесты чата клиента включают его
+ * своим организациям в подготовке.
+ */
+export async function enableChat(...orgIds: string[]): Promise<void> {
+  await pools.root.query(`update hdu_organizations set is_chat_enabled = true where org_id = any($1::uuid[])`, [orgIds]);
+}

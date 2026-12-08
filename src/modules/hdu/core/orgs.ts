@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { containsText } from '@/db/contains';
-import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
+import { type ClientActor, type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { withIdentity } from '@/db/with-identity';
 import { writeAudit } from '@/modules/hdc/api';
 import { authSession, authUser } from '../auth-schema';
@@ -76,6 +76,8 @@ export type OrgRow = {
   aiConsentRef: string | null;
   /** Дата окончания договора ГГГГ-ММ-ДД (ТЗ 14.6). Только сотрудникам. */
   contractEndsOn: string | null;
+  /** Чат с поддержкой включён организации (решение 0304). */
+  isChatEnabled: boolean;
   state: 'active' | 'passive';
   /** Вид: client или служебная service (миграция 0035). */
   kind: 'client' | 'service';
@@ -94,6 +96,7 @@ const orgColumns = {
   aiConsentOn: organizations.aiConsentOn,
   contractEndsOn: organizations.contractEndsOn,
   aiConsentRef: organizations.aiConsentRef,
+  isChatEnabled: organizations.isChatEnabled,
   state: organizations.state,
   memberCount: sql<number>`(select count(*)::int from hdu_memberships m where m.org_id = ${organizations.orgId} and m.state = 'active')`,
 };
@@ -194,6 +197,57 @@ export async function setOrgAiProcessingTx(tx: Tx, actor: StaffActor, input: Org
 /** То же своей транзакцией от имени сотрудника. */
 export async function setOrgAiProcessingOf(actor: StaffActor, input: OrgAiProcessingInput): Promise<boolean> {
   return withIdentity(actor, (tx) => setOrgAiProcessingTx(tx, actor, input));
+}
+
+export type OrgChatInput = { orgId: string; enabled: boolean };
+
+/**
+ * Чат с поддержкой организации (решение 0304) в транзакции вызывающего под ролью hub_auth: изменение и журнал
+ * org.chat_changed вместе. Строку меняют только care и admin (политика RLS миграции 0007). Прежнее значение: ни записи,
+ * ни журнала. Нет организации или она служебная: false.
+ */
+export async function setOrgChatTx(tx: Tx, actor: StaffActor, input: OrgChatInput): Promise<boolean> {
+  void actor;
+  const current = (
+    await tx.select({ isChatEnabled: organizations.isChatEnabled, kind: organizations.kind }).from(organizations).where(eq(organizations.orgId, input.orgId)).limit(1).for('update')
+  )[0];
+  if (!current || current.kind !== 'client') return false;
+  if (current.isChatEnabled === input.enabled) return true;
+  const changed = await tx.update(organizations).set({ isChatEnabled: input.enabled }).where(eq(organizations.orgId, input.orgId)).returning({ orgId: organizations.orgId });
+  if (changed.length === 0) return false;
+  await writeAudit(tx, {
+    action: 'org.chat_changed',
+    objectType: 'organization',
+    objectId: input.orgId,
+    orgId: input.orgId,
+    diff: { isEnabled: { from: current.isChatEnabled, to: input.enabled } },
+  });
+  return true;
+}
+
+/** То же своей транзакцией от имени сотрудника. */
+export async function setOrgChatOf(actor: StaffActor, input: OrgChatInput): Promise<boolean> {
+  return withIdentity(actor, (tx) => setOrgChatTx(tx, actor, input));
+}
+
+/** Включён ли чат организации клиента. Организация только из актора; строку клиенту отдаёт политика RLS своей организации. */
+export async function orgChatEnabledOf(actor: ClientActor): Promise<boolean> {
+  const rows = await withActor(actor, (tx) =>
+    tx.select({ on: organizations.isChatEnabled }).from(organizations).where(eq(organizations.orgId, actor.orgId)).limit(1),
+  );
+  return rows[0]?.on === true;
+}
+
+/** Организации из перечня, которым чат включён: для минутного шага чата (система). */
+export async function chatEnabledOrgIdsOf(actor: SystemActor, orgIds: readonly string[]): Promise<Set<string>> {
+  if (orgIds.length === 0) return new Set();
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ orgId: organizations.orgId })
+      .from(organizations)
+      .where(and(inArray(organizations.orgId, [...orgIds]), eq(organizations.isChatEnabled, true))),
+  );
+  return new Set(rows.map((row) => row.orgId));
 }
 
 /** memberNames: имена всех участников организации, и тех, кто в переписке не писал (0057, I3s). */

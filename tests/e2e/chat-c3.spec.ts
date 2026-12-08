@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
+import { blockThirdPartyCookies, enableChatForCompany, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
 // Веха C3, сценарий SC3 (ТЗ 19.12; план C3, задача 15): чат из виджета Smartup. Клиент пишет во вкладку "Чат",
 // чат появляется у сотрудника в разделе "Чаты", сотрудник видит контекст экрана и отвечает, клиент получает ответ и
@@ -17,6 +17,8 @@ test('SC3: чат из виджета, сотрудник видит его в �
   const key = await useMockContextKeys();
   const company = `Чат E2E ${Date.now()}`;
   const persona = { ...widgetPersona(), company_id: String(7_000_000 + Math.floor(Math.random() * 1_000_000)), company_name: company };
+  // Чат по умолчанию выключен (решение 0304): своей организации теста его включают до открытия виджета.
+  await enableChatForCompany(persona.company_id, company);
 
   // Сотрудник первой линии выходит на линию в разделе "Чаты".
   const staffContext = await browser.newContext({ storageState: storageStateOf('l1') });

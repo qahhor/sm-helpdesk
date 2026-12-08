@@ -15,7 +15,8 @@ import { type SuggestLabels, Suggestions } from './tickets/new/Suggestions';
 // проблеме" ведёт к форме обращения с этим текстом (?q=, как из поиска по справке) и той же сессией (?s=): исход
 // подсказки пишется в одну строку. Без скриптов форма уходит обычным переходом GET.
 
-export type DescribeLabels = { label: string; hint: string; report: string; chat: string; suggest: SuggestLabels };
+/** chat: подпись кнопки "Чат с поддержкой"; null, когда чат не включён организации (решение 0304): кнопки нет. */
+export type DescribeLabels = { label: string; hint: string; report: string; chat: string | null; suggest: SuggestLabels };
 
 const noop = () => {};
 
@@ -52,9 +53,11 @@ export function DescribeBox({ sessionId, labels, note }: { sessionId: string; la
       <Suggestions text={text} moduleId="" sessionId={sessionId} open labels={labels.suggest} onChange={noop} onNotHelped={noop} />
       <div className="flex flex-col gap-3 tablet:flex-row tablet:flex-wrap">
         <Button type="submit">{labels.report}</Button>
-        <Button asChild variant="secondary">
-          <Link href="/chat">{labels.chat}</Link>
-        </Button>
+        {labels.chat !== null && (
+          <Button asChild variant="secondary">
+            <Link href="/chat">{labels.chat}</Link>
+          </Button>
+        )}
       </div>
       {note && (
         <p className="text-sm text-secondary-foreground" data-testid="off-hours">

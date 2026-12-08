@@ -19,6 +19,7 @@ import {
   revokeInvitation,
   setMemberState,
   setOrgAiProcessing,
+  setOrgChat,
   setOrgContractEnd,
   type StaffContext,
   updateOrganization,
@@ -92,6 +93,12 @@ export async function setOrgAiAction(formData: FormData): Promise<void> {
       setOrgAiProcessing(staff, enabled ? { orgId, enabled, consentOn: formData.get('consentOn'), consentRef: formData.get('consentRef') } : { orgId, enabled }),
     enabled ? 'aiEnabled' : 'aiDisabled',
   );
+}
+
+/** Чат с поддержкой организации (решение 0304): care и admin со свежим входом. */
+export async function setOrgChatAction(formData: FormData): Promise<void> {
+  const enabled = formData.get('enabled') === 'true';
+  await run(formData, (staff, orgId) => setOrgChat(staff, { orgId, enabled }), enabled ? 'chatEnabled' : 'chatDisabled');
 }
 
 /** Дата окончания договора (ТЗ 14.6; волна 7, T2): администратор со свежим входом. Пустое поле снимает дату. */

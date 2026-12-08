@@ -10,7 +10,7 @@ import { handleChatMessages, handleChatTyping } from '@/modules/hdt/api/chat-htt
 import { GET as streamGet } from '@/app/api/stream/route';
 import { signEmbedToken } from '@/modules/hdu/core/embed-token';
 import { clientCtx, staffCtx } from './helpers/auth';
-import { appUrl, pools } from './helpers/db';
+import { appUrl, enableChat, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Веха C3, поток Б (ТЗ 19.9, 19.16, CH-41, CH-42; C-I1, C-T9; план C3, решения 9-11): догрузка сообщений чата,
@@ -22,6 +22,8 @@ let f: Fixture;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
+  // Чат с поддержкой по умолчанию выключен (решение 0304): организациям набора его включают.
+  await enableChat(f.orgA.orgId, f.orgB.orgId);
   await pools.root.query(`update hdu_servers set context_key_mode = 'jwks', context_jwks_url = 'https://keys.smartup.example/jwks' where server_id = $1`, [f.server.serverId]);
   setListenFactoryForTests(() => new Client({ connectionString: appUrl }));
 });

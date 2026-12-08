@@ -8,7 +8,7 @@ import type { Locale } from '@/i18n/locales';
 import { ideaOfMonth } from '@/modules/hdi/api/board';
 import { ideaRef } from '@/modules/hdi/api/constants';
 import { listTickets } from '@/modules/hdt/api';
-import { hintsPending, requireClientActor } from '@/modules/hdu/api';
+import { clientChatEnabled, hintsPending, requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { AnnouncementBanners } from './announcements-view';
 import { Button } from '@/ui/components/button';
@@ -42,11 +42,12 @@ export default async function ClientHomePage() {
   const ti = await getTranslations('client.ideas');
   const tp = await getTranslations('client.problems');
   const ts = await getTranslations('client.tickets.new.suggest');
-  const [recent, pending, month, offHours] = await Promise.all([
+  const [recent, pending, month, offHours, chatEnabled] = await Promise.all([
     listTickets(client, { scope: 'mine' }),
     hintsPending(client),
     ideaOfMonth(client, { locale }),
     offHoursText(client),
+    clientChatEnabled(client.actor),
   ]);
   const hints = hintsView({ pending, folded: (await cookies()).get(HINTS_FOLDED_COOKIE)?.value === '1' });
   const items = recent.items.slice(0, 3);
@@ -67,7 +68,8 @@ export default async function ClientHomePage() {
             label: t('home.describe'),
             hint: t('home.describeHint'),
             report: t('home.report'),
-            chat: t('chat.title'),
+            // Кнопка чата только организации, которой чат включён (решение 0304).
+            chat: chatEnabled ? t('chat.title') : null,
             suggest: { title: ts('title'), exact: ts('exact'), notHelped: ts('notHelped') },
           }}
         />

@@ -8,7 +8,7 @@ import { chatsBoard } from '@/modules/hdt/api/chats-board';
 import { signEmbedToken } from '@/modules/hdu/core/embed-token';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { channelsPerTest, ticketsOfThread } from './helpers/channels';
-import { pools } from './helpers/db';
+import { enableChat, pools } from './helpers/db';
 import { linkTelegramFixture, memoryBotPerTest } from './helpers/telegram';
 import { botNotices, deliverTelegram, telegramAccountRow, tgButton, tgMessage } from './helpers/telegram-channel';
 import { deliverWhatsApp, memoryWhatsAppPerTest, waText, whatsappAccountRow } from './helpers/whatsapp-channel';
@@ -31,6 +31,8 @@ let nextTg = 880_000;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
+  // Чат с поддержкой по умолчанию выключен (решение 0304): организациям набора его включают.
+  await enableChat(f.orgA.orgId, f.orgB.orgId);
   stub = new StubAiClient();
   setAiClientForTests(stub);
   setEmbedderForTests(createStubEmbedder());

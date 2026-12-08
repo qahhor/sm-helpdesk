@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
+import { blockThirdPartyCookies, enableChatForCompany, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
 // Веха C7, поток Д (план C7, пункт 1; решение 0277): сообщение чата во время сбоя портала не теряется и не
 // дублируется. Портал "лежит": POST /api/chat/messages отвечает 503 (так отвечает прокси перед упавшим порталом), затем
@@ -18,6 +18,8 @@ test('C7: чат в виджете во время сбоя портала - "Н
   const key = await useMockContextKeys();
   const company = `Сбой E2E ${Date.now()}`;
   const persona = { ...widgetPersona(), company_id: String(8_000_000 + Math.floor(Math.random() * 1_000_000)), company_name: company };
+  // Чат по умолчанию выключен (решение 0304): своей организации теста его включают до открытия виджета.
+  await enableChatForCompany(persona.company_id, company);
   const text = `Сообщение во время сбоя ${Date.now()}`;
 
   await openHost(page, { key, persona, hints: { form: 'order_new', appVersion: '5.12.0' } });
@@ -81,6 +83,7 @@ test('C7: чат в портале во время сбоя - "Не отправ
   const context = await browser.newContext();
   const page = await context.newPage();
   const company = String(9_000_000 + Math.floor(Math.random() * 1_000_000));
+  await enableChatForCompany(company, `Сбой чата ${company}`);
   await signInAsCustom(page, { sub: uniqueSub(), name: `Клиент сбоя чата ${Date.now()}`, company_id: company, company_name: `Сбой чата ${company}` });
   const text = `Чат портала во время сбоя ${Date.now()}`;
 

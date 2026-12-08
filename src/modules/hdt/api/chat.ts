@@ -6,7 +6,7 @@ import type { ClientContext } from '@/modules/hdu/api';
 import { wakeOutbox } from '@/modules/hdn/api/outbox';
 import { type ClientMessageSource, replyTx } from '../core/actions';
 import { isClientKeyConflict, type KeyedSend, sentWithKeyTx } from '../core/client-key';
-import { type ChatMessageRow, chatViewTx, goAsyncTx, openChatTicket, returnChatToLive, signalClientTypingTx, silentLiveChatsTx } from '../core/chat';
+import { type ChatMessageRow, chatViewTx, goAsyncTx, liveChatsTx, openChatTicket, returnChatToLive, signalClientTypingTx, silentLiveChatsTx } from '../core/chat';
 import { liveCandidates } from '../core/live-assign';
 import { calendarFor } from '../core/sla';
 import { nextWorkStart } from '../sla';
@@ -16,6 +16,7 @@ import { chatMessageInput, chatViewInput, parseInput } from '../input';
 import { CHAT_CREATE_RULE, LIVE_SEEN_TIMEOUT_MIN, MAX_FILES_PER_MESSAGE, type Priority, type Queue } from '../pref';
 import { loadSlaConfig } from '@/modules/hdr/api';
 import { staffRoster } from '@/modules/hdu/api/automation';
+import { chatEnabledOrgIds, clientChatEnabled } from '@/modules/hdu/api/orgs';
 import { agentAvailability } from '../schema';
 import { and, eq, gte, inArray } from 'drizzle-orm';
 import { titleFromDescription } from '../util';
@@ -51,8 +52,17 @@ const SYSTEM = { type: 'system', job: 'chat.mode' } as const;
  */
 export type ChatPlace = ClientMessageSource;
 
+/**
+ * Чат с поддержкой включён организации клиента (решение 0304), иначе chat_disabled. Проверяют все точки входа чата
+ * клиента в портале и виджете: сообщение, догрузка, "печатает". Чат посетителя сайта (C4) идёт своими функциями.
+ */
+export async function requireClientChat(ctx: ClientActorContext): Promise<void> {
+  if (!(await clientChatEnabled(ctx.actor))) throw new HdtError('chat_disabled');
+}
+
 export async function sendChatMessage(ctx: ClientActorContext, input: unknown, opts: { place?: ChatPlace; platform?: 'web' | 'android' | 'ios' } = {}): Promise<ChatSendResult> {
   const data = parseInput(chatMessageInput, input);
+  await requireClientChat(ctx);
   const ids = [...new Set(data.attachmentIds)];
   if (ids.length > MAX_FILES_PER_MESSAGE) throw new HdtError('too_many_files');
   // Повтор отправки с ключом клиента (C7, поток Д): уже записанное возвращается до пределов частоты, повторы после
@@ -203,13 +213,19 @@ export async function chatMinute(actor: SystemActor, now: Date = new Date()): Pr
   // Сначала молчание, потом доступность (проверка 07.12.2026): замолчавший чат становится обычным обращением и
   // остаётся за своим исполнителем; живые чаты ушедшего с линии шаг доступности освобождает и распределяет заново.
   let silenced = 0;
-  for (const ticketId of await withActor(actor, (tx) => silentLiveChatsTx(tx, now, 100))) {
+  const toAsync = async (ticketId: string, opts: { withoutSilence?: boolean } = {}) => {
     try {
-      if (await withActor(actor, (tx) => goAsyncTx(tx, ticketId, now))) silenced += 1;
+      if (await withActor(actor, (tx) => goAsyncTx(tx, ticketId, now, opts))) silenced += 1;
     } catch (error) {
       console.error(`Чат ${ticketId} не переведён в обычный режим: ${error instanceof Error ? error.message : 'ошибка'}`);
     }
-  }
+  };
+  for (const ticketId of await withActor(actor, (tx) => silentLiveChatsTx(tx, now, 100))) await toAsync(ticketId);
+  // Чат выключили организации (решение 0304): её живые чаты становятся обычными обращениями тем же переходом, что после
+  // молчания, не дожидаясь 10 минут; клиент отвечает в обращении. Чаты посетителей сайта ("Неопознанные") не трогаются.
+  const live = await withActor(actor, (tx) => liveChatsTx(tx, SERVICE_ORG_ID, 500));
+  const enabled = await chatEnabledOrgIds(actor, live.map((chat) => chat.orgId));
+  for (const chat of live) if (!enabled.has(chat.orgId)) await toAsync(chat.ticketId, { withoutSilence: true });
   const { offline, assigned } = await availabilityTick(actor, now);
   if (silenced > 0) await wakeOutbox();
   return { offline, assigned, silenced };

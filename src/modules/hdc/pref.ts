@@ -33,6 +33,8 @@ export const AUDIT_ACTIONS = [
   'org.ai_disabled',
   // Дата окончания договора в карточке организации (ТЗ 14.6; волна 7, T2).
   'org.contract_end_set',
+  // Чат с поддержкой включён или выключен организации (решение 0304): было и стало.
+  'org.chat_changed',
   'member.joined',
   'member.role_changed',
   'member.state_changed',

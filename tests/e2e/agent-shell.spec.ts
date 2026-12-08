@@ -8,19 +8,59 @@ test.use({ storageState: storageStateOf('care') });
 const HEADER_COLOR = 'rgb(7, 32, 48)';
 const GROUPS = /^(Работа|Знания|Клиенты|Аналитика|Настройки)$/;
 
-test('1280: тёмная панель 52 px и пять групп', async ({ page }) => {
+test('1280: тёмная панель 52 px, четыре группы, справа поиск и шестерёнка настроек (решение 0299)', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/ru/agent');
   const bar = page.getByRole('banner');
   expect((await bar.boundingBox())?.height).toBe(52);
   await expect(bar).toHaveCSS('background-color', HEADER_COLOR);
-  await expect(bar.getByRole('button', { name: GROUPS })).toHaveText([
-    'Работа',
-    'Знания',
-    'Клиенты',
-    'Аналитика',
-    'Настройки',
-  ]);
+  await expect(bar.getByRole('button', { name: GROUPS })).toHaveText(['Работа', 'Знания', 'Клиенты', 'Аналитика']);
+  await expect(bar.getByRole('button', { name: 'Поиск и команды' })).toBeVisible();
+  // care: настройки только "Каналы" (группы проектов в Telegram).
+  await expect(bar.getByRole('link', { name: 'Настройки' })).toHaveAttribute('href', '/ru/agent/settings/channels#groups');
+});
+
+test('текущая группа отмечена aria-current и полосой, текущий раздел в мегаменю aria-current="page"', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/ru/agent/solutions');
+  const nav = page.getByRole('navigation', { name: 'Разделы' });
+  const knowledge = nav.getByRole('button', { name: 'Знания' });
+  await expect(knowledge).toHaveAttribute('aria-current', 'true');
+  await expect(nav.getByRole('button', { name: 'Работа' })).not.toHaveAttribute('aria-current');
+  // Отметка не только цветом: полоса под кнопкой.
+  expect(await knowledge.evaluate((node) => getComputedStyle(node, '::after').height)).toBe('2px');
+  await knowledge.click();
+  const menu = page.getByRole('menu', { name: 'Знания' });
+  // Решения не пункт меню: они вкладка базы знаний, отмечен пункт "База знаний".
+  await expect(menu.getByRole('menuitem', { name: 'Решения' })).toHaveCount(0);
+  await expect(menu.getByRole('menuitem', { name: 'База знаний' })).toHaveAttribute('aria-current', 'page');
+  // Мегаменю: колонки с заголовками на фоне панели.
+  await expect(menu.getByRole('group')).toHaveCount(2);
+  await expect(menu).toHaveCSS('background-color', HEADER_COLOR);
+  await page.keyboard.press('Escape');
+  await expect(knowledge).toBeFocused();
+  await expect(page.getByRole('navigation', { name: 'Статьи и решения' }).getByRole('link', { name: 'Решения' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('значок поиска открывает палитру команд с разделами меню', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/ru/agent');
+  await expect(page.locator('html[data-hotkeys="ready"]')).toBeAttached();
+  await page.getByRole('banner').getByRole('button', { name: 'Поиск и команды' }).click();
+  const palette = page.getByRole('dialog', { name: 'Палитра команд' });
+  await expect(palette).toBeVisible();
+  await palette.getByRole('combobox').fill('Звонки');
+  await expect(palette.getByRole('option', { name: /Звонки/ })).toBeVisible();
+  await palette.getByRole('combobox').fill('Решения');
+  await palette.getByRole('combobox').press('Enter');
+  await expect(page).toHaveURL(/\/ru\/agent\/solutions$/);
+});
+
+test('шестерёнка отмечена в разделе настроек', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/ru/agent/settings/channels');
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('navigation', { name: 'Разделы' }).locator('[aria-current]')).toHaveCount(0);
 });
 
 test('панель тёмная и в тёмной теме', async ({ page, context, baseURL }) => {
@@ -36,9 +76,25 @@ test('1200 и уже: группы свёрнуты в кнопку "Разде�
   await expect(page.getByRole('button', { name: 'Работа' })).toBeHidden();
   await page.getByRole('button', { name: 'Разделы' }).click();
   await expect(page.getByRole('menu')).toContainText('Работа');
-  await expect(page.getByRole('menu')).toContainText('Настройки');
+  await expect(page.getByRole('menu')).toContainText('Аналитика');
+  // От 1024 px поиск и настройки значками в панели, в меню их нет.
+  await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeHidden();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
+});
+
+test('ниже 1024: поиск и настройки в меню "Разделы", значков в панели нет', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.goto('/ru/agent');
+  const bar = page.getByRole('banner');
+  await expect(bar.getByRole('button', { name: 'Поиск и команды' })).toBeHidden();
+  await expect(bar.getByRole('link', { name: 'Настройки' })).toBeHidden();
+  await page.getByRole('button', { name: 'Разделы' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Поиск и команды' }).click();
+  await expect(page.getByRole('dialog', { name: 'Палитра команд' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Палитра команд' }).getByRole('combobox')).toBeFocused();
 });
 
 test('1201: группы видны, кнопки "Разделы" нет', async ({ page }) => {

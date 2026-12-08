@@ -56,9 +56,9 @@ async function setRoleLevel(page: Page, role: string, level: string) {
 test('admin changes agent_l1 level in Internal and the change is in the audit log', async ({ page }) => {
   // Свежий вход: уровни меняются только после входа не старше 15 минут.
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent');
-  await page.getByRole('button', { name: 'Знания' }).click();
-  await page.getByRole('menuitem', { name: 'Пространства базы знаний' }).click();
+  // Пространства не пункт меню (решение 0299): ссылка на странице базы знаний у управляющего.
+  await page.goto('/ru/agent/kb');
+  await page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/kb\/spaces$/);
   await expect(page.getByTestId('kb-spaces').locator('[data-space]')).toHaveCount(await dbRows(`select 1 from hdk_spaces`).then((r) => r.length));
   await page.getByRole('link', { name: 'Внутреннее' }).click();
@@ -279,17 +279,15 @@ test.describe('second line with a personal level', () => {
     // уже уровень 4 (публикует), личный уровень 5 добавляет только управление пространством. Первой линии он открыл бы
     // публикацию, и параллельные тесты прав первой линии падали бы (у l1 нет личного уровня ни в одном тесте).
     const [user] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);
-    // Без личного уровня (уровень роли 4) пункта нет.
-    await page.goto('/ru/agent');
-    await page.getByRole('button', { name: 'Знания' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Решения' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Пространства базы знаний' })).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    // Без личного уровня (уровень роли 4) ссылки нет. Пространства не пункт меню (решение 0299), а ссылка базы знаний.
+    const spacesLink = () => page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' });
+    await page.goto('/ru/agent/kb');
+    await expect(page.getByRole('navigation', { name: 'Разделы базы знаний' })).toBeVisible();
+    await expect(spacesLink()).toHaveCount(0);
     await dbRows(`insert into hdk_space_members (space_id, user_id, level) values ($1, $2, 5)`, [await spaceId('clients'), user!.id]);
     try {
-      await page.goto('/ru/agent');
-      await page.getByRole('button', { name: 'Знания' }).click();
-      await page.getByRole('menuitem', { name: 'Пространства базы знаний' }).click();
+      await page.goto('/ru/agent/kb');
+      await spacesLink().click();
       await expect(page).toHaveURL(/\/ru\/agent\/kb\/spaces$/);
       await expect(page.getByTestId('kb-spaces').locator('[data-space]')).toHaveCount(1);
       await expect(page.getByTestId('kb-spaces').locator('[data-space="clients"]')).toBeVisible();
@@ -311,11 +309,10 @@ test.describe('first line', () => {
       expect(response?.status(), path).toBe(404);
       await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
     }
-    // Пункта меню у первой линии нет.
-    await page.goto('/ru/agent');
-    await page.getByRole('button', { name: 'Знания' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Решения' })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: 'Пространства базы знаний' })).toHaveCount(0);
+    // Ссылки на пространства у первой линии нет, пункта меню нет ни у кого (решение 0299).
+    await page.goto('/ru/agent/kb');
+    await expect(page.getByRole('navigation', { name: 'Разделы базы знаний' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' })).toHaveCount(0);
   });
 
   test('author moves a solution to a section and sees it in the list filter', async ({ page }) => {

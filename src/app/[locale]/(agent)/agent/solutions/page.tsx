@@ -19,7 +19,9 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
+import { Tabs } from '@/ui/components/Tabs';
 import { STATE_TONE } from '../kb/_flow/tones';
+import { kbTabs } from '../kb/tabs';
 import { sectionPaths, spaceName } from '../kb/spaces/names';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
@@ -179,7 +181,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title={s('title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title') }]}
+        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: l('title'), href: '/agent/kb' }, { label: s('title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
         action={
           canWrite ? (
@@ -189,6 +191,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
           ) : undefined
         }
       />
+      <Tabs label={l('tabs.label')} items={kbTabs(l)} current="solutions" />
       <div className="flex flex-col gap-6">
         <p className="text-sm text-secondary-foreground" data-testid="solutions-period">{s('periodNote', { period: mt(`periods.${period === null ? 'all' : String(period)}`) })}</p>
         <section aria-labelledby="solutions-mine" className="flex flex-col gap-3">

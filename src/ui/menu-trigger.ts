@@ -8,7 +8,23 @@ export const LABELLED_TRIGGER =
 export const ICON_TRIGGER =
   'inline-flex size-control items-center justify-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
+/**
+ * Отметка текущей группы или раздела в тёмной панели (план U1, решение 1; решение 0299): полоса 2 px цветом primary у
+ * нижнего края панели, как в Smartup Web (снимки 3.04, 3.15). Ставится по aria-current: отметка видна и слышна, а не
+ * только цветом. Кнопка стоит посередине панели высотой header, поэтому полоса опущена до края панели: на 8 px у
+ * кнопки группы (control-small) и на 6 px у значка (control).
+ */
+const CURRENT_BAR =
+  'relative aria-[current]:after:absolute aria-[current]:after:inset-x-2 aria-[current]:after:h-0.5 ' +
+  'aria-[current]:after:rounded-chip aria-[current]:after:bg-primary';
+
 /** Кнопка группы разделов в верхней панели рабочего места: та же у лёгкой кнопки и у загруженного меню. */
 export const SECTIONS_TRIGGER =
   'inline-flex h-control-small items-center gap-1 rounded-control px-3 text-sm font-medium outline-none ' +
-  'hover:bg-header-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-header-foreground/10';
+  'hover:bg-header-foreground/10 focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-header-foreground/10 ' +
+  `${CURRENT_BAR} aria-[current]:after:-bottom-2`;
+
+/** Значок в тёмной панели рабочего места (поиск, настройки). */
+export const HEADER_ICON =
+  'inline-flex size-control shrink-0 items-center justify-center rounded-control outline-none hover:bg-header-foreground/10 ' +
+  `focus-visible:ring-2 focus-visible:ring-ring ${CURRENT_BAR} aria-[current]:after:-bottom-1.5`;

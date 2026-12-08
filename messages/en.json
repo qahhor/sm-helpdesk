@@ -972,13 +972,14 @@
   "agent": {
     "nav": {
       "sections": "Sections",
-      "soon": "Sections will appear later",
+      "settings": "Settings",
+      "search": "Search and commands",
+      "searchTitle": "Search and commands: Ctrl+K or F2",
       "groups": {
         "work": "Work",
         "knowledge": "Knowledge",
         "clients": "Clients",
-        "analytics": "Analytics",
-        "settings": "Settings"
+        "analytics": "Analytics"
       },
       "items": {
         "queues": "Queues",
@@ -993,10 +994,14 @@
         "metrics": "Metrics",
         "digests": "Digests",
         "aiReview": "AI answer review",
-        "all": "All settings",
         "kb": "Knowledge base",
-        "telegramGroups": "Telegram groups",
         "calls": "Calls"
+      },
+      "columns": {
+        "tickets": "Tickets",
+        "channels": "Channels",
+        "articles": "Articles",
+        "product": "Product"
       },
       "menuFailed": "The menu did not load. Check the connection and press again.",
       "menuLoading": "The menu is loading"
@@ -4237,8 +4242,7 @@
         "empty": "Nothing found",
         "close": "Close",
         "list": "Commands",
-        "openTicket": "Open {number}",
-        "sections": "Section"
+        "openTicket": "Open {number}"
       },
       "help": {
         "title": "Workspace keys"
@@ -6263,7 +6267,6 @@
         "links": {
           "templates": "Article templates",
           "spaces": "Spaces",
-          "solutions": "All solutions",
           "blocks": "Reusable blocks",
           "gaps": "Knowledge gaps",
           "glossary": "Article glossary"
@@ -6324,7 +6327,12 @@
         },
         "verification": "Needs verification",
         "expired": "overdue",
-        "noDate": "No date"
+        "noDate": "No date",
+        "tabs": {
+          "label": "Articles and solutions",
+          "articles": "Articles",
+          "solutions": "Solutions"
+        }
       },
       "reusable": {
         "kb": "Knowledge base",

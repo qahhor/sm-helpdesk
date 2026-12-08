@@ -972,13 +972,14 @@
   "agent": {
     "nav": {
       "sections": "Bõlimlar",
-      "soon": "Bõlimlar keyinroq paydo bõladi",
+      "settings": "Sozlamalar",
+      "search": "Qidiruv va buyruqlar",
+      "searchTitle": "Qidiruv va buyruqlar: Ctrl+K yoki F2",
       "groups": {
         "work": "Iş",
         "knowledge": "Bilimlar",
         "clients": "Mijozlar",
-        "analytics": "Tahlil",
-        "settings": "Sozlamalar"
+        "analytics": "Tahlil"
       },
       "items": {
         "queues": "Navbatlar",
@@ -993,10 +994,14 @@
         "metrics": "Kõrsatkiçlar",
         "digests": "Xulosalar",
         "aiReview": "AI javoblari tahlili",
-        "all": "Barça sozlamalar",
         "kb": "Bilimlar bazasi",
-        "telegramGroups": "Telegram guruhlari",
         "calls": "Qõnğiroqlar"
+      },
+      "columns": {
+        "tickets": "Murojaatlar",
+        "channels": "Kanallar",
+        "articles": "Maqolalar",
+        "product": "Mahsulot"
       },
       "menuFailed": "Menyu yuklanmadi. Aloqani tekşirib, yana bosing.",
       "menuLoading": "Menyu yuklanmoqda"
@@ -4237,8 +4242,7 @@
         "empty": "Heç narsa topilmadi",
         "close": "Yopiş",
         "list": "Buyruqlar",
-        "openTicket": "{number} ni oçiş",
-        "sections": "Bõlim"
+        "openTicket": "{number} ni oçiş"
       },
       "help": {
         "title": "Iş joyi tugmalari"
@@ -6263,7 +6267,6 @@
         "links": {
           "templates": "Maqola şablonlari",
           "spaces": "Makonlar",
-          "solutions": "Barça yeçimlar",
           "blocks": "Qayta işlatiladigan bloklar",
           "gaps": "Bilimlardagi bõşliqlar",
           "glossary": "Maqolalar atamalar luğati"
@@ -6324,7 +6327,12 @@
         },
         "verification": "Dolzarblikni tekşiriş kerak",
         "expired": "muddati õtgan",
-        "noDate": "Muddat yõq"
+        "noDate": "Muddat yõq",
+        "tabs": {
+          "label": "Maqolalar va yeçimlar",
+          "articles": "Maqolalar",
+          "solutions": "Yeçimlar"
+        }
       },
       "reusable": {
         "kb": "Bilimlar bazasi",

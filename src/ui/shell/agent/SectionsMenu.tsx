@@ -1,10 +1,18 @@
 'use client';
 
 import { ChevronDown, Menu } from 'lucide-react';
-import { type ComponentType, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { usePathname } from '@/i18n/navigation';
 import { SECTIONS_TRIGGER } from '@/ui/menu-trigger';
+import { isUnder, matchNav } from './nav-match';
 
-export type NavGroupView = { key: string; label: string; items: { key: string; href: string; label: string }[] };
+export type NavLinkView = { key: string; href: string; label: string; match: string[] };
+export type NavColumnView = { key: string; title?: string; items: NavLinkView[] };
+export type NavGroupView = { key: string; label: string; columns: NavColumnView[] };
+/** Пункты свёрнутого меню "Разделы" ниже 1024 px: там же поиск и настройки, значков в панели на этой ширине нет. */
+export type NavExtras = { search?: string; settings?: { href: string; label: string; match: string } };
+/** Текущая группа, пункт и признак "открыт раздел настроек". */
+export type NavCurrent = { group: string | null; item: string | null; settings: boolean };
 
 /** Свёрнутая кнопка "Разделы": одно меню со всеми группами. */
 export const ALL_SECTIONS = '*';
@@ -14,7 +22,8 @@ export const SECTIONS_KEY = 'data-sections-key';
 export type SectionsMenuContentProps = {
   groups: NavGroupView[];
   sectionsLabel: string;
-  emptyLabel: string;
+  extras: NavExtras;
+  current: NavCurrent;
   /** Меню этой кнопки открыто сразу; null: меню загружены заранее, все закрыты. */
   opened: string | null;
   /** Открыто с клавиатуры: фокус встаёт на первый пункт. */
@@ -31,14 +40,15 @@ export type SectionsMenuContentProps = {
 // повтор следующим нажатием. Лёгкие кнопки не размонтируются до конца загрузки, фокус с них не уходит.
 const loadMenus = () => import('./SectionsMenuContent');
 
-/** Лёгкая кнопка группы до загрузки кода меню: выглядит и называется как кнопка меню. */
-function LightTrigger({ menuKey, busy, onLoad, onOpen, children }: { menuKey: string; busy: boolean; onLoad: () => void; onOpen: (key: string, keyboard: boolean) => void; children: ReactNode }) {
+/** Лёгкая кнопка группы до загрузки кода меню: выглядит и называется как кнопка меню, отмечает текущую группу. */
+function LightTrigger({ menuKey, busy, current, onLoad, onOpen, children }: { menuKey: string; busy: boolean; current?: boolean; onLoad: () => void; onOpen: (key: string, keyboard: boolean) => void; children: ReactNode }) {
   return (
     <button
       type="button"
       aria-haspopup="menu"
       aria-expanded={false}
       aria-busy={busy}
+      aria-current={current ? 'true' : undefined}
       data-state="closed"
       {...{ [SECTIONS_KEY]: menuKey }}
       className={SECTIONS_TRIGGER}
@@ -61,20 +71,21 @@ function LightTrigger({ menuKey, busy, onLoad, onOpen, children }: { menuKey: st
 type Loaded = { Menus: ComponentType<SectionsMenuContentProps>; opened: string | null; focusFirst: boolean; refocus: string | null };
 
 /**
- * Группы разделов в верхней панели. Шире 1200 px пять кнопок, у каждой своё меню.
- * При 1200 px и уже группы свёрнуты в одну кнопку "Разделы", как в Smartup Web. На телефоне у кнопки остаётся
- * значок, название читает программа экранного доступа.
+ * Группы разделов в верхней панели (план U1, решение 1; решение 0299). Шире 1200 px кнопка на группу, каждая открывает
+ * мегаменю с колонками подразделов; кнопка текущей группы отмечена (aria-current и полоса снизу). При 1200 px и уже
+ * группы свёрнуты в одну кнопку "Разделы", как в Smartup Web; ниже 1024 px в ней же поиск и настройки. На телефоне у
+ * кнопки остаётся значок, название читает программа экранного доступа.
  */
 export function SectionsMenu({
   groups,
   sectionsLabel,
-  emptyLabel,
+  extras,
   loadingLabel,
   failedLabel,
 }: {
   groups: NavGroupView[];
   sectionsLabel: string;
-  emptyLabel: string;
+  extras: NavExtras;
   loadingLabel: string;
   failedLabel: string;
 }) {
@@ -85,6 +96,11 @@ export function SectionsMenu({
   const root = useRef<HTMLDivElement>(null);
   const wanted = useRef<{ key: string; keyboard: boolean } | null>(null);
   const loading = useRef(false);
+  const pathname = usePathname();
+  const current = useMemo<NavCurrent>(() => {
+    const found = matchNav(pathname, groups.map((group) => ({ key: group.key, items: group.columns.flatMap((column) => column.items) })));
+    return { group: found?.group ?? null, item: found?.item ?? null, settings: extras.settings ? isUnder(pathname, extras.settings.match) : false };
+  }, [pathname, groups, extras.settings]);
 
   const load = () => {
     if (loading.current) return;
@@ -123,12 +139,12 @@ export function SectionsMenu({
   return (
     <div ref={root} className="relative flex items-center">
       {loaded ? (
-        <loaded.Menus groups={groups} sectionsLabel={sectionsLabel} emptyLabel={emptyLabel} opened={loaded.opened} focusFirst={loaded.focusFirst} />
+        <loaded.Menus groups={groups} sectionsLabel={sectionsLabel} extras={extras} current={current} opened={loaded.opened} focusFirst={loaded.focusFirst} />
       ) : (
         <>
           <div className="hidden items-center gap-1 nav-full:flex">
             {groups.map((group) => (
-              <LightTrigger key={group.key} menuKey={group.key} busy={pending === group.key} onLoad={load} onOpen={open}>
+              <LightTrigger key={group.key} menuKey={group.key} busy={pending === group.key} current={current.group === group.key} onLoad={load} onOpen={open}>
                 {group.label}
                 <ChevronDown className="size-4" aria-hidden />
               </LightTrigger>

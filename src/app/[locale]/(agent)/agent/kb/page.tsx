@@ -12,10 +12,12 @@ import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
+import { Tabs } from '@/ui/components/Tabs';
 import { BulkBar, BulkCheckbox } from './_flow/BulkBar';
 import { bulkBarLabels } from './_flow/bulk-labels';
 import { STATE_TONE } from './_flow/tones';
 import { KbFilters } from './KbFilters';
+import { kbTabs } from './tabs';
 import { sectionPaths, spaceName } from './spaces/names';
 
 export const generateMetadata = localizedTitle('agent.kb.list.title');
@@ -97,6 +99,7 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
           ) : undefined
         }
       />
+      <Tabs label={l('tabs.label')} items={kbTabs(l)} current="articles" />
       <div className="flex flex-col gap-4">
         <nav aria-label={l('sectionsNav')} className="flex flex-wrap gap-3 text-sm">
           <Link href="/kb" className="text-link underline">{k('discovery.openHelp')}</Link>
@@ -137,9 +140,6 @@ export default async function KbListPage({ searchParams }: { searchParams: Promi
           {/* Веха K8, KB-53: статьи с причинами проверить текст, пространства с уровнем 2. */}
           <Link href="/agent/kb/attention" className="text-link underline-offset-2 hover:underline">
             {attentionNav('nav')}
-          </Link>
-          <Link href="/agent/solutions" className="text-link underline-offset-2 hover:underline">
-            {l('links.solutions')}
           </Link>
         </nav>
         <KbFilters

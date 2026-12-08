@@ -3673,28 +3673,36 @@
       "showEarlier": "Oldingilarini kõrsatiş",
       "earlierLimit": "Oxirgi {count} ta yozuv kõrsatilgan. Undan oldingi yozuvlar bu yerda kõrsatilmaydi.",
       "details": "Murojaat ma'lumotlari",
-      "clientTitle": "MIJOZ",
+      "sections": {
+        "details": "Ma'lumotlar",
+        "hints": "Maslahatlar",
+        "links": "Boğlanişlar",
+        "hintsEmpty": "Bu murojaat bõyiça hozirça maslahat yõq."
+      },
+      "clientTitle": "Mijoz",
       "inn": "STIR {inn}",
       "server": "Server: {server}",
       "category": "Toifa: {category}",
-      "slaTitle": "MUDDATLAR",
+      "slaTitle": "Muddatlar",
       "firstResponse": "Birinçi javob: {time}",
       "resolution": "Hal qiliş: {time}",
       "done": "{time} da berildi",
       "paused": "pauzada, mijoz kutilmoqda",
       "noDeadline": "belgilanmagan",
-      "workTitle": "IŞ",
+      "workTitle": "Iş",
       "auditHistory": "Audit jurnalidagi tarix",
       "assignee": "Ijroçi: {name}",
       "source": "Manba: {source}",
       "controls": {
-        "title": "AMALLAR",
         "take": "Õzimga oliş",
         "assignee": "Ijroçi",
-        "apply": "Qõllaş",
+        "save": "Saqlaş",
+        "saving": "Saqlanmoqda",
+        "saved": "Saqlandi",
+        "cancel": "Bekor qiliş",
         "status": "Holat",
         "resolution": "Natija",
-        "resolutionHint": "Hal qilingan bõlsa tanlang",
+        "resolutionHint": "Natijani tanlang",
         "version": "Tuzatilgan versiya",
         "changeStatus": "Holatni õzgartiriş",
         "priority": "Ustuvorlik",
@@ -3712,7 +3720,8 @@
         "snoozePresets": {
           "hour": "Bir soatga",
           "tomorrow": "Ertagaça",
-          "monday": "Duşanbagaça"
+          "monday": "Duşanbagaça",
+          "custom": "Sana va vaqtgaça"
         },
         "resolutions": {
           "solved": "Hal qilindi",
@@ -3780,9 +3789,13 @@
         },
         "publishSolution": "Yeçim sifatida e'lon qiliş",
         "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yeçim qoralamasi oçiladi: AI uni yozişma bõyiça tayyorlaydi, xodim e'lon qiladi.",
-        "currentStatus": "Hozir: {status}",
-        "changeTo": "Õzgartiriş...",
         "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin."
+      },
+      "header": {
+        "transfer": "Õtkaziş",
+        "more": "Yana",
+        "resolve": "Hal qilindi",
+        "resolveSubmit": "Hal qilingan deb belgilaş"
       },
       "presence": {
         "viewing": "{name} murojaatni oçgan",

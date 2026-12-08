@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { type Command, useCommands, useHotkey } from '@/ui/hotkeys/bus';
+import { revealElement } from '@/ui/reveal';
 import { assignAction, statusAction, takeAction } from './actions';
 import { COMPOSER_FOCUS, COMPOSER_INSERT } from './Composer';
 
@@ -35,7 +36,8 @@ export function TicketKeys({ number, me, canWrite, canTake, transitions, templat
   useHotkey('note.focus', useMemo(() => focusComposer('note'), []), canWrite);
   useHotkey(
     'ticket.snooze',
-    useCallback(() => document.querySelector<HTMLElement>('[data-snooze-first]')?.focus(), []),
+    // "Отложить" в меню "Ещё" шапки: меню раскрывается, фокус на списке вариантов (решение 0300).
+    useCallback(() => revealElement(document.querySelector<HTMLElement>('[data-snooze-first]'))?.focus(), []),
     canWrite,
   );
 
@@ -49,12 +51,11 @@ export function TicketKeys({ number, me, canWrite, canTake, transitions, templat
         id: `status-${t.to}`,
         group: labels.group,
         label: labels.status.replace('{status}', t.label),
-        // "Решено" требует итога: палитра открывает поле итога в панели, остальное меняется сразу.
+        // "Решено" требует итога: палитра раскрывает форму итога в шапке (кнопка "Решено" или меню "Статус"), остальное
+        // меняется сразу.
         run: () => {
           if (t.to !== 'resolved') return void statusAction(form({ number: String(number), to: t.to }));
-          const select = document.querySelector<HTMLSelectElement>('#ctl-status');
-          if (select) select.value = 'resolved';
-          document.querySelector<HTMLElement>('#ctl-resolution')?.focus();
+          revealElement(document.querySelector<HTMLElement>('#ctl-resolution'))?.focus();
         },
       });
     for (const tpl of templates)

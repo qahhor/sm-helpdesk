@@ -3,6 +3,7 @@
 import { Info } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/components/button';
+import { revealElement } from '@/ui/reveal';
 
 // Напоминание об отметке "ответ уже был в знаниях" после перевода вопроса в "Решено" (решение 0184, правка после
 // проверки W9): под сообщением "Статус изменён" вверху страницы, а не в правой колонке, где его не было видно.
@@ -48,7 +49,8 @@ export function KnowledgeReminder({ labels }: { labels: KnowledgeReminderLabels 
                 variant="secondary"
                 size="small"
                 onClick={() => {
-                  const field = document.getElementById(KNOWLEDGE_FIELD);
+                  // Поле в разделе "Связи": если раздел свёрнут, он раскрывается (решение 0300).
+                  const field = revealElement(document.getElementById(KNOWLEDGE_FIELD));
                   field?.scrollIntoView({ block: 'center' });
                   field?.focus();
                 }}

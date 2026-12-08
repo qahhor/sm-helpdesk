@@ -58,7 +58,8 @@ test('S4: вторая линия передаёт обращение в раз�
   await expect(block).toContainText('Не передано');
   // Из "Нового" перехода в разработку нет: кнопки нет, пока обращение не взято в работу.
   await expect(block.getByRole('button', { name: 'Передать в разработку' })).toHaveCount(0);
-  await details.getByRole('button', { name: 'Взять себе' }).click();
+  // "Взять себе" основной кнопкой в шапке обращения (решение 0300).
+  await page.getByRole('main').getByRole('button', { name: 'Взять себе' }).click();
   await expect(page).toHaveURL(/done=taken/);
 
   // Окно передачи: номер, ссылка, название. Открывается и заполняется с клавиатуры.

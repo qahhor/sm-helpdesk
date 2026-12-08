@@ -12,12 +12,13 @@ import { mergeAction } from './actions';
 
 export type MergeLabels = { open: string; title: string; text: string; into: string; cancel: string; submit: string; close: string };
 
-export function MergeDialog({ number, labels }: { number: number; labels: MergeLabels }) {
+/** triggerClassName: вид кнопки по месту (пункт меню "Ещё" в шапке обращения). */
+export function MergeDialog({ number, labels, triggerClassName = 'w-full' }: { number: number; labels: MergeLabels; triggerClassName?: string }) {
   const [into, setInto] = useState('');
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="secondary" className="w-full">
+        <Button variant="secondary" className={triggerClassName}>
           {labels.open}
         </Button>
       </DialogTrigger>

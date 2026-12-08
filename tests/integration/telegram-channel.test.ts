@@ -1,6 +1,10 @@
 import { expect, test } from 'vitest';
 import { channelAccounts, connectTelegram } from '@/modules/hdh/api/accounts';
-import { botText } from '@/modules/hdn/api';
+import { channelGroups, telegramPrivacyState } from '@/modules/hdh/api/groups';
+import { checkTelegramPrivacy } from '@/modules/hdh/api/jobs';
+import { reconnectTelegramFromConsole } from '@/modules/hdh/api/poll';
+import { botText, TelegramError } from '@/modules/hdn/api';
+import { opsAlertText } from '@/modules/hdn/api/ops';
 import { dispatchOutbox } from '@/modules/hdn/api/outbox';
 import { MemoryTelegramBot } from '@/modules/hdn/testing';
 import { applyGuestMerges } from '@/modules/hdt/api';
@@ -180,4 +184,97 @@ test('проверка на настоящем боте с портала на �
   expect(tg.bot.webhooks.length).toBe(before);
   expect((await pools.root.query(`select kind from hdh_accounts where account_id = $1`, [saved.accountId])).rows).toEqual([{ kind: 'telegram_bot' }]);
   expect(tg.bot.commands.length).toBeGreaterThan(0);
+});
+
+// Веха CA, поток Б, задача Б2 (CH-55; решение 0296, ответ 6; решение 0310, ответ 3; план CA, решение 9): режим
+// приватности бота в группах. Подключение и команда консоли отказывают при выключенном режиме, отказ пишется в журнал
+// аудита; ежедневная проверка шлёт сигнал telegram_privacy один раз в сутки и ставит пометку на экране каналов.
+
+test('CA-S3: подключение бота с выключенным режимом приватности отказано с записью аудита, вебхук не ставится, токен в журнале не появляется', async () => {
+  const admin = staffCtx(await staffWithRole('admin'));
+  tg.bot.canReadAllGroupMessages = true;
+  await expect(connectTelegram(admin)).rejects.toMatchObject({ code: 'telegram_privacy_off' });
+  expect(tg.bot.webhooks).toEqual([]);
+  expect((await pools.root.query(`select count(*)::int as n from hdh_accounts where kind = 'telegram_bot'`)).rows[0].n).toBe(0);
+  const refused = (await pools.root.query(`select action, object_type, actor_id, diff from hdc_audit_log where action = 'channel.connect_refused'`)).rows;
+  expect(refused).toEqual([{ action: 'channel.connect_refused', object_type: 'channel_account', actor_id: admin.actor.userId, diff: { kind: 'telegram_bot', reason: 'privacy_off', name: '@hub_test_bot' } }]);
+  expect(JSON.stringify(refused)).not.toContain(MemoryTelegramBot.SECRET);
+  // Режим включили у BotFather: подключение проходит.
+  tg.bot.canReadAllGroupMessages = false;
+  const saved = await connectTelegram(admin);
+  expect((await pools.root.query(`select kind from hdh_accounts where account_id = $1`, [saved.accountId])).rows).toEqual([{ kind: 'telegram_bot' }]);
+  // Переподключение (новый ключ вебхука) тоже проверяет режим.
+  tg.bot.canReadAllGroupMessages = true;
+  await expect(connectTelegram(admin)).rejects.toMatchObject({ code: 'telegram_privacy_off' });
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'channel.connect_refused'`)).rows[0].n).toBe(2);
+});
+
+test('CA-S3: команда hub telegram:connect с выключенным режимом приватности отказывает, ключ вебхука прежний, отказ в журнале', async () => {
+  const account = await telegramAccountRow();
+  const before = (await pools.root.query(`select webhook_key_hash from hdh_accounts where account_id = $1`, [account.accountId])).rows[0].webhook_key_hash;
+  tg.bot.canReadAllGroupMessages = true;
+  expect(await reconnectTelegramFromConsole('https://hub.example.uz')).toBe('privacy_off');
+  expect(tg.bot.webhooks).toEqual([]);
+  expect((await pools.root.query(`select webhook_key_hash from hdh_accounts where account_id = $1`, [account.accountId])).rows[0].webhook_key_hash).toBe(before);
+  expect((await pools.root.query(`select actor_type, object_id, diff from hdc_audit_log where action = 'channel.connect_refused'`)).rows).toEqual([
+    { actor_type: 'system', object_id: account.accountId, diff: { kind: 'telegram_bot', reason: 'privacy_off', name: '@hub_test_bot' } },
+  ]);
+  tg.bot.canReadAllGroupMessages = false;
+  expect(await reconnectTelegramFromConsole('https://hub.example.uz')).toBe('connected');
+});
+
+test('ежедневная проверка: режим приватности выключен и бот администратор группы - один сигнал в сутки, пометка; исправили - пометка снята', async () => {
+  await pools.root.query(`insert into hdc_settings (code, value) values ('notify.oncall_emails', '["duty@smartup24.com"]') on conflict (code) do update set value = excluded.value`);
+  const alerts = () => box.provider.sent.filter((m) => m.idempotencyKey.startsWith('ops-telegram_privacy'));
+  const account = await telegramAccountRow();
+  const groupThread = async (chat: number) =>
+    (await pools.root.query(`insert into hdh_threads (account_id, external_id, kind, settings) values ($1, $2, 'group', '{"title": "Клиент + Smartup"}') returning thread_id`, [account.accountId, String(chat)])).rows[0].thread_id as string;
+  const calm = await groupThread(-9_100_001);
+  const loud = await groupThread(-9_100_002);
+  const now = new Date();
+  const admin = staffCtx(await staffWithRole('admin'));
+
+  // Всё в порядке: сигнала нет, пометок нет.
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, now)).toMatchObject({ status: 'ok', privacyOff: false, adminGroups: 0 });
+  expect(alerts()).toEqual([]);
+
+  tg.bot.canReadAllGroupMessages = true;
+  tg.bot.chatMembers.set('-9100002', 'administrator');
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, now)).toMatchObject({ status: 'alerted', privacyOff: true, adminGroups: 1 });
+  expect(alerts()).toHaveLength(1);
+  expect(alerts()[0]!.message.text).toContain(opsAlertText({ code: 'telegram_privacy', count: 2 }));
+  // Повтор в те же сутки (повтор задачи): второго сигнала нет.
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date(now.getTime() + 3_600_000))).toMatchObject({ status: 'quiet' });
+  expect(alerts()).toHaveLength(1);
+  // Пометка на экране каналов: режим приватности у бота и права администратора у группы.
+  const state = await telegramPrivacyState(admin);
+  expect(state).toMatchObject({ privacyOff: true, adminGroups: 1 });
+  expect(state.checkedOn).not.toBeNull();
+  const groups = await channelGroups(admin);
+  expect(groups.find((g) => g.threadId === loud)?.botAdmin).toBe(true);
+  expect(groups.find((g) => g.threadId === calm)?.botAdmin).toBe(false);
+  // Приём сообщений из групп не останавливается (решение 0310, ответ 3): группа активна.
+  expect((await pools.root.query(`select status from hdh_threads where thread_id = $1`, [loud])).rows[0].status).toBe('active');
+
+  // Через сутки нарушение ещё есть: новый сигнал.
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date(now.getTime() + 25 * 3_600_000))).toMatchObject({ status: 'alerted' });
+  expect(alerts()).toHaveLength(2);
+
+  // Исправили у BotFather и в группе: пометки сняты, сигнала нет.
+  tg.bot.canReadAllGroupMessages = false;
+  tg.bot.chatMembers.set('-9100002', 'member');
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date(now.getTime() + 49 * 3_600_000))).toMatchObject({ status: 'ok', privacyOff: false, adminGroups: 0 });
+  expect(await telegramPrivacyState(admin)).toMatchObject({ privacyOff: false, adminGroups: 0 });
+  expect((await channelGroups(admin)).find((g) => g.threadId === loud)?.botAdmin).toBe(false);
+  expect(alerts()).toHaveLength(2);
+});
+
+test('ежедневная проверка: Telegram не ответил - проверка не падает и пометок не меняет; бот выключен - проверки нет', async () => {
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date())).toMatchObject({ status: 'skipped' });
+  const account = await telegramAccountRow();
+  tg.bot.getMeError = new TelegramError('getMe', null);
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date())).toMatchObject({ status: 'unavailable' });
+  tg.bot.getMeError = null;
+  await pools.root.query(`update hdh_accounts set status = 'disabled' where account_id = $1`, [account.accountId]);
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date())).toMatchObject({ status: 'skipped' });
 });

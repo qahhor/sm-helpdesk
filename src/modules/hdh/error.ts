@@ -42,6 +42,11 @@ export const HDH_ERROR_CODES = [
   'transcription_off',
   'transcriber_off',
   'no_recording',
+  // Веха CA (решение 0312): warning_required запись включается без отметки о голосовом предупреждении в АТС;
+  // telegram_privacy_off режим приватности бота в группах выключен; group_bot_admin у бота права администратора группы.
+  'warning_required',
+  'telegram_privacy_off',
+  'group_bot_admin',
 ] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];

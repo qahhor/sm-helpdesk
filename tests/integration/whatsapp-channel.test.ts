@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { processInbound } from '@/modules/hdh/api/jobs';
+import { processInbound, requeueStaleInbound } from '@/modules/hdh/api/jobs';
 import { confirmChannelWebhook } from '@/modules/hdh/api/webhook';
 import { unlinkOwnWhatsAppEverywhere } from '@/modules/hdh/api/whatsapp-link';
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
@@ -107,6 +107,79 @@ test('ответ сотрудника уходит текстом на номе�
   expect(await state()).toBe('delivered');
   await deliverWhatsApp(account, waStatus(sent!.messageId, 'read', { recipient_id: '998901110006' }), [`s:${sent!.messageId}:read`]);
   expect(await state()).toBe('read');
+});
+
+// Веха CA, поток Б (решение 0312, план CA, решение 10): состояние доставки пришло раньше, чем портал записал ссылку на
+// своё сообщение. Строка события остаётся неразобранной, обход каналов разбирает её снова; после третьей попытки без
+// ссылки строка закрывается как раньше.
+
+async function replySentWithoutRef(waId: string) {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', $2, '', 'linked', now(), 'staff')`, [f.aUser.userId, `+${waId}`]);
+  const first = waText({ waId }, 'Не работает касса');
+  await deliverWhatsApp(account, first.body, [`m:${first.id}`]);
+  const [ticket] = await ticketsOfThread(account.accountId, waId);
+  const threadId = (await pools.root.query(`select thread_id from hdh_threads where account_id = $1 and external_id = $2`, [account.accountId, waId])).rows[0].thread_id as string;
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const care = staffCtx(f.care);
+  const view = await getAgentTicket(care, ticket.number);
+  await postStaffMessage(care, { number: ticket.number, body: 'Перезапустите кассу', internal: false, seenVersion: view!.version, channelThreadId: threadId });
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const sent = wa.api.sent.find((s) => (s.body.text as { body?: string } | undefined)?.body?.startsWith('Перезапустите кассу'))!;
+  const messageId = (await pools.root.query(`select message_id from hdn_outbox where thread_id = $1 and template = 'channel_reply'`, [threadId])).rows[0].message_id as string;
+  // Ссылка на сообщение ещё не записана: состояние доставки обгоняет её.
+  const ref = (await pools.root.query(`delete from hdh_message_refs where external_message_id = $1 returning *`, [sent.messageId])).rows[0];
+  const state = async () => (await threadDeliveryStates(care.actor, [messageId])).get(messageId)?.status;
+  return { account, sent, ref, state };
+}
+
+const inboundRow = async (accountId: string, eventId: string) =>
+  (await pools.root.query(`select inbound_id, processed_on, result, attempts from hdh_inbound where account_id = $1 and external_event_id = $2`, [accountId, eventId])).rows[0];
+
+test('19.20 нарушенный порядок: "доставлено" пришло раньше ссылки на сообщение и применяется после её записи', async () => {
+  const { account, sent, ref, state } = await replySentWithoutRef('998901110030');
+  const eventId = `s:${sent.messageId}:delivered`;
+  await deliverWhatsApp(account, waStatus(sent.messageId, 'delivered', { recipient_id: '998901110030', pricing: { billable: true, category: 'service' } }), [eventId]);
+  const waiting = await inboundRow(account.accountId, eventId);
+  expect(waiting).toMatchObject({ processed_on: null, result: null, attempts: 1 });
+  expect(await state()).toBe('sent');
+  // Учёт платного сообщения сделан сразу и при повторах не удваивается.
+  expect((await pools.root.query(`select count from hdh_channel_usage where account_id = $1`, [account.accountId])).rows).toEqual([{ count: 1 }]);
+
+  // Обход каналов через 30 секунд ставит строку на повторный разбор; до этого срока не ставит.
+  const received = (await pools.root.query(`select received_on from hdh_inbound where inbound_id = $1`, [waiting.inbound_id])).rows[0].received_on as Date;
+  box.jobs.sent.length = 0;
+  await requeueStaleInbound(CHANNEL_SYSTEM, new Date(received.getTime() + 10_000));
+  expect(box.jobs.sent.filter((j) => j.data.inboundId === waiting.inbound_id)).toEqual([]);
+  await requeueStaleInbound(CHANNEL_SYSTEM, new Date(received.getTime() + 31_000));
+  expect(box.jobs.sent.filter((j) => j.data.inboundId === waiting.inbound_id)).toHaveLength(1);
+
+  // Ссылка записана: повторный разбор применяет состояние и закрывает строку.
+  await pools.root.query(`insert into hdh_message_refs (ref_id, thread_id, ticket_id, message_id, outbox_id, external_message_id, direction) values ($1, $2, $3, $4, $5, $6, $7)`, [ref.ref_id, ref.thread_id, ref.ticket_id, ref.message_id, ref.outbox_id, ref.external_message_id, ref.direction]);
+  expect(await processInbound(CHANNEL_SYSTEM, waiting.inbound_id as string)).toBe('delivery');
+  expect(await state()).toBe('delivered');
+  expect(await inboundRow(account.accountId, eventId)).toMatchObject({ result: 'delivery', attempts: 2 });
+  expect((await inboundRow(account.accountId, eventId)).processed_on).not.toBeNull();
+  expect((await pools.root.query(`select count from hdh_channel_usage where account_id = $1`, [account.accountId])).rows).toEqual([{ count: 1 }]);
+});
+
+test('19.20 нарушенный порядок: после трёх попыток без ссылки строка состояния доставки закрыта', async () => {
+  const { account, sent, state } = await replySentWithoutRef('998901110031');
+  const eventId = `s:${sent.messageId}:read`;
+  await deliverWhatsApp(account, waStatus(sent.messageId, 'read', { recipient_id: '998901110031' }), [eventId]);
+  const { inbound_id: inboundId } = await inboundRow(account.accountId, eventId);
+  expect(await processInbound(CHANNEL_SYSTEM, inboundId as string)).toBe('delivery');
+  expect(await inboundRow(account.accountId, eventId)).toMatchObject({ processed_on: null, attempts: 2 });
+  expect(await processInbound(CHANNEL_SYSTEM, inboundId as string)).toBe('delivery');
+  const closed = await inboundRow(account.accountId, eventId);
+  expect(closed).toMatchObject({ result: 'delivery', attempts: 3 });
+  expect(closed.processed_on).not.toBeNull();
+  expect(await state()).toBe('sent');
+  // Закрытая строка обходом больше не ставится.
+  box.jobs.sent.length = 0;
+  await requeueStaleInbound(CHANNEL_SYSTEM, new Date(Date.now() + 10 * 60_000));
+  expect(box.jobs.sent.filter((j) => j.data.inboundId === inboundId)).toEqual([]);
 });
 
 test('привязка кодом из профиля: "SMARTUP <код>" со своего WhatsApp, письмо, повтор кода не срабатывает (CH-16, C-T3)', async () => {

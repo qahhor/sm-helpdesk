@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server';
-import type { GroupView } from '@/modules/hdh/api/groups';
+import { getDates } from '@/i18n/dates';
+import { type GroupView, telegramPrivacyState } from '@/modules/hdh/api/groups';
 import type { StaffContext } from '@/modules/hdc/api';
 import { searchOrganizations } from '@/modules/hdu/api';
 import { LOCALES } from '@/i18n/locales';
@@ -18,6 +19,9 @@ import { bindGroupAction, setGroupLangAction, unbindGroupAction } from './action
 
 export async function GroupsSection({ staff, groups, picking, query, done, error }: { staff: StaffContext; groups: GroupView[]; picking: string | null; query: string; done?: string; error?: string }) {
   const g = await getTranslations('agent.settings.channels.groups');
+  const p = await getTranslations('agent.settings.channels.privacy');
+  const d = await getDates();
+  const privacy = await telegramPrivacyState(staff);
   const target = picking ? groups.find((group) => group.threadId === picking && group.status === 'active' && !group.orgId) : undefined;
   const found = target && query.trim() ? await searchOrganizations(staff, { query: query.trim() }) : null;
   const head = 'px-3 py-2 text-start font-medium';
@@ -34,6 +38,14 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
           <p className="text-sm text-muted-foreground" data-groups-summary="">
             {g('summary', { linked: groups.filter((x) => x.orgId && x.status === 'active').length, total: groups.filter((x) => x.status === 'active').length, count: groups.reduce((sum, x) => sum + x.tickets30d, 0) })}
           </p>
+        )}
+        {/* Пометка ежедневной проверки бота (веха CA, CH-55; решение 0310, ответ 3): приём из групп не остановлен. */}
+        {(privacy.privacyOff || privacy.adminGroups > 0) && (
+          <div className="flex flex-col gap-1" data-telegram-privacy="">
+            {privacy.privacyOff && <Alert tone="danger">{p('accountOff')}</Alert>}
+            {privacy.adminGroups > 0 && <Alert tone="danger">{p('groupsAdmin', { count: privacy.adminGroups })}</Alert>}
+            {privacy.checkedOn && <p className="text-xs text-muted-foreground">{p('checkedOn', { date: d.dateTime(privacy.checkedOn) })}</p>}
+          </div>
         )}
         {picking && !target && <Alert tone="info">{g('pickGone')}</Alert>}
         {groups.length === 0 ? (

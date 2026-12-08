@@ -72,6 +72,8 @@ Portalda bildirişnomalar doim keladi: sarlavhadagi qõnğiroqça. Ularni yana q
 
 Telegramda bildirişnoma oliş uçun profilda «Telegramni boğlaş» ni bosing. Smartup Hub boti oçiladi: unda işga tuşiriş tugmasini bosing va portalga qayting. Botni uziş: «Uziş».
 
+Telegramdagi loyiha guruhi: Smartup yordam xizmati guruhda faqat Smartup Hub boti orqali yozadi. Murojaatlar bõyiça javoblar, murojaat raqamlari va yeçimlar guruhga faqat bot xabarlari bilan keladi. Kimdir õz akkauntidan yordam xizmati nomidan yozib, parol, kod yoki tõlov sõrasa, javob bermang va bu haqda portalda xabar bering.
+
 Profilda qaysi qurilmalarda kirilgani ham kõrinadi («Seanslar» bloki). Notaniş qurilmani «Yakunlaş» tugmasi bilan yakunlang. Seanslarni yakunlaş va kiriş manzilini õzgartiriş kirişni tasdiqlaganingizdan keyin 15 daqiqa davomida mumkin: xatdagi yoki botdagi havola orqali yoki «Qayta kiriş» tugmasi bilan, şundan keyin Smartup parolni sõraydi. Smartup orqali oddiy kirişdan keyin va 15 daqiqadan sõng portal «Qayta kiriş» ni sõraydi. Umumiy kompyuterda işlasangiz, ketayotganda portaldan va Smartup Web dan çiqing.
 
 ## 7. Smartup Web dan qõllab-quvvatlaş

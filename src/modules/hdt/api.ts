@@ -113,6 +113,7 @@ export {
   type AgentFileView,
   type AgentTicketView,
   type AgentTimelineEntry,
+  type ChannelIcon,
   listQueue,
   markTicketRead,
   QUEUE_KEYS,

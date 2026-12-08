@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
+import { E2E_PBX_KEY, e2ePbxAccount } from './helpers/pbx';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
 // Веха C7, задача 18 (план C7, решения 1-9; решение 0273): запись и расшифровка звонка на заглушках. Администратор со
@@ -19,13 +19,10 @@ test('C7: запись и расшифровка звонка - включени
   test.setTimeout(180_000);
   const stamp = Date.now();
 
-  // Аккаунт АТС с известным ключом вебхука. Обратной проверки звонка у настоящего клиента АТС нет (решение 0271,
-  // ответ 3), поэтому новый звонок принимается только с адреса из настроек аккаунта: запросы теста идут с localhost.
-  const key = randomBytes(32).toString('base64url');
-  const keyHash = createHash('sha256').update(key, 'utf8').digest('hex');
-  const config = JSON.stringify({ domain: 'smartup.onpbx.ru', allowedIps: ['127.0.0.1', '::1'], originate: false });
-  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('pbx', 'АТС поддержки', $1, 'ONLINEPBX_API_KEY', $2::jsonb) on conflict do nothing`, [keyHash, config]);
-  await dbRows(`update hdh_accounts set webhook_key_hash = $1, config = $2::jsonb, status = 'active' where kind = 'pbx'`, [keyHash, config]);
+  // Аккаунт АТС с известным ключом вебхука, общий с calls-c7-sc7.spec.ts (helpers/pbx.ts). Обратной проверки звонка
+  // нет (решение 0271, ответ 3), поэтому новый звонок принимается только с адреса из настроек аккаунта.
+  const key = E2E_PBX_KEY;
+  await e2ePbxAccount();
   await dbRows(`delete from hdc_settings where code in ('telephony.recording', 'telephony.transcription', 'telephony.recording_hosts')`);
 
   // Администратор включает запись и расшифровку с основанием.
@@ -35,6 +32,8 @@ test('C7: запись и расшифровка звонка - включени
   await expect(section.locator('[data-recording-state]')).toHaveAttribute('data-recording-state', 'off');
   await section.getByLabel('Хранить ссылки на записи разговоров').check();
   await section.getByLabel('Машинная расшифровка по кнопке').check();
+  // Без отметки о голосовом предупреждении запись не включается (веха CA, задача Б8).
+  await section.getByLabel('Предупреждение о записи настроено в АТС').check();
   await section.getByLabel('Основание').fill(`Заключение юриста № 7 от 08.12.2026 (${stamp})`);
   await section.getByRole('button', { name: 'Сохранить' }).click();
   // Итог виден в самом разделе, куда ведёт якорь (проверка C7, И5).

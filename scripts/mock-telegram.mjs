@@ -1,6 +1,6 @@
 // Ложный Telegram Bot API для разработки и браузерных тестов (задача 16, решение 0018). Только локально.
 //
-// Принимает POST /bot<токен>/<метод> для методов getMe, sendMessage, sendDocument, setWebhook, deleteWebhook,
+// Принимает POST /bot<токен>/<метод> для методов getMe, getChatMember (веха CA), sendMessage, sendDocument, setWebhook, deleteWebhook,
 // setMyCommands, answerCallbackQuery, getFile, getUpdates (веха C1), getWebhookInfo (веха C7: ежеминутная проверка
 // очереди Telegram; адрес из setWebhook, очередь пустая, ошибок доставки нет), запоминает отправленные сообщения и
 // отдаёт их по адресу GET /__sent (DELETE /__sent очищает список). Файл любого идентификатора отдаётся маленькой
@@ -61,7 +61,11 @@ export function startMockTelegram(port = MOCK_TELEGRAM_PORT) {
       }
       switch (match[1]) {
         case 'getMe':
-          return json(res, 200, { ok: true, result: { id: 42, is_bot: true, first_name: 'Smartup Hub', username: MOCK_BOT_USERNAME } });
+          // Режим приватности в группах включён (веха CA, CH-55): иначе портал не подключит бота.
+          return json(res, 200, { ok: true, result: { id: 42, is_bot: true, first_name: 'Smartup Hub', username: MOCK_BOT_USERNAME, can_read_all_group_messages: false } });
+        case 'getChatMember':
+          // Бот в любой группе обычный участник, без прав администратора (веха CA, CH-55).
+          return json(res, 200, { ok: true, result: { status: 'member', user: { id: 42, is_bot: true, first_name: 'Smartup Hub' } } });
         case 'sendMessage':
           sent.push({ chat_id: String(data.chat_id), text: String(data.text), reply_markup: data.reply_markup });
           return json(res, 200, { ok: true, result: { message_id: ++messageId } });

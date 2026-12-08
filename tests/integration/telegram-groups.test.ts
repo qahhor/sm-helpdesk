@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
 import { bindGroup, channelGroups, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { replyChannelChoice } from '@/modules/hdh/api/replies';
+import { TelegramError } from '@/modules/hdn/api';
 import { dispatchOutbox } from '@/modules/hdn/api/outbox';
 import { postAiMessage } from '@/modules/hdt/api/ai';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
@@ -79,6 +80,38 @@ test('бот в группе: приветствие без привязки, п
   expect(await kinds(account.accountId, chat)).toEqual(['group_hello', 'group_admin']);
 });
 
+test('CA-S3: привязка группы, где у бота права администратора, отказана с записью аудита (по событию участия и по getChatMember); права сняли - привязка проходит (CH-55)', async () => {
+  const account = await telegramAccountRow();
+  const chat = -(++groupSerial);
+  await deliverTelegram(account, member(chat, person(), 'administrator'));
+  const { thread_id: threadId } = await threadOf(account.accountId, chat);
+  const refusals = async () => (await pools.root.query(`select actor_id, diff from hdc_audit_log where action = 'channel.group_refused' and object_id = $1 order by created_on`, [threadId])).rows;
+  // Последнее событие участия: бот администратор.
+  await expect(bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'group_bot_admin' });
+  expect((await threadOf(account.accountId, chat)).org_id).toBeNull();
+  expect(await refusals()).toEqual([{ actor_id: f.care.userId, diff: { reason: 'bot_admin', orgId: f.orgA.orgId } }]);
+  expect(await kinds(account.accountId, chat)).not.toContain('group_linked');
+
+  // Права сняли (событие участия member), но Telegram на запрос getChatMember ещё отвечает "администратор": отказ, пометка снова стоит.
+  await deliverTelegram(account, member(chat, person(), 'member'));
+  expect((await threadOf(account.accountId, chat)).settings.botAdmin).toBe(false);
+  tg.bot.chatMembers.set(String(chat), 'administrator');
+  await expect(bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'group_bot_admin' });
+  expect((await threadOf(account.accountId, chat)).settings.botAdmin).toBe(true);
+  expect(await refusals()).toHaveLength(2);
+
+  // Telegram не ответил на getChatMember: привязка не проходит вслепую.
+  tg.bot.chatMembers.set(String(chat), 'member');
+  await deliverTelegram(account, member(chat, person(), 'member'));
+  tg.bot.chatMemberError = new TelegramError('getChatMember', null);
+  await expect(bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId })).rejects.toMatchObject({ code: 'telegram_unavailable' });
+  tg.bot.chatMemberError = null;
+
+  await bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId });
+  expect((await threadOf(account.accountId, chat)).org_id).toBe(f.orgA.orgId);
+  expect((await threadOf(account.accountId, chat)).settings.botAdmin).toBe(false);
+});
+
 test('группа стала супергруппой: диалог переходит на новый идентификатор вместе с привязкой', async () => {
   const { account, chat, threadId } = await boundGroup();
   const to = -(++groupSerial);
@@ -105,6 +138,26 @@ test('привязку делают care и admin, первая линия не�
   await unbindGroup(staffCtx(f.adminStaff), { threadId });
   expect((await threadOf(account.accountId, chat)).org_id).toBeNull();
   expect((await botNotices(account.accountId, chat)).at(-1)).toMatchObject({ payload: { notice: 'group_unlinked' } });
+});
+
+test('C-T15: сообщение бота при привязке группы предупреждает, что поддержка пишет в группе только от бота, на трёх языках', async () => {
+  const { account, chat, threadId } = await boundGroup();
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const linked = tg.bot.sent.filter((s) => s.chatId === String(chat)).at(-1);
+  expect(linked?.text).toContain(f.orgA.name);
+  expect(linked?.text).toContain('Поддержка Smartup пишет здесь только от этого бота.');
+  // Язык бота в группе: узбекский и английский тексты несут то же предупреждение.
+  for (const [lang, line] of [
+    ['uz', 'Smartup yordam xizmati bu yerda faqat şu bot orqali yozadi.'],
+    ['en', 'Smartup support writes here only from this bot.'],
+  ] as const) {
+    await unbindGroup(staffCtx(f.care), { threadId });
+    await setGroupLang(staffCtx(f.care), { threadId, lang });
+    await bindGroup(staffCtx(f.care), { threadId, orgId: f.orgA.orgId });
+    await dispatchOutbox(OUTBOX, new Date(), box.provider);
+    expect(tg.bot.sent.filter((s) => s.chatId === String(chat)).at(-1)?.text).toContain(line);
+  }
+  expect(account.accountId).toBeTruthy();
 });
 
 test('/connect: сотруднику ссылка в личный диалог, другим участникам без ответа', async () => {

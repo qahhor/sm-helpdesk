@@ -2,8 +2,10 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { type APIRequestContext, expect, type Page, test } from '@playwright/test';
 import { E2E_TEST_CHANNEL_SECRET } from '../../playwright.config';
+import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { createClientTicket } from './helpers/tickets';
 
 // Веха C0 "Основа каналов" (ТЗ 19.19: заглушка канала проходит путь "сообщение -> обращение -> ответ -> доставка";
 // CH-11, CH-17, CH-53; поток событий 19.9). Сообщение приходит вебхуком заглушки, его разбирает фоновый процесс,
@@ -124,4 +126,57 @@ test('C0: экран "Каналы" показывает аккаунт, сос�
   await row.getByRole('button', { name: `Включить канал ${account.name}` }).click();
   await expect(row).toContainText('работает');
   await context.close();
+});
+
+// Веха CA, поток Б, задача Б1 (CH-53; решение 0296, ответ 5; план CA, решение 8): значок канала у каждого сообщения в
+// ленте сотрудника с подписью при наведении и для экранного диктора; сообщение портала в живом режиме получает значок
+// "чат". Клиент значков не видит.
+test('CH-53: значок канала у сообщений портала, почты, Telegram и чата у сотрудника; у клиента значков нет', async ({ page, browser }) => {
+  const number = await createClientTicket(browser, 'Значки каналов');
+  const [ticket] = await dbRows<{ ticket_id: string; org_id: string; author_id: string }>(`select ticket_id, org_id, author_id from hdt_tickets where number = $1`, [number]);
+  const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+  const message = (body: string, source: string, at: string) =>
+    dbRows(`insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, is_internal, source, created_on, modified_on) values ($1, $2, $3, 'client', $4, false, $5, $6, $6)`, [
+      ticket!.org_id,
+      ticket!.ticket_id,
+      ticket!.author_id,
+      body,
+      source,
+      at,
+    ]);
+  const mode = (from: string, to: string, at: string) =>
+    dbRows(`insert into hdt_ticket_events (org_id, ticket_id, kind, actor_type, payload, is_internal, created_on, modified_on) values ($1, $2, 'mode', 'system', $3, true, $4, $4)`, [
+      ticket!.org_id,
+      ticket!.ticket_id,
+      JSON.stringify({ from, to }),
+      at,
+    ]);
+  await message('Письмо клиента о накладной', 'email', minutesAgo(50));
+  await mode('async', 'live', minutesAgo(40));
+  await message('Сообщение в живом чате', 'portal', minutesAgo(35));
+  await mode('live', 'async', minutesAgo(30));
+  await message('Сообщение со страницы обращения', 'portal', minutesAgo(20));
+  await message('Сообщение из Telegram', 'telegram', minutesAgo(10));
+
+  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  const icon = (text: string) => main(page).locator('article', { hasText: text }).locator('[data-channel]');
+  await expect(icon('Письмо клиента о накладной')).toHaveAttribute('data-channel', 'email');
+  await expect(icon('Письмо клиента о накладной')).toHaveAccessibleName('Канал: почта');
+  await expect(icon('Сообщение в живом чате')).toHaveAttribute('data-channel', 'chat');
+  await expect(icon('Сообщение в живом чате')).toHaveAttribute('title', 'Канал: чат');
+  await expect(icon('Сообщение со страницы обращения')).toHaveAttribute('data-channel', 'portal');
+  await expect(main(page).getByRole('img', { name: 'Канал: портал' }).first()).toBeVisible();
+  await expect(icon('Сообщение из Telegram')).toHaveAttribute('data-channel', 'telegram');
+  await expect(icon('Сообщение из Telegram')).toHaveAccessibleName('Канал: Telegram');
+  const axe = await new AxeBuilder({ page }).include('main').analyze();
+  expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+
+  // Клиент на странице своего обращения видит сообщения без значков каналов.
+  const client = await browser.newContext({ storageState: CLIENT_STATE });
+  const clientPage = await client.newPage();
+  await clientPage.goto(`/ru/tickets/SUP-${number}`);
+  await expect(clientPage.getByRole('main')).toContainText('Сообщение из Telegram');
+  await expect(clientPage.locator('[data-channel]')).toHaveCount(0);
+  await expect(clientPage.getByRole('img', { name: /^Канал:/ })).toHaveCount(0);
+  await client.close();
 });

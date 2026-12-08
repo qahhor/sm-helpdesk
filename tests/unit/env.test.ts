@@ -93,6 +93,14 @@ test('витрина включается при разработке и в prod
   ).toBe('1');
 });
 
+test('заглушка АТС (веха CA, браузерный SC7) не включается в production, включается при разработке и на localhost', () => {
+  expect(parseEnv(ok).HUB_TEST_PBX).toBe('0');
+  expect(() => parseEnv({ ...ok, NODE_ENV: 'production', HUB_TEST_PBX: '1' })).toThrowError(/HUB_TEST_PBX/);
+  expect(parseEnv({ ...ok, NODE_ENV: 'development', HUB_TEST_PBX: '1' }).HUB_TEST_PBX).toBe('1');
+  expect(parseEnv({ ...ok, NODE_ENV: 'production', HUB_TEST_PBX: '1', HUB_URL: 'http://localhost:3000', HUB_DOMAIN: 'localhost' }).HUB_TEST_PBX).toBe('1');
+  expect(() => parseEnv({ ...ok, HUB_TEST_PBX: 'yes' })).toThrowError(/HUB_TEST_PBX/);
+});
+
 test('неизвестные значения перечислений отклоняются', () => {
   expect(() => parseEnv({ ...ok, NODE_ENV: 'staging' })).toThrowError(/NODE_ENV/);
   expect(() => parseEnv({ ...ok, LOG_LEVEL: 'verbose' })).toThrowError(/LOG_LEVEL/);

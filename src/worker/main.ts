@@ -7,7 +7,7 @@ import { getEnv, parseAiEnv, parseLinkCheckEnv } from '@/env';
 import { configureLog, logEvent, runJobSteps, timedJob } from '@/lib/log';
 import { beatWorker, bossOptions, cleanupAudit, cleanupDomainEvents, cleanupHostMarks, cleanupRateLimits, createPgBossQueue, eventsState, JOB_NAMES, processEvents, setJobQueue } from '@/modules/hdc/api';
 import { cleanupInbound, cleanupOutbox } from '@/modules/hdn/api/maintenance';
-import { cleanupInbound as cleanupChannelInbound, moveGuestCalls, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
+import { checkTelegramPrivacy, cleanupInbound as cleanupChannelInbound, moveGuestCalls, processInbound as processChannelInbound, requeueStaleInbound as requeueStaleChannelInbound, resolveStalePending as resolveStaleChannelPending } from '@/modules/hdh/api/jobs';
 import { purgeVisitorSessions } from '@/modules/hdh/api/visitor-staff';
 import { cleanupCallMedia, runTranscriptionJob } from '@/modules/hdh/api/recording-jobs';
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
@@ -120,6 +120,9 @@ export const SCHEDULES = [
   // Проверка ссылок опубликованных статей (веха K5, задача 12; решение 18 плана K5, ответ владельца 0245): ночью в 02:25
   // по Ташкенту, до ночной очистки. По кнопке автора та же очередь получает задачу с версией.
   { name: 'kb.links', cron: '25 2 * * *', tz: 'Asia/Tashkent' },
+  // Режим приватности бота Telegram и его права в группах (веха CA, CH-55; решение 0312): раз в день в 09:05 по
+  // Ташкенту, в рабочее время дежурных.
+  { name: 'channel.telegram_check', cron: '5 9 * * *', tz: 'Asia/Tashkent' },
 ] as const;
 
 const scanJob = z.object({ attachmentId: z.uuid() }).strict();
@@ -374,6 +377,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // В задаче только идентификатор сырого события канала (веха C0): тело события в базе, разбор один раз (CH-13).
     const { inboundId } = inboundJob.parse(job?.data);
     await processChannelInbound(actor('channel.inbound'), inboundId);
+  }));
+  // Ежедневная проверка бота Telegram (веха CA, CH-55): getMe и getChatMember по действующим группам, сигнал
+  // telegram_privacy и пометка на экране каналов. Telegram не ответил: итог unavailable, следующий день повторит.
+  await boss.work('channel.telegram_check', polling, () => timedJob('channel.telegram_check', async () => {
+    const result = await checkTelegramPrivacy(actor('channel.telegram_check'), new Date());
+    if (result.status !== 'skipped' && result.status !== 'ok') console.info(`Бот Telegram: ${result.status}, режим приватности ${result.privacyOff ? 'выключен' : 'включён'}, групп с правами администратора ${result.adminGroups}`);
   }));
   // Машинная расшифровка (веха C7, CH-50, CH-30): в задаче только идентификатор строки; сбой сервиса до последней
   // попытки бросает ошибку, pg-boss повторяет; звук идёт потоком прямо в сервис и нигде не сохраняется.

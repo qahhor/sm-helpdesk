@@ -26,3 +26,8 @@ test('getWebhookInfo: адрес из setWebhook, пустая очередь и
   await call('deleteWebhook');
   expect((await call('getWebhookInfo')).result.url).toBe('');
 });
+
+test('режим приватности бота (веха CA, CH-55): getMe с включённым режимом, getChatMember отвечает "участник"', async () => {
+  expect((await call('getMe')).result).toMatchObject({ id: 42, can_read_all_group_messages: false });
+  expect(await call('getChatMember', { chat_id: '-1001', user_id: 42 })).toEqual({ ok: true, result: { status: 'member', user: { id: 42, is_bot: true, first_name: 'Smartup Hub' } } });
+});

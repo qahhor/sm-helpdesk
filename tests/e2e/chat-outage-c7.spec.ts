@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { CLIENT_STATE } from './helpers/client';
+import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
@@ -7,11 +7,14 @@ import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widg
 // дублируется. Портал "лежит": POST /api/chat/messages отвечает 503 (так отвечает прокси перед упавшим порталом), затем
 // сервер записывает сообщение, но ответ теряется. Клиент видит "Не отправлено", текст остаётся в поле; связь
 // вернулась (событие online) - сообщение уходит само с тем же ключом клиента, у оператора оно ровно один раз.
+// Потерянный ответ имитирует перехват: фаза "down" ставится до того, как запрос дошёл до сервера, иначе тест, увидев
+// запись в базе и включив фазу "up", получал бы её обратно от ещё не завершённого перехвата, и все повторы падали бы.
 
 test.beforeEach(blockThirdPartyCookies);
 
 test('C7: чат в виджете во время сбоя портала - "Не отправлено", после восстановления сообщение у оператора один раз', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'панель виджета одна на всех ширинах');
+  test.setTimeout(120_000);
   const key = await useMockContextKeys();
   const company = `Сбой E2E ${Date.now()}`;
   const persona = { ...widgetPersona(), company_id: String(8_000_000 + Math.floor(Math.random() * 1_000_000)), company_name: company };
@@ -34,8 +37,8 @@ test('C7: чат в виджете во время сбоя портала - "Н
     posts += 1;
     if (phase === 'down') return route.fulfill({ status: 503, body: '' });
     if (phase === 'lost') {
-      await route.fetch();
       phase = 'down';
+      await route.fetch();
       return route.fulfill({ status: 502, body: '' });
     }
     return route.continue();
@@ -51,7 +54,8 @@ test('C7: чат в виджете во время сбоя портала - "Н
   phase = 'lost';
   await frame.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(async () => (await dbRows(`select 1 from hdt_tickets where description = $1`, [text])).length, { timeout: 15_000 }).toBe(1);
-  await expect(frame.locator('[data-unsent]')).toBeVisible();
+  // Потерянный ответ дошёл до виджета: сообщение снова ждёт повтора.
+  await expect(frame.locator('[data-unsent="waiting"]')).toBeVisible();
 
   // Связь вернулась: повтор с тем же ключом, сервер узнаёт записанное, экран переходит к переписке.
   phase = 'up';
@@ -71,13 +75,13 @@ test('C7: чат в виджете во время сбоя портала - "Н
 test('C7: чат в портале во время сбоя - "Не отправлено" только после неудачи, после восстановления одно обращение', async ({ browser }, info) => {
   test.skip(info.project.name !== 'desktop', 'поле чата одно на всех ширинах');
   test.setTimeout(120_000);
-  // Открытый чат клиента ведёт со страницы "Чат" в его обращение: закрываем прежние чаты тестовой организации.
-  await dbRows(
-    `update hdt_tickets set status = 'closed', closed_on = now() where source = 'chat' and status <> 'closed' and org_id = (select org_id from hdu_organizations where name = 'ACME Trade' limit 1)`,
-  );
+  // Свой клиент в своей организации: открытый чат клиента ведёт со страницы "Чат" в его обращение, и чат,
+  // оставленный общему клиенту, менял бы ответ страницы "Чат" в других тестах (csp-all-pages.spec.ts ждёт 200).
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%' or code like 'chat-%'`);
-  const context = await browser.newContext({ storageState: CLIENT_STATE });
+  const context = await browser.newContext();
   const page = await context.newPage();
+  const company = String(9_000_000 + Math.floor(Math.random() * 1_000_000));
+  await signInAsCustom(page, { sub: uniqueSub(), name: `Клиент сбоя чата ${Date.now()}`, company_id: company, company_name: `Сбой чата ${company}` });
   const text = `Чат портала во время сбоя ${Date.now()}`;
 
   let phase: 'down' | 'up' = 'down';
@@ -138,8 +142,8 @@ test('C7: чат на сайте во время сбоя - "Не отправл
     if (route.request().method() !== 'POST') return route.continue();
     if (phase === 'down') return route.fulfill({ status: 503, body: '' });
     if (phase === 'lost') {
-      await route.fetch();
       phase = 'down';
+      await route.fetch();
       return route.fulfill({ status: 504, body: '' });
     }
     return route.continue();
@@ -153,6 +157,7 @@ test('C7: чат на сайте во время сбоя - "Не отправл
   phase = 'lost';
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect.poll(written, { timeout: 15_000 }).toBe(1);
+  await expect(page.locator('[data-unsent="waiting"]')).toBeVisible();
   phase = 'up';
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(page.locator('[data-unsent]')).toHaveCount(0, { timeout: 40_000 });

@@ -1,27 +1,31 @@
 import { expect, test } from '@playwright/test';
-import { CLIENT_STATE } from './helpers/client';
+import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 
 // Веха C5, сценарий SC5 со стороны сотрудника (ТЗ 19.12, 19.14; CH-32; решение 0270): в поле ответа у диалога
 // WhatsApp виден остаток суточного окна, после закрытия окна - "окно закрыто: шаблон и письмо". Сама отправка, шаблон
 // "есть ответ", письмо и доставка ждущего ответа проверены интеграционным тестом whatsapp-channel.test.ts на заглушке
-// Cloud API; номер подключается записью в базе, токены Meta браузерному тесту не нужны.
+// Cloud API; номер подключается записью в базе, токены Meta браузерному тесту не нужны. Личный диалог предлагается для
+// ответа, только пока номер WhatsApp привязан к автору обращения (проверка 07.12.2026): у теста свой клиент, чтобы
+// привязка не меняла каналы ответа в обращениях общего клиента других тестов.
 
 test('SC5: поле ответа показывает остаток окна WhatsApp и закрытое окно', async ({ browser }, info) => {
   test.skip(info.project.name !== 'desktop', 'поле ответа одно на всех ширинах');
   test.setTimeout(120_000);
   const stamp = Date.now();
-  // Обращение клиента из портала.
-  const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
+  // Обращение своего клиента в своей организации из портала.
+  const clientContext = await browser.newContext();
   const client = await clientContext.newPage();
+  const company = String(9_000_000 + Math.floor(Math.random() * 1_000_000));
+  await signInAsCustom(client, { sub: uniqueSub(), name: `Клиент окна WhatsApp ${stamp}`, company_id: company, company_name: `Окно WhatsApp ${company}` });
   await client.goto('/ru/tickets/new');
   await expect(client.locator('form[data-ready]').first()).toBeAttached();
   await client.getByLabel('Что случилось?').fill(`Отчёт не формируется ${stamp}`);
   await client.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%'`);
   await client.getByRole('button', { name: 'Отправить обращение' }).click();
-  await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
+  await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 20_000 });
   const number = Number(/SUP-(\d+)/.exec(client.url())?.[1]);
   await clientContext.close();
 
@@ -38,6 +42,11 @@ test('SC5: поле ответа показывает остаток окна Wh
     [waId, number],
   );
   await dbRows(`insert into hdh_ticket_links (ticket_id, thread_id) select ticket_id, $1 from hdt_tickets where number = $2`, [thread!.thread_id, number]);
+  // Номер WhatsApp привязан к автору, как после привязки кодом.
+  await dbRows(
+    `insert into hdu_contact_identities (user_id, kind, external_id, verified, verified_on, source) select author_id, 'whatsapp', $1, 'linked', now(), 'messenger' from hdt_tickets where number = $2`,
+    [waId, number],
+  );
 
   const staffContext = await browser.newContext({ storageState: storageStateOf('l1') });
   const staff = await staffContext.newPage();

@@ -416,7 +416,7 @@ test.describe('показатели каналов', () => {
     const adminCsv = await admin.request.get('/ru/agent/metrics/export?report=channels&period=30');
     expect(adminCsv.status()).toBe(200);
     expect((await adminCsv.body()).toString('utf8').slice(1).split('\r\n')[0]).toBe(
-      'Канал;Входящие сообщения;Исходящие сообщения;Создано;Решено AI-помощником, %;Первый ответ в срок, %;Первый ответ в среднем, рабочих минут;Платные сообщения;Расходы, долларов',
+      'Канал;Входящие сообщения;Исходящие сообщения;Обращения;Решено AI-помощником, %;Первый ответ в срок, %;Первый ответ в среднем, рабочих минут;Платные сообщения;Расходы, долларов',
     );
     await adminContext.close();
 
@@ -430,7 +430,7 @@ test.describe('показатели каналов', () => {
     expect(response.status()).toBe(200);
     expect(response.headers()['cache-control']).toBe('no-store');
     const lines = (await response.body()).toString('utf8').slice(1).split('\r\n');
-    expect(lines[0]).toBe('Канал;Входящие сообщения;Исходящие сообщения;Создано;Решено AI-помощником, %;Первый ответ в срок, %;Первый ответ в среднем, рабочих минут');
+    expect(lines[0]).toBe('Канал;Входящие сообщения;Исходящие сообщения;Обращения;Решено AI-помощником, %;Первый ответ в срок, %;Первый ответ в среднем, рабочих минут');
     expect(lines.slice(1, 10).map((line) => line.split(';')[0])).toEqual(['Портал', 'Виджет', 'Почта', 'Telegram, личный диалог', 'Telegram, группы', 'Онлайн-чат', 'Чат на сайте', 'WhatsApp', 'Телефон']);
     expect((await care.request.get('/ru/agent/metrics/export?report=channels&period=custom&from=2020-01-01&to=2026-01-01')).status()).toBe(400);
     await careContext.close();

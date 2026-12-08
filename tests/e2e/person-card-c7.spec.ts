@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { CLIENT_STATE } from './helpers/client';
+import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 
@@ -8,21 +8,28 @@ import { storageStateOf } from './helpers/staff';
 // организации, вкладка организации, клавиатура, обе темы, ширина телефона и компьютера (проекты phone и desktop).
 // Сами данные карточек, права и изоляция проверены интеграционными тестами person-card.test.ts и
 // org-channels.test.ts; здесь звонок и привязки ставятся записями в базе, как их записал бы разбор событий каналов.
+// У каждого запуска свой клиент в своей организации: проекты desktop, narrow и phone идут параллельно и меняли бы
+// привязки общего клиента друг у друга, а звонки других тестов в его организации сдвигали бы ленту "Все каналы".
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
 test('карточка клиента из обращения и из карточки организации, вкладка "Все каналы"', async ({ browser, baseURL }) => {
   test.setTimeout(120_000);
   const stamp = Date.now();
-  const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
+  // Проекты стартуют одновременно и могут получить одно время: номера привязок и звонка не только от времени.
+  const tail = Math.floor(Math.random() * 9_000_000);
+  const telegramId = String(700_000_000 + tail);
+  const clientContext = await browser.newContext();
   const client = await clientContext.newPage();
+  const company = String(9_000_000 + Math.floor(Math.random() * 1_000_000));
+  await signInAsCustom(client, { sub: uniqueSub(), name: `Клиент карточки ${stamp}`, company_id: company, company_name: `Карточка клиента ${company}` });
   await client.goto('/ru/tickets/new');
   await expect(client.locator('form[data-ready]').first()).toBeAttached();
   await client.getByLabel('Что случилось?').fill(`Не открывается отчёт ${stamp}`);
   await client.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%'`);
   await client.getByRole('button', { name: 'Отправить обращение' }).click();
-  await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
+  await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 20_000 });
   const number = Number(/SUP-(\d+)/.exec(client.url())?.[1]);
   await clientContext.close();
 
@@ -33,7 +40,7 @@ test('карточка клиента из обращения и из карто
   await dbRows(
     `insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source)
      values ($1, 'telegram', $2, 'E2E Telegram', 'linked', now(), 'messenger'), ($1, 'phone', $3, null, 'linked', now(), 'staff')`,
-    [ticket!.author_id, String(700000000 + (stamp % 100000000)), `+99890${String(1000000 + (stamp % 9000000))}`],
+    [ticket!.author_id, telegramId, `+99890${String(1_000_000 + tail)}`],
   );
   await dbRows(
     `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('pbx', 'АТС поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'ONLINEPBX_API_KEY', '{"domain":"smartup.onpbx.ru","allowedIps":["127.0.0.1"],"originate":false}')
@@ -42,7 +49,7 @@ test('карточка клиента из обращения и из карто
   await dbRows(
     `insert into hdh_calls (account_id, external_call_id, direction, client_number, user_id, org_id, ticket_id, status, started_on, answered_on, ended_on, duration_s)
        select account_id, $1, 'in', '+998901110733', $2, $3, $4, 'ended', now() - interval '5 minutes', now() - interval '5 minutes', now() - interval '1 minute', 252 from hdh_accounts where kind = 'pbx'`,
-    [`e2e-card-${stamp}`, ticket!.author_id, ticket!.org_id, ticket!.ticket_id],
+    [`e2e-card-${stamp}-${tail}`, ticket!.author_id, ticket!.org_id, ticket!.ticket_id],
   );
 
   const context = await browser.newContext({ storageState: storageStateOf('l1') });
@@ -61,7 +68,7 @@ test('карточка клиента из обращения и из карто
   const channels = page.getByTestId('person-channels');
   await expect(channels.locator('[data-identity="telegram"]')).toContainText('E2E Telegram');
   await expect(channels.locator('[data-identity="phone"]')).toContainText(/\+998 90 \*\*\* \*\* \d\d/);
-  await expect(page.locator('body')).not.toContainText(String(700000000 + (stamp % 100000000)));
+  await expect(page.locator('body')).not.toContainText(telegramId);
   // Обращения и звонки.
   await expect(page.getByTestId('person-tickets')).toContainText(`SUP-${number}`);
   const calls = page.getByTestId('person-calls');

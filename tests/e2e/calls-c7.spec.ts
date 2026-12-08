@@ -19,10 +19,11 @@ test('C7: запись и расшифровка звонка - включени
   test.setTimeout(180_000);
   const stamp = Date.now();
 
-  // Аккаунт АТС с известным ключом вебхука и без проверки адреса отправителя.
+  // Аккаунт АТС с известным ключом вебхука. Обратной проверки звонка у настоящего клиента АТС нет (решение 0271,
+  // ответ 3), поэтому новый звонок принимается только с адреса из настроек аккаунта: запросы теста идут с localhost.
   const key = randomBytes(32).toString('base64url');
   const keyHash = createHash('sha256').update(key, 'utf8').digest('hex');
-  const config = JSON.stringify({ domain: 'smartup.onpbx.ru', allowedIps: [], originate: false });
+  const config = JSON.stringify({ domain: 'smartup.onpbx.ru', allowedIps: ['127.0.0.1', '::1'], originate: false });
   await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('pbx', 'АТС поддержки', $1, 'ONLINEPBX_API_KEY', $2::jsonb) on conflict do nothing`, [keyHash, config]);
   await dbRows(`update hdh_accounts set webhook_key_hash = $1, config = $2::jsonb, status = 'active' where kind = 'pbx'`, [keyHash, config]);
   await dbRows(`delete from hdc_settings where code in ('telephony.recording', 'telephony.transcription', 'telephony.recording_hosts')`);
@@ -42,14 +43,16 @@ test('C7: запись и расшифровка звонка - включени
 
   // АТС присылает разговор с записью: начало, ответ, завершение со ссылкой.
   const uuid = `e2e-c7-${stamp}`;
-  const base = { uuid, direction: 'inbound', caller: '998901110717', callee: '101' };
+  // Внутренний номер без сотрудника: звонок не попадает в карточку звонка сотрудника l1, которую параллельно
+  // проверяет calls-c6.spec.ts (номер 101).
+  const base = { uuid, direction: 'inbound', caller: '998901110717', callee: '177' };
   const now = Math.floor(Date.now() / 1000);
   for (const event of [
     { event: 'call-start', ...base, date: now - 60 },
     { event: 'call-answered', ...base, date: now - 50 },
     { event: 'call-end', ...base, date: now, call_duration: '60', dialog_duration: '50', download_url: RECORD_URL },
   ]) {
-    const response = await page.request.post(`/api/webhooks/telephony/${key}`, { data: event });
+    const response = await page.request.post(`/api/webhooks/telephony/${key}`, { data: event, headers: { 'x-forwarded-for': '127.0.0.1' } });
     expect(response.status()).toBe(200);
   }
   await expect

@@ -63,7 +63,8 @@ test.beforeAll(async ({ browser }, info) => {
     ticket: `SUP-${await found('ticket', `select number as v from hdt_tickets order by number desc`, '999999999')}`,
     idea: await found('idea', `select number as v from hdi_ideas where status = 'open' and merged_into_id is null order by number desc`, '999999999'),
     problem: await found('problem', `select number as v from hdp_problems order by number desc`, '999999999'),
-    solution: await found('solution', `select number as v from hdk_articles order by number desc`, '999999999'),
+    // Черновики AI-сотрудника без версий (их ставит metrics.spec.ts для сводки) страницы решения не имеют: 404.
+    solution: await found('solution', `select number as v from hdk_articles where not is_agent_draft order by number desc`, '999999999'),
     // Адрес решения с slug: без него страница перенаправляет на полный адрес.
     helpRef: await found('helpRef', `select article_number || '-' || slug as v from hdk_published where audience = 'clients' and locale = 'ru' order by article_number desc`, '999999999'),
     // Открытая справка и справка кабинета (веха K3): статья вида для чтения с публичной копией и разделы, в которых есть
@@ -118,6 +119,8 @@ function expectCommon(response: APIResponse, label: string): string {
 }
 
 test('каждая страница: политика с одноразовым кодом, встраивание только у виджета с ключом', async () => {
+  // Обход нескольких сотен адресов: при параллельных тестах 30 секунд по умолчанию не хватает.
+  test.setTimeout(90_000);
   const by = await contexts();
   for (const page of CSP_PAGES) {
     const path = fill(page.path);

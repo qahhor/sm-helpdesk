@@ -23,7 +23,7 @@ test('SC6: карточка звонка у сотрудника, разбор �
   await client.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%'`);
   await client.getByRole('button', { name: 'Отправить обращение' }).click();
-  await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
+  await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 20_000 });
   const number = Number(/SUP-(\d+)/.exec(client.url())?.[1]);
   await clientContext.close();
 
@@ -33,6 +33,9 @@ test('SC6: карточка звонка у сотрудника, разбор �
     `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('pbx', 'АТС поддержки', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), 'ONLINEPBX_API_KEY', '{"domain":"smartup.onpbx.ru","allowedIps":["127.0.0.1"],"originate":false}')
      on conflict do nothing`,
   );
+  // База браузерных тестов не пересоздаётся, а сотрудники проекта setup новые в каждом прогоне: номер 101 мог остаться
+  // за сотрудником прошлого прогона (один сотрудник на номер, hdh_staff_extensions_u1).
+  await dbRows(`delete from hdh_staff_extensions where extension = '101' and user_id <> $1`, [l1!.id]);
   await dbRows(`insert into hdh_staff_extensions (user_id, extension) values ($1, '101') on conflict (user_id) do update set extension = '101'`, [l1!.id]);
 
   const staffContext = await browser.newContext({ storageState: storageStateOf('l1') });

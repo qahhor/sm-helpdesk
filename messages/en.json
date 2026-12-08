@@ -3415,8 +3415,7 @@
         "priority": "Pr",
         "sla": "Due",
         "assignee": "Assignee",
-        "status": "Status",
-        "updated": "Updated"
+        "status": "Status"
       },
       "statuses": {
         "new": "New",
@@ -3542,7 +3541,7 @@
       },
       "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all requests.",
       "filters": {
-        "label": "Queue search and filters",
+        "label": "Queue filters",
         "priority": "Priority",
         "status": "Status",
         "assignee": "Assignee",

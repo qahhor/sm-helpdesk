@@ -25,7 +25,7 @@ import { listTags } from '@/modules/hdr/api';
 import { listAssignableStaff, listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
-import { queueColumns, queueSortHeader, queueSummary, WIDE_ONLY_COLUMNS, type QueueColumn } from '@/ui/agent/queue-list';
+import { queueColumns, queueSortHeader, queueSummary, type QueueColumn } from '@/ui/agent/queue-list';
 import { Alert } from '@/ui/components/alert';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Button, buttonVariants } from '@/ui/components/button';
@@ -119,7 +119,6 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const statusCounts = list.statusCounts;
   const countsTotal = statusCounts ? Object.values(statusCounts).reduce((sum, n) => sum + n, 0) : null;
   const total = statusCounts && countsTotal !== null ? (status ? (statusCounts[status] ?? 0) : countsTotal) : null;
-  const wide = (column: QueueColumn) => (WIDE_ONLY_COLUMNS.has(column) ? 'hidden wide:table-cell' : undefined);
   const sortHeader = (column: QueueColumn) => queueSortHeader(column, sort, (next) => href({ sort: next, page: 1 }));
   const anyLabel = t('queues.filters.any');
   const searching = Boolean(filtered || q);
@@ -133,7 +132,6 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
     status: t('queues.columns.status'),
     sla: t('queues.columns.sla'),
     assignee: t('queues.columns.assignee'),
-    updated: t('queues.columns.updated'),
   };
   // Строка итогов (образец 3.15): число строк под номером и темой, P1 под приоритетом, нарушенные под сроком, без
   // исполнителя под исполнителем. Колонки, которой нет в компактном виде, нет и в итогах.
@@ -149,16 +147,24 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
       <input type="hidden" name="queue" value={queue} />
       <ListToolbar
         search={
-          <div className={cn(field, 'min-w-0 flex-1')}>
-            <label htmlFor="queue-q" className={fieldLabel}>
-              {t('queues.search')}
-            </label>
-            <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} />
+          <div className="flex min-w-0 flex-1 flex-wrap items-end gap-3">
+            <div className={cn(field, 'min-w-0 flex-1 basis-64')}>
+              <label htmlFor="queue-q" className={fieldLabel}>
+                {t('queues.search')}
+              </label>
+              <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} />
+            </div>
+            <Button type="submit">{t('queues.show')}</Button>
+            {searching && (
+              <Link href={reset} className="py-2 text-sm text-link underline-offset-2 hover:underline" data-reset-filters="">
+                {c('list.resetFilters')}
+              </Link>
+            )}
           </div>
         }
         filters={
           <>
-            <div className={field}>
+            <div className={cn(field, 'w-24')}>
               <label htmlFor="queue-priority" className={fieldLabel}>
                 {t('queues.filters.priority')}
               </label>
@@ -171,7 +177,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 ))}
               </Select>
             </div>
-            <div className={field}>
+            <div className={cn(field, 'w-36')}>
               <label htmlFor="queue-status" className={fieldLabel}>
                 {t('queues.filters.status')}
               </label>
@@ -184,7 +190,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 ))}
               </Select>
             </div>
-            <div className={field}>
+            <div className={cn(field, 'w-40')}>
               <label htmlFor="queue-assignee" className={fieldLabel}>
                 {t('queues.filters.assignee')}
               </label>
@@ -201,7 +207,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                   ))}
               </Select>
             </div>
-            <div className={field}>
+            <div className={cn(field, 'w-40')}>
               <label htmlFor="queue-channel" className={fieldLabel}>
                 {t('queues.filters.channel')}
               </label>
@@ -215,7 +221,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               </Select>
             </div>
             {(queue === 'all' || tag) && tags.length > 0 && (
-              <div className={field}>
+              <div className={cn(field, 'w-40')}>
                 <label htmlFor="queue-tag" className={fieldLabel}>
                   {t('queues.tag')}
                 </label>
@@ -229,7 +235,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 </Select>
               </div>
             )}
-            <div className={field}>
+            <div className={cn(field, 'w-40')}>
               <label htmlFor="queue-sort" className={fieldLabel}>
                 {t('queues.sort')}
               </label>
@@ -240,14 +246,6 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                   </option>
                 ))}
               </Select>
-            </div>
-            <div className="flex items-center gap-3 self-end">
-              <Button type="submit">{t('queues.show')}</Button>
-              {searching && (
-                <Link href={reset} className="text-sm text-link underline-offset-2 hover:underline" data-reset-filters="">
-                  {c('list.resetFilters')}
-                </Link>
-              )}
             </div>
           </>
         }
@@ -341,7 +339,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         );
       case 'client':
         return (
-          <span className="block max-w-48 truncate" title={row.orgName}>
+          <span className="block max-w-40 truncate" title={row.orgName}>
             {row.orgName}
           </span>
         );
@@ -353,14 +351,12 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         return <SlaBadge phase={row.slaPhase} label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)} />;
       case 'assignee':
         return row.assigneeName ? (
-          <span className="block max-w-40 truncate" title={row.assigneeName}>
+          <span className="block max-w-32 truncate" title={row.assigneeName}>
             {row.assigneeName}
           </span>
         ) : (
           <span className="text-muted-foreground">{t('queues.unassigned')}</span>
         );
-      case 'updated':
-        return <span className="text-secondary-foreground">{d.calendar(row.updatedOn)}</span>;
     }
   };
 
@@ -475,7 +471,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             <THead>
               <tr>
                 {columns.map((column) => (
-                  <Th key={column} sort={sortHeader(column)} className={wide(column)} data-column={column}>
+                  <Th key={column} sort={sortHeader(column)} data-column={column}>
                     {column === 'select' ? <span className="sr-only">{header.select}</span> : header[column]}
                   </Th>
                 ))}
@@ -485,7 +481,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               {list.items.map((row) => (
                 <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
                   {columns.map((column) => (
-                    <Td key={column} className={cn(wide(column), column === 'title' ? 'min-w-48' : 'whitespace-nowrap')}>
+                    <Td key={column} className={column === 'title' ? 'min-w-40' : 'whitespace-nowrap'}>
                       {cell(row, column)}
                     </Td>
                   ))}
@@ -499,7 +495,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                   {t('queues.summary.shown', { count: summary.shown })}
                 </th>
                 {columns.slice(leadSpan).map((column) => (
-                  <Td key={column} className={cn(wide(column), 'whitespace-nowrap')} data-summary={totals[column] ? column : undefined}>
+                  <Td key={column} className="whitespace-nowrap" data-summary={totals[column] ? column : undefined}>
                     {totals[column] ?? ''}
                   </Td>
                 ))}

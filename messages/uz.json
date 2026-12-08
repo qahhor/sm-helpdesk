@@ -3415,8 +3415,7 @@
         "priority": "Us",
         "sla": "Muddat",
         "assignee": "Ijroçi",
-        "status": "Holat",
-        "updated": "Õzgargan"
+        "status": "Holat"
       },
       "statuses": {
         "new": "Yangi",
@@ -3542,7 +3541,7 @@
       },
       "searchedAll": "«{queue}» navbatida heç narsa topilmadi. Barça murojaatlar bõyiça qidiruv kõrsatildi.",
       "filters": {
-        "label": "Navbatda qidiruv va saralaş",
+        "label": "Navbat saralaşi",
         "priority": "Ustuvorlik",
         "status": "Holat",
         "assignee": "Ijroçi",

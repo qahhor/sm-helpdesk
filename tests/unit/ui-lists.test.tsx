@@ -11,7 +11,7 @@ vi.mock('@/i18n/navigation', () => ({
 const { ListPage } = await import('@/ui/components/ListPage');
 const { StatusCounters } = await import('@/ui/components/StatusCounters');
 const { TicketRef } = await import('@/ui/components/TicketRef');
-const { queueColumns, queueSummary, queueSortHeader, WIDE_ONLY_COLUMNS } = await import('@/ui/agent/queue-list');
+const { queueColumns, queueSummary, queueSortHeader } = await import('@/ui/agent/queue-list');
 const { hasQueueFilters, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, searchAllHref, ticketQueueLocation } = await import('@/modules/hdt/queue-href');
 const { queueInput } = await import('@/modules/hdt/input');
 
@@ -90,11 +90,9 @@ test('TicketRef в строке очереди: свой адрес и атри�
 // --- Колонки, итоги, сортировка очереди ---
 
 test('колонки очереди: без пустой колонки предпросмотра; рядом с предпросмотром компактный набор; выбор только у пишущих', () => {
-  expect(queueColumns({ canWrite: true, compact: false })).toEqual(['select', 'number', 'title', 'client', 'priority', 'status', 'sla', 'assignee', 'updated']);
-  expect(queueColumns({ canWrite: false, compact: false })).toEqual(['number', 'title', 'client', 'priority', 'status', 'sla', 'assignee', 'updated']);
+  expect(queueColumns({ canWrite: true, compact: false })).toEqual(['select', 'number', 'title', 'client', 'priority', 'status', 'sla', 'assignee']);
+  expect(queueColumns({ canWrite: false, compact: false })).toEqual(['number', 'title', 'client', 'priority', 'status', 'sla', 'assignee']);
   expect(queueColumns({ canWrite: true, compact: true })).toEqual(['select', 'number', 'title', 'priority', 'status', 'sla']);
-  // "Изменено" только на широком экране: на 1280 ширина остаётся теме.
-  expect([...WIDE_ONLY_COLUMNS]).toEqual(['updated']);
 });
 
 test('строка итогов: показано, P1, срок нарушен, без исполнителя', () => {
@@ -108,13 +106,13 @@ test('строка итогов: показано, P1, срок нарушен, 
   expect(queueSummary([])).toEqual({ shown: 0, urgent: 0, breached: 0, unassigned: 0 });
 });
 
-test('сортировка в заголовке очереди: "Срок" по ближайшему сроку, "Изменено" по последнему изменению, остальные без сортировки', () => {
+test('сортировка в заголовке очереди: "Срок" по ближайшему сроку, остальные колонки без сортировки', () => {
   const href = (sort: string) => `/agent/queues?queue=all&sort=${sort}`;
   expect(queueSortHeader('sla', 'sla', href)).toEqual({ href: href('sla'), direction: 'asc' });
   expect(queueSortHeader('sla', 'updated', href)).toEqual({ href: href('sla'), direction: null });
-  expect(queueSortHeader('updated', 'updated', href)).toEqual({ href: href('updated'), direction: 'desc' });
-  expect(queueSortHeader('updated', 'client_waiting', href)).toEqual({ href: href('updated'), direction: null });
+  expect(queueSortHeader('sla', 'client_waiting', href)).toEqual({ href: href('sla'), direction: null });
   expect(queueSortHeader('title', 'sla', href)).toBeUndefined();
+  expect(queueSortHeader('assignee', 'sla', href)).toBeUndefined();
 });
 
 // --- Отбор очереди в адресе ---

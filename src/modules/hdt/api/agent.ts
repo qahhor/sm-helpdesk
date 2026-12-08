@@ -54,8 +54,6 @@ export type QueueRow = {
   /** Срок наступил (аудит 06.12.2026, С1): ночью до срока в начале дня рабочих минут тоже 0, но срок не нарушен. */
   overdue: boolean;
   snoozedUntil: Date | null;
-  /** Последнее изменение обращения: колонка "Изменено" и сортировка по нему. */
-  updatedOn: Date;
   /** Вернулось из отложенных, и сотрудник с ним ещё ничего не сделал (FR-AG-13). */
   snoozeReturned: boolean;
   clientWaitingSince: Date | null;
@@ -147,7 +145,6 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
         minutesLeft: row.dueOn ? workingMinutesBetween(now, row.dueOn, cal) : null,
         overdue: row.dueOn !== null && row.dueOn.getTime() <= now.getTime(),
         snoozedUntil: row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime() ? row.snoozedUntil : null,
-        updatedOn: new Date(`${row.modifiedKey.slice(0, 23)}Z`),
         snoozeReturned: row.snoozeReturnedOn !== null && row.status !== 'resolved' && row.status !== 'closed',
         clientWaitingSince: row.clientWaitingSince,
         aiHandoffReason: row.aiHandoffReason,

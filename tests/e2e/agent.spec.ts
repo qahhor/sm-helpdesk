@@ -68,7 +68,7 @@ test('обращение у сотрудника открывается из о�
   const description = `Страница агента ${Date.now()}`;
   const number = await clientTicket(browser, description);
   await page.goto(`/ru/agent/queues?queue=all&q=SUP-${number}`);
-  await main(page).getByRole('link', { name: String(number), exact: true }).click();
+  await main(page).getByRole('link', { name: `SUP-${number}`, exact: true }).click();
   // Ссылка из очереди несёт очередь и сортировку: по ним "Отправить и к следующему" (FR-AG-17).
   // Очередь "Все" по умолчанию идёт по последнему изменению: по сроку её не листают (волна 1, задача 2).
   await expect(page).toHaveURL((url) => url.pathname === `/ru/agent/tickets/SUP-${number}`

@@ -78,7 +78,7 @@ test('care и первая линия раздел настроек не вид�
     await signInStaff(page, staffAccount(key));
     // Шестерёнка у care ведёт только в "Каналы", у первой линии её нет.
     const gear = page.getByRole('banner').getByRole('link', { name: 'Настройки' });
-    if (key === 'care') await expect(gear).toHaveAttribute('href', '/ru/agent/settings/channels#groups');
+    if (key === 'care') await expect(gear).toHaveAttribute('href', '/ru/agent/settings/channels?tab=groups');
     else await expect(gear).toHaveCount(0);
     for (const path of ['/ru/agent/settings', '/ru/agent/settings/servers', '/ru/agent/settings/servers/mock'])
       expect((await page.goto(path))!.status(), `${key} ${path}`).toBe(404);

@@ -27,7 +27,7 @@ test('C7: запись и расшифровка звонка - включени
 
   // Администратор включает запись и расшифровку с основанием.
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/settings/channels#pbx-recording');
+  await page.goto('/ru/agent/settings/channels?tab=recording#pbx-recording');
   const section = page.locator('[data-recording-section]');
   await expect(section.locator('[data-recording-state]')).toHaveAttribute('data-recording-state', 'off');
   await section.getByLabel('Хранить ссылки на записи разговоров').check();
@@ -108,7 +108,7 @@ test('C7: запись и расшифровка звонка - включени
   await expect.poll(async () => (await dbRows(`select 1 from hdc_audit_log where action = 'call.transcript_read' and object_id = $1`, [call!.call_id])).length).toBe(1);
 
   // Администратор выключает запись (основание не нужно): кнопок прослушивания и расшифровки звонка больше нет.
-  await page.goto('/ru/agent/settings/channels#pbx-recording');
+  await page.goto('/ru/agent/settings/channels?tab=recording#pbx-recording');
   await page.locator('[data-recording-section]').getByLabel('Хранить ссылки на записи разговоров').uncheck();
   await page.locator('[data-recording-section]').getByRole('button', { name: 'Сохранить' }).click();
   await expect(page.locator('[data-recording-state]')).toHaveAttribute('data-recording-state', 'off');

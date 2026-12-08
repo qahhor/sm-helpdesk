@@ -3213,6 +3213,16 @@
       "channels": {
         "title": "Channels",
         "intro": "Channels customers use to contact support. A disabled channel creates no requests and replies with a link to the portal. WhatsApp and chat appear here once connected.",
+        "tabs": {
+          "label": "Channel types",
+          "accounts": "All channels",
+          "telegram": "Telegram bot",
+          "groups": "Telegram groups",
+          "whatsapp": "WhatsApp",
+          "site": "Website chat",
+          "telephony": "Telephony",
+          "recording": "Call recording"
+        },
         "emptyTitle": "No channels connected",
         "emptyText": "Customers write through the portal, the widget and email.",
         "listLabel": "Contact channels",

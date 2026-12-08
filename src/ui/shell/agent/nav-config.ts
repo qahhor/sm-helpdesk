@@ -97,7 +97,7 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
  */
 export const AGENT_SETTINGS = {
   availableFrom: 'M1',
-  hrefs: { admin: '/agent/settings', care: '/agent/settings/channels#groups' } as Partial<Record<StaffRole, string>>,
+  hrefs: { admin: '/agent/settings', care: '/agent/settings/channels?tab=groups' } as Partial<Record<StaffRole, string>>,
   /** Адрес раздела: по нему шестерёнка отмечается текущей. */
   match: '/agent/settings',
 } as const;

@@ -3213,6 +3213,16 @@
       "channels": {
         "title": "Kanallar",
         "intro": "Mijozlar yordamga yozadigan kanallar. Õçirib qõyilgan kanal murojaat yaratmaydi va mijozga portal havolasini yuboradi. WhatsApp va çat ulanişi bilan şu yerda paydo bõladi.",
+        "tabs": {
+          "label": "Kanal turlari",
+          "accounts": "Barça kanallar",
+          "telegram": "Telegram bot",
+          "groups": "Telegram guruhlari",
+          "whatsapp": "WhatsApp",
+          "site": "Saytdagi çat",
+          "telephony": "Telefoniya",
+          "recording": "Suhbat yozuvi"
+        },
         "emptyTitle": "Kanallar ulanmagan",
         "emptyText": "Mijozlar portal, vidjet va poçta orqali yozadi.",
         "listLabel": "Aloqa kanallari",

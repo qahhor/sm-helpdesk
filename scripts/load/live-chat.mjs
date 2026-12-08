@@ -105,7 +105,7 @@ async function reply(token, text) {
 const created = await fetch(`${data.hubUrl}/api/embed/tickets`, {
   method: 'POST',
   headers: { authorization: `Bearer ${data.tokens[0]}`, 'content-type': 'application/json' },
-  body: JSON.stringify({ description: `Замер потоков чата ${data.run}`, title: `Нагрузка ${data.run}`, type: 'question', impact: 'minor', visibility: 'org', locale: 'ru' }),
+  body: JSON.stringify({ description: `Замер потоков чата ${data.run}`, type: 'question', impact: 'minor', visibility: 'org', locale: 'ru' }),
 });
 if (created.status !== 201) {
   console.error(`Обращение замера не создано: ответ ${created.status}.`);

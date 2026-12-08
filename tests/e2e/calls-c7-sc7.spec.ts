@@ -69,7 +69,8 @@ test('SC7: пропущенный с неизвестного номера, об
       { timeout: 20_000 },
     )
     .not.toBe('');
-  expect((await dbRows(`select 1 from hdc_audit_log where action = 'call.originated' and object_id = $1`, [callId])).length).toBe(1);
+  // Запись аудита пишется следом за строкой звонка, отдельной транзакцией.
+  await expect.poll(async () => (await dbRows(`select 1 from hdc_audit_log where action = 'call.originated' and object_id = $1`, [callId])).length, { timeout: 10_000 }).toBe(1);
 
   // АТС присылает события исходящего звонка: первое присоединяется к строке, завершение пишет событие "звонок".
   const outgoing = `e2e-sc7-out-${stamp}`;

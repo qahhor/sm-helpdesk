@@ -14,7 +14,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
 // раз проверяют политики базы. Адрес вебхука заглушки возвращается только в ответе на создание и показывается один раз.
 
-const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken']);
+const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken', 'warning_required', 'telegram_privacy_off', 'group_bot_admin']);
 
 export type CreateChannelState = { error?: string; created?: { webhookPath: string } };
 
@@ -49,7 +49,8 @@ async function groupAction(done: string, run: (staff: Awaited<ReturnType<typeof 
     await run(staff);
   } catch (error) {
     const code = codeOf(error);
-    outcome = `error=${code === 'forbidden' ? 'group_forbidden' : 'group_unavailable'}`;
+    // Права администратора у бота в группе (веха CA, CH-55): своё объяснение, как их снять.
+    outcome = `error=${code === 'forbidden' ? 'group_forbidden' : code === 'group_bot_admin' ? 'group_bot_admin' : 'group_unavailable'}`;
   }
   redirect(`/${locale}/agent/settings/channels?${outcome}#groups`);
 }
@@ -178,6 +179,7 @@ export async function saveRecordingSettingsAction(form: FormData): Promise<void>
       recording: form.get('recording') === 'on',
       transcription: form.get('transcription') === 'on',
       reason: text(form, 'reason'),
+      warningConfigured: form.get('recordingWarning') === 'on',
       keepDays: text(form, 'keepDays').trim(),
       hosts: text(form, 'hosts'),
     });

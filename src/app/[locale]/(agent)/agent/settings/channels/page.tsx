@@ -30,11 +30,11 @@ const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing']);
 // Итоги телефонии показывает раздел "Телефония" рядом с формой (проверка C6). Итог и ошибки записи и расшифровки
 // (done=recording, at=recording) показывает сам раздел "Запись и расшифровка" у якоря #pbx-recording (проверка C7, И5).
 const PBX_DONE = new Set(['pbx', 'extension']);
-const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required']);
+const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'warning_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
-const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable']);
+const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden', 'group_bot_admin']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off']);
 
 export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.

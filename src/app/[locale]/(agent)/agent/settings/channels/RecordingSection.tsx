@@ -14,6 +14,7 @@ import { saveRecordingSettingsAction } from './actions';
 
 export async function RecordingSection({ staff, done, error }: { staff: StaffContext; done: string | null; error: string | null }) {
   const t = await getTranslations('agent.settings.channels.telephony.recording');
+  const w = await getTranslations('agent.settings.channels.telephony.recordingWarning');
   const settings = await recordingSettings(staff);
   return (
     <section className="flex flex-col gap-3 border-t border-border pt-3" aria-labelledby="pbx-recording" data-recording-section="">
@@ -35,6 +36,18 @@ export async function RecordingSection({ staff, done, error }: { staff: StaffCon
           <input type="checkbox" name="recording" defaultChecked={settings.recording} className="size-5 accent-primary" />
           {t('recording')}
         </label>
+        {/* Отметка о голосовом предупреждении (веха CA, задача Б8; решение 0296, ответ 10): без неё запись не включается. */}
+        {!settings.recording && (
+          <div className="flex flex-col gap-1" data-recording-warning="">
+            <label className="inline-flex min-h-control items-center gap-3 text-sm">
+              <input type="checkbox" name="recordingWarning" aria-describedby="rec-warning-hint" className="size-5 accent-primary" />
+              {w('label')}
+            </label>
+            <p id="rec-warning-hint" className="text-xs text-muted-foreground">
+              {w('hint')}
+            </p>
+          </div>
+        )}
         <label className="inline-flex min-h-control items-center gap-3 text-sm">
           <input type="checkbox" name="transcription" defaultChecked={settings.transcription} aria-describedby="rec-transcription-hint" className="size-5 accent-primary" />
           {t('transcription')}

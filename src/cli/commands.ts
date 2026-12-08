@@ -67,6 +67,13 @@ const HELP = `Использование: hub <команда> [ключи]
       Проверить связь с сервером: документ discovery, адреса входа, ключи и PKCE S256.
       Код завершения 1, если найдены проблемы.
 
+  load:prepare --streams <число> --server <код сервера> --out <файл>
+      Данные для замера потоков чата (веха CA, scripts/load/live-chat.mjs): организация "Нагрузка", клиенты, общее
+      обращение и токены виджета (живут 15 минут) в файл. Только staging и локальный стенд.
+
+  load:cleanup --server <код сервера>
+      Выключить организации нагрузки сервера и их членства: токены перестают действовать. Обращения остаются.
+
   telegram:info
       Включён ли бот и его имя в Telegram.
 
@@ -207,6 +214,8 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
     options: { code: { type: 'string' }, 'key-mode': { type: 'string' }, 'jwks-url': { type: 'string' }, 'embed-origins': { type: 'string' } },
     required: ['code', 'key-mode'],
   },
+  'load:prepare': { options: { streams: { type: 'string' }, server: { type: 'string' }, out: { type: 'string' } }, required: ['streams', 'server', 'out'] },
+  'load:cleanup': { options: { server: { type: 'string' } }, required: ['server'] },
   'telegram:info': { options: {}, required: [] },
   'telegram:connect': { options: {}, required: [] },
   'telegram:poll': { options: { once: { type: 'boolean' } }, required: [] },
@@ -658,6 +667,40 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         else if (result.status === 'exists') io.out(`Отбор ${result.cycle} уже есть, ничего не изменено.`);
         return 0;
       }
+      case 'load:prepare':
+      case 'load:cleanup': {
+        const load = await import('@/modules/hdu/api/load');
+        // Веха CA, CA-S5: в production данные нагрузки не создаются и не меняются.
+        if (!load.loadStandAllowed(io.env)) {
+          io.err('Команды нагрузки работают только на staging и на локальном стенде.');
+          return 1;
+        }
+        if (command === 'load:cleanup') {
+          io.out(`Выключено организаций нагрузки: ${await load.cleanupLoadClients(text('server'))}.`);
+          return 0;
+        }
+        const streams = Number(text('streams'));
+        if (!Number.isInteger(streams) || streams < 1 || streams > load.LOAD_STREAMS_MAX) throw new UsageError(`Число потоков --streams: целое от 1 до ${load.LOAD_STREAMS_MAX}.`);
+        const runId = new Date().toISOString().replace(/[^0-9]/g, '').slice(0, 14);
+        const prepared = await load.prepareLoadClients({ serverCode: text('server'), streams, runId });
+        if ('error' in prepared) {
+          io.err(prepared.error === 'widget_off' ? 'У сервера не включён виджет или не задан EMBED_TOKEN_SECRET.' : 'Сервер Smartup не найден или выключен.');
+          return 1;
+        }
+        // Общее обращение организации: все клиенты нагрузки подписываются на него и видят сообщения друг друга.
+        const { createTicket } = await import('@/modules/hdt/api');
+        const first = prepared.clients[0]!;
+        const ticket = await createTicket(
+          { actor: { type: 'client', userId: first.userId, orgId: prepared.orgId, orgRole: 'client_user' } },
+          { description: `Замер потоков чата ${runId}`, title: `Нагрузка ${runId}`, type: 'question', impact: 'minor', visibility: 'org', locale: 'ru' },
+        );
+        const hubUrl = io.env.HUB_URL ?? '';
+        await writeFile(text('out'), `${JSON.stringify({ hubUrl, ticket: `SUP-${ticket.number}`, tokens: prepared.clients.map((c) => c.token) }, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+        // Токены только в файле: вывод команды попадает в журнал оболочки.
+        io.out(`Нагрузка ${runId}: клиентов ${streams}, обращение SUP-${ticket.number}, токены в ${text('out')} (живут 15 минут).`);
+        io.out(`Замер: node scripts/load/live-chat.mjs --file ${text('out')}`);
+        return 0;
+      }
       case 'telegram:info': {
         const info = await telegramInfo();
         io.out(info.enabled ? `Бот включён: @${info.username}` : 'Бот выключен: TELEGRAM_BOT_TOKEN не задан.');
@@ -673,7 +716,13 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           return 1;
         }
         const { reconnectTelegramFromConsole } = await import('@/modules/hdh/api/poll');
-        if (!(await reconnectTelegramFromConsole(io.env.HUB_URL ?? ''))) {
+        const reconnected = await reconnectTelegramFromConsole(io.env.HUB_URL ?? '');
+        if (reconnected === 'privacy_off') {
+          // Веха CA, CH-55: бот с выключенным режимом приватности читал бы все сообщения групп.
+          io.err('Бот не переподключён: у бота выключен режим приватности в группах. Откройте @BotFather, отправьте /setprivacy, выберите бота и нажмите Enable, затем повторите команду.');
+          return 1;
+        }
+        if (reconnected !== 'connected') {
           io.err('Бот не подключён: подключите его на экране "Настройки > Каналы".');
           return 1;
         }

@@ -108,11 +108,11 @@ test('настройки: только admin со свежим входом; в�
   await expect(saveRecordingSettings(admin, { recording: true, transcription: false, reason: '', keepDays: 365, hosts: '' })).rejects.toMatchObject({ code: 'reason_required' });
   await expect(saveRecordingSettings(admin, { recording: false, transcription: true, reason: ' ', keepDays: 365, hosts: '' })).rejects.toMatchObject({ code: 'reason_required' });
   expect(await auditCount('channel.recording_changed')).toBe(0);
-  await saveRecordingSettings(admin, { recording: true, transcription: true, reason: 'Заключение юриста N 12 от 08.12.2026', keepDays: 180, hosts: 'records.onpbx.ru, cdn.onpbx.ru' });
+  await saveRecordingSettings(admin, { recording: true, transcription: true, reason: 'Заключение юриста N 12 от 08.12.2026', warningConfigured: true, keepDays: 180, hosts: 'records.onpbx.ru, cdn.onpbx.ru' });
   expect(await recordingSettings(admin)).toMatchObject({ recording: true, transcription: true, keepDays: 180, hosts: ['records.onpbx.ru', 'cdn.onpbx.ru'] });
   const audit = (await pools.root.query(`select action, object_type, diff from hdc_audit_log where action in ('channel.recording_changed', 'channel.transcription_changed') order by action`)).rows;
   expect(audit).toEqual([
-    { action: 'channel.recording_changed', object_type: 'setting', diff: { on: true, reason: 'Заключение юриста N 12 от 08.12.2026' } },
+    { action: 'channel.recording_changed', object_type: 'setting', diff: { on: true, reason: 'Заключение юриста N 12 от 08.12.2026', warningConfigured: true } },
     { action: 'channel.transcription_changed', object_type: 'setting', diff: { on: true, reason: 'Заключение юриста N 12 от 08.12.2026' } },
   ]);
   // Сохранение без изменений не пишет второй записи; выключение без основания разрешено и пишется.
@@ -125,4 +125,26 @@ test('настройки: только admin со свежим входом; в�
   // Неверные значения: срок вне пределов, узел не имя.
   await expect(saveRecordingSettings(admin, { recording: false, transcription: false, reason: '', keepDays: 5, hosts: '' })).rejects.toMatchObject({ code: 'invalid_input' });
   await expect(saveRecordingSettings(admin, { recording: false, transcription: false, reason: '', keepDays: 365, hosts: 'https://evil.example/x' })).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+// Веха CA, поток Б, задача Б8 (решение 0296, ответ 10; план CA, решение 11): запись включается только с отметкой
+// "предупреждение о записи настроено в АТС". Отметка попадает в запись аудита channel.recording_changed.
+test('Б8: включение записи без отметки о предупреждении отказано, с отметкой проходит, отметка в журнале аудита', async () => {
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  const reason = 'Заключение юриста N 12 от 08.12.2026';
+  await expect(saveRecordingSettings(admin, { recording: true, transcription: false, reason, keepDays: 365, hosts: '' })).rejects.toMatchObject({ code: 'warning_required' });
+  await expect(saveRecordingSettings(admin, { recording: true, transcription: false, reason, warningConfigured: false, keepDays: 365, hosts: '' })).rejects.toMatchObject({ code: 'warning_required' });
+  expect(await auditCount('channel.recording_changed')).toBe(0);
+  expect(await recordingSettings(admin)).toMatchObject({ recording: false });
+  // Расшифровка без записи отметки не требует: голос АТС предупреждает о записи, а не о расшифровке.
+  await saveRecordingSettings(admin, { recording: false, transcription: true, reason, keepDays: 365, hosts: '' });
+  await saveRecordingSettings(admin, { recording: true, transcription: true, reason, warningConfigured: true, keepDays: 365, hosts: '' });
+  expect(await recordingSettings(admin)).toMatchObject({ recording: true, transcription: true });
+  const audit = (await pools.root.query(`select diff from hdc_audit_log where action = 'channel.recording_changed'`)).rows;
+  expect(audit).toEqual([{ diff: { on: true, reason, warningConfigured: true } }]);
+  // Сохранение уже включённой записи и выключение отметки не требуют.
+  await saveRecordingSettings(admin, { recording: true, transcription: true, reason: '', keepDays: 200, hosts: '' });
+  await saveRecordingSettings(admin, { recording: false, transcription: false, reason: '', keepDays: 200, hosts: '' });
+  expect(await auditCount('channel.recording_changed')).toBe(2);
 });

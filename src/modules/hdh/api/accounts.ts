@@ -5,7 +5,7 @@ import { getEnv } from '@/env';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
 import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
 import { testChannelEnabled } from '../adapters/test';
-import { type AccountRow, createSiteChatAccountTx, createTestAccountTx, createWhatsAppAccountTx, listAccounts, newWebhookKey, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
+import { type AccountRow, createSiteChatAccountTx, createTestAccountTx, createWhatsAppAccountTx, listAccounts, newWebhookKey, refuseTelegramConnectTx, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
 import { telegramCommandMenus } from '../notice-text';
 import { HdhError } from '../error';
 import { ACCOUNT_STATUSES } from '../pref';
@@ -48,14 +48,23 @@ export async function channelAccounts(ctx: StaffContext): Promise<{ accounts: Ac
 /**
  * Вебхук бота на новый ключ и меню команд на трёх языках (план C1, решение 1). Вебхук ставится до записи ключа: если
  * Telegram не ответил, прежний ключ продолжает работать. Между ответом Telegram и записью ключа событие получает 404,
- * и Telegram повторит его доставку.
+ * и Telegram повторит его доставку. Бот с выключенным режимом приватности в группах не подключается (веха CA, CH-55):
+ * отказ в журнале аудита, вебхук не ставится.
  */
-async function pointTelegram(save: (input: { username: string; webhookKey: string }) => Promise<{ accountId: string } | null>): Promise<{ accountId: string } | null> {
+async function pointTelegram(
+  save: (input: { username: string; webhookKey: string }) => Promise<{ accountId: string } | null>,
+  refuse: (input: { username: string; reason: 'privacy_off' }) => Promise<void>,
+): Promise<{ accountId: string } | null> {
   const bot = getTelegramBot();
   if (!bot.enabled) throw new HdhError('telegram_off');
   const webhookKey = newWebhookKey();
   try {
-    const { username } = await bot.getMe();
+    // Свежий ответ: администратор мог только что включить режим у BotFather.
+    const { username, canReadAllGroupMessages } = await bot.getMe({ fresh: true });
+    if (canReadAllGroupMessages === true) {
+      await refuse({ username, reason: 'privacy_off' });
+      throw new HdhError('telegram_privacy_off');
+    }
     const url = `${getEnv().HUB_URL}/api/webhooks/channels/${webhookKey}`;
     // Портал на этой машине (http) и настоящий Telegram: вебхук не поставить, бот подключается без него, обновления
     // забирает hub telegram:poll (только вне production; решение 0264). На сервере адрес https, вебхук ставится всегда.
@@ -74,7 +83,10 @@ async function pointTelegram(save: (input: { username: string; webhookKey: strin
 /** Кнопка "Подключить Telegram" на экране "Каналы": новый аккаунт бота или новый ключ подключённого. */
 export async function connectTelegram(ctx: StaffContext): Promise<{ accountId: string }> {
   requireFreshAdmin(ctx);
-  const saved = await pointTelegram((input) => saveTelegramAccountTx(ctx.actor, input));
+  const saved = await pointTelegram(
+    (input) => saveTelegramAccountTx(ctx.actor, input),
+    (input) => refuseTelegramConnectTx(ctx.actor, input),
+  );
   if (!saved) throw new HdhError('not_found');
   return saved;
 }

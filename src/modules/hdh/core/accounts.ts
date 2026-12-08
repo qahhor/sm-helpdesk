@@ -88,6 +88,40 @@ export async function saveTelegramAccountTx(actor: StaffActor | SystemActor, inp
 }
 
 /**
+ * Отказ подключить бота (веха CA, CH-55, решение 0312): режим приватности в группах выключен. Запись в журнал аудита
+ * под актором того, кто подключал (администратор кнопкой или система командой консоли). Токена бота в записи нет.
+ */
+export async function refuseTelegramConnectTx(actor: StaffActor | SystemActor, input: { username: string; reason: 'privacy_off' }): Promise<void> {
+  await withActor(actor, async (tx) => {
+    const current = (await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1))[0];
+    await writeAudit(tx, {
+      action: 'channel.connect_refused',
+      objectType: 'channel_account',
+      ...(current ? { objectId: current.accountId } : {}),
+      diff: { kind: 'telegram_bot', reason: input.reason, name: `@${input.username}`.slice(0, 100) },
+    });
+  });
+}
+
+/** Пометки ежедневной проверки бота в настройках аккаунта (веха CA, CH-55): режим приватности и время проверки. */
+export type TelegramCheckMark = { privacyOff: boolean; checkedOn: Date | null };
+
+export function telegramCheckMarkOf(config: Record<string, unknown>): TelegramCheckMark {
+  const at = typeof config.privacyCheckedOn === 'string' ? new Date(config.privacyCheckedOn) : null;
+  return { privacyOff: config.privacyOff === true, checkedOn: at && !Number.isNaN(at.getTime()) ? at : null };
+}
+
+/** Итог ежедневной проверки в настройках аккаунта бота. Переподключение кнопкой переписывает настройки и снимает пометку. */
+export async function saveTelegramCheckTx(system: SystemActor, accountId: string, mark: { privacyOff: boolean; checkedOn: Date }): Promise<void> {
+  await withActor(system, (tx) =>
+    tx
+      .update(channelAccounts)
+      .set({ config: sql`${channelAccounts.config} || ${JSON.stringify({ privacyOff: mark.privacyOff, privacyCheckedOn: mark.checkedOn.toISOString() })}::jsonb` })
+      .where(and(eq(channelAccounts.accountId, accountId), eq(channelAccounts.kind, 'telegram_bot'))),
+  );
+}
+
+/**
  * Аккаунт чата на сайте (веха C4, CH-20; план C4, решение 10): один на портал (hdh_accounts_u3), создаёт администратор.
  * Ключ вебхука каналу не нужен (посетитель пишет через /api/chat/*), но колонка обязательна: случайный ключ, который
  * никому не показывается. Уже есть: null.

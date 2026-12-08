@@ -91,6 +91,61 @@ export async function setGroupOrgTx(actor: StaffActor, system: SystemActor, inpu
   return true;
 }
 
+/**
+ * Группа для проверки перед привязкой (веха CA, CH-55): идентификатор чата в Telegram, вид аккаунта, состояние и
+ * пометка о правах администратора по последнему событию участия. Нет такой группы: null.
+ */
+export async function groupForBindTx(actor: StaffActor, threadId: string): Promise<{ externalId: string; accountKind: string; status: string; botAdmin: boolean } | null> {
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select({ externalId: channelThreads.externalId, accountKind: channelAccounts.kind, status: channelThreads.status, settings: channelThreads.settings })
+      .from(channelThreads)
+      .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
+      .where(and(eq(channelThreads.threadId, threadId), eq(channelThreads.kind, 'group')))
+      .limit(1),
+  );
+  return row ? { externalId: row.externalId, accountKind: row.accountKind, status: row.status, botAdmin: row.settings.botAdmin === true } : null;
+}
+
+/**
+ * Отказ привязать группу (веха CA, CH-55, решение 0312): у бота права администратора. Пометка botAdmin ставится по
+ * ответу Telegram, запись в журнал аудита в той же транзакции. Привязка не меняется.
+ */
+export async function refuseGroupBindTx(actor: StaffActor, input: { threadId: string; orgId: string }): Promise<void> {
+  await withActor(actor, async (tx) => {
+    await tx
+      .update(channelThreads)
+      .set({ settings: sql`${channelThreads.settings} || '{"botAdmin": true}'::jsonb` })
+      .where(and(eq(channelThreads.threadId, input.threadId), eq(channelThreads.kind, 'group')));
+    await writeAudit(tx, { action: 'channel.group_refused', objectType: 'channel_thread', objectId: input.threadId, diff: { reason: 'bot_admin', orgId: input.orgId } });
+  });
+}
+
+/** Действующие группы аккаунта бота для ежедневной проверки прав (веха CA, CH-55): не больше 1000. */
+export async function activeGroupsTx(system: SystemActor, accountId: string): Promise<{ threadId: string; externalId: string; botAdmin: boolean }[]> {
+  const rows = await withActor(system, (tx) =>
+    tx
+      .select({ threadId: channelThreads.threadId, externalId: channelThreads.externalId, settings: channelThreads.settings })
+      .from(channelThreads)
+      .where(and(eq(channelThreads.accountId, accountId), eq(channelThreads.kind, 'group'), eq(channelThreads.status, 'active')))
+      .orderBy(channelThreads.createdOn)
+      .limit(1000),
+  );
+  return rows.map((r) => ({ threadId: r.threadId, externalId: r.externalId, botAdmin: r.settings.botAdmin === true }));
+}
+
+/** Пометка о правах администратора по ответу Telegram (ежедневная проверка): меняются только изменившиеся группы. */
+export async function setGroupBotAdminTx(system: SystemActor, changes: { threadId: string; botAdmin: boolean }[]): Promise<void> {
+  if (changes.length === 0) return;
+  await withActor(system, async (tx) => {
+    for (const change of changes)
+      await tx
+        .update(channelThreads)
+        .set({ settings: sql`${channelThreads.settings} || ${JSON.stringify({ botAdmin: change.botAdmin })}::jsonb` })
+        .where(and(eq(channelThreads.threadId, change.threadId), eq(channelThreads.kind, 'group')));
+  });
+}
+
 /** Язык бота в группе (план C2, решение 8). */
 export async function setGroupLangTx(actor: StaffActor, input: { threadId: string; lang: Locale }): Promise<boolean> {
   return withActor(actor, async (tx) => {

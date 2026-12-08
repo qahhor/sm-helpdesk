@@ -1942,7 +1942,9 @@
             "group_changed": "Guruhdagi bot tili õzgartirildi",
             "extension_set": "Xodimning içki raqami belgilandi",
             "recording_changed": "Suhbatlarni yoziş yoqildi yoki õçirib qõyildi",
-            "transcription_changed": "Maşina matnga aylantirişi yoqildi yoki õçirib qõyildi"
+            "transcription_changed": "Maşina matnga aylantirişi yoqildi yoki õçirib qõyildi",
+            "connect_refused": "Telegram botini ulaş rad etildi: maxfiylik rejimi õçirilgan",
+            "group_refused": "Telegram guruhini boğlaş rad etildi: botda administrator huquqlari bor"
           },
           "audit": {
             "exported": "Audit jurnali CSV ga yuklab olindi"
@@ -3200,7 +3202,9 @@
           "whatsapp_unavailable": "WhatsApp javob bermadi. Keyinroq qayta urinib kõring.",
           "pbx_off": "ATS ulanmagan.",
           "extension_taken": "Bu içki raqam boşqa xodimda.",
-          "reason_required": "Asosni kiriting: yurist xulosasining raqami va sanasi."
+          "reason_required": "Asosni kiriting: yurist xulosasining raqami va sanasi.",
+          "warning_required": "Yozib oliş haqidagi ogohlantiriş ATSda sozlanganini belgilang: usiz yozib oliş yoqilmaydi.",
+          "telegram_privacy_off": "Bot ulanmadi: botda guruhlardagi maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqigan bõlardi. @BotFather ni oçing, /setprivacy yuboring, botni tanlang va Enable tugmasini bosing. Sõng botni qayta ulang."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3268,7 +3272,8 @@
           },
           "errors": {
             "group_unavailable": "Guruh allaqaçon boğlangan, bot undan olib taşlangan yoki taşkilot mos emas. Sahifani yangilang.",
-            "group_forbidden": "Guruhlarni yordam xodimlari va administrator boğlaydi."
+            "group_forbidden": "Guruhlarni yordam xodimlari va administrator boğlaydi.",
+            "group_bot_admin": "Guruh boğlanmadi: botda bu guruhda administrator huquqlari bor. Ularni Telegramdagi guruh sozlamalarida olib taşlang va qayta urinib kõring."
           }
         },
         "confirmDisableTitle": "{name} kanali õçirib qõyilsinmi?",
@@ -3375,9 +3380,16 @@
             "hostsHint": "ATS yozuvlarni beradigan uzellar nomlari vergul bilan, ATS domenidan taşqari. Tinglaş faqat şu uzellarda oçiladi.",
             "save": "Saqlaş"
           },
-          "recordingWarning": {}
+          "recordingWarning": {
+            "label": "Yozib oliş haqidagi ogohlantiriş ATSda sozlangan",
+            "hint": "Yozib olişni yoqişda majburiy: mijoz qõnğiroq boşida ogohlantirişni eşitadi. Salomlaşuv matni uç tilda: kanallarni işga tuşiriş rõyxati, 7-bõlim."
+          }
         },
-        "privacy": {}
+        "privacy": {
+          "accountOff": "Kunlik tekşiruv: botda maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqiy oladi. Rejimni @BotFather da yoqing (/setprivacy, Enable). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan.",
+          "groupsAdmin": "Kunlik tekşiruv: botda guruhlarda administrator huquqlari bor ({count}). Ularni şu guruhlar sozlamalarida olib taşlang.",
+          "checkedOn": "Oxirgi tekşiruv: {date}."
+        }
       }
     },
     "queues": {
@@ -4168,7 +4180,19 @@
       },
       "phoneMatched": "Raqam mos keldi, şaxs tasdiqlanmagan",
       "voiceTranscript": "Matn",
-      "channelIcon": {}
+      "channelIcon": {
+        "label": "Kanal: {channel}",
+        "portal": "portal",
+        "widget_web": "saytdagi vidjet",
+        "widget_mobile": "mobil ilovadagi vidjet",
+        "email": "poçta",
+        "telegram": "Telegram",
+        "whatsapp": "WhatsApp",
+        "chat": "çat",
+        "phone": "telefon",
+        "staff": "mijoz nomidan xodim",
+        "test": "kanal zagluşkasi"
+      }
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",
@@ -8503,7 +8527,7 @@
         "connect": "«{title}» guruhi taşkilotga boğlanişini kutmoqda. Kanallar ekranini oçing va taşkilotni tanlang. Guruhni yordam xodimi yoki administrator boğlaşi mumkin.",
         "connectButton": "Kanallar ekranini oçiş",
         "connectSent": "Boğlaş havolasi bot bilan şaxsiy suhbatga yuborildi. Agar u kelmagan bõlsa, bot bilan suhbatni oçing, «Boşlaş» tugmasini bosing va /connect buyruğini qayta yuboring.",
-        "linked": "Çat {org} taşkiloti uçun Smartup yordam xizmatiga ulandi. Murojaat yaratiş uçun xabarga {command} buyruği bilan javob bering yoki botni eslating.",
+        "linked": "Çat {org} taşkiloti uçun Smartup yordam xizmatiga ulandi. Murojaat yaratiş uçun xabarga {command} buyruği bilan javob bering yoki botni eslating. Smartup yordam xizmati bu yerda faqat şu bot orqali yozadi.",
         "unlinked": "Çat Smartup yordam xizmatidan uzildi. Bu çatdagi murojaatlar bõyiça javoblar endi bu yerga kelmaydi, ularni portalda õqiş mumkin.",
         "resolved": "SUP-{number} murojaati hal qilindi.",
         "closed": "SUP-{number} murojaati yopildi.",

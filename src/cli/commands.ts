@@ -68,8 +68,8 @@ const HELP = `Использование: hub <команда> [ключи]
       Код завершения 1, если найдены проблемы.
 
   load:prepare --streams <число> --server <код сервера> --out <файл>
-      Данные для замера потоков чата (веха CA, scripts/load/live-chat.mjs): организация "Нагрузка", клиенты, общее
-      обращение и токены виджета (живут 15 минут) в файл. Только staging и локальный стенд.
+      Данные для замера потоков чата (веха CA, scripts/load/live-chat.mjs): организация "Нагрузка", клиенты и
+      токены виджета (живут 15 минут) в файл. Только staging и локальный стенд.
 
   load:cleanup --server <код сервера>
       Выключить организации нагрузки сервера и их членства: токены перестают действовать. Обращения остаются.
@@ -687,17 +687,12 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           io.err(prepared.error === 'widget_off' ? 'У сервера не включён виджет или не задан EMBED_TOKEN_SECRET.' : 'Сервер Smartup не найден или выключен.');
           return 1;
         }
-        // Общее обращение организации: все клиенты нагрузки подписываются на него и видят сообщения друг друга.
-        const { createTicket } = await import('@/modules/hdt/api');
-        const first = prepared.clients[0]!;
-        const ticket = await createTicket(
-          { actor: { type: 'client', userId: first.userId, orgId: prepared.orgId, orgRole: 'client_user' } },
-          { description: `Замер потоков чата ${runId}`, title: `Нагрузка ${runId}`, type: 'question', impact: 'minor', visibility: 'org', locale: 'ru' },
-        );
+        // Общее обращение организации создаёт сам скрипт замера первым токеном (POST /api/embed/tickets): модуль
+        // обращений в сборку команды не входит, иначе в неё попала бы библиотека входа.
         const hubUrl = io.env.HUB_URL ?? '';
-        await writeFile(text('out'), `${JSON.stringify({ hubUrl, ticket: `SUP-${ticket.number}`, tokens: prepared.clients.map((c) => c.token) }, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+        await writeFile(text('out'), `${JSON.stringify({ hubUrl, run: runId, tokens: prepared.clients.map((c) => c.token) }, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
         // Токены только в файле: вывод команды попадает в журнал оболочки.
-        io.out(`Нагрузка ${runId}: клиентов ${streams}, обращение SUP-${ticket.number}, токены в ${text('out')} (живут 15 минут).`);
+        io.out(`Нагрузка ${runId}: клиентов ${streams}, токены в ${text('out')} (живут 15 минут).`);
         io.out(`Замер: node scripts/load/live-chat.mjs --file ${text('out')}`);
         return 0;
       }

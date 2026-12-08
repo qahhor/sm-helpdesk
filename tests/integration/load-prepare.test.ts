@@ -9,7 +9,8 @@ import { pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Веха CA, поток Б, задача Б5 (план CA, решение 16; строка CA-S5): данные для замера 500 потоков чата на staging.
-// hub load:prepare создаёт тестовую организацию с пометкой "нагрузка", клиентов, общее обращение и токены виджета,
+// hub load:prepare создаёт тестовую организацию с пометкой "нагрузка", клиентов и токены виджета (общее обращение
+// создаёт скрипт замера),
 // hub load:cleanup выключает организацию и членства: токены перестают действовать. Обращения не удаляются (удаление
 // обращений требует отдельного согласования политик RLS, решение 0296, ответ 7; решение 0312). Обе команды отказывают
 // вне staging и локального стенда: в production данных не создаётся.
@@ -60,10 +61,10 @@ test('load:prepare создаёт организацию "нагрузка", к�
   expect(await runCli(['load:prepare', '--streams', '0', '--server', f.server.code, '--out', out], fakeIo(local).io)).toBe(2);
   const prepare = fakeIo(local);
   expect(await runCli(['load:prepare', '--streams', '3', '--server', f.server.code, '--out', out], prepare.io)).toBe(0);
-  const file = JSON.parse(readFileSync(out, 'utf8')) as { hubUrl: string; ticket: string; tokens: string[] };
+  const file = JSON.parse(readFileSync(out, 'utf8')) as { hubUrl: string; run: string; tokens: string[] };
   expect(file.hubUrl).toBe(HUB);
   expect(file.tokens).toHaveLength(3);
-  expect(file.ticket).toMatch(/^SUP-\d+$/);
+  expect(file.run).toMatch(/^\d{14}$/);
   // Токены в вывод команды не попадают: только в файл.
   expect(prepare.lines.join('\n')).not.toContain(file.tokens[0]);
   const [org, ...more] = await loadOrgs();
@@ -71,8 +72,6 @@ test('load:prepare создаёт организацию "нагрузка", к�
   expect(org).toMatchObject({ state: 'active' });
   expect(org.name).toContain('Нагрузка');
   expect((await pools.root.query(`select count(*)::int as n from hdu_memberships where org_id = $1 and state = 'active'`, [org.org_id])).rows[0].n).toBe(3);
-  // Общее обращение организации для замера: все клиенты нагрузки видят его.
-  expect((await pools.root.query(`select visibility, status from hdt_tickets where number = $1`, [Number(file.ticket.slice(4))])).rows[0]).toMatchObject({ visibility: 'org' });
   for (const token of file.tokens) expect((await chatView(token)).status).toBe(200);
 
   const cleanup = fakeIo(local);

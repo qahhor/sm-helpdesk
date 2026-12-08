@@ -2,7 +2,8 @@
 // ТЗ 19.20: доставка не позже 2 секунд в 95% случаев при 500 потоках, ни одной ошибки). Только Node, без пакетов.
 //
 // Данные готовит команда сервера: hub load:prepare --streams 500 --server <код> --out tokens.json (организация
-// "Нагрузка", клиенты, общее обращение и токены виджета, токены живут 15 минут). Скрипт открывает по потоку событий
+// "Нагрузка", клиенты и токены виджета, токены живут 15 минут). Скрипт создаёт первым токеном общее обращение
+// организации (POST /api/embed/tickets, видимость "организация"), открывает по потоку событий
 // (GET /api/stream?topic=ticket) на каждый токен через публичный адрес (Caddy и Cloudflare на staging), ждёт события
 // ready у всех, затем раунд за раундом отправляет ответ в общее обращение (POST /api/embed/tickets/<номер>, токен
 // по кругу) и считает, через сколько миллисекунд событие changed пришло в каждый поток. После замера:
@@ -20,7 +21,7 @@ if (!values.file) {
   console.error('Не задан --file: файл от hub load:prepare.');
   process.exit(2);
 }
-/** @type {{ hubUrl: string; ticket: string; tokens: string[] }} */
+/** @type {{ hubUrl: string; run: string; tokens: string[]; ticket?: string }} */
 const data = JSON.parse(readFileSync(values.file, 'utf8'));
 const ROUNDS = Math.max(1, Number(values.rounds));
 const PAUSE_MS = Math.max(200, Number(values.pause));
@@ -100,6 +101,17 @@ async function reply(token, text) {
   if (!response.ok) errors.push(`ответ: ${response.status}`);
 }
 
+// Общее обращение организации нагрузки: все клиенты видят его и подписываются на него.
+const created = await fetch(`${data.hubUrl}/api/embed/tickets`, {
+  method: 'POST',
+  headers: { authorization: `Bearer ${data.tokens[0]}`, 'content-type': 'application/json' },
+  body: JSON.stringify({ description: `Замер потоков чата ${data.run}`, title: `Нагрузка ${data.run}`, type: 'question', impact: 'minor', visibility: 'org', locale: 'ru' }),
+});
+if (created.status !== 201) {
+  console.error(`Обращение замера не создано: ответ ${created.status}.`);
+  process.exit(1);
+}
+data.ticket = `SUP-${(await created.json()).number}`;
 console.log(`Потоков ${streams}, раундов ${ROUNDS}, адрес ${data.hubUrl}, обращение ${data.ticket}.`);
 data.tokens.forEach((token, index) => void openStream(token, index));
 await until(() => ready === streams, 30_000);

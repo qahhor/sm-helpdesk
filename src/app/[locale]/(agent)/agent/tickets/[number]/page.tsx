@@ -1,37 +1,35 @@
 import type { Metadata } from 'next';
-import { callFromTicketAction } from '../../calls/actions';
 import { callbackNumberOf, canCallFromTicket } from '@/modules/hdh/api/calls';
 import { mediaAccess } from '@/modules/hdh/api/recordings';
 import { CallMediaBlock } from './CallMediaBlock';
-import { Suspense } from 'react';
+import { Fragment, type ReactNode, Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { renderTemplate } from '@/modules/hdr/api';
-import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, queueReturnHref, TRANSFER_REASONS } from '@/modules/hdt/api';
+import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, PRIORITIES, queueReturnHref, TICKET_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { Alert } from '@/ui/components/alert';
+import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { FocusNotice } from '@/ui/components/FocusNotice';
-import { Button } from '@/ui/components/button';
-import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Skeleton } from '@/ui/components/skeleton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { acceptOf } from '@/ui/ticket-status';
-import { inviteSenderAction } from './actions';
+import { acceptOf, priorityText } from '@/ui/ticket-status';
+import { assignAction, moduleAction, priorityAction, typeAction } from './actions';
 import { AiBlock } from './AiBlock';
+import { AutoSaveSelect, type FieldLabels } from './AutoSaveSelect';
 import { Composer } from './Composer';
 import { DevTaskBlock } from './DevTaskBlock';
 import { MacroMenu } from './MacroMenu';
-import { MergeDialog } from './MergeDialog';
 import { PresenceBar } from './PresenceBar';
+import { PriorityField } from './PriorityField';
 import { LiveRefresh } from '@/ui/realtime/LiveRefresh';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { SeenMark } from './SeenMark';
-import { ReturnDialog } from './ReturnDialog';
-import { TicketControls } from './TicketControls';
+import { SideBlock } from './SideBlock';
 import { KnownProblemBlock } from './KnownProblemBlock';
 import { KnowledgeMark, KnowledgeMarkReminder } from './KnowledgeMark';
 import { CodeKnowledgeBlock } from './CodeKnowledgeBlock';
@@ -39,17 +37,20 @@ import { SolutionBlock } from './SolutionBlock';
 import { RelatedSolutions } from './RelatedSolutions';
 import { SimilarTickets } from './SimilarTickets';
 import { loadTicketPage, readAgentTicket, type TicketPageSearch } from './loader';
+import { TicketHeaderActions } from './TicketHeaderActions';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
 import { TicketTimeline } from './Timeline';
-import { RegulationBlock } from './RegulationBlock';
-import { TransferDialog } from './TransferDialog';
+import { canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey } from './ticket-layout';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { TicketRef } from '@/ui/components/TicketRef';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // Обращение у сотрудника (раздел 8.4 "Обращение у агента", FR-AG-04, FR-AG-05, UX-A-14, UX-A-15).
-// Слева переписка с заметками и историей, справа клиент, сроки, контекст. Новое с прошлого визита отмечено.
+// Шапка из двух строк с действиями (план U1, решение 5; решение 0300): номер и тема, под ними статус, приоритет,
+// срок и исполнитель. Слева полоса состояния, переписка с заметками и историей и поле ответа, справа три раздела
+// "Сведения", "Подсказки", "Связи". Новое с прошлого визита отмечено.
 
 function safeDecode(value: string): string | null {
   try {
@@ -83,6 +84,8 @@ export async function generateMetadata({ params, searchParams }: TicketProps): P
 
 /** Итоги "Позвонить" (веха C6) из адреса: только известные коды. */
 const CALL_RESULTS = new Set(['started', 'pbx_off', 'call_unavailable', 'no_extension', 'no_number', 'call_failed', 'not_found', 'already_bound']);
+/** Отказы полей, которые показываются у самого поля (сохранение без "Применить"). */
+const FIELD_ERRORS = ['forbidden', 'changed', 'reason_required', 'invalid_input', 'not_found', 'rate_limited', 'transition_refused', 'other'] as const;
 
 export default async function AgentTicketPage({ params, searchParams }: TicketProps) {
   const staff = await requireStaffActor();
@@ -91,10 +94,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const tc = await getTranslations('client.tickets');
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
   if (!data) notFound();
-  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, canTransfer, canReturn, playbook, devTask, canDevelop, canHandOver, channels, translations: translated, devMode, fromQueue, fromSort, done, error, changed } = data;
-  const playbookScope = playbook
-    ? `${playbook.moduleId ? (modules.find((m) => m.moduleId === playbook.moduleId)?.name ?? '') : t('ticket.transfer.anyModule')} / ${t(`ticket.types.${ticket.type}`)}`
-    : null;
+  const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, devTask, canDevelop, canHandOver, channels, translations: translated, devMode, fromQueue, fromSort, done, error, changed } = data;
   const d = await getDates();
   const uiLocale = await getLocale();
   const translations = {
@@ -107,65 +107,213 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
 
   const slaLine = (due: Date | null) => (due ? when(due) : t('ticket.noDeadline'));
   const left = slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue);
+  const slaRunning = ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
   const canCall = canWrite && (await canCallFromTicket(staff));
   // Номер для перезвона по звонку обращения (CH-48, SC7): целиком, только сотруднику линии.
   const callback = await callbackNumberOf(staff, ticket.number);
   // Записи и расшифровка (веха C7): ссылка "Расшифровка" у голосовых вложений и блок звонков с записью.
   const media = await mediaAccess(staff);
+  const role = staff.actor.staffRole;
+  const transitions = allowedStaffTransitions(ticket.status, role, { merged: ticket.mergedInto !== null });
+  const canTake = canTakeTicket({ canWrite, me: staff.user.id, assigneeId: ticket.assignee?.id ?? null, line: ticket.line, role, developmentRoles: DEVELOPMENT_ROLES });
+  const fieldLabels: FieldLabels = {
+    save: t('ticket.controls.save'),
+    saving: t('ticket.controls.saving'),
+    saved: t('ticket.controls.saved'),
+    errors: Object.fromEntries(FIELD_ERRORS.map((code) => [code, t(`ticket.controls.errors.${code}`, { holder: ticket.assignee?.name ?? t('ticket.controls.someone') })])),
+  };
+
+  // Блоки правой колонки; разделы и их порядок задаёт SIDE_SECTIONS (ticket-layout.ts). Блоки, которые ждут поиска
+  // и AI, идут под Suspense: переписка и действия видны, не дожидаясь их (решение 0291, П4).
+  const pending = <Skeleton className="h-24 w-full" />;
+  const blocks: Record<SideBlockId, ReactNode> = {
+    client: (
+      <SideBlock title={t('ticket.clientTitle')} className="gap-1">
+        {/* Организация ссылкой на её карточку: история клиента в одно нажатие (аудит 06.12.2026, Р-7). */}
+        {ticket.org ? (
+          <Link href={`/agent/organizations/${ticket.org.orgId}`} className="font-semibold text-link underline-offset-2 hover:underline">
+            {ticket.org.name}
+          </Link>
+        ) : null}
+        {ticket.org?.inn && <p>{t('ticket.inn', { inn: ticket.org.inn })}</p>}
+        {ticket.org && <p>{t('ticket.server', { server: ticket.org.serverName })}</p>}
+        {ticket.org?.category && <p>{t('ticket.category', { category: ticket.org.category })}</p>}
+        <p className="mt-2">{ticket.author.name ?? ''}</p>
+        {ticket.author.email && <p className="break-all text-muted-foreground">{ticket.author.email}</p>}
+        {callback && (
+          <p data-callback-number="">{t('calls.callbackNumber', { number: callback })}</p>
+        )}
+        {/* Единая история клиента (веха C7; CH-07, CH-52; ТЗ 19.14): карточка автора с его каналами, обращениями и
+            звонками. У гостя "Неопознанных" она тоже есть (план C7, решение 12). */}
+        <Link
+          href={`/agent/organizations/${ticket.orgId}/members/${ticket.author.id}`}
+          className="mt-2 self-start font-medium text-link underline-offset-2 hover:underline"
+          data-testid="ticket-all-channels"
+        >
+          {t('clientCard.allChannelsLink')}
+        </Link>
+      </SideBlock>
+    ),
+    sla: (
+      <SideBlock title={t('ticket.slaTitle')} className="gap-1">
+        <p>{t('ticket.firstResponse', { time: ticket.sla.firstRespondedOn ? t('ticket.done', { time: when(ticket.sla.firstRespondedOn) }) : slaLine(ticket.sla.firstResponseDueOn) })}</p>
+        <p>{t('ticket.resolution', { time: ticket.sla.pausedSince ? t('ticket.paused') : slaLine(ticket.sla.resolutionDueOn) })}</p>
+        {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} />}
+      </SideBlock>
+    ),
+    work: (
+      <SideBlock title={t('ticket.workTitle')} className="gap-3">
+        {canWrite ? (
+          // Поля без "Применить" (план U1, решение 5): изменение уходит само, без скриптов обычной формой.
+          <div className="flex flex-col gap-3">
+            <AutoSaveSelect
+              field="assignee"
+              name="assigneeId"
+              id="ctl-assignee"
+              label={t('ticket.controls.assignee')}
+              number={ticket.number}
+              seen={ticket.version}
+              value={ticket.assignee?.id ?? ''}
+              options={[{ value: '', label: t('queues.unassigned') }, ...assignable.map((s) => ({ value: s.userId, label: s.name }))]}
+              fallbackAction={assignAction}
+              labels={fieldLabels}
+            />
+            <PriorityField
+              number={ticket.number}
+              seen={ticket.version}
+              current={ticket.priority}
+              confirmed={ticket.priorityConfirmed}
+              options={PRIORITIES.map((p) => ({ value: p, label: priorityText(p) }))}
+              fallbackAction={priorityAction}
+              labels={{
+                ...fieldLabels,
+                priority: t('ticket.controls.priority'),
+                reason: t('ticket.controls.reason'),
+                reasonHint: t('ticket.controls.reasonHint'),
+                change: t('ticket.controls.changePriority'),
+                confirm: t('ticket.controls.confirmPriority'),
+                cancel: t('ticket.controls.cancel'),
+              }}
+            />
+            <AutoSaveSelect
+              field="type"
+              name="type"
+              id="ctl-type"
+              label={t('ticket.controls.type')}
+              number={ticket.number}
+              seen={ticket.version}
+              value={ticket.type}
+              options={TICKET_TYPES.map((type) => ({ value: type, label: t(`ticket.types.${type}`) }))}
+              fallbackAction={typeAction}
+              labels={fieldLabels}
+            />
+            {modules.length > 0 && (
+              <AutoSaveSelect
+                field="module"
+                name="moduleId"
+                id="ctl-module"
+                label={t('ticket.controls.module')}
+                number={ticket.number}
+                seen={ticket.version}
+                value={ticket.moduleId ?? ''}
+                options={[{ value: '', label: t('ticket.controls.noModule') }, ...modules.map((m) => ({ value: m.moduleId, label: m.name }))]}
+                fallbackAction={moduleAction}
+                labels={fieldLabels}
+              />
+            )}
+          </div>
+        ) : (
+          <p>{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</p>
+        )}
+        <div className="flex flex-col gap-1">
+          <p>{t('ticket.line', { line: t(`ticket.lines.${ticket.line}`) })}</p>
+          {ticket.mergedInto && (
+            <p data-merged>
+              <Link href={ticketPath(ticket.mergedInto.number)} className="text-link underline-offset-2 hover:underline">
+                {t('ticket.mergedInto', { number: formatTicketRef(ticket.mergedInto.number) })}
+              </Link>
+            </p>
+          )}
+          {ticket.pickup && <p data-pickup>{t('ticket.pickupDue', { time: when(ticket.pickup.dueOn) })}</p>}
+          <p>{t('ticket.source', { source: t(`ticket.sources.${ticket.source}`) })}</p>
+          {/* Контекст из Smartup (виджет, план M6): подсказки не подписаны, поэтому только текстом (решение 11). */}
+          {contextLines(ticket.context).map(([field, value]) => (
+            <p key={field} className="break-words" data-context={field}>
+              {t(`ticket.context.${field}`, { value })}
+            </p>
+          ))}
+        </div>
+      </SideBlock>
+    ),
+    ai: (
+      <Suspense fallback={pending}>
+        <AiBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} locale={ticket.locale} canWrite={canWrite} />
+      </Suspense>
+    ),
+    relatedSolutions: (
+      <Suspense fallback={pending}>
+        <RelatedSolutions staff={staff} ticketId={ticket.ticketId} locale={ticket.locale} canWrite={canWrite} />
+      </Suspense>
+    ),
+    similar: (
+      <Suspense fallback={pending}>
+        <SimilarTickets staff={staff} ticketId={ticket.ticketId} />
+      </Suspense>
+    ),
+    knownProblem: (
+      <Suspense fallback={pending}>
+        <KnownProblemBlock staff={staff} number={ticket.number} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
+      </Suspense>
+    ),
+    codeKnowledge: (
+      <Suspense fallback={pending}>
+        <CodeKnowledgeBlock staff={staff} number={ticket.number} />
+      </Suspense>
+    ),
+    tags: <TicketTags number={ticket.number} tags={ticket.tags} known={knownTags} canWrite={canWrite} />,
+    devTask: <DevTaskBlock number={ticket.number} devTask={devTask} canManage={canDevelop} canHandOver={canHandOver} mode={devMode} />,
+    solution: (
+      <Suspense fallback={pending}>
+        <SolutionBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} status={ticket.status} />
+      </Suspense>
+    ),
+    knowledgeMark: (
+      <Suspense fallback={pending}>
+        <KnowledgeMark staff={staff} number={ticket.number} canMark={markable} />
+      </Suspense>
+    ),
+  };
 
   return (
     <>
       <PageHeader
-        title={`${label}  ${ticket.title}`}
+        title={
+          <>
+            <TicketRef number={ticket.number} link={false} className="me-2" />
+            {ticket.title}
+          </>
+        }
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('queues.title'), href: queueReturnHref(search) }, { label }]}
         breadcrumbsLabel={t('breadcrumbs')}
+        action={<TicketHeaderActions data={data} role={role} canTake={canTake} canCall={canCall} transitions={transitions} statusName={statusName} when={when} />}
+        meta={
+          <>
+            <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
+            <PriorityBadge priority={ticket.priority} />
+            {!ticket.priorityConfirmed && <span className="text-muted-foreground">{t('ticket.priorityUnconfirmed')}</span>}
+            {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} />}
+            <span data-assignee="">{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</span>
+            <span>{t(`ticket.types.${ticket.type}`)}</span>
+            <span>{t(`ticket.lines.${ticket.line}`)}</span>
+          </>
+        }
       />
       {/* grid-cols-1: на телефоне колонка не шире окна, даже если содержимое боковой колонки длиннее (план M9, решение 24). */}
       <div className="grid grid-cols-1 gap-4 laptop:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 laptop:col-span-2">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
-            <span>{t(`ticket.types.${ticket.type}`)}</span>
-            <PriorityBadge priority={ticket.priority} />
-            {!ticket.priorityConfirmed && <span className="text-muted-foreground">{t('ticket.priorityUnconfirmed')}</span>}
-            <span className="text-muted-foreground">{t(`ticket.lines.${ticket.line}`)}</span>
-            {ticket.snoozedUntil && <span className="text-muted-foreground">{t('ticket.snoozed', { time: when(ticket.snoozedUntil) })}</span>}
-            {ticket.snoozeReturned && <StatusLabel tone="orange">{t('ticket.snoozeReturned')}</StatusLabel>}
-            {ticket.senderUnconfirmed && (
-              // Обращение из мессенджера от опознанного по номеру (веха C1, CH-15): совпал номер, личность не подтверждена.
-              <StatusLabel tone="orange">{t(!ticket.guestSender && ['telegram', 'whatsapp'].includes(ticket.source) ? 'ticket.phoneMatched' : 'ticket.senderUnconfirmed')}</StatusLabel>
-            )}
-          </div>
-          {/* Звонок клиенту одним нажатием (веха C6, CH-51): АТС звонит на внутренний номер сотрудника, затем клиенту. */}
-          {canCall && ticket.status !== 'closed' && ticket.mergedInto === null && (
-            <form action={callFromTicketAction} className="flex flex-wrap items-center gap-2 text-sm" data-call-from-ticket="">
-              <input type="hidden" name="number" value={ticket.number} />
-              <Button type="submit" variant="secondary" size="small">
-                {t('calls.callClient')}
-              </Button>
-              <span className="text-muted-foreground">{t('calls.callClientHint')}</span>
-            </form>
-          )}
-          {callback && (
-            <p className="text-sm" data-callback-number="">
-              {t('calls.callbackNumber', { number: callback })}
-            </p>
-          )}
+          {/* Итог действия: одно сообщение на месте прежних строк над перепиской. */}
           {search.call && CALL_RESULTS.has(search.call) && <Alert tone={search.call === 'started' ? 'success' : 'danger'}>{t(`calls.result.${search.call}`)}</Alert>}
-          {ticket.guestSender && (
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              {ticket.senderUnconfirmed && <span className="text-secondary-foreground">{t('ticket.senderUnconfirmedHint')}</span>}
-              {canWrite && (
-                <form action={inviteSenderAction}>
-                  <input type="hidden" name="number" value={ticket.number} />
-                  <Button type="submit" variant="secondary" size="small">
-                    {t('ticket.inviteSender')}
-                  </Button>
-                </form>
-              )}
-            </div>
-          )}
           {done === 'status' ? (
             // Смена статуса: фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).
             <FocusNotice>
@@ -193,16 +341,29 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               )}
             </Alert>
           )}
-          {ticket.changedSince && <p className="text-sm text-muted-foreground">{t('ticket.lastVisit', { time: when(ticket.changedSince) })}</p>}
+          {/* Полоса состояния (план U1, решение 5): отложение, канал отправителя, прошлый визит и кто ещё здесь одной
+              строкой вместо нескольких строк над перепиской. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground" data-ticket-strip="">
+            {ticket.snoozedUntil && <span>{t('ticket.snoozed', { time: when(ticket.snoozedUntil) })}</span>}
+            {ticket.snoozeReturned && <StatusLabel tone="orange">{t('ticket.snoozeReturned')}</StatusLabel>}
+            {ticket.senderUnconfirmed && (
+              // Обращение из мессенджера от опознанного по номеру (веха C1, CH-15): совпал номер, личность не подтверждена.
+              <StatusLabel tone="orange">{t(!ticket.guestSender && ['telegram', 'whatsapp'].includes(ticket.source) ? 'ticket.phoneMatched' : 'ticket.senderUnconfirmed')}</StatusLabel>
+            )}
+            {ticket.guestSender && ticket.senderUnconfirmed && <span className="text-secondary-foreground">{t('ticket.senderUnconfirmedHint')}</span>}
+            {ticket.changedSince && <span>{t('ticket.lastVisit', { time: when(ticket.changedSince) })}</span>}
+            <PresenceBar
+              number={ticket.number}
+              live={ticket.mode === 'live'}
+              labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string, live: t('chats.live'), clientTyping: t('chats.typing') }}
+            />
+          </div>
           <TicketKeys
             number={ticket.number}
             me={staff.user.id}
             canWrite={canWrite}
-            canTake={ticket.assignee?.id !== staff.user.id && (ticket.line === 'l1' || (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole))}
-            transitions={allowedStaffTransitions(ticket.status, staff.actor.staffRole, { merged: ticket.mergedInto !== null }).map((to) => ({
-              to,
-              label: statusName(to),
-            }))}
+            canTake={canTake}
+            transitions={transitions.map((to) => ({ to, label: statusName(to) }))}
             templates={templates.map((template) => ({ shortcut: template.shortcut, title: template.title, ...renderTemplate(template, ticket.locale) }))}
             labels={{
               group: t('keys.commands.group'),
@@ -214,11 +375,6 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             }}
           />
           <SeenMark ticketId={ticket.ticketId} />
-          <PresenceBar
-            number={ticket.number}
-            live={ticket.mode === 'live'}
-            labels={{ viewing: t.raw('ticket.presence.viewing') as string, typing: t.raw('ticket.presence.typing') as string, live: t('chats.live'), clientTyping: t('chats.typing') }}
-          />
           {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. */}
           <LiveRefresh key={ticket.version} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} />
@@ -306,159 +462,20 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         </div>
         {/* min-w-0 у обеих колонок: иначе на 360 колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}
         {/*
-          Порядок по макету 8.4 (аудит удобства 06.12.2026, Р-2; решение 0291): клиент, сроки, действия и работа с
-          обращением сверху, подсказки и похожие ниже, редкие блоки в конце. Блоки, которые ждут поиска и AI, идут
-          под Suspense: переписка и действия видны, не дожидаясь их (П4).
+          Три раздела со сворачиванием (план U1, решение 5; решение 0300) по макету 8.4: "Сведения" (клиент, сроки,
+          работа), "Подсказки" (Тез и поиск), "Связи" (теги, задача разработки, решение, отметка знаний). Порядок
+          блоков внутри прежний (решение 0291, Р-2), свёрнутое запоминается на устройстве.
         */}
         <aside className="flex min-w-0 flex-col gap-4" aria-label={t('ticket.details')}>
-          <Card>
-            <CardContent className="flex flex-col gap-1 pt-6 text-sm">
-              <h2 className="text-xs font-medium text-secondary-foreground">{t('ticket.clientTitle')}</h2>
-              {/* Организация ссылкой на её карточку: история клиента в одно нажатие (аудит 06.12.2026, Р-7). */}
-              {ticket.org ? (
-                <Link href={`/agent/organizations/${ticket.org.orgId}`} className="font-semibold text-link underline-offset-2 hover:underline">
-                  {ticket.org.name}
-                </Link>
-              ) : null}
-              {ticket.org?.inn && <p>{t('ticket.inn', { inn: ticket.org.inn })}</p>}
-              {ticket.org && <p>{t('ticket.server', { server: ticket.org.serverName })}</p>}
-              {ticket.org?.category && <p>{t('ticket.category', { category: ticket.org.category })}</p>}
-              <p className="mt-2">{ticket.author.name ?? ''}</p>
-              {ticket.author.email && <p className="break-all text-muted-foreground">{ticket.author.email}</p>}
-              {/* Единая история клиента (веха C7; CH-07, CH-52; ТЗ 19.14): карточка автора с его каналами, обращениями и
-                  звонками. У гостя "Неопознанных" она тоже есть (план C7, решение 12). */}
-              <Link
-                href={`/agent/organizations/${ticket.orgId}/members/${ticket.author.id}`}
-                className="mt-2 self-start font-medium text-link underline-offset-2 hover:underline"
-                data-testid="ticket-all-channels"
-              >
-                {t('clientCard.allChannelsLink')}
-              </Link>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="flex flex-col gap-1 pt-6 text-sm">
-              <h2 className="text-xs font-medium text-secondary-foreground">{t('ticket.slaTitle')}</h2>
-              <p>{t('ticket.firstResponse', { time: ticket.sla.firstRespondedOn ? t('ticket.done', { time: when(ticket.sla.firstRespondedOn) }) : slaLine(ticket.sla.firstResponseDueOn) })}</p>
-              <p>{t('ticket.resolution', { time: ticket.sla.pausedSince ? t('ticket.paused') : slaLine(ticket.sla.resolutionDueOn) })}</p>
-              {ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince && (
-                <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} />
-              )}
-            </CardContent>
-          </Card>
-          <TicketControls ticket={ticket} me={staff.user.id} role={staff.actor.staffRole} staff={assignable} modules={modules} />
-          <Card>
-            <CardContent className="flex flex-col gap-1 pt-6 text-sm">
-              <h2 className="text-xs font-medium text-secondary-foreground">{t('ticket.workTitle')}</h2>
-              <p>{t('ticket.line', { line: t(`ticket.lines.${ticket.line}`) })}</p>
-              {ticket.mergedInto && (
-                <p data-merged>
-                  <Link href={ticketPath(ticket.mergedInto.number)} className="text-link underline-offset-2 hover:underline">
-                    {t('ticket.mergedInto', { number: formatTicketRef(ticket.mergedInto.number) })}
-                  </Link>
-                </p>
-              )}
-              {ticket.pickup && <p data-pickup>{t('ticket.pickupDue', { time: when(ticket.pickup.dueOn) })}</p>}
-              <p>{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</p>
-              <p>{t('ticket.source', { source: t(`ticket.sources.${ticket.source}`) })}</p>
-              {staff.actor.staffRole === 'admin' && (
-                <Link href={`/agent/settings/audit?object=${ticket.ticketId}&reads=show`} className="text-link underline-offset-2 hover:underline" data-audit-history>
-                  {t('ticket.auditHistory')}
-                </Link>
-              )}
-              {/* Контекст из Smartup (виджет, план M6): подсказки не подписаны, поэтому только текстом (решение 11). */}
-              {contextLines(ticket.context).map(([field, value]) => (
-                <p key={field} className="break-words" data-context={field}>
-                  {t(`ticket.context.${field}`, { value })}
-                </p>
+          {SIDE_SECTIONS.map((section) => (
+            <CollapsibleSection key={section.id} id={section.id} title={t(`ticket.sections.${section.id}`)} defaultOpen={section.defaultOpen} storageKey={sideSectionKey(section.id)}>
+              {section.blocks.map((id) => (
+                <Fragment key={id}>{blocks[id]}</Fragment>
               ))}
-              {canTransfer && (
-                <TransferDialog
-                  number={ticket.number}
-                  reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
-                  items={playbook?.items ?? []}
-                  regulation={
-                    playbook?.kind === 'regulation' ? (
-                      <RegulationBlock number={playbook.number} locale={playbook.locale} labels={{ open: t('ticket.regulation.open'), noItems: playbook.items.length === 0 ? t('ticket.regulation.noItems') : null }} />
-                    ) : null
-                  }
-                  labels={{
-                    open: t('ticket.transfer.open'),
-                    title: t('ticket.transfer.title'),
-                    reason: t('ticket.transfer.reason'),
-                    reasonHint: t('ticket.transfer.reasonHint'),
-                    playbook: playbook?.kind === 'regulation' ? t('ticket.regulation.heading', { title: playbook.title }) : playbookScope ? t('ticket.transfer.playbook', { scope: playbookScope }) : null,
-                    noPlaybook: t('ticket.transfer.noPlaybook'),
-                    playbooksLink: t('ticket.transfer.playbooksLink'),
-                    checked: t('ticket.transfer.checked'),
-                    needed: t('ticket.transfer.needed'),
-                    deadline: !ticket.sla.firstRespondedOn && ticket.sla.firstResponseDueOn
-                      ? t('ticket.transfer.deadlineReply', { time: when(ticket.sla.firstResponseDueOn) })
-                      : ticket.sla.resolutionDueOn
-                        ? t('ticket.transfer.deadlineResolution', { time: when(ticket.sla.resolutionDueOn) })
-                        : t('ticket.transfer.deadlineNone'),
-                    cancel: t('ticket.transfer.cancel'),
-                    submit: t('ticket.transfer.submit'),
-                    close: t('ticket.transfer.close'),
-                    memoTitle: t('aiStaff.memoTitle'),
-                    memoMark: t('aiStaff.mark'),
-                    memoHint: t('aiStaff.memoHint'),
-                  }}
-                  agentMemo={ticket.agentMemo?.body ?? null}
-                />
-              )}
-              {canWrite && ticket.status !== 'closed' && (
-                <MergeDialog
-                  number={ticket.number}
-                  labels={{
-                    open: t('ticket.merge.open'),
-                    title: t('ticket.merge.title'),
-                    text: t('ticket.merge.text'),
-                    into: t('ticket.merge.into'),
-                    cancel: t('ticket.transfer.cancel'),
-                    submit: t('ticket.merge.submit'),
-                    close: t('ticket.transfer.close'),
-                  }}
-                />
-              )}
-              {canReturn && (
-                <ReturnDialog
-                  number={ticket.number}
-                  labels={{
-                    open: t('ticket.return.open'),
-                    title: t('ticket.return.title'),
-                    explanation: t('ticket.return.explanation'),
-                    cancel: t('ticket.transfer.cancel'),
-                    submit: t('ticket.return.submit'),
-                    close: t('ticket.transfer.close'),
-                  }}
-                />
-              )}
-            </CardContent>
-          </Card>
-          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-            <AiBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} locale={ticket.locale} canWrite={canWrite} />
-          </Suspense>
-          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-            <RelatedSolutions staff={staff} ticketId={ticket.ticketId} locale={ticket.locale} canWrite={canWrite} />
-          </Suspense>
-          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-            <SimilarTickets staff={staff} ticketId={ticket.ticketId} />
-          </Suspense>
-          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-            <KnownProblemBlock staff={staff} number={ticket.number} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
-          </Suspense>
-          <TicketTags number={ticket.number} tags={ticket.tags} known={knownTags} canWrite={canWrite} />
-          <DevTaskBlock number={ticket.number} devTask={devTask} canManage={canDevelop} canHandOver={canHandOver} mode={devMode} />
-          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-            <SolutionBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} status={ticket.status} />
-          </Suspense>
-          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-            <KnowledgeMark staff={staff} number={ticket.number} canMark={markable} />
-          </Suspense>
-          <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-            <CodeKnowledgeBlock staff={staff} number={ticket.number} />
-          </Suspense>
+              {/* Все подсказки пусты: одна строка вместо пустого раздела. Видна, только когда в разделе нет других блоков. */}
+              {section.id === 'hints' && <p className="hidden text-sm text-muted-foreground only:block">{t('ticket.sections.hintsEmpty')}</p>}
+            </CollapsibleSection>
+          ))}
         </aside>
       </div>
     </>

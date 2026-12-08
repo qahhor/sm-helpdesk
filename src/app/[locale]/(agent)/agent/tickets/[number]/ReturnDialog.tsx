@@ -11,12 +11,13 @@ import { returnAction } from './actions';
 
 export type ReturnLabels = { open: string; title: string; explanation: string; cancel: string; submit: string; close: string };
 
-export function ReturnDialog({ number, labels }: { number: number; labels: ReturnLabels }) {
+/** triggerClassName: вид кнопки по месту (пункт меню "Ещё" в шапке обращения). */
+export function ReturnDialog({ number, labels, triggerClassName = 'w-full' }: { number: number; labels: ReturnLabels; triggerClassName?: string }) {
   const [explanation, setExplanation] = useState('');
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="secondary" className="w-full">
+        <Button variant="secondary" className={triggerClassName}>
           {labels.open}
         </Button>
       </DialogTrigger>

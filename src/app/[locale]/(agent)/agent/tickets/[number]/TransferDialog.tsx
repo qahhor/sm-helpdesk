@@ -44,9 +44,11 @@ type Props = {
   agentMemo?: string | null;
   /** Опубликованный регламент вместо памятки (KB-54, веха K4): ссылка на статью; флажки из его пунктов в items. */
   regulation?: ReactNode;
+  /** Короткая подпись кнопки в шапке обращения ("Передать"); полное название labels.open остаётся её именем. */
+  triggerLabel?: string;
 };
 
-export function TransferDialog({ number, reasons, items, labels, agentMemo, regulation }: Props) {
+export function TransferDialog({ number, reasons, items, labels, agentMemo, regulation, triggerLabel }: Props) {
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState('');
   const [needed, setNeeded] = useState('');
@@ -54,8 +56,8 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="secondary" className="w-full">
-          {labels.open}
+        <Button variant="secondary" className={triggerLabel ? undefined : 'w-full'} aria-label={triggerLabel ? labels.open : undefined}>
+          {triggerLabel ?? labels.open}
         </Button>
       </DialogTrigger>
       <DialogContent closeLabel={labels.close}>

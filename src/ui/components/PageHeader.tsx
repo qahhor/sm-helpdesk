@@ -18,7 +18,8 @@ export function PageHeader({
   action,
   meta,
 }: {
-  title: string;
+  /** Текст или разметка заголовка (номер обращения меткой и тема, решение 0300). */
+  title: ReactNode;
   breadcrumbs?: Breadcrumb[];
   /** Подпись области пути для программ экранного доступа. Нужна, когда путь есть. */
   breadcrumbsLabel?: string;

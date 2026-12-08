@@ -32,6 +32,12 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
 }
 
 const main = (page: Page) => page.getByRole('main');
+/** Меню шапки обращения ("Статус", "Ещё", "Решено"; решение 0300): раскрыть и вернуть его панель. */
+const headerMenu = async (page: Page, name: 'status' | 'more' | 'resolve') => {
+  const menu = main(page).locator(`[data-menu="${name}"]`);
+  await menu.locator('summary').click();
+  return menu;
+};
 
 test('очереди: новое обращение клиента в "Новых" со сроком, поиск по номеру, без серьёзных нарушений доступности', async ({ page, browser }) => {
   const description = `Очередь агента ${Date.now()}`;
@@ -85,30 +91,36 @@ test('действия агента: взять себе, подтвердить
   const number = await clientTicket(browser, description);
   await page.goto(`/ru/agent/tickets/SUP-${number}?queue=all&sort=sla&q=SUP-${number}`);
   const panel = page.getByRole('complementary', { name: 'Сведения об обращении' });
-  await panel.getByRole('button', { name: 'Взять себе' }).click();
+  // Основная кнопка шапки по ситуации (решение 0300): не моё обращение - "Взять себе", моё в работе - "Решено".
+  await main(page).getByRole('button', { name: 'Взять себе' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get('q') === `SUP-${number}` && url.searchParams.get('done') === 'taken');
   await expect(main(page).getByText('В работе', { exact: true }).first()).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Взять себе' })).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Взять себе' })).toHaveCount(0);
+  await expect(main(page).locator('[data-menu="resolve"] summary')).toHaveText('Решено');
 
-  // Приоритет без причины браузер не отправит, с причиной подтверждается и пишется в историю.
+  // Другой приоритет просит причину (шаг подтверждения), без неё браузер не отправит; с причиной пишется в историю.
   await panel.getByLabel('Приоритет', { exact: true }).selectOption('p1');
   await panel.getByLabel('Причина').fill('Не проводятся накладные у всех агентов');
-  await panel.getByRole('button', { name: 'Подтвердить приоритет' }).click();
+  await panel.getByRole('button', { name: 'Сменить приоритет' }).click();
   await expect(main(page).locator('[data-event="priority"]')).toContainText('Не проводятся накладные у всех агентов');
-  await expect(panel.getByRole('button', { name: 'Сменить приоритет' })).toBeVisible();
+  await expect(panel.locator('[data-field="priority"] [role="status"]')).toHaveText('Сохранено');
+  await expect(panel.getByLabel('Причина')).toHaveCount(0);
 
-  // Текущий статус виден отдельно, поле не подставляет переход (аудит 06.12.2026, Р-3).
-  await expect(panel.locator('[data-current-status]')).toHaveText('Сейчас: В работе');
-  await expect(panel.getByLabel('Статус', { exact: true })).toHaveValue('');
-  await panel.getByLabel('Статус', { exact: true }).selectOption('waiting_customer');
-  await panel.getByRole('button', { name: 'Сменить статус' }).click();
+  // Статус меняется из меню "Статус" шапки: текущий виден меткой, в меню только переходы (аудит 06.12.2026, Р-3).
+  const status = await headerMenu(page, 'status');
+  await expect(status.getByRole('button', { name: 'В работе', exact: true })).toHaveCount(0);
+  await status.getByRole('button', { name: 'Ждём клиента', exact: true }).click();
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
   await expect(panel).toContainText('на паузе, ждём клиента');
 
-  await panel.getByRole('button', { name: 'На час' }).click();
+  // "Отложить" одним списком вариантов в меню "Ещё".
+  let more = await headerMenu(page, 'more');
+  await more.getByLabel('Отложить', { exact: true }).selectOption('hour');
+  await more.getByRole('button', { name: 'Отложить', exact: true }).click();
   await expect(main(page)).toContainText('отложено до');
-  await panel.getByRole('button', { name: 'Вернуть в очередь' }).click();
+  more = await headerMenu(page, 'more');
+  await more.getByRole('button', { name: 'Вернуть в очередь' }).click();
   await expect(main(page)).not.toContainText('отложено до');
 
   // Клиент видит смену статуса, но не приоритет, исполнителя и отложение.
@@ -162,8 +174,7 @@ test('ответ и заметка: два режима, "Ждём ответа 
 test('действие со старой страницы: клиент написал, смена статуса не выполняется и называет изменение (FR-AG-12)', async ({ page, browser }) => {
   const number = await clientTicket(browser, `Старая страница ${Date.now()}`);
   await page.goto(`/ru/agent/tickets/SUP-${number}`);
-  const panel = page.getByRole('complementary', { name: 'Сведения об обращении' });
-  await expect(panel.getByLabel('Статус', { exact: true })).toBeVisible();
+  await expect(main(page).locator('[data-menu="status"]')).toBeVisible();
   // Клиент дописал, пока у сотрудника была открыта страница.
   const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
   const client = await clientContext.newPage();
@@ -178,15 +189,13 @@ test('действие со старой страницы: клиент напи
   await expect(client.getByRole('main').locator('article').filter({ hasText: 'Подождите, ошибка осталась' })).toBeVisible();
   await clientContext.close();
   // Сотрудник со старой страницы ставит "Ждём клиента": действие не выполняется, страница говорит почему.
-  await panel.getByLabel('Статус', { exact: true }).selectOption('waiting_customer');
-  await panel.getByRole('button', { name: 'Сменить статус' }).click();
+  await (await headerMenu(page, 'status')).getByRole('button', { name: 'Ждём клиента', exact: true }).click();
   await expect(page).toHaveURL(/error=changed&ch=1\.0\.0/);
   await expect(main(page).getByText('Пока страница была открыта, обращение изменилось')).toBeVisible();
   await expect(main(page).getByText('новых сообщений: 1')).toBeVisible();
   expect((await dbRows(`select status from hdt_tickets where number = $1`, [number]))[0]).toEqual({ status: 'new' });
   // Страница уже свежая: повтор проходит.
-  await panel.getByLabel('Статус', { exact: true }).selectOption('waiting_customer');
-  await panel.getByRole('button', { name: 'Сменить статус' }).click();
+  await (await headerMenu(page, 'status')).getByRole('button', { name: 'Ждём клиента', exact: true }).click();
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
 });
 
@@ -253,10 +262,11 @@ test('передача на вторую линию: кнопка неактив
   const details = page.getByRole('complementary', { name: 'Сведения об обращении' });
   await expect(details).toContainText('Линия: Вторая линия');
   await expect(details.locator('[data-pickup]')).toContainText('Взять в работу до');
-  await expect(details.getByRole('button', { name: 'Передать на вторую линию' })).toHaveCount(0);
+  await expect(main(page).getByRole('button', { name: 'Передать на вторую линию' })).toHaveCount(0);
 
   await carePage.goto(`/ru/agent/tickets/SUP-${number}`);
-  await carePage.getByRole('button', { name: 'Вернуть на первую линию' }).click();
+  // Возврат на первую линию в меню "Ещё" шапки (решение 0300).
+  await (await headerMenu(carePage, 'more')).getByRole('button', { name: 'Вернуть на первую линию' }).click();
   const back = carePage.getByRole('dialog', { name: 'Вернуть на первую линию' });
   await expect(back.getByRole('button', { name: 'Вернуть', exact: true })).toBeDisabled();
   await back.getByLabel('Пояснение для первой линии').fill('Права в порядке, уточните склад у клиента');
@@ -356,7 +366,7 @@ test('объединение дублей: дубль закрыт со ссыл
   const mainNumber = await clientTicket(browser, `Основное ${Date.now()}`);
   const dup = await clientTicket(browser, `Дубль ${Date.now()}`);
   await page.goto(`/ru/agent/tickets/SUP-${dup}`);
-  await page.getByRole('button', { name: 'Объединить с основным' }).click();
+  await (await headerMenu(page, 'more')).getByRole('button', { name: 'Объединить с основным' }).click();
   const dialog = page.getByRole('dialog', { name: 'Объединить дубли' });
   await dialog.getByLabel('Номер основного обращения').fill(`SUP-${mainNumber}`);
   await dialog.getByRole('button', { name: 'Объединить', exact: true }).click();
@@ -447,7 +457,7 @@ test('"Отправить и к следующему" открывает сле�
   // Оба у меня; в "Моих" по последнему изменению второе выше первого.
   for (const number of [first, second]) {
     await page.goto(`/ru/agent/tickets/SUP-${number}`);
-    await page.getByRole('complementary', { name: 'Сведения об обращении' }).getByRole('button', { name: 'Взять себе' }).click();
+    await main(page).getByRole('button', { name: 'Взять себе' }).click();
     await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
   }
   await page.goto(`/ru/agent/tickets/SUP-${second}?queue=mine&sort=updated`);
@@ -568,11 +578,12 @@ test('приёмка M3, сценарий S3: очередь по сроку, в
 
   // 2. Берёт в работу, уточняет приоритет с причиной.
   const panel = page.getByRole('complementary', { name: 'Сведения об обращении' });
-  await panel.getByRole('button', { name: 'Взять себе' }).click();
+  await main(page).getByRole('button', { name: 'Взять себе' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
-  await panel.getByLabel('Приоритет', { exact: true }).selectOption('p2');
+  // Другой приоритет просит причину (решение 0284): шаг подтверждения у поля без кнопки "Применить" (решение 0300).
+  await panel.getByLabel('Приоритет', { exact: true }).selectOption('p3');
   await panel.getByLabel('Причина').fill('Отчёт нужен для закрытия месяца');
-  await panel.getByRole('button', { name: 'Подтвердить приоритет' }).click();
+  await panel.getByRole('button', { name: 'Сменить приоритет' }).click();
   await expect(main(page).locator('[data-event="priority"]')).toContainText('Отчёт нужен для закрытия месяца');
 
   // 3. Заметка коллегам и ответ клиенту с "Ждём ответа клиента" (4: срок решения на паузе).

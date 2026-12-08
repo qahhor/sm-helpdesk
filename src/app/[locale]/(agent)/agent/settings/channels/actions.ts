@@ -10,6 +10,7 @@ import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { connectPbx, savePbxSettings, setStaffExtension } from '@/modules/hdh/api/calls';
 import { saveRecordingSettings } from '@/modules/hdh/api/recordings';
 import { requireStaffActor } from '@/modules/hdu/api';
+import { groupErrorOutcome } from './group-outcome';
 
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
 // раз проверяют политики базы. Адрес вебхука заглушки возвращается только в ответе на создание и показывается один раз.
@@ -48,9 +49,8 @@ async function groupAction(done: string, run: (staff: Awaited<ReturnType<typeof 
   try {
     await run(staff);
   } catch (error) {
-    const code = codeOf(error);
-    // Права администратора у бота в группе (веха CA, CH-55): своё объяснение, как их снять.
-    outcome = `error=${code === 'forbidden' ? 'group_forbidden' : code === 'group_bot_admin' ? 'group_bot_admin' : 'group_unavailable'}`;
+    // Права администратора у бота в группе (веха CA, CH-55): своё объяснение, как их снять; Telegram не ответил: повторить.
+    outcome = `error=${groupErrorOutcome(codeOf(error))}`;
   }
   redirect(`/${locale}/agent/settings/channels?${outcome}#groups`);
 }

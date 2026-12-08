@@ -109,8 +109,11 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   const offHours = created === '1' ? await offHoursText(client) : null;
   const d = await getClientDates();
   const when = (date: Date) => d.dateTime(date);
-  /** Срок в часовом поясе поддержки: "сегодня, 16:30", "завтра, 09:00" или дата со временем (раздел 8.3, FR-SLA-08). */
-  const deadline = (at: Date, timeZone: string) => d.calendar(at, timeZone);
+  /**
+   * Срок в поясе клиента, как время сообщений: "сегодня, 16:30", "завтра, 09:00" или дата со временем (раздел 8.3;
+   * решение 0313). Срок считается по календарю поддержки (FR-SLA-08), меняется только показ момента.
+   */
+  const deadline = (at: Date) => d.calendar(at);
   const status = (value: string) => t(`statuses.${value}`);
   const label = formatTicketRef(ticket.number);
   const fileErrors = Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, t(`errors.${code}`)]));
@@ -172,7 +175,6 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           createdOn={m.createdOn}
           actionable={m.messageId === lastAiId && ticket.aiState === 'active' && ticket.status === 'waiting_customer'}
           canResolve={ticket.isMine || client.actor.orgRole === 'client_admin'}
-          timeZone={ticket.timeZone}
         />
       ) : (
         <article className="flex flex-col gap-2">
@@ -243,7 +245,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           <p className="text-sm" data-next-reply={ticket.nextReply.kind} data-next-reply-late={ticket.nextReply.late ? '' : undefined}>
             {ticket.nextReply.late
               ? t(`page.nextReply.late_${ticket.nextReply.kind}`)
-              : t(`page.nextReply.${ticket.nextReply.kind}`, { when: deadline(ticket.nextReply.at, ticket.nextReply.timeZone) })}
+              : t(`page.nextReply.${ticket.nextReply.kind}`, { when: deadline(ticket.nextReply.at) })}
           </p>
         )}
         {ticket.createdByStaff && <p className="text-sm text-muted-foreground">{t('page.createdByStaff')}</p>}
@@ -309,7 +311,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         <PortalChatBar
           number={ticket.number}
           locale={locale}
-          timeZone={ticket.timeZone}
+          timeZone={d.timeZone}
           labels={{
             aiWithStaff: tc('aiWithStaff'),
             aiDue: tc.raw('aiDue') as string,

@@ -22,11 +22,11 @@ export const LOAD_STREAMS_MAX = 1000;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
- * Окружение, где можно создавать данные нагрузки: не production (разработка, тесты), портал на этой машине или адрес
- * staging (метка staging в имени узла: staging.hub..., hub-staging...). Production без такой метки: отказ.
+ * Окружение, где можно создавать данные нагрузки, решается только по адресу портала HUB_URL: портал на этой машине или
+ * адрес staging (метка staging в имени узла: staging.hub..., hub-staging...). NODE_ENV не учитывается: development на
+ * машине с адресом production не открывает команды (проверка 08.12.2026). Иначе отказ.
  */
-export function loadStandAllowed(env: { NODE_ENV?: string | undefined; HUB_URL?: string | undefined }): boolean {
-  if (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') return true;
+export function loadStandAllowed(env: { HUB_URL?: string | undefined }): boolean {
   let host: string;
   try {
     host = new URL(env.HUB_URL ?? '').hostname;

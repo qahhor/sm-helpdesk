@@ -31,7 +31,6 @@ type Props = {
   actionable: boolean;
   /** "Помогло" решает обращение: кнопка только у автора и администратора клиента (решение 0096). */
   canResolve: boolean;
-  timeZone: string;
 };
 
 /**
@@ -73,20 +72,21 @@ function Buttons({
   );
 }
 
-export async function AiMessage({ client, number, messageId, payload, createdOn, actionable, canResolve, timeZone }: Props) {
+export async function AiMessage({ client, number, messageId, payload, createdOn, actionable, canResolve }: Props) {
   const t = await getTranslations('client.tez');
   const s = await getTranslations('client.solution');
   const locale = await getLocale();
   const d = await getClientDates();
   const when = d.dateTime(createdOn);
   const buttons = { label: t('actions.label'), helped: t('actions.helped'), notHelped: t('actions.notHelped'), needStaff: t('actions.needStaff') };
+  // Срок в поясе клиента, как время сообщения (решение 0313): расчёт по календарю поддержки, показ момента у клиента.
   const dueText = (p: { dueOn: string | null; startOn: string | null }, prefix: 'handoff' | 'ack') => {
     if (p.startOn) {
       const at = new Date(p.startOn);
-      return t(`${prefix}.dueStart`, { day: d.weekday(at, timeZone), time: d.time(at, timeZone) });
+      return t(`${prefix}.dueStart`, { day: d.weekday(at), time: d.time(at) });
     }
     // Сообщение остаётся в переписке: срок пишется датой, а не словом "сегодня" (решение 0194).
-    return p.dueOn ? t(`${prefix}.due`, { when: d.dateTime(p.dueOn, timeZone) }) : null;
+    return p.dueOn ? t(`${prefix}.due`, { when: d.dateTime(p.dueOn) }) : null;
   };
 
   // Подтверждение без помощника (FR-AI-15): без знака Теза и подписи.

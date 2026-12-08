@@ -75,8 +75,8 @@ export function AnswerCard({
       </div>
       {lead && <p className="font-medium">{lead}</p>}
       {main && main.summary.trim() !== '' && (
-        <p className="text-secondary-foreground" data-testid="kb-answer-summary" lang={main.locale}>
-          <span className="font-semibold text-foreground">{labels.summary}:</span> {main.summary}
+        <p className="text-secondary-foreground" data-testid="kb-answer-summary">
+          <span className="font-semibold text-foreground">{labels.summary}:</span> <span lang={main.locale}>{main.summary}</span>
         </p>
       )}
       {groups(answer.blocks).map((group, index) => (

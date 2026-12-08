@@ -201,17 +201,23 @@ export async function pbxAccount(actor: SystemActor | StaffActor): Promise<Chann
 }
 
 /** Аккаунт клиентского бота Telegram, если он подключён (переходный адрес вебхука, команда консоли). */
-export async function telegramAccount(actor: SystemActor): Promise<ChannelAccount | null> {
+export async function telegramAccount(actor: SystemActor | StaffActor): Promise<ChannelAccount | null> {
   const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1));
   return rows[0] ?? null;
 }
 
-/** Включение и выключение аккаунта (CH-20). Состояние не изменилось или аккаунта нет: false. */
+/**
+ * Включение и выключение аккаунта (CH-20). Состояние не изменилось или аккаунта нет: false. Включение пишет в настройки
+ * аккаунта время enabledOn: от него считается тишина АТС (pbx_silent), а не от последнего события до выключения.
+ */
 export async function setAccountStatusTx(actor: StaffActor, accountId: string, status: AccountStatus): Promise<boolean> {
   return withActor(actor, async (tx) => {
     const current = (await tx.select({ status: channelAccounts.status }).from(channelAccounts).where(eq(channelAccounts.accountId, accountId)).limit(1).for('update'))[0];
     if (!current || current.status === status) return false;
-    await tx.update(channelAccounts).set({ status }).where(eq(channelAccounts.accountId, accountId));
+    await tx
+      .update(channelAccounts)
+      .set(status === 'active' ? { status, config: sql`${channelAccounts.config} || ${JSON.stringify({ enabledOn: new Date().toISOString() })}::jsonb` } : { status })
+      .where(eq(channelAccounts.accountId, accountId));
     await writeAudit(tx, { action: 'channel.account_changed', objectType: 'channel_account', objectId: accountId, diff: { status: { from: current.status, to: status } } });
     return true;
   });

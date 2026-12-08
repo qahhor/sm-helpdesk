@@ -18,11 +18,16 @@ const ICONS: Record<ChannelIconKind, LucideIcon> = {
   test: FlaskConical,
 };
 
-export function ChannelIcon({ kind, label }: { kind: ChannelIconKind; label: string }) {
+/**
+ * name: короткое видимое название канала мелким текстом рядом со значком (зрячий с клавиатуры или касанием видит канал без
+ * наведения; проверка 08.12.2026). label: подпись для экранного диктора, видимый текст внутри role="img" он не читает дважды.
+ */
+export function ChannelIcon({ kind, name, label }: { kind: ChannelIconKind; name: string; label: string }) {
   const Icon = ICONS[kind];
   return (
-    <span role="img" aria-label={label} title={label} data-channel={kind} className="inline-flex shrink-0 items-center text-secondary-foreground">
+    <span role="img" aria-label={label} title={label} data-channel={kind} className="inline-flex shrink-0 items-center gap-1 text-secondary-foreground">
       <Icon className="size-4" aria-hidden />
+      <span className="text-xs">{name}</span>
     </span>
   );
 }

@@ -42,8 +42,17 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
         {/* Пометка ежедневной проверки бота (веха CA, CH-55; решение 0310, ответ 3): приём из групп не остановлен. */}
         {(privacy.privacyOff || privacy.adminGroups > 0) && (
           <div className="flex flex-col gap-1" data-telegram-privacy="">
-            {privacy.privacyOff && <Alert tone="danger">{p('accountOff')}</Alert>}
-            {privacy.adminGroups > 0 && <Alert tone="danger">{p('groupsAdmin', { count: privacy.adminGroups })}</Alert>}
+            {/* Постоянная пометка, а не сообщение о событии: без живой области, чтобы диктор не объявлял её при каждом открытии. */}
+            {privacy.privacyOff && (
+              <Alert tone="danger" live={false}>
+                {p('accountOff')}
+              </Alert>
+            )}
+            {privacy.adminGroups > 0 && (
+              <Alert tone="danger" live={false}>
+                {p('groupsAdmin', { count: privacy.adminGroups })}
+              </Alert>
+            )}
             {privacy.checkedOn && <p className="text-xs text-muted-foreground">{p('checkedOn', { date: d.dateTime(privacy.checkedOn) })}</p>}
           </div>
         )}

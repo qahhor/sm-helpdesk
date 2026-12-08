@@ -8,8 +8,7 @@ import { clientIp, consumeRateLimit, ipRateKey, noteStaffSignInFailure, rateKey,
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { cookieValue } from '@/lib/cookies';
 import { getBotCheck } from '@/security/bot-check';
-import { getAuth, localDemoPasswordProvider } from '../auth/instance';
-import { grantLocalPasswordSession, localPasswordWindow } from '../core/local-demo-password';
+import { getAuth } from '../auth/instance';
 import { revokeOtherOwnSessions, revokeSessionById } from '../core/sessions';
 import { acceptStaffInvitationTx, changeStaffPasswordTx, findPendingStaffUserId, findStaff, findStaffByEmail, findStaffInvitation } from '../core/staff';
 import { HduError, type HduErrorCode } from '../error';
@@ -33,7 +32,6 @@ const changeInput = z
   .refine((data) => data.currentPassword !== data.newPassword, { path: ['newPassword'] });
 
 export type StaffSignInResult =
-  | { step: 'signed_in' }
   | { step: 'code' }
   // Второй фактор ещё не подключён: ключ для приложения с кодами и рисунок QR.
   | { step: 'enroll'; secret: string; qr: boolean[][] }
@@ -173,28 +171,6 @@ export async function signInStaff(input: unknown, request: RequestInfo): Promise
 
   const previous = await readSession(request);
   const auth = await getAuth();
-  const window = localPasswordWindow(email, new Date());
-  const employee = window ? await findStaffByEmail(email) : null;
-  if (window && employee?.state === 'active' && employee.userId === window.userId && employee.role === window.role && employee.role !== 'agent_bot') {
-    let signed;
-    try {
-      signed = await localDemoPasswordProvider(auth)({ body: { email, password }, headers: request.headers, returnHeaders: true });
-    } catch {
-      await recordFailedSignIn(email, 'password', request);
-      return { step: 'error', code: 'invalid_credentials' };
-    }
-    const issued = await readSession({ headers: withNewCookies({ ...request, headers: new Headers() }, signed.headers) });
-    if (!issued || !signed.response.token || issued.session.token !== signed.response.token || issued.user.id !== employee.userId || issued.user.email !== email
-      || localPasswordWindow(email, new Date())?.until.getTime() !== window.until.getTime()) {
-      if (issued) await revokeSessionById(issued.session.id);
-      return { step: 'error', code: 'sign_in_expired' };
-    }
-    await grantLocalPasswordSession({ type: 'staff', userId: issued.user.id, staffRole: employee.role }, issued.session.id, window.until, clientIp(request.headers));
-    await resetRateLimit(accountKey(email));
-    if (previous) await revokeSessionById(previous.session.id);
-    request.setCookies(signed.headers);
-    return { step: 'signed_in' };
-  }
   let result;
   try {
     result = await auth.api.signInEmail({ body: { email, password }, headers: request.headers, returnHeaders: true });

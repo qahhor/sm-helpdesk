@@ -77,7 +77,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
       }
     >
       {/* Срок бездействия 30 минут: отметку шлют только действия человека (план M9, решение 8). */}
-      <StaffActivity touch={staffActivityAction} passwordAccessUntil={staff.passwordAccessUntil} />
+      <StaffActivity touch={staffActivityAction} />
       {/* Карточка звонка (веха C6, CH-46): у сотрудников линий, чей внутренний номер звонит. */}
       {LINE_ROLES.has(staff.actor.staffRole) && <CallCard labels={{ ...(await callCardLabels()), ...(await callCardMedia(staff)) }} />}
       {/* Экран ошибки рабочего места ведёт сотрудника в рабочее место, а не в кабинет клиента (проверка интерфейса, U6). */}

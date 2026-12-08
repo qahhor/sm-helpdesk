@@ -17,8 +17,8 @@ test('администратор добавляет сервер Smartup, сек
   await dbRows(`delete from hdu_server_checks where server_id in (select server_id from hdu_servers where code = 'e2e-server')`);
   await dbRows(`delete from hdu_servers where code = 'e2e-server'`);
   await signInStaff(page, staffAccount('admin'));
-  await page.getByRole('button', { name: 'Настройки' }).click();
-  await page.getByRole('menuitem', { name: 'Все настройки' }).click();
+  // Настройки шестерёнкой справа в панели (решение 0299).
+  await page.getByRole('banner').getByRole('link', { name: 'Настройки' }).click();
   await sections(page).getByRole('link', { name: 'Серверы Smartup' }).click();
   await page.getByRole('link', { name: 'Добавить сервер' }).click();
   await page.getByLabel('Код').fill('e2e-server');
@@ -76,9 +76,10 @@ test('care и первая линия раздел настроек не вид�
   for (const key of ['care', 'l1'] as const) {
     await dropSession(page);
     await signInStaff(page, staffAccount(key));
-    await page.getByRole('button', { name: 'Настройки' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Все настройки' })).toHaveCount(0);
-    await page.keyboard.press('Escape');
+    // Шестерёнка у care ведёт только в "Каналы", у первой линии её нет.
+    const gear = page.getByRole('banner').getByRole('link', { name: 'Настройки' });
+    if (key === 'care') await expect(gear).toHaveAttribute('href', '/ru/agent/settings/channels#groups');
+    else await expect(gear).toHaveCount(0);
     for (const path of ['/ru/agent/settings', '/ru/agent/settings/servers', '/ru/agent/settings/servers/mock'])
       expect((await page.goto(path))!.status(), `${key} ${path}`).toBe(404);
   }

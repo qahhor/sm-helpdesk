@@ -8,6 +8,7 @@ import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { ExportActions } from '@/ui/reader/ExportActions';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.section.articles', { index: false, follow: false });
 
@@ -32,7 +33,7 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
           { label: found.name },
         ]}
       />
-      <h1 className="text-2xl font-bold wrap-anywhere">{found.name}</h1>
+      <PageTitle className="wrap-anywhere">{found.name}</PageTitle>
       <div id="export"><ExportActions target="section" number={found.number} locale={locale} /></div>
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">

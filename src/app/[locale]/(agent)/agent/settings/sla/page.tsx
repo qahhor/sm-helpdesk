@@ -13,6 +13,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { saveCalendarAction, saveHolidaysAction, savePickupAction, saveSlaPolicyAction } from './actions';
+import { priorityText } from '@/ui/ticket-status';
 
 // "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12, раздел 7.4): сроки по приоритету, режим отсчёта, график недели,
 // праздники текущего и следующего года. Новые значения действуют на новые расчёты (решение 0032).
@@ -81,7 +82,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                 // Ссылка только на заголовке приоритета, растянута на карточку: имя ссылки совпадает с видимым текстом
                 // (axe label-content-name-mismatch, приёмка KA), сроки остаются описанием.
                 <div key={priority} className="relative min-w-0 rounded-card border border-border bg-card p-3 hover:bg-accent">
-                  <a href={`#fr-${priority}`} aria-describedby={`summary-${priority}`} className="font-semibold underline after:absolute after:inset-0 focus-visible:outline-ring">{priority.toUpperCase()}</a>
+                  <a href={`#fr-${priority}`} aria-describedby={`summary-${priority}`} className="font-semibold underline after:absolute after:inset-0 focus-visible:outline-ring">{priorityText(priority)}</a>
                   <dl id={`summary-${priority}`} className="mt-2 grid gap-2 text-sm">
                     <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.firstResponse')}</dt><dd>{t('settings.sla.summaryMinutes', { value: policy.firstResponseMinutes })}</dd></div>
                     <div><dt className="text-xs text-secondary-foreground">{t('settings.sla.resolution')}</dt><dd>{policy.resolutionDays !== null
@@ -108,7 +109,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                       единица не помещались ни на 600, ни на 1280 (проверка интерфейса, второй проход, F2). */}
                   <form action={saveSlaPolicyAction} className="grid gap-3 laptop:grid-cols-2 laptop:items-end">
                     <input type="hidden" name="priority" value={priority} />
-                    <h3 className="font-semibold laptop:col-span-2">{priority.toUpperCase()}</h3>
+                    <h3 className="font-semibold laptop:col-span-2">{priorityText(priority)}</h3>
                     <div className="flex flex-col gap-1">
                       <Label htmlFor={`fr-${priority}`}>{t('settings.sla.firstResponse')}</Label>
                       <Input id={`fr-${priority}`} name="firstResponseMinutes" type="number" min={1} required defaultValue={policy.firstResponseMinutes} />
@@ -132,7 +133,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                       </Select>
                     </div>
                     <Button type="submit" variant="secondary" className="justify-self-start">
-                      {t('settings.sla.savePriority', { priority: priority.toUpperCase() })}
+                      {t('settings.sla.savePriority', { priority: priorityText(priority) })}
                     </Button>
                   </form>
                 </CardContent>
@@ -210,7 +211,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                 <div className="grid gap-3 tablet:grid-cols-4">
                   {PRIORITIES.map((priority) => (
                     <div key={priority} className="flex flex-col gap-1">
-                      <Label htmlFor={`pickup-${priority}`}>{t('settings.sla.pickup.field', { priority: priority.toUpperCase() })}</Label>
+                      <Label htmlFor={`pickup-${priority}`}>{t('settings.sla.pickup.field', { priority: priorityText(priority) })}</Label>
                       <Input
                         id={`pickup-${priority}`}
                         name={priority}

@@ -1,6 +1,5 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
 import type { SiteVisitor } from '@/modules/hdh/api/visitor-staff';
 import type { UnidentifiedItem } from '@/modules/hdt/api';
 import type { OrgRow } from '@/modules/hdu/api';
@@ -10,6 +9,7 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { bindAction, notClientAction, spamAction } from './actions';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 // Панель привязки письма (экран по образцу 8.12): от кого, имя из письма, подсказка по домену, поиск организации по
 // названию и ИНН, кнопки "Привязать и пригласить", "Это не клиент", "Спам". Роль product видит панель без кнопок.
@@ -38,9 +38,7 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }:
     <Card>
       <CardContent className="flex flex-col gap-3 pt-6">
         <h2 className="font-semibold">
-          <Link href={`/agent/tickets/SUP-${item.number}`} className="text-link underline underline-offset-2">
-            SUP-{item.number}
-          </Link>{' '}
+          <TicketRef number={item.number} />{' '}
           {item.title}
         </h2>
         <div className="flex flex-col gap-1 text-sm">

@@ -56,10 +56,12 @@ test('S5: закрытие с отметкой "Опубликовать как 
   const l1 = await browser.newContext({ storageState: storageStateOf('l1') });
   const page = await l1.newPage();
   await page.goto(`/ru/agent/tickets/SUP-${ticketNumber}`);
-  await page.getByLabel('Статус').selectOption({ label: 'Решено' });
-  await page.getByLabel('Итог').selectOption({ label: 'Решено' });
-  await page.getByLabel(/Опубликовать как решение/).check();
-  await page.getByRole('button', { name: 'Сменить статус' }).click();
+  // Форма итога в шапке (решение 0300): в кнопке "Решено", если обращение у сотрудника, иначе в меню "Статус".
+  const resolve = page.getByRole('main').locator('details[data-menu]').filter({ has: page.locator('#ctl-resolution') });
+  await resolve.locator(':scope > summary').click();
+  await resolve.getByLabel('Итог').selectOption({ label: 'Решено' });
+  await resolve.getByLabel(/Опубликовать как решение/).check();
+  await resolve.getByRole('button', { name: 'Отметить решённым' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/solutions\/\d+\?done=from_ticket$/);
   const number = Number(/solutions\/(\d+)/.exec(page.url())?.[1]);
 

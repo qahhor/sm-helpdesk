@@ -12,6 +12,7 @@ import { Label } from '@/ui/components/label';
 import { FiltersToggle } from './FiltersToggle';
 import { TicketList } from './TicketList';
 import { Select } from '@/ui/components/select';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.nav.tickets');
 
@@ -39,7 +40,7 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t('nav.tickets')}</h1>
+        <PageTitle>{t('nav.tickets')}</PageTitle>
         <Button asChild>
           <Link href="/tickets/new">{t('tickets.list.new')}</Link>
         </Button>

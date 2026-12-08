@@ -7,6 +7,8 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { TranscriptBlock } from '../../TranscriptBlock';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.calls.media.voiceTitle');
 
@@ -31,12 +33,12 @@ export default async function VoiceTranscriptPage({ params, searchParams }: { pa
     <>
       {voice.ticketNumber && (
         <p className="text-sm">
-          <Link href={`/agent/tickets/SUP-${voice.ticketNumber}`} className="text-link underline-offset-2 hover:underline">
-            {t('backToTicket', { number: `SUP-${voice.ticketNumber}` })}
+          <Link href={ticketPath(voice.ticketNumber)} className="text-link underline-offset-2 hover:underline">
+            {t('backToTicket', { number: formatTicketRef(voice.ticketNumber) })}
           </Link>
         </p>
       )}
-      <h1 className="text-2xl font-bold">{t('voiceTitle')}</h1>
+      <PageTitle>{t('voiceTitle')}</PageTitle>
       {query.done === 'requested' && <Alert tone="success">{t('requested')}</Alert>}
       {/* "Не найдено" здесь о голосовом сообщении, а не о звонке (проверка C7, И9). */}
       {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(query.error === 'not_found' ? 'errors.voiceNotFound' : `errors.${query.error}`)}</Alert>}

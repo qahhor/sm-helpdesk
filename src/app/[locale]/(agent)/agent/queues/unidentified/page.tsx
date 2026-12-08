@@ -11,6 +11,7 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
 import { BindPanel } from './BindPanel';
+import { formatTicketRef } from '@/lib/ticket-ref';
 
 export const generateMetadata = localizedTitle('agent.queues.unidentified.title');
 
@@ -67,7 +68,7 @@ export default async function UnidentifiedPage({ searchParams }: { searchParams:
                         className={cn('flex flex-col gap-1 rounded-control px-2 py-3 text-sm hover:bg-card-soft', selected?.number === item.number && 'bg-card-soft')}
                       >
                         <span className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-link">SUP-{item.number}</span>
+                          <span className="font-semibold text-link">{formatTicketRef(item.number)}</span>
                           {visitors.has(item.authorId) ? (
                             <>
                               <span className="rounded-control bg-card-soft px-1.5 text-xs text-secondary-foreground">{t('queues.unidentified.siteChat')}</span>

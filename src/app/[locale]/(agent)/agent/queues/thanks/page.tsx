@@ -7,6 +7,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.queues.thanks.title');
 
@@ -39,9 +40,7 @@ export default async function ThanksPage({ searchParams }: { searchParams: Promi
                 {items.map((item) => (
                   <li key={`${item.number}-${item.createdOn.getTime()}`} className="flex flex-col gap-1 py-3" data-number={item.number}>
                     <p className="flex flex-wrap items-center gap-2 text-sm">
-                      <Link href={`/agent/tickets/SUP-${item.number}`} className="font-semibold text-link hover:underline">
-                        SUP-{item.number}
-                      </Link>
+                      <TicketRef number={item.number} />
                       <span>{item.orgName}</span>
                       <span className="text-muted-foreground">{d.dateTime(item.createdOn)}</span>
                     </p>

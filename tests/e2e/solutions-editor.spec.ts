@@ -36,11 +36,13 @@ async function typeWhatUserSees(page: Page, text: string) {
   await page.keyboard.type(text);
 }
 
-test('пункт "Решения" в группе "Знания" открывает список', async ({ page }, info) => {
+// Решения не пункт меню, а вкладка базы знаний (решение 0297, пункт 4; решение 0299).
+test('вкладка "Решения" базы знаний открывает список', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'группы меню видны на ширине от 1200');
   await page.goto('/ru/agent');
   await page.getByRole('button', { name: 'Знания' }).click();
-  await page.getByRole('menuitem', { name: 'Решения' }).click();
+  await page.getByRole('menuitem', { name: 'База знаний' }).click();
+  await page.getByRole('navigation', { name: 'Статьи и решения' }).getByRole('link', { name: 'Решения' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/solutions$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Решения');
 });

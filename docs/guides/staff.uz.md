@@ -85,7 +85,7 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 
 ## 8. Qoidalar va makroslar
 
-**Avtomatlaştiriş qoidalari** (administrator): «Barça sozlamalar» menyusi, «Avtomatlaştiriş qoidalari» bõlimi. Qoida gap kabi õqiladi: hodisa bõlganda, şartlar bajarilsa, amallarni bajar.
+**Avtomatlaştiriş qoidalari** (administrator): yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi, «Avtomatlaştiriş qoidalari» bõlimi. Qoida gap kabi õqiladi: hodisa bõlganda, şartlar bajarilsa, amallarni bajar.
 
 1. «Yangi qoida», «Qoida nomi» va «Hodisa» ni belgilang.
 2. «Şart» va «Amal» qõşing.
@@ -104,7 +104,7 @@ Uçta oldindan õrnatilgan qoidani (P1 haqida navbatçilarga xabar, buzilgan mud
 
 ## 10. Administrator sozlamalari
 
-«Barça sozlamalar» menyusi. Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak: oldinroq kirgan bõlsangiz, portal qaytadan kirişni sõraydi.
+Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «Bõlimlar» menyusidagi «Sozlamalar» bandi). Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak: oldinroq kirgan bõlsangiz, portal qaytadan kirişni sõraydi.
 
 | Bõlim | Nima sozlanadi |
 |---|---|

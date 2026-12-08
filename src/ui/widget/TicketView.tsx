@@ -6,9 +6,7 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { FilePicker } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
-import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
-import { STATUS_TONE } from '@/ui/ticket-status';
 import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
 import { latestOnly } from '@/ui/realtime/latest';
 import { useLive } from '@/ui/realtime/live';
@@ -20,6 +18,9 @@ import { draftKey } from '@/ui/drafts';
 import { useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
 import { unsentWidgetLabels } from './unsent-labels';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { PageTitle } from '@/ui/components/typography';
 
 // Обращение в виджете (план M6, задача 6; решение 13): переписка, ответ с файлами, вложения и подтверждение решения.
 // Остальное (подписки, видимость, оценка с причиной, повторное открытие) по ссылке "Открыть в портале" в новой
@@ -200,10 +201,10 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
     <article className="flex flex-col gap-4" data-testid="widget-ticket">
       {back}
       <header className="flex flex-col gap-1">
-        <p className="text-sm text-secondary-foreground">SUP-{ticket.number}</p>
-        <h1 className="text-xl font-bold break-words">{ticket.title}</h1>
+        <p className="text-sm text-secondary-foreground">{formatTicketRef(ticket.number)}</p>
+        <PageTitle className="break-words">{ticket.title}</PageTitle>
         <div className="flex flex-wrap items-center gap-2">
-          <StatusLabel tone={STATUS_TONE[ticket.status] ?? 'gray'}>{l[`statuses.${ticket.status}`]}</StatusLabel>
+          <TicketStatusLabel status={ticket.status} label={l[`statuses.${ticket.status}`] ?? ''} />
           <span className="text-sm text-secondary-foreground">{l[`page.turn.${ticket.turn}`]}</span>
         </div>
       </header>
@@ -327,7 +328,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
           </Button>
         </form>
       )}
-      <a href={w.nav.portalHref(`/tickets/SUP-${ticket.number}`)} target="_blank" rel="noopener noreferrer" className="text-link underline-offset-2 hover:underline">
+      <a href={w.nav.portalHref(ticketPath(ticket.number, 'client'))} target="_blank" rel="noopener noreferrer" className="text-link underline-offset-2 hover:underline">
         {l['panel.openPortal']}
       </a>
     </article>

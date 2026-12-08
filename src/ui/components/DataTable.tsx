@@ -1,0 +1,69 @@
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import type { ComponentProps, ReactNode } from 'react';
+import { Link } from '@/i18n/navigation';
+import { cn } from '@/ui/cn';
+
+// Таблица по образцу "Список" Smartup Web (ТЗ 8.11, снимок 3.15; план U1, решение 7; решение 0298): шапка на
+// светлой подложке, сортировка ссылкой в заголовке с aria-sort, строка высотой 48 px, наведение и выбранная строка.
+// TableFrame даёт рамку карточки и горизонтальную прокрутку: широкая таблица прокручивается внутри, а не страница.
+// Набор заменяет ручные <table className="w-full text-sm"> по шагам U1-4 и далее.
+
+/** Рамка таблицы с прокруткой. Область прокрутки доступна с клавиатуры, поэтому у неё есть подпись. */
+export function TableFrame({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    // Прокручиваемая область получает фокус, чтобы её можно было листать клавишами (WCAG 2.1.1).
+    <div role="region" aria-label={label} tabIndex={0} className={cn('overflow-x-auto rounded-card border border-border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring', className)}>
+      {children}
+    </div>
+  );
+}
+
+export function Table({ className, ...props }: ComponentProps<'table'>) {
+  return <table className={cn('w-full border-collapse text-sm', className)} {...props} />;
+}
+
+/** Шапка таблицы на светлой подложке. */
+export function THead({ className, ...props }: ComponentProps<'thead'>) {
+  return <thead className={cn('border-b border-border bg-card-soft', className)} {...props} />;
+}
+
+export type ThSort = { href: string; direction: 'asc' | 'desc' | null };
+
+/**
+ * Заголовок колонки. sort: адрес, по которому таблица сортируется по этой колонке, и текущее направление
+ * (null: таблица сортирована по другой колонке). Без sort колонка не сортируется и aria-sort не ставится.
+ */
+export function Th({ sort, className, children, ...props }: ComponentProps<'th'> & { sort?: ThSort }) {
+  const base = 'h-row px-3 text-start align-middle font-semibold whitespace-nowrap text-secondary-foreground';
+  if (!sort) {
+    return (
+      <th scope="col" className={cn(base, className)} {...props}>
+        {children}
+      </th>
+    );
+  }
+  const Icon = sort.direction === 'asc' ? ArrowUp : sort.direction === 'desc' ? ArrowDown : ArrowUpDown;
+  return (
+    <th scope="col" aria-sort={sort.direction === 'asc' ? 'ascending' : sort.direction === 'desc' ? 'descending' : 'none'} className={cn(base, className)} {...props}>
+      <Link href={sort.href} className="inline-flex min-h-control-small items-center gap-1 rounded-control outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        {children}
+        <Icon className={cn('size-4 shrink-0', sort.direction ? 'text-foreground' : 'text-muted-foreground')} aria-hidden />
+      </Link>
+    </th>
+  );
+}
+
+/** Строка: подсветка при наведении; selected отмечает открытую в предпросмотре или выбранную строку. */
+export function Tr({ selected = false, className, ...props }: ComponentProps<'tr'> & { selected?: boolean }) {
+  return (
+    <tr
+      data-selected={selected ? '' : undefined}
+      className={cn('border-b border-border last:border-0', selected ? 'bg-selected' : 'hover:bg-accent', className)}
+      {...props}
+    />
+  );
+}
+
+export function Td({ className, ...props }: ComponentProps<'td'>) {
+  return <td className={cn('h-row px-3 py-2 align-middle', className)} {...props} />;
+}

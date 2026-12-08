@@ -83,7 +83,7 @@ In the command palette you can type a request number and open it at once.
 
 ## 8. Rules and macros
 
-**Automation rules** (administrator): menu «All settings», section «Automation rules». A rule reads as a sentence: when an event happens, if the conditions hold, then do the actions.
+**Automation rules** (administrator): the «Settings» gear on the right of the top bar, section «Automation rules». A rule reads as a sentence: when an event happens, if the conditions hold, then do the actions.
 
 1. «New rule», set «Rule name» and «Event».
 2. Add «Condition» and «Action».
@@ -102,7 +102,7 @@ The «Pilot» tab (Customer Care and the administrator) summarizes the pilot met
 
 ## 10. Administrator settings
 
-Menu «All settings». Changing settings needs a sign-in within the last 15 minutes: if you signed in earlier, the portal asks you to sign in again.
+The «Settings» gear on the right of the top bar (on a narrow screen, the «Settings» item in the «Sections» menu). Changing settings needs a sign-in within the last 15 minutes: if you signed in earlier, the portal asks you to sign in again.
 
 | Section | What is set there |
 |---|---|

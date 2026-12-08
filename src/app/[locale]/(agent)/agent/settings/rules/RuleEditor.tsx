@@ -11,6 +11,7 @@ import { Select } from '@/ui/components/select';
 import { ActionRows, type ActionRowsLabels, type ActionRowsOptions, fill, type Option, RowIssues } from './ActionRows';
 import { type DryRunView, dryRunRuleAction, type RuleFormState, saveRuleAction, searchRuleOrgsAction } from './actions';
 import { type ConditionDraft, FIELD_OPS, type Issue, type IssueCode, issuesAt, kindOf, otherIssues, payloadOf, type RuleDraft } from './rule-draft';
+import { formatTicketRef } from '@/lib/ticket-ref';
 
 // Редактор правила автоматизации (FR-AUTO-01, 08; экран "Правило автоматизации" раздела 8.12 ТЗ). Правило читается
 // как предложение: КОГДА событие, ЕСЛИ условия, ТО действия. Правило хранится в состоянии компонента и уходит на
@@ -518,7 +519,7 @@ export function RuleEditor({ initial, options, labels, reauthHref, state, eventL
                       {dry.matches.map((match) => (
                         <li key={match.number} data-dry-match={match.number} className="flex flex-col gap-1 text-sm">
                           <span className="flex flex-wrap gap-x-3">
-                            <span className="font-semibold">SUP-{match.number}</span>
+                            <span className="font-semibold">{formatTicketRef(match.number)}</span>
                             <span>{match.priority}</span>
                             <span className="break-all">{match.orgName}</span>
                           </span>

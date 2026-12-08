@@ -18,6 +18,7 @@ import { eventParentAction, revokeTokenAction } from '../actions';
 import { tokenFormProps } from '../form-labels';
 import { TokenForm } from '../TokenForm';
 import { STATE_TONES } from '../TokenList';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
@@ -174,9 +175,7 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                                 <span key={`${ref.kind}-${String(ref.ref)}`}>
                                   {index > 0 && ', '}
                                   {ref.kind === 'ticket' ? (
-                                    <Link href={`/agent/tickets/SUP-${String(ref.ref)}`} className="text-link underline-offset-2 hover:underline">
-                                      SUP-{String(ref.ref)}
-                                    </Link>
+                                    <TicketRef number={Number(ref.ref)} />
                                   ) : (
                                     a(`calls.refs.${ref.kind}`, { ref: String(ref.ref) })
                                   )}

@@ -8,6 +8,7 @@ import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.meta.title', { index: false, follow: false });
 
@@ -24,7 +25,7 @@ export default async function HelpHomePage() {
   return (
     <>
       <section className="flex flex-col gap-3" data-testid="reader-hero">
-        <h1 className="text-2xl font-bold wrap-anywhere">{t('brand')}</h1>
+        <PageTitle className="wrap-anywhere">{t('brand')}</PageTitle>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
         {/* Цель касания не меньше 44 px и не шире текста (приёмка KA, kb-reading.spec.ts). */}
         <a href={`/${locale}/help/releases`} className="inline-flex min-h-11 items-center self-start text-link underline">{releases('title')}</a>

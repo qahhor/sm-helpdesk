@@ -13,6 +13,7 @@ import { FormField } from '@/ui/components/form-field';
 import { ReauthNotice } from '@/ui/components/ReauthNotice';
 import { acknowledgePolicyAction, sendWelcomeLinkAction, skipWelcomeAction, welcomeReauthAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+import { PageTitle } from '@/ui/components/typography';
 
 // Шаг первого входа (FR-ID-07): после входа через Smartup портал один раз предлагает указать email.
 // У большинства пользователей Smartup адреса нет (решение 89 ТЗ), поэтому шаг можно пропустить.
@@ -49,7 +50,7 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
     return (
       <Card>
         <CardHeader>
-          <h1 className="text-xl font-semibold">{t('policyTitle')}</h1>
+          <PageTitle>{t('policyTitle')}</PageTitle>
           <p className="text-secondary-foreground">{t.rich('policyText', { link: policyLink })}</p>
         </CardHeader>
         <CardContent>
@@ -67,7 +68,7 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold">{t('title', { name: client.user.name })}</h1>
+        <PageTitle>{t('title', { name: client.user.name })}</PageTitle>
         {!sent && <p className="text-secondary-foreground">{t('text')}</p>}
         {!sent && policyVersion && <p className="text-sm text-secondary-foreground">{t.rich('policyLine', { link: policyLink })}</p>}
       </CardHeader>

@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { selectOrganizationAction } from './actions';
 import { firstParam } from '@/lib/search-params';
 import { WidgetFragmentCapture } from '@/ui/widget/WidgetFragmentCapture';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('auth.gate.selectOrganization.title');
 
@@ -27,7 +28,7 @@ export default async function SelectOrganizationPage({ searchParams }: PageProps
     <Card>
       <CardHeader>
         <WidgetFragmentCapture />
-        <h1 className="text-xl font-semibold">{t('selectOrganization.title')}</h1>
+        <PageTitle>{t('selectOrganization.title')}</PageTitle>
         <p className="text-secondary-foreground">{t('selectOrganization.intro')}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

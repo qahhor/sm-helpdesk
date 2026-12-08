@@ -262,7 +262,18 @@
       "home": "Home",
       "agentHome": "To workspace"
     },
-    "loading": "Loading"
+    "loading": "Loading",
+    "list": {
+      "count": "{shown} of {total}",
+      "resetFilters": "Reset filters"
+    },
+    "pagination": {
+      "label": "Pages",
+      "prev": "Previous",
+      "next": "Next",
+      "first": "First page",
+      "page": "Page {page}"
+    }
   },
   "client": {
     "home": {
@@ -961,13 +972,14 @@
   "agent": {
     "nav": {
       "sections": "Sections",
-      "soon": "Sections will appear later",
+      "settings": "Settings",
+      "search": "Search and commands",
+      "searchTitle": "Search and commands: Ctrl+K or F2",
       "groups": {
         "work": "Work",
         "knowledge": "Knowledge",
         "clients": "Clients",
-        "analytics": "Analytics",
-        "settings": "Settings"
+        "analytics": "Analytics"
       },
       "items": {
         "queues": "Queues",
@@ -982,10 +994,14 @@
         "metrics": "Metrics",
         "digests": "Digests",
         "aiReview": "AI answer review",
-        "all": "All settings",
         "kb": "Knowledge base",
-        "telegramGroups": "Telegram groups",
         "calls": "Calls"
+      },
+      "columns": {
+        "tickets": "Tickets",
+        "channels": "Channels",
+        "articles": "Articles",
+        "product": "Product"
       },
       "menuFailed": "The menu did not load. Check the connection and press again.",
       "menuLoading": "The menu is loading"
@@ -3657,28 +3673,36 @@
       "showEarlier": "Show earlier",
       "earlierLimit": "The last {count} entries are shown. Earlier entries are not shown here.",
       "details": "Ticket details",
-      "clientTitle": "CLIENT",
+      "sections": {
+        "details": "Details",
+        "hints": "Hints",
+        "links": "Links",
+        "hintsEmpty": "No hints for this ticket yet."
+      },
+      "clientTitle": "Client",
       "inn": "TIN {inn}",
       "server": "Server: {server}",
       "category": "Category: {category}",
-      "slaTitle": "DEADLINES",
+      "slaTitle": "Deadlines",
       "firstResponse": "First response: {time}",
       "resolution": "Resolution: {time}",
       "done": "given {time}",
       "paused": "paused, waiting for the client",
       "noDeadline": "not set",
-      "workTitle": "WORK",
+      "workTitle": "Work",
       "auditHistory": "History in the audit log",
       "assignee": "Assignee: {name}",
       "source": "Source: {source}",
       "controls": {
-        "title": "ACTIONS",
         "take": "Take it",
         "assignee": "Assignee",
-        "apply": "Apply",
+        "save": "Save",
+        "saving": "Saving",
+        "saved": "Saved",
+        "cancel": "Cancel",
         "status": "Status",
         "resolution": "Outcome",
-        "resolutionHint": "Choose if resolved",
+        "resolutionHint": "Choose the outcome",
         "version": "Version with the fix",
         "changeStatus": "Change status",
         "priority": "Priority",
@@ -3696,7 +3720,8 @@
         "snoozePresets": {
           "hour": "For an hour",
           "tomorrow": "Until tomorrow",
-          "monday": "Until Monday"
+          "monday": "Until Monday",
+          "custom": "Until a date and time"
         },
         "resolutions": {
           "solved": "Solved",
@@ -3764,9 +3789,13 @@
         },
         "publishSolution": "Publish as a solution",
         "publishSolutionHint": "After resolving or closing, a solution draft opens: AI prepares it from the conversation, staff publish it.",
-        "currentStatus": "Now: {status}",
-        "changeTo": "Change to...",
         "reasonHint": "Required when changing the priority. You can confirm the current one without it."
+      },
+      "header": {
+        "transfer": "Transfer",
+        "more": "More",
+        "resolve": "Resolved",
+        "resolveSubmit": "Mark resolved"
       },
       "presence": {
         "viewing": "{name} has this ticket open",
@@ -4226,8 +4255,7 @@
         "empty": "Nothing found",
         "close": "Close",
         "list": "Commands",
-        "openTicket": "Open {number}",
-        "sections": "Section"
+        "openTicket": "Open {number}"
       },
       "help": {
         "title": "Workspace keys"
@@ -6252,7 +6280,6 @@
         "links": {
           "templates": "Article templates",
           "spaces": "Spaces",
-          "solutions": "All solutions",
           "blocks": "Reusable blocks",
           "gaps": "Knowledge gaps",
           "glossary": "Article glossary"
@@ -6313,7 +6340,12 @@
         },
         "verification": "Needs verification",
         "expired": "overdue",
-        "noDate": "No date"
+        "noDate": "No date",
+        "tabs": {
+          "label": "Articles and solutions",
+          "articles": "Articles",
+          "solutions": "Solutions"
+        }
       },
       "reusable": {
         "kb": "Knowledge base",
@@ -7981,7 +8013,16 @@
       "empty-state": "Empty state",
       "brand": "Logo and Tez mark",
       "text": "Text sample",
-      "reader": "Help"
+      "reader": "Help",
+      "typography": "Heading scale",
+      "tabs": "Tabs",
+      "section-nav": "Section column",
+      "filter-chips": "Quick filters",
+      "table": "Table and pages",
+      "ticket-meta": "Number, priority, status",
+      "info-list": "Details and block card",
+      "links": "Links",
+      "confirm": "Confirmation and saving"
     },
     "tones": {
       "gray": "Draft",
@@ -8052,6 +8093,20 @@
       "title2": "Reserving goods for an order",
       "summary2": "The reserve is removed when the order is cancelled.",
       "section": "Cash"
+    },
+    "samples": {
+      "org": "Baraka Market",
+      "ticket": "Sales document does not post",
+      "eyebrow": "Work",
+      "unsaved": "You have unsaved changes",
+      "confirmTitle": "Disable this employee?",
+      "confirmText": "The employee will no longer be able to sign in. You can enable them again at any time.",
+      "confirm": "Disable",
+      "cancel": "Cancel",
+      "noResults": "Nothing found",
+      "noResultsText": "No tickets match these conditions. Change the selection or reset the filters.",
+      "inlineText": "More about deadlines in",
+      "create": "Create"
     }
   },
   "widget": {

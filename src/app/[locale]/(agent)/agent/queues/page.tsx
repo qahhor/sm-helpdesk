@@ -36,6 +36,8 @@ import { QueueNav } from './QueueNav';
 import { QueuePreview } from './QueuePreview';
 import { QueueKeys } from './QueueKeys';
 import { QueueLive } from '@/ui/realtime/QueueLive';
+import { formatTicketRef } from '@/lib/ticket-ref';
+import { PriorityBadge } from '@/ui/components/PriorityBadge';
 
 export const generateMetadata = localizedTitle('agent.queues.title');
 
@@ -207,7 +209,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                             value={row.number}
                             form={BULK_FORM_ID}
                             className="size-5 accent-primary"
-                            aria-label={t('queues.bulk.select', { number: `SUP-${row.number}` })}
+                            aria-label={t('queues.bulk.select', { number: formatTicketRef(row.number) })}
                           />
                         </td>
                       )}
@@ -252,7 +254,9 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                         )}
                       </td>
                       <td className={cell}>{row.orgName}</td>
-                      <td className={cn(cell, 'font-semibold')}>{row.priority.toUpperCase()}</td>
+                      <td className={cell}>
+                        <PriorityBadge priority={row.priority} />
+                      </td>
                       <td className={cell}>
                         <SlaBadge phase={row.slaPhase} label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)} />
                       </td>

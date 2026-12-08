@@ -10,6 +10,8 @@ import { Select } from '@/ui/components/select';
 import { setAvailabilityAction } from './actions';
 import { ChatsLive } from './ChatsLive';
 import { WaitTimer } from './WaitTimer';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.chats.title');
 
@@ -28,9 +30,9 @@ export default async function ChatsPage() {
       <ul className="flex flex-col divide-y divide-border">
         {items.map((c) => (
           <li key={c.number} className="flex items-center justify-between gap-3 py-2">
-            <Link href={`/agent/tickets/SUP-${c.number}`} className="flex min-w-0 flex-col text-link underline-offset-2 hover:underline">
+            <Link href={ticketPath(c.number)} className="flex min-w-0 flex-col text-link underline-offset-2 hover:underline">
               <span className="truncate font-medium">
-                SUP-{c.number} {c.visitor ? t('visitor') : c.orgName}
+                {formatTicketRef(c.number)} {c.visitor ? t('visitor') : c.orgName}
               </span>
               <span className="truncate text-sm text-secondary-foreground">{c.title}</span>
             </Link>
@@ -50,7 +52,7 @@ export default async function ChatsPage() {
     <>
       <ChatsLive />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <PageTitle>{t('title')}</PageTitle>
         {board.me.canGoLive && (
           <form action={setAvailabilityAction} className="flex items-center gap-2">
             <label htmlFor="chat-status" className="text-sm text-secondary-foreground">

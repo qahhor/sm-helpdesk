@@ -9,6 +9,7 @@ import { Alert } from '@/ui/components/alert';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { StaffLoginForm } from './StaffLoginForm';
 import { firstParam } from '@/lib/search-params';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('auth.staff.login.title');
 
@@ -25,7 +26,7 @@ export default async function StaffLoginPage({ searchParams }: PageProps<'/[loca
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold">{t('title')}</h1>
+        <PageTitle>{t('title')}</PageTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {firstParam(params.setup) === '1' && <Alert tone="success">{t('setupDone')}</Alert>}

@@ -11,7 +11,8 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { MetricsTabs } from '@/ui/components/MetricsTabs';
+import { Tabs } from '@/ui/components/Tabs';
+import { metricsTabs } from '../tabs';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 
@@ -66,7 +67,7 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
         breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('metrics.title'), href: '/agent/metrics' }, { label: t('metrics.pilot.title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
       />
-      <MetricsTabs current="pilot" query={periodQuery} label={t('metrics.tabs.label')} allLabel={t('metrics.tabs.all')} pilotLabel={t('metrics.tabs.pilot')} showPilot />
+      <Tabs label={t('metrics.tabs.label')} items={metricsTabs(periodQuery, t, true)} current="pilot" />
       {invalid && <Alert tone="danger">{t('metrics.period.invalid')}</Alert>}
       <p className="text-sm text-secondary-foreground">{t('metrics.pilot.intro')}</p>
 

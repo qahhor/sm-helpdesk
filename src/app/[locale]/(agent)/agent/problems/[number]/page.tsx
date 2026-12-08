@@ -26,6 +26,7 @@ import { DEVELOPMENT_ROLES } from '@/modules/hdt/api';
 import { addSignatureAction, problemDevTaskLinkAction, problemDevTaskStatusAction, problemDevTaskUnlinkAction, prepareBroadcastAction, problemShownAction, problemStatusAction, problemTranslationAction, removeSignatureAction, requestTranslationAction, saveProblemAction } from '../actions';
 import { PROBLEM_STATUS_TONE } from '../status-tone';
 import { AgentDraftBlock } from './AgentDraftBlock';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.problems.title');
 
@@ -269,9 +270,7 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                     {card.tickets.map((row) => (
                       <tr key={row.number} className="border-b border-border align-top last:border-b-0">
                         <td className="whitespace-nowrap px-3 py-3">
-                          <Link href={`/agent/tickets/SUP-${row.number}`} className="text-link underline underline-offset-2">
-                            SUP-{row.number}
-                          </Link>
+                          <TicketRef number={row.number} />
                         </td>
                         <td className="break-words px-3 py-3">{row.title}</td>
                         <td className="px-3 py-3">{ts(`statuses.${row.status}`)}</td>

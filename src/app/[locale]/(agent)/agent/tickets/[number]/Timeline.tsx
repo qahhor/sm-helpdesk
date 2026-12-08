@@ -11,6 +11,8 @@ import { cn } from '@/ui/cn';
 import { FlagAiAnswer } from './FlagAiAnswer';
 import { translateMessageAction } from './actions';
 import type { TicketPageSearch } from './loader';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { priorityText } from '@/ui/ticket-status';
 
 /** Цвет состояния доставки в канал (CH-17): в очереди, отправлено, доставлено, прочитано, ошибка. */
 const DELIVERY_TONE: Record<string, 'gray' | 'blue' | 'green' | 'teal' | 'danger'> = { queued: 'gray', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger' };
@@ -83,8 +85,8 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
         return t('ticket.events.status', { actor, from: statusName(p.from), to: statusName(p.to) });
       case 'priority':
         // Подтверждение приоритета без смены значения (проверка интерфейса, U17): не "P2 > P2", а "P2 подтверждён".
-        if (p.from !== undefined && p.from === p.to) return t('ticket.events.priorityConfirmed', { actor, to: String(p.to ?? '').toUpperCase(), reason: String(p.reason ?? '') });
-        return t('ticket.events.priority', { actor, from: String(p.from ?? '').toUpperCase(), to: String(p.to ?? '').toUpperCase(), reason: String(p.reason ?? '') });
+        if (p.from !== undefined && p.from === p.to) return t('ticket.events.priorityConfirmed', { actor, to: priorityText(String(p.to ?? '')), reason: String(p.reason ?? '') });
+        return t('ticket.events.priority', { actor, from: priorityText(String(p.from ?? '')), to: priorityText(String(p.to ?? '')), reason: String(p.reason ?? '') });
       case 'assignee':
         return p.toName ? t('ticket.events.assignee', { actor, to: String(p.toName) }) : t('ticket.events.unassigned', { actor });
       case 'queue':
@@ -98,7 +100,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
           });
         return t('ticket.events.queue', { actor, to: t.has(`ticket.lines.${String(p.to)}`) ? t(`ticket.lines.${String(p.to)}`) : String(p.to ?? '') });
       case 'merge':
-        return typeof p.from === 'number' ? t('ticket.events.mergedFrom', { actor, number: `SUP-${p.from}` }) : t('ticket.events.merge', { actor });
+        return typeof p.from === 'number' ? t('ticket.events.mergedFrom', { actor, number: formatTicketRef(p.from) }) : t('ticket.events.merge', { actor });
       case 'tag':
         return t(p.action === 'removed' ? 'ticket.events.tagRemoved' : 'ticket.events.tagAdded', { actor, name: String(p.name ?? '') });
       case 'rule': {
@@ -107,7 +109,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
           if (value === null || value === undefined) return '';
           const text = String(value);
           if (action === 'set_status') return statusName(text);
-          if (action === 'set_priority') return text.toUpperCase();
+          if (action === 'set_priority') return priorityText(text);
           if (action === 'set_queue') return t.has(`ticket.lines.${text}`) ? t(`ticket.lines.${text}`) : text;
           if (action === 'snooze') return Number.isNaN(Date.parse(text)) ? text : when(new Date(text));
           return text;
@@ -254,7 +256,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
         {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
           // История читается частями (аудит 23.11.2026, находка P11): ссылка добавляет ещё 50 записей.
           <Link
-            href={`/agent/tickets/SUP-${ticket.number}?${older}`}
+            href={`${ticketPath(ticket.number)}?${older}`}
             className="self-start text-sm text-link underline-offset-2 hover:underline"
           >
             {t('ticket.showEarlier')}

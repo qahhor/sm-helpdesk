@@ -35,7 +35,8 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { MetricsTabs } from '@/ui/components/MetricsTabs';
+import { Tabs } from '@/ui/components/Tabs';
+import { metricsTabs } from './tabs';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { RowsLimit } from '@/ui/components/RowsLimit';
 import { Select } from '@/ui/components/select';
@@ -43,6 +44,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { saveCsatReviewAction } from './actions';
 import { AiStaffBlock } from './AiStaffBlock';
 import { MetricsSkeleton } from './MetricsSkeleton';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.metrics.title');
 
@@ -79,7 +81,7 @@ function Stat({ id, label, value, children }: { id: string; label: string; value
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border bg-card p-4" data-stat={id}>
       <dt className="text-sm text-secondary-foreground">{label}</dt>
-      <dd className="text-2xl font-bold tabular-nums">{value}</dd>
+      <dd className="text-figure font-bold tabular-nums">{value}</dd>
       {children && <dd className="text-sm text-muted-foreground">{children}</dd>}
     </div>
   );
@@ -231,7 +233,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
   return (
     <>
       <PageHeader title={t('metrics.title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('metrics.title') }]} breadcrumbsLabel={t('breadcrumbs')} />
-      <MetricsTabs current="all" query={periodQuery} label={t('metrics.tabs.label')} allLabel={t('metrics.tabs.all')} pilotLabel={t('metrics.tabs.pilot')} showPilot={canSeePilot(staff)} />
+      <Tabs label={t('metrics.tabs.label')} items={metricsTabs(periodQuery, t, canSeePilot(staff))} current="all" />
 
       {invalid && <Alert tone="danger">{t('metrics.period.invalid')}</Alert>}
       {firstParam(query.done) === 'reviewed' && <Alert tone="success">{t('metrics.done.reviewed')}</Alert>}
@@ -476,9 +478,7 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
                   {view.lowRatings.items.map((item) => (
                     <tr key={item.number} className="border-b border-border last:border-b-0" data-low={item.number}>
                       <th scope="row" className={`${cell} text-start font-medium whitespace-nowrap`}>
-                        <Link href={`/agent/tickets/SUP-${item.number}`} className="text-link underline-offset-2 hover:underline">
-                          SUP-{item.number}
-                        </Link>
+                        <TicketRef number={item.number} />
                       </th>
                       <td className={numeric}>{item.score}</td>
                       <td className={`${cell} wrap-anywhere`}>
@@ -619,19 +619,19 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
           <Card>
             <CardContent className="flex flex-col gap-1 pt-6">
               <span className="text-sm text-secondary-foreground">{t('metrics.problems.active')}</span>
-              <span className="text-2xl font-semibold tabular-nums">{problemsBlock.activeCount}</span>
+              <span className="text-figure font-semibold tabular-nums">{problemsBlock.activeCount}</span>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="flex flex-col gap-1 pt-6">
               <span className="text-sm text-secondary-foreground">{t('metrics.problems.fixed')}</span>
-              <span className="text-2xl font-semibold tabular-nums">{problemsBlock.fixedCount}</span>
+              <span className="text-figure font-semibold tabular-nums">{problemsBlock.fixedCount}</span>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="flex flex-col gap-1 pt-6">
               <span className="text-sm text-secondary-foreground">{t('metrics.problems.toFix')}</span>
-              <span className="text-2xl font-semibold tabular-nums">{problemsBlock.averageHoursToFix === null ? none : t('metrics.hours', { hours: number(problemsBlock.averageHoursToFix) })}</span>
+              <span className="text-figure font-semibold tabular-nums">{problemsBlock.averageHoursToFix === null ? none : t('metrics.hours', { hours: number(problemsBlock.averageHoursToFix) })}</span>
             </CardContent>
           </Card>
         </div>
@@ -673,14 +673,14 @@ async function MetricsContent({ searchParams }: PageProps<'/[locale]/agent/metri
               <Card key={key}>
                 <CardContent className="flex flex-col gap-1 pt-6">
                   <span className="text-sm text-secondary-foreground">{t(`metrics.candidates.${key}`)}</span>
-                  <span className="text-2xl font-semibold tabular-nums">{candidatesBlock[key]}</span>
+                  <span className="text-figure font-semibold tabular-nums">{candidatesBlock[key]}</span>
                 </CardContent>
               </Card>
             ))}
             <Card>
               <CardContent className="flex flex-col gap-1 pt-6">
                 <span className="text-sm text-secondary-foreground">{t('metrics.candidates.toPublish')}</span>
-                <span className="text-2xl font-semibold tabular-nums">{candidatesBlock.averageHoursToPublish === null ? none : t('metrics.hours', { hours: number(candidatesBlock.averageHoursToPublish) })}</span>
+                <span className="text-figure font-semibold tabular-nums">{candidatesBlock.averageHoursToPublish === null ? none : t('metrics.hours', { hours: number(candidatesBlock.averageHoursToPublish) })}</span>
               </CardContent>
             </Card>
           </div>

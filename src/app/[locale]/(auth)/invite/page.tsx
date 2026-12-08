@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { FormField } from '@/ui/components/form-field';
 import { acceptInvitationAction, signOutForInvitationAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+import { PageTitle } from '@/ui/components/typography';
 
 // Страница приглашения из письма. Открытие ничего не меняет (почтовый сканер ссылку не тратит),
 // принимает только нажатие кнопки (решение 0016). Имя спрашивается, если учётной записи ещё нет.
@@ -25,7 +26,7 @@ export default async function InvitePage({ searchParams }: PageProps<'/[locale]/
     return (
       <Card>
         <CardHeader>
-          <h1 className="text-xl font-semibold">{t('invalidTitle')}</h1>
+          <PageTitle>{t('invalidTitle')}</PageTitle>
         </CardHeader>
         <CardContent>
           <Alert tone="danger">{t(error === 'email_taken' ? 'taken' : 'invalid')}</Alert>
@@ -36,7 +37,7 @@ export default async function InvitePage({ searchParams }: PageProps<'/[locale]/
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold wrap-anywhere">{t('title', { orgName: invitation.orgName })}</h1>
+        <PageTitle className="wrap-anywhere">{t('title', { orgName: invitation.orgName })}</PageTitle>
         <p className="text-secondary-foreground wrap-anywhere">{t('text', { email: invitation.email })}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

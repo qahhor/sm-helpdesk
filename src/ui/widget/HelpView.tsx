@@ -6,6 +6,7 @@ import { Button } from '@/ui/components/button';
 import { DocView } from '@/ui/doc/DocView';
 import { loadWidgetImage } from './help-image';
 import { fill, useWidget } from './session';
+import { PageTitle } from '@/ui/components/typography';
 
 const GROUPS = ['screen', 'module', 'popular'] as const;
 type HelpItem = { number: number; title: string; summary: string | null; locale: string; group: (typeof GROUPS)[number] };
@@ -54,7 +55,7 @@ function HelpReader({ number, back, openArticle, nested }: { number: number; bac
       {data === null && <p role="alert">{l['help.articleUnavailable']}</p>}
       {data && (
         <article lang={data.article.locale} className="flex min-w-0 flex-col gap-3">
-          <h1 ref={heading} tabIndex={-1} className="text-xl font-bold break-words">{data.article.title}</h1>
+          <PageTitle ref={heading} tabIndex={-1} className="break-words">{data.article.title}</PageTitle>
           {data.article.summary && <p className="text-secondary-foreground">{data.article.summary}</p>}
           {data.article.locale !== locale && <p lang={locale}>{fill(l['solution.notTranslated'] ?? '', { language: l[`languages.${data.article.locale}`] ?? data.article.locale })}</p>}
           <DocView
@@ -88,7 +89,7 @@ function HelpContent({ path }: { path: string }) {
         }} />
       ) : (
         <>
-          <h1 className="text-xl font-bold">{l['help.title']}</h1>
+          <PageTitle>{l['help.title']}</PageTitle>
           {list === undefined && <p role="status">{l['help.loading']}</p>}
           {list === null && <p role="alert">{l['help.listUnavailable']}</p>}
           {list?.items.length === 0 && <p>{l['help.empty']}</p>}

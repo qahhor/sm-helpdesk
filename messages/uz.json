@@ -262,7 +262,18 @@
       "home": "Boş sahifaga",
       "agentHome": "Iş joyiga"
     },
-    "loading": "Yuklanmoqda"
+    "loading": "Yuklanmoqda",
+    "list": {
+      "count": "{total} tadan {shown} tasi",
+      "resetFilters": "Filtrlarni tozalaş"
+    },
+    "pagination": {
+      "label": "Sahifalar",
+      "prev": "Oldingi",
+      "next": "Keyingi",
+      "first": "Boşiga",
+      "page": "{page}-sahifa"
+    }
   },
   "client": {
     "home": {
@@ -961,13 +972,14 @@
   "agent": {
     "nav": {
       "sections": "Bõlimlar",
-      "soon": "Bõlimlar keyinroq paydo bõladi",
+      "settings": "Sozlamalar",
+      "search": "Qidiruv va buyruqlar",
+      "searchTitle": "Qidiruv va buyruqlar: Ctrl+K yoki F2",
       "groups": {
         "work": "Iş",
         "knowledge": "Bilimlar",
         "clients": "Mijozlar",
-        "analytics": "Tahlil",
-        "settings": "Sozlamalar"
+        "analytics": "Tahlil"
       },
       "items": {
         "queues": "Navbatlar",
@@ -982,10 +994,14 @@
         "metrics": "Kõrsatkiçlar",
         "digests": "Xulosalar",
         "aiReview": "AI javoblari tahlili",
-        "all": "Barça sozlamalar",
         "kb": "Bilimlar bazasi",
-        "telegramGroups": "Telegram guruhlari",
         "calls": "Qõnğiroqlar"
+      },
+      "columns": {
+        "tickets": "Murojaatlar",
+        "channels": "Kanallar",
+        "articles": "Maqolalar",
+        "product": "Mahsulot"
       },
       "menuFailed": "Menyu yuklanmadi. Aloqani tekşirib, yana bosing.",
       "menuLoading": "Menyu yuklanmoqda"
@@ -3657,28 +3673,36 @@
       "showEarlier": "Oldingilarini kõrsatiş",
       "earlierLimit": "Oxirgi {count} ta yozuv kõrsatilgan. Undan oldingi yozuvlar bu yerda kõrsatilmaydi.",
       "details": "Murojaat ma'lumotlari",
-      "clientTitle": "MIJOZ",
+      "sections": {
+        "details": "Ma'lumotlar",
+        "hints": "Maslahatlar",
+        "links": "Boğlanişlar",
+        "hintsEmpty": "Bu murojaat bõyiça hozirça maslahat yõq."
+      },
+      "clientTitle": "Mijoz",
       "inn": "STIR {inn}",
       "server": "Server: {server}",
       "category": "Toifa: {category}",
-      "slaTitle": "MUDDATLAR",
+      "slaTitle": "Muddatlar",
       "firstResponse": "Birinçi javob: {time}",
       "resolution": "Hal qiliş: {time}",
       "done": "{time} da berildi",
       "paused": "pauzada, mijoz kutilmoqda",
       "noDeadline": "belgilanmagan",
-      "workTitle": "IŞ",
+      "workTitle": "Iş",
       "auditHistory": "Audit jurnalidagi tarix",
       "assignee": "Ijroçi: {name}",
       "source": "Manba: {source}",
       "controls": {
-        "title": "AMALLAR",
         "take": "Õzimga oliş",
         "assignee": "Ijroçi",
-        "apply": "Qõllaş",
+        "save": "Saqlaş",
+        "saving": "Saqlanmoqda",
+        "saved": "Saqlandi",
+        "cancel": "Bekor qiliş",
         "status": "Holat",
         "resolution": "Natija",
-        "resolutionHint": "Hal qilingan bõlsa tanlang",
+        "resolutionHint": "Natijani tanlang",
         "version": "Tuzatilgan versiya",
         "changeStatus": "Holatni õzgartiriş",
         "priority": "Ustuvorlik",
@@ -3696,7 +3720,8 @@
         "snoozePresets": {
           "hour": "Bir soatga",
           "tomorrow": "Ertagaça",
-          "monday": "Duşanbagaça"
+          "monday": "Duşanbagaça",
+          "custom": "Sana va vaqtgaça"
         },
         "resolutions": {
           "solved": "Hal qilindi",
@@ -3764,9 +3789,13 @@
         },
         "publishSolution": "Yeçim sifatida e'lon qiliş",
         "publishSolutionHint": "Hal qilingandan yoki yopilgandan keyin yeçim qoralamasi oçiladi: AI uni yozişma bõyiça tayyorlaydi, xodim e'lon qiladi.",
-        "currentStatus": "Hozir: {status}",
-        "changeTo": "Õzgartiriş...",
         "reasonHint": "Ustuvorlikni õzgartirganda kerak. Joriysini usiz tasdiqlaş mumkin."
+      },
+      "header": {
+        "transfer": "Õtkaziş",
+        "more": "Yana",
+        "resolve": "Hal qilindi",
+        "resolveSubmit": "Hal qilingan deb belgilaş"
       },
       "presence": {
         "viewing": "{name} murojaatni oçgan",
@@ -4226,8 +4255,7 @@
         "empty": "Heç narsa topilmadi",
         "close": "Yopiş",
         "list": "Buyruqlar",
-        "openTicket": "{number} ni oçiş",
-        "sections": "Bõlim"
+        "openTicket": "{number} ni oçiş"
       },
       "help": {
         "title": "Iş joyi tugmalari"
@@ -6252,7 +6280,6 @@
         "links": {
           "templates": "Maqola şablonlari",
           "spaces": "Makonlar",
-          "solutions": "Barça yeçimlar",
           "blocks": "Qayta işlatiladigan bloklar",
           "gaps": "Bilimlardagi bõşliqlar",
           "glossary": "Maqolalar atamalar luğati"
@@ -6313,7 +6340,12 @@
         },
         "verification": "Dolzarblikni tekşiriş kerak",
         "expired": "muddati õtgan",
-        "noDate": "Muddat yõq"
+        "noDate": "Muddat yõq",
+        "tabs": {
+          "label": "Maqolalar va yeçimlar",
+          "articles": "Maqolalar",
+          "solutions": "Yeçimlar"
+        }
       },
       "reusable": {
         "kb": "Bilimlar bazasi",
@@ -7981,7 +8013,16 @@
       "empty-state": "Bõş holat",
       "brand": "Logotip va Tez belgisi",
       "text": "Matn namunasi",
-      "reader": "Yordam"
+      "reader": "Yordam",
+      "typography": "Sarlavhalar şkalasi",
+      "tabs": "Varaqlar",
+      "section-nav": "Bõlim ustuni",
+      "filter-chips": "Tezkor filtrlar",
+      "table": "Jadval va sahifalar",
+      "ticket-meta": "Raqam, ustuvorlik, holat",
+      "info-list": "Ma'lumotlar va blok kartoçkasi",
+      "links": "Havolalar",
+      "confirm": "Tasdiqlaş va saqlaş"
     },
     "tones": {
       "gray": "Qoralama",
@@ -8052,6 +8093,20 @@
       "title2": "Buyurtma uçun tovar zaxirasi",
       "summary2": "Buyurtma bekor qilinganda zaxira olib taşlanadi.",
       "section": "Kassa"
+    },
+    "samples": {
+      "org": "Baraka Market",
+      "ticket": "Sotuv hujjati õtkazilmayapti",
+      "eyebrow": "Iş",
+      "unsaved": "Saqlanmagan õzgarişlar bor",
+      "confirmTitle": "Xodim õçirilsinmi?",
+      "confirmText": "Xodim endi kira olmaydi. Uni istalgan vaqtda qayta yoqiş mumkin.",
+      "confirm": "Õçiriş",
+      "cancel": "Bekor qiliş",
+      "noResults": "Heç narsa topilmadi",
+      "noResultsText": "Bu şartlar bõyiça murojaatlar yõq. Tanlovni õzgartiring yoki filtrlarni tozalang.",
+      "inlineText": "Muddatlar haqida batafsil:",
+      "create": "Yaratiş"
     }
   },
   "widget": {

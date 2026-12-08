@@ -6,6 +6,7 @@ import { Link } from '@/i18n/navigation';
 import type { InboundQueueRow, OutboxQueueRow, QueueReason } from '@/modules/hdn/api/mail-queue';
 import { Card, CardContent } from '@/ui/components/card';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
+import { formatTicketRef } from '@/lib/ticket-ref';
 
 // Таблицы экрана "Очередь писем" (план W9, задача 1, решение 2). Тема, адрес и причина выводятся как текст: разметка
 // из письма не исполняется, адреса почты в причине скрыты (queueReason). Текста письма, заголовков и ссылки на
@@ -38,7 +39,7 @@ function TicketLink({ ticketId, numbers, none }: { ticketId: string | null; numb
   const number = ticketId ? numbers.get(ticketId) : undefined;
   return number ? (
     <Link href={`/agent/tickets/${number}`} className={link}>
-      SUP-{number}
+      {formatTicketRef(number)}
     </Link>
   ) : (
     <>{none}</>

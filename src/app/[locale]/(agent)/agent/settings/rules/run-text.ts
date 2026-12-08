@@ -2,6 +2,7 @@ import 'server-only';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import type { ActionDone } from '@/modules/hdw/api';
+import { priorityText } from '@/ui/ticket-status';
 
 // Что сделало (или сделало бы) действие правила, словами на языке страницы: для пробного прогона и журнала
 // срабатываний (FR-AUTO-08, 09) и для итога запуска макроса. Те же подписи, что у записи "Правило ..." в истории
@@ -16,7 +17,7 @@ export async function actionTexts(opts: { macro?: boolean } = {}): Promise<Actio
   const label = (action: string, value: string | null | undefined): string => {
     if (value === null || value === undefined) return '';
     if (action === 'set_status') return t.has(`queues.statuses.${value}`) ? t(`queues.statuses.${value}`) : value;
-    if (action === 'set_priority') return value.toUpperCase();
+    if (action === 'set_priority') return priorityText(value);
     if (action === 'set_queue') return t.has(`ticket.lines.${value}`) ? t(`ticket.lines.${value}`) : value;
     if (action === 'snooze') return Number.isNaN(Date.parse(value)) ? value : d.dateTime(value);
     return value;

@@ -1,10 +1,11 @@
 import type { ReleaseView } from '@/modules/hdk/api/release-reader';
+import { PageTitle } from '@/ui/components/typography';
 
 export function ReleaseContent({ release, labels, external = false }: { release: ReleaseView; labels: Record<string, string>; external?: boolean }) {
   return <article className="flex flex-col gap-4">
     <header className="flex flex-col gap-1">
       <p className="text-sm text-secondary-foreground"><span>{release.version}</span> · <time dateTime={release.releasedAt}>{release.releasedAt}</time></p>
-      <h1 className="text-2xl font-bold wrap-anywhere" lang={release.locale}>{release.title}</h1>
+      <PageTitle className="wrap-anywhere" lang={release.locale}>{release.title}</PageTitle>
       {release.intro && <p className="whitespace-pre-wrap" lang={release.locale}>{release.intro}</p>}
     </header>
     <ul className="flex flex-col gap-3">

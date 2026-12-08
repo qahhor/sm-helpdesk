@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { PrintButton } from './PrintButton';
+import { PageTitle } from '@/ui/components/typography';
 
 /**
  * Версия статьи для печати (веха K3, задача Г3; решение 15 плана K3): общая для открытой справки и кабинета, её же
@@ -48,7 +49,7 @@ export function PrintArticle({
         </div>
       )}
       <header className="flex flex-col gap-2" lang={locale}>
-        <h1 className="text-2xl font-bold wrap-anywhere">{title}</h1>
+        <PageTitle className="wrap-anywhere">{title}</PageTitle>
         {meta.length > 0 && <p className="text-sm text-secondary-foreground">{meta.join(' · ')}</p>}
       </header>
       {summary && (

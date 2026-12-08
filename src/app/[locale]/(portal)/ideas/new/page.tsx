@@ -9,6 +9,7 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { DraftCleaner } from '@/ui/components/draft-cleaner';
 import { NewIdeaForm } from './NewIdeaForm';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.ideas.new.title');
 
@@ -22,7 +23,7 @@ export default async function NewIdeaPage({ searchParams }: { searchParams: Prom
   if (sent) {
     return (
       <>
-        <h1 className="text-2xl font-bold">{t('new.sentTitle')}</h1>
+        <PageTitle>{t('new.sentTitle')}</PageTitle>
         <DraftCleaner userId={client.actor.userId} scopes={['new-idea']} />
         <Card className="flex flex-col gap-3 p-4">
           <Alert tone="success">{t('new.sentText', { ref: ideaRef(sent) })}</Alert>
@@ -45,7 +46,7 @@ export default async function NewIdeaPage({ searchParams }: { searchParams: Prom
       <Link href="/ideas" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
         {t('new.back')}
       </Link>
-      <h1 className="text-2xl font-bold">{t('new.title')}</h1>
+      <PageTitle>{t('new.title')}</PageTitle>
       <NewIdeaForm
         userId={client.actor.userId}
         locale={locale}

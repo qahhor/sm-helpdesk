@@ -11,6 +11,7 @@ import { SectionGrid } from '@/ui/reader/SectionGrid';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
 import { breadcrumbGraph, sectionGraph, StructuredData } from '@/ui/reader/StructuredData';
+import { PageTitle } from '@/ui/components/typography';
 
 // Раздел открытой справки /{язык}/kb/s/{номер}-{slug} (веха K3, задача Б1; KB-42). Раздел ищется по номеру, slug
 // сверяется: прежний и пропущенный slug отвечают 308 на действующий адрес. Раздел, не видимый посетителю, и раздел без
@@ -56,7 +57,7 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
           { label: found.name },
         ]}
       />
-      <h1 className="text-2xl font-bold wrap-anywhere">{found.name}</h1>
+      <PageTitle className="wrap-anywhere">{found.name}</PageTitle>
       <ReaderLink href={`/${locale}/help/s/${found.number}-${found.slug}#export`} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
         {t('export.inCabinet')}
       </ReaderLink>

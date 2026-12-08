@@ -2,11 +2,20 @@
 // - raw-color: цвета берутся из токенов, а не пишутся в файлах экранов (UX-S-12);
 // - arbitrary-size: размеры берутся из шкалы токенов, без значений вида h-[52px];
 // - physical-direction: только логические свойства (FR-I18N-09), без left и right;
-// - layer1-token: токены слоя 1 (--sm-*) видны только в src/ui/tokens.css.
+// - layer1-token: токены слоя 1 (--sm-*) видны только в src/ui/tokens.css;
+// - heading-size: в экранах (src/app и src/ui, кроме общих компонентов src/ui/components) нет классов text-xl,
+//   text-2xl и крупнее: заголовки идут через PageTitle и SectionTitle, крупные числа через токен text-figure
+//   (план U1, решение 7; решение 0298).
 
-/** @typedef {'raw-color' | 'arbitrary-size' | 'physical-direction' | 'layer1-token' | 'default-scale'} UiRule */
+/** @typedef {'raw-color' | 'arbitrary-size' | 'physical-direction' | 'layer1-token' | 'default-scale' | 'heading-size'} UiRule */
 
 const TOKENS_FILE = 'src/ui/tokens.css';
+
+// Экран: файлы страниц и компонентов в src/app и src/ui. Общие компоненты дизайн-системы задают шкалу сами.
+const SCREEN_FILE = /^src\/(?:app|ui)\/.+\.tsx$/;
+const DESIGN_SYSTEM = 'src/ui/components/';
+// text-xl, text-2xl ... text-9xl, в том числе с вариантом (laptop:text-2xl). text-xl-foo и text-xlarge не задеваются.
+const HEADING_SIZE = /(?<![\w-])text-(?:[2-9]?xl)(?![\w-])/;
 
 // `#` и 3, 4, 6 или 8 шестнадцатеричных знаков. Перед `#` нет буквы, цифры, `&` и `/`:
 // так не задеваются якоря ссылок (/docs#add) и коды символов (&#8212;).
@@ -47,6 +56,7 @@ export function findUiRuleViolations(path, text) {
   if (path === TOKENS_FILE) return found;
   const isCode = /\.(?:ts|tsx)$/.test(path);
   const isStyle = /\.css$/.test(path);
+  const isScreen = SCREEN_FILE.test(path) && !path.startsWith(DESIGN_SYSTEM);
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -57,6 +67,7 @@ export function findUiRuleViolations(path, text) {
     if (isCode && ARBITRARY_SIZE.test(line)) add('arbitrary-size');
     if (isCode && PHYSICAL_DIRECTION.test(line)) add('physical-direction');
     if (LAYER1_TOKEN.test(line)) add('layer1-token');
+    if (isScreen && HEADING_SIZE.test(line)) add('heading-size');
   }
   return found;
 }

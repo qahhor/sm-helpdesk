@@ -12,6 +12,8 @@ import { Alert } from '@/ui/components/alert';
 import { ticketQuestion } from '@/ui/kb/search-client';
 import { acceptOf } from '../status';
 import { NewTicketForm } from './NewTicketForm';
+import { formatTicketRef } from '@/lib/ticket-ref';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.tickets.new.title');
 
@@ -42,7 +44,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
       <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
         {t('new.back')}
       </Link>
-      <h1 className="text-2xl font-bold">{t('new.title')}</h1>
+      <PageTitle>{t('new.title')}</PageTitle>
       {aiFirst && (
         <p className="text-sm text-secondary-foreground" data-testid="tez-form-hint">
           {tez('formHint')}
@@ -77,7 +79,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
           impact: t('new.impact'),
           visibility: t('new.visibility'),
           visibilityHint: t('new.visibilityHint'),
-          related: related ? t('new.related', { number: `SUP-${related}` }) : '',
+          related: related ? t('new.related', { number: formatTicketRef(related) }) : '',
           fromWidget: t('new.fromWidget'),
           hours: t('new.hours'),
           submit: t('new.submit'),

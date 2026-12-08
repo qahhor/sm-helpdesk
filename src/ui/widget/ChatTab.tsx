@@ -11,6 +11,7 @@ import { draftKey } from '@/ui/drafts';
 import { useWidget } from './session';
 import { TicketView } from './TicketView';
 import { unsentWidgetLabels } from './unsent-labels';
+import { PageTitle } from '@/ui/components/typography';
 
 // Вкладка "Чат" в виджете Smartup (веха C3, ТЗ 19.9, 19.14, CH-04, CH-37; план C3, решения 2 и 3). Есть открытое
 // обращение из чата: его переписка с обновлением по потоку и полосой чата. Нет: поле первого сообщения. Контекст
@@ -69,7 +70,7 @@ export function ChatTab({ accept, maxFiles }: { accept: string; maxFiles: number
 
   return (
     <form onSubmit={send} className="flex flex-col gap-3" data-testid="widget-chat-start">
-      <h1 className="text-xl font-bold">{l['chat.title']}</h1>
+      <PageTitle>{l['chat.title']}</PageTitle>
       <p className="text-secondary-foreground">{l['chat.intro']}</p>
       {error && <Alert tone="danger">{error}</Alert>}
       <Label htmlFor="widget-chat-first" className="sr-only">

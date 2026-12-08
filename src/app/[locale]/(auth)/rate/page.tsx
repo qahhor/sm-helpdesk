@@ -9,6 +9,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { rateByLinkAction } from './actions';
+import { PageTitle } from '@/ui/components/typography';
 
 // Оценка обращения по ссылке из письма (FR-TK-11, UX-C-07; решение 0040). Открытие страницы ничего не меняет:
 // почтовый сканер, который открыл ссылку первым, оценку не ставит. Ставит её только нажатие кнопки.
@@ -54,7 +55,7 @@ export default async function RatePage({ searchParams }: PageProps<'/[locale]/ra
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold">{t('title', { number })}</h1>
+        <PageTitle>{t('title', { number })}</PageTitle>
         <p className="text-secondary-foreground">{t('text', { score })}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

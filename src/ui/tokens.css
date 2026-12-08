@@ -204,6 +204,22 @@
   --text-base: 14px;
   --text-base--line-height: 1.35;
 
+  /* Шкала заголовков (план U1, решение 7; решение 0298). Классы text-page-title, text-section-title,
+     text-subsection-title и text-caption используются только компонентами PageTitle, SectionTitle и Eyebrow
+     (src/ui/components/typography.tsx). Рабочее место по образцу Smartup Web: заголовок списка не крупнее
+     текста таблицы больше чем на шаг. В зоне клиента шкала крупнее (ниже). */
+  --text-page-title: 20px;
+  --text-page-title--line-height: 1.3;
+  --text-section-title: 16px;
+  --text-section-title--line-height: 1.35;
+  --text-subsection-title: 14px;
+  --text-subsection-title--line-height: 1.35;
+  --text-caption: 12px;
+  --text-caption--line-height: 1.4;
+  /* Крупное число показателя (счётчики главной, показатели): не заголовок, но тоже вне классов text-xl и крупнее */
+  --text-figure: 24px;
+  --text-figure--line-height: 1.2;
+
   --spacing-header: 52px;
   --spacing-row: 48px;
   --spacing-control: 40px;
@@ -219,8 +235,11 @@
 
   /* Наибольшая ширина содержимого рабочего места, как у панели показателей Smartup Web */
   --container-dashboard: 1680px;
-  /* Колонка разделов в образце "Настройки" (раздел 8.11 ТЗ) */
-  --container-settings-nav: 240px;
+  /* Левая колонка подразделов раздела (SectionNav): образец "Настройки" раздела 8.11 ТЗ, обобщённый
+     до "Раздела с подразделами" (решение 0297, пункт 1) */
+  --container-section-nav: 240px;
+  /* Колонка мегаменю группы в тёмной панели рабочего места (снимок 3.04 Smartup Web; решение 0299) */
+  --container-mega-column: 224px;
   /* Предпросмотр решения на телефоне (UX-W-05): ширина телефона клиента, как у браузерных тестов кабинета */
   --container-phone-preview: 360px;
 
@@ -233,10 +252,16 @@
   --breakpoint-wide: 1440px;
 }
 
-/* Кабинет клиента: сначала телефон. Крупнее текст и цель нажатия не меньше 44 px. */
+/* Кабинет клиента: сначала телефон. Крупнее текст и цель нажатия не меньше 44 px у кнопок всех размеров
+   (аудит 08.12.2026, Н-09). Шкала заголовков на шаг крупнее рабочего места. */
 [data-zone="client"] {
   --spacing-control: 44px;
+  --spacing-control-small: 44px;
   --text-base: 16px;
+  --text-page-title: 24px;
+  --text-section-title: 18px;
+  --text-subsection-title: 16px;
+  --text-caption: 13px;
 }
 
 /* Меню и нижний лист открываются не внутри оболочки, а прямо в body (так работает Radix).
@@ -244,5 +269,10 @@
 body:has(> [data-zone="client"]) > [data-radix-popper-content-wrapper],
 body:has(> [data-zone="client"]) > [role="dialog"] {
   --spacing-control: 44px;
+  --spacing-control-small: 44px;
   --text-base: 16px;
+  --text-page-title: 24px;
+  --text-section-title: 18px;
+  --text-subsection-title: 16px;
+  --text-caption: 13px;
 }

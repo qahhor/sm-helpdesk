@@ -18,6 +18,7 @@ import { deleteWebhookAction, sendTestAction } from '../actions';
 import { secretLabels, webhookFormProps } from '../form-labels';
 import { RotateSecret } from '../RotateSecret';
 import { WebhookForm } from '../WebhookForm';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.settings.webhooks.form.editTitle');
 
@@ -167,9 +168,7 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
                           {item.ticketNumber === null ? (
                             w('deliveries.noTicket')
                           ) : (
-                            <Link href={`/agent/tickets/SUP-${item.ticketNumber}`} className="text-link underline-offset-2 hover:underline">
-                              SUP-{item.ticketNumber}
-                            </Link>
+                            <TicketRef number={item.ticketNumber} />
                           )}
                         </td>
                         <td className="px-2 py-2">

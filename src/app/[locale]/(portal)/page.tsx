@@ -17,6 +17,7 @@ import { dismissHintsAction } from './actions';
 import { TicketList } from './tickets/TicketList';
 import { TAP_LINK } from '@/ui/tap';
 import { cn } from '@/ui/cn';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.home.title');
 
@@ -34,7 +35,7 @@ export default async function ClientHomePage() {
   const items = recent.items.slice(0, 3);
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('home.title')}</h1>
+      <PageTitle>{t('home.title')}</PageTitle>
       {hints && (
         <section aria-label={t('home.hints.label')} className="flex flex-col gap-2 rounded-card border border-border bg-card-soft p-4">
           <ul className="flex list-disc flex-col gap-1 ps-5">

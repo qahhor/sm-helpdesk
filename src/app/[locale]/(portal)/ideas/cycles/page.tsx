@@ -9,6 +9,7 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.ideas.cycles.title');
 
@@ -31,7 +32,7 @@ export default async function IdeaCyclesPage() {
       <Link href="/ideas" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
         {t('new.back')}
       </Link>
-      <h1 className="text-2xl font-bold">{t('cycles.title')}</h1>
+      <PageTitle>{t('cycles.title')}</PageTitle>
       <p className="text-secondary-foreground">{t('cycles.intro')}</p>
       <p className="rounded-card border border-border bg-card-soft px-4 py-3 text-sm" data-testid="cycles-countdown">
         {t('cycles.countdown', {

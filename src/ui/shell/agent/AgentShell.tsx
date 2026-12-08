@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { StaffRole } from '@/modules/hdu/pref';
 import { AgentHotkeys } from '@/ui/agent/AgentHotkeys';
 import { AgentRoot } from './AgentRoot';
+import { paletteEntries } from './nav-config';
 import { TopBar } from './TopBar';
 
 /**
@@ -30,18 +31,15 @@ export async function AgentShell({
 }) {
   const t = await getTranslations('common');
   const ta = await getTranslations('agent');
-  const writer = role !== null && role !== 'product';
-  // Разделы для палитры команд (UX-A-02): только существующие экраны и только доступные роли.
+  const all = await getTranslations();
+  // Разделы палитры команд (UX-A-02; план U1, решение 3): из того же описания, что меню (nav-config.ts), только
+  // доступные роли. Раздел внутри пункта меню подписан путём "Очереди / Мои", справа название группы.
   const sections = role
-    ? [
-        { label: ta('queues.title'), href: '/agent/queues' },
-        { label: ta('queues.names.mine'), href: '/agent/queues?queue=mine' },
-        { label: ta('queues.names.new'), href: '/agent/queues?queue=new' },
-        { label: ta('queues.thanks.title'), href: '/agent/queues/thanks' },
-        { label: ta('playbooks.title'), href: '/agent/playbooks' },
-        ...(writer ? [{ label: ta('newTicket.title'), href: '/agent/tickets/new' }] : []),
-        ...(role === 'admin' ? [{ label: ta('settings.title'), href: '/agent/settings' }] : []),
-      ]
+    ? paletteEntries(role, { kbManager, kbCandidates }).map((entry) => ({
+        href: entry.href,
+        label: entry.parentLabelKey ? `${all(entry.parentLabelKey)} / ${all(entry.labelKey)}` : all(entry.labelKey),
+        group: entry.group === 'settings' ? ta('nav.settings') : ta(`nav.groups.${entry.group}`),
+      }))
     : [];
   const actionKeys = ['palette.open', 'help.open', 'reply.focus', 'note.focus', 'form.complete', 'reply.sendNext', 'ticket.take', 'ticket.snooze', 'list.next', 'list.prev', 'table.refresh'];
   return (
@@ -64,7 +62,6 @@ export async function AgentShell({
             close: ta('keys.palette.close'),
             list: ta('keys.palette.list'),
             openTicket: ta.raw('keys.palette.openTicket') as string,
-            sectionsGroup: ta('keys.palette.sections'),
             helpTitle: ta('keys.help.title'),
             keyNames: { ArrowDown: ta('keys.names.ArrowDown'), ArrowUp: ta('keys.names.ArrowUp') },
             actions: Object.fromEntries(actionKeys.map((key) => [key, ta(`keys.actions.${key.replace('.', '_')}`)])),

@@ -8,6 +8,7 @@ import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { showcaseEnabled } from '@/ui/showcase';
 import { TrialEditor } from './TrialEditor';
+import { PageTitle } from '@/ui/components/typography';
 
 // Проба редактора решений (план M5, задача 1; ТЗ 18.4). Страница для разработчиков, открыта только при
 // HUB_SHOWCASE=1, как витрина компонентов (docs/decisions/0008-showcase-flag.md), иначе 404.
@@ -97,7 +98,7 @@ export default async function EditorTrialPage({ searchParams }: PageProps<'/[loc
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <PageTitle>{t('title')}</PageTitle>
         <p className="text-sm text-muted-foreground">{t('intro')}</p>
       </div>
       {saved === 'invalid' && <Alert tone="danger">{t('invalid')}</Alert>}

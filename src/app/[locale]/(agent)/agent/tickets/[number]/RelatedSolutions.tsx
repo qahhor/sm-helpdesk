@@ -4,9 +4,9 @@ import { Link } from '@/i18n/navigation';
 import { relatedSolutions } from '@/modules/hdk/api/suggest';
 import { isListedType } from '@/modules/hdk/api/constants';
 import type { StaffContext } from '@/modules/hdu/api';
-import { Card, CardContent } from '@/ui/components/card';
 import { ArticleFlagForm, type ArticleFlagLabels } from './ArticleFlagForm';
 import { InsertSolutionLink } from './InsertSolutionLink';
+import { SideBlock } from './SideBlock';
 
 // "Связанные решения" на странице обращения сотрудника (FR-AG-05; план M5, задача 10): поиск по сигнатуре и теме
 // обращения. Ссылку в ответ можно вставить только на статью, которую клиент откроет: публичную или для клиентов.
@@ -31,29 +31,26 @@ export async function RelatedSolutions({ staff, ticketId, locale, canWrite }: { 
     errors: { forbidden: f('errors.forbidden'), not_found: f('errors.not_found'), invalid_input: f('errors.invalid_input'), other: f('errors.other') },
   };
   return (
-    <Card data-testid="related-solutions">
-      <CardContent className="flex flex-col gap-2 pt-6 text-sm">
-        <h2 className="text-xs font-medium text-secondary-foreground">{t('title')}</h2>
-        <ul className="flex flex-col gap-3">
-          {items.map((item) => (
-            <li key={item.number} className="flex flex-col items-start gap-1" data-related={item.number} data-type={item.type}>
-              {item.exact && <span className="text-xs font-semibold text-secondary-foreground">{t('exact')}</span>}
-              <Link href={`/agent/solutions/${item.number}`} className="font-semibold text-link underline">
-                {item.title}
-              </Link>
-              <span className="text-xs text-secondary-foreground">{types(item.type)}</span>
-              {item.audience === 'internal' ? (
-                <span className="text-secondary-foreground">{t('internal')}</span>
-              ) : !isListedType(item.type) ? (
-                <span className="text-secondary-foreground">{t('aiFragment')}</span>
-              ) : (
-                canWrite && <InsertSolutionLink text={`${env.HUB_URL}/${lang}/help/a/${item.number}-${item.slug}`} label={t('insert')} />
-              )}
-              {canWrite && <ArticleFlagForm number={item.number} ticketId={ticketId} labels={flagLabels} />}
-            </li>
-          ))}
-        </ul>
-      </CardContent>
-    </Card>
+    <SideBlock title={t('title')} data-testid="related-solutions">
+      <ul className="flex flex-col gap-3">
+        {items.map((item) => (
+          <li key={item.number} className="flex flex-col items-start gap-1" data-related={item.number} data-type={item.type}>
+            {item.exact && <span className="text-xs font-semibold text-secondary-foreground">{t('exact')}</span>}
+            <Link href={`/agent/solutions/${item.number}`} className="font-semibold text-link underline">
+              {item.title}
+            </Link>
+            <span className="text-xs text-secondary-foreground">{types(item.type)}</span>
+            {item.audience === 'internal' ? (
+              <span className="text-secondary-foreground">{t('internal')}</span>
+            ) : !isListedType(item.type) ? (
+              <span className="text-secondary-foreground">{t('aiFragment')}</span>
+            ) : (
+              canWrite && <InsertSolutionLink text={`${env.HUB_URL}/${lang}/help/a/${item.number}-${item.slug}`} label={t('insert')} />
+            )}
+            {canWrite && <ArticleFlagForm number={item.number} ticketId={ticketId} labels={flagLabels} />}
+          </li>
+        ))}
+      </ul>
+    </SideBlock>
   );
 }

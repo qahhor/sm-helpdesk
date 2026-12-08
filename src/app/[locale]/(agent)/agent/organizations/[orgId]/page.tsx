@@ -5,7 +5,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { getOrganization, listInvitations, memberForStaff, pageMembersForStaff, listOrgDomains, requireStaffActor } from '@/modules/hdu/api';
 import { orgChannels } from '@/modules/hdh/api/history';
-import { OrgTabs } from '@/ui/agent/OrgTabs';
+import { Tabs, type TabItem } from '@/ui/components/Tabs';
 import { EmailDomains } from './EmailDomains';
 import { OrgChannels } from './OrgChannels';
 import { Alert } from '@/ui/components/alert';
@@ -31,6 +31,12 @@ const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked'
 const DOMAIN_ERRORS = new Set(['invalid_input', 'domain_taken', 'forbidden']);
 const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;
 
+/** Вкладки карточки организации (веха C7, CH-07, CH-52; план C7, решение 11): "Сведения" и "Все каналы" параметром tab. */
+const orgTabs = (orgId: string, t: (key: 'clientCard.tabs.details' | 'clientCard.tabs.channels') => string): TabItem[] => [
+  { key: 'details', href: `/agent/organizations/${orgId}`, label: t('clientCard.tabs.details') },
+  { key: 'channels', href: `/agent/organizations/${orgId}?tab=channels`, label: t('clientCard.tabs.channels') },
+];
+
 // Карточка организации в рабочем месте (FR-ID-13, FR-ADM-02). Участники видны всем сотрудникам-людям,
 // управляют ролями, участниками и приглашениями care и admin. Неверный или неизвестный адрес: 404.
 export default async function OrganizationPage({ params, searchParams }: PageProps<'/[locale]/agent/organizations/[orgId]'>) {
@@ -52,7 +58,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
           breadcrumbs={[{ label: a('home.title'), href: '/agent' }, { label: a('orgs.title'), href: '/agent/organizations' }, { label: org.name }]}
           breadcrumbsLabel={a('breadcrumbs')}
         />
-        <OrgTabs orgId={org.orgId} current="channels" label={a('clientCard.tabs.label')} detailsLabel={a('clientCard.tabs.details')} channelsLabel={a('clientCard.tabs.channels')} />
+        <Tabs label={a('clientCard.tabs.label')} items={orgTabs(org.orgId, a)} current="channels" />
         <OrgChannels orgId={org.orgId} orgName={org.name} view={channels} />
       </>
     );
@@ -96,7 +102,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
         breadcrumbsLabel={t('breadcrumbs')}
       />
       {org.kind !== 'service' && (
-        <OrgTabs orgId={org.orgId} current="details" label={t('clientCard.tabs.label')} detailsLabel={t('clientCard.tabs.details')} channelsLabel={t('clientCard.tabs.channels')} />
+        <Tabs label={t('clientCard.tabs.label')} items={orgTabs(org.orgId, t)} current="details" />
       )}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm tablet:grid-cols-4">
         <dt className="text-secondary-foreground">{t('orgs.inn')}</dt>

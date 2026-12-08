@@ -6,13 +6,13 @@ import { type Command, runHotkey, useHotkey, useScreenCommands } from '@/ui/hotk
 import { HOTKEYS, matchHotkey } from '@/ui/hotkeys/registry';
 import { CommandPalette, type PaletteLabels } from './CommandPalette';
 import { ShortcutsHelp } from './ShortcutsHelp';
+import { ticketPath } from '@/lib/ticket-ref';
 
 // Клавиши рабочего места (UX-A-17, UX-S-14; план M3, задача 14): один слушатель на оболочку. Нажатие превращается
 // в действие реестра, действие выполняет экран, который его зарегистрировал. Палитра и справка живут здесь.
 
 export type AgentHotkeysLabels = PaletteLabels & {
   openTicket: string;
-  sectionsGroup: string;
   helpTitle: string;
   actions: Record<string, string>;
   /** Подписи клавиш, у которых имя события не годится человеку: ArrowDown, ArrowUp (проверка интерфейса, U20). */
@@ -22,7 +22,7 @@ export type AgentHotkeysLabels = PaletteLabels & {
 const isField = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-export function AgentHotkeys({ locale, sections, labels }: { locale: string; sections: { label: string; href: string }[]; labels: AgentHotkeysLabels }) {
+export function AgentHotkeys({ locale, sections, labels }: { locale: string; sections: { label: string; href: string; group: string }[]; labels: AgentHotkeysLabels }) {
   const router = useRouter();
   const [palette, setPalette] = useState(false);
   const [help, setHelp] = useState(false);
@@ -48,8 +48,8 @@ export function AgentHotkeys({ locale, sections, labels }: { locale: string; sec
 
   const go = useCallback((href: string) => router.push(`/${locale}${href}`), [router, locale]);
   const commands = useMemo<Command[]>(
-    () => [...screen, ...sections.map((s) => ({ id: `section-${s.href}`, group: labels.sectionsGroup, label: s.label, run: () => go(s.href) }))],
-    [screen, sections, labels.sectionsGroup, go],
+    () => [...screen, ...sections.map((s) => ({ id: `section-${s.href}`, group: s.group, label: s.label, run: () => go(s.href) }))],
+    [screen, sections, go],
   );
   const helpItems = useMemo(
     () =>
@@ -69,7 +69,7 @@ export function AgentHotkeys({ locale, sections, labels }: { locale: string; sec
         open={palette}
         onOpenChange={setPalette}
         commands={commands}
-        openTicket={(number) => go(`/agent/tickets/SUP-${number}`)}
+        openTicket={(number) => go(ticketPath(number))}
         openTicketLabel={labels.openTicket}
         labels={labels}
       />

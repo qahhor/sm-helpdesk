@@ -8,6 +8,7 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.problems.page.title');
 
@@ -24,7 +25,7 @@ export default async function ProblemsPage() {
   const items = await listPublicProblems(client, { locale });
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('page.title')}</h1>
+      <PageTitle>{t('page.title')}</PageTitle>
       <p className="text-secondary-foreground">{t('page.intro')}</p>
       {items.length === 0 ? (
         <Card>

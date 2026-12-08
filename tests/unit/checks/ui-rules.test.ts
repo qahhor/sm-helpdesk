@@ -59,3 +59,19 @@ test('классы токенов и состояния Radix не считаю�
     '<p className="bg-label-green-bg text-success shadow-card rounded-control max-h-sheet grid-cols-[auto_1fr] data-[state=open]:bg-accent" />';
   expect(findUiRuleViolations('src/ui/x.tsx', text)).toEqual([]);
 });
+
+// Шкала заголовков (план U1, решение 7; решение 0298): крупный текст в экранах только через PageTitle и SectionTitle.
+test.each([
+  ['src/app/[locale]/(portal)/page.tsx', '<h1 className="text-2xl font-bold">x</h1>'],
+  ['src/app/[locale]/(agent)/agent/x/Block.tsx', '<h2 className="text-xl">x</h2>'],
+  ['src/ui/widget/View.tsx', '<h1 className="laptop:text-3xl">x</h1>'],
+])('крупный размер текста в экране %s не проходит', (path, text) => {
+  expect(findUiRuleViolations(path, text).map((v) => v.rule)).toEqual(['heading-size']);
+});
+
+test('компоненты шкалы, токены шкалы и обычные размеры текста проходят', () => {
+  expect(findUiRuleViolations('src/ui/components/typography.tsx', '<h1 className="text-2xl" />')).toEqual([]);
+  expect(findUiRuleViolations('src/app/x/page.tsx', '<p className="text-sm text-lg text-page-title text-figure text-xl-foo" />')).toEqual([]);
+  // Вне экранов (модули, письма) правило не действует.
+  expect(findUiRuleViolations('src/modules/hdn/mail/x.tsx', '<h1 className="text-2xl" />')).toEqual([]);
+});

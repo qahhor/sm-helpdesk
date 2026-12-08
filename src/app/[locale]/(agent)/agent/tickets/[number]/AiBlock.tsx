@@ -5,9 +5,9 @@ import { listActiveModules } from '@/modules/hdr/api';
 import { ticketAiState } from '@/modules/hdt/api/triage';
 import type { StaffContext } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
-import { Card, CardContent } from '@/ui/components/card';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptTriageAction } from './actions';
+import { SideBlock } from './SideBlock';
 
 // Блок AI в правой колонке страницы обращения (экран 8.12 "Блок AI в обращении у сотрудника"; UX-A-12, FR-AI-13,
 // FR-TRI-02, FR-TRI-03; план M5b, задача 7). Состояние помощника и причина передачи, число ответов, резюме с пометкой
@@ -36,108 +36,105 @@ export async function AiBlock({ staff, ticketId, number, locale, canWrite }: { s
   const reason = state.aiHandoffReason ? t(`aiReasons.${state.aiHandoffReason}`) : null;
 
   return (
-    <Card data-testid="ai-block">
-      <CardContent className="flex flex-col gap-3 pt-6 text-sm">
-        <h2 className="text-xs font-medium text-secondary-foreground">{t('ai.title')}</h2>
-        <div className="flex flex-col gap-1">
-          <p data-ai-state={state.aiState}>{state.aiState === 'handed_off' && reason ? t('ai.handedOff', { reason }) : t(`ai.states.${state.aiState}`)}</p>
-          <p>{t('ai.replies', { count: state.aiReplyCount })}</p>
-        </div>
+    <SideBlock title={t('ai.title')} data-testid="ai-block" className="gap-3">
+      <div className="flex flex-col gap-1">
+        <p data-ai-state={state.aiState}>{state.aiState === 'handed_off' && reason ? t('ai.handedOff', { reason }) : t(`ai.states.${state.aiState}`)}</p>
+        <p>{t('ai.replies', { count: state.aiReplyCount })}</p>
+      </div>
 
-        {summary && (
-          <section className="flex flex-col gap-1" aria-labelledby="ai-summary">
-            <h3 id="ai-summary" className="flex flex-wrap items-center gap-2 font-semibold">
-              {t('ai.summary')}
-              <StatusLabel tone="orange">{t('ai.unverified')}</StatusLabel>
-            </h3>
-            <p className="break-words" data-ai-summary>
-              {summary.value}
+      {summary && (
+        <section className="flex flex-col gap-1" aria-labelledby="ai-summary">
+          <h4 id="ai-summary" className="flex flex-wrap items-center gap-2 font-semibold">
+            {t('ai.summary')}
+            <StatusLabel tone="orange">{t('ai.unverified')}</StatusLabel>
+          </h4>
+          <p className="break-words" data-ai-summary>
+            {summary.value}
+          </p>
+          <p className="text-xs text-secondary-foreground">{t('ai.unverifiedHint')}</p>
+          {/* Рядом с резюме всегда исходный текст обращения (FR-AI-13). */}
+          <details className="rounded-control border border-border p-2">
+            <summary className="cursor-pointer">{t('ai.original')}</summary>
+            <p className="mt-2 whitespace-pre-wrap break-words" data-ai-original>
+              {state.description}
             </p>
-            <p className="text-xs text-secondary-foreground">{t('ai.unverifiedHint')}</p>
-            {/* Рядом с резюме всегда исходный текст обращения (FR-AI-13). */}
-            <details className="rounded-control border border-border p-2">
-              <summary className="cursor-pointer">{t('ai.original')}</summary>
-              <p className="mt-2 whitespace-pre-wrap break-words" data-ai-original>
-                {state.description}
-              </p>
-            </details>
-          </section>
-        )}
+          </details>
+        </section>
+      )}
 
-        {block.found.length > 0 && (
-          <section className="flex flex-col gap-1" aria-labelledby="ai-found">
-            <h3 id="ai-found" className="font-semibold">
-              {t('ai.found')}
-            </h3>
-            <ul className="flex flex-col gap-1">
-              {block.found.map((f) => (
-                <li key={f.number} className="flex gap-2">
-                  <span className="tabular-nums text-secondary-foreground">{format.number(f.score, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}</span>
-                  <Link href={`/agent/solutions/${f.number}`} className="break-words text-link underline">
-                    {f.title ?? `#${f.number}`}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+      {block.found.length > 0 && (
+        <section className="flex flex-col gap-1" aria-labelledby="ai-found">
+          <h4 id="ai-found" className="font-semibold">
+            {t('ai.found')}
+          </h4>
+          <ul className="flex flex-col gap-1">
+            {block.found.map((f) => (
+              <li key={f.number} className="flex gap-2">
+                <span className="tabular-nums text-secondary-foreground">{format.number(f.score, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}</span>
+                <Link href={`/agent/solutions/${f.number}`} className="break-words text-link underline">
+                  {f.title ?? `#${f.number}`}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-        {(proposals.length > 0 || priorityHint) && (
-          <section className="flex flex-col gap-2" aria-labelledby="ai-triage">
-            <h3 id="ai-triage" className="text-xs font-medium text-secondary-foreground">
-              {t('ai.triage')}
-            </h3>
-            <ul className="flex flex-col gap-2">
-              {proposals.map((s) => (
-                <li key={s.suggestionId} className="flex flex-wrap items-center justify-between gap-2" data-triage-field={s.field}>
-                  {s.field === 'title' && s.status === 'pending' ? (
-                    // Заголовок видит клиент (S-M6): старый и новый рядом, принимается только этой кнопкой.
-                    <dl className="flex min-w-0 flex-col gap-1 break-words">
-                      <dt className="text-xs text-secondary-foreground">{t('ai.fields.title')}</dt>
-                      <dd data-title-now>
-                        {t('ai.titleNow')}: {state.title}
-                      </dd>
-                      <dd data-title-proposed>
-                        {t('ai.titleProposed')}: <span className="font-semibold">{s.value}</span>
-                      </dd>
-                    </dl>
-                  ) : (
-                    <span className="min-w-0 break-words">
-                      {t(`ai.fields.${s.field}`)}: <span className="font-semibold">{valueOf(s.field, s.value)}</span>
-                    </span>
-                  )}
-                  {s.status === 'pending' && canWrite ? (
-                    <form action={acceptTriageAction}>
-                      <input type="hidden" name="number" value={number} />
-                      <input type="hidden" name="field" value={s.field} />
-                      <Button type="submit" variant="secondary" size="small" aria-label={t('ai.acceptField', { field: t(`ai.fields.${s.field}`) })}>
-                        {t('ai.accept')}
-                      </Button>
-                    </form>
-                  ) : s.status === 'accepted' ? (
-                    <StatusLabel tone="green">{t('ai.accepted')}</StatusLabel>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            {pendingBesidesTitle && canWrite && (
-              <form action={acceptTriageAction} className="flex flex-col gap-1">
-                <input type="hidden" name="number" value={number} />
-                <input type="hidden" name="field" value="all" />
-                <Button type="submit" variant="secondary" size="small" className="self-start">
-                  {t('ai.acceptAll')}
-                </Button>
-                {titlePending && <p className="text-xs text-secondary-foreground">{t('ai.acceptAllHint')}</p>}
-              </form>
-            )}
-            {priorityHint && (
-              <p className="rounded-control border border-warning bg-warning-bg p-2" data-priority-hint>
-                {t('ai.checkPriority')}
-              </p>
-            )}
-          </section>
-        )}
-      </CardContent>
-    </Card>
+      {(proposals.length > 0 || priorityHint) && (
+        <section className="flex flex-col gap-2" aria-labelledby="ai-triage">
+          <h4 id="ai-triage" className="text-xs font-medium text-secondary-foreground">
+            {t('ai.triage')}
+          </h4>
+          <ul className="flex flex-col gap-2">
+            {proposals.map((s) => (
+              <li key={s.suggestionId} className="flex flex-wrap items-center justify-between gap-2" data-triage-field={s.field}>
+                {s.field === 'title' && s.status === 'pending' ? (
+                  // Заголовок видит клиент (S-M6): старый и новый рядом, принимается только этой кнопкой.
+                  <dl className="flex min-w-0 flex-col gap-1 break-words">
+                    <dt className="text-xs text-secondary-foreground">{t('ai.fields.title')}</dt>
+                    <dd data-title-now>
+                      {t('ai.titleNow')}: {state.title}
+                    </dd>
+                    <dd data-title-proposed>
+                      {t('ai.titleProposed')}: <span className="font-semibold">{s.value}</span>
+                    </dd>
+                  </dl>
+                ) : (
+                  <span className="min-w-0 break-words">
+                    {t(`ai.fields.${s.field}`)}: <span className="font-semibold">{valueOf(s.field, s.value)}</span>
+                  </span>
+                )}
+                {s.status === 'pending' && canWrite ? (
+                  <form action={acceptTriageAction}>
+                    <input type="hidden" name="number" value={number} />
+                    <input type="hidden" name="field" value={s.field} />
+                    <Button type="submit" variant="secondary" size="small" aria-label={t('ai.acceptField', { field: t(`ai.fields.${s.field}`) })}>
+                      {t('ai.accept')}
+                    </Button>
+                  </form>
+                ) : s.status === 'accepted' ? (
+                  <StatusLabel tone="green">{t('ai.accepted')}</StatusLabel>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+          {pendingBesidesTitle && canWrite && (
+            <form action={acceptTriageAction} className="flex flex-col gap-1">
+              <input type="hidden" name="number" value={number} />
+              <input type="hidden" name="field" value="all" />
+              <Button type="submit" variant="secondary" size="small" className="self-start">
+                {t('ai.acceptAll')}
+              </Button>
+              {titlePending && <p className="text-xs text-secondary-foreground">{t('ai.acceptAllHint')}</p>}
+            </form>
+          )}
+          {priorityHint && (
+            <p className="rounded-control border border-warning bg-warning-bg p-2" data-priority-hint>
+              {t('ai.checkPriority')}
+            </p>
+          )}
+        </section>
+      )}
+    </SideBlock>
   );
 }

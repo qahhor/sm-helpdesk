@@ -1,9 +1,10 @@
 import { Link } from '@/i18n/navigation';
 import type { ReleaseSummary } from '@/modules/hdk/api/release-reader';
+import { PageTitle } from '@/ui/components/typography';
 
 export function ReleaseList({ items, base, labels, personal = false }: { items: ReleaseSummary[]; base: string; labels: Record<string, string>; personal?: boolean }) {
   return <>
-    <h1 className="text-2xl font-bold">{labels.title}</h1>
+    <PageTitle>{labels.title}</PageTitle>
     {items.length ? <ul className="flex flex-col gap-3">{items.map((item) => <li key={item.version} className="rounded-card border border-border bg-card p-4">
       <p className="text-sm text-secondary-foreground">{item.version} · <time dateTime={item.releasedAt}>{item.releasedAt}</time>{personal && !item.read && <> · {labels.unread}</>}</p>
       <Link href={`${base}/${item.version}`} prefetch={false} lang={item.locale} className="text-lg font-semibold text-link underline underline-offset-2">{item.title}</Link>

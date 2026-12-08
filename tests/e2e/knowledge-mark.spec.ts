@@ -105,9 +105,11 @@ test.describe('напоминание при решении', () => {
   }
 
   async function resolve(page: Page): Promise<void> {
-    await main(page).getByLabel('Статус', { exact: true }).selectOption('resolved');
-    await main(page).getByLabel('Итог', { exact: true }).selectOption('solved');
-    await main(page).getByRole('button', { name: 'Сменить статус' }).click();
+    // Форма итога в шапке (решение 0300): в кнопке "Решено", если обращение у сотрудника, иначе в меню "Статус".
+    const menu = main(page).locator('details[data-menu]').filter({ has: page.locator('#ctl-resolution') });
+    await menu.locator(':scope > summary').click();
+    await menu.getByLabel('Итог', { exact: true }).selectOption('solved');
+    await menu.getByRole('button', { name: 'Отметить решённым' }).click();
     await expect(main(page).getByText('Статус изменён', { exact: false }).first()).toBeVisible();
   }
 

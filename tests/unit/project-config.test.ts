@@ -38,23 +38,20 @@ test('все зависимости закреплены точной верси
 
 test('пакеты входа закреплены точными версиями', () => {
   const p = pkg as unknown as Record<'dependencies' | 'devDependencies', Record<string, string>>;
-  expect(p.dependencies['better-auth']).toBe('1.7.27');
-  expect(p.dependencies['@better-auth/sso']).toBe('1.7.27');
+  expect(p.dependencies['better-auth']).toBe('1.7.29');
+  expect(p.dependencies['@better-auth/sso']).toBe('1.7.29');
   expect(p.dependencies.kysely).toBe('0.29.9');
   expect(p.dependencies.uqr).toBe('0.1.3');
   expect(p.devDependencies['oauth2-mock-server']).toBe('9.3.0');
-  expect(p.devDependencies.rolldown).toBe('1.3.3');
+  expect(p.devDependencies.rolldown).toBe('1.3.4');
 });
 
 // Решение 0182: компилятор на ветке 6, линтер на ветке 9. Следующие мажорные версии (typescript 7, eslint 10)
-// цепочка линтера не поддерживает, поэтому Dependabot их не предлагает. Снимать запрет вместе с переходом.
-test('компилятор и линтер закреплены, их следующие мажорные версии Dependabot не предлагает', () => {
+// цепочка линтера не поддерживает. Обновления зависимостей с 08.12.2026 проверяет владелец вручную (решение 0301).
+test('компилятор и линтер закреплены на ветках 6 и 9', () => {
   const p = pkg as unknown as Record<'devDependencies', Record<string, string>>;
   expect(p.devDependencies.typescript).toBe('6.0.3');
   expect(p.devDependencies.eslint).toBe('9.39.5');
-  const dependabot = readFileSync('.github/dependabot.yml', 'utf8');
-  for (const name of ['typescript', 'eslint'])
-    expect(dependabot, name).toMatch(new RegExp(`- dependency-name: ${name}\\n\\s+update-types: \\["version-update:semver-major"\\]`));
 });
 
 test('пример окружения называет новые переменные без значений секретов', () => {

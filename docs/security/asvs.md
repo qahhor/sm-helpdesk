@@ -333,7 +333,7 @@
 
 | № | Ур. | Требование | Состояние | Доказательство | Что сделать |
 |---|---|---|---|---|---|
-| V15.1.1 | 1 | Документ: сроки устранения уязвимых зависимостей | есть | Критические исправления Next.js и React за 24 часа, высокие за 7 дней, остальное раз в неделю (решение ТЗ 97): `docs/security/policies.md`, раздел 2; `docs/decisions/0024-dependabot-while-ci-off.md`, `docs/decisions/0001-stack-pins.md` |  |
+| V15.1.1 | 1 | Документ: сроки устранения уязвимых зависимостей | есть | Критические исправления Next.js и React за 24 часа, высокие за 7 дней, остальное по решению владельца (решение ТЗ 97): `docs/security/policies.md`, раздел 2; `docs/decisions/0301-dependabot-off-manual-deps.md` (Dependabot выключен 08.12.2026, проверка вручную), `docs/decisions/0001-stack-pins.md` |  |
 | V15.1.2 | 2 | Перечень сторонних библиотек (SBOM) из доверенных источников | есть | Файл блокировок с хешами и точные версии: `docs/versions.md`, `scripts/versions.mjs` |  |
 | V15.1.3 | 2 | Документ: тяжёлые функции и защита от перегрузки | есть | `docs/audit/2026-11-23-technical-audit.md` (раздел 4), `docs/decisions/0039-scale-and-recovery.md`, `docs/TZ.md` (раздел 14.5) |  |
 | V15.2.1 | 1 | Компоненты в пределах сроков обновления | есть | Проверка `pnpm audit` в CI и сроки `docs/security/policies.md`, раздел 2: `.github/workflows/ci.yml` |  |

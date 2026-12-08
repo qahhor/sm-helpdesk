@@ -10,3 +10,5 @@
 - Запрос Dependabot сливается только после ручного прогона из решения 0011 на его ветке: `pnpm check`, `pnpm test`, `pnpm test:integration`, `pnpm build`, `pnpm test:e2e`. Итог прогона пишется в запрос комментарием.
 - Обновление базового образа Node.js приходит как новый digest в `Dockerfile`, обновления Caddy и PostgreSQL как новый digest в `compose.prod.yaml` (добавлено отслеживание `docker-compose`). Перед слиянием образ собирается и запускается локально.
 - Действия GitHub в `.github/workflows-disabled/ci.yml` Dependabot не видит: он смотрит только `.github/workflows`. При включении CI закреплённые хеши действий обновляются вручную.
+
+**Заменено решением 0301 (08.12.2026):** Dependabot выключен, обновления зависимостей проверяет владелец вручную.

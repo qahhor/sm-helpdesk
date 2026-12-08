@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, type Request, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary } from './helpers/kb';
@@ -84,6 +84,29 @@ test('обращение у сотрудника открывается из о�
   expect((await client.goto(`/ru/agent/tickets/SUP-${number}`))?.status()).toBe(404);
   expect((await client.goto('/ru/agent/queues'))?.status()).toBe(404);
   await clientContext.close();
+});
+
+test('открытая страница обращения затихает: без действия сотрудника не перечитывается по кругу (U1-3)', async ({ page: tab, browser }) => {
+  // Проверка после U1-3: у обновления по потоку и поля ответа был один ключ, и после каждого перечитывания обновление
+  // создавалось заново, снова спрашивало "изменилось ли" и снова перечитывало страницу: сеть не затихала.
+  const number = await clientTicket(browser, `Тишина ${Date.now()}`);
+  const path = `/ru/agent/tickets/SUP-${number}`;
+  const checks: string[] = [];
+  const refreshes: string[] = [];
+  const onRequest = (request: Request) => {
+    const url = new URL(request.url());
+    if (url.searchParams.has('check')) checks.push(url.search);
+    if (url.pathname === path && url.searchParams.has('_rsc')) refreshes.push(url.search);
+  };
+  tab.on('request', onRequest);
+  await tab.goto(path);
+  await expect(main(tab).getByRole('form', { name: 'Ответ по обращению' })).toHaveAttribute('data-ready', '');
+  // За 10 секунд допустимо одно перечитывание и одна проверка "изменилось ли после показа" (обращение могли изменить
+  // разбор и правила сразу после создания). С ошибкой их было больше десяти: каждые 0,6 секунды.
+  await tab.waitForTimeout(10_000);
+  tab.off('request', onRequest);
+  expect(checks.length, checks.join('\n')).toBeLessThanOrEqual(1);
+  expect(refreshes.length, refreshes.join('\n')).toBeLessThanOrEqual(1);
 });
 
 test('действия агента: взять себе, подтвердить приоритет с причиной, ждать клиента, отложить; клиент видит только статус', async ({ page, browser }) => {

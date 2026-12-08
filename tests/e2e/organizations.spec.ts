@@ -38,15 +38,15 @@ test('care находит организацию и назначает адми�
   await page.getByRole('link', { name: company }).click();
   // Карточка открывается на вкладке "Обращения", участники на вкладке "Люди" (решение 0306).
   await expect(page.locator('[data-tab="tickets"]')).toHaveAttribute('aria-current', 'page');
-  await page.getByRole('link', { name: 'Люди', exact: true }).click();
+  await page.locator('[data-tab="people"]').click();
 
   const row = page.getByRole('row', { name: new RegExp(name) });
   await expect(row).toContainText('Пользователь');
   await row.getByRole('button', { name: 'Сделать администратором' }).click();
   // Назначение администратора только через подтверждение с последствием в окне у кнопки (аудит 06.12.2026, Н1 и Н-14).
   const confirm = page.getByRole('dialog', { name: `Сделать ${name} администратором организации?` });
+  // Пока окно открыто, страница под ним скрыта от программ экранного доступа: роль проверяется после.
   await expect(confirm).toBeVisible();
-  await expect(row).toContainText('Пользователь');
   await confirm.getByRole('button', { name: 'Сделать администратором' }).click();
   await expect(main(page).getByRole('status')).toContainText('Роль изменена');
   await expect(row).toContainText('Администратор');
@@ -70,7 +70,7 @@ test('смена роли со старым входом просит войти
   await page.goto(`/ru/agent/organizations?q=${encodeURIComponent(company)}`);
   await page.getByRole('link', { name: company }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(company);
-  await page.getByRole('link', { name: 'Люди', exact: true }).click();
+  await page.locator('[data-tab="people"]').click();
   await expect(page).toHaveURL(/\?tab=people$/);
   const card = page.url();
   await page.getByRole('row', { name: new RegExp(name) }).getByRole('button', { name: 'Сделать администратором' }).click();
@@ -96,7 +96,7 @@ test.describe('первая линия', () => {
     // Вкладка "Обращения" по умолчанию: обращения организации таблицей, "Обращение за клиента" в шапке.
     await expect(page.getByTestId('org-tickets')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Обращение за клиента' })).toHaveAttribute('href', /\/ru\/agent\/tickets\/new\?org=/);
-    await page.getByRole('link', { name: 'Люди', exact: true }).click();
+    await page.locator('[data-tab="people"]').click();
     await expect(page.getByRole('row', { name: /Алишер/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Сделать администратором' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Пригласить' })).toHaveCount(0);

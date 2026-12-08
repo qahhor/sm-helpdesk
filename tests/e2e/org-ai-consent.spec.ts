@@ -28,7 +28,7 @@ test('новая организация без AI; care отмечает сог�
   await page.getByRole('link', { name: company }).click();
   await expect(page.getByTestId('org-ai-consent')).toHaveText('Отметки согласия нет.');
   // AI-обработка на вкладке "Настройки" карточки (решение 0306), отметка согласия в сведениях справа.
-  await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+  await page.locator('[data-tab="settings"]').click();
 
   // Без даты и основания форма не уходит: поля обязательные.
   await page.getByRole('button', { name: 'Включить AI-обработку' }).click();

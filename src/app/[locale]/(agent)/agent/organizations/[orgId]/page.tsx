@@ -111,28 +111,31 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
         </>
       }
       asideLabel={t('orgs.info')}
+      // Таблице участников (семь колонок с полем телефона) нужна вся ширина: на вкладке "Люди" сведений справа нет.
       aside={
-        <SectionCard title={t('orgs.info')}>
-          <InfoList
-            items={[
-              { label: t('orgs.inn'), value: org.inn ?? t('orgs.none') },
-              { label: t('orgs.server'), value: org.serverName },
-              { label: t('orgs.category'), value: org.category ?? t('orgs.none') },
-              { label: t('orgs.state'), value: t(`orgs.states.${org.state}`) },
-              { label: t('orgs.ai'), value: t(org.isAiEnabled ? 'orgs.aiOn' : 'orgs.aiOff') },
-              { label: t('orgs.chat.title'), value: org.kind === 'client' ? <span data-testid="org-chat">{t(org.isChatEnabled ? 'orgs.chat.on' : 'orgs.chat.off')}</span> : null },
-              { label: t('orgs.contract.label'), value: canManage && org.contractEndsOn ? date(org.contractEndsOn) : null },
-            ]}
-          />
-          <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">
-            {org.aiConsentOn && org.aiConsentRef ? t('orgs.aiConsent', { date: date(org.aiConsentOn), ref: org.aiConsentRef }) : t('orgs.aiConsentNone')}
-          </p>
-          {isAdmin && (
-            <Link href={`/agent/settings/audit?org=${org.orgId}`} className="self-start text-sm font-medium text-link underline-offset-2 hover:underline">
-              {t('orgs.auditLink')}
-            </Link>
-          )}
-        </SectionCard>
+        tab === 'people' ? undefined : (
+          <SectionCard title={t('orgs.info')}>
+            <InfoList
+              items={[
+                { label: t('orgs.inn'), value: org.inn ?? t('orgs.none') },
+                { label: t('orgs.server'), value: org.serverName },
+                { label: t('orgs.category'), value: org.category ?? t('orgs.none') },
+                { label: t('orgs.state'), value: t(`orgs.states.${org.state}`) },
+                { label: t('orgs.ai'), value: t(org.isAiEnabled ? 'orgs.aiOn' : 'orgs.aiOff') },
+                { label: t('orgs.chat.title'), value: org.kind === 'client' ? <span data-testid="org-chat">{t(org.isChatEnabled ? 'orgs.chat.on' : 'orgs.chat.off')}</span> : null },
+                { label: t('orgs.contract.label'), value: canManage && org.contractEndsOn ? date(org.contractEndsOn) : null },
+              ]}
+            />
+            <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">
+              {org.aiConsentOn && org.aiConsentRef ? t('orgs.aiConsent', { date: date(org.aiConsentOn), ref: org.aiConsentRef }) : t('orgs.aiConsentNone')}
+            </p>
+            {isAdmin && (
+              <Link href={`/agent/settings/audit?org=${org.orgId}`} className="self-start text-sm font-medium text-link underline-offset-2 hover:underline">
+                {t('orgs.auditLink')}
+              </Link>
+            )}
+          </SectionCard>
+        )
       }
     >
       {tab === 'tickets' && <OrgTickets staff={staff} orgId={org.orgId} orgName={org.name} />}

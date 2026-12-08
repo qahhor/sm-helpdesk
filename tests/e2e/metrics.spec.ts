@@ -279,8 +279,12 @@ test.describe('пилот', () => {
     await expect(admin.getByTestId('org-contract-end')).toContainText('2026');
     await admin.getByRole('button', { name: 'Снять дату' }).click();
     await expect(admin.getByTestId('org-contract-end')).toHaveText('Дата окончания договора не задана.');
-    // Кнопка обезличивания ведёт на подтверждение, а не выполняет действие сразу.
-    await expect(admin.getByRole('button', { name: 'Обезличить' }).first()).toBeVisible();
+    // Кнопка обезличивания на вкладке "Люди" ведёт на подтверждение, а не выполняет действие сразу (решение 0306).
+    await admin.locator('[data-tab="people"]').click();
+    await admin.getByRole('button', { name: 'Обезличить' }).first().click();
+    await expect(admin.getByRole('dialog')).toContainText('Отменить это нельзя.');
+    await admin.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click();
+    await expect(admin.getByRole('dialog')).toHaveCount(0);
     await adminContext.close();
 
     // Вопрос пилотной организации в периоде: у второго числа решения 83 есть основание (волна W9, решение 0184).

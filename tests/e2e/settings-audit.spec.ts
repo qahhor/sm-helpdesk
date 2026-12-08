@@ -30,7 +30,7 @@ test('care меняет категорию, администратор види�
   await page.getByRole('main').getByLabel('Поиск').fill(company);
   await page.getByRole('button', { name: 'Найти' }).click();
   await page.getByRole('link', { name: company }).click();
-  await page.getByRole('link', { name: 'Настройки', exact: true }).click();
+  await page.locator('[data-tab="settings"]').click();
   await page.getByLabel('Категория клиента').selectOption('B');
   await page.getByRole('button', { name: 'Сохранить настройки' }).click();
   await expect(main(page).getByRole('status')).toContainText('Сохранено');

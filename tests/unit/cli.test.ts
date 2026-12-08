@@ -55,6 +55,17 @@ test('справка перечисляет все команды', async () => 
   for (const name of ['staff:create', 'staff:reset', 'server:add', 'server:list', 'server:disable', 'signatures:test']) expect(lines.join('\n')).toContain(name);
 });
 
+test('telephony:reconcile: в справке; окно --hours только от 1 до 24 часов, проверка до обращения к базе (веха C7, поток Д)', async () => {
+  const help = fakeIo();
+  expect(await runCli(['--help'], help.io)).toBe(0);
+  expect(help.lines.join('\n')).toContain('telephony:reconcile [--hours <1-24>]');
+  for (const hours of ['0', '25', '48', '1.5', 'x', '']) {
+    const { io, errors } = fakeIo();
+    expect(await runCli(['telephony:reconcile', '--hours', hours], io), hours).toBe(2);
+    expect(errors.join('\n')).toContain('--hours');
+  }
+});
+
 // --- Бот Telegram (задача 16) ---
 
 afterEach(() => setTelegramBotForTests(null));

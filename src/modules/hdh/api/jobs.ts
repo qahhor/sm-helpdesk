@@ -8,9 +8,10 @@ import { moveGuestCallsTx } from '../core/history';
 import { cleanupInbound as cleanup, processInbound as process, requeueStaleInbound as requeue, resolveStalePending as resolvePending } from '../core/inbound';
 import type { InboundResult } from '../pref';
 import { logEvent } from '@/lib/log';
+import { reconcileAfterSilence, reconcilePbxCalls } from './pbx-reconcile';
 import { checkTelegramBacklog } from './telegram-backlog';
 
-export { checkTelegramBacklog };
+export { checkTelegramBacklog, reconcilePbxCalls };
 
 // Модуль hdh, слой api: задачи фонового процесса. channel.inbound разбирает одно событие (CH-13), ночная очистка
 // удаляет сырые события старше 30 дней (C-T7).
@@ -32,6 +33,8 @@ export async function requeueStaleInbound(actor: SystemActor, now: Date): Promis
   await closeStuckCalls(actor, now);
   // Очередь недоставленных событий у Telegram (веха C7, поток Д): сбой проверки не мешает остальному обходу.
   await checkTelegramBacklog(actor, now).catch((error: unknown) => logEvent('warn', 'channel.telegram_backlog_check_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
+  // Сверка журнала звонков АТС после 15 минут без её событий (веха C7, поток Д, пункт 2): сбой не мешает обходу.
+  await reconcileAfterSilence(actor, now).catch((error: unknown) => logEvent('warn', 'channel.pbx_reconcile_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
   return requeued;
 }
 

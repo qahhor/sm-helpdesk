@@ -1,5 +1,6 @@
 import 'server-only';
 import { getEnv } from '@/env';
+import type { PbxCallRecord } from './pbx-events';
 
 // Модуль hdh: клиент API АТС OnlinePBX (веха C6; ТЗ 19.11, CH-06, CH-51; план C6, решения 3 и 8; решение 0271).
 // Интерфейс, настоящая реализация и заглушка (CLAUDE.md "внешний сервис"). Ключ API (key_id:key) только из
@@ -28,9 +29,15 @@ export interface PbxApi {
    * уходит прямо в Transcriber и закрывается. unsupported: способ получения записи у АТС ещё не сверен.
    */
   openRecording(url: string): Promise<RecordingStreamResult>;
+  /**
+   * Журнал звонков АТС за окно (веха C7, поток Д, пункт 2; решение 0277): звонки, которые шли в окне, в полях
+   * события АТС. Портал сверяет его после сбоя. unsupported: метод не сверен с OnlinePBX (вопрос 31).
+   */
+  callHistory(domain: string, window: { from: Date; to: Date }): Promise<CallHistoryResult>;
 }
 
 export type RecordingLinkResult = { ok: true; url: string } | { ok: false; reason: 'unsupported' | 'failed' };
+export type CallHistoryResult = { ok: true; calls: PbxCallRecord[] } | { ok: false; reason: 'unsupported' | 'failed' };
 export type RecordingStreamResult = { ok: true; body: ReadableStream<Uint8Array>; contentType: string } | { ok: false; reason: 'unsupported' | 'failed' };
 
 type Config = { apiKey?: string | undefined; apiUrl: string };
@@ -56,6 +63,10 @@ export function createOnlinePbx(cfg: Config): PbxApi {
     async openRecording() {
       return { ok: false, reason: 'unsupported' };
     },
+    // Журнал звонков (веха C7, поток Д): метод истории звонков не сверен с OnlinePBX (вопрос 31), сетевых запросов нет.
+    async callHistory() {
+      return { ok: false, reason: 'unsupported' };
+    },
   };
 }
 
@@ -70,7 +81,8 @@ export class MemoryPbx implements PbxApi {
   failOriginate = false;
 
   async confirmCall(_domain: string, callId: string): Promise<boolean | null> {
-    return this.confirms ? this.known.has(callId) : null;
+    // Звонок из журнала АТС она тоже знает.
+    return this.confirms ? this.known.has(callId) || this.history.some((c) => c.uuid === callId) : null;
   }
   async originate(domain: string, input: { extension: string; number: string }): Promise<OriginateResult> {
     if (!this.canOriginate) return { ok: false, reason: 'unsupported' };
@@ -127,6 +139,24 @@ export class MemoryPbx implements PbxApi {
       cancel: () => done(),
     });
     return { ok: true, body, contentType: found.contentType };
+  }
+
+  // --- Журнал звонков (веха C7, поток Д) ---
+  /** Звонки АТС; в ответ идут те, что шли в окне (начало не позже конца окна, завершение не раньше начала). */
+  readonly history: PbxCallRecord[] = [];
+  /** Запросы журнала: тест проверяет окно сверки. */
+  readonly historyRequests: { domain: string; from: Date; to: Date }[] = [];
+  /** АТС отвечает ошибкой. */
+  historyFails = false;
+  /** Отдавать весь журнал без отбора по окну (АТС, которая окно не учитывает). */
+  ignoreWindow = false;
+
+  async callHistory(domain: string, window: { from: Date; to: Date }): Promise<CallHistoryResult> {
+    this.historyRequests.push({ domain, from: window.from, to: window.to });
+    if (this.historyFails) return { ok: false, reason: 'failed' };
+    const from = window.from.getTime() / 1000;
+    const to = window.to.getTime() / 1000;
+    return { ok: true, calls: this.history.filter((c) => this.ignoreWindow || (c.date <= to && c.date + c.call_duration >= from)) };
   }
 }
 

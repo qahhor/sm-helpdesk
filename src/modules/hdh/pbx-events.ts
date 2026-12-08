@@ -104,6 +104,32 @@ export function parsePbxBody(raw: unknown, now: number): PbxEvent | null {
   };
 }
 
+/**
+ * Звонок из журнала АТС (веха C7, поток Д, пункт 2; решение 0277) в полях события АТС: uuid, direction, caller,
+ * callee, date (начало звонка, секунды Unix), call_duration и dialog_duration (секунды), download_url. Настоящая
+ * реализация PbxApi приводит ответ метода истории звонков к этому виду, разбор дальше общий с вебхуком.
+ */
+export type PbxCallRecord = {
+  uuid: string;
+  direction: string;
+  caller: string;
+  callee: string;
+  date: number;
+  call_duration: number;
+  dialog_duration: number;
+  download_url?: string;
+};
+
+/**
+ * Звонок из журнала АТС в событие завершения тем же разбором, что тело вебхука call-end (CH-10: у сверки нет своей
+ * логики звонка). Время события: начало плюс длительность звонка. null: не событие звонка (внутренний, неверные поля).
+ */
+export function pbxEventOfRecord(record: PbxCallRecord, now: number): PbxEvent | null {
+  const { uuid, direction, caller, callee, date, call_duration, dialog_duration } = record;
+  if (!Number.isInteger(date) || !Number.isInteger(call_duration) || call_duration < 0) return null;
+  return parsePbxBody({ event: 'call-end', uuid, direction, caller, callee, date: date + call_duration, call_duration, dialog_duration }, now);
+}
+
 /** Тело запроса АТС: JSON или форма. null: не разобрать. */
 export function pbxBodyOf(text: string, contentType: string | null): unknown {
   if ((contentType ?? '').includes('application/x-www-form-urlencoded')) return Object.fromEntries(new URLSearchParams(text));

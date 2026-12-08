@@ -78,6 +78,12 @@ const HELP = `Использование: hub <команда> [ключи]
       Только вне production: забирать обновления бота запросом getUpdates и записывать их в общий приём каналов
       (проверка на тестовом боте без внешнего адреса). Снимает вебхук. Разбирает фоновый процесс. --once: одна выборка.
 
+  telephony:reconcile [--hours <1-24>]
+      Сверить журнал звонков АТС после сбоя портала: звонки, которых нет в разделе "Звонки", записываются в приём
+      каналов, как событие АТС (пропущенный входящий даёт обращение со сроком перезвона). Окно: от последнего
+      принятого события АТС до текущего момента, не больше суток; --hours: последние N часов (если события после
+      сбоя уже пошли). Повтор ничего не дублирует. Разбирает фоновый процесс. АТС не отдаёт журнал: код завершения 1.
+
   modules:import --file <путь> --admin <адрес>
       Загрузить справочник модулей из выгрузки Smartup (JSON: code, parentCode, name {ru, uz, en}, screens).
       Справочник меняет только администратор портала: загрузка идёт от имени действующего администратора
@@ -204,6 +210,7 @@ const COMMANDS: Record<string, { options: Options; required: string[] }> = {
   'telegram:info': { options: {}, required: [] },
   'telegram:connect': { options: {}, required: [] },
   'telegram:poll': { options: { once: { type: 'boolean' } }, required: [] },
+  'telephony:reconcile': { options: { hours: { type: 'string' } }, required: [] },
   'kb:distribute': { options: {}, required: [] },
   'kb:playbooks-transfer': { options: {}, required: [] },
   'kb:glossary-import': { options: { file: { type: 'string' }, 'dry-run': { type: 'boolean' } }, required: ['file'] },
@@ -704,6 +711,29 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
           if (received > 0) io.out(`Получено обновлений: ${received}`);
         } while (values.once !== true);
         return 0;
+      }
+      case 'telephony:reconcile': {
+        const hours = typeof values.hours === 'string' ? values.hours : undefined;
+        if (hours !== undefined && !/^([1-9]|1[0-9]|2[0-4])$/.test(hours)) throw new UsageError('Окно --hours задаётся целым числом часов от 1 до 24.');
+        const { reconcilePbxCalls } = await import('@/modules/hdh/api/pbx-reconcile');
+        const result = await reconcilePbxCalls(ACTOR, new Date(), hours === undefined ? {} : { hours: Number(hours) });
+        switch (result.status) {
+          case 'done':
+            io.out(`Журнал звонков АТС с ${result.from?.toISOString()} по ${result.to?.toISOString()}: звонков ${result.found}, новых в портале ${result.added}. Новые разберёт фоновый процесс.`);
+            return 0;
+          case 'skipped':
+            io.err('АТС не подключена или выключена на экране "Настройки > Каналы": сверки нет.');
+            return 1;
+          case 'unsupported':
+            io.err('АТС не отдаёт журнал звонков: нет ключа API или метод истории звонков OnlinePBX ещё не сверен (вопрос 31).');
+            io.err('Пропущенные звонки за время сбоя смотрите в кабинете АТС.');
+            return 1;
+          case 'failed':
+            io.err('АТС не ответила на запрос журнала звонков. Повторите позже.');
+            return 1;
+          default:
+            throw new UsageError('Окно --hours задаётся целым числом часов от 1 до 24.');
+        }
       }
     }
   } catch (error) {

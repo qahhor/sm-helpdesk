@@ -42,7 +42,7 @@ export async function OrgChannels({ orgId, orgName, view }: { orgId: string; org
         when: d.dateTime(entry.at),
         title: (
           <>
-            <TicketRef number={ticket.number} />{' '}
+            <TicketRef number={ticket.number} variant="inline" />{' '}
             {ticket.title}
           </>
         ),
@@ -75,7 +75,7 @@ export async function OrgChannels({ orgId, orgName, view }: { orgId: string; org
           {call.ticketNumber && (
             <>
               {' · '}
-              <TicketRef number={call.ticketNumber} />
+              <TicketRef number={call.ticketNumber} variant="inline" />
             </>
           )}
           {who && (

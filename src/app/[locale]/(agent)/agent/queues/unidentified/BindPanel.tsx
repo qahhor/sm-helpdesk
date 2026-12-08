@@ -38,7 +38,7 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }:
     <Card>
       <CardContent className="flex flex-col gap-3 pt-6">
         <h2 className="font-semibold">
-          <TicketRef number={item.number} />{' '}
+          <TicketRef number={item.number} variant="inline" />{' '}
           {item.title}
         </h2>
         <div className="flex flex-col gap-1 text-sm">

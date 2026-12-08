@@ -175,7 +175,7 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
                                 <span key={`${ref.kind}-${String(ref.ref)}`}>
                                   {index > 0 && ', '}
                                   {ref.kind === 'ticket' ? (
-                                    <TicketRef number={Number(ref.ref)} />
+                                    <TicketRef number={Number(ref.ref)} variant="inline" />
                                   ) : (
                                     a(`calls.refs.${ref.kind}`, { ref: String(ref.ref) })
                                   )}

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
@@ -72,6 +74,29 @@ test('TicketRef: ссылка с префиксом, адрес по зоне, �
   expect(html(<TicketRef number={5} zone="client" />)).toContain('href="/tickets/SUP-5"');
   expect(html(<TicketRef number={5} link={false} />)).not.toContain('<a');
   expect(html(<TicketRef number={5} copy={{ label: 'Скопировать номер', copied: 'Скопировано' }} />)).toContain('aria-label="Скопировать номер"');
+});
+
+test('TicketRef внутри текста подчёркнут всегда, отдельный только при наведении (WCAG 1.4.1, axe link-in-text-block)', () => {
+  const classes = (out: string) => (out.match(/class="([^"]*)"/)?.[1] ?? '').split(' ');
+  const standalone = classes(html(<TicketRef number={5} />));
+  expect(standalone).toContain('hover:underline');
+  expect(standalone).not.toContain('underline');
+  expect(classes(html(<TicketRef number={5} variant="inline" />))).toEqual(expect.arrayContaining(['text-link', 'underline']));
+});
+
+test('номер обращения в строке с текстом (заголовок "SUP-N тема", перечисление) передаёт variant="inline"', () => {
+  // Проверка 08.12.2026: в панели "Неопознанные" номер в заголовке рядом с темой отличался только цветом, axe нашёл
+  // link-in-text-block. Те же места: обращение в карточке каналов организации, звонок через точку, номера через запятую в журнале вызовов агента.
+  const files = [
+    'src/app/[locale]/(agent)/agent/queues/unidentified/BindPanel.tsx',
+    'src/app/[locale]/(agent)/agent/organizations/[orgId]/OrgChannels.tsx',
+    'src/app/[locale]/(agent)/agent/settings/agents/[id]/page.tsx',
+  ];
+  for (const file of files) {
+    const refs = [...readFileSync(join(process.cwd(), file), 'utf8').matchAll(/<TicketRef\b[^>]*>/g)].map((m) => m[0]);
+    expect(refs.length, file).toBeGreaterThan(0);
+    for (const ref of refs) expect(ref, file).toContain('variant="inline"');
+  }
 });
 
 // --- Шкала заголовков ---

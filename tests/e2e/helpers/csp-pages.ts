@@ -174,9 +174,9 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(gate)/select-organization', path: '/ru/select-organization', who: 'client', walk: true },
   { route: '[locale]/(gate)/welcome', path: '/ru/welcome', who: 'client', status: 307 },
   // Кабинет клиента.
-  { route: '[locale]/(portal)', path: '/ru', who: 'client', walk: true },
+  { route: '[locale]/(portal)/(home)', path: '/ru', who: 'client', walk: true },
   // Справка в кабинете (веха K3, задача Б2): главная, раздел со статьёй, видимой клиенту, и статья.
-  { route: '[locale]/(portal)/help', path: '/ru/help', who: 'client', walk: true },
+  { route: '[locale]/(portal)/help/(home)', path: '/ru/help', who: 'client', walk: true },
   { route: '[locale]/(portal)/help/s/[ref]', path: '/ru/help/s/{helpSectionRef}', who: 'client' },
   { route: '[locale]/(portal)/help/a/[ref]', path: '/ru/help/a/{helpRef}', who: 'client', walk: true },
   { route: '[locale]/(portal)/help/a/[ref]/print', path: '/ru/help/a/{helpRef}/print', who: 'client' },
@@ -196,7 +196,7 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(portal)/settings', path: '/ru/settings', who: 'client' },
   // "Чат с поддержкой" в портале (веха C3): без открытого чата поле первого сообщения.
   { route: '[locale]/(portal)/chat', path: '/ru/chat', who: 'client' },
-  { route: '[locale]/(portal)/tickets', path: '/uz/tickets', who: 'client', walk: true },
+  { route: '[locale]/(portal)/tickets/(list)', path: '/uz/tickets', who: 'client', walk: true },
   { route: '[locale]/(portal)/tickets/[number]', path: '/ru/tickets/{clientTicket}', who: 'client', walk: true },
   { route: '[locale]/(portal)/tickets/new', path: '/ru/tickets/new', who: 'client', walk: true },
   // Открытая зона и неизвестный адрес.

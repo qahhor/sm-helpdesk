@@ -443,6 +443,26 @@ export async function findTicketInOtherOrganizations(ctx: ClientContext, numberR
   return null;
 }
 
+/**
+ * Есть ли что показать по адресу страницы обращения (решение 0306): обращение видно в активной организации или в
+ * другой организации пользователя (UX-C-06). Раскладка страницы спрашивает это выше границы загрузки, чтобы "не
+ * найдено" пришло с кодом 404. Номер из адреса в кодировке URL: испорченная последовательность %XX даёт false. Только
+ * наличие под политиками RLS, сообщения и файлы не читаются.
+ */
+export async function ticketPageExists(ctx: ClientContext, numberRaw: unknown): Promise<boolean> {
+  if (typeof numberRaw !== 'string') return false;
+  let raw: string;
+  try {
+    raw = decodeURIComponent(numberRaw);
+  } catch {
+    return false;
+  }
+  const number = parseNumber(raw);
+  if (number === null) return false;
+  if (await ticketExists(ctx.actor, number)) return true;
+  return (await findTicketInOtherOrganizations(ctx, raw)) !== null;
+}
+
 export { reopenDays };
 
 /** Чей ход (FR-TK-17, UX-C-05): клиента, когда ждём его ответа или подтверждения решения. */

@@ -55,8 +55,8 @@ test('ошибка в Smartup: уведомление, панель с ошиб�
   const staff = await browser.newContext({ storageState: storageStateOf('l1') });
   const agent = await staff.newPage();
   await agent.goto(`/ru/agent/tickets/SUP-${number}`);
-  await expect(agent.getByText('Источник: виджет')).toBeVisible();
-  await expect(agent.locator('[data-context="errorText"]')).toHaveText(`Текст ошибки: ${xss}`);
+  await expect(agent.locator('dt:text-is("Источник") + dd')).toHaveText('виджет');
+  await expect(agent.locator('dt:text-is("Текст ошибки") + dd [data-context="errorText"]')).toHaveText(xss);
   expect(await agent.locator('[data-context] img').count()).toBe(0);
   expect(await agent.evaluate(() => (window as Window & { __xss?: number }).__xss)).toBeUndefined();
   await staff.close();

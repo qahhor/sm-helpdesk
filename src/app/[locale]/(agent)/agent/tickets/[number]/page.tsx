@@ -15,6 +15,7 @@ import { Alert } from '@/ui/components/alert';
 import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { InfoList } from '@/ui/components/InfoList';
 import { Skeleton } from '@/ui/components/skeleton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptOf, priorityText } from '@/ui/ticket-status';
@@ -136,14 +137,26 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             {ticket.org.name}
           </Link>
         ) : null}
-        {ticket.org?.inn && <p>{t('ticket.inn', { inn: ticket.org.inn })}</p>}
-        {ticket.org && <p>{t('ticket.server', { server: ticket.org.serverName })}</p>}
-        {ticket.org?.category && <p>{t('ticket.category', { category: ticket.org.category })}</p>}
-        <p className="mt-2">{ticket.author.name ?? ''}</p>
-        {ticket.author.email && <p className="break-all text-muted-foreground">{ticket.author.email}</p>}
-        {callback && (
-          <p data-callback-number="">{t('calls.callbackNumber', { number: callback })}</p>
-        )}
+        {/* Сведения парами "название: значение" (InfoList, решение 0306): пустые строки не показываются. */}
+        <InfoList
+          items={[
+            { label: t('ticket.info.inn'), value: ticket.org?.inn ?? null },
+            { label: t('ticket.info.server'), value: ticket.org?.serverName ?? null },
+            { label: t('ticket.info.category'), value: ticket.org?.category ?? null },
+            {
+              label: t('ticket.info.author'),
+              value: ticket.author.name ? (
+                <>
+                  {ticket.author.name}
+                  {ticket.author.email && <span className="block break-all text-muted-foreground">{ticket.author.email}</span>}
+                </>
+              ) : (
+                ticket.author.email
+              ),
+            },
+            { label: t('ticket.info.callback'), value: callback ? <span data-callback-number="">{callback}</span> : null },
+          ]}
+        />
         {/* Единая история клиента (веха C7; CH-07, CH-52; ТЗ 19.14): карточка автора с его каналами, обращениями и
             звонками. У гостя "Неопознанных" она тоже есть (план C7, решение 12). */}
         <Link
@@ -157,8 +170,12 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
     ),
     sla: (
       <SideBlock title={t('ticket.slaTitle')} className="gap-1">
-        <p>{t('ticket.firstResponse', { time: ticket.sla.firstRespondedOn ? t('ticket.done', { time: when(ticket.sla.firstRespondedOn) }) : slaLine(ticket.sla.firstResponseDueOn) })}</p>
-        <p>{t('ticket.resolution', { time: ticket.sla.pausedSince ? t('ticket.paused') : slaLine(ticket.sla.resolutionDueOn) })}</p>
+        <InfoList
+          items={[
+            { label: t('ticket.info.firstResponse'), value: ticket.sla.firstRespondedOn ? t('ticket.done', { time: when(ticket.sla.firstRespondedOn) }) : slaLine(ticket.sla.firstResponseDueOn) },
+            { label: t('ticket.info.resolution'), value: ticket.sla.pausedSince ? t('ticket.paused') : slaLine(ticket.sla.resolutionDueOn) },
+          ]}
+        />
         {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} />}
       </SideBlock>
     ),
@@ -223,27 +240,32 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               />
             )}
           </div>
-        ) : (
-          <p>{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</p>
-        )}
-        <div className="flex flex-col gap-1">
-          <p>{t('ticket.line', { line: t(`ticket.lines.${ticket.line}`) })}</p>
-          {ticket.mergedInto && (
-            <p data-merged>
-              <Link href={ticketPath(ticket.mergedInto.number)} className="text-link underline-offset-2 hover:underline">
-                {t('ticket.mergedInto', { number: formatTicketRef(ticket.mergedInto.number) })}
-              </Link>
-            </p>
-          )}
-          {ticket.pickup && <p data-pickup>{t('ticket.pickupDue', { time: when(ticket.pickup.dueOn) })}</p>}
-          <p>{t('ticket.source', { source: t(`ticket.sources.${ticket.source}`) })}</p>
-          {/* Контекст из Smartup (виджет, план M6): подсказки не подписаны, поэтому только текстом (решение 11). */}
-          {contextLines(ticket.context).map(([field, value]) => (
-            <p key={field} className="break-words" data-context={field}>
-              {t(`ticket.context.${field}`, { value })}
-            </p>
-          ))}
-        </div>
+        ) : null}
+        <InfoList
+          items={[
+            { label: t('ticket.info.assignee'), value: canWrite ? null : (ticket.assignee?.name ?? t('queues.unassigned')) },
+            { label: t('ticket.info.line'), value: t(`ticket.lines.${ticket.line}`) },
+            {
+              label: t('ticket.info.mergedInto'),
+              value: ticket.mergedInto ? (
+                <Link href={ticketPath(ticket.mergedInto.number)} className="text-link underline-offset-2 hover:underline" data-merged="">
+                  {formatTicketRef(ticket.mergedInto.number)}
+                </Link>
+              ) : null,
+            },
+            { label: t('ticket.info.pickupDue'), value: ticket.pickup ? <span data-pickup="">{when(ticket.pickup.dueOn)}</span> : null },
+            { label: t('ticket.info.source'), value: t(`ticket.sources.${ticket.source}`) },
+            // Контекст из Smartup (виджет, план M6): подсказки не подписаны, поэтому только текстом (решение 11).
+            ...contextLines(ticket.context).map(([field, value]) => ({
+              label: t(`ticket.contextLabels.${field}`),
+              value: (
+                <span className="break-words" data-context={field}>
+                  {value}
+                </span>
+              ),
+            })),
+          ]}
+        />
       </SideBlock>
     ),
     ai: (

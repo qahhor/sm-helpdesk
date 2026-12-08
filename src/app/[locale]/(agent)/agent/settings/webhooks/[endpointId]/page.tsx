@@ -13,7 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../../sections';
-import { ConfirmDelete } from '../../ConfirmDelete';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { deleteWebhookAction, sendTestAction } from '../actions';
 import { secretLabels, webhookFormProps } from '../form-labels';
 import { RotateSecret } from '../RotateSecret';
@@ -198,10 +198,9 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
           </CardContent>
         </Card>
 
-        <ConfirmDelete
+        <ConfirmDialog
           action={deleteWebhookAction}
-          field="endpointId"
-          value={endpoint.endpointId}
+          fields={{ endpointId: endpoint.endpointId }}
           labels={{ open: w('delete.open'), title: w('delete.title', { name: endpoint.name }), text: w('delete.text'), confirm: w('delete.confirm'), cancel: w('delete.cancel'), close: w('delete.close') }}
         />
       </SettingsLayout>

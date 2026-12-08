@@ -10,6 +10,8 @@ import { Alert } from '@/ui/components/alert';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { Tabs } from '@/ui/components/Tabs';
+import { ideaTabItems } from '../tabs';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { IDEA_STATUS_TONE } from '../../../../idea-status';
 import { DecisionForm } from './DecisionForm';
@@ -80,8 +82,14 @@ export default async function AgentIdeaCyclesPage({ searchParams }: { searchPara
     <>
       <PageHeader
         title={s('cycles.title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/ideas' }, { label: s('cycles.title') }]}
+        breadcrumbs={[{ label: t('nav.groups.clients') }, { label: s('title'), href: '/agent/ideas' }, { label: s('cycles.title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
+      />
+      {/* Те же вкладки, что у списка идей (решение 0306): циклы голосования последней вкладкой. */}
+      <Tabs
+        label={s('tabsLabel')}
+        current="cycles"
+        items={ideaTabItems({ moderation: s('tabs.moderation'), all: s('tabs.all'), comments: s('tabs.comments'), cycles: s('cycles.title') })}
       />
       <div className="flex flex-col gap-4" data-testid="agent-cycles">
         {code && <Alert tone="danger">{s(`errors.${ERRORS.includes(code) ? code : 'forbidden'}`)}</Alert>}

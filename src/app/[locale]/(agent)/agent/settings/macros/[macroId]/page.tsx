@@ -7,7 +7,7 @@ import { readMacro } from '@/modules/hdw/api';
 import { Alert } from '@/ui/components/alert';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
-import { ConfirmDelete } from '../../ConfirmDelete';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { actionDrafts } from '../../rules/rule-draft';
 import { settingsNav } from '../../sections';
 import { deleteMacroAction } from '../actions';
@@ -58,10 +58,9 @@ export default async function MacroPage({ params, searchParams }: PageProps<'/[l
           labels={labels}
           reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`}
         />
-        <ConfirmDelete
+        <ConfirmDialog
           action={deleteMacroAction}
-          field="macroId"
-          value={macro.macroId}
+          fields={{ macroId: macro.macroId }}
           labels={{ open: m('delete.open'), title: m('delete.title', { name: macro.name }), text: m('delete.text'), confirm: m('delete.confirm'), cancel: m('delete.cancel'), close: m('delete.close') }}
         />
       </SettingsLayout>

@@ -2,6 +2,8 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { getFormatter, getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
+import { Tabs } from '@/ui/components/Tabs';
+import { IDEA_TABS, type IdeaTab, ideaTabItems } from './tabs';
 import { BOARD_QUERY_MAX, IDEA_STATUSES, type IdeaStatus, ideaRef } from '@/modules/hdi/api/constants';
 import { isHdiError } from '@/modules/hdi/api/errors';
 import { type PendingComment, pendingComments } from '@/modules/hdi/api/comments';
@@ -29,8 +31,6 @@ export const generateMetadata = localizedTitle('agent.ideas.title');
 // Шаблон списка ListPage (план U1; решение 0303): вкладки списка, отбор в панели, таблица DataTable, "Дальше" по курсору.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TABS = ['moderation', 'all', 'comments'] as const;
-type Tab = (typeof TABS)[number];
 type Search = { tab?: string; status?: string; module?: string; org?: string; q?: string; after?: string };
 
 export default async function AgentIdeasPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -43,7 +43,7 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
   const format = await getFormatter();
   const d = await getDates();
   const search = await searchParams;
-  const tab: Tab = (TABS as readonly string[]).includes(firstParam(search.tab) ?? '') ? (firstParam(search.tab) as Tab) : 'moderation';
+  const tab: IdeaTab = (IDEA_TABS as readonly string[]).includes(firstParam(search.tab) ?? '') ? (firstParam(search.tab) as IdeaTab) : 'moderation';
   const status = (IDEA_STATUSES as readonly string[]).includes(firstParam(search.status) ?? '') ? (firstParam(search.status) as IdeaStatus) : undefined;
   const moduleId = UUID.test(firstParam(search.module) ?? '') ? firstParam(search.module) : undefined;
   const org = (firstParam(search.org) ?? '').trim().slice(0, BOARD_QUERY_MAX);
@@ -77,24 +77,12 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
       breadcrumbs={[{ label: t('nav.groups.clients') }, { label: s('title') }]}
       breadcrumbsLabel={t('breadcrumbs')}
       tabs={
-        <nav aria-label={s('tabsLabel')} className="flex flex-wrap gap-2">
-          {TABS.map((value) => (
-            <Link
-              key={value}
-              href={`/agent/ideas?tab=${value}`}
-              aria-current={value === tab ? 'page' : undefined}
-              className={`inline-flex min-h-control items-center rounded-chip border px-4 text-sm font-medium ${value === tab ? 'border-primary bg-selected text-selected-foreground' : 'border-border bg-card text-foreground hover:bg-card-soft'}`}
-            >
-              {s(`tabs.${value}`)}
-            </Link>
-          ))}
-          <Link
-            href="/agent/ideas/cycles"
-            className="inline-flex min-h-control items-center rounded-chip border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-card-soft"
-          >
-            {s('cycles.title')}
-          </Link>
-        </nav>
+        // Вкладки списка на Tabs (решение 0306); циклы голосования своей страницей, вкладкой без отметки текущей.
+        <Tabs
+          label={s('tabsLabel')}
+          current={tab}
+          items={ideaTabItems({ moderation: s('tabs.moderation'), all: s('tabs.all'), comments: s('tabs.comments'), cycles: s('cycles.title') })}
+        />
       }
       toolbar={
         tab === 'all' ? (

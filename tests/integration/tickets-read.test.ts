@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { findTicketInOtherOrganizations, getTicket, listTickets } from '@/modules/hdt/api';
+import { findTicketInOtherOrganizations, getTicket, listTickets, ticketPageExists } from '@/modules/hdt/api';
 import { clientCtx } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -158,6 +158,25 @@ test('обращение другой своей организации: стр�
   // Гостевое членство входа не даёт, значит и подсказки: о чужом обращении гость не узнаёт (вторая проверка M2).
   await pools.root.query(`update hdu_memberships set state = 'active', source = 'guest' where org_id = $1 and user_id = $2`, [f.orgB.orgId, f.aUser.userId]);
   expect(await findTicketInOtherOrganizations(await clientCtx(f.aUser), String(f.tickets.bOrg.number))).toBeNull();
+});
+
+test('проверка над скелетоном страницы обращения: своя и другая своя организация есть, чужое и испорченное "не найдено" (решение 0306)', async () => {
+  const f = await seedTwoOrgs();
+  await pools.root.query(`insert into hdu_memberships (org_id, user_id, role, source) values ($1, $2, 'client_user', 'invite')`, [f.orgB.orgId, f.aUser.userId]);
+  await pools.root.query(`update auth."user" set "lastOrgId" = $1 where id = $2`, [f.orgA.orgId, f.aUser.userId]);
+  const ctx = await clientCtx(f.aUser);
+  // Видно в активной организации: номером, с префиксом и в кодировке адреса.
+  expect(await ticketPageExists(ctx, String(f.tickets.aOrg.number))).toBe(true);
+  expect(await ticketPageExists(ctx, `SUP-${f.tickets.aMine.number}`)).toBe(true);
+  // Видно в другой своей организации: страница предложит переключиться (UX-C-06).
+  expect(await ticketPageExists(ctx, `SUP-${f.tickets.bOrg.number}`)).toBe(true);
+  // Личное коллеги, несуществующее, испорченное: "не найдено".
+  expect(await ticketPageExists(ctx, String(f.tickets.aPrivate.number))).toBe(false);
+  expect(await ticketPageExists(ctx, String(f.tickets.bPrivate.number))).toBe(false);
+  expect(await ticketPageExists(ctx, 'SUP-999999999')).toBe(false);
+  for (const raw of ['%E0%A4%A', '%', 'SUP-%ZZ', 'abc', '']) expect(await ticketPageExists(ctx, raw), raw).toBe(false);
+  // Не участнику Б номер ничего не говорит.
+  expect(await ticketPageExists(await clientCtx(f.aAdmin), String(f.tickets.bOrg.number))).toBe(false);
 });
 
 test('ставшее личным обращение пропадает у коллеги на следующем запросе (на что смотреть, 4)', async () => {

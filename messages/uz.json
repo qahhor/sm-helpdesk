@@ -997,7 +997,13 @@
         "sun": "yakşanba kuni",
         "date": "{date}"
       }
-    }
+    },
+    "offline": {
+      "offline": "Internet aloqasi yõq. Kiritilgan matn sahifada qoladi: aloqa tiklanganda yuboring.",
+      "held": "Yuborilmadi: internet aloqasi yõq. Matn joyida, aloqa tiklanganda qayta yuboring.",
+      "back": "Aloqa tiklandi. Qayta yuborişingiz mumkin."
+    },
+    "loading": "Sahifa yuklanmoqda"
   },
   "agent": {
     "nav": {
@@ -1224,7 +1230,10 @@
         "disableHint": "Taşkilot mijozlari kabinetdan va Smartup vidjetidan çatga yozadi. Õçirib qõyilgandan keyin oçiq çatlar oddiy murojaatlarga aylanadi, mijozlar ularda javob beradi.",
         "enable": "Çatni yoqiş",
         "disable": "Çatni õçirib qõyiş"
-      }
+      },
+      "info": "Ma'lumotlar",
+      "ticketsCaption": "Taşkilot murojaatlari, yangilari yuqorida",
+      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi."
     },
     "settings": {
       "title": "Sozlamalar",
@@ -3821,18 +3830,13 @@
       },
       "clientTitle": "Mijoz",
       "inn": "STIR {inn}",
-      "server": "Server: {server}",
-      "category": "Toifa: {category}",
       "slaTitle": "Muddatlar",
-      "firstResponse": "Birinçi javob: {time}",
-      "resolution": "Hal qiliş: {time}",
       "done": "{time} da berildi",
       "paused": "pauzada, mijoz kutilmoqda",
       "noDeadline": "belgilanmagan",
       "workTitle": "Iş",
       "auditHistory": "Audit jurnalidagi tarix",
       "assignee": "Ijroçi: {name}",
-      "source": "Manba: {source}",
       "controls": {
         "take": "Õzimga oliş",
         "assignee": "Ijroçi",
@@ -3997,8 +4001,6 @@
           "closed": "WhatsApp sutkalik oynasi yopiq: javob mijoz yozganda ketadi. Mijozga xat va, şablon tasdiqlangan bõlsa, \"javob bor\" xabari keladi"
         }
       },
-      "line": "Liniya: {line}",
-      "pickupDue": "Işga oliş muddati: {time}",
       "transfer": {
         "open": "Ikkinçi liniyaga õtkaziş",
         "title": "Ikkinçi liniyaga õtkaziş",
@@ -4038,7 +4040,6 @@
         "into": "Asosiy murojaat raqami",
         "submit": "Birlaştiriş"
       },
-      "mergedInto": "{number} bilan birlaştirildi",
       "emailReview": "Xat tekşiruvda: u {address} manzilidan keldi, bu manzil mijoz manzili sifatida tasdiqlanmagan. Mijozga heç narsa kõrsatilmadi va yuborilmadi. Xat mijozdan bõlsa, unga murojaatda javob bering.",
       "emailHeld": "Bir soat içida bu murojaatga tasdiqlanmagan manzillardan {limit} tadan ortiq xat keldi. Qolganlari uşlab qolindi va murojaatga tuşmadi. Mijoz xatini kutayotgan bõlsangiz, undan portalda tasdiqlangan manzildan yozişini sõrang.",
       "linkRemoved": "[havola olib taşlandi: {host}]",
@@ -4122,14 +4123,6 @@
         "internal": "Faqat xodim orqali: mijozga õz sõzlaringiz bilan tuşuntiring",
         "insert": "Havolani javobga qõyiş",
         "aiFragment": "AI yordamçi uçun parça: mijozga havola yuborib bõlmaydi"
-      },
-      "context": {
-        "moduleCode": "Smartup'dagi modul: {value}",
-        "screen": "Ekran: {value}",
-        "version": "Smartup versiyasi: {value}",
-        "platform": "Platforma: {value}",
-        "errorCode": "Xato kodi: {value}",
-        "errorText": "Xato matni: {value}"
       },
       "ai": {
         "title": "AI-yordamçi",
@@ -4317,6 +4310,28 @@
         "phone": "telefon",
         "staff": "mijoz nomidan xodim",
         "test": "kanal zagluşkasi"
+      },
+      "info": {
+        "inn": "STIR",
+        "server": "Server",
+        "category": "Toifa",
+        "author": "Muallif",
+        "callback": "Qayta qõnğiroq uçun raqam",
+        "firstResponse": "Birinçi javob",
+        "resolution": "Hal qiliş",
+        "assignee": "Ijroçi",
+        "line": "Liniya",
+        "mergedInto": "Birlaştirilgan",
+        "pickupDue": "Işga oliş muddati",
+        "source": "Manba"
+      },
+      "contextLabels": {
+        "moduleCode": "Smartup'dagi modul",
+        "screen": "Ekran",
+        "version": "Smartup versiyasi",
+        "platform": "Platforma",
+        "errorCode": "Xato kodi",
+        "errorText": "Xato matni"
       }
     },
     "playbooks": {
@@ -5339,7 +5354,8 @@
         "releaseVersion": "Smartup versiyasi",
         "releaseDate": "Çiqarilgan sana",
         "releaseSubmit": "Çiqarildi"
-      }
+      },
+      "info": "Ma'lumotlar"
     },
     "password": {
       "title": "Parol",
@@ -7546,7 +7562,6 @@
       "handle": "Kõrib çiqiş",
       "link": "Boğlaş",
       "bound": "Qõnğiroq kõrib çiqildi.",
-      "callbackNumber": "Qayta qõnğiroq uçun raqam: {number}",
       "newTicketNote": "Murojaat qõnğiroq bõyiça oçilmoqda: qõnğiroq unga boğlanadi.",
       "media": {
         "pageTitle": "Qõnğiroq yozuvi va matni",
@@ -7603,15 +7618,18 @@
           "voiceNotFound": "Ovozli xabar topilmadi."
         },
         "openFile": "Ovozli xabarni oçiş",
-        "rowContext": ", {time} qõnğiroği"
+        "rowContext": ", {time} qõnğiroği",
+        "off": "Suhbatlarni yozib oliş va matnga aylantiriş sozlamalarda õçirilgan."
       }
     },
     "clientCard": {
       "title": "Mijoz kartasi",
       "tabs": {
         "label": "Taşkilot kartasi bõlimlari",
-        "details": "Ma'lumotlar",
-        "channels": "Barça kanallar"
+        "tickets": "Murojaatlar",
+        "people": "Odamlar",
+        "channels": "Kanallar",
+        "settings": "Sozlamalar"
       },
       "allChannelsLink": "Barça kanallar va qõnğiroqlar",
       "unidentified": "Aniqlanmaganlar",
@@ -8220,7 +8238,8 @@
       "links": "Havolalar",
       "confirm": "Tasdiqlaş va saqlaş",
       "status-counters": "Holat kartoçkalari",
-      "list-page": "Rõyxat sahifasi"
+      "list-page": "Rõyxat sahifasi",
+      "record-page": "Obyekt kartasi"
     },
     "tones": {
       "gray": "Qoralama",

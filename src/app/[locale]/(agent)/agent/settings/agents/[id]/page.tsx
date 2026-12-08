@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { ConfirmDelete } from '../../ConfirmDelete';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { settingsNav } from '../../sections';
 import { eventParentAction, revokeTokenAction } from '../actions';
 import { tokenFormProps } from '../form-labels';
@@ -205,10 +205,9 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
         </Card>
 
         {!revoked && (
-          <ConfirmDelete
+          <ConfirmDialog
             action={revokeTokenAction}
-            field="tokenId"
-            value={token.tokenId}
+            fields={{ tokenId: token.tokenId }}
             labels={{ open: a('revoke.open'), title: a('revoke.title', { name: token.name }), text: a('revoke.text'), confirm: a('revoke.confirm'), cancel: a('revoke.cancel'), close: a('revoke.close') }}
           />
         )}

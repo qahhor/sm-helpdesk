@@ -1,21 +1,30 @@
 import { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from './core/agent-queue-keys';
+import { PRIORITIES, type Priority, TICKET_SOURCES, TICKET_STATUSES, type TicketSource, type TicketStatus } from './pref';
 
 // Модуль hdt: адреса страницы очередей сотрудника. У очереди "Все" сортировка по умолчанию своя (по последнему
 // изменению: по сроку вперёд вышли бы давно закрытые обращения), у остальных по сроку. Поэтому "сортировки нет
 // в адресе" значит разное для разных очередей, и ссылка считает умолчание для той очереди, куда ведёт
 // (итоговая проверка волны 1, замечание F2).
 
+/**
+ * Отбор очереди (UX-A-09; решение 0296, п. 11; решение 0303): приоритет, статус, исполнитель и канал. Исполнитель:
+ * "me" (сам сотрудник, берётся из актора), "none" (без исполнителя) или идентификатор сотрудника.
+ */
+export type QueueFilters = { priority?: Priority; status?: TicketStatus; assignee?: string; channel?: TicketSource };
+export const QUEUE_FILTERS = ['priority', 'status', 'assignee', 'channel'] as const satisfies readonly (keyof QueueFilters)[];
+
 /** Где сотрудник сейчас. sortChosen: сортировка задана в адресе им самим, а не взята по умолчанию. */
-export type QueueLocation = { queue: QueueKey; sort: QueueSort; sortChosen: boolean; q?: string; tag?: string };
+export type QueueLocation = { queue: QueueKey; sort: QueueSort; sortChosen: boolean; q?: string; tag?: string } & QueueFilters;
 /** after: ключ листания (сортировка по последнему изменению); с ним номер страницы в адрес не пишется. */
-export type QueueTarget = { queue?: QueueKey; sort?: QueueSort; q?: string; tag?: string; page?: number; after?: string };
+export type QueueTarget = { queue?: QueueKey; sort?: QueueSort; q?: string; tag?: string; page?: number; after?: string } & QueueFilters;
 
 export const defaultQueueSort = (queue: QueueKey): QueueSort => (queue === 'all' ? 'updated' : 'sla');
 
 const AFTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TAG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ASSIGNEE = /^(?:me|none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-type QueueSearch = Partial<Record<'queue' | 'sort' | 'q' | 'tag' | 'page' | 'after', unknown>>;
+type QueueSearch = Partial<Record<'queue' | 'sort' | 'q' | 'tag' | 'page' | 'after' | (typeof QUEUE_FILTERS)[number], unknown>>;
 type QueuePagination = Pick<QueueTarget, 'after' | 'page'>;
 type QueueView = QueueLocation & QueuePagination & { page: number };
 
@@ -25,11 +34,20 @@ export function readQueueLocation(params: QueueSearch, fallback: QueueKey = 'new
   const sort = chosen ?? defaultQueueSort(queue);
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, 200) || undefined : undefined;
   const tag = typeof params.tag === 'string' && TAG.test(params.tag) ? params.tag : undefined;
+  const priority = PRIORITIES.find((value) => value === params.priority);
+  const status = TICKET_STATUSES.find((value) => value === params.status);
+  const assignee = typeof params.assignee === 'string' && ASSIGNEE.test(params.assignee) ? params.assignee : undefined;
+  const channel = TICKET_SOURCES.find((value) => value === params.channel);
   const requestedPage = typeof params.page === 'string' ? Number(params.page) : 1;
   const page = Number.isInteger(requestedPage) ? Math.max(1, Math.min(1000, requestedPage)) : 1;
   const cursor = typeof params.after === 'string' ? params.after : '';
   const after = sort === 'updated' && AFTER.test(cursor) && !Number.isNaN(Date.parse(`${cursor.slice(0, 23)}Z`)) ? cursor : undefined;
-  return { queue, sort, sortChosen: Boolean(chosen), q, tag, page, after };
+  return { queue, sort, sortChosen: Boolean(chosen), q, tag, priority, status, assignee, channel, page, after };
+}
+
+/** Задан ли отбор: тег или любой из отборов очереди. По нему страница предлагает "Сбросить фильтры". */
+export function hasQueueFilters(location: Pick<QueueLocation, 'tag' | (typeof QUEUE_FILTERS)[number]>): boolean {
+  return Boolean(location.tag) || QUEUE_FILTERS.some((key) => location[key] !== undefined);
 }
 
 /**
@@ -38,7 +56,9 @@ export function readQueueLocation(params: QueueSearch, fallback: QueueKey = 'new
  * тегу живёт в рабочей очереди и снимается. В очереди "Все" и без запроса продолжать некуда: null.
  */
 export function searchAllHref(current: QueueLocation): string | null {
-  if (current.queue === 'all' || !current.q) return null;
+  // С отбором по приоритету, статусу, исполнителю или каналу пусто значит "по отбору ничего нет": страница предлагает
+  // сбросить отбор, а не уводит в "Все", где отбор пропал бы (решение 0303).
+  if (current.queue === 'all' || !current.q || QUEUE_FILTERS.some((key) => current[key] !== undefined)) return null;
   // Сортировка по умолчанию рабочей очереди (по сроку) в "Все" не переносится: форма поиска отправляет её всегда, а в
   // "Все" она идёт без индекса (аудит 06.12.2026, П8). Выбранная другая сортировка сохраняется.
   const sort = current.sort === defaultQueueSort(current.queue) ? defaultQueueSort('all') : current.sort;
@@ -60,7 +80,7 @@ export function queueTicketHref(number: number, current: QueueLocation, paginati
 
 const TICKET_PATH = /^\/[a-z]{2}\/agent\/tickets\/(?:SUP-)?\d{1,12}$/i;
 const QUEUE_PATH = /^\/[a-z]{2}\/agent\/queues$/;
-const QUEUE_PARAMS = ['queue', 'sort', 'q', 'tag', 'page', 'after'] as const;
+const QUEUE_PARAMS = ['queue', 'sort', 'q', 'tag', ...QUEUE_FILTERS, 'page', 'after'] as const;
 
 export function ticketQueueLocation(path: string): QueueView | null {
   const queryStart = path.indexOf('?');
@@ -100,6 +120,11 @@ export function queueHref(current: QueueLocation, next: QueueTarget): string {
   // Фильтр по тегу живёт в той же очереди: переход в другую очередь его снимает, если ссылка не задала свой.
   const tag = 'tag' in next ? next.tag : queue === current.queue ? current.tag : undefined;
   if (tag) search.set('tag', tag);
+  // Отбор живёт в той же очереди, как тег: ссылка может задать свой или снять его (значение undefined).
+  for (const key of QUEUE_FILTERS) {
+    const value = key in next ? next[key] : queue === current.queue ? current[key] : undefined;
+    if (value) search.set(key, value);
+  }
   if (next.after) search.set('after', next.after);
   else if (next.page && next.page > 1) search.set('page', String(next.page));
   return `/agent/queues?${search.toString()}`;

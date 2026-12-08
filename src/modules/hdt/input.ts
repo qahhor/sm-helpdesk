@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { LOCALES } from '@/i18n/locales';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { HdtError } from './error';
-import { CSAT_REASONS, IMPACTS, INTAKE_CHANNELS, MAX_SNOOZE_DAYS, PRESENCE_MODES, PRIORITIES, RESOLUTION_TYPES, TICKET_STATUSES, TICKET_TYPES, TRANSFER_REASONS, VISIBILITIES } from './pref';
+import { CSAT_REASONS, IMPACTS, INTAKE_CHANNELS, MAX_SNOOZE_DAYS, PRESENCE_MODES, PRIORITIES, RESOLUTION_TYPES, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPES, TRANSFER_REASONS, VISIBILITIES } from './pref';
 import { QUEUE_KEYS, QUEUE_SORTS } from './core/agent-queue-keys';
 
 // Схемы входных данных модуля hdt. Каждая точка входа разбирает свой вход схемой (ТЗ 9.4, правило 7).
@@ -154,6 +154,18 @@ export const attachmentIdInput = z.uuid();
 /** Разбирает вход схемой. Неверный вход превращается в ошибку модуля с кодом invalid_input. */
 // --- Рабочее место (план M3) ---
 
+/**
+ * Отбор очереди (UX-A-09; решение 0296, п. 11; решение 0303): приоритет, статус и канал из перечней; исполнитель "me"
+ * (сам сотрудник: подставляется из актора), "none" (без исполнителя) или идентификатор сотрудника. Отбор только сужает
+ * очередь: условие очереди и политики RLS остаются.
+ */
+const queueFilterFields = {
+  priority: optional(z.enum(PRIORITIES)),
+  status: optional(z.enum(TICKET_STATUSES)),
+  assignee: optional(z.union([z.literal('me'), z.literal('none'), z.uuid()])),
+  channel: optional(z.enum(TICKET_SOURCES)),
+};
+
 /** Очередь, сортировка и строка поиска рабочего места (FR-AG-01, FR-AG-10). */
 export const queueInput = z.object({
   queue: z.enum(QUEUE_KEYS).default('new'),
@@ -164,12 +176,13 @@ export const queueInput = z.object({
   tag: optional(z.uuid()),
   // Ключ последней строки прошлой страницы: время изменения с микросекундами и идентификатор обращения.
   after: optional(z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/).refine((value) => !Number.isNaN(Date.parse(value.slice(0, 23) + 'Z')))),
+  ...queueFilterFields,
 });
 
 export const savedFilterInput = z.object({
   name: z.string().overwrite(cleanUserText).trim().min(1).max(80),
   // Текст поиска хранится в jsonb: невидимые и управляющие знаки убираются, как у названия (волна 7, S-T).
-  query: z.object({ queue: z.enum(QUEUE_KEYS), sort: z.enum(QUEUE_SORTS).optional(), q: z.string().overwrite(cleanUserText).trim().max(200).optional() }),
+  query: z.object({ queue: z.enum(QUEUE_KEYS), sort: z.enum(QUEUE_SORTS).optional(), q: z.string().overwrite(cleanUserText).trim().max(200).optional(), ...queueFilterFields }),
   isShared: z.boolean().default(false),
 });
 

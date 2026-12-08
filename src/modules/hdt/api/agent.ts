@@ -12,7 +12,9 @@ import {
   type QueueSearch,
   queueCountsTx,
   queueSidebarTx,
+  type QueueFilter,
   queueRowsTx,
+  queueRowsWithCountsTx,
   type SavedFilter,
   saveFilterTx,
   THANKS_PAGE_SIZE,
@@ -42,6 +44,7 @@ export type QueueRow = {
   status: TicketStatus;
   priority: Priority;
   orgName: string;
+  assigneeId: string | null;
   assigneeName: string | null;
   line: Queue;
   dueOn: Date | null;
@@ -73,29 +76,51 @@ async function searchOf(ctx: StaffContext, q: string | undefined): Promise<(Queu
   return { number: parsed.number, text: parsed.text, ...(found ? { textIds: found.ids } : {}), orgIds, authorIds, truncated: found?.truncated ?? false };
 }
 
-/** Очередь (FR-AG-01), по умолчанию по ближайшему сроку; поиск (FR-AG-10); по 50 строк. */
-export async function listQueue(
-  ctx: StaffContext,
-  input: unknown,
-): Promise<{ items: QueueRow[]; hasMore: boolean; nextCursor: string | null; searchTooShort: boolean; searchTruncated: boolean }> {
+/** Отбор очереди из входа: исполнитель "me" берётся из актора, а не из адреса; "none" значит без исполнителя. */
+function queueFilterOf(ctx: StaffContext, data: { priority?: QueueFilter['priority']; status?: QueueFilter['status']; assignee?: string; channel?: QueueFilter['source'] }): QueueFilter {
+  return {
+    ...(data.priority ? { priority: data.priority } : {}),
+    ...(data.status ? { status: data.status } : {}),
+    ...(data.assignee ? { assigneeId: data.assignee === 'me' ? ctx.actor.userId : data.assignee === 'none' ? null : data.assignee } : {}),
+    ...(data.channel ? { source: data.channel } : {}),
+  };
+}
+
+export type QueueList = {
+  items: QueueRow[];
+  hasMore: boolean;
+  nextCursor: string | null;
+  searchTooShort: boolean;
+  searchTruncated: boolean;
+  /** Число обращений по статусам в пределах очереди и отбора без статуса (карточки статусов); null, если не просили. */
+  statusCounts: Partial<Record<TicketStatus, number>> | null;
+};
+
+/**
+ * Очередь (FR-AG-01), по умолчанию по ближайшему сроку; поиск (FR-AG-10); отбор по приоритету, статусу, исполнителю и
+ * каналу (UX-A-09, решение 0303); по 50 строк. statusCounts: счётчики статусов той же транзакцией.
+ */
+export async function listQueue(ctx: StaffContext, input: unknown, options: { statusCounts?: boolean } = {}): Promise<QueueList> {
   const data = parseInput(queueInput, input ?? {});
   const search = await searchOf(ctx, data.q);
-  if (search === 'too_short') return { items: [], hasMore: false, nextCursor: null, searchTooShort: true, searchTruncated: false };
+  if (search === 'too_short') return { items: [], hasMore: false, nextCursor: null, searchTooShort: true, searchTruncated: false, statusCounts: null };
   // Ключ листания есть только у сортировки по последнему изменению: по ней листают очередь "Все", где страниц
   // тысячи. Очереди открытых обращений ограничены их числом, там остаётся номер страницы (решение 0040, пункт 5).
   const keyed = data.sort === 'updated';
   if (data.after && !keyed) throw new HdtError('invalid_input');
   const [modifiedKey, ticketId] = (data.after ?? '').split('_') as [string, string | undefined];
-  const rows = await queueRowsTx(ctx.actor, {
+  const query = {
     queue: data.queue,
     sort: data.sort,
     search,
     tagId: data.tag,
+    filter: queueFilterOf(ctx, data),
     withTags: true,
     offset: (data.page - 1) * QUEUE_PAGE_SIZE,
     limit: QUEUE_PAGE_SIZE + 1,
     ...(data.after && ticketId ? { after: { modifiedKey, ticketId } } : {}),
-  });
+  };
+  const { rows, statusCounts } = options.statusCounts ? await queueRowsWithCountsTx(ctx.actor, query) : { rows: await queueRowsTx(ctx.actor, query), statusCounts: null };
   const page = rows.slice(0, QUEUE_PAGE_SIZE);
   const [config, orgs, names] = await Promise.all([
     loadSlaConfig(ctx.actor),
@@ -112,6 +137,7 @@ export async function listQueue(
         status: row.status,
         priority: row.priority,
         orgName: orgs.get(row.orgId)?.name ?? '',
+        assigneeId: row.assigneeId,
         assigneeName: row.assigneeId ? (names.get(row.assigneeId) ?? null) : null,
         line: row.queue,
         dueOn: row.dueOn,
@@ -130,6 +156,7 @@ export async function listQueue(
     searchTooShort: false,
     // Typesense нашёл больше 250: показаны лучшие совпадения (решение 4).
     searchTruncated: search?.truncated ?? false,
+    statusCounts,
   };
 }
 
@@ -476,7 +503,7 @@ export async function snoozeTicket(ctx: StaffContext, input: unknown): Promise<v
 
 export type { SavedFilter } from '../core/agent-queues';
 export { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from '../core/agent-queue-keys';
-export { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, searchAllHref, ticketQueueLocation, type QueueLocation, type QueueTarget } from '../queue-href';
+export { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, searchAllHref, ticketQueueLocation, type QueueFilters, type QueueLocation, type QueueTarget } from '../queue-href';
 
 // --- Благодарности, не открывшие обращение (FR-TK-14; план M3, задача 13) ---
 
@@ -515,6 +542,7 @@ export async function nextInQueue(ctx: StaffContext, input: unknown): Promise<nu
     sort: data.sort,
     search,
     tagId: data.tag,
+    filter: queueFilterOf(ctx, data),
     offset: (data.page - 1) * QUEUE_PAGE_SIZE,
     limit: NEXT_SCAN,
     ...(data.after && ticketId ? { after: { modifiedKey, ticketId } } : {}),

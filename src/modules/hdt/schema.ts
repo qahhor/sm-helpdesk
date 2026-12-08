@@ -200,7 +200,8 @@ export const attachments = pgTable('hdt_attachments', {
 });
 
 /** Условия сохранённого списка рабочего места. */
-export type SavedQuery = { queue: string; sort?: string; q?: string };
+/** Сохранённый список: очередь, сортировка, поиск и отбор очереди (решение 0303). Старые записи без отбора читаются как прежде. */
+export type SavedQuery = { queue: string; sort?: string; q?: string; priority?: string; status?: string; assignee?: string; channel?: string };
 
 export const savedFilters = pgTable('hdt_saved_filters', {
   filterId: uuid('filter_id')

@@ -17,7 +17,8 @@ import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 // опроса, зона site без чтения сессии, ответ без кеша. Поиск по частям подставлен посевом.
 
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.answer' };
-const URL_BASE = `${process.env.HUB_URL ?? 'http://localhost:3000'}/api/kb/answer`;
+const HUB = process.env.HUB_URL ?? 'http://localhost:3000';
+const URL_BASE = `${HUB}/api/kb/answer`;
 let f: Fixture;
 let jobs: MemoryJobQueue;
 let shift: Draft;
@@ -52,8 +53,9 @@ const deps = (client: ClientContext | null, onSession?: () => void): KbAnswerDep
   },
 });
 const asClient = () => ({ actor: f.aUser.actor }) as unknown as ClientContext;
+// Запрос со страницы портала: браузер ставит Origin портала (веха CA, решение 0311).
 const post = (zone: string, body: unknown, headers: Record<string, string> = {}) =>
-  new Request(`${URL_BASE}?zone=${zone}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  new Request(`${URL_BASE}?zone=${zone}`, { method: 'POST', headers: { 'content-type': 'application/json', origin: HUB, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 const get = (params: Record<string, string>) => new Request(`${URL_BASE}?${new URLSearchParams(params)}`);
 
 async function runJobs(): Promise<void> {
@@ -171,4 +173,40 @@ test('a question with an unknown search log entry is answered as usual, without 
     expect(((await asked.json()) as { status: string }).status, zone).toBe('pending');
   }
   expect((await pools.root.query(`select count(*)::int as n from hdk_answers where search_log_id is null`)).rows[0].n).toBe(2);
+});
+
+test('CA-S1: cabinet zone needs the portal Origin, a foreign or missing Origin is 403 and the model is not called', async () => {
+  // Веха CA, поток А (ТЗ 14.3, решение 0311): POST по сессии кабинета проверяет Origin, как остальные обработчики с
+  // сессией (isSameOriginJson). Сессия не читается, вопрос не записывается, бюджет AI не тратится.
+  const stub = new StubAiClient();
+  setAiClientForTests(stub);
+  const question = { question: 'Как закрыть смену в кассе?', locale: 'ru' };
+  const noOrigin = new Request(`${URL_BASE}?zone=portal`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(question) });
+  for (const [name, request] of [
+    ['foreign origin', post('portal', question, { origin: 'https://evil.example' })],
+    ['no origin', noOrigin],
+    ['cross-site fetch', post('portal', question, { 'sec-fetch-site': 'cross-site' })],
+  ] as const) {
+    let read = false;
+    const response = await handleKbAnswerRequest(
+      request,
+      deps(asClient(), () => {
+        read = true;
+      }),
+    );
+    expect(response.status, name).toBe(403);
+    expect(read, name).toBe(false);
+  }
+  expect(jobs.sent.filter((job) => job.name === 'kb.answer')).toHaveLength(0);
+  expect((await pools.root.query(`select count(*)::int as n from hdk_answers`)).rows[0].n).toBe(0);
+  // Своя страница проходит.
+  const own = await handleKbAnswerRequest(post('portal', question), deps(asClient()));
+  expect(own.status).toBe(200);
+  expect(((await own.json()) as { status: string }).status).toBe('pending');
+  await runJobs();
+  expect(stub.calls.length).toBeGreaterThan(0);
+  // Сайт без Origin не меняется: своя защита (предел по адресу и проверка "не робот").
+  await pools.root.query(`delete from hdc_rate_limits`);
+  const site = await handleKbAnswerRequest(new Request(`${URL_BASE}?zone=site`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: 'Где закрыть смену кассы?', locale: 'ru' }) }), deps(null));
+  expect(site.status).toBe(200);
 });

@@ -187,7 +187,7 @@ export async function needsSlaRefreshTx(tx: Tx, limit: number): Promise<string[]
 export type SlaPhase = 'calm' | 'soon' | 'breached';
 
 /** Доля рабочего времени срока, после которой срок считается близким: осталось меньше 20% (FR-SLA-06). */
-const SOON_SHARE = 0.2;
+export const SOON_SHARE = 0.2;
 
 /**
  * Момент, с которого срок близок (slaPhase отвечает 'soon'): от создания прошло больше 80% рабочего времени срока.

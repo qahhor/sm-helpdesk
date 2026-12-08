@@ -68,7 +68,7 @@ export const JOB_NAMES = [
   'kb.release_draft',
   'kb.links',
   'maintenance.cleanup',
-  // Сроки хранения данных клиентов (ТЗ 14.6; волна 7, T2): выключена настройкой, без неё только считает.
+  // Сроки хранения данных клиентов (ТЗ 14.6; волна 7, T2): удаление вложений включено настройкой (миграция 0292).
   'retention.client_data',
   'ops.heartbeat',
   'ops.watch',

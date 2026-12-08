@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { bulkAction, deleteFilter, isHdtError, parseNumber, saveFilter } from '@/modules/hdt/api';
+import { bulkAction, deleteFilter, isHdtError, parseNumber, QUEUE_FILTERS, saveFilter } from '@/modules/hdt/api';
 import { isHdpError, parseProblemRef } from '@/modules/hdp/api';
 import { bulkLinkProblem } from '@/modules/hdp/api/links';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -14,7 +14,7 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim
 
 function back(locale: string, form: FormData, extra: string): string {
   const params = new URLSearchParams();
-  for (const key of ['queue', 'sort', 'q']) if (text(form, key)) params.set(key, text(form, key));
+  for (const key of ['queue', 'sort', 'q', ...QUEUE_FILTERS]) if (text(form, key)) params.set(key, text(form, key));
   return `/${locale}/agent/queues?${params.toString()}${params.size > 0 ? '&' : ''}${extra}`;
 }
 
@@ -24,7 +24,8 @@ export async function saveFilterAction(form: FormData): Promise<void> {
   try {
     await saveFilter(staff, {
       name: text(form, 'name'),
-      query: { queue: text(form, 'queue') || 'new', sort: text(form, 'sort') || undefined, q: text(form, 'q') || undefined },
+      // Отбор очереди сохраняется вместе со списком (решение 0303); значения проверяет схема модуля обращений.
+      query: { queue: text(form, 'queue') || 'new', sort: text(form, 'sort') || undefined, q: text(form, 'q') || undefined, ...Object.fromEntries(QUEUE_FILTERS.map((key) => [key, text(form, key) || undefined])) },
       isShared: form.get('isShared') === 'on',
     });
   } catch (error) {

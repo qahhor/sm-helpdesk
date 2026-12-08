@@ -130,7 +130,9 @@ async function closedWithFile(ticketId: string, orgId: string, closedDaysAgo: nu
   return id;
 }
 
-test('задача хранения выключена по умолчанию: пробный прогон только считает и ничего не меняет', async () => {
+test('задача хранения выключена настройкой: пробный прогон только считает и ничего не меняет', async () => {
+  // Миграция 0292 включила удаление (решение 0296, ответ 7): пробный прогон теперь только при явном false.
+  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'false'::jsonb) on conflict (code) do update set value = excluded.value`);
   const old = await closedWithFile(f.tickets.aOrg.ticketId, f.orgA.orgId, 400);
   await pools.root.query(`update hdu_organizations set contract_ends_on = current_date - 1200 where org_id = $1`, [f.orgB.orgId]);
   const snapshot = async () => JSON.stringify((await pools.root.query(`select attachment_id, scan_status, storage_key from hdt_attachments order by attachment_id`)).rows);
@@ -154,7 +156,7 @@ test('задача хранения включена настройкой: фа�
   const old = await closedWithFile(f.tickets.aOrg.ticketId, f.orgA.orgId, 400);
   const fresh = await closedWithFile(f.tickets.bOrg.ticketId, f.orgB.orgId, 100);
   await pools.root.query(`update hdu_organizations set contract_ends_on = current_date - 1200 where org_id = $1`, [f.orgB.orgId]);
-  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb)`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
   for (const status of ['infected', 'rejected']) {
     await pools.root.query(
       `insert into hdt_attachments (org_id, ticket_id, uploader_id, storage_key, file_name, mime, size, scan_status) values ($1, $2, $3, $4, 'virus.png', 'image/png', 10, $5)`,
@@ -202,7 +204,7 @@ test('задача хранения включена настройкой: фа�
 test('сбой хранилища: строка не помечается, пока файл не удалён; в журнале число удалённых; следующий прогон добирает файл', async () => {
   const old = await closedWithFile(f.tickets.aOrg.ticketId, f.orgA.orgId, 400);
   const key = `files/${f.orgA.orgId}/${old}`;
-  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb)`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
   // Хранилище отказывает в удалении одного файла.
   let broken = true;
   const remove = storage.remove.bind(storage);
@@ -230,7 +232,7 @@ test('сбой хранилища: строка не помечается, по�
 
 test('файл удалён, а отметка не записалась (процесс упал): повторный прогон помечает строку, удаление повторяется без ошибки', async () => {
   const old = await closedWithFile(f.tickets.aOrg.ticketId, f.orgA.orgId, 400);
-  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb)`);
+  await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
   // Журнал отклоняет запись: транзакция отметки откатывается уже после удаления файла.
   await pools.root.query(`alter table hdc_audit_log add constraint w7_block check (action <> 'retention.attachments_expired') not valid`);
   try {

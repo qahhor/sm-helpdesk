@@ -7,20 +7,23 @@ import { callMediaOf, type CallMediaView, mediaAccess } from '@/modules/hdh/api/
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
-import { Card, CardContent } from '@/ui/components/card';
+import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
+import { FilterChips } from '@/ui/components/FilterChips';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { bindFromListAction } from './actions';
 import { EmptyState } from '@/ui/components/EmptyState';
-import { cn } from '@/ui/cn';
+import { ListPage } from '@/ui/components/ListPage';
+import { Pagination } from '@/ui/components/Pagination';
 import { TicketRef } from '@/ui/components/TicketRef';
-import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.calls.title');
 
 // Раздел "Звонки" (веха C6; ТЗ 19.14, 19.15; план C6, решение 9; решение 0271): звонки АТС за 30 дней, свежие сверху.
 // Отборы: все, пропущенные, не разобраны после разговора, мои. Номер здесь целиком: перезвонить вручную, пока звонок
 // из обращения не подключён у АТС (ответ владельца 0271, п. 2). Клиент этого раздела не видит.
+// Шаблон списка ListPage (план U1, решение 6; решение 0303): отборы быстрыми фильтрами, таблица DataTable, страницы
+// одной схемой Pagination.
 
 const FILTERS: CallFilter[] = ['all', 'missed', 'unbound', 'mine'];
 
@@ -31,6 +34,8 @@ const RESULTS = new Set(['already_bound', 'not_found', 'invalid_input', 'call_in
 export default async function CallsPage({ searchParams }: { searchParams: Promise<{ filter?: string; page?: string; done?: string; error?: string }> }) {
   const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
   const t = await getTranslations('agent.calls');
+  const a = await getTranslations('agent');
+  const c = await getTranslations('common');
   const d = await getDates();
   const params = await searchParams;
   const filter = FILTERS.find((f) => f === params.filter) ?? 'all';
@@ -41,123 +46,113 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const withMedia = access.recording || access.transcription;
   const media: Map<string, CallMediaView> = withMedia ? await callMediaOf(staff, rows.map((r) => r.callId)) : new Map();
   const mediaLabel = (m: CallMediaView | undefined) => (m?.transcript ? t(`media.states.${m.transcript}`) : m?.recording ? t('media.hasRecording') : t('media.open'));
+  const pageHref = (target: number) => `/agent/calls?${new URLSearchParams({ ...(filter === 'all' ? {} : { filter }), ...(target > 1 ? { page: String(target) } : {}) })}`.replace(/\?$/, '');
   return (
-    <>
-      <PageTitle>{t('title')}</PageTitle>
-      <p className="text-secondary-foreground">{t('intro')}</p>
-      {params.done === 'bound' && <Alert tone="success">{t('bound')}</Alert>}
-      {params.error && RESULTS.has(params.error) && <Alert tone="danger">{t(`card.errors.${params.error}`)}</Alert>}
-      <nav aria-label={t('filters.label')} className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <Link
-            key={f}
-            href={f === 'all' ? '/agent/calls' : `/agent/calls?filter=${f}`}
-            aria-current={f === filter ? 'page' : undefined}
-            className={cn('rounded-control border px-3 py-1 text-sm', f === filter ? 'border-primary bg-card-soft font-semibold' : 'border-border text-link')}
-          >
-            {t(`filters.${f}`)}
-          </Link>
-        ))}
-      </nav>
-      <Card>
-        <CardContent className="pt-6">
-          {rows.length === 0 ? (
-            <EmptyState title={t('empty')} text={t('emptyText')} heading="h2" />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm" data-calls-table="">
-                <caption className="sr-only">{t('caption')}</caption>
-                <thead>
-                  <tr className="border-b border-border text-start text-secondary-foreground">
-                    <th scope="col" className="py-2 pe-3 font-medium">{t('columns.time')}</th>
-                    <th scope="col" className="py-2 pe-3 font-medium">{t('columns.direction')}</th>
-                    <th scope="col" className="py-2 pe-3 font-medium">{t('columns.number')}</th>
-                    <th scope="col" className="py-2 pe-3 font-medium">{t('columns.status')}</th>
-                    <th scope="col" className="py-2 pe-3 font-medium">{t('columns.duration')}</th>
-                    <th scope="col" className="py-2 pe-3 font-medium">{t('columns.extension')}</th>
-                    <th scope="col" className="py-2 font-medium">{t('columns.ticket')}</th>
-                    {withMedia && <th scope="col" className="py-2 ps-3 font-medium">{t('media.column')}</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.callId} className="border-b border-border last:border-0" data-call-row={r.status}>
-                      <td className="py-2 pe-3 whitespace-nowrap">{d.dateTime(r.startedOn)}</td>
-                      <td className="py-2 pe-3">{t(`direction.${r.direction}`)}</td>
-                      <td className="py-2 pe-3 whitespace-nowrap tabular-nums">{r.number ?? t('hidden')}</td>
-                      <td className="py-2 pe-3">
-                        {t(`status.${r.status}`)}
-                        {r.outcome === 'not_client' && <span className="text-muted-foreground"> · {t('notClient')}</span>}
-                        {r.outcome === null && r.ticketNumber === null && (r.status === 'ended' || r.status === 'answered') && <span className="font-semibold"> · {t('unbound')}</span>}
-                      </td>
-                      <td className="py-2 pe-3 tabular-nums">{duration(r.durationS)}</td>
-                      <td className="py-2 pe-3">{r.extension ?? ''}</td>
-                      <td className="py-2">
-                        {r.ticketNumber ? (
-                          <TicketRef number={r.ticketNumber} />
-                        ) : r.outcome === null && r.status === 'ended' ? (
-                          <details data-call-row-bind="">
-                            <summary className="cursor-pointer text-link">{t('handle')}</summary>
-                            <div className="mt-2 flex flex-col gap-2">
-                              <form action={bindFromListAction} className="flex flex-wrap items-end gap-2">
-                                <input type="hidden" name="callId" value={r.callId} />
-                                <div className="flex flex-col gap-1">
-                                  <Label htmlFor={`bind-${r.callId}`}>{t('card.ticketNumber')}</Label>
-                                  <Input id={`bind-${r.callId}`} name="ticketNumber" inputMode="numeric" required className="w-32" />
-                                </div>
-                                <Button type="submit" variant="secondary" size="small">
-                                  {t('link')}
-                                </Button>
-                              </form>
-                              <div className="flex flex-wrap gap-2">
-                                <Link href={`/agent/tickets/new?call=${r.callId}`} className="text-link underline-offset-2 hover:underline">
-                                  {t('card.newTicket')}
-                                </Link>
-                                <form action={bindFromListAction}>
-                                  <input type="hidden" name="callId" value={r.callId} />
-                                  <input type="hidden" name="notClient" value="1" />
-                                  <Button type="submit" variant="ghost" size="small">
-                                    {t('card.notClient')}
-                                  </Button>
-                                </form>
-                              </div>
-                            </div>
-                          </details>
-                        ) : null}
-                      </td>
-                      {withMedia && (
-                        <td className="py-2 ps-3 whitespace-nowrap" data-call-media-cell="">
-                          {media.has(r.callId) || r.status === 'ended' ? (
-                            // Видимый текст ссылки входит в её имя, время звонка только дополнением для чтения с экрана (WCAG 2.5.3).
-                            <Link href={`/agent/calls/${r.callId}`} className="text-link underline-offset-2 hover:underline">
-                              {mediaLabel(media.get(r.callId))}
-                              <span className="sr-only">{t('media.rowContext', { time: d.dateTime(r.startedOn) })}</span>
-                            </Link>
-                          ) : null}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {(page > 1 || hasMore) && (
-            <nav aria-label={t('pages')} className="mt-4 flex gap-3 text-sm">
-              {page > 1 && (
-                <Link href={`/agent/calls?filter=${filter}&page=${page - 1}`} className="text-link underline-offset-2 hover:underline">
-                  {t('prev')}
-                </Link>
-              )}
-              {hasMore && (
-                <Link href={`/agent/calls?filter=${filter}&page=${page + 1}`} className="text-link underline-offset-2 hover:underline">
-                  {t('next')}
-                </Link>
-              )}
-            </nav>
-          )}
-        </CardContent>
-      </Card>
-    </>
+    <ListPage
+      title={t('title')}
+      breadcrumbs={[{ label: a('nav.groups.work') }, { label: t('title') }]}
+      breadcrumbsLabel={a('breadcrumbs')}
+      intro={<p>{t('intro')}</p>}
+      notices={
+        <>
+          {params.done === 'bound' && <Alert tone="success">{t('bound')}</Alert>}
+          {params.error && RESULTS.has(params.error) && <Alert tone="danger">{t(`card.errors.${params.error}`)}</Alert>}
+        </>
+      }
+      toolbar={
+        <FilterChips
+          label={t('filters.label')}
+          current={filter}
+          items={FILTERS.map((f) => ({ key: f, href: f === 'all' ? '/agent/calls' : `/agent/calls?filter=${f}`, label: t(`filters.${f}`) }))}
+        />
+      }
+      empty={rows.length === 0 ? <EmptyState title={t('empty')} text={t('emptyText')} heading="h2" /> : undefined}
+      pagination={
+        <Pagination
+          label={t('pages')}
+          labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+          prevHref={page > 1 ? pageHref(page - 1) : undefined}
+          nextHref={hasMore ? pageHref(page + 1) : undefined}
+        />
+      }
+    >
+      <TableFrame label={t('caption')}>
+        <Table data-calls-table="">
+          <caption className="sr-only">{t('caption')}</caption>
+          <THead>
+            <tr>
+              <Th>{t('columns.time')}</Th>
+              <Th>{t('columns.direction')}</Th>
+              <Th>{t('columns.number')}</Th>
+              <Th>{t('columns.status')}</Th>
+              <Th>{t('columns.duration')}</Th>
+              <Th>{t('columns.extension')}</Th>
+              <Th>{t('columns.ticket')}</Th>
+              {withMedia && <Th>{t('media.column')}</Th>}
+            </tr>
+          </THead>
+          <tbody>
+            {rows.map((r) => (
+              <Tr key={r.callId} data-call-row={r.status}>
+                <Td className="whitespace-nowrap">{d.dateTime(r.startedOn)}</Td>
+                <Td>{t(`direction.${r.direction}`)}</Td>
+                <Td className="whitespace-nowrap tabular-nums">{r.number ?? t('hidden')}</Td>
+                <Td>
+                  {t(`status.${r.status}`)}
+                  {r.outcome === 'not_client' && <span className="text-muted-foreground"> · {t('notClient')}</span>}
+                  {r.outcome === null && r.ticketNumber === null && (r.status === 'ended' || r.status === 'answered') && <span className="font-semibold"> · {t('unbound')}</span>}
+                </Td>
+                <Td className="tabular-nums">{duration(r.durationS)}</Td>
+                <Td>{r.extension ?? ''}</Td>
+                <Td>
+                  {r.ticketNumber ? (
+                    <TicketRef number={r.ticketNumber} />
+                  ) : r.outcome === null && r.status === 'ended' ? (
+                    <details data-call-row-bind="">
+                      <summary className="cursor-pointer text-link">{t('handle')}</summary>
+                      <div className="mt-2 flex flex-col gap-2">
+                        <form action={bindFromListAction} className="flex flex-wrap items-end gap-2">
+                          <input type="hidden" name="callId" value={r.callId} />
+                          <div className="flex flex-col gap-1">
+                            <Label htmlFor={`bind-${r.callId}`}>{t('card.ticketNumber')}</Label>
+                            <Input id={`bind-${r.callId}`} name="ticketNumber" inputMode="numeric" required className="w-32" />
+                          </div>
+                          <Button type="submit" variant="secondary" size="small">
+                            {t('link')}
+                          </Button>
+                        </form>
+                        <div className="flex flex-wrap gap-2">
+                          <Link href={`/agent/tickets/new?call=${r.callId}`} className="text-link underline-offset-2 hover:underline">
+                            {t('card.newTicket')}
+                          </Link>
+                          <form action={bindFromListAction}>
+                            <input type="hidden" name="callId" value={r.callId} />
+                            <input type="hidden" name="notClient" value="1" />
+                            <Button type="submit" variant="ghost" size="small">
+                              {t('card.notClient')}
+                            </Button>
+                          </form>
+                        </div>
+                      </div>
+                    </details>
+                  ) : null}
+                </Td>
+                {withMedia && (
+                  <Td className="whitespace-nowrap" data-call-media-cell="">
+                    {media.has(r.callId) || r.status === 'ended' ? (
+                      // Видимый текст ссылки входит в её имя, время звонка только дополнением для чтения с экрана (WCAG 2.5.3).
+                      <Link href={`/agent/calls/${r.callId}`} className="text-link underline-offset-2 hover:underline">
+                        {mediaLabel(media.get(r.callId))}
+                        <span className="sr-only">{t('media.rowContext', { time: d.dateTime(r.startedOn) })}</span>
+                      </Link>
+                    ) : null}
+                  </Td>
+                )}
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      </TableFrame>
+    </ListPage>
   );
 }

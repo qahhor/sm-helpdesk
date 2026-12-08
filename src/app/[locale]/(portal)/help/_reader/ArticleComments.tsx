@@ -1,4 +1,4 @@
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
 import { articleComments } from '@/modules/hdk/api/comments';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
@@ -12,7 +12,7 @@ import { commentItem } from './items';
  * свои в любом состоянии и форма. Только для вошедшего клиента: на открытой странице блока нет.
  */
 export async function ArticleComments({ client, number, locale }: { /** Клиент из requireClientActor страницы. */ client: Pick<ClientContext, 'actor'>; number: number; /** Язык показанной копии. */ locale: Locale }) {
-  const dates = await getDates();
+  const dates = await getClientDates();
   const items = (await articleComments(client, { number, locale })).map((comment) => commentItem(comment, dates));
   return <Comments number={number} locale={locale} items={items} action={addCommentAction} labels={await commentsLabels()} />;
 }

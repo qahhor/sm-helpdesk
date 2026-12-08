@@ -2,7 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { after } from 'next/server';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { clientSolutionPage } from '@/modules/hdk/api/client';
@@ -97,7 +97,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
   // Просмотр в кабинете (веха K8, KB-53): после ответа (after), системой после проверки видимости; из подсказки (?s=)
   // статья отмечается открытой.
   after(() => noteArticleView(client.actor, { number: solution.number, locale: solution.locale, zone: 'cabinet', ...(sessionId ? { sessionId } : {}) }));
-  const d = await getDates();
+  const d = await getClientDates();
   const modules = await listActiveModules(client.actor, locale);
   const moduleNames = solution.moduleIds.map((id) => modules.find((m) => m.moduleId === id)?.name).filter((name): name is string => Boolean(name));
   const files = new Set(solution.fileIds);

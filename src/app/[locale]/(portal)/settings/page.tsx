@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { getClientDates } from '@/i18n/dates';
 import { type ClientPrefs, readIdeaMailPref, readPrefs } from '@/modules/hdn/api/notifications';
 import { getTelegramLink, mySessions, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
 import { getOwnPhone } from '@/modules/hdu/api/phones';
@@ -29,7 +30,7 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
   const params = await searchParams;
   const t = await getTranslations();
   const locale = await getLocale();
-  const { items, labels } = await sessionItems(await mySessions());
+  const { items, labels } = await sessionItems(await mySessions(), await getClientDates());
   const sessionStatus = firstParam(params.session);
   const prefs = (await readPrefs(client.actor)) as ClientPrefs;
   const prefsStatus = firstParam(params.prefs);
@@ -50,8 +51,13 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
         status={firstParam(params.email)}
         reauth={<ReauthNotice text={t('client.settings.email.errors.stale')} label={t('client.settings.reauth')} next={here} action={reauthAction} />}
       />
-      {botOn && <ChannelsSection link={link} phone={phone} status={firstParam(params.telegram)} />}
-      {waNumber && <WhatsAppSection own={waOwn} consent={'own' in prefs ? prefs.own.whatsapp : false} status={firstParam(params.whatsapp) ?? null} />}
+      {/* Каналы связи: на них ведёт пункт меню под аватаром (/settings#channels; решение 0302). */}
+      {(botOn || waNumber) && (
+        <div id="channels" className="flex scroll-mt-header flex-col gap-6">
+          {botOn && <ChannelsSection link={link} phone={phone} status={firstParam(params.telegram)} />}
+          {waNumber && <WhatsAppSection own={waOwn} consent={'own' in prefs ? prefs.own.whatsapp : false} status={firstParam(params.whatsapp) ?? null} />}
+        </div>
+      )}
       <ClientChannelsForm
         rows={[
           { key: 'own', label: t('common.notifications.settings.own'), ...prefs.own },

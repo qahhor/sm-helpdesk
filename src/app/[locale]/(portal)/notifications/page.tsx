@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
+import { getClientDates } from '@/i18n/dates';
 import { firstParam } from '@/lib/search-params';
 import { listNotifications } from '@/modules/hdn/api/notifications';
 import { requireClientActor } from '@/modules/hdu/api';
@@ -20,7 +21,7 @@ export default async function ClientNotificationsPage({ searchParams }: PageProp
     <>
       <PageTitle>{t('title')}</PageTitle>
       <NotificationsList
-        items={await notificationItems(rows)}
+        items={await notificationItems(rows, await getClientDates())}
         labels={await notificationLabels()}
         open={openClientNotificationAction}
         markAll={markAllClientAction}

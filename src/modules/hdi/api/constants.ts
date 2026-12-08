@@ -1,3 +1,5 @@
+import 'server-only';
+
 // Константы модуля hdi для страниц и интерфейса (страницы берут у модуля только слой api, docs/naming.md, раздел 5).
 export {
   IDEA_BODY_MAX,

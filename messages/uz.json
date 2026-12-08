@@ -131,7 +131,6 @@
       "label": "Foydalanuvçi menyusi",
       "signOut": "Çiqiş",
       "sessions": "Seanslar",
-      "settings": "Sozlamalar",
       "organization": "Taşkilot"
     },
     "sessions": {
@@ -278,6 +277,8 @@
   "client": {
     "home": {
       "title": "Sizga qanday yordam kerak?",
+      "describe": "Muammo yoki savolingizni yozing",
+      "describeHint": "Yordamdan õxşaş yeçimlarni kõrsatamiz. Topilmasa, şu matn bilan murojaat yuboring.",
       "report": "Muammo haqida xabar beriş",
       "idea": "Ğoya taklif qiliş",
       "myTickets": "Mening murojaatlarim",
@@ -287,12 +288,21 @@
         "report": "Muammo haqida xabar bering: nima bõlganini yozing va skrinşot qõşing",
         "turn": "Javobni murojaat sahifasida kuzating: u yerda navbat kimdaligi kõrinadi",
         "visibility": "Taşkilotingiz murojaatlarini hamkasblar kõradi, şaxsiylarini faqat siz va administrator",
-        "ok": "Tuşunarli"
+        "ok": "Tuşunarli",
+        "summary": "Qõllab-quvvatlaş qanday işlaydi"
+      },
+      "blocks": {
+        "title": "Yordam va yangiliklar",
+        "help": "Kõp beriladigan savollarga javoblar va yõriqnomalar",
+        "problems": "Biz bilgan va tuzatayotgan muammolar",
+        "announcements": "Qõllab-quvvatlaş yangiliklari va yangilanişlar",
+        "idea": "Smartupda nimani qulayroq qiliş kerak"
       }
     },
     "nav": {
       "home": "Boş sahifa",
       "tickets": "Murojaatlar",
+      "help": "Yordam",
       "ideas": "Ğoyalar",
       "profile": "Profil",
       "label": "Asosiy menyu"
@@ -966,6 +976,24 @@
         "newRequest": "Murojaat yaratiş",
         "held": "Bu xabar 6 soatdan ham avval yuborilmagan. Matnni tekşiring va hali kerak bõlsa, yuboring.",
         "send": "Yuboriş"
+      }
+    },
+    "menu": {
+      "channels": "Aloqa kanallari"
+    },
+    "expect": {
+      "offHours": "Hozir iş vaqti emas. Xodim {day} soat {time} dan keyin javob beradi.",
+      "days": {
+        "today": "bugun",
+        "tomorrow": "ertaga",
+        "mon": "duşanba kuni",
+        "tue": "seşanba kuni",
+        "wed": "çorşanba kuni",
+        "thu": "payşanba kuni",
+        "fri": "juma kuni",
+        "sat": "şanba kuni",
+        "sun": "yakşanba kuni",
+        "date": "{date}"
       }
     }
   },
@@ -2598,10 +2626,6 @@
           "open": "Dastlabki kõrinişga qaytariş",
           "hint": "Nom, şartlar va amallar portal bilan yetkazilgan kõrinişga qaytadi. Yoqilganligi va tartibi õzgarmaydi."
         },
-        "embedded": {
-          "text": "Portalga õrnatilgan: mijozga eslatma va avtomatik yopiş («Muddatlar» bõlimida sozlanadi).",
-          "link": "Eslatma va avtomatik yopiş muddatlarini oçiş"
-        },
         "flags": {
           "signature": {
             "present": "bor",
@@ -2612,7 +2636,33 @@
             "unlinked": "boğlanmagan"
           }
         },
-        "builtinBlock": {}
+        "builtinBlock": {
+          "title": "Portalga õrnatilgan",
+          "intro": "Bu qoidalar doim işlaydi va bu yerda õzgartirilmaydi. Muddatlar sozlamalardan olingan, havola ular õzgartiriladigan joyga olib boradi.",
+          "days": "{days} iş kuni",
+          "change": "Muddatni õzgartiriş",
+          "changeOf": "Muddatni õzgartiriş: {name}",
+          "openSla": "«Muddatlar va iş vaqti» ni oçiş",
+          "openSlaOf": "«Muddatlar va iş vaqti» ni oçiş: {name}",
+          "items": {
+            "reminder": {
+              "name": "Mijozga eslatma",
+              "text": "Murojaat mijoz javobini kutmoqda: {days} dan keyin mijozga savolimiz haqida eslatma keladi."
+            },
+            "autocloseResolved": {
+              "name": "Hal qilinganni avtomatik yopiş",
+              "text": "Mijoz tasdiqlamagan hal qilingan murojaat {days} dan keyin yopiladi."
+            },
+            "autocloseWaiting": {
+              "name": "Javob kutayotganni avtomatik yopiş",
+              "text": "Mijoz javobini kutayotgan murojaat undan xabar bõlmasa {days} dan keyin yopiladi."
+            },
+            "slaSoon": {
+              "name": "Muddat oldidan belgilaş",
+              "text": "Javob yoki hal qiliş muddatigaça muddat iş vaqtining {percent}% dan kami qolganda murojaat navbatda belgilanadi."
+            }
+          }
+        }
       },
       "webhooks": {
         "title": "Vebhuklar",
@@ -3429,7 +3479,8 @@
         "client": "Mijoz",
         "priority": "Us",
         "sla": "Muddat",
-        "assignee": "Ijroçi"
+        "assignee": "Ijroçi",
+        "status": "Holat"
       },
       "statuses": {
         "new": "Yangi",
@@ -3493,8 +3544,9 @@
       },
       "preview": {
         "label": "Rõyxat yonidagi murojaat",
-        "empty": "Murojaatni yuqoriga va pastga strelkalar bilan tanlang: u şu yerda oçiladi.",
-        "open": "Tõliq oçiş"
+        "open": "Tõliq oçiş",
+        "close": "Yopiş",
+        "missing": "Murojaat topilmadi."
       },
       "unidentified": {
         "title": "Aniqlanmaganlar",
@@ -3552,7 +3604,28 @@
         "fresh": "Yangi murojaatlar bor.",
         "refresh": "Rõyxatni yangilaş"
       },
-      "searchedAll": "«{queue}» navbatida heç narsa topilmadi. Barça murojaatlar bõyiça qidiruv kõrsatildi."
+      "searchedAll": "«{queue}» navbatida heç narsa topilmadi. Barça murojaatlar bõyiça qidiruv kõrsatildi.",
+      "filters": {
+        "label": "Navbat saralaşi",
+        "priority": "Ustuvorlik",
+        "status": "Holat",
+        "assignee": "Ijroçi",
+        "channel": "Kanal",
+        "any": "Istalgan",
+        "me": "Meniki",
+        "none": "Ijroçisiz"
+      },
+      "counters": {
+        "label": "Murojaatlar holat bõyiça",
+        "all": "Hammasi"
+      },
+      "summary": {
+        "shown": "Sahifada jami: {count}",
+        "urgent": "P1: {count}",
+        "breached": "Muddati õtgan: {count}",
+        "unassigned": "Ijroçisiz: {count}"
+      },
+      "emptyFiltered": "Tanlangan saralaş bõyiça murojaat yõq. Filtrlarni tozalang yoki boşqa qiymatlarni tanlang."
     },
     "ticket": {
       "files": "Fayllar",
@@ -7279,13 +7352,11 @@
         "apply": "Saqlaş"
       },
       "online": "Liniyada: {count} xodim",
-      "waiting": "Javob kutmoqda ({count})",
-      "mine": "Mening çatlarim ({count} / {max})",
-      "ai": "AI navbati ({count})",
       "empty": {
         "waiting": "Kutayotgan çatlar yõq.",
         "mine": "Sizda jonli çatlar yõq.",
-        "ai": "Hozir AI-yordamçi heç kim bilan yozişmayapti."
+        "ai": "Hozir AI-yordamçi heç kim bilan yozişmayapti.",
+        "all": "Hozir jonli çatlar yõq. Yangi çat şu yerda õzi paydo bõladi."
       },
       "timer": {
         "soon": "birinçi javob muddati yaqin",
@@ -7293,7 +7364,28 @@
       },
       "live": "Jonli çat",
       "typing": "Mijoz yozmoqda",
-      "visitor": "Sayt taşrif buyuruvçisi"
+      "visitor": "Sayt taşrif buyuruvçisi",
+      "caption": "Jonli çatlar",
+      "emptyTitle": "Çatlar yõq",
+      "views": {
+        "label": "Çatlar holat bõyiça",
+        "all": "Hammasi",
+        "waiting": "Javob kutmoqda",
+        "mineOf": "Meniki, çegara {max}",
+        "ai": "AI navbati"
+      },
+      "columns": {
+        "number": "Raqam",
+        "client": "Mijoz",
+        "title": "Mavzu",
+        "state": "Holat",
+        "wait": "Kutmoqda"
+      },
+      "states": {
+        "waiting": "Javob kutmoqda",
+        "mine": "Menda",
+        "ai": "AI javob bermoqda"
+      }
     },
     "calls": {
       "title": "Qõnğiroqlar",
@@ -8052,7 +8144,9 @@
       "ticket-meta": "Raqam, ustuvorlik, holat",
       "info-list": "Ma'lumotlar va blok kartoçkasi",
       "links": "Havolalar",
-      "confirm": "Tasdiqlaş va saqlaş"
+      "confirm": "Tasdiqlaş va saqlaş",
+      "status-counters": "Holat kartoçkalari",
+      "list-page": "Rõyxat sahifasi"
     },
     "tones": {
       "gray": "Qoralama",
@@ -8289,7 +8383,8 @@
         "yes": "Ha",
         "no": "Yõq",
         "thanks": "Bahoyingiz uçun rahmat."
-      }
+      },
+      "summary": "Qisqaça"
     }
   },
   "kbReader": {

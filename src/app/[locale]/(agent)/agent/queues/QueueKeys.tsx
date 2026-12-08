@@ -1,18 +1,32 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useHotkey } from '@/ui/hotkeys/bus';
 
-// Переход по очереди с клавиатуры (UX-A-01, UX-A-17): стрелки двигают фокус по строкам; на широком экране,
-// где рядом со списком видно обращение, стрелка ещё и открывает его рядом. F7 обновляет список (UX-S-14).
+// Переход по очереди с клавиатуры (UX-A-01, UX-A-17): стрелки двигают фокус по строкам; на широком экране, где рядом
+// со списком помещается обращение, стрелка ещё и открывает его рядом. Нажатие на строку (не на ссылку и не на флажок)
+// на широком экране тоже открывает её рядом (решение 0303). F7 обновляет список (UX-S-14).
 
 const rows = () => [...document.querySelectorAll<HTMLAnchorElement>('[data-row-link]')];
-/** Панель "рядом" видна только на широком экране: её показывает разметка, а не число в коде. */
-const sideBySide = () => document.querySelector<HTMLElement>('[data-preview-pane]')?.offsetParent != null;
+/** Помещается ли панель "рядом": метку показывает разметка только на широком экране, а не число в коде. */
+const sideBySide = () => document.querySelector<HTMLElement>('[data-preview-slot]')?.offsetParent != null;
+/** Нажатие по элементу управления внутри строки работает как обычно: ссылка, флажок, тег. */
+const CONTROLS = 'a, button, input, select, textarea, label, summary';
 
 export function QueueKeys() {
   const router = useRouter();
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      if (!target || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || target.closest(CONTROLS)) return;
+      const link = target.closest('tr[data-number]')?.querySelector<HTMLAnchorElement>('[data-row-link]');
+      if (!link?.dataset.preview || !sideBySide()) return;
+      router.replace(link.dataset.preview, { scroll: false });
+    };
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, [router]);
   const move = useCallback(
     (step: 1 | -1) => {
       const list = rows();

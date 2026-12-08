@@ -131,7 +131,6 @@
       "label": "User menu",
       "signOut": "Sign out",
       "sessions": "Sessions",
-      "settings": "Settings",
       "organization": "Organization"
     },
     "sessions": {
@@ -278,6 +277,8 @@
   "client": {
     "home": {
       "title": "How can we help?",
+      "describe": "Describe your problem or question",
+      "describeHint": "We will show similar solutions from Help. Nothing fits: send a request with this text.",
       "report": "Report a problem",
       "idea": "Suggest an idea",
       "myTickets": "My requests",
@@ -287,12 +288,21 @@
         "report": "Report a problem: describe what happened and attach a screenshot",
         "turn": "Follow the reply on the request page: it shows whose turn it is",
         "visibility": "Colleagues see your organization requests, private ones only you and the administrator",
-        "ok": "Got it"
+        "ok": "Got it",
+        "summary": "How support works"
+      },
+      "blocks": {
+        "title": "Help and news",
+        "help": "Answers to common questions and how-to guides",
+        "problems": "What we already know about and are fixing",
+        "announcements": "Support news and updates",
+        "idea": "What would make Smartup easier to use"
       }
     },
     "nav": {
       "home": "Home",
       "tickets": "Requests",
+      "help": "Help",
       "ideas": "Ideas",
       "profile": "Profile",
       "label": "Main menu"
@@ -966,6 +976,24 @@
         "newRequest": "Create a request",
         "held": "This message failed to send more than 6 hours ago. Check the text and send it if you still need it.",
         "send": "Send"
+      }
+    },
+    "menu": {
+      "channels": "Contact channels"
+    },
+    "expect": {
+      "offHours": "Support is closed now. Staff will answer {day} after {time}.",
+      "days": {
+        "today": "today",
+        "tomorrow": "tomorrow",
+        "mon": "on Monday",
+        "tue": "on Tuesday",
+        "wed": "on Wednesday",
+        "thu": "on Thursday",
+        "fri": "on Friday",
+        "sat": "on Saturday",
+        "sun": "on Sunday",
+        "date": "on {date}"
       }
     }
   },
@@ -2598,10 +2626,6 @@
           "open": "Restore default",
           "hint": "The name, conditions and actions return to what the portal ships. On or off and the order stay as they are."
         },
-        "embedded": {
-          "text": "Built into the portal: client reminder and auto-close (configured in \"Timings\").",
-          "link": "Open reminder and auto-close timings"
-        },
         "flags": {
           "signature": {
             "present": "present",
@@ -2612,7 +2636,33 @@
             "unlinked": "not linked"
           }
         },
-        "builtinBlock": {}
+        "builtinBlock": {
+          "title": "Built into the portal",
+          "intro": "These rules always work and are not changed here. The periods come from the settings, the link leads to where they are changed.",
+          "days": "{days, plural, one {# working day} other {# working days}}",
+          "change": "Change the period",
+          "changeOf": "Change the period: {name}",
+          "openSla": "Open \"Targets and working hours\"",
+          "openSlaOf": "Open \"Targets and working hours\": {name}",
+          "items": {
+            "reminder": {
+              "name": "Reminder to the client",
+              "text": "The request waits for the client: after {days} the client gets a reminder about our question."
+            },
+            "autocloseResolved": {
+              "name": "Auto-close of a resolved request",
+              "text": "A resolved request without the client confirmation is closed after {days}."
+            },
+            "autocloseWaiting": {
+              "name": "Auto-close of a request waiting for the client",
+              "text": "A request waiting for the client is closed after {days} without a message from the client."
+            },
+            "slaSoon": {
+              "name": "Highlight before the deadline",
+              "text": "The request is highlighted in the queue when less than {percent}% of the working time of the deadline is left before the response or resolution deadline."
+            }
+          }
+        }
       },
       "webhooks": {
         "title": "Webhooks",
@@ -3429,7 +3479,8 @@
         "client": "Client",
         "priority": "Pr",
         "sla": "Due",
-        "assignee": "Assignee"
+        "assignee": "Assignee",
+        "status": "Status"
       },
       "statuses": {
         "new": "New",
@@ -3493,8 +3544,9 @@
       },
       "preview": {
         "label": "Ticket next to the list",
-        "empty": "Choose a ticket with the up and down arrows: it opens here.",
-        "open": "Open in full"
+        "open": "Open in full",
+        "close": "Close",
+        "missing": "Ticket not found."
       },
       "unidentified": {
         "title": "Unidentified",
@@ -3552,7 +3604,28 @@
         "fresh": "There are new tickets.",
         "refresh": "Refresh the list"
       },
-      "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all requests."
+      "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all requests.",
+      "filters": {
+        "label": "Queue filters",
+        "priority": "Priority",
+        "status": "Status",
+        "assignee": "Assignee",
+        "channel": "Channel",
+        "any": "Any",
+        "me": "Mine",
+        "none": "Unassigned"
+      },
+      "counters": {
+        "label": "Tickets by status",
+        "all": "All"
+      },
+      "summary": {
+        "shown": "Total on this page: {count}",
+        "urgent": "P1: {count}",
+        "breached": "Overdue: {count}",
+        "unassigned": "Unassigned: {count}"
+      },
+      "emptyFiltered": "No tickets match these filters. Reset the filters or choose other values."
     },
     "ticket": {
       "files": "Files",
@@ -7279,13 +7352,11 @@
         "apply": "Save"
       },
       "online": "Online: {count, plural, one {# agent} other {# agents}}",
-      "waiting": "Waiting for reply ({count})",
-      "mine": "Mine ({count} of {max})",
-      "ai": "AI queue ({count})",
       "empty": {
         "waiting": "No chats are waiting.",
         "mine": "You have no live chats.",
-        "ai": "The AI assistant is not chatting with anyone right now."
+        "ai": "The AI assistant is not chatting with anyone right now.",
+        "all": "There are no live chats right now. A new chat appears here on its own."
       },
       "timer": {
         "soon": "first reply due soon",
@@ -7293,7 +7364,28 @@
       },
       "live": "Live chat",
       "typing": "Client is typing",
-      "visitor": "Website visitor"
+      "visitor": "Website visitor",
+      "caption": "Live chats",
+      "emptyTitle": "No chats",
+      "views": {
+        "label": "Chats by state",
+        "all": "All",
+        "waiting": "Waiting for reply",
+        "mineOf": "Mine, limit {max}",
+        "ai": "AI queue"
+      },
+      "columns": {
+        "number": "Number",
+        "client": "Client",
+        "title": "Subject",
+        "state": "State",
+        "wait": "Waiting"
+      },
+      "states": {
+        "waiting": "Waiting for reply",
+        "mine": "Mine",
+        "ai": "AI is replying"
+      }
     },
     "calls": {
       "title": "Calls",
@@ -8052,7 +8144,9 @@
       "ticket-meta": "Number, priority, status",
       "info-list": "Details and block card",
       "links": "Links",
-      "confirm": "Confirmation and saving"
+      "confirm": "Confirmation and saving",
+      "status-counters": "Status counters",
+      "list-page": "List page"
     },
     "tones": {
       "gray": "Draft",
@@ -8289,7 +8383,8 @@
         "yes": "Yes",
         "no": "No",
         "thanks": "Thank you for your feedback."
-      }
+      },
+      "summary": "In short"
     }
   },
   "kbReader": {

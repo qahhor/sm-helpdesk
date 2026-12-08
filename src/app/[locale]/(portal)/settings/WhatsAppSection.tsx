@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
@@ -18,7 +18,7 @@ export async function WhatsAppSection({
   status: string | null;
 }) {
   const t = await getTranslations('client.settings.whatsapp');
-  const d = await getDates();
+  const d = await getClientDates();
   const linked = own && own.verified !== 'none';
   return (
     <Card id="whatsapp" data-whatsapp-profile="">

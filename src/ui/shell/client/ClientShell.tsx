@@ -23,12 +23,15 @@ export async function ClientShell({
   org,
   userMenu,
   bell,
+  chat,
   support,
 }: {
   children: ReactNode;
   org?: ReactNode;
   userMenu?: ReactNode;
   bell?: ReactNode;
+  /** Значок "Чат с поддержкой" в шапке (план U1, решение 4): строит раскладка кабинета. */
+  chat?: ReactNode;
   /** Показываемый адрес поддержки (решение 23 вехи M4): подвал кабинета. Не задан: подвала нет. */
   support?: string | null;
 }) {
@@ -64,17 +67,27 @@ export async function ClientShell({
               system: t('common.theme.system'),
             }}
           />
+          {chat}
           {bell}
           {userMenu}
         </div>
       </header>
       <TopNav items={items} label={navLabel} />
-      <main id="main" className={cn('mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-6', support ? 'pb-6' : 'pb-24 tablet:pb-8')}>
+      {/* Сетка кабинета на компьютере (решение 0302): строка меню и содержимое от одного края шириной --container-client.
+          Страница с data-wide у верхнего блока (главная в две колонки, списки) занимает её целиком, остальные держат
+          ширину чтения. */}
+      <main
+        id="main"
+        className={cn(
+          'mx-auto flex w-full max-w-client flex-1 flex-col gap-6 px-4 pt-6 [&>*:not([data-wide])]:max-w-client-text',
+          support ? 'pb-6' : 'pb-24 tablet:pb-8',
+        )}
+      >
         {children}
       </main>
       {support && (
-        <footer className="mx-auto w-full max-w-3xl px-4 pb-24 text-sm text-secondary-foreground tablet:pb-8">
-          <p className="border-t border-border pt-4">
+        <footer className="mx-auto w-full max-w-client px-4 pb-24 text-sm text-secondary-foreground tablet:pb-8">
+          <p className="max-w-client-text border-t border-border pt-4">
             {t.rich('client.footer.support', {
               address: () => (
                 <a href={`mailto:${support}`} className="text-link underline underline-offset-2">

@@ -16,6 +16,8 @@ export function TicketRef({
   link = true,
   variant = 'standalone',
   copy,
+  href,
+  attrs,
   className,
 }: {
   number: number;
@@ -26,11 +28,15 @@ export function TicketRef({
   variant?: TextLinkVariant;
   /** Подписи кнопки копирования; без них кнопки нет. */
   copy?: { label: string; copied: string };
+  /** Свой адрес вместо обычного: строка очереди ведёт в обращение с контекстом очереди (решение 0303). */
+  href?: string;
+  /** Атрибуты data-* ссылки (строка очереди: data-row-link, data-preview, data-open). */
+  attrs?: Record<`data-${string}`, string | undefined>;
   className?: string;
 }) {
   const text = formatTicketRef(number);
   const ref = link ? (
-    <Link href={ticketPath(number, zone)} className={cn('font-semibold whitespace-nowrap text-link underline-offset-2', variant === 'inline' ? 'underline' : 'hover:underline', className)}>
+    <Link href={href ?? ticketPath(number, zone)} {...attrs} className={cn('font-semibold whitespace-nowrap text-link underline-offset-2', variant === 'inline' ? 'underline' : 'hover:underline', className)}>
       {text}
     </Link>
   ) : (

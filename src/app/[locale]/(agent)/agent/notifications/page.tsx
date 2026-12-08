@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { firstParam } from '@/lib/search-params';
 import { listNotifications } from '@/modules/hdn/api/notifications';
 import { requireStaffActor } from '@/modules/hdu/api';
@@ -24,7 +25,7 @@ export default async function StaffNotificationsPage({ searchParams }: PageProps
         breadcrumbsLabel={t('agent.breadcrumbs')}
       />
       <NotificationsList
-        items={await notificationItems(rows)}
+        items={await notificationItems(rows, await getDates())}
         labels={await notificationLabels()}
         open={openStaffNotificationAction}
         markAll={markAllStaffAction}

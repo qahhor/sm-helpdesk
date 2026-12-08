@@ -4,7 +4,7 @@ import { containsText } from '@/db/contains';
 import type { Tx } from '@/db/client';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { HdtError } from '../error';
-import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, type TicketStatus } from '../pref';
+import { type AiHandoffReason, AI_SILENCE_SEC, type Priority, type Queue, type TicketSource, type TicketStatus } from '../pref';
 import { savedFilters, type SavedQuery, ticketMessages, tickets } from '../schema';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import type { Tag } from '@/modules/hdr/api';
@@ -124,6 +124,22 @@ function tagWhere(tagId: string | undefined): SQL | undefined {
   return tagId ? sql`exists (select 1 from hdt_ticket_tags tt where tt.ticket_id = ${tickets.ticketId} and tt.tag_id = ${tagId}::uuid)` : undefined;
 }
 
+/**
+ * Отбор очереди (UX-A-09; решение 0303): приоритет, статус, исполнитель (null: без исполнителя) и канал. Условия
+ * добавляются к условию очереди через "и": отбор только сужает очередь. Исполнителя "me" api подставляет из актора.
+ */
+export type QueueFilter = { priority?: Priority; status?: TicketStatus; assigneeId?: string | null; source?: TicketSource };
+
+function filterWhere(filter: QueueFilter | undefined, withStatus = true): SQL | undefined {
+  if (!filter) return undefined;
+  return and(
+    filter.priority ? eq(tickets.priority, filter.priority) : undefined,
+    withStatus && filter.status ? eq(tickets.status, filter.status) : undefined,
+    filter.assigneeId === null ? isNull(tickets.assigneeId) : filter.assigneeId ? eq(tickets.assigneeId, filter.assigneeId) : undefined,
+    filter.source ? eq(tickets.source, filter.source) : undefined,
+  );
+}
+
 function orderOf(sort: QueueSort) {
   if (sort === 'client_waiting') return [sql`${tickets.clientWaitingSince} asc nulls last`, asc(tickets.ticketId)];
   if (sort === 'updated') return [desc(tickets.modifiedOn), desc(tickets.ticketId)];
@@ -138,11 +154,41 @@ function afterKey(after: { modifiedKey: string; ticketId: string } | undefined):
   return after ? sql`(${tickets.modifiedOn}, ${tickets.ticketId}) < (${after.modifiedKey}::timestamptz, ${after.ticketId}::uuid)` : undefined;
 }
 
-export async function queueRowsTx(
-  actor: StaffActor,
-  input: { queue: QueueKey; sort: QueueSort; search?: QueueSearch; tagId?: string; withTags?: boolean; offset: number; limit: number; after?: { modifiedKey: string; ticketId: string } },
-): Promise<QueueRecord[]> {
+type QueueRowsInput = {
+  queue: QueueKey;
+  sort: QueueSort;
+  search?: QueueSearch;
+  tagId?: string;
+  filter?: QueueFilter;
+  withTags?: boolean;
+  offset: number;
+  limit: number;
+  after?: { modifiedKey: string; ticketId: string };
+};
+
+export async function queueRowsTx(actor: StaffActor, input: QueueRowsInput): Promise<QueueRecord[]> {
+  return withActor(actor, (tx) => queueRowsIn(tx, actor, input));
+}
+
+/**
+ * Строки очереди и счётчики по статусам одной транзакцией (карточки статусов над списком, решение 0303). Счётчики в
+ * пределах очереди, поиска, тега и остальных отборов, но без отбора по самому статусу: по карточке переходят на
+ * соседний статус. В счётчики попадают только статусы, у которых есть строки.
+ */
+export async function queueRowsWithCountsTx(actor: StaffActor, input: QueueRowsInput): Promise<{ rows: QueueRecord[]; statusCounts: Partial<Record<TicketStatus, number>> }> {
   return withActor(actor, async (tx) => {
+    const rows = await queueRowsIn(tx, actor, input);
+    const counts = await tx
+      .select({ status: tickets.status, n: sql<number>`count(*)::int` })
+      .from(tickets)
+      .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter, false)))
+      .groupBy(tickets.status);
+    return { rows, statusCounts: Object.fromEntries(counts.map((row) => [row.status, row.n])) };
+  });
+}
+
+async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Promise<QueueRecord[]> {
+  {
     const rows = await tx
       .select({
         ticketId: tickets.ticketId,
@@ -163,7 +209,7 @@ export async function queueRowsTx(
         aiHandoffReason: tickets.aiHandoffReason,
       })
       .from(tickets)
-      .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), afterKey(input.after)))
+      .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter), afterKey(input.after)))
       .orderBy(...orderOf(input.sort))
       .limit(input.limit)
       // Листание по ключу смещения не несёт: далёкая страница стоит столько же, сколько первая.
@@ -171,7 +217,7 @@ export async function queueRowsTx(
     // Теги строк той же транзакцией: страница очередей не открывает ради них ещё одну (бюджет транзакций, находка A3).
     const tags = input.withTags ? await ticketTagsTx(tx, rows.map((row) => row.ticketId)) : new Map<string, Tag[]>();
     return rows.map((row) => ({ ...row, tags: tags.get(row.ticketId) ?? [] }));
-  });
+  }
 }
 
 const OPEN_QUEUES = ['new', 'after_ai', 'l2', 'waiting', 'development', 'breached'] as const;

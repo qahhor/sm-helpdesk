@@ -1,0 +1,59 @@
+import { Link } from '@/i18n/navigation';
+import { cn } from '@/ui/cn';
+import type { StatusTone } from './StatusLabel';
+
+// Карточки статусов со счётчиками над списком (образец "Список" Smartup Web 3.15, ТЗ 8.11; план U1, решение 7;
+// решение 0303). Каждая карточка: число и подпись; со ссылкой она же быстрый отбор списка по этому статусу. Это не
+// навигация: страница та же, меняется отбор, поэтому группа, а выбранная карточка отмечена aria-current="true", как у
+// FilterChips. Тон: точка цвета метки рядом с подписью, статус называется текстом (WCAG 1.4.1).
+
+export type StatusCounter = {
+  key: string;
+  label: string;
+  count: number;
+  /** Адрес списка с отбором по этому статусу. Без адреса карточка только показывает число. */
+  href?: string;
+  tone?: StatusTone;
+};
+
+const DOT: Record<StatusTone, string> = {
+  gray: 'bg-label-gray-fg',
+  green: 'bg-label-green-fg',
+  orange: 'bg-label-orange-fg',
+  purple: 'bg-label-purple-fg',
+  blue: 'bg-label-blue-fg',
+  teal: 'bg-label-teal-fg',
+  danger: 'bg-destructive',
+};
+
+const card = 'flex min-w-32 flex-col gap-1 rounded-card border px-3 py-2 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring';
+
+export function StatusCounters({ label, items, current = null }: { label: string; items: StatusCounter[]; current?: string | null }) {
+  if (items.length === 0) return null;
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2" data-status-counters="">
+      {items.map((item) => {
+        const active = item.key === current;
+        const body = (
+          <>
+            <span className="text-figure font-semibold tabular-nums">{item.count}</span>
+            <span className="flex items-center gap-2 text-sm text-secondary-foreground">
+              {item.tone && <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-chip', DOT[item.tone])} />}
+              {item.label}
+            </span>
+          </>
+        );
+        const look = active ? 'border-primary bg-selected text-selected-foreground' : 'border-border bg-card text-foreground';
+        return item.href ? (
+          <Link key={item.key} href={item.href} aria-current={active ? 'true' : undefined} data-counter={item.key} className={cn(card, look, !active && 'hover:bg-accent')}>
+            {body}
+          </Link>
+        ) : (
+          <div key={item.key} data-counter={item.key} className={cn(card, look)}>
+            {body}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { processReleaseReviews, publishRelease, releaseMailAccess } from '@/modules/hdk/api/release-publication';
+import { problemsToReview, processReleaseReviews, publishRelease, releaseMailAccess } from '@/modules/hdk/api/release-publication';
 import { staffCtx, staffWithRole } from './helpers/auth';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -80,4 +80,40 @@ test('пункт с меткой вместо формулировки не пу
   await expect(publishRelease(product, { releaseId: id, revision: 1 })).rejects.toMatchObject({ code: 'not_ready' });
   expect((await pools.root.query('select status from hdk_releases where release_id=$1', [id])).rows[0].status).toBe('draft');
   expect((await pools.root.query("select 1 from hdn_outbox where template = 'release_published'")).rowCount).toBe(0);
+});
+
+test('KB-52: после публикации релиза его открытые известные проблемы предлагается закрыть, чужие и закрытые нет', async () => {
+  // Веха CA, поток А (решение 0311): экран публикации (ReleasePublication) показывает номера из problemsToReview.
+  const { f, id, product } = await releaseFixture();
+  const problem = async (title: string, status?: string) => {
+    const row = (await pools.root.query(`insert into hdp_problems (internal_title) values ($1) returning problem_id, number`, [title])).rows[0] as { problem_id: string; number: number };
+    if (status) await pools.root.query(`update hdp_problems set status = $2 where problem_id = $1`, [row.problem_id, status]);
+    return { problem_id: row.problem_id, number: Number(row.number) };
+  };
+  const open = await problem('Склад не выбирается');
+  const closed = await problem('Уже закрыта', 'closed');
+  const foreign = await problem('Из другого релиза');
+  const item = async (releaseId: string, problemId: string, position: number) => {
+    const row = await pools.root.query("insert into hdk_release_items (release_id, kind, position, known_problem_id) values ($1, 'fixed', $2, $3) returning item_id", [releaseId, position, problemId]);
+    await pools.root.query("insert into hdk_release_item_translations (item_id, locale, text) values ($1, 'ru', 'Исправлено')", [row.rows[0].item_id]);
+  };
+  await item(id, open.problem_id, 2);
+  await item(id, closed.problem_id, 3);
+  // Одна проблема в двух пунктах релиза предлагается один раз.
+  await item(id, open.problem_id, 4);
+  const other = (await pools.root.query<{ release_id: string }>(`insert into hdk_releases (version, released_at, audience) values ('4.8.0', current_date, 'clients') returning release_id`)).rows[0]!.release_id;
+  await item(other, foreign.problem_id, 1);
+  await pools.root.query(`update hdk_releases set status = 'published' where release_id = $1`, [other]);
+
+  // До публикации предлагать нечего.
+  expect(await problemsToReview(product, id)).toEqual([]);
+  await publishRelease(product, { releaseId: id, revision: 1 });
+  expect(await problemsToReview(product, id)).toEqual([open.number]);
+  expect(await problemsToReview(product, other)).toEqual([foreign.number]);
+  // Закрыли предложенную: больше не предлагается.
+  await pools.root.query(`update hdp_problems set status = 'closed' where problem_id = $1`, [open.problem_id]);
+  expect(await problemsToReview(product, id)).toEqual([]);
+  // Только роль product; идентификатор проверяется схемой.
+  await expect(problemsToReview(staffCtx(f.l1), id)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(problemsToReview(product, 'не-идентификатор')).rejects.toMatchObject({ code: 'invalid_input' });
 });

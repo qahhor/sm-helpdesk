@@ -1,3 +1,4 @@
+import 'server-only';
 import { decodeJwt, decodeProtectedHeader, type JWSAlgorithm, jwtVerify } from 'jose';
 import * as z from 'zod';
 import { CONTEXT_AUDIENCE, CONTEXT_CLOCK_TOLERANCE_SEC, CONTEXT_MAX_TTL_SEC, CONTEXT_PLATFORMS, type ContextPlatform, SMARTUP_CLAIMS } from '../pref';

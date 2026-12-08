@@ -1,5 +1,5 @@
 import { getLocale, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import type { AiPayload } from '@/modules/hdt/api';
 import { clientAssistantArticle } from '@/modules/hdk/api/client';
 import { clientAnnouncement } from '@/modules/hdp/api/announcements';
@@ -77,7 +77,7 @@ export async function AiMessage({ client, number, messageId, payload, createdOn,
   const t = await getTranslations('client.tez');
   const s = await getTranslations('client.solution');
   const locale = await getLocale();
-  const d = await getDates();
+  const d = await getClientDates();
   const when = d.dateTime(createdOn);
   const buttons = { label: t('actions.label'), helped: t('actions.helped'), notHelped: t('actions.notHelped'), needStaff: t('actions.needStaff') };
   const dueText = (p: { dueOn: string | null; startOn: string | null }, prefix: 'handoff' | 'ack') => {

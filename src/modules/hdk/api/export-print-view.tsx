@@ -28,10 +28,26 @@ function printableLinks(source: SolutionDoc, articleUrl: string): SolutionDoc {
   return document;
 }
 
-const pageStyle = `
+/**
+ * Текст для строки CSS: кавычки, обратная косая, угловые скобки, амперсанд и управляющие знаки идут шестнадцатеричной
+ * записью CSS (\22, \5C, \3C, \A), поэтому название статьи не выходит из строки content и из элемента style.
+ */
+export function cssString(text: string): string {
+  return text.replace(/[\p{Cc}"\\<>&]/gu, (ch) => `\\${ch.charCodeAt(0).toString(16).toUpperCase()} `);
+}
+
+/**
+ * Колонтитулы страницы (KB-06; веха CA, решение 0313): вверху название статьи (у выгрузки раздела название раздела) и
+ * дата выгрузки по поясу портала, внизу номер страницы.
+ */
+const pageStyle = (header: string) => `
   @page {
     size: A4;
-    margin: 16mm 16mm 19mm;
+    margin: 19mm 16mm 19mm;
+    @top-center {
+      content: "${cssString(header)}";
+      font: 9pt "DejaVu Sans", sans-serif;
+    }
     @bottom-center {
       content: counter(page) " / " counter(pages);
       font: 9pt "DejaVu Sans", sans-serif;
@@ -60,7 +76,7 @@ const pageStyle = `
   [data-steps] > li > span[aria-hidden], .sr-only { display: none; }
 `;
 
-export function exportPrintHtml(model: TransferExportDocument, mediaIds: ReadonlySet<string> = new Set()) {
+export function exportPrintHtml(model: TransferExportDocument, mediaIds: ReadonlySet<string> = new Set(), exportedOn: Date = new Date()) {
   const contents = model.scope === 'section';
   const language = contents ? model.locale : model.articles[0]?.locale ?? model.locale;
   const articleTitles = new Map(model.articles.map(({ number, title }) => [number, title]));
@@ -70,7 +86,7 @@ export function exportPrintHtml(model: TransferExportDocument, mediaIds: Readonl
       <head>
         <meta charSet="utf-8" />
         <title>{model.title}</title>
-        <style>{pageStyle}</style>
+        <style>{pageStyle(`${model.title} · ${formatDate(exportedOn, model.locale)}`)}</style>
       </head>
       <body>
         {contents && (

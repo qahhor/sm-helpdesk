@@ -2,7 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound, redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getEnv } from '@/env';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
 import { absoluteUrl, clientHelpArticle, clientHelpArticleLinks, helpArticlePath } from '@/modules/hdk/api/reader';
 import { requireClientActor } from '@/modules/hdu/api';
@@ -36,7 +36,7 @@ export default async function HelpPrintPage({ params }: PageProps<'/[locale]/hel
   if (found.kind === 'moved') redirect(`${found.to}/print`);
   const article = found;
   const t = await getTranslations('kbReader');
-  const d = await getDates();
+  const d = await getClientDates();
   const numbers = [...new Set(article.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : [])))];
   const links = await clientHelpArticleLinks(client, { numbers, locale });
   const path = helpArticlePath(locale, article.number, article.slug);

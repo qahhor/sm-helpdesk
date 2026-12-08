@@ -1,3 +1,4 @@
+import 'server-only';
 import * as z from 'zod';
 
 // Сведения о пользователе из Smartup после сопоставления полей (src/modules/hdu/pref.ts, SMARTUP_CLAIMS).

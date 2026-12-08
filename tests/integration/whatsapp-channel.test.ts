@@ -10,9 +10,9 @@ import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { createWhatsAppLinkCode, unlinkWhatsApp } from '@/modules/hdu/api/whatsapp';
 import { clientCtx, staffCtx } from './helpers/auth';
-import { CHANNEL_SYSTEM, channelsPerTest, ticketsOfThread } from './helpers/channels';
+import { ageTickets, CHANNEL_SYSTEM, channelsPerTest, outboxOf, ticketsOfThread } from './helpers/channels';
 import { pools } from './helpers/db';
-import { deliverWhatsApp, memoryWhatsAppPerTest, PHONE_NUMBER_ID, postWhatsApp, waBody, waStatus, waText, whatsappAccountRow } from './helpers/whatsapp-channel';
+import { deliverWhatsApp, memoryWhatsAppPerTest, PHONE_NUMBER_ID, postWhatsApp, waBody, waButton, waStatus, waText, whatsappAccountRow } from './helpers/whatsapp-channel';
 import { seedTwoOrgs } from './isolation/fixture';
 
 // Веха C5, поток А (ТЗ 19.8, CH-03, CH-31, CH-15, CH-17; C-T1, C-T2, C-T4; решение 0270): номер WhatsApp на общем
@@ -348,4 +348,65 @@ test('отвязка: диалог больше не клиента, ждущи�
   expect(await unlinkOwnWhatsAppEverywhere(await clientCtx(f.aUser))).toBe(true);
   expect((await pools.root.query(`select user_id from hdh_threads where thread_id = $1`, [threadId])).rows[0].user_id).toBeNull();
   expect(await portalRow()).toEqual([{ status: 'skipped' }]);
+});
+
+// Веха CA, поток А (ТЗ 19.20, строки C-I3 и C-I4 для WhatsApp; чек-лист запуска, раздел 5; решение 0311).
+
+const phoneIdentity = (userId: string, waId: string) =>
+  pools.root.query(`insert into hdu_contact_identities (user_id, kind, external_id, display_name, verified, verified_on, source) values ($1, 'phone', $2, '', 'linked', now(), 'staff')`, [userId, `+${waId}`]);
+const waNotices = async (accountId: string, waId: string) => (await outboxOf(accountId, waId)).filter((o) => o.template === 'channel_notice').map((o) => o.payload);
+const messageCount = (ticketId: string) => pools.root.query(`select count(*)::int as n from hdt_ticket_messages where ticket_id = $1`, [ticketId]).then((r) => r.rows[0].n as number);
+
+test('C-I3: опознанный по номеру в WhatsApp видит в "Мои обращения" только обращения своего диалога', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  await phoneIdentity(f.aUser.userId, '998901130001');
+  await phoneIdentity(f.aAdmin.userId, '998901130002');
+  // Коллега той же организации пишет со своего номера.
+  const colleague = waText({ waId: '998901130002' }, 'Обращение коллеги');
+  await deliverWhatsApp(account, colleague.body, [`m:${colleague.id}`]);
+  const [colleagueTicket] = await ticketsOfThread(account.accountId, '998901130002');
+  const first = waText({ waId: '998901130001' }, 'Не печатается чек');
+  await deliverWhatsApp(account, first.body, [`m:${first.id}`]);
+  const [own] = await ticketsOfThread(account.accountId, '998901130001');
+  expect((await pools.root.query(`select sender_unconfirmed from hdt_tickets where ticket_id = $1`, [own.ticket_id])).rows[0].sender_unconfirmed).toBe(true);
+
+  // Кнопка меню приходит текстом: "Мои обращения". Обращения aUser из портала (aOrg, aMine) и обращение коллеги не видны.
+  const my = waText({ waId: '998901130001' }, 'Мои обращения');
+  expect(await deliverWhatsApp(account, my.body, [`m:${my.id}`])).toEqual(['command']);
+  const answer = (await waNotices(account.accountId, '998901130001')).at(-1);
+  expect(answer).toMatchObject({ notice: 'my', tickets: [{ number: own.number }] });
+  const shown = JSON.stringify(answer);
+  for (const hidden of [f.tickets.aOrg.number, f.tickets.aMine.number, f.tickets.aPrivate.number, colleagueTicket.number]) expect(shown).not.toContain(`"number":${hidden}`);
+});
+
+test('C-I4: чужой номер обращения в WhatsApp отвечает так же, как несуществующий, и ничего не пишет', async () => {
+  const f = await seedTwoOrgs();
+  const account = await whatsappAccountRow();
+  const foreign = f.tickets.bOrg;
+  const before = await messageCount(foreign.ticketId);
+  // Гость (номер неизвестен порталу) подставляет номер чужого обращения в ответ кнопкой.
+  for (const data of [`t:${foreign.number}`, 't:999999999']) {
+    const press = waButton({ waId: '998901130009' }, data);
+    expect(await deliverWhatsApp(account, press.body, [`m:${press.id}`]), data).toEqual(['button']);
+  }
+  const [guestForeign, guestMissing] = await waNotices(account.accountId, '998901130009');
+  expect(guestForeign).toEqual(guestMissing);
+
+  // Опознанный по номеру клиент другой организации, у которого бот ждёт выбора обращения, тоже не может выбрать чужое.
+  await phoneIdentity(f.aUser.userId, '998901130008');
+  const first = waText({ waId: '998901130008' }, 'Своё обращение');
+  await deliverWhatsApp(account, first.body, [`m:${first.id}`]);
+  const [own] = await ticketsOfThread(account.accountId, '998901130008');
+  await ageTickets([own.ticket_id]);
+  const next = waText({ waId: '998901130008' }, 'Подкинуть в чужое');
+  expect(await deliverWhatsApp(account, next.body, [`m:${next.id}`])).toEqual(['awaiting_choice']);
+  for (const data of [`t:${foreign.number}`, 't:999999999']) {
+    const press = waButton({ waId: '998901130008' }, data);
+    expect(await deliverWhatsApp(account, press.body, [`m:${press.id}`]), data).toEqual(['button']);
+  }
+  const [clientForeign, clientMissing] = (await waNotices(account.accountId, '998901130008')).slice(-2);
+  expect(clientForeign).toEqual(clientMissing);
+  expect(await messageCount(foreign.ticketId)).toBe(before);
+  expect((await pools.root.query(`select body from hdt_ticket_messages where ticket_id = $1 and body = 'Подкинуть в чужое'`, [foreign.ticketId])).rows).toEqual([]);
 });

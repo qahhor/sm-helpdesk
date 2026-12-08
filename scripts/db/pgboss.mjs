@@ -15,7 +15,7 @@ export const QUEUES = {
   'attachment.scan': { policy: 'exclusive', retryLimit: 5, retryDelay: 30, retryBackoff: true, retryDelayMax: 600, expireInSeconds: 300 },
   'attachment.sweep': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },
   'maintenance.cleanup': { policy: 'short', retryLimit: 3, retryDelay: 600, expireInSeconds: 1800 },
-  // Сроки хранения данных клиентов (ТЗ 14.6; волна 7, T2): выключена настройкой, без неё только считает.
+  // Сроки хранения данных клиентов (ТЗ 14.6; волна 7, T2): удаление вложений включено настройкой (миграция 0292).
   'retention.client_data': { policy: 'short', retryLimit: 3, retryDelay: 600, expireInSeconds: 1800 },
   // Задача раз в минуту (план M3, задача 13): не больше одной ждущей, без повторов, следующая минута догонит.
   'tickets.minute': { policy: 'short', retryLimit: 0, expireInSeconds: 300, deleteAfterSeconds: 86_400 },

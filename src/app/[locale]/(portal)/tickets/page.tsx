@@ -38,7 +38,8 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
   const next = page.nextCursor ? `?${new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), cursor: page.nextCursor })}` : null;
 
   return (
-    <>
+    // Список на всю сетку кабинета (решение 0302): строкам и фильтрам нужна ширина, а не ширина чтения.
+    <div data-wide className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTitle>{t('nav.tickets')}</PageTitle>
         <Button asChild>
@@ -125,6 +126,6 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
           <Link href={`/tickets${next}`}>{t('tickets.list.more')}</Link>
         </Button>
       )}
-    </>
+    </div>
   );
 }

@@ -189,8 +189,8 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
     const describe = await page.getByLabel('Опишите проблему или вопрос').boundingBox();
     const mine = await page.getByRole('heading', { name: 'Мои обращения' }).boundingBox();
     expect(describe && mine).toBeTruthy();
-    // Раньше колонка была около половины экрана (768 px): теперь две колонки вместе шире 1000 px.
-    expect((mine?.x ?? 0) + (mine?.width ?? 0) - (describe?.x ?? 0)).toBeGreaterThan(1000);
+    // Раньше колонка была около половины экрана (768 px): теперь сетка главной шире 1100 px.
+    expect((await page.locator('main > [data-wide]').boundingBox())?.width).toBeGreaterThan(1100);
     expect(mine?.x ?? 0).toBeGreaterThan((describe?.x ?? 0) + (describe?.width ?? 0));
     expect(mine?.y ?? 0).toBeLessThan(400);
   });
@@ -211,6 +211,8 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
     // Клиент набора (персона alisher) прошёл шаг первого входа; "Понятно" других тестов сбрасывается.
     await dbRows(`update auth."user" set "hintsSeenAt" = null, "onboardedAt" = coalesce("onboardedAt", now()) where name = 'Алишер'`);
     const context = await browser.newContext({ storageState: CLIENT_STATE });
+    // Сохранённая сессия уже открывала главную при входе (проект setup): отметку устройства убираем.
+    await context.clearCookies({ name: 'hub_hints_folded' });
     const page = await context.newPage();
     await page.goto('/ru');
     const hints = page.getByTestId('home-hints');
@@ -220,7 +222,9 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
     await expect.poll(async () => (await context.cookies()).some((c) => c.name === 'hub_hints_folded')).toBe(true);
     await page.reload();
     await expect(hints).not.toHaveAttribute('open');
-    expect((await hints.locator('summary').boundingBox())?.height).toBeLessThan(60);
+    // Одна строка: подпись без переноса (строка текста 16 px высотой меньше 30 px), цель нажатия не ниже 44 px.
+    expect((await hints.locator('summary > span').boundingBox())?.height).toBeLessThan(30);
+    expect((await hints.locator('summary').boundingBox())?.height).toBeGreaterThanOrEqual(44);
     await hints.locator('summary').click();
     await expect(hints.getByRole('button', { name: 'Понятно' })).toBeVisible();
     await context.close();

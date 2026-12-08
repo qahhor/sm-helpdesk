@@ -1,6 +1,5 @@
-import { getLocale, getTranslations } from 'next-intl/server';
-import { formatDate } from '@/i18n/format';
-import type { Locale } from '@/i18n/locales';
+import { getTranslations } from 'next-intl/server';
+import { getClientDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
@@ -22,7 +21,8 @@ export async function ChannelsSection({
   status?: string;
 }) {
   const t = await getTranslations('client.settings.channels');
-  const locale = (await getLocale()) as Locale;
+  const d = await getClientDates();
+  const locale = d.locale;
   return (
     <Card id="telegram">
       <CardHeader>
@@ -44,7 +44,7 @@ export async function ChannelsSection({
         )}
         {link ? (
           <form action={unlinkTelegramAction} className="flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
-            <p>{t('linked', { account: link.displayName, date: formatDate(link.linkedOn, locale) })}</p>
+            <p>{t('linked', { account: link.displayName, date: d.date(link.linkedOn) })}</p>
             <Button type="submit" variant="secondary" className="self-start">
               {t('unlink')}
             </Button>

@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { storedClientTimeZone } from '@/i18n/dates';
 import { signOutAction } from '@/app/[locale]/session-actions';
 import { getPolicyVersion } from '@/modules/hdc/api';
 import { shownSupportAddress } from '@/modules/hdn/api/mail-settings';
@@ -11,6 +12,7 @@ import { ClientShell } from '@/ui/shell/client/ClientShell';
 import { clientMenuLinks } from '@/ui/shell/client/nav-config';
 import { OrgSwitcher } from '@/ui/shell/client/OrgSwitcher';
 import { NotificationBell } from '@/ui/shell/NotificationBell';
+import { TimeZoneCookie } from '@/ui/shell/TimeZoneCookie';
 import { UserMenu } from '@/ui/shell/UserMenu';
 import { bellLabels } from '../notifications-view';
 import { clientUnreadAction } from './notifications/actions';
@@ -60,6 +62,8 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
         />
       }
     >
+      {/* Пояс устройства в куку hub_tz: даты кабинета по нему (веха CA, FR-I18N-08; решение 0313). */}
+      <TimeZoneCookie stored={await storedClientTimeZone()} />
       {/* Объявления для всех и для сервера клиента (FR-ANN-02): над каждой страницей кабинета. */}
       <AnnouncementBanners client={client} only="general" />
       {children}

@@ -12,10 +12,11 @@ const labels: AnswerCardLabels = {
   badge: 'подготовлен AI по статьям',
   leads: { direct_answer: 'Вот ответ из статьи справки.', steps: 'Вот что нужно сделать.', closest_match: 'Ближе всего к вашему вопросу.' },
   source: 'Источник',
+  summary: 'Коротко',
   view: { warning: 'Внимание', info: 'Заметка', step: (n) => `Шаг ${n}` },
 };
 
-const card = (number: number, title: string): KbCard => ({ number, slug: `a${number}`, title, summary: '', locale: 'ru', type: 'instruction', section: null, updatedOn: null });
+const card = (number: number, title: string, summary = ''): KbCard => ({ number, slug: `a${number}`, title, summary, locale: 'ru', type: 'instruction', section: null, updatedOn: null });
 const paragraph = (id: string, text: string): KbAnswerBlock['block'] => ({ type: 'paragraph', attrs: { id }, content: [{ type: 'text', text }] });
 const image = (id: string, fileId: string): KbAnswerBlock['block'] => ({ type: 'image', attrs: { id, fileId, alt: 'Снимок', caption: null } });
 
@@ -85,4 +86,23 @@ test('blocks of an article carry the language of its copy, source links are tap 
   expect(html).toMatch(/<div lang="ru"[^>]*>[\s\S]*Откройте раздел Касса/);
   const source = /<a [^>]*href="\/ru\/kb\/a\/12-a12"[^>]*>/.exec(html)?.[0] ?? '';
   expect(source).toContain('min-h-11');
+});
+
+test('KB-61: "In short" of the main source from the published copy; no summary, no block', () => {
+  // Главный источник первый в списке: его блоки выбраны первыми. "Коротко" второго источника не показывается.
+  const html = render({
+    leadId: 'steps',
+    blocks: [{ article: 12, block: paragraph('p1', 'Откройте раздел Касса') }, { article: 14, block: paragraph('p2', 'Сверьте остаток') }],
+    sources: [card(12, 'Закрытие смены', 'Смена закрывается в разделе Касса.'), card(14, 'Остатки', 'Остаток сверяется по журналу.')],
+  });
+  expect(html).toMatch(/data-testid="kb-answer-summary"[^>]*lang="ru"[^>]*>[\s\S]*Коротко[\s\S]*Смена закрывается в разделе Касса\./);
+  expect(html).not.toContain('Остаток сверяется по журналу.');
+  // "Коротко" идёт до блоков статьи.
+  expect(html.indexOf('Смена закрывается')).toBeLessThan(html.indexOf('Откройте раздел Касса'));
+
+  const plain = render({ leadId: 'steps', blocks: [{ article: 12, block: paragraph('p1', 'Откройте раздел Касса') }], sources: [card(12, 'Закрытие смены')] });
+  expect(plain).not.toContain('kb-answer-summary');
+  expect(plain).not.toContain('Коротко');
+  // Ответ только из фрагмента для AI: источника нет, "Коротко" тоже.
+  expect(render({ leadId: 'steps', blocks: [{ article: null, block: paragraph('f1', 'Фрагмент') }], sources: [] })).not.toContain('kb-answer-summary');
 });

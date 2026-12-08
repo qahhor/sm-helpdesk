@@ -2624,10 +2624,6 @@
           "open": "Restore default",
           "hint": "The name, conditions and actions return to what the portal ships. On or off and the order stay as they are."
         },
-        "embedded": {
-          "text": "Built into the portal: client reminder and auto-close (configured in \"Timings\").",
-          "link": "Open reminder and auto-close timings"
-        },
         "flags": {
           "signature": {
             "present": "present",
@@ -2638,7 +2634,33 @@
             "unlinked": "not linked"
           }
         },
-        "builtinBlock": {}
+        "builtinBlock": {
+          "title": "Built into the portal",
+          "intro": "These rules always work and are not changed here. The periods come from the settings, the link leads to where they are changed.",
+          "days": "{days, plural, one {# working day} other {# working days}}",
+          "change": "Change the period",
+          "changeOf": "Change the period: {name}",
+          "openSla": "Open \"Targets and working hours\"",
+          "openSlaOf": "Open \"Targets and working hours\": {name}",
+          "items": {
+            "reminder": {
+              "name": "Reminder to the client",
+              "text": "The request waits for the client: after {days} the client gets a reminder about our question."
+            },
+            "autocloseResolved": {
+              "name": "Auto-close of a resolved request",
+              "text": "A resolved request without the client confirmation is closed after {days}."
+            },
+            "autocloseWaiting": {
+              "name": "Auto-close of a request waiting for the client",
+              "text": "A request waiting for the client is closed after {days} without a message from the client."
+            },
+            "slaSoon": {
+              "name": "Highlight before the deadline",
+              "text": "The request is highlighted in the queue when less than {percent}% of the working time of the deadline is left before the response or resolution deadline."
+            }
+          }
+        }
       },
       "webhooks": {
         "title": "Webhooks",
@@ -8337,7 +8359,8 @@
         "yes": "Yes",
         "no": "No",
         "thanks": "Thank you for your feedback."
-      }
+      },
+      "summary": "In short"
     }
   },
   "kbReader": {

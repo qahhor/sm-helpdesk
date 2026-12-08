@@ -1,6 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { listIdeas, type BoardCard } from '@/modules/hdi/api/board';
@@ -35,7 +35,7 @@ export default async function ClientIdeasPage({ searchParams }: { searchParams: 
   const client = await requireClientActor();
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('client.ideas');
-  const d = await getDates();
+  const d = await getClientDates();
   const search = await searchParams;
   const tab: BoardTab = (BOARD_TABS as readonly string[]).includes(firstParam(search.tab) ?? '') ? (firstParam(search.tab) as BoardTab) : 'popular';
   const moduleId = UUID.test(firstParam(search.module) ?? '') ? firstParam(search.module) : undefined;

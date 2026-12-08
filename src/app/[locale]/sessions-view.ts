@@ -1,21 +1,22 @@
 import 'server-only';
-import { getLocale, getTranslations } from 'next-intl/server';
-import { formatDateTime } from '@/i18n/format';
-import type { Locale } from '@/i18n/locales';
+import { getTranslations } from 'next-intl/server';
+import type { Dates } from '@/i18n/dates';
 import type { SessionView } from '@/modules/hdu/api';
 import type { SessionItem, SessionsListLabels } from '@/ui/components/SessionsList';
 
-/** Сессии для общего компонента списка: подписи устройства и даты по правилам языка, пояс Asia/Tashkent. */
-export async function sessionItems(sessions: { items: SessionView[]; hidden: number }): Promise<{ items: SessionItem[]; labels: SessionsListLabels }> {
+/**
+ * Сессии для общего компонента списка: подписи устройства и даты по правилам языка. d: даты зоны страницы: в
+ * кабинете по поясу клиента (решение 0313), на рабочем месте по Ташкенту.
+ */
+export async function sessionItems(sessions: { items: SessionView[]; hidden: number }, d: Dates): Promise<{ items: SessionItem[]; labels: SessionsListLabels }> {
   const t = await getTranslations('common.sessions');
-  const locale = (await getLocale()) as Locale;
   return {
     items: sessions.items.map((s) => ({
       sessionId: s.sessionId,
       device: t('device', { browser: t(`browsers.${s.browser}`), os: t(`os.${s.os}`) }),
       ip: s.ip,
-      createdOn: formatDateTime(s.createdOn, locale),
-      lastSeenOn: formatDateTime(s.lastSeenOn, locale),
+      createdOn: d.dateTime(s.createdOn),
+      lastSeenOn: d.dateTime(s.lastSeenOn),
       isCurrent: s.isCurrent,
     })),
     labels: {

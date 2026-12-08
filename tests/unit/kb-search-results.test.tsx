@@ -19,7 +19,7 @@ const labels: SearchResultsLabels = {
   ask: { title: 'Не нашли ответ?', button: 'Создать обращение' },
   status: { answerReady: 'Ответ готов.', noAnswer: 'Ответа нет.', found: { one: 'Найдена {n} статья.', few: 'Найдено {n} статьи.', many: 'Найдено {n} статей.', other: 'Найдено {n} статьи.' } },
   rating: { question: 'Ответ помог?', yes: 'Да', no: 'Нет', thanks: 'Спасибо за оценку.', failed: 'Не получилось отправить.', limited: 'Слишком много оценок.' },
-  answer: { title: 'Ответ', badge: 'подготовлен AI', source: 'Источник', leads: { direct_answer: 'Вот ответ.', steps: 'Вот шаги.', closest_match: 'Ближе всего.' }, view: { warning: 'Внимание', info: 'Заметка', step: 'Шаг {n}' } },
+  answer: { title: 'Ответ', badge: 'подготовлен AI', source: 'Источник', summary: 'Коротко', leads: { direct_answer: 'Вот ответ.', steps: 'Вот шаги.', closest_match: 'Ближе всего.' }, view: { warning: 'Внимание', info: 'Заметка', step: 'Шаг {n}' } },
 };
 
 test('поиск на сайте оставляет виджет открытым при чтении статьи, источника ответа и создании обращения', () => {
@@ -78,6 +78,10 @@ test('a failed rating keeps the buttons and says so, a limit says so, only an ac
 test('a result row shows the section and the update date of the copy (layout 18.9)', () => {
   expect(updatedLabel('2026-11-02T09:00:00.000Z', 'ru', 'обновлено {date}')).toBe('обновлено 02.11.2026');
   expect(updatedLabel('2026-11-02T09:00:00.000Z', 'uz', 'yangilangan {date}')).toBe('yangilangan 02.11.2026');
+  // Поиск справки в кабинете: дата в поясе клиента (веха CA, поток В; решение 0313), открытая справка по Ташкенту.
+  expect(updatedLabel('2026-11-01T20:30:00.000Z', 'ru', 'обновлено {date}')).toBe('обновлено 02.11.2026');
+  expect(updatedLabel('2026-11-01T20:30:00.000Z', 'ru', 'обновлено {date}', 'Europe/Berlin')).toBe('обновлено 01.11.2026');
+  expect(renderToStaticMarkup(<ResultRow card={card(9, { updatedOn: '2026-11-01T20:30:00.000Z' })} href="/ru/help/a/9-a9" locale="ru" timeZone="Europe/Berlin" labels={labels} />)).toContain('обновлено 01.11.2026');
   const html = renderToStaticMarkup(<ResultRow card={card(7, { section: 'Маршруты', updatedOn: new Date().toISOString() })} href="/ru/kb/a/7-a7" locale="ru" labels={labels} />);
   expect(html).toContain('Статья 7');
   expect(html).toMatch(/data-testid="kb-search-row-meta"[^>]*>.*Маршруты.*обновлено \d\d\.\d\d\.\d{4}/);

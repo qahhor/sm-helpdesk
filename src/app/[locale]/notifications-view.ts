@@ -1,14 +1,14 @@
 import 'server-only';
 import { getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import type { Dates } from '@/i18n/dates';
 import type { NotificationRow } from '@/modules/hdn/api/notifications';
 import type { NotificationItem } from '@/ui/components/NotificationsList';
 
 // Тексты списка уведомлений и колокольчика: общие для кабинета клиента и рабочего места.
 
-export async function notificationItems(rows: NotificationRow[]): Promise<NotificationItem[]> {
+/** d: даты зоны страницы: в кабинете по поясу клиента (решение 0313), на рабочем месте по Ташкенту. */
+export async function notificationItems(rows: NotificationRow[], d: Dates): Promise<NotificationItem[]> {
   const t = await getTranslations('common.notifications.kinds');
-  const d = await getDates();
   return rows.map((row) => ({
     id: row.notificationId,
     // rule: название правила автоматизации в уведомлениях правил (веха M8).

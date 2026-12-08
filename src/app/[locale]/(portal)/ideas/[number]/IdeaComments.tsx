@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { listComments } from '@/modules/hdi/api/comments';
 import { COMMENT_MAX } from '@/modules/hdi/api/constants';
@@ -16,7 +16,7 @@ import { addCommentAction, editCommentAction } from '../actions';
 
 export async function IdeaComments({ actor, number, after, canComment }: { actor: ClientActor; number: number; after: string | undefined; canComment: boolean }) {
   const t = await getTranslations('client.ideas.comments');
-  const d = await getDates();
+  const d = await getClientDates();
   const page = await listComments(actor, { number, ...(after ? { after } : {}) });
   return (
     <section aria-labelledby="idea-comments" className="flex flex-col gap-3" data-testid="idea-comments">

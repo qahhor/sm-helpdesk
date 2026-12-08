@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale } from 'next-intl/server';
+import { getClientDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
 import { requireClientActor } from '@/modules/hdu/api';
 import { searchBoxLabels, searchResultsLabels } from '@/ui/kb/labels';
@@ -18,7 +19,7 @@ export default async function HelpSearchPage() {
   return (
     <>
       <SearchBox zone="portal" locale={locale} labels={await searchBoxLabels()} />
-      <SearchResults zone="portal" locale={locale} labels={await searchResultsLabels()} />
+      <SearchResults zone="portal" locale={locale} timeZone={(await getClientDates()).timeZone} labels={await searchResultsLabels()} />
     </>
   );
 }

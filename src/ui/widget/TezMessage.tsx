@@ -6,6 +6,7 @@ import type { SolutionDoc } from '@/modules/hdk/doc-schema';
 import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
 import { DocView } from '@/ui/doc/DocView';
+import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { fill, useWidget } from './session';
 
 // Ответ AI-помощника в виджете (волна 7, T1; раздел 8.6 ТЗ, FR-AI-08, UX-B-01..05; решение 0158). Тот же вид, что у
@@ -31,8 +32,10 @@ export function TezMessage({ messageId, ai, createdOn, timeZone, busy, onFeedbac
   const l = w.labels;
   const text = (key: string) => l[`tez.${key}`] ?? '';
   const locale = isLocale(w.locale) ? w.locale : DEFAULT_LOCALE;
-  // Тот же вид даты, что на портале (решение 0194): время сообщения по Ташкенту, срок в поясе календаря поддержки.
-  const when = formatDateTime(new Date(createdOn), locale);
+  // Тот же вид даты, что на портале (решение 0194): время сообщения в поясе устройства клиента (веха CA, FR-I18N-08;
+  // решение 0313), срок в поясе календаря поддержки (FR-SLA-08).
+  const device = useDeviceTimeZone();
+  const when = formatDateTime(new Date(createdOn), locale, device);
   const due = (p: { dueOn: string | null; startOn: string | null }, prefix: 'handoff' | 'ack') =>
     p.startOn
       ? fill(text(`${prefix}.dueStart`), { day: formatWeekday(new Date(p.startOn), locale, timeZone), time: formatTime(new Date(p.startOn), locale, timeZone) })

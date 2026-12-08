@@ -79,13 +79,16 @@ export function liveStatus(view: { results: ResultsState; answer: AnswerState; r
   return found;
 }
 
-/** Дата обновления строки выдачи: общий формат дат портала (src/i18n/format.ts, решение 0194), как "Обновлено" статьи. */
-export function updatedLabel(iso: string, locale: Locale, template: string): string {
-  return template.replace('{date}', formatDate(new Date(iso), locale));
+/**
+ * Дата обновления строки выдачи: общий формат дат портала (src/i18n/format.ts, решение 0194), как "Обновлено" статьи.
+ * timeZone: пояс клиента в кабинете (веха CA, решение 0313); открытая справка и сайт по Ташкенту.
+ */
+export function updatedLabel(iso: string, locale: Locale, template: string, timeZone?: string): string {
+  return template.replace('{date}', formatDate(new Date(iso), locale, timeZone));
 }
 
 /** Строка выдачи (макет 18.9): заголовок, "коротко", раздел и дата обновления копии. */
-export function ResultRow({ card, href, locale, labels, onOpen, embedded }: { card: KbCard; href: string; locale: Locale; labels: Pick<SearchResultsLabels, 'updated'>; onOpen?: () => void; embedded?: boolean }) {
+export function ResultRow({ card, href, locale, timeZone, labels, onOpen, embedded }: { card: KbCard; href: string; locale: Locale; timeZone?: string; labels: Pick<SearchResultsLabels, 'updated'>; onOpen?: () => void; embedded?: boolean }) {
   const lang = card.locale !== locale ? card.locale : undefined;
   return (
     <ReaderLink
@@ -110,7 +113,7 @@ export function ResultRow({ card, href, locale, labels, onOpen, embedded }: { ca
               {card.section}
             </span>
           )}
-          {card.updatedOn && <span>{updatedLabel(card.updatedOn, locale, labels.updated)}</span>}
+          {card.updatedOn && <span>{updatedLabel(card.updatedOn, locale, labels.updated, timeZone)}</span>}
         </span>
       )}
     </ReaderLink>
@@ -122,6 +125,8 @@ export type SearchResultsViewProps = {
   q: string;
   zone: KbZone;
   locale: Locale;
+  /** Пояс дат выдачи: только кабинет передаёт пояс клиента. */
+  timeZone?: string;
   labels: SearchResultsLabels;
   results: ResultsState;
   answer: AnswerState;
@@ -133,7 +138,7 @@ export type SearchResultsViewProps = {
 };
 
 /** Разметка страницы поиска по состоянию: без запросов и эффектов, проверяется без браузера. */
-export function SearchResultsView({ q, zone, locale, labels, results, answer, rating, onRate, botSlot, onOpen, embedded }: SearchResultsViewProps) {
+export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, onRate, botSlot, onOpen, embedded }: SearchResultsViewProps) {
   const articleHref = (card: KbCard) => (zone === 'site' ? publicArticlePath(locale, card.number, card.slug) : helpArticlePath(locale, card.number, card.slug));
   const logId = results.state === 'done' ? results.logId : null;
   const { view, ...answerLabels } = labels.answer;
@@ -195,7 +200,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
             <ul className="flex flex-col divide-y divide-border rounded-card border border-border bg-card" data-testid="kb-search-articles">
               {results.articles.map((card) => (
                 <li key={card.number} className="min-w-0">
-                  <ResultRow card={card} href={articleHref(card)} locale={locale} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />
+                  <ResultRow card={card} href={articleHref(card)} locale={locale} timeZone={timeZone} labels={labels} onOpen={() => onOpen?.(results.logId, card)} embedded={embedded} />
                 </li>
               ))}
             </ul>
@@ -219,7 +224,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
   );
 }
 
-export function SearchResults({ zone, locale, labels, botSiteKey, embedded }: { zone: KbZone; locale: Locale; labels: SearchResultsLabels; botSiteKey?: string; embedded?: boolean }) {
+export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embedded }: { zone: KbZone; locale: Locale; timeZone?: string; labels: SearchResultsLabels; botSiteKey?: string; embedded?: boolean }) {
   const q = (useSearchParams().get('q') ?? '').trim();
   const [run, setRun] = useState<Run>({ q: '', results: { state: 'idle' }, answer: { state: 'none' } });
   const [rating, setRating] = useState<{ answerId: string; state: RatingState } | null>(null);
@@ -269,6 +274,7 @@ export function SearchResults({ zone, locale, labels, botSiteKey, embedded }: { 
       q={q}
       zone={zone}
       locale={locale}
+      timeZone={timeZone}
       labels={labels}
       results={results}
       answer={answer}

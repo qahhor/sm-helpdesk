@@ -2624,10 +2624,6 @@
           "open": "Dastlabki kõrinişga qaytariş",
           "hint": "Nom, şartlar va amallar portal bilan yetkazilgan kõrinişga qaytadi. Yoqilganligi va tartibi õzgarmaydi."
         },
-        "embedded": {
-          "text": "Portalga õrnatilgan: mijozga eslatma va avtomatik yopiş («Muddatlar» bõlimida sozlanadi).",
-          "link": "Eslatma va avtomatik yopiş muddatlarini oçiş"
-        },
         "flags": {
           "signature": {
             "present": "bor",
@@ -2638,7 +2634,33 @@
             "unlinked": "boğlanmagan"
           }
         },
-        "builtinBlock": {}
+        "builtinBlock": {
+          "title": "Portalga õrnatilgan",
+          "intro": "Bu qoidalar doim işlaydi va bu yerda õzgartirilmaydi. Muddatlar sozlamalardan olingan, havola ular õzgartiriladigan joyga olib boradi.",
+          "days": "{days} iş kuni",
+          "change": "Muddatni õzgartiriş",
+          "changeOf": "Muddatni õzgartiriş: {name}",
+          "openSla": "«Muddatlar va iş vaqti» ni oçiş",
+          "openSlaOf": "«Muddatlar va iş vaqti» ni oçiş: {name}",
+          "items": {
+            "reminder": {
+              "name": "Mijozga eslatma",
+              "text": "Murojaat mijoz javobini kutmoqda: {days} dan keyin mijozga savolimiz haqida eslatma keladi."
+            },
+            "autocloseResolved": {
+              "name": "Hal qilinganni avtomatik yopiş",
+              "text": "Mijoz tasdiqlamagan hal qilingan murojaat {days} dan keyin yopiladi."
+            },
+            "autocloseWaiting": {
+              "name": "Javob kutayotganni avtomatik yopiş",
+              "text": "Mijoz javobini kutayotgan murojaat undan xabar bõlmasa {days} dan keyin yopiladi."
+            },
+            "slaSoon": {
+              "name": "Muddat oldidan belgilaş",
+              "text": "Javob yoki hal qiliş muddatigaça muddat iş vaqtining {percent}% dan kami qolganda murojaat navbatda belgilanadi."
+            }
+          }
+        }
       },
       "webhooks": {
         "title": "Vebhuklar",
@@ -8337,7 +8359,8 @@
         "yes": "Ha",
         "no": "Yõq",
         "thanks": "Bahoyingiz uçun rahmat."
-      }
+      },
+      "summary": "Qisqaça"
     }
   },
   "kbReader": {

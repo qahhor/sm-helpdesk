@@ -13,6 +13,8 @@ import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widg
 // 10.11.2026, 16:30 по Ташкенту.
 const FIXED = '2026-11-10T11:30:00Z';
 const FIXED_TEXT = '10.11.2026, 16:30';
+/** Тот же момент по Берлину (CET, UTC+1). */
+const FIXED_BERLIN = '10.11.2026, 12:30';
 /** Даты, которые выводил next-intl до волны: "10 нояб. 2026 г.", "Nov 10, 2026", "10-noy". */
 const OLD_FORMAT = /г\.|нояб|noy|Nov \d|AM|PM/;
 const EN_DASH = String.fromCharCode(0x2013);
@@ -79,42 +81,108 @@ test.describe('client', () => {
   });
 });
 
+/**
+ * Обращение из виджета и подтверждение без помощника с известным сроком и временем FIXED: его пишет система (FR-AI-15).
+ * Триггер отметок выключен на время вставки, иначе created_on станет текущим моментом.
+ */
+async function widgetAck(page: Page, key: Awaited<ReturnType<typeof useMockContextKeys>>) {
+  await openHost(page, { key, persona: widgetPersona() });
+  await page.evaluate(() => (window as unknown as { SmartupHub: { open(): void } }).SmartupHub.open());
+  const frame = await widgetFrame(page, '/ru/embed/report');
+  await frame.getByLabel('Что вы делали перед ошибкой?').fill('Проверка вида дат в виджете');
+  await frame.getByRole('button', { name: 'Отправить обращение' }).click();
+  await expect(frame.getByTestId('widget-created')).toBeVisible();
+  const number = Number(/SUP-(\d+)/.exec((await frame.getByTestId('widget-created').textContent()) ?? '')?.[1]);
+
+  const due = '2026-11-11T04:00:00Z';
+  const payload = JSON.stringify({ kind: 'ack', reason: 'ai_disabled', dueOn: due, startOn: null, locale: 'ru' });
+  const [ticket] = await dbRows<{ ticket_id: string; org_id: string }>(`select ticket_id, org_id from hdt_tickets where number = $1`, [number]);
+  if (!/^[0-9a-f-]{36}$/.test(ticket!.ticket_id) || !/^[0-9a-f-]{36}$/.test(ticket!.org_id)) throw new Error('неожиданные данные набора');
+  await dbRows(
+    `begin; select set_config('app.actor_type', 'system', true); set local session_replication_role = replica;
+     insert into hdt_ticket_messages (org_id, ticket_id, author_type, body, ai_payload, created_on)
+       values ('${ticket!.org_id}', '${ticket!.ticket_id}', 'ai', 'Тез', '${payload}'::jsonb, '${FIXED}');
+     commit;`,
+  );
+  const [calendar] = await dbRows<{ time_zone: string }>(`select timezone as time_zone from hdr_business_calendars where code = 'default'`);
+  const zone = calendar?.time_zone ?? 'Asia/Tashkent';
+
+  await frame.getByRole('button', { name: 'Открыть мои обращения' }).click();
+  const ack = frame.locator('[data-message-kind="ack"]');
+  await expect(ack).toBeVisible();
+  return { ack, dueText: formatDateTime(new Date(due), 'ru', zone) };
+}
+
 test.describe('widget', () => {
   test.beforeEach(blockThirdPartyCookies);
 
   test('widget message shows the same date as the portal', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop', 'экран виджета один на всех ширинах');
-    const key = await useMockContextKeys();
-    await openHost(page, { key, persona: widgetPersona() });
-    await page.evaluate(() => (window as unknown as { SmartupHub: { open(): void } }).SmartupHub.open());
-    const frame = await widgetFrame(page, '/ru/embed/report');
-    await frame.getByLabel('Что вы делали перед ошибкой?').fill('Проверка вида дат в виджете');
-    await frame.getByRole('button', { name: 'Отправить обращение' }).click();
-    await expect(frame.getByTestId('widget-created')).toBeVisible();
-    const number = Number(/SUP-(\d+)/.exec((await frame.getByTestId('widget-created').textContent()) ?? '')?.[1]);
+    const { ack, dueText } = await widgetAck(page, await useMockContextKeys());
+    // Та же строка, что на портале: время сообщения в поясе устройства (здесь Ташкент), срок в поясе календаря поддержки.
+    await expect(ack).toContainText(FIXED_TEXT);
+    await expect(ack).toContainText(dueText);
+    await expect(ack).not.toContainText(OLD_FORMAT);
+  });
 
-    // Подтверждение без помощника с известным сроком и временем: его пишет система (FR-AI-15). Триггер отметок
-    // выключен на время вставки, иначе created_on станет текущим моментом.
-    const due = '2026-11-11T04:00:00Z';
-    const payload = JSON.stringify({ kind: 'ack', reason: 'ai_disabled', dueOn: due, startOn: null, locale: 'ru' });
-    const [ticket] = await dbRows<{ ticket_id: string; org_id: string }>(`select ticket_id, org_id from hdt_tickets where number = $1`, [number]);
-    if (!/^[0-9a-f-]{36}$/.test(ticket!.ticket_id) || !/^[0-9a-f-]{36}$/.test(ticket!.org_id)) throw new Error('неожиданные данные набора');
-    await dbRows(
-      `begin; select set_config('app.actor_type', 'system', true); set local session_replication_role = replica;
-       insert into hdt_ticket_messages (org_id, ticket_id, author_type, body, ai_payload, created_on)
-         values ('${ticket!.org_id}', '${ticket!.ticket_id}', 'ai', 'Тез', '${payload}'::jsonb, '${FIXED}');
-       commit;`,
-    );
+  test.describe('device in Berlin', () => {
+    test.use({ timezoneId: 'Europe/Berlin' });
+
+    test('widget message time follows the device zone, the deadline stays in the support calendar zone (FR-I18N-08)', async ({ page }, info) => {
+      test.skip(info.project.name !== 'desktop', 'экран виджета один на всех ширинах');
+      const { ack, dueText } = await widgetAck(page, await useMockContextKeys());
+      // Куки третьей стороны закрыты: пояс берётся у устройства в браузере (решение 0313).
+      await expect(ack).toContainText(FIXED_BERLIN);
+      await expect(ack).not.toContainText(FIXED_TEXT);
+      await expect(ack).toContainText(dueText);
+    });
+  });
+});
+
+// Пояс клиента (веха CA, поток В; FR-I18N-08, решения 0310 ответ 2 и 0313): устройство в Берлине. Кабинет после
+// первого захода пишет куку hub_tz и показывает даты по Берлину; срок обращения по поясу календаря поддержки; рабочее
+// место сотрудника по Ташкенту даже с той же кукой.
+test.describe('client in another time zone', () => {
+  test.use({ storageState: CLIENT_STATE, timezoneId: 'Europe/Berlin' });
+  test.beforeEach(({}, info) => {
+    test.skip(info.project.name !== 'desktop', 'пояс не зависит от ширины экрана');
+  });
+
+  test('cabinet dates follow the device zone, the deadline the support calendar, the staff page stays in Tashkent', async ({ page, browser, context }) => {
+    const number = await ticketAt(browser);
+    // Первый заход в кабинет: кука пишется, страница один раз обновляется и уже стоит в поясе устройства. Список
+    // показывает время изменения обращения (FIXED), пока срок ниже его не переписал.
+    await page.goto(`/ru/tickets?q=SUP-${number}`);
+    await expect(page.locator('main')).toContainText(FIXED_BERLIN);
+    expect((await context.cookies()).find((c) => c.name === 'hub_tz')?.value).toBe('Europe/Berlin');
+
+    // Страница обращения: сообщения по Берлину, срок ответа в поясе календаря поддержки.
     const [calendar] = await dbRows<{ time_zone: string }>(`select timezone as time_zone from hdr_business_calendars where code = 'default'`);
     const zone = calendar?.time_zone ?? 'Asia/Tashkent';
+    const due = new Date(Math.ceil((Date.now() + 3 * 3_600_000) / 60_000) * 60_000);
+    await dbRows(`update hdt_tickets set first_response_due_on = $2 where number = $1`, [number, due.toISOString()]);
+    await page.goto(`/ru/tickets/SUP-${number}`);
+    await expect(page.locator('main')).toContainText(FIXED_BERLIN);
+    await expect(page.locator('main')).not.toContainText(FIXED_TEXT);
+    await expect(page.locator('[data-next-reply="first_response"]')).toHaveText(`Ответим до: ${formatCalendar(due, 'ru', new Date(), zone)}`);
 
-    await frame.getByRole('button', { name: 'Открыть мои обращения' }).click();
-    const ack = frame.locator('[data-message-kind="ack"]');
-    await expect(ack).toBeVisible();
-    // Та же строка, что на портале: время сообщения по Ташкенту, срок в поясе календаря поддержки.
-    await expect(ack).toContainText(FIXED_TEXT);
-    await expect(ack).toContainText(formatDateTime(new Date(due), 'ru', zone));
-    await expect(ack).not.toContainText(OLD_FORMAT);
+    // Рабочее место: кука пояса не действует.
+    const staff = await browser.newContext({ storageState: storageStateOf('l1'), timezoneId: 'Europe/Berlin' });
+    await staff.addCookies([{ name: 'hub_tz', value: 'Europe/Berlin', domain: 'localhost', path: '/' }]);
+    const agent = await staff.newPage();
+    await agent.goto(`/ru/agent/tickets/${number}`);
+    await expect(agent.locator('main')).toContainText(FIXED_TEXT);
+    await expect(agent.locator('main')).not.toContainText(FIXED_BERLIN);
+    await staff.close();
+  });
+
+  test('a substituted cookie is ignored and does not reach the markup (CA-S4)', async ({ page, browser, context }) => {
+    const number = await ticketAt(browser);
+    await context.addCookies([{ name: 'hub_tz', value: 'Mars/Olympus_Mons', domain: 'localhost', path: '/' }]);
+    // Ответ сервера без браузерного обновления: даты по Ташкенту, строки куки в разметке нет.
+    const html = await (await page.request.get(`/ru/tickets/SUP-${number}`)).text();
+    expect(html).toContain(FIXED_TEXT);
+    expect(html).not.toContain('Mars/Olympus_Mons');
   });
 });
 

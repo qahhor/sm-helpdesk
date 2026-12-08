@@ -1,6 +1,6 @@
 'use server';
 
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { addComment, articleComments } from '@/modules/hdk/api/comments';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { recordClientFeedback } from '@/modules/hdk/api/feedback';
@@ -31,7 +31,7 @@ export async function addCommentAction(input: { number: number; locale: string; 
     // Свой комментарий читается обратно тем же путём, что и список: страница показывает то, что записано.
     const mine = (await articleComments(client, { number: input.number, locale: input.locale })).find((comment) => comment.commentId === commentId);
     if (!mine) return { ok: false, code: 'failed' };
-    return { ok: true, item: commentItem(mine, await getDates()) };
+    return { ok: true, item: commentItem(mine, await getClientDates()) };
   } catch (error) {
     if (!isHdkError(error)) throw error;
     return { ok: false, code: error.code === 'rate_limited' ? 'limited' : error.code === 'not_found' ? 'not_found' : error.code === 'invalid_input' ? 'invalid' : 'failed' };

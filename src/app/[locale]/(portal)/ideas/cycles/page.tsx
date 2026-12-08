@@ -1,6 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { cycleCountdown, cycleMonth, ideaRef } from '@/modules/hdi/api/constants';
@@ -22,7 +22,7 @@ export default async function IdeaCyclesPage() {
   const client = await requireClientActor();
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('client.ideas');
-  const d = await getDates();
+  const d = await getClientDates();
   const archive = await clientCycleArchive(client, { locale });
   const countdown = cycleCountdown(new Date());
   const monthName = (date: Date) => d.month(date);

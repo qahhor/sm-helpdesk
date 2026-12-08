@@ -10,7 +10,7 @@ export function TopNav({ items, label }: { items: ClientNavItem[]; label: string
   const pathname = usePathname();
   return (
     <nav aria-label={label} data-nav="top" className="hidden border-b border-border bg-card tablet:block">
-      <div className="mx-auto flex max-w-3xl gap-1 px-4">
+      <div className="mx-auto flex max-w-client gap-1 px-4">
         {items.map((item) => {
           const active = isActive(pathname, item.href);
           const Icon = NAV_ICONS[item.key];

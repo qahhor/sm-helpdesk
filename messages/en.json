@@ -131,7 +131,6 @@
       "label": "User menu",
       "signOut": "Sign out",
       "sessions": "Sessions",
-      "settings": "Settings",
       "organization": "Organization"
     },
     "sessions": {
@@ -278,6 +277,8 @@
   "client": {
     "home": {
       "title": "How can we help?",
+      "describe": "Describe your problem or question",
+      "describeHint": "We will show similar solutions from Help. Nothing fits: send a request with this text.",
       "report": "Report a problem",
       "idea": "Suggest an idea",
       "myTickets": "My requests",
@@ -287,12 +288,21 @@
         "report": "Report a problem: describe what happened and attach a screenshot",
         "turn": "Follow the reply on the request page: it shows whose turn it is",
         "visibility": "Colleagues see your organization requests, private ones only you and the administrator",
-        "ok": "Got it"
+        "ok": "Got it",
+        "summary": "How support works: three tips"
+      },
+      "blocks": {
+        "title": "Help and news",
+        "help": "Answers to common questions and how-to guides",
+        "problems": "What we already know about and are fixing",
+        "announcements": "Support news and updates",
+        "idea": "What would make Smartup easier to use"
       }
     },
     "nav": {
       "home": "Home",
       "tickets": "Requests",
+      "help": "Help",
       "ideas": "Ideas",
       "profile": "Profile",
       "label": "Main menu"
@@ -966,6 +976,24 @@
         "newRequest": "Create a request",
         "held": "This message failed to send more than 6 hours ago. Check the text and send it if you still need it.",
         "send": "Send"
+      }
+    },
+    "menu": {
+      "channels": "Contact channels"
+    },
+    "expect": {
+      "offHours": "Support is closed now. Staff will answer {day} after {time}.",
+      "days": {
+        "today": "today",
+        "tomorrow": "tomorrow",
+        "mon": "on Monday",
+        "tue": "on Tuesday",
+        "wed": "on Wednesday",
+        "thu": "on Thursday",
+        "fri": "on Friday",
+        "sat": "on Saturday",
+        "sun": "on Sunday",
+        "date": "on {date}"
       }
     }
   },

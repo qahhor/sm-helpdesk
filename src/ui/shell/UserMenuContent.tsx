@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/ui/components/dropdown-menu';
+import { cn } from '@/ui/cn';
 import { clearDeviceData } from '@/ui/drafts';
 import { LABELLED_TRIGGER } from '@/ui/menu-trigger';
 import type { UserMenuLink } from './UserMenu';
@@ -45,11 +46,13 @@ export default function UserMenuContent({
       <DropdownMenuContent align="end" aria-label={label}>
         {/* Имя и организация подписывают группу пунктов меню: при навигации стрелками программа экранного доступа
             читает их вместе с группой, а простой блок внутри role="menu" она пропускала (второй проход, F11). */}
-        <DropdownMenuLabel id={who} className="flex flex-col text-base font-normal text-popover-foreground tablet:hidden" data-testid="user-menu-who">
+        {/* У клиента имя и организация видны на всех ширинах, как в меню профиля Smartup Web (снимок 3.11; решение 0302).
+            У сотрудника только на телефоне: на компьютере имя уже стоит на кнопке. */}
+        <DropdownMenuLabel id={who} className={cn('flex flex-col text-base font-normal text-popover-foreground', !detail && 'tablet:hidden')} data-testid="user-menu-who">
           <span className="font-semibold wrap-anywhere">{name}</span>
           {detail && <span className="text-sm text-secondary-foreground wrap-anywhere">{detail}</span>}
         </DropdownMenuLabel>
-        <DropdownMenuSeparator className="tablet:hidden" />
+        <DropdownMenuSeparator className={detail ? undefined : 'tablet:hidden'} />
         <DropdownMenuGroup aria-labelledby={who}>
           {links.map((link) => (
             <DropdownMenuItem key={link.href} asChild>

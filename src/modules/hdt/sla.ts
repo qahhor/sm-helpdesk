@@ -127,6 +127,25 @@ export function nextWorkStart(now: Date, cal: Calendar): Date | null {
   return at > now.getTime() ? new Date(at) : null;
 }
 
+/** День, когда сотрудник начнёт работу, относительно сейчас: сегодня, завтра, день недели в пределах недели или дата. */
+export type ReturnDay = 'today' | 'tomorrow' | 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'date';
+const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/**
+ * Вне рабочего времени: когда сотрудник ответит (UX-C-04, "Сотрудник ответит в понедельник после 08:00"). В рабочее
+ * время и при круглосуточной работе null. День считается по местной дате календаря.
+ */
+export function staffReturn(now: Date, cal: Calendar): { day: ReturnDay; at: Date } | null {
+  if (cal === '24x7') return null;
+  const at = nextWorkStart(now, cal);
+  if (!at) return null;
+  const from = localParts(now.getTime(), cal.timeZone);
+  const to = localParts(at.getTime(), cal.timeZone);
+  const days = Math.round((Date.UTC(to.y, to.m - 1, to.d) - Date.UTC(from.y, from.m - 1, from.d)) / DAY);
+  const day: ReturnDay = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 7 ? WEEKDAY_KEYS[weekdayOf(to)] : 'date';
+  return { day, at };
+}
+
 /** Прибавляет рабочие дни: то же время суток через N рабочих дней, вне графика того дня к его концу. */
 export function addWorkingDays(from: Date, days: number, cal: Calendar): Date {
   if (days <= 0) return new Date(from);

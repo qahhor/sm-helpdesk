@@ -125,3 +125,20 @@ test('"Не помогло" в блоке подсказки раскрывае�
   await page.getByRole('button', { name: 'Не помогло, отправить обращение' }).click();
   await expect(page.getByRole('radio', { name: 'Ошибка' })).toBeVisible();
 });
+
+test('главная: поле "Опишите проблему или вопрос" подсказывает решение и ведёт к форме с этим текстом (план U1, решение 10)', async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const word = tag();
+  const title = `Заказ ${word} не печатается: нет остатка на складе`;
+  await publishSolution(browser, title);
+  await page.goto('/ru');
+  const text = `При печати заказа ${word} выходит ошибка: нет остатка на складе`;
+  await page.getByLabel('Опишите проблему или вопрос').fill(text);
+  const block = page.getByTestId('suggestions');
+  await expect(block.getByRole('link', { name: title })).toBeVisible({ timeout: 10_000 });
+  await expect(block.getByRole('link', { name: title })).toHaveAttribute('href', /^\/ru\/help\/a\/\d+-[a-z0-9-]+\?s=[0-9a-f-]{36}$/);
+  await page.getByRole('button', { name: 'Сообщить о проблеме' }).click();
+  await expect(page).toHaveURL(/\/ru\/tickets\/new\?q=.+&s=[0-9a-f-]{36}$/);
+  await expect(page.locator('form[data-ready]')).toBeVisible();
+  await expect(page.getByLabel('Что случилось?')).toHaveValue(text);
+});

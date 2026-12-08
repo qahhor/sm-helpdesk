@@ -65,7 +65,7 @@ async function reloadUntil(page: Page, text: string | RegExp): Promise<void> {
 
 test('S2: вход, "Сообщить о проблеме", тип, влияние, видимость, скриншот, отправка, страница SUP-xxxx со статусом "Новое"', async ({ page }) => {
   await page.goto('/ru');
-  await page.getByRole('link', { name: 'Сообщить о проблеме' }).click();
+  await page.getByRole('button', { name: 'Сообщить о проблеме' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/new$/);
   await formReady(page);
   const description = `Не грузится отчёт по продажам ${Date.now()}. Крутится загрузка.`;

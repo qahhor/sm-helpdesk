@@ -14,6 +14,7 @@ import { acceptOf } from '../status';
 import { NewTicketForm } from './NewTicketForm';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PageTitle } from '@/ui/components/typography';
+import { offHoursText } from '../../expect-view';
 
 export const generateMetadata = localizedTitle('client.tickets.new.title');
 
@@ -39,6 +40,8 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
   const moduleAnnouncements = (await activeAnnouncements(client.actor, { locale: isLocale(locale) ? locale : 'ru', surface: 'portal' }).catch(() => [])).filter((a) => a.audience === 'module' && a.moduleId);
   // Подпись помощника (FR-AI-19): только если помощник действительно ответит первым.
   const aiFirst = await assistantAnswersFirst(client);
+  // Под формой "чего ждать" (UX-C-04): вне рабочего времени когда ответит сотрудник, иначе график работы.
+  const offHours = await offHoursText(client);
   return (
     <>
       <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
@@ -81,7 +84,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
           visibilityHint: t('new.visibilityHint'),
           related: related ? t('new.related', { number: formatTicketRef(related) }) : '',
           fromWidget: t('new.fromWidget'),
-          hours: t('new.hours'),
+          hours: offHours ?? t('new.hours'),
           submit: t('new.submit'),
           sending: t('new.sending'),
           ideaLink: ti('ticketLink'),

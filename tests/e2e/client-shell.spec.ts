@@ -1,11 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
+import { dbRows } from './helpers/db';
 
 // Кабинет открыт только вошедшему клиенту (FR-ID-05): тесты идут от его сохранённой сессии.
 test.use({ storageState: CLIENT_STATE });
 
-const PAGES = ['', '/tickets', '/ideas', '/settings'];
+const PAGES = ['', '/tickets', '/help', '/ideas', '/settings'];
 
 test.describe('телефон 360', () => {
   test.use({ viewport: { width: 360, height: 740 } });
@@ -13,7 +14,8 @@ test.describe('телефон 360', () => {
   test('нижняя панель из четырёх пунктов с областью нажатия не меньше 44 px', async ({ page }) => {
     await page.goto('/ru');
     const links = page.getByRole('navigation', { name: 'Основное меню' }).getByRole('link');
-    await expect(links).toHaveText(['Главная', 'Обращения', 'Идеи', 'Профиль']);
+    // "Справка" вместо "Профиля" (план U1, решение 4; решение 0297): профиль в меню под аватаром.
+    await expect(links).toHaveText(['Главная', 'Обращения', 'Справка', 'Идеи']);
     const boxes = await links.evaluateAll((els) =>
       els.map((e) => {
         const r = e.getBoundingClientRect();
@@ -46,7 +48,7 @@ test.describe('телефон 360', () => {
     await page.goto('/ru');
     expect((await page.getByRole('banner').boundingBox())?.height).toBe(52);
     expect(
-      (await page.getByRole('link', { name: 'Сообщить о проблеме' }).boundingBox())?.height,
+      (await page.getByRole('button', { name: 'Сообщить о проблеме' }).boundingBox())?.height,
     ).toBeGreaterThanOrEqual(44);
     expect(await page.evaluate(() => getComputedStyle(document.querySelector('main') as Element).fontSize)).toBe('16px');
   });
@@ -142,5 +144,85 @@ test.describe('меню в кабинете клиента на телефоне
     const item = page.getByRole('menuitemradio', { name: 'Тёмная' });
     expect((await item.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     expect(await item.evaluate((el) => getComputedStyle(el).fontSize)).toBe('16px');
+  });
+});
+
+// Кабинет клиента U1-2б (план U1, решения 4 и 10; решение 0302).
+test.describe('кабинет U1-2б: меню, шапка, главная', () => {
+  test('профиль в меню под аватаром: имя, организация, профиль, выход; справки и чата там нет', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/ru');
+    await page.locator('button[title="Меню пользователя"]').click();
+    // Имя и организация видны и на компьютере, как в меню профиля Smartup Web (снимок 3.11).
+    await expect(page.getByTestId('user-menu-who')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Профиль', exact: true })).toHaveAttribute('href', '/ru/settings');
+    await expect(page.getByRole('menuitem', { name: 'Выйти' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Справка', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('menuitem', { name: 'Чат с поддержкой' })).toHaveCount(0);
+  });
+
+  test('чат: значок в шапке (от 600 px) и кнопка на главной ведут на страницу чата', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/ru');
+    await expect(page.getByRole('banner').getByRole('link', { name: 'Чат с поддержкой' })).toHaveAttribute('href', '/ru/chat');
+    await expect(page.getByRole('main').getByRole('link', { name: 'Чат с поддержкой' })).toHaveAttribute('href', '/ru/chat');
+  });
+
+  test('справка, известные проблемы, объявления и идея: блоками главной, а не строкой мелких ссылок', async ({ page }) => {
+    await page.goto('/ru');
+    const blocks = page.getByTestId('home-blocks');
+    for (const [name, href] of [
+      ['Справка', '/ru/help'],
+      ['Известные проблемы', '/ru/problems'],
+      ['Объявления', '/ru/announcements'],
+      ['Предложить идею', '/ru/ideas/new'],
+    ] as const) {
+      const link = blocks.getByRole('link', { name: new RegExp(`^${name}`) });
+      await expect(link, name).toHaveAttribute('href', href);
+      expect((await link.boundingBox())?.height, name).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('компьютер 1440: содержимое шире, "Мои обращения" справа от действий', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/ru');
+    const describe = await page.getByLabel('Опишите проблему или вопрос').boundingBox();
+    const mine = await page.getByRole('heading', { name: 'Мои обращения' }).boundingBox();
+    expect(describe && mine).toBeTruthy();
+    // Раньше колонка была около половины экрана (768 px): теперь две колонки вместе шире 1000 px.
+    expect((mine?.x ?? 0) + (mine?.width ?? 0) - (describe?.x ?? 0)).toBeGreaterThan(1000);
+    expect(mine?.x ?? 0).toBeGreaterThan((describe?.x ?? 0) + (describe?.width ?? 0));
+    expect(mine?.y ?? 0).toBeLessThan(400);
+  });
+
+  test('телефон 375: главное действие на первом экране, "Мои обращения" сразу за ним', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/ru');
+    const report = await page.getByRole('button', { name: 'Сообщить о проблеме' }).boundingBox();
+    const nav = await page.locator('[data-nav="bottom"]').boundingBox();
+    expect((report?.y ?? 0) + (report?.height ?? 0)).toBeLessThanOrEqual(nav?.y ?? 0);
+    const mine = await page.getByRole('heading', { name: 'Мои обращения' }).boundingBox();
+    expect(mine?.y ?? 0).toBeGreaterThan(report?.y ?? 0);
+    // Между действием и списком нет подсказок и блоков: только кнопка чата и строка о рабочем времени.
+    expect((mine?.y ?? 0) - ((report?.y ?? 0) + (report?.height ?? 0))).toBeLessThan(200);
+  });
+
+  test('подсказки первого входа: раскрыты при первом показе, потом одной строкой (UX-C-14)', async ({ browser }) => {
+    // Клиент набора (персона alisher) прошёл шаг первого входа; "Понятно" других тестов сбрасывается.
+    await dbRows(`update auth."user" set "hintsSeenAt" = null, "onboardedAt" = coalesce("onboardedAt", now()) where name = 'Алишер'`);
+    const context = await browser.newContext({ storageState: CLIENT_STATE });
+    const page = await context.newPage();
+    await page.goto('/ru');
+    const hints = page.getByTestId('home-hints');
+    await expect(hints).toHaveAttribute('open', '');
+    await expect(hints.getByText('Сообщите о проблеме: опишите, что случилось, и приложите скриншот')).toBeVisible();
+    // Отметку устройства ставит страница после первого показа.
+    await expect.poll(async () => (await context.cookies()).some((c) => c.name === 'hub_hints_folded')).toBe(true);
+    await page.reload();
+    await expect(hints).not.toHaveAttribute('open');
+    expect((await hints.locator('summary').boundingBox())?.height).toBeLessThan(60);
+    await hints.locator('summary').click();
+    await expect(hints.getByRole('button', { name: 'Понятно' })).toBeVisible();
+    await context.close();
   });
 });

@@ -21,6 +21,9 @@ import {
 import { markReadTx, readAgentTicketTx } from '../core/agent-ticket';
 import { staffTextSearch } from '../core/text-search';
 import { timelineLimit } from '../core/timeline';
+import { type ChannelIcon, channelIconOf } from '../channel-icon';
+
+export type { ChannelIcon } from '../channel-icon';
 import { assertCanWrite, assignTx, setModuleTx, setPriorityTx, setStatusTx, setTypeTx, snoozeTx, takeTx } from '../core/agent-actions';
 import { HdtError, isHdtError } from '../error';
 import { assignInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput } from '../input';
@@ -194,6 +197,8 @@ export type AgentTimelineEntry =
       source: TicketSource;
       /** Ответ ушёл в канал (CH-17): канал и состояние доставки; у остальных null. */
       delivery: { channel: string; status: string; error: string | null } | null;
+      /** Значок канала (веха CA, CH-53): источник, канал доставки и режим на момент сообщения; у заметки null. */
+      channel: ChannelIcon | null;
     }
   | { type: 'event'; id: string; kind: EventKind; payload: Record<string, unknown>; actorName: string | null; isInternal: boolean; createdOn: Date; isNew: boolean };
 
@@ -313,6 +318,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
         agentNoteKind: m.agentNoteKind,
         source: m.source,
         delivery: deliveries.get(m.messageId) ?? null,
+        channel: channelIconOf({ ...m, delivery: deliveries.get(m.messageId) ?? null }, found.modeChanges, ticket.mode),
       }),
     ),
     ...found.events

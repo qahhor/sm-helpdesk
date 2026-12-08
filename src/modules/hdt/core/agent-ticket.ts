@@ -41,6 +41,8 @@ export async function readAgentTicketTx(
   agentMemo: { body: string; createdOn: Date } | null;
   /** Источник последнего сообщения клиента (веха C0, CH-11): канал ответа по умолчанию. */
   lastClientSource: string | null;
+  /** Все смены режима обращения (веха CA, CH-53): значок "чат" у сообщений, написанных в живом режиме. */
+  modeChanges: { at: Date; from: 'async' | 'live'; to: 'async' | 'live' }[];
 } | null> {
   return withActor(actor, async (tx) => {
     const [ticket] = await tx.select().from(tickets).where(eq(tickets.number, number)).limit(1);
@@ -121,6 +123,18 @@ export async function readAgentTicketTx(
       .where(and(eq(ticketMessages.ticketId, ticket.ticketId), eq(ticketMessages.authorType, 'agent'), eq(ticketMessages.agentNoteKind, 'handoff_memo')))
       .orderBy(desc(ticketMessages.createdOn))
       .limit(1);
+    // Смены режима всей истории, а не только окна: режим на момент старого сообщения (веха CA, CH-53).
+    const modeRows = await tx
+      .select({ createdOn: ticketEvents.createdOn, payload: ticketEvents.payload })
+      .from(ticketEvents)
+      .where(and(eq(ticketEvents.ticketId, ticket.ticketId), eq(ticketEvents.kind, 'mode')))
+      .orderBy(asc(ticketEvents.createdOn))
+      .limit(500);
+    const modeOf = (value: unknown) => (value === 'live' ? 'live' : 'async') as 'async' | 'live';
+    const modeChanges = modeRows.map((r) => {
+      const payload = (r.payload ?? {}) as Record<string, unknown>;
+      return { at: r.createdOn, from: modeOf(payload.from), to: modeOf(payload.to) };
+    });
     const [lastClient] = await tx
       .select({ source: ticketMessages.source })
       .from(ticketMessages)
@@ -140,6 +154,7 @@ export async function readAgentTicketTx(
       agentMemo: memo ?? null,
       // Сообщений клиента ещё нет: обращение создано первым сообщением, источник у самого обращения.
       lastClientSource: lastClient?.source ?? ticket.source,
+      modeChanges,
     };
   });
 }

@@ -42,7 +42,8 @@ test('администратор сохраняет синонимы, слова
 
 test('страница показателей: блок запросов подсказки без результата у администратора', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/metrics');
+  // Подраздел "База знаний" показателей (U1-5, решение 0305).
+  await page.goto('/ru/agent/metrics/knowledge');
   const block = main(page).locator('[data-block="suggest-misses"]');
   await expect(block.getByRole('heading', { name: 'Что клиенты ищут и не находят' })).toBeVisible();
 });

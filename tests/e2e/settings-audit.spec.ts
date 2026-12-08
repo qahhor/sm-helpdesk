@@ -27,7 +27,7 @@ test('care меняет категорию, администратор види�
 
   await signInStaff(page, staffAccount('care'));
   await page.goto('/ru/agent/organizations');
-  await page.getByLabel('Поиск').fill(company);
+  await page.getByRole('main').getByLabel('Поиск').fill(company);
   await page.getByRole('button', { name: 'Найти' }).click();
   await page.getByRole('link', { name: company }).click();
   await page.getByLabel('Категория клиента').selectOption('B');

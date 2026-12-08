@@ -60,7 +60,8 @@ test('шестерёнка отмечена в разделе настроек',
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/ru/agent/settings/channels');
   await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('navigation', { name: 'Разделы' }).locator('[aria-current]')).toHaveCount(0);
+  // Имя точное: иначе подходит и левая колонка "Разделы настроек", где текущий подраздел отмечен по праву.
+  await expect(page.getByRole('navigation', { name: 'Разделы', exact: true }).locator('[aria-current]')).toHaveCount(0);
 });
 
 test('панель тёмная и в тёмной теме', async ({ page, context, baseURL }) => {
@@ -79,9 +80,10 @@ test('1200 и уже: группы свёрнуты в кнопку "Разде�
   await expect(page.getByRole('menu')).toContainText('Аналитика');
   // От 1024 px поиск и настройки значками в панели, в меню их нет.
   await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeHidden();
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
+  // Открытое меню скрывает остальную страницу от программ чтения с экрана: значок проверяется после закрытия.
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Настройки' })).toBeVisible();
 });
 
 test('ниже 1024: поиск и настройки в меню "Разделы", значков в панели нет', async ({ page }) => {

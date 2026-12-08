@@ -33,7 +33,7 @@ test('care находит организацию и назначает адми�
   await page.getByRole('button', { name: 'Клиенты' }).click();
   await page.getByRole('menuitem', { name: 'Организации' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/organizations$/);
-  await page.getByLabel('Поиск').fill(company);
+  await page.getByRole('main').getByLabel('Поиск').fill(company);
   await page.getByRole('button', { name: 'Найти' }).click();
   await page.getByRole('link', { name: company }).click();
 

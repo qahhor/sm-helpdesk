@@ -36,7 +36,7 @@ To change the password: user menu, «Sessions», block «Password», button «Ch
 
 The draft is saved by itself: the line «Draft saved».
 
-Status, priority, type and module change in the actions block on the right: «Change status», «Change priority». When closing a request choose «Outcome». «Snooze» hides the request until the chosen time. Tags: «Add a tag». A duplicate is closed with «Merge into main».
+Actions are in the request header: the main button («Take it» or «Resolved»), the «Status» menu («Change status»), «Transfer» and «More». When closing a request choose «Outcome». In the «More» menu: «Snooze» hides the request until the chosen time, a duplicate is closed with «Merge into main». Assignee, type and module in the «Details» section on the right are saved as soon as you pick them, priority changes with «Change priority». Tags: «Add a tag» in the «Links» section.
 
 ## 4. Hotkeys
 
@@ -63,7 +63,7 @@ In the command palette you can type a request number and open it at once.
 
 ## 6. Solutions and publishing
 
-1. «Solutions»: «My tasks» (your drafts and solutions under review) and «All solutions».
+1. The «Solutions» tab next to «Articles» in the «Knowledge base» section («Knowledge» group): «My tasks» (your drafts and solutions under review) and «All solutions».
 2. A new solution: «New solution», then «Create». From a request: «Publish as a solution».
 3. The editor saves by itself («All changes saved»). Write the steps so that a client can repeat them without support.
 4. On the right is «Ready to publish»: title, module, at least one step, the text check. If the check found a phone, tax number or server address, remove it or mark that it is not client data.
@@ -96,13 +96,13 @@ The three preset rules (P1 message to the on-call staff, breached deadline, low 
 
 ## 9. Metrics
 
-«Metrics»: first response and resolution time, the share solved on time, ratings. «Period»: «7 days», «30 days», «90 days» or «Custom period». The «CSV export» block exports slices as CSV files, every export is written to the audit log.
+«Metrics»: first response and resolution time, the share solved on time, ratings. «Period»: «7 days», «30 days», «90 days» or «Custom period». Subsections are picked in the left column. The «CSV export» block in the «Lines and deadlines» subsection exports slices as CSV files, every export is written to the audit log.
 
-The «Pilot» tab (Customer Care and the administrator) summarizes the pilot metrics for the pilot organizations against the pilot plan targets; the administrator marks an organization as pilot on its card, block «Pilot». A request that came outside the portal (Telegram, a call, an email to a staff member, Jira) is entered with «Ticket for a client» with «Where it came from» filled in: the form does not go without it, and the client does not see the mark.
+The «Pilot» subsection (Customer Care and the administrator) summarizes the pilot metrics for the pilot organizations against the pilot plan targets; the administrator marks an organization as pilot on its card, «Settings» tab, block «Pilot». A request that came outside the portal (Telegram, a call, an email to a staff member, Jira) is entered with «Ticket for a client» with «Where it came from» filled in: the form does not go without it, and the client does not see the mark.
 
 ## 10. Administrator settings
 
-The «Settings» gear on the right of the top bar (on a narrow screen, the «Settings» item in the «Sections» menu). Changing settings needs a sign-in within the last 15 minutes: if you signed in earlier, the portal asks you to sign in again.
+The «Settings» gear on the right of the top bar (on a narrow screen, the «Settings» item in the «Sections» menu). Changing settings needs a sign-in within the last 15 minutes: if you signed in earlier, the portal asks you to sign in again. Sections are grouped in the left column: «Team», «Tickets», «Channels», «AI and knowledge».
 
 | Section | What is set there |
 |---|---|
@@ -122,7 +122,7 @@ The pilot reference data (modules, holidays, templates, playbooks, staff) is loa
 
 Tez replies first to requests from the portal, the widget and emails of identified clients, if AI processing of the organization and the assistant are on.
 
-Customer Care and the administrator turn on AI processing on the organization card, block «AI handling», and only after the client's written consent: fill in «Consent date» and «Basis» (letter or contract number) and press «Turn on AI processing». A new organization that signs in through Smartup for the first time works without AI until consent is recorded. If the client declines, press «Turn off AI processing»: the consent record is kept, both actions are in the audit log. Requests handed over by the assistant are in the «After AI» queue with the handoff reason and also in New. The queue «AI replied, client silent» shows where the client has not pressed a button under the answer yet.
+Customer Care and the administrator turn on AI processing on the organization card, «Settings» tab, block «AI handling», and only after the client's written consent: fill in «Consent date» and «Basis» (letter or contract number) and press «Turn on AI processing». A new organization that signs in through Smartup for the first time works without AI until consent is recorded. If the client declines, press «Turn off AI processing»: the consent record is kept, both actions are in the audit log. Requests handed over by the assistant are in the «After AI» queue with the handoff reason and also in New. The queue «AI replied, client silent» shows where the client has not pressed a button under the answer yet.
 
 On the right of the request card is the AI assistant block: the handoff reason, the number of replies, the summary marked «AI, not verified» next to the original text, the solutions found with scores and triage suggestions. A request field changes only with «Accept» or «Accept all». Mark a wrong assistant answer with «Mark the answer as wrong» under its message: it goes to «AI answer review». A client message in another language can be translated with «Translate»: only staff see the translation, and it is not a basis for actions with rights, data or payments.
 
@@ -130,13 +130,13 @@ On the right of the request card is the AI assistant block: the handoff reason, 
 
 **Known problem.** A request has a "Known problem" block: "Create known problem" (second line, Customer Care, administrator) carries over the internal title, module and signature and links the request; the public text is written separately on the card, and the client's subject is never copied into it. Any staff member who works on requests can link a request: in the request block, in bulk from the queue (up to 100) or by a rule. New requests with the same error are linked automatically by signature. Showing to clients is enabled only with public text free of phones, emails, TINs and organization names.
 
-**Broadcast and closing.** "Write an update to everyone" on the card: text in your language, machine translations to recipients' languages that you accept or edit, and the number of requests and organizations. Each recipient gets exactly one message, email and Telegram notice. "Close problem" requires a final text and moves open linked requests to "Resolved"; if the problem has a development task with a version, the resolution is "Fixed in version". The development task is linked in the "Development task" block on the card; when its status changes, the problem owner gets a notification to update the problem status.
+**Broadcast and closing.** "Write an update to everyone" on the card: text in your language, machine translations to recipients' languages that you accept or edit, and the number of requests and organizations. Each recipient gets exactly one message, email and Telegram notice. "Close the problem" requires a final text and moves open linked requests to "Resolved"; if the problem has a development task with a version, the resolution is "Fixed in version". The development task is linked in the "Development task" block on the card; when its status changes, the problem owner gets a notification to update the problem status.
 
 **Tez and the problem.** If a request is linked to a shown active problem, Tez replies with its public description without calling the model and hands the request to "After AI" with the reason "known problem". During an "outage" announcement Tez reports the outage and hands the request over with the reason "outage in progress".
 
 **Announcements** (Customer Care, administrator): "Announcements" in the "Clients" group: kind, period of up to 90 days (Tashkent time), audience (everyone, Smartup server, module), text and accepted translations, ending early.
 
-**Solution candidates.** "Candidates" in the "Knowledge" group: solution drafts that AI prepared from closed requests without a solution; similar ones are merged, candidates with more requests and organizations come first. Clients do not see them and suggestions do not find them. On the card: "Turn into a solution draft" (an internal solution with all source requests), "Merge with a solution" by number, "Reject" with a reason. A solution from a candidate is published the usual way, but every "phone", "email", "command" and "code" finding must be checked; editing the text clears the checks. Candidate settings (switch, daily limit, merge thresholds) are on the administrator's "AI assistant" page.
+**Solution candidates.** "Candidates" in the "Knowledge" group: solution drafts that AI prepared from closed requests without a solution; similar ones are merged, candidates with more requests and organizations come first. Clients do not see them and suggestions do not find them. On the card: "Turn into a solution draft" (an internal solution with all source requests), "Merge with a solution" by number, "Reject" with a reason. A solution from a candidate is published the usual way, but every "phone", "email", "command" and "code" finding must be checked; editing the text clears the checks. Candidate settings (switch, daily limit, merge thresholds) are on the administrator's "AI assistant" page, "Candidates" tab.
 
 ## 13. AI staff
 
@@ -150,7 +150,7 @@ The AI staff (Hermes Agent and other internal agents) works with the portal only
 
 **Known problem drafts.** A problem draft (status «AI staff draft») is not shown to clients, its signature is not in effect and requests are only proposed. The second line, Customer Care and the administrator press «Accept draft», then «Link proposed»; an unneeded draft is closed with «Reject draft».
 
-**Signature spikes.** The «Known problems» page has the «Signature spikes» block: one error in requests of several organizations within a short time. «Create known problem» works without the agent too. The administrator sets the threshold and window on the «AI assistant» page in the «Signature spike» block.
+**Signature spikes.** The «Known problems» page has the «Signature spikes» block: one error in requests of several organizations within a short time. «Create known problem» works without the agent too. The administrator sets the threshold and window on the «AI assistant» page, «Spikes» tab, «Signature spike» block.
 
 **Digests.** The «Digests» section in the «Analytics» group: morning digests and other agent materials. Open a digest and press «Reviewed» once you have checked it. If the administrator set the team chat, the portal posts a short message with numbers and request numbers there; the agent's text never goes to the chat.
 
@@ -174,7 +174,7 @@ A client can write in Telegram, WhatsApp, the chat of the portal, the widget or 
 
 **The «Channel» field.** Above the reply to the client the «Channel» field shows where the reply goes: by default it is the channel of the client's last message. An unavailable channel is shown with a reason (the channel is off, the client is unreachable in this channel, the WhatsApp 24-hour window is closed, the request is private and is not posted to the group, the WhatsApp spend limit is reached). «Portal only» is always available: the client sees the reply in the portal and gets an email. A sent reply shows its delivery state: queued, sent, delivered, read, delivery failed. A failed delivery does not lose the reply: the client sees it in the portal.
 
-**Personal chat and Telegram groups.** A client wrote to your personal Telegram: forward their message to the support bot. The bot asks on whose behalf to create the request and sends the number; if the client is not in the list, the request goes to «Unidentified». Files of a forwarded message are not carried over. In a project group a request is created only by an explicit action: the `/ticket` command in reply to the client's message or a mention of the bot. The bot replies in the thread with the request number and posts support replies there. Only the bot speaks on behalf of support in a group: do not give answers on the substance under your own name. Customer Care and the administrator link a group to an organization in the «Telegram groups» section with the «Link» button.
+**Personal chat and Telegram groups.** A client wrote to your personal Telegram: forward their message to the support bot. The bot asks on whose behalf to create the request and sends the number; if the client is not in the list, the request goes to «Unidentified». Files of a forwarded message are not carried over. In a project group a request is created only by an explicit action: the `/ticket` command in reply to the client's message or a mention of the bot. The bot replies in the thread with the request number and posts support replies there. Only the bot speaks on behalf of support in a group: do not give answers on the substance under your own name. Customer Care and the administrator link a group to an organization in «Settings», section «Channels», tab «Telegram groups», with the «Link» button.
 
 **WhatsApp.** A free-form reply goes within 24 hours after the client's last message; the time left is shown above the reply field. When the window is closed, the reply is saved in the request, the client gets a short message that a reply is available and an email, and the reply itself reaches them when they write. Files of a reply are not sent to WhatsApp and stay in the portal.
 

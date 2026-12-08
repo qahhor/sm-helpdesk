@@ -5653,7 +5653,8 @@ src/app/
 | `channel_usage` | `account_id`, `month`, `category`, `count`, `est_cost` | Чтение: `admin` |
 | `agent_availability` | `user_id`, `status` (online, away, offline), `max_live_chats`, `updated_at` | Сотрудники |
 | `visitor_sessions` | `token_hash`, `guest_user_id`, `name`, `contact`, `locale`, `ip_hash`, `expires_at` | Только система |
-| `calls` | `account_id`, `external_call_id` (уникален), `direction`, `client_number`, `extension`, `staff_user_id`, `user_id`, `org_id`, `ticket_id`, `status` (ringing, answered, missed, ended), `started_at`, `answered_at`, `ended_at`, `duration_s`, `recording_ref`, `summary` | Сотрудники. Клиент: нет |
+| `calls` | `account_id`, `external_call_id` (уникален), `direction`, `client_number`, `extension`, `staff_user_id`, `user_id`, `org_id`, `ticket_id`, `status` (ringing, answered, missed, ended), `started_at`, `answered_at`, `ended_at`, `duration_s`, `summary`. Ссылка на запись в отдельной таблице `call_recordings` (уточнение C7, 19.19) | Сотрудники. Клиент: нет |
+| `call_recordings` (уточнение C7, 19.19) | `call_id`, `sealed_url` (ссылка АТС на запись в зашифрованном виде), `received_on`, `delete_after` | Чтение: сотрудники и система, выдача только с записью в журнале аудита. Запись: только система. Клиент: нет |
 | `call_transcripts` | `call_id`, `provider`, `language`, `text`, `created_at` | Сотрудники. Клиент и AI-сотрудник: нет |
 | `staff_extensions` | `user_id`, `extension` | Только `admin` |
 

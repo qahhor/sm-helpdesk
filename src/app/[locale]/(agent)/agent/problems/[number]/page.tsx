@@ -184,243 +184,243 @@ export default async function AgentProblemPage({ params, searchParams }: { param
         </>
       }
     >
-          <AgentDraftBlock
-            number={card.number}
-            isDraft={card.status === 'draft'}
-            canWrite={canWrite}
-            description={card.internalDescription}
-            proposals={card.proposals}
-            labels={{
-              title: s('draft.title'),
-              mark: t('aiStaff.mark'),
-              hint: s('draft.hint'),
-              description: s('draft.description'),
-              proposals: s('draft.proposals'),
-              noProposals: s('draft.noProposals'),
-              accept: s('draft.accept'),
-              linkProposed: s('draft.linkProposed'),
-              linkHint: s('draft.linkHint'),
-              reject: s('draft.reject'),
-              reason: s('draft.reason'),
-            }}
-          />
+      <AgentDraftBlock
+        number={card.number}
+        isDraft={card.status === 'draft'}
+        canWrite={canWrite}
+        description={card.internalDescription}
+        proposals={card.proposals}
+        labels={{
+          title: s('draft.title'),
+          mark: t('aiStaff.mark'),
+          hint: s('draft.hint'),
+          description: s('draft.description'),
+          proposals: s('draft.proposals'),
+          noProposals: s('draft.noProposals'),
+          accept: s('draft.accept'),
+          linkProposed: s('draft.linkProposed'),
+          linkHint: s('draft.linkHint'),
+          reject: s('draft.reject'),
+          reason: s('draft.reason'),
+        }}
+      />
 
-          {tab === 'description' && (
-            <>
-              <Card>
-                <CardContent className="flex flex-col gap-3 pt-6">
-                  {canWrite ? (
-                    <form action={saveProblemAction} className="flex flex-col gap-2">
-                      {hidden}
-                      <Label htmlFor="problem-title">{s('internalTitle')}</Label>
-                      <Input id="problem-title" name="internalTitle" required maxLength={200} defaultValue={card.internalTitle} aria-describedby="problem-title-hint" />
-                      <p id="problem-title-hint" className="text-xs text-muted-foreground">
-                        {s('internalTitleHint')}
-                      </p>
-                      <Label htmlFor="problem-module">{s('fields.module')}</Label>
-                      <Select id="problem-module" name="moduleId" defaultValue={card.moduleId ?? ''}>
-                        <option value="">{s('fields.noModule')}</option>
-                        {modules.map((m) => (
-                          <option key={m.moduleId} value={m.moduleId}>
-                            {m.name}
+      {tab === 'description' && (
+        <>
+          <Card>
+            <CardContent className="flex flex-col gap-3 pt-6">
+              {canWrite ? (
+                <form action={saveProblemAction} className="flex flex-col gap-2">
+                  {hidden}
+                  <Label htmlFor="problem-title">{s('internalTitle')}</Label>
+                  <Input id="problem-title" name="internalTitle" required maxLength={200} defaultValue={card.internalTitle} aria-describedby="problem-title-hint" />
+                  <p id="problem-title-hint" className="text-xs text-muted-foreground">
+                    {s('internalTitleHint')}
+                  </p>
+                  <Label htmlFor="problem-module">{s('fields.module')}</Label>
+                  <Select id="problem-module" name="moduleId" defaultValue={card.moduleId ?? ''}>
+                    <option value="">{s('fields.noModule')}</option>
+                    {modules.map((m) => (
+                      <option key={m.moduleId} value={m.moduleId}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Label htmlFor="problem-workaround">{s('fields.workaround')}</Label>
+                  <Input id="problem-workaround" name="workaroundNumber" inputMode="numeric" pattern="[0-9]*" maxLength={9} defaultValue={card.workaround ? String(card.workaround.number) : ''} aria-describedby="problem-workaround-hint" />
+                  <p id="problem-workaround-hint" className="text-xs text-muted-foreground">
+                    {s('fields.workaroundHint')}
+                  </p>
+                  <Button type="submit" className="self-start">
+                    {s('save')}
+                  </Button>
+                </form>
+              ) : (
+                card.workaround && (
+                  <p>
+                    {s('fields.workaround')}: {card.workaround.number}
+                  </p>
+                )
+              )}
+              {canWrite && card.status !== 'draft' && (
+                <div className="flex flex-wrap items-end gap-3">
+                  <form action={problemStatusAction} className="flex flex-wrap items-end gap-2">
+                    {hidden}
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="problem-status">{s('fields.status')}</Label>
+                      <Select id="problem-status" name="status" defaultValue={card.status}>
+                        {SETTABLE_PROBLEM_STATUSES.map((value) => (
+                          <option key={value} value={value}>
+                            {s(`statuses.${value}`)}
                           </option>
                         ))}
                       </Select>
-                      <Label htmlFor="problem-workaround">{s('fields.workaround')}</Label>
-                      <Input id="problem-workaround" name="workaroundNumber" inputMode="numeric" pattern="[0-9]*" maxLength={9} defaultValue={card.workaround ? String(card.workaround.number) : ''} aria-describedby="problem-workaround-hint" />
-                      <p id="problem-workaround-hint" className="text-xs text-muted-foreground">
-                        {s('fields.workaroundHint')}
-                      </p>
-                      <Button type="submit" className="self-start">
-                        {s('save')}
+                    </div>
+                    <Button type="submit" variant="secondary">
+                      {s('changeStatus')}
+                    </Button>
+                  </form>
+                  <form action={problemShownAction} className="flex flex-col gap-1">
+                    {hidden}
+                    <input type="hidden" name="shown" value={card.showToClients ? 'false' : 'true'} />
+                    <Button type="submit" variant="secondary" aria-describedby="problem-show-hint">
+                      {card.showToClients ? s('hide') : s('show')}
+                    </Button>
+                    <p id="problem-show-hint" className="text-xs text-muted-foreground">
+                      {s('fields.showHint')}
+                    </p>
+                  </form>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+          {LOCALES.map((lang) => {
+            const text = card.translations.find((x) => x.locale === lang);
+            return (
+              <Card key={lang} data-locale={lang}>
+                <CardHeader>
+                  <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+                    {s('public.title', { locale: lang.toUpperCase() })}
+                    {lang === card.sourceLocale && <StatusLabel tone="gray">{s('public.original')}</StatusLabel>}
+                    {text?.isMachine && <StatusLabel tone={text.accepted ? 'green' : 'blue'}>{text.accepted ? s('public.accepted') : s('public.machine')}</StatusLabel>}
+                  </h2>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2" lang={lang}>
+                  {text?.isMachine && !text.accepted && <p className="text-sm text-secondary-foreground">{s('public.notAccepted')}</p>}
+                  {canWrite ? (
+                    <form action={problemTranslationAction} className="flex flex-col gap-2">
+                      {hidden}
+                      <input type="hidden" name="locale" value={lang} />
+                      <p className="text-xs text-muted-foreground">{s('public.hint')}</p>
+                      <Label htmlFor={`public-title-${lang}`}>{s('public.publicTitle')}</Label>
+                      <Input id={`public-title-${lang}`} name="publicTitle" maxLength={200} defaultValue={text?.publicTitle ?? ''} />
+                      <Label htmlFor={`public-body-${lang}`}>{s('public.publicBody')}</Label>
+                      <Textarea id={`public-body-${lang}`} name="publicBody" rows={4} maxLength={5000} defaultValue={text?.publicBody ?? ''} />
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="submit" variant="secondary" size="small">
+                          {s('public.save')}
+                        </Button>
+                        {text?.isMachine && !text.accepted && (
+                          <Button type="submit" size="small" name="accept" value="true">
+                            {s('public.accept')}
+                          </Button>
+                        )}
+                      </div>
+                    </form>
+                  ) : text ? (
+                    <>
+                      <p className="break-words font-semibold">{text.publicTitle}</p>
+                      <p className="whitespace-pre-wrap break-words">{text.publicBody}</p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-secondary-foreground">{s('public.empty')}</p>
+                  )}
+                  {canWrite && lang !== card.sourceLocale && (
+                    <form action={requestTranslationAction}>
+                      {hidden}
+                      <input type="hidden" name="locale" value={lang} />
+                      <Button type="submit" variant="ghost" size="small">
+                        {s('public.translate')}
                       </Button>
                     </form>
-                  ) : (
-                    card.workaround && (
-                      <p>
-                        {s('fields.workaround')}: {card.workaround.number}
-                      </p>
-                    )
-                  )}
-                  {canWrite && card.status !== 'draft' && (
-                    <div className="flex flex-wrap items-end gap-3">
-                      <form action={problemStatusAction} className="flex flex-wrap items-end gap-2">
-                        {hidden}
-                        <div className="flex flex-col gap-1">
-                          <Label htmlFor="problem-status">{s('fields.status')}</Label>
-                          <Select id="problem-status" name="status" defaultValue={card.status}>
-                            {SETTABLE_PROBLEM_STATUSES.map((value) => (
-                              <option key={value} value={value}>
-                                {s(`statuses.${value}`)}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                        <Button type="submit" variant="secondary">
-                          {s('changeStatus')}
-                        </Button>
-                      </form>
-                      <form action={problemShownAction} className="flex flex-col gap-1">
-                        {hidden}
-                        <input type="hidden" name="shown" value={card.showToClients ? 'false' : 'true'} />
-                        <Button type="submit" variant="secondary" aria-describedby="problem-show-hint">
-                          {card.showToClients ? s('hide') : s('show')}
-                        </Button>
-                        <p id="problem-show-hint" className="text-xs text-muted-foreground">
-                          {s('fields.showHint')}
-                        </p>
-                      </form>
-                    </div>
                   )}
                 </CardContent>
               </Card>
-              {LOCALES.map((lang) => {
-                const text = card.translations.find((x) => x.locale === lang);
-                return (
-                  <Card key={lang} data-locale={lang}>
-                    <CardHeader>
-                      <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-                        {s('public.title', { locale: lang.toUpperCase() })}
-                        {lang === card.sourceLocale && <StatusLabel tone="gray">{s('public.original')}</StatusLabel>}
-                        {text?.isMachine && <StatusLabel tone={text.accepted ? 'green' : 'blue'}>{text.accepted ? s('public.accepted') : s('public.machine')}</StatusLabel>}
-                      </h2>
-                    </CardHeader>
-                    <CardContent className="flex flex-col gap-2" lang={lang}>
-                      {text?.isMachine && !text.accepted && <p className="text-sm text-secondary-foreground">{s('public.notAccepted')}</p>}
-                      {canWrite ? (
-                        <form action={problemTranslationAction} className="flex flex-col gap-2">
-                          {hidden}
-                          <input type="hidden" name="locale" value={lang} />
-                          <p className="text-xs text-muted-foreground">{s('public.hint')}</p>
-                          <Label htmlFor={`public-title-${lang}`}>{s('public.publicTitle')}</Label>
-                          <Input id={`public-title-${lang}`} name="publicTitle" maxLength={200} defaultValue={text?.publicTitle ?? ''} />
-                          <Label htmlFor={`public-body-${lang}`}>{s('public.publicBody')}</Label>
-                          <Textarea id={`public-body-${lang}`} name="publicBody" rows={4} maxLength={5000} defaultValue={text?.publicBody ?? ''} />
-                          <div className="flex flex-wrap gap-2">
-                            <Button type="submit" variant="secondary" size="small">
-                              {s('public.save')}
-                            </Button>
-                            {text?.isMachine && !text.accepted && (
-                              <Button type="submit" size="small" name="accept" value="true">
-                                {s('public.accept')}
-                              </Button>
-                            )}
-                          </div>
-                        </form>
-                      ) : text ? (
-                        <>
-                          <p className="break-words font-semibold">{text.publicTitle}</p>
-                          <p className="whitespace-pre-wrap break-words">{text.publicBody}</p>
-                        </>
-                      ) : (
-                        <p className="text-sm text-secondary-foreground">{s('public.empty')}</p>
-                      )}
-                      {canWrite && lang !== card.sourceLocale && (
-                        <form action={requestTranslationAction}>
-                          {hidden}
-                          <input type="hidden" name="locale" value={lang} />
-                          <Button type="submit" variant="ghost" size="small">
-                            {s('public.translate')}
-                          </Button>
-                        </form>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </>
-          )}
+            );
+          })}
+        </>
+      )}
 
-          {tab === 'tickets' && (
-            <Card className="overflow-x-auto">
-              {card.tickets.length === 0 ? (
-                <CardContent className="pt-6 text-sm text-secondary-foreground">{s('tickets.none')}</CardContent>
-              ) : (
-                <table className="w-full text-sm" aria-label={s('tabs.tickets', { count: card.ticketCount })} data-testid="problem-tickets">
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
-                      {(['number', 'title', 'status', 'org', 'created'] as const).map((column) => (
-                        <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
-                          {s(`tickets.${column}`)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {card.tickets.map((row) => (
-                      <tr key={row.number} className="border-b border-border align-top last:border-b-0">
-                        <td className="whitespace-nowrap px-3 py-3">
-                          <TicketRef number={row.number} />
-                        </td>
-                        <td className="break-words px-3 py-3">{row.title}</td>
-                        <td className="px-3 py-3">{ts(`statuses.${row.status}`)}</td>
-                        <td className="px-3 py-3">{row.orgName}</td>
-                        <td className="whitespace-nowrap px-3 py-3">{when(row.createdOn)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </Card>
-          )}
-
-          {tab === 'updates' && (
-            <>
-              {canWrite && (
-                <div className="grid gap-4 laptop:grid-cols-2">
-                  {(['update', 'closing'] as const).map((kind) => (
-                    <Card key={kind}>
-                      <CardHeader>
-                        <h2 className="text-lg font-semibold">{kind === 'closing' ? s('broadcast.closeTitle') : s('broadcast.title')}</h2>
-                      </CardHeader>
-                      <CardContent>
-                        <form action={prepareBroadcastAction} className="flex flex-col gap-2" data-broadcast-form={kind}>
-                          {hidden}
-                          <input type="hidden" name="kind" value={kind} />
-                          <input type="hidden" name="locale" value={locale} />
-                          <Label htmlFor={`broadcast-body-${kind}`}>{kind === 'closing' ? s('broadcast.closeBody') : s('broadcast.body')}</Label>
-                          <Textarea id={`broadcast-body-${kind}`} name="body" required rows={4} maxLength={5000} aria-describedby={`broadcast-body-${kind}-hint`} />
-                          <p id={`broadcast-body-${kind}-hint`} className="text-xs text-muted-foreground">
-                            {s('public.hint')}
-                          </p>
-                          <Button type="submit" variant={kind === 'closing' ? 'secondary' : 'primary'} className="self-start">
-                            {kind === 'closing' ? s('broadcast.prepareClose') : s('broadcast.prepare')}
-                          </Button>
-                        </form>
-                      </CardContent>
-                    </Card>
+      {tab === 'tickets' && (
+        <Card className="overflow-x-auto">
+          {card.tickets.length === 0 ? (
+            <CardContent className="pt-6 text-sm text-secondary-foreground">{s('tickets.none')}</CardContent>
+          ) : (
+            <table className="w-full text-sm" aria-label={s('tabs.tickets', { count: card.ticketCount })} data-testid="problem-tickets">
+              <thead>
+                <tr className="border-b border-border text-muted-foreground">
+                  {(['number', 'title', 'status', 'org', 'created'] as const).map((column) => (
+                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                      {s(`tickets.${column}`)}
+                    </th>
                   ))}
-                </div>
-              )}
-              <Card>
-                {updates.length === 0 ? (
-                  <CardContent className="pt-6 text-sm text-secondary-foreground">{s('updates.none')}</CardContent>
-                ) : (
-                  <CardContent className="pt-6">
-                    <ul className="flex flex-col gap-3" data-testid="problem-updates">
-                      {updates.map((u) => (
-                        <li key={u.broadcastId} className="flex flex-col gap-1 border-b border-border pb-3 last:border-b-0">
-                          <p className="flex flex-wrap items-center gap-2 text-sm">
-                            <StatusLabel tone={u.status === 'done' ? 'green' : u.status === 'partial' ? 'orange' : 'blue'}>{s(`broadcast.statuses.${u.status}`)}</StatusLabel>
-                            <span>{u.kind === 'closing' ? s('broadcast.closeTitle') : s('broadcast.title')}</span>
-                            <span className="text-secondary-foreground">{when(u.confirmedOn ?? u.createdOn)}</span>
-                            <span className="text-secondary-foreground">{authors.get(u.authorId) ?? ''}</span>
-                          </p>
-                          <p className="text-sm tabular-nums">{s('broadcast.delivered', { delivered: u.deliveredCount, tickets: u.recipientsCount, orgs: u.orgCount })}</p>
-                          {u.status === 'partial' && (
-                            <p className="text-sm tabular-nums text-secondary-foreground" data-testid="broadcast-undelivered">
-                              {s('broadcast.undelivered', { failed: u.failedCount })}
-                            </p>
-                          )}
-                          <p className="whitespace-pre-wrap break-words text-sm">{u.body}</p>
-                        </li>
-                      ))}
-                    </ul>
-                  </CardContent>
-                )}
-              </Card>
-            </>
+                </tr>
+              </thead>
+              <tbody>
+                {card.tickets.map((row) => (
+                  <tr key={row.number} className="border-b border-border align-top last:border-b-0">
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <TicketRef number={row.number} />
+                    </td>
+                    <td className="break-words px-3 py-3">{row.title}</td>
+                    <td className="px-3 py-3">{ts(`statuses.${row.status}`)}</td>
+                    <td className="px-3 py-3">{row.orgName}</td>
+                    <td className="whitespace-nowrap px-3 py-3">{when(row.createdOn)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
+        </Card>
+      )}
+
+      {tab === 'updates' && (
+        <>
+          {canWrite && (
+            <div className="grid gap-4 laptop:grid-cols-2">
+              {(['update', 'closing'] as const).map((kind) => (
+                <Card key={kind}>
+                  <CardHeader>
+                    <h2 className="text-lg font-semibold">{kind === 'closing' ? s('broadcast.closeTitle') : s('broadcast.title')}</h2>
+                  </CardHeader>
+                  <CardContent>
+                    <form action={prepareBroadcastAction} className="flex flex-col gap-2" data-broadcast-form={kind}>
+                      {hidden}
+                      <input type="hidden" name="kind" value={kind} />
+                      <input type="hidden" name="locale" value={locale} />
+                      <Label htmlFor={`broadcast-body-${kind}`}>{kind === 'closing' ? s('broadcast.closeBody') : s('broadcast.body')}</Label>
+                      <Textarea id={`broadcast-body-${kind}`} name="body" required rows={4} maxLength={5000} aria-describedby={`broadcast-body-${kind}-hint`} />
+                      <p id={`broadcast-body-${kind}-hint`} className="text-xs text-muted-foreground">
+                        {s('public.hint')}
+                      </p>
+                      <Button type="submit" variant={kind === 'closing' ? 'secondary' : 'primary'} className="self-start">
+                        {kind === 'closing' ? s('broadcast.prepareClose') : s('broadcast.prepare')}
+                      </Button>
+                    </form>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+          <Card>
+            {updates.length === 0 ? (
+              <CardContent className="pt-6 text-sm text-secondary-foreground">{s('updates.none')}</CardContent>
+            ) : (
+              <CardContent className="pt-6">
+                <ul className="flex flex-col gap-3" data-testid="problem-updates">
+                  {updates.map((u) => (
+                    <li key={u.broadcastId} className="flex flex-col gap-1 border-b border-border pb-3 last:border-b-0">
+                      <p className="flex flex-wrap items-center gap-2 text-sm">
+                        <StatusLabel tone={u.status === 'done' ? 'green' : u.status === 'partial' ? 'orange' : 'blue'}>{s(`broadcast.statuses.${u.status}`)}</StatusLabel>
+                        <span>{u.kind === 'closing' ? s('broadcast.closeTitle') : s('broadcast.title')}</span>
+                        <span className="text-secondary-foreground">{when(u.confirmedOn ?? u.createdOn)}</span>
+                        <span className="text-secondary-foreground">{authors.get(u.authorId) ?? ''}</span>
+                      </p>
+                      <p className="text-sm tabular-nums">{s('broadcast.delivered', { delivered: u.deliveredCount, tickets: u.recipientsCount, orgs: u.orgCount })}</p>
+                      {u.status === 'partial' && (
+                        <p className="text-sm tabular-nums text-secondary-foreground" data-testid="broadcast-undelivered">
+                          {s('broadcast.undelivered', { failed: u.failedCount })}
+                        </p>
+                      )}
+                      <p className="whitespace-pre-wrap break-words text-sm">{u.body}</p>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            )}
+          </Card>
+        </>
+      )}
     </RecordPage>
   );
 }

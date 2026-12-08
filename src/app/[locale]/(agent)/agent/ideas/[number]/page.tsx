@@ -149,233 +149,232 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
         </>
       }
     >
+      <div className="grid grid-cols-1 gap-4">
+        {original && (
+          <Card>
+            <CardHeader>
+              <h2 className="text-lg font-semibold">{s('original', { locale: original.locale.toUpperCase() })}</h2>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2" lang={original.locale}>
+              <p className="break-words font-semibold" data-testid="agent-idea-title">
+                {original.title}
+              </p>
+              <p className="whitespace-pre-wrap break-words" data-testid="agent-idea-body">
+                {original.body}
+              </p>
+            </CardContent>
+          </Card>
+        )}
+        {translations.map((text) => (
+          <Card key={text.locale}>
+            <CardHeader>
+              <h2 className="text-lg font-semibold">
+                {s('translation', { locale: text.locale.toUpperCase() })} <StatusLabel tone={text.status === 'reviewed' ? 'green' : text.status === 'machine' ? 'blue' : 'danger'}>{s(`textStatuses.${text.status}`)}</StatusLabel>
+              </h2>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2" lang={text.locale}>
+              {card.canModerate && !pending && card.status !== 'declined' && card.status !== 'merged' ? (
+                <form action={reviewTranslationAction} className="flex flex-col gap-2">
+                  <input type="hidden" name="number" value={card.number} />
+                  <input type="hidden" name="locale" value={text.locale} />
+                  <Label htmlFor={`tr-title-${text.locale}`}>{s('fields.title')}</Label>
+                  <Input id={`tr-title-${text.locale}`} name="title" required maxLength={IDEA_TITLE_MAX * 2} defaultValue={text.title} />
+                  <Label htmlFor={`tr-body-${text.locale}`}>{s('fields.body')}</Label>
+                  <Textarea id={`tr-body-${text.locale}`} name="body" required rows={6} maxLength={IDEA_BODY_MAX * 2} defaultValue={text.body} />
+                  <Button type="submit" variant="secondary" size="small" className="self-start">
+                    {s('actions.reviewTranslation')}
+                  </Button>
+                </form>
+              ) : (
+                <>
+                  <p className="break-words font-semibold">{text.title}</p>
+                  <p className="whitespace-pre-wrap break-words">{text.body}</p>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        ))}
+        {missing.length > 0 && !pending && <p className="text-sm text-secondary-foreground">{s('noTranslation', { locales: missing.map((l) => l.toUpperCase()).join(', ') })}</p>}
+      </div>
 
-        <div className="grid grid-cols-1 gap-4">
-          {original && (
-            <Card>
-              <CardHeader>
-                <h2 className="text-lg font-semibold">{s('original', { locale: original.locale.toUpperCase() })}</h2>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2" lang={original.locale}>
-                <p className="break-words font-semibold" data-testid="agent-idea-title">
-                  {original.title}
-                </p>
-                <p className="whitespace-pre-wrap break-words" data-testid="agent-idea-body">
-                  {original.body}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-          {translations.map((text) => (
-            <Card key={text.locale}>
-              <CardHeader>
-                <h2 className="text-lg font-semibold">
-                  {s('translation', { locale: text.locale.toUpperCase() })} <StatusLabel tone={text.status === 'reviewed' ? 'green' : text.status === 'machine' ? 'blue' : 'danger'}>{s(`textStatuses.${text.status}`)}</StatusLabel>
-                </h2>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2" lang={text.locale}>
-                {card.canModerate && !pending && card.status !== 'declined' && card.status !== 'merged' ? (
-                  <form action={reviewTranslationAction} className="flex flex-col gap-2">
-                    <input type="hidden" name="number" value={card.number} />
-                    <input type="hidden" name="locale" value={text.locale} />
-                    <Label htmlFor={`tr-title-${text.locale}`}>{s('fields.title')}</Label>
-                    <Input id={`tr-title-${text.locale}`} name="title" required maxLength={IDEA_TITLE_MAX * 2} defaultValue={text.title} />
-                    <Label htmlFor={`tr-body-${text.locale}`}>{s('fields.body')}</Label>
-                    <Textarea id={`tr-body-${text.locale}`} name="body" required rows={6} maxLength={IDEA_BODY_MAX * 2} defaultValue={text.body} />
-                    <Button type="submit" variant="secondary" size="small" className="self-start">
-                      {s('actions.reviewTranslation')}
-                    </Button>
-                  </form>
+      {card.attachments.length > 0 && (
+        <Card>
+          <CardHeader>
+            <h2 className="text-lg font-semibold">{s('images')}</h2>
+          </CardHeader>
+          <CardContent>
+            <ul className="flex flex-col gap-1">
+              {card.attachments.map((file) => (
+                <li key={file.attachmentId}>
+                  {file.scanStatus === 'clean' ? (
+                    <a href={`/${locale}/agent/ideas/${card.number}/files/${file.attachmentId}`} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">
+                      {file.fileName}
+                    </a>
+                  ) : (
+                    <span>
+                      {file.fileName} ({s(`scan.${file.scanStatus}`)})
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {card.breakdown && (
+        <Card>
+          <CardHeader>
+            <h2 className="text-lg font-semibold">{s('breakdown.title')}</h2>
+            <p className="text-sm text-secondary-foreground">{s('breakdown.intro')}</p>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3 overflow-x-auto">
+            <p className="text-sm" data-testid="breakdown-categories">
+              {(['A', 'B', 'C', 'D'] as const).map((c) => `${c}: ${card.breakdown?.categories[c] ?? 0}`).join(' · ')} · {s('breakdown.none')}: {card.breakdown.categories.none}
+            </p>
+            {card.breakdown.orgs.length > 0 && (
+              <table className="w-full text-sm" data-testid="breakdown-orgs">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground">
+                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                      {s('breakdown.org')}
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                      {s('breakdown.category')}
+                    </th>
+                    <th scope="col" className="px-3 py-2 text-start font-medium">
+                      {s('breakdown.votes')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {card.breakdown.orgs.map((row) => (
+                    <tr key={row.orgId} className="border-b border-border last:border-b-0">
+                      <th scope="row" className="px-3 py-2 text-start font-normal">
+                        {row.name}
+                      </th>
+                      <td className="px-3 py-2">{row.category ?? s('breakdown.none')}</td>
+                      <td className="px-3 py-2 tabular-nums">{row.votes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+
+      {card.canModerate && (
+        <Card>
+          <CardHeader>
+            <h2 className="text-lg font-semibold">{s('actions.title')}</h2>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-6">
+            {card.transitions.includes('open') && (
+              <form action={publishIdeaAction} className="flex flex-col gap-2">
+                <input type="hidden" name="number" value={card.number} />
+                {blocking.length > 0 && !card.findingsChecked && (
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" name="findingsChecked" className="size-4 accent-primary" />
+                    <span>{s('actions.findingsChecked')}</span>
+                  </label>
+                )}
+                <Button type="submit" className="self-start">
+                  {s('actions.publish')}
+                </Button>
+              </form>
+            )}
+            {pending && original && (
+              <form action={editIdeaAction} className="flex flex-col gap-2">
+                <input type="hidden" name="number" value={card.number} />
+                <Label htmlFor="edit-title">{s('fields.title')}</Label>
+                <Input id="edit-title" name="title" required maxLength={IDEA_TITLE_MAX} defaultValue={original.title} />
+                <Label htmlFor="edit-body">{s('fields.body')}</Label>
+                <Textarea id="edit-body" name="body" required rows={6} maxLength={IDEA_BODY_MAX} defaultValue={original.body} />
+                <Label htmlFor="edit-module">{s('filters.module')}</Label>
+                <Select id="edit-module" name="moduleId" defaultValue={card.moduleId ?? ''}>
+                  <option value="">{s('filters.any')}</option>
+                  {modules.map((m) => (
+                    <option key={m.moduleId} value={m.moduleId}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button type="submit" variant="secondary" className="self-start">
+                  {s('actions.edit')}
+                </Button>
+              </form>
+            )}
+            {card.transitions.includes('merged') && (
+              <form action={mergeIdeaAction} className="flex flex-col gap-2">
+                <input type="hidden" name="number" value={card.number} />
+                <Label htmlFor="merge-into">{s('actions.mergeInto')}</Label>
+                <Input id="merge-into" name="into" required placeholder="I-204" />
+                <Button type="submit" variant="secondary" className="self-start">
+                  {s('actions.merge')}
+                </Button>
+              </form>
+            )}
+            {card.status === 'selected' && !card.devTask && (
+              <form action={sendIdeaToDevelopmentAction} className="flex flex-col gap-2" data-testid="idea-send-dev">
+                <input type="hidden" name="number" value={card.number} />
+                <p className="font-semibold">{s('dev.send')}</p>
+                {trackerMode === 'manual' ? (
+                  <>
+                    <Label htmlFor="dev-ref">{s('dev.ref')}</Label>
+                    <Input id="dev-ref" name="externalId" required maxLength={DEV_TASK_REF_MAX} placeholder="DEV-501" />
+                    <Label htmlFor="dev-url">{s('dev.url')}</Label>
+                    <Input id="dev-url" name="url" type="url" required maxLength={DEV_TASK_URL_MAX} placeholder="https://" />
+                    <Label htmlFor="dev-title">{s('dev.taskTitle')}</Label>
+                    <Input id="dev-title" name="title" required maxLength={DEV_TASK_TITLE_MAX} defaultValue={original?.title.slice(0, DEV_TASK_TITLE_MAX) ?? ''} />
+                  </>
                 ) : (
                   <>
-                    <p className="break-words font-semibold">{text.title}</p>
-                    <p className="whitespace-pre-wrap break-words">{text.body}</p>
+                    <p className="text-sm text-secondary-foreground">{s('dev.apiHint')}</p>
+                    <Label htmlFor="dev-ref">{s('dev.refOptional')}</Label>
+                    <Input id="dev-ref" name="externalId" maxLength={DEV_TASK_REF_MAX} />
                   </>
                 )}
-              </CardContent>
-            </Card>
-          ))}
-          {missing.length > 0 && !pending && <p className="text-sm text-secondary-foreground">{s('noTranslation', { locales: missing.map((l) => l.toUpperCase()).join(', ') })}</p>}
-        </div>
+                <Button type="submit" className="self-start">
+                  {s('dev.submit')}
+                </Button>
+              </form>
+            )}
+            {card.transitions.includes('released') && (
+              <form action={releaseIdeaAction} className="flex flex-col gap-2" data-testid="idea-release">
+                <input type="hidden" name="number" value={card.number} />
+                <p className="font-semibold">{s('dev.release')}</p>
+                <Label htmlFor="release-version">{s('dev.releaseVersion')}</Label>
+                <Input id="release-version" name="version" required maxLength={RELEASE_VERSION_MAX} defaultValue={card.devTask?.version ?? ''} />
+                <Label htmlFor="release-date">{s('dev.releaseDate')}</Label>
+                <Input id="release-date" name="releasedOn" type="date" required defaultValue={today} />
+                <Button type="submit" className="self-start">
+                  {s('dev.releaseSubmit')}
+                </Button>
+              </form>
+            )}
+            {card.transitions.includes('declined') && (
+              <form action={declineIdeaAction} className="flex flex-col gap-2">
+                <input type="hidden" name="number" value={card.number} />
+                <Label htmlFor="decline-reason">{s('actions.declineReason')}</Label>
+                <Textarea id="decline-reason" name="reason" required rows={3} maxLength={DECLINE_REASON_MAX} />
+                <Button type="submit" variant="secondary" className="self-start">
+                  {s('actions.decline')}
+                </Button>
+              </form>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
-        {card.attachments.length > 0 && (
-          <Card>
-            <CardHeader>
-              <h2 className="text-lg font-semibold">{s('images')}</h2>
-            </CardHeader>
-            <CardContent>
-              <ul className="flex flex-col gap-1">
-                {card.attachments.map((file) => (
-                  <li key={file.attachmentId}>
-                    {file.scanStatus === 'clean' ? (
-                      <a href={`/${locale}/agent/ideas/${card.number}/files/${file.attachmentId}`} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">
-                        {file.fileName}
-                      </a>
-                    ) : (
-                      <span>
-                        {file.fileName} ({s(`scan.${file.scanStatus}`)})
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-        )}
-
-        {card.breakdown && (
-          <Card>
-            <CardHeader>
-              <h2 className="text-lg font-semibold">{s('breakdown.title')}</h2>
-              <p className="text-sm text-secondary-foreground">{s('breakdown.intro')}</p>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 overflow-x-auto">
-              <p className="text-sm" data-testid="breakdown-categories">
-                {(['A', 'B', 'C', 'D'] as const).map((c) => `${c}: ${card.breakdown?.categories[c] ?? 0}`).join(' · ')} · {s('breakdown.none')}: {card.breakdown.categories.none}
-              </p>
-              {card.breakdown.orgs.length > 0 && (
-                <table className="w-full text-sm" data-testid="breakdown-orgs">
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
-                      <th scope="col" className="px-3 py-2 text-start font-medium">
-                        {s('breakdown.org')}
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-start font-medium">
-                        {s('breakdown.category')}
-                      </th>
-                      <th scope="col" className="px-3 py-2 text-start font-medium">
-                        {s('breakdown.votes')}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {card.breakdown.orgs.map((row) => (
-                      <tr key={row.orgId} className="border-b border-border last:border-b-0">
-                        <th scope="row" className="px-3 py-2 text-start font-normal">
-                          {row.name}
-                        </th>
-                        <td className="px-3 py-2">{row.category ?? s('breakdown.none')}</td>
-                        <td className="px-3 py-2 tabular-nums">{row.votes}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-
-        {card.canModerate && (
-          <Card>
-            <CardHeader>
-              <h2 className="text-lg font-semibold">{s('actions.title')}</h2>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-6">
-              {card.transitions.includes('open') && (
-                <form action={publishIdeaAction} className="flex flex-col gap-2">
-                  <input type="hidden" name="number" value={card.number} />
-                  {blocking.length > 0 && !card.findingsChecked && (
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" name="findingsChecked" className="size-4 accent-primary" />
-                      <span>{s('actions.findingsChecked')}</span>
-                    </label>
-                  )}
-                  <Button type="submit" className="self-start">
-                    {s('actions.publish')}
-                  </Button>
-                </form>
-              )}
-              {pending && original && (
-                <form action={editIdeaAction} className="flex flex-col gap-2">
-                  <input type="hidden" name="number" value={card.number} />
-                  <Label htmlFor="edit-title">{s('fields.title')}</Label>
-                  <Input id="edit-title" name="title" required maxLength={IDEA_TITLE_MAX} defaultValue={original.title} />
-                  <Label htmlFor="edit-body">{s('fields.body')}</Label>
-                  <Textarea id="edit-body" name="body" required rows={6} maxLength={IDEA_BODY_MAX} defaultValue={original.body} />
-                  <Label htmlFor="edit-module">{s('filters.module')}</Label>
-                  <Select id="edit-module" name="moduleId" defaultValue={card.moduleId ?? ''}>
-                    <option value="">{s('filters.any')}</option>
-                    {modules.map((m) => (
-                      <option key={m.moduleId} value={m.moduleId}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Button type="submit" variant="secondary" className="self-start">
-                    {s('actions.edit')}
-                  </Button>
-                </form>
-              )}
-              {card.transitions.includes('merged') && (
-                <form action={mergeIdeaAction} className="flex flex-col gap-2">
-                  <input type="hidden" name="number" value={card.number} />
-                  <Label htmlFor="merge-into">{s('actions.mergeInto')}</Label>
-                  <Input id="merge-into" name="into" required placeholder="I-204" />
-                  <Button type="submit" variant="secondary" className="self-start">
-                    {s('actions.merge')}
-                  </Button>
-                </form>
-              )}
-              {card.status === 'selected' && !card.devTask && (
-                <form action={sendIdeaToDevelopmentAction} className="flex flex-col gap-2" data-testid="idea-send-dev">
-                  <input type="hidden" name="number" value={card.number} />
-                  <p className="font-semibold">{s('dev.send')}</p>
-                  {trackerMode === 'manual' ? (
-                    <>
-                      <Label htmlFor="dev-ref">{s('dev.ref')}</Label>
-                      <Input id="dev-ref" name="externalId" required maxLength={DEV_TASK_REF_MAX} placeholder="DEV-501" />
-                      <Label htmlFor="dev-url">{s('dev.url')}</Label>
-                      <Input id="dev-url" name="url" type="url" required maxLength={DEV_TASK_URL_MAX} placeholder="https://" />
-                      <Label htmlFor="dev-title">{s('dev.taskTitle')}</Label>
-                      <Input id="dev-title" name="title" required maxLength={DEV_TASK_TITLE_MAX} defaultValue={original?.title.slice(0, DEV_TASK_TITLE_MAX) ?? ''} />
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm text-secondary-foreground">{s('dev.apiHint')}</p>
-                      <Label htmlFor="dev-ref">{s('dev.refOptional')}</Label>
-                      <Input id="dev-ref" name="externalId" maxLength={DEV_TASK_REF_MAX} />
-                    </>
-                  )}
-                  <Button type="submit" className="self-start">
-                    {s('dev.submit')}
-                  </Button>
-                </form>
-              )}
-              {card.transitions.includes('released') && (
-                <form action={releaseIdeaAction} className="flex flex-col gap-2" data-testid="idea-release">
-                  <input type="hidden" name="number" value={card.number} />
-                  <p className="font-semibold">{s('dev.release')}</p>
-                  <Label htmlFor="release-version">{s('dev.releaseVersion')}</Label>
-                  <Input id="release-version" name="version" required maxLength={RELEASE_VERSION_MAX} defaultValue={card.devTask?.version ?? ''} />
-                  <Label htmlFor="release-date">{s('dev.releaseDate')}</Label>
-                  <Input id="release-date" name="releasedOn" type="date" required defaultValue={today} />
-                  <Button type="submit" className="self-start">
-                    {s('dev.releaseSubmit')}
-                  </Button>
-                </form>
-              )}
-              {card.transitions.includes('declined') && (
-                <form action={declineIdeaAction} className="flex flex-col gap-2">
-                  <input type="hidden" name="number" value={card.number} />
-                  <Label htmlFor="decline-reason">{s('actions.declineReason')}</Label>
-                  <Textarea id="decline-reason" name="reason" required rows={3} maxLength={DECLINE_REASON_MAX} />
-                  <Button type="submit" variant="secondary" className="self-start">
-                    {s('actions.decline')}
-                  </Button>
-                </form>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        <StaffComments
-          actor={staff.actor}
-          number={card.number}
-          after={firstParam(search.after)}
-          canModerate={card.canModerate}
-          canReply={card.status !== 'pending_review' && card.status !== 'declined' && card.status !== 'merged'}
-        />
+      <StaffComments
+        actor={staff.actor}
+        number={card.number}
+        after={firstParam(search.after)}
+        canModerate={card.canModerate}
+        canReply={card.status !== 'pending_review' && card.status !== 'declined' && card.status !== 'merged'}
+      />
     </RecordPage>
   );
 }

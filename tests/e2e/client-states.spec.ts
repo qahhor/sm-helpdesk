@@ -1,5 +1,6 @@
 import { expect, type Page, type Route, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
+import { dbRows } from './helpers/db';
 
 // Состояния кабинета клиента (ТЗ 8.5; план U1, решение 10; решение 0306): "нет сети" без потери введённого текста и
 // скелетоны загрузки при переходе между страницами.
@@ -40,6 +41,25 @@ test('нет сети: баннер под шапкой, форма не ухо�
   await expect(banner).toContainText('Можно отправить ещё раз');
   await page.getByRole('button', { name: 'Сообщить о проблеме' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/new\?q=/);
+});
+
+test('линия подвала на компьютере во всю ширину сетки содержимого', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'ширина компьютера');
+  // Подвал есть, когда задан показываемый адрес поддержки: без настройки прогона тест его задаёт и убирает.
+  const [setting] = await dbRows<{ value: unknown }>(`select value from hdc_settings where code = 'mail.support_addresses'`);
+  if (!setting) await dbRows(`insert into hdc_settings (code, value) values ('mail.support_addresses', '[{"address":"support@e2e.test","shown":true}]'::jsonb)`);
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/ru');
+    const line = page.locator('footer > div').first();
+    await expect(line).toBeVisible();
+    const grid = page.locator('main [data-wide]').first();
+    const [lineBox, gridBox] = [await line.boundingBox(), await grid.boundingBox()];
+    expect(lineBox && gridBox && Math.abs(lineBox.width - gridBox.width)).toBeLessThanOrEqual(1);
+    expect(lineBox && gridBox && Math.abs(lineBox.x - gridBox.x)).toBeLessThanOrEqual(1);
+  } finally {
+    if (!setting) await dbRows(`delete from hdc_settings where code = 'mail.support_addresses'`);
+  }
 });
 
 for (const [name, link, pattern, heading] of [

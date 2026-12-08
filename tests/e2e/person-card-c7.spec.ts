@@ -97,10 +97,10 @@ test('карточка клиента из обращения и из карто
   await expect(page.getByTestId('org-channel-sources')).toBeVisible();
   expect(await fits(page)).toBe(true);
 
-  // Вкладка "Сведения" с клавиатуры, затем карточка человека из строки участника.
-  await page.locator('[data-tab="details"]').focus();
+  // Вкладка "Люди" с клавиатуры, затем карточка человека из строки участника (вкладки карточки, решение 0306).
+  await page.locator('[data-tab="people"]').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-tab="details"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-tab="people"]')).toHaveAttribute('aria-current', 'page');
   await page.locator(`[data-member-card="${ticket!.author_id}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/members/${ticket!.author_id}$`));
   await context.close();

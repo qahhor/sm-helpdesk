@@ -1230,7 +1230,10 @@
         "disableHint": "The organization's clients write to the chat from the client area and the Smartup widget. Once it is off, open chats become regular requests and clients reply in them.",
         "enable": "Turn chat on",
         "disable": "Turn chat off"
-      }
+      },
+      "info": "Details",
+      "ticketsCaption": "Tickets of the organization, newest first",
+      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here."
     },
     "settings": {
       "title": "Settings",
@@ -7623,8 +7626,10 @@
       "title": "Client card",
       "tabs": {
         "label": "Organization card sections",
-        "details": "Details",
-        "channels": "All channels"
+        "tickets": "Tickets",
+        "people": "People",
+        "channels": "Channels",
+        "settings": "Settings"
       },
       "allChannelsLink": "All channels and calls",
       "unidentified": "Unidentified",

@@ -121,6 +121,66 @@ test('подтверждение удаления в настройках чер
   }
 });
 
+test('карточка организации: вкладки Обращения, Люди, Каналы, Настройки, вкладка из адреса', async () => {
+  const { orgTabsFor, orgTabOf, orgTabHref, orgTabItems } = await import('@/app/[locale]/(agent)/agent/organizations/[orgId]/tabs');
+  const client = orgTabsFor('client');
+  expect(client).toEqual(['tickets', 'people', 'channels', 'settings']);
+  // У служебной организации "Неопознанные" ленты каналов нет (сервис orgChannels отдаёт ей null).
+  expect(orgTabsFor('service')).toEqual(['tickets', 'people', 'settings']);
+  expect(orgTabOf(undefined, client)).toBe('tickets');
+  expect(orgTabOf('people', client)).toBe('people');
+  expect(orgTabOf('settings', client)).toBe('settings');
+  // Прежняя вкладка "Сведения" (C7) открывает людей, неизвестное значение и недоступная вкладка: "Обращения".
+  expect(orgTabOf('details', client)).toBe('people');
+  expect(orgTabOf('channels', orgTabsFor('service'))).toBe('tickets');
+  expect(orgTabOf('<script>', client)).toBe('tickets');
+  expect(orgTabHref('o1', 'tickets')).toBe('/agent/organizations/o1');
+  expect(orgTabHref('o1', 'people')).toBe('/agent/organizations/o1?tab=people');
+  const items = orgTabItems('o1', client, { tickets: 'Обращения', people: 'Люди', channels: 'Каналы', settings: 'Настройки' });
+  expect(items.map((item) => `${item.key} ${item.href} ${item.label}`)).toEqual([
+    'tickets /agent/organizations/o1 Обращения',
+    'people /agent/organizations/o1?tab=people Люди',
+    'channels /agent/organizations/o1?tab=channels Каналы',
+    'settings /agent/organizations/o1?tab=settings Настройки',
+  ]);
+});
+
+test('карточка организации на RecordPage: подтверждения окном, действия возвращают на свою вкладку, чат в настройках', () => {
+  const dir = 'src/app/[locale]/(agent)/agent/organizations/[orgId]';
+  const page = read(`${dir}/page.tsx`);
+  expect(page).toMatch(/<RecordPage\n/);
+  expect(page).toContain('nav.groups.clients');
+  // Карточки подтверждения по параметрам адреса confirm, role, anonymize ушли в ConfirmDialog у кнопки строки.
+  expect(page).not.toMatch(/query\.(confirm|role|anonymize)|firstParam\(query\.(confirm|role|anonymize)\)/);
+  const people = read(`${dir}/OrgPeople.tsx`);
+  expect(people.match(/<ConfirmDialog\n/g)).toHaveLength(3);
+  // Переключатель чата (решение 0304) на вкладке "Настройки" рядом с согласием на AI.
+  const settings = read(`${dir}/OrgSettings.tsx`);
+  expect(settings.indexOf('setOrgAiAction')).toBeGreaterThan(-1);
+  expect(settings.indexOf('setOrgChatAction')).toBeGreaterThan(settings.indexOf('setOrgAiAction'));
+  const actions = read(`${dir}/actions.ts`);
+  for (const [name, tab] of [
+    ['changeRoleAction', 'people'],
+    ['setMemberPhoneAction', 'people'],
+    ['setMemberStateStaffAction', 'people'],
+    ['inviteStaffAction', 'people'],
+    ['revokeStaffAction', 'people'],
+    ['anonymizeMemberAction', 'people'],
+    ['updateOrgSettingsAction', 'settings'],
+    ['setOrgAiAction', 'settings'],
+    ['setOrgChatAction', 'settings'],
+    ['setContractEndAction', 'settings'],
+    ['setPilotAction', 'settings'],
+    ['addDomainAction', 'settings'],
+    ['removeDomainAction', 'settings'],
+  ] as const) {
+    const body = actions.slice(actions.indexOf(`function ${name}`), actions.indexOf('\n}\n', actions.indexOf(`function ${name}`)));
+    expect(body, name).toContain(tab === 'people' ? 'PEOPLE' : 'SETTINGS');
+  }
+  expect(actions).toContain("const PEOPLE = '&tab=people';");
+  expect(actions).toContain("const SETTINGS = '&tab=settings';");
+});
+
 // --- "Нет сети" ---
 
 test('смена связи: подписка на события online и offline окна и отписка', () => {

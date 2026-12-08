@@ -28,6 +28,10 @@ import {
 // Действия карточки организации в рабочем месте. Организацию сотрудник называет сам (из адреса страницы),
 // права проверяет модуль: care и admin, смена роли со свежим входом.
 
+// Итог возвращает на вкладку карточки, где стоит форма (решение 0306): "Люди" или "Настройки".
+const PEOPLE = '&tab=people';
+const SETTINGS = '&tab=settings';
+
 async function run(formData: FormData, action: (staff: StaffContext, orgId: string) => Promise<void>, done: string, extra = ''): Promise<never> {
   const staff = await requireStaffActor();
   const locale = await getLocale();
@@ -45,20 +49,20 @@ async function run(formData: FormData, action: (staff: StaffContext, orgId: stri
 
 /** Смена роли участника (FR-ID-13): только care и admin, вход не старше 15 минут. */
 export async function changeRoleAction(formData: FormData): Promise<void> {
-  await run(formData, (staff, orgId) => changeMemberRole(staff, { orgId, userId: formData.get('userId'), role: formData.get('role') }), 'roleChanged');
+  await run(formData, (staff, orgId) => changeMemberRole(staff, { orgId, userId: formData.get('userId'), role: formData.get('role') }), 'roleChanged', PEOPLE);
 }
 
 /** Номер телефона участника (веха C1, решение 5): по нему бот узнаёт человека, поделившегося номером. */
 export async function setMemberPhoneAction(formData: FormData): Promise<void> {
   const phone = formData.get('phone');
   const cleared = typeof phone !== 'string' || phone.trim() === '';
-  await run(formData, (staff, orgId) => setMemberPhone(staff, { orgId, userId: formData.get('userId'), phone: phone ?? '' }), cleared ? 'phoneCleared' : 'phoneSaved');
+  await run(formData, (staff, orgId) => setMemberPhone(staff, { orgId, userId: formData.get('userId'), phone: phone ?? '' }), cleared ? 'phoneCleared' : 'phoneSaved', PEOPLE);
 }
 
 /** Отключить или включить участника (пункт 12 таблицы решений M1). */
 export async function setMemberStateStaffAction(formData: FormData): Promise<void> {
   const state = formData.get('state');
-  await run(formData, (staff, orgId) => setMemberState({ ctx: staff, orgId }, { userId: formData.get('userId'), state }), state === 'active' ? 'enabled' : 'disabled');
+  await run(formData, (staff, orgId) => setMemberState({ ctx: staff, orgId }, { userId: formData.get('userId'), state }), state === 'active' ? 'enabled' : 'disabled', PEOPLE);
 }
 
 /** Приглашение в организацию клиента от имени сотрудника. */
@@ -70,18 +74,19 @@ export async function inviteStaffAction(formData: FormData): Promise<void> {
       await inviteMember({ ctx: staff, orgId }, { email: formData.get('email'), role: formData.get('role'), locale });
     },
     'invited',
+    PEOPLE,
   );
 }
 
 /** Отзыв ждущего приглашения. */
 export async function revokeStaffAction(formData: FormData): Promise<void> {
-  await run(formData, (staff, orgId) => revokeInvitation({ ctx: staff, orgId }, formData.get('invitationId')), 'revoked');
+  await run(formData, (staff, orgId) => revokeInvitation({ ctx: staff, orgId }, formData.get('invitationId')), 'revoked', PEOPLE);
 }
 
 /** Категория клиента (FR-ADM-02): care и admin. */
 export async function updateOrgSettingsAction(formData: FormData): Promise<void> {
   const category = formData.get('category');
-  await run(formData, (staff, orgId) => updateOrganization(staff, { orgId, category: category === '' ? null : category }), 'settingsSaved');
+  await run(formData, (staff, orgId) => updateOrganization(staff, { orgId, category: category === '' ? null : category }), 'settingsSaved', SETTINGS);
 }
 
 /** AI-обработка организации (план M9, решение 10): включение с датой и основанием согласия, выключение без них. */
@@ -92,20 +97,21 @@ export async function setOrgAiAction(formData: FormData): Promise<void> {
     (staff, orgId) =>
       setOrgAiProcessing(staff, enabled ? { orgId, enabled, consentOn: formData.get('consentOn'), consentRef: formData.get('consentRef') } : { orgId, enabled }),
     enabled ? 'aiEnabled' : 'aiDisabled',
+    SETTINGS,
   );
 }
 
 /** Чат с поддержкой организации (решение 0304): care и admin со свежим входом. */
 export async function setOrgChatAction(formData: FormData): Promise<void> {
   const enabled = formData.get('enabled') === 'true';
-  await run(formData, (staff, orgId) => setOrgChat(staff, { orgId, enabled }), enabled ? 'chatEnabled' : 'chatDisabled');
+  await run(formData, (staff, orgId) => setOrgChat(staff, { orgId, enabled }), enabled ? 'chatEnabled' : 'chatDisabled', SETTINGS);
 }
 
 /** Дата окончания договора (ТЗ 14.6; волна 7, T2): администратор со свежим входом. Пустое поле снимает дату. */
 export async function setContractEndAction(formData: FormData): Promise<void> {
   const day = formData.get('contractEndsOn');
   const cleared = formData.get('clear') === '1' || day === '';
-  await run(formData, (staff, orgId) => setOrgContractEnd(staff, { orgId, contractEndsOn: cleared ? null : day }), cleared ? 'contractCleared' : 'contractSaved');
+  await run(formData, (staff, orgId) => setOrgContractEnd(staff, { orgId, contractEndsOn: cleared ? null : day }), cleared ? 'contractCleared' : 'contractSaved', SETTINGS);
 }
 
 /** Обезличить учётную запись участника по запросу (ТЗ 14.6; волна 7, T2): администратор со свежим входом. */
@@ -123,20 +129,21 @@ export async function anonymizeMemberAction(formData: FormData): Promise<void> {
       await forgetPersonCallTraces(staff, { userId });
     },
     'anonymized',
+    PEOPLE,
   );
 }
 
 /** Пилотная организация для сводки пилота (план M9, решение 11): администратор со свежим входом. */
 export async function setPilotAction(formData: FormData): Promise<void> {
   const pilot = formData.get('pilot') === 'true';
-  await run(formData, (staff, orgId) => setPilotOrg(staff, { orgId, pilot }), pilot ? 'pilotOn' : 'pilotOff');
+  await run(formData, (staff, orgId) => setPilotOrg(staff, { orgId, pilot }), pilot ? 'pilotOn' : 'pilotOff', SETTINGS);
 }
 
 /** Домен почты организации (FR-EM-06): только care и admin, домены общих почтовых служб не принимаются. */
 export async function addDomainAction(formData: FormData): Promise<void> {
-  await run(formData, (staff, orgId) => addOrgDomain(staff, { orgId, domain: formData.get('domain') }), 'domainAdded', '&domain=1');
+  await run(formData, (staff, orgId) => addOrgDomain(staff, { orgId, domain: formData.get('domain') }), 'domainAdded', `&domain=1${SETTINGS}`);
 }
 
 export async function removeDomainAction(formData: FormData): Promise<void> {
-  await run(formData, (staff, orgId) => removeOrgDomain(staff, { orgId, domain: formData.get('domain') }), 'domainRemoved', '&domain=1');
+  await run(formData, (staff, orgId) => removeOrgDomain(staff, { orgId, domain: formData.get('domain') }), 'domainRemoved', `&domain=1${SETTINGS}`);
 }

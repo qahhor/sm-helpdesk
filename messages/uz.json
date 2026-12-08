@@ -1230,7 +1230,10 @@
         "disableHint": "Taşkilot mijozlari kabinetdan va Smartup vidjetidan çatga yozadi. Õçirib qõyilgandan keyin oçiq çatlar oddiy murojaatlarga aylanadi, mijozlar ularda javob beradi.",
         "enable": "Çatni yoqiş",
         "disable": "Çatni õçirib qõyiş"
-      }
+      },
+      "info": "Ma'lumotlar",
+      "ticketsCaption": "Taşkilot murojaatlari, yangilari yuqorida",
+      "ticketsEmptyText": "Bu yerda taşkilot a'zolarining barça kanallardagi murojaatlari paydo bõladi."
     },
     "settings": {
       "title": "Sozlamalar",
@@ -7623,8 +7626,10 @@
       "title": "Mijoz kartasi",
       "tabs": {
         "label": "Taşkilot kartasi bõlimlari",
-        "details": "Ma'lumotlar",
-        "channels": "Barça kanallar"
+        "tickets": "Murojaatlar",
+        "people": "Odamlar",
+        "channels": "Kanallar",
+        "settings": "Sozlamalar"
       },
       "allChannelsLink": "Barça kanallar va qõnğiroqlar",
       "unidentified": "Aniqlanmaganlar",

@@ -267,7 +267,7 @@ test.describe('пилот', () => {
     const adminContext = await browser.newContext();
     const admin = await adminContext.newPage();
     await signInStaff(admin, staffAccount('admin'));
-    await admin.goto(`/ru/agent/organizations/${org!.org_id}`);
+    await admin.goto(`/ru/agent/organizations/${org!.org_id}?tab=settings`);
     await admin.getByRole('button', { name: 'Отметить пилотной' }).click();
     await expect(main(admin).getByRole('status')).toContainText('Организация отмечена пилотной.');
     await expect(admin.getByTestId('org-pilot')).toHaveText('Организация входит в пилот и в сводку пилота.');

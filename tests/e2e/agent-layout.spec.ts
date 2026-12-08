@@ -53,7 +53,7 @@ test('карточка организации на 768: страница не п
   const [org] = await dbRows<{ org_id: string }>(`select org_id from hdu_organizations where name = 'ACME Trade' limit 1`);
   expect(org).toBeTruthy();
   await page.setViewportSize({ width: 768, height: 800 });
-  await page.goto(`/ru/agent/organizations/${org!.org_id}`);
+  await page.goto(`/ru/agent/organizations/${org!.org_id}?tab=people`);
   await expect(page.getByTestId('org-members')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
 });

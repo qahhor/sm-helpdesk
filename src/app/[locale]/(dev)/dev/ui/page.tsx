@@ -225,10 +225,12 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
       body: () => (
         <Tabs
           label={t('agent.clientCard.tabs.label')}
-          current="details"
+          current="tickets"
           items={[
-            { key: 'details', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.details') },
-            { key: 'channels', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.channels'), count: 3 },
+            { key: 'tickets', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.tickets') },
+            { key: 'people', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.people'), count: 3 },
+            { key: 'channels', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.channels') },
+            { key: 'settings', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.settings') },
           ]}
         />
       ),

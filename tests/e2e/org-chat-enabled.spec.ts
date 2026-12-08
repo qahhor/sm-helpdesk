@@ -44,7 +44,8 @@ test('чат выключен новой организации; care включ
   // Customer Care включает чат в карточке организации.
   await signInStaff(page, staffAccount('care'));
   const [org] = await dbRows<{ org_id: string }>(`select org_id from hdu_organizations where external_company_id = $1`, [companyId]);
-  await page.goto(`/ru/agent/organizations/${org!.org_id}`);
+  // Переключатель на вкладке "Настройки" рядом с согласием на AI, состояние в сведениях справа (решение 0306).
+  await page.goto(`/ru/agent/organizations/${org!.org_id}?tab=settings`);
   await expect(page.getByTestId('org-chat')).toHaveText('выключен');
   await page.getByTestId('org-chat-card').getByRole('button', { name: 'Включить чат' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Чат с поддержкой включён.');

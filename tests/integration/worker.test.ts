@@ -337,6 +337,8 @@ test('собранный worker.mjs запускается без каталог
     { name: 'ai.watchdog', cron: '* * * * *', timezone: 'UTC' },
     { name: 'attachment.sweep', cron: '* * * * *', timezone: 'UTC' },
     { name: 'automation.process', cron: '* * * * *', timezone: 'UTC' },
+    // Ежедневная проверка бота Telegram (веха CA, CH-55; решение 0312): 09:05 по Ташкенту.
+    { name: 'channel.telegram_check', cron: '5 9 * * *', timezone: 'Asia/Tashkent' },
     { name: 'devtasks.sync', cron: '*/15 * * * *', timezone: 'UTC' },
     // Сводка модерации идей роли product (план M7, задача 8).
     // Отбор месяца 1-го числа в 09:00 по Ташкенту (план M7, задача 9).

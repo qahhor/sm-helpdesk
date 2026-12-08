@@ -233,10 +233,10 @@ test('сбой хранилища: строка не помечается, по�
 test('полная пачка файлов, которые хранилище стабильно не удаляет, не держит остальные: прогон берёт следующую пачку после них', async () => {
   const old = await closedWithFile(f.tickets.aOrg.ticketId, f.orgA.orgId, 400);
   await pools.root.query(`insert into hdc_settings (code, value) values ('retention.client_data_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
-  // 500 более старых файлов того же обращения (целая пачка), удаление каждого стабильно отказывает.
+  // 500 самых старых файлов того же обращения (целая пачка, старше файлов набора), удаление каждого стабильно отказывает.
   await pools.root.query(
     `insert into hdt_attachments (org_id, ticket_id, uploader_id, storage_key, file_name, mime, size, scan_status, created_on)
-     select $1, $2, $3, 'stuck/' || n, 'old.png', 'image/png', 10, 'clean', now() - interval '2 years' + make_interval(secs => n) from generate_series(1, 500) n`,
+     select $1, $2, $3, 'stuck/' || n, 'old.png', 'image/png', 10, 'clean', now() - interval '30 years' + make_interval(secs => n) from generate_series(1, 500) n`,
     [f.orgA.orgId, f.tickets.aOrg.ticketId, f.aUser.userId],
   );
   const remove = storage.remove.bind(storage);

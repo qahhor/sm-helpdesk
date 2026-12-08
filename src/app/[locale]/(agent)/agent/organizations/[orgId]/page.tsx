@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { FormField } from '@/ui/components/form-field';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Label } from '@/ui/components/label';
-import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setContractEndAction, setMemberPhoneAction, setMemberStateStaffAction, setOrgAiAction, setPilotAction, updateOrgSettingsAction } from './actions';
+import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setContractEndAction, setMemberPhoneAction, setMemberStateStaffAction, setOrgAiAction, setOrgChatAction, setPilotAction, updateOrgSettingsAction } from './actions';
 import { memberPhones } from '@/modules/hdu/api/phones';
 import { canSeePilot, isPilotOrg } from '@/modules/hdt/api';
 import { Input } from '@/ui/components/input';
@@ -26,7 +26,7 @@ export const generateMetadata = localizedTitle('agent.orgs.title');
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const cell = 'px-3';
 const ERRORS = new Set(['stale_session', 'forbidden', 'not_found', 'invalid_input', 'already_member', 'rate_limited', 'phone_taken', 'phone_invalid']);
-const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized', 'phoneSaved', 'phoneCleared']);
+const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked', 'settingsSaved', 'aiEnabled', 'aiDisabled', 'chatEnabled', 'chatDisabled', 'pilotOn', 'pilotOff', 'contractSaved', 'contractCleared', 'anonymized', 'phoneSaved', 'phoneCleared']);
 /** Итог действий с доменами почты: свои тексты в orgs.domains. */
 const DOMAIN_ERRORS = new Set(['invalid_input', 'domain_taken', 'forbidden']);
 const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;
@@ -115,6 +115,12 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
         <dd>{t(`orgs.states.${org.state}`)}</dd>
         <dt className="text-secondary-foreground">{t('orgs.ai')}</dt>
         <dd>{t(org.isAiEnabled ? 'orgs.aiOn' : 'orgs.aiOff')}</dd>
+        {org.kind === 'client' && (
+          <>
+            <dt className="text-secondary-foreground">{t('orgs.chat.title')}</dt>
+            <dd data-testid="org-chat">{t(org.isChatEnabled ? 'orgs.chat.on' : 'orgs.chat.off')}</dd>
+          </>
+        )}
       </dl>
       <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">
         {org.aiConsentOn && org.aiConsentRef
@@ -283,6 +289,27 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                 </Button>
               </form>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Чат с поддержкой (решение 0304): включают и выключают care и admin, служебной организации его нет. */}
+      {canManage && org.kind === 'client' && (
+        <Card data-testid="org-chat-card">
+          <CardHeader>
+            <h2 className="text-base font-semibold">{t('orgs.chat.title')}</h2>
+          </CardHeader>
+          <CardContent>
+            <form action={setOrgChatAction} className="flex flex-col gap-3">
+              <input type="hidden" name="orgId" value={org.orgId} />
+              <input type="hidden" name="enabled" value={org.isChatEnabled ? 'false' : 'true'} />
+              <p id="org-chat-hint" className="text-sm text-secondary-foreground">
+                {t(org.isChatEnabled ? 'orgs.chat.disableHint' : 'orgs.chat.enableHint')}
+              </p>
+              <Button type="submit" variant={org.isChatEnabled ? 'secondary' : 'primary'} className="self-start" aria-describedby="org-chat-hint">
+                {t(org.isChatEnabled ? 'orgs.chat.disable' : 'orgs.chat.enable')}
+              </Button>
+            </form>
           </CardContent>
         </Card>
       )}

@@ -5,7 +5,7 @@ import { getPolicyVersion } from '@/modules/hdc/api';
 import { shownSupportAddress } from '@/modules/hdn/api/mail-settings';
 import { unreadCount } from '@/modules/hdn/api/notifications';
 import { whatsappSupportNumber } from '@/modules/hdh/api/whatsapp-link';
-import { listMyOrganizations, needsPolicyNotice, policyNoticePath, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
+import { clientChatEnabled, listMyOrganizations, needsPolicyNotice, policyNoticePath, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
 import { ChatLink } from '@/ui/shell/client/ChatLink';
 import { ClientShell } from '@/ui/shell/client/ClientShell';
 import { clientMenuLinks } from '@/ui/shell/client/nav-config';
@@ -37,9 +37,8 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
   return (
     <ClientShell
       support={await shownSupportAddress()}
-      // Чат с поддержкой (веха C3; решение 0292) открыт каждому участнику организации, как страница /chat: отдельной
-      // настройки "чат организации" нет (решение 0302).
-      chat={<ChatLink label={t('client.chat.title')} />}
+      // Чат с поддержкой (веха C3; решение 0292): значок только организации, которой чат включён (решение 0304).
+      chat={<ChatLink label={t('client.chat.title')} enabled={await clientChatEnabled(client.actor)} />}
       bell={<NotificationBell href="/notifications" initialCount={await unreadCount(client.actor)} labels={await bellLabels()} refresh={clientUnreadAction} />}
       org={
         <OrgSwitcher

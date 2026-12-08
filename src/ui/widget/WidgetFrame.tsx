@@ -64,7 +64,8 @@ export function WidgetFrame({ active, children }: { active: WidgetTab; children:
       {w.status === 'ready' ? (
         <>
           <nav aria-label={l['panel.tabs']} className="flex flex-wrap border-b border-border bg-card">
-            {TABS.map(({ id, label }) => (
+            {/* Вкладка "Чат" только организации, которой чат включён (решение 0304). */}
+            {TABS.filter(({ id }) => id !== 'chat' || w.chatEnabled).map(({ id, label }) => (
               <button
                 key={id}
                 type="button"

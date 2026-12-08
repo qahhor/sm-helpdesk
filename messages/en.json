@@ -976,7 +976,9 @@
         "newRequest": "Create a request",
         "held": "This message failed to send more than 6 hours ago. Check the text and send it if you still need it.",
         "send": "Send"
-      }
+      },
+      "disabled": "Chat with support is not yet available for your organization. Describe your question in a request, and support will answer there.",
+      "disabledAction": "Create a request"
     },
     "menu": {
       "channels": "Contact channels"
@@ -1136,7 +1138,9 @@
         "contractCleared": "The contract end date is cleared.",
         "anonymized": "The account is anonymized.",
         "phoneSaved": "The phone number is saved.",
-        "phoneCleared": "The phone number is removed."
+        "phoneCleared": "The phone number is removed.",
+        "chatEnabled": "Chat with support is on.",
+        "chatDisabled": "Chat with support is off."
       },
       "settingsTitle": "Organization settings",
       "categoryLabel": "Client category",
@@ -1211,7 +1215,16 @@
       "confirmRoleTextAdmin": "An organization administrator sees all its requests, including private ones, and invites and disables members.",
       "confirmRoleTextUser": "The member will no longer see colleagues' private requests or manage the organization's members.",
       "confirmRoleAdmin": "Make administrator",
-      "confirmRoleUser": "Remove rights"
+      "confirmRoleUser": "Remove rights",
+      "chat": {
+        "title": "Chat with support",
+        "on": "on",
+        "off": "off",
+        "enableHint": "Chat is off: the organization's clients create requests. Once it is on, \"Chat with support\" appears in the client area and the Smartup widget.",
+        "disableHint": "The organization's clients write to the chat from the client area and the Smartup widget. Once it is off, open chats become regular requests and clients reply in them.",
+        "enable": "Turn chat on",
+        "disable": "Turn chat off"
+      }
     },
     "settings": {
       "title": "Settings",
@@ -1645,7 +1658,8 @@
             "domain_removed": "Organization email domain removed",
             "ai_consent_recorded": "AI processing consent recorded",
             "ai_disabled": "AI processing turned off for the organization",
-            "contract_end_set": "Contract end date changed"
+            "contract_end_set": "Contract end date changed",
+            "chat_changed": "Chat with support turned on or off"
           },
           "member": {
             "joined": "Member added",

@@ -4,7 +4,7 @@ import { isSameOriginJson, problemResponse, readLimited } from '@/modules/hdc/ap
 import { type ClientContext, currentClient } from '@/modules/hdu/api';
 import { embedRequestActor, hasBearer } from '@/modules/hdu/api/embed';
 import { isHdtError } from '../error';
-import { type ChatPlace, chatTyping, chatView, sendChatMessage } from './chat';
+import { type ChatPlace, chatTyping, chatView, requireClientChat, sendChatMessage } from './chat';
 
 // Модуль hdt, слой api: обработчики онлайн-чата (веха C3, ТЗ 19.16: POST /api/chat/messages, POST /api/chat/typing;
 // GET /api/chat/messages - догрузка). Доступ: сессия портала или токен виджета в заголовке Authorization (как у
@@ -18,6 +18,8 @@ const STATUS_BY_CODE: Partial<Record<string, number>> = {
   not_found: 404,
   forbidden: 403,
   rate_limited: 429,
+  // Чат не включён организации клиента (решение 0304).
+  chat_disabled: 403,
 };
 const CHAT_BODY_BYTES = 64 * 1024;
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -59,6 +61,7 @@ export async function handleChatMessages(request: Request): Promise<Response> {
   if ('denied' in client) return client.denied;
   try {
     if (request.method === 'GET') {
+      await requireClientChat(client.ctx);
       const params = new URL(request.url).searchParams;
       const after = params.get('after');
       const state = params.get('state');
@@ -74,11 +77,19 @@ export async function handleChatMessages(request: Request): Promise<Response> {
   }
 }
 
-/** POST: "клиент печатает". Ответ всегда 204: частые сигналы сверх предела молча отбрасываются. */
+/**
+ * POST: "клиент печатает". Ответ 204: частые сигналы сверх предела молча отбрасываются. Чат не включён организации:
+ * 403 chat_disabled (решение 0304).
+ */
 export async function handleChatTyping(request: Request): Promise<Response> {
   if (!isSameOriginJson(request, env.HUB_URL)) return problemResponse(403, 'forbidden');
   const client = await clientOf(request);
   if ('denied' in client) return client.denied;
+  try {
+    await requireClientChat(client.ctx);
+  } catch (error) {
+    return problem(error);
+  }
   await chatTyping(client.ctx);
   return new Response(null, { status: 204, headers: NO_STORE });
 }

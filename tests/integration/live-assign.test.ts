@@ -6,7 +6,7 @@ import { chatMinute, sendChatMessage } from '@/modules/hdt/api/chat';
 import { chatsBoard } from '@/modules/hdt/api/chats-board';
 import { createTicket, getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
 import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
-import { asActor, pools } from './helpers/db';
+import { asActor, enableChat, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Веха C3, поток А (ТЗ 19.9, CH-38, CH-39; план C3, решения 4-6; решение 0268, ответ 1): доступность сотрудников и
@@ -19,6 +19,8 @@ let f: Fixture;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
+  // Чат с поддержкой по умолчанию выключен (решение 0304): организациям набора его включают.
+  await enableChat(f.orgA.orgId, f.orgB.orgId);
 });
 
 /** Живой чат клиента, где помощник уже передал обращение (ждёт сотрудника). */

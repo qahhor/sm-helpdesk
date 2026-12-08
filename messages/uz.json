@@ -976,7 +976,9 @@
         "newRequest": "Murojaat yaratiş",
         "held": "Bu xabar 6 soatdan ham avval yuborilmagan. Matnni tekşiring va hali kerak bõlsa, yuboring.",
         "send": "Yuboriş"
-      }
+      },
+      "disabled": "Taşkilotingiz uçun qõllab-quvvatlaş bilan çat hali yoqilmagan. Savolingizni murojaatda yozing, qõllab-quvvatlaş xizmati unda javob beradi.",
+      "disabledAction": "Murojaat yaratiş"
     },
     "menu": {
       "channels": "Aloqa kanallari"
@@ -1136,7 +1138,9 @@
         "contractCleared": "Şartnoma tugaş sanasi olib taşlandi.",
         "anonymized": "Hisob şaxssizlantirildi.",
         "phoneSaved": "Telefon raqami saqlandi.",
-        "phoneCleared": "Telefon raqami olib taşlandi."
+        "phoneCleared": "Telefon raqami olib taşlandi.",
+        "chatEnabled": "Qõllab-quvvatlaş bilan çat yoqildi.",
+        "chatDisabled": "Qõllab-quvvatlaş bilan çat õçirib qõyildi."
       },
       "settingsTitle": "Taşkilot sozlamalari",
       "categoryLabel": "Mijoz toifasi",
@@ -1211,7 +1215,16 @@
       "confirmRoleTextAdmin": "Taşkilot administratori uning barça murojaatlarini, şu jumladan şaxsiylarini kõradi, a'zolarni taklif qiladi va õçirib qõyadi.",
       "confirmRoleTextUser": "A'zo hamkasblarning şaxsiy murojaatlarini kõrmaydi va taşkilot a'zolarini boşqarmaydi.",
       "confirmRoleAdmin": "Administrator qiliş",
-      "confirmRoleUser": "Huquqlarni olib taşlaş"
+      "confirmRoleUser": "Huquqlarni olib taşlaş",
+      "chat": {
+        "title": "Qõllab-quvvatlaş bilan çat",
+        "on": "yoqilgan",
+        "off": "õçirib qõyilgan",
+        "enableHint": "Çat õçirib qõyilgan: taşkilot mijozlari murojaat yozadi. Yoqilgandan keyin kabinetda va Smartup vidjetida \"Qõllab-quvvatlaş bilan çat\" paydo bõladi.",
+        "disableHint": "Taşkilot mijozlari kabinetdan va Smartup vidjetidan çatga yozadi. Õçirib qõyilgandan keyin oçiq çatlar oddiy murojaatlarga aylanadi, mijozlar ularda javob beradi.",
+        "enable": "Çatni yoqiş",
+        "disable": "Çatni õçirib qõyiş"
+      }
     },
     "settings": {
       "title": "Sozlamalar",
@@ -1645,7 +1658,8 @@
             "domain_removed": "Taşkilot poçta domeni olib taşlandi",
             "ai_consent_recorded": "AI orqali kõrib çiqişga rozilik belgilandi",
             "ai_disabled": "Taşkilotni AI orqali kõrib çiqiş õçirib qõyildi",
-            "contract_end_set": "Şartnoma tugaş sanasi õzgartirildi"
+            "contract_end_set": "Şartnoma tugaş sanasi õzgartirildi",
+            "chat_changed": "Qõllab-quvvatlaş bilan çat yoqildi yoki õçirib qõyildi"
           },
           "member": {
             "joined": "A'zo qõşildi",

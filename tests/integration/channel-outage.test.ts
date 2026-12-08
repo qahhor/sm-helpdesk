@@ -16,7 +16,7 @@ import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { signEmbedToken } from '@/modules/hdu/core/embed-token';
 import { clientCtx } from './helpers/auth';
 import { CHANNEL_SYSTEM } from './helpers/channels';
-import { pools } from './helpers/db';
+import { enableChat, pools } from './helpers/db';
 import { inboundPerTest, INTAKE, receive, SYSTEM as EMAIL_SYSTEM } from './helpers/inbound';
 import { memoryBotPerTest } from './helpers/telegram';
 import { deliverTelegram, postTelegram, telegramAccountRow, tgMessage } from './helpers/telegram-channel';
@@ -37,6 +37,8 @@ let f: Fixture;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
+  // Чат с поддержкой по умолчанию выключен (решение 0304): организациям набора его включают.
+  await enableChat(f.orgA.orgId, f.orgB.orgId);
   setAiClientForTests(new StubAiClient());
   await pools.root.query(`update hdu_servers set context_key_mode = 'jwks', context_jwks_url = 'https://keys.smartup.example/jwks' where server_id = $1`, [f.server.serverId]);
 });

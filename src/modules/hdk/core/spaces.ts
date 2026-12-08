@@ -3,8 +3,9 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { solutionSlug } from '../slug';
-import type { KbSpaceRole, SpaceAudience } from '../pref';
-import { type ApprovalPolicy, kbSections, kbSectionTranslations, kbSpaceDistributions, kbSpaceMembers, kbSpaces, kbSpaceTranslations } from '../schema';
+import { type KbSpaceRole, READER_TYPES, type SpaceAudience } from '../pref';
+import { type ApprovalPolicy, kbArticles, kbSections, kbSectionTranslations, kbSpaceDistributions, kbSpaceMembers, kbSpaces, kbSpaceTranslations } from '../schema';
+import { readerLocales } from './reader';
 
 // Модуль hdk, слой core: пространства, разделы и уровни доступа внутри withActor (веха K0, задача 2; ТЗ 18.5,
 // KB-25, KB-33; решение 0191). Что актору видно и что он может менять, решают политики миграции 0144; слой api
@@ -333,6 +334,70 @@ export async function shiftSectionTx(tx: Tx, section: { sectionId: string; space
   [order[index], order[target]] = [order[target]!, order[index]!];
   for (const [position, sectionId] of order.entries()) {
     if (siblings.find((row) => row.sectionId === sectionId)?.position !== position) await tx.update(kbSections).set({ position }).where(eq(kbSections.sectionId, sectionId));
+  }
+  return true;
+}
+
+// --- Порядок статей в разделе (KB-33, остаток; миграция 0301, решение 0315) ---
+
+/** Статья раздела в списке управляющего: заголовок на языке экрана, published: есть копия для читателей. */
+export type SectionArticleRow = { articleId: string; number: number; position: number; title: string; published: boolean };
+
+const readerTypesSql = () => sql.join(READER_TYPES.map((type) => sql`${type}`), sql`, `);
+
+/**
+ * Очередь на порядок статей раздела до конца транзакции: тот же ключ берёт триггер базы, когда статья встаёт в конец
+ * раздела (app.kb_article_end_position), поэтому перестановка и новая статья не перемешивают места.
+ */
+export async function lockArticleOrderTx(tx: Tx, sectionId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`hdk.article_order:${sectionId}`}))`);
+}
+
+/**
+ * Действующие статьи раздела видов для чтения в порядке читателя: место в разделе, затем заголовок на языке экрана и
+ * номер. Заголовок из копии для читателей (её видит и читатель), у неопубликованной из черновика языка оригинала.
+ */
+export async function sectionArticlesTx(tx: Tx, section: { spaceId: string; sectionId: string }, locale: Locale): Promise<SectionArticleRow[]> {
+  const rows = await tx.execute<{ article_id: string; number: string | number; section_position: number; titles: Partial<Record<Locale, string>> | null; draft_title: string | null }>(sql`
+    select a.article_id, a.number, a.section_position,
+           (select jsonb_object_agg(p.locale, p.title) from hdk_published p where p.article_id = a.article_id) as titles,
+           (select v.title from hdk_article_versions v where v.article_id = a.article_id and v.locale = a.original_locale and v.state = 'draft' limit 1) as draft_title
+      from hdk_articles a
+     where a.space_id = ${section.spaceId}::uuid and a.section_id = ${section.sectionId}::uuid and a.status = 'active' and a.type in (${readerTypesSql()})`);
+  const order = readerLocales(locale);
+  return rows.rows
+    .map((row) => {
+      const published = order.map((item) => row.titles?.[item]).find((title) => title !== undefined);
+      return { articleId: row.article_id, number: Number(row.number), position: row.section_position, title: published ?? row.draft_title ?? '', published: row.titles !== null };
+    })
+    .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title, locale) || a.number - b.number);
+}
+
+/** Число действующих статей видов для чтения по разделам пространства (ссылка "Порядок статей" у раздела). */
+export async function sectionArticleCountsTx(tx: Tx, spaceId: string): Promise<Map<string, number>> {
+  const rows = await tx.execute<{ section_id: string; n: number }>(sql`
+    select section_id, count(*)::int as n from hdk_articles
+     where space_id = ${spaceId}::uuid and section_id is not null and status = 'active' and type in (${readerTypesSql()})
+     group by section_id`);
+  return new Map(rows.rows.map((row) => [row.section_id, Number(row.n)]));
+}
+
+/**
+ * Статья на место выше или ниже в своём разделе. Места статей списка переписываются подряд с 0 в порядке экрана: первая
+ * перестановка в разделе с прежними равными местами нумерует статьи так, как их видел управляющий. Первая вверх и
+ * последняя вниз не двигаются: false. Права проверяет слой api и триггер базы (уровень 5).
+ */
+export async function shiftArticleTx(tx: Tx, section: { spaceId: string; sectionId: string }, articleId: string, direction: 'up' | 'down', locale: Locale): Promise<boolean> {
+  await lockArticleOrderTx(tx, section.sectionId);
+  await tx.execute(sql`select article_id from hdk_articles where space_id = ${section.spaceId}::uuid and section_id = ${section.sectionId}::uuid for update`);
+  const list = await sectionArticlesTx(tx, section, locale);
+  const index = list.findIndex((row) => row.articleId === articleId);
+  const target = direction === 'up' ? index - 1 : index + 1;
+  if (index < 0 || target < 0 || target >= list.length) return false;
+  const order = [...list];
+  [order[index], order[target]] = [order[target]!, order[index]!];
+  for (const [position, row] of order.entries()) {
+    if (row.position !== position) await tx.update(kbArticles).set({ sectionPosition: position }).where(eq(kbArticles.articleId, row.articleId));
   }
   return true;
 }

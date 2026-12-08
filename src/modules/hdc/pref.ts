@@ -318,6 +318,8 @@ export const AUDIT_ACTIONS = [
   'kb.section_saved',
   'kb.section_moved',
   'kb.section_deleted',
+  // Порядок статей в разделе (KB-33, решение 0315): номер статьи, раздел и направление.
+  'kb.article_moved',
   'kb.spaces_distributed',
   'solution.space_changed',
   // Смена вида статьи (находка B11 проверки K0, решение 0199): вид regulation делает статью только внутренней.

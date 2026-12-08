@@ -114,6 +114,11 @@ export const kbArticles = pgTable('hdk_articles', {
   needsReviewReason: text('needs_review_reason').$type<NeedsReviewReason>(),
   needsReviewSince: timestamp('needs_review_since', { withTimezone: true }),
   reviewEscalatedOn: timestamp('review_escalated_on', { withTimezone: true }),
+  /**
+   * Место в разделе (KB-33, миграция 0301, решение 0315): новая и перенесённая статья встают в конец (триггер базы),
+   * переставляет управляющий пространством. Отметок правки не меняет.
+   */
+  sectionPosition: integer('section_position').notNull().default(0),
 });
 
 /** Версии текста по языкам: черновик, опубликованная, прежние. */
@@ -228,6 +233,8 @@ export const kbPublished = pgTable('hdk_published', {
   productVersion: text('product_version'),
   /** Повторно используемые блоки, подставленные в doc копии (веха K1, задача 6, миграция 0152). */
   reusableBlockIds: uuid('reusable_block_ids').array().notNull().default(sql`'{}'`),
+  /** Место статьи в разделе (миграция 0301): следует за статьёй каскадом. Только чтение. */
+  sectionPosition: integer('section_position').notNull().default(0),
 });
 
 /** Изображения решений (решение 16). */

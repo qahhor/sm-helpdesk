@@ -77,6 +77,8 @@ test.beforeAll(async ({ browser }, info) => {
     webhook: await found('webhook', `select endpoint_id as v from hdw_webhook_endpoints order by created_on desc`, NO_ID),
     // Повторно используемый блок (веха K1, задача 6): последний созданный, иначе "не найдено".
     reusableBlock: await found('reusableBlock', `select block_id as v from hdk_reusable_blocks order by created_on desc`, NO_ID),
+    // Порядок статей раздела (KB-33): последний раздел "Внутреннего", иначе "не найдено".
+    internalSection: await found('internalSection', `select s.number as v from hdk_sections s join hdk_spaces p on p.space_id = s.space_id where p.code = 'internal' order by s.number desc`, '999999999'),
   };
 });
 

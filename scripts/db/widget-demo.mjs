@@ -43,9 +43,9 @@ export async function prepareWidgetDemo() {
            values ($1, $2, $3, app.kb_slug($4), 'reviewed')`, [ARTICLE_ID, locale, version.rows[0].version_id, title],
         );
         await db.query(
-          `insert into hdk_published(article_id, article_number, locale, version_id, type, audience, title, summary, doc, body_text, slug, original_locale, space_id, section_key)
+          `insert into hdk_published(article_id, article_number, locale, version_id, type, audience, title, summary, doc, body_text, slug, original_locale, space_id, section_key, section_position)
            select a.article_id, a.number, v.locale, v.version_id, a.type, a.audience, v.title, v.summary, v.doc, app.kb_doc_body_text(v.doc),
-                  app.kb_slug(v.title), a.original_locale, a.space_id, a.section_key
+                  app.kb_slug(v.title), a.original_locale, a.space_id, a.section_key, a.section_position
              from hdk_articles a join hdk_article_versions v using (article_id) where v.version_id = $1`, [version.rows[0].version_id],
         );
       }

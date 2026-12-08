@@ -1919,6 +1919,7 @@
             "section_saved": "Bilimlar bazasi bõlimi saqlandi",
             "section_moved": "Bilimlar bazasi bõlimi kõçirildi",
             "section_deleted": "Bilimlar bazasi bõlimi õçirildi",
+            "article_moved": "Maqola bilimlar bazasi bõlimida kõçirildi",
             "spaces_distributed": "Yeçimlar modullar bõlimlariga joylaştirildi",
             "tag_saved": "Bilimlar bazasi tegi saqlandi",
             "tag_deleted": "Bilimlar bazasi tegi õçirildi",
@@ -6064,7 +6065,18 @@
           "delete": "Õçiriş",
           "deleteOf": "Bõlimni õçiriş: {name}",
           "depth": "{depth}-daraja",
+          "articles": "Maqolalar tartibi ({count})",
+          "articlesOf": "Maqolalar tartibi ({count}): {name}",
           "untitled": "Nomsiz bõlim"
+        },
+        "order": {
+          "title": "Maqolalar tartibi",
+          "intro": "Bõlim maqolalarini kabinetdagi mijozlar, ma'lumotnoma mehmonlari va vidjet şu tartibda kõradi. Yangi va kõçirilgan maqola oxiriga tuşadi. E'lon qilinmagan maqola e'lon qilingandan keyin õquvçilarga õz õrnida kõrinadi.",
+          "listLabel": "Bõlim maqolalari",
+          "empty": "Bõlimda hozirça maqolalar yõq.",
+          "unpublished": "E'lon qilinmagan",
+          "untitled": "Sarlavhasiz maqola",
+          "back": "Makonga qaytiş"
         },
         "done": {
           "spaceCreated": "Makon yaratildi.",
@@ -6073,7 +6085,8 @@
           "memberSaved": "Şaxsiy daraja saqlandi va audit jurnaliga yozildi.",
           "sectionSaved": "Bõlim saqlandi.",
           "sectionMoved": "Bõlim kõçirildi.",
-          "sectionDeleted": "Bõlim õçirildi."
+          "sectionDeleted": "Bõlim õçirildi.",
+          "articleMoved": "Maqola kõçirildi."
         },
         "errors": {
           "stale_session": "Bu õzgariş uçun qayta kiring.",

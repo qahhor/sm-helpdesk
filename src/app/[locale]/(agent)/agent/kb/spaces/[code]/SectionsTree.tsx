@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
+import { Link } from '@/i18n/navigation';
 import { SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
@@ -15,9 +16,10 @@ import { parentsFor } from './section-tree';
 
 // Дерево разделов пространства (веха K0, задача 5; KB-33): не глубже трёх уровней, порядок вручную кнопками "Выше" и
 // "Ниже", перенос выбором родителя (перетаскивания нет, план K0). Глубину, пространство родителя и пустоту раздела при
-// удалении проверяет база; экран не предлагает родителя, под которым раздел оказался бы глубже трёх уровней.
+// удалении проверяет база; экран не предлагает родителя, под которым раздел оказался бы глубже трёх уровней. Порядок
+// статей раздела задаётся на отдельной странице раздела (KB-33, решение 0315): ссылка "Порядок статей" у раздела.
 
-export type SectionItem = { sectionId: string; number: number; parentId: string | null; depth: number; names: Names };
+export type SectionItem = { sectionId: string; number: number; parentId: string | null; depth: number; names: Names; articleCount: number };
 
 export async function SectionsTree({ code, sections, locale, notice }: { code: string; sections: SectionItem[]; locale: Locale; notice?: ReactNode }) {
   const k = await getTranslations('agent.kb.spaces');
@@ -58,6 +60,13 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
               <div className="flex flex-wrap items-center gap-2 rounded-card border border-border bg-card p-3">
                 <span className="min-w-0 flex-1 break-words font-medium max-tablet:basis-full">{name}</span>
                 <span className="text-xs text-secondary-foreground">{k('sections.depth', { depth: section.depth })}</span>
+                <Link
+                  href={`/agent/kb/spaces/${code}/sections/${section.number}`}
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-link underline-offset-2 hover:underline"
+                  aria-label={k('sections.articlesOf', { count: section.articleCount, name })}
+                >
+                  {k('sections.articles', { count: section.articleCount })}
+                </Link>
                 <form action={moveSectionAction}>
                   {hidden(section.sectionId)}
                   <input type="hidden" name="direction" value="up" />

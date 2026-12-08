@@ -99,18 +99,20 @@ test('client sees the current version while a scheduled one waits', async () => 
 
 test('section, list, crumbs and more: only copies visible to the actor', async () => {
   const titles = (actor: Actor) => withActor(actor, (tx) => articlesOfSectionTx(tx, w.child.sectionId, 'ru')).then((cards) => cards.map((c) => c.title));
-  // По заголовку (решение 0229).
-  expect(await titles(VISITOR)).toEqual(['Возврат товара', 'Как открыть отчёт']);
-  expect(await titles(clientA)).toEqual(['Возврат товара', 'Как открыть отчёт', 'Сверка банка']);
+  // В порядке раздела (решение 0315): место в разделе, затем заголовок. Новая статья встаёт в конец, поэтому здесь порядок
+  // создания: "Как открыть отчёт", "Сверка банка", затем "Возврат товара". Равные места идут по заголовку (решение 0229),
+  // это проверяет tests/integration/kb-article-order.test.ts.
+  expect(await titles(VISITOR)).toEqual(['Как открыть отчёт', 'Возврат товара']);
+  expect(await titles(clientA)).toEqual(['Как открыть отчёт', 'Сверка банка', 'Возврат товара']);
   expect(await titles(noLevel)).toEqual([]);
 
   const visitorSection = await withActor(VISITOR, (tx) => sectionByNumberTx(tx, w.child.number, 'ru'));
   expect(visitorSection).toMatchObject({ kind: 'section', number: w.child.number, name: 'Остатки', slug: 'ostatki', children: [] });
   expect(visitorSection!.crumbs.map((c) => c.name)).toEqual(['Склад']);
-  expect(visitorSection!.articles.map((c) => c.title)).toEqual(['Возврат товара', 'Как открыть отчёт']);
-  expect(visitorSection!.articles[0]).toMatchObject({ number: w.scheduled, slug: 'vozvrat-tovara', type: 'solution', locale: 'ru', summary: 'Ответ в одном предложении.' });
+  expect(visitorSection!.articles.map((c) => c.title)).toEqual(['Как открыть отчёт', 'Возврат товара']);
+  expect(visitorSection!.articles[1]).toMatchObject({ number: w.scheduled, slug: 'vozvrat-tovara', type: 'solution', locale: 'ru', summary: 'Ответ в одном предложении.' });
   const clientSection = await withActor(clientA, (tx) => sectionByNumberTx(tx, w.child.number, 'ru'));
-  expect(clientSection!.articles.map((c) => c.title)).toEqual(['Возврат товара', 'Как открыть отчёт', 'Сверка банка']);
+  expect(clientSection!.articles.map((c) => c.title)).toEqual(['Как открыть отчёт', 'Сверка банка', 'Возврат товара']);
   expect(await withActor(noLevel, (tx) => sectionByNumberTx(tx, w.child.number, 'ru'))).toBeNull();
   // Раздела с таким номером нет: null у всех.
   expect(await withActor(VISITOR, (tx) => sectionByNumberTx(tx, 999_999, 'ru'))).toBeNull();
@@ -129,8 +131,8 @@ test('section, list, crumbs and more: only copies visible to the actor', async (
   const pubId = (await pools.root.query(`select article_id from hdk_articles where number = $1`, [w.pub])).rows[0].article_id as string;
   const more = (actor: Actor, limit = 5) => withActor(actor, (tx) => moreInSectionTx(tx, { articleId: pubId, locale: 'ru' }, limit)).then((cards) => cards.map((c) => c.title));
   expect(await more(VISITOR)).toEqual(['Возврат товара']);
-  expect(await more(clientA)).toEqual(['Возврат товара', 'Сверка банка']);
-  expect(await more(clientA, 1)).toEqual(['Возврат товара']);
+  expect(await more(clientA)).toEqual(['Сверка банка', 'Возврат товара']);
+  expect(await more(clientA, 1)).toEqual(['Сверка банка']);
   expect(await more(noLevel)).toEqual([]);
 });
 

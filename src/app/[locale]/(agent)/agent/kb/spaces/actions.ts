@@ -4,7 +4,8 @@ import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { isHdkError } from '@/modules/hdk/api/errors';
-import { deleteSection, listSpaces, moveSection, saveSection, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
+import { isLocale } from '@/i18n/locales';
+import { deleteSection, listSpaces, moveArticle, moveSection, saveSection, saveSpace, saveSpaceSettings, setMemberLevel, setRoleLevel } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Действия экрана пространств базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11; решения 0191 и 0193). Права, свежий
@@ -105,6 +106,27 @@ export async function moveSectionAction(form: FormData): Promise<void> {
   const sectionId = text(form, 'sectionId');
   const direction = text(form, 'direction');
   await run(code, 'sectionMoved', () => moveSection(staff, direction ? { sectionId, direction } : { sectionId, parentId: nullable(text(form, 'parentId')) }), 'duplicate_section', 'sections');
+}
+
+/**
+ * Статья выше или ниже в своём разделе (KB-33, решение 0315): управляющий пространством, журнал kb.article_moved.
+ * Соседи считаются в порядке экрана на языке страницы. Страница порядка статей открывается заново с итогом кодом.
+ */
+export async function moveArticleAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const page = await getLocale();
+  const code = safeCode(text(form, 'code'));
+  const section = text(form, 'section');
+  if (!code || !/^\d{1,15}$/.test(section)) redirect(`/${page}/agent/kb/spaces`);
+  let result: string;
+  try {
+    await moveArticle(staff, { number: Number(text(form, 'number')), direction: text(form, 'direction'), locale: isLocale(page) ? page : 'ru' });
+    result = 'done=articleMoved';
+  } catch (error) {
+    if (!isHdkError(error)) throw error;
+    result = `error=${error.code === 'conflict' ? 'conflict_space' : error.code}`;
+  }
+  redirect(`/${page}/agent/kb/spaces/${code}/sections/${section}?${result}`);
 }
 
 /** Пустой раздел удаляется; со статьями или вложенными разделами: отказ. */

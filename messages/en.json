@@ -1919,6 +1919,7 @@
             "section_saved": "Knowledge base section saved",
             "section_moved": "Knowledge base section moved",
             "section_deleted": "Knowledge base section deleted",
+            "article_moved": "Article moved within a knowledge base section",
             "spaces_distributed": "Solutions placed into module sections",
             "tag_saved": "Knowledge base tag saved",
             "tag_deleted": "Knowledge base tag deleted",
@@ -6064,7 +6065,18 @@
           "delete": "Delete",
           "deleteOf": "Delete section: {name}",
           "depth": "Level {depth}",
+          "articles": "Article order ({count})",
+          "articlesOf": "Article order ({count}): {name}",
           "untitled": "Untitled section"
+        },
+        "order": {
+          "title": "Article order",
+          "intro": "Clients in the cabinet, help visitors and the widget see the articles of the section in this order. A new or moved article goes to the end. An unpublished article appears to readers in its place after publication.",
+          "listLabel": "Articles of the section",
+          "empty": "The section has no articles yet.",
+          "unpublished": "Not published",
+          "untitled": "Untitled article",
+          "back": "Back to the space"
         },
         "done": {
           "spaceCreated": "The space is created.",
@@ -6073,7 +6085,8 @@
           "memberSaved": "The personal level is saved and recorded in the audit log.",
           "sectionSaved": "The section is saved.",
           "sectionMoved": "The section is moved.",
-          "sectionDeleted": "The section is deleted."
+          "sectionDeleted": "The section is deleted.",
+          "articleMoved": "The article is moved."
         },
         "errors": {
           "stale_session": "Sign in again to make this change.",

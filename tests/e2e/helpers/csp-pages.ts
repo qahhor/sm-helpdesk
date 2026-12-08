@@ -114,6 +114,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   // Пространства базы знаний (веха K0, задача 5): администратор управляет всеми тремя пространствами.
   { route: `${A}/kb/spaces`, path: '/ru/agent/kb/spaces', who: 'admin' },
   { route: `${A}/kb/spaces/[code]`, path: '/ru/agent/kb/spaces/internal', who: 'admin', walk: true },
+  // Порядок статей раздела (KB-33, решение 0315): последний раздел "Внутреннего", если его нет, "не найдено".
+  { route: `${A}/kb/spaces/[code]/sections/[number]`, path: '/ru/agent/kb/spaces/internal/sections/{internalSection}', who: 'admin' },
   // Список статей базы знаний и новая статья (веха K1, задача 9).
   { route: `${A}/kb`, path: '/ru/agent/kb', who: 'admin', walk: true },
   { route: `${A}/kb/new`, path: '/ru/agent/kb/new', who: 'admin' },

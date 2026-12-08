@@ -111,8 +111,9 @@ const cardColumns = {
   locale: kbPublished.locale,
   publishedOn: kbPublished.publishedOn,
   audience: kbPublished.audience,
+  position: kbPublished.sectionPosition,
 };
-type ReaderCardSource = ReaderArticleCard & { articleId: string; audience: KbAudience };
+type ReaderCardSource = ReaderArticleCard & { articleId: string; audience: KbAudience; position: number };
 type CardRow = Omit<ReaderCardSource, 'type'> & { type: string };
 
 /** Одна копия на статью: первая по порядку языков. */
@@ -122,13 +123,16 @@ function pickByLocale<T extends { number: number; locale: Locale }>(rows: readon
   return [...out.values()];
 }
 
-/** Карточки статей по условию: видимые актору копии видов для чтения, одна на статью, по заголовку. */
+/**
+ * Карточки статей по условию: видимые актору копии видов для чтения, одна на статью. Порядок раздела (KB-33, решение
+ * 0315): место в разделе, затем заголовок и номер; до первой перестановки места равны, и порядок прежний, по заголовку.
+ */
 async function cardsTx(tx: Tx, where: SQL | undefined, locale: Locale): Promise<ReaderCardSource[]> {
   const rows: CardRow[] = await tx.select(cardColumns).from(kbPublished).where(and(readerType(), where));
   return pickByLocale(rows, readerLocales(locale))
     .filter((row) => isReaderType(row.type))
     .map((row) => ({ ...row, type: row.type as ReaderType }))
-    .sort((a, b) => a.title.localeCompare(b.title, locale) || a.number - b.number);
+    .sort((a, b) => a.position - b.position || a.title.localeCompare(b.title, locale) || a.number - b.number);
 }
 
 const toCard = (card: ReaderArticleCard & { articleId: string }): ReaderArticleCard => ({
@@ -288,7 +292,7 @@ export async function sectionByNumberTx(tx: Tx, number: number, locale: Locale):
   };
 }
 
-/** Статьи раздела (section_key копии), видимые актору, по заголовку. */
+/** Статьи раздела (section_key копии), видимые актору, в порядке раздела. */
 export async function articlesOfSectionTx(tx: Tx, sectionKey: string, locale: Locale): Promise<ReaderArticleCard[]> {
   return (await cardsTx(tx, inSection(sectionKey), locale)).map(toCard);
 }
@@ -399,11 +403,11 @@ export async function exportCopiesTx(tx: Tx, target: 'article' | 'section', numb
     number: kbPublished.articleNumber, versionId: kbPublished.versionId, locale: kbPublished.locale,
     title: kbPublished.title, slug: kbPublished.slug, audience: kbPublished.audience, doc: kbPublished.doc,
     sectionId: kbPublished.sectionKey, summary: kbPublished.summary, productVersion: kbPublished.productVersion,
-    publishedOn: kbPublished.publishedOn, fileIds: kbPublished.fileIds,
+    publishedOn: kbPublished.publishedOn, fileIds: kbPublished.fileIds, sectionPosition: kbPublished.sectionPosition,
   }).from(kbPublished).where(and(readerType(), condition));
   const position = new Map([...paths.keys()].map((id, index) => [id, index]));
   const copies = pickByLocale(rows, readerLocales(locale)).sort((a, b) =>
-    (position.get(a.sectionId) ?? 0) - (position.get(b.sectionId) ?? 0) || a.title.localeCompare(b.title, locale) || a.number - b.number
+    (position.get(a.sectionId) ?? 0) - (position.get(b.sectionId) ?? 0) || a.sectionPosition - b.sectionPosition || a.title.localeCompare(b.title, locale) || a.number - b.number
   );
   return copies.length ? { title: title ?? copies[0]!.title, copies, paths } : null;
 }

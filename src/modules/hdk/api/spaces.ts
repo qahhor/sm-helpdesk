@@ -1,7 +1,9 @@
 import 'server-only';
+import { eq } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
+import { LOCALES } from '@/i18n/locales';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { moduleCatalog } from '@/modules/hdr/api';
 import {
@@ -19,6 +21,9 @@ import {
   nextSpacePositionTx,
   saveSectionTextsTx,
   saveSpaceTextsTx,
+  sectionArticleCountsTx,
+  type SectionArticleRow,
+  sectionArticlesTx,
   sectionByIdTx,
   sectionNamesTx,
   type SectionRow,
@@ -27,6 +32,7 @@ import {
   setSectionModuleTx,
   setSectionParentTx,
   setSpaceSettingTx,
+  shiftArticleTx,
   shiftSectionTx,
   siblingNameTakenTx,
   spaceByCodeTx,
@@ -37,7 +43,7 @@ import {
 } from '../core/spaces';
 import { HdkError } from '../error';
 import { policyFormSchema, policyFromForm, reviewPeriodSchema } from '../policy';
-import type { ApprovalPolicy } from '../schema';
+import { type ApprovalPolicy, kbArticles } from '../schema';
 import {
   APPROVAL_STEPS_MAX,
   defaultRoleLevels,
@@ -45,6 +51,7 @@ import {
   KB_LEVELS,
   KB_SPACE_ROLES,
   type KbSpaceRole,
+  READER_TYPES,
   SPACE_AUDIENCES,
   SPACE_CODE_PATTERN,
   SPACE_CODES,
@@ -84,7 +91,15 @@ export type SpaceDetail = SpaceSummary & {
   /** Уровни ролей и личные записи: только управляющему (уровень 5), иначе пусто. */
   roleLevels: Partial<Record<KbSpaceRole, number>>;
   members: { userId: string; level: number }[];
-  sections: SectionRow[];
+  /** articleCount: действующие статьи видов для чтения в разделе (KB-33, ссылка "Порядок статей"). */
+  sections: (SectionRow & { articleCount: number })[];
+};
+
+/** Статьи раздела в порядке читателя для страницы "Порядок статей" (KB-33, решение 0315). */
+export type SectionArticles = {
+  space: { code: string; names: Names };
+  section: { sectionId: string; number: number; names: Names };
+  articles: SectionArticleRow[];
 };
 
 const HELP_SPACE_CODE: (typeof SPACE_CODES)[0] = 'help';
@@ -148,6 +163,8 @@ const moveSectionInput = z.union([
   z.strictObject({ sectionId: z.uuid(), parentId: z.uuid().nullable() }),
 ]);
 const sectionInput = z.strictObject({ sectionId: z.uuid() });
+const sectionArticlesInput = z.strictObject({ code, number: z.int().positive(), locale: z.enum(LOCALES).optional() });
+const moveArticleInput = z.strictObject({ number: z.int().positive(), direction: z.enum(['up', 'down']), locale: z.enum(LOCALES).optional() });
 
 /** Пространство по коду с уровнем актора; не видно: не найдено. Нужен уровень min, иначе нет прав. */
 async function spaceAtTx(tx: Tx, spaceCode: string, min: number): Promise<SpaceRow> {
@@ -218,9 +235,14 @@ export async function spaceDetail(ctx: StaffContext, input: unknown): Promise<Sp
       descriptions: texts.descriptions,
       roleLevels: Object.fromEntries(members.filter((m) => m.role !== null).map((m) => [m.role!, m.level])),
       members: members.filter((m) => m.userId !== null).map((m) => ({ userId: m.userId!, level: m.level })),
-      sections: await sectionsTx(tx, space.spaceId),
+      sections: await sectionsWithCountsTx(tx, space.spaceId),
     };
   });
+}
+
+async function sectionsWithCountsTx(tx: Tx, spaceId: string): Promise<SpaceDetail['sections']> {
+  const counts = await sectionArticleCountsTx(tx, spaceId);
+  return (await sectionsTx(tx, spaceId)).map((section) => ({ ...section, articleCount: counts.get(section.sectionId) ?? 0 }));
 }
 
 /** Правило из формы поверх сохранённого: ключи K2, которых форма не передала, не теряются. */
@@ -386,6 +408,53 @@ export async function moveSection(ctx: StaffContext, input: unknown): Promise<vo
         objectId: section.sectionId,
         diff: { number: section.number, ...('direction' in data ? { direction: data.direction } : { from: section.parentId, to: data.parentId }) },
       });
+    });
+  } catch (error) {
+    if (error instanceof HdkError) throw error;
+    mapDbError(error);
+  }
+}
+
+/**
+ * Статьи раздела для страницы "Порядок статей" (KB-33, решение 0315): только управляющий пространством (уровень 5), как
+ * порядок разделов. Не видно пространство или раздела в нём нет: не найдено, уровень ниже: нет прав.
+ */
+export async function sectionArticles(ctx: StaffContext, input: unknown): Promise<SectionArticles> {
+  requireStaff(ctx);
+  const data = parse(sectionArticlesInput, input);
+  return withActor(ctx.actor, async (tx) => {
+    const space = await spaceAtTx(tx, data.code, KB_LEVEL_MAX);
+    const section = (await sectionsTx(tx, space.spaceId)).find((row) => row.number === data.number);
+    if (!section) throw new HdkError('not_found');
+    const texts = (await spaceTextsTx(tx, [space.spaceId])).get(space.spaceId);
+    return {
+      space: { code: space.code, names: texts?.names ?? {} },
+      section: { sectionId: section.sectionId, number: section.number, names: section.names },
+      articles: await sectionArticlesTx(tx, section, data.locale ?? 'ru'),
+    };
+  });
+}
+
+/**
+ * Статья выше или ниже в своём разделе (кнопки экрана; перетаскивания нет, как у разделов). Порядок соседей считается в
+ * порядке экрана на языке locale. Право проверяет и код (уровень 5), и база (триггер t_hdk_articles_order). Журнал
+ * kb.article_moved той же транзакцией, только если статья сдвинулась.
+ */
+export async function moveArticle(ctx: StaffContext, input: unknown): Promise<void> {
+  requireStaff(ctx);
+  const data = parse(moveArticleInput, input);
+  try {
+    await withActor(ctx.actor, async (tx) => {
+      const [article] = await tx
+        .select({ articleId: kbArticles.articleId, spaceId: kbArticles.spaceId, sectionId: kbArticles.sectionId, status: kbArticles.status, type: kbArticles.type })
+        .from(kbArticles)
+        .where(eq(kbArticles.number, data.number))
+        .limit(1);
+      if (!article?.sectionId || article.status !== 'active' || !(READER_TYPES as readonly string[]).includes(article.type)) throw new HdkError('not_found');
+      if ((await levelTx(tx, article.spaceId)) < KB_LEVEL_MAX) throw new HdkError('forbidden');
+      const sectionId = article.sectionId;
+      if (!(await shiftArticleTx(tx, { spaceId: article.spaceId, sectionId }, article.articleId, data.direction, data.locale ?? 'ru'))) return;
+      await writeAudit(tx, { action: 'kb.article_moved', objectType: 'article', objectId: article.articleId, diff: { number: data.number, sectionId, direction: data.direction } });
     });
   } catch (error) {
     if (error instanceof HdkError) throw error;

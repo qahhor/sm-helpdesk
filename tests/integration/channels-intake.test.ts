@@ -103,6 +103,27 @@ test('выбор обращения: одно открытое с активно
   expect((await messagesOf(tickets[0].ticket_id)).map((m) => m.body)).toEqual(['Уточнение к первому', 'Ответ на первое']);
 });
 
+test('19.20 нарушенный порядок: ответ клиента на сообщение, которого портал не видел, не теряется и идёт по правилам выбора обращения', async () => {
+  const account = await testAccount();
+  const client = await linkedClient();
+  // Ответ пришёл раньше исходного сообщения (или исходное не дошло вовсе): обращения ещё нет, создаётся новое.
+  const early = await deliver(account, { chat: client.chat, text: 'Ответ на сообщение, которого нет', replyTo: 'm-never-seen' });
+  expect(early.result).toBe('message');
+  const [ticket, ...rest] = await ticketsOfThread(account.accountId, client.chat);
+  expect(rest).toEqual([]);
+  expect(ticket).toMatchObject({ org_id: client.orgId, author_id: client.userId });
+  expect((await pools.root.query(`select description from hdt_tickets where ticket_id = $1`, [ticket.ticket_id])).rows[0].description).toBe('Ответ на сообщение, которого нет');
+  // Исходное сообщение доходит позже: одно открытое обращение с активностью за сутки получает его (правило 1).
+  expect((await deliver(account, { chat: client.chat, text: 'Исходное сообщение', messageId: 'm-never-seen' })).result).toBe('message');
+  expect(await ticketsOfThread(account.accountId, client.chat)).toHaveLength(1);
+  expect((await messagesOf(ticket.ticket_id)).map((m) => m.body)).toEqual(['Исходное сообщение']);
+  // Ещё один ответ на неизвестное сообщение при открытом обращении без активности: бот спрашивает (правило 3а), сообщение ждёт выбора.
+  await ageTickets([ticket.ticket_id]);
+  expect((await deliver(account, { chat: client.chat, text: 'Ответ на другое неизвестное', replyTo: 'm-other' })).result).toBe('awaiting_choice');
+  expect((await deliver(account, { chat: client.chat, button: `t:${ticket.number}` })).result).toBe('button');
+  expect((await messagesOf(ticket.ticket_id)).map((m) => m.body)).toEqual(['Исходное сообщение', 'Ответ на другое неизвестное']);
+});
+
 test('выбор обращения: несколько открытых, бот спрашивает кнопками, нажатие кладёт сообщение в выбранное, "Новый вопрос" создаёт новое (CH-12, правило 5)', async () => {
   const account = await testAccount();
   const client = await linkedClient();

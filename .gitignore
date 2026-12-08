@@ -56,3 +56,7 @@ dist/
 
 # Журналы полного прогона (pnpm full)
 /.full-run/
+
+# Claude Code: рабочие копии исполнителей и личные настройки
+/.claude/worktrees/
+/.claude/settings.local.json

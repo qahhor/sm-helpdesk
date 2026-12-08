@@ -41,6 +41,7 @@ import { TezMark } from '@/ui/brand/TezMark';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { PageTitle } from '@/ui/components/typography';
+import { offHoursText } from '../../expect-view';
 
 // Страница обращения (ТЗ 8.3, FR-TK-07, FR-TK-17): номер копируется одним нажатием, линейка состояния и чей ход,
 // переписка в Markdown, файлы с миниатюрами, история статусов в ленте, действия по правам. Невидимое клиенту
@@ -105,6 +106,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
     );
   }
   const { done, error, created } = query;
+  const offHours = created === '1' ? await offHoursText(client) : null;
   const d = await getDates();
   const when = (date: Date) => d.dateTime(date);
   /** Срок в часовом поясе поддержки: "сегодня, 16:30", "завтра, 09:00" или дата со временем (раздел 8.3, FR-SLA-08). */
@@ -274,7 +276,15 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
       {created === '1' && (
         <div role="status" className="flex items-center gap-3 rounded-card border border-success bg-success-bg p-3" data-testid="ticket-created">
           <TezMark size={40} />
-          <p className="font-medium">{t('page.createdNote', { number: label })}</p>
+          <div className="flex flex-col gap-1">
+            <p className="font-medium">{t('page.createdNote', { number: label })}</p>
+            {/* Вне рабочего времени: когда ответит сотрудник (UX-C-04; решение 0302). */}
+            {offHours && (
+              <p className="text-sm" data-testid="off-hours">
+                {offHours}
+              </p>
+            )}
+          </div>
         </div>
       )}
       {done && t.has(`page.done.${done}`) && <Alert tone="success">{t(`page.done.${done}`)}</Alert>}

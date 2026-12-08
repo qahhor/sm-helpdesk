@@ -131,7 +131,6 @@
       "label": "Foydalanuvçi menyusi",
       "signOut": "Çiqiş",
       "sessions": "Seanslar",
-      "settings": "Sozlamalar",
       "organization": "Taşkilot"
     },
     "sessions": {
@@ -278,6 +277,8 @@
   "client": {
     "home": {
       "title": "Sizga qanday yordam kerak?",
+      "describe": "Muammo yoki savolingizni yozing",
+      "describeHint": "Yordamdan õxşaş yeçimlarni kõrsatamiz. Topilmasa, şu matn bilan murojaat yuboring.",
       "report": "Muammo haqida xabar beriş",
       "idea": "Ğoya taklif qiliş",
       "myTickets": "Mening murojaatlarim",
@@ -287,12 +288,21 @@
         "report": "Muammo haqida xabar bering: nima bõlganini yozing va skrinşot qõşing",
         "turn": "Javobni murojaat sahifasida kuzating: u yerda navbat kimdaligi kõrinadi",
         "visibility": "Taşkilotingiz murojaatlarini hamkasblar kõradi, şaxsiylarini faqat siz va administrator",
-        "ok": "Tuşunarli"
+        "ok": "Tuşunarli",
+        "summary": "Qõllab-quvvatlaş qanday işlaydi"
+      },
+      "blocks": {
+        "title": "Yordam va yangiliklar",
+        "help": "Kõp beriladigan savollarga javoblar va yõriqnomalar",
+        "problems": "Biz bilgan va tuzatayotgan muammolar",
+        "announcements": "Qõllab-quvvatlaş yangiliklari va yangilanişlar",
+        "idea": "Smartupda nimani qulayroq qiliş kerak"
       }
     },
     "nav": {
       "home": "Boş sahifa",
       "tickets": "Murojaatlar",
+      "help": "Yordam",
       "ideas": "Ğoyalar",
       "profile": "Profil",
       "label": "Asosiy menyu"
@@ -966,6 +976,24 @@
         "newRequest": "Murojaat yaratiş",
         "held": "Bu xabar 6 soatdan ham avval yuborilmagan. Matnni tekşiring va hali kerak bõlsa, yuboring.",
         "send": "Yuboriş"
+      }
+    },
+    "menu": {
+      "channels": "Aloqa kanallari"
+    },
+    "expect": {
+      "offHours": "Hozir iş vaqti emas. Xodim {day} soat {time} dan keyin javob beradi.",
+      "days": {
+        "today": "bugun",
+        "tomorrow": "ertaga",
+        "mon": "duşanba kuni",
+        "tue": "seşanba kuni",
+        "wed": "çorşanba kuni",
+        "thu": "payşanba kuni",
+        "fri": "juma kuni",
+        "sat": "şanba kuni",
+        "sun": "yakşanba kuni",
+        "date": "{date}"
       }
     }
   },

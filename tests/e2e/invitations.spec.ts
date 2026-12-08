@@ -107,7 +107,7 @@ test('обычный пользователь страницу организа�
   expect((await page.goto('/ru/org'))!.status()).toBe(404);
   await page.goto('/ru');
   await page.getByRole('banner').getByRole('button', { name: 'Алишер' }).click();
-  await expect(page.getByRole('menuitem', { name: 'Настройки' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Профиль' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Организация' })).toHaveCount(0);
   await context.close();
 });

@@ -4,8 +4,11 @@ import { signOutAction } from '@/app/[locale]/session-actions';
 import { getPolicyVersion } from '@/modules/hdc/api';
 import { shownSupportAddress } from '@/modules/hdn/api/mail-settings';
 import { unreadCount } from '@/modules/hdn/api/notifications';
-import { listMyOrganizations, needsPolicyNotice, policyNoticePath, requireClientActor } from '@/modules/hdu/api';
+import { whatsappSupportNumber } from '@/modules/hdh/api/whatsapp-link';
+import { listMyOrganizations, needsPolicyNotice, policyNoticePath, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
+import { ChatLink } from '@/ui/shell/client/ChatLink';
 import { ClientShell } from '@/ui/shell/client/ClientShell';
+import { clientMenuLinks } from '@/ui/shell/client/nav-config';
 import { OrgSwitcher } from '@/ui/shell/client/OrgSwitcher';
 import { NotificationBell } from '@/ui/shell/NotificationBell';
 import { UserMenu } from '@/ui/shell/UserMenu';
@@ -24,9 +27,19 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
   if (needsPolicyNotice(client.user, await getPolicyVersion())) redirect(await policyNoticePath());
   const t = await getTranslations();
   const orgs = client.orgCount > 1 ? await listMyOrganizations(client.user.id) : [];
+  // Меню под аватаром (план U1, решение 4; решение 0302): имя и организация, профиль, каналы связи, организация
+  // администратору клиента (FR-ID-08), выход. Справка теперь пункт основного меню, чат значком в шапке.
+  const menuLinks = clientMenuLinks({
+    orgAdmin: client.actor.orgRole === 'client_admin',
+    channels: telegramEnabled() || (await whatsappSupportNumber()) !== null,
+  });
+  const menuLabels = { profile: t('client.nav.profile'), channels: t('client.menu.channels'), organization: t('common.userMenu.organization') };
   return (
     <ClientShell
       support={await shownSupportAddress()}
+      // Чат с поддержкой (веха C3; решение 0292) открыт каждому участнику организации, как страница /chat: отдельной
+      // настройки "чат организации" нет (решение 0302).
+      chat={<ChatLink label={t('client.chat.title')} />}
       bell={<NotificationBell href="/notifications" initialCount={await unreadCount(client.actor)} labels={await bellLabels()} refresh={clientUnreadAction} />}
       org={
         <OrgSwitcher
@@ -41,15 +54,7 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
           name={client.user.name}
           detail={client.org.name}
           label={t('common.userMenu.label')}
-          links={[
-            // Справка кабинета (веха K3, задача Г5; решение 0233): пятого пункта основного меню нет (решение 0231, п. 12).
-            { href: '/help', label: t('client.help.link') },
-            // Чат с поддержкой (веха C3; решение 0292): ссылкой, без пятого пункта основного меню.
-            { href: '/chat', label: t('client.chat.title') },
-            { href: '/settings', label: t('common.userMenu.settings') },
-            // Страница организации только администратору клиента (FR-ID-08).
-            ...(client.actor.orgRole === 'client_admin' ? [{ href: '/org', label: t('common.userMenu.organization') }] : []),
-          ]}
+          links={menuLinks.map(({ key, href }) => ({ href, label: menuLabels[key] }))}
           signOutLabel={t('common.userMenu.signOut')}
           signOut={signOutAction}
         />

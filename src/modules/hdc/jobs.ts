@@ -30,6 +30,8 @@ export const JOB_NAMES = [
   'automation.process',
   // Каналы связи (веха C0, CH-13): разбор одного сырого события канала.
   'channel.inbound',
+  // Ежедневная проверка режима приватности бота Telegram и его прав в привязанных группах (веха CA, CH-55).
+  'channel.telegram_check',
   // Машинная расшифровка звонка или голосового сообщения по нажатию сотрудника (веха C7, CH-50, CH-30).
   'channel.transcribe',
   'devtasks.sync',

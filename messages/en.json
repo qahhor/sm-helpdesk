@@ -3031,6 +3031,16 @@
           "whatsapp": "WhatsApp",
           "chat": "Online chat",
           "save": "Save limits"
+        },
+        "tabs": {
+          "label": "AI assistant sections",
+          "general": "General",
+          "kbAnswer": "Help center",
+          "replyLimits": "Channels",
+          "candidates": "Candidates",
+          "spikes": "Spikes",
+          "topics": "Topics",
+          "models": "Models"
         }
       },
       "agents": {
@@ -3406,6 +3416,24 @@
           "recordingWarning": {}
         },
         "privacy": {}
+      },
+      "groups": {
+        "team": "Team",
+        "tickets": "Tickets",
+        "channels": "Channels",
+        "ai": "AI and knowledge"
+      },
+      "home": {
+        "searchLabel": "Search settings sections",
+        "search": "Find",
+        "searchHint": "A word from a section name or description, for example: mail, deadlines, tokens.",
+        "found": "Sections found: {count}",
+        "noResults": "No sections match \"{query}\"",
+        "noResultsText": "Try another word or choose a section in the column on the left.",
+        "reset": "Clear search",
+        "recentTitle": "Recent changes",
+        "recentText": "Audit log entries for the week: who changed what.",
+        "allAudit": "Full audit log"
       }
     },
     "queues": {
@@ -4385,7 +4413,8 @@
         "csat": "Client rating",
         "csatAverage": "Average rating",
         "csatCount": "Ratings",
-        "csatHigh": "Share of ratings 4 and 5"
+        "csatHigh": "Share of ratings 4 and 5",
+        "slaTitle": "Deadlines and response time"
       },
       "sources": {
         "title": "Request sources",
@@ -4644,11 +4673,6 @@
         "rejected": "Rejected",
         "toPublish": "From appearance to publishing"
       },
-      "tabs": {
-        "label": "Metrics sections",
-        "all": "All metrics",
-        "pilot": "Pilot"
-      },
       "pilot": {
         "title": "Pilot summary",
         "intro": "Pilot metrics for the period across the pilot organizations, targets from the pilot plan. Numbers only, no request texts.",
@@ -4691,7 +4715,6 @@
           "owner": "The hint only names the result of the rule: the owner records the numbers and the choice in the decision log."
         }
       },
-      "sectionsNav": "Metrics sections",
       "explain": "How it is counted",
       "showAllRows": "Show all rows: {count}",
       "aiStaff": {
@@ -4722,6 +4745,16 @@
           "shareOf": "{matched} of {total} requests with an error",
           "solutions": "Solutions created from entries"
         }
+      },
+      "nav": {
+        "label": "Metrics sections",
+        "menu": "Section: {name}",
+        "overview": "Overview",
+        "lines": "Lines and deadlines",
+        "channels": "Channels",
+        "ai": "AI and Tez",
+        "knowledge": "Knowledge base",
+        "pilot": "Pilot"
       }
     },
     "solutions": {
@@ -6331,14 +6364,6 @@
         "kb": "Knowledge base",
         "title": "Knowledge base",
         "create": "New article",
-        "sectionsNav": "Knowledge base sections",
-        "links": {
-          "templates": "Article templates",
-          "spaces": "Spaces",
-          "blocks": "Reusable blocks",
-          "gaps": "Knowledge gaps",
-          "glossary": "Article glossary"
-        },
         "listLabel": "Knowledge base articles",
         "columns": {
           "article": "Article",
@@ -6371,7 +6396,8 @@
           "any": "Any",
           "apply": "Show",
           "reset": "Reset filters",
-          "needsVerification": "Needs verification"
+          "needsVerification": "Needs verification",
+          "more": "More filters"
         },
         "empty": {
           "title": "No articles yet",
@@ -7278,6 +7304,30 @@
         "noRights": "The list is visible to staff with reviewer level or higher in at least one space.",
         "filters": "List filters",
         "truncated": "Showing the first {count} articles. Narrow the filter to see the rest."
+      },
+      "sectionNav": {
+        "label": "Knowledge base sections",
+        "menu": "Section: {name}",
+        "groups": {
+          "work": "Work",
+          "materials": "Materials",
+          "manage": "Management"
+        },
+        "items": {
+          "articles": "All articles",
+          "tasks": "My tasks",
+          "comments": "Client comments",
+          "attention": "Articles needing attention",
+          "gaps": "Knowledge gaps",
+          "templates": "Article templates",
+          "blocks": "Reusable blocks",
+          "media": "Media library",
+          "translations": "Translations",
+          "glossary": "Article glossary",
+          "spaces": "Spaces",
+          "imports": "Import materials",
+          "links": "Link check"
+        }
       }
     },
     "account": {

@@ -10,6 +10,8 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { draftFromGapAction, setGapStatusAction } from './actions';
@@ -36,7 +38,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
   const d = await getDates();
   const locale = await getLocale();
   const [rights, sources] = await Promise.all([gapRights(staff), gapSources(staff)]);
-  const header = <PageHeader title={g('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: g('kb'), href: '/agent/kb' }, { label: g('title') }]} breadcrumbsLabel={t('breadcrumbs')} />;
+  const header = <PageHeader title={g('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: g('kb'), href: '/agent/kb' }, { label: g('title') }]} breadcrumbsLabel={t('breadcrumbs')} />;
   if (!rights.read) {
     return (
       <>
@@ -65,6 +67,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
   return (
     <>
       {header}
+      <SectionNav {...await kbSectionNav(staff, 'gaps')}>
       <div className="flex flex-col gap-4" data-testid="kb-gaps">
         <p className="max-w-prose text-secondary-foreground">{g('intro')}</p>
         {DONE.includes(query.done ?? '') && <Alert tone="success">{g(`done.${query.done}`)}</Alert>}
@@ -210,6 +213,7 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
         )}
         {rows.length >= GAPS_LIST_MAX && <p className="text-sm text-secondary-foreground">{g('limit', { count: GAPS_LIST_MAX })}</p>}
       </div>
+      </SectionNav>
     </>
   );
 }

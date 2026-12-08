@@ -11,14 +11,12 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { Tabs } from '@/ui/components/Tabs';
-import { metricsTabs } from '../tabs';
-import { PageHeader } from '@/ui/components/PageHeader';
+import { MetricsShell } from '../_view/MetricsShell';
 import { Select } from '@/ui/components/select';
 
 export const generateMetadata = localizedTitle('agent.metrics.pilot.title');
 
-// Вкладка "Пилот" страницы показателей (план M9, задача 3, решение 13; ТЗ 16.7): восемь строк таблицы 16.7 и два числа
+// Подраздел "Пилот" показателей (левая колонка, решение 0305; прежде вкладка) (план M9, задача 3, решение 13; ТЗ 16.7): восемь строк таблицы 16.7 и два числа
 // решения ТЗ 83 (доля пришедших мимо портала в Telegram и доля вопросов с готовым ответом в знаниях, волна W9, решение
 // 0184) по организациям настройки pilot.org_ids. Под таблицей подсказка итога правила 83: выбор записывает владелец.
 // Видят Customer Care и администратор, остальным страница отвечает 404. Только числа; период выбирается той же формой GET, что на странице показателей.
@@ -61,13 +59,7 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
   const result = (row: PilotRow) => (row.met === null ? t('metrics.pilot.noData') : t(row.met ? 'metrics.pilot.met' : 'metrics.pilot.missed'));
 
   return (
-    <>
-      <PageHeader
-        title={t('metrics.pilot.title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('metrics.title'), href: '/agent/metrics' }, { label: t('metrics.pilot.title') }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-      />
-      <Tabs label={t('metrics.tabs.label')} items={metricsTabs(periodQuery, t, true)} current="pilot" />
+    <MetricsShell staff={staff} current="pilot" query={query} title={t('metrics.pilot.title')}>
       {invalid && <Alert tone="danger">{t('metrics.period.invalid')}</Alert>}
       <p className="text-sm text-secondary-foreground">{t('metrics.pilot.intro')}</p>
 
@@ -151,6 +143,6 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
           </CardContent>
         </Card>
       )}
-    </>
+    </MetricsShell>
   );
 }

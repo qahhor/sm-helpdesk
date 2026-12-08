@@ -15,6 +15,8 @@ import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -45,112 +47,114 @@ export default async function KbBlocksPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title={r('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: r('kb'), href: '/agent/kb' }, { label: r('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
-      <div className="flex flex-col gap-6">
-        <p className="max-w-prose text-secondary-foreground">{r('intro')}</p>
-        {error && ERRORS.has(error) && (
-          <FocusNotice className="scroll-mt-header">
-            <Alert tone="danger">{r(`errors.${error}`)}</Alert>
-          </FocusNotice>
-        )}
-        {blocks.length === 0 ? (
-          <EmptyState title={r('empty.title')} text={r('empty.text')} />
-        ) : (
-          <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={r('listLabel')}>
-            <table className="w-full text-sm" aria-label={r('listLabel')} data-testid="kb-blocks">
-              <thead>
-                <tr className="border-b border-border text-muted-foreground">
-                  {(['name', 'space', 'audience', 'languages', 'usages', 'updated'] as const).map((column) => (
-                    <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
-                      {r(`columns.${column}`)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {blocks.map((block) => (
-                  <tr key={block.blockId} data-block={block.blockId} className="border-b border-border align-top last:border-b-0">
-                    <th scope="row" className="px-3 py-3 text-start font-normal">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <Link href={`/agent/kb/blocks/${block.blockId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
-                          {block.name}
-                        </Link>
-                        {block.status === 'archived' && <StatusLabel tone="orange">{r('archived')}</StatusLabel>}
-                      </span>
-                    </th>
-                    <td className="px-3 py-3">{nameOf.get(block.spaceCode) ?? block.spaceCode}</td>
-                    <td className="px-3 py-3">{r(`audiences.${block.audience}`)}</td>
-                    <td className="px-3 py-3">
-                      <span className="flex flex-wrap gap-1">
-                        {LOCALES.map((locale) => (
-                          <StatusLabel key={locale} tone={block.languages[locale].published ? 'green' : block.languages[locale].draft ? 'blue' : 'gray'}>
-                            {locale.toUpperCase()}: {r(block.languages[locale].published ? 'language.published' : block.languages[locale].draft ? 'language.draft' : 'language.none')}
-                          </StatusLabel>
-                        ))}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 tabular-nums">{block.usages}</td>
-                    <td className="px-3 py-3 whitespace-nowrap">{d.dateTime(block.modifiedOn)}</td>
+      <PageHeader title={r('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: r('kb'), href: '/agent/kb' }, { label: r('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
+      <SectionNav {...await kbSectionNav(staff, 'blocks')}>
+        <div className="flex flex-col gap-6">
+          <p className="max-w-prose text-secondary-foreground">{r('intro')}</p>
+          {error && ERRORS.has(error) && (
+            <FocusNotice className="scroll-mt-header">
+              <Alert tone="danger">{r(`errors.${error}`)}</Alert>
+            </FocusNotice>
+          )}
+          {blocks.length === 0 ? (
+            <EmptyState title={r('empty.title')} text={r('empty.text')} />
+          ) : (
+            <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={r('listLabel')}>
+              <table className="w-full text-sm" aria-label={r('listLabel')} data-testid="kb-blocks">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground">
+                    {(['name', 'space', 'audience', 'languages', 'usages', 'updated'] as const).map((column) => (
+                      <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                        {r(`columns.${column}`)}
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        )}
-
-        {writable.length > 0 && (
-          <section aria-labelledby="block-create" className="flex flex-col gap-3">
-            <h2 id="block-create" className="text-lg font-semibold">
-              {r('create.title')}
-            </h2>
-            <p className="max-w-prose text-sm text-secondary-foreground">{r('create.hint')}</p>
-            <Card className="max-w-prose">
-              <CardContent className="pt-6">
-                <form action={createBlockAction} className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="block-name">{r('fields.name')}</Label>
-                    <Input id="block-name" name="name" required maxLength={REUSABLE_NAME_MAX} autoComplete="off" />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="block-space">{r('fields.space')}</Label>
-                    <Select id="block-space" name="spaceCode" defaultValue={writable.find((space) => space.code === 'clients')?.code ?? writable[0]!.code}>
-                      {writable.map((space) => (
-                        <option key={space.code} value={space.code}>
-                          {spaceName(space.names, place, space.code)}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="block-audience">{r('fields.audience')}</Label>
-                    <Select id="block-audience" name="audience" defaultValue="clients" aria-describedby="block-audience-hint">
-                      {STAFF_AUDIENCES.map((audience) => (
-                        <option key={audience} value={audience}>
-                          {r(`audiences.${audience}`)}
-                        </option>
-                      ))}
-                    </Select>
-                    <span id="block-audience-hint" className="text-xs text-secondary-foreground">
-                      {r('fields.audienceHint')}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <Label htmlFor="block-locale">{r('fields.locale')}</Label>
-                    <Select id="block-locale" name="locale" defaultValue={place}>
-                      {LOCALES.map((locale) => (
-                        <option key={locale} value={locale}>
-                          {s(`locales.${locale}`)}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <SubmitButton className="self-start">{r('create.submit')}</SubmitButton>
-                </form>
-              </CardContent>
+                </thead>
+                <tbody>
+                  {blocks.map((block) => (
+                    <tr key={block.blockId} data-block={block.blockId} className="border-b border-border align-top last:border-b-0">
+                      <th scope="row" className="px-3 py-3 text-start font-normal">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <Link href={`/agent/kb/blocks/${block.blockId}`} className="break-words font-semibold text-link underline-offset-2 hover:underline">
+                            {block.name}
+                          </Link>
+                          {block.status === 'archived' && <StatusLabel tone="orange">{r('archived')}</StatusLabel>}
+                        </span>
+                      </th>
+                      <td className="px-3 py-3">{nameOf.get(block.spaceCode) ?? block.spaceCode}</td>
+                      <td className="px-3 py-3">{r(`audiences.${block.audience}`)}</td>
+                      <td className="px-3 py-3">
+                        <span className="flex flex-wrap gap-1">
+                          {LOCALES.map((locale) => (
+                            <StatusLabel key={locale} tone={block.languages[locale].published ? 'green' : block.languages[locale].draft ? 'blue' : 'gray'}>
+                              {locale.toUpperCase()}: {r(block.languages[locale].published ? 'language.published' : block.languages[locale].draft ? 'language.draft' : 'language.none')}
+                            </StatusLabel>
+                          ))}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 tabular-nums">{block.usages}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">{d.dateTime(block.modifiedOn)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </Card>
-          </section>
-        )}
-      </div>
+          )}
+
+          {writable.length > 0 && (
+            <section aria-labelledby="block-create" className="flex flex-col gap-3">
+              <h2 id="block-create" className="text-lg font-semibold">
+                {r('create.title')}
+              </h2>
+              <p className="max-w-prose text-sm text-secondary-foreground">{r('create.hint')}</p>
+              <Card className="max-w-prose">
+                <CardContent className="pt-6">
+                  <form action={createBlockAction} className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="block-name">{r('fields.name')}</Label>
+                      <Input id="block-name" name="name" required maxLength={REUSABLE_NAME_MAX} autoComplete="off" />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="block-space">{r('fields.space')}</Label>
+                      <Select id="block-space" name="spaceCode" defaultValue={writable.find((space) => space.code === 'clients')?.code ?? writable[0]!.code}>
+                        {writable.map((space) => (
+                          <option key={space.code} value={space.code}>
+                            {spaceName(space.names, place, space.code)}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="block-audience">{r('fields.audience')}</Label>
+                      <Select id="block-audience" name="audience" defaultValue="clients" aria-describedby="block-audience-hint">
+                        {STAFF_AUDIENCES.map((audience) => (
+                          <option key={audience} value={audience}>
+                            {r(`audiences.${audience}`)}
+                          </option>
+                        ))}
+                      </Select>
+                      <span id="block-audience-hint" className="text-xs text-secondary-foreground">
+                        {r('fields.audienceHint')}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="block-locale">{r('fields.locale')}</Label>
+                      <Select id="block-locale" name="locale" defaultValue={place}>
+                        {LOCALES.map((locale) => (
+                          <option key={locale} value={locale}>
+                            {s(`locales.${locale}`)}
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    <SubmitButton className="self-start">{r('create.submit')}</SubmitButton>
+                  </form>
+                </CardContent>
+              </Card>
+            </section>
+          )}
+        </div>
+      </SectionNav>
     </>
   );
 }

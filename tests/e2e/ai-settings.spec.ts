@@ -36,6 +36,9 @@ test('администратор задаёт пределы и модели; с
   await expect(main(page).getByText('Настройки AI сохранены.')).toBeVisible();
   await expect(main(page).getByLabel('Вызовов в сутки на пользователя')).toHaveValue('25');
 
+  // Разделы AI по вкладкам с одной полосой "Сохранить" (решение 0305): модели на своей вкладке.
+  await main(page).getByRole('navigation', { name: 'Разделы AI-помощника' }).getByRole('link', { name: 'Модели' }).click();
+  await expect(page).toHaveURL(/tab=models/);
   const firstLine = main(page).getByLabel('Ответ первой линии');
   await expect(firstLine).toHaveValue('claude-sonnet-5-5');
   await firstLine.selectOption('claude-opus-5-5');

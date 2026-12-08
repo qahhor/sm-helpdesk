@@ -77,9 +77,9 @@ export function BulkBar({
 
   const sections = spaces.find((space) => space.code === spaceCode)?.sections ?? [];
   return (
-    <Card className="flex flex-col gap-3 p-4" data-testid="kb-bulk-bar">
-      <form id={formId} action={formAction} aria-labelledby={`${formId}-title`} className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline gap-2">
+    <Card className="flex flex-col gap-3 px-4 py-3" data-testid="kb-bulk-bar">
+      <form id={formId} action={formAction} aria-labelledby={`${formId}-title`} className="flex flex-wrap items-end gap-3">
+        <div className="flex min-h-control flex-wrap items-center gap-2 me-auto">
           <h2 id={`${formId}-title`} className="font-semibold">
             {labels.title}
           </h2>
@@ -87,7 +87,9 @@ export function BulkBar({
             {fill(labels.selected, { count })}
           </span>
         </div>
-        <div className="grid gap-3 tablet:grid-cols-3">
+        {/* Поля действия появляются, когда отмечена хотя бы одна статья: без выбора панель занимает одну строку (U1-5). */}
+        {count > 0 && (
+        <div className="flex flex-wrap items-end gap-3">
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${formId}-action`}>{labels.action}</Label>
             <Select id={`${formId}-action`} name="action" value={action} onChange={(event) => setAction(event.target.value as typeof action)}>
@@ -155,10 +157,9 @@ export function BulkBar({
           )}
           {action === 'verify' && <p className="max-w-prose self-end text-sm text-secondary-foreground">{labels.verifyHint}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton disabled={count === 0}>{labels.apply}</SubmitButton>
-          <span className="text-sm text-secondary-foreground">{labels.max}</span>
-        </div>
+        )}
+        <SubmitButton disabled={count === 0}>{labels.apply}</SubmitButton>
+        {count > 0 && <span className="basis-full text-sm text-secondary-foreground">{labels.max}</span>}
       </form>
       {state.status === 'error' && <Alert tone="danger">{labels.errors[state.code]}</Alert>}
       {state.status === 'done' && (

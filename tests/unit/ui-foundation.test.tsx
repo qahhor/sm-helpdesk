@@ -179,9 +179,9 @@ test('SectionNav: группы с заголовками, отметка тек�
   expect(out).toContain('<p>содержимое</p>');
 });
 
-test('SettingsLayout построен на SectionNav: одна группа без заголовка, вид прежний', () => {
+test('SettingsLayout построен на SectionNav: группа без заголовка работает как раньше (группы с U1-5)', () => {
   const out = html(
-    <SettingsLayout label="Разделы" menuLabel="Настройки" current="sla" sections={[{ key: 'sla', href: '/agent/settings/sla', label: 'Сроки' }]}>
+    <SettingsLayout label="Разделы" menuLabel="Настройки" current="sla" groups={[{ key: 'settings', items: [{ key: 'sla', href: '/agent/settings/sla', label: 'Сроки' }] }]}>
       <p>форма</p>
     </SettingsLayout>,
   );

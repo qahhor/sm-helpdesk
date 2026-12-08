@@ -12,6 +12,8 @@ import { Button } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
@@ -51,92 +53,94 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
 
   return (
     <>
-      <PageHeader title={at('title')} breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: at('kb'), href: '/agent/kb' }, { label: at('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
-      <div className="flex flex-col gap-4" data-testid="kb-attention">
-        <p className="max-w-prose text-secondary-foreground">{at('intro')}</p>
-        {spaces.length === 0 ? (
-          <Alert tone="info">{at('noRights')}</Alert>
-        ) : (
-          <>
-            <form method="get" className="flex flex-wrap items-end gap-3" aria-label={at('filters')}>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="attention-space">{at('space')}</Label>
-                <Select id="attention-space" name="space" defaultValue={spaceCode ?? ''}>
-                  <option value="">{at('anySpace')}</option>
-                  {spaces.map((row) => (
-                    <option key={row.code} value={row.code}>
-                      {spaceName(row.names, place, row.code)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor="attention-reason">{at('reason')}</Label>
-                <Select id="attention-reason" name="reason" defaultValue={reason ?? ''}>
-                  <option value="">{at('anyReason')}</option>
-                  {ATTENTION_REASONS.map((value) => (
-                    <option key={value} value={value}>
-                      {at(`reasons.${value}`)}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="checkbox" name="mine" value="1" defaultChecked={mine} className="size-4 accent-primary" />
-                {at('mine')}
-              </label>
-              <Button type="submit" variant="secondary">
-                {at('apply')}
-              </Button>
-            </form>
-            {truncated && <Alert tone="info">{at('truncated', { count: ATTENTION_LIST_MAX })}</Alert>}
-            {rows.length === 0 ? (
-              <Alert tone="info">{at('empty')}</Alert>
-            ) : (
-              <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={at('tableLabel')}>
-                <table className="w-full text-sm" aria-label={at('tableLabel')}>
-                  <thead>
-                    <tr className="border-b border-border text-muted-foreground">
-                      {(['article', 'space', 'reasons', 'updated'] as const).map((column) => (
-                        <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
-                          {at(`columns.${column}`)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => (
-                      <tr key={row.articleId} className="border-b border-border align-top last:border-b-0" data-article={row.number} data-reasons={row.reasons.join(' ')}>
-                        <th scope="row" className="px-3 py-3 text-start font-normal">
-                          <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="text-link underline-offset-2 hover:underline">
-                            {at('articleRef', { number: row.number })}
-                          </Link>
-                          <span className="block break-words text-secondary-foreground" lang={row.locale}>
-                            {row.title || at('untitled')}
-                          </span>
-                        </th>
-                        <td className="px-3 py-3">{spaceNameOf.get(row.spaceId) ?? ''}</td>
-                        <td className="px-3 py-3">
-                          <span className="flex flex-wrap gap-1">
-                            {row.reasons.map((value) => (
-                              <StatusLabel key={value} tone={TONE[value]}>
-                                {at(`reasons.${value}`)}
-                              </StatusLabel>
-                            ))}
-                          </span>
-                        </td>
-                        <td className="px-3 py-3 whitespace-nowrap">
-                          <time dateTime={row.modifiedOn.toISOString()}>{d.dateTime(row.modifiedOn)}</time>
-                        </td>
-                      </tr>
+      <PageHeader title={at('title')} breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: at('kb'), href: '/agent/kb' }, { label: at('title') }]} breadcrumbsLabel={t('breadcrumbs')} />
+      <SectionNav {...await kbSectionNav(staff, 'attention')}>
+        <div className="flex flex-col gap-4" data-testid="kb-attention">
+          <p className="max-w-prose text-secondary-foreground">{at('intro')}</p>
+          {spaces.length === 0 ? (
+            <Alert tone="info">{at('noRights')}</Alert>
+          ) : (
+            <>
+              <form method="get" className="flex flex-wrap items-end gap-3" aria-label={at('filters')}>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="attention-space">{at('space')}</Label>
+                  <Select id="attention-space" name="space" defaultValue={spaceCode ?? ''}>
+                    <option value="">{at('anySpace')}</option>
+                    {spaces.map((row) => (
+                      <option key={row.code} value={row.code}>
+                        {spaceName(row.names, place, row.code)}
+                      </option>
                     ))}
-                  </tbody>
-                </table>
-              </Card>
-            )}
-          </>
-        )}
-      </div>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="attention-reason">{at('reason')}</Label>
+                  <Select id="attention-reason" name="reason" defaultValue={reason ?? ''}>
+                    <option value="">{at('anyReason')}</option>
+                    {ATTENTION_REASONS.map((value) => (
+                      <option key={value} value={value}>
+                        {at(`reasons.${value}`)}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input type="checkbox" name="mine" value="1" defaultChecked={mine} className="size-4 accent-primary" />
+                  {at('mine')}
+                </label>
+                <Button type="submit" variant="secondary">
+                  {at('apply')}
+                </Button>
+              </form>
+              {truncated && <Alert tone="info">{at('truncated', { count: ATTENTION_LIST_MAX })}</Alert>}
+              {rows.length === 0 ? (
+                <Alert tone="info">{at('empty')}</Alert>
+              ) : (
+                <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={at('tableLabel')}>
+                  <table className="w-full text-sm" aria-label={at('tableLabel')}>
+                    <thead>
+                      <tr className="border-b border-border text-muted-foreground">
+                        {(['article', 'space', 'reasons', 'updated'] as const).map((column) => (
+                          <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
+                            {at(`columns.${column}`)}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => (
+                        <tr key={row.articleId} className="border-b border-border align-top last:border-b-0" data-article={row.number} data-reasons={row.reasons.join(' ')}>
+                          <th scope="row" className="px-3 py-3 text-start font-normal">
+                            <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="text-link underline-offset-2 hover:underline">
+                              {at('articleRef', { number: row.number })}
+                            </Link>
+                            <span className="block break-words text-secondary-foreground" lang={row.locale}>
+                              {row.title || at('untitled')}
+                            </span>
+                          </th>
+                          <td className="px-3 py-3">{spaceNameOf.get(row.spaceId) ?? ''}</td>
+                          <td className="px-3 py-3">
+                            <span className="flex flex-wrap gap-1">
+                              {row.reasons.map((value) => (
+                                <StatusLabel key={value} tone={TONE[value]}>
+                                  {at(`reasons.${value}`)}
+                                </StatusLabel>
+                              ))}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <time dateTime={row.modifiedOn.toISOString()}>{d.dateTime(row.modifiedOn)}</time>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </Card>
+              )}
+            </>
+          )}
+        </div>
+      </SectionNav>
     </>
   );
 }

@@ -176,7 +176,7 @@ test('admin sees and saves the help answer settings next to the AI settings', as
   const page = await context.newPage();
   try {
     await signInStaff(page, staffAccount('admin'));
-    await page.goto('/ru/agent/settings/ai');
+    await page.goto('/ru/agent/settings/ai?tab=kbAnswer');
     const card = page.getByTestId('kb-answer-settings');
     await expect(card.getByRole('heading', { name: 'Ответы AI в справке' })).toBeVisible();
     await expect(card.getByLabel('Показывать ответ AI в поиске по справке')).toBeChecked();

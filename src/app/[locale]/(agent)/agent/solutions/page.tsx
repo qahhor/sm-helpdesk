@@ -16,6 +16,8 @@ import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { kbSectionNav } from '../kb/section-nav';
 import { Select } from '@/ui/components/select';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
@@ -181,7 +183,7 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader
         title={s('title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: l('title'), href: '/agent/kb' }, { label: s('title') }]}
+        breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: l('title'), href: '/agent/kb' }, { label: s('title') }]}
         breadcrumbsLabel={t('breadcrumbs')}
         action={
           canWrite ? (
@@ -191,142 +193,144 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
           ) : undefined
         }
       />
-      <Tabs label={l('tabs.label')} items={kbTabs(l)} current="solutions" />
-      <div className="flex flex-col gap-6">
-        <p className="text-sm text-secondary-foreground" data-testid="solutions-period">{s('periodNote', { period: mt(`periods.${period === null ? 'all' : String(period)}`) })}</p>
-        <section aria-labelledby="solutions-mine" className="flex flex-col gap-3">
-          <h2 id="solutions-mine" className="text-lg font-semibold">
-            {s('mine.title')}
-          </h2>
-          <p className="text-sm text-secondary-foreground">{s('mine.intro')}</p>
-          {/* Веха K2, задача 7: проверка, возвраты и публикация в "Моих задачах" базы знаний (решение 18 плана K2). */}
-          <Link href="/agent/kb/tasks" className="self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
-            {tk('openAll')}
-          </Link>
-          {mine.length === 0 ? (
-            <Card>
-              <EmptyState title={s('mine.emptyTitle')} text={s('mine.emptyText')} />
-            </Card>
-          ) : (
-            table(mine, s('mine.title'), 'solutions-mine')
-          )}
-        </section>
+      <SectionNav {...await kbSectionNav(staff, 'articles', spaces)}>
+        <Tabs label={l('tabs.label')} items={kbTabs(l)} current="solutions" />
+        <div className="flex flex-col gap-6">
+          <p className="text-sm text-secondary-foreground" data-testid="solutions-period">{s('periodNote', { period: mt(`periods.${period === null ? 'all' : String(period)}`) })}</p>
+          <section aria-labelledby="solutions-mine" className="flex flex-col gap-3">
+            <h2 id="solutions-mine" className="text-lg font-semibold">
+              {s('mine.title')}
+            </h2>
+            <p className="text-sm text-secondary-foreground">{s('mine.intro')}</p>
+            {/* Веха K2, задача 7: проверка, возвраты и публикация в "Моих задачах" базы знаний (решение 18 плана K2). */}
+            <Link href="/agent/kb/tasks" className="self-start text-sm font-semibold text-link underline-offset-2 hover:underline">
+              {tk('openAll')}
+            </Link>
+            {mine.length === 0 ? (
+              <Card>
+                <EmptyState title={s('mine.emptyTitle')} text={s('mine.emptyText')} />
+              </Card>
+            ) : (
+              table(mine, s('mine.title'), 'solutions-mine')
+            )}
+          </section>
 
-        <section aria-labelledby="solutions-all" className="flex flex-col gap-3">
-          <h2 id="solutions-all" className="text-lg font-semibold">
-            {s('all.title')}
-          </h2>
-          <form method="get" className="flex flex-wrap items-end gap-3" aria-label={s('filters.label')}>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-period">{s('periodLabel')}</Label>
-              <Select id="filter-period" name="period" defaultValue={period === null ? 'all' : String(period)}>
-                {(['7', '30', '90', 'all'] as const).map((value) => (
-                  <option key={value} value={value}>
-                    {mt(`periods.${value}`)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-status">{s('filters.status')}</Label>
-              <Select id="filter-status" name="status" defaultValue={status ?? ''}>
-                <option value="">{s('filters.any')}</option>
-                {SOLUTION_LIST_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {s(`statuses.${value}`)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-module">{s('filters.module')}</Label>
-              <Select id="filter-module" name="module" defaultValue={moduleId ?? ''}>
-                <option value="">{s('filters.any')}</option>
-                {modules.map((m) => (
-                  <option key={m.moduleId} value={m.moduleId}>
-                    {m.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-space">{s('space.space')}</Label>
-              <Select id="filter-space" name="space" defaultValue={spaceCode ?? ''}>
-                <option value="">{s('filters.any')}</option>
-                {spaces.map((space) => (
-                  <option key={space.code} value={space.code}>
-                    {spaceName(space.names, place, space.code)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-section">{s('space.section')}</Label>
-              <Select id="filter-section" name="section" defaultValue={sectionId === null ? 'none' : (sectionId ?? '')}>
-                <option value="">{s('filters.any')}</option>
-                <option value="none">{s('space.noSection')}</option>
-                {/* Выбрано пространство: только его разделы (проверка K0, F13). Вложенность путём "Родитель / раздел" (F12). */}
-                {details
-                  .filter((detail) => !spaceCode || detail.code === spaceCode)
-                  .map((detail) => {
-                    if (detail.sections.length === 0) return null;
-                    const paths = sectionPaths(detail.sections, (id) => sectionNameOf.get(id) ?? '');
-                    return (
-                      <optgroup key={detail.code} label={spaceName(detail.names, place, detail.code)}>
-                        {detail.sections.map((section) => (
-                          <option key={section.sectionId} value={section.sectionId}>
-                            {paths.get(section.sectionId)}
-                          </option>
-                        ))}
-                      </optgroup>
-                    );
-                  })}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-tag">{tg('filter')}</Label>
-              <Select id="filter-tag" name="tag" defaultValue={tagId ?? ''}>
-                <option value="">{tg('all')}</option>
-                {tags.map((tag) => (
-                  <option key={tag.tagId} value={tag.tagId}>
-                    {tag.name[place] ?? tag.name.ru}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-lang">{s('filters.language')}</Label>
-              <Select id="filter-lang" name="lang" defaultValue={lang ?? ''}>
-                <option value="">{s('filters.any')}</option>
-                {LOCALES.map((value) => (
-                  <option key={value} value={value}>
-                    {s(`locales.${value}`)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <label className="flex items-center gap-2 self-center text-sm">
-              <input type="checkbox" name="review" value="1" defaultChecked={review} className="size-4 accent-primary" />
-              {s('filters.review')}
-            </label>
-            <label className="flex items-center gap-2 self-center text-sm">
-              <input type="checkbox" name="verify" value="1" defaultChecked={verify} className="size-4 accent-primary" />
-              {s('filters.verification')}
-            </label>
-            <Button type="submit" variant="secondary">
-              {s('filters.apply')}
-            </Button>
-          </form>
-          <p className="text-sm text-secondary-foreground">{s('all.countsHint')}</p>
-          {all.length === 0 ? (
-            <Card>
-              <EmptyState title={s('all.emptyTitle')} text={s('all.emptyText')} />
-            </Card>
-          ) : (
-            table(all, s('all.title'), 'solutions-all')
-          )}
-        </section>
-      </div>
+          <section aria-labelledby="solutions-all" className="flex flex-col gap-3">
+            <h2 id="solutions-all" className="text-lg font-semibold">
+              {s('all.title')}
+            </h2>
+            <form method="get" className="flex flex-wrap items-end gap-3" aria-label={s('filters.label')}>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="filter-period">{s('periodLabel')}</Label>
+                <Select id="filter-period" name="period" defaultValue={period === null ? 'all' : String(period)}>
+                  {(['7', '30', '90', 'all'] as const).map((value) => (
+                    <option key={value} value={value}>
+                      {mt(`periods.${value}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="filter-status">{s('filters.status')}</Label>
+                <Select id="filter-status" name="status" defaultValue={status ?? ''}>
+                  <option value="">{s('filters.any')}</option>
+                  {SOLUTION_LIST_STATUSES.map((value) => (
+                    <option key={value} value={value}>
+                      {s(`statuses.${value}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="filter-module">{s('filters.module')}</Label>
+                <Select id="filter-module" name="module" defaultValue={moduleId ?? ''}>
+                  <option value="">{s('filters.any')}</option>
+                  {modules.map((m) => (
+                    <option key={m.moduleId} value={m.moduleId}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="filter-space">{s('space.space')}</Label>
+                <Select id="filter-space" name="space" defaultValue={spaceCode ?? ''}>
+                  <option value="">{s('filters.any')}</option>
+                  {spaces.map((space) => (
+                    <option key={space.code} value={space.code}>
+                      {spaceName(space.names, place, space.code)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="filter-section">{s('space.section')}</Label>
+                <Select id="filter-section" name="section" defaultValue={sectionId === null ? 'none' : (sectionId ?? '')}>
+                  <option value="">{s('filters.any')}</option>
+                  <option value="none">{s('space.noSection')}</option>
+                  {/* Выбрано пространство: только его разделы (проверка K0, F13). Вложенность путём "Родитель / раздел" (F12). */}
+                  {details
+                    .filter((detail) => !spaceCode || detail.code === spaceCode)
+                    .map((detail) => {
+                      if (detail.sections.length === 0) return null;
+                      const paths = sectionPaths(detail.sections, (id) => sectionNameOf.get(id) ?? '');
+                      return (
+                        <optgroup key={detail.code} label={spaceName(detail.names, place, detail.code)}>
+                          {detail.sections.map((section) => (
+                            <option key={section.sectionId} value={section.sectionId}>
+                              {paths.get(section.sectionId)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      );
+                    })}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="filter-tag">{tg('filter')}</Label>
+                <Select id="filter-tag" name="tag" defaultValue={tagId ?? ''}>
+                  <option value="">{tg('all')}</option>
+                  {tags.map((tag) => (
+                    <option key={tag.tagId} value={tag.tagId}>
+                      {tag.name[place] ?? tag.name.ru}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="filter-lang">{s('filters.language')}</Label>
+                <Select id="filter-lang" name="lang" defaultValue={lang ?? ''}>
+                  <option value="">{s('filters.any')}</option>
+                  {LOCALES.map((value) => (
+                    <option key={value} value={value}>
+                      {s(`locales.${value}`)}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <label className="flex items-center gap-2 self-center text-sm">
+                <input type="checkbox" name="review" value="1" defaultChecked={review} className="size-4 accent-primary" />
+                {s('filters.review')}
+              </label>
+              <label className="flex items-center gap-2 self-center text-sm">
+                <input type="checkbox" name="verify" value="1" defaultChecked={verify} className="size-4 accent-primary" />
+                {s('filters.verification')}
+              </label>
+              <Button type="submit" variant="secondary">
+                {s('filters.apply')}
+              </Button>
+            </form>
+            <p className="text-sm text-secondary-foreground">{s('all.countsHint')}</p>
+            {all.length === 0 ? (
+              <Card>
+                <EmptyState title={s('all.emptyTitle')} text={s('all.emptyText')} />
+              </Card>
+            ) : (
+              table(all, s('all.title'), 'solutions-all')
+            )}
+          </section>
+        </div>
+      </SectionNav>
     </>
   );
 }

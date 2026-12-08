@@ -63,6 +63,20 @@ export async function prepareLoadClients(input: { serverCode: string; streams: n
     orgId = provisioned.orgId;
     clients.push({ userId: user.userId, token: await signEmbedToken({ userId: user.userId, orgId, serverId: server.serverId, platform: 'web' }, { secret: env.EMBED_TOKEN_SECRET, issuer: env.HUB_URL }) });
   }
+  // Замер идёт по чату (решение 0304: у новой организации чат выключен), поэтому организации нагрузки чат включается
+  // здесь же, с записью org.chat_changed в той же транзакции.
+  if (orgId) {
+    await withIdentity({ type: 'system', job: 'load.prepare' }, async (tx) => {
+      const changed = await tx
+        .update(organizations)
+        .set({ isChatEnabled: true })
+        .where(and(eq(organizations.orgId, orgId), eq(organizations.isChatEnabled, false)))
+        .returning({ orgId: organizations.orgId });
+      if (changed.length > 0) {
+        await writeAudit(tx, { action: 'org.chat_changed', objectType: 'organization', objectId: orgId, orgId, diff: { isEnabled: { from: false, to: true }, reason: 'load_prepare' } });
+      }
+    });
+  }
   return { orgId, clients };
 }
 

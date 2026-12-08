@@ -52,7 +52,9 @@ test('SC7: пропущенный с неизвестного номера, об
   await page.goto(`/ru/agent/tickets/SUP-${number}`);
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1 })).toContainText('Пропущенный звонок');
-  await expect(main.locator('[data-callback-number]')).toContainText('Номер для перезвона');
+  // Сведения обращения парами "название, значение" (U1-6, решение 0306): название в dt, номер в dd рядом.
+  await expect(main.locator('dt', { hasText: 'Номер для перезвона' })).toBeVisible();
+  await expect(main.locator('[data-callback-number]')).toHaveText(/^\+998\d{9}$/);
 
   // "Позвонить клиенту" в меню "Ещё" шапки обращения (решение 0300): АТС звонит на внутренний номер 188, затем
   // клиенту; строка звонка привязана к обращению.

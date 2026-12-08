@@ -16,6 +16,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { editIdeaAction } from '../../actions';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.ideas.page.editTitle');
 
@@ -38,7 +39,7 @@ export default async function EditIdeaPage({ params, searchParams }: { params: P
       <Link href={`/ideas/${idea.number}`} className="self-start text-sm text-link underline-offset-2 hover:underline">
         {ideaRef(idea.number)}
       </Link>
-      <h1 className="text-2xl font-bold">{t('page.editTitle')}</h1>
+      <PageTitle>{t('page.editTitle')}</PageTitle>
       {code && <Alert tone="danger">{t(`errors.${['invalid_input', 'rate_limited', 'not_editable'].includes(code) ? code : 'forbidden'}`)}</Alert>}
       <Card className="p-4">
         <form action={editIdeaAction} className="flex flex-col gap-4">

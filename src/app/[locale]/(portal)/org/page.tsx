@@ -15,6 +15,7 @@ import { cn } from '@/ui/cn';
 import { revokeInvitationAction, setMemberStateAction } from './actions';
 import { InviteForm } from './InviteForm';
 import { firstParam } from '@/lib/search-params';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.org.title');
 
@@ -62,7 +63,7 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
   return (
     <>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold">{t('title')}</h1>
+        <PageTitle>{t('title')}</PageTitle>
         <p className="text-secondary-foreground">{client.org.name}</p>
       </div>
 
@@ -80,7 +81,7 @@ export default async function OrgPage({ searchParams }: PageProps<'/[locale]/org
             {(Object.keys(summary.byStatus) as (keyof typeof summary.byStatus)[]).map((status) => (
               <div key={status} className="flex flex-col gap-1 rounded-card border border-border p-3" data-status={status}>
                 <dt className="text-sm text-secondary-foreground">{ts(status)}</dt>
-                <dd className="text-xl font-semibold tabular-nums">{format.number(summary.byStatus[status])}</dd>
+                <dd className="text-figure font-semibold tabular-nums">{format.number(summary.byStatus[status])}</dd>
               </div>
             ))}
           </dl>

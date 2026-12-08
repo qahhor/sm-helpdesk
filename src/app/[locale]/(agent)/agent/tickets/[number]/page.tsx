@@ -19,7 +19,7 @@ import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Skeleton } from '@/ui/components/skeleton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { acceptOf, STATUS_TONE } from '@/ui/ticket-status';
+import { acceptOf } from '@/ui/ticket-status';
 import { inviteSenderAction } from './actions';
 import { AiBlock } from './AiBlock';
 import { Composer } from './Composer';
@@ -44,6 +44,9 @@ import { TicketTags } from './TicketTags';
 import { TicketTimeline } from './Timeline';
 import { RegulationBlock } from './RegulationBlock';
 import { TransferDialog } from './TransferDialog';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // Обращение у сотрудника (раздел 8.4 "Обращение у агента", FR-AG-04, FR-AG-05, UX-A-14, UX-A-15).
 // Слева переписка с заметками и историей, справа клиент, сроки, контекст. Новое с прошлого визита отмечено.
@@ -74,7 +77,7 @@ export async function generateMetadata({ params, searchParams }: TicketProps): P
   const staff = await requireStaffActor();
   const ticket = await readAgentTicket(staff, safeDecode((await params).number), (await searchParams).shown);
   const t = await getTranslations();
-  const title = ticket ? `SUP-${ticket.number}` : t('agent.queues.title');
+  const title = ticket ? formatTicketRef(ticket.number) : t('agent.queues.title');
   return { title: `${title} | ${t('common.appName')}` };
 }
 
@@ -99,7 +102,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
     byMessage: new Map(translated.items.filter((i) => i.locale === uiLocale).map((i) => [i.messageId, { status: i.status, text: i.text }])),
   };
   const when = (date: Date) => d.dateTime(date);
-  const label = `SUP-${ticket.number}`;
+  const label = formatTicketRef(ticket.number);
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
   const slaLine = (due: Date | null) => (due ? when(due) : t('ticket.noDeadline'));
@@ -122,9 +125,9 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
       <div className="grid grid-cols-1 gap-4 laptop:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 laptop:col-span-2">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <StatusLabel tone={STATUS_TONE[ticket.status] ?? 'gray'}>{statusName(ticket.status)}</StatusLabel>
+            <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
             <span>{t(`ticket.types.${ticket.type}`)}</span>
-            <span className="font-semibold">{ticket.priority.toUpperCase()}</span>
+            <PriorityBadge priority={ticket.priority} />
             {!ticket.priorityConfirmed && <span className="text-muted-foreground">{t('ticket.priorityUnconfirmed')}</span>}
             <span className="text-muted-foreground">{t(`ticket.lines.${ticket.line}`)}</span>
             {ticket.snoozedUntil && <span className="text-muted-foreground">{t('ticket.snoozed', { time: when(ticket.snoozedUntil) })}</span>}
@@ -350,8 +353,8 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
               <p>{t('ticket.line', { line: t(`ticket.lines.${ticket.line}`) })}</p>
               {ticket.mergedInto && (
                 <p data-merged>
-                  <Link href={`/agent/tickets/SUP-${ticket.mergedInto.number}`} className="text-link underline-offset-2 hover:underline">
-                    {t('ticket.mergedInto', { number: `SUP-${ticket.mergedInto.number}` })}
+                  <Link href={ticketPath(ticket.mergedInto.number)} className="text-link underline-offset-2 hover:underline">
+                    {t('ticket.mergedInto', { number: formatTicketRef(ticket.mergedInto.number) })}
                   </Link>
                 </p>
               )}

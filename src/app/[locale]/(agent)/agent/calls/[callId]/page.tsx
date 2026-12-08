@@ -8,6 +8,8 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
 import { TranscriptBlock } from '../TranscriptBlock';
+import { TicketRef } from '@/ui/components/TicketRef';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.calls.media.pageTitle');
 
@@ -38,7 +40,7 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
           {t('media.back')}
         </Link>
       </p>
-      <h1 className="text-2xl font-bold">{t('media.pageTitle')}</h1>
+      <PageTitle>{t('media.pageTitle')}</PageTitle>
       {query.done === 'requested' && <Alert tone="success">{t('media.requested')}</Alert>}
       {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(`media.errors.${query.error}`)}</Alert>}
       <Card>
@@ -60,9 +62,7 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
               <>
                 <dt className="text-secondary-foreground">{t('columns.ticket')}</dt>
                 <dd>
-                  <Link href={`/agent/tickets/SUP-${call.ticketNumber}`} className="text-link underline-offset-2 hover:underline">
-                    SUP-{call.ticketNumber}
-                  </Link>
+                  <TicketRef number={call.ticketNumber} />
                 </dd>
               </>
             )}

@@ -63,6 +63,7 @@ import { StaffNotes } from './workspace/panels/StaffNotes';
 import { QualityPanel, type QualityPanelLabels } from './workspace/panels/QualityPanel';
 import { plainQualityReport } from './workspace/panels/quality-report';
 import { MetricsCard } from './MetricsCard';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
@@ -726,8 +727,8 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               <p className="text-sm text-secondary-foreground">{s('fromTicket.sourceHint')}</p>
               {threads.map((thread) => (
                 <Card key={thread.number} className="flex flex-col gap-3 p-4">
-                  <Link href={`/agent/tickets/SUP-${thread.number}`} className="font-semibold text-link underline">
-                    SUP-{thread.number} {thread.title}
+                  <Link href={ticketPath(thread.number)} className="font-semibold text-link underline">
+                    {formatTicketRef(thread.number)} {thread.title}
                   </Link>
                   <ol className="flex flex-col gap-2 text-sm">
                     {thread.messages.map((message, index) => (

@@ -6,6 +6,7 @@ import { SignOutForm } from '@/ui/shell/SignOutForm';
 import { listMyOrganizations, requireSignedInClient } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('auth.gate.noOrganization.title');
 
@@ -20,7 +21,7 @@ export default async function NoOrganizationPage() {
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold">{t('noOrganization.title')}</h1>
+        <PageTitle>{t('noOrganization.title')}</PageTitle>
         <p className="text-secondary-foreground">{t('noOrganization.text')}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

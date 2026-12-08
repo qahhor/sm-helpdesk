@@ -6,6 +6,7 @@ import { type Command, runHotkey, useHotkey, useScreenCommands } from '@/ui/hotk
 import { HOTKEYS, matchHotkey } from '@/ui/hotkeys/registry';
 import { CommandPalette, type PaletteLabels } from './CommandPalette';
 import { ShortcutsHelp } from './ShortcutsHelp';
+import { ticketPath } from '@/lib/ticket-ref';
 
 // Клавиши рабочего места (UX-A-17, UX-S-14; план M3, задача 14): один слушатель на оболочку. Нажатие превращается
 // в действие реестра, действие выполняет экран, который его зарегистрировал. Палитра и справка живут здесь.
@@ -69,7 +70,7 @@ export function AgentHotkeys({ locale, sections, labels }: { locale: string; sec
         open={palette}
         onOpenChange={setPalette}
         commands={commands}
-        openTicket={(number) => go(`/agent/tickets/SUP-${number}`)}
+        openTicket={(number) => go(ticketPath(number))}
         openTicketLabel={labels.openTicket}
         labels={labels}
       />

@@ -4,6 +4,7 @@ import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { getPolicy, type PolicyBlock } from '@/modules/hdc/api/public';
 import { Card, CardContent } from '@/ui/components/card';
+import { PageTitle } from '@/ui/components/typography';
 
 type Group = { kind: 'h1' | 'h2' | 'p'; text: string } | { kind: 'list'; items: string[] };
 
@@ -41,7 +42,7 @@ export default async function PrivacyPage() {
                 ))}
               </ul>
             );
-          if (group.kind === 'h1') return <h1 key={key} className="text-2xl font-bold">{group.text}</h1>;
+          if (group.kind === 'h1') return <PageTitle key={key}>{group.text}</PageTitle>;
           if (group.kind === 'h2') return <h2 key={key} className="pt-2 text-lg font-semibold">{group.text}</h2>;
           return <p key={key}>{group.text}</p>;
         })}

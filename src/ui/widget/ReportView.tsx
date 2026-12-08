@@ -13,6 +13,8 @@ import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { browserDrafts, clearDraft, draftKey, loadDraft, saveDraft } from '@/ui/drafts';
 import { fill, useWidget } from './session';
+import { formatTicketRef } from '@/lib/ticket-ref';
+import { PageTitle } from '@/ui/components/typography';
 
 // Экран "Сообщить" виджета (ТЗ 8.3 "Панель виджета внутри Smartup"; FR-WG-03, 06; S1; план M6, задача 5).
 //
@@ -210,7 +212,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
       <section className="flex flex-col items-center gap-3 py-6 text-center" data-testid="widget-created">
         <TezMark size={64} />
         <p className="font-semibold" role="status">
-          {fill((already ? l['problems.already'] : l['report.created']) ?? '', { number: `SUP-${created}` })}
+          {fill((already ? l['problems.already'] : l['report.created']) ?? '', { number: formatTicketRef(created) })}
         </p>
         <Button onClick={() => w.nav.ticket(created)}>{l['report.toTickets']}</Button>
         <Button variant="secondary" onClick={reset}>
@@ -231,7 +233,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
   const descriptionError = error?.field === 'description' ? error.message : null;
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-xl font-bold">{l['report.title']}</h1>
+      <PageTitle>{l['report.title']}</PageTitle>
       {announcements.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="widget-announcements">
           {announcements.map((a) => (

@@ -7,6 +7,7 @@ import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { confirmEmailAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('auth.confirmEmail.title');
 
@@ -31,7 +32,7 @@ export default async function ConfirmEmailPage({ searchParams }: PageProps<'/[lo
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold">{t('title')}</h1>
+        <PageTitle>{t('title')}</PageTitle>
         {canConfirm && <p className="text-secondary-foreground">{t('text')}</p>}
         {canConfirm && name && <p className="text-sm text-secondary-foreground">{t('account', { name })}</p>}
       </CardHeader>

@@ -9,6 +9,7 @@ import { Card } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { cn } from '@/ui/cn';
 import { DocView } from '@/ui/doc/DocView';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.solutions.preview.title');
 
@@ -64,7 +65,7 @@ export default async function SolutionPreviewPage({ params, searchParams }: { pa
         </nav>
         <p className="text-sm text-secondary-foreground">{s('preview.hint')}</p>
         <Card className={cn('w-full p-4', device === 'phone' ? 'max-w-phone-preview' : 'max-w-prose')} data-testid="solution-preview" data-device={device}>
-          <h2 className="mb-3 text-xl font-bold break-words">{state.current.title || s('untitled')}</h2>
+          <PageTitle as="h2" className="mb-3 break-words">{state.current.title || s('untitled')}</PageTitle>
           <DocView
             doc={state.current.doc}
             labels={{

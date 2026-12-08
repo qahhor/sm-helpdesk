@@ -6,6 +6,7 @@ import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { DocView } from '@/ui/doc/DocView';
 import { fill, useWidget } from './session';
+import { PageTitle } from '@/ui/components/typography';
 
 // Решение в панели виджета (план M6, задача 5; FR-SOL-11, 13, 15): текст только из hdk_published (его отдаёт
 // /api/embed/solutions), документ рисует DocView компонентами, HTML не вставляется. "Помогло" и "Не помогло" пишут
@@ -51,7 +52,7 @@ export function SolutionPanel({ reference, sessionId, onBack }: { reference: str
       {(page.kind === 'missing' || page.kind === 'archived') && <Alert>{l['solution.archived']}</Alert>}
       {page.kind === 'solution' && (
         <>
-          <h1 className="text-xl font-bold break-words">{page.title}</h1>
+          <PageTitle className="break-words">{page.title}</PageTitle>
           {page.notTranslated && <Alert>{fill(l['solution.notTranslated'] ?? '', { language: l[`languages.${page.locale}`] ?? page.locale })}</Alert>}
           <div lang={page.locale}>
             <DocView doc={page.doc} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />

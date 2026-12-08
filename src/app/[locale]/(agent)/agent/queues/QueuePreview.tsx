@@ -7,7 +7,9 @@ import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { Markdown } from '@/ui/components/markdown';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { STATUS_TONE } from '@/ui/ticket-status';
+import { formatTicketRef } from '@/lib/ticket-ref';
+import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // Обращение рядом со списком (UX-A-01): только на широком экране. Стрелки в очереди открывают здесь соседнее
 // обращение, полная страница по кнопке. Просмотр рядом не отмечает визит: отметку ставит полная страница.
@@ -26,11 +28,11 @@ export async function QueuePreview({ number, location, staff }: { number: number
           ) : (
             <>
               <h2 className="font-semibold">
-                SUP-{ticket.number} {ticket.title}
+                {formatTicketRef(ticket.number)} {ticket.title}
               </h2>
               <p className="flex flex-wrap items-center gap-2 text-sm">
-                <StatusLabel tone={STATUS_TONE[ticket.status] ?? 'gray'}>{t(`queues.statuses.${ticket.status}`)}</StatusLabel>
-                <span className="font-semibold">{ticket.priority.toUpperCase()}</span>
+                <TicketStatusLabel status={ticket.status} label={t(`queues.statuses.${ticket.status}`)} />
+                <PriorityBadge priority={ticket.priority} />
                 <span>{ticket.org?.name ?? ''}</span>
               </p>
               <Markdown text={ticket.description} />

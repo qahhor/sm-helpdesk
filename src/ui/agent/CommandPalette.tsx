@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/ui/components/dialog';
 import { Input } from '@/ui/components/input';
 import { cn } from '@/ui/cn';
 import type { Command } from '@/ui/hotkeys/bus';
+import { formatTicketRef } from '@/lib/ticket-ref';
 
 // Палитра команд (UX-A-02, UX-S-14): Ctrl+K и F2. Открыть обращение по номеру, сменить статус, назначить, вставить
 // шаблон, перейти в раздел. Команды экрана приходят из шины, разделы и открытие по номеру добавляет оболочка.
@@ -35,7 +36,7 @@ export function CommandPalette({
     const q = query.trim().toLocaleLowerCase('ru');
     const matching = q === '' ? commands : commands.filter((c) => `${c.group} ${c.label}`.toLocaleLowerCase('ru').includes(q));
     const byNumber: Command[] = number
-      ? [{ id: `open-${number}`, group: '', label: openTicketLabel.replace('{number}', `SUP-${number}`), run: () => openTicket(Number(number)) }]
+      ? [{ id: `open-${number}`, group: '', label: openTicketLabel.replace('{number}', formatTicketRef(Number(number))), run: () => openTicket(Number(number)) }]
       : [];
     return [...byNumber, ...matching].slice(0, 50);
   }, [query, commands, openTicket, openTicketLabel]);

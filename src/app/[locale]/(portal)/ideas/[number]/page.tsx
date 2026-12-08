@@ -17,6 +17,7 @@ import { IDEA_STATUS_TONE } from '../../../idea-status';
 import { followAction, showOrgAction } from '../actions';
 import { VoteButton } from '../VoteButton';
 import { IdeaComments } from './IdeaComments';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.ideas.board.title');
 
@@ -63,9 +64,9 @@ export default async function ClientIdeaPage({ params, searchParams }: { params:
             labels={{ vote: t('similar.vote'), voted: t('similar.voted'), count: t.raw('board.votes') as string, error: t('similar.error') }}
           />
           <div className="flex min-w-0 flex-col gap-2">
-            <h1 className="break-words text-2xl font-bold" lang={idea.text.locale}>
+            <PageTitle className="break-words" lang={idea.text.locale}>
               {idea.text.title}
-            </h1>
+            </PageTitle>
             <p className="text-sm text-secondary-foreground">
               {ideaRef(idea.number)}
               {moduleName ? ` · ${moduleName}` : ''}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { PageTitle } from '@/ui/components/typography';
 
 /**
  * Шапка статьи для чтения: заголовок, строка "обновлено" и версия Smartup, затем "Коротко" первым блоком (KB-61) и
@@ -24,9 +25,9 @@ export function ArticleHeader({
   return (
     <>
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold wrap-anywhere" lang={locale}>
+        <PageTitle className="wrap-anywhere" lang={locale}>
           {title}
-        </h1>
+        </PageTitle>
         <p className="text-sm text-secondary-foreground">{meta.join(' · ')}</p>
       </header>
       {summary && (

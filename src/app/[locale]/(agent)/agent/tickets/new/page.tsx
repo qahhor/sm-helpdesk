@@ -14,6 +14,7 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { acceptOf } from '@/ui/ticket-status';
 import { StaffTicketForm } from './StaffTicketForm';
+import { priorityText } from '@/ui/ticket-status';
 
 export const generateMetadata = localizedTitle('agent.newTicket.title');
 
@@ -100,7 +101,7 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
                   intakeChannels={INTAKE_CHANNELS.map((value) => ({ value, label: t(`newTicket.intakeChannels.${value}`) }))}
                   types={TICKET_TYPES.map((value) => ({ value, label: t(`ticket.types.${value}`) }))}
                   impacts={IMPACTS.map((value) => ({ value, label: tc(`impacts.${value}`) }))}
-                  priorities={PRIORITIES.map((value) => ({ value, label: value.toUpperCase() }))}
+                  priorities={PRIORITIES.map((value) => ({ value, label: priorityText(value) }))}
                   modules={modules.map((m) => ({ value: m.moduleId, label: m.name }))}
                   visibilities={VISIBILITIES.map((value) => ({ value, label: tc(`visibilities.${value}`) }))}
                   locales={LOCALES.map((value) => ({ value, label: t(`newTicket.locales.${value}`) }))}

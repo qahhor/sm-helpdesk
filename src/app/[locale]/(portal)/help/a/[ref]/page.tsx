@@ -24,6 +24,7 @@ import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { ArticleComments } from '../../_reader/ArticleComments';
 import { ArticleFeedback } from '../../_reader/ArticleFeedback';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.brand', { index: false, follow: false });
 
@@ -115,7 +116,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
           items={[{ label: tr('breadcrumbs.home'), href: `/${locale}/help` }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: helpSectionPath(locale, crumb.number, crumb.slug) }))]}
         />
         <header className="flex flex-col gap-2">
-          <h1 className="text-2xl font-bold wrap-anywhere">{solution.title}</h1>
+          <PageTitle className="wrap-anywhere">{solution.title}</PageTitle>
           <p className="text-sm text-secondary-foreground">
             {moduleNames.length > 0 && <span>{t('module', { module: moduleNames.join(', ') })} · </span>}
             {t('updated', { date: d.date(solution.publishedOn) })}

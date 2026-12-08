@@ -6,6 +6,7 @@ import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { aiAnswerAction } from './actions';
+import { PageTitle } from '@/ui/components/typography';
 
 // Ответ на сообщение Теза по ссылке из письма (план M5b, задача 6; FR-NT-11, FR-EM-12; пункт 7 проверки на
 // AI-инъекции). Открытие страницы ничего не меняет: почтовый сканер, открывший ссылку первым, не нажимает
@@ -48,7 +49,7 @@ export default async function AiAnswerPage({ searchParams }: PageProps<'/[locale
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold">{t('title', { number: info.number })}</h1>
+        <PageTitle>{t('title', { number: info.number })}</PageTitle>
         <p className="text-secondary-foreground">{info.choice === 'helped' ? t('helped') : t('needStaff')}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

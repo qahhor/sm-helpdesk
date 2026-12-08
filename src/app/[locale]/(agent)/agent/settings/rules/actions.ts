@@ -6,6 +6,7 @@ import { isHduError, requireStaffActor, searchOrganizations, type StaffContext }
 import { deleteRule, dryRunRule, isHdwError, moveRule, restoreBuiltinRule, saveRule, setRuleEnabled } from '@/modules/hdw/api';
 import type { Issue } from './rule-draft';
 import { actionTexts } from './run-text';
+import { priorityText } from '@/ui/ticket-status';
 
 // Действия раздела "Правила автоматизации" (FR-AUTO-01, 06, 08; план M8, задача 4). Права, свежесть входа и данные
 // проверяет модуль hdw: правило приходит одной строкой JSON и разбирается схемой модуля. Отказ схемы возвращается
@@ -71,7 +72,7 @@ export async function dryRunRuleAction(json: string): Promise<DryRunState> {
           basis.kind === 'event'
             ? r('dry.basisEvent', { event: r(`events.${basis.event}`), window: basis.window, checked: result.checked })
             : r('dry.basisSilent', { hours: basis.hours, window: basis.window, checked: result.checked }),
-        matches: result.matches.slice(0, DRY_RUN_SHOWN).map((match) => ({ number: match.number, priority: match.priority.toUpperCase(), orgName: match.orgName, actions: describe(match.actions, 'dry.failed') })),
+        matches: result.matches.slice(0, DRY_RUN_SHOWN).map((match) => ({ number: match.number, priority: priorityText(match.priority), orgName: match.orgName, actions: describe(match.actions, 'dry.failed') })),
       },
     };
   } catch (error) {

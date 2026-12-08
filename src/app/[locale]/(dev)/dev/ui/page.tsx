@@ -21,6 +21,24 @@ import { FeedbackForm } from '@/ui/reader/FeedbackForm';
 import { feedbackLabels } from '@/ui/reader/labels';
 import { showcaseEnabled } from '@/ui/showcase';
 import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
+import { SlaBadge } from '@/ui/agent/SlaBadge';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
+import { Table, Td, Th, THead, TableFrame, Tr } from '@/ui/components/DataTable';
+import { FilterChips } from '@/ui/components/FilterChips';
+import { InfoList } from '@/ui/components/InfoList';
+import { ListToolbar } from '@/ui/components/ListToolbar';
+import { PageHeader } from '@/ui/components/PageHeader';
+import { Pagination } from '@/ui/components/Pagination';
+import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { SaveBar } from '@/ui/components/SaveBar';
+import { SectionCard } from '@/ui/components/SectionCard';
+import { SectionNav } from '@/ui/components/SectionNav';
+import { Tabs } from '@/ui/components/Tabs';
+import { TextLink } from '@/ui/components/TextLink';
+import { TicketRef } from '@/ui/components/TicketRef';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { Eyebrow, PageTitle, SectionTitle } from '@/ui/components/typography';
+import { formatTicketRef } from '@/lib/ticket-ref';
 
 // Витрина компонентов: все базовые компоненты в зоне рабочего места и в зоне клиента.
 // Открыта только при HUB_SHOWCASE=1 (docs/decisions/0008-showcase-flag.md).
@@ -30,6 +48,15 @@ import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
 type Zone = 'agent' | 'client';
 
 const LABEL_TONES: StatusTone[] = ['gray', 'green', 'orange', 'purple', 'blue', 'teal', 'danger'];
+
+// Строки образца таблицы: номер, статус, приоритет и срок обращения (шаг U1-1).
+const TABLE_ROWS = [
+  { number: 1042, status: 'new', priority: 'p1', sla: 'soon' },
+  { number: 1041, status: 'in_progress', priority: 'p2', sla: 'calm' },
+  { number: 1039, status: 'waiting_customer', priority: 'p3', sla: 'breached' },
+] as const;
+
+const STATUSES = ['new', 'in_progress', 'waiting_customer', 'in_development', 'resolved', 'closed'] as const;
 
 const TEXT_SAMPLES = [
   ['ru', 'Обращение создано. Ответим сегодня до 12:05.'],
@@ -151,7 +178,228 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
             text={t('client.tickets.empty')}
             action={<Button>{t('client.home.report')}</Button>}
           />
+          <EmptyState
+            kind="no-results"
+            heading="h3"
+            title={t('dev.samples.noResults')}
+            text={t('dev.samples.noResultsText')}
+            reset={{ href: '/dev/ui?section=empty-state', label: t('common.list.resetFilters') }}
+          />
         </Card>
+      ),
+    },
+    // Основы дизайн-системы U1-1 (решение 0298): шкала, навигация раздела, таблица, метки обращения, карточки,
+    // ссылки, подтверждение и полоса сохранения.
+    {
+      id: 'typography',
+      title: t('dev.sections.typography'),
+      body: () => (
+        <div className="flex flex-col gap-3">
+          <PageHeader
+            title={formatTicketRef(1042)}
+            breadcrumbs={[{ label: t('agent.nav.groups.work') }, { label: t('agent.nav.items.queues'), href: '/dev/ui?section=typography' }, { label: formatTicketRef(1042) }]}
+            breadcrumbsLabel={t('agent.breadcrumbs')}
+            action={<Button>{t('agent.settings.sla.save')}</Button>}
+            meta={
+              <>
+                <TicketStatusLabel status="in_progress" label={t('agent.queues.statuses.in_progress')} />
+                <PriorityBadge priority="p2" />
+              </>
+            }
+          />
+          <Eyebrow>{t('dev.samples.eyebrow')}</Eyebrow>
+          <SectionTitle as="h3">{t('agent.settings.sla.title')}</SectionTitle>
+          <SectionTitle as="h4" size="sub">
+            {t('agent.queues.columns.client')}
+          </SectionTitle>
+          <p>{t('dev.samples.ticket')}</p>
+        </div>
+      ),
+    },
+    {
+      id: 'tabs',
+      title: t('dev.sections.tabs'),
+      body: () => (
+        <Tabs
+          label={t('agent.clientCard.tabs.label')}
+          current="details"
+          items={[
+            { key: 'details', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.details') },
+            { key: 'channels', href: '/dev/ui?section=tabs', label: t('agent.clientCard.tabs.channels'), count: 3 },
+          ]}
+        />
+      ),
+    },
+    {
+      id: 'section-nav',
+      title: t('dev.sections.section-nav'),
+      body: () => (
+        <SectionNav
+          label={t('agent.nav.sections')}
+          menuLabel={t('agent.settings.sectionsMenu', { name: t('agent.nav.items.calls') })}
+          current="calls"
+          groups={[
+            {
+              key: 'work',
+              title: t('agent.nav.groups.work'),
+              items: (['queues', 'chats', 'calls'] as const).map((key) => ({ key, href: '/dev/ui?section=section-nav', label: t(`agent.nav.items.${key}`) })),
+            },
+            {
+              key: 'clients',
+              title: t('agent.nav.groups.clients'),
+              items: (['organizations', 'ideas'] as const).map((key) => ({ key, href: '/dev/ui?section=section-nav', label: t(`agent.nav.items.${key}`) })),
+            },
+          ]}
+        >
+          <p className="text-secondary-foreground">{t('dev.samples.ticket')}</p>
+        </SectionNav>
+      ),
+    },
+    {
+      id: 'filter-chips',
+      title: t('dev.sections.filter-chips'),
+      body: () => (
+        <FilterChips
+          label={t('agent.calls.filters.label')}
+          current="missed"
+          items={(['all', 'missed', 'unbound', 'mine'] as const).map((key, index) => ({
+            key,
+            href: '/dev/ui?section=filter-chips',
+            label: t(`agent.calls.filters.${key}`),
+            count: [24, 3, 5, 2][index],
+          }))}
+        />
+      ),
+    },
+    {
+      id: 'table',
+      title: t('dev.sections.table'),
+      body: (zone) => (
+        <div className="flex flex-col gap-3">
+          <ListToolbar
+            action={<Button>{t('dev.samples.create')}</Button>}
+            search={<Input aria-label={`${t('client.tickets.list.search')} (${zone})`} placeholder={t('client.tickets.list.search')} />}
+            count={t('common.list.count', { shown: TABLE_ROWS.length, total: 240 })}
+          />
+          <TableFrame label={`${t('agent.queues.names.all')} (${zone})`}>
+            <Table>
+              <THead>
+                <tr>
+                  <Th sort={{ href: '/dev/ui?section=table', direction: 'desc' }}>{t('agent.queues.columns.number')}</Th>
+                  <Th>{t('agent.queues.columns.title')}</Th>
+                  <Th>{t('agent.queues.columns.priority')}</Th>
+                  <Th sort={{ href: '/dev/ui?section=table', direction: null }}>{t('agent.queues.columns.sla')}</Th>
+                </tr>
+              </THead>
+              <tbody>
+                {TABLE_ROWS.map((row, index) => (
+                  <Tr key={row.number} selected={index === 1}>
+                    <Td>
+                      <TicketRef number={row.number} />
+                    </Td>
+                    <Td className="min-w-48">
+                      <span className="block">{t('dev.samples.ticket')}</span>
+                      <TicketStatusLabel status={row.status} label={t(`agent.queues.statuses.${row.status}`)} />
+                    </Td>
+                    <Td>
+                      <PriorityBadge priority={row.priority} />
+                    </Td>
+                    <Td>
+                      <SlaBadge phase={row.sla} label={row.sla === 'breached' ? t('agent.queues.sla.breached') : t('agent.queues.sla.minutes', { value: 41 })} />
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          </TableFrame>
+          <Pagination
+            label={t('common.pagination.label')}
+            page={2}
+            pageCount={12}
+            pageHref={(page) => `/dev/ui?section=table&page=${page}`}
+            labels={{ prev: t('common.pagination.prev'), next: t('common.pagination.next'), first: t('common.pagination.first'), page: t.raw('common.pagination.page') as string }}
+          />
+        </div>
+      ),
+    },
+    {
+      id: 'ticket-meta',
+      title: t('dev.sections.ticket-meta'),
+      body: (zone) => (
+        <div className="flex flex-col gap-3">
+          <TicketRef number={1042} zone={zone} copy={{ label: t('client.tickets.page.copy', { number: formatTicketRef(1042) }), copied: t('client.tickets.page.copied') }} />
+          <div className="flex flex-wrap gap-2">
+            {(['p1', 'p2', 'p3', 'p4'] as const).map((priority) => (
+              <PriorityBadge key={priority} priority={priority} />
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {STATUSES.map((status) => (
+              <TicketStatusLabel key={status} status={status} label={zone === 'agent' ? t(`agent.queues.statuses.${status}`) : t(`client.tickets.statuses.${status}`)} />
+            ))}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'info-list',
+      title: t('dev.sections.info-list'),
+      body: () => (
+        <SectionCard
+          title={t('agent.queues.columns.client')}
+          headingLevel="h3"
+          action={
+            <TextLink href="/dev/ui?section=info-list" variant="standalone">
+              {t('agent.nav.items.organizations')}
+            </TextLink>
+          }
+        >
+          <InfoList
+            items={[
+              { label: t('agent.queues.columns.client'), value: t('dev.samples.org') },
+              { label: t('agent.queues.columns.priority'), value: <PriorityBadge priority="p2" /> },
+              { label: t('agent.queues.columns.assignee'), value: t('agent.queues.unassigned') },
+              { label: t('agent.queues.columns.sla'), value: null },
+            ]}
+          />
+        </SectionCard>
+      ),
+    },
+    {
+      id: 'links',
+      title: t('dev.sections.links'),
+      body: () => (
+        <div className="flex flex-col gap-2">
+          <p>
+            {t('dev.samples.inlineText')} <TextLink href="/dev/ui?section=links">{t('agent.settings.sla.title')}</TextLink>
+          </p>
+          <TextLink href="/dev/ui?section=links" variant="standalone" className="self-start">
+            {t('client.help.link')}
+          </TextLink>
+        </div>
+      ),
+    },
+    {
+      id: 'confirm',
+      title: t('dev.sections.confirm'),
+      body: () => (
+        <div className="flex flex-col gap-3">
+          <ConfirmDialog
+            action={`/${locale}/dev/ui`}
+            fields={{ section: 'confirm' }}
+            labels={{
+              open: t('dev.samples.confirm'),
+              title: t('dev.samples.confirmTitle'),
+              text: t('dev.samples.confirmText'),
+              confirm: t('dev.samples.confirm'),
+              cancel: t('dev.samples.cancel'),
+              close: t('common.close'),
+            }}
+          />
+          <SaveBar status={t('dev.samples.unsaved')}>
+            <Button>{t('agent.settings.sla.save')}</Button>
+          </SaveBar>
+        </div>
       ),
     },
     {
@@ -213,12 +461,12 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-8 p-6">
-      <h1 className="text-2xl font-bold">{t('dev.title')}</h1>
+      <PageTitle>{t('dev.title')}</PageTitle>
       {sections
         .filter((section) => !only || section.id === only)
         .map((section) => (
           <section key={section.id} id={section.id} className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold">{section.title}</h2>
+            <SectionTitle>{section.title}</SectionTitle>
             <div className="grid gap-4 laptop:grid-cols-2">
               {(['agent', 'client'] as const).map((zone) => (
                 <div
@@ -226,7 +474,7 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
                   data-zone={zone === 'client' ? 'client' : undefined}
                   className="flex flex-col gap-2 rounded-card border border-border bg-background p-4 text-base"
                 >
-                  <p className="text-xs font-semibold text-muted-foreground">{t(`dev.zones.${zone}`)}</p>
+                  <Eyebrow>{t(`dev.zones.${zone}`)}</Eyebrow>
                   {section.body(zone)}
                 </div>
               ))}

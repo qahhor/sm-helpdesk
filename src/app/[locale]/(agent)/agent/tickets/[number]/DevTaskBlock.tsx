@@ -8,6 +8,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { devTaskStatusAction, sendToDevAction, unlinkDevAction } from './actions';
 import { DevTaskDialog } from './DevTaskDialog';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
 // Блок "Задача разработки" в боковой панели обращения (раздел 8.4 "РАЗРАБОТКА", FR-DEV-02, 05, 06; план M8,
 // задача 7). Номер задачи это обычная внешняя ссылка: портал по ней не ходит. Блок видят все сотрудники, формы
@@ -63,8 +64,8 @@ export async function DevTaskBlock({ number, devTask, canManage, canHandOver, mo
               <p className="flex flex-wrap gap-x-2">
                 <span>{t('also')}:</span>
                 {devTask.otherTickets.map((other) => (
-                  <Link key={other} href={`/agent/tickets/SUP-${other}`} className="text-link underline-offset-2 hover:underline">
-                    SUP-{other}
+                  <Link key={other} href={ticketPath(other)} className="text-link underline-offset-2 hover:underline">
+                    {formatTicketRef(other)}
                   </Link>
                 ))}
               </p>

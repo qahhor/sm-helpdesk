@@ -6,6 +6,7 @@ import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { completeLoginLinkAction } from './actions';
 import { firstParam } from '@/lib/search-params';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('auth.link.page.title');
 
@@ -21,7 +22,7 @@ export default async function LoginLinkPage({ searchParams }: PageProps<'/[local
   return (
     <Card>
       <CardHeader>
-        <h1 className="text-xl font-semibold">{t('page.title')}</h1>
+        <PageTitle>{t('page.title')}</PageTitle>
         {!invalid && <p className="text-secondary-foreground">{t('page.text')}</p>}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

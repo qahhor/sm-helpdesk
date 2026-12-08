@@ -2,7 +2,6 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { candidateCard, canWorkCandidates } from '@/modules/hda/api/candidate-actions';
 import { CANDIDATE_REJECT_REASONS } from '@/modules/hda/api/constants';
@@ -17,6 +16,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { candidateToDraftAction, mergeCandidateAction, rejectCandidateAction } from '../actions';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.candidates.title');
 
@@ -171,9 +171,7 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
               <ul className="flex flex-wrap gap-x-2" data-testid="candidate-sources">
                 {card.sourceTickets.map((number) => (
                   <li key={number}>
-                    <Link href={`/agent/tickets/SUP-${number}`} className="text-link underline underline-offset-2">
-                      SUP-{number}
-                    </Link>
+                    <TicketRef number={number} />
                   </li>
                 ))}
               </ul>

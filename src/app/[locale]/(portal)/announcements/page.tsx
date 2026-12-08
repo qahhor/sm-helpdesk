@@ -7,6 +7,7 @@ import { requireClientActor } from '@/modules/hdu/api';
 import { AnnouncementBanner } from '@/ui/components/AnnouncementBanner';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.announcements.title');
 
@@ -23,7 +24,7 @@ export default async function AnnouncementsPage() {
   const now = (await getNow()).getTime();
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <PageTitle>{t('title')}</PageTitle>
       {items.length === 0 ? (
         <Card>
           <EmptyState withTez title={t('empty')} text={t('emptyText')} />

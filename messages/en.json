@@ -262,7 +262,18 @@
       "home": "Home",
       "agentHome": "To workspace"
     },
-    "loading": "Loading"
+    "loading": "Loading",
+    "list": {
+      "count": "{shown} of {total}",
+      "resetFilters": "Reset filters"
+    },
+    "pagination": {
+      "label": "Pages",
+      "prev": "Previous",
+      "next": "Next",
+      "first": "First page",
+      "page": "Page {page}"
+    }
   },
   "client": {
     "home": {
@@ -7981,7 +7992,16 @@
       "empty-state": "Empty state",
       "brand": "Logo and Tez mark",
       "text": "Text sample",
-      "reader": "Help"
+      "reader": "Help",
+      "typography": "Heading scale",
+      "tabs": "Tabs",
+      "section-nav": "Section column",
+      "filter-chips": "Quick filters",
+      "table": "Table and pages",
+      "ticket-meta": "Number, priority, status",
+      "info-list": "Details and block card",
+      "links": "Links",
+      "confirm": "Confirmation and saving"
     },
     "tones": {
       "gray": "Draft",
@@ -8052,6 +8072,20 @@
       "title2": "Reserving goods for an order",
       "summary2": "The reserve is removed when the order is cancelled.",
       "section": "Cash"
+    },
+    "samples": {
+      "org": "Baraka Market",
+      "ticket": "Sales document does not post",
+      "eyebrow": "Work",
+      "unsaved": "You have unsaved changes",
+      "confirmTitle": "Disable this employee?",
+      "confirmText": "The employee will no longer be able to sign in. You can enable them again at any time.",
+      "confirm": "Disable",
+      "cancel": "Cancel",
+      "noResults": "Nothing found",
+      "noResultsText": "No tickets match these conditions. Change the selection or reset the filters.",
+      "inlineText": "More about deadlines in",
+      "create": "Create"
     }
   },
   "widget": {

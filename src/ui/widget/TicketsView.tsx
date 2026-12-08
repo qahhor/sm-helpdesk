@@ -3,9 +3,11 @@
 import { useEffect, useState } from 'react';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Button } from '@/ui/components/button';
-import { StatusLabel } from '@/ui/components/StatusLabel';
 import { STATUS_TONE } from '@/ui/ticket-status';
 import { useWidget } from './session';
+import { formatTicketRef } from '@/lib/ticket-ref';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { PageTitle } from '@/ui/components/typography';
 
 // "Мои обращения" в виджете (план M6, задача 6; FR-WG-06, решение 13): обращения пользователя в этой организации,
 // новые изменения первыми, по 20 на страницу. Данные из GET /api/embed/tickets по токену виджета.
@@ -41,7 +43,7 @@ export function TicketsView() {
 
   return (
     <section className="flex flex-col gap-3" data-testid="widget-tickets">
-      <h1 className="text-xl font-bold">{l['tickets.title']}</h1>
+      <PageTitle>{l['tickets.title']}</PageTitle>
       {failed && <p className="text-sm text-destructive-on-bg">{l['report.errors.failed']}</p>}
       {rows === null && !failed && <p role="status" className="text-secondary-foreground">{l['panel.waiting']}</p>}
       {rows?.length === 0 && <EmptyState title={l['tickets.emptyTitle'] ?? ''} text={l['tickets.emptyText'] ?? ''} />}
@@ -54,9 +56,9 @@ export function TicketsView() {
                 onClick={() => w.nav.ticket(row.number)}
                 className="flex w-full flex-col items-start gap-1 rounded-card border border-border bg-card p-3 text-start hover:bg-card-soft"
               >
-                <span className="text-sm text-secondary-foreground">SUP-{row.number}</span>
+                <span className="text-sm text-secondary-foreground">{formatTicketRef(row.number)}</span>
                 <span className="font-medium break-words">{row.title}</span>
-                <StatusLabel tone={STATUS_TONE[row.status]}>{l[`statuses.${row.status}`]}</StatusLabel>
+                <TicketStatusLabel status={row.status} label={l[`statuses.${row.status}`] ?? ''} />
               </button>
             </li>
           ))}

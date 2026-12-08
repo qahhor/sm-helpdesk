@@ -6,6 +6,7 @@ import { HISTORY_SOURCE_DAYS, HISTORY_TICKETS } from '@/modules/hdt/api/history'
 import { ChannelIcon } from '@/ui/agent/ChannelIcon';
 import { HistoryFeed, type HistoryFeedItem } from '@/ui/agent/HistoryFeed';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 // Вкладка "Все каналы" карточки организации (веха C7; CH-07, CH-52; план C7, решение 11; решение 0274): группы
 // Telegram организации, сколько участников привязали каждый канал, обращения по источникам за 90 дней и последние
@@ -41,9 +42,7 @@ export async function OrgChannels({ orgId, orgName, view }: { orgId: string; org
         when: d.dateTime(entry.at),
         title: (
           <>
-            <Link href={`/agent/tickets/SUP-${ticket.number}`} className={link}>
-              SUP-{ticket.number}
-            </Link>{' '}
+            <TicketRef number={ticket.number} />{' '}
             {ticket.title}
           </>
         ),
@@ -76,9 +75,7 @@ export async function OrgChannels({ orgId, orgName, view }: { orgId: string; org
           {call.ticketNumber && (
             <>
               {' · '}
-              <Link href={`/agent/tickets/SUP-${call.ticketNumber}`} className={link}>
-                SUP-{call.ticketNumber}
-              </Link>
+              <TicketRef number={call.ticketNumber} />
             </>
           )}
           {who && (

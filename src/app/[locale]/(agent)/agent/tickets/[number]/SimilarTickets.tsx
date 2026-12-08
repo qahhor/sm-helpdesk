@@ -1,11 +1,10 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
 import { similarTickets } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { Card, CardContent } from '@/ui/components/card';
-import { StatusLabel } from '@/ui/components/StatusLabel';
-import { STATUS_TONE } from '@/ui/ticket-status';
+import { TicketRef } from '@/ui/components/TicketRef';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // "Похожие обращения" на странице обращения сотрудника (волна 9, задача 2; FR-AG-05, образец 8.4; решение 7 плана W9):
 // та же сигнатура ошибки, затем тот же модуль с общими словами темы, не больше 5. Список считает модуль обращений под
@@ -23,10 +22,8 @@ export async function SimilarTickets({ staff, ticketId }: { staff: StaffContext;
           {items.map((item) => (
             <li key={item.number} className="flex flex-col items-start gap-1">
               <span className="flex flex-wrap items-center gap-2">
-                <Link href={`/agent/tickets/SUP-${item.number}`} className="font-semibold text-link underline">
-                  SUP-{item.number}
-                </Link>
-                <StatusLabel tone={STATUS_TONE[item.status] ?? 'gray'}>{statuses.has(item.status) ? statuses(item.status) : item.status}</StatusLabel>
+                <TicketRef number={item.number} />
+                <TicketStatusLabel status={item.status} label={statuses.has(item.status) ? statuses(item.status) : item.status} />
               </span>
               <span className="break-words">{item.title}</span>
               <span className="flex flex-wrap gap-2 text-xs text-secondary-foreground">

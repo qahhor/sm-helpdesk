@@ -7,8 +7,8 @@ import { ACCEPTED_TYPES, ALLOWED_FILES, ENCRYPTED_OFFICE_SIGNATURE, MAX_FILE_BYT
 // Тема из описания нужна и форме в браузере (подстановка при вводе): общая функция лежит в src/lib/subject.ts.
 export { titleFromDescription } from '@/lib/subject';
 
-/** Номер для людей: SUP-1042 (FR-TK-05). */
-export const formatNumber = (number: number): string => `SUP-${number}`;
+/** Номер для людей: SUP-1042 (FR-TK-05). Префикс задан в одном месте: src/lib/ticket-ref.ts. */
+export { formatTicketRef as formatNumber } from '@/lib/ticket-ref';
 
 const NUMBER_QUERY = /^\s*(sup-)?(\d{1,12})\s*$/i;
 

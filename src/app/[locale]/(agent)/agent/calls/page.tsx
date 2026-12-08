@@ -13,6 +13,8 @@ import { Label } from '@/ui/components/label';
 import { bindFromListAction } from './actions';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { cn } from '@/ui/cn';
+import { TicketRef } from '@/ui/components/TicketRef';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('agent.calls.title');
 
@@ -41,7 +43,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
   const mediaLabel = (m: CallMediaView | undefined) => (m?.transcript ? t(`media.states.${m.transcript}`) : m?.recording ? t('media.hasRecording') : t('media.open'));
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <PageTitle>{t('title')}</PageTitle>
       <p className="text-secondary-foreground">{t('intro')}</p>
       {params.done === 'bound' && <Alert tone="success">{t('bound')}</Alert>}
       {params.error && RESULTS.has(params.error) && <Alert tone="danger">{t(`card.errors.${params.error}`)}</Alert>}
@@ -92,9 +94,7 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                       <td className="py-2 pe-3">{r.extension ?? ''}</td>
                       <td className="py-2">
                         {r.ticketNumber ? (
-                          <Link href={`/agent/tickets/SUP-${r.ticketNumber}`} className="text-link underline-offset-2 hover:underline">
-                            SUP-{r.ticketNumber}
-                          </Link>
+                          <TicketRef number={r.ticketNumber} />
                         ) : r.outcome === null && r.status === 'ended' ? (
                           <details data-call-row-bind="">
                             <summary className="cursor-pointer text-link">{t('handle')}</summary>

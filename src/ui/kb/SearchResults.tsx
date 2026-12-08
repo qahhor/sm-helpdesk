@@ -13,6 +13,7 @@ import { AnswerCard, type AnswerCardLabels } from './AnswerCard';
 import { useBotToken } from './bot-token';
 import { KB_QUERY_MIN, type KbCard, type KbZone, newTicketPath } from './search-client';
 import { type FlowAnswer, type FlowResults, searchFlow } from './search-flow';
+import { PageTitle } from '@/ui/components/typography';
 
 // Выдача поиска по справке с ответом AI (веха K4, поток Д, задача 13; KB-07, KB-14, KB-47, SK4; ТЗ 18.9, строки
 // 4493-4516; решения 0234-0236, 0238 и 0239). Страница сама данных не несёт: выдачу и ответ браузер берёт из API, поэтому
@@ -145,7 +146,7 @@ export function SearchResultsView({ q, zone, locale, labels, results, answer, ra
         {liveStatus({ results, answer, rating }, locale, labels)}
       </p>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold wrap-anywhere">{labels.title}</h1>
+        <PageTitle className="wrap-anywhere">{labels.title}</PageTitle>
         {q.length >= KB_QUERY_MIN ? (
           <p className="text-secondary-foreground wrap-anywhere">
             {labels.query} <span className="font-semibold text-foreground">{q}</span>

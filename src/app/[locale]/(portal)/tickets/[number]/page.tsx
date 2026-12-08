@@ -25,7 +25,7 @@ import { CopyButton } from '@/ui/components/copy-button';
 import { DraftCleaner } from '@/ui/components/draft-cleaner';
 import { Markdown } from '@/ui/components/markdown';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { acceptOf, STATUS_TONE } from '../status';
+import { acceptOf } from '../status';
 import { switchToTicketAction } from './actions';
 import { AiMessage } from './AiMessage';
 import { AiThinking } from './AiThinking';
@@ -38,6 +38,9 @@ import { unsentLabels } from '@/ui/chat/unsent-labels';
 import { StatusLine } from './StatusLine';
 import { TicketActions } from './TicketActions';
 import { TezMark } from '@/ui/brand/TezMark';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { PageTitle } from '@/ui/components/typography';
 
 // Страница обращения (ТЗ 8.3, FR-TK-07, FR-TK-17): номер копируется одним нажатием, линейка состояния и чей ход,
 // переписка в Markdown, файлы с миниатюрами, история статусов в ленте, действия по правам. Невидимое клиенту
@@ -69,7 +72,7 @@ export async function generateMetadata({ params, searchParams }: TicketProps): P
   const raw = safeDecode((await params).number);
   const ticket = raw === null ? null : await readTicket(client, raw, (await searchParams).shown);
   const t = await getTranslations();
-  const title = ticket ? `SUP-${ticket.number}` : t('client.nav.tickets');
+  const title = ticket ? formatTicketRef(ticket.number) : t('client.nav.tickets');
   return { title: `${title} | ${t('common.appName')}` };
 }
 
@@ -88,10 +91,10 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
     // Обращение другой своей организации: подсказка и переход вместо "не найдено" (UX-C-06).
     const elsewhere = await findTicketInOtherOrganizations(client, raw);
     if (!elsewhere) notFound();
-    const label = `SUP-${parseNumber(raw)}`;
+    const label = formatTicketRef(parseNumber(raw) ?? 0);
     return (
       <>
-        <h1 className="text-2xl font-bold">{label}</h1>
+        <PageTitle>{label}</PageTitle>
         <Alert>{t('page.otherOrg.text', { number: label, org: elsewhere.orgName })}</Alert>
         <form action={switchToTicketAction}>
           <input type="hidden" name="orgId" value={elsewhere.orgId} />
@@ -107,7 +110,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   /** Срок в часовом поясе поддержки: "сегодня, 16:30", "завтра, 09:00" или дата со временем (раздел 8.3, FR-SLA-08). */
   const deadline = (at: Date, timeZone: string) => d.calendar(at, timeZone);
   const status = (value: string) => t(`statuses.${value}`);
-  const label = `SUP-${ticket.number}`;
+  const label = formatTicketRef(ticket.number);
   const fileErrors = Object.fromEntries(['too_many_files', 'file_not_allowed', 'file_too_large', 'rate_limited', 'upload'].map((code) => [code, t(`errors.${code}`)]));
 
   const files = (list: Attachment[]) =>
@@ -203,7 +206,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
               : e.kind === 'merge'
                 ? // Номер основного только если основное видно клиенту (решение 4 плана M3).
                   ticket.mergedInto
-                  ? t('page.events.mergedInto', { number: `SUP-${ticket.mergedInto.number}` })
+                  ? t('page.events.mergedInto', { number: formatTicketRef(ticket.mergedInto.number) })
                   : t('page.events.merged')
                 : null;
         return {
@@ -228,9 +231,9 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           <span className="text-sm font-semibold text-secondary-foreground">{label}</span>
           <CopyButton text={label} label={t('page.copy', { number: label })} copiedLabel={t('page.copied')} />
         </div>
-        <h1 className="break-words text-2xl font-bold">{ticket.title}</h1>
+        <PageTitle className="break-words">{ticket.title}</PageTitle>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <StatusLabel tone={STATUS_TONE[ticket.status] ?? 'gray'}>{status(ticket.status)}</StatusLabel>
+          <TicketStatusLabel status={ticket.status} label={status(ticket.status)} />
           <span>{t(`types.${ticket.type}`)}</span>
           <span className="text-muted-foreground">{ticket.visibility === 'org' ? t('page.visibleOrg') : t('page.visiblePrivate')}</span>
         </div>
@@ -245,8 +248,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         {ticket.merged && (
           <p className="text-sm" data-merged>
             {ticket.mergedInto ? (
-              <Link href={`/tickets/SUP-${ticket.mergedInto.number}`} className="text-link underline underline-offset-2">
-                {t('page.mergedLink', { number: `SUP-${ticket.mergedInto.number}` })}
+              <Link href={ticketPath(ticket.mergedInto.number, 'client')} className="text-link underline underline-offset-2">
+                {t('page.mergedLink', { number: formatTicketRef(ticket.mergedInto.number) })}
               </Link>
             ) : (
               t('page.mergedHidden')
@@ -254,8 +257,8 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           </p>
         )}
         {ticket.relatedNumber && (
-          <Link href={`/tickets/SUP-${ticket.relatedNumber}`} className="self-start text-sm text-link underline underline-offset-2">
-            {t('page.related', { number: `SUP-${ticket.relatedNumber}` })}
+          <Link href={ticketPath(ticket.relatedNumber, 'client')} className="self-start text-sm text-link underline underline-offset-2">
+            {t('page.related', { number: formatTicketRef(ticket.relatedNumber) })}
           </Link>
         )}
       </div>
@@ -313,7 +316,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         <CardContent className="flex flex-col gap-5 pt-4">
           <h2 className="sr-only">{t('page.history')}</h2>
           {earlierLink(ticket.shown, ticket.hasEarlier) === 'link' && (
-            <Link href={`/tickets/SUP-${ticket.number}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
+            <Link href={`${ticketPath(ticket.number, 'client')}?shown=${ticket.shown + TIMELINE_PAGE}`} className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
               {t('page.showEarlier')}
             </Link>
           )}

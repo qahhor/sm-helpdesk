@@ -34,7 +34,7 @@ export default async function AgentHomePage() {
             <li key={queue}>
               <Link href={`/agent/queues?queue=${queue}`} className="flex flex-col gap-1 rounded-card border border-border bg-card p-4 hover:bg-card-soft" data-queue={queue}>
                 <span className="text-sm text-secondary-foreground">{t(`queues.names.${queue}`)}</span>
-                <span className="text-2xl font-bold tabular-nums">{counts[queue] ?? t('metrics.none')}</span>
+                <span className="text-figure font-bold tabular-nums">{counts[queue] ?? t('metrics.none')}</span>
               </Link>
             </li>
           ))}

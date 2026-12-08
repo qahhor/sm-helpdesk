@@ -11,6 +11,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { reviewAiAnswerAction } from './actions';
+import { formatTicketRef } from '@/lib/ticket-ref';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.aiReview.title');
 
@@ -54,9 +56,7 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
               {rows.map((row) => (
                 <tr key={`${key}-${row.runId}`} className="border-b border-border last:border-0" data-number={row.number}>
                   <td className={cell}>
-                    <Link href={`/agent/tickets/SUP-${row.number}`} className="font-semibold text-link hover:underline">
-                      SUP-{row.number}
-                    </Link>
+                    <TicketRef number={row.number} />
                     <span className="block text-xs text-muted-foreground">{d.dateTime(row.createdOn)}</span>
                   </td>
                   <td className={cell}>
@@ -77,7 +77,7 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
                     {canReview ? (
                       <form action={reviewAiAnswerAction} className="flex flex-wrap items-center gap-2">
                         <input type="hidden" name="runId" value={row.runId} />
-                        <Select name="result" defaultValue={row.reviewResult ?? 'no_change'} aria-label={r('resultLabel', { ticket: `SUP-${row.number}` })}>
+                        <Select name="result" defaultValue={row.reviewResult ?? 'no_change'} aria-label={r('resultLabel', { ticket: formatTicketRef(row.number) })}>
                           {AI_REVIEW_RESULTS.map((value) => (
                             <option key={value} value={value}>
                               {r(`results.${value}`)}

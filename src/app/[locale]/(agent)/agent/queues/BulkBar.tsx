@@ -9,6 +9,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { bulkQueueAction, type BulkState } from './actions';
+import { formatTicketRef } from '@/lib/ticket-ref';
 
 // Массовые действия в очереди (FR-AG-20, UX-A-10): назначить, передать на вторую линию с запиской, вернуть на
 // первую с пояснением, закрыть как дубль, привязать к известной проблеме (веха M5c). Флажки строк принадлежат этой форме (атрибут form). Итог по каждому.
@@ -149,7 +150,7 @@ export function BulkBar({ staff, reasons, labels }: { staff: Option[]; reasons: 
           {state.refused.length > 0 && (
             <ul className="list-disc ps-5">
               {state.refused.map((item) => (
-                <li key={item.number}>{labels.refused.replace('{number}', `SUP-${item.number}`).replace('{reason}', errorText(item.code))}</li>
+                <li key={item.number}>{labels.refused.replace('{number}', formatTicketRef(item.number)).replace('{reason}', errorText(item.code))}</li>
               ))}
             </ul>
           )}

@@ -19,6 +19,7 @@ import { ruleEditorProps } from '../editor-props';
 import { RuleEditor } from '../RuleEditor';
 import { draftOf } from '../rule-draft';
 import { actionTexts } from '../run-text';
+import { TicketRef } from '@/ui/components/TicketRef';
 
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
@@ -105,9 +106,7 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
                           {run.ticketNumber === null ? (
                             r('runs.noTicket')
                           ) : (
-                            <Link href={`/agent/tickets/SUP-${run.ticketNumber}`} className="text-link underline-offset-2 hover:underline">
-                              SUP-{run.ticketNumber}
-                            </Link>
+                            <TicketRef number={run.ticketNumber} />
                           )}
                         </td>
                         <td className="px-2 py-2">

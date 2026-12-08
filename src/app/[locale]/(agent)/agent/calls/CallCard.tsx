@@ -11,6 +11,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { QUEUE_STREAM_URL, useLive } from '@/ui/realtime/live';
 import { type BindState, bindCallAction, callCardAction, type CallCardView } from './actions';
+import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
 // Карточка звонка поверх рабочего места (веха C6; ТЗ 19.14, CH-46, CH-47; план C6, решение 5). Появляется у
 // сотрудника, чей внутренний номер звонит: сигнал потока событий без данных, карточку сервер читает от его имени.
@@ -118,7 +119,7 @@ function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCa
               </div>
             </div>
           )}
-          {card.ticketNumber && <p className="text-sm">{fill(labels.ofTicket, { number: `SUP-${card.ticketNumber}` })}</p>}
+          {card.ticketNumber && <p className="text-sm">{fill(labels.ofTicket, { number: formatTicketRef(card.ticketNumber) })}</p>}
           {card.tickets.length > 0 && (
             <div className="flex flex-col gap-1">
               <h3 className="text-sm font-semibold text-secondary-foreground">{labels.openTickets}</h3>
@@ -126,15 +127,15 @@ function CardBody({ card, labels, reload }: { card: CallCardView; labels: CallCa
                 {card.tickets.map((t) => (
                   <li key={t.number} className="flex items-center justify-between gap-2 py-1">
                     <span className="min-w-0 truncate">
-                      SUP-{t.number} {t.title}
+                      {formatTicketRef(t.number)} {t.title}
                     </span>
                     <span className="flex shrink-0 items-center gap-2">
                       {done && !bound && (
-                        <Button type="button" variant="ghost" size="small" onClick={() => setTicket(String(t.number))} aria-label={fill(labels.linkHere, { number: `SUP-${t.number}` })}>
+                        <Button type="button" variant="ghost" size="small" onClick={() => setTicket(String(t.number))} aria-label={fill(labels.linkHere, { number: formatTicketRef(t.number) })}>
                           {labels.linkHereShort}
                         </Button>
                       )}
-                      <Link href={`/agent/tickets/SUP-${t.number}`} aria-label={`${labels.open} SUP-${t.number}`} className="text-link underline-offset-2 hover:underline">
+                      <Link href={ticketPath(t.number)} aria-label={`${labels.open} ${formatTicketRef(t.number)}`} className="text-link underline-offset-2 hover:underline">
                         {labels.open}
                       </Link>
                     </span>

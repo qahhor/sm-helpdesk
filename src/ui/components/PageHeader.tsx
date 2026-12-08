@@ -1,45 +1,57 @@
-import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from '@/i18n/navigation';
+import { PageTitle } from './typography';
 
 export type Breadcrumb = { label: string; href?: string };
 
 /**
  * Заголовок страницы рабочего места: путь от корня раздела, заголовок и одно основное действие (UX-S-07).
+ * Путь по правилу навигации U1 "Группа / Раздел / Объект" (решение 0298): у группы верхней панели своей
+ * страницы нет, поэтому отрезок без href показывается текстом. Последний отрезок отмечен как текущий.
+ * action: основная кнопка и меню "Ещё" справа от заголовка (одна основная кнопка на экран). meta: строка под
+ * заголовком (статус, приоритет, срок).
  */
 export function PageHeader({
   title,
-  breadcrumbs,
+  breadcrumbs = [],
   breadcrumbsLabel,
   action,
+  meta,
 }: {
   title: string;
-  breadcrumbs: Breadcrumb[];
-  breadcrumbsLabel: string;
+  breadcrumbs?: Breadcrumb[];
+  /** Подпись области пути для программ экранного доступа. Нужна, когда путь есть. */
+  breadcrumbsLabel?: string;
   action?: ReactNode;
+  meta?: ReactNode;
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <nav aria-label={breadcrumbsLabel}>
-        <ol className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-          {breadcrumbs.map((crumb, index) => (
-            <li key={`${crumb.label}-${index}`} className="inline-flex items-center gap-1">
-              {index > 0 && <ChevronRight className="size-3 rtl:rotate-180" aria-hidden />}
-              {crumb.href ? (
-                <Link href={crumb.href} className="text-link underline-offset-2 hover:underline">
-                  {crumb.label}
-                </Link>
-              ) : (
-                <span aria-current={index === breadcrumbs.length - 1 ? 'page' : undefined}>{crumb.label}</span>
-              )}
-            </li>
-          ))}
-        </ol>
-      </nav>
+      {breadcrumbs.length > 0 && (
+        <nav aria-label={breadcrumbsLabel}>
+          <ol className="flex flex-wrap items-center gap-1 text-caption text-muted-foreground">
+            {breadcrumbs.map((crumb, index) => (
+              <li key={`${crumb.label}-${index}`} className="inline-flex items-center gap-1">
+                {index > 0 && <span aria-hidden="true">/</span>}
+                {crumb.href ? (
+                  <Link href={crumb.href} className="text-link underline-offset-2 hover:underline">
+                    {crumb.label}
+                  </Link>
+                ) : index === breadcrumbs.length - 1 ? (
+                  <span aria-current="page">{crumb.label}</span>
+                ) : (
+                  <span>{crumb.label}</span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </nav>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="min-w-0 text-2xl font-bold wrap-anywhere">{title}</h1>
-        {action}
+        <PageTitle className="min-w-0 wrap-anywhere">{title}</PageTitle>
+        {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
       </div>
+      {meta && <div className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">{meta}</div>}
     </div>
   );
 }

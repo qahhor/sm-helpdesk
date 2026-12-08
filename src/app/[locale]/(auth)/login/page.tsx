@@ -15,6 +15,7 @@ import { LoginLinkForm } from './LoginLinkForm';
 import { ServerAddressForm } from './ServerAddressForm';
 import { firstParam } from '@/lib/search-params';
 import { WidgetFragmentCapture } from '@/ui/widget/WidgetFragmentCapture';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('auth.login.title');
 
@@ -47,7 +48,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/[locale]/l
     <Card>
       <CardHeader>
         <WidgetFragmentCapture />
-        <h1 className="text-xl font-semibold">{t('title')}</h1>
+        <PageTitle>{t('title')}</PageTitle>
         <p className="text-secondary-foreground">{t('intro')}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">

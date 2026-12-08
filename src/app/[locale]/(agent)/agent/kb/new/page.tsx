@@ -15,6 +15,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { sectionPaths, spaceName } from '../spaces/names';
 import { NewArticleForm } from './NewArticleForm';
 import { refusalInitial } from './refusal';
+import { formatTicketRef } from '@/lib/ticket-ref';
 
 export const generateMetadata = localizedTitle('agent.kb.list.new.title');
 
@@ -45,7 +46,7 @@ export default async function KbNewArticlePage({ searchParams }: { searchParams:
   const releases = aiEnabled ? await publishedReleaseSources(staff) : [];
   const ad = await getTranslations('agent.kb.aiDraft');
   // Номера обращений из адреса: только цифры и запятые, показываются текстом.
-  const aiNumbers = (numbers ?? '').split(',').filter((n) => /^[0-9]{1,12}$/.test(n)).slice(0, 5).map((n) => `SUP-${n}`).join(', ');
+  const aiNumbers = (numbers ?? '').split(',').filter((n) => /^[0-9]{1,12}$/.test(n)).slice(0, 5).map((n) => formatTicketRef(Number(n))).join(', ');
   const aiErrorKey = aiError === 'not_found' && aiNumbers ? 'tickets_not_found' : aiError;
   const initialSpace = spaces.find((space) => space.code === wanted)?.code ?? spaces.find((space) => space.code === 'clients')?.code ?? spaces[0]!.code;
   const initialType = wantedType && (ARTICLE_TYPES as readonly string[]).includes(wantedType) ? wantedType : 'instruction';

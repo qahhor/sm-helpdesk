@@ -262,7 +262,18 @@
       "home": "Boş sahifaga",
       "agentHome": "Iş joyiga"
     },
-    "loading": "Yuklanmoqda"
+    "loading": "Yuklanmoqda",
+    "list": {
+      "count": "{total} tadan {shown} tasi",
+      "resetFilters": "Filtrlarni tozalaş"
+    },
+    "pagination": {
+      "label": "Sahifalar",
+      "prev": "Oldingi",
+      "next": "Keyingi",
+      "first": "Boşiga",
+      "page": "{page}-sahifa"
+    }
   },
   "client": {
     "home": {
@@ -7981,7 +7992,16 @@
       "empty-state": "Bõş holat",
       "brand": "Logotip va Tez belgisi",
       "text": "Matn namunasi",
-      "reader": "Yordam"
+      "reader": "Yordam",
+      "typography": "Sarlavhalar şkalasi",
+      "tabs": "Varaqlar",
+      "section-nav": "Bõlim ustuni",
+      "filter-chips": "Tezkor filtrlar",
+      "table": "Jadval va sahifalar",
+      "ticket-meta": "Raqam, ustuvorlik, holat",
+      "info-list": "Ma'lumotlar va blok kartoçkasi",
+      "links": "Havolalar",
+      "confirm": "Tasdiqlaş va saqlaş"
     },
     "tones": {
       "gray": "Qoralama",
@@ -8052,6 +8072,20 @@
       "title2": "Buyurtma uçun tovar zaxirasi",
       "summary2": "Buyurtma bekor qilinganda zaxira olib taşlanadi.",
       "section": "Kassa"
+    },
+    "samples": {
+      "org": "Baraka Market",
+      "ticket": "Sotuv hujjati õtkazilmayapti",
+      "eyebrow": "Iş",
+      "unsaved": "Saqlanmagan õzgarişlar bor",
+      "confirmTitle": "Xodim õçirilsinmi?",
+      "confirmText": "Xodim endi kira olmaydi. Uni istalgan vaqtda qayta yoqiş mumkin.",
+      "confirm": "Õçiriş",
+      "cancel": "Bekor qiliş",
+      "noResults": "Heç narsa topilmadi",
+      "noResultsText": "Bu şartlar bõyiça murojaatlar yõq. Tanlovni õzgartiring yoki filtrlarni tozalang.",
+      "inlineText": "Muddatlar haqida batafsil:",
+      "create": "Yaratiş"
     }
   },
   "widget": {

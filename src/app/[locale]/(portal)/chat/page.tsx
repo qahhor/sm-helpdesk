@@ -5,6 +5,7 @@ import { chatView } from '@/modules/hdt/api/chat';
 import { requireClientActor } from '@/modules/hdu/api';
 import { unsentLabels } from '@/ui/chat/unsent-labels';
 import { ChatStart } from './ChatStart';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.chat.title');
 
@@ -18,7 +19,7 @@ export default async function ChatPage() {
   const t = await getTranslations('client.chat');
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('title')}</h1>
+      <PageTitle>{t('title')}</PageTitle>
       <ChatStart
         locale={locale}
         userId={client.actor.userId}

@@ -6,6 +6,7 @@ import { Button } from '@/ui/components/button';
 import { ReleaseContent } from '@/ui/reader/ReleaseContent';
 import { useWidget } from './session';
 import { ReleaseCountContext } from './WidgetFrame';
+import { PageTitle } from '@/ui/components/typography';
 
 type Releases = { items: ReleaseSummary[]; unread: number; subscribed: boolean };
 
@@ -49,7 +50,7 @@ export function WhatsNewView() {
     <ReleaseContent release={detail} labels={words} external />
   </>;
   return <>
-    <h1 className="text-xl font-bold">{words.title}</h1>
+    <PageTitle>{words.title}</PageTitle>
     {error && <p role="alert">{words.error}</p>}
     {!list && !error && <p role="status">{words.loading}</p>}
     {list && <>

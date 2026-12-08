@@ -8,6 +8,7 @@ import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
 import { getEnv } from '@/env';
 import { absoluteUrl, indexHomes, languageLinks, publicHomePath } from '@/modules/hdk/api/public';
+import { PageTitle } from '@/ui/components/typography';
 
 export async function generateMetadata() {
   const locale = (await getLocale()) as Locale;
@@ -29,7 +30,7 @@ export default async function KbHomePage() {
   return (
     <>
       <section className="flex flex-col gap-3" data-testid="reader-hero">
-        <h1 className="text-3xl font-bold wrap-anywhere">{t('home.title')}</h1>
+        <PageTitle className="wrap-anywhere">{t('home.title')}</PageTitle>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
         {/* Цель касания не меньше 44 px и не шире текста (приёмка KA, kb-reading.spec.ts). */}
         <a href={`/${locale}/releases`} className="inline-flex min-h-11 items-center self-start text-link underline">{releases('title')}</a>

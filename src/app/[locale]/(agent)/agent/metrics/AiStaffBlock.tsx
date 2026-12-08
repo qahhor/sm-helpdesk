@@ -20,7 +20,7 @@ function Stat({ id, label, value, children }: { id: string; label: string; value
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-card border border-border bg-card p-4" data-stat={id}>
       <dt className="text-sm text-secondary-foreground">{label}</dt>
-      <dd className="text-2xl font-bold tabular-nums">{value}</dd>
+      <dd className="text-figure font-bold tabular-nums">{value}</dd>
       {children && <dd className="text-sm text-muted-foreground">{children}</dd>}
     </div>
   );

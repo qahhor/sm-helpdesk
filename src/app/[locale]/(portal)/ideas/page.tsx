@@ -19,6 +19,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { IDEA_STATUS_TONE } from '../../idea-status';
 import { VoteButton } from './VoteButton';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.ideas.board.title');
 
@@ -57,7 +58,7 @@ export default async function ClientIdeasPage({ searchParams }: { searchParams: 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{t('board.title')}</h1>
+        <PageTitle>{t('board.title')}</PageTitle>
         <Button asChild>
           <Link href="/ideas/new">{t('board.new')}</Link>
         </Button>

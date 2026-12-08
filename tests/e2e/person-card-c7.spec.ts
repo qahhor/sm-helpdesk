@@ -81,7 +81,7 @@ test('карточка клиента из обращения и из карто
   // Из карточки человека в организацию: вкладка "Все каналы" с общей лентой.
   await page.getByTestId('person-summary').getByRole('link').click();
   await expect(page).toHaveURL(new RegExp(`/ru/agent/organizations/${ticket!.org_id}\\?tab=channels$`));
-  await expect(page.locator('[data-org-tab="channels"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-tab="channels"]')).toHaveAttribute('aria-current', 'page');
   const feed = page.getByTestId('org-channel-feed');
   await expect(feed.locator('[data-feed-kind="ticket"]').first()).toBeVisible();
   await expect(feed).toContainText(`SUP-${number}`);
@@ -91,9 +91,9 @@ test('карточка клиента из обращения и из карто
   expect(await fits(page)).toBe(true);
 
   // Вкладка "Сведения" с клавиатуры, затем карточка человека из строки участника.
-  await page.locator('[data-org-tab="details"]').focus();
+  await page.locator('[data-tab="details"]').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('[data-org-tab="details"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-tab="details"]')).toHaveAttribute('aria-current', 'page');
   await page.locator(`[data-member-card="${ticket!.author_id}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/members/${ticket!.author_id}$`));
   await context.close();

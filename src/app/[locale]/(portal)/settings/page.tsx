@@ -18,6 +18,7 @@ import { reauthAction, revokeOtherSessionsAction, revokeSessionAction, saveClien
 import { ChannelsSection } from './ChannelsSection';
 import { EmailSection } from './EmailSection';
 import { firstParam } from '@/lib/search-params';
+import { PageTitle } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('client.nav.profile');
 
@@ -43,7 +44,7 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
   const here = `/${locale}/settings`;
   return (
     <>
-      <h1 className="text-2xl font-bold">{t('client.nav.profile')}</h1>
+      <PageTitle>{t('client.nav.profile')}</PageTitle>
       <EmailSection
         user={client.user}
         status={firstParam(params.email)}

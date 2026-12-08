@@ -10,8 +10,8 @@ import { ChannelIcon } from '@/ui/agent/ChannelIcon';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
-import { StatusLabel } from '@/ui/components/StatusLabel';
-import { STATUS_TONE } from '@/ui/ticket-status';
+import { TicketRef } from '@/ui/components/TicketRef';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 export const generateMetadata = localizedTitle('agent.clientCard.title');
 
@@ -149,9 +149,7 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
               {card.tickets.map((ticket) => (
                 <tr key={ticket.number} className="border-b border-border last:border-b-0" data-ticket-source={ticket.source}>
                   <td className={`${cell} whitespace-nowrap`}>
-                    <Link href={`/agent/tickets/SUP-${ticket.number}`} className={link}>
-                      SUP-{ticket.number}
-                    </Link>
+                    <TicketRef number={ticket.number} />
                   </td>
                   <td className={`${cell} min-w-48 wrap-anywhere`}>{ticket.title}</td>
                   <td className={cell}>
@@ -161,7 +159,7 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
                     </span>
                   </td>
                   <td className={cell}>
-                    <StatusLabel tone={STATUS_TONE[ticket.status] ?? 'gray'}>{t(`queues.statuses.${ticket.status}`)}</StatusLabel>
+                    <TicketStatusLabel status={ticket.status} label={t(`queues.statuses.${ticket.status}`)} />
                   </td>
                   <td className={`${cell} whitespace-nowrap`}>{d.dateTime(ticket.createdOn)}</td>
                 </tr>
@@ -223,9 +221,7 @@ export default async function PersonCardPage({ params }: PageProps<'/[locale]/ag
                     <td className={`${cell} tabular-nums`}>{duration(call.durationS)}</td>
                     <td className={cell}>
                       {call.ticketNumber && (
-                        <Link href={`/agent/tickets/SUP-${call.ticketNumber}`} className={link}>
-                          SUP-{call.ticketNumber}
-                        </Link>
+                        <TicketRef number={call.ticketNumber} />
                       )}
                     </td>
                   </tr>

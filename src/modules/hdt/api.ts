@@ -126,6 +126,10 @@ export {
   readQueueLocation,
   searchAllHref,
   ticketQueueLocation,
+  hasQueueFilters,
+  QUEUE_FILTERS,
+  type QueueFilters,
+  type QueueList,
   type QueueLocation,
   type QueueTarget,
   type QueueKey,
@@ -163,6 +167,7 @@ export {
   PILOT_METRICS,
   PRIORITIES,
   RESOLUTION_TYPES,
+  TICKET_SOURCES,
   TICKET_STATUSES,
   TICKET_TYPES,
   TIMELINE_PAGE,
@@ -170,7 +175,7 @@ export {
   TRANSFERABLE_STATUSES,
   VISIBILITIES,
 } from './pref';
-export type { AiPayload, AiState, CsatReason, Impact, Priority, ResolutionType, ScanStatus, TicketStatus, TicketType, Visibility } from './pref';
+export type { AiPayload, AiState, CsatReason, Impact, Priority, ResolutionType, ScanStatus, TicketSource, TicketStatus, TicketType, Visibility } from './pref';
 /** Расширения разрешённых файлов (FR-TK-13) для поля выбора файла. */
 export const ALLOWED_FILE_EXTENSIONS: readonly string[] = Object.keys(ALLOWED_FILES);
 

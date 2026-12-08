@@ -26,6 +26,7 @@ import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { Table, Td, Th, THead, TableFrame, Tr } from '@/ui/components/DataTable';
 import { FilterChips } from '@/ui/components/FilterChips';
 import { InfoList } from '@/ui/components/InfoList';
+import { ListPage } from '@/ui/components/ListPage';
 import { ListToolbar } from '@/ui/components/ListToolbar';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Pagination } from '@/ui/components/Pagination';
@@ -33,6 +34,7 @@ import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { SaveBar } from '@/ui/components/SaveBar';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { SectionNav } from '@/ui/components/SectionNav';
+import { StatusCounters } from '@/ui/components/StatusCounters';
 import { Tabs } from '@/ui/components/Tabs';
 import { TextLink } from '@/ui/components/TextLink';
 import { TicketRef } from '@/ui/components/TicketRef';
@@ -320,6 +322,95 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
             labels={{ prev: t('common.pagination.prev'), next: t('common.pagination.next'), first: t('common.pagination.first'), page: t.raw('common.pagination.page') as string }}
           />
         </div>
+      ),
+    },
+    {
+      // Карточки статусов над списком и шаблон страницы списка (шаг U1-4; решение 0303).
+      id: 'status-counters',
+      title: t('dev.sections.status-counters'),
+      body: () => (
+        <StatusCounters
+          label={t('agent.queues.counters.label')}
+          current="in_progress"
+          items={[
+            { key: 'all', label: t('agent.queues.counters.all'), count: 24, href: '/dev/ui?section=status-counters' },
+            ...(['new', 'in_progress', 'waiting_customer'] as const).map((status, index) => ({
+              key: status,
+              label: t(`agent.queues.statuses.${status}`),
+              count: [7, 12, 5][index] ?? 0,
+              href: '/dev/ui?section=status-counters',
+              tone: (['blue', 'orange', 'purple'] as const)[index],
+            })),
+          ]}
+        />
+      ),
+    },
+    {
+      id: 'list-page',
+      title: t('dev.sections.list-page'),
+      body: (zone) => (
+        <ListPage
+          title={t('agent.queues.title')}
+          breadcrumbs={[{ label: t('agent.nav.groups.work') }, { label: t('agent.queues.title') }]}
+          breadcrumbsLabel={t('agent.breadcrumbs')}
+          action={<Button>{t('dev.samples.create')}</Button>}
+          counters={
+            <StatusCounters
+              label={`${t('agent.queues.counters.label')} (${zone})`}
+              current="all"
+              items={[
+                { key: 'all', label: t('agent.queues.counters.all'), count: 2, href: '/dev/ui?section=list-page' },
+                { key: 'new', label: t('agent.queues.statuses.new'), count: 2, href: '/dev/ui?section=list-page', tone: 'blue' },
+              ]}
+            />
+          }
+          toolbar={
+            <ListToolbar
+              search={<Input aria-label={`${t('agent.queues.search')} (${zone})`} placeholder={t('agent.queues.searchHint')} />}
+              count={t('common.list.count', { shown: 2, total: 2 })}
+            />
+          }
+          pagination={
+            <Pagination
+              label={`${t('common.pagination.label')} (${zone})`}
+              nextHref="/dev/ui?section=list-page"
+              labels={{ prev: t('common.pagination.prev'), next: t('common.pagination.next'), first: t('common.pagination.first'), page: t.raw('common.pagination.page') as string }}
+            />
+          }
+        >
+          <TableFrame label={`${t('agent.queues.names.new')} (${zone})`}>
+            <Table>
+              <THead>
+                <tr>
+                  <Th>{t('agent.queues.columns.number')}</Th>
+                  <Th>{t('agent.queues.columns.title')}</Th>
+                  <Th sort={{ href: '/dev/ui?section=list-page', direction: 'asc' }}>{t('agent.queues.columns.sla')}</Th>
+                </tr>
+              </THead>
+              <tbody>
+                {TABLE_ROWS.slice(0, 2).map((row) => (
+                  <Tr key={row.number}>
+                    <Td>
+                      <TicketRef number={row.number} />
+                    </Td>
+                    <Td className="min-w-48">{t('dev.samples.ticket')}</Td>
+                    <Td>
+                      <SlaBadge phase={row.sla} label={t('agent.queues.sla.minutes', { value: 41 })} />
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t border-border bg-card-soft text-secondary-foreground">
+                <tr>
+                  <th scope="row" colSpan={2} className="h-row px-3 text-start font-semibold">
+                    {t('agent.queues.summary.shown', { count: 2 })}
+                  </th>
+                  <Td>{t('agent.queues.summary.breached', { count: 1 })}</Td>
+                </tr>
+              </tfoot>
+            </Table>
+          </TableFrame>
+        </ListPage>
       ),
     },
     {

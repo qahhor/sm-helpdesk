@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import {
   HDT_ERROR_CODES,
+  hasQueueFilters,
   listQueue,
+  PRIORITIES,
   QUEUE_SORTS,
   queueHref,
   queueTicketHref,
@@ -13,21 +15,31 @@ import {
   queueSidebar,
   searchAllHref,
   QUEUE_KEYS,
+  type QueueRow,
   type QueueTarget,
+  TICKET_SOURCES,
+  TICKET_STATUSES,
   TRANSFER_REASONS,
 } from '@/modules/hdt/api';
 import { listTags } from '@/modules/hdr/api';
-import { listAssignableStaff, requireStaffActor } from '@/modules/hdu/api';
+import { listAssignableStaff, listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
+import { queueColumns, queueSortHeader, queueSummary, WIDE_ONLY_COLUMNS, type QueueColumn } from '@/ui/agent/queue-list';
 import { Alert } from '@/ui/components/alert';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Button, buttonVariants } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
+import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
-import { PageHeader } from '@/ui/components/PageHeader';
+import { ListPage } from '@/ui/components/ListPage';
+import { ListToolbar } from '@/ui/components/ListToolbar';
+import { Pagination } from '@/ui/components/Pagination';
 import { Select } from '@/ui/components/select';
+import { StatusCounters } from '@/ui/components/StatusCounters';
+import { TicketRef } from '@/ui/components/TicketRef';
+import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
+import { ticketStatusTone } from '@/ui/ticket-status';
 import { cn } from '@/ui/cn';
 import { saveFilterAction } from './actions';
 import { BULK_FORM_ID, BulkBar } from './BulkBar';
@@ -42,29 +54,54 @@ import { PriorityBadge } from '@/ui/components/PriorityBadge';
 export const generateMetadata = localizedTitle('agent.queues.title');
 
 // Очереди рабочего места (FR-AG-01, FR-AG-10, FR-AG-14, FR-AG-18, UX-A-08, UX-A-09; экран 8.4 "Очередь").
-// Слева очереди со счётчиками и сохранённые списки, справа поиск, сортировка и таблица по ближайшему сроку.
+// Шаблон ListPage по образцу "Список" Smartup Web 3.15 (план U1, решение 6; решение 0303): слева очереди со счётчиками и
+// сохранённые списки, над таблицей карточки статусов, поиск и отбор по приоритету, статусу, исполнителю и каналу (в
+// адресе страницы, отбирает сервер), таблица с подложкой шапки и сортировкой в заголовке, строка итогов. Предпросмотр
+// обращения стоит рядом только когда строка выбрана (стрелки или нажатие на строку на широком экране).
 
-type Search = { queue?: string; sort?: string; q?: string; tag?: string; page?: string; after?: string; done?: string; error?: string; open?: string; from?: string };
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
-const cell = 'px-3 py-2 align-top';
+type Search = {
+  queue?: string;
+  sort?: string;
+  q?: string;
+  tag?: string;
+  priority?: string;
+  status?: string;
+  assignee?: string;
+  channel?: string;
+  page?: string;
+  after?: string;
+  done?: string;
+  error?: string;
+  open?: string;
+  from?: string;
+};
+
+const field = 'flex flex-col gap-1';
+const fieldLabel = 'text-sm font-medium';
 
 export default async function QueuesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
+  const c = await getTranslations('common');
   const d = await getDates();
   const params = await searchParams;
   const location = readQueueLocation(params);
-  const { queue, sort, sortChosen, q, tag, page, after } = location;
+  const { queue, sort, q, tag, priority, status, assignee, channel, page, after } = location;
+  const filtered = hasQueueFilters(location);
   const canWrite = staff.actor.staffRole !== 'product';
-  const list = await listQueue(staff, { queue, sort, q, tag, ...(after ? { after } : { page }) });
+  // Карточки статусов только у рабочих очередей: их строки ограничены открытыми обращениями и "Моими". У "Все" число по
+  // статусам равно размеру базы, его не считаем (как и счётчик "Все" в колонке очередей, аудит 23.11.2026, P2).
+  const withCounts = queue !== 'all';
+  const list = await listQueue(staff, { queue, sort, q, tag, priority, status, assignee, channel, ...(after ? { after } : { page }) }, { statusCounts: withCounts });
   // Поиск в рабочей очереди ничего не нашёл: тот же запрос во всех обращениях (FR-AG-10; аудит 06.12.2026, Р-1). До
-  // остальных запросов страницы: при переходе они не нужны.
+  // остальных запросов страницы: при переходе они не нужны. С отбором не уводит (searchAllHref, решение 0303).
   const everywhere = list.items.length === 0 && !list.searchTooShort && page === 1 && !after ? searchAllHref(location) : null;
   if (everywhere) redirect(`/${await getLocale()}${everywhere}`);
-  const [sidebar, tags, assignable] = await Promise.all([
+  const [sidebar, tags, assignable, people] = await Promise.all([
     queueSidebar(staff),
     listTags(staff),
     canWrite ? listAssignableStaff(staff) : Promise.resolve([]),
+    listStaffDirectory(staff, { writersOnly: true }),
   ]);
   const searchedIn = queue === 'all' && q ? QUEUE_KEYS.find((key) => key !== 'all' && key === params.from) : undefined;
   const { counts, filters, unidentified } = sidebar;
@@ -75,53 +112,111 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
     const label = slaLabelKey(minutesLeft, overdue);
     return t(`queues.sla.${label.key}`, { value: label.value });
   };
+  // Рядом с открытым предпросмотром таблица компактная: номер, тема, приоритет, статус, срок.
+  const columns = queueColumns({ canWrite, compact: openNumber !== null });
+  const summary = queueSummary(list.items);
+  const reset = href({ q: undefined, tag: undefined, priority: undefined, status: undefined, assignee: undefined, channel: undefined, page: 1 });
+  const statusCounts = list.statusCounts;
+  const countsTotal = statusCounts ? Object.values(statusCounts).reduce((sum, n) => sum + n, 0) : null;
+  const total = statusCounts && countsTotal !== null ? (status ? (statusCounts[status] ?? 0) : countsTotal) : null;
+  const wide = (column: QueueColumn) => (WIDE_ONLY_COLUMNS.has(column) ? 'hidden wide:table-cell' : undefined);
+  const sortHeader = (column: QueueColumn) => queueSortHeader(column, sort, (next) => href({ sort: next, page: 1 }));
+  const anyLabel = t('queues.filters.any');
+  const searching = Boolean(filtered || q);
 
-  return (
-    <>
-      <PageHeader
-        title={t('queues.title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('queues.title') }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-        action={
-          canWrite ? (
-            <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'secondary' })}>
-              {t('newTicket.open')}
-            </Link>
-          ) : undefined
+  const header: Record<QueueColumn, string> = {
+    select: t('queues.bulk.selectColumn'),
+    number: t('queues.columns.number'),
+    title: t('queues.columns.title'),
+    client: t('queues.columns.client'),
+    priority: t('queues.columns.priority'),
+    status: t('queues.columns.status'),
+    sla: t('queues.columns.sla'),
+    assignee: t('queues.columns.assignee'),
+    updated: t('queues.columns.updated'),
+  };
+  // Строка итогов (образец 3.15): число строк под номером и темой, P1 под приоритетом, нарушенные под сроком, без
+  // исполнителя под исполнителем. Колонки, которой нет в компактном виде, нет и в итогах.
+  const totals: Partial<Record<QueueColumn, string>> = {
+    ...(summary.urgent > 0 ? { priority: t('queues.summary.urgent', { count: summary.urgent }) } : {}),
+    ...(summary.breached > 0 ? { sla: t('queues.summary.breached', { count: summary.breached }) } : {}),
+    ...(summary.unassigned > 0 ? { assignee: t('queues.summary.unassigned', { count: summary.unassigned }) } : {}),
+  };
+  const leadSpan = columns.indexOf('title') + 1;
+
+  const toolbar = (
+    <form method="get" role="search" aria-label={t('queues.filters.label')}>
+      <input type="hidden" name="queue" value={queue} />
+      <ListToolbar
+        search={
+          <div className={cn(field, 'min-w-0 flex-1')}>
+            <label htmlFor="queue-q" className={fieldLabel}>
+              {t('queues.search')}
+            </label>
+            <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} />
+          </div>
         }
-      />
-      <div className="flex flex-col gap-4 laptop:flex-row laptop:items-start">
-        <QueueNav location={{ queue, sort, sortChosen, q, tag }} counts={counts} filters={filters} unidentified={unidentified} />
-
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
-          <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
-          {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
-          {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
-          {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}
-          <form method="get" className="flex flex-wrap items-end gap-2" role="search">
-            <input type="hidden" name="queue" value={queue} />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <label htmlFor="queue-q" className="text-sm font-medium">
-                {t('queues.search')}
+        filters={
+          <>
+            <div className={field}>
+              <label htmlFor="queue-priority" className={fieldLabel}>
+                {t('queues.filters.priority')}
               </label>
-              <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} />
+              <Select id="queue-priority" name="priority" defaultValue={priority ?? ''}>
+                <option value="">{anyLabel}</option>
+                {PRIORITIES.map((value) => (
+                  <option key={value} value={value}>
+                    {value.toUpperCase()}
+                  </option>
+                ))}
+              </Select>
             </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="queue-sort" className="text-sm font-medium">
-                {t('queues.sort')}
+            <div className={field}>
+              <label htmlFor="queue-status" className={fieldLabel}>
+                {t('queues.filters.status')}
               </label>
-              <Select id="queue-sort" name="sort" defaultValue={sort}>
-                {QUEUE_SORTS.map((key) => (
-                  <option key={key} value={key}>
-                    {t(`queues.sorts.${key}`)}
+              <Select id="queue-status" name="status" defaultValue={status ?? ''}>
+                <option value="">{anyLabel}</option>
+                {TICKET_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {t(`queues.statuses.${value}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className={field}>
+              <label htmlFor="queue-assignee" className={fieldLabel}>
+                {t('queues.filters.assignee')}
+              </label>
+              <Select id="queue-assignee" name="assignee" defaultValue={assignee ?? ''}>
+                <option value="">{anyLabel}</option>
+                <option value="me">{t('queues.filters.me')}</option>
+                <option value="none">{t('queues.filters.none')}</option>
+                {people
+                  .filter((person) => person.userId !== staff.actor.userId)
+                  .map((person) => (
+                    <option key={person.userId} value={person.userId}>
+                      {person.name}
+                    </option>
+                  ))}
+              </Select>
+            </div>
+            <div className={field}>
+              <label htmlFor="queue-channel" className={fieldLabel}>
+                {t('queues.filters.channel')}
+              </label>
+              <Select id="queue-channel" name="channel" defaultValue={channel ?? ''}>
+                <option value="">{anyLabel}</option>
+                {TICKET_SOURCES.filter((value) => value !== 'test' || channel === 'test').map((value) => (
+                  <option key={value} value={value}>
+                    {t(`metrics.sources.names.${value}`)}
                   </option>
                 ))}
               </Select>
             </div>
             {(queue === 'all' || tag) && tags.length > 0 && (
-              <div className="flex flex-col gap-1">
-                <label htmlFor="queue-tag" className="text-sm font-medium">
+              <div className={field}>
+                <label htmlFor="queue-tag" className={fieldLabel}>
                   {t('queues.tag')}
                 </label>
                 <Select id="queue-tag" name="tag" defaultValue={tag ?? ''}>
@@ -134,165 +229,193 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 </Select>
               </div>
             )}
-            <Button type="submit">{t('queues.show')}</Button>
-          </form>
-
-          {searchedIn && (
-            <Alert tone="info">
-              <span data-searched-all="">{t('queues.searchedAll', { queue: t(`queues.names.${searchedIn}`) })}</span>
-            </Alert>
-          )}
-          {list.searchTruncated && <Alert tone="info">{t('queues.searchTruncated')}</Alert>}
-          {list.items.length === 0 ? (
-            <Card>
-              <EmptyState title={t('queues.emptyTitle')} text={list.searchTooShort ? t('queues.searchTooShort') : q || tag ? t('queues.emptySearch') : t('queues.emptyText')} />
-            </Card>
-          ) : (
-            <>
-            {canWrite && (
-              <BulkBar
-                staff={assignable.map((person) => ({ value: person.userId, label: person.name }))}
-                reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
-                labels={{
-                  title: t('queues.bulk.title'),
-                  action: t('queues.bulk.action'),
-                  actions: {
-                    assign: t('queues.bulk.actions.assign'),
-                    queue_l2: t('queues.bulk.actions.queue_l2'),
-                    queue_l1: t('queues.bulk.actions.queue_l1'),
-                    duplicate: t('queues.bulk.actions.duplicate'),
-                    link_problem: t('queues.bulk.actions.link_problem'),
-                  },
-                  assignee: t('ticket.controls.assignee'),
-                  unassigned: t('queues.unassigned'),
-                  reason: t('ticket.transfer.reason'),
-                  reasonHint: t('ticket.transfer.reasonHint'),
-                  checked: t('ticket.transfer.checked'),
-                  needed: t('ticket.transfer.needed'),
-                  explanation: t('ticket.return.explanation'),
-                  into: t('ticket.merge.into'),
-                  problem: t('queues.bulk.problem'),
-                  submit: t('queues.bulk.submit'),
-                  selected: t.raw('queues.bulk.selected') as string,
-                  done: t.raw('queues.bulk.done') as string,
-                  refused: t.raw('queues.bulk.refused') as string,
-                  errors: Object.fromEntries([...HDT_ERROR_CODES.filter((code) => t.has(`ticket.controls.errors.${code}`)).map((code) => [code, t(`ticket.controls.errors.${code}`)]), ['invalid_input', t('queues.bulk.invalid')], ...HDP_ERROR_CODES.map((code) => [`problem_${code}`, t(`problems.errors.${code}`, { kinds: '' })])]),
-                }}
-              />
-            )}
-            <Card className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
-                <thead>
-                  <tr className="border-b border-border">
-                    {canWrite && (
-                      <th scope="col" className={head}>
-                        <span className="sr-only">{t('queues.bulk.selectColumn')}</span>
-                      </th>
-                    )}
-                    <th scope="col" className={head}>{t('queues.columns.number')}</th>
-                    <th scope="col" className={head}>{t('queues.columns.title')}</th>
-                    <th scope="col" className={head}>{t('queues.columns.client')}</th>
-                    <th scope="col" className={head}>{t('queues.columns.priority')}</th>
-                    <th scope="col" className={head}>{t('queues.columns.sla')}</th>
-                    <th scope="col" className={head}>{t('queues.columns.assignee')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.items.map((row) => (
-                    <tr key={row.number} className="border-b border-border last:border-0" data-number={row.number}>
-                      {canWrite && (
-                        <td className={cell}>
-                          <input
-                            type="checkbox"
-                            name="numbers"
-                            value={row.number}
-                            form={BULK_FORM_ID}
-                            className="size-5 accent-primary"
-                            aria-label={t('queues.bulk.select', { number: formatTicketRef(row.number) })}
-                          />
-                        </td>
-                      )}
-                      <td className={cn(cell, 'whitespace-nowrap')}>
-                        <Link
-                          href={queueTicketHref(row.number, location, location)}
-                          className="font-semibold text-link hover:underline"
-                          data-row-link
-                          data-preview={`/${locale}${href(after ? { after } : { page })}&open=${row.number}`}
-                          data-open={openNumber === row.number ? '' : undefined}
-                        >
-                          {row.number}
-                        </Link>
-                      </td>
-                      <td className={cn(cell, 'min-w-48')}>
-                        <span className="break-words">{row.title}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {t(`queues.statuses.${row.status}`)}
-                          {row.line === 'l2' && ` · ${t('queues.lineL2')}`}
-                          {row.snoozedUntil && ` · ${t('queues.snoozed', { time: d.calendar(row.snoozedUntil) })}`}
-                        </span>
-                        {/* Причина передачи помощником в строке очереди "После AI" (FR-AG-19). */}
-                        {queue === 'after_ai' && row.aiHandoffReason && (
-                          <span className="block text-xs text-secondary-foreground" data-ai-reason={row.aiHandoffReason}>
-                            {t('queues.aiReason', { reason: t(`ticket.aiReasons.${row.aiHandoffReason}`) })}
-                          </span>
-                        )}
-                        {row.tags.length > 0 && (
-                          <span className="mt-1 flex flex-wrap gap-1" data-row-tags>
-                            {row.tags.map((item) => (
-                              <Link key={item.tagId} href={href({ queue: 'all', tag: item.tagId, page: 1 })} title={t('queues.byTag', { name: item.name })}>
-                                <TagChip color={item.color}>{item.name}</TagChip>
-                              </Link>
-                            ))}
-                          </span>
-                        )}
-                        {/* Вернулось из отложенных: пометка стоит до первого действия сотрудника (FR-AG-13). */}
-                        {row.snoozeReturned && (
-                          <span data-snooze-returned className="mt-1 block">
-                            <StatusLabel tone="orange">{t('queues.snoozeReturned')}</StatusLabel>
-                          </span>
-                        )}
-                      </td>
-                      <td className={cell}>{row.orgName}</td>
-                      <td className={cell}>
-                        <PriorityBadge priority={row.priority} />
-                      </td>
-                      <td className={cell}>
-                        <SlaBadge phase={row.slaPhase} label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)} />
-                      </td>
-                      <td className={cell}>{row.assigneeName ?? <span className="text-muted-foreground">{t('queues.unassigned')}</span>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </Card>
-            </>
-          )}
-          <div className="flex gap-2">
-            {after ? (
-              <Link href={href({ page: 1 })} className="text-sm text-link hover:underline">
-                {t('queues.first')}
-              </Link>
-            ) : (
-              page > 1 && (
-                <Link href={href({ page: page - 1 })} className="text-sm text-link hover:underline">
-                  {t('queues.prev')}
+            <div className={field}>
+              <label htmlFor="queue-sort" className={fieldLabel}>
+                {t('queues.sort')}
+              </label>
+              <Select id="queue-sort" name="sort" defaultValue={sort}>
+                {QUEUE_SORTS.map((key) => (
+                  <option key={key} value={key}>
+                    {t(`queues.sorts.${key}`)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="flex items-center gap-3 self-end">
+              <Button type="submit">{t('queues.show')}</Button>
+              {searching && (
+                <Link href={reset} className="text-sm text-link underline-offset-2 hover:underline" data-reset-filters="">
+                  {c('list.resetFilters')}
                 </Link>
-              )
-            )}
-            {list.hasMore && (
-              <Link href={list.nextCursor ? href({ after: list.nextCursor }) : href({ page: page + 1 })} className="text-sm text-link hover:underline">
-                {t('queues.next')}
-              </Link>
-            )}
-          </div>
+              )}
+            </div>
+          </>
+        }
+        count={total !== null && list.items.length > 0 ? c('list.count', { shown: list.items.length, total }) : undefined}
+      />
+    </form>
+  );
 
+  const counters =
+    statusCounts && countsTotal ? (
+      <StatusCounters
+        label={t('queues.counters.label')}
+        current={status ?? 'all'}
+        items={[
+          { key: 'all', label: t('queues.counters.all'), count: countsTotal, href: href({ status: undefined, page: 1 }) },
+          ...TICKET_STATUSES.filter((value) => (statusCounts[value] ?? 0) > 0 || value === status).map((value) => ({
+            key: value,
+            label: t(`queues.statuses.${value}`),
+            count: statusCounts[value] ?? 0,
+            href: href({ status: value, page: 1 }),
+            tone: ticketStatusTone(value),
+          })),
+        ]}
+      />
+    ) : undefined;
+
+  const emptyText = list.searchTooShort ? t('queues.searchTooShort') : filtered ? t('queues.emptyFiltered') : q ? t('queues.emptySearch') : t('queues.emptyText');
+  const empty =
+    list.items.length === 0 ? (
+      <EmptyState kind={searching ? 'no-results' : 'empty'} title={t('queues.emptyTitle')} text={emptyText} {...(searching ? { reset: { href: reset, label: c('list.resetFilters') } } : {})} />
+    ) : undefined;
+
+  const cell = (row: QueueRow, column: QueueColumn) => {
+    switch (column) {
+      case 'select':
+        return (
+          <input
+            type="checkbox"
+            name="numbers"
+            value={row.number}
+            form={BULK_FORM_ID}
+            className="size-5 accent-primary"
+            aria-label={t('queues.bulk.select', { number: formatTicketRef(row.number) })}
+          />
+        );
+      case 'number':
+        return (
+          <TicketRef
+            number={row.number}
+            href={queueTicketHref(row.number, location, location)}
+            attrs={{
+              'data-row-link': '',
+              'data-preview': `/${locale}${href(after ? { after } : { page })}&open=${row.number}`,
+              'data-open': openNumber === row.number ? '' : undefined,
+            }}
+          />
+        );
+      case 'title':
+        return (
+          <>
+            <span className="line-clamp-2 break-words" title={row.title}>
+              {row.title}
+            </span>
+            {(row.line === 'l2' || row.snoozedUntil) && (
+              <span className="block text-xs text-muted-foreground">
+                {[row.line === 'l2' ? t('queues.lineL2') : null, row.snoozedUntil ? t('queues.snoozed', { time: d.calendar(row.snoozedUntil) }) : null].filter(Boolean).join(' · ')}
+              </span>
+            )}
+            {/* Причина передачи помощником в строке очереди "После AI" (FR-AG-19). */}
+            {queue === 'after_ai' && row.aiHandoffReason && (
+              <span className="block text-xs text-secondary-foreground" data-ai-reason={row.aiHandoffReason}>
+                {t('queues.aiReason', { reason: t(`ticket.aiReasons.${row.aiHandoffReason}`) })}
+              </span>
+            )}
+            {row.tags.length > 0 && (
+              <span className="mt-1 flex flex-wrap gap-1" data-row-tags>
+                {row.tags.map((item) => (
+                  <Link key={item.tagId} href={href({ queue: 'all', tag: item.tagId, page: 1 })} title={t('queues.byTag', { name: item.name })}>
+                    <TagChip color={item.color}>{item.name}</TagChip>
+                  </Link>
+                ))}
+              </span>
+            )}
+            {/* Вернулось из отложенных: пометка стоит до первого действия сотрудника (FR-AG-13). */}
+            {row.snoozeReturned && (
+              <span data-snooze-returned className="mt-1 block">
+                <StatusLabel tone="orange">{t('queues.snoozeReturned')}</StatusLabel>
+              </span>
+            )}
+          </>
+        );
+      case 'client':
+        return (
+          <span className="block max-w-48 truncate" title={row.orgName}>
+            {row.orgName}
+          </span>
+        );
+      case 'priority':
+        return <PriorityBadge priority={row.priority} />;
+      case 'status':
+        return <TicketStatusLabel status={row.status} label={t(`queues.statuses.${row.status}`)} />;
+      case 'sla':
+        return <SlaBadge phase={row.slaPhase} label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)} />;
+      case 'assignee':
+        return row.assigneeName ? (
+          <span className="block max-w-40 truncate" title={row.assigneeName}>
+            {row.assigneeName}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">{t('queues.unassigned')}</span>
+        );
+      case 'updated':
+        return <span className="text-secondary-foreground">{d.calendar(row.updatedOn)}</span>;
+    }
+  };
+
+  return (
+    <>
+      <ListPage
+        title={t('queues.title')}
+        breadcrumbs={[{ label: t('nav.groups.work') }, { label: t('queues.title') }]}
+        breadcrumbsLabel={t('breadcrumbs')}
+        action={
+          canWrite ? (
+            <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'primary' })}>
+              {t('newTicket.open')}
+            </Link>
+          ) : undefined
+        }
+        aside={<QueueNav location={location} counts={counts} filters={filters} unidentified={unidentified} />}
+        notices={
+          <>
+            {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
+            <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
+            {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
+            {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
+            {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}
+            {searchedIn && (
+              <Alert tone="info">
+                <span data-searched-all="">{t('queues.searchedAll', { queue: t(`queues.names.${searchedIn}`) })}</span>
+              </Alert>
+            )}
+            {list.searchTruncated && <Alert tone="info">{t('queues.searchTruncated')}</Alert>}
+          </>
+        }
+        counters={counters}
+        toolbar={toolbar}
+        empty={empty}
+        pagination={
+          <Pagination
+            label={c('pagination.label')}
+            labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+            firstHref={after ? href({ page: 1 }) : undefined}
+            prevHref={!after && page > 1 ? href({ page: page - 1 }) : undefined}
+            nextHref={list.hasMore ? (list.nextCursor ? href({ after: list.nextCursor }) : href({ page: page + 1 })) : undefined}
+          />
+        }
+        footer={
           <details className="rounded-control border border-border bg-card p-3">
             <summary className="cursor-pointer text-sm font-medium">{t('queues.saveTitle')}</summary>
             <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
               <input type="hidden" name="queue" value={queue} />
               <input type="hidden" name="sort" value={sort} />
               <input type="hidden" name="q" value={q ?? ''} />
+              {priority && <input type="hidden" name="priority" value={priority} />}
+              {status && <input type="hidden" name="status" value={status} />}
+              {assignee && <input type="hidden" name="assignee" value={assignee} />}
+              {channel && <input type="hidden" name="channel" value={channel} />}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <label htmlFor="filter-name" className="text-sm font-medium">
                   {t('queues.filterName')}
@@ -308,9 +431,85 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               </Button>
             </form>
           </details>
-        </div>
-        <QueuePreview number={openNumber} location={location} staff={staff} />
-      </div>
+        }
+        preview={openNumber !== null ? <QueuePreview number={openNumber} location={location} staff={staff} /> : undefined}
+      >
+        {canWrite && (
+          <BulkBar
+            staff={assignable.map((person) => ({ value: person.userId, label: person.name }))}
+            reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
+            labels={{
+              title: t('queues.bulk.title'),
+              action: t('queues.bulk.action'),
+              actions: {
+                assign: t('queues.bulk.actions.assign'),
+                queue_l2: t('queues.bulk.actions.queue_l2'),
+                queue_l1: t('queues.bulk.actions.queue_l1'),
+                duplicate: t('queues.bulk.actions.duplicate'),
+                link_problem: t('queues.bulk.actions.link_problem'),
+              },
+              assignee: t('ticket.controls.assignee'),
+              unassigned: t('queues.unassigned'),
+              reason: t('ticket.transfer.reason'),
+              reasonHint: t('ticket.transfer.reasonHint'),
+              checked: t('ticket.transfer.checked'),
+              needed: t('ticket.transfer.needed'),
+              explanation: t('ticket.return.explanation'),
+              into: t('ticket.merge.into'),
+              problem: t('queues.bulk.problem'),
+              submit: t('queues.bulk.submit'),
+              selected: t.raw('queues.bulk.selected') as string,
+              done: t.raw('queues.bulk.done') as string,
+              refused: t.raw('queues.bulk.refused') as string,
+              errors: Object.fromEntries([
+                ...HDT_ERROR_CODES.filter((code) => t.has(`ticket.controls.errors.${code}`)).map((code) => [code, t(`ticket.controls.errors.${code}`)]),
+                ['invalid_input', t('queues.bulk.invalid')],
+                ...HDP_ERROR_CODES.map((code) => [`problem_${code}`, t(`problems.errors.${code}`, { kinds: '' })]),
+              ]),
+            }}
+          />
+        )}
+        <TableFrame label={t(`queues.names.${queue}`)}>
+          <Table data-queue-table="">
+            <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
+            <THead>
+              <tr>
+                {columns.map((column) => (
+                  <Th key={column} sort={sortHeader(column)} className={wide(column)} data-column={column}>
+                    {column === 'select' ? <span className="sr-only">{header.select}</span> : header[column]}
+                  </Th>
+                ))}
+              </tr>
+            </THead>
+            <tbody>
+              {list.items.map((row) => (
+                <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
+                  {columns.map((column) => (
+                    <Td key={column} className={cn(wide(column), column === 'title' ? 'min-w-48' : 'whitespace-nowrap')}>
+                      {cell(row, column)}
+                    </Td>
+                  ))}
+                </Tr>
+              ))}
+            </tbody>
+            {/* Строка итогов страницы (образец "Список" 3.15): число строк и то, что требует внимания. */}
+            <tfoot data-queue-summary="" className="border-t border-border bg-card-soft text-secondary-foreground">
+              <tr>
+                <th scope="row" colSpan={leadSpan} className="h-row px-3 text-start font-semibold">
+                  {t('queues.summary.shown', { count: summary.shown })}
+                </th>
+                {columns.slice(leadSpan).map((column) => (
+                  <Td key={column} className={cn(wide(column), 'whitespace-nowrap')} data-summary={totals[column] ? column : undefined}>
+                    {totals[column] ?? ''}
+                  </Td>
+                ))}
+              </tr>
+            </tfoot>
+          </Table>
+        </TableFrame>
+      </ListPage>
+      {/* Метка "рядом помещается предпросмотр": видна только на широком экране, по ней стрелки открывают строку рядом. */}
+      <div data-preview-slot="" aria-hidden="true" className="hidden wide:block" />
       <QueueKeys />
     </>
   );

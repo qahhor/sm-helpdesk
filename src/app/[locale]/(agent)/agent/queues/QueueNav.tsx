@@ -1,5 +1,5 @@
 import { getTranslations } from 'next-intl/server';
-import { QUEUE_KEYS, QUEUE_SORTS, queueHref, type QueueKey, type QueueLocation, type QueueSort, type SavedFilter } from '@/modules/hdt/api';
+import { QUEUE_KEYS, QUEUE_SORTS, queueHref, readQueueLocation, type QueueKey, type QueueLocation, type QueueSort, type SavedFilter } from '@/modules/hdt/api';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/ui/components/button';
 import { cn } from '@/ui/cn';
@@ -22,6 +22,22 @@ export async function QueueNav({ location, counts, filters, unidentified }: Prop
   const t = await getTranslations('agent');
   const { queue } = location;
   const href = (next: Parameters<typeof queueHref>[1]) => queueHref(location, next);
+  // Сохранённый список открывается со своей очередью, сортировкой, поиском и отбором (решение 0303). Отбор читается той
+  // же проверкой, что и адрес страницы: неверное значение в старой записи просто не применяется.
+  const savedHref = (filter: SavedFilter) => {
+    const saved = readQueueLocation({ ...filter.query, queue: pick<QueueKey>(filter.query.queue, QUEUE_KEYS, 'all') });
+    return href({
+      queue: saved.queue,
+      sort: pick<QueueSort>(filter.query.sort, QUEUE_SORTS, 'sla'),
+      q: filter.query.q,
+      tag: undefined,
+      priority: saved.priority,
+      status: saved.status,
+      assignee: saved.assignee,
+      channel: saved.channel,
+      page: 1,
+    });
+  };
 
   return (
     <nav aria-label={t('queues.listLabel')} className="flex flex-col gap-4 laptop:w-60 laptop:shrink-0">
@@ -65,7 +81,7 @@ export async function QueueNav({ location, counts, filters, unidentified }: Prop
             {filters.map((filter) => (
               <li key={filter.filterId} className="flex items-center justify-between gap-2">
                 <Link
-                  href={href({ queue: pick<QueueKey>(filter.query.queue, QUEUE_KEYS, 'all'), sort: pick<QueueSort>(filter.query.sort, QUEUE_SORTS, 'sla'), q: filter.query.q, tag: undefined, page: 1 })}
+                  href={savedHref(filter)}
                   className="rounded-control px-3 py-1 text-sm text-link hover:underline"
                 >
                   {filter.name}

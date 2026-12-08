@@ -3414,7 +3414,9 @@
         "client": "Client",
         "priority": "Pr",
         "sla": "Due",
-        "assignee": "Assignee"
+        "assignee": "Assignee",
+        "status": "Status",
+        "updated": "Updated"
       },
       "statuses": {
         "new": "New",
@@ -3478,8 +3480,9 @@
       },
       "preview": {
         "label": "Ticket next to the list",
-        "empty": "Choose a ticket with the up and down arrows: it opens here.",
-        "open": "Open in full"
+        "open": "Open in full",
+        "close": "Close",
+        "missing": "Ticket not found."
       },
       "unidentified": {
         "title": "Unidentified",
@@ -3537,7 +3540,28 @@
         "fresh": "There are new tickets.",
         "refresh": "Refresh the list"
       },
-      "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all requests."
+      "searchedAll": "Nothing found in the \"{queue}\" queue. Showing the search across all requests.",
+      "filters": {
+        "label": "Queue search and filters",
+        "priority": "Priority",
+        "status": "Status",
+        "assignee": "Assignee",
+        "channel": "Channel",
+        "any": "Any",
+        "me": "Mine",
+        "none": "Unassigned"
+      },
+      "counters": {
+        "label": "Tickets by status",
+        "all": "All"
+      },
+      "summary": {
+        "shown": "Total on this page: {count}",
+        "urgent": "P1: {count}",
+        "breached": "Overdue: {count}",
+        "unassigned": "Unassigned: {count}"
+      },
+      "emptyFiltered": "No tickets match these filters. Reset the filters or choose other values."
     },
     "ticket": {
       "files": "Files",
@@ -7251,13 +7275,11 @@
         "apply": "Save"
       },
       "online": "Online: {count, plural, one {# agent} other {# agents}}",
-      "waiting": "Waiting for reply ({count})",
-      "mine": "Mine ({count} of {max})",
-      "ai": "AI queue ({count})",
       "empty": {
         "waiting": "No chats are waiting.",
         "mine": "You have no live chats.",
-        "ai": "The AI assistant is not chatting with anyone right now."
+        "ai": "The AI assistant is not chatting with anyone right now.",
+        "all": "There are no live chats right now. A new chat appears here on its own."
       },
       "timer": {
         "soon": "first reply due soon",
@@ -7265,7 +7287,28 @@
       },
       "live": "Live chat",
       "typing": "Client is typing",
-      "visitor": "Website visitor"
+      "visitor": "Website visitor",
+      "caption": "Live chats",
+      "emptyTitle": "No chats",
+      "views": {
+        "label": "Chats by state",
+        "all": "All",
+        "waiting": "Waiting for reply",
+        "mineOf": "Mine, limit {max}",
+        "ai": "AI queue"
+      },
+      "columns": {
+        "number": "Number",
+        "client": "Client",
+        "title": "Subject",
+        "state": "State",
+        "wait": "Waiting"
+      },
+      "states": {
+        "waiting": "Waiting for reply",
+        "mine": "Mine",
+        "ai": "AI is replying"
+      }
     },
     "calls": {
       "title": "Calls",
@@ -8022,7 +8065,9 @@
       "ticket-meta": "Number, priority, status",
       "info-list": "Details and block card",
       "links": "Links",
-      "confirm": "Confirmation and saving"
+      "confirm": "Confirmation and saving",
+      "status-counters": "Status counters",
+      "list-page": "List page"
     },
     "tones": {
       "gray": "Draft",

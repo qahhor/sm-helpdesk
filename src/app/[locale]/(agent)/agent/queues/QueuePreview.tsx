@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { getAgentTicket, queueTicketHref, type QueueLocation, type QueueTarget } from '@/modules/hdt/api';
+import { getAgentTicket, isHdtError, queueHref, queueTicketHref, type QueueLocation, type QueueTarget } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
@@ -11,20 +11,29 @@ import { formatTicketRef } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
-// Обращение рядом со списком (UX-A-01): только на широком экране. Стрелки в очереди открывают здесь соседнее
-// обращение, полная страница по кнопке. Просмотр рядом не отмечает визит: отметку ставит полная страница.
+// Обращение рядом со списком (UX-A-01): только на широком экране и только когда строка выбрана (стрелки или нажатие
+// на строку); пустой колонки "выберите обращение" больше нет (план U1, решение 6; решение 0303). Полная страница по
+// кнопке, "Закрыть" убирает панель. Просмотр рядом не отмечает визит: отметку ставит полная страница.
 
-export async function QueuePreview({ number, location, staff }: { number: number | null; location: QueueLocation & Pick<QueueTarget, 'page' | 'after'>; staff: StaffContext }) {
+export async function QueuePreview({ number, location, staff }: { number: number; location: QueueLocation & Pick<QueueTarget, 'page' | 'after'>; staff: StaffContext }) {
   const t = await getTranslations('agent');
   const d = await getDates();
-  const ticket = number ? await getAgentTicket(staff, number) : null;
+  const ticket = await getAgentTicket(staff, number).catch((error: unknown) => {
+    // Номер из адреса, которого нет или который недоступен: панель говорит об этом, а не роняет страницу очереди.
+    if (isHdtError(error)) return null;
+    throw error;
+  });
   const last = ticket?.timeline.filter((entry) => entry.type === 'message').at(-1);
+  const close = queueHref(location, location.after ? { after: location.after } : { page: location.page });
   return (
     <aside data-preview-pane aria-label={t('queues.preview.label')} className="hidden wide:block wide:w-1/3 wide:shrink-0">
       <Card>
         <CardContent className="flex flex-col gap-3 pt-6">
+          <Link href={close} className="self-end text-sm text-link underline-offset-2 hover:underline" data-preview-close="">
+            {t('queues.preview.close')}
+          </Link>
           {!ticket ? (
-            <p className="text-sm text-muted-foreground">{t('queues.preview.empty')}</p>
+            <p className="text-sm text-muted-foreground">{t('queues.preview.missing')}</p>
           ) : (
             <>
               <h2 className="font-semibold">

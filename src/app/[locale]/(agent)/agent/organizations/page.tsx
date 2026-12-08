@@ -3,27 +3,27 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { isHduError, requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
-import { Card } from '@/ui/components/card';
+import { Button } from '@/ui/components/button';
+import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { PageHeader } from '@/ui/components/PageHeader';
+import { ListPage } from '@/ui/components/ListPage';
+import { ListToolbar } from '@/ui/components/ListToolbar';
+import { Pagination } from '@/ui/components/Pagination';
 import { firstParam } from '@/lib/search-params';
 
 export const generateMetadata = localizedTitle('agent.orgs.title');
 
-const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
-const cell = 'px-3';
-
 // Организации клиентов в рабочем месте (FR-ID-13): поиск по названию, ИНН и идентификатору компании.
-// Видят все сотрудники-люди. По 50 строк на странице.
+// Видят все сотрудники-люди. По 50 строк на странице. Шаблон списка ListPage (план U1; решение 0303).
 export default async function OrganizationsPage({ searchParams }: PageProps<'/[locale]/agent/organizations'>) {
   const staff = await requireStaffActor();
   const params = await searchParams;
   const query = firstParam(params.q) ?? '';
   const page = Number(firstParam(params.page) ?? '1');
   const t = await getTranslations('agent');
+  const c = await getTranslations('common');
 
   let result: Awaited<ReturnType<typeof searchOrganizations>> | null = null;
   try {
@@ -34,75 +34,89 @@ export default async function OrganizationsPage({ searchParams }: PageProps<'/[l
   const pageHref = (target: number) => `/agent/organizations?${new URLSearchParams({ ...(query ? { q: query } : {}), page: String(target) })}`;
 
   return (
-    <>
-      <PageHeader
-        title={t('orgs.title')}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: t('orgs.title') }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-      />
-      <form method="get" role="search" className="flex items-end gap-2">
-        <div className="flex max-w-md flex-1 flex-col gap-1">
-          <Label htmlFor="org-search">{t('orgs.search')}</Label>
-          <Input id="org-search" name="q" defaultValue={query} maxLength={100} placeholder={t('orgs.searchHint')} />
-        </div>
-        <Button type="submit" variant="secondary">
-          {t('orgs.find')}
-        </Button>
-      </form>
-
-      {!result ? (
-        <Alert tone="danger">{t('orgs.invalid')}</Alert>
-      ) : result.items.length === 0 ? (
-        <Card>
-          <EmptyState title={t('orgs.emptyTitle')} text={t(result.searchTooShort ? 'orgs.searchTooShort' : 'orgs.emptyText')} />
-        </Card>
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th scope="col" className={head}>{t('orgs.name')}</th>
-                <th scope="col" className={head}>{t('orgs.inn')}</th>
-                <th scope="col" className={head}>{t('orgs.server')}</th>
-                <th scope="col" className={head}>{t('orgs.category')}</th>
-                <th scope="col" className={head}>{t('orgs.members')}</th>
-                <th scope="col" className={head}>{t('orgs.state')}</th>
+    <ListPage
+      title={t('orgs.title')}
+      breadcrumbs={[{ label: t('nav.groups.clients') }, { label: t('orgs.title') }]}
+      breadcrumbsLabel={t('breadcrumbs')}
+      notices={!result ? <Alert tone="danger">{t('orgs.invalid')}</Alert> : undefined}
+      toolbar={
+        <form method="get" role="search">
+          <ListToolbar
+            search={
+              <div className="flex max-w-md flex-1 items-end gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <Label htmlFor="org-search">{t('orgs.search')}</Label>
+                  <Input id="org-search" name="q" defaultValue={query} maxLength={100} placeholder={t('orgs.searchHint')} />
+                </div>
+                <Button type="submit" variant="secondary">
+                  {t('orgs.find')}
+                </Button>
+              </div>
+            }
+            filters={
+              query ? (
+                <Link href="/agent/organizations" className="text-sm text-link underline-offset-2 hover:underline">
+                  {c('list.resetFilters')}
+                </Link>
+              ) : undefined
+            }
+          />
+        </form>
+      }
+      empty={
+        result && result.items.length === 0 ? (
+          <EmptyState
+            kind={query ? 'no-results' : 'empty'}
+            title={t('orgs.emptyTitle')}
+            text={t(result.searchTooShort ? 'orgs.searchTooShort' : 'orgs.emptyText')}
+            {...(query ? { reset: { href: '/agent/organizations', label: c('list.resetFilters') } } : {})}
+          />
+        ) : undefined
+      }
+      pagination={
+        result ? (
+          <Pagination
+            label={t('orgs.pages')}
+            labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+            prevHref={page > 1 ? pageHref(page - 1) : undefined}
+            nextHref={result.hasMore ? pageHref(page + 1) : undefined}
+          />
+        ) : undefined
+      }
+    >
+      {result && (
+        <TableFrame label={t('orgs.title')}>
+          <Table data-orgs-table="">
+            <caption className="sr-only">{t('orgs.title')}</caption>
+            <THead>
+              <tr>
+                <Th>{t('orgs.name')}</Th>
+                <Th>{t('orgs.inn')}</Th>
+                <Th>{t('orgs.server')}</Th>
+                <Th>{t('orgs.category')}</Th>
+                <Th>{t('orgs.members')}</Th>
+                <Th>{t('orgs.state')}</Th>
               </tr>
-            </thead>
+            </THead>
             <tbody>
               {result.items.map((org) => (
-                <tr key={org.orgId} className="h-row border-b border-border last:border-b-0">
-                  <td className={cell}>
+                <Tr key={org.orgId} data-org={org.orgId}>
+                  <Td className="min-w-48">
                     <Link href={`/agent/organizations/${org.orgId}`} className="font-medium text-link underline-offset-2 hover:underline">
                       {org.name}
                     </Link>
-                  </td>
-                  <td className={cell}>{org.inn ?? t('orgs.none')}</td>
-                  <td className={cell}>{org.serverName}</td>
-                  <td className={cell}>{org.category ?? t('orgs.none')}</td>
-                  <td className={cell}>{org.memberCount}</td>
-                  <td className={cell}>{t(`orgs.states.${org.state}`)}</td>
-                </tr>
+                  </Td>
+                  <Td className="whitespace-nowrap tabular-nums">{org.inn ?? t('orgs.none')}</Td>
+                  <Td>{org.serverName}</Td>
+                  <Td>{org.category ?? t('orgs.none')}</Td>
+                  <Td className="tabular-nums">{org.memberCount}</Td>
+                  <Td className="whitespace-nowrap">{t(`orgs.states.${org.state}`)}</Td>
+                </Tr>
               ))}
             </tbody>
-          </table>
-        </Card>
+          </Table>
+        </TableFrame>
       )}
-
-      {result && (page > 1 || result.hasMore) && (
-        <nav aria-label={t('orgs.pages')} className="flex gap-2">
-          {page > 1 && (
-            <Link href={pageHref(page - 1)} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
-              {t('orgs.prev')}
-            </Link>
-          )}
-          {result.hasMore && (
-            <Link href={pageHref(page + 1)} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
-              {t('orgs.next')}
-            </Link>
-          )}
-        </nav>
-      )}
-    </>
+    </ListPage>
   );
 }

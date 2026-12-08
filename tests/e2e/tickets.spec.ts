@@ -369,6 +369,8 @@ test('фильтры списка: на телефоне переключате�
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     return;
   }
+  // Список под границей загрузки (решение 0306): содержимое сменяет заготовку чуть позже события load.
+  await expect(page.locator('#filter-q')).toBeVisible();
   const searchBox = (await page.locator('#filter-q').boundingBox())!;
   const scopeBox = (await page.locator('#filter-scope').boundingBox())!;
   expect(searchBox.x).toBeLessThan(scopeBox.x);

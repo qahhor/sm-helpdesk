@@ -443,7 +443,9 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
           asideLabel={`${t('agent.problems.info.title')} (${zone})`}
           aside={
             <SectionCard title={t('agent.problems.info.title')}>
+              {/* Половина витрины уже ноутбука: сведения названием над значением, как в узкой колонке. */}
               <InfoList
+                layout="stacked"
                 items={[
                   { label: t('agent.queues.columns.client'), value: t('dev.samples.org') },
                   { label: t('agent.queues.columns.assignee'), value: t('agent.queues.unassigned') },

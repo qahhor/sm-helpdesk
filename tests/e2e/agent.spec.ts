@@ -93,20 +93,28 @@ test('открытая страница обращения затихает: б�
   const path = `/ru/agent/tickets/SUP-${number}`;
   const checks: string[] = [];
   const refreshes: string[] = [];
+  const started = Date.now();
   const onRequest = (request: Request) => {
     const url = new URL(request.url());
-    if (url.searchParams.has('check')) checks.push(url.search);
-    if (url.pathname === path && url.searchParams.has('_rsc')) refreshes.push(url.search);
+    const at = `+${Date.now() - started} мс ${url.search}`;
+    if (url.searchParams.has('check')) checks.push(at);
+    if (url.pathname === path && url.searchParams.has('_rsc')) refreshes.push(at);
   };
   tab.on('request', onRequest);
   await tab.goto(path);
   await expect(main(tab).getByRole('form', { name: 'Ответ по обращению' })).toHaveAttribute('data-ready', '');
-  // За 10 секунд допустимо одно перечитывание и одна проверка "изменилось ли после показа" (обращение могли изменить
-  // разбор и правила сразу после создания). С ошибкой их было больше десяти: каждые 0,6 секунды.
   await tab.waitForTimeout(10_000);
   tab.off('request', onRequest);
-  expect(checks.length, checks.join('\n')).toBeLessThanOrEqual(1);
-  expect(refreshes.length, refreshes.join('\n')).toBeLessThanOrEqual(1);
+  const elapsed = Date.now() - started;
+  // Законные запросы за окно: перечитывание, если обращение изменили разбор и правила сразу после создания (до двух);
+  // проверка "изменилось ли после показа" при каждом показе обновления (первый и после каждого перечитывания) и
+  // запасной опрос раз в 5 секунд (live.ts, POLL_MS): под нагрузкой сервер отказывает потоку пределом три потока на
+  // сотрудника, параллельные тесты входят тем же сотрудником. С ошибкой цикла перечитываний и проверок было больше
+  // десяти: каждые 0,6 секунды.
+  const pollMs = 5_000;
+  const log = [`окно ${elapsed} мс`, 'проверки:', ...checks, 'перечитывания:', ...refreshes].join('\n');
+  expect(refreshes.length, log).toBeLessThanOrEqual(2);
+  expect(checks.length, log).toBeLessThanOrEqual(1 + refreshes.length + Math.floor(elapsed / pollMs));
 });
 
 test('действия агента: взять себе, подтвердить приоритет с причиной, ждать клиента, отложить; клиент видит только статус', async ({ page, browser }) => {

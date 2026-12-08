@@ -375,8 +375,10 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             }}
           />
           <SeenMark ticketId={ticket.ticketId} />
-          {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. */}
-          <LiveRefresh key={ticket.version} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
+          {/* Обновление без перезагрузки (веха C0, ТЗ 19.9): новое сообщение, смена статуса, доставка в канал. Ключ свой, не
+              тот же, что у поля ответа: при двух одинаковых ключах в одной колонке React после каждого перечитывания
+              создавал обновление заново, оно снова спрашивало "изменилось ли" и снова перечитывало страницу (U1-3). */}
+          <LiveRefresh key={`live-${ticket.version}`} url={ticketStreamUrl(ticket.number)} since={ticket.version} labels={{ fresh: t('ticket.live.fresh'), refresh: t('ticket.live.refresh') }} />
           <TicketTimeline ticket={ticket} from={search} canFlag={canWrite} translations={translations} voiceTranscripts={media.transcription} />
           {/* Записи и расшифровки звонков обращения (веха C7): только при включённых настройках. */}
           {(media.recording || media.transcription) && <CallMediaBlock staff={staff} ticketId={ticket.ticketId} />}
@@ -385,7 +387,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           )}
           {canWrite && (
             <Composer
-              key={ticket.version}
+              key={`composer-${ticket.version}`}
               number={ticket.number}
               version={ticket.version}
               draft={draft ? { body: draft.body, internal: draft.internal } : null}

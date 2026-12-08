@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, test, vi } from 'vitest';
@@ -66,6 +68,15 @@ test('меню "Статус" не повторяет "Решено", когда
   expect(statusMenuTransitions(['waiting_customer', 'in_development', 'resolved'], 'resolve')).toEqual(['waiting_customer', 'in_development']);
   expect(statusMenuTransitions(['waiting_customer', 'in_development', 'resolved'], 'take')).toEqual(['waiting_customer', 'in_development', 'resolved']);
   expect(statusMenuTransitions(['closed', 'in_progress'], null)).toEqual(['closed', 'in_progress']);
+});
+
+test('у обновления по потоку и поля ответа разные ключи: иначе обновление пересоздаётся на каждом перечитывании', () => {
+  // Два одинаковых ключа в одной колонке: React сопоставлял обновление с полем ответа, создавал его заново после
+  // каждого перечитывания, и оно снова спрашивало "изменилось ли": страница перечитывалась без конца (U1-3).
+  const source = readFileSync(join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx'), 'utf8');
+  const keys = [...source.matchAll(/\bkey=\{([^}]*\})?[^}]*\}/g)].map((m) => m[0]).filter((key) => key.includes('version'));
+  expect(keys.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(keys).size).toBe(keys.length);
 });
 
 // --- Правая колонка ---

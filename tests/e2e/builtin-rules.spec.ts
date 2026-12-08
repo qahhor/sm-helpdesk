@@ -44,7 +44,7 @@ async function clientP1(browser: Browser, description: string): Promise<number> 
   return number;
 }
 
-test('список правил: три предустановленных правила и строка о встроенных напоминании и автозакрытии', async ({ page }) => {
+test('список правил: три предустановленных правила и блок встроенных только для чтения со сроками из настроек', async ({ page }) => {
   await signInStaff(page, staffAccount('admin'));
   await page.goto('/ru/agent/settings/rules');
   for (const name of [P1_NAME, 'Нарушение срока: руководителю линии', 'Оценка 1-2: руководителю']) {
@@ -52,10 +52,27 @@ test('список правил: три предустановленных пр�
     await expect(row).toContainText('Предустановленное');
     await expect(row).toContainText('Включено');
   }
-  const embedded = main(page).locator('[data-embedded]');
-  await expect(embedded).toContainText('Встроено в портал: напоминание клиенту и автозакрытие (настраивается в «Сроки»).');
-  await embedded.getByRole('link', { name: 'Открыть сроки напоминаний и автозакрытия' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent\/settings\/mail$/);
+  // Блок "Встроено в портал" (веха CA, FR-AUTO-12; решение 0313): название, что делает, текущий срок, ссылка.
+  const [timings] = await dbRows<{ reminder: number | null; resolved: number | null; waiting: number | null }>(
+    `select (select (value)::int from hdc_settings where code = 'notify.waiting_reminder_days') as reminder,
+            (select (value)::int from hdc_settings where code = 'tickets.autoclose_resolved_days') as resolved,
+            (select (value)::int from hdc_settings where code = 'tickets.autoclose_waiting_days') as waiting`,
+  );
+  const block = main(page).locator('[data-builtin-block]');
+  await expect(block.getByRole('heading', { name: 'Встроено в портал' })).toBeVisible();
+  await expect(block.locator('[data-builtin="reminder"]')).toContainText('Напоминание клиенту');
+  await expect(block.locator('[data-builtin="reminder"]')).toContainText(new RegExp(`через ${timings?.reminder ?? 3} рабоч`));
+  await expect(block.locator('[data-builtin="autocloseResolved"]')).toContainText(new RegExp(`через ${timings?.resolved ?? 5} рабоч`));
+  await expect(block.locator('[data-builtin="autocloseWaiting"]')).toContainText(new RegExp(`через ${timings?.waiting ?? 7} рабоч`));
+  await expect(block.locator('[data-builtin="slaSoon"]')).toContainText('меньше 20% рабочего времени срока');
+  // Только чтение: ни полей, ни кнопок, только ссылки на экраны сроков.
+  await expect(block.locator('input, select, textarea, button')).toHaveCount(0);
+  expect(await seriousAxe(page)).toEqual([]);
+  await block.getByRole('link', { name: 'Открыть «Сроки и рабочее время»: Подсветка перед сроком' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla$/);
+  await page.goBack();
+  await main(page).locator('[data-builtin-block]').getByRole('link', { name: 'Изменить срок: Напоминание клиенту' }).click();
+  await expect(page).toHaveURL(/\/ru\/agent\/settings\/mail#mail-timings$/);
   await expect(main(page)).toContainText('Сроки напоминаний и автозакрытия');
 });
 

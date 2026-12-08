@@ -40,6 +40,7 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
       title: a('title'),
       badge: a('badge'),
       source: a('source'),
+      summary: a('summary'),
       leads: Object.fromEntries(ANSWER_LEAD_IDS.map((id) => [id, a(`lead.${id}`)])) as Record<AnswerLeadId, string>,
       // Функция в браузер не передаётся: уходит шаблон подписи шага, номер подставляет страница.
       view: { warning: v('warning'), info: v('info'), step: v.raw('step') as string },

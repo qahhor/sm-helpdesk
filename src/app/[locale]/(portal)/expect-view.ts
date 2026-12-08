@@ -1,6 +1,6 @@
 import 'server-only';
 import { getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { supportReturn } from '@/modules/hdt/api/hours';
 import type { ClientContext } from '@/modules/hdu/api';
 
@@ -13,7 +13,7 @@ export async function offHoursText(client: Pick<ClientContext, 'actor'>): Promis
   const found = await supportReturn(client).catch(() => null);
   if (!found) return null;
   const t = await getTranslations('client.expect');
-  const d = await getDates();
+  const d = await getClientDates();
   const day = t(`days.${found.day}`, { date: d.date(found.at, found.timeZone) });
   return t('offHours', { day, time: d.time(found.at, found.timeZone) });
 }

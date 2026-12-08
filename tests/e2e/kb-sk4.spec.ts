@@ -64,6 +64,8 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   await expect(answer).toContainText('Вот ответ из статьи справки.');
   await expect(answer).toContainText(`Агент добавляется в карточке маршрута ${mark}.`);
   await expect(answer.getByTestId('kb-answer-sources').getByRole('link', { name: article.title })).toBeVisible();
+  // "Коротко" главного источника из опубликованной копии (KB-61, веха CA; решение 0313).
+  await expect(answer.getByTestId('kb-answer-summary')).toHaveText(`Коротко: Коротко: ${article.title}`);
   const list = page.getByTestId('kb-search-articles');
   await expect(list.getByRole('link', { name: new RegExp(article.title) })).toBeVisible();
   await expect(list).not.toContainText('для клиентов');

@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { getDates } from '@/i18n/dates';
 import { readIdeaMailPref, readPrefs, type StaffPrefs } from '@/modules/hdn/api/notifications';
 import { mySessions, requireStaffActor, telegramEnabled } from '@/modules/hdu/api';
 import { staffTelegramLink } from '@/modules/hdu/api/forward';
@@ -27,7 +28,7 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
   const prefs = (await readPrefs(staff.actor)) as StaffPrefs;
   const ideaPref = await readIdeaMailPref(staff.actor);
   const t = await getTranslations();
-  const { items, labels } = await sessionItems(await mySessions());
+  const { items, labels } = await sessionItems(await mySessions(), await getDates());
   const status = firstParam(params.session);
   // Telegram для пересылки сообщений клиентов боту (веха C1, CH-29): только когда клиентский бот включён.
   const botOn = telegramEnabled();

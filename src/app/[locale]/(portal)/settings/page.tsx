@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { getClientDates } from '@/i18n/dates';
 import { type ClientPrefs, readIdeaMailPref, readPrefs } from '@/modules/hdn/api/notifications';
 import { getTelegramLink, mySessions, requireClientActor, telegramEnabled } from '@/modules/hdu/api';
 import { getOwnPhone } from '@/modules/hdu/api/phones';
@@ -29,7 +30,7 @@ export default async function ClientSettingsPage({ searchParams }: PageProps<'/[
   const params = await searchParams;
   const t = await getTranslations();
   const locale = await getLocale();
-  const { items, labels } = await sessionItems(await mySessions());
+  const { items, labels } = await sessionItems(await mySessions(), await getClientDates());
   const sessionStatus = firstParam(params.session);
   const prefs = (await readPrefs(client.actor)) as ClientPrefs;
   const prefsStatus = firstParam(params.prefs);

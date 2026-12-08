@@ -12,6 +12,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveRuleAction, setRuleEnabledAction } from './actions';
+import { BuiltinRules } from './BuiltinRules';
 
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
@@ -52,14 +53,6 @@ export default async function RulesSettingsPage({ searchParams }: { searchParams
           </Alert>
         )}
         <p className="text-secondary-foreground">{r('intro')}</p>
-        {/* Напоминание клиенту и автозакрытие остались в коде портала (план M8, задача 11): строка только для чтения,
-            чтобы администратор не завёл второе, спорящее с ними автозакрытие, не зная о встроенном. */}
-        <p className="text-sm text-secondary-foreground" data-embedded>
-          {r('embedded.text')}{' '}
-          <Link href="/agent/settings/mail" className="text-link underline underline-offset-2">
-            {r('embedded.link')}
-          </Link>
-        </p>
         {rules.length === 0 ? (
           <Card>
             <EmptyState title={r('emptyTitle')} text={r('emptyText')} />
@@ -137,6 +130,8 @@ export default async function RulesSettingsPage({ searchParams }: { searchParams
             </table>
           </Card>
         )}
+        {/* Встроенные правила только для чтения (веха CA, FR-AUTO-12; решение 0313): после правил, которые можно менять. */}
+        <BuiltinRules staff={staff} />
       </SettingsLayout>
     </>
   );

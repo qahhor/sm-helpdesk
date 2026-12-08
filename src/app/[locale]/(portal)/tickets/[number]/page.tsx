@@ -17,7 +17,7 @@ import {
 } from '@/modules/hdt/api';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
@@ -107,7 +107,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
   }
   const { done, error, created } = query;
   const offHours = created === '1' ? await offHoursText(client) : null;
-  const d = await getDates();
+  const d = await getClientDates();
   const when = (date: Date) => d.dateTime(date);
   /** Срок в часовом поясе поддержки: "сегодня, 16:30", "завтра, 09:00" или дата со временем (раздел 8.3, FR-SLA-08). */
   const deadline = (at: Date, timeZone: string) => d.calendar(at, timeZone);

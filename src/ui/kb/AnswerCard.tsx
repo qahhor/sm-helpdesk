@@ -9,7 +9,8 @@ import type { KbAnswerBlock, KbCard } from './search-client';
 // kb.answer.lead.*) по идентификатору и блоки опубликованных статей, которые сервер заново прочитал из hdk_published
 // от имени читателя. Блоки рисует DocView компонентами, HTML не вставляется. Любое другое поле ответа компонент не
 // читает, поэтому текст модели до читателя не доходит. Источник это ссылка на статью; у фрагмента для AI страницы нет
-// (номер null), он источником не показывается и его изображения не запрашиваются.
+// (номер null), он источником не показывается и его изображения не запрашиваются. "Коротко" главного источника (первого:
+// его блоки выбраны первыми; KB-61, веха CA, решение 0313) это поле summary той же опубликованной копии, не текст модели.
 
 export type AnswerCardLabels = {
   title: string;
@@ -17,6 +18,8 @@ export type AnswerCardLabels = {
   badge: string;
   leads: Record<AnswerLeadId, string>;
   source: string;
+  /** "Коротко": подпись поля summary главного источника. */
+  summary: string;
   view: DocViewLabels;
 };
 
@@ -59,6 +62,7 @@ export function AnswerCard({
   // Язык блоков: язык копии статьи-источника (запасной язык читается своим голосом; находка U-M4). У фрагмента для AI
   // источника нет, его блоки на языке страницы.
   const localeOf = new Map(answer.sources.map((card) => [card.number, card.locale]));
+  const main = answer.sources[0];
   return (
     <section aria-labelledby="kb-answer-title" className="flex flex-col gap-3 rounded-card border border-border bg-card p-4" data-testid="kb-answer">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -70,6 +74,11 @@ export function AnswerCard({
         </p>
       </div>
       {lead && <p className="font-medium">{lead}</p>}
+      {main && main.summary.trim() !== '' && (
+        <p className="text-secondary-foreground" data-testid="kb-answer-summary" lang={main.locale}>
+          <span className="font-semibold text-foreground">{labels.summary}:</span> {main.summary}
+        </p>
+      )}
       {groups(answer.blocks).map((group, index) => (
         <div key={`${group.article ?? 'fragment'}-${index}`} lang={group.article === null ? undefined : localeOf.get(group.article)}>
           <DocView

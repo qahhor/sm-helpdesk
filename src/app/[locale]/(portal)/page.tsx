@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { BookOpen, ChevronRight, Lightbulb, type LucideIcon, Megaphone, TriangleAlert } from 'lucide-react';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import type { Locale } from '@/i18n/locales';
 import { ideaOfMonth } from '@/modules/hdi/api/board';
 import { ideaRef } from '@/modules/hdi/api/constants';
@@ -37,7 +37,7 @@ export const generateMetadata = localizedTitle('client.home.title');
 export default async function ClientHomePage() {
   const client = await requireClientActor();
   const t = await getTranslations('client');
-  const d = await getDates();
+  const d = await getClientDates();
   const locale = (await getLocale()) as Locale;
   const ti = await getTranslations('client.ideas');
   const tp = await getTranslations('client.problems');

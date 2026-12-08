@@ -1,7 +1,7 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import type { Locale } from '@/i18n/locales';
 import { ideaPage } from '@/modules/hdi/api/board';
@@ -37,7 +37,7 @@ export default async function ClientIdeaPage({ params, searchParams }: { params:
   const idea = await ideaPage(client, { number, locale });
   if (!idea) notFound();
   const t = await getTranslations('client.ideas');
-  const d = await getDates();
+  const d = await getClientDates();
   const search = await searchParams;
   const status = firstParam(search.status) ?? '';
   const modules = idea.moduleId ? await listActiveModules(client.actor, locale) : [];

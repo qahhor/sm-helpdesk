@@ -184,3 +184,33 @@ test('шлюз печати пропускает только служебные
   expect(render).not.toContain('web:3000');
   expect(render).toContain('http://export-gate:8090/api/internal/kb-export/print');
 });
+
+test('KB-06: every printed page has a header with the title and the export date, the footer keeps the page number', () => {
+  const article = {
+    number: 3, title: 'Закрытие смены', locale: 'ru' as const, productVersion: null, publishedOn: '2026-12-03', summary: '',
+    url: 'https://help.example/ru/kb/a/3-test', sections: [], doc: { version: 1 as const, blocks: [] },
+  };
+  const model: TransferExportDocument = { title: 'Закрытие смены', scope: 'article', locale: 'ru', articles: [article], images: {}, articleLinks: {} };
+  // 08.12.2026, 23:30 по Ташкенту: дата выгрузки по поясу портала.
+  const exportedOn = new Date('2026-12-08T18:30:00Z');
+  const html = exportPrintHtml(model, new Set(), exportedOn);
+  expect(html).toMatch(/@top-center\s*\{\s*content:\s*"Закрытие смены · 08\.12\.2026";/);
+  expect(html).toMatch(/@bottom-center\s*\{\s*content:\s*counter\(page\) " \/ " counter\(pages\);/);
+  // Выгрузка раздела: в колонтитуле название раздела, дата по языку выгрузки.
+  const section = exportPrintHtml({ ...model, scope: 'section', title: 'Касса', locale: 'en' }, new Set(), exportedOn);
+  expect(section).toContain('content: "Касса · 8 Dec 2026";');
+});
+
+test('KB-06: the header text is escaped for CSS: quotes, backslashes, line breaks and markup do not leave the string', () => {
+  const title = 'Смена "A" \\ <b>&</b>\n</style><script>alert(1)</script>';
+  const article = {
+    number: 4, title, locale: 'ru' as const, productVersion: null, publishedOn: '2026-12-03', summary: '',
+    url: 'https://help.example/ru/kb/a/4-test', sections: [], doc: { version: 1 as const, blocks: [] },
+  };
+  const html = exportPrintHtml({ title, scope: 'article', locale: 'ru', articles: [article], images: {}, articleLinks: {} }, new Set(), new Date('2026-12-08T06:00:00Z'));
+  const header = /@top-center\s*\{\s*content:\s*"((?:[^"\\]|\\.)*)";/.exec(html)?.[1] ?? '';
+  expect(header).toBe('Смена \\22 A\\22  \\5C  \\3C b\\3E \\26 \\3C /b\\3E \\A \\3C /style\\3E \\3C script\\3E alert(1)\\3C /script\\3E  · 08.12.2026');
+  const style = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '';
+  expect(style).not.toMatch(/<\/?(style|script|b)\b/i);
+  expect(html).not.toContain('<script');
+});

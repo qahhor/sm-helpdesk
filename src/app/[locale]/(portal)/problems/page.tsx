@@ -1,6 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { isLocale } from '@/i18n/locales';
 import { listPublicProblems } from '@/modules/hdp/api/client';
@@ -21,7 +21,7 @@ export default async function ProblemsPage() {
   const raw = await getLocale();
   const locale = isLocale(raw) ? raw : 'ru';
   const t = await getTranslations('client.problems');
-  const d = await getDates();
+  const d = await getClientDates();
   const items = await listPublicProblems(client, { locale });
   return (
     <>

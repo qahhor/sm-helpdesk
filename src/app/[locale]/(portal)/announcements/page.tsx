@@ -1,6 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getNow, getTranslations } from 'next-intl/server';
-import { getDates } from '@/i18n/dates';
+import { getClientDates } from '@/i18n/dates';
 import { isLocale } from '@/i18n/locales';
 import { announcementArchive } from '@/modules/hdp/api/announcements';
 import { requireClientActor } from '@/modules/hdu/api';
@@ -19,7 +19,7 @@ export default async function AnnouncementsPage() {
   const raw = await getLocale();
   const locale = isLocale(raw) ? raw : 'ru';
   const t = await getTranslations('client.announcements');
-  const d = await getDates();
+  const d = await getClientDates();
   const items = await announcementArchive(client, { locale });
   const now = (await getNow()).getTime();
   return (

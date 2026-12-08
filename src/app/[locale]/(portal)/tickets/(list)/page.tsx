@@ -9,8 +9,8 @@ import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { FiltersToggle } from './FiltersToggle';
-import { TicketList } from './TicketList';
+import { FiltersToggle } from '../FiltersToggle';
+import { TicketList } from '../TicketList';
 import { Select } from '@/ui/components/select';
 import { PageTitle } from '@/ui/components/typography';
 

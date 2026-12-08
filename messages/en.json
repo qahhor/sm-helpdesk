@@ -995,7 +995,13 @@
         "sun": "on Sunday",
         "date": "on {date}"
       }
-    }
+    },
+    "offline": {
+      "offline": "No internet connection. What you typed stays on the page: send it when the connection is back.",
+      "held": "Not sent: no internet connection. Your text is still here, send it again when the connection is back.",
+      "back": "The connection is back. You can send it again."
+    },
+    "loading": "Loading the page"
   },
   "agent": {
     "nav": {
@@ -3785,18 +3791,13 @@
       },
       "clientTitle": "Client",
       "inn": "TIN {inn}",
-      "server": "Server: {server}",
-      "category": "Category: {category}",
       "slaTitle": "Deadlines",
-      "firstResponse": "First response: {time}",
-      "resolution": "Resolution: {time}",
       "done": "given {time}",
       "paused": "paused, waiting for the client",
       "noDeadline": "not set",
       "workTitle": "Work",
       "auditHistory": "History in the audit log",
       "assignee": "Assignee: {name}",
-      "source": "Source: {source}",
       "controls": {
         "take": "Take it",
         "assignee": "Assignee",
@@ -3961,8 +3962,6 @@
           "closed": "WhatsApp 24-hour window closed: the reply goes when the client writes. The client gets an email and, if the template is approved, a \"reply available\" message"
         }
       },
-      "line": "Line: {line}",
-      "pickupDue": "Pick up by: {time}",
       "transfer": {
         "open": "Transfer to the second line",
         "title": "Transfer to the second line",
@@ -4002,7 +4001,6 @@
         "into": "Main ticket number",
         "submit": "Merge"
       },
-      "mergedInto": "Merged with {number}",
       "emailReview": "Email under review: it came from {address}, and this address is not confirmed as the client address. Nothing was shown or sent to the client. If the email is from the client, reply in the request.",
       "emailHeld": "More than {limit} emails from unconfirmed addresses arrived for this request within an hour. The rest are held back and were not added here. If you expect an email from the client, ask them to write from an address confirmed in the portal.",
       "linkRemoved": "[link removed: {host}]",
@@ -4086,14 +4084,6 @@
         "internal": "Staff only: explain it to the client in your own words",
         "insert": "Insert link into reply",
         "aiFragment": "Fragment for the AI assistant: no link for the client"
-      },
-      "context": {
-        "moduleCode": "Module in Smartup: {value}",
-        "screen": "Screen: {value}",
-        "version": "Smartup version: {value}",
-        "platform": "Platform: {value}",
-        "errorCode": "Error code: {value}",
-        "errorText": "Error text: {value}"
       },
       "ai": {
         "title": "AI assistant",
@@ -4269,7 +4259,29 @@
       },
       "phoneMatched": "Number matched, identity not confirmed",
       "voiceTranscript": "Transcript",
-      "channelIcon": {}
+      "channelIcon": {},
+      "info": {
+        "inn": "TIN",
+        "server": "Server",
+        "category": "Category",
+        "author": "Author",
+        "callback": "Number to call back",
+        "firstResponse": "First response",
+        "resolution": "Resolution",
+        "assignee": "Assignee",
+        "line": "Line",
+        "mergedInto": "Merged with",
+        "pickupDue": "Pick up by",
+        "source": "Source"
+      },
+      "contextLabels": {
+        "moduleCode": "Module in Smartup",
+        "screen": "Screen",
+        "version": "Smartup version",
+        "platform": "Platform",
+        "errorCode": "Error code",
+        "errorText": "Error text"
+      }
     },
     "playbooks": {
       "title": "First-line playbooks",
@@ -5291,7 +5303,8 @@
         "releaseVersion": "Smartup version",
         "releaseDate": "Release date",
         "releaseSubmit": "Released"
-      }
+      },
+      "info": "Details"
     },
     "password": {
       "title": "Password",
@@ -7498,7 +7511,6 @@
       "handle": "Handle",
       "link": "Link",
       "bound": "The call is handled.",
-      "callbackNumber": "Number to call back: {number}",
       "newTicketNote": "This request is created from a call: the call will be linked to it.",
       "media": {
         "pageTitle": "Call recording and transcript",
@@ -7555,7 +7567,8 @@
           "voiceNotFound": "Voice message not found."
         },
         "openFile": "Open voice message",
-        "rowContext": ", call at {time}"
+        "rowContext": ", call at {time}",
+        "off": "Call recording and transcription are turned off in the settings."
       }
     },
     "clientCard": {
@@ -8172,7 +8185,8 @@
       "links": "Links",
       "confirm": "Confirmation and saving",
       "status-counters": "Status counters",
-      "list-page": "List page"
+      "list-page": "List page",
+      "record-page": "Record page"
     },
     "tones": {
       "gray": "Draft",

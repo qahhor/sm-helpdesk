@@ -10,6 +10,7 @@ import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
 import { BottomNav } from './BottomNav';
 import { CLIENT_NAV, type ClientNavItem } from './nav-config';
 import { TopNav } from './TopNav';
+import { OfflineNotice } from '@/ui/components/OfflineNotice';
 
 /**
  * Оболочка кабинета клиента: сначала телефон (ТЗ 8.1).
@@ -73,6 +74,8 @@ export async function ClientShell({
         </div>
       </header>
       <TopNav items={items} label={navLabel} />
+      {/* "Нет сети" (ТЗ 8.5; решение 0306): под шапкой, не уходит при прокрутке, введённый текст не теряется. */}
+      <OfflineNotice labels={{ offline: t('client.offline.offline'), held: t('client.offline.held'), back: t('client.offline.back') }} />
       {/* Сетка кабинета на компьютере (решение 0302): строка меню и содержимое от одного края шириной --container-client.
           Страница с data-wide у верхнего блока (главная в две колонки, списки) занимает её целиком, остальные держат
           ширину чтения. */}
@@ -86,16 +89,19 @@ export async function ClientShell({
         {children}
       </main>
       {support && (
+        // Линия подвала на всю ширину сетки кабинета, текст в ширину чтения (решение 0306).
         <footer className="mx-auto w-full max-w-client px-4 pb-24 text-sm text-secondary-foreground tablet:pb-8">
-          <p className="max-w-client-text border-t border-border pt-4">
-            {t.rich('client.footer.support', {
-              address: () => (
-                <a href={`mailto:${support}`} className="text-link underline underline-offset-2">
-                  {support}
-                </a>
-              ),
-            })}
-          </p>
+          <div className="border-t border-border pt-4">
+            <p className="max-w-client-text">
+              {t.rich('client.footer.support', {
+                address: () => (
+                  <a href={`mailto:${support}`} className="text-link underline underline-offset-2">
+                    {support}
+                  </a>
+                ),
+              })}
+            </p>
+          </div>
         </footer>
       )}
       <BottomNav items={items} label={navLabel} />

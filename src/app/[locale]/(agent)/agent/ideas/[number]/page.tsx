@@ -15,7 +15,9 @@ import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { PageHeader } from '@/ui/components/PageHeader';
+import { InfoList } from '@/ui/components/InfoList';
+import { RecordPage } from '@/ui/components/RecordPage';
+import { SectionCard } from '@/ui/components/SectionCard';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
@@ -29,7 +31,8 @@ export const generateMetadata = localizedTitle('agent.ideas.title');
 // (заголовок, описание, переводы) выводятся только текстовыми узлами с сохранением переносов: ни разметки, ни
 // нажимаемых ссылок (решение 13). Организация автора видна всегда. Модерация, правка, переводы и разбивка голосов по
 // организациям и категориям только у product и admin; имён голосовавших нет ни у кого. Выбранная идея передаётся в
-// разработку тем же адаптером, что обращения, "Выпущена" ставится с версией и датой (задача 9, решение 18).
+// разработку тем же адаптером, что обращения, "Выпущена" ставится с версией и датой (задача 9, решение 18). Шаблон
+// RecordPage (решение 0306): тексты, действия и комментарии слева, сведения и задача разработки справа.
 
 const ERRORS = [
   'forbidden',
@@ -73,67 +76,81 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
   const today = tashkentDate(new Date());
 
   return (
-    <>
-      <PageHeader
-        title={`${ideaRef(card.number)} ${original?.title ?? ''}`}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/ideas' }, { label: ideaRef(card.number) }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-      />
-      <div className="flex flex-col gap-4" data-testid="agent-idea">
-        {code && <Alert tone="danger">{s(`errors.${ERRORS.includes(code) ? code : 'forbidden'}`)}</Alert>}
-        {['published', 'declined', 'merged', 'edited', 'translation', 'comment_hidden', 'comment_published', 'replied', 'in_development', 'released'].includes(status) && (
-          <Alert tone="success">{s(`done.${status}`)}</Alert>
-        )}
-
-        <Card>
-          <CardContent className="flex flex-col gap-2 pt-4">
-            <span className="flex flex-wrap gap-1">
-              <StatusLabel tone={IDEA_STATUS_TONE[card.status]}>{ci(`statuses.${card.status}`)}</StatusLabel>
-              {card.findingsChecked && <StatusLabel tone="green">{s('findingsChecked')}</StatusLabel>}
-            </span>
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm tablet:grid-cols-2">
-              <dt className="text-secondary-foreground">{s('fields.author')}</dt>
-              <dd>{card.authorName}</dd>
-              <dt className="text-secondary-foreground">{s('fields.org')}</dt>
-              <dd>
-                {card.orgName} {!card.showOrg && <span className="text-secondary-foreground">({s('fields.orgHidden')})</span>}
-              </dd>
-              <dt className="text-secondary-foreground">{s('fields.votes')}</dt>
-              <dd className="tabular-nums">{s('votesCell', { votes: card.voteCount, orgs: card.orgCount })}</dd>
-              <dt className="text-secondary-foreground">{s('fields.created')}</dt>
-              <dd>{d.dateTime(card.createdOn)}</dd>
-              {card.publishedOn && (
-                <>
-                  <dt className="text-secondary-foreground">{s('fields.published')}</dt>
-                  <dd>{d.dateTime(card.publishedOn)}</dd>
-                </>
-              )}
-              {card.mergedInto && (
-                <>
-                  <dt className="text-secondary-foreground">{s('fields.mergedInto')}</dt>
-                  <dd>
+    <RecordPage
+      title={`${ideaRef(card.number)} ${original?.title ?? ''}`}
+      breadcrumbs={[{ label: t('nav.groups.clients') }, { label: s('title'), href: '/agent/ideas' }, { label: ideaRef(card.number) }]}
+      breadcrumbsLabel={t('breadcrumbs')}
+      labels={
+        <>
+          <StatusLabel tone={IDEA_STATUS_TONE[card.status]}>{ci(`statuses.${card.status}`)}</StatusLabel>
+          {card.findingsChecked && <StatusLabel tone="green">{s('findingsChecked')}</StatusLabel>}
+        </>
+      }
+      notices={
+        <>
+          {code && <Alert tone="danger">{s(`errors.${ERRORS.includes(code) ? code : 'forbidden'}`)}</Alert>}
+          {['published', 'declined', 'merged', 'edited', 'translation', 'comment_hidden', 'comment_published', 'replied', 'in_development', 'released'].includes(status) && (
+            <Alert tone="success">{s(`done.${status}`)}</Alert>
+          )}
+          {card.findings.length > 0 && (
+            <Alert tone={blocking.length > 0 && !card.findingsChecked ? 'danger' : 'info'}>
+              {s('findings', { kinds: card.findings.map((kind) => ci(`new.findings.${kind}`)).join(', ') })}
+            </Alert>
+          )}
+        </>
+      }
+      testId="agent-idea"
+      asideLabel={s('info')}
+      aside={
+        <>
+          <SectionCard title={s('info')}>
+            <InfoList
+              items={[
+                { label: s('fields.author'), value: card.authorName },
+                {
+                  label: s('fields.org'),
+                  value: (
+                    <>
+                      {card.orgName} {!card.showOrg && <span className="text-secondary-foreground">({s('fields.orgHidden')})</span>}
+                    </>
+                  ),
+                },
+                { label: s('fields.votes'), value: <span className="tabular-nums">{s('votesCell', { votes: card.voteCount, orgs: card.orgCount })}</span> },
+                { label: s('fields.created'), value: d.dateTime(card.createdOn) },
+                { label: s('fields.published'), value: card.publishedOn ? d.dateTime(card.publishedOn) : null },
+                {
+                  label: s('fields.mergedInto'),
+                  value: card.mergedInto ? (
                     <Link href={`/agent/ideas/${card.mergedInto}`} className="text-link underline underline-offset-2">
                       {ideaRef(card.mergedInto)}
                     </Link>
-                  </dd>
-                </>
-              )}
-              {card.declineReason && (
-                <>
-                  <dt className="text-secondary-foreground">{s('fields.declineReason')}</dt>
-                  <dd className="whitespace-pre-wrap break-words">{card.declineReason}</dd>
-                </>
-              )}
-            </dl>
-            {card.findings.length > 0 && (
-              <Alert tone={blocking.length > 0 && !card.findingsChecked ? 'danger' : 'info'}>
-                {s('findings', { kinds: card.findings.map((kind) => ci(`new.findings.${kind}`)).join(', ') })}
-              </Alert>
-            )}
-          </CardContent>
-        </Card>
+                  ) : null,
+                },
+                { label: s('fields.declineReason'), value: card.declineReason ? <span className="whitespace-pre-wrap">{card.declineReason}</span> : null },
+              ]}
+            />
+          </SectionCard>
+          {card.devTask && (
+            <SectionCard title={s('dev.title')}>
+              <div className="flex flex-col gap-1 text-sm" data-testid="idea-dev-task">
+                <p>
+                  <a href={card.devTask.url} target="_blank" rel="noopener noreferrer nofollow" className="text-link underline underline-offset-2">
+                    {card.devTask.externalId}
+                  </a>
+                  {card.devTask.title ? ` ${card.devTask.title}` : ''}
+                </p>
+                <p>
+                  {s('dev.status')}: {t(`ticket.devTask.statuses.${card.devTask.status}`)}
+                  {card.devTask.version ? ` · ${s('dev.version', { version: card.devTask.version })}` : ''}
+                </p>
+              </div>
+            </SectionCard>
+          )}
+        </>
+      }
+    >
 
-        <div className="grid grid-cols-1 gap-4 laptop:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4">
           {original && (
             <Card>
               <CardHeader>
@@ -248,25 +265,6 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
           </Card>
         )}
 
-        {card.devTask && (
-          <Card data-testid="idea-dev-task">
-            <CardHeader>
-              <h2 className="text-lg font-semibold">{s('dev.title')}</h2>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-1 text-sm">
-              <p>
-                <a href={card.devTask.url} target="_blank" rel="noopener noreferrer nofollow" className="text-link underline underline-offset-2">
-                  {card.devTask.externalId}
-                </a>
-                {card.devTask.title ? ` ${card.devTask.title}` : ''}
-              </p>
-              <p>
-                {s('dev.status')}: {t(`ticket.devTask.statuses.${card.devTask.status}`)}
-                {card.devTask.version ? ` · ${s('dev.version', { version: card.devTask.version })}` : ''}
-              </p>
-            </CardContent>
-          </Card>
-        )}
 
         {card.canModerate && (
           <Card>
@@ -378,7 +376,6 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
           canModerate={card.canModerate}
           canReply={card.status !== 'pending_review' && card.status !== 'declined' && card.status !== 'merged'}
         />
-      </div>
-    </>
+    </RecordPage>
   );
 }

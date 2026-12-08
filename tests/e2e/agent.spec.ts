@@ -291,8 +291,9 @@ test('передача на вторую линию: кнопка неактив
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение передано на вторую линию' })).toBeVisible();
   await expect(main(page).locator('[data-event="queue"]')).toContainText('Проверено: Период месяц');
   const details = page.getByRole('complementary', { name: 'Сведения об обращении' });
-  await expect(details).toContainText('Линия: Вторая линия');
-  await expect(details.locator('[data-pickup]')).toContainText('Взять в работу до');
+  // Сведения парами InfoList (решение 0306): название в dt, значение в соседнем dd.
+  await expect(details.locator('dt:text-is("Линия") + dd')).toHaveText('Вторая линия');
+  await expect(details.locator('dt:text-is("Взять в работу до") + dd [data-pickup]')).toBeVisible();
   await expect(main(page).getByRole('button', { name: 'Передать на вторую линию' })).toHaveCount(0);
 
   await carePage.goto(`/ru/agent/tickets/SUP-${number}`);

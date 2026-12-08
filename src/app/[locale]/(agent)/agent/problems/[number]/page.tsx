@@ -2,7 +2,6 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
 import { LOCALES } from '@/i18n/locales';
 import { firstParam } from '@/lib/search-params';
 import { HDP_ERROR_CODES, PROBLEM_WRITER_ROLES, parseProblemRef, problemRef, SETTABLE_PROBLEM_STATUSES } from '@/modules/hdp/api';
@@ -16,7 +15,10 @@ import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { PageHeader } from '@/ui/components/PageHeader';
+import { InfoList } from '@/ui/components/InfoList';
+import { RecordPage } from '@/ui/components/RecordPage';
+import { SectionCard } from '@/ui/components/SectionCard';
+import { Tabs } from '@/ui/components/Tabs';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
@@ -31,15 +33,14 @@ import { TicketRef } from '@/ui/components/TicketRef';
 export const generateMetadata = localizedTitle('agent.problems.title');
 
 // Карточка известной проблемы (ТЗ 8.12 "Известная проблема", образец "Карточка"; FR-KP-01, 02, 10, FR-ADM-12; план M5c,
-// задача 2). Слева вкладки "Описание", "Обращения", "Обновления", справа сведения FR-KP-10 и сигнатуры. Внутреннее
-// название и обращения видят только сотрудники. Публичный текст пишет сотрудник; машинный перевод клиенту не виден,
-// пока его не приняли. Менять могут agent_l2, care, admin; остальные сотрудники читают.
+// задача 2; шаблон RecordPage, решение 0306). Вкладки "Описание", "Обращения", "Обновления", справа сведения FR-KP-10,
+// сигнатуры и задача разработки. Внутреннее название и обращения видят только сотрудники. Публичный текст пишет
+// сотрудник; машинный перевод клиенту не виден, пока его не приняли. Менять могут agent_l2, care, admin; остальные сотрудники читают.
 
 const TABS = ['description', 'tickets', 'updates'] as const;
 type Tab = (typeof TABS)[number];
 const DONE = ['draft_accepted', 'proposals_linked', 'draft_rejected', 'created', 'saved', 'status', 'shown', 'hidden', 'translation', 'translating', 'signature_added', 'signature_removed', 'broadcast_sent', 'dev_linked', 'dev_unlinked', 'dev_status'];
 const FINDING_KINDS = ['phone', 'email', 'inn', 'pinfl', 'digits', 'server', 'internal', 'link', 'org', 'ai_phrase'];
-const label = 'text-xs font-medium text-secondary-foreground';
 
 export default async function AgentProblemPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ status?: string; tab?: string; kinds?: string }> }) {
   const staff = await requireStaffActor();
@@ -75,23 +76,114 @@ export default async function AgentProblemPage({ params, searchParams }: { param
     .map(([key, count]) => `${key === 'none' ? s('info.categoryNone') : key} ${count}`)
     .join(', ');
 
+  const signaturesCard = (
+    <SectionCard title={s('signatures.title')}>
+      <div className="flex flex-col gap-2 text-sm" data-testid="problem-signatures">
+        {card.signatures.length === 0 && <p className="text-muted-foreground">{s('signatures.none')}</p>}
+        <ul className="flex flex-col gap-1">
+          {card.signatures.map((row) => (
+            <li key={row.signature} className="flex flex-wrap items-center gap-2">
+              <code className="break-all font-mono text-xs" title={row.signature}>
+                {row.signature.slice(0, 8)}
+              </code>
+              <span>{s('signatures.tickets', { count: row.ticketCount })}</span>
+              {!row.isActive && <span className="text-muted-foreground">{s('signatures.inactive')}</span>}
+              {canWrite && (
+                <form action={removeSignatureAction}>
+                  {hidden}
+                  <input type="hidden" name="signature" value={row.signature} />
+                  <Button type="submit" variant="ghost" size="small">
+                    {s('signatures.remove')}
+                  </Button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+        {canWrite && (
+          <form action={addSignatureAction} className="flex flex-col gap-1">
+            {hidden}
+            <Label htmlFor="problem-signature">{card.suggestedSignatures.length > 0 ? s('signatures.addHint') : s('signatures.manual')}</Label>
+            {card.suggestedSignatures.length > 0 ? (
+              <Select id="problem-signature" name="signature">
+                {card.suggestedSignatures.map((row) => (
+                  <option key={row.signature} value={row.signature}>
+                    {`${row.signature.slice(0, 8)} (${s('signatures.tickets', { count: row.ticketCount })})`}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <Input id="problem-signature" name="signature" maxLength={32} pattern="[0-9a-fA-F]{32}" required />
+            )}
+            <Button type="submit" variant="secondary" size="small" className="self-start">
+              {s('signatures.add')}
+            </Button>
+          </form>
+        )}
+      </div>
+    </SectionCard>
+  );
+
   return (
-    <>
-      <PageHeader
-        title={`${problemRef(card.number)}  ${card.internalTitle}`}
-        breadcrumbs={[{ label: t('home.title'), href: '/agent' }, { label: s('title'), href: '/agent/problems' }, { label: problemRef(card.number) }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-      />
-      <div className="grid gap-4 laptop:grid-cols-3" data-testid="agent-problem">
-        <div className="flex min-w-0 flex-col gap-4 laptop:col-span-2">
+    <RecordPage
+      title={`${problemRef(card.number)} ${card.internalTitle}`}
+      breadcrumbs={[{ label: t('nav.groups.knowledge') }, { label: s('title'), href: '/agent/problems' }, { label: problemRef(card.number) }]}
+      breadcrumbsLabel={t('breadcrumbs')}
+      labels={
+        <>
+          <StatusLabel tone={PROBLEM_STATUS_TONE[card.status]}>{s(`statuses.${card.status}`)}</StatusLabel>
+          {card.moduleId && <span>{moduleName.get(card.moduleId) ?? ''}</span>}
+          <StatusLabel tone={card.showToClients ? 'teal' : 'gray'}>{card.showToClients ? s('shown') : s('hidden')}</StatusLabel>
+        </>
+      }
+      tabs={
+        <Tabs
+          label={s('tabs.label')}
+          current={tab}
+          items={TABS.map((value) => ({
+            key: value,
+            href: `/agent/problems/${card.number}?tab=${value}`,
+            label: s(`tabs.${value}`, { count: value === 'tickets' ? card.ticketCount : updates.length }),
+          }))}
+        />
+      }
+      notices={
+        <>
           {devCode && <Alert tone="danger">{s(`devTask.errors.${(DEV_TASK_ERROR_CODES as readonly string[]).includes(devCode) ? devCode : 'other'}`)}</Alert>}
           {code && <Alert tone="danger">{s(`errors.${(HDP_ERROR_CODES as readonly string[]).includes(code) ? code : 'forbidden'}`, { kinds })}</Alert>}
           {DONE.includes(status) && <Alert tone="success">{s(`done.${status}`)}</Alert>}
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <StatusLabel tone={PROBLEM_STATUS_TONE[card.status]}>{s(`statuses.${card.status}`)}</StatusLabel>
-            {card.moduleId && <span>{moduleName.get(card.moduleId) ?? ''}</span>}
-            <StatusLabel tone={card.showToClients ? 'teal' : 'gray'}>{card.showToClients ? s('shown') : s('hidden')}</StatusLabel>
-          </div>
+        </>
+      }
+      testId="agent-problem"
+      asideLabel={s('info.title')}
+      aside={
+        <>
+          <SectionCard title={s('info.title')}>
+            <InfoList
+              items={[
+                { label: s('info.tickets'), value: <span className="tabular-nums" data-testid="problem-ticket-count">{card.ticketCount}</span> },
+                { label: s('info.orgs'), value: <span className="tabular-nums">{card.orgCount}</span> },
+                { label: s('info.categories'), value: categories || s('info.never') },
+                { label: s('info.firstSeen'), value: when(card.firstSeenOn) },
+                { label: s('info.lastSeen'), value: when(card.lastSeenOn) },
+                { label: s('info.owner'), value: card.ownerName ?? s('info.never') },
+                { label: s('info.fixedOn'), value: card.fixedOn ? when(card.fixedOn) : null },
+                { label: s('info.closedOn'), value: card.closedOn ? when(card.closedOn) : null },
+              ]}
+            />
+          </SectionCard>
+          {signaturesCard}
+          <DevTaskBlock
+            number={card.number}
+            devTask={devTask}
+            canManage={canDevelop}
+            canHandOver={canDevelop && !devTask && card.status !== 'closed'}
+            mode={devTrackerMode()}
+            problem={{ actions: { send: problemDevTaskLinkAction, status: problemDevTaskStatusAction, unlink: problemDevTaskUnlinkAction } }}
+          />
+        </>
+      }
+    >
           <AgentDraftBlock
             number={card.number}
             isDraft={card.status === 'draft'}
@@ -112,18 +204,6 @@ export default async function AgentProblemPage({ params, searchParams }: { param
               reason: s('draft.reason'),
             }}
           />
-          <nav aria-label={s('tabs.label')} className="flex flex-wrap gap-2">
-            {TABS.map((value) => (
-              <Link
-                key={value}
-                href={`/agent/problems/${card.number}?tab=${value}`}
-                aria-current={value === tab ? 'page' : undefined}
-                className={`inline-flex min-h-control items-center rounded-chip border px-4 text-sm font-medium ${value === tab ? 'border-primary bg-selected text-selected-foreground' : 'border-border bg-card text-foreground hover:bg-card-soft'}`}
-              >
-                {s(`tabs.${value}`, { count: value === 'tickets' ? card.ticketCount : updates.length })}
-              </Link>
-            ))}
-          </nav>
 
           {tab === 'description' && (
             <>
@@ -341,97 +421,6 @@ export default async function AgentProblemPage({ params, searchParams }: { param
               </Card>
             </>
           )}
-        </div>
-
-        {/* min-w-0 у обеих колонок: иначе на узкой ширине колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}
-        <aside className="flex min-w-0 flex-col gap-4" aria-label={s('info.title')}>
-          <DevTaskBlock
-            number={card.number}
-            devTask={devTask}
-            canManage={canDevelop}
-            canHandOver={canDevelop && !devTask && card.status !== 'closed'}
-            mode={devTrackerMode()}
-            problem={{ actions: { send: problemDevTaskLinkAction, status: problemDevTaskStatusAction, unlink: problemDevTaskUnlinkAction } }}
-          />
-          <Card>
-            <CardContent className="flex flex-col gap-1 pt-6 text-sm">
-              <h2 className={label}>{s('info.title')}</h2>
-              <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-                <dt className="text-secondary-foreground">{s('info.tickets')}</dt>
-                <dd className="tabular-nums" data-testid="problem-ticket-count">{card.ticketCount}</dd>
-                <dt className="text-secondary-foreground">{s('info.orgs')}</dt>
-                <dd className="tabular-nums">{card.orgCount}</dd>
-                <dt className="text-secondary-foreground">{s('info.categories')}</dt>
-                <dd>{categories || s('info.never')}</dd>
-                <dt className="text-secondary-foreground">{s('info.firstSeen')}</dt>
-                <dd>{when(card.firstSeenOn)}</dd>
-                <dt className="text-secondary-foreground">{s('info.lastSeen')}</dt>
-                <dd>{when(card.lastSeenOn)}</dd>
-                <dt className="text-secondary-foreground">{s('info.owner')}</dt>
-                <dd className="break-words">{card.ownerName ?? s('info.never')}</dd>
-                {card.fixedOn && (
-                  <>
-                    <dt className="text-secondary-foreground">{s('info.fixedOn')}</dt>
-                    <dd>{when(card.fixedOn)}</dd>
-                  </>
-                )}
-                {card.closedOn && (
-                  <>
-                    <dt className="text-secondary-foreground">{s('info.closedOn')}</dt>
-                    <dd>{when(card.closedOn)}</dd>
-                  </>
-                )}
-              </dl>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="flex flex-col gap-2 pt-6 text-sm" data-testid="problem-signatures">
-              <h2 className={label}>{s('signatures.title')}</h2>
-              {card.signatures.length === 0 && <p className="text-muted-foreground">{s('signatures.none')}</p>}
-              <ul className="flex flex-col gap-1">
-                {card.signatures.map((row) => (
-                  <li key={row.signature} className="flex flex-wrap items-center gap-2">
-                    <code className="break-all font-mono text-xs" title={row.signature}>
-                      {row.signature.slice(0, 8)}
-                    </code>
-                    <span>{s('signatures.tickets', { count: row.ticketCount })}</span>
-                    {!row.isActive && <span className="text-muted-foreground">{s('signatures.inactive')}</span>}
-                    {canWrite && (
-                      <form action={removeSignatureAction}>
-                        {hidden}
-                        <input type="hidden" name="signature" value={row.signature} />
-                        <Button type="submit" variant="ghost" size="small">
-                          {s('signatures.remove')}
-                        </Button>
-                      </form>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {canWrite && (
-                <form action={addSignatureAction} className="flex flex-col gap-1">
-                  {hidden}
-                  <Label htmlFor="problem-signature">{card.suggestedSignatures.length > 0 ? s('signatures.addHint') : s('signatures.manual')}</Label>
-                  {card.suggestedSignatures.length > 0 ? (
-                    <Select id="problem-signature" name="signature">
-                      {card.suggestedSignatures.map((row) => (
-                        <option key={row.signature} value={row.signature}>
-                          {`${row.signature.slice(0, 8)} (${s('signatures.tickets', { count: row.ticketCount })})`}
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <Input id="problem-signature" name="signature" maxLength={32} pattern="[0-9a-fA-F]{32}" required />
-                  )}
-                  <Button type="submit" variant="secondary" size="small" className="self-start">
-                    {s('signatures.add')}
-                  </Button>
-                </form>
-              )}
-            </CardContent>
-          </Card>
-        </aside>
-      </div>
-    </>
+    </RecordPage>
   );
 }

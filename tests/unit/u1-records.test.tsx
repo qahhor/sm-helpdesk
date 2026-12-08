@@ -1,0 +1,231 @@
+import { existsSync, readFileSync } from 'node:fs';
+import type { ComponentProps } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test, vi } from 'vitest';
+
+// Карточки объектов и состояния загрузки кабинета U1-6 (план U1, решения 7 и 10; решение 0306): шаблон RecordPage,
+// баннер "нет сети" без потери введённого текста, скелетоны загрузки кабинета только на своих страницах (код 404
+// соседних страниц не меняется), линия подвала кабинета на всю ширину сетки.
+vi.mock('@/i18n/navigation', () => ({
+  Link: ({ href, ...props }: ComponentProps<'a'> & { href: string }) => <a href={href} {...props} />,
+}));
+
+const { RecordPage } = await import('@/ui/components/RecordPage');
+const { Tabs } = await import('@/ui/components/Tabs');
+const { InfoList } = await import('@/ui/components/InfoList');
+const { LoadingRegion } = await import('@/ui/components/skeleton');
+const { OfflineNotice } = await import('@/ui/components/OfflineNotice');
+const { holdSubmitWhileOffline, offlineView, subscribeConnection } = await import('@/ui/offline');
+
+const html = (node: React.ReactNode) => renderToStaticMarkup(<>{node}</>);
+const read = (path: string) => readFileSync(path, 'utf8');
+const PORTAL = 'src/app/[locale]/(portal)';
+
+// --- RecordPage ---
+
+test('карточка: путь, название, метки, действия, вкладки, основная колонка и сведения справа', () => {
+  const out = html(
+    <RecordPage
+      title="KP-12 Не печатается накладная"
+      breadcrumbs={[{ label: 'Знания' }, { label: 'Известные проблемы', href: '/agent/problems' }, { label: 'KP-12' }]}
+      breadcrumbsLabel="Путь"
+      labels={<span data-label="">Открыта</span>}
+      action={<button type="button">Сохранить</button>}
+      tabs={<Tabs label="Разделы карточки" current="a" items={[{ key: 'a', href: '/x', label: 'Описание' }, { key: 'b', href: '/x?tab=b', label: 'Обращения' }]} />}
+      notices={<p data-notice="">Сохранено</p>}
+      aside={<InfoList items={[{ label: 'Обращений', value: 3 }]} />}
+      asideLabel="Сведения"
+      testId="agent-problem"
+    >
+      <p data-body="">Описание</p>
+    </RecordPage>,
+  );
+  expect(out).toContain('data-record-page=""');
+  expect(out).toMatch(/<nav aria-label="Путь">.*Знания.*href="\/agent\/problems".*aria-current="page">KP-12</);
+  expect(out).toMatch(/<h1[^>]*>KP-12 Не печатается накладная<\/h1>/);
+  // Метки строкой под названием, действия справа от него, вкладки под шапкой и над колонками.
+  expect(out.indexOf('data-label')).toBeGreaterThan(out.indexOf('<h1'));
+  expect(out.indexOf('Сохранить</button>')).toBeGreaterThan(out.indexOf('<h1'));
+  expect(out.indexOf('data-tab="a"')).toBeLessThan(out.indexOf('data-record-main'));
+  // Сообщения над содержимым основной колонки, сведения в правой колонке с подписью.
+  expect(out).toMatch(/data-testid="agent-problem"[^>]*laptop:grid-cols-3/);
+  expect(out).toMatch(/data-record-main=""[^>]*laptop:col-span-2[^>]*><p data-notice="">Сохранено<\/p><p data-body="">/);
+  expect(out).toMatch(/<aside data-record-aside="" aria-label="Сведения"[^>]*><dl/);
+});
+
+test('карточка без сведений: основная колонка на всю ширину, пустой правой колонки нет', () => {
+  for (const aside of [undefined, null, false]) {
+    const out = html(<RecordPage title="Звонок" aside={aside}>тело</RecordPage>);
+    expect(out).not.toContain('<aside');
+    expect(out).not.toContain('laptop:grid-cols-3');
+    expect(out).not.toContain('laptop:col-span-2');
+  }
+});
+
+test('карточки известной проблемы, идеи и звонка на RecordPage, путь от группы меню', () => {
+  const AGENT = 'src/app/[locale]/(agent)/agent';
+  for (const [file, group] of [
+    [`${AGENT}/problems/[number]/page.tsx`, 'knowledge'],
+    [`${AGENT}/ideas/[number]/page.tsx`, 'clients'],
+    [`${AGENT}/calls/[callId]/page.tsx`, 'work'],
+  ] as const) {
+    const source = read(file);
+    expect(source, file).toMatch(/<RecordPage\n/);
+    expect(source, file).toMatch(/aside=\{/);
+    expect(source, file).toContain(`nav.groups.${group}`);
+    expect(source, file).not.toMatch(/<PageHeader/);
+  }
+  // Вкладки проблемы на Tabs, а не чипами-ссылками.
+  expect(read(`${AGENT}/problems/[number]/page.tsx`)).toMatch(/<Tabs\n/);
+  expect(read(`${AGENT}/problems/[number]/page.tsx`)).not.toContain('rounded-chip border');
+});
+
+test('вкладки идей на Tabs: список и страница циклов с одним составом', async () => {
+  const { ideaTabItems } = await import('@/app/[locale]/(agent)/agent/ideas/tabs');
+  const items = ideaTabItems({ moderation: 'Модерация', all: 'Все', comments: 'Комментарии', cycles: 'Циклы' });
+  expect(items.map((item) => `${item.key} ${item.href}`)).toEqual([
+    'moderation /agent/ideas?tab=moderation',
+    'all /agent/ideas?tab=all',
+    'comments /agent/ideas?tab=comments',
+    'cycles /agent/ideas/cycles',
+  ]);
+  const out = html(<Tabs label="Разделы идей" current="cycles" items={items} />);
+  expect(out).toMatch(/href="\/agent\/ideas\/cycles" aria-current="page" data-tab="cycles"/);
+  for (const file of ['src/app/[locale]/(agent)/agent/ideas/page.tsx', 'src/app/[locale]/(agent)/agent/ideas/cycles/page.tsx']) {
+    expect(read(file), file).toMatch(/<Tabs\n[^]*?items=\{ideaTabItems\(/);
+    expect(read(file), file).not.toContain('rounded-chip border');
+  }
+});
+
+test('обращение сотрудника: блоки "Клиент", "Сроки", "Работа" парами InfoList, атрибуты для тестов на значениях', () => {
+  const source = read('src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx');
+  const block = (id: string, next: string) => source.slice(source.indexOf(`    ${id}: (`), source.indexOf(`    ${next}: (`));
+  for (const [id, next] of [
+    ['client', 'sla'],
+    ['sla', 'work'],
+    ['work', 'ai'],
+  ] as const)
+    expect(block(id, next), id).toMatch(/<InfoList\n/);
+  expect(block('work', 'ai')).toMatch(/data-pickup=""/);
+  expect(block('work', 'ai')).toMatch(/data-context=\{field\}/);
+  expect(block('client', 'sla')).toMatch(/data-callback-number=""/);
+  // Прежние строки "Название: значение" из одного сообщения ушли.
+  expect(source).not.toMatch(/t\('ticket\.(line|source|firstResponse|resolution|server|category)'/);
+});
+
+test('подтверждение удаления в настройках через ConfirmDialog, отдельного ConfirmDelete нет', () => {
+  expect(existsSync('src/app/[locale]/(agent)/agent/settings/ConfirmDelete.tsx')).toBe(false);
+  for (const page of ['agents/[id]', 'macros/[macroId]', 'rules/[ruleId]', 'webhooks/[endpointId]']) {
+    const source = read(`src/app/[locale]/(agent)/agent/settings/${page}/page.tsx`);
+    expect(source, page).toMatch(/<ConfirmDialog\n\s+action=\{\w+\}\n\s+fields=\{\{ \w+: [\w.]+ \}\}/);
+  }
+});
+
+// --- "Нет сети" ---
+
+test('смена связи: подписка на события online и offline окна и отписка', () => {
+  const target = new EventTarget();
+  const onChange = vi.fn();
+  const off = subscribeConnection(target, onChange);
+  target.dispatchEvent(new Event('offline'));
+  target.dispatchEvent(new Event('online'));
+  expect(onChange).toHaveBeenCalledTimes(2);
+  off();
+  target.dispatchEvent(new Event('offline'));
+  expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+test('без связи форма не отправляется и текст остаётся; со связью отправка обычная', () => {
+  const target = new EventTarget();
+  let online = false;
+  const onHeld = vi.fn();
+  const later = vi.fn();
+  const off = holdSubmitWhileOffline(target, () => online, onHeld);
+  // Обработчик React и браузера стоит дальше по пути события: при задержке он его не получает.
+  target.addEventListener('submit', later);
+  const offlineSubmit = new Event('submit', { cancelable: true });
+  target.dispatchEvent(offlineSubmit);
+  expect(offlineSubmit.defaultPrevented).toBe(true);
+  expect(onHeld).toHaveBeenCalledTimes(1);
+  expect(later).not.toHaveBeenCalled();
+
+  online = true;
+  const onlineSubmit = new Event('submit', { cancelable: true });
+  target.dispatchEvent(onlineSubmit);
+  expect(onlineSubmit.defaultPrevented).toBe(false);
+  expect(later).toHaveBeenCalledTimes(1);
+  expect(onHeld).toHaveBeenCalledTimes(1);
+
+  off();
+  online = false;
+  const afterOff = new Event('submit', { cancelable: true });
+  target.dispatchEvent(afterOff);
+  expect(afterOff.defaultPrevented).toBe(false);
+});
+
+test('что говорит баннер: нет связи, отправка задержана, связь вернулась после задержки', () => {
+  expect(offlineView(true, false)).toBe('none');
+  expect(offlineView(false, false)).toBe('offline');
+  expect(offlineView(false, true)).toBe('held');
+  expect(offlineView(true, true)).toBe('back');
+});
+
+test('баннер на сервере: пустая вежливая живая область без высоты, без сообщения', () => {
+  const out = html(<OfflineNotice labels={{ offline: 'Нет связи', held: 'Не отправлено', back: 'Связь вернулась' }} />);
+  expect(out).toMatch(/^<div role="status" class="[^"]*sticky top-header[^"]*"><\/div>$/);
+  expect(out).not.toContain('Нет связи');
+});
+
+test('баннер стоит в оболочке кабинета, подписи из сообщений на трёх языках', () => {
+  const shell = read('src/ui/shell/client/ClientShell.tsx');
+  expect(shell).toMatch(/<OfflineNotice labels=\{\{ offline: t\('client\.offline\.offline'\), held: t\('client\.offline\.held'\), back: t\('client\.offline\.back'\) \}\} \/>/);
+  for (const locale of ['ru', 'uz', 'en']) {
+    const messages = JSON.parse(read(`messages/${locale}.json`)) as { client: { offline: Record<string, string>; loading: string } };
+    expect(Object.keys(messages.client.offline).sort(), locale).toEqual(['back', 'held', 'offline']);
+    expect(messages.client.loading, locale).toBeTruthy();
+  }
+});
+
+// --- Скелетоны ---
+
+test('область загрузки: объявляется словами, заготовки скрыты от программ экранного доступа, широкая страница по сетке', () => {
+  const out = html(
+    <LoadingRegion label="Загружаем страницу" wide>
+      <div aria-hidden className="h-8" />
+    </LoadingRegion>,
+  );
+  expect(out).toMatch(/^<div role="status" data-loading="" data-wide=""[^>]*><span class="sr-only">Загружаем страницу<\/span>/);
+  expect(html(<LoadingRegion label="x">y</LoadingRegion>)).not.toContain('data-wide');
+});
+
+test('скелетоны главной, списка обращений, обращения и справки: без скриптов и только над своей страницей', () => {
+  const files = [`${PORTAL}/(home)/loading.tsx`, `${PORTAL}/tickets/(list)/loading.tsx`, `${PORTAL}/tickets/[number]/loading.tsx`, `${PORTAL}/help/(home)/loading.tsx`];
+  for (const file of files) {
+    expect(existsSync(file), file).toBe(true);
+    // Заготовка рисуется сервером: новых клиентских скриптов в кабинете нет (бюджет 170 КБ на телефоне).
+    expect(read(file), file).not.toMatch(/['"]use client['"]/);
+    expect(read(file), file).toMatch(/from '[./]+loading-views'/);
+  }
+  const views = read(`${PORTAL}/loading-views.tsx`);
+  expect(views).not.toMatch(/['"]use client['"]/);
+  expect(views.match(/<LoadingRegion /g)).toHaveLength(4);
+  // Граница загрузки выше страницы с кодом 404 сделала бы её ответ 200: на уровне кабинета, списка обращений и справки
+  // скелетонов нет, страницы под ними стоят в своих группах маршрутов.
+  for (const dir of [PORTAL, `${PORTAL}/tickets`, `${PORTAL}/help`]) expect(existsSync(`${dir}/loading.tsx`), dir).toBe(false);
+  expect(existsSync(`${PORTAL}/(home)/page.tsx`)).toBe(true);
+  expect(existsSync(`${PORTAL}/tickets/(list)/page.tsx`)).toBe(true);
+  expect(existsSync(`${PORTAL}/help/(home)/page.tsx`)).toBe(true);
+  // Страница обращения: "не найдено" решается в раскладке выше границы загрузки, код 404 сохраняется.
+  const layout = read(`${PORTAL}/tickets/[number]/layout.tsx`);
+  expect(layout).toMatch(/ticketPageExists\(client, /);
+  expect(layout).toMatch(/notFound\(\)/);
+});
+
+// --- Подвал кабинета ---
+
+test('линия подвала кабинета на всю ширину сетки, текст в ширину чтения', () => {
+  const shell = read('src/ui/shell/client/ClientShell.tsx');
+  const footer = shell.slice(shell.indexOf('<footer'), shell.indexOf('</footer>'));
+  expect(footer).toMatch(/<div className="border-t border-border pt-4">/);
+  expect(footer).not.toMatch(/max-w-client-text[^"]*border-t|border-t[^"]*max-w-client-text/);
+});

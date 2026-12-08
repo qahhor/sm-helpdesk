@@ -31,6 +31,7 @@ import { ListToolbar } from '@/ui/components/ListToolbar';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Pagination } from '@/ui/components/Pagination';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { RecordPage } from '@/ui/components/RecordPage';
 import { SaveBar } from '@/ui/components/SaveBar';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { SectionNav } from '@/ui/components/SectionNav';
@@ -411,6 +412,50 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
             </Table>
           </TableFrame>
         </ListPage>
+      ),
+    },
+    {
+      // Карточка объекта: шапка с метками и действием, вкладки, основная колонка и сведения справа (шаг U1-6; решение 0306).
+      id: 'record-page',
+      title: t('dev.sections.record-page'),
+      body: (zone) => (
+        <RecordPage
+          title={`${formatTicketRef(1042)} ${t('dev.samples.ticket')}`}
+          breadcrumbs={[{ label: t('agent.nav.groups.knowledge') }, { label: t('agent.problems.title'), href: '/dev/ui?section=record-page' }, { label: formatTicketRef(1042) }]}
+          breadcrumbsLabel={t('agent.breadcrumbs')}
+          labels={
+            <>
+              <TicketStatusLabel status="in_progress" label={t('agent.queues.statuses.in_progress')} />
+              <PriorityBadge priority="p2" />
+            </>
+          }
+          action={<Button>{t('agent.settings.sla.save')}</Button>}
+          tabs={
+            <Tabs
+              label={`${t('agent.problems.tabs.label')} (${zone})`}
+              current="description"
+              items={[
+                { key: 'description', href: '/dev/ui?section=record-page', label: t('agent.problems.tabs.description') },
+                { key: 'tickets', href: '/dev/ui?section=record-page&tab=tickets', label: t('agent.problems.tabs.tickets', { count: 3 }) },
+              ]}
+            />
+          }
+          asideLabel={`${t('agent.problems.info.title')} (${zone})`}
+          aside={
+            <SectionCard title={t('agent.problems.info.title')}>
+              <InfoList
+                items={[
+                  { label: t('agent.queues.columns.client'), value: t('dev.samples.org') },
+                  { label: t('agent.queues.columns.assignee'), value: t('agent.queues.unassigned') },
+                ]}
+              />
+            </SectionCard>
+          }
+        >
+          <SectionCard title={t('agent.problems.tabs.description')}>
+            <p>{t('dev.samples.noResultsText')}</p>
+          </SectionCard>
+        </RecordPage>
       ),
     },
     {

@@ -1,21 +1,24 @@
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Link } from '@/i18n/navigation';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { callForMedia, mediaAccess, readTranscript, transcriptOf } from '@/modules/hdh/api/recordings';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Card, CardContent } from '@/ui/components/card';
-import { TranscriptBlock } from '../TranscriptBlock';
+import { Card } from '@/ui/components/card';
+import { InfoList } from '@/ui/components/InfoList';
+import { RecordPage } from '@/ui/components/RecordPage';
+import { SectionCard } from '@/ui/components/SectionCard';
+import { StatusLabel } from '@/ui/components/StatusLabel';
 import { TicketRef } from '@/ui/components/TicketRef';
-import { PageTitle } from '@/ui/components/typography';
+import { TranscriptBlock } from '../TranscriptBlock';
 
 export const generateMetadata = localizedTitle('agent.calls.media.pageTitle');
 
 // Запись и расшифровка звонка (веха C7; ТЗ 19.11, 19.14, CH-49, CH-50; решение 0273). Только сотрудники линий.
 // "Прослушать" ведёт на /api/calls/{id}/recording: перенаправление на АТС в новой вкладке, звук портал не проигрывает
-// (CSP не расширяется). Номера клиента на странице нет. Настройки выключены: блоков нет, как в C6.
+// (CSP не расширяется). Номера клиента на странице нет. Настройки выключены: блоков нет, как в C6. Шаблон RecordPage
+// (решение 0306): запись и расшифровка слева, сведения о звонке справа, путь "Работа / Звонки / время звонка".
 
 const ERRORS = new Set(['transcription_off', 'recording_off', 'transcriber_off', 'no_recording', 'not_found', 'forbidden', 'invalid_input']);
 const duration = (s: number | null) => (s === null ? '' : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`);
@@ -27,6 +30,7 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
   const call = await callForMedia(staff, callId);
   if (!call) notFound();
   const t = await getTranslations('agent.calls');
+  const a = await getTranslations('agent');
   const d = await getDates();
   const access = await mediaAccess(staff);
   const source = { callId: call.callId };
@@ -34,67 +38,64 @@ export default async function CallMediaPage({ params, searchParams }: { params: 
   const text = query.show === '1' && access.transcription ? await readTranscript(staff, source) : null;
   const transcript = text ?? (await transcriptOf(staff, source));
   return (
-    <>
-      <p className="text-sm">
-        <Link href="/agent/calls" className="text-link underline-offset-2 hover:underline">
-          {t('media.back')}
-        </Link>
-      </p>
-      <PageTitle>{t('media.pageTitle')}</PageTitle>
-      {query.done === 'requested' && <Alert tone="success">{t('media.requested')}</Alert>}
-      {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(`media.errors.${query.error}`)}</Alert>}
-      <Card>
-        <CardContent className="flex flex-col gap-4 pt-6" data-call-media={call.callId}>
-          <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm tablet:grid-cols-2">
-            <dt className="text-secondary-foreground">{t('columns.time')}</dt>
-            <dd>{d.dateTime(call.startedOn)}</dd>
-            <dt className="text-secondary-foreground">{t('columns.direction')}</dt>
-            <dd>{t(`direction.${call.direction}`)}</dd>
-            <dt className="text-secondary-foreground">{t('columns.status')}</dt>
-            <dd>{t(`status.${call.status}`)}</dd>
-            {call.durationS !== null && (
-              <>
-                <dt className="text-secondary-foreground">{t('columns.duration')}</dt>
-                <dd className="tabular-nums">{duration(call.durationS)}</dd>
-              </>
+    <RecordPage
+      title={t('media.pageTitle')}
+      breadcrumbs={[{ label: a('nav.groups.work') }, { label: t('title'), href: '/agent/calls' }, { label: d.dateTime(call.startedOn) }]}
+      breadcrumbsLabel={a('breadcrumbs')}
+      labels={
+        <>
+          <StatusLabel tone="gray">{t(`direction.${call.direction}`)}</StatusLabel>
+          <span>{t(`status.${call.status}`)}</span>
+        </>
+      }
+      notices={
+        <>
+          {query.done === 'requested' && <Alert tone="success">{t('media.requested')}</Alert>}
+          {query.error && ERRORS.has(query.error) && <Alert tone="danger">{t(`media.errors.${query.error}`)}</Alert>}
+        </>
+      }
+      asideLabel={t('media.details')}
+      aside={
+        <SectionCard title={t('media.details')}>
+          <InfoList
+            items={[
+              { label: t('columns.time'), value: d.dateTime(call.startedOn) },
+              { label: t('columns.direction'), value: t(`direction.${call.direction}`) },
+              { label: t('columns.status'), value: t(`status.${call.status}`) },
+              { label: t('columns.duration'), value: call.durationS !== null ? <span className="tabular-nums">{duration(call.durationS)}</span> : null },
+              { label: t('columns.ticket'), value: call.ticketNumber ? <TicketRef number={call.ticketNumber} /> : null },
+            ]}
+          />
+        </SectionCard>
+      }
+    >
+      <div className="flex flex-col gap-4" data-call-media={call.callId}>
+        {(access.recording || access.transcription) && (
+          <SectionCard title={t('media.recording')}>
+            {!access.recording ? (
+              <p className="text-sm text-muted-foreground">{t('media.recordingOff')}</p>
+            ) : call.recording ? (
+              <div className="flex flex-col gap-2">
+                {/* Новая вкладка без адреса страницы портала: сайт АТС не узнаёт, откуда пришли. */}
+                <a href={`/api/calls/${call.callId}/recording`} target="_blank" rel="noopener noreferrer" className="self-start text-link underline-offset-2 hover:underline" data-call-listen="">
+                  {t('media.listen')}
+                </a>
+                <p className="text-xs text-muted-foreground">{t('media.listenHint')}</p>
+                <p className="text-xs text-muted-foreground">{t('media.listenStale')}</p>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">{t('media.noRecording')}</p>
             )}
-            {call.ticketNumber && (
-              <>
-                <dt className="text-secondary-foreground">{t('columns.ticket')}</dt>
-                <dd>
-                  <TicketRef number={call.ticketNumber} />
-                </dd>
-              </>
-            )}
-          </dl>
-          {(access.recording || access.transcription) && (
-            <section className="flex flex-col gap-2 border-t border-border pt-3" aria-labelledby="recording-title">
-              <h2 id="recording-title" className="text-base font-semibold">
-                {t('media.recording')}
-              </h2>
-              {!access.recording ? (
-                <p className="text-sm text-muted-foreground">{t('media.recordingOff')}</p>
-              ) : call.recording ? (
-                <>
-                  {/* Новая вкладка без адреса страницы портала: сайт АТС не узнаёт, откуда пришли. */}
-                  <a href={`/api/calls/${call.callId}/recording`} target="_blank" rel="noopener noreferrer" className="self-start text-link underline-offset-2 hover:underline" data-call-listen="">
-                    {t('media.listen')}
-                  </a>
-                  <p className="text-xs text-muted-foreground">{t('media.listenHint')}</p>
-                  <p className="text-xs text-muted-foreground">{t('media.listenStale')}</p>
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">{t('media.noRecording')}</p>
-              )}
-            </section>
-          )}
-          {access.transcription && (
-            <div className="border-t border-border pt-3">
-              <TranscriptBlock source={source} href={`/agent/calls/${call.callId}`} access={access} transcript={transcript} text={text} available={access.recording && call.recording} />
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </>
+          </SectionCard>
+        )}
+        {access.transcription && (
+          // У блока расшифровки свой заголовок раздела.
+          <Card className="p-4">
+            <TranscriptBlock source={source} href={`/agent/calls/${call.callId}`} access={access} transcript={transcript} text={text} available={access.recording && call.recording} />
+          </Card>
+        )}
+        {!access.recording && !access.transcription && <p className="text-sm text-muted-foreground">{t('media.off')}</p>}
+      </div>
+    </RecordPage>
   );
 }

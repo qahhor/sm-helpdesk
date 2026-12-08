@@ -47,6 +47,8 @@ async function createTicket(page: Page, ticket: NewTicket): Promise<number> {
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+(\?created=1)?$/);
+  // Адрес меняется вместе со скелетоном загрузки (решение 0306); черновик формы убирает уже сама страница обращения.
+  await expect(page.locator('main [data-loading]')).toHaveCount(0);
   return Number(/SUP-(\d+)/.exec(page.url())?.[1]);
 }
 

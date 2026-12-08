@@ -339,7 +339,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         );
       case 'client':
         return (
-          <span className="block max-w-40 truncate" title={row.orgName}>
+          <span className="block max-w-32 truncate wide:max-w-40" title={row.orgName}>
             {row.orgName}
           </span>
         );
@@ -481,7 +481,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               {list.items.map((row) => (
                 <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
                   {columns.map((column) => (
-                    <Td key={column} className={column === 'title' ? 'min-w-40' : 'whitespace-nowrap'}>
+                    <Td key={column} className={column === 'title' ? 'min-w-36' : 'whitespace-nowrap'}>
                       {cell(row, column)}
                     </Td>
                   ))}

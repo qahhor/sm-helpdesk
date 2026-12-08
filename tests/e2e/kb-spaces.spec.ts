@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
+import { kbArticle, kbSection, runMark } from './helpers/kb-reader';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
 // Пространства базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11, KB-25, KB-33; решение 0193): управляющий меняет
@@ -142,6 +143,40 @@ test('admin creates a section two levels deep and reorders it', async ({ page })
     await expect(main(page).getByRole('status').first()).toContainText('Раздел удалён');
   }
   await expect(tree).not.toContainText(id);
+});
+
+test('manager reorders the articles of a section and the help section page shows the new order', async ({ page }) => {
+  // KB-33 (решение 0315): порядок статей раздела задаёт управляющий кнопками "Выше" и "Ниже" на странице раздела;
+  // посетитель справки видит статьи в этом порядке. Статьи кладёт база (helpers/kb-reader), все с позицией 0: до
+  // первой перестановки порядок по заголовку.
+  await signInStaff(page, staffAccount('admin'));
+  const mark = runMark();
+  const section = await kbSection('help', { ru: `Порядок ${mark}` });
+  const a = await kbArticle({ title: `Аванс ${mark}`, section });
+  const b = await kbArticle({ title: `Баланс ${mark}`, section });
+  const c = await kbArticle({ title: `Возврат ${mark}`, section });
+  await page.goto('/ru/agent/kb/spaces/help');
+  await page.getByRole('link', { name: `Порядок статей (3): Порядок ${mark}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/ru/agent/kb/spaces/help/sections/${section.number}$`));
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Порядок ${mark}`);
+  const items = page.getByTestId('section-articles').locator('li');
+  await expect(items).toHaveCount(3);
+  await expect(items).toContainText([a.title, b.title, c.title]);
+  await expect(page.getByRole('button', { name: `Выше: ${a.title}` })).toBeDisabled();
+  await expect(page.getByRole('button', { name: `Ниже: ${c.title}` })).toBeDisabled();
+  await page.getByRole('button', { name: `Выше: ${c.title}` }).click();
+  await expect(main(page).getByRole('status').first()).toContainText('Статья перемещена');
+  await expect(items).toContainText([a.title, c.title, b.title]);
+  await expect(page.getByRole('button', { name: `Ниже: ${b.title}` })).toBeDisabled();
+  const moved = await dbRows<{ diff: Record<string, unknown> }>(`select diff from hdc_audit_log where action = 'kb.article_moved' and object_id = $1`, [c.articleId]);
+  expect(moved.map((row) => row.diff)).toEqual([{ number: c.number, sectionId: section.sectionId, direction: 'up' }]);
+  // Узкий экран: без горизонтальной прокрутки, axe без замечаний.
+  await page.setViewportSize({ width: 360, height: 740 });
+  expect(await fits(page)).toBe(true);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  await page.goto(`/ru/kb/s/${section.ref}`);
+  await expect(page.getByTestId('reader-articles').getByRole('link')).toHaveText([new RegExp(a.title), new RegExp(c.title), new RegExp(b.title)]);
 });
 
 test('at 360 the result of a level or section action is in view and focused, sign in again link included', async ({ page }) => {

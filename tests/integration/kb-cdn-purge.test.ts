@@ -9,6 +9,7 @@ import { absoluteUrl, publicArticlePath, publicFeedPath, publicHomePath, publicP
 import { createStubPurger, MemoryJobQueue, setCdnPurgerForTests, setJobQueueForTests, type StubPurger } from '@/modules/hdc/testing';
 import { runCdnPurgeJob } from '@/worker/cdn-jobs';
 import { publicLocations, publicMarkdown } from '@/modules/hdk/api/public';
+import { moveArticle } from '@/modules/hdk/api/spaces';
 import { translate } from './helpers/kb-reader';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
@@ -269,4 +270,27 @@ test('editing a section of a client space queues nothing, a draft queues nothing
   await section(staff, 'clients', { ru: 'Касса и смена' }, null, s.sectionId);
   await article(staff, { title: 'Черновик', publish: false });
   expect(await pools.root.query(`select kind from hdk_cdn_purges where done_on is null`).then((r) => r.rows)).toEqual([]);
+});
+
+// KB-33 (решение 0315): перестановка статей публичного раздела меняет страницу раздела и копии сдвинутых статей
+// (блок "Ещё в разделе"). В очередь идут раздел и обе сдвинутые статьи; несдвинутая статья не трогается.
+test('reordering articles of a public section queues the section and both moved articles, a client section queues nothing', async () => {
+  const s = await section(staff, 'help', { ru: 'Порядок статей' });
+  const first = await article(staff, { title: 'Первая статья', sectionId: s.sectionId });
+  const second = await article(staff, { title: 'Вторая статья', sectionId: s.sectionId });
+  const third = await article(staff, { title: 'Третья статья', sectionId: s.sectionId });
+  const sectionSlug = (await pools.root.query(`select slug from hdk_section_translations where section_id = $1 and locale = 'ru'`, [s.sectionId])).rows[0].slug as string;
+  await settle();
+  await moveArticle(staffCtx(staff.admin), { number: third.number, direction: 'up' });
+  const urls = await purged();
+  for (const locale of LOCALES) expect(urls, locale).toContain(full(publicSectionPath(locale, s.number, sectionSlug)));
+  for (const url of [...articleUrls(second.number, (await slugOf(second.articleId))!), ...articleUrls(third.number, (await slugOf(third.articleId))!)]) expect(urls, url).toContain(url);
+  for (const url of articleUrls(first.number, (await slugOf(first.articleId))!)) expect(urls.has(url), url).toBe(false);
+
+  const counter = await section(staff, 'clients', { ru: 'Касса' });
+  await article(staff, { title: 'Касса один', space: 'clients', audience: 'clients', sectionId: counter.sectionId });
+  const last = await article(staff, { title: 'Касса два', space: 'clients', audience: 'clients', sectionId: counter.sectionId });
+  await settle();
+  await moveArticle(staffCtx(staff.admin), { number: last.number, direction: 'up' });
+  expect(await pending()).toEqual([]);
 });

@@ -82,6 +82,8 @@ export const organizations = pgTable('hdu_organizations', {
   aiConsentRef: text('ai_consent_ref'),
   // Дата окончания договора (миграция 0132; ТЗ 14.6): от неё считается срок хранения обращений. Клиенту не отдаётся.
   contractEndsOn: date('contract_ends_on', { mode: 'string' }),
+  // Чат с поддержкой включён организации (миграция 0300, решение 0304). По умолчанию выключен.
+  isChatEnabled: boolean('is_chat_enabled').notNull().default(false),
 });
 
 /** Кто в какой организации состоит. */

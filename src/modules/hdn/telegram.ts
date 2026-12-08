@@ -36,19 +36,23 @@ export type SentMessage = { messageId: number };
 export type WebhookInfo = { url: string; pendingUpdateCount: number; lastErrorDate: Date | null };
 export type OutgoingFile = { name: string; mime: string; data: Uint8Array };
 /**
- * Ответ getMe (веха CA, CH-55). canReadAllGroupMessages: поле can_read_all_group_messages Bot API, true значит режим
- * приватности в группах выключен. Пока поле не читается (реализацию даёт поток Б вехи CA), его нет.
+ * Ответ getMe (веха CA, CH-55). id: идентификатор бота (для getChatMember). canReadAllGroupMessages: поле
+ * can_read_all_group_messages Bot API, true значит режим приватности в группах выключен. Поля нет в ответе: нет и здесь.
  */
-export type BotIdentity = { username: string; canReadAllGroupMessages?: boolean };
+export type BotIdentity = { username: string; id?: number; canReadAllGroupMessages?: boolean };
 /** Статус участника группы из getChatMember (веха CA, CH-55: бот не должен быть администратором группы). */
 export type ChatMemberStatus = 'creator' | 'administrator' | 'member' | 'restricted' | 'left' | 'kicked';
 
 export interface TelegramBot {
   readonly enabled: boolean;
-  getMe(): Promise<BotIdentity>;
   /**
-   * Статус участника userId в группе chatId (веха CA, CH-55). Сигнатура задана задачей 0 вехи CA, реализацию даёт
-   * поток Б; до неё метода нет.
+   * Имя и сведения бота. Ответ запоминается (имя нужно для ссылок часто); fresh: спросить Telegram заново (подключение
+   * бота и ежедневная проверка режима приватности, веха CA).
+   */
+  getMe(opts?: { fresh?: boolean }): Promise<BotIdentity>;
+  /**
+   * Статус участника userId в группе chatId (веха CA, CH-55: бот не должен быть администратором группы). Неизвестный
+   * статус или сбой: TelegramError. Необязателен: бот без этого метода проверяется только по событиям участия.
    */
   getChatMember?(chatId: string, userId: number): Promise<{ status: ChatMemberStatus }>;
   sendMessage(chatId: string, text: string, opts?: SendOptions): Promise<SentMessage>;
@@ -100,6 +104,7 @@ export class TelegramError extends Error {
 }
 
 const DEFAULT_TIMEOUT_MS = 5000;
+const MEMBER_STATUSES: readonly ChatMemberStatus[] = ['creator', 'administrator', 'member', 'restricted', 'left', 'kicked'];
 /** Скачивание файла и отправка документа дольше обычного запроса. */
 const FILE_TIMEOUT_MS = 30_000;
 const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -157,7 +162,7 @@ export function createTelegramBot(cfg: Config): TelegramBot {
   const secret = cfg.secret;
   const doFetch = cfg.fetch ?? fetch;
   const timeoutMs = cfg.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  let username: string | null = null;
+  let identity: BotIdentity | null = null;
 
   /** Запрос с пределом времени. Токен только в адресе запроса, в ошибку он не попадает. */
   async function withTimeout<T>(method: string, ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -235,13 +240,23 @@ export function createTelegramBot(cfg: Config): TelegramBot {
     acceptsLinkButton(url) {
       return cfg.apiUrl !== OFFICIAL_API || !isLocalUrl(url);
     },
-    async getMe() {
-      if (username === null) {
-        const me = await call<{ username?: unknown }>('getMe', {});
+    async getMe(opts = {}) {
+      if (identity === null || opts.fresh) {
+        const me = await call<{ username?: unknown; id?: unknown; can_read_all_group_messages?: unknown }>('getMe', {});
         if (typeof me?.username !== 'string') throw new TelegramError('getMe', null);
-        username = me.username;
+        identity = {
+          username: me.username,
+          ...(typeof me.id === 'number' ? { id: me.id } : {}),
+          ...(typeof me.can_read_all_group_messages === 'boolean' ? { canReadAllGroupMessages: me.can_read_all_group_messages } : {}),
+        };
       }
-      return { username };
+      return { ...identity };
+    },
+    async getChatMember(chatId, userId) {
+      const member = await call<{ status?: unknown }>('getChatMember', { chat_id: chatId, user_id: userId });
+      const status = member?.status;
+      if (typeof status !== 'string' || !(MEMBER_STATUSES as readonly string[]).includes(status)) throw new TelegramError('getChatMember', null);
+      return { status: status as ChatMemberStatus };
     },
     async sendMessage(chatId, text, opts = {}) {
       // Ссылка на эту машину кнопкой не уходит (Telegram ответил бы 400): текстом под сообщением, остальное как есть.
@@ -349,8 +364,22 @@ export class MemoryTelegramBot implements TelegramBot {
     return true;
   }
 
+  /** Режим приватности бота в группах выключен (веха CA, CH-55); getMeError: Telegram не ответил на getMe. */
+  canReadAllGroupMessages = false;
+  getMeError: TelegramError | null = null;
+  /** Статус бота по группам для getChatMember (по умолчанию участник); chatMemberError: Telegram не ответил. */
+  readonly chatMembers = new Map<string, ChatMemberStatus>();
+  chatMemberError: TelegramError | null = null;
+  static readonly BOT_ID = 4242;
+
   async getMe() {
-    return { username: 'hub_test_bot' };
+    if (this.getMeError) throw this.getMeError;
+    return { username: 'hub_test_bot', id: MemoryTelegramBot.BOT_ID, canReadAllGroupMessages: this.canReadAllGroupMessages };
+  }
+
+  async getChatMember(chatId: string) {
+    if (this.chatMemberError) throw this.chatMemberError;
+    return { status: this.chatMembers.get(chatId) ?? ('member' as const) };
   }
 
   private failIfAsked(method: string): void {

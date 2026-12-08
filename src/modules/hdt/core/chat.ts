@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { CHAT_OPEN_STATUSES, CHAT_SILENCE_MIN } from '../pref';
@@ -72,11 +72,26 @@ export async function silentLiveChatsTx(tx: Tx, now: Date, limit: number): Promi
 }
 
 /**
+ * Живые чаты с организацией, кроме организации exceptOrgId: минутный шаг отбирает чаты организаций, которым чат
+ * выключили (решение 0304).
+ */
+export async function liveChatsTx(tx: Tx, exceptOrgId: string, limit: number): Promise<{ ticketId: string; orgId: string }[]> {
+  return tx
+    .select({ ticketId: tickets.ticketId, orgId: tickets.orgId })
+    .from(tickets)
+    .where(and(eq(tickets.mode, 'live'), ne(tickets.orgId, exceptOrgId)))
+    .orderBy(tickets.ticketId)
+    .limit(limit);
+}
+
+/**
  * Чат замолчал: система переводит обращение в обычный режим одной транзакцией с событием и журналом, снимает срок
  * живого чата (срок первого ответа снова по приоритету). Последнее публичное сообщение от сотрудника: клиент мог его
  * не увидеть, письмо и Telegram уходят теперь (CH-40 "ответ придёт уведомлением"). Уже обычное или заговорившее: false.
+ * withoutSilence: тот же переход без ожидания 10 минут молчания, для чата организации, которой его выключили
+ * (решение 0304).
  */
-export async function goAsyncTx(tx: Tx, ticketId: string, now: Date): Promise<boolean> {
+export async function goAsyncTx(tx: Tx, ticketId: string, now: Date, opts: { withoutSilence?: boolean } = {}): Promise<boolean> {
   const row = (
     await tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, mode: tickets.mode, status: tickets.status })
@@ -94,7 +109,7 @@ export async function goAsyncTx(tx: Tx, ticketId: string, now: Date): Promise<bo
     .where(and(eq(ticketMessages.ticketId, ticketId), eq(ticketMessages.isInternal, false)))
     .orderBy(desc(ticketMessages.createdOn))
     .limit(1);
-  if (last && last.createdOn.getTime() > now.getTime() - CHAT_SILENCE_MIN * 60_000) return false;
+  if (!opts.withoutSilence && last && last.createdOn.getTime() > now.getTime() - CHAT_SILENCE_MIN * 60_000) return false;
   await setModeTx(tx, row, 'async', { type: 'system', userId: null });
   await refreshSla(tx, ticketId, now, { liveSlaOn: null });
   // Последний ответ сотрудника после последнего сообщения клиента ушёл только в портал (живой чат): теперь письмо и

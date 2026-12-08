@@ -35,6 +35,8 @@ export const HDT_ERROR_CODES = [
   'too_many_tags',
   // Выбранный канал ответа недоступен или не принадлежит обращению (веха C0, CH-11): ответ не сохранён.
   'channel_unavailable',
+  // Чат с поддержкой не включён организации клиента (решение 0304): точки входа чата отклоняют клиента.
+  'chat_disabled',
 ] as const;
 
 export type HdtErrorCode = (typeof HDT_ERROR_CODES)[number];

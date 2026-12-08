@@ -5,7 +5,10 @@ import { LOCALES } from '@/i18n/locales';
 import type { StaffContext } from '@/modules/hdc/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { organizationName } from '@/modules/hdu/api/recipients';
-import { type GroupRow, listGroupsTx, setGroupLangTx, setGroupOrgTx } from '../core/groups';
+import { logEvent } from '@/lib/log';
+import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
+import { telegramAccount, telegramCheckMarkOf } from '../core/accounts';
+import { type GroupRow, groupForBindTx, listGroupsTx, refuseGroupBindTx, setGroupLangTx, setGroupOrgTx } from '../core/groups';
 import { HdhError } from '../error';
 
 // Модуль hdh, слой api: группы проектов на экране "Настройки > Каналы" (веха C2; CH-24, C-T5, C-I9; ТЗ 19.14).
@@ -34,14 +37,58 @@ export async function channelGroups(ctx: StaffContext): Promise<GroupView[]> {
   return rows.map((r) => ({ ...r, orgName: r.orgId ? (names.get(r.orgId) ?? null) : null }));
 }
 
-/** Привязка группы к организации (CH-24): бот объявит организацию в группе, запись в журнал аудита. */
+/**
+ * Права администратора у бота в группе (веха CA, CH-55): по последнему событию участия и по ответу Telegram на
+ * getChatMember. Telegram не ответил: привязка не идёт вслепую (telegram_unavailable). Бот без токена или без метода
+ * (заглушка канала): только по событию участия.
+ */
+async function botIsAdmin(group: { externalId: string; accountKind: string; botAdmin: boolean }): Promise<boolean> {
+  if (group.botAdmin) return true;
+  if (group.accountKind !== 'telegram_bot') return false;
+  const bot = getTelegramBot();
+  if (!bot.enabled || !bot.getChatMember) return false;
+  try {
+    const me = await bot.getMe();
+    if (me.id === undefined) return false;
+    const { status } = await bot.getChatMember(group.externalId, me.id);
+    return status === 'administrator' || status === 'creator';
+  } catch (error) {
+    if (!(error instanceof TelegramError)) throw error;
+    logEvent('warn', 'channel.group_member_check_failed', { status: error.status });
+    throw new HdhError('telegram_unavailable');
+  }
+}
+
+/**
+ * Привязка группы к организации (CH-24): бот объявит организацию в группе, запись в журнал аудита. Группа, где у бота
+ * права администратора, не привязывается (веха CA, CH-55): отказ с записью аудита.
+ */
 export async function bindGroup(ctx: StaffContext, input: unknown): Promise<void> {
   requireCare(ctx);
   const data = parse(z.object({ threadId: z.uuid(), orgId: z.uuid() }).strict(), input);
   // Служебная организация "Неопознанные" группе не подходит (проверка C2).
   const orgName = data.orgId === SERVICE_ORG_ID ? null : await organizationName(data.orgId);
   if (!orgName) throw new HdhError('group_unavailable');
+  const group = await groupForBindTx(ctx.actor, data.threadId);
+  if (!group || group.status !== 'active') throw new HdhError('group_unavailable');
+  if (await botIsAdmin(group)) {
+    await refuseGroupBindTx(ctx.actor, { threadId: data.threadId, orgId: data.orgId });
+    throw new HdhError('group_bot_admin');
+  }
   if (!(await setGroupOrgTx(ctx.actor, SYSTEM, { threadId: data.threadId, orgId: data.orgId, orgName }))) throw new HdhError('group_unavailable');
+}
+
+/**
+ * Пометка ежедневной проверки бота на экране каналов (веха CA, CH-55; решение 0310, ответ 3): режим приватности
+ * выключен, в скольких действующих группах у бота права администратора, когда проверено. Видят care и admin.
+ */
+export async function telegramPrivacyState(ctx: StaffContext): Promise<{ privacyOff: boolean; adminGroups: number; checkedOn: Date | null }> {
+  requireCare(ctx);
+  const account = await telegramAccount(SYSTEM);
+  if (!account) return { privacyOff: false, adminGroups: 0, checkedOn: null };
+  const mark = telegramCheckMarkOf(account.config);
+  const groups = await listGroupsTx(ctx.actor, new Date());
+  return { ...mark, adminGroups: groups.filter((g) => g.status === 'active' && g.botAdmin).length };
 }
 
 export async function unbindGroup(ctx: StaffContext, input: unknown): Promise<void> {

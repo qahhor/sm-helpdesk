@@ -36,6 +36,8 @@ export {
   otherOrganizationActors,
   searchOrganizations,
   setOrgAiProcessing,
+  setOrgChat,
+  clientChatEnabled,
   setOrgContractEnd,
   updateOrganization,
 } from './api/orgs';

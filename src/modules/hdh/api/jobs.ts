@@ -10,8 +10,16 @@ import type { InboundResult } from '../pref';
 import { logEvent } from '@/lib/log';
 import { reconcileAfterSilence, reconcilePbxCalls } from './pbx-reconcile';
 import { checkTelegramBacklog } from './telegram-backlog';
+import { checkTelegramPrivacy } from './telegram-privacy';
+import { checkPbxSilence as pbxSilence, type PbxSilenceResult } from '../core/pbx-silence';
 
-export { checkTelegramBacklog, reconcilePbxCalls };
+export { checkTelegramBacklog, checkTelegramPrivacy, reconcilePbxCalls };
+
+/** Сигнал pbx_silent: 30 рабочих минут без событий АТС (веха CA, задача Б7; решение 0312). */
+export async function checkPbxSilence(actor: SystemActor, now: Date): Promise<PbxSilenceResult> {
+  if (actor.type !== 'system') throw new Error('Проверку тишины АТС выполняет только система');
+  return pbxSilence(actor, now);
+}
 
 // Модуль hdh, слой api: задачи фонового процесса. channel.inbound разбирает одно событие (CH-13), ночная очистка
 // удаляет сырые события старше 30 дней (C-T7).
@@ -35,6 +43,8 @@ export async function requeueStaleInbound(actor: SystemActor, now: Date): Promis
   await checkTelegramBacklog(actor, now).catch((error: unknown) => logEvent('warn', 'channel.telegram_backlog_check_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
   // Сверка журнала звонков АТС после 15 минут без её событий (веха C7, поток Д, пункт 2): сбой не мешает обходу.
   await reconcileAfterSilence(actor, now).catch((error: unknown) => logEvent('warn', 'channel.pbx_reconcile_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
+  // Тишина АТС в рабочее время (веха CA, задача Б7): сигнал дежурным pbx_silent; сбой проверки не мешает обходу.
+  await pbxSilence(actor, now).catch((error: unknown) => logEvent('warn', 'channel.pbx_silence_check_failed', { error: error instanceof Error ? error.message : 'ошибка' }));
   return requeued;
 }
 

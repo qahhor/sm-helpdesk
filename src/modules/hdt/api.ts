@@ -1,6 +1,6 @@
 import 'server-only';
 import { withActor } from '@/db/with-actor';
-import { type ClientContext, namesOf, otherOrganizationActors } from '@/modules/hdu/api';
+import { type ClientContext, clientChatEnabled, namesOf, otherOrganizationActors } from '@/modules/hdu/api';
 import { consumeRateLimit, rateKey, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
 import { isActiveModule, loadSlaConfig } from '@/modules/hdr/api';
@@ -113,6 +113,7 @@ export {
   type AgentFileView,
   type AgentTicketView,
   type AgentTimelineEntry,
+  type ChannelIcon,
   listQueue,
   markTicketRead,
   QUEUE_KEYS,
@@ -499,9 +500,12 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
   const isMine = ticket.authorId === me;
   const days = await reopenDays();
   const timeZone = (await loadSlaConfig(ctx.actor)).calendar.timeZone;
+  // Обращение из чата показывается чатом (полоса, ответ без перезагрузки), только пока чат включён организации
+  // (решение 0304): иначе это обычное обращение с обычной формой ответа.
+  const chat = ticket.source === 'chat' && (await clientChatEnabled(ctx.actor));
   return {
     number: ticket.number,
-    chat: ticket.source === 'chat',
+    chat,
     mode: ticket.mode,
     title: ticket.title,
     description: ticket.description,
@@ -575,7 +579,9 @@ export async function replyToTicket(ctx: ClientActorContext, input: unknown): Pr
   if (reply.duplicate) return;
   const ticketId = reply.ticketId;
   // Ответ в обращении из чата (страница чата в портале или виджете): клиент вернулся в чат, режим снова живой (C3, CH-40).
-  if (await returnChatToLive({ type: 'system', job: 'chat.mode' }, ticketId)) await recheckLiveAssignee({ type: 'system', job: 'chat.mode' }, ticketId);
+  // Чат организации выключен (решение 0304): ответ остаётся ответом в обычном обращении, живой режим не возвращается.
+  if ((await clientChatEnabled(ctx.actor)) && (await returnChatToLive({ type: 'system', job: 'chat.mode' }, ticketId)))
+    await recheckLiveAssignee({ type: 'system', job: 'chat.mode' }, ticketId);
   await refreshSlaAfterClient(ticketId);
   // Помощник включён: отвечает снова, не больше трёх ответов на обращение (план M5b, задача 4; FR-AI-09).
   await assistantOnClientReply(ticketId);

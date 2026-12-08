@@ -18,6 +18,9 @@ import {
   searchOrgs,
   setActiveOrganization,
   setOrgAiProcessingOf,
+  setOrgChatOf,
+  orgChatEnabledOf,
+  chatEnabledOrgIdsOf,
   setOrgContractEndOf,
   orgsWithContractEndedBefore,
   updateOrgSettings,
@@ -194,6 +197,33 @@ export async function setOrgAiProcessing(ctx: StaffContext, input: unknown, now:
   const actor = requireOrgManager(ctx, now);
   const parsed = parseInput(aiProcessingInput(now), input);
   if (!(await setOrgAiProcessingOf(actor, parsed))) throw new HduError('not_found');
+}
+
+const chatInput = z.strictObject({ orgId: uuidInput, enabled: z.boolean() });
+
+/**
+ * Чат с поддержкой организации (решение 0304): включают и выключают care и admin со свежим входом, как AI-обработку.
+ * Изменение и журнал org.chat_changed одной транзакцией. Служебная организация "Неопознанные": not_found.
+ */
+export async function setOrgChat(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
+  const actor = requireOrgManager(ctx, now);
+  const parsed = parseInput(chatInput, input);
+  if (!(await setOrgChatOf(actor, parsed))) throw new HduError('not_found');
+}
+
+/**
+ * Включён ли чат с поддержкой организации клиента (решение 0304): по нему кабинет показывает значок, кнопку и страницу
+ * чата, виджет вкладку "Чат", а модуль обращений пропускает или отклоняет чат. Организация только из актора.
+ */
+export async function clientChatEnabled(actor: ClientActor): Promise<boolean> {
+  if (actor?.type !== 'client') throw new HduError('forbidden');
+  return orgChatEnabledOf(actor);
+}
+
+/** Организации из перечня, которым чат включён (решение 0304). Только система: минутный шаг чата. */
+export async function chatEnabledOrgIds(actor: SystemActor, orgIds: readonly string[]): Promise<Set<string>> {
+  if (actor?.type !== 'system') throw new HduError('forbidden');
+  return chatEnabledOrgIdsOf(actor, z.array(z.uuid()).max(10_000).parse([...new Set(orgIds)]));
 }
 
 /**

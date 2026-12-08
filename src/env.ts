@@ -234,6 +234,9 @@ const schema = z
     HUB_SHOWCASE: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
     // Заглушка канала (веха C0, решение 0261): аккаунт вида test для тестов и локального демо, не в production.
     HUB_TEST_CHANNEL: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
+    // Заглушка АТС вместо OnlinePBX (веха CA, браузерный тест SC7, решение 0312): звонок из обращения уходит в память
+    // процесса, события АТС принимаются только с адресов из настроек аккаунта. Не в production.
+    HUB_TEST_PBX: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
     TEST_CHANNEL_SECRET: z
       .string()
       .trim()
@@ -441,6 +444,8 @@ const schema = z
       ctx.addIssue({ code: 'custom', path: ['AGENT_WEBHOOK_SECRET'], message: 'не должен совпадать с BETTER_AUTH_SECRET и ENCRYPTION_KEY' });
     if (value.HUB_TEST_CHANNEL === '1' && value.NODE_ENV === 'production' && !LOCAL_HOSTS.has(host))
       ctx.addIssue({ code: 'custom', path: ['HUB_TEST_CHANNEL'], message: 'заглушка канала не включается в production' });
+    if (value.HUB_TEST_PBX === '1' && value.NODE_ENV === 'production' && !LOCAL_HOSTS.has(host))
+      ctx.addIssue({ code: 'custom', path: ['HUB_TEST_PBX'], message: 'заглушка АТС не включается в production' });
     if (value.HUB_TEST_CHANNEL === '1' && !value.TEST_CHANNEL_SECRET)
       ctx.addIssue({ code: 'custom', path: ['TEST_CHANNEL_SECRET'], message: 'не задан, а HUB_TEST_CHANNEL=1: заглушка канала проверяет секрет вебхука' });
     if (value.HUB_SHOWCASE === '1' && value.NODE_ENV === 'production' && !LOCAL_HOSTS.has(host))

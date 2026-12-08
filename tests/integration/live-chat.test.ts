@@ -3,7 +3,7 @@ import { rateKey, resetRateLimit } from '@/modules/hdc/api';
 import { sendChatMessage } from '@/modules/hdt/api/chat';
 import { createTicket, replyToTicket } from '@/modules/hdt/api';
 import { clientCtx } from './helpers/auth';
-import { pools } from './helpers/db';
+import { enableChat, pools } from './helpers/db';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Веха C3, поток А (ТЗ 19.9, CH-36; план C3, решения 1 и 2; решение 0268): чат - это обращение в режиме живого
@@ -14,6 +14,8 @@ let f: Fixture;
 
 beforeEach(async () => {
   f = await seedTwoOrgs();
+  // Чат с поддержкой по умолчанию выключен (решение 0304): организациям набора его включают.
+  await enableChat(f.orgA.orgId, f.orgB.orgId);
 });
 
 const ticketRow = (ticketId: string) =>

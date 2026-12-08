@@ -17,7 +17,7 @@ test('1280: тёмная панель 52 px, четыре группы, спра
   await expect(bar.getByRole('button', { name: GROUPS })).toHaveText(['Работа', 'Знания', 'Клиенты', 'Аналитика']);
   await expect(bar.getByRole('button', { name: 'Поиск и команды' })).toBeVisible();
   // care: настройки только "Каналы" (группы проектов в Telegram).
-  await expect(bar.getByRole('link', { name: 'Настройки' })).toHaveAttribute('href', '/ru/agent/settings/channels#groups');
+  await expect(bar.getByRole('link', { name: 'Настройки' })).toHaveAttribute('href', '/ru/agent/settings/channels?tab=groups');
 });
 
 test('текущая группа отмечена aria-current и полосой, текущий раздел в мегаменю aria-current="page"', async ({ page }) => {

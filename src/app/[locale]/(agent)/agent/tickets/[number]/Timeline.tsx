@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, CHANNEL_SOURCES, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
+import { type AgentFileView, type AgentTicketView, type AgentTimelineEntry, earlierLink, queueReturnHref, TIMELINE_PAGE } from '@/modules/hdt/api';
+import { ChannelIcon } from './ChannelIcon';
 import { Link } from '@/i18n/navigation';
 import { Card, CardContent } from '@/ui/components/card';
 import { Markdown } from '@/ui/components/markdown';
@@ -191,11 +192,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
               {entry.isNew && <StatusLabel tone="blue">{t('ticket.new')}</StatusLabel>}
               {entry.undelivered && <StatusLabel tone="danger">{t('ticket.undelivered')}</StatusLabel>}
               {/* Значок канала (CH-53) и состояние доставки ответа в канал (CH-17). */}
-              {(CHANNEL_SOURCES as readonly string[]).includes(entry.source) && (
-                <span data-channel={entry.source}>
-                  <StatusLabel tone="gray">{t(`ticket.sources.${entry.source}`)}</StatusLabel>
-                </span>
-              )}
+              {entry.channel && <ChannelIcon kind={entry.channel} label={t('ticket.channelIcon.label', { channel: t(`ticket.channelIcon.${entry.channel}`) })} />}
               {entry.delivery && (
                 <span data-delivery={entry.delivery.status}>
                   <StatusLabel tone={DELIVERY_TONE[entry.delivery.status] ?? 'gray'}>

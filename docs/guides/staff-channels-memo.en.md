@@ -29,6 +29,7 @@ A missed call creates a request with a callback deadline or is added to the clie
 ## 5. Call recording
 
 - Recording is on only if the administrator turned it on based on the lawyer's opinion. The recording is kept in the PBX, not in the portal.
+- At the start of the call the client hears the PBX voice notice: "Hello, you have reached Smartup support. This call is recorded to maintain service quality." (the same meaning in Russian and Uzbek). If the client asks about recording, confirm it: the call is recorded to maintain service quality.
 - Every listening and every opening of a transcript is written to the audit log with your name. Listen to a recording only to work on the request.
 - The transcript and the summary from the service are machine-made and may contain errors. They are not shown or forwarded to the client.
 

@@ -76,6 +76,8 @@ const settingsInput = z
     recording: z.boolean(),
     transcription: z.boolean(),
     reason: z.string().max(RECORDING_REASON_MAX).transform((v) => v.trim()),
+    // Отметка "предупреждение о записи настроено в АТС" (веха CA, задача Б8; решение 0296, ответ 10).
+    warningConfigured: z.boolean().default(false),
     keepDays: z.coerce.number().int().min(KEEP_DAYS_MIN).max(KEEP_DAYS_MAX),
     hosts: z
       .string()
@@ -101,12 +103,14 @@ export async function saveRecordingSettings(ctx: StaffContext, input: unknown): 
   const current = await recordingConfig();
   const enabling = (data.recording && !current.recording) || (data.transcription && !current.transcription);
   if (enabling && [...data.reason].length < RECORDING_REASON_MIN) throw new HdhError('reason_required');
+  // Запись включается только с отметкой, что голосовое предупреждение о записи настроено в АТС (решение 0312).
+  if (data.recording && !current.recording && !data.warningConfigured) throw new HdhError('warning_required');
   const hosts = [...new Set(data.hosts)];
   await withActor(actor, async (tx) => {
     const reason = data.reason ? { reason: data.reason } : {};
     if (data.recording !== current.recording) {
       await writeSettingTx(tx, RECORDING_SETTING, data.recording, { audit: false });
-      await writeAudit(tx, { action: 'channel.recording_changed', objectType: 'setting', objectId: RECORDING_SETTING, diff: { on: data.recording, ...reason } });
+      await writeAudit(tx, { action: 'channel.recording_changed', objectType: 'setting', objectId: RECORDING_SETTING, diff: { on: data.recording, ...reason, ...(data.recording ? { warningConfigured: true } : {}) } });
     }
     if (data.transcription !== current.transcription) {
       await writeSettingTx(tx, TRANSCRIPTION_SETTING, data.transcription, { audit: false });

@@ -10,6 +10,7 @@ import { createSiteChatAccountTx } from '@/modules/hdh/core/accounts';
 import { markSpamTx, visitorIpHash } from '@/modules/hdh/core/visitor';
 import { type AnswerDeps, offeredParts } from '@/modules/hdk/api/answer';
 import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
+import { chatMinute } from '@/modules/hdt/api/chat';
 import { bindTicket, listUnidentified, markNotClient } from '@/modules/hdt/api/unidentified';
 import { siteVisitors } from '@/modules/hdh/api/visitor-staff';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
@@ -163,6 +164,16 @@ test('C-I2 и C-T14: посетитель видит только своё об�
   expect((await stream(nb, b)).status).toBe(200);
   // До передачи потока нет вовсе.
   expect((await stream(na, await start('Третий'))).status).toBe(401);
+});
+
+test('чат посетителя не зависит от настройки "чат включён" (решение 0304): у "Неопознанных" она выключена, чат живой', async () => {
+  const token = await start();
+  const { number } = await visitorHandoff(token);
+  await chatMinute({ type: 'system', job: 'chat.tick' });
+  const row = (await pools.root.query(`select mode from hdt_tickets where number = $1`, [number])).rows[0];
+  expect(row.mode).toBe('live');
+  expect(await ask(token, 'Я ещё здесь')).toEqual({ bot: null });
+  expect(await visitorView(token, {})).toMatchObject({ state: 'staff', number });
 });
 
 test('после передачи: сообщение сотруднику без ответа бота; привязка и "не клиент" завершают разговор', async () => {

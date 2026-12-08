@@ -45,6 +45,22 @@ export async function useMockContextKeys(): Promise<string> {
   return key;
 }
 
+/**
+ * Чат с поддержкой включён компании сервера mock (решение 0304): по умолчанию он выключен всем организациям, а
+ * вкладку "Чат" виджет показывает по ответу обмена токена. Строка организации создаётся заранее, если её ещё нет:
+ * первый обмен токена или вход находят её по паре "сервер и идентификатор компании". AI-обработка новой строки как
+ * у организации из первого входа: по настройке ai.new_org_default, без неё выключена.
+ */
+export async function enableChatForCompany(companyId: string, companyName: string): Promise<void> {
+  await dbRows(
+    `insert into hdu_organizations (server_id, external_company_id, name, is_chat_enabled, is_ai_enabled)
+     select server_id, $1, $2, true, coalesce((select (value #>> '{}')::boolean from hdc_settings where code = 'ai.new_org_default'), false)
+       from hdu_servers where code = 'mock'
+     on conflict (server_id, external_company_id) do update set is_chat_enabled = true`,
+    [companyId, companyName],
+  );
+}
+
 /** Новый человек Smartup в ACME Trade на каждый тест: пределы частоты считаются по пользователю. */
 export function widgetPersona(): Record<string, string> {
   return { sub: uniqueSub(), name: 'Виджет Тестов', company_id: '501', company_name: 'ACME Trade' };

@@ -2,7 +2,7 @@ import 'server-only';
 import type { SystemActor } from '@/db/with-actor';
 import { getTelegramBot } from '@/modules/hdn/api';
 import { telegramAdapter } from '../adapters/telegram';
-import { newWebhookKey, saveTelegramAccountTx, telegramAccount } from '../core/accounts';
+import { newWebhookKey, refuseTelegramConnectTx, saveTelegramAccountTx, telegramAccount } from '../core/accounts';
 import { insertInboundOnce } from '../core/receive';
 
 // Модуль hdh, слой api: проверка на тестовом боте без вебхука (веха C1; ответ владельца 0262, пункт 2). Команда hub
@@ -34,14 +34,19 @@ export async function pollTelegramOnce(accountId: string, offset: number, timeou
 }
 
 /**
- * Команда hub telegram:connect: новый ключ вебхука подключённого бота (смена адреса портала). Бот ещё не подключён
- * администратором: false.
+ * Команда hub telegram:connect: новый ключ вебхука подключённого бота (смена адреса портала). not_connected: бот ещё
+ * не подключён администратором. privacy_off: режим приватности бота в группах выключен (веха CA, CH-55): вебхук не
+ * меняется, отказ в журнале аудита.
  */
-export async function reconnectTelegramFromConsole(hubUrl: string): Promise<boolean> {
-  if (!(await telegramAccount(SYSTEM))) return false;
+export async function reconnectTelegramFromConsole(hubUrl: string): Promise<'connected' | 'not_connected' | 'privacy_off'> {
+  if (!(await telegramAccount(SYSTEM))) return 'not_connected';
   const bot = getTelegramBot();
-  const { username } = await bot.getMe();
+  const { username, canReadAllGroupMessages } = await bot.getMe({ fresh: true });
+  if (canReadAllGroupMessages === true) {
+    await refuseTelegramConnectTx(SYSTEM, { username, reason: 'privacy_off' });
+    return 'privacy_off';
+  }
   const webhookKey = newWebhookKey();
   await bot.setWebhook(`${hubUrl}/api/webhooks/channels/${webhookKey}`);
-  return (await saveTelegramAccountTx(SYSTEM, { username, webhookKey })) !== null;
+  return (await saveTelegramAccountTx(SYSTEM, { username, webhookKey })) !== null ? 'connected' : 'not_connected';
 }

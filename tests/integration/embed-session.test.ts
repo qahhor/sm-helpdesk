@@ -158,6 +158,17 @@ test('токен контекста облака меняется на токе�
   expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'client.embed_session'`)).rows[0].n).toBe(1);
 });
 
+test('ответ обмена говорит, включён ли чат организации: по нему виджет показывает вкладку "Чат" (решение 0304)', async () => {
+  await setup();
+  const first = (await (await exchange(await contextToken())).json()) as { chatEnabled: unknown };
+  expect(first.chatEnabled).toBe(false);
+  await pools.root.query(
+    `update hdu_organizations set is_chat_enabled = true where external_company_id = '501' and server_id = (select server_id from hdu_servers where code = 'cloud')`,
+  );
+  const renewed = (await (await exchange(await contextToken())).json()) as { chatEnabled: unknown };
+  expect(renewed.chatEnabled).toBe(true);
+});
+
 test('чужая подпись, alg none, подмена HS256 открытым ключом и чужой алгоритм отклоняются', async () => {
   const { secret } = await setup();
   await expectRejected(await exchange(await contextToken({ key: otherKey.privateKey })));

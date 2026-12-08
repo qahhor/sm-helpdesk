@@ -12,47 +12,55 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { Tabs } from '@/ui/components/Tabs';
 import { settingsNav } from '../sections';
 import { connectSiteChatAction, connectTelegramAction, setChannelStatusAction } from './actions';
 import { TelephonySection } from './TelephonySection';
 import { WhatsAppSection } from './WhatsAppSection';
 import { CreateTestChannel } from './CreateTestChannel';
 import { GroupsSection } from './GroupsSection';
+import { RecordingSection } from './RecordingSection';
+import { channelTabsFor, channelsTabOf } from './tabs';
 import { channelGroups } from '@/modules/hdh/api/groups';
 
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
 // "Настройки > Каналы" (ТЗ 19.14, CH-20; веха C0): аккаунты каналов, их состояние, последний приём и сообщений за
 // 30 дней. Включает и выключает администратор. Клиентский бот Telegram подключается кнопкой (веха C1, решение 1),
-// WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production.
+// WhatsApp и чат в вехах C5 и C3; заглушка канала только вне production. Вкладки по видам каналов (план U1, решение 8;
+// решение 0305): вкладка в адресе (tab), после действия открывается та же вкладка по коду итога или ошибки (tabs.ts);
+// данные читаются только для открытой вкладки. Сотрудник поддержки видит одну вкладку групп, полоса вкладок скрыта.
 
 const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing']);
-// Итоги телефонии показывает раздел "Телефония" рядом с формой (проверка C6). Итог и ошибки записи и расшифровки
-// (done=recording, at=recording) показывает сам раздел "Запись и расшифровка" у якоря #pbx-recording (проверка C7, И5).
+// Итоги телефонии показывает вкладка "Телефония" рядом с формой (проверка C6). Итог и ошибки записи и расшифровки
+// (done=recording, at=recording) показывает вкладка "Запись разговоров" у якоря #pbx-recording (проверка C7, И5).
 const PBX_DONE = new Set(['pbx', 'extension']);
-const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required']);
+const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'warning_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
-const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable']);
+const GROUP_ERRORS = new Set(['group_unavailable', 'group_forbidden', 'group_bot_admin']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
   const t = await getTranslations('agent');
   const c = await getTranslations('agent.settings.channels');
   const d = await getDates();
-  const { done, error: rawError, group, gq, confirm, at } = await searchParams;
+  const params = await searchParams;
+  const { done, error: rawError, group, gq, confirm, at } = params;
+  const tab = channelsTabOf(params, isAdmin);
   const recordingError = at === 'recording' && rawError && (ERRORS.has(rawError) || PBX_ERRORS.has(rawError)) ? c(`errors.${rawError}`) : null;
   const error = at === 'recording' ? undefined : rawError;
   const recording = { done: done === 'recording' ? c('done.recording') : null, error: recordingError };
-  const { accounts, testChannel, telegram, siteChat } = isAdmin
-    ? await channelAccounts(staff)
-    : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false }, siteChat: { connected: false } };
-  const groups = await channelGroups(staff);
+  const { accounts, testChannel, telegram, siteChat } =
+    isAdmin && (tab === 'accounts' || tab === 'telegram' || tab === 'site')
+      ? await channelAccounts(staff)
+      : { accounts: [], testChannel: false, telegram: { enabled: false, connected: false }, siteChat: { connected: false } };
+  const groups = tab === 'groups' ? await channelGroups(staff) : [];
   // Выключение канала идёт через подтверждение (аудит 06.12.2026, Н1): параметр confirm с аккаунтом канала.
-  const disabling = typeof confirm === 'string' ? (accounts.find((account) => account.accountId === confirm && account.status === 'active') ?? null) : null;
+  const disabling = tab === 'accounts' && typeof confirm === 'string' ? (accounts.find((account) => account.accountId === confirm && account.status === 'active') ?? null) : null;
   return (
     <>
       <PageHeader
@@ -61,9 +69,10 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
         breadcrumbsLabel={t('breadcrumbs')}
       />
       <SettingsLayout {...await settingsNav('channels')}>
+        {isAdmin && <p className="text-secondary-foreground">{c('intro')}</p>}
+        <Tabs label={c('tabs.label')} items={channelTabsFor(isAdmin).map((key) => ({ key, href: `/agent/settings/channels?tab=${key}`, label: c(`tabs.${key}`) }))} current={tab} />
         {done && DONE.has(done) && <Alert tone="success">{c(`done.${done}`)}</Alert>}
         {error && ERRORS.has(error) && <Alert tone="danger">{c(`errors.${error}`)}</Alert>}
-        {isAdmin && <p className="text-secondary-foreground">{c('intro')}</p>}
         {disabling && (
           <Card data-channel-confirm="">
             <CardContent className="flex flex-col gap-3 pt-6">
@@ -84,7 +93,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             </CardContent>
           </Card>
         )}
-        {isAdmin && (
+        {tab === 'telegram' && (
         <Card data-telegram-connect="">
           <CardContent className="flex flex-col gap-3 pt-6">
             <h2 className="text-base font-semibold">{c('telegram.title')}</h2>
@@ -102,11 +111,10 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
           </CardContent>
         </Card>
         )}
-        {isAdmin && <WhatsAppSection staff={staff} />}
-        {isAdmin && (
-          <TelephonySection staff={staff} done={done && PBX_DONE.has(done) ? c(`done.${done}`) : null} error={error && PBX_ERRORS.has(error) ? c(`errors.${error}`) : null} recording={recording} />
-        )}
-        {isAdmin && (
+        {tab === 'whatsapp' && <WhatsAppSection staff={staff} />}
+        {tab === 'telephony' && <TelephonySection staff={staff} done={done && PBX_DONE.has(done) ? c(`done.${done}`) : null} error={error && PBX_ERRORS.has(error) ? c(`errors.${error}`) : null} />}
+        {tab === 'recording' && <RecordingSection staff={staff} done={recording.done} error={recording.error} />}
+        {tab === 'site' && (
           <Card data-site-chat-connect="">
             <CardContent className="flex flex-col gap-3 pt-6">
               <h2 className="text-base font-semibold">{c('site.title')}</h2>
@@ -123,15 +131,17 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             </CardContent>
           </Card>
         )}
-        <GroupsSection
-          staff={staff}
-          groups={groups}
-          picking={typeof group === 'string' ? group : null}
-          query={typeof gq === 'string' ? gq.slice(0, 100) : ''}
-          {...(done && GROUP_DONE.has(done) ? { done } : {})}
-          {...(error && GROUP_ERRORS.has(error) ? { error } : {})}
-        />
-        {!isAdmin ? null : accounts.length === 0 ? (
+        {tab === 'groups' && (
+          <GroupsSection
+            staff={staff}
+            groups={groups}
+            picking={typeof group === 'string' ? group : null}
+            query={typeof gq === 'string' ? gq.slice(0, 100) : ''}
+            {...(done && GROUP_DONE.has(done) ? { done } : {})}
+            {...(error && GROUP_ERRORS.has(error) ? { error } : {})}
+          />
+        )}
+        {tab !== 'accounts' ? null : accounts.length === 0 ? (
           <Card>
             <EmptyState title={c('emptyTitle')} text={c('emptyText')} />
           </Card>
@@ -183,7 +193,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             </table>
           </Card>
         )}
-        {testChannel && (
+        {tab === 'accounts' && testChannel && (
           <Card>
             <CardContent className="pt-6">
               <CreateTestChannel

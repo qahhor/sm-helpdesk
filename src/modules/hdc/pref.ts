@@ -33,6 +33,8 @@ export const AUDIT_ACTIONS = [
   'org.ai_disabled',
   // Дата окончания договора в карточке организации (ТЗ 14.6; волна 7, T2).
   'org.contract_end_set',
+  // Чат с поддержкой включён или выключен организации (решение 0304): было и стало.
+  'org.chat_changed',
   'member.joined',
   'member.role_changed',
   'member.state_changed',
@@ -80,6 +82,10 @@ export const AUDIT_ACTIONS = [
   'channel.group_linked',
   'channel.group_unlinked',
   'channel.group_changed',
+  // Отказ подключить бота с выключенным режимом приватности и отказ привязать группу, где у бота права администратора
+  // (веха CA, CH-55, решение 0312). Токена бота в журнале нет.
+  'channel.connect_refused',
+  'channel.group_refused',
   // Телефония (веха C6, решение 0271): внутренний номер сотрудника задан или снят; звонок отмечен "не клиент";
   // звонок из обращения запрошен у АТС. Номеров телефонов в журнале нет.
   'channel.extension_set',

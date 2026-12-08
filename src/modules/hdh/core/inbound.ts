@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type ClientActor, type SystemActor, withActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
@@ -44,6 +44,8 @@ import {
   CHOICE_PREFIX,
   COMMANDS,
   DEFLECT_PREFIX,
+  DELIVERY_REF_ATTEMPTS,
+  DELIVERY_REF_RETRY_MS,
   FORWARD_PREFIX,
   FORWARD_WAIT_MS,
   GUIDED_KINDS,
@@ -99,11 +101,20 @@ export { insertInboundOnce } from './receive';
  */
 export async function requeueStaleInbound(system: SystemActor, now: Date): Promise<number> {
   const before = new Date(now.getTime() - 5 * 60_000);
+  // Состояние доставки, ждущее ссылки на сообщение (веха CA, решение 0312): повтор через 30 секунд после приёма.
+  const refBefore = new Date(now.getTime() - DELIVERY_REF_RETRY_MS);
   const rows = await withActor(system, (tx) =>
     tx
       .select({ inboundId: channelInbound.inboundId })
       .from(channelInbound)
-      .where(and(isNull(channelInbound.processedOn), isNull(channelInbound.result), lt(channelInbound.receivedOn, before), lt(channelInbound.attempts, INBOUND_MAX_ATTEMPTS + 1)))
+      .where(
+        and(
+          isNull(channelInbound.processedOn),
+          isNull(channelInbound.result),
+          lt(channelInbound.attempts, INBOUND_MAX_ATTEMPTS + 1),
+          or(lt(channelInbound.receivedOn, before), and(sql`${channelInbound.raw} ->> ${WAIT_REF} = 'true'`, lt(channelInbound.receivedOn, refBefore))),
+        ),
+      )
       .limit(200),
   );
   for (const row of rows) await enqueue('channel.inbound', { inboundId: row.inboundId });
@@ -136,7 +147,19 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   if (!account || !adapter || !ev || !isMessaging(account.kind)) return finishRow(system, row, 'ignored');
   const messaging = { ...account, kind: account.kind };
   if (ev.kind === 'delivery') {
-    await applyDelivery(system, row, messaging, ev);
+    const applied = await applyDelivery(system, row, messaging, ev);
+    // Ссылки на сообщение ещё нет (19.20 "нарушенный порядок"; решение 0312): строка остаётся неразобранной с пометкой,
+    // обход каналов разберёт её снова. Итог delivery: событие принято, применение отложено.
+    if (!applied && row.attempts < DELIVERY_REF_ATTEMPTS) {
+      await withActor(system, (tx) =>
+        tx
+          .update(channelInbound)
+          .set({ raw: sql`${channelInbound.raw} || ${JSON.stringify({ [WAIT_REF]: true })}::jsonb` })
+          .where(and(eq(channelInbound.inboundId, row.inboundId), isNull(channelInbound.processedOn))),
+      );
+      return 'delivery';
+    }
+    if (!applied) logEvent('info', 'channel.delivery_without_ref', { inboundId: row.inboundId, accountId: row.accountId, attempts: row.attempts });
     return finishRow(system, row, 'delivery');
   }
   // Событие старше суток по времени канала (C-T2): повтор старого события ничего не создаёт.
@@ -407,9 +430,16 @@ async function finish(
 
 // --- Отметки доставки (CH-17) ---
 
-async function applyDelivery(system: SystemActor, row: Row, account: ChannelAccount, ev: InboundEvent): Promise<void> {
+/** Пометка в сыром событии: состояние доставки ждёт ссылки на сообщение (решение 0312). */
+const WAIT_REF = 'waitRef';
+
+/**
+ * Состояние доставки к исходящему сообщению по ссылке (CH-17). Итог false: ссылки на сообщение ещё нет (порядок событий
+ * нарушен, решение 0312) или сообщение не из обращения. Учёт платного сообщения идёт в любом случае один раз.
+ */
+async function applyDelivery(system: SystemActor, row: Row, account: ChannelAccount, ev: InboundEvent): Promise<boolean> {
   const delivery = ev.delivery;
-  if (!delivery) return;
+  if (!delivery) return true;
   // Окно закрылось между отправкой и доставкой (WhatsApp 131047 в состоянии failed): ответ ждёт окна, как при отказе
   // в ответ на отправку, и клиенту уходит шаблон "есть ответ".
   const windowClosed = account.kind === 'whatsapp_number' && delivery.status === 'failed' && delivery.reason === '131047';
@@ -429,14 +459,16 @@ async function applyDelivery(system: SystemActor, row: Row, account: ChannelAcco
         )
         .limit(1)
     )[0];
-    if (!ref?.outboxId) return null;
+    if (!ref?.outboxId) return 'no_ref' as const;
     const row = windowClosed ? await waitThreadReplyTx(tx, ref.outboxId) : null;
     if (row) return { row, thread: { threadId: ref.threadId, lastInboundOn: ref.lastInboundOn, userId: ref.userId } };
     await markThreadDeliveryTx(tx, ref.outboxId, delivery.status, delivery.reason);
     return null;
   });
-  if (waiting) await askForWindow(waiting.row, waiting.thread);
-  if (waiting) await wakeOutbox();
+  if (waiting && waiting !== 'no_ref') {
+    await askForWindow(waiting.row, waiting.thread);
+    await wakeOutbox();
+  }
   // Платное доставленное сообщение WhatsApp (веха C5, CH-34): учёт и предупреждение администратору на 80% и 100%.
   // Только сообщения этого номера (чужие отсеяны при приёме). Событие доставки одно на сообщение (ключ приёма).
   if (account.kind === 'whatsapp_number' && delivery.status === 'delivered' && delivery.billable === true) {
@@ -444,6 +476,7 @@ async function applyDelivery(system: SystemActor, row: Row, account: ChannelAcco
     await countBillable(system, row.inboundId, account.accountId, delivery.category ?? 'unknown', now);
     await alertSpend(system, account.accountId, now);
   }
+  return waiting !== 'no_ref';
 }
 
 /**

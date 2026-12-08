@@ -44,6 +44,34 @@ test('кнопки выбора уходят как кнопки с данным
   expect(fetch.mock.calls.filter((call) => String(call[0]).endsWith('/getMe'))).toHaveLength(1);
 });
 
+test('getMe отдаёт идентификатор бота и режим приватности в группах; fresh запрашивает снова (веха CA, CH-55)', async () => {
+  let privacyOff = true;
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ ok: true, result: { id: 4242, is_bot: true, username: 'hub_bot', can_read_all_group_messages: privacyOff } })));
+  const bot = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org', fetch });
+  expect(await bot.getMe()).toEqual({ username: 'hub_bot', id: 4242, canReadAllGroupMessages: true });
+  privacyOff = false;
+  // Без fresh: запомненный ответ (имя бота для ссылок нужно часто).
+  expect(await bot.getMe()).toEqual({ username: 'hub_bot', id: 4242, canReadAllGroupMessages: true });
+  // Подключение и ежедневная проверка спрашивают Telegram заново.
+  expect(await bot.getMe({ fresh: true })).toEqual({ username: 'hub_bot', id: 4242, canReadAllGroupMessages: false });
+  expect(fetch.mock.calls.filter((call) => String(call[0]).endsWith('/getMe'))).toHaveLength(2);
+});
+
+test('getChatMember: статус бота в группе, неизвестный статус и сбой дают ошибку без токена (веха CA, CH-55)', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ ok: true, result: { status: 'administrator', user: { id: 4242 } } })));
+  const bot = createTelegramBot({ token: '1:secret-token', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org', fetch });
+  expect(await bot.getChatMember!('-1001', 4242)).toEqual({ status: 'administrator' });
+  const [url, init] = fetch.mock.calls[0] as unknown as [string, Init];
+  expect(url).toBe('https://api.telegram.org/bot1:secret-token/getChatMember');
+  expect(JSON.parse(init.body)).toEqual({ chat_id: '-1001', user_id: 4242 });
+  const odd = createTelegramBot({ token: '1:secret-token', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org', fetch: vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify({ ok: true, result: { status: 'owner' } }))) });
+  await expect(odd.getChatMember!('-1001', 4242)).rejects.toMatchObject({ name: 'TelegramError' });
+  const gone = createTelegramBot({ token: '1:secret-token', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org', fetch: vi.fn<typeof globalThis.fetch>(async () => new Response('{"ok":false,"description":"chat not found"}', { status: 400 })) });
+  const error = await gone.getChatMember!('-1001', 4242).catch((e: Error) => e);
+  expect(error).toMatchObject({ name: 'TelegramError', status: 400 });
+  expect(String((error as Error).message)).not.toContain('secret-token');
+});
+
 test('вебхук ставится с секретом и только нужными видами событий', async () => {
   const fetch = okFetch();
   const bot = createTelegramBot({ token: '1:t', secret: 's'.repeat(32), apiUrl: 'https://api.telegram.org', fetch });

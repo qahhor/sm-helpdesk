@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import type { FullConfig } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { keepStoredStaffSessionsActive } from './helpers/staff';
-import { HOST } from './helpers/widget';
+import { enableChatForCompany, HOST } from './helpers/widget';
 
 // Перед браузерными тестами база должна быть готова: /api/ready проверяет её.
 // Сценарий поднимает базу из compose.yaml, создаёт роли и применяет миграции.
@@ -20,6 +20,11 @@ export default async function globalSetup(config: FullConfig) {
   // U-I8): раньше их включали отдельные тесты и не выключали, и состав страниц редактора и формы "Новая статья" в
   // проверках других файлов зависел от порядка. Модель в прогоне только заглушка (AI_STUB=1).
   await dbRows(`insert into hdc_settings (code, value) values ('kb.ai_authoring_enabled', 'true'::jsonb) on conflict (code) do update set value = excluded.value`);
+  // Чат с поддержкой по умолчанию выключен всем организациям (решение 0304). Общим клиентам ACME Trade (Алишер,
+  // персона виджета) и Globex (Тимур) его включают до первого теста: на них идут проверки шапки, главной и виджета.
+  // Выключенный чат проверяет org-chat-enabled.spec.ts на своей организации.
+  await enableChatForCompany('501', 'ACME Trade');
+  await enableChatForCompany('502', 'Globex');
   await waitForEmbedOrigins(config.projects[0]?.use.baseURL ?? 'http://localhost:3100');
   // Срок бездействия сотрудника 30 минут (план M9, решение 8): сохранённые сессии ролей живут весь прогон.
   keepStoredStaffSessionsActive();

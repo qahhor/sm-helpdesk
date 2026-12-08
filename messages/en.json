@@ -976,7 +976,9 @@
         "newRequest": "Create a request",
         "held": "This message failed to send more than 6 hours ago. Check the text and send it if you still need it.",
         "send": "Send"
-      }
+      },
+      "disabled": "Chat with support is not yet available for your organization. Describe your question in a request, and support will answer there.",
+      "disabledAction": "Create a request"
     },
     "menu": {
       "channels": "Contact channels"
@@ -1142,7 +1144,9 @@
         "contractCleared": "The contract end date is cleared.",
         "anonymized": "The account is anonymized.",
         "phoneSaved": "The phone number is saved.",
-        "phoneCleared": "The phone number is removed."
+        "phoneCleared": "The phone number is removed.",
+        "chatEnabled": "Chat with support is on.",
+        "chatDisabled": "Chat with support is off."
       },
       "settingsTitle": "Organization settings",
       "categoryLabel": "Client category",
@@ -1217,7 +1221,16 @@
       "confirmRoleTextAdmin": "An organization administrator sees all its requests, including private ones, and invites and disables members.",
       "confirmRoleTextUser": "The member will no longer see colleagues' private requests or manage the organization's members.",
       "confirmRoleAdmin": "Make administrator",
-      "confirmRoleUser": "Remove rights"
+      "confirmRoleUser": "Remove rights",
+      "chat": {
+        "title": "Chat with support",
+        "on": "on",
+        "off": "off",
+        "enableHint": "Chat is off: the organization's clients create requests. Once it is on, \"Chat with support\" appears in the client area and the Smartup widget.",
+        "disableHint": "The organization's clients write to the chat from the client area and the Smartup widget. Once it is off, open chats become regular requests and clients reply in them.",
+        "enable": "Turn chat on",
+        "disable": "Turn chat off"
+      }
     },
     "settings": {
       "title": "Settings",
@@ -1651,7 +1664,8 @@
             "domain_removed": "Organization email domain removed",
             "ai_consent_recorded": "AI processing consent recorded",
             "ai_disabled": "AI processing turned off for the organization",
-            "contract_end_set": "Contract end date changed"
+            "contract_end_set": "Contract end date changed",
+            "chat_changed": "Chat with support turned on or off"
           },
           "member": {
             "joined": "Member added",
@@ -1976,7 +1990,9 @@
             "group_changed": "Bot language in a group changed",
             "extension_set": "Staff extension set",
             "recording_changed": "Call recording turned on or off",
-            "transcription_changed": "Machine transcription turned on or off"
+            "transcription_changed": "Machine transcription turned on or off",
+            "connect_refused": "Telegram bot connection refused: privacy mode is off",
+            "group_refused": "Telegram group link refused: the bot has admin rights"
           },
           "audit": {
             "exported": "Audit log exported to CSV"
@@ -3217,6 +3233,16 @@
       "channels": {
         "title": "Channels",
         "intro": "Channels customers use to contact support. A disabled channel creates no requests and replies with a link to the portal. WhatsApp and chat appear here once connected.",
+        "tabs": {
+          "label": "Channel types",
+          "accounts": "All channels",
+          "telegram": "Telegram bot",
+          "groups": "Telegram groups",
+          "whatsapp": "WhatsApp",
+          "site": "Website chat",
+          "telephony": "Telephony",
+          "recording": "Call recording"
+        },
         "emptyTitle": "No channels connected",
         "emptyText": "Customers write through the portal, the widget and email.",
         "listLabel": "Contact channels",
@@ -3266,7 +3292,9 @@
           "whatsapp_unavailable": "WhatsApp did not respond. Try again later.",
           "pbx_off": "The PBX is not connected.",
           "extension_taken": "This extension already belongs to another staff member.",
-          "reason_required": "Enter the basis: number and date of the lawyer's opinion."
+          "reason_required": "Enter the basis: number and date of the lawyer's opinion.",
+          "warning_required": "Confirm that the recording notice is set up in the PBX: recording is not turned on without it.",
+          "telegram_privacy_off": "The bot is not connected: its group privacy mode is off, so it would read every group message. Open @BotFather, send /setprivacy, choose the bot and press Enable. Then connect the bot again."
         },
         "test": {
           "title": "Channel stub",
@@ -3334,7 +3362,8 @@
           },
           "errors": {
             "group_unavailable": "The group is already linked, the bot was removed from it, or the organization does not fit. Refresh the page.",
-            "group_forbidden": "Support staff and the administrator link groups."
+            "group_forbidden": "Support staff and the administrator link groups.",
+            "group_bot_admin": "The group is not linked: the bot has admin rights in this group. Remove them in the group settings in Telegram and try again."
           }
         },
         "confirmDisableTitle": "Turn off channel {name}?",
@@ -3441,9 +3470,16 @@
             "hostsHint": "Comma-separated host names the PBX serves recordings from, besides the PBX domain. Listening opens only on these hosts.",
             "save": "Save"
           },
-          "recordingWarning": {}
+          "recordingWarning": {
+            "label": "The recording notice is set up in the PBX",
+            "hint": "Required to turn recording on: the client hears the notice at the start of the call. Greeting text in three languages: channel launch checklist, section 7."
+          }
         },
-        "privacy": {}
+        "privacy": {
+          "accountOff": "Daily check: the bot privacy mode is off, so it can read every group message. Turn the mode on in @BotFather (/setprivacy, Enable). Intake from groups is not stopped.",
+          "groupsAdmin": "Daily check: the bot has admin rights in groups ({count}). Remove them in the settings of those groups.",
+          "checkedOn": "Last check: {date}."
+        }
       },
       "groups": {
         "team": "Team",
@@ -4259,7 +4295,19 @@
       },
       "phoneMatched": "Number matched, identity not confirmed",
       "voiceTranscript": "Transcript",
-      "channelIcon": {},
+      "channelIcon": {
+        "label": "Channel: {channel}",
+        "portal": "portal",
+        "widget_web": "website widget",
+        "widget_mobile": "mobile app widget",
+        "email": "email",
+        "telegram": "Telegram",
+        "whatsapp": "WhatsApp",
+        "chat": "chat",
+        "phone": "phone",
+        "staff": "staff on behalf of the client",
+        "test": "channel stub"
+      },
       "info": {
         "inn": "TIN",
         "server": "Server",
@@ -8662,7 +8710,7 @@
         "connect": "The group \"{title}\" is waiting to be linked to an organization. Open the channels screen and choose the organization. Support staff or the administrator can link the group.",
         "connectButton": "Open the channels screen",
         "connectSent": "The link to connect this group is sent to a private chat with the bot. If it is not there, open the chat with the bot, press Start and send /connect again.",
-        "linked": "This chat is connected to Smartup support for the organization {org}. To create a request, reply to a message with {command} or mention the bot.",
+        "linked": "This chat is connected to Smartup support for the organization {org}. To create a request, reply to a message with {command} or mention the bot. Smartup support writes here only from this bot.",
         "unlinked": "This chat is disconnected from Smartup support. Replies to requests from this chat will no longer come here; you can read them in the portal.",
         "resolved": "Request SUP-{number} is resolved.",
         "closed": "Request SUP-{number} is closed.",

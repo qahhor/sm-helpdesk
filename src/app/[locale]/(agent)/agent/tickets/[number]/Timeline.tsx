@@ -192,7 +192,7 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
               {entry.isNew && <StatusLabel tone="blue">{t('ticket.new')}</StatusLabel>}
               {entry.undelivered && <StatusLabel tone="danger">{t('ticket.undelivered')}</StatusLabel>}
               {/* Значок канала (CH-53) и состояние доставки ответа в канал (CH-17). */}
-              {entry.channel && <ChannelIcon kind={entry.channel} label={t('ticket.channelIcon.label', { channel: t(`ticket.channelIcon.${entry.channel}`) })} />}
+              {entry.channel && <ChannelIcon kind={entry.channel} name={t(`ticket.channelIcon.${entry.channel}`)} label={t('ticket.channelIcon.label', { channel: t(`ticket.channelIcon.${entry.channel}`) })} />}
               {entry.delivery && (
                 <span data-delivery={entry.delivery.status}>
                   <StatusLabel tone={DELIVERY_TONE[entry.delivery.status] ?? 'gray'}>

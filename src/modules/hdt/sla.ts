@@ -139,11 +139,18 @@ export function staffReturn(now: Date, cal: Calendar): { day: ReturnDay; at: Dat
   if (cal === '24x7') return null;
   const at = nextWorkStart(now, cal);
   if (!at) return null;
-  const from = localParts(now.getTime(), cal.timeZone);
-  const to = localParts(at.getTime(), cal.timeZone);
+  return { day: returnDayIn(now, at, cal.timeZone), at };
+}
+
+/**
+ * День момента at относительно now по местной дате пояса timeZone: сегодня, завтра, день недели в пределах недели или
+ * дата. Кабинет клиента зовёт её с поясом клиента (решение 0313): тот же момент в другом поясе может быть другим днём.
+ */
+export function returnDayIn(now: Date, at: Date, timeZone: string): ReturnDay {
+  const from = localParts(now.getTime(), timeZone);
+  const to = localParts(at.getTime(), timeZone);
   const days = Math.round((Date.UTC(to.y, to.m - 1, to.d) - Date.UTC(from.y, from.m - 1, from.d)) / DAY);
-  const day: ReturnDay = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 7 ? WEEKDAY_KEYS[weekdayOf(to)] : 'date';
-  return { day, at };
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 7 ? WEEKDAY_KEYS[weekdayOf(to)] : 'date';
 }
 
 /** Прибавляет рабочие дни: то же время суток через N рабочих дней, вне графика того дня к его концу. */

@@ -269,6 +269,22 @@ test('ежедневная проверка: режим приватности �
   expect(alerts()).toHaveLength(2);
 });
 
+test('ежедневная проверка укладывается в срок задачи: после предела времени группы не опрашиваются, пометки прежние, итог частичный', async () => {
+  const account = await telegramAccountRow();
+  const groupThread = async (chat: number, botAdmin: boolean) =>
+    (await pools.root.query(`insert into hdh_threads (account_id, external_id, kind, settings) values ($1, $2, 'group', $3) returning thread_id`, [account.accountId, String(chat), JSON.stringify({ title: 'Клиент + Smartup', botAdmin })])).rows[0].thread_id as string;
+  const stale = await groupThread(-9_200_001, true);
+  await groupThread(-9_200_002, false);
+  const botAdminOf = async (threadId: string) => (await pools.root.query(`select settings from hdh_threads where thread_id = $1`, [threadId])).rows[0].settings.botAdmin;
+  // Предел исчерпан до первой группы: Telegram о группах не спрашивают, пометки прежние, проверка записана.
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date(), 0)).toMatchObject({ adminGroups: 1, unchecked: 2 });
+  expect(await botAdminOf(stale)).toBe(true);
+  expect((await pools.root.query(`select config from hdh_accounts where account_id = $1`, [account.accountId])).rows[0].config).toHaveProperty('privacyCheckedOn');
+  // Обычный проход опрашивает все группы: устаревшая пометка снята.
+  expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date())).toMatchObject({ status: 'ok', adminGroups: 0, unchecked: 0 });
+  expect(await botAdminOf(stale)).toBe(false);
+});
+
 test('ежедневная проверка: Telegram не ответил - проверка не падает и пометок не меняет; бот выключен - проверки нет', async () => {
   expect(await checkTelegramPrivacy(CHANNEL_SYSTEM, new Date())).toMatchObject({ status: 'skipped' });
   const account = await telegramAccountRow();

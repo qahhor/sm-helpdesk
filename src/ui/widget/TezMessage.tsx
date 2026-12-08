@@ -27,20 +27,20 @@ export type TezAi = { actionable: boolean; canResolve: boolean } & (
 );
 export type TezFeedback = { messageId: string; choice: 'helped' | 'not_helped' | 'need_staff' | 'pick'; articleId?: string };
 
-export function TezMessage({ messageId, ai, createdOn, timeZone, busy, onFeedback }: { messageId: string; ai: TezAi; createdOn: string; timeZone: string; busy: boolean; onFeedback(feedback: TezFeedback): void }) {
+export function TezMessage({ messageId, ai, createdOn, busy, onFeedback }: { messageId: string; ai: TezAi; createdOn: string; busy: boolean; onFeedback(feedback: TezFeedback): void }) {
   const w = useWidget();
   const l = w.labels;
   const text = (key: string) => l[`tez.${key}`] ?? '';
   const locale = isLocale(w.locale) ? w.locale : DEFAULT_LOCALE;
-  // Тот же вид даты, что на портале (решение 0194): время сообщения в поясе устройства клиента (веха CA, FR-I18N-08;
-  // решение 0313), срок в поясе календаря поддержки (FR-SLA-08).
+  // Тот же вид даты, что на портале (решение 0194): время сообщения и срок в поясе устройства клиента (веха CA,
+  // FR-I18N-08; решение 0313). Срок считается по календарю поддержки (FR-SLA-08), меняется только показ момента.
   const device = useDeviceTimeZone();
   const when = formatDateTime(new Date(createdOn), locale, device);
   const due = (p: { dueOn: string | null; startOn: string | null }, prefix: 'handoff' | 'ack') =>
     p.startOn
-      ? fill(text(`${prefix}.dueStart`), { day: formatWeekday(new Date(p.startOn), locale, timeZone), time: formatTime(new Date(p.startOn), locale, timeZone) })
+      ? fill(text(`${prefix}.dueStart`), { day: formatWeekday(new Date(p.startOn), locale, device), time: formatTime(new Date(p.startOn), locale, device) })
       : p.dueOn
-        ? fill(text(`${prefix}.due`), { when: formatDateTime(new Date(p.dueOn), locale, timeZone) })
+        ? fill(text(`${prefix}.due`), { when: formatDateTime(new Date(p.dueOn), locale, device) })
         : null;
 
   // Подтверждение без помощника (FR-AI-15): без знака Теза и подписи.

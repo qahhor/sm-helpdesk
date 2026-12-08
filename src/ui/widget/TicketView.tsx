@@ -15,6 +15,7 @@ import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { handOverUnsent, UnsentNotice, useUnsent } from '@/ui/chat/unsent';
 import { draftKey } from '@/ui/drafts';
+import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
 import { unsentWidgetLabels } from './unsent-labels';
@@ -47,6 +48,8 @@ type Ticket = {
 /** chat: экран вкладки "Чат" (веха C3): обновление по сигналам потока, полоса чата, "клиент печатает". */
 export function TicketView({ number, accept, maxFiles, chat = false }: { number: number; accept: string; maxFiles: number; chat?: boolean }) {
   const w = useWidget();
+  // Срок ответа в полосе чата в поясе устройства клиента, как время сообщений (решение 0313).
+  const device = useDeviceTimeZone();
   const l = w.labels;
   const [ticket, setTicket] = useState<Ticket | null | 'missing'>(null);
   const [body, setBody] = useState('');
@@ -212,7 +215,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
         <ChatBar
           number={ticket.number}
           locale={(w.locale === 'uz' || w.locale === 'en' ? w.locale : 'ru')}
-          timeZone={ticket.timeZone}
+          timeZone={device}
           request={chatRequest}
           headers={headers}
           labels={{
@@ -234,7 +237,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
           {ticket.messages.map((m) =>
             // Вид Теза только у сообщения с автором ai и данными ответа: из данных проекции, а не из текста.
             m.authorType === 'ai' && m.ai ? (
-              <TezMessage key={m.messageId} messageId={m.messageId} ai={m.ai} createdOn={m.createdOn} timeZone={ticket.timeZone} busy={busy} onFeedback={(feedback) => void act({ action: 'ai_feedback', ...feedback })} />
+              <TezMessage key={m.messageId} messageId={m.messageId} ai={m.ai} createdOn={m.createdOn} busy={busy} onFeedback={(feedback) => void act({ action: 'ai_feedback', ...feedback })} />
             ) : (
             <div key={m.messageId} className="flex flex-col gap-1 rounded-card border border-border bg-card p-3" data-author={m.authorType}>
               <p className="text-sm font-semibold">

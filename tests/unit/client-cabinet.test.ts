@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { staffReturn, TASHKENT_DEFAULT, type WorkCalendar } from '@/modules/hdt/sla';
+import { returnDayIn, staffReturn, TASHKENT_DEFAULT, type WorkCalendar } from '@/modules/hdt/sla';
 import { CLIENT_NAV, clientMenuLinks, hintsView, isActive } from '@/ui/shell/client/nav-config';
 
 // Кабинет клиента U1-2б (план U1, решения 4 и 10; решения 0297 и 0302): меню "Главная, Обращения, Справка, Идеи",
@@ -61,6 +61,16 @@ test('праздники подряд: день недели, а через не
   expect(staffReturn(at('2026-11-28 18:00'), holidays)).toEqual({ day: 'wed', at: at('2026-12-02 08:00') });
   const long: WorkCalendar = { ...TASHKENT_DEFAULT, holidays: ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'] };
   expect(staffReturn(at('2026-11-28 18:00'), long)).toEqual({ day: 'date', at: at('2026-12-07 08:00') });
+});
+
+test('день "сотрудник ответит" в поясе клиента: тот же момент из Нью-Йорка уже "завтра", а не "в понедельник" (решение 0313)', () => {
+  // Суббота 28.11 18:00 по Ташкенту, начало работы понедельник 30.11 08:00 по Ташкенту.
+  const now = at('2026-11-28 18:00');
+  const start = at('2026-11-30 08:00');
+  expect(returnDayIn(now, start, 'Asia/Tashkent')).toBe('mon');
+  // В Нью-Йорке это суббота 08:00 и воскресенье 22:00.
+  expect(returnDayIn(now, start, 'America/New_York')).toBe('tomorrow');
+  expect(returnDayIn(now, now, 'Europe/Berlin')).toBe('today');
 });
 
 test('круглосуточная работа: текста "вне рабочего времени" нет', () => {

@@ -18,15 +18,22 @@ CREATE POLICY hdc_settings_owner_migrate ON hdc_settings FOR ALL TO hub_owner
   USING (code = 'retention.client_data_enabled')
   WITH CHECK (code = 'retention.client_data_enabled');
 
-INSERT INTO hdc_settings (code, value) VALUES ('retention.client_data_enabled', 'true'::jsonb)
-  ON CONFLICT (code) DO UPDATE SET value = excluded.value;
-
 CREATE POLICY hdc_audit_log_owner_migrate ON hdc_audit_log FOR INSERT TO hub_owner
   WITH CHECK (actor_type = 'system' AND actor_id IS NULL AND action = 'settings.changed' AND object_id = 'retention.client_data_enabled');
 
+-- Прежнее значение (нет строки: null; администратор мог заранее поставить false) читается до записи и попадает в diff
+-- строки журнала (from): все части одного оператора видят один снимок, поэтому prev видит значение до вставки.
+WITH prev AS (
+  SELECT value FROM hdc_settings WHERE code = 'retention.client_data_enabled'
+), upsert AS (
+  INSERT INTO hdc_settings (code, value) VALUES ('retention.client_data_enabled', 'true'::jsonb)
+    ON CONFLICT (code) DO UPDATE SET value = excluded.value
+  RETURNING code
+)
 INSERT INTO hdc_audit_log (actor_type, actor_id, action, object_type, object_id, diff)
-VALUES ('system', NULL, 'settings.changed', 'setting', 'retention.client_data_enabled',
-        jsonb_build_object('on', true, 'migration', '0292', 'reason', 'решение 0296, ответ 7'));
+SELECT 'system', NULL, 'settings.changed', 'setting', upsert.code,
+       jsonb_build_object('on', true, 'from', (SELECT value FROM prev), 'migration', '0292', 'reason', 'решение 0296, ответ 7')
+FROM upsert;
 
 DROP POLICY hdc_audit_log_owner_migrate ON hdc_audit_log;
 DROP POLICY hdc_settings_owner_migrate ON hdc_settings;

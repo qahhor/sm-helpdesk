@@ -672,8 +672,8 @@
       "cycles": {
         "link": "Monthly selection",
         "title": "Monthly selection",
-        "intro": "On the 1st of each month at 09:00 Tashkent time, the five ideas with the most votes enter the shortlist, and the Smartup team picks the idea of the month. If the team picks an idea other than the leader, it explains why.",
-        "countdown": "{month} selection: {days, plural, one {# day left} other {# days left}}, starts {date} Tashkent time.",
+        "intro": "On the 1st of each month, the five ideas with the most votes enter the shortlist, and the Smartup team picks the idea of the month. If the team picks an idea other than the leader, it explains why. The start of the next selection is shown below.",
+        "countdown": "{month} selection: {days, plural, one {# day left} other {# days left}}, starts {date}.",
         "archiveTitle": "Past selections",
         "archiveEmpty": "No selections yet",
         "archiveEmptyText": "The first selection takes place on the 1st of next month.",
@@ -2652,7 +2652,7 @@
         },
         "builtinBlock": {
           "title": "Built into the portal",
-          "intro": "These rules always work and are not changed here. The periods come from the settings, the link leads to where they are changed.",
+          "intro": "These rules always work and are not changed here. The reminder and auto-close periods come from the settings, the link leads to where they are changed. The highlight share before a deadline is fixed; the response and resolution targets themselves are set in \"Targets and working hours\".",
           "days": "{days, plural, one {# working day} other {# working days}}",
           "change": "Change the period",
           "changeOf": "Change the period: {name}",
@@ -2673,7 +2673,7 @@
             },
             "slaSoon": {
               "name": "Highlight before the deadline",
-              "text": "The request is highlighted in the queue when less than {percent}% of the working time of the deadline is left before the response or resolution deadline."
+              "text": "A request is highlighted in the queue when less than {percent}% of its working time is left before the response or resolution deadline."
             }
           }
         }
@@ -3357,7 +3357,8 @@
           "errors": {
             "group_unavailable": "The group is already linked, the bot was removed from it, or the organization does not fit. Refresh the page.",
             "group_forbidden": "Support staff and the administrator link groups.",
-            "group_bot_admin": "The group is not linked: the bot has admin rights in this group. Remove them in the group settings in Telegram and try again."
+            "group_bot_admin": "The group is not linked: the bot has admin rights in this group. Remove them in the group settings in Telegram and try again.",
+            "group_telegram_unavailable": "The group is not linked: Telegram did not answer whether the bot has admin rights in the group. Try again in a few minutes."
           }
         },
         "confirmDisableTitle": "Turn off channel {name}?",
@@ -8181,7 +8182,7 @@
       "whatsapp_spend": "Smartup Hub: WhatsApp monthly spend reached {count}% of the limit. At 100% WhatsApp stops sending messages, clients get emails. Limit: Settings, Channels.",
       "channel_inbound_failed": "Smartup Hub: channel messages that could not be processed after all attempts: {count}. They did not reach any request; the events are saved. See the on-call runbook.",
       "telegram_backlog": "Smartup Hub: Telegram cannot deliver client messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook.",
-      "telegram_privacy": "Smartup Hub: the Telegram bot can read more in groups than the portal needs, issues: {count} (privacy mode is off or the bot became a group admin). Intake from groups is not stopped. See \"Settings > Channels\" and the on-call runbook.",
+      "telegram_privacy": "Smartup Hub: the Telegram bot can read more in groups than the portal needs, issues: {count} (privacy mode is off or the bot became a group admin). Intake from groups is not stopped. Mark: Settings, Channels. What to do: the on-call runbook.",
       "pbx_silent": "Smartup Hub: no events from the PBX for {minutes} min during working hours. Calls may not reach the portal. Check OnlinePBX and the webhook, see the on-call runbook."
     },
     "tez": {

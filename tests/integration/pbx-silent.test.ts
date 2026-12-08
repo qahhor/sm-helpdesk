@@ -1,6 +1,8 @@
 import { beforeEach, expect, test } from 'vitest';
+import { setChannelStatus } from '@/modules/hdh/api/accounts';
 import { checkPbxSilence, requeueStaleInbound } from '@/modules/hdh/api/jobs';
 import { opsAlertText } from '@/modules/hdn/api/ops';
+import { staffCtx, staffWithRole } from './helpers/auth';
 import { CHANNEL_SYSTEM } from './helpers/channels';
 import { pools } from './helpers/db';
 import { inboundPerTest } from './helpers/inbound';
@@ -83,16 +85,33 @@ test('pbx_silent: первое событие после тишины снима
 
 test('pbx_silent: ежеминутный обход каналов проверяет тишину АТС', async () => {
   const account = await pbxAccount();
-  // Обход идёт по текущему времени: последнее событие два рабочих дня назад даёт больше 30 рабочих минут в любой момент
-  // рабочего времени. Вне рабочего времени сигнала нет: проверяется только, что обход не падает.
-  await lastEventAt(account.accountId, new Date(Date.now() - 3 * 86_400_000));
-  await requeueStaleInbound(CHANNEL_SYSTEM, new Date());
-  const bySweep = alerts().length;
-  expect(bySweep).toBeLessThanOrEqual(1);
-  // Сигнал обхода (если был) отмечен на ту же тишину: проверка в ближайший будний полдень его не повторяет.
-  const noon = [1, 2, 3, 4].map((d) => tashkent(`${new Date(Date.now() + 5 * 3_600_000 + d * 86_400_000).toISOString().slice(0, 10)}T12:00`)).find((t) => {
-    const day = new Date(t.getTime() + 5 * 3_600_000).getUTCDay();
-    return day >= 1 && day <= 5;
-  })!;
-  expect(await checkPbxSilence(CHANNEL_SYSTEM, noon)).toBe(bySweep === 1 ? 'quiet' : 'alerted');
+  // Обход в рабочее время (среда, 12:00 по Ташкенту), последнее событие в 09:00: три рабочих часа тишины. Сигнал
+  // приходит ровно один раз и только от обхода (без вызова проверки тишины в обходе сигнала нет).
+  await lastEventAt(account.accountId, tashkent('2026-12-09T09:00'));
+  await requeueStaleInbound(CHANNEL_SYSTEM, tashkent('2026-12-09T12:00'));
+  expect(alerts()).toHaveLength(1);
+  // Следующий обход в ту же тишину сигнал не повторяет.
+  await requeueStaleInbound(CHANNEL_SYSTEM, tashkent('2026-12-09T12:01'));
+  expect(alerts()).toHaveLength(1);
+});
+
+test('pbx_silent: после повторного включения АТС тишина считается от включения, а не от последнего события', async () => {
+  const admin = staffCtx(await staffWithRole('admin'));
+  const account = await pbxAccount();
+  await lastEventAt(account.accountId, tashkent('2026-12-09T09:00'));
+  // Включение кнопкой "Включить" записывает время включения в настройки аккаунта.
+  expect(await setChannelStatus(admin, { accountId: account.accountId, status: 'disabled' })).toBe(true);
+  const before = Date.now();
+  expect(await setChannelStatus(admin, { accountId: account.accountId, status: 'active' })).toBe(true);
+  const config = (await pools.root.query(`select config from hdh_accounts where account_id = $1`, [account.accountId])).rows[0].config as Record<string, unknown>;
+  expect(Date.parse(String(config.enabledOn))).toBeGreaterThanOrEqual(before - 1000);
+  // АТС выключали с утра и включили в 11:50: в 12:00 тишина 10 минут, сигнала нет; в 12:21 уже 31 минута.
+  await pools.root.query(`update hdh_accounts set config = config || jsonb_build_object('enabledOn', $2::text) where account_id = $1`, [account.accountId, tashkent('2026-12-09T11:50').toISOString()]);
+  expect(await checkPbxSilence(CHANNEL_SYSTEM, tashkent('2026-12-09T12:00'))).toBe('ok');
+  expect(alerts()).toEqual([]);
+  expect(await checkPbxSilence(CHANNEL_SYSTEM, tashkent('2026-12-09T12:21'))).toBe('alerted');
+  expect(alerts()).toHaveLength(1);
+  // Событие после включения снова становится точкой отсчёта.
+  await lastEventAt(account.accountId, tashkent('2026-12-09T13:00'));
+  expect(await checkPbxSilence(CHANNEL_SYSTEM, tashkent('2026-12-09T13:20'))).toBe('ok');
 });

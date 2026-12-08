@@ -1,9 +1,10 @@
 // Ложный Telegram Bot API для разработки и браузерных тестов (задача 16, решение 0018). Только локально.
 //
 // Принимает POST /bot<токен>/<метод> для методов getMe, sendMessage, sendDocument, setWebhook, deleteWebhook,
-// setMyCommands, answerCallbackQuery, getFile, getUpdates (веха C1), запоминает отправленные сообщения и отдаёт их по
-// адресу GET /__sent (DELETE /__sent очищает список). Файл любого идентификатора отдаётся маленькой картинкой JPEG по
-// адресу GET /file/bot<токен>/<путь>.
+// setMyCommands, answerCallbackQuery, getFile, getUpdates (веха C1), getWebhookInfo (веха C7: ежеминутная проверка
+// очереди Telegram; адрес из setWebhook, очередь пустая, ошибок доставки нет), запоминает отправленные сообщения и
+// отдаёт их по адресу GET /__sent (DELETE /__sent очищает список). Файл любого идентификатора отдаётся маленькой
+// картинкой JPEG по адресу GET /file/bot<токен>/<путь>.
 // Портал направляют сюда переменной TELEGRAM_API_URL=http://localhost:3192 (только на localhost).
 //
 // Запуск: pnpm dev:telegram
@@ -21,6 +22,8 @@ export function startMockTelegram(port = MOCK_TELEGRAM_PORT) {
   /** @type {SentMessage[]} */
   const sent = [];
   let messageId = 0;
+  /** Адрес вебхука из последнего setWebhook (deleteWebhook очищает): его отдаёт getWebhookInfo. */
+  let webhookUrl = '';
   const json = (/** @type {import('node:http').ServerResponse} */ res, /** @type {number} */ status, /** @type {unknown} */ body) => {
     res.writeHead(status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(body));
@@ -63,7 +66,13 @@ export function startMockTelegram(port = MOCK_TELEGRAM_PORT) {
           sent.push({ chat_id: String(data.chat_id), text: String(data.text), reply_markup: data.reply_markup });
           return json(res, 200, { ok: true, result: { message_id: ++messageId } });
         case 'setWebhook':
+          webhookUrl = typeof data.url === 'string' ? data.url : '';
+          return json(res, 200, { ok: true, result: true });
         case 'deleteWebhook':
+          webhookUrl = '';
+          return json(res, 200, { ok: true, result: true });
+        case 'getWebhookInfo':
+          return json(res, 200, { ok: true, result: { url: webhookUrl, has_custom_certificate: false, pending_update_count: 0 } });
         case 'setMyCommands':
         case 'answerCallbackQuery':
           return json(res, 200, { ok: true, result: true });

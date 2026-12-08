@@ -18,6 +18,7 @@ export {
   releaseWaitingTx,
   threadNoticeSinceTx,
   type ThreadItem,
+  threadDeliveryChangedSinceTx,
   threadDeliveryStates,
   undeliveredMessages,
   waitThreadReplyTx,

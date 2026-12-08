@@ -3,7 +3,8 @@ import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { scriptTestChannel, testChannelSent } from '@/modules/hdh/testing';
 import { dispatchOutbox, threadDeliveryStates } from '@/modules/hdn/api/outbox';
 import { getAgentTicket, postStaffMessage } from '@/modules/hdt/api';
-import { ensureOrg, staffCtx, staffWithRole, verifiedClientFixture } from './helpers/auth';
+import { liveChangedSince } from '@/modules/hdt/api/live';
+import { clientCtx, ensureOrg, staffCtx, staffWithRole, verifiedClientFixture } from './helpers/auth';
 import { channelsPerTest, deliver, linkTestIdentity, outboxOf, testAccount, ticketsOfThread, uid } from './helpers/channels';
 import { pools } from './helpers/db';
 
@@ -140,4 +141,59 @@ test('по умолчанию канал последнего сообщения
   expect(fromChannel.defaultThreadId).toBe(c.threadId);
   const fromPortal = await replyChannelChoice(c.staff.actor, { ticketId: c.ticket.ticket_id, authorId: c.client.userId, lastClientFromChannel: false });
   expect(fromPortal.defaultThreadId).toBeNull();
+});
+
+// --- Проверка браузерного прогона 08.12.2026 (полный прогон после C7 и U1) ---
+
+test('запасной опрос страницы обращения видит отметку доставки ответа в канал у сотрудника; клиенту это не изменение (CH-17, решение 0280)', async () => {
+  // Поток событий отказан пределом три потока на сотрудника: страница спрашивает "изменилось ли после показа". Отметка
+  // "доставлено" меняет только строку очереди, без сообщения и события: проверка её не видела, отметка не появлялась.
+  const c = await conversation();
+  await reply(c, 'Перезапустите службу печати');
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  const externalId = testChannelSent().at(-1)?.externalMessageId as string;
+  const since = new Date(Date.now() + 1000);
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  expect(await liveChangedSince(c.staff.actor, c.ticket.ticket_id, since)).toBe(false);
+  await deliver(c.account, { chat: c.chat, delivery: { messageId: externalId, status: 'delivered' } });
+  expect(await liveChangedSince(c.staff.actor, c.ticket.ticket_id, since)).toBe(true);
+  // Отметки доставки клиенту не показываются (поток тоже шлёт их только сотрудникам).
+  expect(await liveChangedSince((await clientCtx(c.client)).actor, c.ticket.ticket_id, since)).toBe(false);
+});
+
+test('ответ в канал не ждёт волну писем: строки диалогов берутся из очереди первыми', async () => {
+  // Прогон 08.12.2026: в 09:00 по Ташкенту у сотни обращений разом наступило нарушение срока, в очередь встали 3900
+  // писем staff_breach, и сообщения бота и ответы в Telegram ждали их по сроку попытки дольше 30 секунд.
+  const c = await conversation();
+  await pools.root.query(
+    `insert into hdn_outbox (channel, recipient_kind, recipient_user_id, template, payload, locale, next_attempt_on)
+     select 'email', 'user', $1, 'staff_breach', jsonb_build_object('template', 'staff_breach', 'url', '/agent/tickets/SUP-1', 'kind', 'first_response', 'title', 'Волна', 'number', 1), 'ru', now() - interval '1 minute'
+       from generate_series(1, 60)`,
+    [c.staff.user.id],
+  );
+  try {
+    await reply(c, 'Ответ во время волны писем');
+    const before = testChannelSent().length;
+    // Запуск успевает одну строку: ею должен быть ответ в канал, а не письмо, вставшее в очередь раньше.
+    let checks = 0;
+    await dispatchOutbox(OUTBOX, new Date(), box.provider, null, { concurrency: 1, stopped: () => ++checks > 2 });
+    expect(testChannelSent().slice(before).map((s) => s.out.text)).toEqual(['Ответ во время волны писем']);
+  } finally {
+    await pools.root.query(`delete from hdn_outbox where template = 'staff_breach' and recipient_user_id = $1`, [c.staff.user.id]);
+  }
+});
+
+test('строка, записанная после начала запуска отправки, уходит в этом же запуске, а не следующим', async () => {
+  // Запуск отправки идёт до 50 секунд, пока в очереди есть строки. Строка, записанная после его начала, раньше ждала
+  // конца запуска: срок попытки сравнивался со временем начала.
+  const c = await conversation();
+  const started = new Date(Date.now() - 30_000);
+  await reply(c, 'Ответ во время запуска');
+  const before = testChannelSent().length;
+  await dispatchOutbox(OUTBOX, started, box.provider);
+  expect(testChannelSent().slice(before).map((s) => s.out.text)).toEqual(['Ответ во время запуска']);
+  // Отметка отправки не раньше записи строки (время приложения с точностью до миллисекунды).
+  const [row] = await replies(c);
+  const times = (await pools.root.query(`select sent_on >= date_trunc('milliseconds', created_on) as ok from hdn_outbox where outbox_id = $1`, [row?.outbox_id])).rows[0];
+  expect(times).toEqual({ ok: true });
 });

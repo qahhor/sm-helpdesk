@@ -1,6 +1,7 @@
 import 'server-only';
 import { and, eq, gt, sql } from 'drizzle-orm';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
+import { threadDeliveryChangedSinceTx } from '@/modules/hdn/api/outbox';
 import { ticketEvents, ticketMessages, tickets } from '../schema';
 import { parseNumber } from '../util';
 
@@ -23,14 +24,17 @@ export async function liveTicketVisible(actor: ClientActor | StaffActor, ticketI
 
 /**
  * Обращение изменилось после показа страницы (веха C0, проверка C0): новое сообщение или событие истории, видимые
- * актору. Изменение между показом страницы и открытием потока иначе терялось бы. modified_on строки обращения не
- * смотрится: его меняют и служебные отметки сроков, страница перечитывалась бы сразу после каждого открытия.
+ * актору, а у сотрудника ещё смена состояния доставки ответа в канал (поток шлёт её только сотрудникам). Изменение
+ * между показом страницы и открытием потока иначе терялось бы. modified_on строки обращения не смотрится: его меняют и
+ * служебные отметки сроков, страница перечитывалась бы сразу после каждого открытия.
  */
 export async function liveChangedSince(actor: ClientActor | StaffActor, ticketId: string, since: Date): Promise<boolean> {
   return withActor(actor, async (tx) => {
     const message = await tx.select({ id: ticketMessages.messageId }).from(ticketMessages).where(and(eq(ticketMessages.ticketId, ticketId), gt(ticketMessages.createdOn, since))).limit(1);
     if (message.length > 0) return true;
     const event = await tx.select({ n: sql<number>`1` }).from(ticketEvents).where(and(eq(ticketEvents.ticketId, ticketId), gt(ticketEvents.createdOn, since))).limit(1);
-    return event.length > 0;
+    if (event.length > 0) return true;
+    // Отметка "доставлено" без потока (предел потоков, прокси) иначе не появлялась бы (проверка 08.12.2026).
+    return actor.type === 'staff' && (await threadDeliveryChangedSinceTx(tx, ticketId, since));
   });
 }

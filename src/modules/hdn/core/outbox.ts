@@ -432,7 +432,10 @@ export async function dispatchOutbox(
   let email: EmailProvider | undefined = provider;
 
   while (!done()) {
-    const claimed = await claimBatch(actor, now);
+    // Срок попытки сравнивается с текущим временем, а не с началом запуска: запуск идёт до 50 секунд, и строка,
+    // записанная после его начала (ответ в канал во время волны писем), иначе ждала бы конца запуска (проверка
+    // 08.12.2026). Время запуска из будущего (повторы в тестах) остаётся как есть.
+    const claimed = await claimBatch(actor, now, new Date(Math.max(now.getTime(), Date.now())));
     if (claimed.length === 0) break;
     email ??= await getEmailProvider();
     const mailer = email;
@@ -466,10 +469,13 @@ export async function dispatchOutbox(
 }
 
 /**
- * Захват пачки: строки помечаются попыткой и сроком захвата, другой запуск их не возьмёт. Срок сравнивается с концом
- * миллисекунды now: время в базе точнее, и строка, записанная в ту же миллисекунду, иначе ждала бы следующего запуска.
+ * Захват пачки: строки помечаются попыткой и сроком захвата, другой запуск их не возьмёт. Срок попытки сравнивается с
+ * концом миллисекунды eligibleAt: время в базе точнее, и строка, записанная в ту же миллисекунду, иначе ждала бы
+ * следующего запуска. Строки диалогов каналов берутся первыми (проверка 08.12.2026): клиент ждёт ответа бота или
+ * сотрудника в мессенджере, а волна писем сотрудникам (нарушение сроков сотни обращений в начале рабочего дня) иначе
+ * держала их по сроку попытки дольше 30 секунд.
  */
-async function claimBatch(actor: SystemActor, now: Date): Promise<Row[]> {
+async function claimBatch(actor: SystemActor, now: Date, eligibleAt: Date): Promise<Row[]> {
   return withActor(actor, async (tx) => {
     const rows = await tx
       .select()
@@ -477,7 +483,7 @@ async function claimBatch(actor: SystemActor, now: Date): Promise<Row[]> {
       .where(
         and(
           eq(outbox.status, 'queued'),
-          lt(outbox.nextAttemptOn, new Date(now.getTime() + 1)),
+          lt(outbox.nextAttemptOn, new Date(eligibleAt.getTime() + 1)),
           // Диалог канала (веха C0, решение 12): строка не берётся, пока в её диалоге ждёт более ранняя (в том числе
           // захваченная другим запуском или ждущая повтора). Так сообщения одного диалога не уходят вперемешку.
           sql`(${outbox.threadId} is null or not exists (
@@ -486,7 +492,7 @@ async function claimBatch(actor: SystemActor, now: Date): Promise<Row[]> {
               and (earlier.created_on, earlier.outbox_id) < (${outbox.createdOn}, ${outbox.outboxId})))`,
         ),
       )
-      .orderBy(asc(outbox.nextAttemptOn))
+      .orderBy(sql`${outbox.threadId} is null`, asc(outbox.nextAttemptOn))
       .limit(BATCH)
       .for('update', { skipLocked: true });
     if (rows.length === 0) return [];
@@ -515,7 +521,8 @@ async function sendRow(actor: SystemActor, now: Date, row: Row, email: EmailProv
       result.sent++;
       const marked = await tx
         .update(outbox)
-        .set({ status: 'sent', externalId: outcome.externalId, recipient: outcome.recipient, sentOn: now, lastError: null })
+        // Не раньше записи строки: строку, записанную после начала запуска, запуск тоже отправляет.
+        .set({ status: 'sent', externalId: outcome.externalId, recipient: outcome.recipient, sentOn: row.createdOn > now ? row.createdOn : now, lastError: null })
         .where(queuedRow)
         .returning({ outboxId: outbox.outboxId });
       // Ответ на наше письмо без адреса ответа найдёт обращение по In-Reply-To (решение 20, итоговая проверка M4).
@@ -619,6 +626,20 @@ export async function waitThreadReplyTx(tx: Tx, outboxId: string): Promise<{ tic
     .where(and(eq(outbox.outboxId, outboxId), eq(outbox.recipientKind, 'thread'), eq(outbox.template, 'channel_reply'), inArray(outbox.status, ['queued', 'sent'])))
     .returning({ ticketId: outbox.ticketId, messageId: outbox.messageId, locale: outbox.locale });
   return row ?? null;
+}
+
+/**
+ * Состояние доставки ответа в канал по обращению сменилось после since (CH-17): отправлено, доставлено, прочитано, не
+ * доставлено, ждёт окна. Для проверки запасного опроса страницы сотрудника (решение 0280): отметка доставки меняет только
+ * строку очереди, без сообщения и события. Строка, которая ещё ждёт отправки (захват и повтор меняют её), не в счёт.
+ */
+export async function threadDeliveryChangedSinceTx(tx: Tx, ticketId: string, since: Date): Promise<boolean> {
+  const rows = await tx
+    .select({ outboxId: outbox.outboxId })
+    .from(outbox)
+    .where(and(eq(outbox.ticketId, ticketId), eq(outbox.recipientKind, 'thread'), ne(outbox.status, 'queued'), gt(outbox.modifiedOn, since)))
+    .limit(1);
+  return rows.length > 0;
 }
 
 /** Состояние доставки ответов в канал по сообщениям обращения (CH-17): для ленты сотрудника, под его актором. */

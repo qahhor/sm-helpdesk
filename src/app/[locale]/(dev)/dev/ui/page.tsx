@@ -396,9 +396,13 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
               close: t('common.close'),
             }}
           />
-          <SaveBar status={t('dev.samples.unsaved')}>
-            <Button>{t('agent.settings.sla.save')}</Button>
-          </SaveBar>
+          {/* Полоса закреплена внизу экрана (sticky) и в общем блоке поднималась поверх кнопки подтверждения, пока блок
+              ниже края экрана (снимок витрины). В своей обёртке ей некуда сдвигаться. */}
+          <div>
+            <SaveBar status={t('dev.samples.unsaved')}>
+              <Button>{t('agent.settings.sla.save')}</Button>
+            </SaveBar>
+          </div>
         </div>
       ),
     },

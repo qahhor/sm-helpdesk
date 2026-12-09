@@ -12,6 +12,9 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export const HUMAN_STAFF_ROLES = ['agent_l1', 'agent_l2', 'care', 'product', 'admin'] as const;
 export type HumanStaffRole = (typeof HUMAN_STAFF_ROLES)[number];
 
+/** Кто ведёт организации клиентов, их участников и приглашения (FR-ID-13, FR-ADM-02). */
+export const ORG_MANAGER_ROLES = ['care', 'admin'] as const;
+
 /**
  * Откуда членство: вход через Smartup, приглашение администратора клиента, приглашение сотрудника,
  * письмо с неизвестного адреса (гость, входа не даёт).

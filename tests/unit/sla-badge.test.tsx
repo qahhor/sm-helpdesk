@@ -32,3 +32,14 @@ test('ночью и в выходной до срока в начале рабо
   // Обращение воскресенья 22:00 со сроком в понедельник 08:00: до срока 0 рабочих минут, срок ещё впереди.
   expect(slaLabelKey(0, false)).toEqual({ key: 'workStart', value: 0 });
 });
+
+test('срок был нарушен (аудит 06.12.2026, С3): красная подпись нарушения и рядом новый срок', () => {
+  const html = renderToStaticMarkup(<SlaBadge phase="calm" label="3 ч" wasBreached="срок был нарушен" />);
+  expect(html).toContain('data-sla="calm"');
+  expect(html).toContain('data-sla-was-breached=""');
+  expect(html).toContain('bg-destructive-bg');
+  expect(html).toContain('срок был нарушен');
+  expect(html).toContain('3 ч');
+  // Без признака подписи нарушения нет.
+  expect(renderToStaticMarkup(<SlaBadge phase="calm" label="3 ч" />)).not.toContain('data-sla-was-breached');
+});

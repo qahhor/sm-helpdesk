@@ -8,6 +8,8 @@ import {
   isHduError,
   requireStaffActor,
   resetStaffByMail,
+  resendStaffInvitation,
+  revokeStaffInvitation,
   setStaffState,
   type StaffContext,
 } from '@/modules/hdu/api';
@@ -19,7 +21,7 @@ import { setMaxLiveChats } from '@/modules/hdt/api/availability';
 // администратора) проверяет модуль. Итог показывается кодом в адресе страницы.
 
 
-async function run(action: (staff: StaffContext, locale: string) => Promise<string>): Promise<never> {
+async function run(action: (staff: StaffContext, locale: string) => Promise<string>, opts: { notFound?: string } = {}): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const locale = await getLocale();
   const page = `/${locale}/agent/settings/staff`;
@@ -28,7 +30,8 @@ async function run(action: (staff: StaffContext, locale: string) => Promise<stri
     done = await action(staff, locale);
   } catch (error) {
     if (!isHduError(error)) throw error;
-    redirect(`${page}?error=${STAFF_PAGE_ERRORS.has(error.code) ? error.code : 'invalid_input'}`);
+    const code = error.code === 'not_found' && opts.notFound ? opts.notFound : error.code;
+    redirect(`${page}?error=${STAFF_PAGE_ERRORS.has(code) ? code : 'invalid_input'}`);
   }
   redirect(`${page}?done=${done}`);
 }
@@ -71,6 +74,25 @@ export async function setStaffStateAction(formData: FormData): Promise<void> {
 /** Сброс пароля и второго фактора после подтверждения: ссылка уходит сотруднику письмом. */
 export async function resetStaffAction(formData: FormData): Promise<void> {
   await run(async (staff, locale) => ((await resetStaffByMail(staff, { userId: formData.get('userId'), locale })).mailSent ? 'reset' : 'resetNoMail'));
+}
+
+/** Повторная отправка приглашения (аудит 06.12.2026, Н5, решение 0318): новая ссылка письмом, прежняя не работает. */
+export async function resendInvitationAction(formData: FormData): Promise<void> {
+  await run(
+    async (staff, locale) => ((await resendStaffInvitation(staff, { invitationId: formData.get('invitationId'), locale })).mailSent ? 'invitationResent' : 'invitationResentNoMail'),
+    { notFound: 'invitation_gone' },
+  );
+}
+
+/** Отзыв приглашения после подтверждения: ссылка из письма перестаёт работать. */
+export async function revokeInvitationAction(formData: FormData): Promise<void> {
+  await run(
+    async (staff) => {
+      await revokeStaffInvitation(staff, { invitationId: formData.get('invitationId') });
+      return 'invitationRevoked';
+    },
+    { notFound: 'invitation_gone' },
+  );
 }
 
 /** Предел одновременных живых чатов сотрудника (веха C3, CH-38; план C3, решение 4): только администратор. */

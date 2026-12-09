@@ -1508,7 +1508,9 @@
           "blocked": "Staff member blocked, their sessions ended",
           "unblocked": "Staff member unblocked",
           "reset": "Access reset. The link is being emailed to the staff member. If the email does not arrive, reset access again.",
-          "maxChats": "Chats limit saved"
+          "maxChats": "Chats limit saved",
+          "invitationRevoked": "Invitation revoked, the link in the email no longer works",
+          "invitationResent": "A new invitation is being sent by email, the previous link no longer works"
         },
         "noMail": "Portal mail is not connected, the email was not sent. Issue the link with the console command: {command}",
         "errors": {
@@ -1517,7 +1519,8 @@
           "forbidden": "Not allowed: this is your own account.",
           "last_admin": "Not allowed: the portal would be left without an active administrator.",
           "not_found": "Staff member not found.",
-          "already_member": "This address already belongs to a staff member. Change their role or reset their access in the list below."
+          "already_member": "This address already belongs to a staff member. Change their role or reset their access in the list below.",
+          "invitation_gone": "The invitation was already accepted, revoked or has expired. The list is updated."
         },
         "reauth": "Sign in again",
         "manage": "Manage",
@@ -1525,7 +1528,44 @@
         "confirmRoleTitle": "Change the role of {name} from \"{from}\" to \"{to}\"?",
         "confirmRoleText": "The staff member's permissions change from their next action.",
         "confirmRoleAdmin": "A portal administrator manages staff, settings, channels and Smartup servers.",
-        "confirmRole": "Change role"
+        "confirmRole": "Change role",
+        "resend": "Send again",
+        "resendFor": "Send the invitation for {email} again",
+        "revoke": "Revoke",
+        "revokeFor": "Revoke the invitation for {email}",
+        "confirmRevokeTitle": "Revoke the invitation for {email}?",
+        "confirmRevokeText": "The link in the email will stop working. You can invite again at any time.",
+        "confirmRevoke": "Revoke invitation",
+        "matrix": {
+          "title": "What each role can do",
+          "region": "Permissions table",
+          "intro": "The table is built from the same rules the portal uses to check permissions. Change a role in the staff card.",
+          "capability": "Action",
+          "access": {
+            "yes": "Yes",
+            "read": "Read only",
+            "partial": "Partly",
+            "no": "No"
+          },
+          "rows": {
+            "tickets": "Replies to clients, ticket status and priority",
+            "development": "Sending to development and returning from the second line",
+            "liveChat": "Live chat on the line",
+            "knowledge": "Publishing knowledge base articles",
+            "problems": "Known problems and their broadcasts",
+            "announcements": "Announcements for clients",
+            "ideas": "Ideas board moderation",
+            "code": "Code findings on errors",
+            "organizations": "Client organizations, their members and invitations",
+            "metrics": "Metrics by organization and export",
+            "settings": "The \"Settings\" section",
+            "staff": "Staff, roles and invitations"
+          },
+          "notes": {
+            "leads": "Also line leads of any role.",
+            "channelsOnly": "Customer Care sees only the \"Channels\" section."
+          }
+        }
       },
       "audit": {
         "title": "Audit log",
@@ -3347,7 +3387,33 @@
           "reconnect": "Reconnect",
           "reconnectHint": "Reconnecting issues a new webhook address and sets the command menu again. Needed after the portal address changes.",
           "off": "The bot token is not set in the server settings. Set it, then connect the bot.",
-          "reconnectOf": "Reconnect Telegram"
+          "reconnectOf": "Reconnect Telegram",
+          "check": {
+            "run": "Check",
+            "hint": "Asks Telegram whether the bot responds and where messages go. Changes nothing.",
+            "title": "Check result",
+            "bot": "Bot",
+            "botOk": "responds, {name}",
+            "botDown": "Telegram did not respond",
+            "webhook": "Webhook",
+            "webhooks": {
+              "match": "set to the portal address",
+              "other": "set to another address",
+              "none": "not set",
+              "unknown": "Telegram did not respond"
+            },
+            "pending": "Waiting for delivery",
+            "lastError": "Last delivery error",
+            "noErrors": "none",
+            "privacy": "Group privacy mode",
+            "privacyOn": "on",
+            "privacyOff": "off: turn it on in BotFather",
+            "noneHint": "On a server with https, press \"Reconnect\". On a machine without https this is expected: the hub telegram:poll command fetches updates.",
+            "otherHint": "Client messages do not reach the portal. Press \"Reconnect\" to point the webhook back to the portal address.",
+            "off": "The bot token is not set in the server settings.",
+            "notConnected": "The bot is not connected yet.",
+            "failed": "The check failed, try again."
+          }
         },
         "groups": {
           "title": "Telegram: groups",
@@ -3594,7 +3660,8 @@
         "breached": "overdue",
         "workStart": "by start of workday",
         "none": "no deadline",
-        "paused": "paused"
+        "paused": "paused",
+        "wasBreached": "deadline was missed"
       },
       "prev": "Back",
       "next": "Next",

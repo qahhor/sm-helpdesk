@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { deleteFilter, listFilters, listQueue, nextInQueue, queueCounts, saveFilter } from '@/modules/hdt/api';
+import { deleteFilter, getAgentTicket, listFilters, listQueue, nextInQueue, queueCounts, saveFilter } from '@/modules/hdt/api';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -129,4 +129,26 @@ test('"Отправить и к следующему": следующее обр
   expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', q: `SUP-${mine[0]}`, afterNumber: mine[0] })).toBeNull();
   // Строка поиска короче предела не фильтрует: переход идёт по очереди без поиска, а не молча останавливается (решение 0255).
   expect(await nextInQueue(l1, { queue: 'mine', sort: 'updated', q: 'a', afterNumber: mine[0] })).toBe(mine[1]);
+});
+
+test('срок был нарушен (аудит 06.12.2026, С3): после понижения приоритета строка и обращение помнят нарушение, новый срок рядом', async () => {
+  const f = await seedTwoOrgs();
+  const t = f.tickets;
+  const l1 = staffCtx(f.l1);
+  // P1 нарушил срок первого ответа, затем понижен до P4: новый срок впереди, отметка нарушения осталась.
+  await set(t.aOrg.ticketId, `status = 'in_progress', priority = 'p4', first_response_breached_on = now() - interval '2 hours', first_response_due_on = now() + interval '3 days'`);
+  await set(t.aPrivate.ticketId, `status = 'in_progress', first_response_due_on = now() + interval '3 days'`);
+  const items = (await listQueue(l1, { queue: 'all' })).items;
+  const lowered = items.find((i) => i.number === t.aOrg.number);
+  const clean = items.find((i) => i.number === t.aPrivate.number);
+  expect(lowered).toMatchObject({ wasBreached: true, overdue: false });
+  expect(lowered?.slaPhase).not.toBe('breached');
+  expect(clean?.wasBreached).toBe(false);
+  // Очередь "Срок нарушен" и отчёт считают его так же.
+  expect(numbers((await listQueue(l1, { queue: 'breached' })).items)).toContain(t.aOrg.number);
+  expect((await getAgentTicket(l1, String(t.aOrg.number)))?.sla.wasBreached).toBe(true);
+  expect((await getAgentTicket(l1, String(t.aPrivate.number)))?.sla.wasBreached).toBe(false);
+  // У решённого признака нет: значок срока у него не показывается.
+  await set(t.aOrg.ticketId, `status = 'resolved'`);
+  expect((await listQueue(l1, { queue: 'all' })).items.find((i) => i.number === t.aOrg.number)?.wasBreached).toBe(false);
 });

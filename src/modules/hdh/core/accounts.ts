@@ -207,6 +207,22 @@ export async function telegramAccount(actor: SystemActor | StaffActor): Promise<
 }
 
 /**
+ * Адрес вебхука ведёт на подключённый аккаунт бота (кнопка "Проверить", решение 0318): ключ из адреса сверяется
+ * с хешем ключа аккаунта, сам ключ нигде не хранится и не возвращается.
+ */
+export async function telegramWebhookMatches(actor: SystemActor | StaffActor, key: string): Promise<boolean> {
+  if (!KEY_SHAPE.test(key)) return false;
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ accountId: channelAccounts.accountId })
+      .from(channelAccounts)
+      .where(and(eq(channelAccounts.kind, 'telegram_bot'), eq(channelAccounts.webhookKeyHash, webhookKeyHash(key))))
+      .limit(1),
+  );
+  return rows.length > 0;
+}
+
+/**
  * Включение и выключение аккаунта (CH-20). Состояние не изменилось или аккаунта нет: false. Включение пишет в настройки
  * аккаунта время enabledOn: от него считается тишина АТС (pbx_silent), а не от последнего события до выключения.
  */

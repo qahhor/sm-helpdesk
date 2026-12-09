@@ -5,7 +5,19 @@ import { getEnv } from '@/env';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
 import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
 import { testChannelEnabled } from '../adapters/test';
-import { type AccountRow, createSiteChatAccountTx, createTestAccountTx, createWhatsAppAccountTx, listAccounts, newWebhookKey, refuseTelegramConnectTx, saveTelegramAccountTx, setAccountStatusTx } from '../core/accounts';
+import {
+  type AccountRow,
+  createSiteChatAccountTx,
+  createTestAccountTx,
+  createWhatsAppAccountTx,
+  listAccounts,
+  newWebhookKey,
+  refuseTelegramConnectTx,
+  saveTelegramAccountTx,
+  setAccountStatusTx,
+  telegramAccount,
+  telegramWebhookMatches,
+} from '../core/accounts';
 import { telegramCommandMenus } from '../notice-text';
 import { HdhError } from '../error';
 import { ACCOUNT_STATUSES } from '../pref';
@@ -91,6 +103,51 @@ export async function connectTelegram(ctx: StaffContext): Promise<{ accountId: s
   return saved;
 }
 
+
+/**
+ * Итог кнопки "Проверить" (решение 0318). bot.ok false: Telegram не ответил на getMe. webhook: match вебхук стоит на
+ * адресе подключённого аккаунта; other на другом адресе; none вебхука нет (на машине без https обновления забирает
+ * hub telegram:poll, это не ошибка); unknown Telegram не ответил на getWebhookInfo.
+ */
+export type TelegramCheck = {
+  bot: { ok: true; username: string; privacyOff: boolean } | { ok: false };
+  webhook: 'match' | 'other' | 'none' | 'unknown';
+  pendingUpdateCount: number | null;
+  lastErrorDate: Date | null;
+};
+
+/**
+ * Проверка бота Telegram (аудит 06.12.2026, Н7, решение 0318): свежий getMe и getWebhookInfo. Только чтение: ничего
+ * не меняет и не пишет в журнал, поэтому свежий вход не нужен. Только администратор, бот должен быть подключён.
+ */
+export async function checkTelegram(ctx: StaffContext): Promise<TelegramCheck> {
+  requireAdmin(ctx);
+  const bot = getTelegramBot();
+  if (!bot.enabled) throw new HdhError('telegram_off');
+  if (!(await telegramAccount(ctx.actor))) throw new HdhError('not_found');
+  const [me, info] = await Promise.all([
+    bot.getMe({ fresh: true }).catch((error: unknown) => {
+      if (error instanceof TelegramError) return null;
+      throw error;
+    }),
+    bot.getWebhookInfo().catch((error: unknown) => {
+      if (error instanceof TelegramError) return null;
+      throw error;
+    }),
+  ]);
+  let webhook: TelegramCheck['webhook'] = 'unknown';
+  if (info) {
+    const prefix = `${getEnv().HUB_URL}/api/webhooks/channels/`;
+    if (!info.url) webhook = 'none';
+    else webhook = info.url.startsWith(prefix) && (await telegramWebhookMatches(ctx.actor, info.url.slice(prefix.length))) ? 'match' : 'other';
+  }
+  return {
+    bot: me ? { ok: true, username: me.username, privacyOff: me.canReadAllGroupMessages === true } : { ok: false },
+    webhook,
+    pendingUpdateCount: info ? info.pendingUpdateCount : null,
+    lastErrorDate: info ? info.lastErrorDate : null,
+  };
+}
 
 /** Новый аккаунт заглушки канала. Адрес вебхука показывается один раз. */
 export async function createTestChannel(ctx: StaffContext, input: unknown): Promise<{ accountId: string; webhookPath: string }> {

@@ -177,7 +177,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             { label: t('ticket.info.resolution'), value: ticket.sla.pausedSince ? t('ticket.paused') : slaLine(ticket.sla.resolutionDueOn) },
           ]}
         />
-        {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} />}
+        {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />}
       </SideBlock>
     ),
     work: (
@@ -325,7 +325,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             <TicketStatusLabel status={ticket.status} label={statusName(ticket.status)} />
             <PriorityBadge priority={ticket.priority} />
             {!ticket.priorityConfirmed && <span className="text-muted-foreground">{t('ticket.priorityUnconfirmed')}</span>}
-            {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} />}
+            {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />}
             <span data-assignee="">{t('ticket.assignee', { name: ticket.assignee?.name ?? t('queues.unassigned') })}</span>
             <span>{t(`ticket.types.${ticket.type}`)}</span>
             <span>{t(`ticket.lines.${ticket.line}`)}</span>

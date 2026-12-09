@@ -41,6 +41,12 @@ import { wakeOutbox } from '@/modules/hdn/api/outbox';
 
 export const QUEUE_PAGE_SIZE = 50;
 
+/** Срок был нарушен (решение 0318): у открытого обращения есть отметка нарушения, а текущий срок ещё не наступил. */
+function wasBreached(status: TicketStatus, breachedBefore: boolean, dueOn: Date | null, now: Date): boolean {
+  if (!breachedBefore || status === 'resolved' || status === 'closed') return false;
+  return dueOn === null || dueOn.getTime() > now.getTime();
+}
+
 export type QueueRow = {
   number: number;
   title: string;
@@ -64,6 +70,11 @@ export type QueueRow = {
   aiHandoffReason: AiHandoffReason | null;
   /** Клиент попросил закрыть (решение 0317): пометка в строке очереди. */
   closeRequested: boolean;
+  /**
+   * Срок уже был нарушен, а текущий ещё не наступил (аудит 06.12.2026, С3, решение 0318): после понижения приоритета
+   * значок пишет "срок был нарушен" рядом с новым сроком, как его считают отчёт и очередь "Срок нарушен".
+   */
+  wasBreached: boolean;
   /** Теги обращения в порядке постановки (FR-AUTO-13). Клиенту не показываются нигде. */
   tags: Tag[];
 };
@@ -154,6 +165,7 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
         clientWaitingSince: row.clientWaitingSince,
         aiHandoffReason: row.aiHandoffReason,
         closeRequested: row.closeRequestedOn !== null,
+        wasBreached: wasBreached(row.status, row.breachedBefore, row.dueOn, now),
         tags: row.tags,
       };
     }),
@@ -259,7 +271,7 @@ export type AgentTicketView = {
   /** Организация обращения. У служебной "Неопознанные" сведений org нет, а карточка автора-гостя есть (веха C7). */
   orgId: string;
   org: OrgSummary | null;
-  sla: { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; firstRespondedOn: Date | null; pausedSince: Date | null; phase: SlaPhase; minutesLeft: number | null; overdue: boolean };
+  sla: { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; firstRespondedOn: Date | null; pausedSince: Date | null; phase: SlaPhase; minutesLeft: number | null; overdue: boolean; wasBreached: boolean };
   context: unknown;
   /** Клиент попросил закрыть (решение 0317): баннер с кнопкой "Закрыть по просьбе клиента". */
   closeRequestedOn: Date | null;
@@ -401,6 +413,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
       phase: settled ? 'calm' : slaPhase(dueOn, ticket.createdOn, now, cal),
       minutesLeft: dueOn ? workingMinutesBetween(now, dueOn, cal) : null,
       overdue: dueOn !== null && dueOn.getTime() <= now.getTime(),
+      wasBreached: wasBreached(ticket.status, ticket.firstResponseBreachedOn !== null || ticket.resolutionBreachedOn !== null, dueOn, now),
     },
     context: ticket.context,
     closeRequestedOn: ticket.closeRequestedOn,

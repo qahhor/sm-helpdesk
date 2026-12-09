@@ -354,7 +354,13 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
       case 'status':
         return <TicketStatusLabel status={row.status} label={t(`queues.statuses.${row.status}`)} />;
       case 'sla':
-        return <SlaBadge phase={row.slaPhase} label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)} />;
+        return (
+          <SlaBadge
+            phase={row.slaPhase}
+            label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)}
+            wasBreached={row.wasBreached ? t('queues.sla.wasBreached') : undefined}
+          />
+        );
       case 'assignee':
         return row.assigneeName ? (
           <span className="block max-w-32 truncate" title={row.assigneeName}>

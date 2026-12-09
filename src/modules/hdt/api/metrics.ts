@@ -35,7 +35,7 @@ import { calendarFor, liveSlaMinutes } from '../core/sla';
 import { HdtError } from '../error';
 import { countKnowledgeShare, type KnowledgeShareCounts } from '../knowledge-share';
 import { numberInput, parseInput } from '../input';
-import { PILOT_METRICS, PILOT_ORGS_MAX, PILOT_ORGS_SETTING, PILOT_TARGETS, type PilotMetricKey } from '../pref';
+import { METRICS_BREAKDOWN_ROLES, PILOT_METRICS, PILOT_ORGS_MAX, PILOT_ORGS_SETTING, PILOT_TARGETS, type PilotMetricKey } from '../pref';
 import { average, CHANNEL_REPORT_ROWS, type ChannelReportKey, channelOfSource, channelReportKey, combineCounters, CSV_MAX_ROWS, type CsvValue, decimal, type Line, LINES, lineUsage, localMinute, median, parsePeriod, percent, type Period, TICKET_CHANNELS, type TicketChannel } from '../metrics-util';
 import { workingMinutesBetween } from '../sla';
 import { noProtoKeys } from '@/lib/no-proto';
@@ -59,7 +59,7 @@ export const CSAT_REVIEW_MAX = 2000;
 export const METRICS_REPORTS = ['orgs', 'modules', 'low_ratings', 'requests', 'pilot'] as const;
 export type MetricsReport = (typeof METRICS_REPORTS)[number];
 
-const BREAKDOWN_ROLES: readonly string[] = ['care', 'product', 'admin'];
+const BREAKDOWN_ROLES: readonly string[] = METRICS_BREAKDOWN_ROLES;
 const REVIEW_ROLES: readonly string[] = ['care', 'admin'];
 
 function requireStaff(ctx: StaffContext): void {

@@ -79,10 +79,13 @@ export {
   listStaff,
   listStaffInvitations,
   resetStaffByMail,
+  resendStaffInvitation,
+  revokeStaffInvitation,
   setStaffState,
   type StaffInvitationRow,
   type StaffRow,
 } from './api/staff-manage';
+export { ROLE_MATRIX, type RoleAccess, type RoleMatrixRow } from './api/role-matrix';
 // Реестр серверов Smartup в разделе "Настройки" (FR-ADM-01).
 export {
   addServer,

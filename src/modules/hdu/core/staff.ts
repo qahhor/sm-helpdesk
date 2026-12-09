@@ -288,6 +288,59 @@ export async function readPendingStaffInvitations(
   return rows.map((row) => ({ ...row, role: row.role as HumanStaffRole }));
 }
 
+/** Ждущее приглашение сотрудника (не принято, не отозвано, срок не истёк). */
+const pendingStaff = (invitationId: string) =>
+  and(
+    eq(invitations.invitationId, invitationId),
+    isNull(invitations.orgId),
+    isNull(invitations.acceptedOn),
+    isNull(invitations.revokedOn),
+    gt(invitations.expiresOn, sql`now()`),
+  );
+
+/**
+ * Отзыв ждущего приглашения сотрудника (аудит 06.12.2026, Н5, решение 0318): ссылка из письма перестаёт работать,
+ * запись журнала в той же транзакции. Нет такого ждущего приглашения: not_found.
+ */
+export async function revokeStaffInvitationRow(actor: Actor, invitationId: string): Promise<void> {
+  await withIdentity(actor, async (tx) => {
+    const revoked = await tx
+      .update(invitations)
+      .set({ revokedOn: sql`now()` })
+      .where(pendingStaff(invitationId))
+      .returning({ invitationId: invitations.invitationId });
+    if (revoked.length === 0) throw new HduError('not_found');
+    await writeAudit(tx, { action: 'invitation.revoked', objectType: 'invitation', objectId: invitationId });
+  });
+}
+
+/**
+ * Ждущее приглашение сотрудника для повторной отправки: адрес, имя, роль и, если адрес уже у сотрудника,
+ * его идентификатор (это приглашение сброса доступа, повтор идёт путём сброса).
+ */
+export async function readStaffInvitationForResend(
+  actor: Actor,
+  invitationId: string,
+): Promise<{ email: string; name: string; role: HumanStaffRole; isLead: boolean; staffUserId: string | null } | null> {
+  return withIdentity(actor, async (tx) => {
+    const row = (
+      await tx
+        .select({ email: invitations.email, name: invitations.name, role: invitations.role, isLead: invitations.isLead })
+        .from(invitations)
+        .where(pendingStaff(invitationId))
+        .limit(1)
+    )[0];
+    if (!row) return null;
+    const member = await tx
+      .select({ userId: staff.userId })
+      .from(staff)
+      .innerJoin(authUser, eq(authUser.id, staff.userId))
+      .where(and(eq(authUser.email, row.email), ne(staff.role, 'agent_bot')))
+      .limit(1);
+    return { email: row.email, name: row.name ?? row.email, role: row.role as HumanStaffRole, isLead: row.isLead, staffUserId: member[0]?.userId ?? null };
+  });
+}
+
 /** Сотрудник-человек для сброса доступа: адрес, имя, роль. */
 export async function readStaffForReset(
   actor: Actor,

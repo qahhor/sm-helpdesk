@@ -3,7 +3,8 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
-import { HUMAN_STAFF_ROLES, listStaff, listStaffInvitations, requireStaffActor, type StaffRow } from '@/modules/hdu/api';
+import { HUMAN_STAFF_ROLES, listStaff, listStaffInvitations, requireStaffActor, ROLE_MATRIX, type RoleAccess, type StaffRow } from '@/modules/hdu/api';
+import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
@@ -12,7 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
-import { changeStaffRoleAction, resetStaffAction, setMaxLiveChatsAction, setStaffStateAction } from './actions';
+import { changeStaffRoleAction, resendInvitationAction, resetStaffAction, revokeInvitationAction, setMaxLiveChatsAction, setStaffStateAction } from './actions';
 import { listAvailability, MAX_LIVE_CHATS_DEFAULT, MAX_LIVE_CHATS_LIMIT } from '@/modules/hdt/api/availability';
 import { InviteStaffForm } from './InviteStaffForm';
 import { STAFF_PAGE_ERRORS } from './errors';
@@ -30,10 +31,13 @@ function RecordCell({ label, children }: { label?: string; children: ReactNode }
     </td>
   );
 }
-const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats']);
+const DONE = new Set(['invited', 'roleChanged', 'blocked', 'unblocked', 'reset', 'maxChats', 'invitationRevoked', 'invitationResent']);
+/** Значение ячейки таблицы прав: текстом и цветом (решение 0318). */
+const ACCESS_TONE: Record<RoleAccess, 'green' | 'blue' | 'orange' | 'gray'> = { yes: 'green', read: 'blue', partial: 'orange', no: 'gray' };
 const NO_MAIL: Record<string, { done: string; command: string }> = {
   invitedNoMail: { done: 'invited', command: 'hub staff:create --email <email> --name <name> --role <role>' },
   resetNoMail: { done: 'reset', command: 'hub staff:reset --email <email>' },
+  invitationResentNoMail: { done: 'invitationResent', command: 'hub staff:create --email <email> --name <name> --role <role>' },
 };
 
 // Сотрудники (FR-ADM-03): список, приглашения, роль, блокировка и сброс доступа.
@@ -51,6 +55,8 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
   const done = firstParam(query.done);
   const inviting = firstParam(query.invite) === '1';
   const selected = rows.find((row) => row.userId === firstParam(query.user) && !row.isSelf);
+  // Отзыв приглашения идёт через подтверждение (аудит 06.12.2026, Н5): параметр revoke с номером приглашения.
+  const revoking = invitations.find((invitation) => invitation.invitationId === firstParam(query.revoke)) ?? null;
   const confirm = firstParam(query.confirm);
   // Новая роль на подтверждении: только из перечня ролей и отличная от текущей.
   const wantedRole = firstParam(query.role);
@@ -125,6 +131,24 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                 labels={{ email: ts('email'), name: ts('name'), role: ts('role'), isLead: ts('isLead'), send: ts('send'), roles }}
               />
               {cancel}
+            </CardContent>
+          </Card>
+        )}
+
+        {revoking && (
+          <Card data-revoke-confirm="">
+            <CardContent className="flex flex-col gap-3 pt-6">
+              <h2 className="text-base font-semibold wrap-anywhere">{ts('confirmRevokeTitle', { email: revoking.email })}</h2>
+              <p className="text-sm text-secondary-foreground">{ts('confirmRevokeText')}</p>
+              <div className="flex flex-wrap gap-2">
+                <form action={revokeInvitationAction}>
+                  <input type="hidden" name="invitationId" value={revoking.invitationId} />
+                  <Button type="submit" variant="danger">
+                    {ts('confirmRevoke')}
+                  </Button>
+                </form>
+                {cancel}
+              </div>
             </CardContent>
           </Card>
         )}
@@ -248,6 +272,42 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
           </Card>
         )}
 
+        {/* Что может каждая роль (аудит 06.12.2026, Н7, решение 0318): из тех же перечней, по которым проверяет код. */}
+        <CollapsibleSection id="role-matrix" title={ts('matrix.title')} defaultOpen={false} storageKey="hub:staff:role-matrix">
+          <p className="text-sm text-secondary-foreground">{ts('matrix.intro')}</p>
+          <div className="min-w-0 overflow-x-auto" tabIndex={0} role="region" aria-label={ts('matrix.region')}>
+            <table data-role-matrix="" className="w-full min-w-client-text text-sm">
+              <thead>
+                <tr className="border-b border-border">
+                  <th scope="col" className={head}>
+                    {ts('matrix.capability')}
+                  </th>
+                  {HUMAN_STAFF_ROLES.map((role) => (
+                    <th key={role} scope="col" className={head}>
+                      {roles[role]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {ROLE_MATRIX.map((row) => (
+                  <tr key={row.key} data-capability={row.key} className="border-b border-border last:border-b-0">
+                    <th scope="row" className="px-3 py-2 text-start font-normal">
+                      {ts(`matrix.rows.${row.key}`)}
+                      {row.note && <span className="block text-xs text-secondary-foreground">{ts(`matrix.notes.${row.note}`)}</span>}
+                    </th>
+                    {HUMAN_STAFF_ROLES.map((role) => (
+                      <td key={role} data-role={role} className="px-3 py-2">
+                        <StatusLabel tone={ACCESS_TONE[row.access[role]]}>{ts(`matrix.access.${row.access[role]}`)}</StatusLabel>
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CollapsibleSection>
+
         <Card className="relative min-w-0 overflow-x-auto">
           <table role="table" className="block w-full text-sm laptop:table">
             <thead role="rowgroup" className="sr-only laptop:not-sr-only">
@@ -303,6 +363,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   <th role="columnheader" scope="col" className={head}>{ts('invitationColumns.role')}</th>
                   <th role="columnheader" scope="col" className={head}>{ts('invitationColumns.expiresOn')}</th>
                   <th role="columnheader" scope="col" className={head}>{ts('invitationColumns.state')}</th>
+                  <th role="columnheader" scope="col" className={head}>
+                    <span className="sr-only">{ts('columns.actions')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody role="rowgroup" className="block laptop:table-row-group">
@@ -313,6 +376,23 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                     <RecordCell label={ts('invitationColumns.expiresOn')}>{formatDateTime(invitation.expiresOn, locale)}</RecordCell>
                     <RecordCell label={ts('invitationColumns.state')}>
                       <StatusLabel tone="orange">{ts('waiting')}</StatusLabel>
+                    </RecordCell>
+                    <RecordCell>
+                      {/* Повтор и отзыв (аудит 06.12.2026, Н5, решение 0318): повтор сразу, отзыв через подтверждение. */}
+                      <div data-invitation-actions="" className="flex flex-wrap gap-2 laptop:justify-end">
+                        <form action={resendInvitationAction}>
+                          <input type="hidden" name="invitationId" value={invitation.invitationId} />
+                          <Button type="submit" variant="secondary" size="small" aria-label={ts('resendFor', { email: invitation.email })}>
+                            {ts('resend')}
+                          </Button>
+                        </form>
+                        <form method="get">
+                          <input type="hidden" name="revoke" value={invitation.invitationId} />
+                          <Button type="submit" variant="ghost" size="small" aria-label={ts('revokeFor', { email: invitation.email })}>
+                            {ts('revoke')}
+                          </Button>
+                        </form>
+                      </div>
                     </RecordCell>
                   </tr>
                 ))}

@@ -16,6 +16,7 @@ import { Tabs } from '@/ui/components/Tabs';
 import { settingsNav } from '../sections';
 import { connectSiteChatAction, connectTelegramAction, setChannelStatusAction } from './actions';
 import { TelephonySection } from './TelephonySection';
+import { TelegramCheck } from './TelegramCheck';
 import { WhatsAppSection } from './WhatsAppSection';
 import { CreateTestChannel } from './CreateTestChannel';
 import { GROUP_ERRORS } from './group-outcome';
@@ -41,7 +42,7 @@ const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'wa
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
 const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
@@ -117,6 +118,18 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             ) : (
               <p className="text-sm text-muted-foreground">{c('telegram.off')}</p>
             )}
+            {/* Проверка бота (аудит 06.12.2026, Н7, решение 0318): обычный переход с check=1, проверка только читает. */}
+            {telegram.enabled && telegram.connected && (
+              <form method="get" className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
+                <input type="hidden" name="tab" value="telegram" />
+                <input type="hidden" name="check" value="1" />
+                <Button type="submit" variant="secondary" size="small">
+                  {c('telegram.check.run')}
+                </Button>
+                <span className="text-sm text-muted-foreground">{c('telegram.check.hint')}</span>
+              </form>
+            )}
+            {telegram.enabled && telegram.connected && params.check === '1' && <TelegramCheck staff={staff} />}
           </CardContent>
         </Card>
         )}

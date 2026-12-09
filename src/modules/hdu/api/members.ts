@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { changeMemberRoleTx, changeMemberState, findOrgMember, findVerifiedEmails, type MemberKey, pageOrgMembers } from '../core/members';
 import { HduError } from '../error';
 import { parseInput, uuidInput } from '../input';
-import { CLIENT_ROLES, type ClientRole, type MembershipSource, RECORD_STATES, type RecordState } from '../pref';
+import { CLIENT_ROLES, type ClientRole, ORG_MANAGER_ROLES, type MembershipSource, RECORD_STATES, type RecordState } from '../pref';
 import { manageScope, type OrgScope, requireHumanStaff } from './scope';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from './session';
 
@@ -122,7 +122,7 @@ const roleInput = z.object({ orgId: uuidInput, userId: uuidInput, role: z.enum(C
  * 15 минут, иначе stale_session (ТЗ 14.3, решение 0014).
  */
 export async function changeMemberRole(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
-  if (ctx.actor.staffRole !== 'care' && ctx.actor.staffRole !== 'admin') throw new HduError('forbidden');
+  if (!(ORG_MANAGER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HduError('forbidden');
   if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HduError('stale_session');
   const parsed = roleInput.safeParse(input);
   if (!parsed.success) throw new HduError('invalid_input');

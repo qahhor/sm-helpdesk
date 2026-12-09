@@ -1508,7 +1508,9 @@
           "blocked": "Xodim bloklandi, uning sessiyalari yakunlandi",
           "unblocked": "Xodim blokdan çiqarildi",
           "reset": "Kiriş tiklandi. Havola xodimning poçtasiga yuborilmoqda. Xat kelmasa, kirişni qayta tiklang.",
-          "maxChats": "Çatlar çegarasi saqlandi"
+          "maxChats": "Çatlar çegarasi saqlandi",
+          "invitationRevoked": "Taklif bekor qilindi, xatdagi havola endi işlamaydi",
+          "invitationResent": "Yangi taklif poçtaga yuborilmoqda, avvalgi havola endi işlamaydi"
         },
         "noMail": "Portal poçtasi ulanmagan, xat yuborilmadi. Havolani konsol buyruği bilan bering: {command}",
         "errors": {
@@ -1517,7 +1519,8 @@
           "forbidden": "Bunday qilib bõlmaydi: bu sizning hisobingiz.",
           "last_admin": "Bunday qilib bõlmaydi: portalda birorta ham faol administrator qolmaydi.",
           "not_found": "Xodim topilmadi.",
-          "already_member": "Bu manzil allaqaçon xodimga tegişli. Quyidagi rõyxatda uning rolini õzgartiring yoki kirişini tiklang."
+          "already_member": "Bu manzil allaqaçon xodimga tegişli. Quyidagi rõyxatda uning rolini õzgartiring yoki kirişini tiklang.",
+          "invitation_gone": "Taklif allaqaçon qabul qilingan, bekor qilingan yoki muddati tugagan. Rõyxat yangilandi."
         },
         "reauth": "Qayta kiriş",
         "manage": "Boşqariş",
@@ -1525,7 +1528,44 @@
         "confirmRoleTitle": "{name} roli «{from}»-dan «{to}»-ga õzgartirilsinmi?",
         "confirmRoleText": "Xodimning huquqlari uning keyingi amalidan boşlab õzgaradi.",
         "confirmRoleAdmin": "Portal administratori xodimlar, sozlamalar, kanallar va Smartup serverlarini boşqaradi.",
-        "confirmRole": "Rolni õzgartiriş"
+        "confirmRole": "Rolni õzgartiriş",
+        "resend": "Qayta yuboriş",
+        "resendFor": "{email} uçun taklifni qayta yuboriş",
+        "revoke": "Bekor qiliş",
+        "revokeFor": "{email} uçun taklifni bekor qiliş",
+        "confirmRevokeTitle": "{email} uçun taklif bekor qilinsinmi?",
+        "confirmRevokeText": "Xatdagi havola işlamay qoladi. Istalgan vaqtda qayta taklif qiliş mumkin.",
+        "confirmRevoke": "Taklifni bekor qiliş",
+        "matrix": {
+          "title": "Har bir rol nima qila oladi",
+          "region": "Huquqlar jadvali",
+          "intro": "Jadval portal huquqlarni tekşiradigan qoidalarning õzidan tuzilgan. Rol xodim kartoçkasida õzgartiriladi.",
+          "capability": "Amal",
+          "access": {
+            "yes": "Ha",
+            "read": "Faqat õqiş",
+            "partial": "Qisman",
+            "no": "Yõq"
+          },
+          "rows": {
+            "tickets": "Mijozlarga javob, murojaat holati va ustuvorligi",
+            "development": "Işlab çiqişga topşiriş va ikkinçi liniyadan qaytariş",
+            "liveChat": "Liniyadagi jonli çat",
+            "knowledge": "Bilimlar bazasi maqolalarini e'lon qiliş",
+            "problems": "Ma'lum muammolar va ular bõyiça xabarlar",
+            "announcements": "Mijozlar uçun e'lonlar",
+            "ideas": "Ğoyalar doskasini moderatsiya qiliş",
+            "code": "Xatolar bõyiça koddan xulosalar",
+            "organizations": "Mijoz taşkilotlari, ularning a'zolari va takliflari",
+            "metrics": "Taşkilotlar bõyiça kõrsatkiçlar va eksport",
+            "settings": "\"Sozlamalar\" bõlimi",
+            "staff": "Xodimlar, rollar va takliflar"
+          },
+          "notes": {
+            "leads": "Yana istalgan roldagi liniya rahbarlari.",
+            "channelsOnly": "Customer Care faqat \"Kanallar\" bõlimini kõradi."
+          }
+        }
       },
       "audit": {
         "title": "Audit jurnali",
@@ -3347,7 +3387,33 @@
           "reconnect": "Qayta ulaş",
           "reconnectHint": "Qayta ulaş yangi vebxuk manzilini beradi va buyruqlar menyusini qayta õrnatadi. Portal manzili õzgargandan keyin kerak.",
           "off": "Bot tokeni server sozlamalarida berilmagan. Uni bering, sõng botni ulang.",
-          "reconnectOf": "Telegramni qayta ulaş"
+          "reconnectOf": "Telegramni qayta ulaş",
+          "check": {
+            "run": "Tekşiriş",
+            "hint": "Telegramdan bot javob beryaptimi va xabarlar qayerga ketyapti, sõraydi. Heç narsani õzgartirmaydi.",
+            "title": "Tekşiruv natijasi",
+            "bot": "Bot",
+            "botOk": "javob beryapti, {name}",
+            "botDown": "Telegram javob bermadi",
+            "webhook": "Vebxuk",
+            "webhooks": {
+              "match": "portal manzilida",
+              "other": "boşqa manzilda",
+              "none": "õrnatilmagan",
+              "unknown": "Telegram javob bermadi"
+            },
+            "pending": "Yetkazilişini kutmoqda",
+            "lastError": "Oxirgi yetkaziş xatosi",
+            "noErrors": "bõlmagan",
+            "privacy": "Guruhlarda maxfiylik rejimi",
+            "privacyOn": "yoqilgan",
+            "privacyOff": "õçirilgan: uni BotFatherda yoqing",
+            "noneHint": "https bilan işlaydigan serverda \"Qayta ulaş\" tugmasini bosing. https bõlmagan kompyuterda bu odatiy: yangilanişlarni hub telegram:poll buyruği oladi.",
+            "otherHint": "Mijozlar xabarlari portalga kelmayapti. Vebxukni portal manziliga qaytariş uçun \"Qayta ulaş\" tugmasini bosing.",
+            "off": "Bot tokeni server sozlamalarida berilmagan.",
+            "notConnected": "Bot hali ulanmagan.",
+            "failed": "Tekşiruv bajarilmadi, qayta urinib kõring."
+          }
         },
         "groups": {
           "title": "Telegram: guruhlar",
@@ -3594,7 +3660,8 @@
         "breached": "buzilgan",
         "workStart": "iş kuni boşida",
         "none": "muddat yõq",
-        "paused": "pauza"
+        "paused": "pauza",
+        "wasBreached": "muddat buzilgan edi"
       },
       "prev": "Orqaga",
       "next": "Keyingi",

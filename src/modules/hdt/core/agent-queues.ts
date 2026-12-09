@@ -43,6 +43,8 @@ export type QueueRecord = {
   aiHandoffReason: AiHandoffReason | null;
   /** Клиент попросил закрыть (решение 0317). */
   closeRequestedOn: Date | null;
+  /** Срок уже нарушался (отметка первого ответа или решения): строка помнит это после смены приоритета (решение 0318). */
+  breachedBefore: boolean;
   /** Теги обращения (FR-AUTO-13): читаются той же транзакцией, только если список их просил. */
   tags: Tag[];
 };
@@ -210,6 +212,7 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
         clientWaitingSince: tickets.clientWaitingSince,
         aiHandoffReason: tickets.aiHandoffReason,
         closeRequestedOn: tickets.closeRequestedOn,
+        breachedBefore: sql<boolean>`(${tickets.firstResponseBreachedOn} is not null or ${tickets.resolutionBreachedOn} is not null)`,
       })
       .from(tickets)
       .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter), afterKey(input.after)))

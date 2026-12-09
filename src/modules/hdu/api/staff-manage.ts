@@ -8,6 +8,8 @@ import {
   changeStaffRow,
   createStaffInvitation,
   readPendingStaffInvitations,
+  readStaffInvitationForResend,
+  revokeStaffInvitationRow,
   readStaffForReset,
   readStaffList,
   type StaffListRow,
@@ -65,6 +67,37 @@ export async function inviteStaffByMail(ctx: StaffContext, input: unknown, now: 
   const { locale, ...data } = parseInput(inviteInput, input);
   const { token } = await createStaffInvitation(actor, data);
   queueMail({ to: data.email, kind: 'staff-invitation', ...staffInvitationMail(locale, { url: setupUrl(locale, token), inviterName: ctx.user.name }) });
+  return { mailSent: mailDelivers() };
+}
+
+const invitationInput = z.object({ invitationId: uuidInput });
+const resendInput = z.object({ invitationId: uuidInput, locale: z.enum(LOCALES) });
+
+/** Отзыв ждущего приглашения сотрудника (аудит 06.12.2026, Н5, решение 0318): ссылка из письма перестаёт работать. */
+export async function revokeStaffInvitation(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<void> {
+  const actor = adminOf(ctx, now, { fresh: true });
+  const { invitationId } = parseInput(invitationInput, input);
+  await revokeStaffInvitationRow(actor, invitationId);
+}
+
+/**
+ * Повторная отправка приглашения (решение 0318) тем же путём, что и первое: прежняя ссылка отзывается, новая уходит
+ * письмом, срок снова полный. Если адрес уже у сотрудника, это приглашение сброса доступа: повтор идёт путём сброса.
+ */
+export async function resendStaffInvitation(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<{ mailSent: boolean }> {
+  const actor = adminOf(ctx, now, { fresh: true });
+  const { invitationId, locale } = parseInput(resendInput, input);
+  const found = await readStaffInvitationForResend(actor, invitationId);
+  if (!found) throw new HduError('not_found');
+  const { staffUserId, ...target } = found;
+  if (staffUserId) {
+    if (staffUserId === ctx.user.id) throw new HduError('forbidden');
+    const { token } = await createStaffInvitation(actor, target, { resetUserId: staffUserId });
+    queueMail({ to: target.email, kind: 'staff-reset', ...staffResetMail(locale, { url: setupUrl(locale, token) }) });
+  } else {
+    const { token } = await createStaffInvitation(actor, target);
+    queueMail({ to: target.email, kind: 'staff-invitation', ...staffInvitationMail(locale, { url: setupUrl(locale, token), inviterName: ctx.user.name }) });
+  }
   return { mailSent: mailDelivers() };
 }
 

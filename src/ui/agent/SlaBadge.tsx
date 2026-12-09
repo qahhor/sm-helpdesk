@@ -19,9 +19,18 @@ export function slaLabelKey(minutesLeft: number | null, overdue: boolean): { key
   return { key: 'hours', value: Math.floor(minutesLeft / 60) };
 }
 
-export function SlaBadge({ phase, label }: { phase: SlaPhase; label: string }) {
+/**
+ * wasBreached: подпись "срок был нарушен" (аудит 06.12.2026, С3, решение 0318). После понижения приоритета нарушение
+ * остаётся в отчёте и в очереди "Срок нарушен", поэтому значок показывает его красным рядом с новым сроком.
+ */
+export function SlaBadge({ phase, label, wasBreached }: { phase: SlaPhase; label: string; wasBreached?: string }) {
   return (
-    <span data-sla={phase}>
+    <span data-sla={phase} className={wasBreached ? 'inline-flex flex-wrap items-center gap-1' : undefined}>
+      {wasBreached && (
+        <span data-sla-was-breached="">
+          <StatusLabel tone="danger">{wasBreached}</StatusLabel>
+        </span>
+      )}
       <StatusLabel tone={TONE[phase]}>{label}</StatusLabel>
     </span>
   );

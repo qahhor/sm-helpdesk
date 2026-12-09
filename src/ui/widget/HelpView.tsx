@@ -41,7 +41,7 @@ function HelpImage({ path, alt }: { path: string; alt: string }) {
 }
 
 function HelpReader({ number, back, openArticle, nested }: { number: number; back(): void; openArticle(number: number): void; nested: boolean }) {
-  const { locale, labels: l } = useWidget();
+  const { locale, labels: l, nav } = useWidget();
   const data = useHelpResource<{ article: HelpArticle }>(`/api/embed/help/${number}?locale=${locale}`);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -63,6 +63,7 @@ function HelpReader({ number, back, openArticle, nested }: { number: number; bac
             hideEmptySections
             articleLinks={(target) => data.article.links?.[target] ?? null}
             onArticleOpen={openArticle}
+            internalHref={nav.portalHref}
             renderImage={({ attrs }) => <HelpImage key={attrs.fileId} path={`/api/embed/help/${number}/media/${encodeURIComponent(attrs.fileId)}`} alt={attrs.alt ?? ''} />}
             labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }), articleUnavailable: l['view.articleUnavailable'], video: l['view.video'] }}
           />

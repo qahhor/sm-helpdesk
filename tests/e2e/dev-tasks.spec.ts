@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Сценарий S4 "Передача в разработку", ручной режим (ТЗ 7.9, FR-DEV-02, 05; план M8, задача 7): агент второй линии
 // передаёт обращение в разработку, вводя номер и ссылку задачи; клиент видит статус "В разработке" и не видит ни
@@ -32,6 +33,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

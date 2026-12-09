@@ -3,9 +3,9 @@
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
-import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
+import { FormError, revealError } from '@/ui/components/FormError';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft } from '@/ui/drafts';
@@ -24,6 +24,8 @@ export type ReplyLabels = {
   reply: string;
   placeholder: string;
   send: string;
+  /** "Отправляем ответ..." на время отправки (UX6, К5). */
+  sending: string;
   busy: string;
   errors: Record<string, string>;
   files: FilePickerLabels;
@@ -93,11 +95,22 @@ function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftK
   const code = state.error ?? (refused ? refusedCode(refused) : null);
   const error = code ? (labels.errors[code] ?? labels.errors.invalid_input) : null;
   const chatBusy = chat && queue.state.phase === 'sending';
+  // Приёмы формы создания (M10; UX6, К5): на время отправки статус словами и занятая кнопка, повторное нажатие не
+  // уходит; после ответа сервера с ошибкой фокус на сообщении. В живом чате занятость берётся из очереди сообщений.
+  const busy = pending || chatBusy;
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.error) revealError(errorRef.current);
+  }, [state]);
   return (
     <form
       action={action}
       onSubmit={(event) => {
         if (!chat) {
+          if (pending || uploading) {
+            event.preventDefault();
+            return;
+          }
           rememberSent(browserSession(), key, { body });
           return;
         }
@@ -111,7 +124,7 @@ function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftK
       data-ready={hydrated ? '' : undefined}
     >
       <input type="hidden" name="number" value={number} />
-      {error && <Alert tone="danger">{error}</Alert>}
+      {error && <FormError ref={errorRef}>{error}</FormError>}
       <Label htmlFor="field-body">{labels.reply}</Label>
       <Textarea
         id="field-body"
@@ -147,9 +160,14 @@ function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftK
       )}
       <FilePicker key={pickerKey} accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
       {uploading && <p className="text-sm text-muted-foreground">{labels.busy}</p>}
-      <Button type="submit" disabled={pending || uploading || chatBusy} className="self-end">
-        {labels.send}
-      </Button>
+      <div className="flex flex-col items-end">
+        <Button type="submit" disabled={busy || uploading} aria-busy={busy || undefined}>
+          {labels.send}
+        </Button>
+        <p role="status" className="break-words text-sm text-muted-foreground">
+          {busy ? labels.sending : ''}
+        </p>
+      </div>
     </form>
   );
 }

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { chooseImpact } from './helpers/tickets';
 
 // Режим B виджета (план M6, задача 8; FR-WG-04, решения 11 и 12): загрузчик без токена контекста открывает
 // /{язык}/tickets/new#widget=1&hints=... в новой вкладке. Здесь адрес открывается сразу, без страницы хозяина:
@@ -33,6 +34,7 @@ test('подсказки режима B переживают вход, не ух
   await expect(page.getByLabel('Что случилось?')).toHaveValue(`ORA-20777: ${hints.errorText}`);
   await expect(page.locator('select[name="moduleId"] option:checked')).toHaveText('Склад (режим B)');
   await page.getByLabel('Что случилось?').fill(`ORA-20777: ${hints.errorText}\nПеремещал товар между складами`);
+  await chooseImpact(page);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
   const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);
@@ -57,6 +59,7 @@ test('без признака виджета форма обычная: исто
   await expect(page.locator('form[data-ready]')).toBeVisible();
   await expect(page.getByTestId('from-widget')).toHaveCount(0);
   await page.getByLabel('Что случилось?').fill('Не печатается накладная на складе');
+  await chooseImpact(page);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
   const [row] = await dbRows<{ source: string }>(`select source from hdt_tickets where number = $1`, [Number(/SUP-(\d+)/.exec(page.url())?.[1])]);

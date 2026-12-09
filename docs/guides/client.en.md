@@ -33,7 +33,7 @@ A session ends after 30 days without visiting the portal and after 90 days in an
 1. On the home page press «Report a problem», or in «Requests» press «New request».
 2. Fill in «What happened?»: what you did, what you expected, what happened. A document number and a warehouse name help us answer faster.
 3. Attach a screenshot: the «File or screenshot» button. You can paste a screenshot from the clipboard with Ctrl+V.
-4. Choose «Module» (if you are not sure, leave «Not sure») and «Impact on work»: «Work has stopped», «Seriously gets in the way», «Inconvenience» or «Question».
+4. Choose «Module» (if you are not sure, leave «Not sure») and «Impact on work»: «Work has stopped», «Seriously gets in the way», «Inconvenience» or «Question». Nothing is chosen in advance: under each option it says when it fits. This choice affects how fast support picks up the request.
 5. In «Who can see it» choose «My organization» so that colleagues see the request, or «Only me».
 6. Press «Send request». The request number appears on the page, for example SUP-1070.
 
@@ -41,7 +41,7 @@ The text is kept in this browser while you write: if the connection drops, the t
 
 ## 3. Solution suggestions
 
-While you describe the problem, the portal looks for ready solutions. If a similar case was solved before, the block «Looks like this has been solved before» appears. Open the solution and try the steps. At the end of the solution answer «Did this solution help?»: «It helped» or «It did not help». If it did not help, press «Didn't help, send a request»: the request is sent with the same text.
+While you describe the problem, the portal looks for ready solutions. If a similar case was solved before, the block «Looks like this has been solved before» appears. Open the solution and try the steps. At the end of the solution answer «Did this solution help?»: «It helped» or «It did not help». If it did not help, press «Didn't help» under the suggestion: the request fields open with the same text. Fill them in and press «Send request».
 
 ## 4. Statuses and replies
 

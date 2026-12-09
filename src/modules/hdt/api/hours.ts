@@ -11,6 +11,33 @@ export { returnDayIn };
 
 export type SupportReturn = { day: ReturnDay; at: string; timeZone: string } | null;
 
+/** Группа дней недели с одинаковыми часами работы: дни 0-6 (0 воскресенье), время календаря поддержки. */
+export type SupportHours = { days: number[]; from: string; to: string }[];
+
+/** Неделя с понедельника; дни подряд с одинаковыми часами одной группой, выходной разрывает группу (UX6, К12). */
+export function groupWeek(week: Record<0 | 1 | 2 | 3 | 4 | 5 | 6, [string, string] | null>): SupportHours {
+  const groups: SupportHours = [];
+  let open: SupportHours[number] | null = null;
+  for (const day of [1, 2, 3, 4, 5, 6, 0] as const) {
+    const hours = week[day];
+    if (!hours) {
+      open = null;
+      continue;
+    }
+    if (open && open.from === hours[0] && open.to === hours[1]) open.days.push(day);
+    else {
+      open = { days: [day], from: hours[0], to: hours[1] };
+      groups.push(open);
+    }
+  }
+  return groups;
+}
+
+/** Часы работы сотрудников из календаря сроков (UX6, К12, решение 0319): строку часов собирает страница. */
+export async function supportHours(ctx: Pick<ClientContext, 'actor'>): Promise<SupportHours> {
+  return groupWeek((await loadSlaConfig(ctx.actor)).calendar.week);
+}
+
 /** Сейчас рабочее время: null. Иначе когда сотрудник начнёт работу: день относительно сейчас, момент и часовой пояс. */
 export async function supportReturn(ctx: Pick<ClientContext, 'actor'>, now: Date = new Date()): Promise<SupportReturn> {
   const config = await loadSlaConfig(ctx.actor);

@@ -4,6 +4,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
+import { chooseImpact } from './helpers/tickets';
 
 // Сценарий S8 на заглушке модели (план M5b, задача 5; FR-AI-08, 10, 19, FR-TK-18, UX-B-01..05, UX-C-04, 15). Клиент
 // создаёт обращение, Тез отвечает опубликованным решением (заглушка AI_STUB=1 выбирает первое найденное), клиент жмёт
@@ -69,8 +70,9 @@ async function createTicket(page: Page, word: string): Promise<void> {
   await expect(page.getByTestId('tez-form-hint')).toHaveText('Первым ответит AI-помощник. Сотрудника можно позвать в любой момент.');
   await page.getByLabel('Что случилось?').fill(`При сохранении заказа ${word} выходит ошибка: нет остатка на складе`);
   await expect(page.getByTestId('suggestions')).toBeVisible({ timeout: 10_000 });
-  await page.getByRole('button', { name: 'Не помогло, отправить обращение' }).click();
+  await page.getByRole('button', { name: 'Не помогло', exact: true }).click();
   await page.getByRole('radio', { name: 'Ошибка' }).check();
+  await chooseImpact(page);
   await page.getByRole('button', { name: 'Отправить обращение', exact: true }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
 }

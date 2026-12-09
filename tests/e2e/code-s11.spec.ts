@@ -6,6 +6,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
+import { chooseImpact } from './helpers/tickets';
 
 // Сценарий S11 раздела 6 и сценарий 20 раздела 15.3 на отчёте-примере (веха M8c, задача 9; строка приёмки M8c
 // раздела 16.2). AI-сотрудник передаёт отчёт о сканировании через сервер MCP, вторая линия утверждает запись;
@@ -32,6 +33,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

@@ -395,6 +395,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
             reply: t('page.reply'),
             placeholder: t('page.replyPlaceholder'),
             send: t('page.send'),
+            sending: t('page.sending'),
             busy: t('files.busy'),
             errors: Object.fromEntries(
               ['invalid_input', 'rate_limited', 'too_many_files', 'transition_refused', 'file_unavailable', 'upload', 'forbidden', 'not_found', 'too_large', 'unauthenticated'].map((code) => [code, t(`errors.${code}`)]),

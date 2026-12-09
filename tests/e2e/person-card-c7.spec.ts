@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Веха C7, поток Б (CH-07, CH-52; ТЗ 19.14; план C7, решения 10-13; решение 0274): карточка клиента и вкладка "Все
 // каналы" глазами сотрудника. Переход из обращения по ссылке "Все каналы и звонки" и из строки участника карточки
@@ -26,7 +27,7 @@ test('карточка клиента из обращения и из карто
   await client.goto('/ru/tickets/new');
   await expect(client.locator('form[data-ready]').first()).toBeAttached();
   await client.getByLabel('Что случилось?').fill(`Не открывается отчёт ${stamp}`);
-  await client.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
+  await chooseImpact(client, 'Серьёзно мешает');
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%'`);
   await client.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 20_000 });

@@ -55,7 +55,7 @@ export function SolutionPanel({ reference, sessionId, onBack }: { reference: str
           <PageTitle className="break-words">{page.title}</PageTitle>
           {page.notTranslated && <Alert>{fill(l['solution.notTranslated'] ?? '', { language: l[`languages.${page.locale}`] ?? page.locale })}</Alert>}
           <div lang={page.locale}>
-            <DocView doc={page.doc} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />
+            <DocView doc={page.doc} internalHref={w.nav.portalHref} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />
           </div>
           <section className="flex flex-col gap-2 rounded-card border border-border bg-card p-4" aria-live="polite">
             {answer === 'helped' ? (

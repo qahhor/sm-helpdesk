@@ -113,6 +113,38 @@ test('ответ и подтверждение решения общими оп�
   expect((await handleAttachmentRequest(call(`/api/attachments/${clean}`, 'bad.token.value'), clean)).status).toBe(401);
 });
 
+// UX6, К9 и К12 (решение 0319): срок ответа тем же расчётом, что в кабинете, текст деревом разбора Markdown.
+
+test('срок ответа в проекции виджета совпадает с кабинетом; текст деревом только с разборщиком маршрута', async () => {
+  await pools.root.query(`update hdt_tickets set status = 'new', first_responded_on = null, first_response_due_on = now() + interval '2 hours' where ticket_id = $1`, [f.tickets.aOrg.ticketId]);
+  await pools.root.query(`update hdt_ticket_messages set body = 'См. **важно**' where ticket_id = $1 and not is_internal`, [f.tickets.aOrg.ticketId]);
+  const a = await tokenFor(f.aUser, f.orgA.orgId);
+  const portal = (await getTicket(await clientCtx(f.aUser), String(f.tickets.aOrg.number)))!;
+  expect(portal.nextReply).not.toBeNull();
+  const plain = (await (await view(a, f.tickets.aOrg.number)).json()) as { nextReply: unknown; descriptionRich: unknown; messages: { rich: unknown }[] };
+  expect(plain.nextReply).toEqual({ kind: portal.nextReply!.kind, at: portal.nextReply!.at.toISOString(), late: false });
+  // Без разборщика дерева нет: виджет показывает текст как есть.
+  expect(plain.descriptionRich).toBeNull();
+  expect(plain.messages.every((m) => m.rich === null)).toBe(true);
+  const richText = (text: string) => [{ t: 'text' as const, v: `разобрано: ${text}` }];
+  const rich = (await (await handleEmbedTicket(call(`/api/embed/tickets/${f.tickets.aOrg.number}`, a), String(f.tickets.aOrg.number), { richText })).json()) as {
+    descriptionRich: unknown;
+    messages: { rich: unknown }[];
+  };
+  expect(rich.messages.map((m) => m.rich)).toEqual([[{ t: 'text', v: 'разобрано: См. **важно**' }]]);
+  expect(rich.descriptionRich).toEqual([{ t: 'text', v: `разобрано: ${portal.description}` }]);
+});
+
+test('создание обращения из виджета возвращает срок первого ответа, как его покажет кабинет', async () => {
+  const a = await tokenFor(f.aUser, f.orgA.orgId);
+  const response = await handleEmbedTickets(call('/api/embed/tickets', a, { description: 'Не проводится накладная из виджета', locale: 'ru' }));
+  expect(response.status).toBe(201);
+  const body = (await response.json()) as { number: number; nextReply: { kind: string; at: string; late: boolean } | null };
+  const portal = (await getTicket(await clientCtx(f.aUser), String(body.number)))!;
+  expect(portal.nextReply).not.toBeNull();
+  expect(body.nextReply).toEqual({ kind: 'first_response', at: portal.nextReply!.at.toISOString(), late: false });
+});
+
 // Волна 7, T1 (FR-AI-08, раздел 8.6 ТЗ; решение 0158): ответ AI-помощника в виджете не подписан "Поддержка".
 
 /** Опубликованное решение для клиентов и ответ помощника им в обращении aOrg: помощник ждёт реакции клиента. */

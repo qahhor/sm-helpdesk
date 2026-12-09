@@ -14,9 +14,12 @@ import { checkChangedSince } from '@/ui/realtime/poll-check';
 import { responseOutcome, unsentVisible } from '@/ui/realtime/send-queue';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
 import { handOverUnsent, UnsentNotice, useUnsent } from '@/ui/chat/unsent';
-import { draftKey } from '@/ui/drafts';
+import { browserDrafts, clearDraft, draftKey, loadDraft, saveDraft } from '@/ui/drafts';
+import { formatCalendar, formatDateTime } from '@/i18n/format';
+import type { RichNode } from '@/lib/rich-text';
 import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
-import { useWidget } from './session';
+import { RichText } from './RichText';
+import { fill, useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
 import { unsentWidgetLabels } from './unsent-labels';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
@@ -30,20 +33,40 @@ import { PageTitle } from '@/ui/components/typography';
 // FR-AI-08): клиент видит, что ответил AI, а не сотрудник. Ответ в чате при сбое связи (веха C7, поток Д) остаётся в
 // поле с пометкой "не отправлено" и уходит сам с тем же ключом клиента; файлы ответа только в памяти страницы.
 
+// UX6, К9 (решение 0319): срок ответа поддержки, даты сообщений, текст с форматированием деревом от сервера и
+// черновик ответа на устройстве, как в кабинете. Время в поясе устройства (решение 0313).
+
 type Attachment = { attachmentId: string; fileName: string; size: number; scanStatus: string; isImage: boolean };
-type Message = { messageId: string; authorType: 'client' | 'support' | 'ai'; authorName: string | null; isMine: boolean; isAuto: boolean; body: string; createdOn: string; attachments: Attachment[]; ai?: TezAi };
+type Message = {
+  messageId: string;
+  authorType: 'client' | 'support' | 'ai';
+  authorName: string | null;
+  isMine: boolean;
+  isAuto: boolean;
+  body: string;
+  rich?: RichNode[] | null;
+  createdOn: string;
+  attachments: Attachment[];
+  ai?: TezAi;
+};
 type Ticket = {
   number: number;
   title: string;
   description: string;
+  descriptionRich?: RichNode[] | null;
   status: string;
   createdOn: string;
   turn: 'client' | 'support' | 'none';
   attachments: Attachment[];
   messages: Message[];
   can: { reply: boolean; confirm: boolean };
+  nextReply?: { kind: 'first_response' | 'resolution'; at: string; late: boolean } | null;
   timeZone: string;
 };
+
+/** Текст деревом, если сервер его прислал, иначе как есть. */
+const Body = ({ text, rich }: { text: string; rich?: RichNode[] | null }) =>
+  rich ? <RichText nodes={rich} /> : <p className="whitespace-pre-wrap break-words">{text}</p>;
 
 /** chat: экран вкладки "Чат" (веха C3): обновление по сигналам потока, полоса чата, "клиент печатает". */
 export function TicketView({ number, accept, maxFiles, chat = false }: { number: number; accept: string; maxFiles: number; chat?: boolean }) {
@@ -52,7 +75,11 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   const device = useDeviceTimeZone();
   const l = w.labels;
   const [ticket, setTicket] = useState<Ticket | null | 'missing'>(null);
-  const [body, setBody] = useState('');
+  // Черновик ответа на устройстве (UX6, К9): панель можно закрыть, текст останется. В чате текст держит очередь
+  // "не отправлено". Читается при создании состояния: форма ответа появляется только после загрузки обращения в
+  // браузере, расхождения с разметкой сервера нет.
+  const replyDraft = !chat && w.draftScope ? draftKey(w.draftScope, `widget-reply-${number}`) : null;
+  const [body, setBody] = useState(() => (replyDraft && typeof window !== 'undefined' ? (loadDraft(browserDrafts(), replyDraft)?.body ?? '') : ''));
   const [attachmentIds, setAttachmentIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,6 +89,12 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
   const path = `/api/embed/tickets/${number}?locale=${encodeURIComponent(w.locale)}`;
   // Время открытия экрана: с него поток и запасной опрос ищут изменения, пришедшие во время первой загрузки.
   const [openedAt] = useState(() => new Date().toISOString());
+  const locale = w.locale === 'uz' || w.locale === 'en' ? w.locale : 'ru';
+  useEffect(() => {
+    if (!replyDraft) return;
+    if (body.trim() === '') clearDraft(browserDrafts(), replyDraft);
+    else saveDraft(browserDrafts(), replyDraft, { body });
+  }, [replyDraft, body]);
   // Запросы состояния могут вернуться не по порядку: показывается ответ только самого позднего (проверка 07.12.2026).
   const [order] = useState(latestOnly);
 
@@ -210,11 +243,18 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
           <TicketStatusLabel status={ticket.status} label={l[`statuses.${ticket.status}`] ?? ''} />
           <span className="text-sm text-secondary-foreground">{l[`page.turn.${ticket.turn}`]}</span>
         </div>
+        {ticket.nextReply && (
+          <p className="text-sm" data-next-reply={ticket.nextReply.kind}>
+            {ticket.nextReply.late
+              ? l[`page.nextReply.late_${ticket.nextReply.kind}`]
+              : fill(l[`page.nextReply.${ticket.nextReply.kind}`] ?? '', { when: formatCalendar(new Date(ticket.nextReply.at), locale, new Date(), device) })}
+          </p>
+        )}
       </header>
       {chat && ticket.status !== 'closed' && (
         <ChatBar
           number={ticket.number}
-          locale={(w.locale === 'uz' || w.locale === 'en' ? w.locale : 'ru')}
+          locale={locale}
           timeZone={device}
           request={chatRequest}
           headers={headers}
@@ -229,7 +269,10 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
           }}
         />
       )}
-      <p className="whitespace-pre-wrap break-words">{ticket.description}</p>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-secondary-foreground">{formatDateTime(new Date(ticket.createdOn), locale, device)}</p>
+        <Body text={ticket.description} rich={ticket.descriptionRich} />
+      </div>
       {files(ticket.attachments)}
 
       {ticket.messages.length > 0 && (
@@ -243,8 +286,9 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
               <p className="text-sm font-semibold">
                 {m.isMine ? l['page.you'] : m.authorType === 'support' ? l['page.support'] : (m.authorName ?? l['page.colleague'])}
                 {m.isAuto && <span className="font-normal text-secondary-foreground"> · {l['page.autoReply']}</span>}
+                <span className="font-normal text-secondary-foreground">, {formatDateTime(new Date(m.createdOn), locale, device)}</span>
               </p>
-              <p className="whitespace-pre-wrap break-words">{m.body}</p>
+              <Body text={m.body} rich={m.rich} />
               {files(m.attachments)}
             </div>
             ),

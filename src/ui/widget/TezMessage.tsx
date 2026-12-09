@@ -74,7 +74,7 @@ export function TezMessage({ messageId, ai, createdOn, busy, onFeedback }: { mes
             {s.title}
           </h3>
           <div lang={s.locale} data-testid="tez-steps">
-            <DocView doc={s.doc as SolutionDoc} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />
+            <DocView doc={s.doc as SolutionDoc} internalHref={w.nav.portalHref} labels={{ warning: l['view.warning'] ?? '', info: l['view.info'] ?? '', step: (n) => fill(l['view.step'] ?? '', { n }) }} />
           </div>
           {s.ref && portalLink(s.ref, text('openFull'))}
         </>

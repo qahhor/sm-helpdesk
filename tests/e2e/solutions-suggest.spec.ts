@@ -3,6 +3,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
+import { chooseImpact } from './helpers/tickets';
 
 // Сценарий S1 на портале (план M5, задача 10; ТЗ 8.3 "Новое обращение с подсказкой", FR-SOL-08..13). Клиент печатает
 // описание, через 400 мс видит опубликованное решение, поля формы свёрнуты; открывает решение; "Помогло" пишет исход
@@ -101,6 +102,7 @@ test('S1: "Не помогло" возвращает к форме с описа
   await expect(page.getByTestId('suggestions')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('heading', { name: 'Не помогло? Отправьте обращение' })).toBeVisible();
   await page.getByRole('radio', { name: 'Ошибка' }).check();
+  await chooseImpact(page);
   await page.getByRole('button', { name: 'Отправить обращение', exact: true }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
   const outcome = await outcomeOf(session);
@@ -122,7 +124,7 @@ test('"Не помогло" в блоке подсказки раскрывае�
   await page.getByLabel('Что случилось?').fill(`При сохранении заказа ${word} выходит ошибка: нет остатка на складе`);
   await expect(page.getByTestId('suggestions')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByRole('radio', { name: 'Ошибка' })).toBeHidden();
-  await page.getByRole('button', { name: 'Не помогло, отправить обращение' }).click();
+  await page.getByRole('button', { name: 'Не помогло', exact: true }).click();
   await expect(page.getByRole('radio', { name: 'Ошибка' })).toBeVisible();
 });
 

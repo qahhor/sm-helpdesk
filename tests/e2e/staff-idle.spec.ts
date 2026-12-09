@@ -2,6 +2,7 @@ import { type Browser, expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Срок бездействия сотрудника 30 минут (план M9, задача 4, решение 8; ASVS V7.3.1): после простоя страница ведёт на
 // вход с возвратом на ту же страницу, черновик ответа после повторного входа на месте. Время на сервере не
@@ -17,6 +18,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:user:%'`);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

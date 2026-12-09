@@ -67,6 +67,8 @@ test('пользователь без сведений о компании ви�
   await signInAs(page, 'nocompany');
   await expect(page).toHaveURL(/\/ru\/no-organization$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Организация не найдена');
+  // Путь дальше (UX6, К6): открытая справка и адрес поддержки, если он задан.
+  await expect(page.getByRole('link', { name: 'Открыть справку' })).toHaveAttribute('href', '/ru/kb');
   // В кабинет не пускает.
   await page.goto('/ru/tickets');
   await expect(page).toHaveURL(/\/ru\/no-organization$/);

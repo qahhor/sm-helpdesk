@@ -2,6 +2,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Сценарий S9 "Массовая ошибка" (ТЗ 15.3, сценарий 13; FR-KP-03, 04, 06, 07, 08; план M5c, задача 5) на заглушке модели:
 // пять обращений с одной ошибкой, вторая линия создаёт проблему из первого и привязывает остальные, шестое обращение
@@ -25,6 +26,7 @@ async function clientTicket(browser: Browser, description: string, opts: { expec
   await resetLimits();
   await page.getByLabel('Что случилось?').fill(description);
   if (opts.expectBanner) await expect(page.getByTestId('known-problem-banner')).toBeVisible();
+  await chooseImpact(page);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
   const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);

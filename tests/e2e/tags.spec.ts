@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Теги обращений (FR-AUTO-13; план M8, задача 1): сотрудник ставит тег на обращении, видит его в очереди и
 // отбирает по нему; клиент на странице того же обращения тега не видит. Проверяется на ноутбуке.
@@ -22,6 +23,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

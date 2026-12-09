@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { chooseImpact } from './helpers/tickets';
 import { blockThirdPartyCookies, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 
 // Что видит клиент об известной проблеме (ТЗ FR-KP-05, 08, 09, раздел 8.3; план M5c, задача 4): ошибка в Smartup с
@@ -29,6 +30,7 @@ async function signatureOfError(browser: Browser): Promise<string> {
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(`Не проводится.\n${ERROR_CODE}: ${ERROR_TEXT}`);
+  await chooseImpact(page);
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
@@ -141,10 +143,11 @@ test('портал: Enter в теме при показанном баннере
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(`Вопрос про печать накладной.\n${ERROR_CODE}: Накладная №9 от 04.03.2026 не проведена`);
   await expect(page.getByTestId('known-problem-banner')).toBeVisible();
-  await page.getByRole('radio', { name: 'Вопрос' }).check();
+  await page.getByRole('group', { name: 'Тип' }).getByRole('radio', { name: 'Вопрос', exact: true }).check();
   await page.getByRole('radio', { name: 'Только я' }).check();
   const subject = `Своя тема при баннере ${Date.now()}`;
   await page.locator('#field-title').fill(subject);
+  await chooseImpact(page);
   await page.locator('#field-title').press('Enter');
   // Ушло действие самой формы: страница нового обращения с темой клиента, а не уже созданного нажатием на баннер
   // (тот путь вёл на прежнее обращение с отметкой done=already_reported).
@@ -186,7 +189,7 @@ test('портал: "Меня это тоже затронуло" при выб�
   await page.getByLabel('Что случилось?').fill(`Не проводится у меня.\n${ERROR_CODE}: Накладная №11 от 05.03.2026 не проведена`);
   const banner = page.getByTestId('known-problem-banner');
   await expect(banner).toBeVisible();
-  await page.getByRole('radio', { name: 'Вопрос' }).check();
+  await page.getByRole('group', { name: 'Тип' }).getByRole('radio', { name: 'Вопрос', exact: true }).check();
   await page.getByRole('radio', { name: 'Только я' }).check();
   await resetLimits();
   await banner.getByRole('button', { name: 'Меня это тоже затронуло' }).click();

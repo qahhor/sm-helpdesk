@@ -18,7 +18,6 @@ import { createTicketAction, type NewTicketState, reportAffectedAction, type Sug
 import { KnownProblemBanner } from '@/ui/components/KnownProblemBanner';
 import { AnnouncementBanner, type AnnouncementTone } from '@/ui/components/AnnouncementBanner';
 import { ModulePicker } from './ModulePicker';
-import { Select } from '@/ui/components/select';
 import { type SuggestLabels, Suggestions } from './Suggestions';
 
 // Форма нового обращения (ТЗ 8.3, FR-TK-02): описание, тема из описания, тип, модуль, влияние, видимость, файлы.
@@ -161,7 +160,8 @@ function Fields({
   const [title, setTitle] = useState(draft?.title ?? '');
   const [titleEdited, setTitleEdited] = useState(Boolean(draft?.title));
   const [type, setType] = useState(pick(draft?.type, types, types[0]?.value ?? 'bug'));
-  const [impact, setImpact] = useState(pick(draft?.impact, impacts, 'major'));
+  // Влияние без значения по умолчанию (UX6, К3, решение 0319): готовое "Серьёзно мешает" делало P2 нормой.
+  const [impact, setImpact] = useState(pick(draft?.impact, impacts, ''));
   const [visibility, setVisibility] = useState(pick(draft?.visibility, visibilities, 'org'));
   const [moduleId, setModuleId] = useState(() => (hints?.module ? (Object.keys(moduleCodes).find((id) => moduleCodes[id] === hints.module) ?? '') : ''));
   const [uploading, setUploading] = useState(false);
@@ -191,14 +191,19 @@ function Fields({
   // сервера, который клиент уже увидел и правит.
   const [answered, setAnswered] = useState<NewTicketState | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const impactRef = useRef<HTMLDivElement>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
   // После ответа сервера с ошибкой (U3; UX-C-10) фокус встаёт на поле с ошибкой или на общее сообщение.
   useEffect(() => {
-    if (state.error) revealError(state.field === 'description' ? descriptionRef.current : formErrorRef.current);
+    if (!state.error) return;
+    if (state.field === 'description') revealError(descriptionRef.current);
+    else if (state.field === 'impact') revealError(impactRef.current?.querySelector('input') ?? null);
+    else revealError(formErrorRef.current);
   }, [state]);
 
   const subject = titleEdited ? title : titleFromDescription(description);
   const descriptionError = state.field === 'description' && answered !== state ? labels.errors.description : undefined;
+  const impactError = state.field === 'impact' && answered !== state ? labels.errors.impact : undefined;
   const formError = state.error && state.field === null ? (labels.errors[state.error] ?? labels.errors.invalid_input) : null;
 
   return (
@@ -359,15 +364,18 @@ function Fields({
         />
       )}
 
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="field-impact">{labels.impact}</Label>
-        <Select id="field-impact" name="impact" value={impact} onChange={(event) => setImpact(event.target.value)}>
-          {impacts.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </Select>
+      <div ref={impactRef}>
+        <RadioGroup
+          name="impact"
+          legend={labels.impact}
+          options={impacts}
+          value={impact}
+          onChange={(value) => {
+            setImpact(value);
+            if (state.field === 'impact') setAnswered(state);
+          }}
+          error={impactError}
+        />
       </div>
 
       <RadioGroup name="visibility" legend={labels.visibility} options={visibilities} value={visibility} onChange={setVisibility} hint={labels.visibilityHint} />

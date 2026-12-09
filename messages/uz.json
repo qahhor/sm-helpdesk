@@ -347,7 +347,6 @@
         "visibility": "Kim kõradi",
         "visibilityHint": "Taşkilot murojaatlarini hamkasblar kõradi, şaxsiylarini faqat siz va administrator.",
         "related": "{number} murojaatining davomi",
-        "hours": "Xodimlar iş kunlari 08:00 dan 20:00 gaça, şanba kuni 09:00 dan 17:00 gaça işlaydi.",
         "submit": "Murojaatni yuboriş",
         "sending": "Murojaat yuborilmoqda...",
         "moduleSearch": "Modulni qidiriş",
@@ -356,7 +355,7 @@
         "suggest": {
           "title": "Ehtimol, bu allaqaçon hal qilingan",
           "exact": "Xato bõyiça aniq moslik",
-          "notHelped": "Yordam bermadi, murojaat yuboriş",
+          "notHelped": "Yordam bermadi",
           "sendAnyway": "Yordam bermadimi? Murojaat yuboring",
           "orgCount": "{count} ta mijozda uçragan"
         },
@@ -379,7 +378,8 @@
         "tooShort": "Kamida 3 ta belgi kiriting: bir-ikki belgi bõyiça qidiruv işlamaydi. Murojaat raqamini tõliq kiritiş mumkin.",
         "limited": "Ketma-ket juda kõp qidiruv. Bir daqiqa kuting va qayta urinib kõring. Murojaat raqami bõyiça qidiruv çeklanmagan.",
         "private": "Şaxsiy",
-        "filters": "Filtrlar"
+        "filters": "Filtrlar",
+        "reset": "Filtrlarni tozalaş"
       },
       "page": {
         "copy": "{number} raqamini nusxalaş",
@@ -405,10 +405,10 @@
         "related": "{number} murojaatining davomi",
         "history": "Yozişma va tarix",
         "showEarlier": "Oldingilarini kõrsatiş",
-        "earlierLimit": "Oxirgi {count} ta yozuv kõrsatilgan. Undan oldingi yozuvlar bu yerda kõrsatilmaydi.",
+        "earlierLimit": "Oxirgi {count} ta yozuv kõrsatilgan. Oldingilarini qõllab-quvvatlaş xizmati yuboradi: buni javobda sõrang.",
         "events": {
           "created": "Murojaat yaratildi",
-          "status": "Holati: {from} > {to}",
+          "status": "Holati õzgardi: {from} edi, endi {to}",
           "visibility": "Kõriniş õzgartirildi",
           "rated": "Baho qõyildi",
           "mergedInto": "{number} bilan birlaştirildi",
@@ -499,7 +499,8 @@
           "cancel": "Bekor qiliş",
           "close": "Oynani yopiş",
           "pending": "Siz murojaatni yopişni sõradingiz. Xodim uni yopadi, yangi xabar esa sõrovni bekor qiladi."
-        }
+        },
+        "sending": "Javob yuborilmoqda..."
       },
       "files": {
         "add": "Fayl yoki skrinşot",
@@ -529,11 +530,18 @@
         "merged": "Murojaat boşqasi bilan birlaştirildi: asosiy murojaatda davom etamiz.",
         "ai_feedback": "Bu amal endi mavjud emas. Sahifani yangilang.",
         "too_large": "Xabar juda katta. Matnni qisqartiring va qayta yuboring.",
-        "unauthenticated": "Qayta kiring, matn saqlangan."
+        "unauthenticated": "Qayta kiring, matn saqlangan.",
+        "impact": "Bu işingizga qançalik xalaqit berayotganini tanlang"
       },
       "system": {
         "autoCloseResolved": "Murojaatni yopdik: yeçim {days} iş kuni davomida tasdiqlanmadi. Savol qaytsa, murojaatni qayta oçing.",
         "autoCloseWaiting": "Murojaatni yopdik: {days} iş kuni davomida javobingiz bõlmadi. Savol qolgan bõlsa, murojaatni qayta oçing."
+      },
+      "impactHints": {
+        "blocker": "Smartup'da işni davom ettira olmaysiz",
+        "major": "Işlaş mumkin, lekin juda qiyin yoki aylanma yõl bilan",
+        "minor": "Xalaqit beradi, lekin iş davom etyapti",
+        "question": "Tuşuntiriş yoki maslahat kerak"
       }
     },
     "ideas": {
@@ -1005,6 +1013,16 @@
         "sat": "şanba kuni",
         "sun": "yakşanba kuni",
         "date": "{date}"
+      },
+      "hours": "Xodimlar işlaydi: {ranges}.",
+      "weekdays": {
+        "0": "Ya",
+        "1": "Du",
+        "2": "Se",
+        "3": "Ça",
+        "4": "Pa",
+        "5": "Ju",
+        "6": "Şa"
       }
     },
     "offline": {
@@ -7957,7 +7975,9 @@
       },
       "noOrganization": {
         "title": "Taşkilot topilmadi",
-        "text": "Siz tizimga kirdingiz, lekin hisobingiz hali heç bir taşkilotga boğlanmagan. Kompaniyangiz administratoridan sizni taklif qilişini sõrang yoki Smartup qõllab-quvvatlaş xizmatiga yozing."
+        "text": "Siz tizimga kirdingiz, lekin hisobingiz hali heç bir taşkilotga boğlanmagan. Kompaniyangiz administratoridan sizni taklif qilişini sõrang yoki Smartup qõllab-quvvatlaş xizmatiga yozing.",
+        "help": "Yordamni oçiş",
+        "support": "Smartup qõllab-quvvatlaş manzili: <mail></mail>"
       },
       "roles": {
         "client_user": "Foydalanuvçi",
@@ -8509,7 +8529,7 @@
       "similar": "Ehtimol, bu allaqaçon hal qilingan",
       "orgCount": "Mijozlarda uçragan: {count}",
       "openSolution": "Yeçimni oçiş",
-      "notHelped": "Yordam bermadi, murojaat yuboriş",
+      "notHelped": "Yordam bermadi",
       "description": "Xatodan oldin nima qilayotgan edingiz?",
       "descriptionHint": "Bir-ikki gap: qaysi hujjatni oçdingiz va nimani bosdingiz.",
       "module": "Modul",
@@ -8522,7 +8542,8 @@
       "errors": {
         "description": "Xatodan oldin nima qilganingizni yozing",
         "failed": "Yuborib bõlmadi. Aloqani tekşiring va qayta urining."
-      }
+      },
+      "createdDue": "{number} murojaati yaratildi. Javob muddati: {when}."
     },
     "solution": {
       "back": "Formaga qaytiş",
@@ -8534,7 +8555,10 @@
       "emptyText": "Savolni yozing, yeçim qidiraman.",
       "back": "Murojaatlarga qaytiş",
       "notFound": "Murojaat topilmadi.",
-      "more": "Yana kõrsatiş"
+      "more": "Yana kõrsatiş",
+      "loadFailed": "Murojaatlarni yuklab bõlmadi. Aloqani tekşirib, qayta urinib kõring.",
+      "retry": "Qayta uriniş",
+      "changed": "Õzgartirildi: {when}"
     },
     "mobile": {
       "reopen": "Bu sahifani Smartup ilovasidan qaytadan oçing."

@@ -35,7 +35,7 @@ Seans portalga 30 kun kirilmasa va har holda 90 kundan keyin tugaydi: şunda qay
 1. Boş sahifada «Muammo haqida xabar beriş» ni bosing yoki «Murojaatlar» bõlimida «Yangi murojaat» ni bosing.
 2. «Nima bõldi?» maydonini tõldiring: nima qildingiz, nimani kutdingiz, nima çiqdi. Hujjat raqami va ombor nomi tezroq javob berişga yordam beradi.
 3. Skrinşot ilova qiling: «Fayl yoki skrinşot» tugmasi. Ekran rasmini buferdan Ctrl+V bilan qõyiş mumkin.
-4. «Modul» ni tanlang (bilmasangiz, «Bilmayman» qoldiring) va «Işga ta'siri»: «Iş tõxtab qoldi», «Jiddiy xalaqit beryapti», «Noqulaylik» yoki «Savol».
+4. «Modul» ni tanlang (bilmasangiz, «Bilmayman» qoldiring) va «Işga ta'siri»: «Iş tõxtab qoldi», «Jiddiy xalaqit beryapti», «Noqulaylik» yoki «Savol». Oldindan heç narsa tanlanmagan: har bir variant ostida u qaçon mos kelişi yozilgan. Qõllab-quvvatlaş murojaatni qançalik tez olişi şu tanlovga boğliq.
 5. «Kim kõradi» maydonida hamkasblar kõrişi uçun «Mening taşkilotim» ni yoki «Faqat men» ni tanlang.
 6. «Murojaatni yuboriş» ni bosing. Murojaat raqami sahifada çiqadi, masalan SUP-1070.
 
@@ -43,7 +43,7 @@ Yozayotganingizda matn şu brauzerda saqlanadi: aloqa uzilsa, matn qoladi.
 
 ## 3. Yeçim takliflari
 
-Muammoni yozayotganingizda portal tayyor yeçimlarni qidiradi. Õxşaş holat oldin hal qilingan bõlsa, «Ehtimol, bu allaqaçon hal qilingan» bloki çiqadi. Yeçimni oçing va qadamlarni sinab kõring. Yeçim oxirida «Yeçim yordam berdimi?» savoliga javob bering: «Yordam berdi» yoki «Yordam bermadi». Yordam bermasa, «Yordam bermadi, murojaat yuboriş» ni bosing: murojaat şu matn bilan yuboriladi.
+Muammoni yozayotganingizda portal tayyor yeçimlarni qidiradi. Õxşaş holat oldin hal qilingan bõlsa, «Ehtimol, bu allaqaçon hal qilingan» bloki çiqadi. Yeçimni oçing va qadamlarni sinab kõring. Yeçim oxirida «Yeçim yordam berdimi?» savoliga javob bering: «Yordam berdi» yoki «Yordam bermadi». Yordam bermasa, taklif ostidagi «Yordam bermadi» ni bosing: murojaat maydonlari şu matn bilan oçiladi. Ularni tõldiring va «Murojaatni yuboriş» ni bosing.
 
 ## 4. Holatlar va javob
 

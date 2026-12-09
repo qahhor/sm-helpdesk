@@ -11,7 +11,7 @@ import { cn } from '@/ui/cn';
 
 const SAFE_URL = /^(?:https?:|mailto:)/i;
 
-type MdNode = {
+export type MdNode = {
   type: string;
   children?: MdNode[];
   value?: string;
@@ -39,7 +39,7 @@ const plain = (node: MdNode): string => node.value ?? node.alt ?? (node.children
  * - над блоком кода пишется строка после ```: язык и всё, что за ним.
  * Ссылки и картинки по сноске ([текст][1], ![][1]) адрес не повторяют: он уже показан в определении.
  */
-function showHidden() {
+export function showHidden() {
   const walk = (node: MdNode) => {
     if (!node.children) return;
     const out: MdNode[] = [];

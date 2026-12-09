@@ -4,6 +4,8 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { signOutAction } from '@/app/[locale]/session-actions';
 import { SignOutForm } from '@/ui/shell/SignOutForm';
 import { listMyOrganizations, requireSignedInClient } from '@/modules/hdu/api';
+import { shownSupportAddress } from '@/modules/hdn/api/mail-settings';
+import { Link } from '@/i18n/navigation';
 import { Button } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { PageTitle } from '@/ui/components/typography';
@@ -18,6 +20,8 @@ export default async function NoOrganizationPage() {
   if ((await listMyOrganizations(user.userId)).length > 0) redirect(`/${await getLocale()}`);
 
   const t = await getTranslations('auth.gate');
+  // Путь дальше (UX6, К6): открытая справка и показанный адрес поддержки, если он задан в настройках почты.
+  const support = await shownSupportAddress();
   return (
     <Card>
       <CardHeader>
@@ -25,6 +29,20 @@ export default async function NoOrganizationPage() {
         <p className="text-secondary-foreground">{t('noOrganization.text')}</p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
+        {support && (
+          <p className="text-sm">
+            {t.rich('noOrganization.support', {
+              mail: () => (
+                <a href={`mailto:${support}`} className="text-link underline underline-offset-2">
+                  {support}
+                </a>
+              ),
+            })}
+          </p>
+        )}
+        <Link href="/kb" className="inline-flex min-h-11 items-center self-start text-link underline underline-offset-2">
+          {t('noOrganization.help')}
+        </Link>
         <p className="text-sm text-secondary-foreground">{t('signedInAs', { name: user.name })}</p>
         <SignOutForm action={signOutAction}>
           <Button type="submit" variant="secondary" className="w-full">

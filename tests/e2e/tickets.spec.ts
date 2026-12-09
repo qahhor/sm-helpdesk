@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { EICAR } from '../helpers/fake-clamd';
 import { CLIENT_STATE, signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { chooseImpact } from './helpers/tickets';
 import { csatToken } from '../../src/modules/hdt/csat-link';
 
 // Обращения клиента (сценарий S2, FR-TK-01 - FR-TK-17, UX-C-02, UX-C-05, UX-C-11, UX-C-12; план M2, задача 9).
@@ -38,7 +39,7 @@ async function createTicket(page: Page, ticket: NewTicket): Promise<number> {
   await formReady(page);
   await page.getByLabel('Что случилось?').fill(ticket.description);
   await page.getByRole('radio', { name: 'Ошибка' }).check();
-  await page.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
+  await chooseImpact(page, 'Серьёзно мешает');
   await page.getByRole('radio', { name: ticket.visibility ?? 'Моя организация' }).check();
   if (ticket.file) {
     await page.locator('input[type="file"]').setInputFiles(ticket.file);
@@ -75,7 +76,7 @@ test('S2: вход, "Сообщить о проблеме", тип, влияни
   // Тема подставлена из описания и её можно поправить.
   await expect(page.getByLabel('Тема обращения')).toHaveValue(description.split('.')[0] ?? '');
   await page.getByRole('radio', { name: 'Ошибка' }).check();
-  await page.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
+  await chooseImpact(page, 'Серьёзно мешает');
   await page.getByRole('radio', { name: 'Моя организация' }).check();
   await page.locator('input[type="file"]').setInputFiles({ name: 'screenshot.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByText('Загружен', { exact: true })).toBeVisible();
@@ -202,6 +203,7 @@ test('EICAR: файл помечен "не прошёл проверку", сс�
   await page.goto('/ru/tickets/new');
   await formReady(page);
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await page.locator('input[type="file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(EICAR) });
   await expect(page.getByText('Загружен', { exact: true })).toBeVisible();
   await resetLimits();

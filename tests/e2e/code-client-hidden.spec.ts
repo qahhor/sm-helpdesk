@@ -3,6 +3,7 @@ import { uniqueReport } from '../helpers/code-scan';
 import { callOk, e2eMcpClient, seedAgentForE2e } from './helpers/agent';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
+import { chooseImpact } from './helpers/tickets';
 
 // Клиент знаний из кода не видит (веха M8c, задача 9; строка приёмки M8c раздела 16.2, строка 15.2 "Клиент
 // запрашивает знания из кода или заметку AI-сотрудника: не найдено"; CLAUDE.md, FR-CODE-11). В обращении клиента с
@@ -32,6 +33,7 @@ test('клиент не видит знаний из кода: ни в своё�
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(`ORA-20001: Недостаточно остатка товара Сыр на складе Юг, партия ${word}`);
+  await chooseImpact(page);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
   const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);

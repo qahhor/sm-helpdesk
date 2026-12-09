@@ -12,6 +12,8 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { browserDrafts, clearDraft, draftKey, loadDraft, saveDraft } from '@/ui/drafts';
+import { formatCalendar } from '@/i18n/format';
+import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { fill, useWidget } from './session';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PageTitle } from '@/ui/components/typography';
@@ -56,6 +58,8 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [solution, setSolution] = useState<string | null>(null);
   const [created, setCreated] = useState<number | null>(null);
+  const [due, setDue] = useState<string | null>(null);
+  const device = useDeviceTimeZone();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<ReportError | null>(null);
   const [queued, setQueued] = useState(false);
@@ -146,8 +150,10 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
       }
       setQueued(false);
       if (response.status === 201) {
-        const { number } = (await response.json()) as { number: number };
+        const { number, nextReply } = (await response.json()) as { number: number; nextReply?: { at: string; late: boolean } | null };
         if (key) clearDraft(browserDrafts(), key);
+        // Срок первого ответа из расчёта сроков (UX6, К12): "Ответим до: сегодня, 12:05" в поясе устройства.
+        setDue(nextReply && !nextReply.late ? nextReply.at : null);
         setCreated(number);
         w.ticketCreated(number);
         return;
@@ -201,6 +207,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
 
   const reset = () => {
     setCreated(null);
+    setDue(null);
     setAlready(false);
     setDescription('');
     setAttachmentIds([]);
@@ -212,7 +219,11 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
       <section className="flex flex-col items-center gap-3 py-6 text-center" data-testid="widget-created">
         <TezMark size={64} />
         <p className="font-semibold" role="status">
-          {fill((already ? l['problems.already'] : l['report.created']) ?? '', { number: formatTicketRef(created) })}
+          {already
+            ? fill(l['problems.already'] ?? '', { number: formatTicketRef(created) })
+            : due
+              ? fill(l['report.createdDue'] ?? '', { number: formatTicketRef(created), when: formatCalendar(new Date(due), w.locale === 'uz' || w.locale === 'en' ? w.locale : 'ru', new Date(), device) })
+              : fill(l['report.created'] ?? '', { number: formatTicketRef(created) })}
         </p>
         <Button onClick={() => w.nav.ticket(created)}>{l['report.toTickets']}</Button>
         <Button variant="secondary" onClick={reset}>

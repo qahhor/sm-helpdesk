@@ -2,6 +2,7 @@ import { type Browser, expect, test } from '@playwright/test';
 import { CLIENT_STATE, signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { staffAccount, storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Запрос GET ничего не меняет в предметных данных (аудит 23.11.2026, находки A5 и S13): отметку "просмотрено"
 // ставит действие страницы, код привязки Telegram не создаётся запросом с чужого сайта и предзагрузкой.
@@ -16,6 +17,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:user:%'`);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

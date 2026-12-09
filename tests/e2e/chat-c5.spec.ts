@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Веха C5, сценарий SC5 со стороны сотрудника (ТЗ 19.12, 19.14; CH-32; решение 0270): в поле ответа у диалога
 // WhatsApp виден остаток суточного окна, после закрытия окна - "окно закрыто: шаблон и письмо". Сама отправка, шаблон
@@ -22,7 +23,7 @@ test('SC5: поле ответа показывает остаток окна Wh
   await client.goto('/ru/tickets/new');
   await expect(client.locator('form[data-ready]').first()).toBeAttached();
   await client.getByLabel('Что случилось?').fill(`Отчёт не формируется ${stamp}`);
-  await client.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
+  await chooseImpact(client, 'Серьёзно мешает');
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%'`);
   await client.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 20_000 });

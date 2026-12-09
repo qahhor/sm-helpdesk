@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
+import { chooseImpact } from './helpers/tickets';
 
 // Форма нового обращения после неудачной отправки (проверка интерфейса, U3-U5; UX-C-10): фокус встаёт на поле с
 // ошибкой и оно видно на экране, ошибка снимается при вводе, выбранные значения остаются выбранными.
@@ -31,18 +32,35 @@ test('пустая отправка: фокус на описании, поле 
 
 test('после неудачной отправки влияние, тип и видимость остаются выбранными', async ({ page }) => {
   await openForm(page);
-  const impact = page.getByLabel('Влияние на работу');
-  await impact.selectOption({ label: 'Неудобство' });
+  const impact = page.getByRole('group', { name: 'Влияние на работу' });
+  await chooseImpact(page, 'Неудобство');
   // "Тип" меняется на значение не по умолчанию: сброс формы вернул бы первое (второй проход, F13).
-  await page.getByRole('radio', { name: 'Вопрос' }).check();
+  const type = page.getByRole('group', { name: 'Тип' });
+  await type.getByRole('radio', { name: 'Вопрос', exact: true }).check();
   await page.getByRole('radio', { name: 'Только я' }).check();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page.getByLabel('Что случилось?')).toHaveAttribute('aria-invalid', 'true');
   // Раньше сброс формы после действия сервера показывал первое значение списка: "Работа остановлена".
-  await expect(impact).toHaveValue('minor');
-  await expect(impact.locator('option:checked')).toHaveText('Неудобство');
-  await expect(page.getByRole('radio', { name: 'Вопрос' })).toBeChecked();
+  await expect(impact.getByRole('radio', { name: 'Неудобство', exact: true })).toBeChecked();
+  await expect(type.getByRole('radio', { name: 'Вопрос', exact: true })).toBeChecked();
   await expect(page.getByRole('radio', { name: 'Только я' })).toBeChecked();
+});
+
+test('влияние не выбрано заранее: без выбора ошибка у поля и фокус на нём, выбор снимает ошибку (UX6, К3)', async ({ page }) => {
+  await openForm(page);
+  const impact = page.getByRole('group', { name: 'Влияние на работу' });
+  await expect(impact.getByRole('radio')).toHaveCount(4);
+  for (const radio of await impact.getByRole('radio').all()) await expect(radio).not.toBeChecked();
+  // Пояснение под вариантом связано с ним, но не входит в его имя.
+  await expect(impact.getByRole('radio', { name: 'Работа остановлена', exact: true })).toHaveAccessibleDescription('Не можете продолжать работу в Smartup');
+  await page.getByLabel('Что случилось?').fill('Не печатается чек на кассе');
+  await page.getByRole('button', { name: 'Отправить обращение' }).click();
+  await expect(impact).toContainText('Выберите, насколько это мешает работе');
+  await expect(impact.getByRole('radio').first()).toBeFocused();
+  await expect(impact).toHaveAccessibleDescription(/Выберите, насколько это мешает работе/);
+  await chooseImpact(page, 'Неудобство');
+  await expect(impact).not.toContainText('Выберите, насколько это мешает работе');
+  await page.getByLabel('Что случилось?').fill('');
 });
 
 test('во время отправки виден статус, действие можно повторить после ошибки', async ({ page }) => {

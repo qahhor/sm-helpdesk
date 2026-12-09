@@ -4,6 +4,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary } from './helpers/kb';
 import { staffAccount, storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Рабочее место агента (план M3): очереди, обращение, действия. Проверяется на ноутбуке.
 // Сотрудник первой линии из сохранённой сессии, клиент Алишер (ACME Trade) из своей.
@@ -23,6 +24,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

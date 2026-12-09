@@ -6,6 +6,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Исходящие вебхуки (FR-AUTO-10, FR-ADM-11; план M8, задача 5): администратор добавляет адрес и видит секрет подписи
 // один раз, проверяет адрес проверочной отправкой, вызывает вебхук действием правила. Приёмник поднимает сам тест
@@ -61,7 +62,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
-  await page.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
+  await chooseImpact(page, 'Серьёзно мешает');
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

@@ -7,6 +7,7 @@ import { ticketErrorSignature } from '@/modules/hdk/signature';
 import { signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 import { blockThirdPartyCookies, contextTokenUrl, FOREIGN, HUB, openHost, useMockContextKeys, widgetFrame, widgetPersona } from './helpers/widget';
 import { fillSummary } from './helpers/kb';
 
@@ -109,7 +110,7 @@ test('S1 режим A: ошибка в Smartup, "Мы знаем эту ошиб
   await suggestions.getByRole('button', { name: 'Открыть решение' }).first().click();
   await expect(frame.getByTestId('widget-solution')).toContainText('Откройте Склад, затем Остатки');
   await frame.getByRole('button', { name: 'Назад к форме' }).click();
-  await frame.getByRole('button', { name: 'Не помогло, отправить обращение' }).click();
+  await frame.getByRole('button', { name: 'Не помогло', exact: true }).click();
 
   await frame.getByLabel('Что вы делали перед ошибкой?').fill('Сохранял заказ на муку со склада "Основной"');
   await frame.getByRole('button', { name: 'Отправить обращение', exact: true }).click();
@@ -154,8 +155,9 @@ test('S1 режим B: без getContextToken меню "Помощь" откры
   await expect(popup.getByLabel('Что случилось?')).toHaveValue(DEMO_TEXT);
   await popup.getByLabel('Что случилось?').fill(`${DEMO_TEXT}\nСохранял заказ, режим B`);
   // Подсказка может свернуть поля: "Не помогло" их раскрывает.
-  const notHelped = popup.getByRole('button', { name: /Не помогло/ });
+  const notHelped = popup.getByRole('button', { name: 'Не помогло', exact: true });
   if (await notHelped.isVisible().catch(() => false)) await notHelped.click();
+  await chooseImpact(popup);
   await popup.getByRole('button', { name: 'Отправить обращение', exact: true }).click();
   await expect(popup).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
   const number = Number(/SUP-(\d+)/.exec(popup.url())?.[1]);

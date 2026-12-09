@@ -1,6 +1,7 @@
 import 'server-only';
 import * as z from 'zod';
 import { type Locale, LOCALES } from '@/i18n/locales';
+import type { RichNode } from '@/lib/rich-text';
 import { problemResponse } from '@/modules/hdc/api';
 import { listActiveModules } from '@/modules/hdr/api';
 import { type EmbedContext, withEmbedRequest } from '@/modules/hdu/api/embed';
@@ -47,6 +48,16 @@ export function handleEmbedForm(request: Request): Promise<Response> {
 export type AfterWidgetTicket = (ctx: EmbedContext, input: { sessionId: unknown; ticketId: string }) => Promise<void>;
 
 /**
+ * Срок ответа для виджета (UX6, К9 и К12; решение 0319): тот же расчёт, что в кабинете (getTicket, nextReplyOf),
+ * клиент тот же, поле ему уже показывается в кабинете. Момент строкой ISO, показ в поясе устройства.
+ */
+export type EmbedNextReply = { kind: 'first_response' | 'resolution'; at: string; late: boolean } | null;
+const nextReplyOf = (view: TicketView): EmbedNextReply => (view.nextReply ? { kind: view.nextReply.kind, at: view.nextReply.at.toISOString(), late: view.nextReply.late } : null);
+
+/** Разбор Markdown деревом (UX6, К9): даёт обработчик маршрута, модуль обращений от интерфейса не зависит. */
+export type RichTextOf = (text: string) => RichNode[];
+
+/**
  * GET /api/embed/tickets: мои обращения в этой организации (решение 13), курсор на следующую страницу.
  * POST /api/embed/tickets: новое обращение общей операцией с источником по платформе токена (решение 12).
  */
@@ -65,7 +76,10 @@ export function handleEmbedTickets(request: Request, opts: { afterCreate?: After
       const sessionId = (body as { suggestSession?: unknown } | null)?.suggestSession;
       // Сбой записи исхода подсказки обращение не отменяет.
       if (opts.afterCreate && sessionId) await opts.afterCreate(ctx, { sessionId, ticketId: created.ticketId }).catch(() => undefined);
-      return Response.json({ number: created.number }, { status: 201 });
+      // Подтверждение со сроком первого ответа (UX6, К12; образец 8.13 "Ответим сегодня до 12:05"). Сбой чтения
+      // срока обращение не отменяет: виджет покажет подтверждение без срока.
+      const view = await getTicket(ctx, String(created.number)).catch(() => null);
+      return Response.json({ number: created.number, nextReply: view ? nextReplyOf(view) : null }, { status: 201 });
     } catch (error) {
       return hdtProblem(error);
     }
@@ -77,6 +91,8 @@ export type EmbedTicketView = {
   number: number;
   title: string;
   description: string;
+  /** Описание деревом разбора Markdown (UX6, К9); без разборщика null, виджет показывает текст как есть. */
+  descriptionRich: RichNode[] | null;
   status: TicketView['status'];
   createdOn: string;
   turn: TicketView['turn'];
@@ -85,6 +101,8 @@ export type EmbedTicketView = {
   attachments: EmbedAttachment[];
   messages: EmbedMessage[];
   can: { reply: boolean; confirm: boolean };
+  /** Срок ответа поддержки, как в кабинете (UX6, К9). */
+  nextReply: EmbedNextReply;
   /** Часовой пояс сроков (календарь SLA): виджет показывает в нём срок ответа сотрудника. */
   timeZone: string;
 };
@@ -99,6 +117,8 @@ export type EmbedMessage = {
   isMine: boolean;
   isAuto: boolean;
   body: string;
+  /** Текст деревом разбора Markdown (UX6, К9); у сообщения помощника и без разборщика null. */
+  rich: RichNode[] | null;
   createdOn: string;
   attachments: EmbedAttachment[];
   ai?: EmbedAiView & { actionable: boolean; canResolve: boolean };
@@ -111,7 +131,7 @@ const attachmentOf = (a: TicketView['attachments'][number]): EmbedAttachment => 
  * Клиентская проекция страницы обращения для виджета. Ответ сотрудника подписан поддержкой, без имени (FR-LINE-07).
  * Ответ AI-помощника несёт автора ai и данные ответа (волна 7, T1; FR-AI-08): клиент видит, что ответил AI.
  */
-export async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: TicketView, locale: Locale): Promise<EmbedTicketView> {
+export async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: TicketView, locale: Locale, richText?: RichTextOf): Promise<EmbedTicketView> {
   const lastAiId = view.messages.filter((m) => m.authorType === 'ai').at(-1)?.messageId ?? null;
   const canResolve = view.isMine || ctx.actor.orgRole === 'client_admin';
   const messages: EmbedMessage[] = [];
@@ -128,13 +148,14 @@ export async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: Ti
       const ai = await embedAiView(ctx, { payload: m.aiPayload, ticketNumber: view.number, createdOn: m.createdOn, locale });
       const actionable = m.messageId === lastAiId && view.aiState === 'active' && view.status === 'waiting_customer' && (ai.kind === 'answer' || ai.kind === 'clarify');
       // Текст сообщения помощника в проекцию не уходит: вид собирается из данных ai.
-      messages.push({ ...base, authorType: 'ai', body: '', ai: { ...ai, actionable, canResolve } });
-    } else messages.push({ ...base, authorType: m.authorType === 'client' ? 'client' : 'support', body: m.body });
+      messages.push({ ...base, authorType: 'ai', body: '', rich: null, ai: { ...ai, actionable, canResolve } });
+    } else messages.push({ ...base, authorType: m.authorType === 'client' ? 'client' : 'support', body: m.body, rich: richText ? richText(m.body) : null });
   }
   return {
     number: view.number,
     title: view.title,
     description: view.description,
+    descriptionRich: richText ? richText(view.description) : null,
     status: view.status,
     createdOn: view.createdOn.toISOString(),
     turn: view.turn,
@@ -143,6 +164,7 @@ export async function embedTicketView(ctx: Pick<EmbedContext, 'actor'>, view: Ti
     attachments: view.attachments.map(attachmentOf),
     messages,
     can: { reply: view.can.reply, confirm: view.can.confirm },
+    nextReply: nextReplyOf(view),
     timeZone: view.timeZone,
   };
 }
@@ -159,14 +181,14 @@ const actionInput = z.discriminatedUnion('action', [
  * GET /api/embed/tickets/{номер}: чужое, невидимое и несуществующее неразличимы: 404 (строка 15.2 ТЗ).
  * POST: ответ с файлами, подтверждение решения или кнопка под ответом AI-помощника общими операциями модуля.
  */
-export function handleEmbedTicket(request: Request, numberRaw: string): Promise<Response> {
+export function handleEmbedTicket(request: Request, numberRaw: string, opts: { richText?: RichTextOf } = {}): Promise<Response> {
   return withEmbedRequest(request, async (ctx, body) => {
     try {
       const locale = localeOf(request);
       if (request.method === 'GET') {
         const view = await getTicket(ctx, numberRaw);
         if (!view) return problemResponse(404, 'not_found');
-        return Response.json(await embedTicketView(ctx, view, locale));
+        return Response.json(await embedTicketView(ctx, view, locale, opts.richText));
       }
       const parsed = actionInput.safeParse(body);
       if (!parsed.success) return problemResponse(400, 'invalid_input');
@@ -181,7 +203,7 @@ export function handleEmbedTicket(request: Request, numberRaw: string): Promise<
       } else await confirmResolution(ctx, number);
       const view = await getTicket(ctx, numberRaw);
       if (!view) return problemResponse(404, 'not_found');
-      return Response.json(await embedTicketView(ctx, view, locale));
+      return Response.json(await embedTicketView(ctx, view, locale, opts.richText));
     } catch (error) {
       return hdtProblem(error);
     }

@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { recordSuggestNotHelped, recordSuggestTicket, suggestForClient } from '@/modules/hdk/api/suggest';
-import { createTicket, isHdtError } from '@/modules/hdt/api';
+import { createTicket, IMPACTS, isHdtError } from '@/modules/hdt/api';
 import { isHdpError } from '@/modules/hdp/api';
 import { type PublicProblemCard, problemForSuggest, reportAffected } from '@/modules/hdp/api/client';
 import { requireClientActor } from '@/modules/hdu/api';
@@ -12,7 +12,7 @@ import { requireClientActor } from '@/modules/hdu/api';
 // Отправка нового обращения (FR-TK-01, FR-TK-02). Организация и автор берутся из актора клиента, а не из формы.
 // Подсказка решений (план M5, задача 10): запрос, "Не помогло" и исход "обращение создано" для сессии формы.
 
-export type NewTicketState = { error: string | null; field: 'description' | null };
+export type NewTicketState = { error: string | null; field: 'description' | 'impact' | null };
 
 export async function createTicketAction(_state: NewTicketState, formData: FormData): Promise<NewTicketState> {
   const client = await requireClientActor();
@@ -20,6 +20,8 @@ export async function createTicketAction(_state: NewTicketState, formData: FormD
   const description = String(formData.get('description') ?? '');
   // Ошибка рядом с полем простыми словами (UX-C-10): пустое описание отдельно от остальных.
   if (description.trim() === '') return { error: 'description', field: 'description' };
+  // Влияние без значения по умолчанию (UX6, К3, решение 0319): клиент выбирает его сам, иначе ошибка у поля.
+  if (!(IMPACTS as readonly string[]).includes(String(formData.get('impact') ?? ''))) return { error: 'impact', field: 'impact' };
   let number: number;
   let ticketId: string;
   try {

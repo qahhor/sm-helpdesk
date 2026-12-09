@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Макросы (FR-AG-15, UX-A-16, FR-ADM-10; план M8, задача 6): администратор создаёт макрос "Запросить версию и
 // скриншот" (шаблон и статус "Ждём клиента"), агент запускает его на обращении: текст шаблона оказывается в поле
@@ -30,7 +31,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
-  await page.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
+  await chooseImpact(page, 'Серьёзно мешает');
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

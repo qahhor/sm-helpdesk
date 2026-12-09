@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Показатели (FR-MET-01, 03, 04, 07, 10; план M8, задача 9, решения 14-16): сотрудник открывает страницу и меняет
 // период, Customer Care скачивает срез по организациям и пишет заметку о разборе низкой оценки, первая линия
@@ -22,6 +23,7 @@ async function clientTicket(browser: Browser, description: string): Promise<numb
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
+  await chooseImpact(page);
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);
@@ -172,7 +174,7 @@ test.describe('Customer Care', () => {
     await dbRows(`update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now(), csat_score = 2, csat_reason = 'slow', csat_comment = $2 where number = $1`, [number, `Долго ${stamp}`]);
     await page.goto('/ru/agent/metrics/lines?period=7');
     const row = main(page).locator(`tr[data-low="${number}"]`);
-    await expect(row).toContainText('Долго ждал ответа');
+    await expect(row).toContainText('Ответа пришлось долго ждать');
     await expect(row).toContainText(`Долго ${stamp}`);
     await expect(row).toContainText('Разбора пока нет');
     await row.getByText('Написать заметку').click();

@@ -2,6 +2,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Рабочее место на 360 px (план M9, задача 8, решение 24; долги M8 и M8c): верхняя панель и страница обращения без
 // горизонтальной прокрутки у каждой роли, в том числе у обращения с неподтверждённым приоритетом и записями AI.
@@ -17,6 +18,7 @@ async function clientTicket(browser: Browser): Promise<number> {
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(`Не проводится накладная на складе Основной ${Date.now()}`);
+  await chooseImpact(page);
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:user:%'`);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

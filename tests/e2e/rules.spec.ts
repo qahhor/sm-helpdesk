@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Правила автоматизации (FR-AUTO-01, 08, 09, 11, FR-ADM-10; план M8, задача 4; сценарий 14 раздела 16 ТЗ):
 // администратор создаёт правило в редакторе, проверяет его пробным прогоном, включает; правило срабатывает на новом
@@ -34,7 +35,7 @@ async function clientTicket(browser: Browser, description: string, impact: strin
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
-  await page.getByLabel('Влияние на работу').selectOption({ label: impact });
+  await chooseImpact(page, impact);
   await resetLimits();
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

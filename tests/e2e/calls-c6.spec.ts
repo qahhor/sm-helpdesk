@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { staffAccount, storageStateOf } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Веха C6, сценарий SC6 со стороны сотрудника (ТЗ 19.12, 19.14; CH-46, CH-47; решение 0271): у сотрудника, чей
 // внутренний номер звонит, поверх рабочего места появляется карточка звонка с подсказкой "личность не подтверждена"
@@ -20,7 +21,7 @@ test('SC6: карточка звонка у сотрудника, разбор �
   await client.goto('/ru/tickets/new');
   await expect(client.locator('form[data-ready]').first()).toBeAttached();
   await client.getByLabel('Что случилось?').fill(`Не печатается чек ${stamp}`);
-  await client.getByLabel('Влияние на работу').selectOption({ label: 'Серьёзно мешает' });
+  await chooseImpact(client, 'Серьёзно мешает');
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:%'`);
   await client.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(client).toHaveURL(/\/ru\/tickets\/SUP-\d+/, { timeout: 20_000 });

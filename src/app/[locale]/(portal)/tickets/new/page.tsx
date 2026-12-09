@@ -14,7 +14,7 @@ import { acceptOf } from '../status';
 import { NewTicketForm } from './NewTicketForm';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PageTitle } from '@/ui/components/typography';
-import { offHoursText } from '../../expect-view';
+import { offHoursText, supportHoursText } from '../../expect-view';
 
 export const generateMetadata = localizedTitle('client.tickets.new.title');
 
@@ -41,7 +41,8 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
   // Подпись помощника (FR-AI-19): только если помощник действительно ответит первым.
   const aiFirst = await assistantAnswersFirst(client);
   // Под формой "чего ждать" (UX-C-04): вне рабочего времени когда ответит сотрудник, иначе график работы.
-  const offHours = await offHoursText(client);
+  // В рабочее время часы работы из календаря сроков (UX6, К12), а не вписанные в перевод.
+  const [offHours, hours] = await Promise.all([offHoursText(client), supportHoursText(client)]);
   return (
     <>
       <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">
@@ -64,7 +65,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
         modules={modules.map((m) => ({ value: m.moduleId, label: m.name }))}
         moduleCodes={Object.fromEntries(modules.map((m) => [m.moduleId, m.code]))}
         types={TICKET_TYPES.map((value) => ({ value, label: t(`types.${value}`) }))}
-        impacts={IMPACTS.map((value) => ({ value, label: t(`impacts.${value}`) }))}
+        impacts={IMPACTS.map((value) => ({ value, label: t(`impacts.${value}`), hint: t(`impactHints.${value}`) }))}
         visibilities={VISIBILITIES.map((value) => ({ value, label: t(`visibilities.${value}`) }))}
         accept={acceptOf(ALLOWED_FILE_EXTENSIONS)}
         maxFiles={MAX_FILES_PER_MESSAGE}
@@ -84,7 +85,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
           visibilityHint: t('new.visibilityHint'),
           related: related ? t('new.related', { number: formatTicketRef(related) }) : '',
           fromWidget: t('new.fromWidget'),
-          hours: offHours ?? t('new.hours'),
+          hours: offHours ?? hours ?? '',
           submit: t('new.submit'),
           sending: t('new.sending'),
           ideaLink: ti('ticketLink'),
@@ -101,7 +102,7 @@ export default async function NewTicketPage({ searchParams }: { searchParams: Pr
           suggest: { title: t('new.suggest.title'), exact: t('new.suggest.exact'), notHelped: t('new.suggest.notHelped'), sendAnyway: t('new.suggest.sendAnyway') },
           busy: t('files.busy'),
           errors: Object.fromEntries(
-            ['description', 'invalid_input', 'rate_limited', 'too_many_files', 'file_not_allowed', 'file_too_large', 'file_unavailable', 'upload'].map((code) => [code, t(`errors.${code}`)]),
+            ['description', 'impact', 'invalid_input','rate_limited', 'too_many_files', 'file_not_allowed', 'file_too_large', 'file_unavailable', 'upload'].map((code) => [code, t(`errors.${code}`)]),
           ),
           files: {
             add: t('files.add'),

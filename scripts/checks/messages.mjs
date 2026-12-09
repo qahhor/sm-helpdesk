@@ -246,6 +246,43 @@ export function checkTerms(sources) {
   return problems;
 }
 
+const BUTTON_KEY = /(^|\.)(submit|send|save|cancel|retry|button|[a-z]+Button|[a-z]+Action)$/;
+const BUTTON_MAX_WORDS = 3;
+/**
+ * Подписи, которые называют предмет действия на странице с несколькими похожими кнопками: оставлены как есть до
+ * отдельного пересмотра (решение 0319). Новые ключи сюда не добавляются без записи в решении.
+ */
+const BUTTON_EXCEPTIONS = new Set([
+  'common.notifications.settings.ideas.save',
+  'agent.settings.channels.whatsapp.billing.save',
+  'agent.settings.ai.spikes.save',
+  'agent.ideas.cycles.submit',
+  'mail.holidaysReminder.button',
+  'bot.notify.button',
+  'channels.bot.group.connectButton',
+  'widget.loader.button',
+  'kbReader.export.sectionAction',
+]);
+
+/**
+ * Подпись кнопки: глагол, одно-два слова (UX-B-08, раздел 8.13; аудит удобства 06.12.2026, Х2; решение 0319). Ключ
+ * кнопки узнаётся по имени, подстановка {name} считается одним словом, тексты ошибок (.errors.) не кнопки.
+ * @param {Record<string, Tree>} sources
+ * @returns {Problem[]}
+ */
+export function checkButtons(sources) {
+  /** @type {Problem[]} */
+  const problems = [];
+  for (const [locale, tree] of Object.entries(sources)) {
+    for (const [key, value] of flatten(tree)) {
+      if (!BUTTON_KEY.test(key) || key.includes('.errors.') || BUTTON_EXCEPTIONS.has(key)) continue;
+      const words = value.replace(/\{[^}]*\}/g, 'X').trim().split(/\s+/).length;
+      if (words > BUTTON_MAX_WORDS) problems.push({ locale, key, problem: `button-words:${words}` });
+    }
+  }
+  return problems;
+}
+
 /**
  * Узбекские строки записаны в новой записи латиницы (õ, ğ, ş, ç): перевод строки в новую запись её не меняет. Так
  * строка новой вехи не вернёт o', g', sh и ch. Исправление: node scripts/i18n/uz-reform.mjs --write.

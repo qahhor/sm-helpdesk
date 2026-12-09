@@ -66,9 +66,24 @@ export type DocReusableBlocks = (blockId: string) => { name: string; href: strin
 /** Адрес файла решения по его идентификатору; null: файл показать нельзя. */
 export type DocImageSrc = (fileId: string) => string | null;
 
-type Ctx = { labels: DocViewLabels; imageSrc?: DocImageSrc; renderImage?: (node: ImageNode) => ReactNode; articleLinks?: DocArticleLinks; onArticleOpen?: (number: number) => void; reusableBlocks?: DocReusableBlocks; videoFrames?: boolean; expandDetails?: boolean; eagerImages?: boolean };
+type Ctx = {
+  labels: DocViewLabels;
+  imageSrc?: DocImageSrc;
+  renderImage?: (node: ImageNode) => ReactNode;
+  articleLinks?: DocArticleLinks;
+  onArticleOpen?: (number: number) => void;
+  reusableBlocks?: DocReusableBlocks;
+  videoFrames?: boolean;
+  expandDetails?: boolean;
+  eagerImages?: boolean;
+  internalHref?: (path: string) => string;
+};
 
-function TextRun({ node }: { node: TextNode }) {
+/**
+ * internalHref: статья показана внутри чужой страницы (виджет, UX6, К10, решение 0319). Ссылка на страницу портала
+ * из текста ("/...") открывается в новой вкладке по полному адресу портала: переход во фрейме увёл бы виджет.
+ */
+function TextRun({ node, internalHref }: { node: TextNode; internalHref?: (path: string) => string }) {
   let out: ReactNode = node.text;
   // Порядок вложения постоянный, чтобы одинаковый текст давал одинаковую разметку.
   for (const mark of node.marks ?? []) {
@@ -78,7 +93,11 @@ function TextRun({ node }: { node: TextNode }) {
   }
   const link = node.marks?.find((mark) => mark.type === 'link');
   if (link)
-    out = link.attrs.href.startsWith('/') ? (
+    out = link.attrs.href.startsWith('/') && internalHref ? (
+      <a href={internalHref(link.attrs.href)} rel="noopener noreferrer" target="_blank">
+        {out}
+      </a>
+    ) : link.attrs.href.startsWith('/') ? (
       <a href={link.attrs.href}>{out}</a>
     ) : (
       <a href={link.attrs.href} rel="noopener noreferrer nofollow" target="_blank">
@@ -88,14 +107,14 @@ function TextRun({ node }: { node: TextNode }) {
   return out;
 }
 
-function Inline({ content }: { content: InlineNode[] | undefined }) {
-  return (content ?? []).map((node, index) => (node.type === 'hardBreak' ? <br key={index} /> : <TextRun key={index} node={node} />));
+function Inline({ content, internalHref }: { content: InlineNode[] | undefined; internalHref?: (path: string) => string }) {
+  return (content ?? []).map((node, index) => (node.type === 'hardBreak' ? <br key={index} /> : <TextRun key={index} node={node} internalHref={internalHref} />));
 }
 
-function Paragraph({ node }: { node: ParagraphNode }) {
+function Paragraph({ node, ctx }: { node: ParagraphNode; ctx?: Ctx }) {
   return (
     <p data-block={node.attrs.id} className="min-h-lh">
-      <Inline content={node.content} />
+      <Inline content={node.content} internalHref={ctx?.internalHref} />
     </p>
   );
 }
@@ -132,7 +151,7 @@ function ImageOnly({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
 function ListItem({ node, ctx }: { node: ListItemNode; ctx: Ctx }) {
   return (
     <li>
-      {node.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} /> : <List key={child.attrs.id} node={child} ctx={ctx} />))}
+      {node.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} ctx={ctx} /> : <List key={child.attrs.id} node={child} ctx={ctx} />))}
     </li>
   );
 }
@@ -160,7 +179,7 @@ function Steps({ steps, ctx }: { steps: StepNode[]; ctx: Ctx }) {
           </span>
           <div className="flex min-w-0 flex-col gap-2 pt-2">
             <span className="sr-only">{ctx.labels.step(index + 1)}</span>
-            {step.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} /> : <ImageBlock key={child.attrs.id} node={child} ctx={ctx} />))}
+            {step.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} ctx={ctx} /> : <ImageBlock key={child.attrs.id} node={child} ctx={ctx} />))}
           </div>
         </li>
       ))}
@@ -177,12 +196,12 @@ function Callout({ node, ctx }: { node: CalloutNode; ctx: Ctx }) {
       className={cn('flex flex-col gap-2 rounded-control border-s-4 p-3', warning ? 'border-warning bg-warning-bg' : 'border-link bg-card-soft')}
     >
       <strong className="text-sm">{warning ? ctx.labels.warning : ctx.labels.info}</strong>
-      {node.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} /> : <List key={child.attrs.id} node={child} ctx={ctx} />))}
+      {node.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} ctx={ctx} /> : <List key={child.attrs.id} node={child} ctx={ctx} />))}
     </aside>
   );
 }
 
-function Table({ node }: { node: TableNode }) {
+function Table({ node, ctx }: { node: TableNode; ctx: Ctx }) {
   return (
     <div className="overflow-x-auto">
       <table data-block={node.attrs.id} className="w-full border-collapse text-sm">
@@ -199,7 +218,7 @@ function Table({ node }: { node: TableNode }) {
                     className={cn('border border-border p-2 text-start align-top', cell.type === 'tableHeader' && 'bg-card-soft font-semibold')}
                   >
                     {cell.content.map((p) => (
-                      <Paragraph key={p.attrs.id} node={p} />
+                      <Paragraph key={p.attrs.id} node={p} ctx={ctx} />
                     ))}
                   </Cell>
                 );
@@ -289,19 +308,19 @@ function BlockView({ block, ctx }: { block: Exclude<Block, StepNode>; ctx: Ctx }
       const Tag = block.attrs.level === 2 ? 'h2' : 'h3';
       return (
         <Tag id={`b-${block.attrs.id}`} className={block.attrs.level === 2 ? 'text-lg font-semibold' : 'font-semibold'}>
-          <Inline content={block.content} />
+          <Inline content={block.content} internalHref={ctx.internalHref} />
         </Tag>
       );
     }
     case 'paragraph':
-      return <Paragraph node={block} />;
+      return <Paragraph node={block} ctx={ctx} />;
     case 'bulletList':
     case 'orderedList':
       return <List node={block} ctx={ctx} />;
     case 'callout':
       return <Callout node={block} ctx={ctx} />;
     case 'table':
-      return <Table node={block} />;
+      return <Table node={block} ctx={ctx} />;
     case 'image':
       return <ImageBlock node={block} ctx={ctx} />;
     case 'codeBlock':
@@ -370,6 +389,7 @@ export function DocView({
   videoFrames = false,
   expandDetails = false,
   eagerImages = false,
+  internalHref,
 }: {
   doc: SolutionDoc;
   labels: DocViewLabels;
@@ -389,8 +409,10 @@ export function DocView({
   expandDetails?: boolean;
   /** PDF: дождаться загрузки изображений со всех страниц до печати. */
   eagerImages?: boolean;
+  /** Виджет (UX6, К10): полный адрес портала для ссылки "/..." из текста, открывается в новой вкладке. */
+  internalHref?: (path: string) => string;
 }) {
-  const ctx: Ctx = { labels, imageSrc, renderImage, articleLinks, onArticleOpen, reusableBlocks, videoFrames, expandDetails, eagerImages };
+  const ctx: Ctx = { labels, imageSrc, renderImage, articleLinks, onArticleOpen, reusableBlocks, videoFrames, expandDetails, eagerImages, internalHref };
   const blocks = hideEmptySections ? withoutEmptySections(doc.blocks) : doc.blocks;
   return (
     <div className={cn('flex flex-col gap-3 break-words [&_a]:text-link [&_a]:underline [&_code]:rounded-control [&_code]:bg-card-soft [&_code]:px-1', className)}>

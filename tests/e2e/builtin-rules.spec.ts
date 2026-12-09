@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount } from './helpers/staff';
+import { chooseImpact } from './helpers/tickets';
 
 // Предустановленные правила (FR-AUTO-12; план M8, задача 10, решения 1 и 2): три встроенных уведомления портала
 // видны в списке правил, их можно изменить и вернуть к исходному виду, нельзя удалить; сообщение дежурным о P1
@@ -35,7 +36,7 @@ async function clientP1(browser: Browser, description: string): Promise<number> 
   await page.goto('/ru/tickets/new');
   await expect(page.locator('form[data-ready]').first()).toBeAttached();
   await page.getByLabel('Что случилось?').fill(description);
-  await page.getByLabel('Влияние на работу').selectOption({ label: 'Работа остановлена' });
+  await chooseImpact(page, 'Работа остановлена');
   await dbRows(`delete from hdc_rate_limits where code like 'ticket-create:user:%'`);
   await page.getByRole('button', { name: 'Отправить обращение' }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/SUP-\d+/);

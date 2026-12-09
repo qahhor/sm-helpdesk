@@ -1,6 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
+import type { Locale } from '@/i18n/locales';
 import { loadSlaConfig, type Priority } from '@/modules/hdr/api';
-import { readPickup } from '@/modules/hdt/api';
+import { readPickup, readTimings } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -12,21 +13,54 @@ import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
-import { saveCalendarAction, saveHolidaysAction, savePickupAction, saveSlaPolicyAction } from './actions';
+import { type PolicyValues, saveCalendarAction, saveHolidaysAction, savePickupAction } from './actions';
 import { priorityText } from '@/ui/ticket-status';
+import { SlaPoliciesForm } from './SlaPoliciesForm';
+import { TimingsForm } from './TimingsForm';
 
 // "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12, раздел 7.4): сроки по приоритету, режим отсчёта, график недели,
-// праздники текущего и следующего года. Новые значения действуют на новые расчёты (решение 0032).
+// праздники и особые дни текущего и следующего года, срок второй линии, сроки напоминаний и автозакрытия. Новые
+// значения действуют на новые расчёты (решение 0032). Третья очередь аудита удобства (план UX3, решение 0316): четыре
+// приоритета одной формой с предпросмотром, часовой пояс списком, особые дни и названия, все сроки на одном экране.
 
 const PRIORITIES: readonly Priority[] = ['p1', 'p2', 'p3', 'p4'];
 /** Дни в привычном порядке: с понедельника. 0 воскресенье. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
-const DONE = new Set(['policy', 'calendar', 'holidays', 'pickup']);
+const DONE = new Set(['calendar', 'holidays', 'pickup', 'timings']);
+/** День недели пятница: предпросмотр по умолчанию показывает обращение пятницы 15:00, где сроки переходят выходные. */
+const FRIDAY = 5;
 
 /** Год и месяц по часовому поясу календаря. */
 function localYearMonth(timeZone: string, now = new Date()): { year: number; month: number } {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric' }).formatToParts(now);
   return { year: Number(parts.find((p) => p.type === 'year')?.value), month: Number(parts.find((p) => p.type === 'month')?.value) };
+}
+
+/** Местные дата и время ближайшей пятницы 15:00 в поясе календаря, 'YYYY-MM-DDTHH:mm'. */
+function nextFriday(timeZone: string, now = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const today = new Date(`${parts}T00:00:00Z`);
+  const shift = (FRIDAY - today.getUTCDay() + 7) % 7;
+  return `${new Date(today.getTime() + shift * 86_400_000).toISOString().slice(0, 10)}T15:00`;
+}
+
+/** Часовые пояса для списка: Ташкент первым, текущий пояс календаря всегда в списке. */
+function timeZones(current: string): string[] {
+  const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  return [...new Set(['Asia/Tashkent', current, ...all])];
+}
+
+/** Строки списка года: праздник "дата название", особый день "дата ЧЧ:ММ-ЧЧ:ММ название", по датам. */
+function yearLines(calendar: { holidays: string[]; specialDays: Record<string, [string, string]>; dayNames: Record<string, string> }, year: number): string {
+  const prefix = `${year}-`;
+  const holidays = calendar.holidays.filter((date) => date.startsWith(prefix)).map((date) => [date, date] as const);
+  const special = Object.entries(calendar.specialDays)
+    .filter(([date]) => date.startsWith(prefix))
+    .map(([date, [from, to]]) => [date, `${date} ${from}-${to}`] as const);
+  return [...holidays, ...special]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, head]) => [head, calendar.dayNames[date]].filter(Boolean).join(' '))
+    .join('\n');
 }
 
 export default async function SlaSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; line?: string }> }) {
@@ -35,12 +69,26 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
   const locale = await getLocale();
   const { done, error, line: lineParam } = await searchParams;
   const config = await loadSlaConfig(staff.actor);
-  const pickup = await readPickup(staff);
+  const [pickup, timings] = await Promise.all([readPickup(staff), readTimings(staff)]);
   const nav = await settingsNav('sla');
   const { year, month } = localYearMonth(config.calendar.timeZone);
   const years = [year, year + 1];
   const holidaysOf = (y: number) => config.calendar.holidays.filter((date) => date.startsWith(`${y}-`));
   const nextYearMissing = month === 12 && holidaysOf(year + 1).length === 0;
+  // Значения формы сроков: первый ответ часами и минутами (аудит удобства, С7).
+  const policyValues = Object.fromEntries(
+    PRIORITIES.map((priority) => {
+      const policy = config.policies[priority];
+      const values: PolicyValues = {
+        hours: String(Math.floor(policy.firstResponseMinutes / 60)),
+        minutes: String(policy.firstResponseMinutes % 60),
+        resolution: String(policy.resolutionDays ?? policy.resolutionMinutes ?? ''),
+        kind: policy.resolutionDays !== null ? 'days' : 'minutes',
+        clock: policy.clock,
+      };
+      return [priority, values];
+    }),
+  ) as Record<Priority, PolicyValues>;
 
   return (
     <>
@@ -70,6 +118,8 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           </Alert>
         )}
         <p className="text-secondary-foreground">{t('settings.sla.intro')}</p>
+        {/* Фраза о новых расчётах вверху, до полей (аудит удобства, С7). */}
+        <p className="text-sm text-secondary-foreground">{t('settings.sla.appliesToNew')}</p>
 
         <section aria-labelledby="sla-policies" className="flex flex-col gap-3">
           <h2 id="sla-policies" className="text-lg font-semibold">
@@ -98,48 +148,43 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             <a href="#sla-calendar">{t('settings.sla.calendarTitle')}</a>
             <a href="#sla-holidays">{t('settings.sla.holidaysTitle')}</a>
             <a href="#sla-pickup">{t('settings.sla.pickup.title')}</a>
+            <a href="#sla-timings">{t('settings.sla.timings.title')}</a>
           </div>
-          {PRIORITIES.map((priority) => {
-            const policy = config.policies[priority];
-            const kind = policy.resolutionDays !== null ? 'days' : 'minutes';
-            return (
-              <Card key={priority}>
-                <CardContent className="pt-6">
-                  {/* Столбиком до 1024 px, дальше две колонки: в одну строку из пяти колонок число срока и его
-                      единица не помещались ни на 600, ни на 1280 (проверка интерфейса, второй проход, F2). */}
-                  <form action={saveSlaPolicyAction} className="grid gap-3 laptop:grid-cols-2 laptop:items-end">
-                    <input type="hidden" name="priority" value={priority} />
-                    <h3 className="font-semibold laptop:col-span-2">{priorityText(priority)}</h3>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`fr-${priority}`}>{t('settings.sla.firstResponse')}</Label>
-                      <Input id={`fr-${priority}`} name="firstResponseMinutes" type="number" min={1} required defaultValue={policy.firstResponseMinutes} />
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`res-${priority}`}>{t('settings.sla.resolution')}</Label>
-                      <div className="flex gap-2">
-                        <Input id={`res-${priority}`} name="resolutionValue" type="number" min={1} required defaultValue={policy.resolutionDays ?? policy.resolutionMinutes ?? ''} />
-                        {/* Список единицы занимает ширину своей самой длинной подписи, остальное место у числа. */}
-                        <Select name="resolutionKind" defaultValue={kind} aria-label={t('settings.sla.resolutionKind')} className="w-auto shrink-0">
-                          <option value="minutes">{t('settings.sla.minutes')}</option>
-                          <option value="days">{t('settings.sla.days')}</option>
-                        </Select>
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-1">
-                      <Label htmlFor={`clock-${priority}`}>{t('settings.sla.clock')}</Label>
-                      <Select id={`clock-${priority}`} name="clock" defaultValue={policy.clock}>
-                        <option value="business">{t('settings.sla.clockBusiness')}</option>
-                        <option value="24x7">{t('settings.sla.clock24x7')}</option>
-                      </Select>
-                    </div>
-                    <Button type="submit" variant="secondary" className="justify-self-start">
-                      {t('settings.sla.savePriority', { priority: priorityText(priority) })}
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-            );
-          })}
+          <SlaPoliciesForm
+            defaults={policyValues}
+            defaultCreatedAt={nextFriday(config.calendar.timeZone)}
+            locale={locale as Locale}
+            reauthHref={`/${locale}/staff/login?reauth=1&next=${encodeURIComponent(`/${locale}/agent/settings/sla`)}`}
+            labels={{
+              form: t('settings.sla.policiesForm'),
+              firstResponse: t('settings.sla.firstResponse'),
+              hours: t('settings.sla.hours'),
+              minutes: t('settings.sla.minutesShort'),
+              hoursOf: t.raw('settings.sla.hoursOf') as string,
+              minutesOf: t.raw('settings.sla.minutesOf') as string,
+              resolution: t('settings.sla.resolution'),
+              resolutionOf: t.raw('settings.sla.resolutionOf') as string,
+              resolutionKindOf: t.raw('settings.sla.resolutionKindOf') as string,
+              unitMinutes: t('settings.sla.minutes'),
+              unitDays: t('settings.sla.days'),
+              clock: t('settings.sla.clock'),
+              clockBusiness: t('settings.sla.clockBusiness'),
+              clock24x7: t('settings.sla.clock24x7'),
+              save: t('settings.sla.savePolicies'),
+              saved: t('settings.sla.done.policy'),
+              unsaved: t('settings.sla.unsaved'),
+              reauth: t('settings.sla.reauth'),
+              previewTitle: t('settings.sla.preview.title'),
+              previewIntro: t('settings.sla.preview.intro'),
+              createdAt: t('settings.sla.preview.createdAt'),
+              previewPriority: t('settings.sla.preview.priority'),
+              previewFirst: t('settings.sla.preview.first'),
+              previewResolution: t('settings.sla.preview.resolution'),
+              previewOrder: t('settings.sla.preview.order'),
+              previewUnavailable: t('settings.sla.preview.unavailable'),
+              priorities: { p1: priorityText('p1'), p2: priorityText('p2'), p3: priorityText('p3'), p4: priorityText('p4') },
+            }}
+          />
           <p className="text-sm text-secondary-foreground">{t('settings.sla.firstResponseHint')}</p>
         </section>
 
@@ -152,7 +197,14 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
               <form action={saveCalendarAction} className="flex flex-col gap-4">
                 <div className="flex max-w-sm flex-col gap-1">
                   <Label htmlFor="field-timeZone">{t('settings.sla.timeZone')}</Label>
-                  <Input id="field-timeZone" name="timeZone" required defaultValue={config.calendar.timeZone} />
+                  {/* Часовой пояс списком (аудит удобства, С7): свободный текст давал опечатки. */}
+                  <Select id="field-timeZone" name="timeZone" required defaultValue={config.calendar.timeZone}>
+                    {timeZones(config.calendar.timeZone).map((zone) => (
+                      <option key={zone} value={zone}>
+                        {zone}
+                      </option>
+                    ))}
+                  </Select>
                 </div>
                 <fieldset className="flex flex-col gap-2">
                   <legend className="mb-1 text-sm font-medium">{t('settings.sla.week')}</legend>
@@ -188,7 +240,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                 <form action={saveHolidaysAction} className="flex flex-col gap-2">
                   <input type="hidden" name="year" value={y} />
                   <Label htmlFor={`holidays-${y}`}>{t('settings.sla.holidaysYear', { year: y })}</Label>
-                  <Textarea id={`holidays-${y}`} name="dates" rows={4} defaultValue={holidaysOf(y).join('\n')} aria-describedby={`holidays-${y}-hint`} />
+                  <Textarea id={`holidays-${y}`} name="dates" data-year={y} rows={5} defaultValue={yearLines(config.calendar, y)} aria-describedby={`holidays-${y}-hint`} />
                   <p id={`holidays-${y}-hint`} className="text-sm text-secondary-foreground">
                     {t('settings.sla.holidaysHint')}
                   </p>
@@ -234,7 +286,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             </CardContent>
           </Card>
         </section>
-        <p className="text-sm text-secondary-foreground">{t('settings.sla.appliesToNew')}</p>
+        <TimingsForm timings={timings} />
       </SettingsLayout>
     </>
   );

@@ -1,0 +1,305 @@
+'use client';
+
+import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import type { Locale } from '@/i18n/locales';
+import { formatDateTime, formatWeekday } from '@/i18n/format';
+import type { SlaPreview } from '@/modules/hdt/api';
+import { Alert } from '@/ui/components/alert';
+import { Button } from '@/ui/components/button';
+import { Card, CardContent } from '@/ui/components/card';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { Select } from '@/ui/components/select';
+import { type PoliciesFormState, type PolicyValues, previewSlaAction, saveSlaPoliciesAction } from './actions';
+
+// Сроки четырёх приоритетов одной формой с предпросмотром (аудит удобства 06.12.2026, С7; план UX3, решение 0316):
+// первый ответ часами и минутами, ошибка порядка сроков у поля приоритета, предпросмотр по несохранённым значениям,
+// предупреждение при уходе со страницы с несохранёнными правками. Права и проверку значений держат серверные действия.
+
+const PRIORITIES = ['p1', 'p2', 'p3', 'p4'] as const;
+type PriorityKey = (typeof PRIORITIES)[number];
+
+export type SlaPoliciesLabels = {
+  form: string;
+  firstResponse: string;
+  hours: string;
+  minutes: string;
+  hoursOf: string;
+  minutesOf: string;
+  resolution: string;
+  resolutionOf: string;
+  resolutionKindOf: string;
+  unitMinutes: string;
+  unitDays: string;
+  clock: string;
+  clockBusiness: string;
+  clock24x7: string;
+  save: string;
+  saved: string;
+  unsaved: string;
+  reauth: string;
+  previewTitle: string;
+  previewIntro: string;
+  createdAt: string;
+  previewPriority: string;
+  previewFirst: string;
+  previewResolution: string;
+  previewOrder: string;
+  previewUnavailable: string;
+  priorities: Record<PriorityKey, string>;
+};
+
+/** Задержка перед предпросмотром после правки, мс: не по запросу на каждую цифру. */
+const PREVIEW_DELAY = 400;
+
+function readValues(form: HTMLFormElement): Record<PriorityKey, PolicyValues> {
+  const data = new FormData(form);
+  const get = (name: string) => String(data.get(name) ?? '').trim();
+  return Object.fromEntries(
+    PRIORITIES.map((p) => [
+      p,
+      {
+        hours: get(`${p}.hours`),
+        minutes: get(`${p}.minutes`),
+        resolution: get(`${p}.resolution`),
+        kind: get(`${p}.kind`) === 'days' ? 'days' : 'minutes',
+        clock: get(`${p}.clock`) === '24x7' ? '24x7' : 'business',
+      },
+    ]),
+  ) as Record<PriorityKey, PolicyValues>;
+}
+
+export function SlaPoliciesForm({
+  defaults,
+  defaultCreatedAt,
+  locale,
+  labels,
+  reauthHref,
+}: {
+  defaults: Record<PriorityKey, PolicyValues>;
+  /** Местные дата и время обращения для предпросмотра по умолчанию, 'YYYY-MM-DDTHH:mm'. */
+  defaultCreatedAt: string;
+  locale: Locale;
+  labels: SlaPoliciesLabels;
+  reauthHref: string;
+}) {
+  const [state, action, pending] = useActionState<PoliciesFormState, FormData>(saveSlaPoliciesAction, {});
+  const values = state.values ?? defaults;
+  const formRef = useRef<HTMLFormElement>(null);
+  const [createdAt, setCreatedAt] = useState(defaultCreatedAt);
+  const [preview, setPreview] = useState<SlaPreview | null | undefined>(undefined);
+  // Несохранённые правки: число правок и число правок на момент последней отправки. После удачного сохранения
+  // правками считается только то, что введено после отправки; после ошибки все правки остаются несохранёнными.
+  const [edits, setEdits] = useState(0);
+  const [submitted, setSubmitted] = useState(0);
+  const dirty = state.saved ? edits > submitted : edits > 0;
+  const [, startPreview] = useTransition();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const refresh = useCallback(
+    (at: string) => {
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        const form = formRef.current;
+        if (!form) return;
+        const input = { createdAt: at, values: readValues(form) };
+        startPreview(async () => setPreview(await previewSlaAction(input)));
+      }, PREVIEW_DELAY);
+    },
+    [],
+  );
+
+  // Первый предпросмотр по сохранённым значениям и после каждого сохранения.
+  useEffect(() => {
+    refresh(createdAt);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- только при открытии и после ответа сервера
+  }, [state]);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Несохранённые правки: браузер спрашивает перед уходом со страницы.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  // День недели, дата и время в поясе календаря поддержки: "пятница, 27.11.2026, 19:00".
+  const format = useCallback(
+    (iso: string) => {
+      const zone = preview?.timeZone;
+      const at = new Date(iso);
+      return `${formatWeekday(at, locale, zone)}, ${formatDateTime(at, locale, zone)}`;
+    },
+    [locale, preview?.timeZone],
+  );
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Ключ по ответу сервера: после ошибки поля показывают введённые значения, после сохранения сохранённые. */}
+      <form
+        key={JSON.stringify(state.values ?? null)}
+        ref={formRef}
+        action={(data) => {
+          setSubmitted(edits);
+          action(data);
+        }}
+        aria-label={labels.form}
+        className="flex flex-col gap-3"
+        onChange={() => {
+          setEdits((count) => count + 1);
+          refresh(createdAt);
+        }}
+      >
+        {state.saved && <Alert tone="success">{labels.saved}</Alert>}
+        {state.error && (
+          <Alert tone="danger">
+            {state.error}
+            {state.reauth && (
+              <>
+                {' '}
+                <a href={reauthHref} className="font-semibold underline">
+                  {labels.reauth}
+                </a>
+              </>
+            )}
+          </Alert>
+        )}
+        {PRIORITIES.map((p) => {
+          const v = values[p];
+          const error = state.fieldErrors?.[p];
+          const name = labels.priorities[p];
+          return (
+            <Card key={p}>
+              <CardContent className="pt-6">
+                {/* Столбиком до 1024 px, дальше две колонки (проверка интерфейса, второй проход, F2). */}
+                <div className="grid gap-3 laptop:grid-cols-2 laptop:items-start">
+                  <h3 className="font-semibold laptop:col-span-2">{name}</h3>
+                  <fieldset className="flex flex-col gap-1">
+                    <legend className="mb-1 text-sm font-medium">{labels.firstResponse}</legend>
+                    {/* Поля часов и минут не сжимаются: на 600 px строка переносится (проверка раскладки agent-layout). */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        id={`fr-${p}`}
+                        name={`${p}.hours`}
+                        type="number"
+                        min={0}
+                        max={168}
+                        defaultValue={v.hours}
+                        aria-label={labels.hoursOf.replace('{priority}', name)}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? `fr-${p}-error` : undefined}
+                        className="w-32 shrink-0"
+                      />
+                      <span className="text-sm text-secondary-foreground" aria-hidden="true">
+                        {labels.hours}
+                      </span>
+                      <Input
+                        id={`frm-${p}`}
+                        name={`${p}.minutes`}
+                        type="number"
+                        min={0}
+                        max={59}
+                        defaultValue={v.minutes}
+                        aria-label={labels.minutesOf.replace('{priority}', name)}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? `fr-${p}-error` : undefined}
+                        className="w-32 shrink-0"
+                      />
+                      <span className="text-sm text-secondary-foreground" aria-hidden="true">
+                        {labels.minutes}
+                      </span>
+                    </div>
+                    {error && (
+                      <p id={`fr-${p}-error`} className="text-sm text-destructive-on-bg">
+                        {error}
+                      </p>
+                    )}
+                  </fieldset>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor={`res-${p}`}>{labels.resolution}</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id={`res-${p}`}
+                        name={`${p}.resolution`}
+                        type="number"
+                        min={1}
+                        required
+                        defaultValue={v.resolution}
+                        aria-label={labels.resolutionOf.replace('{priority}', name)}
+                      />
+                      {/* Список единицы занимает ширину своей самой длинной подписи, остальное место у числа. */}
+                      <Select name={`${p}.kind`} defaultValue={v.kind} aria-label={labels.resolutionKindOf.replace('{priority}', name)} className="w-auto shrink-0">
+                        <option value="minutes">{labels.unitMinutes}</option>
+                        <option value="days">{labels.unitDays}</option>
+                      </Select>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor={`clock-${p}`}>{labels.clock}</Label>
+                    <Select id={`clock-${p}`} name={`${p}.clock`} defaultValue={v.clock}>
+                      <option value="business">{labels.clockBusiness}</option>
+                      <option value="24x7">{labels.clock24x7}</option>
+                    </Select>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={pending}>
+            {labels.save}
+          </Button>
+          {dirty && <span className="text-sm text-secondary-foreground">{labels.unsaved}</span>}
+        </div>
+      </form>
+
+      <section aria-labelledby="sla-preview" className="flex flex-col gap-2 rounded-card border border-border bg-card p-4">
+        <h3 id="sla-preview" className="font-semibold">
+          {labels.previewTitle}
+        </h3>
+        <p className="text-sm text-secondary-foreground">{labels.previewIntro}</p>
+        <div className="flex max-w-xs flex-col gap-1">
+          <Label htmlFor="sla-preview-created">{labels.createdAt}</Label>
+          <Input
+            id="sla-preview-created"
+            type="datetime-local"
+            value={createdAt}
+            onChange={(event) => {
+              setCreatedAt(event.target.value);
+              refresh(event.target.value);
+            }}
+          />
+        </div>
+        {preview === null && <p className="text-sm text-secondary-foreground">{labels.previewUnavailable}</p>}
+        {preview && (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-start text-secondary-foreground">
+                <th scope="col" className="py-1 text-start font-medium">{labels.previewPriority}</th>
+                <th scope="col" className="py-1 text-start font-medium">{labels.previewFirst}</th>
+                <th scope="col" className="py-1 text-start font-medium">{labels.previewResolution}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {PRIORITIES.map((p) => {
+                const row = preview.priorities[p];
+                return (
+                  <tr key={p} data-preview={p} className="border-t border-border">
+                    <th scope="row" className="py-1 text-start font-semibold">{labels.priorities[p]}</th>
+                    <td className="py-1" data-due="first">
+                      {format(row.firstResponse)}
+                      {row.firstAfterResolution && <span className="ms-2 text-destructive-on-bg">{labels.previewOrder}</span>}
+                    </td>
+                    <td className="py-1" data-due="resolution">{format(row.resolution)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  );
+}

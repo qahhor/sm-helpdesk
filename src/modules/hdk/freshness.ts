@@ -1,8 +1,11 @@
 // Модуль hdk: сроки актуальности и последующей проверки (веха K2, задача 5; KB-21, KB-44, SK7; решения 16, 17 плана
 // K2, решение 0213). Чистые функции без базы: даты в виде YYYY-MM-DD в часовом поясе календаря.
 
-/** Рабочий календарь: дни недели (0 воскресенье) с графиком или null, праздники YYYY-MM-DD. */
-export type WorkDays = { timeZone: string; week: Record<0 | 1 | 2 | 3 | 4 | 5 | 6, unknown>; holidays: readonly string[] };
+/**
+ * Рабочий календарь: дни недели (0 воскресенье) с графиком или null, праздники YYYY-MM-DD, особые дни YYYY-MM-DD с
+ * часами работы (решение 0316: перенос выходного делает день рабочим).
+ */
+export type WorkDays = { timeZone: string; week: Record<0 | 1 | 2 | 3 | 4 | 5 | 6, unknown>; holidays: readonly string[]; specialDays?: Readonly<Record<string, unknown>> };
 
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -17,8 +20,10 @@ export function addDays(date: string, days: number): string {
 }
 
 function isWorkday(date: string, cal: WorkDays): boolean {
+  if (cal.holidays.includes(date)) return false;
+  if (cal.specialDays && date in cal.specialDays) return true;
   const weekday = new Date(`${date}T00:00:00Z`).getUTCDay() as 0 | 1 | 2 | 3 | 4 | 5 | 6;
-  return cal.week[weekday] !== null && cal.week[weekday] !== undefined && !cal.holidays.includes(date);
+  return cal.week[weekday] !== null && cal.week[weekday] !== undefined;
 }
 
 /**

@@ -7,14 +7,15 @@ import { Label } from '@/ui/components/label';
 import { saveTimingsAction } from './actions';
 
 // Сроки напоминаний и автозакрытия (решение 24): четыре поля в рабочих днях от 1 до 30, значения по умолчанию подписаны.
+// С UX3 на экране "Сроки и рабочее время" рядом с остальными сроками (аудит удобства 06.12.2026, Н3; решение 0316).
 
 const FIELDS = ['waitingReminderDays', 'autocloseResolvedDays', 'autocloseWaitingDays', 'updateIntervalDays'] as const;
 
 export async function TimingsForm({ timings }: { timings: Timings }) {
-  const t = await getTranslations('agent.settings.mail.timings');
+  const t = await getTranslations('agent.settings.sla.timings');
   return (
-    <section aria-labelledby="mail-timings" className="flex flex-col gap-3">
-      <h2 id="mail-timings" className="text-lg font-semibold">
+    <section aria-labelledby="sla-timings" className="flex flex-col gap-3">
+      <h2 id="sla-timings" className="text-lg font-semibold">
         {t('title')}
       </h2>
       <p className="text-secondary-foreground">{t('intro')}</p>

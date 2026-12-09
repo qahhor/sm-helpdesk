@@ -93,6 +93,7 @@ export {
   type TicketChannel,
 } from './api/metrics';
 export { type PickupMinutes, readPickup, readTimings, savePickup, saveTimings, type Timings, TIMINGS_DEFAULT } from './api/timings';
+export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
 export {
   bindTicket,
   inviteSender,

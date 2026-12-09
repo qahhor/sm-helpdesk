@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import { isHdnError, saveOncall, saveSupportAddresses, sendInboundTest, sendOncallTest, unblockSender } from '@/modules/hdn/api/mail-settings';
-import { isHdtError, saveTimings } from '@/modules/hdt/api';
+import { isHdtError } from '@/modules/hdt/api';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
 // Действия экрана "Уведомления и почта" (план M4, задача 12). Права и значения проверяют модули, итог показывается
@@ -62,19 +62,6 @@ export async function saveOncallAction(form: FormData): Promise<void> {
 
 export async function oncallTestAction(): Promise<void> {
   await run(async (staff) => ((await sendOncallTest(staff)).ok ? undefined : 'oncallTest'), 'oncallTest');
-}
-
-export async function saveTimingsAction(form: FormData): Promise<void> {
-  await run(
-    (staff) =>
-      saveTimings(staff, {
-        waitingReminderDays: text(form, 'waitingReminderDays'),
-        autocloseResolvedDays: text(form, 'autocloseResolvedDays'),
-        autocloseWaitingDays: text(form, 'autocloseWaitingDays'),
-        updateIntervalDays: text(form, 'updateIntervalDays'),
-      }),
-    'timings',
-  );
 }
 
 export async function unblockAction(form: FormData): Promise<void> {

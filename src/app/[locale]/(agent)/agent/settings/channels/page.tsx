@@ -70,6 +70,15 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
       />
       <SettingsLayout {...await settingsNav('channels')}>
         {isAdmin && <p className="text-secondary-foreground">{c('intro')}</p>}
+        {/* Почта работает с этапа 1 и настраивается в своём разделе: здесь ссылка, а не перенос (аудит удобства Н3, решение 0316). */}
+        {isAdmin && (
+          <p className="text-sm text-secondary-foreground" data-mail-link="">
+            {c('mailMoved')}{' '}
+            <Link href="/agent/settings/mail" className="font-semibold text-link underline">
+              {t('settings.sections.mail.title')}
+            </Link>
+          </p>
+        )}
         <Tabs label={c('tabs.label')} items={channelTabsFor(isAdmin).map((key) => ({ key, href: `/agent/settings/channels?tab=${key}`, label: c(`tabs.${key}`) }))} current={tab} />
         {done && DONE.has(done) && <Alert tone="success">{c(`done.${done}`)}</Alert>}
         {error && ERRORS.has(error) && <Alert tone="danger">{c(`errors.${error}`)}</Alert>}

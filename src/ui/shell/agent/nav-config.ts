@@ -6,6 +6,7 @@
 // колонки мегаменю agent.nav.columns.<column>.
 
 import type { StaffRole } from '@/modules/hdu/pref';
+import { settingsGroupsFor } from './settings-groups';
 
 export type AgentNavItem = {
   key: string;
@@ -167,6 +168,13 @@ export function paletteEntries(role: StaffRole | null, rights: NavRights = {}, e
       .map((item) => ({ key: item.key, href: item.href, labelKey: labelKeyOf(item), group: group.key, ...(item.parentLabelKey ? { parentLabelKey: item.parentLabelKey } : {}) })),
   );
   const settings = settingsHref(role, enabled);
-  if (settings) entries.push({ key: 'settings', href: settings, labelKey: 'agent.nav.settings', group: 'settings' });
+  if (settings && role) {
+    entries.push({ key: 'settings', href: settings, labelKey: 'agent.nav.settings', group: 'settings' });
+    // Разделы настроек по названию (план UX3, остаток Н2 аудита удобства; решение 0316): те же, что в левой колонке
+    // настроек. Раздел, куда уже ведёт пункт "Настройки" (у care это "Каналы"), второй раз не показывается.
+    const home = settings.split('?')[0];
+    for (const item of settingsGroupsFor(role).flatMap((group) => group.items))
+      if (item.href !== home) entries.push({ key: item.key, href: item.href, labelKey: `agent.settings.sections.${item.key}.title`, group: 'settings', parentLabelKey: 'agent.nav.settings' });
+  }
   return entries;
 }

@@ -6,9 +6,9 @@ import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
 import { createTagTx, deleteTagTx, listTagsTx, type Tag, updateTagTx } from './core/tags';
 import { listAllTemplatesTx, listTemplatesTx, type ReplyTemplate, saveTemplateTx } from './core/templates';
-import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaPolicyTx, type SlaConfig } from './core/sla-config';
+import { loadSlaConfigTx, saveCalendarTx, saveHolidaysTx, saveSlaPoliciesTx, saveSlaPolicyTx, type SlaConfig, type SlaPolicy } from './core/sla-config';
 import { HdrError } from './error';
-import { calendarInput, holidaysInput, playbookInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateInput, templateQueryInput } from './input';
+import { calendarInput, holidaysInput, playbookInput, slaPoliciesInput, slaPolicyInput, tagCreateInput, tagDeleteInput, tagNameInput, tagUpdateInput, templateInput, templateQueryInput } from './input';
 import { productModules } from './schema';
 
 // Модуль hdr (справочники), слой api: то, что могут вызывать страницы и другие модули.
@@ -134,16 +134,31 @@ function parse<T>(schema: { safeParse: (value: unknown) => { success: true; data
   return parsed.data;
 }
 
+/** Сроки приоритета из схемы в вид таблицы: решение либо в минутах, либо в рабочих днях. */
+const toPolicy = (data: { firstResponseMinutes: number; resolutionMinutes?: number; resolutionDays?: number; clock: 'business' | '24x7' }): SlaPolicy => ({
+  firstResponseMinutes: data.firstResponseMinutes,
+  resolutionMinutes: data.resolutionMinutes ?? null,
+  resolutionDays: data.resolutionDays ?? null,
+  clock: data.clock,
+});
+
 /** Сроки одного приоритета (FR-SLA-01). Новые значения действуют на новые расчёты (решение 0032). */
 export async function saveSlaPolicy(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const data = parse(slaPolicyInput, input);
-  await saveSlaPolicyTx(ctx.actor, data.priority, {
-    firstResponseMinutes: data.firstResponseMinutes,
-    resolutionMinutes: data.resolutionMinutes ?? null,
-    resolutionDays: data.resolutionDays ?? null,
-    clock: data.clock,
-  });
+  await saveSlaPolicyTx(ctx.actor, data.priority, toPolicy(data));
+}
+
+/** Разбор сроков четырёх приоритетов без записи: для проверки порядка сроков и предпросмотра в модуле hdt. */
+export function parseSlaPolicies(input: unknown): Record<'p1' | 'p2' | 'p3' | 'p4', SlaPolicy> {
+  const data = parse(slaPoliciesInput, input);
+  return { p1: toPolicy(data.p1), p2: toPolicy(data.p2), p3: toPolicy(data.p3), p4: toPolicy(data.p4) };
+}
+
+/** Сроки четырёх приоритетов одной формой (план UX3, решение 0316): журнал только по изменённым. */
+export async function saveSlaPolicies(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  await saveSlaPoliciesTx(ctx.actor, parseSlaPolicies(input));
 }
 
 /** Часовой пояс и график недели. */
@@ -153,17 +168,17 @@ export async function saveCalendar(ctx: StaffContext, input: unknown): Promise<v
   await saveCalendarTx(ctx.actor, data);
 }
 
-/** Праздники одного года (FR-SLA-12). */
+/** Праздники, особые дни и названия одного года (FR-SLA-12; решение 0316). */
 export async function saveHolidays(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const data = parse(holidaysInput, input);
-  await saveHolidaysTx(ctx.actor, data.year, data.dates);
+  await saveHolidaysTx(ctx.actor, data.year, data.dates, data.special, data.names);
 }
 
 // --- Памятки первой линии (план M3, задача 9) ---
 
 export { type Playbook, PLAYBOOK_KEEPERS } from './core/playbooks';
-export { parseHolidays, playbookItems } from './util';
+export { DAY_NAME_MAX, parseHolidays, type ParsedHolidays, playbookItems } from './util';
 
 /** Памятка "что проверить до передачи" для модуля и типа обращения, иначе общая для типа (FR-LINE-10). */
 export function getPlaybook(actor: Actor, input: { moduleId: string | null; type: string }): Promise<Playbook | null> {

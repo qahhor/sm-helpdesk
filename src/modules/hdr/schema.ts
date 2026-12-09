@@ -32,6 +32,10 @@ export type ProductModule = typeof productModules.$inferSelect;
 
 /** График недели: ключ "0".."6" (0 воскресенье), значение ["HH:MM", "HH:MM"] или null для выходного. */
 export type WeekHours = Record<'0' | '1' | '2' | '3' | '4' | '5' | '6', [string, string] | null>;
+/** Особые дни (миграция 0302, решение 0316): дата "ГГГГ-ММ-ДД" и часы работы в этот день. */
+export type SpecialDays = Record<string, [string, string]>;
+/** Названия праздников и особых дней по дате. */
+export type DayNames = Record<string, string>;
 
 export const businessCalendars = pgTable('hdr_business_calendars', {
   calendarId: uuid('calendar_id')
@@ -44,6 +48,8 @@ export const businessCalendars = pgTable('hdr_business_calendars', {
     .array()
     .notNull()
     .default(sql`'{}'`),
+  specialDays: jsonb('special_days').$type<SpecialDays>().notNull().default({}),
+  dayNames: jsonb('day_names').$type<DayNames>().notNull().default({}),
   ...stampColumns,
 });
 

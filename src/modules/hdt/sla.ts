@@ -1,13 +1,20 @@
 // Модуль hdt: расчёт сроков SLA по рабочему календарю (ТЗ, разделы 7.4 и 11.7; решение 0032).
 // Чистые функции без базы. Местное время считается через Intl в часовом поясе календаря, поэтому результат
 // не зависит от часового пояса процесса. Сроки в минутах идут только по рабочим интервалам, праздник нерабочий
-// целиком. Срок в рабочих днях: тот же момент суток через N рабочих дней; если он вне графика этого дня,
-// срок сдвигается к концу рабочего дня (7.4).
+// целиком. Особый день (решение 0316) работает по своим часам вместо графика недели: перенос выходного на рабочий
+// день и сокращённый день; праздник сильнее особого дня. Срок в рабочих днях: тот же момент суток через N рабочих
+// дней; если он вне графика этого дня, срок сдвигается к концу рабочего дня (7.4).
 
 type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** Рабочий интервал дня по местному времени, 'HH:MM'. */
 export type DayHours = [from: string, to: string];
-export type WorkCalendar = { timeZone: string; week: Record<Weekday, DayHours | null>; holidays: string[] };
+export type WorkCalendar = {
+  timeZone: string;
+  week: Record<Weekday, DayHours | null>;
+  holidays: string[];
+  /** Особые дни: дата 'YYYY-MM-DD' и часы работы в этот день вместо графика недели (решение 0316). */
+  specialDays?: Readonly<Record<string, DayHours>>;
+};
 export type Calendar = '24x7' | WorkCalendar;
 
 /** График из раздела 7.4: Пн-Пт 08:00-20:00, Сб 09:00-17:00, Вс выходной, Ташкент. */
@@ -80,10 +87,11 @@ const minutesOf = (hhmm: string) => {
   return (h as number) * 60 + (m as number);
 };
 
-/** Рабочий интервал местного дня в минутах суток или null: выходной или праздник. */
+/** Рабочий интервал местного дня в минутах суток или null: выходной или праздник. Особый день вместо графика недели. */
 function hoursOf(date: LocalDate, cal: WorkCalendar): [number, number] | null {
-  if (cal.holidays.includes(isoDate(date))) return null;
-  const hours = cal.week[weekdayOf(date)];
+  const iso = isoDate(date);
+  if (cal.holidays.includes(iso)) return null;
+  const hours = cal.specialDays?.[iso] ?? cal.week[weekdayOf(date)];
   return hours ? [minutesOf(hours[0]), minutesOf(hours[1])] : null;
 }
 
@@ -210,4 +218,28 @@ export function snoozeTarget(preset: SnoozePreset, now: Date, timeZone: string):
   date = nextDate(date);
   if (preset === 'monday') while (weekdayOf(date) !== 1) date = nextDate(date);
   return new Date(toInstant(date, 9 * 60, timeZone));
+}
+
+/** Сроки приоритета: сколько и в каком режиме отсчёта (вид совпадает с политикой модуля hdr). */
+export type DuePolicy = { firstResponseMinutes: number; resolutionMinutes: number | null; resolutionDays: number | null; clock: 'business' | '24x7' };
+
+/** Сроки первого ответа и решения от момента создания по политике приоритета, без паузы. */
+export function policyDue(from: Date, policy: DuePolicy, cal: WorkCalendar): { firstResponse: Date; resolution: Date } {
+  const calendar: Calendar = policy.clock === '24x7' ? '24x7' : cal;
+  return {
+    firstResponse: addWorkingMinutes(from, policy.firstResponseMinutes, calendar),
+    resolution: policy.resolutionDays !== null ? addWorkingDays(from, policy.resolutionDays, calendar) : addWorkingMinutes(from, policy.resolutionMinutes ?? 0, calendar),
+  };
+}
+
+/**
+ * Опорный момент проверки порядка сроков: понедельник 08:00 по местному времени календаря (аудит удобства, С7;
+ * решение 0316). Неделя в январе 2025 года взята так, чтобы праздники и особые дни текущих лет проверку не сдвигали.
+ */
+const ORDER_REFERENCE = '2025-01-06T08:00';
+
+/** Срок первого ответа позже срока решения: оба считаются от понедельника 08:00. Равные сроки допустимы. */
+export function firstAfterResolution(policy: DuePolicy, cal: WorkCalendar): boolean {
+  const due = policyDue(zonedToDate(ORDER_REFERENCE, cal.timeZone), policy, cal);
+  return due.firstResponse.getTime() > due.resolution.getTime();
 }

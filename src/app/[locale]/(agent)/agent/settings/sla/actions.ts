@@ -1,13 +1,13 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { getLocale } from 'next-intl/server';
-import { isHdrError, parseHolidays, saveCalendar, saveHolidays, saveSlaPolicy } from '@/modules/hdr/api';
-import { isHdtError, savePickup } from '@/modules/hdt/api';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { isHdrError, parseHolidays, saveCalendar, saveHolidays } from '@/modules/hdr/api';
+import { isHdtError, previewSla, savePickup, saveSlaSettings, saveTimings, type SlaPreview } from '@/modules/hdt/api';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
-// Действия раздела "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12). Права и значения проверяет модуль hdr,
-// итог показывается кодом в адресе страницы.
+// Действия раздела "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12; план UX3, решение 0316). Права и значения проверяют
+// модули hdr и hdt. Сроки приоритетов возвращают ошибку у поля в форму, остальные формы показывают итог кодом в адресе.
 
 async function run(action: (staff: StaffContext) => Promise<void>, done: string): Promise<never> {
   const staff = await requireStaffActor({ roles: ['admin'] });
@@ -15,7 +15,7 @@ async function run(action: (staff: StaffContext) => Promise<void>, done: string)
   try {
     await action(staff);
   } catch (error) {
-    // Срок "взять в работу" хранит модуль обращений: его ошибки показываются теми же кодами.
+    // Сроки "взять в работу" и напоминаний хранит модуль обращений: его ошибки показываются теми же кодами.
     if (!isHdrError(error) && !isHdtError(error)) throw error;
     redirect(`${page}?error=${error.code}`);
   }
@@ -24,17 +24,76 @@ async function run(action: (staff: StaffContext) => Promise<void>, done: string)
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
-/** Сроки одного приоритета: решение в минутах (P1, P2) или в рабочих днях (P3, P4). */
-export async function saveSlaPolicyAction(form: FormData): Promise<void> {
-  await run(async (staff) => {
-    const kind = text(form, 'resolutionKind');
-    await saveSlaPolicy(staff, {
-      priority: text(form, 'priority'),
-      firstResponseMinutes: text(form, 'firstResponseMinutes'),
-      clock: text(form, 'clock'),
-      ...(kind === 'days' ? { resolutionDays: text(form, 'resolutionValue') } : { resolutionMinutes: text(form, 'resolutionValue') }),
-    });
-  }, 'policy');
+const PRIORITIES = ['p1', 'p2', 'p3', 'p4'] as const;
+type PriorityKey = (typeof PRIORITIES)[number];
+
+/** Введённые значения одного приоритета: остаются в полях после ошибки. */
+export type PolicyValues = { hours: string; minutes: string; resolution: string; kind: 'minutes' | 'days'; clock: 'business' | '24x7' };
+export type PoliciesFormState = {
+  values?: Record<PriorityKey, PolicyValues>;
+  /** Ошибка у поля "Первый ответ" приоритета. */
+  fieldErrors?: Partial<Record<PriorityKey, string>>;
+  error?: string;
+  reauth?: boolean;
+  saved?: boolean;
+};
+
+function valuesOf(form: FormData): Record<PriorityKey, PolicyValues> {
+  return Object.fromEntries(
+    PRIORITIES.map((p) => [
+      p,
+      {
+        hours: text(form, `${p}.hours`),
+        minutes: text(form, `${p}.minutes`),
+        resolution: text(form, `${p}.resolution`),
+        kind: text(form, `${p}.kind`) === 'days' ? 'days' : 'minutes',
+        clock: text(form, `${p}.clock`) === '24x7' ? '24x7' : 'business',
+      },
+    ]),
+  ) as Record<PriorityKey, PolicyValues>;
+}
+
+/** Целое неотрицательное число из поля или NaN: пустое поле минут значит 0, пустые часы тоже. */
+const whole = (value: string) => (value === '' ? 0 : /^\d{1,6}$/.test(value) ? Number(value) : Number.NaN);
+
+/** Значения формы в вид модуля: первый ответ часами и минутами в минуты, решение в минутах или рабочих днях. */
+function policiesInput(values: Record<PriorityKey, PolicyValues>): Record<PriorityKey, Record<string, unknown>> {
+  const policy = (v: PolicyValues): Record<string, unknown> => {
+    const first = whole(v.hours) * 60 + whole(v.minutes);
+    // Не число в часах или минутах: строка, которую схема модуля отклонит.
+    return { firstResponseMinutes: Number.isNaN(first) ? 'x' : first, clock: v.clock, ...(v.kind === 'days' ? { resolutionDays: v.resolution } : { resolutionMinutes: v.resolution }) };
+  };
+  return { p1: policy(values.p1), p2: policy(values.p2), p3: policy(values.p3), p4: policy(values.p4) };
+}
+
+/** Сроки четырёх приоритетов одной кнопкой (аудит удобства, С7): ошибка порядка сроков у поля приоритета. */
+export async function saveSlaPoliciesAction(_previous: PoliciesFormState, form: FormData): Promise<PoliciesFormState> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const t = await getTranslations('agent.settings.sla');
+  const values = valuesOf(form);
+  try {
+    await saveSlaSettings(staff, policiesInput(values));
+  } catch (error) {
+    if (!isHdtError(error) && !isHdrError(error)) throw error;
+    if (error.code === 'sla_order' && isHdtError(error)) {
+      const fieldErrors = Object.fromEntries((error.fields ?? []).map((p) => [p, t('errors.sla_order')]));
+      return { values, fieldErrors };
+    }
+    if (error.code === 'stale_session') return { values, error: t('errors.stale_session'), reauth: true };
+    return { values, error: t(error.code === 'forbidden' ? 'errors.forbidden' : 'errors.invalid_input') };
+  }
+  return { values, saved: true };
+}
+
+/** Предпросмотр сроков по введённым значениям: ничего не записывает. Неверные значения: пусто. */
+export async function previewSlaAction(input: { createdAt: string; values: Record<PriorityKey, PolicyValues> }): Promise<SlaPreview | null> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  try {
+    return await previewSla(staff, { createdAt: input.createdAt, policies: policiesInput(input.values) });
+  } catch (error) {
+    if (isHdtError(error)) return null;
+    throw error;
+  }
 }
 
 /** Часовой пояс и график недели: у рабочего дня отмечен флажок и заданы время начала и конца. */
@@ -48,8 +107,8 @@ export async function saveCalendarAction(form: FormData): Promise<void> {
 }
 
 /**
- * Праздники года вставкой списка (решение 25 вехи M4): ГГГГ-ММ-ДД или ДД.ММ.ГГГГ через строку, запятую или точку с
- * запятой, название после даты пропускается. Ошибочная строка называется, ничего не сохраняется.
+ * Праздники и особые дни года вставкой списка (решение 25 вехи M4; решение 0316): дата, при особом дне часы
+ * "ЧЧ:ММ-ЧЧ:ММ", затем название. Ошибочная строка называется, ничего не сохраняется.
  */
 export async function saveHolidaysAction(form: FormData): Promise<void> {
   const year = Number(text(form, 'year'));
@@ -58,10 +117,24 @@ export async function saveHolidaysAction(form: FormData): Promise<void> {
     await requireStaffActor({ roles: ['admin'] });
     redirect(`/${await getLocale()}/agent/settings/sla?error=holidaysLine&line=${parsed.line}`);
   }
-  await run((staff) => saveHolidays(staff, { year, dates: parsed.dates }), 'holidays');
+  await run((staff) => saveHolidays(staff, { year, dates: parsed.dates, special: parsed.special, names: parsed.names }), 'holidays');
 }
 
 /** Срок "взять в работу" после передачи на вторую линию, рабочих минут по приоритетам (FR-LINE-06). */
 export async function savePickupAction(form: FormData): Promise<void> {
   await run((staff) => savePickup(staff, { p1: text(form, 'p1'), p2: text(form, 'p2'), p3: text(form, 'p3'), p4: text(form, 'p4') }), 'pickup');
+}
+
+/** Сроки напоминаний и автозакрытия (решение 24 вехи M4; с UX3 на этом экране, аудит удобства Н3). */
+export async function saveTimingsAction(form: FormData): Promise<void> {
+  await run(
+    (staff) =>
+      saveTimings(staff, {
+        waitingReminderDays: text(form, 'waitingReminderDays'),
+        autocloseResolvedDays: text(form, 'autocloseResolvedDays'),
+        autocloseWaitingDays: text(form, 'autocloseWaitingDays'),
+        updateIntervalDays: text(form, 'updateIntervalDays'),
+      }),
+    'timings',
+  );
 }

@@ -37,6 +37,8 @@ export const HDT_ERROR_CODES = [
   'channel_unavailable',
   // Чат с поддержкой не включён организации клиента (решение 0304): точки входа чата отклоняют клиента.
   'chat_disabled',
+  // Срок первого ответа позже срока решения (аудит удобства 06.12.2026, С7; решение 0316): приоритеты в fields.
+  'sla_order',
 ] as const;
 
 export type HdtErrorCode = (typeof HDT_ERROR_CODES)[number];
@@ -50,10 +52,18 @@ export class HdtError extends Error {
   readonly holderName?: string;
   /** Что изменилось (для changed). */
   readonly changed?: { newMessages: number; statusChanged: boolean; assigneeChanged: boolean };
+  /** Поля формы с ошибкой (для sla_order: приоритеты). */
+  readonly fields?: readonly string[];
 
   constructor(
     code: HdtErrorCode,
-    opts: { retryAfterSec?: number; holderId?: string; holderName?: string; changed?: { newMessages: number; statusChanged: boolean; assigneeChanged: boolean } } = {},
+    opts: {
+      retryAfterSec?: number;
+      holderId?: string;
+      holderName?: string;
+      changed?: { newMessages: number; statusChanged: boolean; assigneeChanged: boolean };
+      fields?: readonly string[];
+    } = {},
   ) {
     super(`hdt: ${code}`);
     this.name = 'HdtError';
@@ -62,6 +72,7 @@ export class HdtError extends Error {
     this.holderId = opts.holderId;
     this.holderName = opts.holderName;
     this.changed = opts.changed;
+    this.fields = opts.fields;
   }
 }
 

@@ -17,7 +17,8 @@ import { PasswordForm } from './PasswordForm';
 import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
 import { firstParam } from '@/lib/search-params';
 
-export const generateMetadata = localizedTitle('common.sessions.title');
+// Страница "Мой профиль" (аудит удобства 06.12.2026, Н4; решение 0316): Telegram, уведомления, пароль и сессии.
+export const generateMetadata = localizedTitle('agent.account.title');
 
 // Учётная запись сотрудника: какие письма получать (решение 7 вехи M4), смена пароля (план подготовки M9, задача 1)
 // и сессии, где выполнен вход.
@@ -38,11 +39,11 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
   return (
     <>
       <PageHeader
-        title={t('common.sessions.title')}
-        breadcrumbs={[{ label: t('agent.home.title'), href: '/agent' }, { label: t('common.sessions.title') }]}
+        title={t('agent.account.title')}
+        breadcrumbs={[{ label: t('agent.home.title'), href: '/agent' }, { label: t('agent.account.title') }]}
         breadcrumbsLabel={t('agent.breadcrumbs')}
       />
-      <p className="text-sm text-secondary-foreground">{t('common.sessions.intro')}</p>
+      <p className="text-sm text-secondary-foreground">{t('agent.account.intro')}</p>
       {status === 'revoked' && <Alert tone="success">{t('common.sessions.done')}</Alert>}
       {status === 'others' && <Alert tone="success">{t('common.sessions.othersDone')}</Alert>}
       {status === 'not_found' && <Alert tone="danger">{t('common.sessions.notFound')}</Alert>}
@@ -109,7 +110,9 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
         </CardContent>
       </Card>
       <Card>
-        <CardContent className="pt-6">
+        <CardContent className="flex flex-col gap-3 pt-6">
+          <h2 className="text-lg font-semibold">{t('common.sessions.title')}</h2>
+          <p className="text-sm text-secondary-foreground">{t('common.sessions.intro')}</p>
           <SessionsList items={items} labels={labels} revoke={revokeStaffSessionAction} revokeOthers={revokeOtherStaffSessionsAction} />
         </CardContent>
       </Card>

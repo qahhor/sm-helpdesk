@@ -1,8 +1,9 @@
 import * as z from 'zod';
+import { noProtoKeys } from '@/lib/no-proto';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { TICKET_TYPES } from '@/modules/hdt/pref';
 import { TAG_COLORS, TAG_NAME_MAX } from './pref';
-import { SHORTCUT_PATTERN } from './util';
+import { DAY_NAME_MAX, SHORTCUT_PATTERN } from './util';
 
 // Модуль hdr: схема файла выгрузки модулей Smartup для команды hub modules:import (план M2, задача 10).
 
@@ -32,16 +33,22 @@ export type ModuleRecord = z.infer<typeof moduleRecord>;
 const minutes = (max: number) => z.coerce.number().int().min(1).max(max);
 const hhmm = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 
+const policyFields = {
+  firstResponseMinutes: minutes(7 * 24 * 60),
+  resolutionMinutes: minutes(60 * 24 * 60).optional(),
+  resolutionDays: z.coerce.number().int().min(1).max(60).optional(),
+  clock: z.enum(['business', '24x7']),
+};
+const oneResolution = (value: { resolutionMinutes?: number; resolutionDays?: number }) => (value.resolutionMinutes === undefined) !== (value.resolutionDays === undefined);
+
 /** Сроки приоритета: решение задаётся либо в минутах, либо в рабочих днях (ограничение hdr_sla_policies_c3). */
-export const slaPolicyInput = z
-  .strictObject({
-    priority: z.enum(['p1', 'p2', 'p3', 'p4']),
-    firstResponseMinutes: minutes(7 * 24 * 60),
-    resolutionMinutes: minutes(60 * 24 * 60).optional(),
-    resolutionDays: z.coerce.number().int().min(1).max(60).optional(),
-    clock: z.enum(['business', '24x7']),
-  })
-  .refine((value) => (value.resolutionMinutes === undefined) !== (value.resolutionDays === undefined));
+export const slaPolicyInput = z.strictObject({ priority: z.enum(['p1', 'p2', 'p3', 'p4']), ...policyFields }).refine(oneResolution);
+
+/** Сроки одного приоритета без его кода: часть формы четырёх приоритетов. */
+export const slaPolicyBody = z.strictObject(policyFields).refine(oneResolution);
+
+/** Сроки четырёх приоритетов одной формой (план UX3, решение 0316): все четыре обязательны. */
+export const slaPoliciesInput = z.strictObject({ p1: slaPolicyBody, p2: slaPolicyBody, p3: slaPolicyBody, p4: slaPolicyBody });
 
 const isTimeZone = (value: string) => {
   try {
@@ -73,11 +80,24 @@ const realDate = z
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
   });
 
-/** Праздники одного года: даты только этого года, без повторов. */
+/**
+ * Праздники и особые дни одного года (решение 0316): даты только этого года, без повторов; особый день с часами по
+ * порядку и не в праздник; название до 80 знаков и только у даты из списка праздников или особых дней.
+ */
 export const holidaysInput = z
-  .strictObject({ year: z.coerce.number().int().min(2024).max(2100), dates: z.array(realDate).max(60) })
+  .strictObject({
+    year: z.coerce.number().int().min(2024).max(2100),
+    dates: z.array(realDate).max(60),
+    // Открытые объекты по датам только внутри noProtoKeys: ключ __proto__ и подобные отклоняются (проверка proto-pollution).
+    special: noProtoKeys(z.record(z.string(), z.tuple([hhmm, hhmm]))).default({}),
+    names: noProtoKeys(z.record(z.string(), z.string().overwrite(cleanUserText).trim().min(1).max(DAY_NAME_MAX))).default({}),
+  })
   .refine((value) => value.dates.every((date) => date.startsWith(`${value.year}-`)))
-  .refine((value) => new Set(value.dates).size === value.dates.length);
+  .refine((value) => new Set(value.dates).size === value.dates.length)
+  .refine((value) => Object.keys(value.special).length <= 60)
+  .refine((value) => Object.entries(value.special).every(([date, [from, to]]) => realDate.safeParse(date).success && date.startsWith(`${value.year}-`) && from < to))
+  .refine((value) => Object.keys(value.special).every((date) => !value.dates.includes(date)))
+  .refine((value) => Object.keys(value.names).every((date) => value.dates.includes(date) || date in value.special));
 
 /** Памятка первой линии (FR-LINE-10): модуль (пусто: общая для типа), тип обращения, пункты по строкам. */
 export const playbookInput = z.object({

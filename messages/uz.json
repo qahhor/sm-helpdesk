@@ -130,7 +130,6 @@
     "userMenu": {
       "label": "Foydalanuvçi menyusi",
       "signOut": "Çiqiş",
-      "sessions": "Seanslar",
       "organization": "Taşkilot"
     },
     "sessions": {
@@ -1255,7 +1254,7 @@
         },
         "sla": {
           "title": "Muddatlar va iş vaqti",
-          "text": "Ustuvorlik bõyiça muddatlar, iş jadvali va bayramlar."
+          "text": "Ustuvorlik bõyiça birinçi javob va hal qiliş muddatlari, iş jadvali, bayramlar va alohida kunlar, eslatma va avtomatik yopiş."
         },
         "templates": {
           "title": "Javob şablonlari",
@@ -1263,7 +1262,7 @@
         },
         "mail": {
           "title": "Bildirişnomalar va poçta",
-          "text": "Qõllab-quvvatlaş manzillari va qabulni tekşiriş, navbatçilar va ularning boti, eslatma va avtomatik yopiş muddatlari, spam."
+          "text": "Qõllab-quvvatlaş manzillari va qabulni tekşiriş, navbatçilar va ularning boti, spam."
         },
         "tags": {
           "title": "Teglar",
@@ -1283,7 +1282,7 @@
         },
         "knowledge": {
           "title": "Yeçimlar",
-          "text": "Yeçimlar havola qila oladigan domenlar."
+          "text": "Yeçimlardagi havolalar uçun domenlar, AI çaqiruvlari limiti, Smartup versiyasi, AI yordamida maqolalar."
         },
         "search": {
           "title": "Qidiruv",
@@ -1291,11 +1290,11 @@
         },
         "ai": {
           "title": "AI-yordamçi",
-          "text": "Birinçi liniya Tezi: yoqiş, çegara, limitlar va xarajat, modellar."
+          "text": "Mijozlarga birinçi javob beradigan Tez: yoqiş, işonç çegarasi, limitlar va xarajat, modellar."
         },
         "agents": {
           "title": "AI-xodimlar",
-          "text": "MCP serveri uçun içki agentlar tokenlari: vositalar, manzillar, limit, bekor qiliş, çaqiruvlar jurnali."
+          "text": "MCP serveri orqali işlaydigan jamoa AI-agentlari: tokenlar, vositalar, manzillar, limit, bekor qiliş, çaqiruvlar jurnali."
         },
         "channels": {
           "title": "Kanallar",
@@ -2095,15 +2094,14 @@
       "sla": {
         "title": "Muddatlar va iş vaqti",
         "intro": "Ustuvorlik bõyiça birinçi javob va hal qiliş muddatlari, qõllab-quvvatlaş iş jadvali va bayram kunlari. Ustuvorlik uçun keça-kunduz hisob tanlanmagan bõlsa, muddatlar faqat iş vaqtida hisoblanadi.",
-        "savePriority": "{priority} muddatlarini saqlaş",
         "saveCalendar": "Iş jadvalini saqlaş",
-        "saveHolidays": "{year}-yil bayramlarini saqlaş",
+        "saveHolidays": "{year} yilni saqlaş",
         "savePickup": "Işga oliş muddatlarini saqlaş",
         "editHolidays": "Bayramlarni kiritiş",
         "summaryDays": "{value} iş kuni",
         "summaryMinutes": "{value} daq",
         "policiesTitle": "Ustuvorlik bõyiça muddatlar",
-        "firstResponse": "Birinçi javob, daqiqa",
+        "firstResponse": "Birinçi javob",
         "resolution": "Hal qiliş",
         "resolutionKind": "Hal qiliş muddati birligi",
         "minutes": "daqiqa",
@@ -2111,15 +2109,15 @@
         "clock": "Hisob",
         "clockBusiness": "Iş vaqti",
         "clock24x7": "Keça-kunduz",
-        "firstResponseHint": "60 daqiqa 1 soat, 480 daqiqa 8 soat. Iş kunlaridagi muddat sutkaning şu vaqtida tugaydi; agar u õşa kun jadvalidan taşqarida bõlsa, iş kuni oxiriga kõçiriladi.",
+        "firstResponseHint": "Iş kunlaridagi muddat kunning õşa vaqtida tugaydi; õşa kun jadvalidan taşqarida bõlsa, iş kuni oxiriga õtadi.",
         "calendarTitle": "Iş vaqti",
         "timeZone": "Vaqt mintaqasi",
         "week": "Hafta jadvali",
         "from": "{day}: boşlanişi",
         "to": "{day}: tugaşi",
-        "holidaysTitle": "Bayram kunlari",
-        "holidaysYear": "{year}-yil bayramlari",
-        "holidaysHint": "YYYY-OO-KK yoki KK.OO.YYYY sanalar, qator, vergul yoki nuqtali vergul orqali. Sanadan keyin bayram nomini qoldiriş mumkin. Bayram kuni tõliq dam oliş kuni.",
+        "holidaysTitle": "Bayramlar va alohida kunlar",
+        "holidaysYear": "{year} yil bayramlari va alohida kunlari",
+        "holidaysHint": "Bir qator - bir kun. Bayram: YYYY-OO-KK yoki KK.OO.YYYY sana va nomi, masalan 2027-03-21 Navrõz. Iş kuniga aylangan dam oliş yoki qisqartirilgan kun: sana, iş soatlari va nomi, masalan 2027-03-07 09:00-17:00 Kõçiriş. Bayram kuni tõliq dam oliş kuni.",
         "holidaysMissing": "{year}-yil bayramlari hali kiritilmagan. Ularsiz bu kunlar iş kuni hisoblanadi.",
         "appliesToNew": "Yangi qiymatlar yangi hisoblarga amal qiladi. Oçiq murojaatlar muddatlari ularning keyingi hodisasida õzgaradi: ustuvorlik, holat yoki javob.",
         "pickup": {
@@ -2132,14 +2130,16 @@
         "done": {
           "policy": "Muddatlar saqlandi",
           "calendar": "Iş vaqti saqlandi",
-          "holidays": "Bayramlar saqlandi",
-          "pickup": "\"Işga oliş\" muddati saqlandi"
+          "holidays": "Bayramlar va alohida kunlar saqlandi",
+          "pickup": "\"Işga oliş\" muddati saqlandi",
+          "timings": "Eslatma muddatlari saqlandi"
         },
         "errors": {
           "forbidden": "Muddatlarni faqat administrator õzgartira oladi",
           "invalid_input": "Qiymatlarni tekşiring: daqiqa va kunlar noldan katta, iş kuni oxiri boşlanişidan keyin, bayram sanalari şu yilga tegişli va takrorlanmagan",
-          "holidaysLine": "{line}-qator: bu yerda şu yil sanasi yõq. Heç narsa saqlanmadi, qatorni tuzating.",
-          "stale_session": "Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak."
+          "holidaysLine": "{line}-qator: şu yil sanasi yõq, soatlar SS:DD-SS:DD kõrinişida emas yoki kun ikki marta kõrsatilgan. Heç narsa saqlanmadi, qatorni tuzating.",
+          "stale_session": "Sozlamalarni õzgartiriş uçun 15 daqiqadan eski bõlmagan kiriş kerak.",
+          "sla_order": "Birinçi javob hal qiliş muddatidan keyin bõla olmaydi."
         },
         "days7": {
           "0": "Yakşanba",
@@ -2150,7 +2150,36 @@
           "5": "Juma",
           "6": "Şanba"
         },
-        "reauth": "Qayta kiriş"
+        "reauth": "Qayta kiriş",
+        "policiesForm": "Ustuvorlik bõyiça muddatlar",
+        "hours": "soat",
+        "minutesShort": "daq",
+        "hoursOf": "{priority}: birinçi javob, soat",
+        "minutesOf": "{priority}: birinçi javob, daqiqa",
+        "resolutionOf": "{priority}: hal qiliş muddati",
+        "resolutionKindOf": "{priority}: hal qiliş muddati birligi",
+        "savePolicies": "Muddatlarni saqlaş",
+        "unsaved": "Saqlanmagan õzgarişlar bor",
+        "preview": {
+          "title": "Muddatlarni tekşiriş",
+          "intro": "Şu vaqtda yaratilgan murojaat yuqoridagi qiymatlar bõyiça qanday muddat olişi. Heç narsa saqlanmaydi.",
+          "createdAt": "Murojaat yaratilgan",
+          "priority": "Ustuvorlik",
+          "first": "Birinçi javob",
+          "resolution": "Hal qiliş",
+          "order": "Birinçi javob hal qilişdan keyin",
+          "unavailable": "Maydonlardagi qiymatlarni tekşiring: ular bõyiça muddatni hisoblab bõlmaydi."
+        },
+        "timings": {
+          "title": "Eslatma va avtomatik yopiş muddatlari",
+          "intro": "Iş kunlarida, 1 dan 30 gaça.",
+          "waitingReminderDays": "Mijozga savolimizni eslatiş muddati",
+          "autocloseResolvedDays": "Tasdiqlanmagan hal qilinganni yopiş muddati",
+          "autocloseWaitingDays": "Mijoz javobini kutayotganni yopiş muddati",
+          "updateIntervalDays": "\"Işlab çiqişda\" bõyiça mijozga yangilik kamida har",
+          "default": "Standart bõyiça {days}",
+          "save": "Eslatma muddatlarini saqlaş"
+        }
       },
       "templates": {
         "title": "Javob şablonlari",
@@ -2217,16 +2246,6 @@
           "save": "Saqlaş",
           "test": "Tekşiruv xabarini yuboriş"
         },
-        "timings": {
-          "title": "Eslatma va avtomatik yopiş muddatlari",
-          "intro": "Iş kunlarida, 1 dan 30 gaça.",
-          "waitingReminderDays": "Mijozga savolimizni eslatiş muddati",
-          "autocloseResolvedDays": "Tasdiqlanmagan hal qilinganni yopiş muddati",
-          "autocloseWaitingDays": "Mijoz javobini kutayotganni yopiş muddati",
-          "updateIntervalDays": "\"Işlab çiqişda\" bõyiça mijozga yangilik kamida har",
-          "default": "Standart bõyiça {days}",
-          "save": "Muddatlarni saqlaş"
-        },
         "blocked": {
           "title": "Spam deb rad etilganlar",
           "intro": "Bu manzillardan kelgan xatlar murojaatsiz va javobsiz saqlanadi.",
@@ -2239,7 +2258,6 @@
           "test": "Tekşiruv xati yuborildi. Bir daqiqadan keyin sahifani yangilang.",
           "oncall": "Navbatçilar sozlamalari saqlandi.",
           "oncallTest": "Tekşiruv xabari navbatçilar çatiga yuborildi.",
-          "timings": "Muddatlar saqlandi.",
           "unblocked": "Manzil spamdan olib taşlandi."
         },
         "errors": {
@@ -2339,7 +2357,8 @@
           "cancel": "Bekor qiliş",
           "close": "Yopiş",
           "sending": "Yuborilmoqda..."
-        }
+        },
+        "timingsMoved": "Eslatma va avtomatik yopiş muddatlari muddatlar ekraniga kõçirildi:"
       },
       "tags": {
         "title": "Teglar",
@@ -3484,7 +3503,8 @@
           "accountOff": "Kunlik tekşiruv: botda maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqiy oladi. Rejimni @BotFather da yoqing (/setprivacy, Enable). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan.",
           "groupsAdmin": "Kunlik tekşiruv: botda guruhlarda administrator huquqlari bor ({count}). Ularni şu guruhlar sozlamalarida olib taşlang.",
           "checkedOn": "Oxirgi tekşiruv: {date}."
-        }
+        },
+        "mailMoved": "Qõllab-quvvatlaş manzillari va poçta qabuli şu bõlimda sozlanadi:"
       },
       "groups": {
         "team": "Jamoa",
@@ -7444,7 +7464,9 @@
         "unlink": "Uziş",
         "unlinked": "Telegram uzildi.",
         "hint": "Telegramda bot oçiladi. «Boşlaş» tugmasini bosing, sõng bu yerga qayting."
-      }
+      },
+      "title": "Mening profilim",
+      "intro": "Xabarlarni yuboriş uçun Telegram, bildirişnomalar, parol va kiriş bajarilgan qurilmalar."
     },
     "chats": {
       "title": "Çatlar",

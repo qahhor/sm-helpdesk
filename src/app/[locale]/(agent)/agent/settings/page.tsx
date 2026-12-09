@@ -13,7 +13,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { TextLink } from '@/ui/components/TextLink';
-import { searchSettings } from './groups';
+import { searchSettings } from '@/ui/shell/agent/settings-groups';
 import { settingsNav } from './sections';
 
 export const generateMetadata = localizedTitle('agent.settings.title');

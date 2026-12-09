@@ -3,7 +3,6 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { intakeAddress, listBlockedSenders, listSupportAddresses, readOncall } from '@/modules/hdn/api/mail-settings';
 import { mailQueueCounts } from '@/modules/hdn/api/mail-queue';
 import { telegramInfo } from '@/modules/hdn/api/telegram-admin';
-import { readTimings } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { Alert } from '@/ui/components/alert';
@@ -15,7 +14,6 @@ import { settingsNav } from '../sections';
 import { BlockedSenders } from './BlockedSenders';
 import { OncallForm } from './OncallForm';
 import { SupportAddresses } from './SupportAddresses';
-import { TimingsForm } from './TimingsForm';
 
 export const generateMetadata = localizedTitle('agent.settings.mail.title');
 
@@ -23,7 +21,7 @@ export const generateMetadata = localizedTitle('agent.settings.mail.title');
 
 type Search = { done?: string; error?: string };
 
-const DONE = new Set(['support', 'test', 'oncall', 'oncallTest', 'timings', 'unblocked']);
+const DONE = new Set(['support', 'test', 'oncall', 'oncallTest', 'unblocked']);
 const ERRORS = new Set(['forbidden', 'invalid_input', 'oncallTest', 'stale_session']);
 
 /** Имя основного бота для подписи. Telegram недоступен или бот выключен: без имени, страница открывается. */
@@ -41,10 +39,9 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
   const t = await getTranslations('agent');
   const locale = await getLocale();
   const params = await searchParams;
-  const [addresses, oncall, timings, senders, mainBot, nav, queueEmail, queueTelegram] = await Promise.all([
+  const [addresses, oncall, senders, mainBot, nav, queueEmail, queueTelegram] = await Promise.all([
     listSupportAddresses(staff),
     readOncall(staff),
-    readTimings(staff),
     listBlockedSenders(staff),
     mainBotName(),
     settingsNav('mail'),
@@ -93,7 +90,13 @@ export default async function MailSettingsPage({ searchParams }: { searchParams:
         </Card>
         <SupportAddresses addresses={addresses} intake={intakeAddress()} />
         <OncallForm oncall={oncall} mainBot={mainBot} />
-        <TimingsForm timings={timings} />
+        {/* Сроки напоминаний и автозакрытия с UX3 на экране "Сроки и рабочее время" (аудит удобства Н3, решение 0316). */}
+        <p className="text-sm text-secondary-foreground">
+          {t('settings.mail.timingsMoved')}{' '}
+          <Link href="/agent/settings/sla#sla-timings" className="font-semibold text-link underline">
+            {t('settings.sla.timings.title')}
+          </Link>
+        </p>
         <BlockedSenders senders={senders} />
       </SettingsLayout>
     </>

@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 // название, что делает, текущий срок из настроек и ссылка на экран, где срок меняется. Полей ввода и кнопок нет, чтобы
 // администратор не завёл второе, спорящее с ними правило, не зная о встроенном.
 
-const TIMINGS_HREF = '/agent/settings/mail#mail-timings';
+const TIMINGS_HREF = '/agent/settings/sla#sla-timings';
 const SLA_HREF = '/agent/settings/sla';
 
 export async function BuiltinRules({ staff }: { staff: StaffContext }) {

@@ -70,7 +70,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
         <UserMenu
           name={staff.user.name}
           label={t('label')}
-          links={[{ href: '/agent/account', label: t('sessions') }]}
+          links={[{ href: '/agent/account', label: (await getTranslations('agent.account'))('title') }]}
           signOutLabel={t('signOut')}
           signOut={signOutStaffAction}
         />

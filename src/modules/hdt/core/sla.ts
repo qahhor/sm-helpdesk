@@ -6,7 +6,7 @@ import type { SlaConfig } from '@/modules/hdr/api';
 import { readSlaConfig } from '@/modules/hdr/api';
 import { CALLBACK_SLA_DEFAULT_MIN, CALLBACK_SLA_SETTING, LIVE_SLA_DEFAULT_MIN, LIVE_SLA_SETTING, type Priority, type TicketStatus } from '../pref';
 import { readSettingTx } from '@/modules/hdc/api';
-import { addWorkingDays, addWorkingMinutes, type Calendar, workingMinutesBetween } from '../sla';
+import { addWorkingMinutes, type Calendar, policyDue, workingMinutesBetween } from '../sla';
 import { ticketEvents, tickets } from '../schema';
 
 // Модуль hdt, слой core: сроки обращения (ТЗ: 7.4, FR-SLA-03, FR-SLA-05, 11.7; решения 1, 2, 7 плана M3, решение 0032).
@@ -34,13 +34,12 @@ export const calendarFor = (config: SlaConfig, priority: Priority): Calendar =>
 
 /** Сроки от момента создания с учётом рабочих минут паузы. */
 export function dueDates(createdOn: Date, priority: Priority, pausedMinutes: number, config: SlaConfig): { firstResponseDueOn: Date; resolutionDueOn: Date } {
-  const policy = config.policies[priority];
   const cal = calendarFor(config, priority);
-  const base =
-    policy.resolutionDays !== null ? addWorkingDays(createdOn, policy.resolutionDays, cal) : addWorkingMinutes(createdOn, policy.resolutionMinutes ?? 0, cal);
+  // Одна формула с предпросмотром на экране сроков (policyDue, решение 0316).
+  const due = policyDue(createdOn, config.policies[priority], config.calendar);
   return {
-    firstResponseDueOn: addWorkingMinutes(createdOn, policy.firstResponseMinutes, cal),
-    resolutionDueOn: pausedMinutes > 0 ? addWorkingMinutes(base, pausedMinutes, cal) : base,
+    firstResponseDueOn: due.firstResponse,
+    resolutionDueOn: pausedMinutes > 0 ? addWorkingMinutes(due.resolution, pausedMinutes, cal) : due.resolution,
   };
 }
 

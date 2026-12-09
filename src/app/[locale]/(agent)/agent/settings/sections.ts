@@ -2,11 +2,11 @@ import 'server-only';
 import { getTranslations } from 'next-intl/server';
 import { requireStaffActor } from '@/modules/hdu/api';
 import type { SectionNavGroup } from '@/ui/components/SectionNav';
-import { type SettingsSectionKey, settingsGroupsFor } from './groups';
+import { type SettingsSectionKey, settingsGroupsFor } from '@/ui/shell/agent/settings-groups';
 
-export type { SettingsSectionKey } from './groups';
+export type { SettingsSectionKey } from '@/ui/shell/agent/settings-groups';
 
-// Левая колонка "Настроек": группы и разделы из groups.ts с подписями на языке страницы (решение 0305). Состав по роли:
+// Левая колонка "Настроек": группы и разделы из src/ui/shell/agent/settings-groups.ts с подписями на языке страницы (решение 0305). Состав по роли:
 // администратор видит все разделы, сотрудник поддержки (care) только "Каналы" (веха C2, решение 0263).
 
 /** Группы с подписями на языке страницы и подпись выпадающего списка для открытого раздела. */

@@ -4,7 +4,8 @@ import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { emitEventTx, type StaffContext, wakeAutomation, writeAudit } from '@/modules/hdc/api';
-import { ticketCodeFactsTx } from '@/modules/hdt/api/solution-source';
+import { type TicketCodeFacts, ticketCodeFactsTx } from '@/modules/hdt/api/solution-source';
+import { isTicketFacts, type TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import { agentEventOrgsTx } from '@/modules/hdu/api/automation';
 import { HdaError } from '../error';
 import { CODE_ANALYSIS_RULE_COOLDOWN_HOURS, CODE_ANALYSIS_TIMEOUT_MINUTES, CODE_READER_ROLES, type CodeAnalysisStatus } from '../pref';
@@ -29,8 +30,12 @@ export type CodeAnalysisState = {
 
 const numberInput = z.strictObject({ number: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) });
 
+function isReader(ctx: StaffContext): boolean {
+  return ctx?.actor?.type === 'staff' && (CODE_READER_ROLES as readonly string[]).includes(ctx.actor.staffRole);
+}
+
 function requireReader(ctx: StaffContext): void {
-  if (ctx?.actor?.type !== 'staff' || !(CODE_READER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) throw new HdaError('forbidden');
+  if (!isReader(ctx)) throw new HdaError('forbidden');
 }
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
@@ -138,19 +143,48 @@ export async function codeAnalysisState(ctx: StaffContext, input: unknown): Prom
   return withActor(ctx.actor, async (tx) => {
     const facts = await ticketCodeFactsTx(tx, number);
     if (!facts) throw new HdaError('not_found');
-    const row = await latestTx(tx, facts.ticketId);
-    return row ? stateOf(row) : null;
+    return analysisStateTx(tx, facts);
   });
+}
+
+/**
+ * То же по сведениям, которые страница уже прочитала (getAgentTicket под тем же актором; аудит удобства 06.12.2026,
+ * П3; решение 0319): обращение не перечитывается, запрос анализа читается под актором сотрудника, как раньше. Право
+ * то же: agent_l2, care, admin.
+ */
+export async function codeAnalysisStateFor(ctx: StaffContext, facts: TicketFacts): Promise<CodeAnalysisState | null> {
+  requireReader(ctx);
+  if (!isTicketFacts(facts)) throw new HdaError('invalid_input');
+  return withActor(ctx.actor, (tx) => analysisStateTx(tx, facts));
+}
+
+async function analysisStateTx(tx: Tx, facts: Pick<TicketCodeFacts, 'ticketId'>): Promise<CodeAnalysisState | null> {
+  const row = await latestTx(tx, facts.ticketId);
+  return row ? stateOf(row) : null;
 }
 
 /** Можно ли запросить анализ по обращению: организация с AI-обработкой и не "Неопознанные". */
 export async function canRequestCodeAnalysis(ctx: StaffContext, input: unknown): Promise<boolean> {
-  if (ctx?.actor?.type !== 'staff' || !(CODE_READER_ROLES as readonly string[]).includes(ctx.actor.staffRole)) return false;
+  if (!isReader(ctx)) return false;
   const { number } = parse(numberInput, input);
   return withActor(ctx.actor, async (tx) => {
     const facts = await ticketCodeFactsTx(tx, number);
-    return facts ? (await agentEventOrgsTx(tx, [facts.orgId])).has(facts.orgId) : false;
+    return facts ? canRequestTx(tx, facts) : false;
   });
+}
+
+/**
+ * То же по сведениям, которые страница уже прочитала (аудит удобства 06.12.2026, П3; решение 0319): обращение не
+ * перечитывается, AI-обработка организации читается под актором сотрудника, как раньше. Право то же.
+ */
+export async function canRequestCodeAnalysisFor(ctx: StaffContext, facts: TicketFacts): Promise<boolean> {
+  if (!isReader(ctx)) return false;
+  if (!isTicketFacts(facts)) throw new HdaError('invalid_input');
+  return withActor(ctx.actor, (tx) => canRequestTx(tx, facts));
+}
+
+async function canRequestTx(tx: Tx, facts: Pick<TicketCodeFacts, 'orgId'>): Promise<boolean> {
+  return (await agentEventOrgsTx(tx, [facts.orgId])).has(facts.orgId);
 }
 
 /** Задача code.analysis_timeouts раз в минуту: ожидающие запросы, срок которых вышел, становятся timeout (FR-CODE-10). */

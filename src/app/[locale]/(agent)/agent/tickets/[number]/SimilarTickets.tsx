@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { similarTickets } from '@/modules/hdt/api';
+import { similarTicketsFor, type TicketFacts } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdu/api';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
@@ -10,8 +10,9 @@ import { SideBlock } from './SideBlock';
 // та же сигнатура ошибки, затем тот же модуль с общими словами темы, не больше 5. Список считает модуль обращений под
 // актором сотрудника. Тема выводится как текст. Похожих нет: карточки нет, как у связанных решений.
 
-export async function SimilarTickets({ staff, ticketId }: { staff: StaffContext; ticketId: string }) {
-  const items = await similarTickets(staff, { ticketId });
+// Сведения обращения приходят со страницы: блок не перечитывает обращение (аудит удобства 06.12.2026, П3; решение 0319).
+export async function SimilarTickets({ staff, facts }: { staff: StaffContext; facts: TicketFacts }) {
+  const items = await similarTicketsFor(staff, facts);
   if (items.length === 0) return null;
   const [t, statuses, d] = await Promise.all([getTranslations('agent.ticket.similar'), getTranslations('agent.queues.statuses'), getDates()]);
   return (

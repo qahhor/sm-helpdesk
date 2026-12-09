@@ -54,23 +54,32 @@ async function callCardMedia(staff: StaffContext): Promise<{ media?: string }> {
 
 export default async function AgentLayout({ children }: LayoutProps<'/[locale]/agent'>) {
   const staff = await requireStaffActor();
-  const t = await getTranslations('common.userMenu');
-  const e = await getTranslations('common.error');
-  const locale = await getLocale();
+  const lines = LINE_ROLES.has(staff.actor.staffRole);
+  // Независимые чтения оболочки параллельно (аудит удобства 06.12.2026, П9; решение 0319).
   // Пункт "Пространства базы знаний" (веха K0): уровень "Управляющий" хотя бы в одном пространстве. Пункт "Кандидаты":
   // право на очередь по уровню во "Внутреннем", а не по роли (волна W15, решения 0221 и 0224).
-  const nav = await knowledgeNavRights(staff);
+  const [t, e, account, locale, nav, unread, bell, callLabels, callMedia] = await Promise.all([
+    getTranslations('common.userMenu'),
+    getTranslations('common.error'),
+    getTranslations('agent.account'),
+    getLocale(),
+    knowledgeNavRights(staff),
+    unreadCount(staff.actor),
+    bellLabels(),
+    lines ? callCardLabels() : null,
+    lines ? callCardMedia(staff) : null,
+  ]);
   return (
     <AgentShell
       role={staff.actor.staffRole}
       kbManager={nav.manager}
       kbCandidates={nav.candidates}
-      bell={<NotificationBell href="/agent/notifications" initialCount={await unreadCount(staff.actor)} labels={await bellLabels()} refresh={staffUnreadAction} />}
+      bell={<NotificationBell href="/agent/notifications" initialCount={unread} labels={bell} refresh={staffUnreadAction} />}
       userMenu={
         <UserMenu
           name={staff.user.name}
           label={t('label')}
-          links={[{ href: '/agent/account', label: (await getTranslations('agent.account'))('title') }]}
+          links={[{ href: '/agent/account', label: account('title') }]}
           signOutLabel={t('signOut')}
           signOut={signOutStaffAction}
         />
@@ -79,7 +88,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
       {/* Срок бездействия 30 минут: отметку шлют только действия человека (план M9, решение 8). */}
       <StaffActivity touch={staffActivityAction} />
       {/* Карточка звонка (веха C6, CH-46): у сотрудников линий, чей внутренний номер звонит. */}
-      {LINE_ROLES.has(staff.actor.staffRole) && <CallCard labels={{ ...(await callCardLabels()), ...(await callCardMedia(staff)) }} />}
+      {lines && callLabels && <CallCard labels={{ ...callLabels, ...callMedia }} />}
       {/* Экран ошибки рабочего места ведёт сотрудника в рабочее место, а не в кабинет клиента (проверка интерфейса, U6). */}
       <ErrorTextsProvider value={{ title: e('title'), text: e('text'), retry: e('retry'), home: e('agentHome'), homeHref: `/${locale}/agent` }}>{children}</ErrorTextsProvider>
     </AgentShell>

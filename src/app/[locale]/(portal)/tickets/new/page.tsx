@@ -26,23 +26,27 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // становится описанием, если в браузере нет черновика этой формы.
 export default async function NewTicketPage({ searchParams }: { searchParams: Promise<{ related?: string; s?: string; open?: string; error?: string; q?: string | string[] }> }) {
   const client = await requireClientActor();
-  const locale = await getLocale();
-  const t = await getTranslations('client.tickets');
-  const ti = await getTranslations('client.ideas');
-  const search = await searchParams;
+  const [locale, search] = await Promise.all([getLocale(), searchParams]);
   const related = parseNumber(String(search.related ?? ''));
   const sessionId = search.s && UUID.test(search.s) ? search.s.toLowerCase() : randomUUID();
-  const modules = await listActiveModules(client.actor, locale);
-  const tez = await getTranslations('client.tez');
-  const tp = await getTranslations('client.problems');
-  const ta = await getTranslations('client.announcements');
-  // Объявления модуля над формой при выбранном модуле (решение 24): форма показывает те, чей модуль выбран.
-  const moduleAnnouncements = (await activeAnnouncements(client.actor, { locale: isLocale(locale) ? locale : 'ru', surface: 'portal' }).catch(() => [])).filter((a) => a.audience === 'module' && a.moduleId);
-  // Подпись помощника (FR-AI-19): только если помощник действительно ответит первым.
-  const aiFirst = await assistantAnswersFirst(client);
-  // Под формой "чего ждать" (UX-C-04): вне рабочего времени когда ответит сотрудник, иначе график работы.
-  // В рабочее время часы работы из календаря сроков (UX6, К12), а не вписанные в перевод.
-  const [offHours, hours] = await Promise.all([offHoursText(client), supportHoursText(client)]);
+  // Независимые чтения параллельно (аудит удобства 06.12.2026, П9; решение 0319).
+  const [t, ti, tez, tp, ta, modules, announcements, aiFirst, offHours, hours] = await Promise.all([
+    getTranslations('client.tickets'),
+    getTranslations('client.ideas'),
+    getTranslations('client.tez'),
+    getTranslations('client.problems'),
+    getTranslations('client.announcements'),
+    listActiveModules(client.actor, locale),
+    // Объявления модуля над формой при выбранном модуле (решение 24): форма показывает те, чей модуль выбран.
+    activeAnnouncements(client.actor, { locale: isLocale(locale) ? locale : 'ru', surface: 'portal' }).catch(() => []),
+    // Подпись помощника (FR-AI-19): только если помощник действительно ответит первым.
+    assistantAnswersFirst(client),
+    // Под формой "чего ждать" (UX-C-04): вне рабочего времени когда ответит сотрудник, иначе часы работы из
+    // календаря сроков (UX6, К12), а не вписанные в перевод.
+    offHoursText(client),
+    supportHoursText(client),
+  ]);
+  const moduleAnnouncements = announcements.filter((a) => a.audience === 'module' && a.moduleId);
   return (
     <>
       <Link href="/tickets" className="inline-flex min-h-11 items-center self-start text-sm text-link underline-offset-2 hover:underline">

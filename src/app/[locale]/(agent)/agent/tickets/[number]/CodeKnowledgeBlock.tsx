@@ -1,8 +1,9 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { canRequestCodeAnalysis, codeAnalysisState } from '@/modules/hda/api/code-analysis';
-import { ticketCodeKnowledge } from '@/modules/hda/api/code-knowledge';
+import { canRequestCodeAnalysisFor, codeAnalysisStateFor } from '@/modules/hda/api/code-analysis';
+import { ticketCodeKnowledgeFor } from '@/modules/hda/api/code-knowledge';
+import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { StatusLabel } from '@/ui/components/StatusLabel';
@@ -14,14 +15,17 @@ import { SideBlock } from './SideBlock';
 // проверено"; условия, что проверить, место в коде ссылкой; "Создать решение из записи". Первая линия: только "Что
 // проверить" утверждённой записи. product: блока нет. Тексты из кода выводятся обычным текстом.
 
-export async function CodeKnowledgeBlock({ staff, number }: { staff: StaffContext; number: number }) {
+// Сведения обращения приходят со страницы (аудит удобства 06.12.2026, П3; решение 0319): три вызова ниже обращение не
+// перечитывают, раньше каждый читал его заново.
+export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext; facts: TicketFacts }) {
+  const { number } = facts;
   const t = await getTranslations('agent.ticket.code');
-  const knowledge = await ticketCodeKnowledge(staff, { number });
+  const knowledge = await ticketCodeKnowledgeFor(staff, facts);
   if (knowledge.view === 'none') return null;
   const hidden = <input type="hidden" name="number" value={number} />;
   // "Разобрать по коду" и состояние анализа (задача 7; FR-CODE-08, 10): только тем, кто видит знания из кода.
   const full = knowledge.view === 'full';
-  const [analysis, canAnalyze] = full ? await Promise.all([codeAnalysisState(staff, { number }), canRequestCodeAnalysis(staff, { number })]) : [null, false];
+  const [analysis, canAnalyze] = full ? await Promise.all([codeAnalysisStateFor(staff, facts), canRequestCodeAnalysisFor(staff, facts)]) : [null, false];
   const d = await getDates();
   // Анализ идёт часы: "сегодня, 16:30" (решение 0194: время только рядом со словом дня).
   const time = (date: Date) => d.calendar(date);

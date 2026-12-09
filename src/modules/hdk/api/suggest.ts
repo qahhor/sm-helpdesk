@@ -9,7 +9,8 @@ import { LOCALES, type Locale } from '@/i18n/locales';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, noteIsolationDrop, pendingEntities, rateKey, type StaffContext } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { ticketSearchKey } from '@/modules/hdt/api/solution-source';
+import { type TicketSearchKey, ticketSearchKey, ticketSearchKeyFor } from '@/modules/hdt/api/solution-source';
+import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { ClientContext } from '@/modules/hdu/api/orgs';
 import { hybridSearchTx, publishedForArticleTx } from '../core/search';
 import { typesenseWords } from '../core/word-search';
@@ -115,16 +116,20 @@ export async function searchSolutions(actor: ClientActor | StaffActor, input: Se
   const locales = localeChain(input.locale);
   // Одно слово не описание проблемы: по нему находится всё подряд (FR-SOL-09). Точное совпадение сигнатуры остаётся.
   const words = input.text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0;
-  const vector = words < 2 ? null : await queryVector(input.text);
-  const exact = input.signature ? await exactMatch(actor, input.signature, locales, input.audiences) : { hit: null, orgCount: 0 };
   // Слова ищет Typesense (план W6, задача 6): опечатки, синонимы, свёртка письменности; смысл остаётся в pgvector.
   // Не ответил: прежние списки SQL (полнотекстовый и триграммы).
   // Ключ сотрудника цели solutions ограничен аудиториями clients и internal; связанные статьи сотрудника ищут и
   // публичные (веха K4, задача 12), поэтому берут ключ цели kb: пространства сотрудника без отбора аудитории.
   // Аудиторию всё равно отбирает запрос под RLS (hybridSearchTx).
   const purpose = actor.type === 'staff' && input.audiences.includes('public') ? 'kb' : 'solutions';
-  // Скрытые виды (фрагмент для AI) отбирает уже Typesense: иначе они занимают места списка слов (находка B-M6).
-  const tsWords = words < 2 ? null : await typesenseWords(actor, purpose, input.text, locales, { listedOnly: input.listedOnly === true });
+  // Смысл, точная сигнатура и слова друг от друга не зависят: идут параллельно (аудит удобства 06.12.2026, П5;
+  // решение 0319). Раньше пределы ожидания векторизации и Typesense складывались. Гибридный поиск ждёт обоих.
+  const [vector, exact, tsWords] = await Promise.all([
+    words < 2 ? null : queryVector(input.text),
+    input.signature ? exactMatch(actor, input.signature, locales, input.audiences) : { hit: null, orgCount: 0 },
+    // Скрытые виды (фрагмент для AI) отбирает уже Typesense: иначе они занимают места списка слов (находка B-M6).
+    words < 2 ? null : typesenseWords(actor, purpose, input.text, locales, { listedOnly: input.listedOnly === true }),
+  ]);
   const hits =
     words < 2 ? [] : await withActor(actor, (tx) => hybridSearchTx(tx, { text: input.text, vector, locales, audiences: input.audiences, ...(tsWords ? { words: tsWords } : {}) }));
   if (actor.type === 'client' && tsWords) await noteSolutionDrops(tsWords, hits);
@@ -300,7 +305,19 @@ export type RelatedSolution = { number: number; slug: string; title: string; loc
 export async function relatedSolutions(ctx: StaffContext, input: unknown): Promise<RelatedSolution[]> {
   const parsed = z.strictObject({ ticketId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
-  const key = await ticketSearchKey(ctx.actor, { ticketId: parsed.data.ticketId });
+  return relatedByKey(ctx, await ticketSearchKey(ctx.actor, { ticketId: parsed.data.ticketId }));
+}
+
+/**
+ * То же по сведениям, которые страница обращения уже прочитала под тем же актором (аудит удобства 06.12.2026, П3;
+ * решение 0319): обращение не перечитывается, статьи ищутся под актором сотрудника, как раньше. Право то же: только
+ * сотрудник (ticketSearchKeyFor).
+ */
+export async function relatedSolutionsFor(ctx: StaffContext, facts: TicketFacts): Promise<RelatedSolution[]> {
+  return relatedByKey(ctx, ticketSearchKeyFor(ctx.actor, facts));
+}
+
+async function relatedByKey(ctx: StaffContext, key: TicketSearchKey | null): Promise<RelatedSolution[]> {
   if (!key || key.title.trim().length < SUGGEST_QUERY_MIN) return [];
   const locale = (LOCALES as readonly string[]).includes(key.locale) ? (key.locale as Locale) : 'ru';
   const { items } = await searchSolutions(ctx.actor, {

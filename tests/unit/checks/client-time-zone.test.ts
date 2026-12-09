@@ -32,7 +32,9 @@ test('the client zone and its cookie stay out of the staff workplace, the public
 
 test('the cabinet shell writes the cookie; the widget takes the zone of the device without a cookie', () => {
   const portalLayout = all.find((f) => f.path === `${PORTAL}layout.tsx`)!.text;
-  expect(portalLayout).toMatch(/<TimeZoneCookie stored=\{await storedClientTimeZone\(\)\} \/>/);
+  // Сохранённый пояс читается вместе с остальной оболочкой (UX6, П9, решение 0319) и уходит в TimeZoneCookie.
+  expect(portalLayout).toMatch(/storedClientTimeZone\(\)/);
+  expect(portalLayout).toMatch(/<TimeZoneCookie stored=\{storedTimeZone\} \/>/);
   // Виджет во фрейме чужого сайта куки не получает (прокси снимает заголовок Cookie): пояс устройства берётся в браузере.
   const tez = all.find((f) => f.path === 'src/ui/widget/TezMessage.tsx')!.text;
   expect(tez).toMatch(/useDeviceTimeZone\(\)/);

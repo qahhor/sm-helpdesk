@@ -1,8 +1,9 @@
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { triageBlock } from '@/modules/hda/api/triage';
-import { listActiveModules } from '@/modules/hdr/api';
-import { ticketAiState } from '@/modules/hdt/api/triage';
+import { listActiveModules, type ModuleOption } from '@/modules/hdr/api';
+import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
+import { ticketAiStateFor } from '@/modules/hdt/api/triage';
 import type { StaffContext } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { StatusLabel } from '@/ui/components/StatusLabel';
@@ -16,13 +17,15 @@ import { SideBlock } from './SideBlock';
 
 const APPLIED = ['module', 'type', 'title'] as const;
 
-export async function AiBlock({ staff, ticketId, number, locale, canWrite }: { staff: StaffContext; ticketId: string; number: number; locale: string; canWrite: boolean }) {
-  const [state, block] = await Promise.all([ticketAiState(staff, ticketId), triageBlock(staff, { ticketId }, { locale })]);
-  if (!state) return null;
+// Сведения обращения и справочник модулей приходят со страницы (аудит удобства 06.12.2026, П3; решение 0319): блок не
+// перечитывает обращение. Справочник загрузчик читает тем, кто ведёт обращения; у product его нет, блок читает сам.
+export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { staff: StaffContext; facts: TicketFacts; modules: ModuleOption[] | null; canWrite: boolean }) {
+  const { ticketId, number, locale } = facts;
+  const [state, block] = await Promise.all([ticketAiStateFor(staff, facts), triageBlock(staff, { ticketId }, { locale })]);
   if (state.aiState === 'none' && block.suggestions.length === 0 && block.found.length === 0) return null;
   const t = await getTranslations('agent.ticket');
   const format = await getFormatter();
-  const modules = block.suggestions.some((s) => s.field === 'module') ? await listActiveModules(staff.actor, locale) : [];
+  const modules = block.suggestions.some((s) => s.field === 'module') ? (loaded ?? (await listActiveModules(staff.actor, locale))) : [];
   const valueOf = (field: string, value: string) => {
     if (field === 'module') return modules.find((m) => m.moduleId === value)?.name ?? value;
     if (field === 'type') return t.has(`types.${value}`) ? t(`types.${value}`) : value;

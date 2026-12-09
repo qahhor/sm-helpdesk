@@ -6,12 +6,13 @@ import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { setErrorSignatureTx, type SolutionSource, solutionSourceOf, type TicketMissingSignature, type TicketSearchKey, ticketSearchKeyOf, ticketsMissingSignatureOf } from '../core/solution-source';
 import { HdtError } from '../error';
 import { tickets } from '../schema';
+import { isTicketFacts, type TicketFacts } from './ticket-facts';
 
 // Модуль hdt, слой api: публичная переписка обращения для решения (план M5, задачи 5 и 7; FR-SOL-02, 03, ТЗ 14.3).
 // Узкий файл: его тянет и фоновый процесс (задача черновика kb.draft), страниц и Next.js в нём нет. Внутренние
 // заметки, сообщения системы и вложения сюда не попадают никогда; клиенту функция не дана.
 
-export type { SolutionSource, SolutionSourceMessage, TicketMissingSignature } from '../core/solution-source';
+export type { SolutionSource, SolutionSourceMessage, TicketMissingSignature, TicketSearchKey } from '../core/solution-source';
 
 const ref = z.union([z.strictObject({ ticketId: z.uuid() }), z.strictObject({ number: z.int().positive().max(999_999_999_999) })]);
 
@@ -31,6 +32,16 @@ export async function ticketSearchKey(actor: StaffActor, input: unknown): Promis
   const parsed = z.strictObject({ ticketId: z.uuid() }).safeParse(input);
   if (!parsed.success) throw new HdtError('invalid_input');
   return ticketSearchKeyOf(actor, parsed.data.ticketId);
+}
+
+/**
+ * Ключ поиска связанных решений из сведений, которые страница уже прочитала под тем же актором (аудит удобства
+ * 06.12.2026, П3; решение 0319): без запроса к базе. Право то же: только сотрудник.
+ */
+export function ticketSearchKeyFor(actor: StaffActor, facts: TicketFacts): TicketSearchKey {
+  if (actor?.type !== 'staff') throw new HdtError('forbidden');
+  if (!isTicketFacts(facts)) throw new HdtError('invalid_input');
+  return { title: facts.title, errorSignature: facts.errorSignature, moduleId: facts.moduleId, locale: facts.locale, number: facts.number };
 }
 
 const signatureInput = z.strictObject({ ticketId: z.uuid(), signature: z.string().regex(/^[0-9a-f]{32}$/) });
@@ -95,14 +106,14 @@ export async function signatureShareTx(tx: Tx, input: { since: Date; until?: Dat
   return { withSignature: all?.n ?? 0, matched };
 }
 
+/** Сведения обращения, которые нужны знаниям из кода: часть сведений страницы (TicketFacts) подходит как есть. */
+export type TicketCodeFacts = Pick<TicketFacts, 'ticketId' | 'orgId' | 'errorSignature' | 'description' | 'errorCode' | 'errorText'>;
+
 /**
  * Что нужно блоку "Что известно по коду" (веха M8c, FR-CODE-06): обращение по номеру, его организация, сигнатура,
  * описание и код и текст ошибки контекста. В транзакции сотрудника: обращение видно по его политикам.
  */
-export async function ticketCodeFactsTx(
-  tx: Tx,
-  number: number,
-): Promise<{ ticketId: string; orgId: string; errorSignature: string | null; description: string; errorCode: string | null; errorText: string | null } | null> {
+export async function ticketCodeFactsTx(tx: Tx, number: number): Promise<TicketCodeFacts | null> {
   const [row] = await tx
     .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, errorSignature: tickets.errorSignature, description: tickets.description, context: tickets.context })
     .from(tickets)

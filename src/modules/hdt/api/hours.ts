@@ -1,5 +1,5 @@
 import 'server-only';
-import { loadSlaConfig } from '@/modules/hdr/api';
+import { loadSlaConfigForRequest } from '@/modules/hdr/api';
 import type { ClientContext } from '@/modules/hdu/api';
 import { type ReturnDay, returnDayIn, staffReturn } from '../sla';
 
@@ -35,12 +35,12 @@ export function groupWeek(week: Record<0 | 1 | 2 | 3 | 4 | 5 | 6, [string, strin
 
 /** Часы работы сотрудников из календаря сроков (UX6, К12, решение 0319): строку часов собирает страница. */
 export async function supportHours(ctx: Pick<ClientContext, 'actor'>): Promise<SupportHours> {
-  return groupWeek((await loadSlaConfig(ctx.actor)).calendar.week);
+  return groupWeek((await loadSlaConfigForRequest(ctx.actor)).calendar.week);
 }
 
 /** Сейчас рабочее время: null. Иначе когда сотрудник начнёт работу: день относительно сейчас, момент и часовой пояс. */
 export async function supportReturn(ctx: Pick<ClientContext, 'actor'>, now: Date = new Date()): Promise<SupportReturn> {
-  const config = await loadSlaConfig(ctx.actor);
+  const config = await loadSlaConfigForRequest(ctx.actor);
   const found = staffReturn(now, config.calendar);
   return found ? { day: found.day, at: found.at.toISOString(), timeZone: config.calendar.timeZone } : null;
 }

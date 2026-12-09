@@ -21,6 +21,7 @@ import {
   thanksRowsTx,
 } from '../core/agent-queues';
 import { markReadTx, readAgentTicketTx } from '../core/agent-ticket';
+import { type TicketFacts, ticketFactsOf } from '../core/ticket-facts';
 import { staffTextSearch } from '../core/text-search';
 import { timelineLimit } from '../core/timeline';
 import { type ChannelIcon, channelIconOf } from '../channel-icon';
@@ -299,6 +300,11 @@ export type AgentTicketView = {
   hasEarlier: boolean;
   /** Последнее сообщение клиента пришло из канала (веха C0, CH-11): канал ответа по умолчанию. */
   lastClientFromChannel: boolean;
+  /**
+   * Сведения для боковых блоков страницы (аудит удобства 06.12.2026, П3; решение 0319): из той же строки обращения,
+   * без отдельного запроса. Блоки берут их вместо того, чтобы перечитывать обращение каждый в своей транзакции.
+   */
+  facts: TicketFacts;
 };
 
 const PREVIEW_TYPES: readonly string[] = [...INLINE_IMAGE_TYPES, 'application/pdf'];
@@ -434,6 +440,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
     shown,
     hasEarlier: found.window.hasEarlier,
     lastClientFromChannel: found.lastClientSource !== null && (CHANNEL_SOURCES as readonly string[]).includes(found.lastClientSource),
+    facts: ticketFactsOf(ticket),
     tags: found.tags,
     agentMemo: found.agentMemo,
     attachments: found.attachments.filter((a) => a.messageId === null).map(fileView),

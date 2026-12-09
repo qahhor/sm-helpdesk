@@ -269,29 +269,31 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         />
       </SideBlock>
     ),
+    // Боковые блоки берут сведения обращения, уже прочитанные загрузчиком (ticket.facts), и обращение не перечитывают
+    // (аудит удобства 06.12.2026, П3; решение 0319). Свои данные каждый блок читает под актором сотрудника.
     ai: (
       <Suspense fallback={pending}>
-        <AiBlock staff={staff} ticketId={ticket.ticketId} number={ticket.number} locale={ticket.locale} canWrite={canWrite} />
+        <AiBlock staff={staff} facts={ticket.facts} modules={canWrite ? modules : null} canWrite={canWrite} />
       </Suspense>
     ),
     relatedSolutions: (
       <Suspense fallback={pending}>
-        <RelatedSolutions staff={staff} ticketId={ticket.ticketId} locale={ticket.locale} canWrite={canWrite} />
+        <RelatedSolutions staff={staff} facts={ticket.facts} canWrite={canWrite} />
       </Suspense>
     ),
     similar: (
       <Suspense fallback={pending}>
-        <SimilarTickets staff={staff} ticketId={ticket.ticketId} />
+        <SimilarTickets staff={staff} facts={ticket.facts} />
       </Suspense>
     ),
     knownProblem: (
       <Suspense fallback={pending}>
-        <KnownProblemBlock staff={staff} number={ticket.number} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
+        <KnownProblemBlock staff={staff} facts={ticket.facts} canLink={canWrite && ticket.status !== 'closed' && ticket.mergedInto === null} />
       </Suspense>
     ),
     codeKnowledge: (
       <Suspense fallback={pending}>
-        <CodeKnowledgeBlock staff={staff} number={ticket.number} />
+        <CodeKnowledgeBlock staff={staff} facts={ticket.facts} />
       </Suspense>
     ),
     tags: <TicketTags number={ticket.number} tags={ticket.tags} known={knownTags} canWrite={canWrite} />,
@@ -303,7 +305,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
     ),
     knowledgeMark: (
       <Suspense fallback={pending}>
-        <KnowledgeMark staff={staff} number={ticket.number} canMark={markable} />
+        <KnowledgeMark staff={staff} facts={ticket.facts} canMark={markable} />
       </Suspense>
     ),
   };
@@ -342,7 +344,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             <FocusNotice>
               <div className="flex flex-col gap-2">
                 <Alert tone="success">{t('ticket.controls.done.status')}</Alert>
-                <KnowledgeMarkReminder staff={staff} number={ticket.number} canMark={markable} />
+                <KnowledgeMarkReminder staff={staff} facts={ticket.facts} canMark={markable} />
               </div>
             </FocusNotice>
           ) : (

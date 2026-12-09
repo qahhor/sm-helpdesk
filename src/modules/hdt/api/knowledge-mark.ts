@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import * as z from 'zod';
 import { getEnv } from '@/env';
 import { aiAnsweredTickets } from '@/modules/hda/api/coverage';
+import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { helpLinkArticles } from '@/modules/hdk/api/coverage';
@@ -12,6 +13,8 @@ import { HdtError } from '../error';
 import { helpLinkNumbers } from '../knowledge-share';
 import { STAFF_WRITE_ROLES } from '../pref';
 import { tickets } from '../schema';
+import { ticketFactsTx } from '../core/ticket-facts';
+import { isTicketFacts, type TicketFacts } from './ticket-facts';
 
 // Модуль hdt, слой api: отметка сотрудника "ответ уже был в знаниях" (волна W9, задача 4; ответ владельца на вопрос 2
 // плана W9 от 28.11.2026; решение 0184). Признак (г) второго числа решения ТЗ 83 в сводке пилота. Ставит и снимает
@@ -92,17 +95,35 @@ export async function knowledgeMarkOf(ctx: StaffContext, number: number): Promis
   if (ctx?.actor?.type !== 'staff') throw new HdtError('forbidden');
   const ticketNumber = parse(z.number().int().positive(), number);
   const found = await withActor(ctx.actor, async (tx) => {
-    const [row] = await tx
-      .select({ articleId: tickets.knowledgeArticleId, by: tickets.knowledgeMarkedBy, on: tickets.knowledgeMarkedOn })
-      .from(tickets)
-      .where(eq(tickets.number, ticketNumber))
-      .limit(1);
-    if (!row?.articleId || !row.by || !row.on) return null;
-    const numbers = await solutionNumbersTx(tx, [row.articleId]);
-    const solutionNumber = numbers.get(row.articleId);
-    return solutionNumber === undefined ? null : { solutionNumber, markedOn: row.on, userId: row.by };
+    const facts = await ticketFactsTx(tx, { number: ticketNumber });
+    return facts ? markOfTx(tx, facts) : null;
   });
-  if (!found) return null;
+  return found ? withName(ctx, found) : null;
+}
+
+/**
+ * То же по сведениям, которые страница уже прочитала (getAgentTicket под тем же актором; аудит удобства 06.12.2026,
+ * П3; решение 0319): обращение не перечитывается; номер решения читается под актором сотрудника, как раньше. Без
+ * отметки запроса к базе нет. Право то же: любой сотрудник.
+ */
+export async function knowledgeMarkFor(ctx: StaffContext, facts: TicketFacts): Promise<KnowledgeMark | null> {
+  if (ctx?.actor?.type !== 'staff') throw new HdtError('forbidden');
+  if (!isTicketFacts(facts)) throw new HdtError('invalid_input');
+  if (!facts.knowledgeArticleId || !facts.knowledgeMarkedBy || !facts.knowledgeMarkedOn) return null;
+  const found = await withActor(ctx.actor, (tx) => markOfTx(tx, facts));
+  return found ? withName(ctx, found) : null;
+}
+
+type MarkFacts = Pick<TicketFacts, 'knowledgeArticleId' | 'knowledgeMarkedBy' | 'knowledgeMarkedOn'>;
+
+async function markOfTx(tx: Tx, facts: MarkFacts): Promise<{ solutionNumber: number; markedOn: Date; userId: string } | null> {
+  const { knowledgeArticleId: articleId, knowledgeMarkedBy: by, knowledgeMarkedOn: on } = facts;
+  if (!articleId || !by || !on) return null;
+  const solutionNumber = (await solutionNumbersTx(tx, [articleId])).get(articleId);
+  return solutionNumber === undefined ? null : { solutionNumber, markedOn: on, userId: by };
+}
+
+async function withName(ctx: StaffContext, found: { solutionNumber: number; markedOn: Date; userId: string }): Promise<KnowledgeMark> {
   const names = await namesOf(ctx.actor, [found.userId]);
   return { solutionNumber: found.solutionNumber, markedOn: found.markedOn, markedBy: { userId: found.userId, name: names.get(found.userId) ?? null } };
 }
@@ -115,13 +136,21 @@ export async function knowledgeMarkOf(ctx: StaffContext, number: number): Promis
 export async function knowledgeReminderDue(ctx: StaffContext, number: number): Promise<boolean> {
   requireWriter(ctx);
   const ticketNumber = parse(z.number().int().positive(), number);
-  const [row] = await withActor(ctx.actor, (tx) =>
-    tx
-      .select({ ticketId: tickets.ticketId, type: tickets.type, status: tickets.status, solutionId: tickets.solutionId, knowledgeArticleId: tickets.knowledgeArticleId, mergedIntoId: tickets.mergedIntoId })
-      .from(tickets)
-      .where(eq(tickets.number, ticketNumber))
-      .limit(1),
-  );
-  if (!row || row.type !== 'question' || row.status !== 'resolved' || row.knowledgeArticleId !== null || row.solutionId !== null || row.mergedIntoId !== null) return false;
-  return !(await aiAnsweredTickets(ctx, { ticketIds: [row.ticketId] })).has(row.ticketId);
+  const facts = await withActor(ctx.actor, (tx) => ticketFactsTx(tx, { number: ticketNumber }));
+  return facts ? reminderDue(ctx, facts) : false;
+}
+
+/**
+ * То же по сведениям, которые страница уже прочитала (аудит удобства 06.12.2026, П3; решение 0319): обращение не
+ * перечитывается; ответы помощника читаются под актором сотрудника, как раньше. Право то же: кто ведёт обращения.
+ */
+export async function knowledgeReminderDueFor(ctx: StaffContext, facts: TicketFacts): Promise<boolean> {
+  requireWriter(ctx);
+  if (!isTicketFacts(facts)) throw new HdtError('invalid_input');
+  return reminderDue(ctx, facts);
+}
+
+async function reminderDue(ctx: StaffContext, facts: TicketFacts): Promise<boolean> {
+  if (facts.type !== 'question' || facts.status !== 'resolved' || facts.knowledgeArticleId !== null || facts.solutionId !== null || facts.mergedIntoId !== null) return false;
+  return !(await aiAnsweredTickets(ctx, { ticketIds: [facts.ticketId] })).has(facts.ticketId);
 }

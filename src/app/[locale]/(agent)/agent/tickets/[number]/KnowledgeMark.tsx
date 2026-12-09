@@ -1,7 +1,8 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
-import { knowledgeMarkOf, knowledgeReminderDue } from '@/modules/hdt/api/knowledge-mark';
+import { knowledgeMarkFor, knowledgeReminderDueFor } from '@/modules/hdt/api/knowledge-mark';
+import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { KnowledgeMarkForm } from './KnowledgeMarkForm';
 import { KnowledgeReminder } from './KnowledgeReminder';
@@ -13,8 +14,11 @@ import { SideBlock } from './SideBlock';
 // Сразу после перевода вопроса в "Решено" без отметки страница показывает ненавязчивое напоминание под сообщением о
 // смене статуса (KnowledgeMarkReminder); решение обращения оно не задерживает (выбор владельца 28.11.2026).
 
-export async function KnowledgeMark({ staff, number, canMark }: { staff: StaffContext; number: number; canMark: boolean }) {
-  const mark = await knowledgeMarkOf(staff, number);
+// Сведения обращения приходят со страницы: блок и напоминание не перечитывают обращение (аудит удобства 06.12.2026,
+// П3; решение 0319).
+export async function KnowledgeMark({ staff, facts, canMark }: { staff: StaffContext; facts: TicketFacts; canMark: boolean }) {
+  const { number } = facts;
+  const mark = await knowledgeMarkFor(staff, facts);
   if (!mark && !canMark) return null;
   const t = await getTranslations('agent.ticket.knowledgeMark');
   const d = await getDates();
@@ -56,8 +60,8 @@ export async function KnowledgeMark({ staff, number, canMark }: { staff: StaffCo
 }
 
 /** Напоминание под сообщением "Статус изменён": вопрос решён без отметки и без ответа помощника решением. */
-export async function KnowledgeMarkReminder({ staff, number, canMark }: { staff: StaffContext; number: number; canMark: boolean }) {
-  if (!canMark || !(await knowledgeReminderDue(staff, number))) return null;
+export async function KnowledgeMarkReminder({ staff, facts, canMark }: { staff: StaffContext; facts: TicketFacts; canMark: boolean }) {
+  if (!canMark || !(await knowledgeReminderDueFor(staff, facts))) return null;
   const t = await getTranslations('agent.ticket.knowledgeMark.reminder');
   return <KnowledgeReminder labels={{ text: t('text'), mark: t('mark'), dismiss: t('dismiss') }} />;
 }

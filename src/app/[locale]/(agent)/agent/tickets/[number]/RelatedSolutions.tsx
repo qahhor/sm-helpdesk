@@ -1,8 +1,9 @@
 import { getTranslations } from 'next-intl/server';
 import { env } from '@/env';
 import { Link } from '@/i18n/navigation';
-import { relatedSolutions } from '@/modules/hdk/api/suggest';
+import { relatedSolutionsFor } from '@/modules/hdk/api/suggest';
 import { isListedType } from '@/modules/hdk/api/constants';
+import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { ArticleFlagForm, type ArticleFlagLabels } from './ArticleFlagForm';
 import { InsertSolutionLink } from './InsertSolutionLink';
@@ -14,8 +15,10 @@ import { SideBlock } from './SideBlock';
 // видов с подписью вида; фрагмент для AI страницы у клиента не имеет, ссылки на него нет; у каждой статьи пометка
 // "статью нужно исправить" с комментарием (ArticleFlagForm).
 
-export async function RelatedSolutions({ staff, ticketId, locale, canWrite }: { staff: StaffContext; ticketId: string; locale: string; canWrite: boolean }) {
-  const items = await relatedSolutions(staff, { ticketId });
+// Сведения обращения приходят со страницы: блок не перечитывает обращение (аудит удобства 06.12.2026, П3; решение 0319).
+export async function RelatedSolutions({ staff, facts, canWrite }: { staff: StaffContext; facts: TicketFacts; canWrite: boolean }) {
+  const { ticketId, locale } = facts;
+  const items = await relatedSolutionsFor(staff, facts);
   if (items.length === 0) return null;
   const t = await getTranslations('agent.ticket.related');
   const types = await getTranslations('agent.kb.types');

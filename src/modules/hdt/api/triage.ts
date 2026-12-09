@@ -10,6 +10,8 @@ import { assertCanWrite, lockAgentTicket } from '../core/agent-actions';
 import { HdtError } from '../error';
 import { AI_HANDOFF_REASONS, type AiHandoffReason, TICKET_TYPES, type TicketType } from '../pref';
 import { ticketEvents, tickets } from '../schema';
+import { ticketFactsTx } from '../core/ticket-facts';
+import { isTicketFacts, type TicketFacts } from './ticket-facts';
 
 // Модуль hdt, слой api: принятие предложений разбора (план M5b, задача 7, решение 18; FR-TRI-02). Поле обращения
 // меняется только по нажатию сотрудника, который ведёт обращения (product только читает): строка обращения
@@ -79,14 +81,17 @@ export type TicketAiState = { aiState: string; aiReplyCount: number; aiHandoffRe
 export async function ticketAiState(ctx: StaffContext, ticketId: string): Promise<TicketAiState | null> {
   if (ctx.actor.type !== 'staff') throw new HdtError('forbidden');
   const id = z.uuid().parse(ticketId);
-  const [row] = await withActor(ctx.actor, (tx) =>
-    tx
-      .select({ aiState: tickets.aiState, aiReplyCount: tickets.aiReplyCount, aiHandoffReason: tickets.aiHandoffReason, aiHandoffOn: tickets.aiHandoffOn, title: tickets.title, description: tickets.description })
-      .from(tickets)
-      .where(eq(tickets.ticketId, id))
-      .limit(1),
-  );
-  if (!row) return null;
-  const reason = (AI_HANDOFF_REASONS as readonly string[]).includes(row.aiHandoffReason ?? '') ? (row.aiHandoffReason as AiHandoffReason) : null;
-  return { ...row, aiState: row.aiState, aiHandoffReason: reason };
+  const facts = await withActor(ctx.actor, (tx) => ticketFactsTx(tx, { ticketId: id }));
+  return facts ? ticketAiStateFor(ctx, facts) : null;
+}
+
+/**
+ * То же по сведениям, которые страница уже прочитала (getAgentTicket под тем же актором; аудит удобства 06.12.2026,
+ * П3; решение 0319): без запроса к базе. Право то же: только сотрудник.
+ */
+export async function ticketAiStateFor(ctx: StaffContext, facts: TicketFacts): Promise<TicketAiState> {
+  if (ctx?.actor?.type !== 'staff') throw new HdtError('forbidden');
+  if (!isTicketFacts(facts)) throw new HdtError('invalid_input');
+  const reason = (AI_HANDOFF_REASONS as readonly string[]).includes(facts.aiHandoffReason ?? '') ? (facts.aiHandoffReason as AiHandoffReason) : null;
+  return { aiState: facts.aiState, aiReplyCount: facts.aiReplyCount, aiHandoffReason: reason, aiHandoffOn: facts.aiHandoffOn, title: facts.title, description: facts.description };
 }

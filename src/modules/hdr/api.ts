@@ -1,6 +1,7 @@
 import 'server-only';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
 import { and, asc, eq, inArray } from 'drizzle-orm';
+import { cache } from 'react';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
 import { findPlaybookTx, listPlaybooksTx, type Playbook, PLAYBOOK_KEEPERS, savePlaybookTx } from './core/playbooks';
@@ -117,6 +118,14 @@ export { HdrError, isHdrError } from './error';
 export function loadSlaConfig(actor: Actor): Promise<SlaConfig> {
   return loadSlaConfigTx(actor);
 }
+
+/**
+ * Сроки и календарь один раз за запрос страницы (аудит удобства 06.12.2026, П9; решение 0319): cache() React в
+ * пределах одного запроса, как у сессии (решение 0014). Это настройки поддержки, а не данные клиента. Только для
+ * страниц, которые настройки читают: экран настроек и его действия берут loadSlaConfig, чтобы после сохранения в том
+ * же запросе не показать прежние значения.
+ */
+export const loadSlaConfigForRequest = cache(loadSlaConfig);
 
 function requireAdmin(ctx: StaffContext): void {
   if (ctx.actor.staffRole !== 'admin') throw new HdrError('forbidden');

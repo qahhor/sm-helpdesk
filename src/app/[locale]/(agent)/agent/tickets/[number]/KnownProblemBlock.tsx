@@ -1,7 +1,8 @@
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { PROBLEM_WRITER_ROLES, problemRef } from '@/modules/hdp/api';
-import { listProblems, problemOfTicket } from '@/modules/hdp/api/problems';
+import { listProblems, problemOfTicketFor } from '@/modules/hdp/api/problems';
+import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { Button } from '@/ui/components/button';
 import { StatusLabel } from '@/ui/components/StatusLabel';
@@ -16,10 +17,12 @@ import { SideBlock } from './SideBlock';
 
 const label = 'text-xs font-medium text-secondary-foreground';
 
-export async function KnownProblemBlock({ staff, number, canLink }: { staff: StaffContext; number: number; canLink: boolean }) {
+// Сведения обращения приходят со страницы: блок не перечитывает обращение (аудит удобства 06.12.2026, П3; решение 0319).
+export async function KnownProblemBlock({ staff, facts, canLink }: { staff: StaffContext; facts: TicketFacts; canLink: boolean }) {
+  const { number } = facts;
   const t = await getTranslations('agent.ticket.knownProblem');
   const s = await getTranslations('agent.problems');
-  const problem = await problemOfTicket(staff, number);
+  const problem = await problemOfTicketFor(staff, facts);
   const canCreate = canLink && !problem && (PROBLEM_WRITER_ROLES as readonly string[]).includes(staff.actor.staffRole);
   // Активные проблемы подсказкой поля привязки: их десятки (решение 27 плана M5c).
   const active = canLink && !problem ? await listProblems(staff, { status: 'active' }) : [];

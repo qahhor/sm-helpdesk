@@ -1,9 +1,20 @@
 import { expect, test } from 'vitest';
-import { getAgentTicket, getTicket, listQueue, listTickets, queueSidebar } from '@/modules/hdt/api';
+import { getAgentTicket, getTicket, listQueue, listTickets, queueSidebar, similarTickets, similarTicketsFor } from '@/modules/hdt/api';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { getAppPool } from '@/db/client';
 import { loadTicketPage } from '@/app/[locale]/(agent)/agent/tickets/[number]/loader';
+import { canRequestCodeAnalysisFor, codeAnalysisStateFor } from '@/modules/hda/api/code-analysis';
+import { ticketCodeKnowledgeFor } from '@/modules/hda/api/code-knowledge';
+import { triageBlock } from '@/modules/hda/api/triage';
+import { problemOfTicketFor } from '@/modules/hdp/api/problems';
+import { solutionOfTicket } from '@/modules/hdk/api/from-ticket';
+import { relatedSolutionsFor } from '@/modules/hdk/api/suggest';
+import { knowledgeMarkFor, knowledgeMarkOf, knowledgeReminderDueFor } from '@/modules/hdt/api/knowledge-mark';
+import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
+import { ticketAiStateFor } from '@/modules/hdt/api/triage';
+import type { StaffContext } from '@/modules/hdu/api';
 import { countTransactions } from './helpers/bulk';
+import { decorateTicket, ticketRowReads } from './helpers/ticket-facts';
 import { seedTwoOrgs } from './isolation/fixture';
 
 // Бюджет транзакций загрузчиков страниц (аудит 23.11.2026, находки A3 и P5; план W1, задача 6). Каждая транзакция
@@ -73,4 +84,48 @@ test('обращение в рабочем месте, обращение и с�
   expect([ticket.app, ticket.auth]).toEqual([4, 0]);
   const list = await countTransactions(() => listTickets(ctx, {}));
   expect([list.app, list.auth]).toEqual([1, 0]);
+});
+
+/** Вызовы боковых блоков страницы обращения так, как их делают компоненты блоков, со сведениями из загрузчика. */
+async function sideBlocks(ctx: StaffContext, facts: TicketFacts) {
+  const knowledge = await ticketCodeKnowledgeFor(ctx, facts);
+  const full = knowledge.view === 'full';
+  const [ai, triage, related, similar, problem, analysis, canAnalyze, solution, mark, reminder] = await Promise.all([
+    ticketAiStateFor(ctx, facts),
+    triageBlock(ctx, { ticketId: facts.ticketId }, { locale: facts.locale }),
+    relatedSolutionsFor(ctx, facts),
+    similarTicketsFor(ctx, facts),
+    problemOfTicketFor(ctx, facts),
+    full ? codeAnalysisStateFor(ctx, facts) : null,
+    full ? canRequestCodeAnalysisFor(ctx, facts) : false,
+    solutionOfTicket(ctx, facts.ticketId),
+    knowledgeMarkFor(ctx, facts),
+    knowledgeReminderDueFor(ctx, facts),
+  ]);
+  return { knowledge, ai, triage, related, similar, problem, analysis, canAnalyze, solution, mark, reminder };
+}
+
+test('боковые блоки страницы обращения не перечитывают обращение: сведения берут из загрузчика (аудит 06.12.2026, П3)', async () => {
+  const f = await seedTwoOrgs();
+  const decorated = await decorateTicket(f);
+  const ref = { ticketId: f.tickets.aOrg.ticketId, number: f.tickets.aOrg.number };
+  // Первая линия и администратор: у администратора блок знаний из кода целиком, с состоянием анализа и правом запроса.
+  for (const member of [f.l1, f.adminStaff]) {
+    const ctx = staffCtx(member);
+    const view = await getAgentTicket(ctx, ref.number);
+    expect(view).not.toBeNull();
+    const counted = await ticketRowReads(ref, () => sideBlocks(ctx, view!.facts));
+    expect(counted.reads, member.actor.staffRole).toEqual([]);
+    // Блоки получили свои данные, а не пустые ответы из-за пропущенного чтения.
+    const blocks = counted.result;
+    expect(blocks.ai.aiState).toBe('handed_off');
+    expect(blocks.similar.map((item) => item.number).sort()).toEqual([decorated.similar.a, decorated.similar.b].sort());
+    expect(blocks.problem?.number).toBe(decorated.problemNumber);
+    expect(blocks.mark?.solutionNumber).toBe(decorated.solutionNumber);
+    expect(blocks.knowledge.view).toBe(member === f.adminStaff ? 'full' : 'checks');
+  }
+  // Счётчик видит чтение строки обращения: прежние функции по идентификатору и номеру его делают.
+  const l1 = staffCtx(f.l1);
+  expect((await ticketRowReads(ref, () => similarTickets(l1, { ticketId: ref.ticketId }))).reads.length).toBeGreaterThan(0);
+  expect((await ticketRowReads(ref, () => knowledgeMarkOf(l1, ref.number))).reads.length).toBeGreaterThan(0);
 });

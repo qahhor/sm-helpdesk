@@ -25,9 +25,7 @@ type Search = { q?: string; org?: string; error?: string; call?: string };
 
 export default async function NewTicketForClientPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
-  const t = await getTranslations('agent');
-  const tc = await getTranslations('client.tickets');
-  const params = await searchParams;
+  const [t, tc, params, locale] = await Promise.all([getTranslations('agent'), getTranslations('client.tickets'), searchParams, getLocale()]);
   // После звонка (веха C6): организация из подсказки по номеру, звонок привяжется к обращению.
   const call = params.call ? await callForNewTicket(staff, params.call) : null;
   const callQuery = call ? `&call=${call.callId}` : '';
@@ -36,11 +34,13 @@ export default async function NewTicketForClientPage({ searchParams }: { searchP
   const org = orgId ? await getOrganization(staff, orgId) : null;
   const hintUser = call && call.orgId === org?.orgId ? call.userId : undefined;
   const q = params.q?.trim().slice(0, 100) ?? '';
-  const found = !org && q ? await searchOrganizations(staff, { query: q }) : null;
-  // Действующие участники для списка "От чьего имени": не больше 200 (проверка качества, Q20).
-  const members = org ? (await pageMembersForStaff(staff, org.orgId, { state: 'active', limit: 200 })).members : [];
-  const locale = await getLocale();
-  const modules = org ? await listActiveModules(staff.actor, locale) : [];
+  // После организации участники, модули и поиск друг от друга не зависят: параллельно (аудит удобства 06.12.2026,
+  // П9; решение 0319). Действующие участники для списка "От чьего имени": не больше 200 (проверка качества, Q20).
+  const [found, members, modules] = await Promise.all([
+    !org && q ? searchOrganizations(staff, { query: q }) : null,
+    org ? pageMembersForStaff(staff, org.orgId, { state: 'active', limit: 200 }).then((page) => page.members) : [],
+    org ? listActiveModules(staff.actor, locale) : [],
+  ]);
   const error = HDT_ERROR_CODES.find((code) => code === params.error);
 
   return (

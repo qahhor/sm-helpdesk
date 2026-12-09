@@ -27,21 +27,31 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
   // Вышла новая редакция политики обработки данных: сначала короткий шаг о ней (решение 0017).
   // Адрес страницы сохраняется: после шага человек попадает туда, куда шёл.
   if (needsPolicyNotice(client.user, await getPolicyVersion())) redirect(await policyNoticePath());
-  const t = await getTranslations();
-  const orgs = client.orgCount > 1 ? await listMyOrganizations(client.user.id) : [];
+  // Независимые чтения оболочки параллельно (аудит удобства 06.12.2026, П9; решение 0319): раньше они шли друг за
+  // другом прямо в разметке.
+  const [t, orgs, whatsapp, support, chatEnabled, unread, bell, storedTimeZone] = await Promise.all([
+    getTranslations(),
+    client.orgCount > 1 ? listMyOrganizations(client.user.id) : [],
+    telegramEnabled() ? null : whatsappSupportNumber(),
+    shownSupportAddress(),
+    clientChatEnabled(client.actor),
+    unreadCount(client.actor),
+    bellLabels(),
+    storedClientTimeZone(),
+  ]);
   // Меню под аватаром (план U1, решение 4; решение 0302): имя и организация, профиль, каналы связи, организация
   // администратору клиента (FR-ID-08), выход. Справка теперь пункт основного меню, чат значком в шапке.
   const menuLinks = clientMenuLinks({
     orgAdmin: client.actor.orgRole === 'client_admin',
-    channels: telegramEnabled() || (await whatsappSupportNumber()) !== null,
+    channels: telegramEnabled() || whatsapp !== null,
   });
   const menuLabels = { profile: t('client.nav.profile'), channels: t('client.menu.channels'), organization: t('common.userMenu.organization') };
   return (
     <ClientShell
-      support={await shownSupportAddress()}
+      support={support}
       // Чат с поддержкой (веха C3; решение 0292): значок только организации, которой чат включён (решение 0304).
-      chat={<ChatLink label={t('client.chat.title')} enabled={await clientChatEnabled(client.actor)} />}
-      bell={<NotificationBell href="/notifications" initialCount={await unreadCount(client.actor)} labels={await bellLabels()} refresh={clientUnreadAction} />}
+      chat={<ChatLink label={t('client.chat.title')} enabled={chatEnabled} />}
+      bell={<NotificationBell href="/notifications" initialCount={unread} labels={bell} refresh={clientUnreadAction} />}
       org={
         <OrgSwitcher
           current={{ id: client.org.id, name: client.org.name }}
@@ -62,7 +72,7 @@ export default async function PortalLayout({ children }: LayoutProps<'/[locale]'
       }
     >
       {/* Пояс устройства в куку hub_tz: даты кабинета по нему (веха CA, FR-I18N-08; решение 0313). */}
-      <TimeZoneCookie stored={await storedClientTimeZone()} />
+      <TimeZoneCookie stored={storedTimeZone} />
       {/* Объявления для всех и для сервера клиента (FR-ANN-02): над каждой страницей кабинета. */}
       <AnnouncementBanners client={client} only="general" />
       {children}

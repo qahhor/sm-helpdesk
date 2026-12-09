@@ -9,7 +9,8 @@ import { createSolutionFromCodeEntryTx, solutionsFromCodeEntriesTx } from '@/mod
 import type { TemplateLabels } from '@/modules/hdk/api/doc';
 import { templateCandidateLines, templateMatchCode } from '@/modules/hdk/api/signature-text';
 import { canBindSolutions, canBindSolutionsTx } from '@/modules/hdk/api/levels';
-import { signatureShareTx, ticketCodeFactsTx } from '@/modules/hdt/api/solution-source';
+import { signatureShareTx, type TicketCodeFacts, ticketCodeFactsTx } from '@/modules/hdt/api/solution-source';
+import { isTicketFacts, type TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import { LOCALES } from '@/i18n/locales';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
 import { CODE_TEMPLATE_LOCALES, codeEntryKey, normalizeCodeText, templateViolations, textViolations } from '../code/report';
@@ -429,41 +430,63 @@ const TICKET_ENTRIES_MAX = 5;
  */
 export async function ticketCodeKnowledge(ctx: StaffContext, input: unknown): Promise<TicketCodeKnowledge> {
   const { number } = parse(z.strictObject({ number: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }), input);
-  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
-  const role = ctx.actor.staffRole;
-  const reader = (CODE_READER_ROLES as readonly string[]).includes(role);
-  if (!reader && role !== 'agent_l1') return { view: 'none' };
+  const view = codeViewOf(ctx);
+  if (view === 'none') return { view: 'none' };
   return withActor(ctx.actor, async (tx) => {
     const facts = await ticketCodeFactsTx(tx, number);
     if (!facts) throw new HdaError('not_found');
-    if (!reader) {
-      if (!facts.errorSignature) return { view: 'checks', checks: [] };
-      const rows = await tx.execute<{ key: string; what_to_check: string[] }>(sql`select key, what_to_check from hda_code_checks where signature = ${facts.errorSignature} order by key limit ${TICKET_ENTRIES_MAX}`);
-      return { view: 'checks', checks: rows.rows.map((row) => ({ key: row.key, whatToCheck: row.what_to_check })) };
-    }
-    const lines = templateCandidateLines({ errorText: facts.errorText, description: facts.description });
-    // Код и строки те же, что у сигнатуры обращения, и то же сопоставление базы (находка M2).
-    const code = templateMatchCode({ text: facts.description, errorCode: facts.errorCode, errorText: facts.errorText });
-    const columns = { key: codeErrorEntries.key, code: codeErrorEntries.code, status: codeErrorEntries.status, conditions: codeErrorEntries.conditions, whatToCheck: codeErrorEntries.whatToCheck, raisedIn: codeErrorEntries.raisedIn, signature: codeErrorEntries.signature };
-    const bySignature = facts.errorSignature
-      ? await tx.select(columns).from(codeErrorEntries).where(and(eq(codeErrorEntries.signature, facts.errorSignature), eq(codeErrorEntries.status, 'approved'))).limit(1)
-      : [];
-    const matched = (await codeTemplateMatchesTx(tx, { code, lines, statuses: ['draft', 'approved'] }))
-      .sort((a, b) => Number(b.status === 'approved') - Number(a.status === 'approved') || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-      .slice(0, TICKET_ENTRIES_MAX);
-    const found = matched.length > 0 ? await tx.select(columns).from(codeErrorEntries).where(inArray(codeErrorEntries.entryId, matched.map((m) => m.entryId))) : [];
-    const byTemplate = matched.flatMap((m) => found.filter((row) => row.key === m.key));
-    const seen = new Set<string>();
-    const entries: TicketCodeEntry[] = [];
-    for (const [row, match] of [...bySignature.map((r) => [r, 'signature'] as const), ...byTemplate.map((r) => [r, 'template'] as const)]) {
-      if (seen.has(row.key) || entries.length >= TICKET_ENTRIES_MAX) continue;
-      seen.add(row.key);
-      entries.push({ key: row.key, code: row.code, status: row.status as 'draft' | 'approved', conditions: row.conditions, whatToCheck: row.whatToCheck, raisedIn: row.raisedIn, match });
-    }
-    // Черновик из записи ложится во "Внутреннее" и привязывает сигнатуру записи: кнопка у того, у кого там есть право
-    // app.kb_can_bind (уровень пространства вместо роли: решения 0221 и 0224).
-    return { view: 'full', entries, canCreateSolution: await canBindSolutionsTx(tx, 'internal') };
+    return codeKnowledgeTx(tx, facts, view);
   });
+}
+
+/**
+ * То же по сведениям, которые страница уже прочитала (getAgentTicket под тем же актором; аудит удобства 06.12.2026,
+ * П3; решение 0319): обращение не перечитывается, записи кода читаются под актором сотрудника, как раньше. Права те
+ * же: agent_l2, care, admin целиком, первая линия только "что проверить", product ничего.
+ */
+export async function ticketCodeKnowledgeFor(ctx: StaffContext, facts: TicketFacts): Promise<TicketCodeKnowledge> {
+  if (!isTicketFacts(facts)) throw new HdaError('invalid_input');
+  const view = codeViewOf(ctx);
+  if (view === 'none') return { view: 'none' };
+  return withActor(ctx.actor, (tx) => codeKnowledgeTx(tx, facts, view));
+}
+
+/** Что из знаний кода видит роль: всё, только "что проверить" или ничего. Не сотрудник: forbidden. */
+function codeViewOf(ctx: StaffContext): 'full' | 'checks' | 'none' {
+  if (ctx?.actor?.type !== 'staff') throw new HdaError('forbidden');
+  const role = ctx.actor.staffRole;
+  if ((CODE_READER_ROLES as readonly string[]).includes(role)) return 'full';
+  return role === 'agent_l1' ? 'checks' : 'none';
+}
+
+async function codeKnowledgeTx(tx: Tx, facts: TicketCodeFacts, view: 'full' | 'checks'): Promise<TicketCodeKnowledge> {
+  if (view === 'checks') {
+    if (!facts.errorSignature) return { view: 'checks', checks: [] };
+    const rows = await tx.execute<{ key: string; what_to_check: string[] }>(sql`select key, what_to_check from hda_code_checks where signature = ${facts.errorSignature} order by key limit ${TICKET_ENTRIES_MAX}`);
+    return { view: 'checks', checks: rows.rows.map((row) => ({ key: row.key, whatToCheck: row.what_to_check })) };
+  }
+  const lines = templateCandidateLines({ errorText: facts.errorText, description: facts.description });
+  // Код и строки те же, что у сигнатуры обращения, и то же сопоставление базы (находка M2).
+  const code = templateMatchCode({ text: facts.description, errorCode: facts.errorCode, errorText: facts.errorText });
+  const columns = { key: codeErrorEntries.key, code: codeErrorEntries.code, status: codeErrorEntries.status, conditions: codeErrorEntries.conditions, whatToCheck: codeErrorEntries.whatToCheck, raisedIn: codeErrorEntries.raisedIn, signature: codeErrorEntries.signature };
+  const bySignature = facts.errorSignature
+    ? await tx.select(columns).from(codeErrorEntries).where(and(eq(codeErrorEntries.signature, facts.errorSignature), eq(codeErrorEntries.status, 'approved'))).limit(1)
+    : [];
+  const matched = (await codeTemplateMatchesTx(tx, { code, lines, statuses: ['draft', 'approved'] }))
+    .sort((a, b) => Number(b.status === 'approved') - Number(a.status === 'approved') || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .slice(0, TICKET_ENTRIES_MAX);
+  const found = matched.length > 0 ? await tx.select(columns).from(codeErrorEntries).where(inArray(codeErrorEntries.entryId, matched.map((m) => m.entryId))) : [];
+  const byTemplate = matched.flatMap((m) => found.filter((row) => row.key === m.key));
+  const seen = new Set<string>();
+  const entries: TicketCodeEntry[] = [];
+  for (const [row, match] of [...bySignature.map((r) => [r, 'signature'] as const), ...byTemplate.map((r) => [r, 'template'] as const)]) {
+    if (seen.has(row.key) || entries.length >= TICKET_ENTRIES_MAX) continue;
+    seen.add(row.key);
+    entries.push({ key: row.key, code: row.code, status: row.status as 'draft' | 'approved', conditions: row.conditions, whatToCheck: row.whatToCheck, raisedIn: row.raisedIn, match });
+  }
+  // Черновик из записи ложится во "Внутреннее" и привязывает сигнатуру записи: кнопка у того, у кого там есть право
+  // app.kb_can_bind (уровень пространства вместо роли: решения 0221 и 0224).
+  return { view: 'full', entries, canCreateSolution: await canBindSolutionsTx(tx, 'internal') };
 }
 
 const solutionInput = z.strictObject({ key: codeEntryKey, locale: z.enum(LOCALES) });

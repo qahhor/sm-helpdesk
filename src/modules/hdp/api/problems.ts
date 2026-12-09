@@ -6,6 +6,7 @@ import { enqueue, type StaffContext, writeAudit } from '@/modules/hdc/api';
 import { readAllowedDomains } from '@/modules/hdk/api/publish';
 import { solutionIdByNumberTx, solutionNumbersTx } from '@/modules/hdk/api/refs';
 import { lockProblemTicketTx, problemOrgIdsTx, problemTicketTx, problemTicketSignaturesTx, problemTicketsTx, signatureTicketCountsTx } from '@/modules/hdt/api/known-problems';
+import { isTicketFacts, type TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import { proposalsTx } from './agent-drafts';
 import type { TicketStatus } from '@/modules/hdt/pref';
 import { namesOf } from '@/modules/hdu/api';
@@ -305,16 +306,33 @@ export async function problemCard(ctx: StaffContext, numberValue: unknown): Prom
   };
 }
 
+export type TicketProblem = { number: number; internalTitle: string; status: ProblemStatus; showToClients: boolean };
+
 /** Проблема обращения для блока в правой колонке обращения сотрудника; без проблемы или без обращения: null. */
-export async function problemOfTicket(ctx: StaffContext, ticketNumber: number): Promise<{ number: number; internalTitle: string; status: ProblemStatus; showToClients: boolean } | null> {
+export async function problemOfTicket(ctx: StaffContext, ticketNumber: number): Promise<TicketProblem | null> {
   requireStaff(ctx);
   if (!Number.isSafeInteger(ticketNumber) || ticketNumber <= 0) return null;
   return withActor(ctx.actor, async (tx) => {
     const ticket = await problemTicketTx(tx, { number: ticketNumber });
-    if (!ticket?.knownProblemId) return null;
-    const problem = await requireProblemTx(tx, { problemId: ticket.knownProblemId });
-    return { number: problem.number, internalTitle: problem.internalTitle, status: problem.status, showToClients: problem.showToClients };
+    return ticket?.knownProblemId ? ticketProblemTx(tx, ticket.knownProblemId) : null;
   });
+}
+
+/**
+ * То же по сведениям, которые страница уже прочитала (getAgentTicket под тем же актором; аудит удобства 06.12.2026,
+ * П3; решение 0319): обращение не перечитывается, проблема читается под актором сотрудника, как раньше. Без проблемы
+ * запроса к базе нет. Право то же: любой сотрудник.
+ */
+export async function problemOfTicketFor(ctx: StaffContext, facts: TicketFacts): Promise<TicketProblem | null> {
+  requireStaff(ctx);
+  if (!isTicketFacts(facts)) throw new HdpError('invalid_input');
+  const problemId = facts.knownProblemId;
+  return problemId ? withActor(ctx.actor, (tx) => ticketProblemTx(tx, problemId)) : null;
+}
+
+async function ticketProblemTx(tx: Tx, problemId: string): Promise<TicketProblem> {
+  const problem = await requireProblemTx(tx, { problemId });
+  return { number: problem.number, internalTitle: problem.internalTitle, status: problem.status, showToClients: problem.showToClients };
 }
 
 export type { ProblemStatus };

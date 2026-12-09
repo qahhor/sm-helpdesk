@@ -3,7 +3,7 @@ import { withActor } from '@/db/with-actor';
 import { type ClientContext, clientChatEnabled, namesOf, otherOrganizationActors } from '@/modules/hdu/api';
 import { consumeRateLimit, rateKey, recordTicketSignature, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import { isActiveModule, loadSlaConfig } from '@/modules/hdr/api';
+import { isActiveModule, loadSlaConfigForRequest } from '@/modules/hdr/api';
 import { refreshSlaAfterClient } from './api/jobs';
 import { assistantOnClientReply, startAssistant } from './api/ai';
 import { thanksOnClientReply } from './api/ai-messages';
@@ -492,7 +492,16 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
   const { ticket } = found;
   // Имена только людей клиента: ответ сотрудника подписан "Поддержка Smartup", имя сотрудника клиенту не уходит (FR-LINE-07).
   const clientAuthors = found.messages.filter((m) => m.authorType === 'client' && m.authorId !== null).map((m) => m.authorId as string);
-  const names = await namesOf(ctx.actor, [ticket.authorId, ...clientAuthors]);
+  // Имена, срок переоткрытия, пояс календаря и признак чата друг от друга не зависят: параллельно (аудит удобства
+  // 06.12.2026, П9; решение 0319). Раньше шли друг за другом.
+  // Обращение из чата показывается чатом (полоса, ответ без перезагрузки), только пока чат включён организации
+  // (решение 0304): иначе это обычное обращение с обычной формой ответа.
+  const [names, days, slaConfig, chatEnabled] = await Promise.all([
+    namesOf(ctx.actor, [ticket.authorId, ...clientAuthors]),
+    reopenDays(),
+    loadSlaConfigForRequest(ctx.actor),
+    ticket.source === 'chat' ? clientChatEnabled(ctx.actor) : false,
+  ]);
   const me = ctx.actor.userId;
   const fileView = (a: (typeof found.attachments)[number]): AttachmentView => ({
     attachmentId: a.attachmentId,
@@ -505,11 +514,8 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
     isMine: a.uploaderId === me,
   });
   const isMine = ticket.authorId === me;
-  const days = await reopenDays();
-  const timeZone = (await loadSlaConfig(ctx.actor)).calendar.timeZone;
-  // Обращение из чата показывается чатом (полоса, ответ без перезагрузки), только пока чат включён организации
-  // (решение 0304): иначе это обычное обращение с обычной формой ответа.
-  const chat = ticket.source === 'chat' && (await clientChatEnabled(ctx.actor));
+  const timeZone = slaConfig.calendar.timeZone;
+  const chat = ticket.source === 'chat' && chatEnabled;
   return {
     number: ticket.number,
     chat,
@@ -662,4 +668,5 @@ export async function unwatchTicket(ctx: ClientActorContext, number: unknown): P
 }
 
 // Похожие обращения на странице обращения сотрудника (волна 9, задача 2; FR-AG-05).
-export { type SimilarTicket, similarTickets } from './api/similar';
+export { type SimilarTicket, similarTickets, similarTicketsFor } from './api/similar';
+export type { TicketFacts } from './api/ticket-facts';

@@ -1,6 +1,6 @@
 # Отчёт по волне 0 плана оптимизации: готовность к staging
 
-Дата: 23.11.2026. План: `docs/plans/W0.md` (9 задач). Источник: `docs/audit/2026-11-23-technical-audit.md`. Ветка: `claude/smartup-customer-portal-iszbit`. Решение: `docs/decisions/0037-ops-readiness.md`. Выполнение: задачи по порядку в одной сессии, в конце независимая проверка ветки.
+Дата: 23.11.2026. План: `docs/plans/W0.md` (9 задач). Источник: `docs/audits/2026-11-23-technical-audit.md`. Ветка: `claude/smartup-customer-portal-iszbit`. Решение: `docs/decisions/0037-ops-readiness.md`. Выполнение: задачи по порядку в одной сессии, в конце независимая проверка ветки.
 
 ## Итог
 

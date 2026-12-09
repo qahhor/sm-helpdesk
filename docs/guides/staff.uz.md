@@ -27,6 +27,8 @@ Parolni almaştiriş: foydalanuvçi menyusi, «Mening profilim», «Parol» blok
 | «Muddat buzilgan» | Javob yoki yeçim muddati buzilgan |
 | «Hammasi» | Filtrli barça murojaatlar |
 
+Muddat belgisi qança iş vaqti qolganini kõrsatadi. Agar muddat avval buzilgan bõlsa va keyin ustuvorlik pasaytirilgan bõlsa, yangi muddat yonida qizil «muddat buzilgan edi» yozuvi turadi: buziliş hisobotda va «Muddat buzilgan» navbatida qoladi.
+
 «Qidiruv» raqam, matn, taşkilot, STIR va muallif bõyiça qidiradi. Murojaatni oçing va õzingizga oliş uçun «Õzimga oliş» ni bosing.
 
 ## 3. Mijozga javob va içki eslatma
@@ -110,7 +112,7 @@ Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «B�
 
 | Bõlim | Nima sozlanadi |
 |---|---|
-| «Xodimlar» | «Xodimni taklif qiliş», rol, liniya rahbari, bloklaş va kirişni tiklaş |
+| «Xodimlar» | «Xodimni taklif qiliş», rol, liniya rahbari, bloklaş va kirişni tiklaş; kutilayotgan taklifda «Qayta yuboriş» va «Bekor qiliş»; «Har bir rol nima qila oladi» bõlimi |
 | «Smartup serverlari» | Mijozlar kiradigan serverlar va vidjet sozlamalari |
 | «Muddatlar va iş vaqti» | Ustuvorlik bõyiça muddatlar bitta «Muddatlarni saqlaş» tugmasi bilan va saqlaşdan oldin muddatlarni tekşiriş, vaqt mintaqasi va hafta jadvali, bayramlar va alohida kunlar, ikkinçi liniya muddati, eslatma va avtomatik yopiş muddatlari |
 | «Javob şablonlari» | Uç tildagi şablonlar: «Şablon qõşiş» |
@@ -121,6 +123,8 @@ Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «B�
 | «Audit jurnali» | Kim, nimani va qaçon õzgartirgan |
 
 Bayramlar va alohida kunlar yillar bõyiça rõyxat qilib kiritiladi, bir qator - bir kun. Bayram: sana va nomi, masalan `2027-03-21 Navrõz`. Iş kuniga aylangan dam oliş yoki qisqartirilgan kun: sana, iş soatlari va nomi, masalan `2027-03-07 09:00-17:00 Kõçiriş`. «Muddatlarni tekşiriş» blokida murojaat sanasi va vaqtini tanlang va saqlaşdan oldin maydonlardagi qiymatlar bõyiça uning muddatlarini kõrasiz. Birinçi javob hal qiliş muddatidan keyin bõla olmaydi: portal maydon yonida xato kõrsatadi. Har qanday sozlamalar bõlimi buyruqlar palitrasidan ham oçiladi (Ctrl+K): uning nomini yozing.
+
+«Kanallar» bõlimining Telegram yorliğida «Tekşiriş» tugmasi Telegramdan bot javob beryaptimi, vebxuk portal manzilidami, neçta xabar yetkazilişini kutyapti, oxirgi xato qaçon bõlgan va guruhlarda maxfiylik rejimi yoqilganmi, sõraydi. Tekşiruv heç narsani õzgartirmaydi.
 
 Pilotning boşlanğiç ma'lumotnomalari (modullar, bayramlar, şablonlar, yõriqnomalar, xodimlar) serverda `hub seed:pilot` buyruği bilan yuklanadi: `docs/runbooks/launch.md` ga qarang.
 

@@ -25,6 +25,8 @@ To change the password: user menu, «My profile», block «Password», button «
 | «Overdue» | The answer or resolution deadline is breached |
 | «All» | All requests with filters |
 
+The deadline badge shows how much working time is left. If the deadline was already missed and the priority was lowered later, a red «deadline was missed» label stands next to the new deadline: the breach stays in the report and in the «Overdue» queue.
+
 «Search» looks up a number, text, organization, tax number and author. Open a request and press «Take it» to take it.
 
 ## 3. Reply to the client and internal note
@@ -108,7 +110,7 @@ The «Settings» gear on the right of the top bar (on a narrow screen, the «Set
 
 | Section | What is set there |
 |---|---|
-| «Staff» | «Invite a staff member», role, line lead, blocking and access reset |
+| «Staff» | «Invite a staff member», role, line lead, blocking and access reset; «Send again» and «Revoke» on a pending invitation; the «What each role can do» section |
 | «Smartup servers» | Servers clients sign in through, and widget settings |
 | «Targets and working hours» | Deadlines by priority with one «Save deadlines» button and a deadline check before saving, the time zone and weekly schedule, holidays and special days, the second line pickup time, reminder and auto-close deadlines |
 | «Reply templates» | Templates in three languages: «Add template» |
@@ -119,6 +121,8 @@ The «Settings» gear on the right of the top bar (on a narrow screen, the «Set
 | «Audit log» | Who changed what and when |
 
 Holidays and special days are entered as a list per year, one line per day. Holiday: date and name, for example `2027-03-21 Navruz`. Working weekend or short day: date, working hours and name, for example `2027-03-07 09:00-17:00 Swap`. In the «Deadline check» block pick the date and time of a request to see its deadlines with the values in the fields, before saving. The first response cannot be later than the resolution time: the portal shows an error at the field. Any settings section also opens from the command palette (Ctrl+K): type its name.
+
+On the Telegram tab of «Channels», the «Check» button asks Telegram whether the bot responds, whether the webhook points to the portal address, how many messages wait for delivery, when the last error happened and whether group privacy mode is on. The check changes nothing.
 
 The pilot reference data (modules, holidays, templates, playbooks, staff) is loaded on the server with `hub seed:pilot`: see `docs/runbooks/launch.md`.
 

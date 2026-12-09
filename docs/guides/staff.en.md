@@ -96,7 +96,9 @@ The three preset rules (P1 message to the on-call staff, breached deadline, low 
 
 ## 9. Metrics
 
-«Metrics»: first response and resolution time, the share solved on time, ratings. «Period»: «7 days», «30 days», «90 days» or «Custom period». Subsections are picked in the left column. The «CSV export» block in the «Lines and deadlines» subsection exports slices as CSV files, every export is written to the audit log.
+«Metrics»: first response and resolution time, the share solved on time, ratings. «Period»: «7 days», «30 days», «90 days» or «Custom period». Subsections are picked in the left column. The «CSV export» block in the «Lines and deadlines» subsection exports slices as CSV files, every export is written to the audit log. The same subsection has the «Deadlines by line» and «Deadlines by assignee» tables: the share in time and the number of breaches; an assignee's breach count opens the «Overdue» queue filtered by that person.
+
+If the client pressed «No longer needed», the request shows «Asks to close» in the queue and the request page has the «Close at client request» button: the request is closed with the outcome «Withdrawn by the client», and the client is not asked for a rating. A new client message cancels the request.
 
 The «Pilot» subsection (Customer Care and the administrator) summarizes the pilot metrics for the pilot organizations against the pilot plan targets; the administrator marks an organization as pilot on its card, «Settings» tab, block «Pilot». A request that came outside the portal (Telegram, a call, an email to a staff member, Jira) is entered with «Ticket for a client» with «Where it came from» filled in: the form does not go without it, and the client does not see the mark.
 

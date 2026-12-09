@@ -64,6 +64,8 @@ Support agents answer during Smartup working hours: they are shown on the new re
 
 When a support agent marks the request solved, press «Resolved, thanks», or «Not resolved» if the problem remains. Then rate the solution: choose a score and press «Rate». For a score of 1-3 the portal asks «What went wrong». A closed request can be opened again with «Reopen», or you can create a new one on the same topic: «Create a new one on this topic».
 
+If the question is no longer needed before an answer, press «No longer needed» and, if you like, write what changed. A support agent will close the request. Until it is closed, a new message cancels the request.
+
 ## 6. Notifications and Telegram
 
 In the portal notifications always arrive: the bell in the header. Where else to send them is chosen in «Profile», block «Notifications»: «Email» and «Telegram».

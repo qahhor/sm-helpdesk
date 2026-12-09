@@ -98,7 +98,9 @@ Uçta oldindan õrnatilgan qoidani (P1 haqida navbatçilarga xabar, buzilgan mud
 
 ## 9. Kõrsatkiçlar
 
-«Kõrsatkiçlar» bõlimi: birinçi javob va yeçim vaqti, muddatida hal qilinganlar uluşi, baholar. «Davr»: «7 kun», «30 kun», «90 kun» yoki «Õz davringiz». Kiçik bõlimlar çap ustunda tanlanadi. «Liniyalar va muddatlar» kiçik bõlimidagi «CSV ga eksport» bloki kesimlarni CSV fayl bilan yuklaydi, har bir yuklaş audit jurnaliga yoziladi.
+«Kõrsatkiçlar» bõlimi: birinçi javob va yeçim vaqti, muddatida hal qilinganlar uluşi, baholar. «Davr»: «7 kun», «30 kun», «90 kun» yoki «Õz davringiz». Kiçik bõlimlar çap ustunda tanlanadi. «Liniyalar va muddatlar» kiçik bõlimidagi «CSV ga eksport» bloki kesimlarni CSV fayl bilan yuklaydi, har bir yuklaş audit jurnaliga yoziladi. Şu yerda «Liniyalar bõyiça muddatlar» va «Ijroçilar bõyiça muddatlar» jadvallari bor: muddatida uluşi va buzilişlar soni; ijroçining buzilişlar soni uning bõyiça saralangan «Muddat buzilgan» navbatini oçadi.
+
+Mijoz «Savol endi dolzarb emas» ni bossa, navbatda murojaatda «Yopişni sõraydi» belgisi, murojaat sahifasida esa «Mijoz sõrovi bilan yopiş» tugmasi bõladi: murojaat «Mijoz savolni olib taşladi» natijasi bilan yopiladi, mijozdan baho sõralmaydi. Mijozning yangi xabari sõrovni bekor qiladi.
 
 «Pilot» kiçik bõlimi (Customer Care va administrator) pilot taşkilotlari bõyiça pilot kõrsatkiçlarini maqsadlar bilan jamlaydi; taşkilotni administrator uning kartasidagi «Sozlamalar» yorliğida, «Pilot» blokida pilot deb belgilaydi. Portalni çetlab kelgan murojaatni (Telegram, qõnğiroq, xodimga xat, Jira) «Mijoz nomidan murojaat» tugmasi bilan kiriting va «Qayerdan keldi» ni kõrsating: belgisiz forma yuborilmaydi, mijoz belgini kõrmaydi.
 

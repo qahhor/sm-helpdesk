@@ -66,6 +66,8 @@ Xodimlar Smartup iş vaqtida javob beradi: u yangi murojaat sahifasida kõrsatil
 
 Xodim murojaatni hal qilingan deb belgilasa, «Hal bõldi, rahmat» ni bosing yoki muammo qolgan bõlsa, «Hal bõlmadi» ni bosing. Keyin yeçimni baholang: bahoni tanlang va «Baholaş» ni bosing. 1-3 bahoda portal «Nima yoqmadi» ni tanlaşni sõraydi. Yopilgan murojaatni «Qayta oçiş» tugmasi bilan qayta oçiş yoki şu mavzuda yangisini yaratiş mumkin: «Şu mavzuda yangisini yaratiş».
 
+Javobdan oldin savol dolzarb bõlmay qolsa, «Savol endi dolzarb emas» ni bosing va xohlasangiz, nima õzgarganini yozing. Murojaatni qõllab-quvvatlaş xodimi yopadi. U yopilgunça yangi xabar sõrovni bekor qiladi.
+
 ## 6. Bildirişnomalar va Telegram
 
 Portalda bildirişnomalar doim keladi: sarlavhadagi qõnğiroqça. Ularni yana qayerga yuboriş «Profil» bõlimida, «Bildirişnomalar» blokida tanlanadi: «Poçta» va «Telegram».

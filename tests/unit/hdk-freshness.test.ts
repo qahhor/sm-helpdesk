@@ -22,6 +22,12 @@ test('working days skip weekends and holidays', () => {
   expect(addWorkingDays('2026-11-30', 3, { ...WEEK, week: { 0: null, 1: null, 2: null, 3: null, 4: null, 5: null, 6: null } })).toBe('2026-12-03');
 });
 
+test('перенос: особый день в выходной считается рабочим, праздник сильнее особого дня (решение 0316)', () => {
+  // Пятница 27.11.2026, суббота 28.11 объявлена рабочей: три рабочих дня это вторник 01.12.
+  expect(addWorkingDays('2026-11-27', 3, { ...WEEK, specialDays: { '2026-11-28': ['09:00', '14:00'] } })).toBe('2026-12-01');
+  expect(addWorkingDays('2026-11-27', 3, { ...WEEK, holidays: ['2026-11-28'], specialDays: { '2026-11-28': ['09:00', '14:00'] } })).toBe('2026-12-02');
+});
+
 test('follow-up due date counts from the local day of publication', () => {
   // 23:30 по UTC в четверг это уже пятница в Ташкенте.
   expect(localDate(new Date('2026-11-26T23:30:00Z'), 'Asia/Tashkent')).toBe('2026-11-27');

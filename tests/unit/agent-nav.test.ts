@@ -13,6 +13,7 @@ import {
   visibleItems,
 } from '@/ui/shell/agent/nav-config';
 import { isUnder, matchNav } from '@/ui/shell/agent/nav-match';
+import { settingsGroupsFor } from '@/ui/shell/agent/settings-groups';
 
 // Меню рабочего места U1-2а (план U1, решения 1-3; решение 0297; решение 0299): четыре группы в тёмной панели,
 // "Настройки" шестерёнкой справа для admin и care, "Решения" внутри базы знаний, палитра команд из того же описания.
@@ -136,13 +137,20 @@ test('палитра команд из того же описания: все п
       const hrefs = palette.map((entry) => entry.href);
       const menu = menuGroups(role, rights).flatMap((group) => group.items.map((item) => item.href));
       for (const href of menu) expect(hrefs, `${role} ${href}`).toContain(href);
-      // Всё, что в палитре, описано в nav-config: пункт меню, раздел внутри пункта или настройки.
-      const described = new Set([...AGENT_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href)), settingsHref(role)]);
+      // Всё, что в палитре, описано в nav-config или в группах настроек: пункт меню, раздел внутри пункта, настройки
+      // и их разделы (UX3, остаток Н2 аудита удобства: раздел настроек находится по названию).
+      const sections = settingsGroupsFor(role).flatMap((group) => group.items);
+      const described = new Set([...AGENT_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.href)), settingsHref(role), ...sections.map((item) => item.href)]);
       for (const href of hrefs) expect(described.has(href), `${role} ${href}`).toBe(true);
       expect(new Set(hrefs).size, role).toBe(hrefs.length);
       const settings = settingsHref(role);
-      if (settings) expect(palette.at(-1)).toMatchObject({ key: 'settings', href: settings, group: 'settings' });
-      else expect(palette.some((entry) => entry.group === 'settings'), role).toBe(false);
+      if (settings) {
+        const at = palette.findIndex((entry) => entry.key === 'settings');
+        expect(palette[at]).toMatchObject({ href: settings, group: 'settings' });
+        // Разделы настроек идут следом, подписаны путём "Настройки / Сроки и рабочее время".
+        expect(palette.slice(at + 1).map((entry) => entry.href)).toEqual(sections.map((item) => item.href).filter((href) => href !== settings.split('?')[0]));
+        for (const entry of palette.slice(at + 1)) expect(entry).toMatchObject({ group: 'settings', parentLabelKey: 'agent.nav.settings', labelKey: `agent.settings.sections.${entry.key}.title` });
+      } else expect(palette.some((entry) => entry.group === 'settings'), role).toBe(false);
     }
   // Решения открываются из палитры любому сотруднику, пространства только управляющему.
   for (const role of ROLES) {
@@ -154,6 +162,10 @@ test('палитра команд из того же описания: все п
   const queues = paletteEntries('agent_l1').filter((e) => e.parentLabelKey === 'agent.nav.items.queues').map((e) => e.href);
   expect(queues).toEqual(['/agent/queues?queue=mine', '/agent/queues?queue=new', '/agent/queues/thanks']);
   expect(paletteEntries('product').map((e) => e.href)).not.toContain('/agent/tickets/new');
+  // Администратор находит каждый раздел настроек, care только "Каналы", остальные ни одного.
+  expect(paletteEntries('admin').map((e) => e.href)).toEqual(expect.arrayContaining(['/agent/settings/sla', '/agent/settings/mail', '/agent/settings/audit']));
+  expect(paletteEntries('care').filter((e) => e.group === 'settings').map((e) => e.href)).toEqual(['/agent/settings/channels?tab=groups']);
+  expect(paletteEntries('agent_l2').some((e) => e.group === 'settings')).toBe(false);
 });
 
 test('текущая группа и пункт по адресу страницы: самый длинный подходящий адрес', () => {

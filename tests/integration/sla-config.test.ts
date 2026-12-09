@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { loadSlaConfig, saveCalendar, saveHolidays, saveSlaPolicy } from '@/modules/hdr/api';
+import { loadSlaConfig, saveCalendar, saveHolidays, saveSlaPolicies, saveSlaPolicy } from '@/modules/hdr/api';
+import { previewSla, saveSlaSettings } from '@/modules/hdt/api';
 import { asActor, pools } from './helpers/db';
 import { staffCtx } from './helpers/auth';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -23,6 +24,8 @@ test('сроки и рабочее время по умолчанию совпа
     timeZone: 'Asia/Tashkent',
     week: { 0: null, 1: ['08:00', '20:00'], 2: ['08:00', '20:00'], 3: ['08:00', '20:00'], 4: ['08:00', '20:00'], 5: ['08:00', '20:00'], 6: ['09:00', '17:00'] },
     holidays: [],
+    specialDays: {},
+    dayNames: {},
   });
 });
 
@@ -88,6 +91,108 @@ test('неверные значения отклоняются схемой', as
     () => saveHolidays(admin, { year: 2027, dates: ['2026-12-31'] }),
     () => saveHolidays(admin, { year: 2027, dates: ['2027-01-01', '2027-01-01'] }),
     () => saveHolidays(admin, { year: 2027, dates: ['2027-02-30'] }),
+    // Особые дни и названия (UX3, решение 0316): только даты года, часы по порядку, не в праздник, название до 80 знаков
+    // и только у даты из списка.
+    () => saveHolidays(admin, { year: 2027, dates: [], special: { '2026-12-27': ['09:00', '17:00'] } }),
+    () => saveHolidays(admin, { year: 2027, dates: [], special: { '2027-03-07': ['17:00', '09:00'] } }),
+    () => saveHolidays(admin, { year: 2027, dates: ['2027-03-21'], special: { '2027-03-21': ['09:00', '17:00'] } }),
+    () => saveHolidays(admin, { year: 2027, dates: ['2027-03-21'], names: { '2027-03-21': 'а'.repeat(81) } }),
+    () => saveHolidays(admin, { year: 2027, dates: ['2027-03-21'], names: { '2027-03-22': 'Не в списке' } }),
+    () => saveSlaPolicies(admin, { p1: { firstResponseMinutes: 15, resolutionMinutes: 180, clock: 'business' } }),
   ])
     await expect(bad()).rejects.toMatchObject({ code: 'invalid_input' });
+});
+
+// --- UX3: особые дни, названия, четыре приоритета разом, проверка порядка сроков, предпросмотр (решение 0316) ---
+
+const POLICIES = {
+  p1: { firstResponseMinutes: 15, resolutionMinutes: 180, clock: 'business' },
+  p2: { firstResponseMinutes: 60, resolutionMinutes: 480, clock: 'business' },
+  p3: { firstResponseMinutes: 240, resolutionDays: 2, clock: 'business' },
+  p4: { firstResponseMinutes: 480, resolutionDays: 5, clock: 'business' },
+} as const;
+
+test('особые дни и названия сохраняются вместе с праздниками года одной записью журнала', async () => {
+  await restoreDefaults();
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await saveHolidays(admin, { year: 2026, dates: ['2026-12-31'], special: {}, names: {} });
+  await saveHolidays(admin, {
+    year: 2027,
+    dates: ['2027-03-21'],
+    special: { '2027-03-07': ['09:00', '17:00'], '2027-03-20': ['08:00', '15:00'] },
+    names: { '2027-03-21': 'Навруз', '2027-03-07': 'Перенос' },
+  });
+  const calendar = (await loadSlaConfig(f.aUser.actor)).calendar;
+  expect(calendar.holidays).toEqual(['2026-12-31', '2027-03-21']);
+  expect(calendar.specialDays).toEqual({ '2027-03-07': ['09:00', '17:00'], '2027-03-20': ['08:00', '15:00'] });
+  expect(calendar.dayNames).toEqual({ '2027-03-21': 'Навруз', '2027-03-07': 'Перенос' });
+  // Повторное сохранение года заменяет его особые дни и названия, другие годы не трогает.
+  await saveHolidays(admin, { year: 2027, dates: ['2027-01-01'], names: { '2027-01-01': 'Новый год' } });
+  await saveHolidays(admin, { year: 2026, dates: ['2026-12-31'], special: { '2026-12-27': ['10:00', '14:00'] }, names: {} });
+  const after = (await loadSlaConfig(f.aUser.actor)).calendar;
+  expect(after.holidays).toEqual(['2026-12-31', '2027-01-01']);
+  expect(after.specialDays).toEqual({ '2026-12-27': ['10:00', '14:00'] });
+  expect(after.dayNames).toEqual({ '2027-01-01': 'Новый год' });
+  const audit = await pools.root.query(`select diff from hdc_audit_log where action = 'sla.holidays_changed' and actor_id = $1 order by created_on, audit_id`, [f.adminStaff.userId]);
+  expect(audit.rows).toHaveLength(4);
+  expect(audit.rows[1].diff).toMatchObject({
+    year: 2027,
+    to: ['2027-03-21'],
+    special: { from: {}, to: { '2027-03-07': ['09:00', '17:00'], '2027-03-20': ['08:00', '15:00'] } },
+    names: { from: {}, to: { '2027-03-21': 'Навруз', '2027-03-07': 'Перенос' } },
+  });
+  await restoreDefaults();
+});
+
+test('четыре приоритета сохраняются разом, журнал только по изменённым', async () => {
+  await restoreDefaults();
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await saveSlaPolicies(admin, { ...POLICIES, p2: { firstResponseMinutes: 90, resolutionMinutes: 480, clock: 'business' }, p4: { firstResponseMinutes: 480, resolutionDays: 4, clock: '24x7' } });
+  const config = await loadSlaConfig(f.aUser.actor);
+  expect(config.policies.p2).toEqual({ firstResponseMinutes: 90, resolutionMinutes: 480, resolutionDays: null, clock: 'business' });
+  expect(config.policies.p4).toEqual({ firstResponseMinutes: 480, resolutionMinutes: null, resolutionDays: 4, clock: '24x7' });
+  expect(config.policies.p1).toEqual({ firstResponseMinutes: 15, resolutionMinutes: 180, resolutionDays: null, clock: 'business' });
+  const audit = await pools.root.query(`select diff from hdc_audit_log where action = 'sla.policy_changed' and actor_id = $1 order by created_on, audit_id`, [f.adminStaff.userId]);
+  expect(audit.rows.map((r) => r.diff.priority)).toEqual(['p2', 'p4']);
+  await expect(saveSlaPolicies(staffCtx(f.l1), POLICIES)).rejects.toMatchObject({ code: 'forbidden' });
+  await restoreDefaults();
+});
+
+test('срок первого ответа позже срока решения не сохраняется, ошибка называет приоритет', async () => {
+  await restoreDefaults();
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  // P3: первый ответ 15 рабочих часов, решение через 1 рабочий день: от понедельника 08:00 ответ во вторник 11:00, решение во вторник 08:00.
+  await expect(saveSlaSettings(admin, { ...POLICIES, p3: { firstResponseMinutes: 900, resolutionDays: 1, clock: 'business' } })).rejects.toMatchObject({
+    code: 'sla_order',
+    fields: ['p3'],
+  });
+  expect((await pools.root.query(`select count(*)::int as n from hdr_sla_policies`)).rows[0].n).toBe(0);
+  // Равные сроки допустимы.
+  await saveSlaSettings(admin, { ...POLICIES, p1: { firstResponseMinutes: 180, resolutionMinutes: 180, clock: 'business' } });
+  expect((await loadSlaConfig(f.aUser.actor)).policies.p1.firstResponseMinutes).toBe(180);
+  await expect(saveSlaSettings(staffCtx(f.l1), POLICIES)).rejects.toMatchObject({ code: 'forbidden' });
+  await restoreDefaults();
+});
+
+test('предпросмотр считает сроки по несохранённым значениям, ничего не пишет и открыт только администратору', async () => {
+  await restoreDefaults();
+  const f = await seedTwoOrgs();
+  const admin = staffCtx(f.adminStaff);
+  await saveHolidays(admin, { year: 2026, dates: [], special: { '2026-11-29': ['09:00', '17:00'] } });
+  const auditBefore = (await pools.root.query(`select count(*)::int as n from hdc_audit_log`)).rows[0].n as number;
+  // Создано в субботу 16:30, воскресенье рабочее: P2 с первым ответом 2 часа - воскресенье 10:30.
+  const preview = await previewSla(admin, { createdAt: '2026-11-28T16:30', policies: { ...POLICIES, p2: { firstResponseMinutes: 120, resolutionMinutes: 480, clock: 'business' } } });
+  expect(preview.timeZone).toBe('Asia/Tashkent');
+  expect(preview.priorities.p2).toEqual({ firstResponse: '2026-11-29T05:30:00.000Z', resolution: '2026-11-29T11:30:00.000Z', firstAfterResolution: false });
+  expect(preview.priorities.p3.firstAfterResolution).toBe(false);
+  const bad = await previewSla(admin, { createdAt: '2026-11-28T16:30', policies: { ...POLICIES, p3: { firstResponseMinutes: 900, resolutionDays: 1, clock: 'business' } } });
+  expect(bad.priorities.p3.firstAfterResolution).toBe(true);
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log`)).rows[0].n).toBe(auditBefore);
+  expect((await pools.root.query(`select count(*)::int as n from hdr_sla_policies`)).rows[0].n).toBe(0);
+  await expect(previewSla(staffCtx(f.l1), { createdAt: '2026-11-28T16:30', policies: POLICIES })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(previewSla(admin, { createdAt: '2026-02-30T16:30', policies: POLICIES })).rejects.toMatchObject({ code: 'invalid_input' });
+  await restoreDefaults();
 });

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { saveCalendar } from '@/modules/hdr/api';
+import { saveCalendar, saveHolidays } from '@/modules/hdr/api';
 import { createTicket, getAgentTicket, getTicket, listQueue, needsSlaRefresh, refreshTicketSla, replyToTicket } from '@/modules/hdt/api';
 import { addWorkingDays, addWorkingMinutes, TASHKENT_DEFAULT } from '@/modules/hdt/sla';
 import { clientCtx, staffCtx } from './helpers/auth';
@@ -158,4 +158,15 @@ test('рабочее место: "нарушен" только после нас
   await pools.root.query(`update hdt_tickets set first_response_due_on = now() - interval '1 minute' where ticket_id = $1`, [id]);
   expect((await listQueue(l1, { queue: 'all' })).items.find((item) => item.number === f.tickets.aOrg.number)?.overdue).toBe(true);
   expect((await getAgentTicket(l1, f.tickets.aOrg.number))?.sla.overdue).toBe(true);
+});
+
+test('перенос выходного: обращение субботы получает срок с учётом рабочего воскресенья (UX3, аудит С6)', async () => {
+  const f = await seedTwoOrgs();
+  const id = f.tickets.aOrg.ticketId;
+  await saveHolidays(staffCtx(f.adminStaff), { year: 2026, dates: [], special: { '2026-11-29': ['09:00', '17:00'] } });
+  // P2, создано в субботу 16:30: 30 минут субботы и 30 минут рабочего воскресенья.
+  await rewrite(`update hdt_tickets set priority = 'p2', created_on = $2 where ticket_id = $1`, [id, at('2026-11-28 16:30')]);
+  await refreshTicketSla(SYSTEM, id, at('2026-11-28 16:31'));
+  expect((await sla(id)).first_response_due_on?.toISOString()).toBe(at('2026-11-29 09:30').toISOString());
+  await pools.root.query(`delete from hdr_business_calendars`);
 });

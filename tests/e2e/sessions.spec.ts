@@ -62,7 +62,8 @@ test('сотрудник видит свои сессии в рабочем ме
   test.skip(testInfo.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке');
   await signInStaff(page, staffAccount('care'));
   await page.getByRole('button', { name: /Камила/ }).click();
-  await page.getByRole('menuitem', { name: 'Сессии' }).click();
+  // Страница называется "Мой профиль" (решение 0316): Telegram, уведомления, пароль и сессии.
+  await page.getByRole('menuitem', { name: 'Мой профиль' }).click();
   await expect(page).toHaveURL(/\/ru\/agent\/account$/);
   const current = sessions(page).filter({ hasText: 'Это устройство' });
   await expect(current).toHaveCount(1);

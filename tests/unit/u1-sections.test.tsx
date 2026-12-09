@@ -10,7 +10,7 @@ vi.mock('@/i18n/navigation', () => ({
 }));
 
 const { kbNavFor } = await import('@/app/[locale]/(agent)/agent/kb/sections');
-const { settingsGroupsFor, searchSettings, SETTINGS_GROUPS } = await import('@/app/[locale]/(agent)/agent/settings/groups');
+const { settingsGroupsFor, searchSettings, SETTINGS_GROUPS } = await import('@/ui/shell/agent/settings-groups');
 const { metricsNavFor, periodCarry, METRICS_SECTIONS } = await import('@/app/[locale]/(agent)/agent/metrics/sections');
 const { aiTabOf, AI_TABS } = await import('@/app/[locale]/(agent)/agent/settings/ai/tabs');
 const { Stat } = await import('@/app/[locale]/(agent)/agent/metrics/_view/parts');

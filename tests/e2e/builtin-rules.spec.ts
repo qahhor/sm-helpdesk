@@ -72,7 +72,7 @@ test('список правил: три предустановленных пр�
   await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla$/);
   await page.goBack();
   await main(page).locator('[data-builtin-block]').getByRole('link', { name: 'Изменить срок: Напоминание клиенту' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent\/settings\/mail#mail-timings$/);
+  await expect(page).toHaveURL(/\/ru\/agent\/settings\/sla#sla-timings$/);
   await expect(main(page)).toContainText('Сроки напоминаний и автозакрытия');
 });
 

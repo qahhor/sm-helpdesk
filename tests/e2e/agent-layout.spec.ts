@@ -84,13 +84,15 @@ test('настройки сроков: число и единица срока �
         return width;
       };
       const out: string[] = [];
+      // Четыре приоритета в одной форме (план UX3, решение 0316): имя поля начинается с приоритета, "p1.kind".
       for (const form of document.querySelectorAll<HTMLFormElement>('section[aria-labelledby="sla-policies"] form')) {
-        const priority = form.querySelector<HTMLInputElement>('input[name="priority"]')!.value;
         for (const select of form.querySelectorAll('select'))
-          if (select.offsetWidth < natural(select)) out.push(`${priority} ${select.name}: ${select.offsetWidth} px из ${natural(select)}`);
-        // Пять цифр: срок в минутах до нескольких недель.
-        for (const input of form.querySelectorAll<HTMLInputElement>('input[type="number"]'))
-          if (room(input, '00000') < 0) out.push(`${priority} ${input.name}: пять цифр в ${input.clientWidth} px`);
+          if (select.offsetWidth < natural(select)) out.push(`${select.name}: ${select.offsetWidth} px из ${natural(select)}`);
+        // Пять цифр у срока решения (минуты до нескольких недель), три у часов и минут первого ответа.
+        for (const input of form.querySelectorAll<HTMLInputElement>('input[type="number"]')) {
+          const digits = /\.(hours|minutes)$/.test(input.name) ? '000' : '00000';
+          if (room(input, digits) < 0) out.push(`${input.name}: ${digits.length} цифр в ${input.clientWidth} px`);
+        }
       }
       return out;
     });

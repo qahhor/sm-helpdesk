@@ -17,11 +17,12 @@ test('SLA overview leads to every priority and save actions identify their targe
   await page.goto('/ru/agent/settings/sla');
   // Срок первого ответа в сводке с единицей, как срок решения (решение 0255).
   await expect(page.locator('#summary-p1 dd').first()).toHaveText(/^\d+ мин$/);
+  // Четыре приоритета в одной форме с одной кнопкой (план UX3, решение 0316): ссылка сводки ведёт к полю приоритета.
   for (const priority of ['p1', 'p2', 'p3', 'p4']) {
     await page.getByRole('link', { name: priority.toUpperCase(), exact: true }).click();
     await expect(page.locator('#fr-' + priority)).toBeFocused();
-    await expect(page.locator('form').filter({ has: page.locator('#fr-' + priority) }).getByRole('button')).toContainText(priority.toUpperCase());
   }
+  await expect(page.getByRole('form', { name: 'Сроки по приоритетам' }).getByRole('button', { name: 'Сохранить сроки' })).toBeVisible();
   const labels = await page.locator('main form button[type="submit"]').allTextContents();
   expect(new Set(labels).size).toBe(labels.length);
 });

@@ -125,8 +125,8 @@ test('разрешённые действия зависят от статуса
     );
     return (await getTicket(await clientCtx(member), String(t.number)))?.can;
   };
-  expect(await can(f.aUser, 'in_progress')).toEqual({ reply: true, confirm: false, reopen: false, rate: false, changeVisibility: true, watch: false });
-  expect(await can(f.aUser, 'resolved')).toMatchObject({ reply: true, confirm: true, reopen: true });
+  expect(await can(f.aUser, 'in_progress')).toEqual({ reply: true, confirm: false, reopen: false, rate: false, changeVisibility: true, watch: false, requestClose: true });
+  expect(await can(f.aUser, 'resolved')).toMatchObject({ reply: true, confirm: true, reopen: true, requestClose: false });
   expect(await can(f.aUser, 'closed', 3)).toMatchObject({ reply: false, reopen: true, rate: true });
   expect(await can(f.aUser, 'closed', 15)).toMatchObject({ reopen: false, rate: true });
   // Администратор клиента меняет видимость чужого обращения и может подписаться.

@@ -451,6 +451,9 @@ test('"On review" right after typing waits for the save and sends the last text'
 
 test('the bell opens the review page of a translation in its language', async ({ browser }) => {
   // Проверка K1-K2, F10: рецензент перевода попадает на рецензию этого языка, а не оригинала.
+  // Четыре ожидания автосохранения (черновик, публикация, перевод, итог) с шагом 5 секунд: в полном прогоне и в
+  // отдельном 09.12.2026 тест выходил за предел 30 с на итоге перевода, запас как у соседнего теста (решение 0222).
+  test.setTimeout(90_000);
   const number = await writeDraft(browser, `Перевод на рецензию ${tag()}`);
   await releaseLock(number);
   const [l2User] = await dbRows<{ id: string }>(`select id from auth."user" where email = $1`, [staffAccount('l2').email]);

@@ -15,6 +15,9 @@ const ACCOUNTS: { key: StaffKey; name: string; role: string }[] = [
 ];
 
 setup('сотрудники для браузерных тестов', async ({ browser }) => {
+  // Пять сотрудников подряд: без нагрузки 15-25 с, сразу после сборки и интеграционного прогона дольше 30 с
+  // общего предела теста (полная проверка 09.12.2026). Предел на всю подготовку, а не на одного сотрудника.
+  setup.setTimeout(ACCOUNTS.length * 30_000);
   mkdirSync(AUTH_DIR, { recursive: true });
   const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const saved: Partial<Record<StaffKey, E2eStaff>> = {};

@@ -99,20 +99,25 @@ export async function signInStaff(page: Page, staff: E2eStaff, opts: { startAt?:
   await expect(page).not.toHaveURL(/\/staff\/login/);
 }
 
+/** Ожидание перехода между шагами подготовки сотрудника. */
+const STEP_TIMEOUT = 20_000;
+
 /** Задание пароля по ссылке приглашения и подключение второго фактора. Возвращает ключ для приложения с кодами. */
 export async function acceptAndEnroll(page: Page, input: { token: string; email: string; password: string }): Promise<string> {
   await page.goto(`/ru/staff/setup?token=${input.token}`);
   await page.getByLabel('Пароль', { exact: true }).fill(input.password);
   await page.getByLabel('Пароль ещё раз').fill(input.password);
   await page.getByRole('button', { name: 'Сохранить пароль' }).click();
-  await expect(page).toHaveURL(/\/ru\/staff\/login\?setup=1$/);
+  // Переходы ждут дольше 5 с по умолчанию: под нагрузкой вход и подключение второго фактора отвечают медленнее,
+  // а повтор подготовки иначе падает на ожидании адреса (полная проверка 09.12.2026).
+  await expect(page).toHaveURL(/\/ru\/staff\/login\?setup=1$/, { timeout: STEP_TIMEOUT });
   await page.getByLabel('Email').fill(input.email);
   await page.getByLabel('Пароль', { exact: true }).fill(input.password);
   await page.getByRole('button', { name: 'Войти' }).click();
   const secret = (await page.getByTestId('totp-secret').innerText()).replace(/\s/g, '');
   await page.getByLabel('Код из приложения').fill(totp(secret));
   await page.getByRole('button', { name: 'Подтвердить' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent$/);
+  await expect(page).toHaveURL(/\/ru\/agent$/, { timeout: STEP_TIMEOUT });
   return secret;
 }
 

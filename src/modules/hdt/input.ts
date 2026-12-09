@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { LOCALES } from '@/i18n/locales';
 import { cleanUserText } from '@/modules/hdc/pref';
 import { HdtError } from './error';
-import { CSAT_REASONS, IMPACTS, INTAKE_CHANNELS, MAX_SNOOZE_DAYS, PRESENCE_MODES, PRIORITIES, RESOLUTION_TYPES, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPES, TRANSFER_REASONS, VISIBILITIES } from './pref';
+import { CSAT_REASONS, IMPACTS, INTAKE_CHANNELS, MAX_SNOOZE_DAYS, PRESENCE_MODES, PRIORITIES, STAFF_RESOLUTION_TYPES, TICKET_SOURCES, TICKET_STATUSES, TICKET_TYPES, TRANSFER_REASONS, VISIBILITIES } from './pref';
 import { QUEUE_KEYS, QUEUE_SORTS } from './core/agent-queue-keys';
 
 // Схемы входных данных модуля hdt. Каждая точка входа разбирает свой вход схемой (ТЗ 9.4, правило 7).
@@ -191,10 +191,14 @@ const seenVersion = optional(z.iso.datetime());
 
 export const assignInput = z.object({ number: numberInput, assigneeId: z.uuid().nullable(), seenVersion });
 
+/** Закрыть по просьбе клиента (решение 0317): номер и версия страницы. */
+export const closeOnRequestInput = z.object({ number: numberInput, seenVersion });
+
 export const statusInput = z.object({
   number: numberInput,
   to: z.enum(TICKET_STATUSES),
-  resolution: optional(z.enum(RESOLUTION_TYPES)),
+  // Итог "Вопрос снят клиентом" выбрать нельзя: его ставит только закрытие по просьбе клиента (решение 0317).
+  resolution: optional(z.enum(STAFF_RESOLUTION_TYPES)),
   version: optional(z.string().overwrite(cleanUserText).trim().min(1).max(50)),
   seenVersion,
 });

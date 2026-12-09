@@ -122,6 +122,8 @@ export const tickets = pgTable('hdt_tickets', {
   callbackSlaOn: moment('callback_sla_on'),
   /** Миграция 0288 (веха C7, поток Д): ключ первого сообщения чата с устройства клиента, повтор не создаёт второго обращения. */
   clientKey: uuid('client_key'),
+  /** Миграция 0303 (решение 0317): когда клиент попросил закрыть открытое обращение. Снимается сменой статуса и новым сообщением клиента. */
+  closeRequestedOn: moment('close_requested_on'),
 });
 
 export const ticketMessages = pgTable('hdt_ticket_messages', {

@@ -41,6 +41,8 @@ export type QueueRecord = {
   clientWaitingSince: Date | null;
   /** Причина передачи помощником (очередь "После AI", FR-AG-19). */
   aiHandoffReason: AiHandoffReason | null;
+  /** Клиент попросил закрыть (решение 0317). */
+  closeRequestedOn: Date | null;
   /** Теги обращения (FR-AUTO-13): читаются той же транзакцией, только если список их просил. */
   tags: Tag[];
 };
@@ -207,6 +209,7 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
         modifiedKey: sql<string>`to_char(${tickets.modifiedOn} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
         clientWaitingSince: tickets.clientWaitingSince,
         aiHandoffReason: tickets.aiHandoffReason,
+        closeRequestedOn: tickets.closeRequestedOn,
       })
       .from(tickets)
       .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter), afterKey(input.after)))

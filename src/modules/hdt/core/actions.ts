@@ -29,6 +29,7 @@ type Locked = {
   mergedIntoId: string | null;
   mode: TicketMode;
   source: string;
+  closeRequestedOn: Date | null;
 };
 
 /** Видимое актору обращение по номеру с блокировкой строки. Невидимое и несуществующее: not_found. */
@@ -46,6 +47,7 @@ async function lockTicket(tx: Tx, actor: ClientActor, number: number): Promise<L
         mergedIntoId: tickets.mergedIntoId,
         mode: tickets.mode,
         source: tickets.source,
+        closeRequestedOn: tickets.closeRequestedOn,
       })
       .from(tickets)
       .where(clientTicketByNumber(actor, number))
@@ -148,11 +150,41 @@ export async function replyTx(
       return { ticketId: ticket.ticketId, number, messageId, duplicate: false };
     }
     const messageId = await addClientMessage(tx, actor, ticket, body, attachmentIds, false, source, clientKey);
+    // Новое сообщение после просьбы закрыть значит, что вопрос снова актуален: просьба снимается (решение 0317).
+    const cancel = ticket.closeRequestedOn ? { closeRequestedOn: null } : {};
     if (ticket.status === 'waiting_customer' || ticket.status === 'resolved')
-      await changeStatus(tx, actor, ticket, 'in_progress', { lastClientMessageOn: new Date() });
-    else await tx.update(tickets).set({ lastClientMessageOn: new Date() }).where(eq(tickets.ticketId, ticket.ticketId));
+      await changeStatus(tx, actor, ticket, 'in_progress', { lastClientMessageOn: new Date(), ...cancel });
+    else await tx.update(tickets).set({ lastClientMessageOn: new Date(), ...cancel }).where(eq(tickets.ticketId, ticket.ticketId));
     await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'client_reply', actorUserId: actor.userId });
     return { ticketId: ticket.ticketId, number, messageId, duplicate: false };
+  });
+}
+
+/** Открытые статусы, в которых клиент может попросить закрыть обращение (решение 0317). */
+const CLOSE_REQUEST_STATUSES: readonly TicketStatus[] = ['new', 'in_progress', 'waiting_customer', 'in_development'];
+
+/** Может ли клиент попросить закрыть обращение: открытое, необъединённое, без прежней просьбы; автор или администратор клиента. */
+export function canRequestClose(ticket: { status: TicketStatus; mergedIntoId: string | null; closeRequestedOn: Date | null; authorId: string }, actor: ClientActor): boolean {
+  return CLOSE_REQUEST_STATUSES.includes(ticket.status) && ticket.mergedIntoId === null && ticket.closeRequestedOn === null && (ticket.authorId === actor.userId || actor.orgRole === 'client_admin');
+}
+
+/**
+ * Просьба закрыть обращение (аудит удобства, К2; решение 0317): ТЗ 7.2 не даёт клиенту закрыть открытое обращение,
+ * поэтому статус не меняется, а сотрудник видит просьбу и закрывает. Необязательная причина уходит в переписку
+ * обычным сообщением. Повтор при стоящей просьбе ничего не меняет. Время просьбы ставит база.
+ */
+export async function requestCloseTx(actor: ClientActor, number: number, body?: string): Promise<string | null> {
+  return withActor(actor, async (tx) => {
+    const ticket = await lockTicket(tx, actor, number);
+    if (ticket.mergedIntoId) throw new HdtError('merged');
+    if (!CLOSE_REQUEST_STATUSES.includes(ticket.status)) throw new HdtError('transition_refused');
+    if (ticket.authorId !== actor.userId && actor.orgRole !== 'client_admin') throw new HdtError('forbidden');
+    if (ticket.closeRequestedOn) return null;
+    if (body) await addClientMessage(tx, actor, ticket, body);
+    await tx.update(tickets).set({ closeRequestedOn: new Date() }).where(eq(tickets.ticketId, ticket.ticketId));
+    await writeAudit(tx, { action: 'ticket.close_requested', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { status: ticket.status, withReason: Boolean(body) } });
+    await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'client_reply', actorUserId: actor.userId });
+    return ticket.ticketId;
   });
 }
 

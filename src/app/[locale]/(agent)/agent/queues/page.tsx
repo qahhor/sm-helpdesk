@@ -335,6 +335,12 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 <StatusLabel tone="orange">{t('queues.snoozeReturned')}</StatusLabel>
               </span>
             )}
+            {/* Клиент попросил закрыть (решение 0317): пометка до закрытия или нового сообщения клиента. */}
+            {row.closeRequested && (
+              <span data-close-requested className="mt-1 block">
+                <StatusLabel tone="blue">{t('queues.closeRequested')}</StatusLabel>
+              </span>
+            )}
           </>
         );
       case 'client':

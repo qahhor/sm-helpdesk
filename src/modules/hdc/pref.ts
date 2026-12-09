@@ -107,6 +107,8 @@ export const AUDIT_ACTIONS = [
   'ticket.created',
   'ticket.status_changed',
   'ticket.visibility_changed',
+  // Клиент попросил закрыть открытое обращение (решение 0317): статус и признак причины, без текста.
+  'ticket.close_requested',
   // Звонок привязан к обращению (веха C6, CH-47): направление и длительность, без номера.
   'ticket.call_added',
   // Смена режима обращения: живой чат и обычный (веха C3, CH-36, CH-40).

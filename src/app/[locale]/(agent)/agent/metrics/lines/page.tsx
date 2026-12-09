@@ -2,7 +2,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { Suspense } from 'react';
 import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
-import { type Breakdown, canReviewCsat, canSeeBreakdown, CSAT_REVIEW_MAX, getMetricsBreakdown, LOW_RATINGS_LIMIT, METRICS_REPORTS, METRICS_ROW_CAP } from '@/modules/hdt/api';
+import { type Breakdown, canReviewCsat, canSeeBreakdown, CSAT_REVIEW_MAX, getMetricsBreakdown, getSlaBreakdown, type SlaBreakdown, LOW_RATINGS_LIMIT, METRICS_REPORTS, METRICS_ROW_CAP } from '@/modules/hdt/api';
 import type { StaffContext } from '@/modules/hdc/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
@@ -52,13 +52,70 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
   const canReview = canReviewCsat(staff);
   const orgPages = pagesOf(firstParam(query.orgPages));
   const modulePages = pagesOf(firstParam(query.modulePages));
-  const [orgs, modules] =
+  const range = { period: period.preset, from: period.fromDay, to: period.toDay };
+  const [orgs, modules, slaLines, slaPeople] =
     canBreakdown && !empty
       ? await Promise.all([
-          getMetricsBreakdown(staff, { period: period.preset, from: period.fromDay, to: period.toDay, by: 'org', pages: orgPages, locale }),
-          getMetricsBreakdown(staff, { period: period.preset, from: period.fromDay, to: period.toDay, by: 'module', pages: modulePages, locale }),
+          getMetricsBreakdown(staff, { ...range, by: 'org', pages: orgPages, locale }),
+          getMetricsBreakdown(staff, { ...range, by: 'module', pages: modulePages, locale }),
+          getSlaBreakdown(staff, { ...range, by: 'queue' }),
+          getSlaBreakdown(staff, { ...range, by: 'assignee' }),
         ])
-      : [null, null];
+      : [null, null, null, null];
+
+  // Срез нарушений сроков (аудит удобства, С11; решение 0317): доля в срок и число нарушений по первому ответу и
+  // решению; число нарушений исполнителя ведёт в очередь "Срок нарушен" с отбором по нему.
+  const slaTable = (data: SlaBreakdown, kind: 'queue' | 'assignee') => {
+    const titleId = `metrics-sla-${kind}`;
+    const nameOf = (key: string | null, name: string | null) =>
+      kind === 'queue' ? (key && t.has(`metrics.lines.names.${key}`) ? t(`metrics.lines.names.${key}`) : (key ?? '')) : (name ?? (key ? t('metrics.breaches.unknownStaff') : t('metrics.breaches.noAssignee')));
+    const breached = (count: number, key: string | null) =>
+      kind === 'assignee' && count > 0 ? (
+        <Link href={`/agent/queues?queue=breached&assignee=${key ?? 'none'}`} className="text-link underline-offset-2 hover:underline" data-breached-link="">
+          {format.number(count)}
+        </Link>
+      ) : (
+        format.number(count)
+      );
+    return (
+      <Card className="overflow-x-auto" role="region" aria-labelledby={titleId} data-sla-breakdown={kind}>
+        <CardHeader>
+          <h2 id={titleId} className="text-base font-semibold">{t(kind === 'queue' ? 'metrics.breaches.linesTitle' : 'metrics.breaches.peopleTitle')}</h2>
+          <Explain label={t('metrics.explain')}>{t('metrics.breaches.hint')}</Explain>
+        </CardHeader>
+        {data.items.length === 0 ? (
+          <CardContent>
+            <p className="text-sm text-secondary-foreground">{t('metrics.breaches.empty')}</p>
+          </CardContent>
+        ) : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col" className={head}>{t(kind === 'queue' ? 'metrics.breaches.line' : 'metrics.breaches.assignee')}</th>
+                <th scope="col" className={head}>{t('metrics.breaches.created')}</th>
+                <th scope="col" className={head}>{t('metrics.breaches.firstResponse')}</th>
+                <th scope="col" className={head}>{t('metrics.breaches.firstResponseBreached')}</th>
+                <th scope="col" className={head}>{t('metrics.breaches.resolution')}</th>
+                <th scope="col" className={head}>{t('metrics.breaches.resolutionBreached')}</th>
+              </tr>
+            </thead>
+            <RowsLimit showAll={t('metrics.showAllRows', { count: data.items.length })}>
+              {data.items.map((item) => (
+                <tr key={item.key ?? 'none'} className="border-b border-border last:border-b-0" data-sla-row={item.key ?? 'none'}>
+                  <th scope="row" className={`${cell} text-start font-medium`}>{nameOf(item.key, item.name)}</th>
+                  <td className={numeric}>{format.number(item.created)}</td>
+                  <td className={numeric}>{share(item.firstResponse.percent)}</td>
+                  <td className={numeric}>{breached(item.firstResponse.breached, item.key)}</td>
+                  <td className={numeric}>{share(item.resolution.percent)}</td>
+                  <td className={numeric}>{breached(item.resolution.breached, item.key)}</td>
+                </tr>
+              ))}
+            </RowsLimit>
+          </table>
+        )}
+      </Card>
+    );
+  };
 
   const breakdownTable = (data: Breakdown, kind: 'org' | 'module', pages: number) => (
     <Card className="overflow-x-auto" id={`metrics-${kind}`} data-breakdown={kind}>
@@ -191,6 +248,8 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
             </CardContent>
           </Card>
 
+          {slaLines && slaTable(slaLines, 'queue')}
+          {slaPeople && slaTable(slaPeople, 'assignee')}
           {orgs && breakdownTable(orgs, 'org', orgPages)}
           {modules && breakdownTable(modules, 'module', modulePages)}
 

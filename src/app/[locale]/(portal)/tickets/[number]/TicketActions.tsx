@@ -1,6 +1,8 @@
+import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { Link } from '@/i18n/navigation';
 import { confirmAction, reopenAction, visibilityAction, watchAction } from './actions';
+import { CloseRequestDialog, type CloseRequestLabels } from './CloseRequestDialog';
 import { RateForm } from './RateForm';
 
 // Действия клиента по обращению (FR-TK-09 - FR-TK-12): видны только разрешённые (TicketView.can).
@@ -26,6 +28,10 @@ export type TicketActionLabels = {
   reasons: { value: string; label: string }[];
   /** Ошибки формы оценки по коду: score, reason, ошибки модуля обращений и invalid_input. */
   rateErrors: Record<string, string>;
+  /** "Вопрос больше не актуален" (решение 0317). */
+  closeRequest: CloseRequestLabels;
+  /** Пометка после просьбы закрыть. */
+  closeRequested: string;
 };
 
 export function TicketActions({
@@ -33,6 +39,7 @@ export function TicketActions({
   status,
   visibility,
   watching,
+  closeRequested,
   can,
   labels,
 }: {
@@ -40,13 +47,16 @@ export function TicketActions({
   status: string;
   visibility: string;
   watching: boolean;
-  can: { confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean };
+  closeRequested: boolean;
+  can: { confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean };
   labels: TicketActionLabels;
 }) {
   const hidden = <input type="hidden" name="number" value={number} />;
   const closed = status === 'closed';
   return (
     <div className="flex flex-col gap-4">
+      {/* Просьба закрыть стоит: статус прежний, закроет сотрудник (решение 0317). */}
+      {closeRequested && !closed && <Alert tone="info">{labels.closeRequested}</Alert>}
       {(can.confirm || can.reopen || can.changeVisibility || can.watch) && (
         <div className="flex flex-wrap gap-2">
           {can.confirm && (
@@ -85,6 +95,7 @@ export function TicketActions({
           )}
         </div>
       )}
+      {can.requestClose && <CloseRequestDialog number={number} labels={labels.closeRequest} />}
       {can.reopen && <p className="text-sm text-muted-foreground">{labels.reopenHint}</p>}
       {closed && !can.reopen && (
         <Link href={`/tickets/new?related=${number}`} className="self-start text-link underline underline-offset-2">

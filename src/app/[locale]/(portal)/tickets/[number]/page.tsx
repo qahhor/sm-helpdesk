@@ -349,6 +349,7 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
         status={ticket.status}
         visibility={ticket.visibility}
         watching={ticket.watching}
+        closeRequested={ticket.closeRequested}
         can={ticket.can}
         labels={{
           confirm: t('page.confirm'),
@@ -369,6 +370,16 @@ export default async function TicketPage({ params, searchParams }: TicketProps) 
           scores: ['1', '2', '3', '4', '5'].map((value) => ({ value, label: t(`page.rate.scores.${value}`) })),
           reasons: CSAT_REASONS.map((value) => ({ value, label: t(`page.rate.reasons.${value}`) })),
           rateErrors: Object.fromEntries(['score', 'reason', 'invalid_input', 'already_rated', 'rate_limited', 'transition_refused', 'forbidden'].map((code) => [code, t(`errors.${code}`)])),
+          closeRequest: {
+            open: t('page.closeRequest.open'),
+            title: t('page.closeRequest.title'),
+            text: t('page.closeRequest.text'),
+            reason: t('page.closeRequest.reason'),
+            submit: t('page.closeRequest.submit'),
+            cancel: t('page.closeRequest.cancel'),
+            close: t('page.closeRequest.close'),
+          },
+          closeRequested: t('page.closeRequest.pending'),
         }}
       />
 

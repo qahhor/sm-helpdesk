@@ -29,13 +29,16 @@ export type Range = { from: Date; to: Date; withoutProblems?: boolean };
 const noProblem = (range: Range): SQL | undefined => (range.withoutProblems ? isNull(tickets.knownProblemId) : undefined);
 const inPeriod = (range: Range): SQL => and(gte(tickets.createdOn, range.from), lt(tickets.createdOn, range.to), noProblem(range)) as SQL;
 
-/** Обращение решено: статус "Решено" или "Закрыто" с датой решения, не дубль. Открытое заново сюда не входит. */
-const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${tickets.resolvedOn} is not null and ${tickets.mergedIntoId} is null)`;
+/** Закрыто по просьбе клиента (итог withdrawn, решение 0317): это не решение, в "решено" и сроки решения не входит. */
+const WITHDRAWN = sql`${tickets.resolutionType} is not distinct from 'withdrawn'`;
+
+/** Обращение решено: статус "Решено" или "Закрыто" с датой решения, не дубль и не снято клиентом. Открытое заново сюда не входит. */
+const RESOLVED = sql`(${tickets.status} in ('resolved', 'closed') and ${tickets.resolvedOn} is not null and ${tickets.mergedIntoId} is null and not ${WITHDRAWN})`;
 
 const firstResponseDecided = (now: Date) =>
   sql`(${tickets.mergedIntoId} is null and (${tickets.firstRespondedOn} is not null or ${tickets.firstResponseBreachedOn} is not null or ${tickets.firstResponseDueOn} < ${now.toISOString()}::timestamptz))`;
 const resolutionDecided = (now: Date) =>
-  sql`(${tickets.mergedIntoId} is null and (${RESOLVED} or ${tickets.resolutionBreachedOn} is not null or (${tickets.resolutionDueOn} < ${now.toISOString()}::timestamptz and ${tickets.slaPausedOn} is null)))`;
+  sql`(${tickets.mergedIntoId} is null and not ${WITHDRAWN} and (${RESOLVED} or ${tickets.resolutionBreachedOn} is not null or (${tickets.resolutionDueOn} < ${now.toISOString()}::timestamptz and ${tickets.slaPausedOn} is null)))`;
 
 const count = (where?: SQL) => (where ? sql<number>`(count(*) filter (where ${where}))::int` : sql<number>`count(*)::int`);
 
@@ -156,9 +159,12 @@ export async function lineEventsTx(tx: Tx, ticketIds: readonly string[]): Promis
 
 export type BreakdownRow = Counters & { key: string | null };
 
-/** Срез периода по организациям или модулям (FR-MET-04): больше обращений выше, при равенстве по ключу. */
-export function breakdownTx(tx: Tx, range: Range, by: 'org' | 'module', now: Date, page: { limit: number; offset: number }): Promise<BreakdownRow[]> {
-  const column = by === 'org' ? tickets.orgId : tickets.moduleId;
+/**
+ * Срез периода по организациям или модулям (FR-MET-04): больше обращений выше, при равенстве по ключу. По текущей
+ * линии и текущему исполнителю (аудит удобства, С11; решение 0317) тот же счёт для среза нарушений сроков.
+ */
+export function breakdownTx(tx: Tx, range: Range, by: 'org' | 'module' | 'queue' | 'assignee', now: Date, page: { limit: number; offset: number }): Promise<BreakdownRow[]> {
+  const column = by === 'org' ? tickets.orgId : by === 'module' ? tickets.moduleId : by === 'queue' ? tickets.queue : tickets.assigneeId;
   return tx
     .select({ key: sql<string | null>`${column}`, ...counters(now) })
     .from(tickets)

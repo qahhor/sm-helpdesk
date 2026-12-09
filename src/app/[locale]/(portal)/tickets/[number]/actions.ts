@@ -10,6 +10,7 @@ import {
   rateTicket,
   reopenTicket,
   replyToTicket,
+  requestClose,
   setTicketVisibility,
   unwatchTicket,
   watchTicket,
@@ -60,6 +61,13 @@ export async function replyAction(_state: ReplyState, formData: FormData): Promi
 export async function confirmAction(formData: FormData): Promise<void> {
   const client = await requireClientActor();
   await run(formData, (number) => confirmResolution(client, number), 'confirmed');
+}
+
+/** "Вопрос больше не актуален" (решение 0317): просьба закрыть, необязательная причина уходит в переписку. */
+export async function requestCloseAction(formData: FormData): Promise<void> {
+  const client = await requireClientActor();
+  const body = String(formData.get('body') ?? '').trim();
+  await run(formData, (number) => requestClose(client, { number, ...(body ? { body } : {}) }), 'closeRequested');
 }
 
 export async function reopenAction(formData: FormData): Promise<void> {

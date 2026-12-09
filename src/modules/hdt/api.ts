@@ -7,7 +7,7 @@ import { isActiveModule, loadSlaConfig } from '@/modules/hdr/api';
 import { refreshSlaAfterClient } from './api/jobs';
 import { assistantOnClientReply, startAssistant } from './api/ai';
 import { thanksOnClientReply } from './api/ai-messages';
-import { confirmTx, rateTx, reopenDays, reopenTx, replyTx, unwatchTx, visibilityTx, watchTx } from './core/actions';
+import { canRequestClose, confirmTx, rateTx, reopenDays, reopenTx, replyTx, requestCloseTx, unwatchTx, visibilityTx, watchTx } from './core/actions';
 import { createTicketTx, listTicketRows, readTicket, ticketExists } from './core/tickets';
 import { returnChatToLive } from './core/chat';
 import { sentWithKeyTx } from './core/client-key';
@@ -72,6 +72,9 @@ export {
   exportMetrics,
   getMetrics,
   getMetricsBreakdown,
+  getSlaBreakdown,
+  type SlaBreakdown,
+  type SlaBreakdownItem,
   type LineRow,
   type LowRating,
   LOW_RATINGS_LIMIT,
@@ -143,6 +146,7 @@ export {
   saveFilter,
   setPriority,
   setStatus,
+  closeOnRequest,
   setTicketModule,
   setTicketType,
   snoozeTicket,
@@ -169,6 +173,7 @@ export {
   PILOT_METRICS,
   PRIORITIES,
   RESOLUTION_TYPES,
+  STAFF_RESOLUTION_TYPES,
   TICKET_SOURCES,
   TICKET_STATUSES,
   TICKET_TYPES,
@@ -371,7 +376,7 @@ export type MessageView = {
   aiPayload: AiPayload | null;
 };
 export type EventView = { kind: EventKind; actorType: AuthorType; payload: Record<string, unknown>; createdOn: Date };
-export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean };
+export type TicketActions = { reply: boolean; confirm: boolean; reopen: boolean; rate: boolean; changeVisibility: boolean; watch: boolean; requestClose: boolean };
 export type TicketView = {
   number: number;
   /** Обращение начато в онлайн-чате (C3): страница показывает полосу состояния чата и "печатает". */
@@ -397,6 +402,7 @@ export type TicketView = {
   /** Обращение завёл сотрудник по звонку клиента (FR-AG-08). */
   createdByStaff: boolean;
   csat: { score: number; reason: CsatReason | null; comment: string | null } | null;
+  closeRequested: boolean;
   attachments: AttachmentView[];
   messages: MessageView[];
   events: EventView[];
@@ -525,6 +531,8 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
     merged: ticket.mergedIntoId !== null,
     createdByStaff: ticket.source === 'staff',
     csat: ticket.csatScore !== null ? { score: ticket.csatScore, reason: ticket.csatReason, comment: ticket.csatComment } : null,
+    // Просьба закрыть стоит (решение 0317): страница показывает пометку вместо кнопки.
+    closeRequested: ticket.closeRequestedOn !== null,
     attachments: found.attachments.filter((a) => a.messageId === null).map(fileView),
     messages: found.messages.map((m) => ({
       messageId: m.messageId,
@@ -553,7 +561,9 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
       // оценивает только автор.
       confirm: ticket.status === 'resolved' && (isMine || ctx.actor.orgRole === 'client_admin'),
       reopen: ticket.mergedIntoId === null && (ticket.status === 'resolved' || (ticket.status === 'closed' && withinReopen(ticket.closedOn, days))),
-      rate: ticket.status === 'closed' && ticket.csatScore === null && isMine,
+      // Закрытое по просьбе клиента (итог withdrawn) не оценивается: оценивать нечего (решение 0317).
+      rate: ticket.status === 'closed' && ticket.csatScore === null && isMine && ticket.resolutionType !== 'withdrawn',
+      requestClose: canRequestClose(ticket, ctx.actor),
       changeVisibility: isMine || ctx.actor.orgRole === 'client_admin',
       watch: ticket.visibility === 'org' && !isMine,
     },
@@ -603,6 +613,16 @@ export async function confirmResolution(ctx: ClientActorContext, number: unknown
   await consumeAction(ctx);
   await confirmTx(ctx.actor, parsed);
   await wakeAutomation();
+}
+
+/**
+ * "Вопрос больше не актуален" (аудит удобства, К2; решение 0317): просьба закрыть открытое обращение, статус не
+ * меняется. Необязательная причина уходит в переписку. Автор и администратор клиента, общий предел действий.
+ */
+export async function requestClose(ctx: ClientActorContext, input: unknown): Promise<void> {
+  const data = parseInput(reopenInput, input);
+  await consumeAction(ctx);
+  if (await requestCloseTx(ctx.actor, data.number, data.body)) await wakeAutomation();
 }
 
 /** Открыть заново (FR-TK-12): решённое или закрытое в пределах срока из настройки. */

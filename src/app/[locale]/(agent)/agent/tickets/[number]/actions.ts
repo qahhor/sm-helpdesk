@@ -24,6 +24,7 @@ import {
   saveDraft,
   setPriority,
   setStatus,
+  closeOnRequest,
   setTicketModule,
   setTicketType,
   type SnoozePreset,
@@ -112,6 +113,11 @@ export async function takeAction(form: FormData): Promise<void> {
 
 export async function assignAction(form: FormData): Promise<void> {
   await run(form, (staff, number) => assignTicket(staff, { number, assigneeId: text(form, 'assigneeId') || null, seenVersion: text(form, 'seen') || undefined }), 'assigned');
+}
+
+/** Закрыть по просьбе клиента (решение 0317): разрешённые переходы до "Закрыто" с итогом "Вопрос снят клиентом". */
+export async function closeOnRequestAction(form: FormData): Promise<void> {
+  await run(form, (staff, number) => closeOnRequest(staff, { number, seenVersion: text(form, 'seen') || undefined }), 'closed_on_request');
 }
 
 export async function statusAction(form: FormData): Promise<void> {

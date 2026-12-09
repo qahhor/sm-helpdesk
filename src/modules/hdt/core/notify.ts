@@ -99,7 +99,7 @@ const STATUS_MAILS = new Set<TicketStatus>(['waiting_customer', 'in_development'
 const CLIENT_SETTINGS_PATH = '/settings';
 const STAFF_SETTINGS_PATH = '/agent/account';
 
-type TicketInfo = { number: number; title: string; locale: string; authorId: string; assigneeId: string | null; orgId: string; visibility: Visibility; csatScore: number | null; mode: TicketMode };
+type TicketInfo = { number: number; title: string; locale: string; authorId: string; assigneeId: string | null; orgId: string; visibility: Visibility; csatScore: number | null; mode: TicketMode; resolutionType: string | null };
 type Mail = Parameters<typeof enqueueTx>[1]['payload'];
 
 async function people(tx: Tx, ticketId: string, ticket: TicketInfo, actorUserId: string | null): Promise<string[]> {
@@ -133,6 +133,8 @@ function withRating(mail: Mail, ticket: TicketInfo): Mail {
   if (mail.template !== 'ticket_status' || mail.status !== 'closed' || mail.mergedInto !== undefined) return mail;
   // Обращение уже оценено (закрыто, оценено, открыто снова и закрыто): вторая оценка не ставится, ссылки не нужны.
   if (ticket.csatScore !== null) return mail;
+  // Закрыто по просьбе клиента (решение 0317): оценивать нечего, ссылки нет.
+  if (ticket.resolutionType === 'withdrawn') return mail;
   // Ключ подписи общий с адресами ответа. Не задан: письмо уходит без ссылок, оценка остаётся на странице обращения.
   const cfg = replyConfig();
   return cfg ? { ...mail, rateUrl: `/rate?t=${csatToken(ticket.number, ticket.authorId, cfg.secret)}` } : mail;
@@ -263,6 +265,7 @@ export async function notifyTicketTx(tx: Tx, e: TicketNotice): Promise<void> {
         orgId: tickets.orgId,
         visibility: tickets.visibility,
         csatScore: tickets.csatScore,
+        resolutionType: tickets.resolutionType,
         mode: tickets.mode,
       })
       .from(tickets)

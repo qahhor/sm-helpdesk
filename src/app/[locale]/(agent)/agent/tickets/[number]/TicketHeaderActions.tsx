@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
-import { RESOLUTION_TYPES, TRANSFER_REASONS } from '@/modules/hdt/api';
+import { STAFF_RESOLUTION_TYPES, TRANSFER_REASONS } from '@/modules/hdt/api';
 import { Button } from '@/ui/components/button';
 import { DisclosureMenu } from '@/ui/components/DisclosureMenu';
 import { Input } from '@/ui/components/input';
@@ -71,7 +71,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
         <option value="" disabled>
           {t('ticket.controls.resolutionHint')}
         </option>
-        {RESOLUTION_TYPES.map((type) => (
+        {STAFF_RESOLUTION_TYPES.map((type) => (
           <option key={type} value={type}>
             {t(`ticket.controls.resolutions.${type}`)}
           </option>

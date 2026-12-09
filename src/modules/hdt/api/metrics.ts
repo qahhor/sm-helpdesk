@@ -314,6 +314,41 @@ export async function getMetricsBreakdown(ctx: StaffContext, input: unknown, now
   return { period, pages, ...found };
 }
 
+// --- Срез нарушений сроков по линиям и исполнителям (аудит удобства, С11; план UX4, решение 0317) ---
+
+/** Сколько строк среза нарушений читается: линий три, исполнителей столько, сколько сотрудников. */
+const SLA_BREAKDOWN_MAX = 500;
+
+export type SlaShare = { total: number; breached: number; percent: number | null };
+export type SlaBreakdownItem = { key: string | null; name: string | null; created: number; firstResponse: SlaShare; resolution: SlaShare };
+export type SlaBreakdown = { period: Period; items: SlaBreakdownItem[] };
+
+const slaBreakdownInput = periodInput.extend({ by: z.enum(['queue', 'assignee']) });
+
+/**
+ * Сроки по текущей линии или текущему исполнителю за период: доля в срок и число нарушений по первому ответу и по
+ * решению, счёт тот же, что у обзора. Больше нарушений выше, при равенстве больше обращений. Видят те же, кто видит
+ * срез по организациям (решение 14 плана M8). Линия и исполнитель текущие, а не на момент нарушения (решение 0317).
+ */
+export async function getSlaBreakdown(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<SlaBreakdown> {
+  if (!canSeeBreakdown(ctx)) throw new HdtError('forbidden');
+  const data = parseInput(slaBreakdownInput, input ?? {});
+  const { period } = await resolvePeriod(ctx, data, now);
+  const rows = await withActor(ctx.actor, (tx) => breakdownTx(tx, { from: period.from, to: period.to }, data.by, now, { limit: SLA_BREAKDOWN_MAX, offset: 0 }));
+  const names = data.by === 'assignee' ? await namesOf(ctx.actor, rows.flatMap((row) => (row.key ? [row.key] : []))) : null;
+  const share = (total: number, ok: number): SlaShare => ({ total, breached: total - ok, percent: percent(ok, total) });
+  const items = rows.map((row) => ({
+    key: row.key,
+    name: row.key && names ? (names.get(row.key) ?? null) : null,
+    created: row.created,
+    firstResponse: share(row.firstResponseTotal, row.firstResponseOk),
+    resolution: share(row.resolutionTotal, row.resolutionOk),
+  }));
+  const breaches = (item: SlaBreakdownItem) => item.firstResponse.breached + item.resolution.breached;
+  items.sort((a, b) => breaches(b) - breaches(a) || b.created - a.created || String(a.key).localeCompare(String(b.key)));
+  return { period, items };
+}
+
 const reviewInput = z.object({ number: numberInput, note: z.string().overwrite(cleanUserText).trim().min(1).max(CSAT_REVIEW_MAX) });
 
 /** Заметка о разборе низкой оценки (FR-MET-07): Customer Care и администратор, только к оценке от 1 до 3. */

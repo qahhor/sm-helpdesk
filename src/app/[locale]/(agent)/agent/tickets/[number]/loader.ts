@@ -14,7 +14,7 @@ import { isLocale } from '@/i18n/locales';
 // данных и права отдельно от разметки.
 
 /** Коды "сделано" в адресе страницы после действия. */
-export const DONE = ['taken', 'assigned', 'status', 'priority', 'type', 'module', 'snoozed', 'sent', 'noted', 'transferred', 'returned', 'merged', 'created', 'invited', 'tagged', 'untagged', 'dev_sent', 'dev_unlinked', 'dev_status', 'triaged', 'flagged', 'translating', 'problem_linked', 'problem_unlinked', 'code_requested'] as const;
+export const DONE = ['taken', 'assigned', 'status', 'priority', 'type', 'module', 'snoozed', 'sent', 'noted', 'transferred', 'returned', 'merged', 'created', 'invited', 'tagged', 'untagged', 'dev_sent', 'dev_unlinked', 'dev_status', 'triaged', 'flagged', 'translating', 'problem_linked', 'problem_unlinked', 'code_requested', 'closed_on_request'] as const;
 /** Отказы действий знаний из кода (веха M8c): код ошибки модуля hda с приставкой code_. */
 const CODE_ERROR_CODES = ['code_not_found', 'code_forbidden', 'code_ai_disabled', 'code_invalid_input'] as const;
 

@@ -249,7 +249,10 @@ export const PICKUP_SETTING = 'lines.pickup_minutes';
 /** Из каких статусов первая линия передаёт обращение на вторую. */
 export const TRANSFERABLE_STATUSES: readonly TicketStatus[] = ['new', 'in_progress', 'waiting_customer'];
 
-export const RESOLUTION_TYPES = ['solved', 'workaround', 'not_reproducible', 'duplicate', 'by_design', 'fixed_in_version'] as const;
+/** Итоги, которые сотрудник выбирает сам при "Решено". */
+export const STAFF_RESOLUTION_TYPES = ['solved', 'workaround', 'not_reproducible', 'duplicate', 'by_design', 'fixed_in_version'] as const;
+/** Все итоги: withdrawn ("Вопрос снят клиентом") ставит только закрытие по просьбе клиента (решение 0317). */
+export const RESOLUTION_TYPES = [...STAFF_RESOLUTION_TYPES, 'withdrawn'] as const;
 export type ResolutionType = (typeof RESOLUTION_TYPES)[number];
 
 /** Дальше этого обращение не откладывается: отложение не заменяет закрытие. */

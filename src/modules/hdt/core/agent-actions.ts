@@ -212,6 +212,31 @@ export async function setStatusTx(
   });
 }
 
+/**
+ * Закрыть по просьбе клиента (аудит удобства, К2; решение 0317). Разрешённые переходы 7.2 по порядку, каждый своей
+ * записью строки, событием и журналом: из "Нового" и "Ждём вашего ответа" через "В работе", затем "Решено" с итогом
+ * "Вопрос снят клиентом", затем "Закрыто". Без просьбы клиента: transition_refused.
+ */
+export async function closeOnRequestTx(actor: StaffActor, number: number, seen?: Date): Promise<void> {
+  assertCanWrite(actor);
+  await withActorForTicket(actor, { number }, async (tx) => {
+    const ticket = await lockAgentTicket(tx, number);
+    await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
+    if (ticket.mergedIntoId) throw new HdtError('merged');
+    const [request] = await tx.select({ on: tickets.closeRequestedOn }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId));
+    if (!request?.on) throw new HdtError('transition_refused');
+    const before: Partial<Record<TicketStatus, TicketStatus[]>> = { new: ['in_progress'], waiting_customer: ['in_progress'], in_progress: [], in_development: [] };
+    const lead = before[ticket.status];
+    if (!lead) throw new HdtError('transition_refused');
+    for (const step of [...lead, 'resolved', 'closed'] as TicketStatus[]) {
+      await changeStatusTx(tx, actor, ticket, step, step === 'resolved' ? { resolution: 'withdrawn' } : {});
+      // Каждый шаг отдельной записью: страж базы проверяет переход из прежнего статуса строки.
+      await flushTicketTx(tx, ticket);
+    }
+    await notifyTicketTx(tx, { ticketId: ticket.ticketId, kind: 'status', actorUserId: actor.userId, to: 'closed' });
+  });
+}
+
 /** Приоритет с причиной (FR-SLA-03): подтверждён, сроки пересчитаны от создания. Тот же приоритет: подтверждение. */
 export async function setPriorityTx(actor: StaffActor, number: number, priority: Priority, reason: string, seen?: Date, opts: { byRule?: boolean } = {}): Promise<void> {
   assertCanWrite(actor);

@@ -489,6 +489,16 @@
         "live": {
           "fresh": "There is something new in your request.",
           "refresh": "Show"
+        },
+        "closeRequest": {
+          "open": "No longer needed",
+          "title": "Ask to close the request?",
+          "text": "A support agent will see the request and close it. Until then you can write if the question comes back.",
+          "reason": "What changed (optional)",
+          "submit": "Ask to close",
+          "cancel": "Cancel",
+          "close": "Close the window",
+          "pending": "You asked to close this request. An agent will close it; a new message cancels the request."
         }
       },
       "files": {
@@ -1730,7 +1740,8 @@
             "problem_unlinked": "Request unlinked from a known problem",
             "knowledge_marked": "Marked: answer was already in the knowledge base",
             "knowledge_unmarked": "Mark \"answer was already in the knowledge base\" removed",
-            "call_added": "Call linked to a request"
+            "call_added": "Call linked to a request",
+            "close_requested": "The client asked to close the request"
           },
           "attachment": {
             "infected": "Infected file found",
@@ -3708,7 +3719,8 @@
         "breached": "Overdue: {count}",
         "unassigned": "Unassigned: {count}"
       },
-      "emptyFiltered": "No tickets match these filters. Reset the filters or choose other values."
+      "emptyFiltered": "No tickets match these filters. Reset the filters or choose other values.",
+      "closeRequested": "Asks to close"
     },
     "ticket": {
       "files": "Files",
@@ -3895,7 +3907,8 @@
           "not_reproducible": "Not reproducible",
           "duplicate": "Duplicate",
           "by_design": "By design",
-          "fixed_in_version": "Fixed in version"
+          "fixed_in_version": "Fixed in version",
+          "withdrawn": "Withdrawn by the client"
         },
         "done": {
           "taken": "The ticket is yours",
@@ -3922,7 +3935,8 @@
           "translating": "The translation is being prepared.",
           "problem_linked": "The request is linked to the known problem",
           "problem_unlinked": "The request is unlinked from the known problem",
-          "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member."
+          "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member.",
+          "closed_on_request": "The request is closed at the client request."
         },
         "errors": {
           "forbidden": "Your role does not allow this action.",
@@ -4354,6 +4368,10 @@
         "platform": "Platform",
         "errorCode": "Error code",
         "errorText": "Error text"
+      },
+      "closeRequest": {
+        "text": "The client asks to close the request ({time}).",
+        "close": "Close at client request"
       }
     },
     "playbooks": {
@@ -4862,6 +4880,21 @@
         "ai": "AI and Tez",
         "knowledge": "Knowledge base",
         "pilot": "Pilot"
+      },
+      "breaches": {
+        "linesTitle": "Deadlines by line",
+        "peopleTitle": "Deadlines by assignee",
+        "hint": "Requests of the period by their current line and current assignee, not at the time of the breach. The share in time is counted as in the overview; requests closed at the client request are not counted for resolution.",
+        "empty": "No requests with a known deadline outcome in this period.",
+        "line": "Line",
+        "assignee": "Assignee",
+        "created": "Requests",
+        "firstResponse": "First response in time",
+        "firstResponseBreached": "First response breached",
+        "resolution": "Resolution in time",
+        "resolutionBreached": "Resolution breached",
+        "unknownStaff": "Staff member",
+        "noAssignee": "No assignee"
       }
     },
     "solutions": {

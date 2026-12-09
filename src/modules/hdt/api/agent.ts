@@ -26,9 +26,9 @@ import { timelineLimit } from '../core/timeline';
 import { type ChannelIcon, channelIconOf } from '../channel-icon';
 
 export type { ChannelIcon } from '../channel-icon';
-import { assertCanWrite, assignTx, setModuleTx, setPriorityTx, setStatusTx, setTypeTx, snoozeTx, takeTx } from '../core/agent-actions';
+import { assertCanWrite, assignTx, closeOnRequestTx, setModuleTx, setPriorityTx, setStatusTx, setTypeTx, snoozeTx, takeTx } from '../core/agent-actions';
 import { HdtError, isHdtError } from '../error';
-import { assignInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput } from '../input';
+import { assignInput, closeOnRequestInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput } from '../input';
 import { type AiHandoffReason, type AuthorType, CHANNEL_SOURCES, type EventKind, type Impact, INLINE_IMAGE_TYPES, type Priority, type Queue, type ScanStatus, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { workingMinutesBetween } from '../sla';
 import { parseNumber, parseSearch, rejectReasonOf } from '../util';
@@ -62,6 +62,8 @@ export type QueueRow = {
   clientWaitingSince: Date | null;
   /** Причина передачи помощником: показывается в очереди "После AI" (FR-AG-19). */
   aiHandoffReason: AiHandoffReason | null;
+  /** Клиент попросил закрыть (решение 0317): пометка в строке очереди. */
+  closeRequested: boolean;
   /** Теги обращения в порядке постановки (FR-AUTO-13). Клиенту не показываются нигде. */
   tags: Tag[];
 };
@@ -151,6 +153,7 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
         snoozeReturned: row.snoozeReturnedOn !== null && row.status !== 'resolved' && row.status !== 'closed',
         clientWaitingSince: row.clientWaitingSince,
         aiHandoffReason: row.aiHandoffReason,
+        closeRequested: row.closeRequestedOn !== null,
         tags: row.tags,
       };
     }),
@@ -258,6 +261,8 @@ export type AgentTicketView = {
   org: OrgSummary | null;
   sla: { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; firstRespondedOn: Date | null; pausedSince: Date | null; phase: SlaPhase; minutesLeft: number | null; overdue: boolean };
   context: unknown;
+  /** Клиент попросил закрыть (решение 0317): баннер с кнопкой "Закрыть по просьбе клиента". */
+  closeRequestedOn: Date | null;
   resolutionType: string | null;
   resolvedVersion: string | null;
   snoozedUntil: Date | null;
@@ -398,6 +403,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
       overdue: dueOn !== null && dueOn.getTime() <= now.getTime(),
     },
     context: ticket.context,
+    closeRequestedOn: ticket.closeRequestedOn,
     resolutionType: ticket.resolutionType,
     resolvedVersion: ticket.resolvedVersion,
     snoozedUntil: ticket.snoozedUntil && ticket.snoozedUntil.getTime() > now.getTime() ? ticket.snoozedUntil : null,
@@ -472,6 +478,15 @@ export async function setStatus(ctx: StaffContext, input: unknown, opts: StaffAc
     seen: data.seenVersion ? new Date(data.seenVersion) : undefined,
     byRule: opts.byMacro === true,
   });
+  await wakeOutbox();
+  await wakeAutomation();
+}
+
+/** Закрыть по просьбе клиента (решение 0317): разрешённые переходы до "Закрыто" с итогом "Вопрос снят клиентом". */
+export async function closeOnRequest(ctx: StaffContext, input: unknown): Promise<void> {
+  assertCanWrite(ctx.actor);
+  const data = parseInput(closeOnRequestInput, input);
+  await closeOnRequestTx(ctx.actor, data.number, data.seenVersion ? new Date(data.seenVersion) : undefined);
   await wakeOutbox();
   await wakeAutomation();
 }

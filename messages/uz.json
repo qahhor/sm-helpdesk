@@ -489,6 +489,16 @@
         "live": {
           "fresh": "Murojaatda yangilik bor.",
           "refresh": "Kõrsatiş"
+        },
+        "closeRequest": {
+          "open": "Savol endi dolzarb emas",
+          "title": "Murojaatni yopişni sõraysizmi?",
+          "text": "Qõllab-quvvatlaş xodimi sõrovni kõradi va murojaatni yopadi. U yopilgunça savol qaytsa, yozişingiz mumkin.",
+          "reason": "Nima õzgardi (ixtiyoriy)",
+          "submit": "Yopişni sõraş",
+          "cancel": "Bekor qiliş",
+          "close": "Oynani yopiş",
+          "pending": "Siz murojaatni yopişni sõradingiz. Xodim uni yopadi, yangi xabar esa sõrovni bekor qiladi."
         }
       },
       "files": {
@@ -1730,7 +1740,8 @@
             "problem_unlinked": "Murojaat ma'lum muammodan uzilgan",
             "knowledge_marked": "Belgilandi: javob bilimlarda allaqaçon bor edi",
             "knowledge_unmarked": "\"Javob bilimlarda allaqaçon bor edi\" belgisi olib taşlandi",
-            "call_added": "Qõnğiroq murojaatga boğlandi"
+            "call_added": "Qõnğiroq murojaatga boğlandi",
+            "close_requested": "Mijoz murojaatni yopişni sõradi"
           },
           "attachment": {
             "infected": "Zararlangan fayl topildi",
@@ -3708,7 +3719,8 @@
         "breached": "Muddati õtgan: {count}",
         "unassigned": "Ijroçisiz: {count}"
       },
-      "emptyFiltered": "Tanlangan saralaş bõyiça murojaat yõq. Filtrlarni tozalang yoki boşqa qiymatlarni tanlang."
+      "emptyFiltered": "Tanlangan saralaş bõyiça murojaat yõq. Filtrlarni tozalang yoki boşqa qiymatlarni tanlang.",
+      "closeRequested": "Yopişni sõraydi"
     },
     "ticket": {
       "files": "Fayllar",
@@ -3895,7 +3907,8 @@
           "not_reproducible": "Takrorlanmaydi",
           "duplicate": "Takroriy murojaat",
           "by_design": "Şunday õylangan",
-          "fixed_in_version": "Versiyada tuzatildi"
+          "fixed_in_version": "Versiyada tuzatildi",
+          "withdrawn": "Mijoz savolni olib taşladi"
         },
         "done": {
           "taken": "Murojaat sizda",
@@ -3922,7 +3935,8 @@
           "translating": "Tarjima tayyorlanmoqda.",
           "problem_linked": "Murojaat ma'lum muammoga boğlandi",
           "problem_unlinked": "Murojaat ma'lum muammodan uzildi",
-          "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi."
+          "code_requested": "Kod bõyiça tahlil sõraldi. Javob AI-xodimning içki eslatmasi bõlib keladi.",
+          "closed_on_request": "Murojaat mijoz sõrovi bilan yopildi."
         },
         "errors": {
           "forbidden": "Rolingiz bu amalga ruxsat bermaydi.",
@@ -4354,6 +4368,10 @@
         "platform": "Platforma",
         "errorCode": "Xato kodi",
         "errorText": "Xato matni"
+      },
+      "closeRequest": {
+        "text": "Mijoz murojaatni yopişni sõraydi ({time}).",
+        "close": "Mijoz sõrovi bilan yopiş"
       }
     },
     "playbooks": {
@@ -4862,6 +4880,21 @@
         "ai": "AI va Tez",
         "knowledge": "Bilimlar bazasi",
         "pilot": "Pilot"
+      },
+      "breaches": {
+        "linesTitle": "Liniyalar bõyiça muddatlar",
+        "peopleTitle": "Ijroçilar bõyiça muddatlar",
+        "hint": "Davr murojaatlari buzilgan paytdagi emas, hozirgi liniya va hozirgi ijroçi bõyiça. Muddatda uluşi şarhdagidek hisoblanadi; mijoz sõrovi bilan yopilganlar hal qiliş muddatiga kirmaydi.",
+        "empty": "Bu davrda muddat natijasi ma'lum murojaatlar yõq.",
+        "line": "Liniya",
+        "assignee": "Ijroçi",
+        "created": "Murojaatlar",
+        "firstResponse": "Birinçi javob muddatida",
+        "firstResponseBreached": "Birinçi javob buzilgan",
+        "resolution": "Hal qiliş muddatida",
+        "resolutionBreached": "Hal qiliş buzilgan",
+        "unknownStaff": "Xodim",
+        "noAssignee": "Ijroçisiz"
       }
     },
     "solutions": {

@@ -12,6 +12,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { Alert } from '@/ui/components/alert';
+import { Button } from '@/ui/components/button';
 import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -19,7 +20,7 @@ import { InfoList } from '@/ui/components/InfoList';
 import { Skeleton } from '@/ui/components/skeleton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptOf, priorityText } from '@/ui/ticket-status';
-import { assignAction, moduleAction, priorityAction, typeAction } from './actions';
+import { assignAction, closeOnRequestAction, moduleAction, priorityAction, typeAction } from './actions';
 import { AiBlock } from './AiBlock';
 import { AutoSaveSelect, type FieldLabels } from './AutoSaveSelect';
 import { Composer } from './Composer';
@@ -346,6 +347,21 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             </FocusNotice>
           ) : (
             done && <Alert tone="success">{t(`ticket.controls.done.${done}`)}</Alert>
+          )}
+          {/* Клиент попросил закрыть (решение 0317): статус прежний, закрытие разрешёнными переходами одной кнопкой. */}
+          {ticket.closeRequestedOn && ticket.status !== 'closed' && (
+            <div data-close-request="" className="flex flex-col gap-2 rounded-card border border-border bg-card-soft p-3 tablet:flex-row tablet:items-center tablet:justify-between">
+              <p className="text-sm">{t('ticket.closeRequest.text', { time: when(ticket.closeRequestedOn) })}</p>
+              {canWrite && (
+                <form action={closeOnRequestAction}>
+                  <input type="hidden" name="number" value={ticket.number} />
+                  <input type="hidden" name="seen" value={ticket.version} />
+                  <Button type="submit" variant="secondary">
+                    {t('ticket.closeRequest.close')}
+                  </Button>
+                </form>
+              )}
+            </div>
           )}
           {error && (
             <Alert tone="danger">

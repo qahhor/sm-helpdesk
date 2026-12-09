@@ -1530,7 +1530,7 @@
         "confirmRoleAdmin": "A portal administrator manages staff, settings, channels and Smartup servers.",
         "confirmRole": "Change role",
         "resend": "Send again",
-        "resendFor": "Send the invitation for {email} again",
+        "resendFor": "Send again: invitation for {email}",
         "revoke": "Revoke",
         "revokeFor": "Revoke the invitation for {email}",
         "confirmRevokeTitle": "Revoke the invitation for {email}?",

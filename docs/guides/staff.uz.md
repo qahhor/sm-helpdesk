@@ -11,7 +11,7 @@ Smartup Hub iş joyi portal manzilida, `/agent` bõlimida oçiladi. Huquqlar rol
 3. Birinçi kirişda portal «Ikkinçi omilni ulang» ni kõrsatadi: QR-kodni kodlar ilovasi (Google Authenticator, Aegis yoki boşqa) bilan skanerlang, «Ilovadagi kod» ni kiriting va «Tasdiqlaş» ni bosing.
 4. Keyin har bir kiriş parol va ilovadagi kod bilan bõladi. Seans 12 soat yaşaydi va uzaytirilmaydi. Beş marta notõğri koddan keyin tekşiruv 15 daqiqaga yopiladi.
 
-Parolni almaştiriş: foydalanuvçi menyusi, «Seanslar», «Parol» bloki, «Parolni õzgartiriş» tugmasi. Almaştirişdan keyin barça seanslar tugaydi, qaytadan kiring. Kodlar bor telefon yõqolsa: administrator kirişni tiklaydi, siz yangi havola olasiz.
+Parolni almaştiriş: foydalanuvçi menyusi, «Mening profilim», «Parol» bloki, «Parolni õzgartiriş» tugmasi. Almaştirişdan keyin barça seanslar tugaydi, qaytadan kiring. Kodlar bor telefon yõqolsa: administrator kirişni tiklaydi, siz yangi havola olasiz.
 
 ## 2. Navbatlar
 
@@ -110,13 +110,15 @@ Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «B�
 |---|---|
 | «Xodimlar» | «Xodimni taklif qiliş», rol, liniya rahbari, bloklaş va kirişni tiklaş |
 | «Smartup serverlari» | Mijozlar kiradigan serverlar va vidjet sozlamalari |
-| «Muddatlar va iş vaqti» | Ustuvorlik bõyiça muddatlar, hafta jadvali, bayramlar |
+| «Muddatlar va iş vaqti» | Ustuvorlik bõyiça muddatlar bitta «Muddatlarni saqlaş» tugmasi bilan va saqlaşdan oldin muddatlarni tekşiriş, vaqt mintaqasi va hafta jadvali, bayramlar va alohida kunlar, ikkinçi liniya muddati, eslatma va avtomatik yopiş muddatlari |
 | «Javob şablonlari» | Uç tildagi şablonlar: «Şablon qõşiş» |
 | «Teglar» | Teg nomlari va ranglari |
-| «Bildirişnomalar va poçta» | Qõllab-quvvatlaş manzillari, navbatçilar, navbatçilar boti |
+| «Bildirişnomalar va poçta» | Qõllab-quvvatlaş manzillari, navbatçilar, navbatçilar boti, spam |
 | «Vebhuklar» | Murojaat hodisalari uçun manzillar |
-| «Yeçimlar» | Yeçimlar havola qilişi mumkin bõlgan domenlar |
+| «Yeçimlar» | Yeçimlardagi havolalar uçun domenlar, AI çaqiruvlari limiti, Smartup versiyasi, AI yordamida maqolalar |
 | «Audit jurnali» | Kim, nimani va qaçon õzgartirgan |
+
+Bayramlar va alohida kunlar yillar bõyiça rõyxat qilib kiritiladi, bir qator - bir kun. Bayram: sana va nomi, masalan `2027-03-21 Navrõz`. Iş kuniga aylangan dam oliş yoki qisqartirilgan kun: sana, iş soatlari va nomi, masalan `2027-03-07 09:00-17:00 Kõçiriş`. «Muddatlarni tekşiriş» blokida murojaat sanasi va vaqtini tanlang va saqlaşdan oldin maydonlardagi qiymatlar bõyiça uning muddatlarini kõrasiz. Birinçi javob hal qiliş muddatidan keyin bõla olmaydi: portal maydon yonida xato kõrsatadi. Har qanday sozlamalar bõlimi buyruqlar palitrasidan ham oçiladi (Ctrl+K): uning nomini yozing.
 
 Pilotning boşlanğiç ma'lumotnomalari (modullar, bayramlar, şablonlar, yõriqnomalar, xodimlar) serverda `hub seed:pilot` buyruği bilan yuklanadi: `docs/runbooks/launch.md` ga qarang.
 

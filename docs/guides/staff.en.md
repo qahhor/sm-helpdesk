@@ -9,7 +9,7 @@ The Smartup Hub workspace opens at the portal address, section `/agent`. Button 
 3. On the first sign-in the portal shows «Set up the second factor»: scan the QR code with an authenticator app (Google Authenticator, Aegis or another), enter «Code from the app» and press «Confirm».
 4. After that every sign-in takes the password and a code from the app. A session lasts 12 hours and is not extended. After five wrong codes the check closes for 15 minutes.
 
-To change the password: user menu, «Sessions», block «Password», button «Change password». After the change all sessions end, sign in again. Lost the phone with codes: the administrator resets your access and you get a new link.
+To change the password: user menu, «My profile», block «Password», button «Change password». After the change all sessions end, sign in again. Lost the phone with codes: the administrator resets your access and you get a new link.
 
 ## 2. Queues
 
@@ -108,13 +108,15 @@ The «Settings» gear on the right of the top bar (on a narrow screen, the «Set
 |---|---|
 | «Staff» | «Invite a staff member», role, line lead, blocking and access reset |
 | «Smartup servers» | Servers clients sign in through, and widget settings |
-| «Targets and working hours» | Deadlines by priority, the weekly schedule, holidays |
+| «Targets and working hours» | Deadlines by priority with one «Save deadlines» button and a deadline check before saving, the time zone and weekly schedule, holidays and special days, the second line pickup time, reminder and auto-close deadlines |
 | «Reply templates» | Templates in three languages: «Add template» |
 | «Tags» | Tag names and colors |
-| «Notifications and email» | Support addresses, on-call staff, the on-call bot |
+| «Notifications and email» | Support addresses, on-call staff, the on-call bot, spam |
 | «Webhooks» | Addresses for request events |
-| «Solutions» | Domains solutions may link to |
+| «Solutions» | Domains solutions may link to, the AI call limit, the Smartup version, articles drafted with AI |
 | «Audit log» | Who changed what and when |
+
+Holidays and special days are entered as a list per year, one line per day. Holiday: date and name, for example `2027-03-21 Navruz`. Working weekend or short day: date, working hours and name, for example `2027-03-07 09:00-17:00 Swap`. In the «Deadline check» block pick the date and time of a request to see its deadlines with the values in the fields, before saving. The first response cannot be later than the resolution time: the portal shows an error at the field. Any settings section also opens from the command palette (Ctrl+K): type its name.
 
 The pilot reference data (modules, holidays, templates, playbooks, staff) is loaded on the server with `hub seed:pilot`: see `docs/runbooks/launch.md`.
 

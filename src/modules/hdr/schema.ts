@@ -48,9 +48,10 @@ export const businessCalendars = pgTable('hdr_business_calendars', {
     .array()
     .notNull()
     .default(sql`'{}'`),
+  ...stampColumns,
+  // Миграция 0302 добавила колонки в конец таблицы: порядок как в базе (проверка schema-drift).
   specialDays: jsonb('special_days').$type<SpecialDays>().notNull().default({}),
   dayNames: jsonb('day_names').$type<DayNames>().notNull().default({}),
-  ...stampColumns,
 });
 
 export const slaPolicies = pgTable('hdr_sla_policies', {

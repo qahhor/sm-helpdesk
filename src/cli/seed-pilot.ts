@@ -85,9 +85,10 @@ export async function runSeedPilot(ctx: StaffContext, content: string, opts: { d
   // В сухом прогоне нового модуля ещё нет: его записи считаются новыми.
   const idOf = (code: string | null) => (code === null ? null : (ids.get(code) ?? `new:${code}`));
 
-  // Сроки и календарь: только то, что задано в файле. Остальное остаётся значениями из кода.
-  const sla = await loadSlaConfig(ctx.actor);
-  if (file.holidays) {
+  // Сроки и календарь: только то, что задано в файле. Остальное остаётся значениями из кода. Без этих разделов в файле
+  // календарь не читается вовсе.
+  const sla = file.holidays || file.sla ? await loadSlaConfig(ctx.actor) : null;
+  if (file.holidays && sla) {
     const c = counter();
     for (const year of file.holidays) {
       const current = sla.calendar.holidays.filter((date) => date.startsWith(`${year.year}-`)).sort();
@@ -101,7 +102,7 @@ export async function runSeedPilot(ctx: StaffContext, content: string, opts: { d
     changes += c.created + c.changed;
     lines.push(line('Праздники (годы)', c));
   }
-  if (file.sla?.policies) {
+  if (file.sla?.policies && sla) {
     const c = counter();
     for (const policy of file.sla.policies) {
       const { priority, ...wanted } = policy;
@@ -116,7 +117,7 @@ export async function runSeedPilot(ctx: StaffContext, content: string, opts: { d
     changes += c.changed;
     lines.push(line('Сроки SLA', c));
   }
-  if (file.sla?.calendar) {
+  if (file.sla?.calendar && sla) {
     const c = counter();
     if (same({ timeZone: sla.calendar.timeZone, week: sla.calendar.week }, file.sla.calendar)) c.same++;
     else {

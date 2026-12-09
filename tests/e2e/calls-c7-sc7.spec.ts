@@ -85,5 +85,9 @@ test('SC7: пропущенный с неизвестного номера, об
     .toEqual({ status: 'ended', ticket_id: ticket!.ticket_id });
   await page.reload();
   await expect(main.getByText('исходящий звонок, 1 мин 5 с')).toBeVisible({ timeout: 15_000 });
+  // Завершённый звонок из обращения без итога держит карточку звонка у сотрудника 30 минут (CH-46): у care она
+  // появлялась во всех параллельных тестах этой роли и мешала им (полная проверка UX3, 09.12.2026). Итог закрывает
+  // карточку, как у сотрудника после разговора.
+  await dbRows(`update hdh_calls set summary = 'Проверка SC7' where call_id = $1 or external_call_id = $2`, [callId, outgoing]);
   await context.close();
 });

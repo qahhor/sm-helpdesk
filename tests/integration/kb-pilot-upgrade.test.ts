@@ -37,10 +37,16 @@ const upTo = async (prefix: string): Promise<void> => {
 };
 const rows = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => (await pools.root.query(sql, params)).rows as T[];
 
-/** Файл начальных данных из примера. Раздел решений пишет код вехи K1 в новые колонки: до миграций он не запускается. */
+/**
+ * Файл начальных данных из примера. Раздел решений пишет код вехи K1 в новые колонки: до миграций он не запускается.
+ * Праздники тоже: календарь новый код читает и пишет вместе с особыми днями (миграция 0302, решение 0316).
+ */
 function seedFile(withSolutions: boolean): string {
   const file = JSON.parse(readFileSync('docs/pilot/seed.example.json', 'utf8')) as Record<string, unknown>;
-  if (!withSolutions) delete file.solutions;
+  if (!withSolutions) {
+    delete file.solutions;
+    delete file.holidays;
+  }
   const path = join(dir, `seed-${withSolutions ? 'full' : 'base'}.json`);
   writeFileSync(path, JSON.stringify(file));
   return path;

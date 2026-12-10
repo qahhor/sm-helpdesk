@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { type Command, runHotkey, useHotkey, useScreenCommands } from '@/ui/hotkeys/bus';
+import { type Command, markHotkeysReady, runHotkey, useHotkey, useScreenCommands } from '@/ui/hotkeys/bus';
 import { HOTKEYS, matchHotkey } from '@/ui/hotkeys/registry';
 import { CommandPalette, type PaletteLabels } from './CommandPalette';
 import { ShortcutsHelp } from './ShortcutsHelp';
@@ -35,11 +35,12 @@ export function AgentHotkeys({ locale, sections, labels }: { locale: string; sec
       if (action && runHotkey(action)) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
-    // Слушатель подключён: по этой отметке браузерные тесты ждут, когда клавиши начнут работать.
-    document.documentElement.dataset.hotkeys = 'ready';
+    // Слушатель подключён: по этой отметке браузерные тесты ждут, когда клавиши начнут работать. Страница с заготовкой
+    // загрузки держит отметку, пока её собственные клавиши не подключены (KeysPending, решение 0320).
+    const unmark = markHotkeysReady(document.documentElement);
     return () => {
       window.removeEventListener('keydown', onKey);
-      delete document.documentElement.dataset.hotkeys;
+      unmark();
     };
   }, []);
 

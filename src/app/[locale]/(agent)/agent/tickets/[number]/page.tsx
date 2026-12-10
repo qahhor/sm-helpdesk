@@ -10,7 +10,7 @@ import { renderTemplate } from '@/modules/hdr/api';
 import { ALLOWED_FILE_EXTENSIONS, DEVELOPMENT_ROLES, allowedStaffTransitions, MAX_FILES_PER_MESSAGE, PRIORITIES, queueReturnHref, TICKET_TYPES } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
-import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
+import { firstResponseLine, SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
@@ -108,7 +108,8 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const statusName = (status: unknown) => (typeof status === 'string' && t.has(`queues.statuses.${status}`) ? t(`queues.statuses.${status}`) : String(status ?? ''));
 
   const slaLine = (due: Date | null) => (due ? when(due) : t('ticket.noDeadline'));
-  const left = slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue);
+  const left = slaLabelKey(ticket.sla.minutesLeft, ticket.sla.overdue, ticket.sla.clock);
+  const firstLine = firstResponseLine(ticket.sla);
   const slaRunning = ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
   const canCall = canWrite && (await canCallFromTicket(staff));
@@ -173,7 +174,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
       <SideBlock title={t('ticket.slaTitle')} className="gap-1">
         <InfoList
           items={[
-            { label: t('ticket.info.firstResponse'), value: ticket.sla.firstRespondedOn ? t('ticket.done', { time: when(ticket.sla.firstRespondedOn) }) : slaLine(ticket.sla.firstResponseDueOn) },
+            {
+              label: t('ticket.info.firstResponse'),
+              value:
+                firstLine !== 'due' && ticket.sla.firstRespondedOn ? (
+                  <span data-first-response={firstLine}>{t(`ticket.${firstLine}`, { time: when(ticket.sla.firstRespondedOn) })}</span>
+                ) : (
+                  slaLine(ticket.sla.firstResponseDueOn)
+                ),
+            },
             { label: t('ticket.info.resolution'), value: ticket.sla.pausedSince ? t('ticket.paused') : slaLine(ticket.sla.resolutionDueOn) },
           ]}
         />

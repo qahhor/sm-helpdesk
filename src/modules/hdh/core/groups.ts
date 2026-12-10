@@ -1,5 +1,6 @@
 import 'server-only';
 import { and, count, desc, eq, gte, sql } from 'drizzle-orm';
+import type { Tx } from '@/db/client';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import { enqueueThreadTx, wakeOutbox } from '@/modules/hdn/api/outbox';
@@ -158,4 +159,15 @@ export async function setGroupLangTx(actor: StaffActor, input: { threadId: strin
     await writeAudit(tx, { action: 'channel.group_changed', objectType: 'channel_thread', objectId: input.threadId, diff: { lang: input.lang } });
     return true;
   });
+}
+
+/**
+ * Смена состояния группы системой (блокировка при отказе доставки, возврат по новому сообщению, закрытие после
+ * удаления бота) пишет channel.group_changed в транзакции самой смены (аудит удобства 06.12.2026, А9; план UX7,
+ * решение 2). Только привязанная к организации группа, как при переходе в супергруппу; у личного диалога своя запись
+ * telegram.bot_blocked. Состояние не изменилось: записи нет.
+ */
+export async function groupChangeAuditTx(tx: Tx, thread: { threadId: string; kind: string; orgId: string | null; status: string }, to: string, reason: string): Promise<void> {
+  if (thread.kind !== 'group' || !thread.orgId || thread.status === to) return;
+  await writeAudit(tx, { action: 'channel.group_changed', objectType: 'channel_thread', objectId: thread.threadId, orgId: thread.orgId, diff: { from: thread.status, to, reason } });
 }

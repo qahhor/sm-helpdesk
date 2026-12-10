@@ -1,3 +1,5 @@
+import type { AuditGroupKey } from '@/modules/hdc/api';
+
 // Разделы "Настроек" группами левой колонки и палитры команд (план U1, решение 8; аудит 08.12.2026, Н-06; решения 0305, 0316): "Команда",
 // "Обращения", "Каналы", "AI и знания". Порядок внутри группы: от частого к редкому. Сроки и рабочее время с вехи M3,
 // уведомления и почта с вехи M4, правила, макросы и вебхуки с вехи M8, решения (разрешённые домены ссылок) с вехи M5,
@@ -43,6 +45,27 @@ export const SETTINGS_GROUPS = [
 
 export type SettingsGroupKey = (typeof SETTINGS_GROUPS)[number]['key'];
 export type SettingsSectionKey = (typeof SETTINGS_GROUPS)[number]['items'][number]['key'];
+
+/**
+ * Группа журнала аудита для ссылки "История изменений" в разделе (UX7, решение 5 плана, Н6): журнал открывается с
+ * отбором по этой группе действий. У самого журнала ссылки нет.
+ */
+export const SECTION_AUDIT_GROUP: Readonly<Partial<Record<SettingsSectionKey, AuditGroupKey>>> = {
+  staff: 'people',
+  sla: 'settings',
+  tags: 'automation',
+  templates: 'automation',
+  macros: 'automation',
+  rules: 'automation',
+  channels: 'settings',
+  mail: 'settings',
+  servers: 'settings',
+  webhooks: 'automation',
+  ai: 'settings',
+  agents: 'agents',
+  search: 'knowledge',
+  knowledge: 'knowledge',
+};
 
 /** Разделы, которые видит сотрудник поддержки (care): только "Каналы" (веха C2, группы проектов; решение 0263). */
 const CARE_SECTIONS: ReadonlySet<SettingsSectionKey> = new Set(['channels']);

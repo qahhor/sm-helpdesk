@@ -3,8 +3,8 @@ import { findOrgIds, findUserIds, listAssignableStaff, namesOf, type OrgSummary,
 import { guestSenders, SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { threadDeliveryStates, undeliveredMessages } from '@/modules/hdn/api/outbox';
 import { isActiveModule, type Tag } from '@/modules/hdr/api';
-import { loadSlaConfig } from '@/modules/hdr/api';
-import { calendarFor, type SlaPhase, slaPhase } from '../core/sla';
+import { loadSlaConfigForRequest } from '@/modules/hdr/api';
+import { calendarFor, type SlaPhase, shownSlaStart, slaPhase } from '../core/sla';
 import {
   deleteFilterTx,
   listFiltersTx,
@@ -61,6 +61,8 @@ export type QueueRow = {
   slaPhase: SlaPhase;
   /** Рабочих минут до срока; у нарушенного 0. */
   minutesLeft: number | null;
+  /** Отсчёт срока приоритета: подпись "раб. ч" только у рабочего времени (аудит 06.12.2026, С10). */
+  slaClock: 'business' | '24x7';
   /** Срок наступил (аудит 06.12.2026, С1): ночью до срока в начале дня рабочих минут тоже 0, но срок не нарушен. */
   overdue: boolean;
   snoozedUntil: Date | null;
@@ -140,7 +142,7 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
   const { rows, statusCounts } = options.statusCounts ? await queueRowsWithCountsTx(ctx.actor, query) : { rows: await queueRowsTx(ctx.actor, query), statusCounts: null };
   const page = rows.slice(0, QUEUE_PAGE_SIZE);
   const [config, orgs, names] = await Promise.all([
-    loadSlaConfig(ctx.actor),
+    loadSlaConfigForRequest(ctx.actor),
     orgSummaries(ctx, page.map((row) => row.orgId)),
     namesOf(ctx.actor, page.map((row) => row.assigneeId).filter((id): id is string => id !== null)),
   ]);
@@ -158,8 +160,9 @@ export async function listQueue(ctx: StaffContext, input: unknown, options: { st
         assigneeName: row.assigneeId ? (names.get(row.assigneeId) ?? null) : null,
         line: row.queue,
         dueOn: row.dueOn,
-        slaPhase: row.status === 'waiting_customer' || row.status === 'resolved' || row.status === 'closed' ? 'calm' : slaPhase(row.dueOn, row.createdOn, now, cal),
+        slaPhase: row.status === 'waiting_customer' || row.status === 'resolved' || row.status === 'closed' ? 'calm' : slaPhase(row.dueOn, shownSlaStart(row), now, cal),
         minutesLeft: row.dueOn ? workingMinutesBetween(now, row.dueOn, cal) : null,
+        slaClock: config.policies[row.priority].clock,
         overdue: row.dueOn !== null && row.dueOn.getTime() <= now.getTime(),
         snoozedUntil: row.snoozedUntil && row.snoozedUntil.getTime() > now.getTime() ? row.snoozedUntil : null,
         snoozeReturned: row.snoozeReturnedOn !== null && row.status !== 'resolved' && row.status !== 'closed',
@@ -272,7 +275,20 @@ export type AgentTicketView = {
   /** Организация обращения. У служебной "Неопознанные" сведений org нет, а карточка автора-гостя есть (веха C7). */
   orgId: string;
   org: OrgSummary | null;
-  sla: { firstResponseDueOn: Date | null; resolutionDueOn: Date | null; firstRespondedOn: Date | null; pausedSince: Date | null; phase: SlaPhase; minutesLeft: number | null; overdue: boolean; wasBreached: boolean };
+  sla: {
+    firstResponseDueOn: Date | null;
+    resolutionDueOn: Date | null;
+    firstRespondedOn: Date | null;
+    pausedSince: Date | null;
+    phase: SlaPhase;
+    minutesLeft: number | null;
+    /** Отсчёт срока приоритета: подпись "раб. ч" только у рабочего времени (аудит 06.12.2026, С10). */
+    clock: 'business' | '24x7';
+    overdue: boolean;
+    wasBreached: boolean;
+    /** Первый ответ дан после срока: у обращения есть отметка нарушения первого ответа (аудит 06.12.2026, С10). */
+    firstResponseLate: boolean;
+  };
   context: unknown;
   /** Клиент попросил закрыть (решение 0317): баннер с кнопкой "Закрыть по просьбе клиента". */
   closeRequestedOn: Date | null;
@@ -325,7 +341,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
     namesOf(ctx.actor, people),
     orgSummaries(ctx, [ticket.orgId]),
     verifiedEmails(ctx, [ticket.authorId]),
-    loadSlaConfig(ctx.actor),
+    loadSlaConfigForRequest(ctx.actor),
     guestSenders([ticket.authorId]),
     undeliveredMessages(
       ctx.actor,
@@ -335,6 +351,8 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
   ]);
   const guest = guests.get(ticket.authorId);
   const isNew = (at: Date) => seenOn !== null && at.getTime() > seenOn.getTime();
+  // Файлы по сообщениям одним проходом, а не перебором всех файлов на каждое сообщение (П7, план UX7, решение 10).
+  const filesOf = Map.groupBy(found.attachments, (a) => a.messageId);
   const fileView = (a: (typeof found.attachments)[number]): AgentFileView => ({
     attachmentId: a.attachmentId,
     fileName: a.fileName,
@@ -361,7 +379,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
         isAuto: m.isAuto,
         body: m.body,
         createdOn: m.createdOn,
-        attachments: found.attachments.filter((a) => a.messageId === m.messageId).map(fileView),
+        attachments: (filesOf.get(m.messageId) ?? []).map(fileView),
         isNew: isNew(m.createdOn),
         undelivered: undelivered.has(m.messageId),
         aiKind: m.aiKind,
@@ -416,10 +434,12 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
       resolutionDueOn: ticket.resolutionDueOn,
       firstRespondedOn: ticket.firstRespondedOn,
       pausedSince: ticket.slaPausedOn,
-      phase: settled ? 'calm' : slaPhase(dueOn, ticket.createdOn, now, cal),
+      phase: settled ? 'calm' : slaPhase(dueOn, shownSlaStart(ticket), now, cal),
       minutesLeft: dueOn ? workingMinutesBetween(now, dueOn, cal) : null,
+      clock: config.policies[ticket.priority].clock,
       overdue: dueOn !== null && dueOn.getTime() <= now.getTime(),
       wasBreached: wasBreached(ticket.status, ticket.firstResponseBreachedOn !== null || ticket.resolutionBreachedOn !== null, dueOn, now),
+      firstResponseLate: ticket.firstRespondedOn !== null && ticket.firstResponseBreachedOn !== null,
     },
     context: ticket.context,
     closeRequestedOn: ticket.closeRequestedOn,
@@ -443,7 +463,7 @@ export async function getAgentTicket(ctx: StaffContext, numberRaw: unknown, opts
     facts: ticketFactsOf(ticket),
     tags: found.tags,
     agentMemo: found.agentMemo,
-    attachments: found.attachments.filter((a) => a.messageId === null).map(fileView),
+    attachments: (filesOf.get(null) ?? []).map(fileView),
     timeline,
   };
 }

@@ -8,7 +8,7 @@ import { liveTicketId } from '@/modules/hdt/api/live';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TICKET_NUMBER = /^(?:SUP-)?\d{1,12}$/i;
 
-export type AuditFilters = { from: string; to: string; action: string; type: string; actor: string; org: string; object: string; reads: boolean };
+export type AuditFilters = { from: string; to: string; group: string; action: string; type: string; actor: string; org: string; object: string; reads: boolean };
 
 /** Дата из поля формы как начало или конец дня в часовом поясе портала. */
 function dayBoundary(date: string | undefined, end: boolean): string | undefined {
@@ -29,6 +29,8 @@ export function readAuditFilters(query: Record<string, string | string[] | undef
   return {
     from: firstParam(query.from) ?? weekAgo(),
     to: firstParam(query.to) ?? '',
+    // Группа действий: история раздела настроек (UX7, Н6). Неизвестную группу отклонит схема модуля журнала.
+    group: firstParam(query.group) ?? '',
     action: firstParam(query.action) ?? '',
     type: firstParam(query.type) ?? '',
     actor: firstParam(query.actor) ?? '',
@@ -48,6 +50,7 @@ export async function auditInput(actor: StaffActor, filters: AuditFilters): Prom
   return {
     from: dayBoundary(filters.from, false),
     to: dayBoundary(filters.to, true),
+    group: filters.group || undefined,
     action: filters.action || undefined,
     objectType: filters.type || undefined,
     actorId: filters.actor || undefined,

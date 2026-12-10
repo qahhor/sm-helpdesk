@@ -244,3 +244,60 @@ test('гибридный поиск соединяет со списками т�
     setEmbedderForTests(null);
   }
 });
+
+// Очередь "Все" по сроку и по ожиданию клиента и похожие обращения (аудит удобства 06.12.2026, П8; план UX7,
+// решение 11; миграция 0304): первая страница берётся по индексу в порядке показа, без сортировки всей таблицы.
+test.each([
+  ['sla', 'hdt_tickets_i33'],
+  ['client_waiting', 'hdt_tickets_i34'],
+] as const)('очередь "Все" по сортировке %s идёт по индексу %s, без сортировки таблицы', async (sort, index) => {
+  const { result, queries } = await captureQueries(() => listQueue(staffCtx(f.l1), { queue: 'all', sort }));
+  expect(result.items.length).toBeGreaterThan(0);
+  const ticketQuery = queries.find((q) => /from "hdt_tickets"/.test(q.text) && /order by/i.test(q.text));
+  const plan = await planOf(f.l1.actor, ticketQuery!);
+  expect(plan, plan).toContain(index);
+  expect(plan, plan).not.toMatch(SEQ_SCAN);
+  expect(plan, plan).not.toMatch(/Sort/);
+});
+
+test('похожие обращения по подписи ошибки и по модулю идут по индексам в порядке показа, без сортировки', async () => {
+  const { getAgentTicket, similarTicketsFor } = await import('@/modules/hdt/api');
+  // 20 модулей на 50 тысяч обращений (по 2500 на модуль), у каждого десятого обращения одна из двух подписей ошибки
+  // (по 2500 на подпись): при 100 строках на подпись планировщику дешевле прочитать их все и отсортировать, порядок
+  // индекса выгоден, когда строк значения много, а показать нужно первые пять.
+  await pools.root.query(`insert into hdr_product_modules (code, name) select 'plan-m' || g, '{"ru": "Модуль"}' from generate_series(1, 20) g`);
+  // Без триггеров, как заливка набора: 50 тысяч строк обновляются одной командой.
+  const root = await pools.root.connect();
+  try {
+    await root.query(`set session_replication_role = replica`);
+    await root.query(
+      `update hdt_tickets t set module_id = m.module_id, error_signature = case when t.number % 10 = 3 then 'sig-' || (t.number / 10 % 2) end
+         from (select module_id, row_number() over (order by code) - 1 as n from hdr_product_modules where code like 'plan-m%') m
+        where m.n = t.number % 20`,
+    );
+  } finally {
+    await root.query(`set session_replication_role = origin`).catch(() => undefined);
+    root.release();
+  }
+  // Обращение с подписью: похожие ищутся по подписи. Обращение без подписи: сразу по модулю.
+  const moduleOf = `(select module_id from hdr_product_modules where code = 'plan-m1')`;
+  await pools.root.query(`update hdt_tickets set module_id = ${moduleOf}, error_signature = 'sig-1' where ticket_id = $1`, [f.tickets.aOrg.ticketId]);
+  await pools.root.query(`update hdt_tickets set module_id = ${moduleOf}, error_signature = null where ticket_id = $1`, [f.tickets.aMine.ticketId]);
+  await analyzeAll();
+  const l1 = staffCtx(f.l1);
+  const planFor = async (number: number) => {
+    const page = (await getAgentTicket(l1, number))!;
+    const { result, queries } = await captureQueries(() => similarTicketsFor(l1, page.facts));
+    expect(result.length).toBeGreaterThan(0);
+    const first = queries.find((q) => /from "hdt_tickets"/.test(q.text) && /order by/i.test(q.text));
+    return planOf(f.l1.actor, first!);
+  };
+  const bySignature = await planFor(f.tickets.aOrg.number);
+  expect(bySignature, bySignature).toContain('hdt_tickets_i32');
+  expect(bySignature, bySignature).not.toMatch(/Sort|Seq Scan/);
+  // По модулю берутся 200 новых из 2500: планировщик вправе прочитать строки модуля по индексу выборкой и отсортировать
+  // их (Bitmap Index Scan по hdt_tickets_i31 и Sort). Главное: индекс модуля используется, полного просмотра нет.
+  const byModule = await planFor(f.tickets.aMine.number);
+  expect(byModule, byModule).toContain('hdt_tickets_i31');
+  expect(byModule, byModule).not.toMatch(/Seq Scan/);
+});

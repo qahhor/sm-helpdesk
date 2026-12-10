@@ -2158,7 +2158,11 @@
           "not_sent": "event not sent",
           "rows": "Rows",
           "filters": "Filters"
-        }
+        },
+        "group": "Section",
+        "allGroups": "All sections",
+        "prev": "Back",
+        "objectWithNumber": "{type} {number}"
       },
       "sla": {
         "title": "Targets and working hours",
@@ -2248,7 +2252,8 @@
           "updateIntervalDays": "Update the client on \"In development\" at least every",
           "default": "Default {days}",
           "save": "Save reminder deadlines"
-        }
+        },
+        "pastYears": "Past years"
       },
       "templates": {
         "title": "Reply templates",
@@ -3618,7 +3623,8 @@
         "recentTitle": "Recent changes",
         "recentText": "Audit log entries for the week: who changed what.",
         "allAudit": "Full audit log"
-      }
+      },
+      "history": "Change history"
     },
     "queues": {
       "title": "Queues",
@@ -3679,7 +3685,8 @@
         "workStart": "by start of workday",
         "none": "no deadline",
         "paused": "paused",
-        "wasBreached": "deadline was missed"
+        "wasBreached": "deadline was missed",
+        "workHours": "{value} working h"
       },
       "prev": "Back",
       "next": "Next",
@@ -4457,7 +4464,8 @@
       "closeRequest": {
         "text": "The client asks to close the request ({time}).",
         "close": "Close at client request"
-      }
+      },
+      "doneLate": "given {time}, late"
     },
     "playbooks": {
       "title": "First-line playbooks",

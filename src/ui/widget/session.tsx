@@ -33,11 +33,39 @@ export type WidgetSession = {
   request(path: string, init?: { method?: string; body?: unknown }): Promise<Response>;
   /** Заголовок Authorization для загрузки файлов. */
   authHeaders(): Record<string, string>;
+  /**
+   * Справочник модулей формы "Сообщить", один на сессию (аудит удобства 06.12.2026, П10; план UX7, решение 12). Есть у
+   * фрейма (EmbedSession); нет: форма спрашивает справочник сама при каждом показе.
+   */
+  formModules?: () => Promise<FormModule[]>;
   ticketCreated(number: number): void;
   reportUnread?(count: number): void;
   close: (() => void) | null;
   nav: WidgetNav;
 };
+
+/** Модуль Smartup в выборе формы "Сообщить" (GET /api/embed/form). */
+export type FormModule = { id: string; code: string; name: string };
+
+/**
+ * Загрузка справочника модулей формы один раз (П10): одновременные вызовы ждут один запрос, повторные берут готовый
+ * список. Сбой не запоминается: форма получает пустой список, следующий показ спросит снова.
+ */
+export function formModulesLoader(request: (path: string) => Promise<Response>, locale: string): () => Promise<FormModule[]> {
+  let pending: Promise<FormModule[]> | null = null;
+  return () => {
+    pending ??= request(`/api/embed/form?locale=${locale}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error(`form ${response.status}`);
+        return ((await response.json()) as { modules: FormModule[] }).modules;
+      })
+      .catch(() => {
+        pending = null;
+        return [];
+      });
+    return pending;
+  };
+}
 
 export const WidgetContext = createContext<WidgetSession | null>(null);
 

@@ -70,6 +70,58 @@ async function statusMoment(tx: Tx, ticketId: string, opts: { enter: true; notAf
   return row?.at ?? null;
 }
 
+/** Поля обращения, от которых отсчитываются сроки. */
+export type SlaStartFields = {
+  createdOn: Date;
+  boundOn: Date | null;
+  aiHandoffOn: Date | null;
+  mode: string;
+  liveSlaOn: Date | null;
+  callbackSlaOn: Date | null;
+};
+
+/** Начала сроков обращения: от них считаются сами сроки и момент "скоро" (событие правил и подсветка). */
+export type SlaStarts = {
+  /** Создание или привязка из "Неопознанных": от неё срок решения. */
+  base: Date;
+  /** Передача помощником позже привязки или null. */
+  handoffOn: Date | null;
+  /** Живой чат у сотрудника или null. */
+  liveSla: Date | null;
+  /** Пропущенный звонок или null. */
+  callbackOn: Date | null;
+  /** Начало срока первого ответа: живой чат, перезвон, передача помощником или base. */
+  firstResponse: Date;
+  /** Начало срока решения: base. */
+  resolution: Date;
+};
+
+/**
+ * Начала сроков одной формулой для пересчёта, очереди и страницы обращения (аудит 06.12.2026, С4; решение 0320): подсветка
+ * "скоро" считается от того же начала, что событие правил sla_soon, а не от создания.
+ */
+export function slaStarts(t: SlaStartFields): SlaStarts {
+  // Обращение из "Неопознанных" привязано к организации (веха C4, ТЗ 19.18, решение 85): сроки перед клиентом
+  // считаются от привязки, а не от создания.
+  const base = t.boundOn ?? t.createdOn;
+  // Помощник передал обращение (FR-SLA-10, план M5b, решение 15): срок первого ответа сотрудника считается заново
+  // от момента передачи. Срок решения по-прежнему от создания (или привязки).
+  const handoffOn = t.aiHandoffOn && (!t.boundOn || t.aiHandoffOn > t.boundOn) ? t.aiHandoffOn : null;
+  // Живой чат назначен сотруднику в рабочее время (C3, ТЗ 19.18, решение 85): первый ответ за 3 рабочие минуты
+  // (настройка), пока обращение живое. Переход в обычный режим снимает отметку: срок снова по приоритету.
+  const liveSla = t.mode === 'live' && t.liveSlaOn instanceof Date ? t.liveSlaOn : null;
+  // Пропущенный звонок (веха C6, CH-48, ТЗ 19.18): первый ответ - перезвон за 30 рабочих минут от звонка; в нерабочее
+  // время от начала рабочего дня (рабочие минуты так и считаются).
+  const callbackOn = t.callbackSlaOn instanceof Date ? t.callbackSlaOn : null;
+  return { base, handoffOn, liveSla, callbackOn, firstResponse: liveSla ?? callbackOn ?? handoffOn ?? base, resolution: base };
+}
+
+/** Начало срока, который сейчас показывается: первого ответа, пока его не было, иначе решения. */
+export function shownSlaStart(t: SlaStartFields & { firstRespondedOn: Date | null }): Date {
+  const starts = slaStarts(t);
+  return t.firstRespondedOn ? starts.resolution : starts.firstResponse;
+}
+
 /** Поля строки обращения, которые действие меняет вместе с пересчётом сроков. */
 export type TicketPatch = PgUpdateSetSource<typeof tickets>;
 
@@ -110,6 +162,13 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   const cal = calendarFor(config, priority);
   let pausedOn = t.pausedOn;
   let pausedMinutes = t.pausedMinutes;
+  // Приоритет сменили на паузе (аудит 06.12.2026, С4; решение 0320): минуты паузы до смены считаются по календарю
+  // прежнего приоритета в момент смены, дальше пауза идёт от этого момента по календарю нового. Иначе при смене
+  // "круглосуточно" на "рабочее время" накопленные минуты переходили бы в другую шкалу при выходе из паузы.
+  if (pausedOn && priority !== t.priority && pausedOn.getTime() < now.getTime()) {
+    pausedMinutes += workingMinutesBetween(pausedOn, now, calendarFor(config, t.priority));
+    pausedOn = now;
+  }
   const paused = PAUSED_STATUSES.includes(status);
   if (paused && !pausedOn) {
     pausedOn = (await statusMoment(tx, ticketId, { enter: true, notAfter: now })) ?? now;
@@ -119,27 +178,19 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
     pausedOn = null;
   }
   const settled = status === 'resolved' || status === 'closed';
-  // Обращение из "Неопознанных" привязано к организации (веха C4, ТЗ 19.18, решение 85): сроки перед клиентом
-  // считаются от привязки, а не от создания.
-  const boundOn = set.boundOn instanceof Date ? set.boundOn : t.boundOn;
-  const base = boundOn ?? t.createdOn;
+  const starts = slaStarts({
+    createdOn: t.createdOn,
+    boundOn: set.boundOn instanceof Date ? set.boundOn : t.boundOn,
+    aiHandoffOn: set.aiHandoffOn instanceof Date ? set.aiHandoffOn : t.aiHandoffOn,
+    mode: typeof set.mode === 'string' ? set.mode : t.mode,
+    liveSlaOn: set.liveSlaOn !== undefined ? (set.liveSlaOn as Date | null) : t.liveSlaOn,
+    callbackSlaOn: set.callbackSlaOn !== undefined ? (set.callbackSlaOn as Date | null) : t.callbackSlaOn,
+  });
+  const { base, handoffOn, liveSla, callbackOn } = starts;
   const due = dueDates(base, priority, pausedMinutes, config);
-  // Помощник передал обращение (FR-SLA-10, план M5b, решение 15): срок первого ответа сотрудника считается заново
-  // от момента передачи. Срок решения по-прежнему от создания (или привязки).
-  const setHandoff = set.aiHandoffOn instanceof Date ? set.aiHandoffOn : t.aiHandoffOn;
-  const handoffOn = setHandoff && (!boundOn || setHandoff > boundOn) ? setHandoff : null;
-  const firstFrom = handoffOn ?? base;
   if (handoffOn) due.firstResponseDueOn = dueDates(handoffOn, priority, 0, config).firstResponseDueOn;
-  // Живой чат назначен сотруднику в рабочее время (C3, ТЗ 19.18, решение 85): первый ответ за 3 рабочие минуты
-  // (настройка), пока обращение живое. Переход в обычный режим снимает отметку: срок снова по приоритету.
-  const mode = typeof set.mode === 'string' ? set.mode : t.mode;
-  const liveSlaOn = set.liveSlaOn !== undefined ? (set.liveSlaOn as Date | null) : t.liveSlaOn;
-  const liveSla = mode === 'live' && liveSlaOn instanceof Date ? liveSlaOn : null;
   if (liveSla) due.firstResponseDueOn = addWorkingMinutes(liveSla, await liveSlaMinutes(tx), cal);
-  // Пропущенный звонок (веха C6, CH-48, ТЗ 19.18): первый ответ - перезвон за 30 рабочих минут от звонка; в нерабочее
-  // время от начала рабочего дня (рабочие минуты так и считаются).
-  const callbackOn = set.callbackSlaOn !== undefined ? (set.callbackSlaOn as Date | null) : t.callbackSlaOn;
-  if (callbackOn instanceof Date && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), config.calendar);
+  if (callbackOn && !liveSla) due.firstResponseDueOn = addWorkingMinutes(callbackOn, await callbackSlaMinutes(tx), config.calendar);
   const next = {
     firstResponseDueOn: settled && t.firstResponseDueOn ? t.firstResponseDueOn : due.firstResponseDueOn,
     resolutionDueOn: settled && t.resolutionDueOn ? t.resolutionDueOn : due.resolutionDueOn,
@@ -153,8 +204,8 @@ export async function refreshSla(tx: Tx, ticketId: string, now: Date, set: Ticke
   const responded = set.firstRespondedOn !== undefined ? set.firstRespondedOn !== null : t.firstRespondedOn !== null;
   const soon = {
     firstResponseSoonOn:
-      settled || responded ? null : same(next.firstResponseDueOn, t.firstResponseDueOn) ? t.firstResponseSoonOn : soonMoment(liveSla ?? (callbackOn instanceof Date ? callbackOn : null) ?? firstFrom, next.firstResponseDueOn, cal),
-    resolutionSoonOn: settled ? null : same(next.resolutionDueOn, t.resolutionDueOn) ? t.resolutionSoonOn : soonMoment(base, next.resolutionDueOn, cal),
+      settled || responded ? null : same(next.firstResponseDueOn, t.firstResponseDueOn) ? t.firstResponseSoonOn : soonMoment(starts.firstResponse, next.firstResponseDueOn, cal),
+    resolutionSoonOn: settled ? null : same(next.resolutionDueOn, t.resolutionDueOn) ? t.resolutionSoonOn : soonMoment(starts.resolution, next.resolutionDueOn, cal),
   };
   const soonChanged = !same(soon.firstResponseSoonOn, t.firstResponseSoonOn) || !same(soon.resolutionSoonOn, t.resolutionSoonOn);
   // Сроки не изменились и действию нечего писать: строка не переписывается.

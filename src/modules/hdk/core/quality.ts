@@ -133,6 +133,7 @@ export async function findingByIdTx(tx: Tx, findingId: string): Promise<QualityF
 
 /** Решение сотрудника: состояние и решивший; время ставит база, права и переход проверяет триггер. */
 export async function resolveFindingTx(tx: Tx, findingId: string, status: 'applied' | 'rejected', userId: string): Promise<boolean> {
+  // audit-exempt: журнал пишет вызывающий resolveFinding (hdk/api/quality.ts) действием kb.quality_finding_resolved
   const rows = await tx
     .update(kbQualityFindings)
     .set({ status, resolvedBy: userId })

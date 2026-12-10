@@ -14,8 +14,11 @@ export function ListToolbar({
   action?: ReactNode;
   search?: ReactNode;
   filters?: ReactNode;
-  /** Готовая строка "50 из 240" (common.list.count). Объявляется при смене отбора. */
-  count?: string;
+  /**
+   * Готовая строка "50 из 240" (common.list.count). Объявляется при смене отбора. Может прийти позже панели: очередь
+   * передаёт границу Suspense, строка встаёт вместе со списком (решение 0320).
+   */
+  count?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3">

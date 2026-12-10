@@ -83,6 +83,7 @@ export async function commentsTx(tx: Tx, ideaId: string, after: string | null, u
 /** Правка своего комментария в первые 15 минут: текст и статус по находкам. Опоздал: false. */
 export async function editCommentTx(tx: Tx, comment: CommentRow, body: string, status: CommentStatus, now: Date): Promise<boolean> {
   if (!isFresh(comment.createdOn, now)) return false;
+  // audit-exempt: журнал пишет вызывающий editComment (idea.comment_held при уходе на проверку) той же транзакцией
   const updated = await tx
     .update(ideaComments)
     .set({ body, status })
@@ -93,6 +94,7 @@ export async function editCommentTx(tx: Tx, comment: CommentRow, body: string, s
 
 /** Скрытие с причиной или публикация удержанного (модератор): кто скрыл, ставит триггер. */
 export async function setCommentStatusTx(tx: Tx, commentId: string, from: CommentStatus, to: CommentStatus, reason: string | null): Promise<boolean> {
+  // audit-exempt: журнал пишет вызывающий moderateComment (idea.comment_hidden, idea.comment_published) той же транзакцией
   const updated = await tx
     .update(ideaComments)
     .set({ status: to, hideReason: to === 'hidden' ? reason : null })

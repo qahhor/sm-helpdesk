@@ -48,6 +48,15 @@ function localParts(instant: number, timeZone: string): LocalDate & { minutes: n
   return { y: parts.year as number, m: parts.month as number, d: parts.day as number, minutes: (parts.hour as number) * 60 + (parts.minute as number), seconds: parts.second as number };
 }
 
+/**
+ * Год, праздники которого пора напомнить заполнить (FR-SLA-12): в декабре по поясу календаря поддержки следующий год,
+ * в остальные месяцы null. Пояс календаря, а не Ташкент (аудит 06.12.2026, С8; план UX7, ответ владельца А).
+ */
+export function holidaysReminderYear(now: Date, timeZone: string): number | null {
+  const local = localParts(now.getTime(), timeZone);
+  return local.m === 12 ? local.y + 1 : null;
+}
+
 /** Смещение часового пояса в момент времени, мс. */
 function offsetAt(instant: number, timeZone: string): number {
   const p = localParts(instant, timeZone);

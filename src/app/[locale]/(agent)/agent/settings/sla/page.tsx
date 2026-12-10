@@ -19,8 +19,8 @@ import { SlaPoliciesForm } from './SlaPoliciesForm';
 import { TimingsForm } from './TimingsForm';
 
 // "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12, раздел 7.4): сроки по приоритету, режим отсчёта, график недели,
-// праздники и особые дни текущего и следующего года, срок второй линии, сроки напоминаний и автозакрытия. Новые
-// значения действуют на новые расчёты (решение 0032). Третья очередь аудита удобства (план UX3, решение 0316): четыре
+// праздники и особые дни текущего и следующего года (прошлые годы под раскрытием, только для чтения), срок второй
+// линии, сроки напоминаний и автозакрытия. Новые значения действуют на новые расчёты (решение 0032). Третья очередь аудита удобства (план UX3, решение 0316): четыре
 // приоритета одной формой с предпросмотром, часовой пояс списком, особые дни и названия, все сроки на одном экране.
 
 const PRIORITIES: readonly Priority[] = ['p1', 'p2', 'p3', 'p4'];
@@ -63,6 +63,12 @@ function yearLines(calendar: { holidays: string[]; specialDays: Record<string, [
     .join('\n');
 }
 
+/** Прошлые годы, у которых есть праздники или особые дни, от новых к старым (аудит 06.12.2026, С9). */
+function pastYears(calendar: { holidays: string[]; specialDays: Record<string, [string, string]> }, year: number): number[] {
+  const all = [...calendar.holidays, ...Object.keys(calendar.specialDays)].map((date) => Number(date.slice(0, 4)));
+  return [...new Set(all.filter((y) => y < year))].sort((a, b) => b - a);
+}
+
 export default async function SlaSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; line?: string }> }) {
   const staff = await requireStaffActor({ roles: ['admin'] });
   const t = await getTranslations('agent');
@@ -73,6 +79,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
   const nav = await settingsNav('sla');
   const { year, month } = localYearMonth(config.calendar.timeZone);
   const years = [year, year + 1];
+  const past = pastYears(config.calendar, year);
   const holidaysOf = (y: number) => config.calendar.holidays.filter((date) => date.startsWith(`${y}-`));
   const nextYearMissing = month === 12 && holidaysOf(year + 1).length === 0;
   // Значения формы сроков: первый ответ часами и минутами (аудит удобства, С7).
@@ -251,6 +258,28 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
               </CardContent>
             </Card>
           ))}
+          {/* Прошлые годы только для чтения (аудит 06.12.2026, С9; решение 0320): даты с названиями, без формы. */}
+          {past.length > 0 && (
+            <details data-past-years="" className="rounded-card border border-border bg-card p-4">
+              <summary className="cursor-pointer font-semibold">{t('settings.sla.pastYears')}</summary>
+              <div className="mt-3 flex flex-col gap-4">
+                {past.map((y) => (
+                  <section key={y} aria-labelledby={`holidays-past-${y}`} data-past-year={y} className="flex flex-col gap-1">
+                    <h3 id={`holidays-past-${y}`} className="text-sm font-semibold">
+                      {t('settings.sla.holidaysYear', { year: y })}
+                    </h3>
+                    <ul className="flex flex-col gap-1 text-sm">
+                      {yearLines(config.calendar, y)
+                        .split('\n')
+                        .map((line) => (
+                          <li key={line}>{line}</li>
+                        ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </details>
+          )}
         </section>
         <section aria-labelledby="sla-pickup" className="flex flex-col gap-3">
           <h2 id="sla-pickup" className="text-lg font-semibold">

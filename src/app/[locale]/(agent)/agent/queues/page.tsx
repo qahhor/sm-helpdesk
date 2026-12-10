@@ -1,5 +1,6 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { Suspense } from 'react';
 import { getDates } from '@/i18n/dates';
 import { redirect } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
@@ -22,11 +23,14 @@ import {
   TRANSFER_REASONS,
 } from '@/modules/hdt/api';
 import { listTags } from '@/modules/hdr/api';
-import { listAssignableStaff, listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
+import { listAssignableStaff, listStaffDirectory, requireStaffActor, type StaffContext } from '@/modules/hdu/api';
+import { KeysPending, KeysReady } from '@/ui/agent/KeysPending';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { queueColumns, queueSortHeader, queueSummary, type QueueColumn } from '@/ui/agent/queue-list';
+import { QueueNavSkeleton, QueuePreviewSkeleton, QueueRowsSkeleton } from '@/ui/agent/WorkspaceSkeletons';
 import { Alert } from '@/ui/components/alert';
+import { Card } from '@/ui/components/card';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Button, buttonVariants } from '@/ui/components/button';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
@@ -58,6 +62,10 @@ export const generateMetadata = localizedTitle('agent.queues.title');
 // сохранённые списки, над таблицей карточки статусов, поиск и отбор по приоритету, статусу, исполнителю и каналу (в
 // адресе страницы, отбирает сервер), таблица с подложкой шапки и сортировкой в заголовке, строка итогов. Предпросмотр
 // обращения стоит рядом только когда строка выбрана (стрелки или нажатие на строку на широком экране).
+// Загрузка частями (UX7-г, П4; решение 0320): заголовок, колонка очередей, панель отбора и служебное под списком
+// видны сразу, строки списка и обращение рядом идут под своими границами Suspense. Ключ границы списка - адрес без
+// ?open=: стрелка или нажатие на строку меняют только панель рядом (её граница с ключом по номеру), строки и фокус
+// остаются. Клавиши очереди (QueueKeys) вне границ; KeysPending держит отметку готовности, пока строк нет на экране.
 
 type Search = {
   queue?: string;
@@ -79,11 +87,13 @@ type Search = {
 const field = 'flex flex-col gap-1';
 const fieldLabel = 'text-sm font-medium';
 
+type Location = ReturnType<typeof readQueueLocation>;
+type List = Awaited<ReturnType<typeof listQueue>>;
+
 export default async function QueuesPage({ searchParams }: { searchParams: Promise<Search> }) {
   const staff = await requireStaffActor();
   const t = await getTranslations('agent');
   const c = await getTranslations('common');
-  const d = await getDates();
   const params = await searchParams;
   const location = readQueueLocation(params);
   const { queue, sort, q, tag, priority, status, assignee, channel, page, after } = location;
@@ -92,37 +102,28 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   // Карточки статусов только у рабочих очередей: их строки ограничены открытыми обращениями и "Моими". У "Все" число по
   // статусам равно размеру базы, его не считаем (как и счётчик "Все" в колонке очередей, аудит 23.11.2026, P2).
   const withCounts = queue !== 'all';
-  const list = await listQueue(staff, { queue, sort, q, tag, priority, status, assignee, channel, ...(after ? { after } : { page }) }, { statusCounts: withCounts });
-  // Поиск в рабочей очереди ничего не нашёл: тот же запрос во всех обращениях (FR-AG-10; аудит 06.12.2026, Р-1). До
-  // остальных запросов страницы: при переходе они не нужны. С отбором не уводит (searchAllHref, решение 0303).
-  const everywhere = list.items.length === 0 && !list.searchTooShort && page === 1 && !after ? searchAllHref(location) : null;
-  if (everywhere) redirect(`/${await getLocale()}${everywhere}`);
-  const [sidebar, tags, assignable, people] = await Promise.all([
-    queueSidebar(staff),
-    listTags(staff),
-    canWrite ? listAssignableStaff(staff) : Promise.resolve([]),
-    listStaffDirectory(staff, { writersOnly: true }),
-  ]);
+  // Список читается один раз: обещание ждут граница строк, счёт "N из M" и плашка "показаны не все". Отказ чтения
+  // дойдёт до них же (до границы ошибки страницы); пустой catch только отмечает обещание обработанным, пока они не ждут.
+  const list = listQueue(staff, { queue, sort, q, tag, priority, status, assignee, channel, ...(after ? { after } : { page }) }, { statusCounts: withCounts });
+  list.catch(() => undefined);
+  // Поиск в рабочей очереди ничего не нашёл: тот же запрос во всех обращениях (FR-AG-10; аудит 06.12.2026, Р-1). Список
+  // ждём до начала потока, только когда такой переход возможен: перенаправление до потока остаётся ответом сервера, а не
+  // переходом в браузере. С отбором не уводит (searchAllHref, решение 0303).
+  const everywhere = page === 1 && !after ? searchAllHref(location) : null;
+  if (everywhere) {
+    const found = await list;
+    if (found.items.length === 0 && !found.searchTooShort) redirect(`/${await getLocale()}${everywhere}`);
+  }
+  const [tags, people] = await Promise.all([listTags(staff), listStaffDirectory(staff, { writersOnly: true })]);
   const searchedIn = queue === 'all' && q ? QUEUE_KEYS.find((key) => key !== 'all' && key === params.from) : undefined;
-  const { counts, filters, unidentified } = sidebar;
-  const locale = await getLocale();
   const openNumber = Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
   const href = (next: QueueTarget) => queueHref(location, next);
-  const slaText = (minutesLeft: number | null, overdue: boolean) => {
-    const label = slaLabelKey(minutesLeft, overdue);
-    return t(`queues.sla.${label.key}`, { value: label.value });
-  };
+  // Ключ границ списка: адрес списка без ?open=, ?done= и ?error=. Смена очереди, отбора, сортировки или страницы
+  // показывает заготовку строк, смена обращения рядом и итог действия нет.
+  const listKey = href(after ? { after } : { page });
   // Рядом с открытым предпросмотром таблица компактная: номер, тема, приоритет, статус, срок.
   const columns = queueColumns({ canWrite, compact: openNumber !== null });
-  const summary = queueSummary(list.items);
-  const reset = href({ q: undefined, tag: undefined, priority: undefined, status: undefined, assignee: undefined, channel: undefined, page: 1 });
-  const statusCounts = list.statusCounts;
-  const countsTotal = statusCounts ? Object.values(statusCounts).reduce((sum, n) => sum + n, 0) : null;
-  const total = statusCounts && countsTotal !== null ? (status ? (statusCounts[status] ?? 0) : countsTotal) : null;
-  const sortHeader = (column: QueueColumn) => queueSortHeader(column, sort, (next) => href({ sort: next, page: 1 }));
-  const anyLabel = t('queues.filters.any');
-  const searching = Boolean(filtered || q);
-
+  // Подписи колонок: в шапке таблицы и в шапке заготовки строк.
   const header: Record<QueueColumn, string> = {
     select: t('queues.bulk.selectColumn'),
     number: t('queues.columns.number'),
@@ -133,14 +134,9 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
     sla: t('queues.columns.sla'),
     assignee: t('queues.columns.assignee'),
   };
-  // Строка итогов (образец 3.15): число строк под номером и темой, P1 под приоритетом, нарушенные под сроком, без
-  // исполнителя под исполнителем. Колонки, которой нет в компактном виде, нет и в итогах.
-  const totals: Partial<Record<QueueColumn, string>> = {
-    ...(summary.urgent > 0 ? { priority: t('queues.summary.urgent', { count: summary.urgent }) } : {}),
-    ...(summary.breached > 0 ? { sla: t('queues.summary.breached', { count: summary.breached }) } : {}),
-    ...(summary.unassigned > 0 ? { assignee: t('queues.summary.unassigned', { count: summary.unassigned }) } : {}),
-  };
-  const leadSpan = columns.indexOf('title') + 1;
+  const reset = href({ q: undefined, tag: undefined, priority: undefined, status: undefined, assignee: undefined, channel: undefined, page: 1 });
+  const anyLabel = t('queues.filters.any');
+  const searching = Boolean(filtered || q);
 
   const toolbar = (
     <form method="get" role="search" aria-label={t('queues.filters.label')}>
@@ -249,10 +245,167 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             </div>
           </>
         }
-        count={total !== null && list.items.length > 0 ? c('list.count', { shown: list.items.length, total }) : undefined}
+        count={
+          <Suspense key={listKey} fallback={null}>
+            <QueueCount list={list} status={status} />
+          </Suspense>
+        }
       />
     </form>
   );
+
+  return (
+    <>
+      <ListPage
+        title={t('queues.title')}
+        breadcrumbs={[{ label: t('nav.groups.work') }, { label: t('queues.title') }]}
+        breadcrumbsLabel={t('breadcrumbs')}
+        action={
+          canWrite ? (
+            <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'primary' })}>
+              {t('newTicket.open')}
+            </Link>
+          ) : undefined
+        }
+        aside={
+          <Suspense fallback={<QueueNavSkeleton />}>
+            <QueueAside staff={staff} location={location} />
+          </Suspense>
+        }
+        notices={
+          <>
+            {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
+            <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
+            {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
+            {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
+            {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}
+            {searchedIn && (
+              <Alert tone="info">
+                <span data-searched-all="">{t('queues.searchedAll', { queue: t(`queues.names.${searchedIn}`) })}</span>
+              </Alert>
+            )}
+            <Suspense key={listKey} fallback={null}>
+              <QueueTruncated list={list} text={t('queues.searchTruncated')} />
+            </Suspense>
+          </>
+        }
+        toolbar={toolbar}
+        footer={
+          <details className="rounded-control border border-border bg-card p-3">
+            <summary className="cursor-pointer text-sm font-medium">{t('queues.saveTitle')}</summary>
+            <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="queue" value={queue} />
+              <input type="hidden" name="sort" value={sort} />
+              <input type="hidden" name="q" value={q ?? ''} />
+              {priority && <input type="hidden" name="priority" value={priority} />}
+              {status && <input type="hidden" name="status" value={status} />}
+              {assignee && <input type="hidden" name="assignee" value={assignee} />}
+              {channel && <input type="hidden" name="channel" value={channel} />}
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <label htmlFor="filter-name" className="text-sm font-medium">
+                  {t('queues.filterName')}
+                </label>
+                <Input id="filter-name" name="name" required maxLength={80} />
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="isShared" className="size-4 accent-primary" />
+                {t('queues.shareFilter')}
+              </label>
+              <Button type="submit" variant="secondary">
+                {t('queues.saveFilter')}
+              </Button>
+            </form>
+          </details>
+        }
+        preview={
+          openNumber !== null ? (
+            <Suspense key={openNumber} fallback={<QueuePreviewSkeleton label={c('loading')} />}>
+              <QueuePreview number={openNumber} location={location} staff={staff} />
+            </Suspense>
+          ) : undefined
+        }
+      >
+        <KeysPending>
+          <Suspense key={listKey} fallback={<QueueRowsSkeleton label={c('loading')} headers={columns.map((column) => (column === 'select' ? '' : header[column]))} />}>
+            <QueueList staff={staff} location={location} list={list} openNumber={openNumber} canWrite={canWrite} header={header} searching={searching} reset={reset} />
+          </Suspense>
+        </KeysPending>
+      </ListPage>
+      {/* Метка "рядом помещается предпросмотр": видна только на широком экране, по ней стрелки открывают строку рядом. */}
+      <div data-preview-slot="" aria-hidden="true" className="hidden wide:block" />
+      <QueueKeys />
+    </>
+  );
+}
+
+/** Колонка очередей со счётчиками и сохранёнными списками: своя граница, строки её не ждут. */
+async function QueueAside({ staff, location }: { staff: StaffContext; location: Location }) {
+  const { counts, filters, unidentified } = await queueSidebar(staff);
+  return <QueueNav location={location} counts={counts} filters={filters} unidentified={unidentified} />;
+}
+
+/** Счёт "N из M" в панели отбора: приходит вместе со списком. */
+async function QueueCount({ list, status }: { list: Promise<List>; status: Location['status'] }) {
+  const c = await getTranslations('common');
+  const { items, statusCounts } = await list;
+  const countsTotal = statusCounts ? Object.values(statusCounts).reduce((sum, n) => sum + n, 0) : null;
+  const total = statusCounts && countsTotal !== null ? (status ? (statusCounts[status] ?? 0) : countsTotal) : null;
+  return total !== null && items.length > 0 ? c('list.count', { shown: items.length, total }) : null;
+}
+
+/** Поиск упёрся в предел строк: плашка над списком. */
+async function QueueTruncated({ list, text }: { list: Promise<List>; text: string }) {
+  return (await list).searchTruncated ? <Alert tone="info">{text}</Alert> : null;
+}
+
+/**
+ * Строки очереди: карточки статусов, панель массовых действий, таблица или пустое состояние, страницы. KeysReady
+ * отпускает отметку готовности клавиш: строки на экране, стрелки очереди находят их.
+ */
+async function QueueList({
+  staff,
+  location,
+  list: pending,
+  openNumber,
+  canWrite,
+  header,
+  searching,
+  reset,
+}: {
+  staff: StaffContext;
+  location: Location;
+  list: Promise<List>;
+  openNumber: number | null;
+  canWrite: boolean;
+  header: Record<QueueColumn, string>;
+  searching: boolean;
+  reset: string;
+}) {
+  const t = await getTranslations('agent');
+  const c = await getTranslations('common');
+  const d = await getDates();
+  const locale = await getLocale();
+  const [list, assignable] = await Promise.all([pending, canWrite ? listAssignableStaff(staff) : Promise.resolve([])]);
+  const { queue, sort, q, status, page, after } = location;
+  const filtered = hasQueueFilters(location);
+  const href = (next: QueueTarget) => queueHref(location, next);
+  const slaText = (minutesLeft: number | null, overdue: boolean, clock: 'business' | '24x7') => {
+    const label = slaLabelKey(minutesLeft, overdue, clock);
+    return t(`queues.sla.${label.key}`, { value: label.value });
+  };
+  const columns = queueColumns({ canWrite, compact: openNumber !== null });
+  const summary = queueSummary(list.items);
+  const statusCounts = list.statusCounts;
+  const countsTotal = statusCounts ? Object.values(statusCounts).reduce((sum, n) => sum + n, 0) : null;
+  const sortHeader = (column: QueueColumn) => queueSortHeader(column, sort, (next) => href({ sort: next, page: 1 }));
+  // Строка итогов (образец 3.15): число строк под номером и темой, P1 под приоритетом, нарушенные под сроком, без
+  // исполнителя под исполнителем. Колонки, которой нет в компактном виде, нет и в итогах.
+  const totals: Partial<Record<QueueColumn, string>> = {
+    ...(summary.urgent > 0 ? { priority: t('queues.summary.urgent', { count: summary.urgent }) } : {}),
+    ...(summary.breached > 0 ? { sla: t('queues.summary.breached', { count: summary.breached }) } : {}),
+    ...(summary.unassigned > 0 ? { assignee: t('queues.summary.unassigned', { count: summary.unassigned }) } : {}),
+  };
+  const leadSpan = columns.indexOf('title') + 1;
 
   const counters =
     statusCounts && countsTotal ? (
@@ -357,7 +510,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
         return (
           <SlaBadge
             phase={row.slaPhase}
-            label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue)}
+            label={row.status === 'waiting_customer' ? t('queues.sla.paused') : slaText(row.minutesLeft, row.overdue, row.slaClock)}
             wasBreached={row.wasBreached ? t('queues.sla.wasBreached') : undefined}
           />
         );
@@ -374,151 +527,94 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <ListPage
-        title={t('queues.title')}
-        breadcrumbs={[{ label: t('nav.groups.work') }, { label: t('queues.title') }]}
-        breadcrumbsLabel={t('breadcrumbs')}
-        action={
-          canWrite ? (
-            <Link href="/agent/tickets/new" className={buttonVariants({ variant: 'primary' })}>
-              {t('newTicket.open')}
-            </Link>
-          ) : undefined
-        }
-        aside={<QueueNav location={location} counts={counts} filters={filters} unidentified={unidentified} />}
-        notices={
-          <>
-            {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
-            <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
-            {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
-            {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
-            {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}
-            {searchedIn && (
-              <Alert tone="info">
-                <span data-searched-all="">{t('queues.searchedAll', { queue: t(`queues.names.${searchedIn}`) })}</span>
-              </Alert>
-            )}
-            {list.searchTruncated && <Alert tone="info">{t('queues.searchTruncated')}</Alert>}
-          </>
-        }
-        counters={counters}
-        toolbar={toolbar}
-        empty={empty}
-        pagination={
-          <Pagination
-            label={c('pagination.label')}
-            labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
-            firstHref={after ? href({ page: 1 }) : undefined}
-            prevHref={!after && page > 1 ? href({ page: page - 1 }) : undefined}
-            nextHref={list.hasMore ? (list.nextCursor ? href({ after: list.nextCursor }) : href({ page: page + 1 })) : undefined}
-          />
-        }
-        footer={
-          <details className="rounded-control border border-border bg-card p-3">
-            <summary className="cursor-pointer text-sm font-medium">{t('queues.saveTitle')}</summary>
-            <form action={saveFilterAction} className="mt-3 flex flex-wrap items-end gap-2">
-              <input type="hidden" name="queue" value={queue} />
-              <input type="hidden" name="sort" value={sort} />
-              <input type="hidden" name="q" value={q ?? ''} />
-              {priority && <input type="hidden" name="priority" value={priority} />}
-              {status && <input type="hidden" name="status" value={status} />}
-              {assignee && <input type="hidden" name="assignee" value={assignee} />}
-              {channel && <input type="hidden" name="channel" value={channel} />}
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <label htmlFor="filter-name" className="text-sm font-medium">
-                  {t('queues.filterName')}
-                </label>
-                <Input id="filter-name" name="name" required maxLength={80} />
-              </div>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="isShared" className="size-4 accent-primary" />
-                {t('queues.shareFilter')}
-              </label>
-              <Button type="submit" variant="secondary">
-                {t('queues.saveFilter')}
-              </Button>
-            </form>
-          </details>
-        }
-        preview={openNumber !== null ? <QueuePreview number={openNumber} location={location} staff={staff} /> : undefined}
-      >
-        {canWrite && (
-          <BulkBar
-            staff={assignable.map((person) => ({ value: person.userId, label: person.name }))}
-            reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
-            labels={{
-              title: t('queues.bulk.title'),
-              action: t('queues.bulk.action'),
-              actions: {
-                assign: t('queues.bulk.actions.assign'),
-                queue_l2: t('queues.bulk.actions.queue_l2'),
-                queue_l1: t('queues.bulk.actions.queue_l1'),
-                duplicate: t('queues.bulk.actions.duplicate'),
-                link_problem: t('queues.bulk.actions.link_problem'),
-              },
-              assignee: t('ticket.controls.assignee'),
-              unassigned: t('queues.unassigned'),
-              reason: t('ticket.transfer.reason'),
-              reasonHint: t('ticket.transfer.reasonHint'),
-              checked: t('ticket.transfer.checked'),
-              needed: t('ticket.transfer.needed'),
-              explanation: t('ticket.return.explanation'),
-              into: t('ticket.merge.into'),
-              problem: t('queues.bulk.problem'),
-              submit: t('queues.bulk.submit'),
-              selected: t.raw('queues.bulk.selected') as string,
-              done: t.raw('queues.bulk.done') as string,
-              refused: t.raw('queues.bulk.refused') as string,
-              errors: Object.fromEntries([
-                ...HDT_ERROR_CODES.filter((code) => t.has(`ticket.controls.errors.${code}`)).map((code) => [code, t(`ticket.controls.errors.${code}`)]),
-                ['invalid_input', t('queues.bulk.invalid')],
-                ...HDP_ERROR_CODES.map((code) => [`problem_${code}`, t(`problems.errors.${code}`, { kinds: '' })]),
-              ]),
-            }}
-          />
-        )}
-        <TableFrame label={t(`queues.names.${queue}`)}>
-          <Table data-queue-table="">
-            <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
-            <THead>
-              <tr>
-                {columns.map((column) => (
-                  <Th key={column} sort={sortHeader(column)} data-column={column}>
-                    {column === 'select' ? <span className="sr-only">{header.select}</span> : header[column]}
-                  </Th>
-                ))}
-              </tr>
-            </THead>
-            <tbody>
-              {list.items.map((row) => (
-                <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
+      {counters}
+      {empty ? (
+        <Card>{empty}</Card>
+      ) : (
+        <>
+          {canWrite && (
+            <BulkBar
+              staff={assignable.map((person) => ({ value: person.userId, label: person.name }))}
+              reasons={TRANSFER_REASONS.map((value) => ({ value, label: t(`ticket.transfer.reasons.${value}`) }))}
+              labels={{
+                title: t('queues.bulk.title'),
+                action: t('queues.bulk.action'),
+                actions: {
+                  assign: t('queues.bulk.actions.assign'),
+                  queue_l2: t('queues.bulk.actions.queue_l2'),
+                  queue_l1: t('queues.bulk.actions.queue_l1'),
+                  duplicate: t('queues.bulk.actions.duplicate'),
+                  link_problem: t('queues.bulk.actions.link_problem'),
+                },
+                assignee: t('ticket.controls.assignee'),
+                unassigned: t('queues.unassigned'),
+                reason: t('ticket.transfer.reason'),
+                reasonHint: t('ticket.transfer.reasonHint'),
+                checked: t('ticket.transfer.checked'),
+                needed: t('ticket.transfer.needed'),
+                explanation: t('ticket.return.explanation'),
+                into: t('ticket.merge.into'),
+                problem: t('queues.bulk.problem'),
+                submit: t('queues.bulk.submit'),
+                selected: t.raw('queues.bulk.selected') as string,
+                done: t.raw('queues.bulk.done') as string,
+                refused: t.raw('queues.bulk.refused') as string,
+                errors: Object.fromEntries([
+                  ...HDT_ERROR_CODES.filter((code) => t.has(`ticket.controls.errors.${code}`)).map((code) => [code, t(`ticket.controls.errors.${code}`)]),
+                  ['invalid_input', t('queues.bulk.invalid')],
+                  ...HDP_ERROR_CODES.map((code) => [`problem_${code}`, t(`problems.errors.${code}`, { kinds: '' })]),
+                ]),
+              }}
+            />
+          )}
+          <TableFrame label={t(`queues.names.${queue}`)}>
+            <Table data-queue-table="">
+              <caption className="sr-only">{t(`queues.names.${queue}`)}</caption>
+              <THead>
+                <tr>
                   {columns.map((column) => (
-                    <Td key={column} className={column === 'title' ? 'min-w-36' : 'whitespace-nowrap'}>
-                      {cell(row, column)}
+                    <Th key={column} sort={sortHeader(column)} data-column={column}>
+                      {column === 'select' ? <span className="sr-only">{header.select}</span> : header[column]}
+                    </Th>
+                  ))}
+                </tr>
+              </THead>
+              <tbody>
+                {list.items.map((row) => (
+                  <Tr key={row.number} data-number={row.number} selected={openNumber === row.number}>
+                    {columns.map((column) => (
+                      <Td key={column} className={column === 'title' ? 'min-w-36' : 'whitespace-nowrap'}>
+                        {cell(row, column)}
+                      </Td>
+                    ))}
+                  </Tr>
+                ))}
+              </tbody>
+              {/* Строка итогов страницы (образец "Список" 3.15): число строк и то, что требует внимания. */}
+              <tfoot data-queue-summary="" className="border-t border-border bg-card-soft text-secondary-foreground">
+                <tr>
+                  <th scope="row" colSpan={leadSpan} className="h-row px-3 text-start font-semibold">
+                    {t('queues.summary.shown', { count: summary.shown })}
+                  </th>
+                  {columns.slice(leadSpan).map((column) => (
+                    <Td key={column} className="whitespace-nowrap" data-summary={totals[column] ? column : undefined}>
+                      {totals[column] ?? ''}
                     </Td>
                   ))}
-                </Tr>
-              ))}
-            </tbody>
-            {/* Строка итогов страницы (образец "Список" 3.15): число строк и то, что требует внимания. */}
-            <tfoot data-queue-summary="" className="border-t border-border bg-card-soft text-secondary-foreground">
-              <tr>
-                <th scope="row" colSpan={leadSpan} className="h-row px-3 text-start font-semibold">
-                  {t('queues.summary.shown', { count: summary.shown })}
-                </th>
-                {columns.slice(leadSpan).map((column) => (
-                  <Td key={column} className="whitespace-nowrap" data-summary={totals[column] ? column : undefined}>
-                    {totals[column] ?? ''}
-                  </Td>
-                ))}
-              </tr>
-            </tfoot>
-          </Table>
-        </TableFrame>
-      </ListPage>
-      {/* Метка "рядом помещается предпросмотр": видна только на широком экране, по ней стрелки открывают строку рядом. */}
-      <div data-preview-slot="" aria-hidden="true" className="hidden wide:block" />
-      <QueueKeys />
+                </tr>
+              </tfoot>
+            </Table>
+          </TableFrame>
+        </>
+      )}
+      <Pagination
+        label={c('pagination.label')}
+        labels={{ prev: c('pagination.prev'), next: c('pagination.next'), first: c('pagination.first'), page: c.raw('pagination.page') as string }}
+        firstHref={after ? href({ page: 1 }) : undefined}
+        prevHref={!after && page > 1 ? href({ page: page - 1 }) : undefined}
+        nextHref={list.hasMore ? (list.nextCursor ? href({ after: list.nextCursor }) : href({ page: page + 1 })) : undefined}
+      />
+      <KeysReady />
     </>
   );
 }

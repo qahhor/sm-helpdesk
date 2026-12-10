@@ -36,6 +36,7 @@ export async function suggestionsTx(tx: Tx, ticketId: string, opts: { lock?: boo
 
 export async function markSuggestionsTx(tx: Tx, ids: readonly string[], status: Exclude<TriageStatus, 'pending'>, userId: string, now: Date): Promise<void> {
   if (ids.length === 0) return;
+  // audit-exempt: журнал пишет вызывающий acceptTriage (hdt/api/triage.ts) действием ticket.triage_accepted той же транзакцией
   await tx
     .update(aiTriageSuggestions)
     .set({ status, decidedBy: userId, decidedOn: now })

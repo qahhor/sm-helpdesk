@@ -25,7 +25,7 @@ To change the password: user menu, «My profile», block «Password», button «
 | «Overdue» | The answer or resolution deadline is breached |
 | «All» | All requests with filters |
 
-The deadline badge shows how much working time is left. If the deadline was already missed and the priority was lowered later, a red «deadline was missed» label stands next to the new deadline: the breach stays in the report and in the «Overdue» queue.
+The deadline badge shows how much working time is left. If the deadline was already missed and the priority was lowered later, a red «deadline was missed» label stands next to the new deadline: the breach stays in the report and in the «Overdue» queue. A label like 56 working h means working hours by the support schedule, 56 h is shown for a 24/7 priority. If the first reply was given after the deadline, the ticket page marks it as late.
 
 «Search» looks up a number, text, organization, tax number and author. Open a request and press «Take it» to take it.
 
@@ -118,7 +118,7 @@ The «Settings» gear on the right of the top bar (on a narrow screen, the «Set
 | «Notifications and email» | Support addresses, on-call staff, the on-call bot, spam |
 | «Webhooks» | Addresses for request events |
 | «Solutions» | Domains solutions may link to, the AI call limit, the Smartup version, articles drafted with AI |
-| «Audit log» | Who changed what and when |
+| «Audit log» | Who changed what and when. Tickets, solutions, ideas and problems are shown by number, «Back» and the next page button move through the log. The «Change history» link in every settings section opens the log filtered to that section |
 
 Holidays and special days are entered as a list per year, one line per day. Holiday: date and name, for example `2027-03-21 Navruz`. Working weekend or short day: date, working hours and name, for example `2027-03-07 09:00-17:00 Swap`. In the «Deadline check» block pick the date and time of a request to see its deadlines with the values in the fields, before saving. The first response cannot be later than the resolution time: the portal shows an error at the field. Any settings section also opens from the command palette (Ctrl+K): type its name.
 

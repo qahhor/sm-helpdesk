@@ -1,5 +1,5 @@
 import 'server-only';
-import { and, asc, desc, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm';
 import { type StaffActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { Tag } from '@/modules/hdr/api';
@@ -92,7 +92,9 @@ export async function readAgentTicketTx(
         createdOn: attachments.createdOn,
       })
       .from(attachments)
-      .where(eq(attachments.ticketId, ticket.ticketId))
+      // Файлы показанных сообщений и файлы без сообщения, а не все файлы обращения (аудит удобства 06.12.2026, П7;
+      // план UX7, решение 10): файлы сообщений вне окна страница не показывает.
+      .where(and(eq(attachments.ticketId, ticket.ticketId), window.messageIds.length === 0 ? isNull(attachments.messageId) : or(inArray(attachments.messageId, window.messageIds), isNull(attachments.messageId))))
       .orderBy(asc(attachments.createdOn), asc(attachments.attachmentId));
     const [transfer] = await tx
       .select({ toLine: lineTransfers.toLine, pickupDueOn: lineTransfers.pickupDueOn, pickedUpOn: lineTransfers.pickedUpOn })
@@ -100,21 +102,26 @@ export async function readAgentTicketTx(
       .where(eq(lineTransfers.ticketId, ticket.ticketId))
       .orderBy(desc(lineTransfers.createdOn))
       .limit(1);
-    const [read] = await tx
-      .select({ seenOn: ticketReads.seenOn })
-      .from(ticketReads)
-      .where(and(eq(ticketReads.ticketId, ticket.ticketId), eq(ticketReads.userId, actor.userId)));
     // Чтение обращения сотрудником оставляет след в журнале аудита (аудит 23.11.2026, находка S8), не чаще раза
     // в час на пару сотрудник и обращение. Запись идёт на сервере в транзакции чтения: от действий страницы она
     // не зависит, её нельзя пропустить, отключив скрипты. Отметку "просмотрено" (seen_on) эта запись не трогает.
-    const due = sql`${ticketReads.viewLoggedOn} is null or ${ticketReads.viewLoggedOn} < now() - make_interval(mins => ${VIEW_LOG_EVERY_MIN})`;
-    const logged = await tx
-      .insert(ticketReads)
-      .values({ ticketId: ticket.ticketId, userId: actor.userId, viewLoggedOn: sql`now()` })
-      .onConflictDoUpdate({ target: [ticketReads.ticketId, ticketReads.userId], set: { viewLoggedOn: sql`now()` }, setWhere: due })
-      .returning({ ticketId: ticketReads.ticketId });
-    if (logged.length > 0)
-      await writeAudit(tx, { action: 'ticket.viewed_by_staff', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { number: ticket.number } });
+    // Пора ли писать, читается вместе с отметкой по времени базы: в пределах часа показ строку не пишет (аудит
+    // удобства 06.12.2026, П11; план UX7, решение 13). Условие в самой вставке остаётся: два одновременных показа
+    // увидят "пора" оба, а запись в журнал сделает только тот, чья вставка изменила строку.
+    const due = sql<boolean>`(${ticketReads.viewLoggedOn} is null or ${ticketReads.viewLoggedOn} < now() - make_interval(mins => ${VIEW_LOG_EVERY_MIN}))`;
+    const [read] = await tx
+      .select({ seenOn: ticketReads.seenOn, due })
+      .from(ticketReads)
+      .where(and(eq(ticketReads.ticketId, ticket.ticketId), eq(ticketReads.userId, actor.userId)));
+    if (!read || read.due) {
+      const logged = await tx
+        .insert(ticketReads)
+        .values({ ticketId: ticket.ticketId, userId: actor.userId, viewLoggedOn: sql`now()` })
+        .onConflictDoUpdate({ target: [ticketReads.ticketId, ticketReads.userId], set: { viewLoggedOn: sql`now()` }, setWhere: due })
+        .returning({ ticketId: ticketReads.ticketId });
+      if (logged.length > 0)
+        await writeAudit(tx, { action: 'ticket.viewed_by_staff', objectType: 'ticket', objectId: ticket.ticketId, orgId: ticket.orgId, diff: { number: ticket.number } });
+    }
     const mergedIntoNumber = await finalMainNumberTx(tx, ticket.mergedIntoId);
     const tags = (await ticketTagsTx(tx, [ticket.ticketId])).get(ticket.ticketId) ?? [];
     const [memo] = await tx

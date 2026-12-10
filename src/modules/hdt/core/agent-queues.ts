@@ -45,6 +45,12 @@ export type QueueRecord = {
   closeRequestedOn: Date | null;
   /** Срок уже нарушался (отметка первого ответа или решения): строка помнит это после смены приоритета (решение 0318). */
   breachedBefore: boolean;
+  /** Начала сроков (slaStarts): подсветка "скоро" от того же начала, что событие правил (аудит 06.12.2026, С4). */
+  boundOn: Date | null;
+  aiHandoffOn: Date | null;
+  mode: string;
+  liveSlaOn: Date | null;
+  callbackSlaOn: Date | null;
   /** Теги обращения (FR-AUTO-13): читаются той же транзакцией, только если список их просил. */
   tags: Tag[];
 };
@@ -213,6 +219,11 @@ async function queueRowsIn(tx: Tx, actor: StaffActor, input: QueueRowsInput): Pr
         aiHandoffReason: tickets.aiHandoffReason,
         closeRequestedOn: tickets.closeRequestedOn,
         breachedBefore: sql<boolean>`(${tickets.firstResponseBreachedOn} is not null or ${tickets.resolutionBreachedOn} is not null)`,
+        boundOn: tickets.boundOn,
+        aiHandoffOn: tickets.aiHandoffOn,
+        mode: tickets.mode,
+        liveSlaOn: tickets.liveSlaOn,
+        callbackSlaOn: tickets.callbackSlaOn,
       })
       .from(tickets)
       .where(and(queueWhere(input.queue, actor.userId), searchWhere(input.search), tagWhere(input.tagId), filterWhere(input.filter), afterKey(input.after)))

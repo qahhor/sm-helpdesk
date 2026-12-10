@@ -3,7 +3,11 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
-import { AUDIT_EXPORT_MAX_ROWS, AUDIT_OBJECT_TYPES, isHdcError } from '@/modules/hdc/api';
+import { AUDIT_EXPORT_MAX_ROWS, AUDIT_OBJECT_TYPES, auditActionGroups, isHdcError } from '@/modules/hdc/api';
+import { ideaNumbersForStaff } from '@/modules/hdi/api/idea-numbers';
+import { articleNumbersForStaff } from '@/modules/hdk/api/article-numbers';
+import { problemNumbersForStaff } from '@/modules/hdp/api/problem-numbers';
+import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
 import { listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { Button, buttonVariants } from '@/ui/components/button';
@@ -15,8 +19,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../sections';
 import { firstParam } from '@/lib/search-params';
 import { diffLines } from './diff';
-import { auditActionGroups } from './groups';
 import { auditInput, readAuditFilters } from './query';
+import { auditObjectRefs, refKey } from './refs';
 import { Select } from '@/ui/components/select';
 
 export const generateMetadata = localizedTitle('agent.settings.audit.title');
@@ -39,19 +43,51 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
 
   const filters = readAuditFilters(query);
   const cursor = firstParam(query.cursor);
+  const before = firstParam(query.before);
   const exportError = EXPORT_ERRORS.find((code) => code === firstParam(query.exportError));
   let page: Awaited<ReturnType<typeof listAuditNamed>> | null = null;
   try {
-    page = await listAuditNamed(staff, { ...(await auditInput(staff.actor, filters)), cursor });
+    page = await listAuditNamed(staff, { ...(await auditInput(staff.actor, filters)), cursor, before });
   } catch (error) {
     if (!isHdcError(error) || error.code !== 'invalid_input') throw error;
   }
+  // Номера обращений, решений, идей и проблем вместо идентификаторов (UX7, А4): один запрос на вид объекта под RLS.
+  const refs = page
+    ? await auditObjectRefs(page.items, {
+        ticket: (ids) => ticketNumbersForStaff(staff, ids),
+        article: (ids) => articleNumbersForStaff(staff, ids),
+        idea: (ids) => ideaNumbersForStaff(staff, ids),
+        problem: (ids) => problemNumbersForStaff(staff, ids),
+      })
+    : new Map<string, string>();
+  const groups = auditActionGroups();
   /** Адрес журнала с текущими фильтрами и изменениями. */
   const hrefWith = (changes: Record<string, string | undefined>, path = '/agent/settings/audit') => {
     const params = new URLSearchParams();
     const current = { ...filters, reads: filters.reads ? 'show' : '' };
     for (const [key, value] of Object.entries({ ...current, ...changes })) if (value) params.set(key, value);
     return `${path}?${params}`;
+  };
+  /** Ячейка объекта: ссылка ведёт ко всем записям объекта; с номером строка читается как "Обращение SUP-1234" (UX7, А4). */
+  const objectCell = (row: { objectType: string; objectId: string | null }) => {
+    const typeLabel = (OBJECT_TYPES as readonly string[]).includes(row.objectType) ? ta(`objectTypes.${row.objectType}`) : row.objectType;
+    if (!row.objectId) return typeLabel;
+    const history = hrefWith({ object: row.objectId, type: undefined, group: undefined, action: undefined, reads: 'show' });
+    const ref = refs.get(refKey(row.objectType, row.objectId));
+    if (ref)
+      return (
+        <Link href={history} className="text-link underline-offset-2 hover:underline" title={ta('objectHistory')}>
+          {ta('objectWithNumber', { type: typeLabel, number: ref })}
+        </Link>
+      );
+    return (
+      <>
+        {typeLabel}
+        <Link href={history} className="block text-xs text-link underline-offset-2 hover:underline" title={ta('objectHistory')}>
+          {row.objectId}
+        </Link>
+      </>
+    );
   };
   const actorFilterName = filters.actor ? page?.items.find((row) => row.actorId === filters.actor)?.actorName ?? filters.actor : null;
   const orgFilterName = filters.org ? page?.items.find((row) => row.orgId === filters.org)?.orgName ?? filters.org : null;
@@ -81,11 +117,23 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
             <Input id="audit-to" type="date" name="to" defaultValue={filters.to} />
           </div>
           <div className="flex flex-col gap-1">
+            <Label htmlFor="audit-group">{ta('group')}</Label>
+            {/* История раздела: отбор по группе действий, ссылка "История изменений" из раздела настроек (UX7, Н6). */}
+            <Select id="audit-group" name="group" defaultValue={filters.group}>
+              <option value="">{ta('allGroups')}</option>
+              {groups.map((group) => (
+                <option key={group.key} value={group.key}>
+                  {ta(`actionGroups.${group.key}`)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex flex-col gap-1">
             <Label htmlFor="audit-action">{ta('action')}</Label>
             <Select id="audit-action" name="action" defaultValue={filters.action}>
               <option value="">{ta('allActions')}</option>
               {/* Действия по разделам вместо списка из сотен пунктов (аудит 06.12.2026, А2). */}
-              {auditActionGroups().map((group) => (
+              {groups.map((group) => (
                 <optgroup key={group.key} label={ta(`actionGroups.${group.key}`)}>
                   {group.actions.map((action) => (
                     <option key={action} value={action}>
@@ -206,16 +254,7 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
                       <span className="block text-xs text-secondary-foreground">{row.action}</span>
                     </td>
                     <td className={`${cell} wrap-anywhere`}>
-                      {(OBJECT_TYPES as readonly string[]).includes(row.objectType) ? ta(`objectTypes.${row.objectType}`) : row.objectType}
-                      {row.objectId && (
-                        <Link
-                          href={hrefWith({ object: row.objectId, type: undefined, action: undefined, cursor: undefined, reads: 'show' })}
-                          className="block text-xs text-link underline-offset-2 hover:underline"
-                          title={ta('objectHistory')}
-                        >
-                          {row.objectId}
-                        </Link>
-                      )}
+                      {objectCell(row)}
                     </td>
                     <td className={cell}>
                       {row.orgId ? (
@@ -241,12 +280,18 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
           </Card>
         )}
 
-        {page && (cursor || page.nextCursor) && (
+        {page && (page.prevCursor || page.nextCursor) && (
           <nav aria-label={ta('title')} className="flex flex-wrap gap-2">
-            {cursor && (
-              <Link href={hrefWith({})} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
-                {ta('first')}
-              </Link>
+            {page.prevCursor && (
+              <>
+                <Link href={hrefWith({})} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                  {ta('first')}
+                </Link>
+                {/* "Назад" курсором в обратную сторону (UX7, А7). */}
+                <Link href={hrefWith({ before: page.prevCursor })} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+                  {ta('prev')}
+                </Link>
+              </>
             )}
             {page.nextCursor && (
               <Link href={hrefWith({ cursor: page.nextCursor })} className={buttonVariants({ variant: 'secondary', size: 'small' })}>

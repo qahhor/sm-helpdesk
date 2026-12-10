@@ -503,6 +503,8 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
     ticket.source === 'chat' ? clientChatEnabled(ctx.actor) : false,
   ]);
   const me = ctx.actor.userId;
+  // Файлы по сообщениям одним проходом, а не перебором всех файлов на каждое сообщение (П7, план UX7, решение 10).
+  const filesOf = Map.groupBy(found.attachments, (a) => a.messageId);
   const fileView = (a: (typeof found.attachments)[number]): AttachmentView => ({
     attachmentId: a.attachmentId,
     fileName: a.fileName,
@@ -539,7 +541,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
     csat: ticket.csatScore !== null ? { score: ticket.csatScore, reason: ticket.csatReason, comment: ticket.csatComment } : null,
     // Просьба закрыть стоит (решение 0317): страница показывает пометку вместо кнопки.
     closeRequested: ticket.closeRequestedOn !== null,
-    attachments: found.attachments.filter((a) => a.messageId === null).map(fileView),
+    attachments: (filesOf.get(null) ?? []).map(fileView),
     messages: found.messages.map((m) => ({
       messageId: m.messageId,
       authorType: m.authorType,
@@ -549,7 +551,7 @@ export async function getTicket(ctx: ClientActorContext, numberRaw: unknown, opt
       isProblemUpdate: m.broadcastId !== null,
       body: m.body,
       createdOn: m.createdOn,
-      attachments: found.attachments.filter((a) => a.messageId === m.messageId).map(fileView),
+      attachments: (filesOf.get(m.messageId) ?? []).map(fileView),
       aiPayload: m.authorType === 'ai' ? m.aiPayload : null,
     })),
     events: found.events.map((e) => ({ kind: e.kind, actorType: e.actorType, payload: e.payload, createdOn: e.createdOn })),

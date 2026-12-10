@@ -164,10 +164,12 @@ export async function publishBlockTx(tx: Tx, blockId: string, locale: Locale): P
     .where(and(eq(kbReusableBlockVersions.blockId, blockId), eq(kbReusableBlockVersions.locale, locale), eq(kbReusableBlockVersions.state, 'draft')))
     .for('update');
   if (!draft) return null;
+  // audit-exempt: публикацию блока пишет вызывающий (hdk/api/reusable.ts) действием kb.reusable_published той же транзакцией
   await tx
     .update(kbReusableBlockVersions)
     .set({ state: 'superseded' })
     .where(and(eq(kbReusableBlockVersions.blockId, blockId), eq(kbReusableBlockVersions.locale, locale), eq(kbReusableBlockVersions.state, 'published')));
+  // audit-exempt: то же действие kb.reusable_published у вызывающего
   const published = await tx.update(kbReusableBlockVersions).set({ state: 'published' }).where(eq(kbReusableBlockVersions.versionId, draft.versionId)).returning({ versionId: kbReusableBlockVersions.versionId });
   if (published.length === 0) throw new HdkError('forbidden');
   return { versionNumber: draft.number, articleIds: await rebuildCopiesTx(tx, blockId, locale) };

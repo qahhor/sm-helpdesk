@@ -2158,7 +2158,11 @@
           "not_sent": "hodisa yuborilmadi",
           "rows": "Qatorlar",
           "filters": "Filtrlar"
-        }
+        },
+        "group": "Bõlim",
+        "allGroups": "Barça bõlimlar",
+        "prev": "Orqaga",
+        "objectWithNumber": "{type} {number}"
       },
       "sla": {
         "title": "Muddatlar va iş vaqti",
@@ -2248,7 +2252,8 @@
           "updateIntervalDays": "\"Işlab çiqişda\" bõyiça mijozga yangilik kamida har",
           "default": "Standart bõyiça {days}",
           "save": "Eslatma muddatlarini saqlaş"
-        }
+        },
+        "pastYears": "Õtgan yillar"
       },
       "templates": {
         "title": "Javob şablonlari",
@@ -3618,7 +3623,8 @@
         "recentTitle": "Sõnggi õzgarişlar",
         "recentText": "Bir haftalik audit jurnali yozuvlari: kim nimani õzgartirgan.",
         "allAudit": "Butun audit jurnali"
-      }
+      },
+      "history": "Õzgarişlar tarixi"
     },
     "queues": {
       "title": "Navbatlar",
@@ -3679,7 +3685,8 @@
         "workStart": "iş kuni boşida",
         "none": "muddat yõq",
         "paused": "pauza",
-        "wasBreached": "muddat buzilgan edi"
+        "wasBreached": "muddat buzilgan edi",
+        "workHours": "{value} iş soati"
       },
       "prev": "Orqaga",
       "next": "Keyingi",
@@ -4457,7 +4464,8 @@
       "closeRequest": {
         "text": "Mijoz murojaatni yopişni sõraydi ({time}).",
         "close": "Mijoz sõrovi bilan yopiş"
-      }
+      },
+      "doneLate": "{time} da keçikib berildi"
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",

@@ -368,7 +368,8 @@ export async function readTicket(
         createdOn: attachments.createdOn,
       })
       .from(attachments)
-      .where(eq(attachments.ticketId, ticket.ticketId))
+      // Файлы показанных сообщений и файлы без сообщения (аудит удобства 06.12.2026, П7; план UX7, решение 10).
+      .where(and(eq(attachments.ticketId, ticket.ticketId), window.messageIds.length === 0 ? isNull(attachments.messageId) : or(inArray(attachments.messageId, window.messageIds), isNull(attachments.messageId))))
       .orderBy(asc(attachments.createdOn), asc(attachments.attachmentId));
     const watching =
       (await tx.select({ id: ticketWatchers.watcherId }).from(ticketWatchers).where(and(eq(ticketWatchers.ticketId, ticket.ticketId), eq(ticketWatchers.userId, actor.userId))).limit(1))

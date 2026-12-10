@@ -347,3 +347,28 @@ test('автор опознан только по номеру: обращени
   expect((await botNotices(account.accountId, chat)).at(-1)?.payload.notice).toBe('group_unconfirmed');
   expect((await pools.root.query(`select count(*)::int as n from hdu_memberships where user_id = $1 and org_id = $2`, [f.bUser.userId, f.orgA.orgId])).rows[0].n).toBe(0);
 });
+
+test('А9: блокировка группы при отказе доставки, возврат по новому сообщению и закрытие после удаления бота пишут channel.group_changed', async () => {
+  const { account, chat, threadId } = await boundGroup();
+  const changes = async () => (await pools.root.query(`select actor_type, object_type, org_id, diff from hdc_audit_log where action = 'channel.group_changed' and object_id = $1 order by created_on, audit_id`, [threadId])).rows;
+  // Привязка и событие участия без смены состояния записи о смене состояния не дают.
+  expect(await changes()).toEqual([]);
+
+  // Telegram отказал (бота лишили права писать): диалог заблокирован системой.
+  tg.bot.failNext(403);
+  await dispatchOutbox(OUTBOX, new Date(), box.provider);
+  expect((await threadOf(account.accountId, chat)).status).toBe('blocked');
+  const blocked = { actor_type: 'system', object_type: 'channel_thread', org_id: f.orgA.orgId, diff: { from: 'active', to: 'blocked', reason: 'bot_blocked' } };
+  expect(await changes()).toEqual([blocked]);
+
+  // Новое сообщение в группе: канал снова доставляет, диалог действует.
+  await deliverTelegram(account, groupMessage(chat, person(), 'Есть кто?'));
+  expect((await threadOf(account.accountId, chat)).status).toBe('active');
+  const back = { ...blocked, diff: { from: 'blocked', to: 'active', reason: 'inbound_message' } };
+  expect(await changes()).toEqual([blocked, back]);
+
+  // Бота удалили: диалог закрыт, связи с обращениями сняты.
+  await deliverTelegram(account, member(chat, person(), 'kicked'));
+  expect((await threadOf(account.accountId, chat)).status).toBe('closed');
+  expect(await changes()).toEqual([blocked, back, { ...blocked, diff: { from: 'active', to: 'closed', reason: 'bot_removed' } }]);
+});

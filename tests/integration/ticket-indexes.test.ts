@@ -17,7 +17,6 @@ test('лишний индекс по сроку решения убран, ин�
   expect(all.hdt_tickets_i13).toContain('resolution_due_on');
   // Прежние полные индексы по подписи ошибки, основному обращению дубля и связанному обращению заменены частичными.
   for (const name of ['hdt_tickets_i9', 'hdt_tickets_i10', 'hdt_tickets_i11']) expect(all[name], name).toBeUndefined();
-  expect(all.hdt_tickets_i18).toMatch(/\(error_signature\) WHERE \(error_signature IS NOT NULL\)/);
   expect(all.hdt_tickets_i19).toMatch(/\(merged_into_id\) WHERE \(merged_into_id IS NOT NULL\)/);
   expect(all.hdt_tickets_i20).toMatch(/\(related_ticket_id\) WHERE \(related_ticket_id IS NOT NULL\)/);
   // Плюс два индекса поиска по тексту темы и описания (миграция 0052, решение владельца о поиске от 24.11.2026).
@@ -42,22 +41,33 @@ test('лишний индекс по сроку решения убран, ин�
   expect(all.hdt_tickets_i30).toMatch(/\(queue, assignee_id\) WHERE \(mode = 'live'::text\)/);
   // Ключ отправки первого сообщения чата (веха C7, поток Д, миграция 0288): уникальный частичный, только с ключом.
   expect(all.hdt_tickets_u3).toMatch(/UNIQUE INDEX hdt_tickets_u3 ON public\.hdt_tickets USING btree \(author_id, client_key\) WHERE \(client_key IS NOT NULL\)/);
-  expect(Object.keys(all)).toHaveLength(30);
+  // Похожие обращения и очередь "Все" (миграция 0304, аудит удобства 06.12.2026, П8; план UX7, решение 11): индексы по
+  // модулю и подписи ошибки несут порядок показа (новые сначала), прежние hdt_tickets_i6 и hdt_tickets_i18 убраны;
+  // сортировки очереди "Все" по сроку и по ожиданию клиента идут по своим индексам.
+  expect(all.hdt_tickets_i6).toBeUndefined();
+  expect(all.hdt_tickets_i18).toBeUndefined();
+  expect(all.hdt_tickets_i31).toMatch(/\(module_id, created_on DESC, ticket_id DESC\)$/);
+  expect(all.hdt_tickets_i32).toMatch(/\(error_signature, created_on DESC, ticket_id DESC\) WHERE \(error_signature IS NOT NULL\)$/);
+  expect(all.hdt_tickets_i33).toMatch(/CASE\s+WHEN\s+\(first_responded_on IS NULL\)\s+THEN\s+first_response_due_on\s+ELSE\s+resolution_due_on\s+END\), ticket_id\)$/);
+  expect(all.hdt_tickets_i34).toMatch(/\(client_waiting_since, ticket_id\)$/);
+  expect(Object.keys(all)).toHaveLength(32);
 });
 
-test('обычное обращение без подписи ошибки и связей входит не больше чем в 16 индексов из 25: 13 прежних, два индекса поиска по тексту и индекс даты создания для показателей (было 17 из 20)', async () => {
+test('обычное обращение без подписи ошибки и связей входит не больше чем в 18 индексов: 13 прежних, два индекса поиска по тексту, индекс даты создания для показателей и два индекса сортировок очереди "Все" (было 17 из 20)', async () => {
   const f = await seedTwoOrgs();
   // Сколько индексов получают запись при обновлении этой строки: полные и те частичные, условию которых строка отвечает.
-  // Всего индексов у таблицы 25 (их число сверяет тест выше). Новое открытое обращение набора входит ровно в 16:
-  // остальные девять частичные, и их условию оно не отвечает. Обращение с подписью ошибки, отложенное, решённое
-  // или закрытое входит в большее число индексов: тест меряет обычный случай, а не предел.
+  // Число индексов таблицы сверяет тест выше; частичные хранят только редкие строки, и их условию новое открытое
+  // обращение не отвечает. Обращение с подписью ошибки, отложенное, решённое или закрытое входит в большее число
+  // индексов: тест меряет обычный случай, а не предел. Два полных индекса сортировок очереди "Все" (миграция 0304)
+  // добавили по записи на обновление; обновлению без записи в индексы (HOT) они не мешают сильнее прежнего:
+  // modified_on меняется при каждом обновлении и уже входит в индексы hdt_tickets_i2 и hdt_tickets_i14.
   const partial = (await pools.root.query(`select c.relname as name, pg_get_expr(i.indpred, i.indrelid) as pred from pg_index i join pg_class c on c.oid = i.indexrelid where i.indrelid = 'hdt_tickets'::regclass`)).rows;
   let included = 0;
   for (const index of partial) {
     if (!index.pred) included += 1;
     else if ((await pools.root.query(`select 1 from hdt_tickets where ticket_id = $1 and (${index.pred})`, [f.tickets.aOrg.ticketId])).rowCount) included += 1;
   }
-  expect(included).toBeLessThanOrEqual(16);
+  expect(included).toBeLessThanOrEqual(18);
 });
 
 test('поиск дублей основного обращения и связанных идёт по частичным индексам', async () => {
@@ -69,7 +79,7 @@ test('поиск дублей основного обращения и связ�
     const plan = (await pools.root.query(`explain (costs off) select ticket_id from hdt_tickets where ${column} = $1`, [column === 'error_signature' ? 'sig' : f.tickets.aOrg.ticketId])).rows
       .map((r) => Object.values(r)[0])
       .join('\n');
-    expect(plan, plan).toMatch(/Index.*hdt_tickets_i(18|19|20)/);
+    expect(plan, plan).toMatch(/Index.*hdt_tickets_i(32|19|20)/);
     expect(plan, plan).not.toMatch(/Seq Scan/);
   }
 }, 120_000);

@@ -68,6 +68,7 @@ import {
 import { channelAccounts, channelInbound, channelMessageRefs, channelThreads, ticketChannelLinks } from '../schema';
 import { accountById } from './accounts';
 import { applyPbxEvent } from './calls';
+import { groupChangeAuditTx } from './groups';
 import { keepRecording } from './recordings';
 import { askForWindow } from './outgoing';
 import { monthOf, monthSpendTx, recordBillableTx, waLimit } from './usage';
@@ -327,6 +328,8 @@ async function ensureThread(system: SystemActor, accountId: string, ev: InboundE
     // Отправитель снова пишет: канал снова доставляет в этот диалог (Telegram доставляет, только если бот не заблокирован).
     if (row.status === 'blocked') {
       await tx.update(channelThreads).set({ status: 'active', statusReason: null }).where(eq(channelThreads.threadId, row.threadId));
+      // Возврат группы в действующие виден в журнале (аудит удобства 06.12.2026, А9).
+      await groupChangeAuditTx(tx, row, 'active', 'inbound_message');
       return { ...row, status: 'active' as const, statusReason: null };
     }
     return row;
@@ -1178,17 +1181,20 @@ async function groupTicketOfReply(ctx: Ctx, replyTo: string): Promise<ChannelTic
 async function groupMembership(ctx: Ctx): Promise<InboundResult> {
   const status = ctx.ev.membership?.status ?? '';
   const gone = status === 'left' || status === 'kicked';
+  const to = gone ? 'closed' : 'active';
   await withActor(ctx.system, async (tx) => {
     await tx
       .update(channelThreads)
       .set({
-        status: gone ? 'closed' : 'active',
+        status: to,
         statusReason: gone ? 'bot_removed' : null,
         ...(ctx.ev.chatTitle ? { settings: sql`${channelThreads.settings} || ${JSON.stringify({ title: ctx.ev.chatTitle, botAdmin: status === 'administrator' })}::jsonb` } : {}),
       })
       .where(eq(channelThreads.threadId, ctx.thread.threadId));
     // Бота удалили: обращения группы больше не получают сообщений из неё.
     if (gone) await tx.update(ticketChannelLinks).set({ isActive: false }).where(eq(ticketChannelLinks.threadId, ctx.thread.threadId));
+    // Закрытие группы и возврат бота видны в журнале той же транзакцией (аудит удобства 06.12.2026, А9).
+    await groupChangeAuditTx(tx, ctx.thread, to, gone ? 'bot_removed' : 'bot_added');
   });
   if (gone) return finishGroup(ctx, 'command');
   // Бота вернули в привязанную группу: бот снова объявляет организацию, привязка не оживает молча (проверка C2).

@@ -19,6 +19,7 @@ import { refreshVerifiedTx } from './freshness';
  */
 export async function transitionTx(tx: Tx, input: { versionId: string; from: VersionState; to: VersionState; scheduledAt?: Date | null }): Promise<boolean> {
   const scheduled = input.to === 'scheduled' ? { scheduledAt: input.scheduledAt ?? null } : input.from === 'scheduled' ? { scheduledAt: null } : {};
+  // audit-exempt: журнал пишет каждый вызывающий (approval.ts, publish-modes.ts) своим действием kb.* той же транзакцией
   const rows = await tx
     .update(kbArticleVersions)
     .set({ state: input.to, ...scheduled })

@@ -27,7 +27,7 @@ Parolni almaştiriş: foydalanuvçi menyusi, «Mening profilim», «Parol» blok
 | «Muddat buzilgan» | Javob yoki yeçim muddati buzilgan |
 | «Hammasi» | Filtrli barça murojaatlar |
 
-Muddat belgisi qança iş vaqti qolganini kõrsatadi. Agar muddat avval buzilgan bõlsa va keyin ustuvorlik pasaytirilgan bõlsa, yangi muddat yonida qizil «muddat buzilgan edi» yozuvi turadi: buziliş hisobotda va «Muddat buzilgan» navbatida qoladi.
+Muddat belgisi qança iş vaqti qolganini kõrsatadi. Agar muddat avval buzilgan bõlsa va keyin ustuvorlik pasaytirilgan bõlsa, yangi muddat yonida qizil «muddat buzilgan edi» yozuvi turadi: buziliş hisobotda va «Muddat buzilgan» navbatida qoladi. 56 iş soati kabi yozuv qõllab-quvvatlaş jadvali bõyiça iş soatlarini bildiradi, keça-kunduz ustuvorlikda 56 soat kõrinadi. Birinçi javob muddatdan keyin berilgan bõlsa, murojaat sahifasida uning yonida keçikiş belgisi turadi.
 
 «Qidiruv» raqam, matn, taşkilot, STIR va muallif bõyiça qidiradi. Murojaatni oçing va õzingizga oliş uçun «Õzimga oliş» ni bosing.
 
@@ -120,7 +120,7 @@ Yuqori panelning õng tomonidagi «Sozlamalar» tişli belgisi (tor ekranda «B�
 | «Bildirişnomalar va poçta» | Qõllab-quvvatlaş manzillari, navbatçilar, navbatçilar boti, spam |
 | «Vebhuklar» | Murojaat hodisalari uçun manzillar |
 | «Yeçimlar» | Yeçimlardagi havolalar uçun domenlar, AI çaqiruvlari limiti, Smartup versiyasi, AI yordamida maqolalar |
-| «Audit jurnali» | Kim, nimani va qaçon õzgartirgan |
+| «Audit jurnali» | Kim, nimani va qaçon õzgartirgan. Murojaat, yeçim, ğoya va muammo raqami bilan kõrsatiladi, «Orqaga» va keyingi sahifa tugmasi jurnalni varaqlaydi. Har bir sozlamalar bõlimidagi «Õzgarişlar tarixi» havolasi jurnalni şu bõlim bõyiça ajratib oçadi |
 
 Bayramlar va alohida kunlar yillar bõyiça rõyxat qilib kiritiladi, bir qator - bir kun. Bayram: sana va nomi, masalan `2027-03-21 Navrõz`. Iş kuniga aylangan dam oliş yoki qisqartirilgan kun: sana, iş soatlari va nomi, masalan `2027-03-07 09:00-17:00 Kõçiriş`. «Muddatlarni tekşiriş» blokida murojaat sanasi va vaqtini tanlang va saqlaşdan oldin maydonlardagi qiymatlar bõyiça uning muddatlarini kõrasiz. Birinçi javob hal qiliş muddatidan keyin bõla olmaydi: portal maydon yonida xato kõrsatadi. Har qanday sozlamalar bõlimi buyruqlar palitrasidan ham oçiladi (Ctrl+K): uning nomini yozing.
 

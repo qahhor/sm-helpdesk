@@ -1,5 +1,5 @@
 import 'server-only';
-import { type AuditRow, exportAudit, listAudit } from '@/modules/hdc/api';
+import { type AuditPage, type AuditRow, exportAudit, listAudit } from '@/modules/hdc/api';
 import { namesOf } from '../core/members';
 import { orgSummariesTx } from '../core/staff-lookup';
 import { uuidInput } from '../input';
@@ -16,9 +16,9 @@ export type NamedAuditRow = AuditRow & {
 };
 
 /** Страница журнала аудита с именами авторов и организаций. Права и проверку входа держит listAudit. */
-export async function listAuditNamed(ctx: StaffContext, input: unknown): Promise<{ items: NamedAuditRow[]; nextCursor: string | null }> {
+export async function listAuditNamed(ctx: StaffContext, input: unknown): Promise<Omit<AuditPage, 'items'> & { items: NamedAuditRow[] }> {
   const page = await listAudit(ctx, input);
-  return { items: await withNames(ctx, page.items), nextCursor: page.nextCursor };
+  return { ...page, items: await withNames(ctx, page.items) };
 }
 
 /** Выгрузка журнала с именами (аудит удобства 06.12.2026, А6). Права, свежий вход, предел и запись выгрузки держит exportAudit. */

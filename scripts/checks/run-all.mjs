@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { alertsRunbookCheck } from './alerts-runbook.mjs';
+import { findMissingAudit, staleAuditExemptTables } from './audit-required.mjs';
 import { frCoverageCheck } from './fr-coverage.mjs';
 import { guidesCheck } from './guides.mjs';
 import { securityDocsCheck } from './security-docs.mjs';
@@ -49,6 +50,9 @@ function readText(path) {
 const violations = [];
 // Точки перелома, которые действительно заданы в токенах: остальные префиксы не дают CSS (проверка интерфейса, U1).
 const breakpoints = definedBreakpoints(readFileSync(resolve(root, 'src/ui/tokens.css'), 'utf8'));
+// Сработавшие исключения проверки журнала аудита: остальные записи перечня устарели (план UX7, решение 1).
+/** @type {Set<string>} */
+const auditExemptUsed = new Set();
 
 for (const path of listFiles()) {
   const text = readText(path);
@@ -61,6 +65,8 @@ for (const path of listFiles()) {
       for (const v of findDateFormatViolations(path, text)) violations.push({ path, line: v.line, rule: `${v.rule}: используйте getDates() или src/i18n/format.ts` });
       for (const v of findDeadBreakpoints(text, breakpoints)) violations.push({ path, line: v.line, rule: v.rule });
       for (const v of findArbitraryBreakpoints(text)) violations.push({ path, line: v.line, rule: v.rule });
+      // Смена статуса и прав пишет журнал аудита в той же функции (аудит удобства 06.12.2026, А10).
+      for (const v of findMissingAudit(path, text, auditExemptUsed)) violations.push({ path, line: v.line, rule: v.rule });
     }
     for (const v of findUiRuleViolations(path, text)) violations.push({ path, line: v.line, rule: v.rule });
     if (findMissingServerOnly(path, text)) violations.push({ path, line: 1, rule: 'server-only' });
@@ -80,6 +86,11 @@ const extraChecks = [
     // исключения проверки server-only ещё нужны: файл есть и не начинается с server-only (веха CA, решение 0311)
     name: 'server-only',
     run: () => staleServerOnlyExceptions(readText).map((path) => `${path}: исключение server-only больше не нужно, снимите его в scripts/checks/server-only.mjs`),
+  },
+  {
+    // перечень таблиц-исключений проверки журнала аудита не держит лишнего (план UX7, решение 1)
+    name: 'audit-required',
+    run: () => staleAuditExemptTables(auditExemptUsed).map((key) => `${key}: исключение больше не нужно, снимите его в scripts/checks/audit-required.mjs`),
   },
   {
     // контраст пар "текст, фон" в обеих темах

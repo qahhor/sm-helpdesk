@@ -14,7 +14,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { browserDrafts, clearDraft, draftKey, loadDraft, saveDraft } from '@/ui/drafts';
 import { formatCalendar } from '@/i18n/format';
 import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
-import { fill, useWidget } from './session';
+import { fill, type FormModule, formModulesLoader, useWidget } from './session';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PageTitle } from '@/ui/components/typography';
 
@@ -33,7 +33,6 @@ const SUGGEST_DELAY_MS = 400;
 // Решение открывается не на первом экране: его отрисовка (DocView) грузится отдельно, бюджет 170 КБ (ТЗ 8.9).
 const SolutionPanel = lazy(() => import('./SolutionPanel').then((m) => ({ default: m.SolutionPanel })));
 
-type Module = { id: string; code: string; name: string };
 type Suggestion = { number: number; slug: string; title: string; exact: boolean; orgCount: number | null };
 type Announcement = { id: string; kind: 'maintenance' | 'outage' | 'news'; title: string; body: string };
 type KnownProblem = { number: number; status: string; publicTitle: string; publicBody: string; workaround: { number: number; slug: string; title: string } | null };
@@ -44,7 +43,8 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
   const l = w.labels;
   const hints = w.hints;
   const sessionId = useMemo(() => crypto.randomUUID(), []);
-  const [modules, setModules] = useState<Module[]>([]);
+  // null: справочник ещё не загружен.
+  const [modules, setModules] = useState<FormModule[] | null>(null);
   const [moduleId, setModuleId] = useState<string | null>(null);
   const key = w.draftScope ? draftKey(w.draftScope, 'widget-report') : null;
   // Черновик на устройстве (UX-C-02). Экран рисуется только после обмена токена: пользователь уже известен.
@@ -77,24 +77,24 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
 
   useEffect(() => {
     let live = true;
-    w.request(`/api/embed/form?locale=${w.locale}`)
-      .then(async (response) => (response.ok ? ((await response.json()) as { modules: Module[] }).modules : []))
-      .catch(() => [])
-      .then((list) => live && setModules(list));
+    // Справочник модулей один на сессию фрейма (П10, план UX7, решение 12); без него у сессии: один раз на экран.
+    (w.formModules ?? formModulesLoader(w.request, w.locale))().then((list) => live && setModules(list));
     return () => {
       live = false;
     };
-    // Справочник модулей один раз на экран.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Модуль из подсказки хозяина подставляется, пока клиент не выбрал сам (UX-C-09). Неизвестный код в справочнике
   // не выбирает ничего: он идёт только в контекст обращения.
-  const hinted = modules.find((m) => m.code === hints.module) ?? null;
+  const loaded = modules !== null;
+  const hinted = modules?.find((m) => m.code === hints.module) ?? null;
   const chosen = moduleId ?? hinted?.id ?? '';
 
-  // Объявления (FR-ANN-02, решение 24): для всех, для сервера клиента и для модуля формы или подсказки.
+  // Объявления (FR-ANN-02, решение 24): для всех, для сервера клиента и для модуля формы или подсказки. Запрос идёт
+  // после справочника модулей (П10): иначе первый запрос уходил без модуля подсказки, а второй с ним.
   useEffect(() => {
+    if (!loaded) return;
     let live = true;
     w.request(`/api/embed/announcements?locale=${w.locale}${chosen ? `&module=${chosen}` : ''}`)
       .then(async (response) => (response.ok ? ((await response.json()) as { items: Announcement[] }).items : []))
@@ -104,7 +104,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosen]);
+  }, [chosen, loaded]);
   const dismiss = (id: string) => {
     setAnnouncements((list) => list.filter((a) => a.id !== id));
     void w.request('/api/embed/announcements', { body: { announcementId: id } }).catch(() => undefined);
@@ -369,7 +369,7 @@ export function ReportView({ accept, maxFiles }: { accept: string; maxFiles: num
             </section>
           )}
         </div>
-        {modules.length > 0 && (
+        {modules && modules.length > 0 && (
           <div className="flex flex-col gap-1">
             <Label htmlFor="widget-module">{l['report.module']}</Label>
             <Select id="widget-module" value={chosen} onChange={(event) => setModuleId(event.target.value)}>

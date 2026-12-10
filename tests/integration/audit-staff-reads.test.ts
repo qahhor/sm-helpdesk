@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { MemoryStorage, setStorageForTests } from '@/modules/hdc/testing';
 import { attachmentRedirect, getAgentTicket, getTicket, staffAttachmentRedirect } from '@/modules/hdt/api';
 import { clientCtx, staffCtx } from './helpers/auth';
+import { captureQueries } from './helpers/bulk';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
 
@@ -34,6 +35,33 @@ test('повторное открытие в течение часа запис�
   await pools.root.query(`update hdt_ticket_reads set view_logged_on = now() - interval '61 minutes' where user_id = $1`, [f.l1.userId]);
   await getAgentTicket(staffCtx(f.l1), number);
   expect((await rows('ticket.viewed_by_staff')).map((row) => row.actor_id)).toEqual([f.l1.userId, f.care.userId, f.l1.userId]);
+});
+
+// Отметка просмотра (аудит удобства 06.12.2026, П11; план UX7, решение 13): время прошлой записи читается вместе
+// с отметкой "просмотрено", и строка пишется только раз в час. Раньше вставка с обновлением шла на каждый показ.
+test('повторное открытие в течение часа не пишет в строку просмотра, через час пишет', async () => {
+  const f = await seedTwoOrgs();
+  const number = String(f.tickets.aOrg.number);
+  const writes = (queries: { text: string }[]) => queries.filter((q) => /^\s*(insert into|update) "?hdt_ticket_reads"?/i.test(q.text));
+  const first = await captureQueries(() => getAgentTicket(staffCtx(f.l1), number));
+  expect(writes(first.queries)).toHaveLength(1);
+  const row = async () => (await pools.root.query(`select view_logged_on, modified_on from hdt_ticket_reads where user_id = $1`, [f.l1.userId])).rows;
+  const before = await row();
+  expect(before).toHaveLength(1);
+  const second = await captureQueries(() => getAgentTicket(staffCtx(f.l1), number));
+  expect(writes(second.queries)).toEqual([]);
+  expect(await row()).toEqual(before);
+  expect(await rows('ticket.viewed_by_staff')).toHaveLength(1);
+  // Отметка "просмотрено" есть, а запись о чтении старше часа: строка уже есть, пишется снова.
+  await pools.root.query(`update hdt_ticket_reads set seen_on = now(), view_logged_on = now() - interval '61 minutes' where user_id = $1`, [f.l1.userId]);
+  const third = await captureQueries(() => getAgentTicket(staffCtx(f.l1), number));
+  expect(writes(third.queries)).toHaveLength(1);
+  expect(await rows('ticket.viewed_by_staff')).toHaveLength(2);
+  // Строка есть только с отметкой "просмотрено" (кнопкой, без записи о чтении): запись о чтении пишется.
+  await pools.root.query(`update hdt_ticket_reads set view_logged_on = null where user_id = $1`, [f.l1.userId]);
+  const fourth = await captureQueries(() => getAgentTicket(staffCtx(f.l1), number));
+  expect(writes(fourth.queries)).toHaveLength(1);
+  expect(await rows('ticket.viewed_by_staff')).toHaveLength(3);
 });
 
 test('запись о чтении не трогает отметку "просмотрено": новое с прошлого визита считается по-прежнему', async () => {

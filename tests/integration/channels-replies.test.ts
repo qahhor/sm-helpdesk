@@ -113,6 +113,8 @@ test('канал отказал навсегда: диалог заблокир�
   await deliver(c.account, { chat: c.chat, text: 'Я снова здесь' });
   const after = await replyChannelChoice(c.staff.actor, { ticketId: c.ticket.ticket_id, authorId: c.client.userId, lastClientFromChannel: true });
   expect(after).toMatchObject({ defaultThreadId: c.threadId, options: [expect.objectContaining({ available: true, reason: null })] });
+  // Личный диалог: смена состояния группы в журнал не пишется (у личного диалога своя запись, план UX7, решение 2).
+  expect((await pools.root.query(`select count(*)::int as n from hdc_audit_log where action = 'channel.group_changed' and object_id = $1`, [c.threadId])).rows[0].n).toBe(0);
 });
 
 test('сбой канала: строка ждёт повтора в очереди, ответ в портале уже сохранён (19.20 "недоступность канала")', async () => {

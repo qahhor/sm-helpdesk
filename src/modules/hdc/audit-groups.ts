@@ -1,8 +1,9 @@
-import { AUDIT_ACTIONS, type AuditAction } from '@/modules/hdc/api';
+import { AUDIT_ACTIONS, type AuditAction } from './pref';
 
-// Группы действий в отборе журнала аудита (аудит удобства 06.12.2026, А2; решение 0290): вместо списка из 268
-// пунктов - разделы по смыслу. Группа берётся по началу кода действия (ticket.*, kb.*). Новое начало кода без группы
-// попадает в "other", и тест каталога журнала это ловит: такое начало нужно добавить сюда.
+// Группы действий журнала аудита (аудит удобства 06.12.2026, А2; решение 0290): вместо списка из сотен пунктов -
+// разделы по смыслу. Группа берётся по началу кода действия (ticket.*, kb.*). Новое начало кода без группы попадает в
+// "other", и тест каталога журнала это ловит: такое начало нужно добавить сюда. С UX7 (решение 5 плана, Н6) по группе
+// журнал и отбирается, поэтому группы лежат в модуле журнала, а не на странице.
 
 const PREFIX_GROUP: Record<string, AuditGroupKey> = {
   ticket: 'tickets',
@@ -52,9 +53,16 @@ const PREFIX_GROUP: Record<string, AuditGroupKey> = {
 export const AUDIT_GROUP_KEYS = ['tickets', 'people', 'knowledge', 'ideas', 'problems', 'automation', 'settings', 'agents', 'other'] as const;
 export type AuditGroupKey = (typeof AUDIT_GROUP_KEYS)[number];
 
+const groupOf = (action: AuditAction): AuditGroupKey => PREFIX_GROUP[action.split('.')[0] ?? ''] ?? 'other';
+
 /** Действия журнала по группам в порядке AUDIT_GROUP_KEYS; пустые группы не возвращаются. */
 export function auditActionGroups(): { key: AuditGroupKey; actions: AuditAction[] }[] {
   const byGroup = new Map<AuditGroupKey, AuditAction[]>(AUDIT_GROUP_KEYS.map((key) => [key, []]));
-  for (const action of AUDIT_ACTIONS) byGroup.get(PREFIX_GROUP[action.split('.')[0] ?? ''] ?? 'other')?.push(action);
+  for (const action of AUDIT_ACTIONS) byGroup.get(groupOf(action))?.push(action);
   return AUDIT_GROUP_KEYS.map((key) => ({ key, actions: byGroup.get(key) ?? [] })).filter((group) => group.actions.length > 0);
+}
+
+/** Действия одной группы: отбор журнала по группе (Н6). У пустой группы пустой список. */
+export function auditGroupActions(key: AuditGroupKey): AuditAction[] {
+  return AUDIT_ACTIONS.filter((action) => groupOf(action) === key);
 }

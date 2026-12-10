@@ -5,7 +5,8 @@ import { pingDatabases, type ReadyOptions } from '@/db/ready';
 
 export { healthResponse, readyResponse } from './util';
 // Журнал аудита для экрана администратора (FR-ADM-07).
-export { AUDIT_EXPORT_MAX_ROWS, AUDIT_PAGE_SIZE, AUDIT_RETENTION_YEARS, type AuditRow, cleanupAudit, exportAudit, listAudit } from './audit';
+export { AUDIT_EXPORT_MAX_ROWS, AUDIT_PAGE_SIZE, AUDIT_RETENTION_YEARS, type AuditPage, type AuditRow, cleanupAudit, exportAudit, listAudit } from './audit';
+export { AUDIT_GROUP_KEYS, type AuditGroupKey, auditActionGroups, auditGroupActions } from './audit-groups';
 export { HdcError, isHdcError } from './error';
 // Для других модулей: запись аудита в транзакции их действия, счётчики частоты, адрес посетителя,
 // ответы обработчиков. Внутренние файлы модуля другим модулям не видны (правило линтера, проверка main, Q6).

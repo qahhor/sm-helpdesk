@@ -18,6 +18,7 @@ import { adapterFor } from '../adapters';
 import { type ChannelNotice, type NoticeText, noticeText } from '../notice-text';
 import { AI_PREFIX, CHANNEL_OF_KIND, IDENTITY_OF_KIND, MESSAGING_KINDS, WA_ANSWER_TEMPLATE, type MessagingKind, type OutboxChannel, type UnavailableReason } from '../pref';
 import { channelAccounts, channelMessageRefs, channelThreads, ticketChannelLinks, waTemplates } from '../schema';
+import { groupChangeAuditTx } from './groups';
 import { spendLimitReached } from './usage';
 
 // Модуль hdh, слой core: исходящие в канал (ТЗ 19.6 "куда уходит ответ"; CH-11, CH-17; план C0, решения 12, 13, 15).
@@ -504,7 +505,12 @@ export const threadSenderImpl: ThreadSender = {
       return { kind: 'wait' };
     }
     if (result.kind === 'blocked') {
-      await withActor(SYSTEM, (tx) => tx.update(channelThreads).set({ status: 'blocked', statusReason: result.reason.slice(0, 200) }).where(eq(channelThreads.threadId, thread.threadId)));
+      const reason = result.reason.slice(0, 200);
+      await withActor(SYSTEM, async (tx) => {
+        await tx.update(channelThreads).set({ status: 'blocked', statusReason: reason }).where(eq(channelThreads.threadId, thread.threadId));
+        // Блокировку группы видно в журнале той же транзакцией (аудит удобства 06.12.2026, А9; план UX7, решение 2).
+        await groupChangeAuditTx(tx, thread, 'blocked', reason);
+      });
       return { kind: 'blocked', reason: result.reason };
     }
     throw new Error(`канал: ${result.reason.slice(0, 100)}`);

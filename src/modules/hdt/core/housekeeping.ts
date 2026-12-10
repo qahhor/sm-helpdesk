@@ -19,11 +19,11 @@ import {
   WAITING_REMINDER_SETTING,
 } from '../pref';
 import { ticketEvents, ticketMessages, ticketPresence, tickets } from '../schema';
-import { addWorkingDays } from '../sla';
+import { addWorkingDays, holidaysReminderYear } from '../sla';
 import { systemText, type SystemTextKey } from '../system-text';
 import { aiReopenedTx } from './ai';
 import { notifyTicketTx } from './notify';
-import { calendarFor, needsSlaRefreshTx, refreshSla, slaPhase, soonMoment } from './sla';
+import { calendarFor, needsSlaRefreshTx, refreshSla, slaPhase, slaStarts, soonMoment } from './sla';
 import { logEvent } from '@/lib/log';
 import { withTicketsPeople } from './notice-identity';
 
@@ -135,7 +135,20 @@ async function markSoon(actor: SystemActor, now: Date): Promise<number> {
   return withActor(actor, async (tx) => {
     const pick = (soonOn: typeof tickets.firstResponseSoonOn, dueOn: typeof tickets.firstResponseDueOn, extra?: ReturnType<typeof or>) =>
       tx
-        .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, priority: tickets.priority, status: tickets.status, createdOn: tickets.createdOn, firstRespondedOn: tickets.firstRespondedOn, dueOn })
+        .select({
+          ticketId: tickets.ticketId,
+          orgId: tickets.orgId,
+          priority: tickets.priority,
+          status: tickets.status,
+          createdOn: tickets.createdOn,
+          firstRespondedOn: tickets.firstRespondedOn,
+          dueOn,
+          boundOn: tickets.boundOn,
+          aiHandoffOn: tickets.aiHandoffOn,
+          mode: tickets.mode,
+          liveSlaOn: tickets.liveSlaOn,
+          callbackSlaOn: tickets.callbackSlaOn,
+        })
         .from(tickets)
         .where(and(lte(soonOn, now), extra))
         .orderBy(asc(soonOn))
@@ -154,9 +167,13 @@ async function markSoon(actor: SystemActor, now: Date): Promise<number> {
         const cal = calendarFor(config, t.priority);
         // Срока уже не ждут: решено, закрыто, первый ответ дан. Момент снимается без события.
         const waiting = !SETTLED.includes(t.status) && (deadline === 'resolution' || t.firstRespondedOn === null);
-        const phase = waiting ? slaPhase(t.dueOn, t.createdOn, now, cal) : 'calm';
+        // Начало срока то же, что у пересчёта и подсветки (slaStarts; аудит 06.12.2026, С4): передача помощником,
+        // привязка, живой чат или перезвон, а не создание.
+        const starts = slaStarts(t);
+        const start = deadline === 'resolution' ? starts.resolution : starts.firstResponse;
+        const phase = waiting ? slaPhase(t.dueOn, start, now, cal) : 'calm';
         // Календарь изменили после расчёта момента, и срок ещё не близок: момент переносится на новый расчёт.
-        const later = waiting && phase === 'calm' ? soonMoment(t.createdOn, t.dueOn, cal) : null;
+        const later = waiting && phase === 'calm' ? soonMoment(start, t.dueOn, cal) : null;
         await tx.update(tickets).set({ [column]: later && later.getTime() > now.getTime() ? later : null }).where(eq(tickets.ticketId, t.ticketId));
         if (phase !== 'soon') continue;
         await emitEventTx(tx, { orgId: t.orgId, ticketId: t.ticketId, kind: 'sla_soon', payload: { deadline } });
@@ -344,20 +361,24 @@ async function remindUpdates(actor: SystemActor, now: Date): Promise<number> {
   });
 }
 
+/** Крайние пояса: декабрь хоть где-то на Земле наступает раньше всего в первом и кончается позже всего во втором. */
+const EARLIEST_ZONE = 'Pacific/Kiritimati';
+const LATEST_ZONE = 'Etc/GMT+12';
+
 /**
- * Праздники следующего года (FR-SLA-12): с 1 декабря по Ташкенту, если список следующего года пуст, администраторам
- * уведомление и письмо. Одно напоминание на год: уже отправленное видно по уведомлению с этим годом.
+ * Праздники следующего года (FR-SLA-12): с 1 декабря по поясу календаря поддержки (аудит 06.12.2026, С8; план UX7,
+ * ответ владельца А), если список следующего года пуст, администраторам уведомление и письмо. Одно напоминание на
+ * год: уже отправленное видно по уведомлению с этим годом. Задача идёт по расписанию сервера, как и прежде.
  */
 export async function holidaysReminderTx(actor: SystemActor, now: Date): Promise<number> {
-  const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit' }).formatToParts(now);
-  const year = Number(local.find((p) => p.type === 'year')?.value);
-  const month = Number(local.find((p) => p.type === 'month')?.value);
-  if (month !== 12) return 0;
-  const next = year + 1;
+  // Вне декабря во всех поясах календарь не читается: лишней транзакции раз в минуту одиннадцать месяцев нет.
+  if (holidaysReminderYear(now, EARLIEST_ZONE) === null && holidaysReminderYear(now, LATEST_ZONE) === null) return 0;
   const admins = await adminIds();
   if (admins.length === 0) return 0;
   return withActor(actor, async (tx) => {
     const calendar = (await readSlaConfig(tx)).calendar;
+    const next = holidaysReminderYear(now, calendar.timeZone);
+    if (next === null) return 0;
     if (calendar.holidays.some((day) => day.startsWith(`${next}-`))) return 0;
     if (await holidaysReminderSentTx(tx, next)) return 0;
     for (const userId of admins) {

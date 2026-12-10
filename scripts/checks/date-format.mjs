@@ -11,7 +11,6 @@ export const DATE_HOME = 'src/i18n/format.ts';
 export const DATE_FORMAT_ALLOWED = {
   'src/modules/hdt/metrics-util.ts': 'ключ дня en-CA для группировки и ячейки CSV ГГГГ-ММ-ДД ЧЧ:ММ (решение 0188, пункт 3)',
   'src/modules/hdt/sla.ts': 'разбор стенного времени пояса календаря для расчёта сроков',
-  'src/modules/hdt/core/housekeeping.ts': 'ключ месяца по Ташкенту для ежемесячной уборки',
   'src/modules/hdu/api/orgs.ts': 'сегодняшняя дата ГГГГ-ММ-ДД для сравнения со сроком договора',
   'src/modules/hdk/freshness.ts': 'дата ГГГГ-ММ-ДД по Ташкенту для срока последующей проверки по рабочим дням (решение 0213)',
   'src/modules/hdr/input.ts': 'проверка имени часового пояса: Intl бросает ошибку на неизвестный пояс',

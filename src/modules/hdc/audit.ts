@@ -1,9 +1,10 @@
 import 'server-only';
 import { isIP } from 'node:net';
-import { and, desc, eq, gte, lte, notInArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, notInArray, sql } from 'drizzle-orm';
 import * as z from 'zod';
 import type { Tx } from '@/db/client';
 import { type Actor, type SystemActor, withActor } from '@/db/with-actor';
+import { AUDIT_GROUP_KEYS, auditGroupActions } from './audit-groups';
 import { HdcError } from './error';
 import { AUDIT_ACTIONS, AUDIT_OBJECT_TYPES, AUDIT_READ_ACTIONS, type AuditAction, type AuditObjectType, RATE_RULES } from './pref';
 import { consumeRateLimit } from './rate-limit';
@@ -108,23 +109,50 @@ const auditQuery = z
     orgId: z.uuid().optional(),
     // Чтения (просмотр обращения, скачивание вложения) по умолчанию скрыты; show показывает их (аудит 06.12.2026, А5).
     reads: z.literal('show').optional(),
-    // Курсор: идентификатор последней строки прошлой страницы.
+    // Группа действий (группы А2): история раздела настроек (UX7, решение 5 плана, Н6).
+    group: z.enum(AUDIT_GROUP_KEYS).optional(),
+    // Курсор "Дальше": идентификатор последней строки прошлой страницы.
     cursor: z.uuid().optional(),
+    // Курсор "Назад": идентификатор первой строки следующей страницы (UX7, решение 4 плана, А7).
+    before: z.uuid().optional(),
   })
-  .strict();
+  .strict()
+  .refine((q) => !(q.cursor && q.before), { message: 'cursor and before together' });
+
+export type AuditPage = {
+  items: AuditRow[];
+  /** Курсор "Дальше" (параметр cursor); null, если старше записей нет. */
+  nextCursor: string | null;
+  /** Курсор "Назад" (параметр before); null на первой странице. */
+  prevCursor: string | null;
+};
 
 /**
  * Страница журнала от новых записей к старым, по 50 строк. Читает только администратор портала:
  * запрос идёт через withActor под ролью hub_app, политика hdc_audit_log_admin_select пропускает только его.
  * Имена автора и организации берутся из общих для показа представления и таблицы (hdu_user_profiles,
  * hdu_organizations) подзапросом: модуль hdc не зависит от кода модуля hdu.
+ *
+ * Листание в обе стороны (UX7, решение 4 плана, А7): cursor берёт строки старше строки-курсора по убыванию, before
+ * берёт строки новее строки-курсора по возрастанию и разворачивает страницу. Лишняя строка сверх страницы говорит,
+ * есть ли следующая страница в ту же сторону.
  */
-export async function listAudit(ctx: { actor: Actor }, input: unknown): Promise<{ items: AuditRow[]; nextCursor: string | null }> {
+export async function listAudit(ctx: { actor: Actor }, input: unknown): Promise<AuditPage> {
   if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
   const q = parseAuditQuery(input);
-  const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, auditWhere(q), AUDIT_PAGE_SIZE + 1));
+  const before = q.before;
+  if (before) {
+    const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, and(auditWhere(q), newerThan(before)), AUDIT_PAGE_SIZE + 1, 'asc'));
+    const items = rows.slice(0, AUDIT_PAGE_SIZE).reverse();
+    return { items, nextCursor: items.at(-1)?.auditId ?? null, prevCursor: rows.length > AUDIT_PAGE_SIZE ? (items[0]?.auditId ?? null) : null };
+  }
+  const rows = await withActor(ctx.actor, (tx) => selectAuditTx(tx, and(auditWhere(q), q.cursor ? olderThan(q.cursor) : undefined), AUDIT_PAGE_SIZE + 1, 'desc'));
   const items = rows.slice(0, AUDIT_PAGE_SIZE);
-  return { items, nextCursor: rows.length > AUDIT_PAGE_SIZE ? (items.at(-1)?.auditId ?? null) : null };
+  return {
+    items,
+    nextCursor: rows.length > AUDIT_PAGE_SIZE ? (items.at(-1)?.auditId ?? null) : null,
+    prevCursor: q.cursor ? (items[0]?.auditId ?? null) : null,
+  };
 }
 
 type AuditQuery = z.infer<typeof auditQuery>;
@@ -135,7 +163,20 @@ function parseAuditQuery(input: unknown): AuditQuery {
   return parsed.data;
 }
 
-/** Условие отбора журнала: одно и то же для страницы и выгрузки. */
+// Порядок по времени записи, при равном времени по идентификатору: строки одной транзакции имеют одно время.
+const olderThan = (id: string) =>
+  sql`(${auditLog.createdOn}, ${auditLog.auditId}) < (select c.created_on, c.audit_id from hdc_audit_log c where c.audit_id = ${id})`;
+const newerThan = (id: string) =>
+  sql`(${auditLog.createdOn}, ${auditLog.auditId}) > (select c.created_on, c.audit_id from hdc_audit_log c where c.audit_id = ${id})`;
+
+/** Отбор по группе действий через перечень её действий (Н6); у пустой группы совпадений нет. */
+function groupWhere(group: AuditQuery['group']) {
+  if (!group) return undefined;
+  const actions = auditGroupActions(group);
+  return actions.length > 0 ? inArray(auditLog.action, actions) : sql`false`;
+}
+
+/** Условие отбора журнала без курсора: одно и то же для страницы и выгрузки. */
 function auditWhere(q: AuditQuery) {
   const from = q.from ?? new Date(Date.now() - DEFAULT_PERIOD_MS);
   return and(
@@ -148,14 +189,12 @@ function auditWhere(q: AuditQuery) {
     q.objectType ? eq(auditLog.objectType, q.objectType) : undefined,
     q.objectId ? eq(auditLog.objectId, q.objectId) : undefined,
     q.orgId ? eq(auditLog.orgId, q.orgId) : undefined,
-    // Порядок по времени записи, при равном времени по идентификатору: строки одной транзакции имеют одно время.
-    q.cursor
-      ? sql`(${auditLog.createdOn}, ${auditLog.auditId}) < (select c.created_on, c.audit_id from hdc_audit_log c where c.audit_id = ${q.cursor})`
-      : undefined,
+    groupWhere(q.group),
   );
 }
 
-async function selectAuditTx(tx: Tx, where: ReturnType<typeof auditWhere>, limit: number): Promise<AuditRow[]> {
+async function selectAuditTx(tx: Tx, where: ReturnType<typeof auditWhere>, limit: number, order: 'asc' | 'desc'): Promise<AuditRow[]> {
+  const by = order === 'asc' ? asc : desc;
   const rows = await tx
     .select({
       auditId: auditLog.auditId,
@@ -171,7 +210,7 @@ async function selectAuditTx(tx: Tx, where: ReturnType<typeof auditWhere>, limit
     })
     .from(auditLog)
     .where(where)
-    .orderBy(desc(auditLog.createdOn), desc(auditLog.auditId))
+    .orderBy(by(auditLog.createdOn), by(auditLog.auditId))
     .limit(limit);
   return rows.map((row) => ({ ...row, action: row.action as AuditAction, diff: row.diff ?? null }));
 }
@@ -187,13 +226,13 @@ export const AUDIT_EXPORT_MAX_ROWS = 10_000;
 export async function exportAudit(ctx: StaffContext, input: unknown, now: Date = new Date()): Promise<{ items: AuditRow[]; truncated: boolean }> {
   if (ctx.actor.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdcError('forbidden');
   if (!isFresh(ctx, now, FRESH_SIGN_IN_SEC)) throw new HdcError('stale_session');
-  // Выгрузка идёт с начала отбора: курсор страницы экрана не учитывается.
-  const q: AuditQuery = { ...parseAuditQuery(input), cursor: undefined };
+  // Выгрузка идёт с начала отбора: курсоры страницы экрана не учитываются.
+  const q: AuditQuery = { ...parseAuditQuery(input), cursor: undefined, before: undefined };
   const limit = await consumeRateLimit(rateKey('audit-export:user', ctx.actor.userId), RATE_RULES.auditExportPerUser, now);
   if (!limit.allowed) throw new HdcError('rate_limited');
   const filters = Object.fromEntries(Object.entries(q).filter(([, value]) => value !== undefined).map(([key, value]) => [key, value instanceof Date ? value.toISOString() : value]));
   return withActor(ctx.actor, async (tx) => {
-    const rows = await selectAuditTx(tx, auditWhere(q), AUDIT_EXPORT_MAX_ROWS + 1);
+    const rows = await selectAuditTx(tx, auditWhere(q), AUDIT_EXPORT_MAX_ROWS + 1, 'desc');
     const items = rows.slice(0, AUDIT_EXPORT_MAX_ROWS);
     await writeAudit(tx, { action: 'audit.exported', objectType: 'audit_log', diff: { rows: items.length, filters } });
     return { items, truncated: rows.length > AUDIT_EXPORT_MAX_ROWS };

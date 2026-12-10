@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest';
 
-// getDates(): язык и момент из запроса next-intl, пояс TIME_ZONE (решение 0194).
+// getDates(): язык и момент из запроса next-intl (решение 0194). Без запроса рабочего места (здесь заголовков запроса нет
+// вовсе) пояс TIME_ZONE, без чтения сессии и календаря; пояс календаря рабочего места проверяет client-dates.test.ts.
 const now = new Date('2026-11-09T19:10:00Z'); // 10.11.2026, 00:10 по Ташкенту
 vi.mock('next-intl/server', () => ({
   getLocale: vi.fn(async () => 'uz'),
@@ -9,7 +10,7 @@ vi.mock('next-intl/server', () => ({
 
 const { getDates } = await import('@/i18n/dates');
 
-test('getDates takes the locale and the moment from the request, the zone from TIME_ZONE', async () => {
+test('getDates takes the locale and the moment from the request, the zone from TIME_ZONE outside the staff workplace', async () => {
   const d = await getDates();
   expect(d.locale).toBe('uz');
   expect(d.now).toBe(now);

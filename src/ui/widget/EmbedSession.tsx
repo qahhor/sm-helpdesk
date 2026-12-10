@@ -6,6 +6,8 @@ import { acceptHostMessage, resolveHostOrigin, sendToHost, type WidgetHints } fr
 import {
   draftScopeOf,
   exchangeContextToken,
+  type FormModule,
+  formModulesLoader,
   platformOf,
   requestWithRenewal,
   type WidgetLabels,
@@ -148,6 +150,15 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
     };
   }, [key, originParam, locale, pathname, router]);
 
+  // Ответ 401 (токен истёк, пока компьютер спал): новый токен у хозяина и один повтор (решение 0061).
+  const request = useCallback<WidgetSession['request']>((path, init) => requestWithRenewal((value) => widgetFetch(value, path, init), token.current, nextToken), [nextToken]);
+  // Справочник модулей формы один на сессию фрейма (П10, план UX7, решение 12): переходы между вкладками его не перечитывают.
+  const modulesLoader = useRef<(() => Promise<FormModule[]>) | null>(null);
+  const formModules = useCallback(() => {
+    modulesLoader.current ??= formModulesLoader(request, locale);
+    return modulesLoader.current();
+  }, [request, locale]);
+
   const session = useMemo<WidgetSession>(
     () => ({
       status,
@@ -157,15 +168,15 @@ export function EmbedSession({ allowed, locale, labels, children }: { allowed: s
       chatEnabled,
       hints,
       labels,
-      // Ответ 401 (токен истёк, пока компьютер спал): новый токен у хозяина и один повтор (решение 0061).
-      request: (path, init) => requestWithRenewal((value) => widgetFetch(value, path, init), token.current, nextToken),
+      request,
+      formModules,
       authHeaders: (): Record<string, string> => (token.current ? { Authorization: `Bearer ${token.current}` } : {}),
       ticketCreated: (number) => sendToHost(window.parent, hostOrigin.current, { type: 'ticket-created', number }),
       reportUnread: (count) => sendToHost(window.parent, hostOrigin.current, { type: 'unread-releases', count }),
       close: () => sendToHost(window.parent, hostOrigin.current, { type: 'close' }),
       nav,
     }),
-    [status, platform, locale, draftScope, chatEnabled, hints, labels, nextToken, nav],
+    [status, platform, locale, draftScope, chatEnabled, hints, labels, request, formModules, nav],
   );
 
   return <WidgetContext.Provider value={session}>{children}</WidgetContext.Provider>;

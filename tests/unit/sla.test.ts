@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { addWorkingDays, addWorkingMinutes, type Calendar, TASHKENT_DEFAULT, workingMinutesBetween } from '@/modules/hdt/sla';
+import { addWorkingDays, addWorkingMinutes, type Calendar, holidaysReminderYear, TASHKENT_DEFAULT, workingMinutesBetween } from '@/modules/hdt/sla';
 
 // Расчёт сроков по рабочему календарю (ТЗ, разделы 7.4 и 11.7; план M3, задача 1).
 // Календарь: Пн-Пт 08:00-20:00, Сб 09:00-17:00, Вс выходной, Asia/Tashkent (UTC+5 без перехода на летнее время).
@@ -109,4 +109,16 @@ test('рабочие минуты с пределом: до предела ка�
   expect(workingMinutesBetween(at('2026-11-23 08:00'), at('2026-11-23 09:30'), '24x7', 60)).toBe(60);
   // Без рабочего времени между моментами предел ничего не меняет.
   expect(workingMinutesBetween(at('2026-11-22 01:00'), at('2026-11-22 23:00'), TASHKENT_DEFAULT, 10)).toBe(0);
+});
+
+test('напоминание о праздниках: декабрь считается по поясу календаря, а не по Ташкенту (аудит 06.12.2026, С8)', () => {
+  // 30.11.2026 20:00 UTC: в Ташкенте уже 1 декабря 01:00, в Москве ещё 30 ноября 23:00.
+  const evening = new Date('2026-11-30T20:00:00Z');
+  expect(holidaysReminderYear(evening, 'Asia/Tashkent')).toBe(2027);
+  expect(holidaysReminderYear(evening, 'Europe/Moscow')).toBeNull();
+  // 31.12.2026 20:00 UTC: в Ташкенте уже январь, в Москве ещё декабрь.
+  const newYear = new Date('2026-12-31T20:00:00Z');
+  expect(holidaysReminderYear(newYear, 'Asia/Tashkent')).toBeNull();
+  expect(holidaysReminderYear(newYear, 'Europe/Moscow')).toBe(2027);
+  expect(holidaysReminderYear(new Date('2026-06-15T12:00:00Z'), 'Asia/Tashkent')).toBeNull();
 });

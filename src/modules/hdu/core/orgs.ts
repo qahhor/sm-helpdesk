@@ -103,8 +103,39 @@ const orgColumns = {
 
 /** Знаки шаблона LIKE в запросе ищутся как обычные знаки. */
 
-/** Поиск по названию, ИНН и идентификатору компании, без учёта регистра. limit + 1 строка: есть ли ещё. */
-export async function searchOrgs(actor: StaffActor, input: { query: string; offset: number; limit: number }): Promise<OrgRow[]> {
+/** С какого числа цифр запрос сравнивается с номерами участников: меньше совпадает слишком часто. */
+const MEMBER_PHONE_DIGITS_MIN = 5;
+/** Сколько организаций берётся по участникам: как у Typesense, лучшие 250. */
+const MEMBER_ORGS_LIMIT = 250;
+
+/**
+ * Организации, где действующий участник подходит по имени или номеру телефона (обращение за клиента; аудит удобства
+ * 06.12.2026, Р-8; план UX8, решение 7). В транзакции сотрудника: участников, имена и номера ему открывает RLS (hub_app,
+ * app.is_internal). Номер хранится как +цифры и сравнивается по цифрам запроса. Сам номер в ответ не попадает.
+ */
+async function memberOrgIdsTx(tx: Tx, query: string): Promise<string[]> {
+  const digits = query.replace(/\D/gu, '');
+  const byPhone =
+    digits.length >= MEMBER_PHONE_DIGITS_MIN
+      ? tx
+          .select({ userId: contactIdentities.userId })
+          .from(contactIdentities)
+          .where(and(eq(contactIdentities.kind, 'phone'), containsText(contactIdentities.externalId, digits)))
+      : null;
+  const rows = await tx
+    .selectDistinct({ orgId: memberships.orgId })
+    .from(memberships)
+    .innerJoin(userProfiles, eq(userProfiles.userId, memberships.userId))
+    .where(and(eq(memberships.state, 'active'), or(containsText(userProfiles.name, query), byPhone ? inArray(memberships.userId, byPhone) : undefined)))
+    .limit(MEMBER_ORGS_LIMIT);
+  return rows.map((row) => row.orgId);
+}
+
+/**
+ * Поиск по названию, ИНН и идентификатору компании, без учёта регистра; members: ещё по имени и номеру действующего
+ * участника. limit + 1 строка: есть ли ещё.
+ */
+export async function searchOrgs(actor: StaffActor, input: { query: string; offset: number; limit: number; members?: boolean }): Promise<OrgRow[]> {
   // Текст ищет Typesense (план W6, задача 5): до 250 лучших, порядок списка прежний (по названию). Не ответил или
   // совпадений больше 250 (лучшие 250 не дают листать дальше, M6 независимой проверки): прежний ILIKE.
   const directory = input.query ? await directoryOrgIds(actor, input.query) : null;
@@ -114,16 +145,17 @@ export async function searchOrgs(actor: StaffActor, input: { query: string; offs
     : input.query
       ? or(containsText(organizations.name, input.query), containsText(organizations.inn, input.query), containsText(organizations.externalCompanyId, input.query))
       : undefined;
-  return withActor(actor, (tx) =>
-    tx
+  return withActor(actor, async (tx) => {
+    const viaMembers = input.members && input.query ? await memberOrgIdsTx(tx, input.query) : [];
+    return tx
       .select(orgColumns)
       .from(organizations)
       .innerJoin(servers, eq(servers.serverId, organizations.serverId))
-      .where(filter)
+      .where(viaMembers.length > 0 ? or(filter, inArray(organizations.orgId, viaMembers)) : filter)
       .orderBy(asc(organizations.name), asc(organizations.orgId))
       .limit(input.limit + 1)
-      .offset(input.offset),
-  );
+      .offset(input.offset);
+  });
 }
 
 /** Одна организация глазами сотрудника. */

@@ -1,14 +1,17 @@
 import { getTranslations } from 'next-intl/server';
-import { QUEUE_KEYS, QUEUE_SORTS, queueHref, readQueueLocation, type QueueKey, type QueueLocation, type QueueSort, type SavedFilter } from '@/modules/hdt/api';
+import { QUEUE_KEYS, queueHref, savedQueueHref, type QueueKey, type QueueLocation, type SavedFilter } from '@/modules/hdt/api';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/ui/components/button';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { cn } from '@/ui/cn';
-import { deleteFilterAction } from './actions';
+import { deleteFilterAction, renameFilterAction } from './actions';
 
 // Боковая панель страницы очередей (FR-AG-01, FR-AG-11): очереди со счётчиками, "Неопознанные", благодарности
 // и сохранённые фильтры. Серверный компонент. Вынесен из страницы (аудит 23.11.2026, находка A8).
-
-const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T => allowed.find((item) => item === value) ?? fallback;
+// Свой список можно переименовать и удалить с подтверждением (план UX8, решение 4); у "Не открыли обращение" строка
+// пояснения под названием (Р-12, ответ владельца на вопрос 1).
 
 type Props = {
   /** Где сотрудник сейчас: по этому считаются адреса ссылок. */
@@ -20,24 +23,9 @@ type Props = {
 
 export async function QueueNav({ location, counts, filters, unidentified }: Props) {
   const t = await getTranslations('agent');
+  const c = await getTranslations('common');
   const { queue } = location;
   const href = (next: Parameters<typeof queueHref>[1]) => queueHref(location, next);
-  // Сохранённый список открывается со своей очередью, сортировкой, поиском и отбором (решение 0303). Отбор читается той
-  // же проверкой, что и адрес страницы: неверное значение в старой записи просто не применяется.
-  const savedHref = (filter: SavedFilter) => {
-    const saved = readQueueLocation({ ...filter.query, queue: pick<QueueKey>(filter.query.queue, QUEUE_KEYS, 'all') });
-    return href({
-      queue: saved.queue,
-      sort: pick<QueueSort>(filter.query.sort, QUEUE_SORTS, 'sla'),
-      q: filter.query.q,
-      tag: undefined,
-      priority: saved.priority,
-      status: saved.status,
-      assignee: saved.assignee,
-      channel: saved.channel,
-      page: 1,
-    });
-  };
 
   return (
     <nav aria-label={t('queues.listLabel')} className="flex flex-col gap-4 laptop:w-60 laptop:shrink-0">
@@ -66,10 +54,13 @@ export async function QueueNav({ location, counts, filters, unidentified }: Prop
             </span>
           </Link>
         </li>
-        <li>
-          <Link href="/agent/queues/thanks" className="flex rounded-control px-3 py-2 text-sm text-secondary-foreground hover:bg-card-soft">
+        <li className="flex flex-col">
+          <Link href="/agent/queues/thanks" aria-describedby="queue-thanks-hint" className="flex rounded-control px-3 pt-2 text-sm text-secondary-foreground hover:bg-card-soft">
             {t('queues.thanks.link')}
           </Link>
+          <p id="queue-thanks-hint" className="px-3 pb-2 text-xs text-muted-foreground">
+            {t('queues.thanks.hint')}
+          </p>
         </li>
       </ul>
       {filters.length > 0 && (
@@ -79,22 +70,42 @@ export async function QueueNav({ location, counts, filters, unidentified }: Prop
           </h2>
           <ul className="flex flex-col gap-1">
             {filters.map((filter) => (
-              <li key={filter.filterId} className="flex items-center justify-between gap-2">
-                <Link
-                  href={savedHref(filter)}
-                  className="rounded-control px-3 py-1 text-sm text-link hover:underline"
-                >
+              <li key={filter.filterId} className="flex flex-col gap-1" data-saved-filter={filter.filterId}>
+                <Link href={savedQueueHref(location, filter.query)} className="rounded-control px-3 py-1 text-sm text-link hover:underline">
                   {filter.name}
                   {filter.isShared && <span className="ms-1 text-xs text-muted-foreground">{t('queues.shared')}</span>}
                 </Link>
                 {filter.isMine && (
-                  <form action={deleteFilterAction}>
-                    <input type="hidden" name="filterId" value={filter.filterId} />
-                    <input type="hidden" name="queue" value={queue} />
-                    <Button type="submit" variant="ghost" size="small" aria-label={t('queues.deleteFilter', { name: filter.name })}>
-                      {t('queues.delete')}
-                    </Button>
-                  </form>
+                  <details className="px-3">
+                    <summary className="cursor-pointer text-xs text-secondary-foreground hover:text-foreground">
+                      {t('queues.edit')}
+                      <span className="sr-only">: {filter.name}</span>
+                    </summary>
+                    <div className="mt-2 flex flex-col gap-2">
+                      <form action={renameFilterAction} className="flex flex-col gap-2">
+                        <input type="hidden" name="filterId" value={filter.filterId} />
+                        <input type="hidden" name="queue" value={queue} />
+                        <Label htmlFor={`rename-${filter.filterId}`}>{t('queues.filterName')}</Label>
+                        <Input id={`rename-${filter.filterId}`} name="name" defaultValue={filter.name} required maxLength={80} />
+                        <SubmitButton variant="secondary" size="small" className="self-start">
+                          {t('queues.renameAction')}
+                        </SubmitButton>
+                      </form>
+                      <ConfirmDialog
+                        action={deleteFilterAction}
+                        fields={{ filterId: filter.filterId, queue }}
+                        size="small"
+                        labels={{
+                          open: t('queues.delete'),
+                          title: t('queues.deleteConfirm.title', { name: filter.name }),
+                          text: t('queues.deleteConfirm.text'),
+                          confirm: t('queues.delete'),
+                          cancel: t('queues.deleteConfirm.cancel'),
+                          close: c('close'),
+                        }}
+                      />
+                    </div>
+                  </details>
                 )}
               </li>
             ))}

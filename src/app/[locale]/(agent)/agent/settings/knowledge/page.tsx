@@ -6,7 +6,7 @@ import { allowedDomainsSetting } from '@/modules/hdk/api/publish';
 import { currentProductVersionSetting } from '@/modules/hdk/api/screenshots';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Input } from '@/ui/components/input';
 import { Card, CardContent } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
@@ -16,6 +16,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { saveAiAuthoringAction, saveAiLimitAction, saveAllowedDomainsAction, saveProductVersionAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.knowledge.title');
 
 // "Решения" (план M5, задача 4; FR-SOL-04): разрешённые домены ссылок. Ссылка решения на другой домен не публикуется
@@ -69,9 +70,9 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
               <p id="allowed-domains-hint" className="text-sm text-secondary-foreground">
                 {k('hint')}
               </p>
-              <Button type="submit" variant="secondary" className="self-start">
+              <SubmitButton variant="secondary" className="self-start">
                 {k('save')}
-              </Button>
+              </SubmitButton>
             </form>
           </CardContent>
         </Card>
@@ -86,9 +87,9 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
                 <Label htmlFor="ai-limit">{k('aiLimit.label')}</Label>
                 <Input id="ai-limit" name="limit" type="number" min={0} max={10000} step={1} required defaultValue={aiLimit} aria-describedby="ai-limit-intro" />
               </div>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {k('aiLimit.save')}
-              </Button>
+              </SubmitButton>
             </form>
           </CardContent>
         </Card>
@@ -106,9 +107,9 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
                   {k('productVersion.hint')}
                 </span>
               </div>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {k('productVersion.save')}
-              </Button>
+              </SubmitButton>
             </form>
           </CardContent>
         </Card>
@@ -123,9 +124,9 @@ export default async function KnowledgeSettingsPage({ searchParams }: { searchPa
                 <input type="checkbox" name="enabled" defaultChecked={aiAuthoring} className="size-4 accent-primary" aria-describedby="ai-authoring-intro" />
                 {k('aiAuthoring.label')}
               </label>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {k('aiAuthoring.save')}
-              </Button>
+              </SubmitButton>
             </form>
           </CardContent>
         </Card>

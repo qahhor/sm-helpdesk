@@ -3,14 +3,14 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { Link } from '@/i18n/navigation';
 import { getServer, requireStaffActor, serverCallbackUrl, widgetSnippet } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { settingsNav } from '../../sections';
 import { checkServerAction, disableServerAction, enableServerAction } from '../actions';
 import { serverFormLabels, widgetFormLabels } from '../form-labels';
@@ -34,9 +34,9 @@ export default async function ServerPage({ params, searchParams }: PageProps<'/[
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('agent');
   const ts = await getTranslations('agent.settings.servers');
+  const close = (await getTranslations('common'))('close');
   const error = firstParam(query.error);
   const done = firstParam(query.done);
-  const confirming = firstParam(query.confirm) === 'disable' && server.state === 'active';
   const here = `/${locale}/agent/settings/servers/${server.code}`;
   const reauthHref = `/${locale}/staff/login?reauth=1&next=${encodeURIComponent(here)}`;
   const endpoints = server.endpoints ?? { authorization: '', token: '', userinfo: '', jwks: '' };
@@ -80,26 +80,6 @@ export default async function ServerPage({ params, searchParams }: PageProps<'/[
           </Alert>
         )}
 
-        {confirming && (
-          <Card>
-            <CardContent className="flex flex-col gap-3 pt-6">
-              <h2 className="text-base font-semibold">{ts('confirmTitle', { name: server.name })}</h2>
-              <p className="text-sm text-secondary-foreground">{ts('confirmText')}</p>
-              <div className="flex flex-wrap gap-2">
-                <form action={disableServerAction}>
-                  <input type="hidden" name="code" value={server.code} />
-                  <Button type="submit" variant="danger">
-                    {ts('confirm')}
-                  </Button>
-                </form>
-                <Link href={`/agent/settings/servers/${server.code}`} className={buttonVariants({ variant: 'secondary' })}>
-                  {ts('cancel')}
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
         <Card>
           <CardHeader>
             <h2 className="text-base font-semibold">{ts('details')}</h2>
@@ -136,9 +116,7 @@ export default async function ServerPage({ params, searchParams }: PageProps<'/[
             </p>
             <form action={checkServerAction}>
               <input type="hidden" name="code" value={server.code} />
-              <Button type="submit" variant="secondary">
-                {ts('checkButton')}
-              </Button>
+              <SubmitButton variant="secondary">{ts('checkButton')}</SubmitButton>
             </form>
           </CardContent>
         </Card>
@@ -216,17 +194,25 @@ export default async function ServerPage({ params, searchParams }: PageProps<'/[
           </CardHeader>
           <CardContent>
             {server.state === 'active' ? (
-              !confirming && (
-                <Link href={`/agent/settings/servers/${server.code}?confirm=disable`} className={buttonVariants({ variant: 'secondary' })}>
-                  {ts('disable')}
-                </Link>
-              )
+              // Отключение закрывает вход клиентам сервера: подтверждение окном у кнопки (аудит удобства 06.12.2026, Р-11;
+              // план UX8, решение 8), а не карточкой по параметру адреса.
+              <ConfirmDialog
+                action={disableServerAction}
+                fields={{ code: server.code }}
+                triggerVariant="secondary"
+                labels={{
+                  open: ts('disable'),
+                  title: ts('confirmTitle', { name: server.name }),
+                  text: ts('confirmText'),
+                  confirm: ts('confirm'),
+                  cancel: ts('cancel'),
+                  close,
+                }}
+              />
             ) : (
               <form action={enableServerAction}>
                 <input type="hidden" name="code" value={server.code} />
-                <Button type="submit" variant="secondary">
-                  {ts('enable')}
-                </Button>
+                <SubmitButton variant="secondary">{ts('enable')}</SubmitButton>
               </form>
             )}
           </CardContent>

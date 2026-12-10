@@ -5,7 +5,7 @@ import type { StaffContext } from '@/modules/hdc/api';
 import { firstParam } from '@/lib/search-params';
 import { getDates } from '@/i18n/dates';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -14,6 +14,7 @@ import { Select } from '@/ui/components/select';
 import { type MetricsSectionKey, metricsNavFor, periodCarry } from '../sections';
 import type { MetricsQuery } from './load';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Оболочка подраздела "Показателей" (план U1, решение 9; решение 0305): путь "Аналитика / Показатели / подраздел",
 // левая колонка подразделов SectionNav и содержимое справа. Колонка не ждёт расчёта чисел: она стоит вне Suspense
 // страницы и берёт период прямо из адреса.
@@ -77,7 +78,7 @@ export async function PeriodBlock({ view, invalid, query, problems = true }: { v
             {t('metrics.noProblems')}
           </label>
         )}
-        <Button type="submit">{t('metrics.period.show')}</Button>
+        <SubmitButton>{t('metrics.period.show')}</SubmitButton>
         <p id="metrics-period-hint" className="basis-full text-sm text-muted-foreground">
           {t('metrics.period.hint')}
         </p>

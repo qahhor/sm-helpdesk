@@ -44,6 +44,9 @@ export const AGENT_NAV_GROUPS: readonly AgentNavGroup[] = [
       { key: 'queueMine', href: '/agent/queues?queue=mine', availableFrom: 'M3', paletteOnly: true, labelKey: 'agent.queues.names.mine', parentLabelKey: 'agent.nav.items.queues' },
       { key: 'queueNew', href: '/agent/queues?queue=new', availableFrom: 'M3', paletteOnly: true, labelKey: 'agent.queues.names.new', parentLabelKey: 'agent.nav.items.queues' },
       { key: 'queueThanks', href: '/agent/queues/thanks', availableFrom: 'M3', paletteOnly: true, labelKey: 'agent.queues.thanks.title', parentLabelKey: 'agent.nav.items.queues' },
+      // "Неопознанные" (UX8-б, Р-6): тем же, кому их показывает колонка очередей, то есть любому сотруднику; страница
+      // открыта всем сотрудникам (requireStaffActor без ролей), привязывают все, кроме product.
+      { key: 'queueUnidentified', href: '/agent/queues/unidentified', availableFrom: 'M3', paletteOnly: true, labelKey: 'agent.queues.unidentified.title', parentLabelKey: 'agent.nav.items.queues' },
       // Обращение за клиента (FR-T-02): те же роли, что на странице.
       { key: 'newTicket', href: '/agent/tickets/new', availableFrom: 'M3', roles: LINE_ROLES, column: 'tickets', labelKey: 'agent.newTicket.title' },
       // Памятки первой линии (веха M3): читают все сотрудники, привязывают l2, care и admin.

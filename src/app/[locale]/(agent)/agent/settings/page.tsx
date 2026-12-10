@@ -4,7 +4,7 @@ import { formatDateTime } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { firstParam } from '@/lib/search-params';
 import { listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -16,6 +16,7 @@ import { TextLink } from '@/ui/components/TextLink';
 import { searchSettings } from '@/ui/shell/agent/settings-groups';
 import { settingsNav } from './sections';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.title');
 
 // Главная "Настроек" (образец "Раздел с подразделами", раздел 8.11 ТЗ; план U1, решение 8; решение 0305): разделы уже
@@ -45,9 +46,9 @@ export default async function SettingsPage({ searchParams }: PageProps<'/[locale
             <Label htmlFor="settings-q">{t('settings.home.searchLabel')}</Label>
             <Input id="settings-q" name="q" type="search" defaultValue={q} maxLength={QUERY_MAX} autoComplete="off" aria-describedby="settings-q-hint" />
           </div>
-          <Button type="submit" variant="secondary">
+          <SubmitButton variant="secondary">
             {t('settings.home.search')}
-          </Button>
+          </SubmitButton>
           <p id="settings-q-hint" className="basis-full text-sm text-secondary-foreground">
             {t('settings.home.searchHint')}
           </p>

@@ -1,9 +1,10 @@
 'use client';
 
 import { useActionState } from 'react';
-import { Button } from '@/ui/components/button';
+
 import { publishReleaseAction } from './actions/publish';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 type Labels = Record<'publish' | 'failed' | 'notReady' | 'conflict' | 'audienceConflict' | 'success', string>;
 
 export function PublishButton({ locale, releaseId, revision, labels }: {locale: string; releaseId: string; revision: number; labels: Labels}) {
@@ -11,7 +12,7 @@ export function PublishButton({ locale, releaseId, revision, labels }: {locale: 
     async () => publishReleaseAction(locale, releaseId, revision), null,
   );
   return <form action={submit}>
-    <Button type="submit" disabled={pending}>{labels.publish}</Button>
+    <SubmitButton disabled={pending}>{labels.publish}</SubmitButton>
     {result && <p role="status">{labels[result]}</p>}
   </form>;
 }

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { STAFF_RESOLUTION_TYPES, TRANSFER_REASONS } from '@/modules/hdt/api';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { DisclosureMenu } from '@/ui/components/DisclosureMenu';
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
@@ -82,9 +82,9 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       </label>
       <Input id="ctl-version" name="version" maxLength={50} placeholder="5.12.3" />
       {publish}
-      <Button type="submit" className="self-start">
+      <SubmitButton className="self-start">
         {t('ticket.header.resolveSubmit')}
-      </Button>
+      </SubmitButton>
     </form>
   ) : null;
 
@@ -160,9 +160,9 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       node: (
         <form action={callFromTicketAction} className="flex flex-col gap-1" data-call-from-ticket="">
           <input type="hidden" name="number" value={ticket.number} />
-          <Button type="submit" variant="secondary" className="w-full justify-start">
+          <SubmitButton variant="secondary" className="w-full justify-start">
             {t('calls.callClient')}
-          </Button>
+          </SubmitButton>
           <span className="text-xs text-muted-foreground">{t('calls.callClientHint')}</span>
         </form>
       ),
@@ -174,9 +174,9 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       node: (
         <form action={inviteSenderAction}>
           <input type="hidden" name="number" value={ticket.number} />
-          <Button type="submit" variant="secondary" className="w-full justify-start">
+          <SubmitButton variant="secondary" className="w-full justify-start">
             {t('ticket.inviteSender')}
-          </Button>
+          </SubmitButton>
         </form>
       ),
     });
@@ -196,7 +196,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       {primary === 'take' && (
         <form action={takeAction}>
           <input type="hidden" name="number" value={ticket.number} />
-          <Button type="submit">{t('ticket.controls.take')}</Button>
+          <SubmitButton>{t('ticket.controls.take')}</SubmitButton>
         </form>
       )}
       {primary === 'resolve' && (
@@ -212,9 +212,9 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
               {menu
                 .filter((to) => to !== 'resolved')
                 .map((to) => (
-                  <Button key={to} type="submit" name="to" value={to} variant="ghost" className="w-full justify-start">
+                  <SubmitButton key={to} name="to" value={to} variant="ghost" className="w-full justify-start">
                     {statusName(to)}
-                  </Button>
+                  </SubmitButton>
                 ))}
               {menu.includes('closed') && publish}
             </form>

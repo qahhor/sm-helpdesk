@@ -2,12 +2,13 @@
 
 import { useActionState } from 'react';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { FormField } from '@/ui/components/form-field';
 import { Label } from '@/ui/components/label';
 import { cn } from '@/ui/cn';
 import { saveServerAction, type ServerFormState, type ServerFormValues } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export type ServerFormLabels = {
   code: string;
   codeHint: string;
@@ -130,9 +131,9 @@ export function ServerForm({
         <FormField name="userinfo" label={labels.userinfo} defaultValue={values.userinfo} type="url" maxLength={500} />
         <FormField name="jwks" label={labels.jwks} defaultValue={values.jwks} type="url" maxLength={500} />
       </fieldset>
-      <Button type="submit" disabled={pending} className="self-start">
+      <SubmitButton disabled={pending} className="self-start">
         {labels.save}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

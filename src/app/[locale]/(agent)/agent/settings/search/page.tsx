@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { searchSettingsText, type SearchSettingKind } from '@/modules/hdk/api/search-settings';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -12,6 +12,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { saveSearchSettingAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.search.title');
 
 // "Поиск" (план W6, задача 9; ответ владельца 0070, пункт 4): синонимы, словарь узбекского и курирование решений ведёт
@@ -62,9 +63,9 @@ export default async function SearchSettingsPage({ searchParams }: { searchParam
                 </p>
                 <Label htmlFor={`search-${k}`}>{s(`${k}.label`)}</Label>
                 <Textarea id={`search-${k}`} name="text" rows={8} defaultValue={texts[k]} placeholder={s(`${k}.example`)} aria-describedby={`search-${k}-intro`} />
-                <Button type="submit" variant="secondary" className="self-start">
+                <SubmitButton variant="secondary" className="self-start">
                   {s(`${k}.save`)}
-                </Button>
+                </SubmitButton>
               </form>
             </CardContent>
           </Card>

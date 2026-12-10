@@ -1,12 +1,13 @@
 import { getTranslations } from 'next-intl/server';
 import type { OncallView } from '@/modules/hdn/api/mail-settings';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { oncallTestAction, saveOncallAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Дежурные (решение 8): адреса для писем о P1, бот (основной или отдельный с токеном), номер чата, проверочное сообщение.
 // Токен на экран не возвращается: после сохранения поле пустое и подписано "токен сохранён".
 
@@ -53,14 +54,14 @@ export async function OncallForm({ oncall, mainBot }: { oncall: OncallView; main
                 {oncall.botTokenSaved ? t('tokenSaved') : t('tokenHint')}
               </p>
             </div>
-            <Button type="submit" className="self-start">
+            <SubmitButton className="self-start">
               {t('save')}
-            </Button>
+            </SubmitButton>
           </form>
           <form action={oncallTestAction} className="border-t border-border pt-3">
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {t('test')}
-            </Button>
+            </SubmitButton>
           </form>
         </CardContent>
       </Card>

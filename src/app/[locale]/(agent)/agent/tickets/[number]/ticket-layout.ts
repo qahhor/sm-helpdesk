@@ -1,5 +1,5 @@
 // Состав страницы обращения сотрудника (план U1, решение 5; решение 0300): основная кнопка шапки по ситуации,
-// меню "Статус" и три раздела правой колонки. Без обращения к модулям: права и переходы приходят готовыми со
+// меню "Статус" и четыре раздела правой колонки. Без обращения к модулям: права и переходы приходят готовыми со
 // страницы (allowedStaffTransitions, роли модуля обращений), здесь только выбор того, что показать.
 
 export type PrimaryTicketAction = 'take' | 'resolve' | null;
@@ -24,20 +24,42 @@ export function statusMenuTransitions<T extends string>(transitions: readonly T[
   return primary === 'resolve' ? transitions.filter((to) => to !== 'resolved') : [...transitions];
 }
 
-/** Блоки правой колонки до U1-3 (решение 0291), без карточки "Действия": она ушла в шапку и поля "Работы". */
-export const SIDE_BLOCKS = ['client', 'sla', 'work', 'ai', 'relatedSolutions', 'similar', 'knownProblem', 'codeKnowledge', 'tags', 'devTask', 'solution', 'knowledgeMark'] as const;
+/** Блоки правой колонки: 12 блоков U1-3 (решение 0291) и "Контекст" по макету 8.4 (UX8, Р-2). */
+export const SIDE_BLOCKS = ['client', 'sla', 'context', 'work', 'similar', 'relatedSolutions', 'ai', 'knownProblem', 'tags', 'solution', 'knowledgeMark', 'devTask', 'codeKnowledge'] as const;
 export type SideBlockId = (typeof SIDE_BLOCKS)[number];
 
 /**
- * Три раздела правой колонки со сворачиванием (аудит 08.12.2026, Н-01). Свёрнутое запоминается на устройстве.
- * "Сведения" открыты по умолчанию; "Подсказки" и "Связи" тоже открыты при первом визите, чтобы подсказка Теза и
- * отметка знаний не прятались от сотрудника, который ещё не выбрал, что ему нужно (решение 0300).
+ * Четыре раздела правой колонки со сворачиванием (аудит 08.12.2026, Н-01) в порядке макета 8.4 (UX8, Р-2): клиент,
+ * сроки, контекст, затем похожие, в конце разработка. Свёрнутое запоминается на устройстве. Все разделы открыты при
+ * первом визите, чтобы подсказка Теза и отметка знаний не прятались от сотрудника, который ещё не выбрал, что ему
+ * нужно (решение 0300, UX8 его не меняет).
  */
 export const SIDE_SECTIONS = [
-  { id: 'details', defaultOpen: true, blocks: ['client', 'sla', 'work'] },
-  { id: 'hints', defaultOpen: true, blocks: ['ai', 'relatedSolutions', 'similar', 'knownProblem', 'codeKnowledge'] },
-  { id: 'links', defaultOpen: true, blocks: ['tags', 'devTask', 'solution', 'knowledgeMark'] },
+  { id: 'details', defaultOpen: true, blocks: ['client', 'sla', 'context', 'work'] },
+  { id: 'hints', defaultOpen: true, blocks: ['similar', 'relatedSolutions', 'ai', 'knownProblem'] },
+  { id: 'links', defaultOpen: true, blocks: ['tags', 'solution', 'knowledgeMark'] },
+  { id: 'development', defaultOpen: true, blocks: ['devTask', 'codeKnowledge'] },
 ] as const satisfies readonly { id: string; defaultOpen: boolean; blocks: readonly SideBlockId[] }[];
 
 /** Ключ состояния раздела на устройстве. */
 export const sideSectionKey = (id: string) => `hub:ticket-side:${id}`;
+
+/** Поля контекста из Smartup (виджет, план M6) в порядке показа в блоке "Контекст". */
+export const CONTEXT_FIELDS = ['moduleCode', 'screen', 'version', 'platform', 'errorCode', 'errorText'] as const;
+export type ContextLineField = (typeof CONTEXT_FIELDS)[number] | 'errorSignature';
+
+/**
+ * Строки блока "Контекст" из уже прочитанного обращения, без запросов (UX8, Р-2): поля контекста Smartup, затем
+ * сигнатура ошибки. Только непустые строки; сигнатура, совпавшая с кодом ошибки, не повторяется.
+ */
+export function ticketContextLines({ context, errorSignature }: { context: unknown; errorSignature: string | null }): [ContextLineField, string][] {
+  const source = typeof context === 'object' && context !== null ? (context as Record<string, unknown>) : {};
+  const lines: [ContextLineField, string][] = CONTEXT_FIELDS.flatMap((field) => {
+    const value = source[field];
+    return typeof value === 'string' && value.trim() !== '' ? [[field, value] as [ContextLineField, string]] : [];
+  });
+  const signature = errorSignature?.trim() ?? '';
+  const code = typeof source.errorCode === 'string' ? source.errorCode.trim() : '';
+  if (signature !== '' && signature !== code) lines.push(['errorSignature', signature]);
+  return lines;
+}

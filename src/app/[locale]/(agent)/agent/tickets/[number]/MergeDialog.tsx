@@ -6,6 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { mergeAction } from './actions';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Объединение дублей (FR-AG-07, решение 4): это обращение закрывается как дубль со ссылкой на основное.
 // Номер основного проверяет сервис: та же организация, не само обращение, не закрытое, к конечному основному.
@@ -37,9 +38,9 @@ export function MergeDialog({ number, labels, triggerClassName = 'w-full' }: { n
                 {labels.cancel}
               </Button>
             </DialogClose>
-            <Button type="submit" disabled={into.trim() === ''}>
+            <SubmitButton disabled={into.trim() === ''}>
               {labels.submit}
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       </DialogContent>

@@ -15,6 +15,7 @@ import {
   type QueueFilter,
   queueRowsTx,
   queueRowsWithCountsTx,
+  renameFilterTx,
   type SavedFilter,
   saveFilterTx,
   THANKS_PAGE_SIZE,
@@ -29,7 +30,7 @@ import { type ChannelIcon, channelIconOf } from '../channel-icon';
 export type { ChannelIcon } from '../channel-icon';
 import { assertCanWrite, assignTx, closeOnRequestTx, setModuleTx, setPriorityTx, setStatusTx, setTypeTx, snoozeTx, takeTx } from '../core/agent-actions';
 import { HdtError, isHdtError } from '../error';
-import { assignInput, closeOnRequestInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput } from '../input';
+import { assignInput, closeOnRequestInput, moduleInput, numberInput, parseInput, priorityInput, queueInput, renameFilterInput, savedFilterInput, snoozeInput, statusInput, thanksInput, typeInput, nextInput } from '../input';
 import { type AiHandoffReason, type AuthorType, CHANNEL_SOURCES, type EventKind, type Impact, INLINE_IMAGE_TYPES, type Priority, type Queue, type ScanStatus, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { workingMinutesBetween } from '../sla';
 import { parseNumber, parseSearch, rejectReasonOf } from '../util';
@@ -95,13 +96,17 @@ async function searchOf(ctx: StaffContext, q: string | undefined): Promise<(Queu
   return { number: parsed.number, text: parsed.text, ...(found ? { textIds: found.ids } : {}), orgIds, authorIds, truncated: found?.truncated ?? false };
 }
 
-/** Отбор очереди из входа: исполнитель "me" берётся из актора, а не из адреса; "none" значит без исполнителя. */
-function queueFilterOf(ctx: StaffContext, data: { priority?: QueueFilter['priority']; status?: QueueFilter['status']; assignee?: string; channel?: QueueFilter['source'] }): QueueFilter {
+/**
+ * Отбор очереди из входа: исполнитель "me" берётся из актора, а не из адреса; "none" значит без исполнителя.
+ * Организация сужает видимое сотруднику под RLS (план UX8, решение 4): права и идентичность по-прежнему из актора.
+ */
+function queueFilterOf(ctx: StaffContext, data: { priority?: QueueFilter['priority']; status?: QueueFilter['status']; assignee?: string; channel?: QueueFilter['source']; org?: string }): QueueFilter {
   return {
     ...(data.priority ? { priority: data.priority } : {}),
     ...(data.status ? { status: data.status } : {}),
     ...(data.assignee ? { assigneeId: data.assignee === 'me' ? ctx.actor.userId : data.assignee === 'none' ? null : data.assignee } : {}),
     ...(data.channel ? { source: data.channel } : {}),
+    ...(data.org ? { orgId: data.org } : {}),
   };
 }
 
@@ -198,6 +203,11 @@ export function listFilters(ctx: StaffContext): Promise<SavedFilter[]> {
 export async function saveFilter(ctx: StaffContext, input: unknown): Promise<string> {
   const data = parseInput(savedFilterInput, input);
   return saveFilterTx(ctx.actor, data);
+}
+
+/** Переименовать свой список (план UX8, решение 4): { filterId, name }. Чужой и несуществующий: not_found. */
+export async function renameFilter(ctx: StaffContext, input: unknown): Promise<void> {
+  await renameFilterTx(ctx.actor, parseInput(renameFilterInput, input));
 }
 
 export async function deleteFilter(ctx: StaffContext, filterId: unknown): Promise<void> {
@@ -564,7 +574,7 @@ export async function snoozeTicket(ctx: StaffContext, input: unknown): Promise<v
 
 export type { SavedFilter } from '../core/agent-queues';
 export { QUEUE_KEYS, QUEUE_SORTS, type QueueKey, type QueueSort } from '../core/agent-queue-keys';
-export { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, searchAllHref, ticketQueueLocation, type QueueFilters, type QueueLocation, type QueueTarget } from '../queue-href';
+export { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, SAVED_QUERY_KEYS, savedQueueHref, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, searchAllHref, ticketQueueLocation, type QueueFilters, type QueueLocation, type QueueTarget } from '../queue-href';
 
 // --- Благодарности, не открывшие обращение (FR-TK-14; план M3, задача 13) ---
 

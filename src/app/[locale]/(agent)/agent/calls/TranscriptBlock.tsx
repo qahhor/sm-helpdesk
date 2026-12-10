@@ -2,10 +2,11 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import type { MediaAccess, TranscriptText } from '@/modules/hdh/api/recordings';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { transcribeAction } from './media-actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Блок "Расшифровка" (веха C7; ТЗ 19.11, CH-50, CH-30; решение 0273): состояние, кнопка "Расшифровать" и текст по
 // нажатию "Показать расшифровку". Текст приходит только в ответе страницы с show=1, и это открытие пишется в журнал
 // аудита; без него на странице только состояние. Текст и итог всегда с пометкой "машинная". Серверный компонент.
@@ -39,9 +40,9 @@ export async function TranscriptBlock({ source, href, access, transcript, text, 
       {canRequest && (
         <form action={transcribeAction} className="flex flex-col gap-1">
           <input type="hidden" name={hidden.name} value={hidden.value} />
-          <Button type="submit" variant="secondary" size="small" className="self-start">
+          <SubmitButton variant="secondary" size="small" className="self-start">
             {transcript?.state === 'failed' ? t('retry') : t('transcribe')}
-          </Button>
+          </SubmitButton>
           <p className="text-xs text-muted-foreground">{t('transcribeHint')}</p>
         </form>
       )}

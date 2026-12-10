@@ -128,9 +128,14 @@ const ORG_PAGE_SIZE = 50;
 const searchInput = z.object({
   query: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).max(10_000).optional(),
+  /** И по имени или номеру действующего участника (обращение за клиента; аудит 06.12.2026, Р-8; план UX8, решение 7). */
+  members: z.boolean().optional(),
 });
 
-/** Поиск по названию, ИНН и идентификатору компании. По 50 строк, hasMore: есть следующая страница. */
+/**
+ * Поиск по названию, ИНН и идентификатору компании, с members: true ещё по имени и номеру телефона действующего
+ * участника. Только сотрудникам-людям. По 50 строк, hasMore: есть следующая страница.
+ */
 export async function searchOrganizations(ctx: StaffContext, input: unknown): Promise<{ items: OrgRow[]; hasMore: boolean; searchTooShort: boolean }> {
   requireHumanStaff(ctx);
   const parsed = searchInput.safeParse(input ?? {});
@@ -139,7 +144,7 @@ export async function searchOrganizations(ctx: StaffContext, input: unknown): Pr
   const query = parsed.data.query ?? '';
   // Запрос из одного-двух знаков не ищется (аудит 23.11.2026, находка P9); пустой показывает все организации.
   if (query && !searchable(query)) return { items: [], hasMore: false, searchTooShort: true };
-  const rows = await searchOrgs(ctx.actor, { query, offset: (page - 1) * ORG_PAGE_SIZE, limit: ORG_PAGE_SIZE });
+  const rows = await searchOrgs(ctx.actor, { query, offset: (page - 1) * ORG_PAGE_SIZE, limit: ORG_PAGE_SIZE, members: parsed.data.members === true });
   return { items: rows.slice(0, ORG_PAGE_SIZE), hasMore: rows.length > ORG_PAGE_SIZE, searchTooShort: false };
 }
 

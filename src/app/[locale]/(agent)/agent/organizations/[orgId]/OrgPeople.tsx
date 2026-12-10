@@ -3,7 +3,7 @@ import { getDates } from '@/i18n/dates';
 import { Link } from '@/i18n/navigation';
 import { listInvitations, pageMembersForStaff, type StaffContext } from '@/modules/hdu/api';
 import { memberPhones } from '@/modules/hdu/api/phones';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { FormField } from '@/ui/components/form-field';
@@ -13,6 +13,7 @@ import { SectionCard } from '@/ui/components/SectionCard';
 import { SectionTitle } from '@/ui/components/typography';
 import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setMemberPhoneAction, setMemberStateStaffAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Вкладка "Люди" карточки организации (FR-ID-13, FR-ADM-02; решение 0306): приглашение над списком (проверка
 // интерфейса, U8), участники страницами по ключу с поиском по имени (Q20), приглашения. Участники видны всем
 // сотрудникам-людям, управляют ролями, участниками и приглашениями care и admin, обезличивает только администратор.
@@ -69,7 +70,7 @@ export async function OrgPeople({
                 {t('orgs.roles.client_admin')}
               </label>
             </fieldset>
-            <Button type="submit">{t('orgs.invite')}</Button>
+            <SubmitButton>{t('orgs.invite')}</SubmitButton>
           </form>
         </SectionCard>
       )}
@@ -85,9 +86,9 @@ export async function OrgPeople({
               <Label htmlFor="field-member-q">{t('orgs.memberSearch')}</Label>
               <Input id="field-member-q" name="mq" type="search" maxLength={100} defaultValue={memberQuery} />
             </div>
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {t('orgs.memberSearchSubmit')}
-            </Button>
+            </SubmitButton>
           </form>
         </CardHeader>
         {members.length === 0 && (
@@ -138,9 +139,9 @@ export async function OrgPeople({
                           aria-label={t('orgs.phoneOf', { name: member.name })}
                           className="min-w-48"
                         />
-                        <Button type="submit" variant="ghost" size="small" aria-label={t('orgs.phoneSaveOf', { name: member.name })}>
+                        <SubmitButton variant="ghost" size="small" aria-label={t('orgs.phoneSaveOf', { name: member.name })}>
                           {t('orgs.phoneSave')}
-                        </Button>
+                        </SubmitButton>
                       </form>
                     ) : (
                       (phones.get(member.userId) ?? <span className="text-secondary-foreground">{t('orgs.phoneNone')}</span>)
@@ -187,9 +188,9 @@ export async function OrgPeople({
                             <input type="hidden" name="orgId" value={orgId} />
                             <input type="hidden" name="userId" value={member.userId} />
                             <input type="hidden" name="state" value="active" />
-                            <Button type="submit" variant="secondary" size="small">
+                            <SubmitButton variant="secondary" size="small">
                               {t('orgs.enable')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         )}
                         {/* Обезличивание по запросу (ТЗ 14.6): только администратор, необратимо. */}
@@ -267,9 +268,9 @@ export async function OrgPeople({
                         <form action={revokeStaffAction}>
                           <input type="hidden" name="orgId" value={orgId} />
                           <input type="hidden" name="invitationId" value={invitation.invitationId} />
-                          <Button type="submit" variant="secondary" size="small">
+                          <SubmitButton variant="secondary" size="small">
                             {t('orgs.revoke')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       )}
                     </td>

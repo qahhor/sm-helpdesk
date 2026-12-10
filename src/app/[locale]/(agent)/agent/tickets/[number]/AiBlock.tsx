@@ -5,7 +5,7 @@ import { listActiveModules, type ModuleOption } from '@/modules/hdr/api';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import { ticketAiStateFor } from '@/modules/hdt/api/triage';
 import type { StaffContext } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptTriageAction } from './actions';
 import { SideBlock } from './SideBlock';
@@ -111,9 +111,9 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
                   <form action={acceptTriageAction}>
                     <input type="hidden" name="number" value={number} />
                     <input type="hidden" name="field" value={s.field} />
-                    <Button type="submit" variant="secondary" size="small" aria-label={t('ai.acceptField', { field: t(`ai.fields.${s.field}`) })}>
+                    <SubmitButton variant="secondary" size="small" aria-label={t('ai.acceptField', { field: t(`ai.fields.${s.field}`) })}>
                       {t('ai.accept')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 ) : s.status === 'accepted' ? (
                   <StatusLabel tone="green">{t('ai.accepted')}</StatusLabel>
@@ -125,9 +125,9 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
             <form action={acceptTriageAction} className="flex flex-col gap-1">
               <input type="hidden" name="number" value={number} />
               <input type="hidden" name="field" value="all" />
-              <Button type="submit" variant="secondary" size="small" className="self-start">
+              <SubmitButton variant="secondary" size="small" className="self-start">
                 {t('ai.acceptAll')}
-              </Button>
+              </SubmitButton>
               {titlePending && <p className="text-xs text-secondary-foreground">{t('ai.acceptAllHint')}</p>}
             </form>
           )}

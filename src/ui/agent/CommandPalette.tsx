@@ -79,9 +79,12 @@ export function CommandPalette({
             }
           }}
         />
-        {found.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{labels.empty}</p>
-        ) : (
+        {/* Живая область стоит всегда (Р-13; план UX8, решение 5): программа экранного доступа объявляет "Ничего не
+            найдено", когда текст появляется в уже существующей области. */}
+        <p role="status" aria-live="polite" className={found.length === 0 ? 'text-sm text-muted-foreground' : 'sr-only'}>
+          {found.length === 0 ? labels.empty : ''}
+        </p>
+        {found.length > 0 && (
           <ul id="palette-list" role="listbox" aria-label={labels.list} className="flex max-h-96 flex-col overflow-y-auto">
             {found.map((command, index) => (
               <li

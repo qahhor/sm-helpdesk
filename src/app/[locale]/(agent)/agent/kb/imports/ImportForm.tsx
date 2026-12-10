@@ -1,11 +1,12 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
-import { Button } from '@/ui/components/button';
+
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 type Source = 'notion' | 'markdown' | 'docx' | 'site';
 const sources: Source[] = ['notion', 'markdown', 'docx', 'site'];
 const accept = { notion: '.zip', markdown: '.md,.markdown', docx: '.docx' };
@@ -39,7 +40,7 @@ export function ImportForm({ labels, locale, children }: {
           <input key={source} id="import-upload" name="upload" type="file" accept={accept[source]} required />
         </div>
       )}
-      <Button type="submit" variant="primary" className="self-start" disabled={pending}>{pending ? labels.starting : labels.start}</Button>
+      <SubmitButton variant="primary" className="self-start" disabled={pending}>{pending ? labels.starting : labels.start}</SubmitButton>
     </form>
   );
 }

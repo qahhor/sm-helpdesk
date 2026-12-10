@@ -3632,7 +3632,6 @@
       "savedTitle": "My lists",
       "shared": "shared",
       "delete": "Delete",
-      "deleteFilter": "Delete list \"{name}\"",
       "names": {
         "new": "New",
         "mine": "Mine",
@@ -3661,10 +3660,11 @@
         "number": "No.",
         "title": "Subject",
         "client": "Client",
-        "priority": "Pr",
+        "priority": "Priority",
         "sla": "Due",
         "assignee": "Assignee",
-        "status": "Status"
+        "status": "Status",
+        "priorityShort": "P"
       },
       "statuses": {
         "new": "New",
@@ -3697,10 +3697,13 @@
       "saveFilter": "Save",
       "done": {
         "filterSaved": "List saved",
-        "queue_done": "No more tickets in the queue"
+        "queue_done": "No more tickets in the queue",
+        "filterRenamed": "List renamed",
+        "filterDeleted": "List deleted"
       },
       "errors": {
-        "filterInvalid": "Name the list: 1 to 80 characters."
+        "filterInvalid": "Name the list: 1 to 80 characters.",
+        "filterMissing": "List not found: you can rename and delete only your own lists."
       },
       "bulk": {
         "title": "Actions with selected",
@@ -3719,14 +3722,24 @@
         "select": "Select {number}",
         "selectColumn": "Select",
         "problem": "Problem number",
-        "selected": "Requests selected: {count}"
+        "selected": "Requests selected: {count} of {total}",
+        "selectPage": "Select all on the page",
+        "selectAllButton": "Select all",
+        "clearButton": "Clear selection",
+        "confirm": {
+          "title": "Close the selected as duplicates?",
+          "text": "The tickets close as duplicates of the main one, clients see a link to it. Selected: {count}.",
+          "confirm": "Close as duplicates",
+          "cancel": "Cancel"
+        }
       },
       "thanks": {
         "link": "Did not reopen the ticket",
         "title": "Did not reopen the ticket",
         "intro": "Client replies to resolved tickets recognized as thanks: the ticket stayed resolved. Check that no new question hides behind the \"thank you\".",
         "emptyTitle": "No such replies",
-        "emptyText": "Client thanks that did not reopen a ticket will appear here."
+        "emptyText": "Client thanks that did not reopen a ticket will appear here.",
+        "hint": "Client thanks after resolution: the ticket stayed resolved"
       },
       "preview": {
         "label": "Ticket next to the list",
@@ -3799,7 +3812,10 @@
         "channel": "Channel",
         "any": "Any",
         "me": "Mine",
-        "none": "Unassigned"
+        "none": "Unassigned",
+        "org": "Organization",
+        "orgSearch": "Name or TIN",
+        "orgClear": "Remove organization {name}"
       },
       "counters": {
         "label": "Tickets by status",
@@ -3812,7 +3828,16 @@
         "unassigned": "Unassigned: {count}"
       },
       "emptyFiltered": "No tickets match these filters. Reset the filters or choose other values.",
-      "closeRequested": "Asks to close"
+      "closeRequested": "Asks to close",
+      "orgResults": "Choose an organization",
+      "orgNotFound": "No organizations found. Refine the name or TIN.",
+      "edit": "Edit",
+      "renameAction": "Rename",
+      "deleteConfirm": {
+        "title": "Delete list \"{name}\"?",
+        "text": "The list disappears for you and for everyone who sees it as shared. Tickets do not change.",
+        "cancel": "Cancel"
+      }
     },
     "ticket": {
       "files": "Files",
@@ -3952,7 +3977,8 @@
         "details": "Details",
         "hints": "Hints",
         "links": "Links",
-        "hintsEmpty": "No hints for this ticket yet."
+        "hintsEmpty": "No hints for this ticket yet.",
+        "development": "Development"
       },
       "clientTitle": "Client",
       "inn": "TIN {inn}",
@@ -4459,13 +4485,16 @@
         "version": "Smartup version",
         "platform": "Platform",
         "errorCode": "Error code",
-        "errorText": "Error text"
+        "errorText": "Error text",
+        "errorSignature": "Error signature"
       },
       "closeRequest": {
         "text": "The client asks to close the request ({time}).",
         "close": "Close at client request"
       },
-      "doneLate": "given {time}, late"
+      "doneLate": "given {time}, late",
+      "contextTitle": "Context",
+      "contextEmpty": "No context from Smartup."
     },
     "playbooks": {
       "title": "First-line playbooks",
@@ -4508,7 +4537,7 @@
       "open": "Ticket for a client",
       "title": "Ticket for a client",
       "intro": "After a call, find the client organization and create a ticket on behalf of a member. The client will see that staff created it.",
-      "orgSearch": "Organization: name or TIN",
+      "orgSearch": "Organization or member",
       "find": "Find",
       "notFound": "No organizations found.",
       "orgResults": "Organizations found",
@@ -4547,7 +4576,14 @@
         "email_direct": "Email to a staff member",
         "jira": "Jira",
         "other": "Other"
-      }
+      },
+      "orgSearchHint": "Name, TIN, or a member's name or phone",
+      "authorSearch": "Find a member",
+      "authorChoose": "Choose a member",
+      "authorRequired": "Choose who the request is from.",
+      "authorFound": "Found: {count}",
+      "required": "required",
+      "more": "More details"
     },
     "keys": {
       "palette": {
@@ -6895,8 +6931,10 @@
         "restoreLocked": "Another staff member is editing the draft in this language: the version cannot be restored now.",
         "lost": "{name} is now editing the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: ask for the draft and move them over.",
         "forceRelease": "Release lock",
-        "forceConfirm": "Release the lock held by {name}? Edits that did not reach the server stay only in their browser.",
-        "released": "{name} released your lock on the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: reload the page to continue."
+        "released": "{name} released your lock on the draft, so the editor is read-only. Edits that did not reach the server are saved only in this browser: reload the page to continue.",
+        "forceTitle": "Release the lock held by {name}?",
+        "forceText": "Edits that did not reach the server stay only in their browser.",
+        "forceCancel": "Cancel"
       },
       "blocks": {
         "codeBlock": "Error text or code",
@@ -7574,7 +7612,8 @@
           "imports": "Import materials",
           "links": "Link check"
         }
-      }
+      },
+      "number": "No. {number}"
     },
     "account": {
       "telegram": {

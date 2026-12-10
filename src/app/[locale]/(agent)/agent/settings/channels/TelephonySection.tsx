@@ -3,7 +3,7 @@ import { getEnv } from '@/env';
 import { pbxOverview } from '@/modules/hdh/api/calls';
 import { listStaff, type StaffContext } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -113,9 +113,9 @@ export async function TelephonySection({ staff, done, error }: { staff: StaffCon
                       {c('extensions.label', { name: p.name })}
                     </label>
                     <Input id={`ext-${p.userId}`} name="extension" inputMode="numeric" maxLength={6} className="w-24" defaultValue={extensionOf.get(p.userId) ?? ''} />
-                    <Button type="submit" variant="secondary" size="small">
+                    <SubmitButton variant="secondary" size="small">
                       {c('extensions.save')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </li>
               ))}

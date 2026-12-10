@@ -4,7 +4,7 @@ import { getDates } from '@/i18n/dates';
 import { WA_CATEGORIES, whatsappOverview } from '@/modules/hdh/api/whatsapp-admin';
 import { whatsappTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import type { StaffContext } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -62,9 +62,9 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
                     {c('templates.title')}
                   </h3>
                   <form action={syncWhatsAppTemplatesAction}>
-                    <Button type="submit" size="small" variant="secondary">
+                    <SubmitButton size="small" variant="secondary">
                       {c('templates.sync')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </div>
                 <p className="text-sm text-muted-foreground">{c('templates.hint')}</p>

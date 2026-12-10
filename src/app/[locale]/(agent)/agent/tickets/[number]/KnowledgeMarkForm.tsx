@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useActionState, useEffect, useRef } from 'react';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Input } from '@/ui/components/input';
 import { KNOWLEDGE_FIELD } from './KnowledgeReminder';
 import { type KnowledgeMarkError, type KnowledgeMarkState, markKnowledgeAction, unmarkKnowledgeAction } from './knowledge-actions';
@@ -36,9 +36,9 @@ export function KnowledgeMarkForm({ number, marked, labels }: { number: number; 
       {marked ? (
         <form action={unmark}>
           {hidden}
-          <Button type="submit" variant="ghost" size="small" disabled={unmarking}>
+          <SubmitButton variant="ghost" size="small" disabled={unmarking}>
             {labels.remove}
-          </Button>
+          </SubmitButton>
         </form>
       ) : (
         <form action={mark} className="flex flex-col gap-1">
@@ -50,9 +50,9 @@ export function KnowledgeMarkForm({ number, marked, labels }: { number: number; 
           <p id="ticket-knowledge-hint" className="text-xs text-muted-foreground">
             {labels.hint}
           </p>
-          <Button type="submit" variant="secondary" size="small" className="self-start" disabled={marking}>
+          <SubmitButton variant="secondary" size="small" className="self-start" disabled={marking}>
             {labels.submit}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </div>

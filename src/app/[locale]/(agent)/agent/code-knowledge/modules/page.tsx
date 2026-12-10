@@ -5,7 +5,7 @@ import { listModuleNotes } from '@/modules/hda/api/code-knowledge';
 import { CODE_READER_ROLES } from '@/modules/hda/api/constants';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -14,6 +14,7 @@ import { approveModuleAction, rejectModuleAction } from '../actions';
 import { CodeTabs } from '../CodeTabs';
 import { CODE_STATUS_TONE } from '../status-tone';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.modules');
 
 // Карта модулей и экранов из сканирования (ТЗ FR-CODE-13, 8.12; план M8c, задача 4, решение 14): чем заметка
@@ -74,17 +75,17 @@ export default async function CodeModulesPage({ searchParams }: { searchParams: 
                         {isAdmin && note.directory !== 'same' && (
                           <form action={approveModuleAction}>
                             <input type="hidden" name="code" value={note.moduleCode} />
-                            <Button type="submit" size="small">
+                            <SubmitButton size="small">
                               {s('modules.approve')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         )}
                         {isAdmin && note.status === 'draft' && (
                           <form action={rejectModuleAction}>
                             <input type="hidden" name="code" value={note.moduleCode} />
-                            <Button type="submit" size="small" variant="secondary">
+                            <SubmitButton size="small" variant="secondary">
                               {s('modules.reject')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         )}
                       </div>

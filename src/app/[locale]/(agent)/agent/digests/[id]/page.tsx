@@ -8,12 +8,13 @@ import { digestCard } from '@/modules/hda/api/digests';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { AgentMark } from '@/ui/components/AgentMark';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { markReviewedAction } from '../actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.digests.title');
 
 // Карточка сводки AI-сотрудника (ТЗ 8.12 "Сводки"; FR-AGT-04, 07; план M8b, задача 10, решения 22, 23): текст агента
@@ -77,7 +78,7 @@ export default async function DigestPage({ params, searchParams }: { params: Pro
         {card.status === 'unverified' ? (
           <form action={markReviewedAction}>
             <input type="hidden" name="id" value={card.id} />
-            <Button type="submit">{s('review')}</Button>
+            <SubmitButton>{s('review')}</SubmitButton>
           </form>
         ) : (
           card.reviewedOn && <p className="text-sm text-secondary-foreground">{s('reviewedOn', { time: when(card.reviewedOn) })}</p>

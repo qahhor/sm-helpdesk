@@ -4,7 +4,7 @@ import { Link } from '@/i18n/navigation';
 import { listComments } from '@/modules/hdi/api/comments';
 import { COMMENT_MAX, DECLINE_REASON_MAX } from '@/modules/hdi/api/constants';
 import type { StaffActor } from '@/db/with-actor';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -12,6 +12,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { moderateCommentAction, staffReplyAction } from '../actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Комментарии идеи на рабочем месте (ТЗ FR-IDEA-07; план M7, задача 7, решение 8): все, включая скрытые и на проверке.
 // Тексты клиентов только текстовыми узлами. Ответить со значком Smartup может любой сотрудник, опубликовать удержанный и
 // скрыть с причиной только product и admin. Организация автора комментария не показывается.
@@ -48,9 +49,9 @@ export async function StaffComments({ actor, number, after, canModerate, canRepl
                       <input type="hidden" name="number" value={number} />
                       <input type="hidden" name="commentId" value={c.commentId} />
                       <input type="hidden" name="action" value="publish" />
-                      <Button type="submit" size="small">
+                      <SubmitButton size="small">
                         {t('publish')}
-                      </Button>
+                      </SubmitButton>
                     </form>
                   )}
                   <form action={moderateCommentAction} className="flex flex-col gap-1 tablet:flex-row tablet:items-end tablet:gap-2">
@@ -61,9 +62,9 @@ export async function StaffComments({ actor, number, after, canModerate, canRepl
                       <Label htmlFor={`hide-${c.commentId}`}>{t('hideReason')}</Label>
                       <Input id={`hide-${c.commentId}`} name="reason" required maxLength={DECLINE_REASON_MAX} />
                     </span>
-                    <Button type="submit" size="small" variant="secondary">
+                    <SubmitButton size="small" variant="secondary">
                       {t('hide')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </div>
               )}
@@ -80,9 +81,9 @@ export async function StaffComments({ actor, number, after, canModerate, canRepl
             <input type="hidden" name="number" value={number} />
             <Label htmlFor="staff-reply">{t('reply')}</Label>
             <Textarea id="staff-reply" name="body" required rows={3} maxLength={COMMENT_MAX} />
-            <Button type="submit" className="self-start">
+            <SubmitButton className="self-start">
               {t('send')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
       </CardContent>

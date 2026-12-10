@@ -6,6 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { sendToDevAction } from './actions';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // "Передать в разработку" (раздел 8.4, FR-DEV-02, 03, сценарий S4; план M8, задачи 7 и 8): вторая линия, care и admin.
 // Ручной режим: сотрудник вводит номер, ссылку и название задачи из таск-менеджера. Режим API: окно только
@@ -79,9 +80,9 @@ export function DevTaskDialog({ number, mode, limits, labels, action = sendToDev
                 {labels.cancel}
               </Button>
             </DialogClose>
-            <Button type="submit" disabled={!ready}>
+            <SubmitButton disabled={!ready}>
               {manual ? labels.submit : labels.submitApi}
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       </DialogContent>

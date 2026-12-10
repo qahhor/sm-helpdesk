@@ -1,9 +1,10 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { unblockAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Отклонённые как спам (решение 14): адреса, письма с которых сохраняются без обращения. Удаление возвращает приём.
 
 export async function BlockedSenders({ senders }: { senders: { address: string; createdOn: Date }[] }) {
@@ -29,9 +30,9 @@ export async function BlockedSenders({ senders }: { senders: { address: string; 
                   </span>
                   <form action={unblockAction}>
                     <input type="hidden" name="address" value={sender.address} />
-                    <Button type="submit" variant="secondary" size="small">
+                    <SubmitButton variant="secondary" size="small">
                       {t('remove')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </li>
               ))}

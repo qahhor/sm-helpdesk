@@ -10,7 +10,7 @@ import { problemNumbersForStaff } from '@/modules/hdp/api/problem-numbers';
 import { ticketNumbersForStaff } from '@/modules/hdt/api/ticket-numbers';
 import { listAuditNamed, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -22,7 +22,9 @@ import { diffLines } from './diff';
 import { auditInput, readAuditFilters } from './query';
 import { auditObjectRefs, refKey } from './refs';
 import { Select } from '@/ui/components/select';
+import { EmptyState } from '@/ui/components/EmptyState';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.audit.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
@@ -167,7 +169,7 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
             {ta('showReads')}
           </label>
           <div className="flex flex-wrap gap-2 tablet:col-span-2 desktop:col-span-4">
-            <Button type="submit">{ta('show')}</Button>
+            <SubmitButton>{ta('show')}</SubmitButton>
             <Link href="/agent/settings/audit" className={buttonVariants({ variant: 'secondary' })}>
               {ta('reset')}
             </Link>
@@ -218,7 +220,7 @@ export default async function AuditPage({ searchParams }: PageProps<'/[locale]/a
         ) : page.items.length === 0 ? (
           <Card>
             <CardContent className="pt-6">
-              <p className="text-sm text-secondary-foreground">{ta('empty')}</p>
+              <EmptyState size="compact" text={ta('empty')} />
             </CardContent>
           </Card>
         ) : (

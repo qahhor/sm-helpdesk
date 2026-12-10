@@ -19,6 +19,7 @@
   { "name": "опасность на своей подложке", "fg": "destructive-on-bg", "bg": "destructive-bg" },
   { "name": "успех на своей подложке", "fg": "success", "bg": "success-bg" },
   { "name": "предупреждение на своей подложке", "fg": "warning", "bg": "warning-bg" },
+  { "name": "приглушённый текст на подложке внутренней заметки", "fg": "muted-foreground", "bg": "warning-bg" },
   { "name": "метка серая", "fg": "label-gray-fg", "bg": "label-gray-bg" },
   { "name": "метка зелёная", "fg": "label-green-fg", "bg": "label-green-bg" },
   { "name": "метка оранжевая", "fg": "label-orange-fg", "bg": "label-orange-bg" },

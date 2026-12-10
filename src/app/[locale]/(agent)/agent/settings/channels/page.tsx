@@ -5,7 +5,7 @@ import { getEnv } from '@/env';
 import { channelAccounts } from '@/modules/hdh/api/accounts';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Link } from '@/i18n/navigation';
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
@@ -25,6 +25,7 @@ import { RecordingSection } from './RecordingSection';
 import { channelTabsFor, channelsTabOf } from './tabs';
 import { channelGroups } from '@/modules/hdh/api/groups';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
 // "Настройки > Каналы" (ТЗ 19.14, CH-20; веха C0): аккаунты каналов, их состояние, последний приём и сообщений за
@@ -92,9 +93,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                 <form action={setChannelStatusAction}>
                   <input type="hidden" name="accountId" value={disabling.accountId} />
                   <input type="hidden" name="status" value="disabled" />
-                  <Button type="submit" variant="danger">
+                  <SubmitButton variant="danger">
                     {c('confirmDisable')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 <Link href="/agent/settings/channels" className={buttonVariants({ variant: 'secondary' })}>
                   {c('cancel')}
@@ -110,9 +111,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             <p className="text-secondary-foreground">{c('telegram.text')}</p>
             {telegram.enabled ? (
               <form action={connectTelegramAction} className="flex flex-wrap items-center gap-3">
-                <Button type="submit" variant={telegram.connected ? 'secondary' : 'primary'} size="small" {...(telegram.connected ? { 'aria-label': c('telegram.reconnectOf') } : {})}>
+                <SubmitButton variant={telegram.connected ? 'secondary' : 'primary'} size="small" {...(telegram.connected ? { 'aria-label': c('telegram.reconnectOf') } : {})}>
                   {c(telegram.connected ? 'telegram.reconnect' : 'telegram.connect')}
-                </Button>
+                </SubmitButton>
                 {telegram.connected && <span className="text-sm text-muted-foreground">{c('telegram.reconnectHint')}</span>}
               </form>
             ) : (
@@ -123,9 +124,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
               <form method="get" className="flex flex-wrap items-center gap-3 border-t border-border pt-3">
                 <input type="hidden" name="tab" value="telegram" />
                 <input type="hidden" name="check" value="1" />
-                <Button type="submit" variant="secondary" size="small">
+                <SubmitButton variant="secondary" size="small">
                   {c('telegram.check.run')}
-                </Button>
+                </SubmitButton>
                 <span className="text-sm text-muted-foreground">{c('telegram.check.hint')}</span>
               </form>
             )}
@@ -145,9 +146,9 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                 <p className="text-sm text-muted-foreground">{c('site.connected')}</p>
               ) : (
                 <form action={connectSiteChatAction}>
-                  <Button type="submit" size="small">
+                  <SubmitButton size="small">
                     {c('site.connect')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               )}
             </CardContent>
@@ -195,17 +196,17 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                       {account.status === 'active' ? (
                         <form method="get">
                           <input type="hidden" name="confirm" value={account.accountId} />
-                          <Button type="submit" variant="secondary" size="small" aria-label={c('disableOf', { name: account.name })}>
+                          <SubmitButton variant="secondary" size="small" aria-label={c('disableOf', { name: account.name })}>
                             {c('disable')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       ) : (
                         <form action={setChannelStatusAction}>
                           <input type="hidden" name="accountId" value={account.accountId} />
                           <input type="hidden" name="status" value="active" />
-                          <Button type="submit" variant="secondary" size="small" aria-label={c('enableOf', { name: account.name })}>
+                          <SubmitButton variant="secondary" size="small" aria-label={c('enableOf', { name: account.name })}>
                             {c('enable')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       )}
                     </td>

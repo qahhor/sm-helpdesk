@@ -13,6 +13,7 @@ import { type DryRunView, dryRunRuleAction, type RuleFormState, saveRuleAction, 
 import { type ConditionDraft, FIELD_OPS, type Issue, type IssueCode, issuesAt, kindOf, otherIssues, payloadOf, type RuleDraft } from './rule-draft';
 import { formatTicketRef } from '@/lib/ticket-ref';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Редактор правила автоматизации (FR-AUTO-01, 08; экран "Правило автоматизации" раздела 8.12 ТЗ). Правило читается
 // как предложение: КОГДА событие, ЕСЛИ условия, ТО действия. Правило хранится в состоянии компонента и уходит на
 // сервер одной строкой JSON; проверяет его только сервер, отказ возвращается с путём до строки. Значения выбираются
@@ -491,9 +492,9 @@ export function RuleEditor({ initial, options, labels, reauthHref, state, eventL
           </label>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0 text-sm text-secondary-foreground">{state}</div>
-            <Button type="submit" disabled={saving}>
+            <SubmitButton disabled={saving}>
               {labels.save}
-            </Button>
+            </SubmitButton>
           </div>
         </CardContent>
       </Card>

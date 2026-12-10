@@ -7,7 +7,7 @@ import { firstParam } from '@/lib/search-params';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { listRuleRuns, readRule } from '@/modules/hdw/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
@@ -21,6 +21,7 @@ import { draftOf } from '../rule-draft';
 import { actionTexts } from '../run-text';
 import { TicketRef } from '@/ui/components/TicketRef';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
 // Правило автоматизации: редактор, пробный прогон и журнал срабатываний (FR-AUTO-01, 08, 09; план M8, задача 4).
@@ -147,9 +148,9 @@ export default async function RulePage({ params, searchParams }: PageProps<'/[lo
               <p className="text-sm text-secondary-foreground">{r('restore.hint')}</p>
               <form action={restoreBuiltinRuleAction}>
                 <input type="hidden" name="ruleId" value={rule.ruleId} />
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   {r('restore.open')}
-                </Button>
+                </SubmitButton>
               </form>
             </CardContent>
           </Card>

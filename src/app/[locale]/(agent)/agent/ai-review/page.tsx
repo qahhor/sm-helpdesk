@@ -6,14 +6,16 @@ import { AI_REVIEW_RESULTS } from '@/modules/hda/api/constants';
 import { type AiReviewRow, aiReviewList } from '@/modules/hda/api/review';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { reviewAiAnswerAction } from './actions';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { TicketRef } from '@/ui/components/TicketRef';
+import { EmptyState } from '@/ui/components/EmptyState';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.aiReview.title');
 
 // "Разбор ответов AI" (FR-AI-16, экран "Сводки и разбор ответов AI"; план M5b, задача 8). Три списка: ответы,
@@ -39,7 +41,7 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
       <CardContent className="flex flex-col gap-3 overflow-x-auto pt-6">
         <h2 className="font-semibold">{r(key)}</h2>
         {rows.length === 0 ? (
-          <p className="text-sm text-secondary-foreground">{r('empty')}</p>
+          <EmptyState size="compact" text={r('empty')} />
         ) : (
           <table className="w-full text-sm">
             <caption className="sr-only">{r(key)}</caption>
@@ -84,9 +86,9 @@ export default async function AiReviewPage({ searchParams }: { searchParams: Pro
                             </option>
                           ))}
                         </Select>
-                        <Button type="submit" variant="secondary" size="small">
+                        <SubmitButton variant="secondary" size="small">
                           {r('save')}
-                        </Button>
+                        </SubmitButton>
                       </form>
                     ) : (
                       (row.reviewResult ? r(`results.${row.reviewResult}`) : <span className="text-muted-foreground">{r('noResult')}</span>)

@@ -7,7 +7,7 @@ import { candidateCard, canWorkCandidates } from '@/modules/hda/api/candidate-ac
 import { CANDIDATE_REJECT_REASONS } from '@/modules/hda/api/constants';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -18,6 +18,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { candidateToDraftAction, mergeCandidateAction, rejectCandidateAction } from '../actions';
 import { TicketRef } from '@/ui/components/TicketRef';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.candidates.title');
 
 // Карточка кандидата (ТЗ 8.12, FR-CAND-04, 09; план M5c, задача 10, решение 29): черновик AI с подсветкой находок
@@ -119,9 +120,9 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
                 <form action={candidateToDraftAction} className="flex flex-col gap-2">
                   {hidden}
                   <p className="text-sm text-secondary-foreground">{s('toDraftHint')}</p>
-                  <Button type="submit" className="self-start">
+                  <SubmitButton className="self-start">
                     {s('toDraft')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 <form action={mergeCandidateAction} className="flex flex-wrap items-end gap-2">
                   {hidden}
@@ -129,9 +130,9 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
                     <Label htmlFor="candidate-article">{s('mergeNumber')}</Label>
                     <Input id="candidate-article" name="articleNumber" type="number" min={1} required />
                   </div>
-                  <Button type="submit" variant="secondary">
+                  <SubmitButton variant="secondary">
                     {s('merge')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 <form action={rejectCandidateAction} className="flex flex-col gap-2">
                   {hidden}
@@ -152,9 +153,9 @@ export default async function AgentCandidatePage({ params, searchParams }: { par
                     <Label htmlFor="candidate-comment">{s('rejectComment')}</Label>
                     <Textarea id="candidate-comment" name="comment" maxLength={1000} rows={2} />
                   </div>
-                  <Button type="submit" variant="ghost" className="self-start">
+                  <SubmitButton variant="ghost" className="self-start">
                     {s('reject')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               </CardContent>
             </Card>

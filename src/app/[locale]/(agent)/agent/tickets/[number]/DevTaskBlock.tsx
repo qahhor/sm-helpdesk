@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { DEV_TASK_REF_MAX, DEV_TASK_STATUSES, DEV_TASK_TITLE_MAX, DEV_TASK_URL_MAX, DEV_TASK_VERSION_MAX, type DevTaskStatus, type DevTaskView, type DevTrackerKind } from '@/modules/hdw/api';
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
@@ -91,18 +91,18 @@ export async function DevTaskBlock({ number, devTask, canManage, canHandOver, mo
                 {t('versionHint')}
               </p>
               {problem && <p className="text-xs text-muted-foreground">{t('statusHint')}</p>}
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {t('changeStatus')}
-              </Button>
+              </SubmitButton>
             </form>
           )}
           {task.tracker === 'smartup' && <p className="text-xs text-muted-foreground">{t('synced')}</p>}
           {canManage && (
             <form action={actions.unlink}>
               {hidden}
-              <Button type="submit" variant="ghost" size="small">
+              <SubmitButton variant="ghost" size="small">
                 {t('unlink')}
-              </Button>
+              </SubmitButton>
             </form>
           )}
         </>

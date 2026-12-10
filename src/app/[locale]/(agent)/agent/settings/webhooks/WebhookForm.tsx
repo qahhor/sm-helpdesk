@@ -2,11 +2,12 @@
 
 import { useActionState } from 'react';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { FormField } from '@/ui/components/form-field';
 import { saveWebhookAction, type WebhookFormState, type WebhookFormValues } from './actions';
 import { type SecretLabels, SecretOnce } from './SecretOnce';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Форма адреса вебхука (FR-ADM-11): название, адрес приёмника, подписки на события, включение. После создания
 // форма сменяется секретом подписи, который портал показывает один раз. Тексты приходят свойствами.
 
@@ -91,9 +92,9 @@ export function WebhookForm({
         <input type="checkbox" name="isEnabled" defaultChecked={values.isEnabled} className="size-5 shrink-0 accent-primary" />
         {labels.enabled}
       </label>
-      <Button type="submit" disabled={pending} className="self-start">
+      <SubmitButton disabled={pending} className="self-start">
         {labels.submit}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

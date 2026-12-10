@@ -8,7 +8,7 @@ import { SPACE_CODE_PATTERN } from '@/modules/hdk/api/constants';
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -18,6 +18,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.kb.attention.title');
 
 // "Статьи, требующие внимания" (веха K8, KB-53; план K8-2, решения 8, 9): одна строка на статью с причинами,
@@ -88,9 +89,9 @@ export default async function KbAttentionPage({ searchParams }: { searchParams: 
                   <input type="checkbox" name="mine" value="1" defaultChecked={mine} className="size-4 accent-primary" />
                   {at('mine')}
                 </label>
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   {at('apply')}
-                </Button>
+                </SubmitButton>
               </form>
               {truncated && <Alert tone="info">{at('truncated', { count: ATTENTION_LIST_MAX })}</Alert>}
               {rows.length === 0 ? (

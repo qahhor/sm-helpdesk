@@ -97,17 +97,20 @@ test('вкладки идей на Tabs: список и страница цик
   }
 });
 
-test('обращение сотрудника: блоки "Клиент", "Сроки", "Работа" парами InfoList, атрибуты для тестов на значениях', () => {
+test('обращение сотрудника: блоки "Клиент", "Сроки", "Контекст", "Работа" парами InfoList, атрибуты для тестов на значениях', () => {
   const source = read('src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx');
   const block = (id: string, next: string) => source.slice(source.indexOf(`    ${id}: (`), source.indexOf(`    ${next}: (`));
   for (const [id, next] of [
     ['client', 'sla'],
-    ['sla', 'work'],
+    ['sla', 'context'],
+    ['context', 'work'],
     ['work', 'ai'],
   ] as const)
     expect(block(id, next), id).toMatch(/<InfoList\n/);
   expect(block('work', 'ai')).toMatch(/data-pickup=""/);
-  expect(block('work', 'ai')).toMatch(/data-context=\{field\}/);
+  // Поля контекста Smartup в своём блоке "Контекст" (UX8, Р-2), в "Работе" их нет.
+  expect(block('context', 'work')).toMatch(/data-context=\{field\}/);
+  expect(block('work', 'ai')).not.toMatch(/data-context=/);
   expect(block('client', 'sla')).toMatch(/data-callback-number=""/);
   // Прежние строки "Название: значение" из одного сообщения ушли.
   expect(source).not.toMatch(/t\('ticket\.(line|source|firstResponse|resolution|server|category)'/);

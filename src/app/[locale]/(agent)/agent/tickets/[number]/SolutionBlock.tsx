@@ -2,7 +2,7 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { canCreateSolutionFromTicket, solutionOfTicket } from '@/modules/hdk/api/from-ticket';
 import type { StaffContext } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { createSolutionAction } from './actions';
 import { SideBlock } from './SideBlock';
 
@@ -25,9 +25,9 @@ export async function SolutionBlock({ staff, ticketId, number, status }: { staff
         <form action={createSolutionAction} className="flex flex-col gap-2">
           <input type="hidden" name="number" value={number} />
           <p className="text-secondary-foreground">{t('hint')}</p>
-          <Button type="submit" variant="secondary" className="self-start">
+          <SubmitButton variant="secondary" className="self-start">
             {t('create')}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </SideBlock>

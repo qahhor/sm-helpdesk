@@ -44,7 +44,7 @@ test('сотрудник ставит тег, видит его в очеред�
   const details = page.getByRole('complementary', { name: 'Сведения об обращении' });
   await details.getByLabel('Добавить тег').fill(tag);
   await details.getByRole('button', { name: 'Добавить', exact: true }).click();
-  await expect(page).toHaveURL(/done=tagged/);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Тег добавлен' })).toBeVisible();
   await expect(main(page).getByText('Тег добавлен')).toBeVisible();
   await expect(details.locator('[data-ticket-tags] [data-tag]')).toHaveText([tag]);
   // Постановка тега записана в историю обращения внутренним событием.
@@ -78,6 +78,6 @@ test('сотрудник ставит тег, видит его в очеред�
   // Снятие тега: метка уходит со страницы обращения.
   await page.goto(`/ru/agent/tickets/SUP-${tagged}`);
   await details.getByRole('button', { name: `Снять тег ${tag}` }).click();
-  await expect(page).toHaveURL(/done=untagged/);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Тег снят' })).toBeVisible();
   await expect(details.locator('[data-ticket-tags] [data-tag]')).toHaveCount(0);
 });

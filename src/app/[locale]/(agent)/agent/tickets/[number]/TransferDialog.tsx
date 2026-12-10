@@ -9,6 +9,7 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { transferAction } from './actions';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Передача на вторую линию (FR-LINE-03, 8.12): окно поверх обращения, три обязательных поля, без них кнопка
 // неактивна. Памятка первой линии для модуля и типа с флажками (FR-LINE-10), срок перед клиентом не меняется
@@ -113,9 +114,9 @@ export function TransferDialog({ number, reasons, items, labels, agentMemo, regu
                 {labels.cancel}
               </Button>
             </DialogClose>
-            <Button type="submit" disabled={!complete}>
+            <SubmitButton disabled={!complete}>
               {labels.submit}
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       </DialogContent>

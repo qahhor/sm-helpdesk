@@ -31,6 +31,8 @@ Muddat belgisi qança iş vaqti qolganini kõrsatadi. Agar muddat avval buzilgan
 
 «Qidiruv» raqam, matn, taşkilot, STIR va muallif bõyiça qidiradi. Murojaatni oçing va õzingizga oliş uçun «Õzimga oliş» ni bosing.
 
+Navbat filtri: ustuvorlik, holat, ijroçi, kanal, «Taşkilot» (nom yoki STIR bõyiça qidiruv) va teg. Joriy filtrni «Saqlaş» tugmasi bilan õz nomingiz ostida saqlaş mumkin: rõyxat teg va taşkilotni ham eslab qoladi. Õz rõyxatingizda «Õzgartiriş» nomini õzgartiriş yoki õçiriş imkonini beradi, õçiriş tasdiq sõraydi. Ommaviy amallarda sarlavhadagi belgi yoki «Hammasini tanlaş» sahifadagi barça murojaatlarni belgilaydi; tanlanganlar uçun «Takroriy sifatida yopiş» ham tasdiq sõraydi. Yuqoriga va pastga strelkalar fokus rõyxatda bõlganda qatorni siljitadi; boşqa joylarda sahifa odatdagidek aylantiriladi.
+
 ## 3. Mijozga javob va içki eslatma
 
 1. «Qayerga yozamiz» blokida «Mijozga javob» yoki «Içki eslatma» ni tanlang. Eslatmani mijoz heç qaçon kõrmaydi.
@@ -41,6 +43,8 @@ Muddat belgisi qança iş vaqti qolganini kõrsatadi. Agar muddat avval buzilgan
 Javob qoralamasi õzi saqlanadi: «Qoralama saqlandi» qatori.
 
 Amallar murojaat sarlavhasida: asosiy tugma («Õzimga oliş» yoki «Hal qilindi»), «Holat» menyusi («Holatni õzgartiriş»), «Õtkaziş» va «Yana». Murojaatni yopişda «Natija» ni tanlang. «Yana» menyusida: «Keyinga qoldiriş» murojaatni tanlangan vaqtgaça yaşiradi, takror murojaat «Asosiy bilan birlaştiriş» tugmasi bilan yopiladi. Õngdagi «Ma'lumotlar» bõlimida ijroçi, tur va modul tanlanişi bilan saqlanadi, ustuvorlik «Ustuvorlikni õzgartiriş» tugmasi bilan õzgaradi. Teglar: «Boğlanişlar» bõlimida «Teg qõşiş».
+
+Õng ustun quyidagi tartibda: «Ma'lumotlar» (mijoz, muddatlar, Smartup'dan «Kontekst»: modul, ekran, versiya, xato; keyin iş maydonlari), «Maslahatlar» (õxşaş murojaatlar, «Tegişli yeçimlar», AI-yordamçi, ma'lum muammo), «Boğlanişlar» (teglar, yeçim, bilim belgisi) va «Işlab çiqiş» (işlab çiqiş vazifasi va koddan bilimlar). Yeçimdagi «Havolani javobga qõyiş» uning sarlavhasi va havolasini alohida qatorda qõyadi. Siz bosgan tugma amal bajarilayotganda bloklanadi. Amal natijasi sahifadan çiqmasdan yozişma ustida paydo bõladi. «Mijoz nomidan murojaat»: taşkilotni nomi, STIR, a'zoning ismi yoki telefoni bõyiça toping, kim nomidan yozayotganingizni tanlang (qõnğiroqda a'zo õzi tanlanadi), mavzu va tavsifni toldiring; kanal, tur, ustuvorlik va boşqalar «Batafsil» ostida.
 
 ## 4. Tezkor tugmalar
 

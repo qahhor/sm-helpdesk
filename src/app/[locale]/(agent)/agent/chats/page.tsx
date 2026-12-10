@@ -3,7 +3,7 @@ import { localizedTitle } from '@/i18n/page-metadata';
 import { AVAILABILITY_STATUSES } from '@/modules/hdt/api/availability';
 import { chatsBoard, type LiveChatItem } from '@/modules/hdt/api/chats-board';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
@@ -16,6 +16,7 @@ import { setAvailabilityAction } from './actions';
 import { ChatsLive } from './ChatsLive';
 import { WaitTimer } from './WaitTimer';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.chats.title');
 
 // Раздел "Чаты" (веха C3, ТЗ 19.14; план C3, решение 12; решение 0268): своё состояние на линии, ждущие ответа чаты с
@@ -62,9 +63,9 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
                   </option>
                 ))}
               </Select>
-              <Button type="submit" variant="secondary" size="small">
+              <SubmitButton variant="secondary" size="small">
                 {t('status.apply')}
-              </Button>
+              </SubmitButton>
             </form>
           ) : undefined
         }

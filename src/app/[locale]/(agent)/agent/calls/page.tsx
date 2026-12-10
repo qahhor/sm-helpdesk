@@ -6,7 +6,7 @@ import { type CallFilter, listCalls } from '@/modules/hdh/api/calls';
 import { callMediaOf, type CallMediaView, mediaAccess } from '@/modules/hdh/api/recordings';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { FilterChips } from '@/ui/components/FilterChips';
 import { Input } from '@/ui/components/input';
@@ -17,6 +17,7 @@ import { ListPage } from '@/ui/components/ListPage';
 import { Pagination } from '@/ui/components/Pagination';
 import { TicketRef } from '@/ui/components/TicketRef';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.calls.title');
 
 // Раздел "Звонки" (веха C6; ТЗ 19.14, 19.15; план C6, решение 9; решение 0271): звонки АТС за 30 дней, свежие сверху.
@@ -117,9 +118,9 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                             <Label htmlFor={`bind-${r.callId}`}>{t('card.ticketNumber')}</Label>
                             <Input id={`bind-${r.callId}`} name="ticketNumber" inputMode="numeric" required className="w-32" />
                           </div>
-                          <Button type="submit" variant="secondary" size="small">
+                          <SubmitButton variant="secondary" size="small">
                             {t('link')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                         <div className="flex flex-wrap gap-2">
                           <Link href={`/agent/tickets/new?call=${r.callId}`} className="text-link underline-offset-2 hover:underline">
@@ -128,9 +129,9 @@ export default async function CallsPage({ searchParams }: { searchParams: Promis
                           <form action={bindFromListAction}>
                             <input type="hidden" name="callId" value={r.callId} />
                             <input type="hidden" name="notClient" value="1" />
-                            <Button type="submit" variant="ghost" size="small">
+                            <SubmitButton variant="ghost" size="small">
                               {t('card.notClient')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         </div>
                       </div>

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { deleteFilter, getAgentTicket, listFilters, listQueue, nextInQueue, queueCounts, saveFilter } from '@/modules/hdt/api';
+import { deleteFilter, getAgentTicket, listFilters, listQueue, nextInQueue, queueCounts, renameFilter, saveFilter } from '@/modules/hdt/api';
 import { staffCtx } from './helpers/auth';
 import { asActor, pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -151,4 +151,60 @@ test('срок был нарушен (аудит 06.12.2026, С3): после п
   // У решённого признака нет: значок срока у него не показывается.
   await set(t.aOrg.ticketId, `status = 'resolved'`);
   expect((await listQueue(l1, { queue: 'all' })).items.find((i) => i.number === t.aOrg.number)?.wasBreached).toBe(false);
+});
+
+// --- UX8-б, Р-9: организация в отборе, тег и организация в сохранённом списке, переименование (план UX8, решение 4) ---
+
+test('отбор по организации: только её обращения, вместе с остальным отбором; клиенту чужая организация не открывается', async () => {
+  const f = await seedTwoOrgs();
+  const t = f.tickets;
+  const l1 = staffCtx(f.l1);
+  const list = async (input: Record<string, unknown>) => numbers((await listQueue(l1, { queue: 'all', ...input })).items).sort();
+  expect(await list({ org: f.orgB.orgId })).toEqual([t.bOrg.number, t.bPrivate.number].sort());
+  expect(await list({ org: f.orgA.orgId })).toEqual([t.aOrg.number, t.aPrivate.number, t.aMine.number].sort());
+  await set(t.bOrg.ticketId, `priority = 'p1'`);
+  await set(t.bPrivate.ticketId, `priority = 'p3'`);
+  expect(await list({ org: f.orgB.orgId, priority: 'p1' })).toEqual([t.bOrg.number]);
+  // Поиск и организация соединяются через "и": название другой организации в поиске ничего не добавляет.
+  expect(await list({ org: f.orgA.orgId, q: 'Globex' })).toEqual([]);
+  // Счётчики статусов тоже в пределах организации.
+  const counted = await listQueue(l1, { queue: 'all', org: f.orgB.orgId }, { statusCounts: true });
+  expect(Object.values(counted.statusCounts ?? {}).reduce((sum, n) => sum + n, 0)).toBe(2);
+  expect(await list({ org: '01a20ab0-3c68-79e2-a4ae-1a2ec7e60c17' })).toEqual([]);
+  await expect(listQueue(l1, { queue: 'all', org: 'acme' })).rejects.toMatchObject({ code: 'invalid_input' });
+  // "Следующее обращение" идёт по той же организации.
+  await set(t.bOrg.ticketId, `first_response_due_on = now() + interval '1 hour'`);
+  await set(t.bPrivate.ticketId, `first_response_due_on = now() + interval '2 hours'`);
+  await set(t.aOrg.ticketId, `first_response_due_on = now() + interval '90 minutes'`);
+  expect(await nextInQueue(l1, { queue: 'all', org: f.orgB.orgId, afterNumber: t.bOrg.number })).toBe(t.bPrivate.number);
+  // Организация из адреса только сужает видимое сотруднику: у клиента политики RLS не отдают обращения чужой организации.
+  const foreign = await asActor(pools.app, f.aAdmin.actor, (c) => c.query('select 1 from hdt_tickets where org_id = $1', [f.orgB.orgId]));
+  expect(foreign.rows).toEqual([]);
+});
+
+test('сохранённый список хранит тег и организацию, переименовать можно только свой', async () => {
+  const f = await seedTwoOrgs();
+  const l1 = staffCtx(f.l1);
+  const care = staffCtx(f.care);
+  const tag = '01a20ab0-3c68-79e2-a4ae-1a2ec7e60c17';
+  const mine = await saveFilter(l1, { name: 'Globex P1', query: { queue: 'all', sort: 'sla', tag, org: f.orgB.orgId, priority: 'p1' }, isShared: true });
+  const saved = (await listFilters(l1)).find((x) => x.filterId === mine);
+  expect(saved?.query).toMatchObject({ queue: 'all', sort: 'sla', tag, org: f.orgB.orgId, priority: 'p1' });
+  await expect(saveFilter(l1, { name: 'Плохой', query: { queue: 'all', org: 'acme' }, isShared: false })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(saveFilter(l1, { name: 'Плохой', query: { queue: 'all', tag: 'red' }, isShared: false })).rejects.toMatchObject({ code: 'invalid_input' });
+
+  await renameFilter(l1, { filterId: mine, name: '  Globex срочные  ' });
+  expect((await listFilters(care)).find((x) => x.filterId === mine)).toMatchObject({ name: 'Globex срочные', isMine: false });
+  // Условия списка при переименовании не меняются.
+  expect((await listFilters(l1)).find((x) => x.filterId === mine)?.query).toMatchObject({ tag, org: f.orgB.orgId });
+  // Чужой общий список переименовать нельзя: чужой и несуществующий неразличимы.
+  await expect(renameFilter(care, { filterId: mine, name: 'Чужое' })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(renameFilter(care, { filterId: '01a20ab0-3c68-79e2-a4ae-1a2ec7e60c17', name: 'Нет' })).rejects.toMatchObject({ code: 'not_found' });
+  expect((await listFilters(l1)).find((x) => x.filterId === mine)?.name).toBe('Globex срочные');
+  await expect(renameFilter(l1, { filterId: mine, name: ' ' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(renameFilter(l1, { filterId: mine, name: 'x'.repeat(81) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(renameFilter(l1, { filterId: 'bad', name: 'Имя' })).rejects.toMatchObject({ code: 'invalid_input' });
+  // Клиент не меняет списки даже прямым запросом.
+  const update = await asActor(pools.app, f.aAdmin.actor, (c) => c.query(`update hdt_saved_filters set name = 'взлом' where filter_id = $1`, [mine]));
+  expect(update.rowCount).toBe(0);
 });

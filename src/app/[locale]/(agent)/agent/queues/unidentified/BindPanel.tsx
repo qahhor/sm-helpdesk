@@ -4,13 +4,14 @@ import type { SiteVisitor } from '@/modules/hdh/api/visitor-staff';
 import type { UnidentifiedItem } from '@/modules/hdt/api';
 import type { OrgRow } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { bindAction, notClientAction, spamAction } from './actions';
 import { TicketRef } from '@/ui/components/TicketRef';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Панель привязки письма (экран по образцу 8.12): от кого, имя из письма, подсказка по домену, поиск организации по
 // названию и ИНН, кнопки "Привязать и пригласить", "Это не клиент", "Спам". Роль product видит панель без кнопок.
 // Посетитель чата на сайте (веха C4): имя, телефон, страница и подсказка по телефону "личность не подтверждена" (C-T4).
@@ -23,9 +24,9 @@ function BindButton({ number, orgId, label, visitor = false }: { number: number;
       <input type="hidden" name="number" value={number} />
       {visitor && <input type="hidden" name="visitor" value="1" />}
       <input type="hidden" name="orgId" value={orgId} />
-      <Button type="submit" size="small">
+      <SubmitButton size="small">
         {label}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }
@@ -70,9 +71,9 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }:
                 <Label htmlFor="bind-org">{t('orgSearch')}</Label>
                 <Input id="bind-org" name="q" defaultValue={q} maxLength={100} />
               </div>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {t('find')}
-              </Button>
+              </SubmitButton>
             </form>
             {found && found.length === 0 && <p className="text-sm text-muted-foreground">{tooShort ? ta('orgs.searchTooShort') : t('notFound')}</p>}
             {found && found.length > 0 && (
@@ -91,16 +92,16 @@ export async function BindPanel({ item, visitor, q, found, tooShort, canWrite }:
             <div className="flex flex-wrap gap-2 border-t border-border pt-3">
               <form action={notClientAction}>
                 <input type="hidden" name="number" value={item.number} />
-                <Button type="submit" variant="secondary" size="small">
+                <SubmitButton variant="secondary" size="small">
                   {t('notClient')}
-                </Button>
+                </SubmitButton>
               </form>
               <form action={spamAction}>
                 <input type="hidden" name="number" value={item.number} />
                 {visitor && <input type="hidden" name="visitor" value="1" />}
-                <Button type="submit" variant="ghost" size="small">
+                <SubmitButton variant="ghost" size="small">
                   {t('spam')}
-                </Button>
+                </SubmitButton>
               </form>
             </div>
           </>

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -10,6 +10,7 @@ import { ActionRows, type ActionRowsLabels, type ActionRowsOptions, RowIssues } 
 import { type ActionDraft, actionsPayload, type IssueCode, issuesAt } from '../rules/rule-draft';
 import { type MacroFormState, saveMacroAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Редактор макроса (FR-AG-15, UX-A-16): название и действия из того же набора, что у правил автоматизации. Строки
 // действий общие с редактором правила (ActionRows). Макрос уходит на сервер одной строкой JSON; проверяет его только
 // сервер, отказ возвращается с путём до строки. Тексты приходят свойствами.
@@ -89,9 +90,9 @@ export function MacroEditor({ initial, options, labels, reauthHref }: { initial:
             <input type="checkbox" checked={draft.isEnabled} className="size-5 shrink-0 accent-primary" onChange={(event) => setDraft((current) => ({ ...current, isEnabled: event.target.checked }))} />
             {labels.enabled}
           </label>
-          <Button type="submit" disabled={saving} className="self-start">
+          <SubmitButton disabled={saving} className="self-start">
             {labels.save}
-          </Button>
+          </SubmitButton>
         </CardContent>
       </Card>
     </form>

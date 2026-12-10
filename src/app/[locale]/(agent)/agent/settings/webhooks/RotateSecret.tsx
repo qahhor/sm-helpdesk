@@ -7,6 +7,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { rotateSecretAction, type SecretState } from './actions';
 import { type SecretLabels, SecretOnce } from './SecretOnce';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Смена секрета подписи с подтверждением (план M8, решение 9): прежний секрет перестаёт действовать сразу, новый
 // показывается один раз вместо кнопки.
 
@@ -45,9 +46,9 @@ export function RotateSecret({ endpointId, labels, reauthHref }: { endpointId: s
             <DialogClose asChild>
               <Button variant="secondary">{labels.cancel}</Button>
             </DialogClose>
-            <Button type="submit" disabled={pending}>
+            <SubmitButton disabled={pending}>
               {labels.confirm}
-            </Button>
+            </SubmitButton>
           </form>
         </DialogContent>
       </Dialog>

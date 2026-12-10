@@ -1,10 +1,11 @@
 import { HUMAN_STAFF_ROLES } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { FormField } from '@/ui/components/form-field';
 import { Label } from '@/ui/components/label';
 import { inviteStaffAction } from './actions';
 import { Select } from '@/ui/components/select';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export type InviteStaffLabels = { email: string; name: string; role: string; isLead: string; send: string; roles: Record<string, string> };
 
 /** Приглашение сотрудника: адрес, имя, роль, руководитель линии. Обычная форма: работает и без скриптов. */
@@ -27,9 +28,9 @@ export function InviteStaffForm({ labels }: { labels: InviteStaffLabels }) {
         <input type="checkbox" name="isLead" className="size-5 shrink-0 accent-primary" />
         {labels.isLead}
       </label>
-      <Button type="submit" className="self-start">
+      <SubmitButton className="self-start">
         {labels.send}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

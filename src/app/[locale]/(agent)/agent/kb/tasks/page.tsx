@@ -114,7 +114,7 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
                         return (
                           <li key={`${row.number}:${row.locale}:${'reviewId' in row ? String(row.reviewId) : ''}`} data-task={row.number} className="flex flex-col gap-1 px-4 py-3">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="tabular-nums text-secondary-foreground">№{row.number}</span>
+                              <span className="tabular-nums text-secondary-foreground">{t('kb.number', { number: row.number })}</span>
                               <Link href={href} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
                                 {row.title || k('untitled')}
                               </Link>
@@ -191,7 +191,7 @@ export default async function KbTasksPage({ searchParams }: { searchParams: Prom
                   {tasks.translations.map((row) => (
                     <li key={`${row.number}:${row.locale}`} data-task={row.number} data-locale={row.locale} className="flex flex-col gap-1 px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="tabular-nums text-secondary-foreground">№{row.number}</span>
+                        <span className="tabular-nums text-secondary-foreground">{t('kb.number', { number: row.number })}</span>
                         <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
                           {row.title || k('untitled')}
                         </Link>

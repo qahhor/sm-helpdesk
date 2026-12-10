@@ -4,7 +4,7 @@ import { firstParam } from '@/lib/search-params';
 import { AGENT_DAILY_LIMIT_DEFAULT, listAgentTokens, readTeamChat } from '@/modules/hda/api/agent-admin';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { FormField } from '@/ui/components/form-field';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -15,6 +15,7 @@ import { tokenFormProps } from './form-labels';
 import { TokenForm } from './TokenForm';
 import { TokenList } from './TokenList';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
 // "AI-сотрудники" (FR-AGT-02, FR-AGT-09, FR-ADM-13, экран 8.12; план M8b, задача 3, решения 10, 24, 28): токены
@@ -89,9 +90,9 @@ export default async function AgentsSettingsPage({ searchParams }: PageProps<'/[
             <form action={saveTeamChatAction} className="flex flex-col gap-4">
               <p className="text-sm text-secondary-foreground">{a('teamChat.text')}</p>
               <FormField name="chatId" label={a('teamChat.label')} hint={a('teamChat.hint')} defaultValue={chatId ?? ''} inputMode="numeric" autoComplete="off" spellCheck={false} maxLength={20} />
-              <Button type="submit" variant="secondary" className="self-start">
+              <SubmitButton variant="secondary" className="self-start">
                 {a('teamChat.save')}
-              </Button>
+              </SubmitButton>
             </form>
           </CardContent>
         </Card>

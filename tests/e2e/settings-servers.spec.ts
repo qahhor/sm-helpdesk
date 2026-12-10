@@ -62,9 +62,10 @@ test('администратор добавляет сервер Smartup, сек
   await page.goto(page.url());
 
   // Отключение закрывает вход клиентам сервера: сначала подтверждение.
-  await page.getByRole('link', { name: 'Отключить' }).click();
-  await expect(main(page)).toContainText('Отключить сервер Проверочный 2?');
-  await page.getByRole('button', { name: 'Да, отключить' }).click();
+  await page.getByRole('button', { name: 'Отключить', exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: 'Отключить сервер Проверочный 2?' });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole('button', { name: 'Да, отключить' }).click();
   await expect(main(page).getByRole('status')).toContainText('Сервер отключён');
   await page.getByRole('button', { name: 'Включить' }).click();
   await expect(main(page).getByRole('status')).toContainText('Сервер включён');

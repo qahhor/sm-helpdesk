@@ -6,7 +6,7 @@ import { mySessions, requireStaffActor, telegramEnabled } from '@/modules/hdu/ap
 import { staffTelegramLink } from '@/modules/hdu/api/forward';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { NotificationPrefsForm } from '@/ui/components/NotificationPrefsForm';
 import { Alert } from '@/ui/components/alert';
 import { Card, CardContent } from '@/ui/components/card';
@@ -17,6 +17,7 @@ import { PasswordForm } from './PasswordForm';
 import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
 import { firstParam } from '@/lib/search-params';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Страница "Мой профиль" (аудит удобства 06.12.2026, Н4; решение 0316): Telegram, уведомления, пароль и сессии.
 export const generateMetadata = localizedTitle('agent.account.title');
 
@@ -57,9 +58,9 @@ export default async function AccountPage({ searchParams }: PageProps<'/[locale]
             {telegram ? (
               <form action={unlinkStaffTelegramAction} className="flex flex-col gap-3 tablet:flex-row tablet:items-center tablet:justify-between">
                 <p>{t('agent.account.telegram.linked', { account: telegram.displayName, date: formatDate(telegram.linkedOn, locale) })}</p>
-                <Button type="submit" variant="secondary" className="self-start">
+                <SubmitButton variant="secondary" className="self-start">
                   {t('agent.account.telegram.unlink')}
-                </Button>
+                </SubmitButton>
               </form>
             ) : (
               <>

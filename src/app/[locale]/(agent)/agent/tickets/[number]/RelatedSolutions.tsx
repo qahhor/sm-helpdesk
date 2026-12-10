@@ -7,13 +7,15 @@ import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
 import { ArticleFlagForm, type ArticleFlagLabels } from './ArticleFlagForm';
 import { InsertSolutionLink } from './InsertSolutionLink';
+import { solutionInsertText } from './insert-text';
 import { SideBlock } from './SideBlock';
 
 // "Связанные решения" на странице обращения сотрудника (FR-AG-05; план M5, задача 10): поиск по сигнатуре и теме
 // обращения. Ссылку в ответ можно вставить только на статью, которую клиент откроет: публичную или для клиентов.
 // Внутреннюю клиент не откроет, её сотрудник пересказывает сам. Веха K4, задача 12 (KB-23): статьи всех аудиторий и
 // видов с подписью вида; фрагмент для AI страницы у клиента не имеет, ссылки на него нет; у каждой статьи пометка
-// "статью нужно исправить" с комментарием (ArticleFlagForm).
+// "статью нужно исправить" с комментарием (ArticleFlagForm). Вставка в ответ: заголовок опубликованной версии и ссылка
+// отдельной строкой, без шагов (аудит удобства 06.12.2026, Р-14; UX8, решение 2).
 
 // Сведения обращения приходят со страницы: блок не перечитывает обращение (аудит удобства 06.12.2026, П3; решение 0319).
 export async function RelatedSolutions({ staff, facts, canWrite }: { staff: StaffContext; facts: TicketFacts; canWrite: boolean }) {
@@ -48,7 +50,7 @@ export async function RelatedSolutions({ staff, facts, canWrite }: { staff: Staf
             ) : !isListedType(item.type) ? (
               <span className="text-secondary-foreground">{t('aiFragment')}</span>
             ) : (
-              canWrite && <InsertSolutionLink text={`${env.HUB_URL}/${lang}/help/a/${item.number}-${item.slug}`} label={t('insert')} />
+              canWrite && <InsertSolutionLink text={solutionInsertText(item.title, `${env.HUB_URL}/${lang}/help/a/${item.number}-${item.slug}`)} label={t('insert')} />
             )}
             {canWrite && <ArticleFlagForm number={item.number} ticketId={ticketId} labels={flagLabels} />}
           </li>

@@ -7,7 +7,7 @@ import { firstParam } from '@/lib/search-params';
 import { agentToolCalls, readAgentToken } from '@/modules/hda/api/agent-admin';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
@@ -20,6 +20,7 @@ import { TokenForm } from '../TokenForm';
 import { STATE_TONES } from '../TokenList';
 import { TicketRef } from '@/ui/components/TicketRef';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
 // Токен AI-сотрудника (экран 8.12; план M8b, задача 3, решения 27-29): перечень инструментов, адреса, предел и срок,
@@ -131,9 +132,9 @@ export default async function AgentTokenPage({ params, searchParams }: PageProps
               <form action={eventParentAction}>
                 <input type="hidden" name="tokenId" value={token.tokenId} />
                 {token.isEventParent && <input type="hidden" name="clear" value="1" />}
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   {a(token.isEventParent ? 'eventParent.clear' : 'eventParent.set')}
-                </Button>
+                </SubmitButton>
               </form>
             </CardContent>
           </Card>

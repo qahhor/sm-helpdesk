@@ -9,7 +9,7 @@ import { listGlossary } from '@/modules/hdk/api/glossary';
 import { myLevels } from '@/modules/hdk/api/spaces';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { FocusNotice } from '@/ui/components/FocusNotice';
@@ -21,6 +21,7 @@ import { kbSectionNav } from '../section-nav';
 import { deleteGlossaryAction } from './actions';
 import { GlossaryForm, type GlossaryFormLabels } from './GlossaryForm';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.kb.glossary.title');
 
 // Глоссарий статей (веха K5, поток Б, задача 5; KB-40, UX-W-15; решения 8 и 9 плана K5, решение 0241). Видит сотрудник
@@ -102,9 +103,9 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
               <Label htmlFor="glossary-q">{g('search.label')}</Label>
               <Input id="glossary-q" name="q" type="search" defaultValue={q} maxLength={GLOSSARY_QUERY_MAX} autoComplete="off" />
             </div>
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {g('search.submit')}
-            </Button>
+            </SubmitButton>
             {q && (
               <Link href="/agent/kb/glossary" className="text-link underline-offset-2 hover:underline">
                 {g('search.reset')}
@@ -181,9 +182,9 @@ export default async function KbGlossaryPage({ searchParams }: { searchParams: P
                     <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
                     {g('form.deleteConfirm')}
                   </label>
-                  <Button type="submit" variant="danger" size="small">
+                  <SubmitButton variant="danger" size="small">
                     {g('form.delete')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               </div>
             </>

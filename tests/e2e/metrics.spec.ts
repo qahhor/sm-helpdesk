@@ -251,6 +251,9 @@ test.describe('пилот', () => {
     const l1Context = await browser.newContext({ storageState: storageStateOf('l1') });
     const l1 = await l1Context.newPage();
     await l1.goto(`/ru/agent/tickets/new?org=${org!.org_id}`);
+    // Автор выбирается явно (план UX8, решение 7): первый участник не подставляется.
+    const authorField = l1.getByRole('main').getByLabel('От чьего имени');
+    await authorField.selectOption((await authorField.locator('option', { hasText: 'Алишер' }).first().getAttribute('value')) ?? '');
     await l1.getByLabel('Что случилось').fill(`Клиент написал в чат поддержки ${stamp}`);
     // Без отметки форма не уходит: поле обязательное.
     await l1.getByRole('button', { name: 'Создать обращение' }).click();

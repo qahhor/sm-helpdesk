@@ -5,7 +5,7 @@ import type { StaffContext } from '@/modules/hdc/api';
 import { searchOrganizations } from '@/modules/hdu/api';
 import { LOCALES } from '@/i18n/locales';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -13,6 +13,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindGroupAction, setGroupLangAction, unbindGroupAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Раздел "Telegram: группы" экрана каналов (веха C2; ТЗ 19.14; CH-24, C-T5, C-I9). Группы, куда добавлен бот:
 // организация, язык бота, обращений за 30 дней. Привязку делают care и admin: поиск организации по названию или ИНН,
 // выбор кнопкой. Бот объявляет организацию в группе.
@@ -95,9 +96,9 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
                               </option>
                             ))}
                           </Select>
-                          <Button type="submit" variant="ghost" size="small" aria-label={g('langSaveOf', { name })}>
+                          <SubmitButton variant="ghost" size="small" aria-label={g('langSaveOf', { name })}>
                             {g('langSave')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                         )}
                       </td>
@@ -107,9 +108,9 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
                           (group.orgId ? (
                             <form action={unbindGroupAction}>
                               <input type="hidden" name="threadId" value={group.threadId} />
-                              <Button type="submit" variant="secondary" size="small" aria-label={g('unbindOf', { name })}>
+                              <SubmitButton variant="secondary" size="small" aria-label={g('unbindOf', { name })}>
                                 {g('unbind')}
-                              </Button>
+                              </SubmitButton>
                             </form>
                           ) : (
                             <a href={`?group=${group.threadId}#group-picker`} className={buttonVariants({ variant: 'secondary', size: 'small' })} aria-label={g('bindOf', { name })}>
@@ -133,9 +134,9 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
                 <Label htmlFor="group-org-search">{g('search')}</Label>
                 <Input id="group-org-search" name="gq" defaultValue={query} maxLength={100} placeholder={g('searchHint')} className="min-w-64" autoFocus />
               </div>
-              <Button type="submit" variant="secondary" size="small">
+              <SubmitButton variant="secondary" size="small">
                 {g('find')}
-              </Button>
+              </SubmitButton>
             </form>
             {found?.searchTooShort && <Alert tone="info">{g('tooShort')}</Alert>}
             {found && !found.searchTooShort && found.items.length === 0 && <p className="text-sm text-muted-foreground">{g('nothing')}</p>}
@@ -151,9 +152,9 @@ export async function GroupsSection({ staff, groups, picking, query, done, error
                         {org.name}
                         {org.inn && <span className="text-muted-foreground"> {g('inn', { inn: org.inn })}</span>}
                       </span>
-                      <Button type="submit" variant="primary" size="small" aria-label={g('bindTo', { org: org.name })}>
+                      <SubmitButton variant="primary" size="small" aria-label={g('bindTo', { org: org.name })}>
                         {g('bind')}
-                      </Button>
+                      </SubmitButton>
                     </form>
                   </li>
                 ))}

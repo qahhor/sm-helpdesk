@@ -6,7 +6,7 @@ import { type Breakdown, canReviewCsat, canSeeBreakdown, CSAT_REVIEW_MAX, getMet
 import type { StaffContext } from '@/modules/hdc/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Label } from '@/ui/components/label';
@@ -19,6 +19,7 @@ import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
 import { cell, Explain, head, numeric, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.metrics.nav.lines');
 
 // "Показатели", подраздел "Линии и сроки" (FR-MET-01, 03, 04, 07, FR-LINE-08; план M8, задача 9, решения 14-16;
@@ -310,9 +311,9 @@ async function LinesContent({ staff, query }: { staff: StaffContext; query: Metr
                               <input type="hidden" name="back" value={periodQuery} />
                               <Label htmlFor={`review-${item.number}`}>{t('metrics.low.noteLabel', { number: item.number })}</Label>
                               <Textarea id={`review-${item.number}`} name="note" required maxLength={CSAT_REVIEW_MAX} defaultValue={item.reviewNote ?? ''} className="min-h-20" />
-                              <Button type="submit" size="small" className="self-start">
+                              <SubmitButton size="small" className="self-start">
                                 {t('metrics.low.save')}
-                              </Button>
+                              </SubmitButton>
                             </form>
                           </details>
                         )}

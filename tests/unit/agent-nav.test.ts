@@ -160,7 +160,9 @@ test('палитра команд из того же описания: все п
   }
   // Виды очереди, которые палитра знала раньше, остаются, с подписью "Очереди / Мои".
   const queues = paletteEntries('agent_l1').filter((e) => e.parentLabelKey === 'agent.nav.items.queues').map((e) => e.href);
-  expect(queues).toEqual(['/agent/queues?queue=mine', '/agent/queues?queue=new', '/agent/queues/thanks']);
+  // Неопознанные (UX8-б, Р-6): тем же сотрудникам, кому их показывает колонка очередей, то есть всем.
+  expect(queues).toEqual(['/agent/queues?queue=mine', '/agent/queues?queue=new', '/agent/queues/thanks', '/agent/queues/unidentified']);
+  for (const role of ROLES) expect(paletteEntries(role).find((e) => e.href === '/agent/queues/unidentified'), role).toMatchObject({ labelKey: 'agent.queues.unidentified.title', group: 'work' });
   expect(paletteEntries('product').map((e) => e.href)).not.toContain('/agent/tickets/new');
   // Администратор находит каждый раздел настроек, care только "Каналы", остальные ни одного.
   expect(paletteEntries('admin').map((e) => e.href)).toEqual(expect.arrayContaining(['/agent/settings/sla', '/agent/settings/mail', '/agent/settings/audit']));

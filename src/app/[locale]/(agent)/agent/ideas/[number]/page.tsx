@@ -11,7 +11,7 @@ import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { firstParam } from '@/lib/search-params';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -25,6 +25,7 @@ import { IDEA_STATUS_TONE } from '../../../../idea-status';
 import { StaffComments } from './StaffComments';
 import { declineIdeaAction, editIdeaAction, mergeIdeaAction, publishIdeaAction, releaseIdeaAction, reviewTranslationAction, sendIdeaToDevelopmentAction } from '../actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.ideas.title');
 
 // Карточка идеи на рабочем месте (ТЗ FR-IDEA-03, 13, 15; план M7, задача 6, решения 5, 6, 9, 11, 24). Тексты клиента
@@ -181,9 +182,9 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                   <Input id={`tr-title-${text.locale}`} name="title" required maxLength={IDEA_TITLE_MAX * 2} defaultValue={text.title} />
                   <Label htmlFor={`tr-body-${text.locale}`}>{s('fields.body')}</Label>
                   <Textarea id={`tr-body-${text.locale}`} name="body" required rows={6} maxLength={IDEA_BODY_MAX * 2} defaultValue={text.body} />
-                  <Button type="submit" variant="secondary" size="small" className="self-start">
+                  <SubmitButton variant="secondary" size="small" className="self-start">
                     {s('actions.reviewTranslation')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               ) : (
                 <>
@@ -264,7 +265,6 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
         </Card>
       )}
 
-
       {card.canModerate && (
         <Card>
           <CardHeader>
@@ -280,9 +280,9 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                     <span>{s('actions.findingsChecked')}</span>
                   </label>
                 )}
-                <Button type="submit" className="self-start">
+                <SubmitButton className="self-start">
                   {s('actions.publish')}
-                </Button>
+                </SubmitButton>
               </form>
             )}
             {pending && original && (
@@ -301,9 +301,9 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                     </option>
                   ))}
                 </Select>
-                <Button type="submit" variant="secondary" className="self-start">
+                <SubmitButton variant="secondary" className="self-start">
                   {s('actions.edit')}
-                </Button>
+                </SubmitButton>
               </form>
             )}
             {card.transitions.includes('merged') && (
@@ -311,9 +311,9 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                 <input type="hidden" name="number" value={card.number} />
                 <Label htmlFor="merge-into">{s('actions.mergeInto')}</Label>
                 <Input id="merge-into" name="into" required placeholder="I-204" />
-                <Button type="submit" variant="secondary" className="self-start">
+                <SubmitButton variant="secondary" className="self-start">
                   {s('actions.merge')}
-                </Button>
+                </SubmitButton>
               </form>
             )}
             {card.status === 'selected' && !card.devTask && (
@@ -336,9 +336,9 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                     <Input id="dev-ref" name="externalId" maxLength={DEV_TASK_REF_MAX} />
                   </>
                 )}
-                <Button type="submit" className="self-start">
+                <SubmitButton className="self-start">
                   {s('dev.submit')}
-                </Button>
+                </SubmitButton>
               </form>
             )}
             {card.transitions.includes('released') && (
@@ -349,9 +349,9 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                 <Input id="release-version" name="version" required maxLength={RELEASE_VERSION_MAX} defaultValue={card.devTask?.version ?? ''} />
                 <Label htmlFor="release-date">{s('dev.releaseDate')}</Label>
                 <Input id="release-date" name="releasedOn" type="date" required defaultValue={today} />
-                <Button type="submit" className="self-start">
+                <SubmitButton className="self-start">
                   {s('dev.releaseSubmit')}
-                </Button>
+                </SubmitButton>
               </form>
             )}
             {card.transitions.includes('declined') && (
@@ -359,9 +359,9 @@ export default async function AgentIdeaPage({ params, searchParams }: { params: 
                 <input type="hidden" name="number" value={card.number} />
                 <Label htmlFor="decline-reason">{s('actions.declineReason')}</Label>
                 <Textarea id="decline-reason" name="reason" required rows={3} maxLength={DECLINE_REASON_MAX} />
-                <Button type="submit" variant="secondary" className="self-start">
+                <SubmitButton variant="secondary" className="self-start">
                   {s('actions.decline')}
-                </Button>
+                </SubmitButton>
               </form>
             )}
           </CardContent>

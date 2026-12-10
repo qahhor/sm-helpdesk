@@ -2,12 +2,13 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import type { SolutionLanguage } from '@/modules/hdk/api/editor';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { cn } from '@/ui/cn';
 import { translationAction } from '../actions';
 import { PendingRefresh } from './PendingRefresh';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Языки решения (план M5, задача 6; UX-W-06, решение 9): переключатель оригинала и переводов с их состоянием, кнопки
 // "Перевести с AI" и "Перевести самому", состояние задачи модели. Модель вызывает фоновый процесс: пока задача идёт,
 // страница обновляется сама.
@@ -59,18 +60,18 @@ export async function TranslationControls({ number, locale, aiStatus, canWrite, 
             <input type="hidden" name="number" value={number} />
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="mode" value="ai" />
-            <Button type="submit" variant="secondary" size="small">
+            <SubmitButton variant="secondary" size="small">
               {hasDraft ? s('translateAiAgain') : s('translateAi')}
-            </Button>
+            </SubmitButton>
           </form>
           {!hasDraft && (
             <form action={translationAction}>
               <input type="hidden" name="number" value={number} />
               <input type="hidden" name="locale" value={locale} />
               <input type="hidden" name="mode" value="manual" />
-              <Button type="submit" variant="secondary" size="small">
+              <SubmitButton variant="secondary" size="small">
                 {s('translateManual')}
-              </Button>
+              </SubmitButton>
             </form>
           )}
           {hasDraft && <span className="text-sm text-secondary-foreground">{s('translateAiHint')}</span>}

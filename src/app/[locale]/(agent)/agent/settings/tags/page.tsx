@@ -5,7 +5,7 @@ import { tagUsage } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { TagChip } from '@/ui/agent/TagChip';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -16,6 +16,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../sections';
 import { deleteTagAction, updateTagAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.tags.title');
 
 // "Теги" (FR-AUTO-13; план M8, задача 1, решение 8): тег создаёт сотрудник прямо на обращении, здесь администратор
@@ -71,18 +72,18 @@ export default async function TagsSettingsPage({ searchParams }: { searchParams:
                       ))}
                     </Select>
                   </div>
-                  <Button type="submit" variant="secondary">
+                  <SubmitButton variant="secondary">
                     {t('settings.tags.save')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 <details>
                   <summary className="cursor-pointer text-sm text-link">{t('settings.tags.delete')}</summary>
                   <form action={deleteTagAction} className="mt-2 flex flex-wrap items-center gap-3">
                     <input type="hidden" name="tagId" value={tag.tagId} />
                     <p className="text-sm text-secondary-foreground">{t('settings.tags.deleteText', { count })}</p>
-                    <Button type="submit" variant="danger" size="small">
+                    <SubmitButton variant="danger" size="small">
                       {t('settings.tags.deleteConfirm')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </details>
               </CardContent>

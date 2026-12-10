@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
 
@@ -47,18 +47,18 @@ export function SnoozeControl({
           ))}
         </Select>
         {custom && <Input type="datetime-local" name="until" aria-label={labels.until} required={enhanced} />}
-        <Button type="submit" variant="secondary" className="self-start">
+        <SubmitButton variant="secondary" className="self-start">
           {labels.submit}
-        </Button>
+        </SubmitButton>
       </form>
       {snoozed && (
         <form action={action}>
           <input type="hidden" name="number" value={number} />
           <input type="hidden" name="seen" value={seen} />
           <input type="hidden" name="preset" value="clear" />
-          <Button type="submit" variant="ghost" size="small">
+          <SubmitButton variant="ghost" size="small">
             {labels.clear}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </div>

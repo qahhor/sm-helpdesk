@@ -17,6 +17,7 @@ import { envVarsMissingInLaunch, missingInEnvExample } from './env-example.mjs';
 import { mailTokensDrift } from './mail-tokens.mjs';
 import { checkButtons, checkCompleteness, checkIcu, checkReform, checkTerms, checkWords } from './messages.mjs';
 import { findForbiddenApis } from './forbidden-apis.mjs';
+import { findPlainSubmitButtons } from './submit-button.mjs';
 import { findMissingServerOnly, serverOnlyExceptionImports, staleServerOnlyExceptions } from './server-only.mjs';
 import { findUiRuleViolations } from './ui-rules.mjs';
 import { fontsOutOfDate } from '../fonts/build.mjs';
@@ -68,6 +69,10 @@ for (const path of listFiles()) {
       // Смена статуса и прав пишет журнал аудита в той же функции (аудит удобства 06.12.2026, А10).
       for (const v of findMissingAudit(path, text, auditExemptUsed)) violations.push({ path, line: v.line, rule: v.rule });
     }
+    // Кнопка отправки в рабочем месте сотрудника - только SubmitButton (аудит удобства 06.12.2026, Р-5).
+    for (const v of findPlainSubmitButtons(path, text)) violations.push({ path, line: v.line, rule: v.rule });
+    // Кнопка отправки в рабочем месте сотрудника - только SubmitButton (аудит удобства 06.12.2026, Р-5).
+    for (const v of findPlainSubmitButtons(path, text)) violations.push({ path, line: v.line, rule: v.rule });
     for (const v of findUiRuleViolations(path, text)) violations.push({ path, line: v.line, rule: v.rule });
     if (findMissingServerOnly(path, text)) violations.push({ path, line: 1, rule: 'server-only' });
     for (const spec of serverOnlyExceptionImports(path, text)) violations.push({ path, line: 1, rule: `server-only: файл из перечня исключений импортирует ${spec}` });

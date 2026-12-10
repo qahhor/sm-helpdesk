@@ -6,7 +6,7 @@ import { GAP_PERIODS, GAP_STATUSES, GAPS_LIST_MAX, type GapPeriod, gapRights, ty
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -15,6 +15,7 @@ import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { draftFromGapAction, setGapStatusAction } from './actions';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 export const generateMetadata = localizedTitle('agent.kb.gaps.title');
 
@@ -116,14 +117,14 @@ export default async function KbGapsPage({ searchParams }: { searchParams: Promi
             </Select>
           </div>
           <div className="flex items-end">
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {g('filters.apply')}
-            </Button>
+            </SubmitButton>
           </div>
         </form>
         {!rights.decide && <p className="text-sm text-secondary-foreground">{g('readOnly')}</p>}
         {rows.length === 0 ? (
-          <p className="text-secondary-foreground">{g('empty')}</p>
+          <EmptyState size="compact" text={g('empty')} />
         ) : (
           <Card className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0} role="group" aria-label={g('tableLabel')}>
             <table className="w-full text-sm" aria-label={g('tableLabel')}>

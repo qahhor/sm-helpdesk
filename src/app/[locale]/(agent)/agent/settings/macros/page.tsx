@@ -4,7 +4,7 @@ import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { listMacros } from '@/modules/hdw/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -13,6 +13,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveMacroAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.macros.title');
 
 // "Макросы" (FR-AG-15, UX-A-16, FR-ADM-10; план M8, задача 6): макросы в порядке, в котором их видит сотрудник
@@ -83,15 +84,14 @@ export default async function MacrosSettingsPage({ searchParams }: { searchParam
                           <form key={direction} action={moveMacroAction}>
                             <input type="hidden" name="macroId" value={macro.macroId} />
                             <input type="hidden" name="direction" value={direction} />
-                            <Button
-                              type="submit"
+                            <SubmitButton
                               variant="secondary"
                               size="small"
                               disabled={direction === 'up' ? index === 0 : index === macros.length - 1}
                               aria-label={m(direction === 'up' ? 'moveUpOf' : 'moveDownOf', { name: macro.name })}
                             >
                               {m(direction === 'up' ? 'moveUp' : 'moveDown')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         ))}
                         <Link href={`/agent/settings/macros/${macro.macroId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })} aria-label={m('openOf', { name: macro.name })}>

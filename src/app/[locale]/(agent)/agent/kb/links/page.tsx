@@ -8,7 +8,7 @@ import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listBrokenLinks } from '@/modules/hdk/api/link-checks';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -18,6 +18,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.kb.links.title');
 
 // "Ссылки статей" (веха K5, задача 12; UX-W-19, решение 18 плана K5, ответ владельца 0245): нерабочие ссылки
@@ -57,9 +58,9 @@ export default async function KbLinksPage({ searchParams }: { searchParams: Prom
                 ))}
               </Select>
             </div>
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {lk('apply')}
-            </Button>
+            </SubmitButton>
           </form>
           {rows.length === 0 ? (
             <Alert tone="info">{lk('empty')}</Alert>

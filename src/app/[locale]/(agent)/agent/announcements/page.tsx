@@ -9,7 +9,7 @@ import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { serverOptions } from '@/modules/hdu/api/servers';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -20,6 +20,7 @@ import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { announcementTranslationAction, endAnnouncementAction, requestAnnouncementTranslationAction, saveAnnouncementAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.announcements.title');
 
 // Объявления на рабочем месте (ТЗ 7.18, FR-ANN-01, FR-ADM-12; план M5c, задача 6, решение 24): список со статусами
@@ -137,9 +138,9 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
                     {tp('public.hint')}
                   </p>
                 </div>
-                <Button type="submit" className="self-start">
+                <SubmitButton className="self-start">
                   {s('save')}
-                </Button>
+                </SubmitButton>
               </form>
             </CardContent>
           </Card>
@@ -185,26 +186,26 @@ export default async function AgentAnnouncementsPage({ searchParams }: { searchP
                                 <Label htmlFor={`ann-${a.announcementId}-${lang}-body`}>{s('fields.body')}</Label>
                                 <Textarea id={`ann-${a.announcementId}-${lang}-body`} name="body" rows={2} maxLength={3000} defaultValue={text?.body ?? ''} />
                                 <div className="flex flex-wrap gap-2">
-                                  <Button type="submit" variant="secondary" size="small">
+                                  <SubmitButton variant="secondary" size="small">
                                     {tp('public.save')}
-                                  </Button>
+                                  </SubmitButton>
                                   {text?.isMachine && !text.accepted && (
-                                    <Button type="submit" size="small" name="accept" value="true">
+                                    <SubmitButton size="small" name="accept" value="true">
                                       {tp('public.accept')}
-                                    </Button>
+                                    </SubmitButton>
                                   )}
-                                  <Button type="submit" variant="ghost" size="small" formAction={requestAnnouncementTranslationAction}>
+                                  <SubmitButton variant="ghost" size="small" formAction={requestAnnouncementTranslationAction}>
                                     {tp('public.translate')}
-                                  </Button>
+                                  </SubmitButton>
                                 </div>
                               </form>
                             );
                           })}
                           <form action={endAnnouncementAction}>
                             <input type="hidden" name="announcementId" value={a.announcementId} />
-                            <Button type="submit" variant="danger" size="small">
+                            <SubmitButton variant="danger" size="small">
                               {s('end')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         </div>
                       )}

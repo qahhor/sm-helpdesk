@@ -8,7 +8,7 @@ import { canWorkCandidates, listCandidates } from '@/modules/hda/api/candidate-a
 import { CANDIDATE_STATUSES, type CandidateStatus } from '@/modules/hda/api/constants';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -16,6 +16,7 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.candidates.title');
 
 // Очередь кандидатов в решения (ТЗ 8.12 "Кандидаты", FR-CAND-04; план M5c, задача 10): по умолчанию новые, больше
@@ -71,9 +72,9 @@ export default async function AgentCandidatesPage({ searchParams }: { searchPara
             <Label htmlFor="candidates-q">{s('filters.q')}</Label>
             <Input id="candidates-q" name="q" type="search" maxLength={200} defaultValue={q} />
           </div>
-          <Button type="submit" variant="secondary">
+          <SubmitButton variant="secondary">
             {s('filters.apply')}
-          </Button>
+          </SubmitButton>
         </form>
         {rows.length === 0 ? (
           <Card>

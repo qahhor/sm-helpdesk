@@ -3,7 +3,7 @@ import { getTranslations } from 'next-intl/server';
 import { Link } from '@/i18n/navigation';
 import { isHduError, requireStaffActor, searchOrganizations } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -13,6 +13,7 @@ import { ListToolbar } from '@/ui/components/ListToolbar';
 import { Pagination } from '@/ui/components/Pagination';
 import { firstParam } from '@/lib/search-params';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.orgs.title');
 
 // Организации клиентов в рабочем месте (FR-ID-13): поиск по названию, ИНН и идентификатору компании.
@@ -48,9 +49,9 @@ export default async function OrganizationsPage({ searchParams }: PageProps<'/[l
                   <Label htmlFor="org-search">{t('orgs.search')}</Label>
                   <Input id="org-search" name="q" defaultValue={query} maxLength={100} placeholder={t('orgs.searchHint')} />
                 </div>
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   {t('orgs.find')}
-                </Button>
+                </SubmitButton>
               </div>
             }
             filters={

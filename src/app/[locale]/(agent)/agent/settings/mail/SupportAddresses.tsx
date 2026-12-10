@@ -1,12 +1,13 @@
 import { getTranslations } from 'next-intl/server';
 import type { InboundTestStatus } from '@/modules/hdn/api/mail-settings';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { inboundTestAction, saveSupportAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Адреса поддержки (решение 23): список, показываемый адрес, проверка приёма каждого адреса и подсказка по записям DNS.
 
 type Props = { addresses: { address: string; shown: boolean; test: InboundTestStatus }[]; intake: { domain: string; address: string } | null };
@@ -35,9 +36,9 @@ export async function SupportAddresses({ addresses, intake }: Props) {
                   </span>
                   <form action={inboundTestAction}>
                     <input type="hidden" name="address" value={item.address} />
-                    <Button type="submit" variant="secondary" size="small">
+                    <SubmitButton variant="secondary" size="small">
                       {t('test')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </li>
               ))}
@@ -66,9 +67,9 @@ export async function SupportAddresses({ addresses, intake }: Props) {
               <Label htmlFor="support-new">{t('add')}</Label>
               <Input id="support-new" name="newAddress" type="email" maxLength={320} autoComplete="off" />
             </div>
-            <Button type="submit" className="self-start">
+            <SubmitButton className="self-start">
               {t('save')}
-            </Button>
+            </SubmitButton>
           </form>
           <div className="flex flex-col gap-1 border-t border-border pt-3 text-sm text-secondary-foreground">
             <h3 className="font-medium text-foreground">{t('hintTitle')}</h3>

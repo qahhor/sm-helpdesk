@@ -8,7 +8,7 @@ import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listMedia } from '@/modules/hdk/api/media';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { EmptyState } from '@/ui/components/EmptyState';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Input } from '@/ui/components/input';
@@ -21,6 +21,7 @@ import { spaceName } from '../spaces/names';
 import { MediaGrid } from './MediaGrid';
 import { MediaUpload } from './MediaUpload';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.kb.media.title');
 
 // Медиатека (веха K1, задачи 4 и 8; KB-41, UX-W-18; решения 0204, 0208): изображения видимых пространств и видимых
@@ -82,9 +83,9 @@ export default async function KbMediaPage({ searchParams }: { searchParams: Prom
               <Label htmlFor="media-filter-q">{m('filters.query')}</Label>
               <Input id="media-filter-q" name="q" defaultValue={query} maxLength={100} autoComplete="off" />
             </div>
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {m('filters.apply')}
-            </Button>
+            </SubmitButton>
           </form>
           {items.length === 0 ? (
             <EmptyState title={m('empty.title')} text={m('empty.text')} />

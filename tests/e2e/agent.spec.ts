@@ -45,7 +45,8 @@ test('очереди: новое обращение клиента в "Новы�
   const description = `Очередь агента ${Date.now()}`;
   const number = await clientTicket(browser, description);
   await page.goto('/ru/agent');
-  await main(page).getByRole('link', { name: 'Открыть очереди' }).click();
+  // В очереди есть обращения: подсказки "Начните с очередей" нет, в очередь ведёт карточка счётчика (UX8-б, Р-10).
+  await main(page).locator('[data-queue="new"]').click();
   await expect(page).toHaveURL(/\/ru\/agent\/queues/);
   await expect(main(page).getByRole('link', { name: /^Новые/ })).toHaveAttribute('aria-current', 'page');
   await main(page).getByLabel('Поиск').fill(`SUP-${number}`);
@@ -127,7 +128,8 @@ test('действия агента: взять себе, подтвердить
   // Основная кнопка шапки по ситуации (решение 0300): не моё обращение - "Взять себе", моё в работе - "Решено".
   await main(page).getByRole('button', { name: 'Взять себе' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
-  await expect(page).toHaveURL((url) => url.searchParams.get('q') === `SUP-${number}` && url.searchParams.get('done') === 'taken');
+  // Итог на той же странице без перехода (решение 0321): адрес с поиском очереди прежний.
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === `SUP-${number}`);
   await expect(main(page).getByText('В работе', { exact: true }).first()).toBeVisible();
   await expect(main(page).getByRole('button', { name: 'Взять себе' })).toHaveCount(0);
   await expect(main(page).locator('[data-menu="resolve"] summary')).toHaveText('Решено');
@@ -182,7 +184,8 @@ test('ответ и заметка: два режима, "Ждём ответа 
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
   await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Пришлите, пожалуйста, снимок экрана');
-  await expect(page).toHaveURL((url) => url.searchParams.get('q') === `SUP-${number}` && url.searchParams.get('done') === 'sent');
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get('q') === `SUP-${number}`);
   await expect(main(page).getByRole('link', { name: 'Очереди' })).toHaveAttribute('href', `/ru/agent/queues?queue=all&q=SUP-${number}`);
 
   // Черновик сохраняется на сервере и открывается на другом устройстве (новая сессия того же сотрудника).
@@ -223,7 +226,6 @@ test('действие со старой страницы: клиент напи
   await clientContext.close();
   // Сотрудник со старой страницы ставит "Ждём клиента": действие не выполняется, страница говорит почему.
   await (await headerMenu(page, 'status')).getByRole('button', { name: 'Ждём клиента', exact: true }).click();
-  await expect(page).toHaveURL(/error=changed&ch=1\.0\.0/);
   await expect(main(page).getByText('Пока страница была открыта, обращение изменилось')).toBeVisible();
   await expect(main(page).getByText('новых сообщений: 1')).toBeVisible();
   expect((await dbRows(`select status from hdt_tickets where number = $1`, [number]))[0]).toEqual({ status: 'new' });
@@ -437,12 +439,14 @@ test('обращение за клиента: организация, участ
   const description = `Звонок клиента ${Date.now()}: не печатаются накладные`;
   await page.goto('/ru/agent/queues');
   await page.getByRole('link', { name: 'Обращение за клиента' }).click();
-  await main(page).getByLabel('Организация: название или ИНН').fill('ACME Trade');
+  await main(page).getByLabel('Организация или участник').fill('ACME Trade');
   await main(page).getByRole('button', { name: 'Найти' }).click();
   await main(page).getByRole('link', { name: 'ACME Trade' }).click();
   const author = main(page).getByLabel('От чьего имени');
   await author.selectOption((await author.locator('option', { hasText: 'Алишер' }).first().getAttribute('value')) ?? '');
   await main(page).getByLabel('Откуда пришло').selectOption('phone');
+  // Приоритет и другие поля под "Подробнее" (план UX8, решение 7).
+  await main(page).getByText('Подробнее', { exact: true }).click();
   await main(page).getByLabel('Приоритет').selectOption('p2');
   await main(page).getByLabel('Что случилось').fill('   ');
   await main(page).getByRole('button', { name: 'Создать обращение' }).click();

@@ -14,6 +14,7 @@ import { kbSectionNav } from '../section-nav';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { CommentBody } from '@/ui/reader/Comments';
 import { moderateCommentAction } from './actions';
+import { EmptyState } from '@/ui/components/EmptyState';
 
 export const generateMetadata = localizedTitle('agent.kb.comments.title');
 
@@ -43,7 +44,7 @@ export default async function KbCommentsPage({ searchParams }: { searchParams: P
           {done && <Alert tone="success">{k(`done.${done}`)}</Alert>}
           {error && <Alert tone="danger">{k(`errors.${error}`, { max: COMMENT_REJECT_REASON_MAX })}</Alert>}
           {comments.length === 0 ? (
-            <p className="text-secondary-foreground">{k('empty')}</p>
+            <EmptyState size="compact" text={k('empty')} />
           ) : (
             <>
               <p className="text-sm text-secondary-foreground">{k('count', { count: comments.length })}</p>

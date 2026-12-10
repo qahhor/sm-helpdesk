@@ -128,11 +128,11 @@ test('the space manager releases a lock held by another author; the holder sees 
   await manager.goto(`/ru/agent/solutions/${number}`);
   const banner = manager.getByTestId('lock-banner');
   await expect(banner).toContainText(`Правит ${staffAccount('l1').name} с`);
-  manager.once('dialog', (dialog) => {
-    expect(dialog.message()).toContain(staffAccount('l1').name);
-    void dialog.accept();
-  });
+  // Подтверждение общим окном (план UX8, решение 8): заголовок называет держателя.
   await banner.getByRole('button', { name: 'Снять блокировку' }).click();
+  const confirm = manager.getByRole('dialog', { name: `Снять блокировку ${staffAccount('l1').name}?` });
+  await expect(confirm).toContainText('останутся только в его браузере');
+  await confirm.getByRole('button', { name: 'Снять блокировку' }).click();
   // Черновик свободен: страница открывается для правки.
   await expect(manager.getByTestId('lock-banner')).toHaveCount(0, { timeout: 15_000 });
   await expect(editorArea(manager)).toHaveAttribute('contenteditable', 'true');

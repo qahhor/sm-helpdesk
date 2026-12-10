@@ -5,33 +5,35 @@ import { useEffect, useSyncExternalStore } from 'react';
 // Обработчики клавиш и команды палитры, которые регистрируют экраны (план M3, задача 14). Последний
 // зарегистрированный обработчик действия главный: окно поверх страницы перехватывает клавиши страницы.
 
-type Handler = () => void;
+/**
+ * Обработчик действия. Вернул false: нажатие не его (стрелки вне списка очереди, план UX8, решение 5), браузер
+ * обрабатывает клавишу как обычно.
+ */
+type Handler = () => void | boolean;
 
 const handlers = new Map<string, Handler[]>();
 
-/** Пока компонент на экране, действие клавиши выполняет handler. */
-export function useHotkey(action: string, handler: Handler, enabled = true): void {
-  useEffect(() => {
-    if (!enabled) return;
-    const list = handlers.get(action) ?? [];
-    list.push(handler);
-    handlers.set(action, list);
-    return () => {
-      const current = handlers.get(action) ?? [];
-      handlers.set(
-        action,
-        current.filter((h) => h !== handler),
-      );
-    };
-  }, [action, handler, enabled]);
+/** Подключить обработчик действия. Возвращает "отключить". */
+export function registerHotkey(action: string, handler: Handler): () => void {
+  handlers.set(action, [...(handlers.get(action) ?? []), handler]);
+  return () => {
+    handlers.set(
+      action,
+      (handlers.get(action) ?? []).filter((h) => h !== handler),
+    );
+  };
 }
 
-/** Выполнить действие клавиши. false: на этом экране у действия нет обработчика. */
+/** Пока компонент на экране, действие клавиши выполняет handler. */
+export function useHotkey(action: string, handler: Handler, enabled = true): void {
+  useEffect(() => (enabled ? registerHotkey(action, handler) : undefined), [action, handler, enabled]);
+}
+
+/** Выполнить действие клавиши. false: на этом экране у действия нет обработчика или обработчик отказался. */
 export function runHotkey(action: string): boolean {
   const handler = handlers.get(action)?.at(-1);
   if (!handler) return false;
-  handler();
-  return true;
+  return handler() !== false;
 }
 
 // Отметка готовности клавиш html[data-hotkeys=ready] (по ней браузерные тесты ждут, когда клавиши начнут работать).

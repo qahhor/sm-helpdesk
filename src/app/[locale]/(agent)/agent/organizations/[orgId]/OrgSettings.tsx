@@ -1,7 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
 import { listOrgDomains, type StaffContext } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SectionCard } from '@/ui/components/SectionCard';
@@ -9,6 +9,7 @@ import { Select } from '@/ui/components/select';
 import { setContractEndAction, setOrgAiAction, setOrgChatAction, setPilotAction, updateOrgSettingsAction } from './actions';
 import { EmailDomains } from './EmailDomains';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Вкладка "Настройки" карточки организации (FR-ADM-02; решение 0306): категория клиента, AI-обработка с согласием
 // (план M9, решение 10), рядом чат с поддержкой (решение 0304), пилот (план M9, решение 11), договор и срок хранения
 // (ТЗ 14.6), домены почты (FR-EM-06). Видимость и права каждой формы прежние: категорию, AI, чат и договор видят care и
@@ -48,9 +49,9 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
                 ))}
               </Select>
             </div>
-            <Button type="submit" className="self-start">
+            <SubmitButton className="self-start">
               {t('orgs.saveSettings')}
-            </Button>
+            </SubmitButton>
           </form>
         </SectionCard>
       )}
@@ -64,9 +65,9 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
               <p id="org-ai-hint" className="text-sm text-secondary-foreground">
                 {t('orgs.aiHint')}
               </p>
-              <Button type="submit" variant="secondary" className="self-start" aria-describedby="org-ai-hint">
+              <SubmitButton variant="secondary" className="self-start" aria-describedby="org-ai-hint">
                 {t('orgs.aiDisable')}
-              </Button>
+              </SubmitButton>
             </form>
           ) : (
             <form action={setOrgAiAction} className="flex flex-col gap-4">
@@ -86,9 +87,9 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
                   </p>
                 </div>
               </div>
-              <Button type="submit" className="self-start">
+              <SubmitButton className="self-start">
                 {t('orgs.aiEnable')}
-              </Button>
+              </SubmitButton>
             </form>
           )}
         </SectionCard>
@@ -104,9 +105,9 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
               <p id="org-chat-hint" className="text-sm text-secondary-foreground">
                 {t(org.isChatEnabled ? 'orgs.chat.disableHint' : 'orgs.chat.enableHint')}
               </p>
-              <Button type="submit" variant={org.isChatEnabled ? 'secondary' : 'primary'} className="self-start" aria-describedby="org-chat-hint">
+              <SubmitButton variant={org.isChatEnabled ? 'secondary' : 'primary'} className="self-start" aria-describedby="org-chat-hint">
                 {t(org.isChatEnabled ? 'orgs.chat.disable' : 'orgs.chat.enable')}
-              </Button>
+              </SubmitButton>
             </form>
           </SectionCard>
         </div>
@@ -121,9 +122,9 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
             <form action={setPilotAction}>
               {hidden}
               <input type="hidden" name="pilot" value={pilot ? 'false' : 'true'} />
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {t(pilot ? 'orgs.pilot.unmark' : 'orgs.pilot.mark')}
-              </Button>
+              </SubmitButton>
             </form>
           )}
         </SectionCard>
@@ -143,13 +144,13 @@ export async function OrgSettings({ staff, org, canManage, isAdmin, pilot }: { s
                   <Label htmlFor="field-contract-end">{t('orgs.contract.label')}</Label>
                   <Input id="field-contract-end" name="contractEndsOn" type="date" min="2000-01-01" max="2100-12-31" defaultValue={org.contractEndsOn ?? ''} />
                 </div>
-                <Button type="submit" variant="secondary">
+                <SubmitButton variant="secondary">
                   {t('orgs.contract.save')}
-                </Button>
+                </SubmitButton>
                 {org.contractEndsOn && (
-                  <Button type="submit" name="clear" value="1" variant="ghost">
+                  <SubmitButton name="clear" value="1" variant="ghost">
                     {t('orgs.contract.clear')}
-                  </Button>
+                  </SubmitButton>
                 )}
               </form>
             )}

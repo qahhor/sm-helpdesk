@@ -7,7 +7,7 @@ import { REPORT_KINDS } from '@/modules/hda/api/constants';
 import { listDigests } from '@/modules/hda/api/digests';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { AgentMark } from '@/ui/components/AgentMark';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Label } from '@/ui/components/label';
@@ -15,6 +15,7 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.digests.title');
 
 // Раздел "Сводки" (ТЗ 8.12 "Сводки", образец "Список"; FR-AGT-04, 07; план M8b, задача 10, решения 22, 23): сводки
@@ -64,9 +65,9 @@ export default async function DigestsPage({ searchParams }: { searchParams: Prom
               ))}
             </Select>
           </div>
-          <Button type="submit" variant="secondary">
+          <SubmitButton variant="secondary">
             {s('filters.apply')}
-          </Button>
+          </SubmitButton>
         </form>
         {items.length === 0 ? (
           <Card>

@@ -8,7 +8,7 @@ import { listProblems } from '@/modules/hdp/api/problems';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
@@ -24,6 +24,7 @@ import { createProblemAction } from './actions';
 import { SpikesBlock } from './SpikesBlock';
 import { PROBLEM_STATUS_TONE } from './status-tone';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.problems.title');
 
 // Известные проблемы на рабочем месте (ТЗ 7.15, FR-ADM-12, FR-KP-10; план M5c, задача 2), образец "Список": статус,
@@ -114,9 +115,9 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
                   </Select>
                 </div>
                 <div className="flex items-center gap-3 self-end">
-                  <Button type="submit" variant="secondary">
+                  <SubmitButton variant="secondary">
                     {s('filters.apply')}
-                  </Button>
+                  </SubmitButton>
                   {filtered && (
                     <Link href="/agent/problems" className="text-sm text-link underline-offset-2 hover:underline">
                       {c('list.resetFilters')}
@@ -159,7 +160,7 @@ export default async function AgentProblemsPage({ searchParams }: { searchParams
                     ))}
                   </Select>
                 </div>
-                <Button type="submit">{s('create')}</Button>
+                <SubmitButton>{s('create')}</SubmitButton>
               </form>
             </CardContent>
           </Card>

@@ -7,7 +7,7 @@ import { firstParam } from '@/lib/search-params';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { type DeliveryRecord, listWebhookDeliveries, readWebhook } from '@/modules/hdw/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
@@ -20,6 +20,7 @@ import { RotateSecret } from '../RotateSecret';
 import { WebhookForm } from '../WebhookForm';
 import { TicketRef } from '@/ui/components/TicketRef';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.webhooks.form.editTitle');
 
 // Адрес вебхука (FR-AUTO-10, FR-ADM-11; план M8, задача 5): правка, смена секрета, проверочная отправка и журнал
@@ -135,9 +136,9 @@ export default async function WebhookPage({ params, searchParams }: PageProps<'/
             <p className="text-sm text-secondary-foreground">{w('test.text')}</p>
             <form action={sendTestAction}>
               <input type="hidden" name="endpointId" value={endpoint.endpointId} />
-              <Button type="submit" variant="secondary" disabled={!endpoint.isEnabled}>
+              <SubmitButton variant="secondary" disabled={!endpoint.isEnabled}>
                 {w('test.send')}
-              </Button>
+              </SubmitButton>
             </form>
           </CardContent>
         </Card>

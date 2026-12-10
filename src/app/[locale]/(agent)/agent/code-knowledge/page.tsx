@@ -5,7 +5,7 @@ import { firstParam } from '@/lib/search-params';
 import { codeKnowledgeMetrics, listCodeEntries } from '@/modules/hda/api/code-knowledge';
 import { CODE_ENTRY_STATUSES, CODE_READER_ROLES } from '@/modules/hda/api/constants';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Label } from '@/ui/components/label';
@@ -15,6 +15,7 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { CodeTabs } from './CodeTabs';
 import { CODE_STATUS_TONE } from './status-tone';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
 // Очередь "Знания из кода" (ТЗ 8.12, FR-CODE-03, FR-CODE-15, FR-ADM-15; план M8c, задача 4, решения 23, 24): записи
@@ -59,9 +60,9 @@ export default async function CodeKnowledgePage({ searchParams }: { searchParams
               ))}
             </Select>
           </div>
-          <Button type="submit" variant="secondary">
+          <SubmitButton variant="secondary">
             {s('filters.apply')}
-          </Button>
+          </SubmitButton>
         </form>
         {list.items.length === 0 ? (
           <Card>

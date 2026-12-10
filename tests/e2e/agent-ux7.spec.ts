@@ -72,7 +72,9 @@ test('действие на странице обращения возвраща
 
   await main(page).getByRole('button', { name: 'Взять себе' }).click();
   await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/ru/agent/tickets/SUP-${number}\\?.*done=taken`));
+  // Итог на той же странице без перехода (решение 0321): адрес не меняется.
+  await expect(page).toHaveURL(new RegExp(`/ru/agent/tickets/SUP-${number}(\\?|$)`));
+  expect(new URL(page.url()).searchParams.get('done')).toBeNull();
   await expect(main(page).getByLabel('Текст ответа')).toHaveValue('Проверяем остатки по складу');
 
   // Клавиши страницы работают сразу после отметки готовности.

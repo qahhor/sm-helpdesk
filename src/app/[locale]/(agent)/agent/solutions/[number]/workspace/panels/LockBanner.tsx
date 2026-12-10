@@ -8,6 +8,7 @@ import type { LockHolder, LockReleasedBy } from '@/modules/hdk/api/locks';
 import { LOCK_HEARTBEAT_MS, LOCK_POLL_MS } from '@/modules/hdk/api/constants';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { ConfirmDialog } from '@/ui/components/ConfirmDialog';
 import { declineHandoverAction, forceReleaseAction, handOverAction, heartbeatLockAction, lockStatusAction, requestHandoverAction } from '../../actions/locks';
 
 // Блокировка черновика на экране редактора (веха K1, задача 3; KB-45). Черновик правит другой сотрудник: "Правит
@@ -15,7 +16,8 @@ import { declineHandoverAction, forceReleaseAction, handOverAction, heartbeatLoc
 // открывается заново, когда его передали или блокировка истекла. Свой черновик: сигнал раз в 30 секунд продлевает
 // блокировку и приносит просьбу передать; "Передать" сначала сохраняет черновик, "Продолжить" снимает просьбу.
 // Управляющий пространством видит у чужой блокировки "Снять блокировку" (решение владельца 0220, пункт 5; решение
-// 0209); держатель узнаёт о снятии со следующим сигналом (onReleased).
+// 0209); держатель узнаёт о снятии со следующим сигналом (onReleased). Снятие подтверждается общим окном ConfirmDialog
+// (аудит удобства 06.12.2026, Р-11; план UX8, решение 8), а не окном браузера.
 
 export type LockLabels = {
   /** "Правит {name} с {time}". */
@@ -33,8 +35,13 @@ export type LockLabels = {
   lost: string;
   /** Кнопка управляющего пространством: "Снять блокировку". */
   forceRelease: string;
-  /** Подтверждение снятия: "Снять блокировку {name}?..." */
-  forceConfirm: string;
+  /** Заголовок подтверждения снятия: "Снять блокировку {name}?" */
+  forceTitle: string;
+  /** Последствие снятия в окне подтверждения. */
+  forceText: string;
+  forceCancel: string;
+  /** Подпись кнопки закрытия окна. */
+  close: string;
   /** "Блокировку черновика снял {name}...": держателю, редактор только для чтения. */
   released: string;
 };
@@ -124,12 +131,8 @@ export function LockBanner({
               </Button>
             )}
             {canForceRelease && (
-              <Button
-                variant="danger"
-                size="small"
-                disabled={busy}
-                onClick={async () => {
-                  if (!window.confirm(labels.forceConfirm.replace('{name}', holder.name))) return;
+              <ConfirmDialog
+                action={async () => {
                   setBusy(true);
                   setFailed(false);
                   const response = await forceReleaseAction(ref).catch(() => null);
@@ -138,9 +141,17 @@ export function LockBanner({
                   // Снята или уже свободна: страница открывается заново, черновик свободен для правки.
                   router.refresh();
                 }}
-              >
-                {labels.forceRelease}
-              </Button>
+                fields={{}}
+                size="small"
+                labels={{
+                  open: labels.forceRelease,
+                  title: labels.forceTitle.replace('{name}', holder.name),
+                  text: labels.forceText,
+                  confirm: labels.forceRelease,
+                  cancel: labels.forceCancel,
+                  close: labels.close,
+                }}
+              />
             )}
           </div>
           {failed && <span className="text-destructive-on-bg">{labels.failed}</span>}

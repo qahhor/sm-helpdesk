@@ -6,7 +6,7 @@ import { KB_LIST_LIMIT, TRANSLATION_LIST_KINDS, type TranslationListKind } from 
 import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTranslationWork } from '@/modules/hdk/api/translation-lists';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -15,7 +15,9 @@ import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { cn } from '@/ui/cn';
 import { spaceName } from '../spaces/names';
+import { EmptyState } from '@/ui/components/EmptyState';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.kb.translations.title');
 
 // Списки работы переводчика (веха K5, поток А, задача 3; KB-22, SK3 шаг 1; решение 4 плана K5; образец "Список" 18.9):
@@ -91,23 +93,23 @@ export default async function KbTranslationsPage({ searchParams }: { searchParam
               </Select>
             </div>
             <div className="flex items-end">
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {k('apply')}
-              </Button>
+              </SubmitButton>
             </div>
           </form>
           <h2 className="text-lg font-semibold">
             {k(`kinds.${kind}`)} <span className="text-sm font-normal text-secondary-foreground">{k('count', { count: rows.length })}</span>
           </h2>
           {rows.length === 0 ? (
-            <p className="text-sm text-secondary-foreground">{k(`empty.${kind}`)}</p>
+            <EmptyState size="compact" text={k(`empty.${kind}`)} />
           ) : (
             <Card>
               <ul className="divide-y divide-border">
                 {rows.map((row) => (
                   <li key={`${row.number}:${row.locale}`} data-number={row.number} data-locale={row.locale} className="flex flex-col gap-1 px-4 py-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="tabular-nums text-secondary-foreground">№{row.number}</span>
+                      <span className="tabular-nums text-secondary-foreground">{t('kb.number', { number: row.number })}</span>
                       <Link href={`/agent/solutions/${row.number}?locale=${row.locale}`} className="min-w-0 break-words font-semibold text-link underline-offset-2 hover:underline">
                         {row.title || k('untitled')}
                       </Link>

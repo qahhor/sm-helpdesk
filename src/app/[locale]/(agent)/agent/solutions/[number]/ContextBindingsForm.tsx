@@ -9,6 +9,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export type ContextBindingLabels = typeof import('../../../../../../../messages/ru.json').KbBindings;
 export type BindingSaveResult = 'saved' | 'invalid' | 'forbidden' | 'failed' | 'conflict';
 type Row = { id: number; moduleCode: string; screenCode: string; position: string };
@@ -105,7 +106,7 @@ export function ContextBindingsForm({ links, modules, labels, saveAction }: {
       })}
       <div className="flex flex-wrap gap-2">
         <Button id={`${baseId}-add`} type="button" variant="secondary" disabled={pending || !modules.length || rows.length >= CONTEXT_LINKS_MAX} onClick={add}>{labels.add}</Button>
-        <Button type="submit" disabled={pending}>{pending ? labels.saving : labels.save}</Button>
+        <SubmitButton disabled={pending}>{pending ? labels.saving : labels.save}</SubmitButton>
       </div>
       {message && <Alert tone={message === 'saved' ? 'success' : 'danger'}>{labels[message]}</Alert>}
     </form>

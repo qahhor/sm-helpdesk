@@ -4,7 +4,7 @@ import { Link } from '@/i18n/navigation';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { inactiveBuiltinCodes, listRules } from '@/modules/hdw/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -14,6 +14,7 @@ import { settingsNav } from '../sections';
 import { moveRuleAction, setRuleEnabledAction } from './actions';
 import { BuiltinRules } from './BuiltinRules';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
 // "Правила автоматизации" (FR-AUTO-01, 06, FR-ADM-10; план M8, задача 4): правила по порядку применения, включение,
@@ -101,23 +102,22 @@ export default async function RulesSettingsPage({ searchParams }: { searchParams
                           <form key={direction} action={moveRuleAction}>
                             <input type="hidden" name="ruleId" value={rule.ruleId} />
                             <input type="hidden" name="direction" value={direction} />
-                            <Button
-                              type="submit"
+                            <SubmitButton
                               variant="secondary"
                               size="small"
                               disabled={direction === 'up' ? index === 0 : index === rules.length - 1}
                               aria-label={r(direction === 'up' ? 'moveUpOf' : 'moveDownOf', { name: rule.name })}
                             >
                               {r(direction === 'up' ? 'moveUp' : 'moveDown')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         ))}
                         <form action={setRuleEnabledAction}>
                           <input type="hidden" name="ruleId" value={rule.ruleId} />
                           <input type="hidden" name="enabled" value={rule.isEnabled ? 'false' : 'true'} />
-                          <Button type="submit" variant="secondary" size="small" aria-label={r(rule.isEnabled ? 'disableOf' : 'enableOf', { name: rule.name })}>
+                          <SubmitButton variant="secondary" size="small" aria-label={r(rule.isEnabled ? 'disableOf' : 'enableOf', { name: rule.name })}>
                             {r(rule.isEnabled ? 'disable' : 'enable')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                         <Link href={`/agent/settings/rules/${rule.ruleId}`} className={buttonVariants({ variant: 'secondary', size: 'small' })} aria-label={r('openOf', { name: rule.name })}>
                           {r('open')}

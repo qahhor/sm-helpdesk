@@ -8,7 +8,7 @@ import { listSpaces } from '@/modules/hdk/api/spaces';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -17,6 +17,7 @@ import { Select } from '@/ui/components/select';
 import { spaceName } from '../../kb/spaces/names';
 import { createSolutionAction } from '../actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.solutions.newTitle');
 
 // Новое решение (план M5, задача 3; UX-W-01): язык оригинала, модуль, заголовок и флаг "только через сотрудника".
@@ -117,9 +118,9 @@ export default async function NewSolutionPage({ searchParams }: { searchParams: 
                 <span className="block text-secondary-foreground">{s('fields.internalHint')}</span>
               </span>
             </label>
-            <Button type="submit" className="self-start">
+            <SubmitButton className="self-start">
               {s('create')}
-            </Button>
+            </SubmitButton>
           </form>
         </CardContent>
       </Card>

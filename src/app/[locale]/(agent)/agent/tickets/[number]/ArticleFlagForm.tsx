@@ -2,7 +2,7 @@
 
 import { useActionState, useId } from 'react';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { type ArticleFlagError, type ArticleFlagState, flagArticleAction } from './knowledge-actions';
 
@@ -38,9 +38,9 @@ export function ArticleFlagForm({ number, ticketId, labels }: { number: number; 
         <p id={`${id}-hint`} className="text-xs text-muted-foreground">
           {labels.hint}
         </p>
-        <Button type="submit" variant="secondary" size="small" className="self-start" disabled={pending}>
+        <SubmitButton variant="secondary" size="small" className="self-start" disabled={pending}>
           {labels.submit}
-        </Button>
+        </SubmitButton>
       </form>
     </details>
   );

@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { HOTKEYS, matchHotkey } from '@/ui/hotkeys/registry';
+import { arrowsMoveRows } from '@/ui/hotkeys/arrows';
+import { registerHotkey, runHotkey } from '@/ui/hotkeys/bus';
 
 test('клавиши Smartup Web из UX-S-14 и палитра на двух сочетаниях', () => {
   const keys = HOTKEYS.map((h) => h.keys);
@@ -63,4 +65,41 @@ test('F8 и F9 ничего не делают', () => {
   expect(matchHotkey(key('F8', 'F8'), false)).toBeNull();
   expect(matchHotkey(key('F9', 'F9'), false)).toBeNull();
   expect(matchHotkey(key('F2', 'F2'), false)).toBe('palette.open');
+});
+
+// --- UX8-б, Р-13: стрелки очереди только по месту фокуса (план UX8, решение 5) ---
+
+test('стрелки двигают строку, когда фокус в списке или на теле страницы без своей прокрутки под указателем', () => {
+  expect(arrowsMoveRows({ inList: true, onPage: false, scrollUnderPointer: false })).toBe(true);
+  // Фокус в списке важнее прокрутки под указателем: сотрудник ведёт строки клавишами.
+  expect(arrowsMoveRows({ inList: true, onPage: false, scrollUnderPointer: true })).toBe(true);
+  expect(arrowsMoveRows({ inList: false, onPage: true, scrollUnderPointer: false })).toBe(true);
+  // Под указателем своя прокручиваемая область: стрелки листают её, как обычно.
+  expect(arrowsMoveRows({ inList: false, onPage: true, scrollUnderPointer: true })).toBe(false);
+  // Фокус на ссылке колонки очередей, кнопке отбора, панели рядом: страница прокручивается.
+  expect(arrowsMoveRows({ inList: false, onPage: false, scrollUnderPointer: false })).toBe(false);
+});
+
+test('обработчик может отказаться от клавиши: тогда нажатие остаётся браузеру', () => {
+  let calls = 0;
+  const off = registerHotkey('test.decline', () => {
+    calls += 1;
+    return false;
+  });
+  expect(runHotkey('test.decline')).toBe(false);
+  expect(calls).toBe(1);
+  off();
+  const offTaken = registerHotkey('test.decline', () => {
+    calls += 1;
+  });
+  expect(runHotkey('test.decline')).toBe(true);
+  offTaken();
+  expect(runHotkey('test.decline')).toBe(false);
+  expect(calls).toBe(2);
+});
+
+test('буквенные клавиши очереди и стрелки в реестре не менялись', () => {
+  const action = (keys: string) => HOTKEYS.find((h) => h.keys === keys)?.action;
+  expect([action('ArrowDown'), action('ArrowUp'), action('F7')]).toEqual(['list.next', 'list.prev', 'table.refresh']);
+  expect([action('R'), action('N'), action('T'), action('S')]).toEqual(['reply.focus', 'note.focus', 'ticket.take', 'ticket.snooze']);
 });

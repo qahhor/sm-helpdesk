@@ -8,7 +8,7 @@ import { CODE_KINDS, CODE_READER_ROLES, CODE_TEMPLATE_LOCALES } from '@/modules/
 import { isHdaError } from '@/modules/hda/api/agent-admin';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -19,6 +19,7 @@ import { Textarea } from '@/ui/components/textarea';
 import { approveEntryAction, editEntryAction, rejectEntryAction } from '../actions';
 import { CODE_STATUS_TONE } from '../status-tone';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
 // Карточка записи каталога ошибок (ТЗ 8.12 "Знания из кода", FR-CODE-02, 03, 12; план M8c, задача 4): шаблоны сообщения,
@@ -156,9 +157,9 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
                     ))}
                   </Select>
                 </div>
-                <Button type="submit" className="self-start">
+                <SubmitButton className="self-start">
                   {s('card.save')}
-                </Button>
+                </SubmitButton>
               </form>
             </details>
           )}
@@ -170,7 +171,7 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
                 {card.status !== 'approved' && (
                   <form action={approveEntryAction}>
                     {versioned}
-                    <Button type="submit">{s('card.approve')}</Button>
+                    <SubmitButton>{s('card.approve')}</SubmitButton>
                   </form>
                 )}
                 {card.status !== 'rejected' && (
@@ -178,9 +179,9 @@ export default async function CodeEntryPage({ params, searchParams }: { params: 
                     {hidden}
                     <Label htmlFor="code-reason">{s('card.reason')}</Label>
                     <Textarea id="code-reason" name="reason" rows={2} maxLength={500} />
-                    <Button type="submit" variant="secondary" className="self-start">
+                    <SubmitButton variant="secondary" className="self-start">
                       {s('card.reject')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 )}
               </CardContent>

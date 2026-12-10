@@ -5,13 +5,14 @@ import type { Locale } from '@/i18n/locales';
 import { formatDateTime, formatWeekday } from '@/i18n/format';
 import type { SlaPreview } from '@/modules/hdt/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { type PoliciesFormState, type PolicyValues, previewSlaAction, saveSlaPoliciesAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Сроки четырёх приоритетов одной формой с предпросмотром (аудит удобства 06.12.2026, С7; план UX3, решение 0316):
 // первый ответ часами и минутами, ошибка порядка сроков у поля приоритета, предпросмотр по несохранённым значениям,
 // предупреждение при уходе со страницы с несохранёнными правками. Права и проверку значений держат серверные действия.
@@ -248,9 +249,9 @@ export function SlaPoliciesForm({
           );
         })}
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={pending}>
+          <SubmitButton disabled={pending}>
             {labels.save}
-          </Button>
+          </SubmitButton>
           {dirty && <span className="text-sm text-secondary-foreground">{labels.unsaved}</span>}
         </div>
       </form>

@@ -1,10 +1,11 @@
 import { Link } from '@/i18n/navigation';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { createFromSpikeAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Блок "Всплески сигнатур" на странице известных проблем (веха M8b, задача 8; FR-AGT-11; план M8b, решение 25):
 // сигнатура у обращений многих организаций за короткое окно. Видят все сотрудники; "Создать известную проблему"
 // работает и без AI-сотрудника, кнопку видит роль ведения проблем.
@@ -43,9 +44,9 @@ export function SpikesBlock({ rows, canWrite, labels }: { rows: SpikeRow[]; canW
                       <Label htmlFor={`spike-title-${row.spikeId}`}>{labels.titleLabel}</Label>
                       <Input id={`spike-title-${row.spikeId}`} name="internalTitle" required maxLength={200} defaultValue={labels.defaultTitle(row)} />
                     </div>
-                    <Button type="submit" variant="secondary">
+                    <SubmitButton variant="secondary">
                       {labels.create}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 )
               )}

@@ -11,7 +11,7 @@ import { namesOf } from '@/modules/hdu/api';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -29,7 +29,9 @@ import { addSignatureAction, problemDevTaskLinkAction, problemDevTaskStatusActio
 import { PROBLEM_STATUS_TONE } from '../status-tone';
 import { AgentDraftBlock } from './AgentDraftBlock';
 import { TicketRef } from '@/ui/components/TicketRef';
+import { EmptyState } from '@/ui/components/EmptyState';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.problems.title');
 
 // Карточка известной проблемы (ТЗ 8.12 "Известная проблема", образец "Карточка"; FR-KP-01, 02, 10, FR-ADM-12; план M5c,
@@ -79,7 +81,7 @@ export default async function AgentProblemPage({ params, searchParams }: { param
   const signaturesCard = (
     <SectionCard title={s('signatures.title')}>
       <div className="flex flex-col gap-2 text-sm" data-testid="problem-signatures">
-        {card.signatures.length === 0 && <p className="text-muted-foreground">{s('signatures.none')}</p>}
+        {card.signatures.length === 0 && <EmptyState size="compact" text={s('signatures.none')} />}
         <ul className="flex flex-col gap-1">
           {card.signatures.map((row) => (
             <li key={row.signature} className="flex flex-wrap items-center gap-2">
@@ -92,9 +94,9 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                 <form action={removeSignatureAction}>
                   {hidden}
                   <input type="hidden" name="signature" value={row.signature} />
-                  <Button type="submit" variant="ghost" size="small">
+                  <SubmitButton variant="ghost" size="small">
                     {s('signatures.remove')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               )}
             </li>
@@ -115,9 +117,9 @@ export default async function AgentProblemPage({ params, searchParams }: { param
             ) : (
               <Input id="problem-signature" name="signature" maxLength={32} pattern="[0-9a-fA-F]{32}" required />
             )}
-            <Button type="submit" variant="secondary" size="small" className="self-start">
+            <SubmitButton variant="secondary" size="small" className="self-start">
               {s('signatures.add')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
       </div>
@@ -231,9 +233,9 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                   <p id="problem-workaround-hint" className="text-xs text-muted-foreground">
                     {s('fields.workaroundHint')}
                   </p>
-                  <Button type="submit" className="self-start">
+                  <SubmitButton className="self-start">
                     {s('save')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               ) : (
                 card.workaround && (
@@ -256,16 +258,16 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                         ))}
                       </Select>
                     </div>
-                    <Button type="submit" variant="secondary">
+                    <SubmitButton variant="secondary">
                       {s('changeStatus')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                   <form action={problemShownAction} className="flex flex-col gap-1">
                     {hidden}
                     <input type="hidden" name="shown" value={card.showToClients ? 'false' : 'true'} />
-                    <Button type="submit" variant="secondary" aria-describedby="problem-show-hint">
+                    <SubmitButton variant="secondary" aria-describedby="problem-show-hint">
                       {card.showToClients ? s('hide') : s('show')}
-                    </Button>
+                    </SubmitButton>
                     <p id="problem-show-hint" className="text-xs text-muted-foreground">
                       {s('fields.showHint')}
                     </p>
@@ -297,13 +299,13 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                       <Label htmlFor={`public-body-${lang}`}>{s('public.publicBody')}</Label>
                       <Textarea id={`public-body-${lang}`} name="publicBody" rows={4} maxLength={5000} defaultValue={text?.publicBody ?? ''} />
                       <div className="flex flex-wrap gap-2">
-                        <Button type="submit" variant="secondary" size="small">
+                        <SubmitButton variant="secondary" size="small">
                           {s('public.save')}
-                        </Button>
+                        </SubmitButton>
                         {text?.isMachine && !text.accepted && (
-                          <Button type="submit" size="small" name="accept" value="true">
+                          <SubmitButton size="small" name="accept" value="true">
                             {s('public.accept')}
-                          </Button>
+                          </SubmitButton>
                         )}
                       </div>
                     </form>
@@ -319,9 +321,9 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                     <form action={requestTranslationAction}>
                       {hidden}
                       <input type="hidden" name="locale" value={lang} />
-                      <Button type="submit" variant="ghost" size="small">
+                      <SubmitButton variant="ghost" size="small">
                         {s('public.translate')}
-                      </Button>
+                      </SubmitButton>
                     </form>
                   )}
                 </CardContent>
@@ -383,9 +385,9 @@ export default async function AgentProblemPage({ params, searchParams }: { param
                       <p id={`broadcast-body-${kind}-hint`} className="text-xs text-muted-foreground">
                         {s('public.hint')}
                       </p>
-                      <Button type="submit" variant={kind === 'closing' ? 'secondary' : 'primary'} className="self-start">
+                      <SubmitButton variant={kind === 'closing' ? 'secondary' : 'primary'} className="self-start">
                         {kind === 'closing' ? s('broadcast.prepareClose') : s('broadcast.prepare')}
-                      </Button>
+                      </SubmitButton>
                     </form>
                   </CardContent>
                 </Card>

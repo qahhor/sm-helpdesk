@@ -9,6 +9,7 @@ import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { deleteNoteAction, saveNoteAction } from '../../actions/staff-notes';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Заметки для сотрудников к статье (веха K1, задача 7; KB-38; решение 0207). Заметка хранится отдельно от текста
 // статьи: клиент, посетитель, AI-помощник и AI-сотрудник её не видят, в модель она не уходит. Даты и имена авторов
 // готовит страница (даты через getDates()). Свою заметку автор правит и удаляет, чужую удаляет управляющий.
@@ -84,9 +85,9 @@ export function StaffNotes({ number, notes, canWrite, maxLength, labels }: { num
                     </Label>
                     <Textarea id={`note-edit-${note.noteId}`} value={editing.body} maxLength={maxLength} required className="min-h-20" onChange={(event) => setEditing({ noteId: note.noteId, body: event.target.value })} />
                     <div className="flex flex-wrap gap-2">
-                      <Button type="submit" size="small" disabled={pending || editing.body.trim() === ''}>
+                      <SubmitButton size="small" disabled={pending || editing.body.trim() === ''}>
                         {labels.save}
-                      </Button>
+                      </SubmitButton>
                       <Button type="button" variant="secondary" size="small" onClick={() => setEditing(null)}>
                         {labels.cancel}
                       </Button>
@@ -140,9 +141,9 @@ export function StaffNotes({ number, notes, canWrite, maxLength, labels }: { num
           <p id="note-new-limit" className="text-xs text-secondary-foreground">
             {labels.limit}
           </p>
-          <Button type="submit" variant="secondary" size="small" className="self-start" disabled={pending || draft.trim() === ''}>
+          <SubmitButton variant="secondary" size="small" className="self-start" disabled={pending || draft.trim() === ''}>
             {labels.add}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </section>

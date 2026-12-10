@@ -3,6 +3,7 @@
 import type { ChangeSummary } from '@/modules/hdt/api';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Обращение изменили, пока агент писал (FR-AG-12, UX-A-06): ответ не ушёл, видно что изменилось,
 // агент решает сам: посмотреть изменения (текст сохранён в черновике) или отправить всё равно.
@@ -27,9 +28,9 @@ export function ChangedWarning({ changed, version, labels, onShow }: { changed: 
         <Button type="button" variant="secondary" size="small" onClick={onShow}>
           {labels.show}
         </Button>
-        <Button type="submit" name="acceptVersion" value={version} size="small">
+        <SubmitButton name="acceptVersion" value={version} size="small">
           {labels.sendAnyway}
-        </Button>
+        </SubmitButton>
       </div>
     </Alert>
   );

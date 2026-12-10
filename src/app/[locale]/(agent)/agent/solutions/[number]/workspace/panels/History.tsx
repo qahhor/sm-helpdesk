@@ -15,6 +15,7 @@ import { compareVersionsAction, rollbackVersionAction } from '../../actions/vers
 import type { VersionLabels } from '../version-labels';
 import { ComparisonView } from './LazyComparisonView';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // История версий (веха K1, задача 2; KB-02): таблица версий языка, сравнение любых двух версий и откат к прежней
 // версии у публикующего (уровень 4 проверяет сервер). "Вернуть" этапа 1 остаётся у автора: текст прежней версии
 // становится черновиком. Даты приходят от страницы уже отформатированными (getDates, решение 0194).
@@ -144,9 +145,9 @@ export function History({
                         <input type="hidden" name="number" value={number} />
                         <input type="hidden" name="locale" value={locale} />
                         <input type="hidden" name="versionId" value={version.versionId} />
-                        <Button type="submit" variant="secondary" size="small" aria-label={labels.restoreOf.replace('{number}', String(version.number))}>
+                        <SubmitButton variant="secondary" size="small" aria-label={labels.restoreOf.replace('{number}', String(version.number))}>
                           {labels.restore}
-                        </Button>
+                        </SubmitButton>
                       </form>
                     )}
                     {canPublish && version.state === 'superseded' && (

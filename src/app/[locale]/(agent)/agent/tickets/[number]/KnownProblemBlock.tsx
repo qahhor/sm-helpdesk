@@ -4,7 +4,7 @@ import { PROBLEM_WRITER_ROLES, problemRef } from '@/modules/hdp/api';
 import { listProblems, problemOfTicketFor } from '@/modules/hdp/api/problems';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Input } from '@/ui/components/input';
 import { createFromTicketAction, linkTicketAction, unlinkTicketAction } from '../../problems/actions';
@@ -48,9 +48,9 @@ export async function KnownProblemBlock({ staff, facts, canLink }: { staff: Staf
       {problem && canLink && (
         <form action={unlinkTicketAction}>
           {hidden}
-          <Button type="submit" variant="ghost" size="small">
+          <SubmitButton variant="ghost" size="small">
             {t('unlink')}
-          </Button>
+          </SubmitButton>
         </form>
       )}
       {!problem && canLink && (
@@ -70,17 +70,17 @@ export async function KnownProblemBlock({ staff, facts, canLink }: { staff: Staf
           <p id="ticket-problem-hint" className="text-xs text-muted-foreground">
             {t('linkHint')}
           </p>
-          <Button type="submit" variant="secondary" size="small" className="self-start">
+          <SubmitButton variant="secondary" size="small" className="self-start">
             {t('linkSubmit')}
-          </Button>
+          </SubmitButton>
         </form>
       )}
       {canCreate && (
         <form action={createFromTicketAction}>
           {hidden}
-          <Button type="submit" variant="secondary" size="small">
+          <SubmitButton variant="secondary" size="small">
             {t('create')}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </SideBlock>

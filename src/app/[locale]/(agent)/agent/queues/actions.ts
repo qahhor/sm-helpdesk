@@ -2,19 +2,19 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
-import { bulkAction, deleteFilter, isHdtError, parseNumber, QUEUE_FILTERS, saveFilter } from '@/modules/hdt/api';
+import { bulkAction, deleteFilter, isHdtError, parseNumber, renameFilter, SAVED_QUERY_KEYS, saveFilter } from '@/modules/hdt/api';
 import { isHdpError, parseProblemRef } from '@/modules/hdp/api';
 import { bulkLinkProblem } from '@/modules/hdp/api/links';
 import { requireStaffActor } from '@/modules/hdu/api';
 
-// Сохранённые списки рабочего места (FR-AG-14, UX-A-09): сохранить текущую очередь, сортировку и поиск под
-// названием, удалить свой.
+// Сохранённые списки рабочего места (FR-AG-14, UX-A-09): сохранить текущую очередь, сортировку, поиск, тег и отбор
+// с организацией под названием (план UX8, решение 4), переименовать и удалить свой. Значения проверяет схема модуля.
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
 function back(locale: string, form: FormData, extra: string): string {
   const params = new URLSearchParams();
-  for (const key of ['queue', 'sort', 'q', ...QUEUE_FILTERS]) if (text(form, key)) params.set(key, text(form, key));
+  for (const key of SAVED_QUERY_KEYS) if (text(form, key)) params.set(key, text(form, key));
   return `/${locale}/agent/queues?${params.toString()}${params.size > 0 ? '&' : ''}${extra}`;
 }
 
@@ -24,8 +24,8 @@ export async function saveFilterAction(form: FormData): Promise<void> {
   try {
     await saveFilter(staff, {
       name: text(form, 'name'),
-      // Отбор очереди сохраняется вместе со списком (решение 0303); значения проверяет схема модуля обращений.
-      query: { queue: text(form, 'queue') || 'new', sort: text(form, 'sort') || undefined, q: text(form, 'q') || undefined, ...Object.fromEntries(QUEUE_FILTERS.map((key) => [key, text(form, key) || undefined])) },
+      // Тег и отбор очереди с организацией сохраняются вместе со списком (решение 0303; план UX8, решение 4).
+      query: { ...Object.fromEntries(SAVED_QUERY_KEYS.map((key) => [key, text(form, key) || undefined])), queue: text(form, 'queue') || 'new' },
       isShared: form.get('isShared') === 'on',
     });
   } catch (error) {
@@ -35,6 +35,19 @@ export async function saveFilterAction(form: FormData): Promise<void> {
   redirect(back(locale, form, 'done=filter_saved'));
 }
 
+/** Переименовать свой список (план UX8, решение 4). Название не статус и не права: журнал аудита не пишется. */
+export async function renameFilterAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const locale = await getLocale();
+  try {
+    await renameFilter(staff, { filterId: text(form, 'filterId'), name: text(form, 'name') });
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    redirect(back(locale, form, error.code === 'not_found' ? 'error=filter_missing' : 'error=filter_invalid'));
+  }
+  redirect(back(locale, form, 'done=filter_renamed'));
+}
+
 export async function deleteFilterAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const locale = await getLocale();
@@ -42,6 +55,7 @@ export async function deleteFilterAction(form: FormData): Promise<void> {
     await deleteFilter(staff, text(form, 'filterId'));
   } catch (error) {
     if (!isHdtError(error)) throw error;
+    redirect(back(locale, form, 'error=filter_missing'));
   }
   redirect(back(locale, form, 'done=filter_deleted'));
 }

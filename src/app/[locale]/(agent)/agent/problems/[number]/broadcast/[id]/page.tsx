@@ -6,13 +6,14 @@ import { HDP_ERROR_CODES, parseProblemRef, problemRef } from '@/modules/hdp/api'
 import { broadcastDraft } from '@/modules/hdp/api/broadcasts';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Textarea } from '@/ui/components/textarea';
 import { confirmBroadcastAction } from '../../../actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.problems.broadcast.title');
 
 // Подтверждение рассылки по известной проблеме (ТЗ 8.12 "Написать обновление всем", 11.14; план M5c, задача 5,
@@ -83,9 +84,9 @@ export default async function BroadcastConfirmPage({ params, searchParams }: { p
               <span>{s('broadcast.fallback')}</span>
             </label>
           )}
-          <Button type="submit" className="self-start" disabled={draft.status !== 'draft'}>
+          <SubmitButton className="self-start" disabled={draft.status !== 'draft'}>
             {draft.kind === 'closing' ? s('broadcast.confirmClose') : s('broadcast.confirm')}
-          </Button>
+          </SubmitButton>
         </form>
       </div>
     </>

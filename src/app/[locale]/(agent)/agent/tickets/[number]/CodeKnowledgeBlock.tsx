@@ -5,7 +5,7 @@ import { canRequestCodeAnalysisFor, codeAnalysisStateFor } from '@/modules/hda/a
 import { ticketCodeKnowledgeFor } from '@/modules/hda/api/code-knowledge';
 import type { TicketFacts } from '@/modules/hdt/api/ticket-facts';
 import type { StaffContext } from '@/modules/hdu/api';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { createSolutionFromEntryAction, requestAnalysisAction } from './code-actions';
 import { SideBlock } from './SideBlock';
@@ -78,9 +78,9 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
               <form action={createSolutionFromEntryAction}>
                 {hidden}
                 <input type="hidden" name="key" value={entry.key} />
-                <Button type="submit" variant="secondary" size="small">
+                <SubmitButton variant="secondary" size="small">
                   {t('createSolution')}
-                </Button>
+                </SubmitButton>
               </form>
             )}
           </div>
@@ -95,9 +95,9 @@ export async function CodeKnowledgeBlock({ staff, facts }: { staff: StaffContext
             analysis?.status !== 'pending' && (
               <form action={requestAnalysisAction} className="flex flex-col gap-1">
                 {hidden}
-                <Button type="submit" size="small" className="self-start" aria-describedby={`code-analyze-hint-${number}`}>
+                <SubmitButton size="small" className="self-start" aria-describedby={`code-analyze-hint-${number}`}>
                   {t('analyze')}
-                </Button>
+                </SubmitButton>
                 <p id={`code-analyze-hint-${number}`} className="text-xs text-secondary-foreground">
                   {t('analyzeHint')}
                 </p>

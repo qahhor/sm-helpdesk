@@ -1,6 +1,7 @@
 'use client';
 
-import { type ReactNode, useSyncExternalStore } from 'react';
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useFormStatus } from 'react-dom';
 import { cn } from '@/ui/cn';
 import { Button, buttonVariants } from './button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './dialog';
@@ -10,8 +11,23 @@ import { SubmitButton } from './SubmitButton';
 // Н-14): окно у кнопки, фокус внутри, Esc закрывает. Запасной вариант без скриптов внутри компонента: пока страница
 // не ожила (скрипты не загрузились или выключены), кнопка раскрывает блок с той же формой подтверждения (details).
 // Действие и скрытые поля задаёт страница; отправка обычной формой, поэтому работает и без скриптов.
+// После ответа на отправку окно закрывается само (план UX8, решение 8): страница могла остаться той же, и окно не
+// должно висеть поверх итога; фокус переходит к итогу (FocusNotice), если он есть. formId: поля вне окна (флажки
+// строк таблицы) ссылаются на форму атрибутом form; onOpenChange даёт странице пересчитать подписи при открытии;
+// canConfirm: false убирает кнопку подтверждения, когда подтверждать нечего (ничего не выбрано).
 
 const subscribeNothing = () => () => {};
+
+/** Закрывает окно, когда отправка формы закончилась (pending сменился с true на false). */
+function CloseWhenSettled({ onSettled }: { onSettled: () => void }) {
+  const { pending } = useFormStatus();
+  const was = useRef(false);
+  useEffect(() => {
+    if (was.current && !pending) onSettled();
+    was.current = pending;
+  }, [pending, onSettled]);
+  return null;
+}
 
 export type ConfirmDialogLabels ={ open: string; title: string; text: string; confirm: string; cancel: string; close: string };
 
@@ -22,6 +38,9 @@ export function ConfirmDialog({
   tone = 'danger',
   triggerVariant,
   size = 'default',
+  formId,
+  onOpenChange,
+  canConfirm = true,
   className,
 }: {
   action: string | ((form: FormData) => void | Promise<void>);
@@ -33,18 +52,32 @@ export function ConfirmDialog({
   triggerVariant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   /** Размер кнопки, открывающей подтверждение: small в строке таблицы (участники организации). */
   size?: 'default' | 'small';
+  /** Идентификатор формы подтверждения: поля вне окна ссылаются на неё атрибутом form. */
+  formId?: string;
+  /** Окно открылось или закрылось: страница пересчитывает подписи (число выбранных строк). */
+  onOpenChange?: (open: boolean) => void;
+  /** false: подтверждать нечего, в окне только отмена. */
+  canConfirm?: boolean;
   className?: string;
 }) {
   // На сервере и при оживлении страницы false (запасной вариант), после оживления true (окно).
   const enhanced = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  const [open, setOpen] = useState(false);
+  // Окно закрылось после ответа: итог действия на странице (FocusNotice) важнее кнопки, открывшей окно.
+  const settled = useRef(false);
+  const change = (next: boolean) => {
+    onOpenChange?.(next);
+    setOpen(next);
+  };
   const trigger = triggerVariant ?? (tone === 'danger' ? 'danger' : 'secondary');
-  const form = (cancel: ReactNode) => (
-    <form action={action} className="flex flex-wrap justify-end gap-2">
+  const form = (cancel: ReactNode, settled?: () => void) => (
+    <form id={formId} action={action} className="flex flex-wrap justify-end gap-2">
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
+      {settled && <CloseWhenSettled onSettled={settled} />}
       {cancel}
-      <SubmitButton variant={tone}>{labels.confirm}</SubmitButton>
+      {canConfirm && <SubmitButton variant={tone}>{labels.confirm}</SubmitButton>}
     </form>
   );
 
@@ -62,19 +95,32 @@ export function ConfirmDialog({
   }
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={change}>
       <DialogTrigger asChild>
         <Button variant={trigger} size={size} className={cn('self-start', className)}>
           {labels.open}
         </Button>
       </DialogTrigger>
-      <DialogContent closeLabel={labels.close}>
+      <DialogContent
+        closeLabel={labels.close}
+        onCloseAutoFocus={(event) => {
+          const notice = settled.current ? document.querySelector<HTMLElement>('[data-focus-notice]') : null;
+          settled.current = false;
+          if (!notice) return;
+          event.preventDefault();
+          notice.focus();
+        }}
+      >
         <DialogTitle>{labels.title}</DialogTitle>
         <DialogDescription>{labels.text}</DialogDescription>
         {form(
           <DialogClose asChild>
             <Button variant="secondary">{labels.cancel}</Button>
           </DialogClose>,
+          () => {
+            settled.current = true;
+            change(false);
+          },
         )}
       </DialogContent>
     </Dialog>

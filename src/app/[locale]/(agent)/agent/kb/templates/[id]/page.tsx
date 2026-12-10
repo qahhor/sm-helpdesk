@@ -6,7 +6,7 @@ import { myLevels } from '@/modules/hdk/api/spaces';
 import { templateDetail } from '@/modules/hdk/api/templates';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -17,6 +17,7 @@ import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { deleteTemplateAction } from '../actions';
 import { TemplateForm } from './TemplateForm';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
 // Шаблон статьи (веха K1, задача 5; решение 0205): управляющий правит название, порядок и документ, удаляет шаблон не
@@ -127,9 +128,9 @@ export default async function KbTemplatePage({ params, searchParams }: { params:
                 <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
                 {m('edit.deleteConfirm')}
               </label>
-              <Button type="submit" variant="danger" size="small">
+              <SubmitButton variant="danger" size="small">
                 {m('edit.delete')}
-              </Button>
+              </SubmitButton>
             </form>
           ))}
       </div>

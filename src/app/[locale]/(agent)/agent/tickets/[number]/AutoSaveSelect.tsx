@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useSyncExternalStore, useTransition } from 'react';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Select } from '@/ui/components/select';
 import { saveTicketFieldAction } from './field-actions';
 
@@ -105,9 +105,9 @@ export function AutoSaveSelect({
           ))}
         </Select>
         {!enhanced && (
-          <Button type="submit" variant="secondary">
+          <SubmitButton variant="secondary">
             {labels.save}
-          </Button>
+          </SubmitButton>
         )}
       </div>
       <p id={`${id}-state`} role="status" className={state.kind === 'error' ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} data-field-state={state.kind}>

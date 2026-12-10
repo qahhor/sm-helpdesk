@@ -1,6 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import { AI_FLAG_REASONS } from '@/modules/hda/api/constants';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
@@ -31,9 +31,9 @@ export async function FlagAiAnswer({ number, messageId }: { number: number; mess
         <p id={`${id}-hint`} className="text-xs text-secondary-foreground">
           {t('commentHint')}
         </p>
-        <Button type="submit" variant="secondary" size="small" className="self-start">
+        <SubmitButton variant="secondary" size="small" className="self-start">
           {t('submit')}
-        </Button>
+        </SubmitButton>
       </form>
     </details>
   );

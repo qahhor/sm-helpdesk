@@ -3,6 +3,9 @@ import { callbackNumberOf, canCallFromTicket } from '@/modules/hdh/api/calls';
 import { mediaAccess } from '@/modules/hdh/api/recordings';
 import { CallMediaBlock } from './CallMediaBlock';
 import { Fragment, type ReactNode, Suspense } from 'react';
+import { cookies } from 'next/headers';
+import { NoticeCookieClear } from './NoticeCookieClear';
+import { parseTicketNotice, TICKET_NOTICE_COOKIE, withTicketNotice } from './notice-cookie';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getDates } from '@/i18n/dates';
@@ -12,7 +15,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { firstResponseLine, SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -43,7 +46,7 @@ import { TicketHeaderActions } from './TicketHeaderActions';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
 import { TicketTimeline } from './Timeline';
-import { canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey } from './ticket-layout';
+import { canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey, ticketContextLines } from './ticket-layout';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { TicketRef } from '@/ui/components/TicketRef';
@@ -51,8 +54,8 @@ import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 
 // Обращение у сотрудника (раздел 8.4 "Обращение у агента", FR-AG-04, FR-AG-05, UX-A-14, UX-A-15).
 // Шапка из двух строк с действиями (план U1, решение 5; решение 0300): номер и тема, под ними статус, приоритет,
-// срок и исполнитель. Слева полоса состояния, переписка с заметками и историей и поле ответа, справа три раздела
-// "Сведения", "Подсказки", "Связи". Новое с прошлого визита отмечено.
+// срок и исполнитель. Слева полоса состояния, переписка с заметками и историей и поле ответа, справа четыре раздела
+// "Сведения", "Подсказки", "Связи", "Разработка" (UX8, Р-2). Новое с прошлого визита отмечено.
 
 function safeDecode(value: string): string | null {
   try {
@@ -60,18 +63,6 @@ function safeDecode(value: string): string | null {
   } catch {
     return null;
   }
-}
-
-
-/** Поля контекста из Smartup в порядке показа. Только строки: остальное в колонке не показывается. */
-const CONTEXT_FIELDS = ['moduleCode', 'screen', 'version', 'platform', 'errorCode', 'errorText'] as const;
-function contextLines(context: unknown): [(typeof CONTEXT_FIELDS)[number], string][] {
-  if (typeof context !== 'object' || context === null) return [];
-  const source = context as Record<string, unknown>;
-  return CONTEXT_FIELDS.flatMap((field) => {
-    const value = source[field];
-    return typeof value === 'string' && value.trim() !== '' ? [[field, value] as [(typeof CONTEXT_FIELDS)[number], string]] : [];
-  });
 }
 
 type TicketProps = { params: Promise<{ number: string }>; searchParams: Promise<TicketPageSearch> };
@@ -91,7 +82,9 @@ const FIELD_ERRORS = ['forbidden', 'changed', 'reason_required', 'invalid_input'
 
 export default async function AgentTicketPage({ params, searchParams }: TicketProps) {
   const staff = await requireStaffActor();
-  const search = await searchParams;
+  // Итог действия на этой же странице приходит в cookie, а не в адресе (план UX8, решение П4).
+  const notice = parseTicketNotice((await cookies()).get(TICKET_NOTICE_COOKIE)?.value);
+  const search = withTicketNotice(await searchParams, notice);
   const t = await getTranslations('agent');
   const tc = await getTranslations('client.tickets');
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
@@ -189,6 +182,29 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         {slaRunning && <SlaBadge phase={ticket.sla.phase} label={t(`queues.sla.${left.key}`, { value: left.value })} wasBreached={ticket.sla.wasBreached ? t('queues.sla.wasBreached') : undefined} />}
       </SideBlock>
     ),
+    // Контекст по макету 8.4 (UX8, Р-2): только чтение, из уже прочитанного обращения, без запросов. Поля из Smartup
+    // (виджет, план M6) не подписаны, поэтому только текстом (решение 11). Модуль Hub меняется в "Работе".
+    context: (() => {
+      const lines = ticketContextLines({ context: ticket.context, errorSignature: ticket.facts.errorSignature });
+      return (
+        <SideBlock title={t('ticket.contextTitle')} className="gap-1" data-ticket-context="">
+          {lines.length === 0 ? (
+            <p className="text-muted-foreground">{t('ticket.contextEmpty')}</p>
+          ) : (
+            <InfoList
+              items={lines.map(([field, value]) => ({
+                label: t(`ticket.contextLabels.${field}`),
+                value: (
+                  <span className="break-words" data-context={field}>
+                    {value}
+                  </span>
+                ),
+              }))}
+            />
+          )}
+        </SideBlock>
+      );
+    })(),
     work: (
       <SideBlock title={t('ticket.workTitle')} className="gap-3">
         {canWrite ? (
@@ -265,15 +281,6 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
             },
             { label: t('ticket.info.pickupDue'), value: ticket.pickup ? <span data-pickup="">{when(ticket.pickup.dueOn)}</span> : null },
             { label: t('ticket.info.source'), value: t(`ticket.sources.${ticket.source}`) },
-            // Контекст из Smartup (виджет, план M6): подсказки не подписаны, поэтому только текстом (решение 11).
-            ...contextLines(ticket.context).map(([field, value]) => ({
-              label: t(`ticket.contextLabels.${field}`),
-              value: (
-                <span className="break-words" data-context={field}>
-                  {value}
-                </span>
-              ),
-            })),
           ]}
         />
       </SideBlock>
@@ -346,18 +353,20 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
       {/* grid-cols-1: на телефоне колонка не шире окна, даже если содержимое боковой колонки длиннее (план M9, решение 24). */}
       <div className="grid grid-cols-1 gap-4 laptop:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-4 laptop:col-span-2">
-          {/* Итог действия: одно сообщение на месте прежних строк над перепиской. */}
+          {/* Итог действия: одно сообщение на месте прежних строк над перепиской. Отметка показа notice.id
+              пересоздаёт сообщение, чтобы второй одинаковый итог подряд снова получил фокус. */}
+          {notice && <NoticeCookieClear id={notice.id} />}
           {search.call && CALL_RESULTS.has(search.call) && <Alert tone={search.call === 'started' ? 'success' : 'danger'}>{t(`calls.result.${search.call}`)}</Alert>}
           {done === 'status' ? (
             // Смена статуса: фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).
-            <FocusNotice>
+            <FocusNotice key={notice?.id}>
               <div className="flex flex-col gap-2">
                 <Alert tone="success">{t('ticket.controls.done.status')}</Alert>
                 <KnowledgeMarkReminder staff={staff} facts={ticket.facts} canMark={markable} />
               </div>
             </FocusNotice>
           ) : (
-            done && <Alert tone="success">{t(`ticket.controls.done.${done}`)}</Alert>
+            done && <Alert key={notice?.id} tone="success">{t(`ticket.controls.done.${done}`)}</Alert>
           )}
           {/* Клиент попросил закрыть (решение 0317): статус прежний, закрытие разрешёнными переходами одной кнопкой. */}
           {ticket.closeRequestedOn && ticket.status !== 'closed' && (
@@ -367,15 +376,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 <form action={closeOnRequestAction}>
                   <input type="hidden" name="number" value={ticket.number} />
                   <input type="hidden" name="seen" value={ticket.version} />
-                  <Button type="submit" variant="secondary">
+                  <SubmitButton variant="secondary">
                     {t('ticket.closeRequest.close')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               )}
             </div>
           )}
           {error && (
-            <Alert tone="danger">
+            <Alert key={notice?.id} tone="danger">
               {error.startsWith('problem_')
                 ? t(`problems.errors.${error.slice('problem_'.length)}`, { kinds: '' })
                 : t.has(`ticket.controls.errors.${error}`)
@@ -513,9 +522,10 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         </div>
         {/* min-w-0 у обеих колонок: иначе на 360 колонка сетки берёт ширину содержимого правой колонки (решение 0126). */}
         {/*
-          Три раздела со сворачиванием (план U1, решение 5; решение 0300) по макету 8.4: "Сведения" (клиент, сроки,
-          работа), "Подсказки" (Тез и поиск), "Связи" (теги, задача разработки, решение, отметка знаний). Порядок
-          блоков внутри прежний (решение 0291, Р-2), свёрнутое запоминается на устройстве.
+          Четыре раздела со сворачиванием (план U1, решение 5; решение 0300) по макету 8.4 (UX8, Р-2): "Сведения"
+          (клиент, сроки, контекст, работа), "Подсказки" (похожие, связанные решения, Тез, известная проблема), "Связи"
+          (теги, решение, отметка знаний), "Разработка" (задача разработки, знания из кода). Свёрнутое запоминается
+          на устройстве.
         */}
         <aside className="flex min-w-0 flex-col gap-4" aria-label={t('ticket.details')}>
           {SIDE_SECTIONS.map((section) => (

@@ -7,6 +7,7 @@ import { Input } from '@/ui/components/input';
 import { Select } from '@/ui/components/select';
 import { errorText, type FieldLabels, type FieldState, fieldStateText } from './AutoSaveSelect';
 import { saveTicketFieldAction } from './field-actions';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Приоритет обращения (FR-SLA-03, решение 0284; план U1, решение 5; решение 0300). Смена приоритета пересчитывает
 // сроки и требует причину, поэтому шаг подтверждения остаётся: выбрал другой приоритет, появились "Причина" и
@@ -126,9 +127,9 @@ export function PriorityField({
       )}
       {showSubmit && (
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="secondary">
+          <SubmitButton variant="secondary">
             {submitLabel}
-          </Button>
+          </SubmitButton>
           {enhanced && changed && (
             <Button
               type="button"

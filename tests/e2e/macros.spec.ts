@@ -131,7 +131,7 @@ test('администратор создаёт макрос "Запросить
 
   // Агент читает текст и отправляет ответ сам.
   await agent.getByRole('button', { name: 'Отправить', exact: true }).click();
-  await expect(agent).toHaveURL(/done=sent/);
+  await expect(agent.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   await expect(main(agent).locator('article', { hasText: reply })).toBeVisible();
   expect(await dbRows(`select m.body, m.is_auto, t.status from hdt_ticket_messages m join hdt_tickets t using (ticket_id) where t.number = $1 and m.author_type = 'staff'`, [number])).toEqual([
     { body: reply, is_auto: false, status: 'waiting_customer' },
@@ -229,7 +229,6 @@ test('макрос со старой страницы: клиент написа
   // Макрос со старой страницы: ни статуса, ни заметки; страница перечитана и говорит, что изменилось.
   await main(agent).getByRole('button', { name: 'Макросы' }).click();
   await agent.getByRole('menuitem', { name }).click();
-  await expect(agent).toHaveURL(/error=changed&ch=1\.0\.0/);
   await expect(main(agent).getByText('Пока страница была открыта, обращение изменилось')).toBeVisible();
   await expect(main(agent).getByText('новых сообщений: 1')).toBeVisible();
   expect(

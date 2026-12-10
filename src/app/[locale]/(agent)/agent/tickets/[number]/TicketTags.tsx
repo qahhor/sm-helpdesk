@@ -2,7 +2,7 @@ import { X } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
 import { type Tag, TAG_NAME_MAX } from '@/modules/hdr/api';
 import { TagChip } from '@/ui/agent/TagChip';
-import { Button } from '@/ui/components/button';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { addTagAction, removeTagAction } from './actions';
@@ -36,14 +36,15 @@ export async function TicketTags({ number, tags, known, canWrite }: Props) {
                 <form action={removeTagAction}>
                   <input type="hidden" name="number" value={number} />
                   <input type="hidden" name="tagId" value={tag.tagId} />
-                  <button
-                    type="submit"
+                  <SubmitButton
+                    variant="ghost"
+                    size={null}
                     aria-label={t('remove', { name: tag.name })}
                     title={t('remove', { name: tag.name })}
-                    className="inline-flex size-6 items-center justify-center rounded-chip text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    className="size-6 rounded-chip text-secondary-foreground"
                   >
                     <X aria-hidden className="size-4" />
-                  </button>
+                  </SubmitButton>
                 </form>
               )}
             </li>
@@ -65,9 +66,9 @@ export async function TicketTags({ number, tags, known, canWrite }: Props) {
               {t('hint')}
             </p>
           </div>
-          <Button type="submit" variant="secondary" className="mb-5">
+          <SubmitButton variant="secondary" className="mb-5">
             {t('submit')}
-          </Button>
+          </SubmitButton>
         </form>
       )}
     </SideBlock>

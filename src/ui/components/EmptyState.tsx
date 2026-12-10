@@ -10,6 +10,8 @@ import { SectionTitle } from './typography';
  * kind="empty": здесь пока ничего нет, объясняет, что появится, и предлагает действие (action).
  * kind="no-results": по условиям отбора ничего не нашлось; reset даёт ссылку "Сбросить фильтры" (решение 0298).
  * withTez показывает крупного Теза. На экране он один (UX-B-04).
+ * size="compact": пустой список внутри карточки или раздела (аудит удобства 06.12.2026, Р-11; план UX8, решение 8):
+ * только текст без заголовка и без отступов пустого экрана, по началу строки. Заголовок необязателен.
  */
 export function EmptyState({
   title,
@@ -19,9 +21,11 @@ export function EmptyState({
   reset,
   withTez = false,
   heading = 'h2',
+  size = 'default',
   className,
 }: {
-  title: string;
+  /** Обязателен в обычном виде; в компактном его обычно нет. */
+  title?: string;
   text: string;
   action?: ReactNode;
   kind?: 'empty' | 'no-results';
@@ -30,12 +34,26 @@ export function EmptyState({
   withTez?: boolean;
   /** Уровень заголовка: h1, когда пустой экран и есть вся страница (не найдено); h3 внутри карточки с заголовком h2. */
   heading?: 'h1' | 'h2' | 'h3';
+  size?: 'default' | 'compact';
   className?: string;
 }) {
+  if (size === 'compact')
+    return (
+      <div data-empty={kind} data-size="compact" className={cn('flex flex-col items-start gap-2', className)}>
+        {title && <p className="font-medium">{title}</p>}
+        <p className="max-w-prose text-sm text-secondary-foreground">{text}</p>
+        {kind === 'no-results' && reset && (
+          <Link href={reset.href} className={buttonVariants({ variant: 'secondary', size: 'small' })}>
+            {reset.label}
+          </Link>
+        )}
+        {action}
+      </div>
+    );
   return (
     <div data-empty={kind} className={cn('flex flex-col items-center gap-3 px-4 py-8 text-center', className)}>
       {withTez && <TezMark size={96} />}
-      <SectionTitle as={heading}>{title}</SectionTitle>
+      {title && <SectionTitle as={heading}>{title}</SectionTitle>}
       <p className="max-w-prose text-secondary-foreground">{text}</p>
       {kind === 'no-results' && reset && (
         <Link href={reset.href} className={buttonVariants({ variant: 'secondary' })}>

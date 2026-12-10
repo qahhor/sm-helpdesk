@@ -6,7 +6,7 @@ import { firstParam } from '@/lib/search-params';
 import { canSeePilot, isHdtError, METRICS_PRESETS, type PilotRow, type PilotSummary, pilotSummary } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -14,6 +14,7 @@ import { Label } from '@/ui/components/label';
 import { MetricsShell } from '../_view/MetricsShell';
 import { Select } from '@/ui/components/select';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.metrics.pilot.title');
 
 // Подраздел "Пилот" показателей (левая колонка, решение 0305; прежде вкладка) (план M9, задача 3, решение 13; ТЗ 16.7): восемь строк таблицы 16.7 и два числа
@@ -83,7 +84,7 @@ export default async function PilotMetricsPage({ searchParams }: PageProps<'/[lo
           <Label htmlFor="pilot-to">{t('metrics.period.to')}</Label>
           <Input id="pilot-to" name="to" type="date" defaultValue={period.toDay} />
         </div>
-        <Button type="submit">{t('metrics.period.show')}</Button>
+        <SubmitButton>{t('metrics.period.show')}</SubmitButton>
       </form>
 
       <p className="text-sm text-secondary-foreground" data-period={`${period.fromDay}..${period.toDay}`}>

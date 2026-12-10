@@ -6,6 +6,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { returnAction } from './actions';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Возврат на первую линию с пояснением (FR-LINE-04): вторая линия, care и admin. Без пояснения кнопка неактивна.
 
@@ -42,9 +43,9 @@ export function ReturnDialog({ number, labels, triggerClassName = 'w-full' }: { 
                 {labels.cancel}
               </Button>
             </DialogClose>
-            <Button type="submit" disabled={explanation.trim() === ''}>
+            <SubmitButton disabled={explanation.trim() === ''}>
               {labels.submit}
-            </Button>
+            </SubmitButton>
           </div>
         </form>
       </DialogContent>

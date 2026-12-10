@@ -7,7 +7,7 @@ import { spikeSettingsView } from '@/modules/hda/api/agent-jobs';
 import { triageFieldOffs } from '@/modules/hda/api/triage';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -109,9 +109,9 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                         <span className="break-words">{cutoff.orgId ? a('spend.cutOrg', { name: cutoff.orgName ?? '' }) : cutoff.reason === 'kb_public' ? a('spend.cutPublic') : a('spend.cutAll')}</span>
                         <form action={liftAiCutoffAction}>
                           <input type="hidden" name="cutoffId" value={cutoff.cutoffId} />
-                          <Button type="submit" variant="secondary" size="small">
+                          <SubmitButton variant="secondary" size="small">
                             {a('spend.lift')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       </li>
                     ))}
@@ -128,9 +128,9 @@ export default async function AiSettingsPage({ searchParams }: { searchParams: P
                           <span className="break-words">{a('autoOff.row', { field: a(`fields.${off.field}`), share: format.number(off.share, { style: 'percent' }), count: off.decisions })}</span>
                           <form action={liftTriageFieldOffAction}>
                             <input type="hidden" name="offId" value={off.offId} />
-                            <Button type="submit" variant="secondary" size="small">
+                            <SubmitButton variant="secondary" size="small">
                               {a('autoOff.lift')}
-                            </Button>
+                            </SubmitButton>
                           </form>
                         </li>
                       ))}

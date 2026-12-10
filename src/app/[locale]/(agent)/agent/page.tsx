@@ -7,6 +7,7 @@ import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { PageHeader } from '@/ui/components/PageHeader';
+import { queuesHintVisible } from '@/ui/agent/queue-list';
 
 export const generateMetadata = localizedTitle('agent.home.title');
 
@@ -14,6 +15,8 @@ export const generateMetadata = localizedTitle('agent.home.title');
 const HOME_QUEUES = ['mine', 'new', 'breached'] as const;
 
 // Главная рабочего места: работа начинается с очередей (веха M3). Счётчики показывают, что ждёт прямо сейчас.
+// Подсказка "Начните с очередей" только когда в "Моих" и "Новых" пусто (Р-10; план UX8, решение 6): иначе путь в
+// очередь уже дают карточки счётчиков.
 export default async function AgentHomePage() {
   const staff = await requireStaffActor();
   const { counts } = await queueSidebar(staff);
@@ -40,22 +43,24 @@ export default async function AgentHomePage() {
           ))}
         </ul>
       </section>
-      <Card>
-        <EmptyState
-          title={t('home.emptyTitle')}
-          text={t('home.emptyText')}
-          action={
-            <div className="flex flex-wrap justify-center gap-2">
-              <Link href="/agent/queues" className={buttonVariants()}>
-                {t('home.openQueues')}
-              </Link>
-              <Link href="/agent/playbooks" className={buttonVariants({ variant: 'secondary' })}>
-                {t('home.openPlaybooks')}
-              </Link>
-            </div>
-          }
-        />
-      </Card>
+      {queuesHintVisible(counts) && (
+        <Card data-testid="home-hint">
+          <EmptyState
+            title={t('home.emptyTitle')}
+            text={t('home.emptyText')}
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Link href="/agent/queues" className={buttonVariants()}>
+                  {t('home.openQueues')}
+                </Link>
+                <Link href="/agent/playbooks" className={buttonVariants({ variant: 'secondary' })}>
+                  {t('home.openPlaybooks')}
+                </Link>
+              </div>
+            }
+          />
+        </Card>
+      )}
     </>
   );
 }

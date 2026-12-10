@@ -157,13 +157,15 @@ export const attachmentIdInput = z.uuid();
 /**
  * Отбор очереди (UX-A-09; решение 0296, п. 11; решение 0303): приоритет, статус и канал из перечней; исполнитель "me"
  * (сам сотрудник: подставляется из актора), "none" (без исполнителя) или идентификатор сотрудника. Отбор только сужает
- * очередь: условие очереди и политики RLS остаются.
+ * очередь: условие очереди и политики RLS остаются. Организация (план UX8, решение 4): обращения одной организации из
+ * тех, что сотрудник и так видит; это отбор, а не идентичность актора.
  */
 const queueFilterFields = {
   priority: optional(z.enum(PRIORITIES)),
   status: optional(z.enum(TICKET_STATUSES)),
   assignee: optional(z.union([z.literal('me'), z.literal('none'), z.uuid()])),
   channel: optional(z.enum(TICKET_SOURCES)),
+  org: optional(z.uuid()),
 };
 
 /** Очередь, сортировка и строка поиска рабочего места (FR-AG-01, FR-AG-10). */
@@ -179,12 +181,18 @@ export const queueInput = z.object({
   ...queueFilterFields,
 });
 
+const savedFilterName = z.string().overwrite(cleanUserText).trim().min(1).max(80);
+
 export const savedFilterInput = z.object({
-  name: z.string().overwrite(cleanUserText).trim().min(1).max(80),
-  // Текст поиска хранится в jsonb: невидимые и управляющие знаки убираются, как у названия (волна 7, S-T).
-  query: z.object({ queue: z.enum(QUEUE_KEYS), sort: z.enum(QUEUE_SORTS).optional(), q: z.string().overwrite(cleanUserText).trim().max(200).optional(), ...queueFilterFields }),
+  name: savedFilterName,
+  // Текст поиска хранится в jsonb: невидимые и управляющие знаки убираются, как у названия (волна 7, S-T). Тег и
+  // организация сохраняются вместе с отбором (план UX8, решение 4): запрос хранится как JSON, миграция не нужна.
+  query: z.object({ queue: z.enum(QUEUE_KEYS), sort: z.enum(QUEUE_SORTS).optional(), q: z.string().overwrite(cleanUserText).trim().max(200).optional(), tag: optional(z.uuid()), ...queueFilterFields }),
   isShared: z.boolean().default(false),
 });
+
+/** Переименование своего сохранённого списка (план UX8, решение 4): только название, условия не меняются. */
+export const renameFilterInput = z.object({ filterId: z.uuid(), name: savedFilterName });
 
 /** seenVersion: версия обращения, которую видел сотрудник на странице (FR-AG-12). Не передана: проверки нет. */
 const seenVersion = optional(z.iso.datetime());

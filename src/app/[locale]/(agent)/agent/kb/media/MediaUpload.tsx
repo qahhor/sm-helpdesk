@@ -3,11 +3,12 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { uploadMedia } from './upload-media';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Загрузка изображения на странице медиатеки (веха K1, задача 4): пространство загрузки, файл, итог проверки.
 
 export type MediaUploadLabels = { title: string; hint: string; space: string; file: string; submit: string; busy: string; reused: string; done: string; errors: Record<string, string> };
@@ -52,9 +53,9 @@ export function MediaUpload({ spaces, labels }: { spaces: { code: string; name: 
           <Label htmlFor="media-file">{labels.file}</Label>
           <input id="media-file" name="file" type="file" required accept="image/png,image/jpeg,image/webp" className="text-sm" />
         </div>
-        <Button type="submit" className="self-start" disabled={busy}>
+        <SubmitButton className="self-start" disabled={busy}>
           {busy ? labels.busy : labels.submit}
-        </Button>
+        </SubmitButton>
       </form>
     </section>
   );

@@ -2,13 +2,14 @@
 
 import { useActionState } from 'react';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { FormField } from '@/ui/components/form-field';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { issueTokenAction, type TokenFormState, type TokenFormValues, updateTokenAction } from './actions';
 import { IssuedToken, type IssuedTokenLabels } from './IssuedToken';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Форма токена AI-сотрудника (экран 8.12): имя (только при выпуске), инструменты группами "Чтение" и "Запись",
 // разрешённые адреса, срок и суточный предел. После выпуска форма сменяется значением токена, которое портал
 // показывает один раз. Тексты приходят свойствами.
@@ -118,9 +119,9 @@ export function TokenForm({
         <FormField name="expiresAt" type="date" label={labels.expiresAt} hint={labels.expiresAtHint} defaultValue={values.expiresAt} required />
         <FormField name="dailyLimit" type="number" inputMode="numeric" min={1} max={10000} step={1} label={labels.dailyLimit} hint={labels.dailyLimitHint} defaultValue={values.dailyLimit} required />
       </div>
-      <Button type="submit" disabled={pending} className="self-start">
+      <SubmitButton disabled={pending} className="self-start">
         {labels.submit}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

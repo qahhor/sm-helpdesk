@@ -14,6 +14,7 @@ import { translateMessageAction } from './actions';
 import type { TicketPageSearch } from './loader';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { priorityText } from '@/ui/ticket-status';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 /** Цвет состояния доставки в канал (CH-17): в очереди, отправлено, доставлено, прочитано, ошибка. */
 const DELIVERY_TONE: Record<string, 'gray' | 'blue' | 'green' | 'teal' | 'danger'> = { queued: 'gray', sent: 'blue', delivered: 'green', read: 'teal', failed: 'danger' };
@@ -227,9 +228,9 @@ export async function TicketTimeline({ ticket, from, canFlag = false, translatio
                   <input type="hidden" name="number" value={ticket.number} />
                   <input type="hidden" name="messageId" value={entry.id} />
                   {found?.status === 'failed' && <span className="me-2 text-sm text-secondary-foreground">{t('ticket.translate.failed')}</span>}
-                  <button type="submit" className="text-sm text-link underline-offset-2 hover:underline">
+                  <SubmitButton variant="ghost" size={null} className="font-normal text-link underline-offset-2 hover:bg-transparent hover:underline">
                     {t('ticket.translate.button')}
-                  </button>
+                  </SubmitButton>
                 </form>
               );
             })()}

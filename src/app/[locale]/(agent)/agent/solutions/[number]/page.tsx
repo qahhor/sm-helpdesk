@@ -30,7 +30,7 @@ import { articleMetrics, METRIC_PERIOD_DEFAULT, type MetricPeriod, noteArticleVi
 import { listStaffDirectory, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { FocusNotice } from '@/ui/components/FocusNotice';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -65,6 +65,7 @@ import { plainQualityReport } from './workspace/panels/quality-report';
 import { MetricsCard } from './MetricsCard';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через
@@ -552,7 +553,10 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
     failed: k('lock.failed'),
     lost: k('lock.lost', { name: '{name}' }),
     forceRelease: k('lock.forceRelease'),
-    forceConfirm: k('lock.forceConfirm', { name: '{name}' }),
+    forceTitle: k('lock.forceTitle', { name: '{name}' }),
+    forceText: k('lock.forceText'),
+    forceCancel: k('lock.forceCancel'),
+    close: (await getTranslations('common'))('close'),
     released: k('lock.released', { name: '{name}' }),
   };
   const basedOn = state.current.state === 'draft' && state.current.basedOnVersionId ? state.versions.find((version) => version.versionId === state.current.basedOnVersionId) : undefined;
@@ -754,9 +758,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
               <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
               {s('archive.confirm')}
             </label>
-            <Button type="submit" variant="danger" size="small">
+            <SubmitButton variant="danger" size="small">
               {s('archive.submit')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
 
@@ -825,9 +829,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                             <form action={unbindSignatureAction}>
                               <input type="hidden" name="number" value={state.number} />
                               <input type="hidden" name="signatureId" value={row.signatureId} />
-                              <Button type="submit" variant="secondary" size="small" aria-label={s('signatures.unbindOf', { code: row.sampleCode ?? s('signatures.noCode') })}>
+                              <SubmitButton variant="secondary" size="small" aria-label={s('signatures.unbindOf', { code: row.sampleCode ?? s('signatures.noCode') })}>
                                 {s('signatures.unbind')}
-                              </Button>
+                              </SubmitButton>
                             </form>
                           </td>
                         )}
@@ -857,9 +861,9 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
                         {s('signatures.textHint')}
                       </p>
                     </div>
-                    <Button type="submit" variant="secondary" size="small" className="self-start">
+                    <SubmitButton variant="secondary" size="small" className="self-start">
                       {s('signatures.add')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 </CardContent>
               </Card>

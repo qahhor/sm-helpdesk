@@ -11,7 +11,7 @@ import { visibleSections } from '@/modules/hdk/api/kb-list';
 import { listTags } from '@/modules/hdk/api/tags';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Label } from '@/ui/components/label';
@@ -26,6 +26,7 @@ import { STATE_TONE } from '../kb/_flow/tones';
 import { kbTabs } from '../kb/tabs';
 import { sectionPaths, spaceName } from '../kb/spaces/names';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
 // Решения (план M5, задача 3; UX-W-10): "Мои задачи" (мои черновики и мои решения на пересмотре) и список всех
@@ -316,9 +317,9 @@ export default async function SolutionsPage({ searchParams }: { searchParams: Pr
                 <input type="checkbox" name="verify" value="1" defaultChecked={verify} className="size-4 accent-primary" />
                 {s('filters.verification')}
               </label>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {s('filters.apply')}
-              </Button>
+              </SubmitButton>
             </form>
             <p className="text-sm text-secondary-foreground">{s('all.countsHint')}</p>
             {all.length === 0 ? (

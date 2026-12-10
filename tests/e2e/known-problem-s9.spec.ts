@@ -69,7 +69,7 @@ test('S9: пять обращений, проблема из первого, а�
     const block = page.locator('[data-known-problem]');
     await block.getByLabel('Привязать к проблеме').fill(`KP-${problem}`);
     await block.getByRole('button', { name: 'Привязать', exact: true }).click();
-    await expect(page).toHaveURL(/done=problem_linked/);
+    await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Обращение привязано к известной проблеме' })).toBeVisible();
   }
 
   // Шестое обращение: баннер над формой, после отправки привязано само и показывает блок проблемы.

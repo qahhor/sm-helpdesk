@@ -7,7 +7,7 @@ import { listActiveModules, listPlaybooks, PLAYBOOK_KEEPERS } from '@/modules/hd
 import { TICKET_TYPES } from '@/modules/hdt/api';
 import { namesOf, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -17,6 +17,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindRegulationAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.playbooks.title');
 
 // Памятки первой линии (FR-LINE-10) и регламенты поддержки (веха K4, поток Г, задача 11; KB-54; решение 0237).
@@ -144,9 +145,9 @@ export default async function PlaybooksPage({ searchParams }: { searchParams: Pr
                     </Select>
                   </div>
                 </div>
-                <Button type="submit" className="self-end">
+                <SubmitButton className="self-end">
                   {t('playbooks.bind')}
-                </Button>
+                </SubmitButton>
               </form>
             </CardContent>
           </Card>

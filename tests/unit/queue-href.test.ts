@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { defaultQueueSort, queueActionHref, queueHref, queueReturnHref, queueTicketHref, searchAllHref } from '@/modules/hdt/queue-href';
+import { defaultQueueSort, hasQueueFilters, QUEUE_FILTERS, queueActionHref, queueHref, queueReturnHref, queueTicketHref, readQueueLocation, SAVED_QUERY_KEYS, savedQueueHref, searchAllHref } from '@/modules/hdt/queue-href';
 
 // Ссылки страницы очередей (итоговая проверка волны 1, замечание F2). У очереди "Все" своя сортировка по умолчанию
 // (по последнему изменению), у остальных по сроку: ссылка не должна терять выбранную сортировку и не должна
@@ -98,4 +98,43 @@ test('поиск без результата в рабочей очереди п
   // В очереди "Все" и без запроса продолжать некуда.
   expect(searchAllHref({ queue: 'all', sort: 'updated', sortChosen: false, q: 'SUP-1042' })).toBeNull();
   expect(searchAllHref({ queue: 'new', sort: 'sla', sortChosen: false })).toBeNull();
+});
+
+// --- UX8-б, Р-9: организация в отборе и сохранённый список с тегом и организацией (план UX8, решение 4) ---
+
+const ORG = '01a20ab0-3c68-79e2-a4ae-1a2ec7e60c17';
+const TAG = '01a20ab0-3c68-79e2-a4ae-1a2ec7e60c18';
+
+test('отбор по организации читается из адреса, неверное значение отбрасывается, это отбор для "Сбросить фильтры"', () => {
+  const read = readQueueLocation({ queue: 'new', org: ORG });
+  expect(read.org).toBe(ORG);
+  expect(hasQueueFilters(read)).toBe(true);
+  expect(readQueueLocation({ queue: 'new', org: 'acme' }).org).toBeUndefined();
+  expect(readQueueLocation({ queue: 'new', org: [ORG, ORG] }).org).toBeUndefined();
+  expect(QUEUE_FILTERS).toContain('org');
+});
+
+test('организация живёт в своей очереди, как остальной отбор: листание сохраняет, другая очередь снимает', () => {
+  const current = readQueueLocation({ queue: 'new', org: ORG });
+  expect(queueHref(current, { page: 2 })).toBe(`/agent/queues?queue=new&org=${ORG}&page=2`);
+  expect(queueHref(current, { queue: 'l2', q: undefined, page: 1 })).toBe('/agent/queues?queue=l2');
+  expect(queueHref(current, { org: undefined, page: 1 })).toBe('/agent/queues?queue=new');
+  // С отбором по организации пустой поиск не уводит в "Все": там отбор пропал бы (решение 0303).
+  expect(searchAllHref({ ...current, q: 'склад' })).toBeNull();
+});
+
+test('сохранённый список открывается с тегом и организацией; старая запись без них читается как прежде', () => {
+  const current = readQueueLocation({ queue: 'new' });
+  expect(savedQueueHref(current, { queue: 'all', sort: 'sla', q: 'склад', tag: TAG, org: ORG, priority: 'p1' })).toBe(
+    `/agent/queues?queue=all&sort=sla&q=%D1%81%D0%BA%D0%BB%D0%B0%D0%B4&tag=${TAG}&priority=p1&org=${ORG}`,
+  );
+  expect(savedQueueHref(current, { queue: 'mine', sort: 'sla' })).toBe('/agent/queues?queue=mine');
+  // Неверные значения в старой записи не применяются, неизвестная очередь открывается как "Все".
+  expect(savedQueueHref(current, { queue: 'gone', tag: 'bad', org: 'bad' })).toBe('/agent/queues?queue=all');
+  // Отбор текущего адреса в сохранённый список не протекает.
+  expect(savedQueueHref(readQueueLocation({ queue: 'all', org: ORG, tag: TAG }), { queue: 'all' })).toBe('/agent/queues?queue=all');
+});
+
+test('поля сохранённого списка: очередь, сортировка, поиск, тег и весь отбор', () => {
+  expect([...SAVED_QUERY_KEYS]).toEqual(['queue', 'sort', 'q', 'tag', 'priority', 'status', 'assignee', 'channel', 'org']);
 });

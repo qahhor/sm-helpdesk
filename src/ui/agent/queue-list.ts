@@ -43,3 +43,11 @@ export function queueSortHeader(column: QueueColumn | string, current: QueueSort
   if (!sort) return undefined;
   return { href: hrefFor(sort.sort), direction: current === sort.sort ? sort.direction : null };
 }
+
+/**
+ * Подсказка "Начните с очередей" на главной (аудит удобства 06.12.2026, Р-10; план UX8, решение 6): только когда в
+ * "Моих" и "Новых" нет обращений. Счётчики те же, что главная уже получает; не посчитанный считается пустым.
+ */
+export function queuesHintVisible(counts: { mine: number | null; new: number | null }): boolean {
+  return (counts.mine ?? 0) === 0 && (counts.new ?? 0) === 0;
+}

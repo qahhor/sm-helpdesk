@@ -10,6 +10,7 @@ import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { rotateContextSecretAction, saveWidgetAction, type WidgetFormState, type WidgetFormValues } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export type WidgetFormLabels = {
   mode: string;
   modeHint: string;
@@ -138,9 +139,9 @@ export function WidgetForm({
             {labels.embedOriginsHint}
           </p>
         </div>
-        <Button type="submit" disabled={pending} className="self-start">
+        <SubmitButton disabled={pending} className="self-start">
           {labels.save}
-        </Button>
+        </SubmitButton>
       </form>
       <div className="flex flex-col items-start gap-2 border-t border-border pt-4">
         <p className="text-sm">
@@ -169,9 +170,9 @@ export function WidgetForm({
                   <DialogClose asChild>
                     <Button variant="secondary">{labels.rotateCancel}</Button>
                   </DialogClose>
-                  <Button type="submit" variant="danger" disabled={rotating}>
+                  <SubmitButton variant="danger" disabled={rotating}>
                     {labels.rotateConfirm}
-                  </Button>
+                  </SubmitButton>
                 </form>
               </DialogContent>
             </Dialog>

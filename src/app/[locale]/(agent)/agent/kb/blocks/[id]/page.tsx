@@ -10,7 +10,7 @@ import { blockReviewersFor, blockReviewOf } from '@/modules/hdk/api/reusable-rev
 import { listStaffDirectory } from '@/modules/hdu/api/staff-lookup';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { FocusNotice } from '@/ui/components/FocusNotice';
 import { Input } from '@/ui/components/input';
@@ -245,9 +245,9 @@ export default async function KbBlockPage({ params, searchParams }: { params: Pr
               <input type="checkbox" name="confirm" required className="size-4 accent-primary" />
               {r('archive.confirm')}
             </label>
-            <Button type="submit" variant="danger" size="small">
+            <SubmitButton variant="danger" size="small">
               {r('archive.submit')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
       </div>

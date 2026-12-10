@@ -62,7 +62,7 @@ test('S4: вторая линия передаёт обращение в раз�
   await expect(block.getByRole('button', { name: 'Передать в разработку' })).toHaveCount(0);
   // "Взять себе" основной кнопкой в шапке обращения (решение 0300).
   await page.getByRole('main').getByRole('button', { name: 'Взять себе' }).click();
-  await expect(page).toHaveURL(/done=taken/);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
 
   // Окно передачи: номер, ссылка, название. Открывается и заполняется с клавиатуры.
   const open = block.getByRole('button', { name: 'Передать в разработку' });
@@ -76,7 +76,7 @@ test('S4: вторая линия передаёт обращение в раз�
   await dialog.getByLabel('Название задачи').fill(title);
   expect(await seriousAxe(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Передать', exact: true }).click();
-  await expect(page).toHaveURL(/done=dev_sent/);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Обращение передано в разработку' })).toBeVisible();
   await expect(main(page).getByText('Обращение передано в разработку')).toBeVisible();
 
   // Блок задачи: номер обычной внешней ссылкой, название, статус задачи; статус обращения "В разработке".
@@ -104,7 +104,7 @@ test('S4: вторая линия передаёт обращение в раз�
   await block.getByLabel('Статус задачи').selectOption({ label: 'Готова' });
   await block.getByLabel('Версия с исправлением').fill('5.14.2');
   await block.getByRole('button', { name: 'Сохранить статус' }).click();
-  await expect(page).toHaveURL(/done=dev_status/);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Статус задачи сохранён' })).toBeVisible();
   await expect(block).toContainText('Готова');
   await expect(block).toContainText('Версия: 5.14.2');
   await expect(main(page).locator('[data-event="dev_task"]').last()).toContainText(`Задача разработки ${ref} закрыта (Готова)`);

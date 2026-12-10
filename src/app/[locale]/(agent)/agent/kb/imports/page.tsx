@@ -8,7 +8,7 @@ import { getKbImport, kbImportSpaces, listKbImports } from '@/modules/hdk/api/im
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -18,7 +18,9 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 import { ImportForm } from './ImportForm';
+import { EmptyState } from '@/ui/components/EmptyState';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.kb.imports.title');
 
 const tone = { queued: 'gray', running: 'blue', completed: 'green', partial: 'orange', failed: 'danger', created: 'green', skipped: 'orange' } as const;
@@ -74,12 +76,12 @@ export default async function KbImportsPage({ searchParams }: { searchParams: Pr
                 <form method="post" action="/api/kb/imports" encType="multipart/form-data">
                   <input type="hidden" name="returnLocale" value={locale} />
                   <input type="hidden" name="runId" value={report.run_id} />
-                  <Button type="submit" variant="secondary">{t('retry')}</Button>
+                  <SubmitButton variant="secondary">{t('retry')}</SubmitButton>
                 </form>
               ) : (report.status === 'running' || report.items.some((item) => item.warnings.some((warning) => warning.startsWith('image_pending:')))) && (
                 <form method="get">
                   <input type="hidden" name="run" value={report.run_id} />
-                  <Button type="submit" variant="secondary">{t('refresh')}</Button>
+                  <SubmitButton variant="secondary">{t('refresh')}</SubmitButton>
                 </form>
               )}
               <ul className="divide-y divide-border">
@@ -110,7 +112,7 @@ export default async function KbImportsPage({ searchParams }: { searchParams: Pr
           )}
           <Card className="flex flex-col gap-3 p-4" aria-labelledby="import-history">
             <h2 id="import-history" className="text-lg font-medium">{t('history')}</h2>
-            {!runs.length && <p className="text-sm text-muted-foreground">{t('empty')}</p>}
+            {!runs.length && <EmptyState size="compact" text={t('empty')} />}
             <ul className="divide-y divide-border">
               {runs.map((row) => (
                 <li key={row.run_id} className="flex flex-wrap items-center gap-3 py-2">

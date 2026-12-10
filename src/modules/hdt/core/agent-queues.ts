@@ -135,10 +135,11 @@ function tagWhere(tagId: string | undefined): SQL | undefined {
 }
 
 /**
- * Отбор очереди (UX-A-09; решение 0303): приоритет, статус, исполнитель (null: без исполнителя) и канал. Условия
- * добавляются к условию очереди через "и": отбор только сужает очередь. Исполнителя "me" api подставляет из актора.
+ * Отбор очереди (UX-A-09; решение 0303): приоритет, статус, исполнитель (null: без исполнителя), канал и организация
+ * (план UX8, решение 4; идёт по индексу hdt_tickets_i1 (org_id, status)). Условия добавляются к условию очереди через
+ * "и": отбор только сужает очередь, политики RLS остаются. Исполнителя "me" api подставляет из актора.
  */
-export type QueueFilter = { priority?: Priority; status?: TicketStatus; assigneeId?: string | null; source?: TicketSource };
+export type QueueFilter = { priority?: Priority; status?: TicketStatus; assigneeId?: string | null; source?: TicketSource; orgId?: string };
 
 function filterWhere(filter: QueueFilter | undefined, withStatus = true): SQL | undefined {
   if (!filter) return undefined;
@@ -147,6 +148,7 @@ function filterWhere(filter: QueueFilter | undefined, withStatus = true): SQL | 
     withStatus && filter.status ? eq(tickets.status, filter.status) : undefined,
     filter.assigneeId === null ? isNull(tickets.assigneeId) : filter.assigneeId ? eq(tickets.assigneeId, filter.assigneeId) : undefined,
     filter.source ? eq(tickets.source, filter.source) : undefined,
+    filter.orgId ? eq(tickets.orgId, filter.orgId) : undefined,
   );
 }
 
@@ -304,6 +306,21 @@ export async function saveFilterTx(actor: StaffActor, input: { name: string; que
   );
   if (!row) throw new Error('hdt: фильтр не сохранён');
   return row.filterId;
+}
+
+/**
+ * Переименовывает только свой список (план UX8, решение 4): чужой и несуществующий неразличимы (not_found). Название
+ * не статус и не права: запись в журнал аудита не нужна (правило CLAUDE.md, проверка audit-required).
+ */
+export async function renameFilterTx(actor: StaffActor, input: { filterId: string; name: string }): Promise<void> {
+  const renamed = await withActor(actor, (tx) =>
+    tx
+      .update(savedFilters)
+      .set({ name: input.name })
+      .where(and(eq(savedFilters.filterId, input.filterId), eq(savedFilters.ownerId, actor.userId)))
+      .returning({ filterId: savedFilters.filterId }),
+  );
+  if (renamed.length === 0) throw new HdtError('not_found');
 }
 
 /** Удаляет только свой фильтр: чужой и несуществующий неразличимы (not_found). */

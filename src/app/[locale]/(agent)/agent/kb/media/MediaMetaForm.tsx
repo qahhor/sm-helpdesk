@@ -1,6 +1,6 @@
 import type { Locale } from '@/i18n/locales';
 import type { MediaItem } from '@/modules/hdk/api/media';
-import { Button } from '@/ui/components/button';
+
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
@@ -50,9 +50,9 @@ export function MediaMetaForm({ item, labels, locales }: { item: MediaItem; labe
       {item.canDelete && (
         <form action={deleteMediaAction} className="flex flex-col gap-1">
           <input type="hidden" name="mediaId" value={item.mediaId} />
-          <Button type="submit" variant="secondary" size="small" className="self-start">
+          <SubmitButton variant="secondary" size="small" className="self-start">
             {labels.delete}
-          </Button>
+          </SubmitButton>
           <span className="text-xs text-secondary-foreground">{labels.deleteHint}</span>
         </form>
       )}

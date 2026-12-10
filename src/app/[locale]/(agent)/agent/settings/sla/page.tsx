@@ -4,7 +4,7 @@ import { loadSlaConfig, type Priority } from '@/modules/hdr/api';
 import { readPickup, readTimings } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -18,6 +18,7 @@ import { priorityText } from '@/ui/ticket-status';
 import { SlaPoliciesForm } from './SlaPoliciesForm';
 import { TimingsForm } from './TimingsForm';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12, раздел 7.4): сроки по приоритету, режим отсчёта, график недели,
 // праздники и особые дни текущего и следующего года (прошлые годы под раскрытием, только для чтения), срок второй
 // линии, сроки напоминаний и автозакрытия. Новые значения действуют на новые расчёты (решение 0032). Третья очередь аудита удобства (план UX3, решение 0316): четыре
@@ -229,9 +230,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                     );
                   })}
                 </fieldset>
-                <Button type="submit" variant="secondary" className="self-start">
+                <SubmitButton variant="secondary" className="self-start">
                   {t('settings.sla.saveCalendar')}
-                </Button>
+                </SubmitButton>
               </form>
             </CardContent>
           </Card>
@@ -251,9 +252,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                   <p id={`holidays-${y}-hint`} className="text-sm text-secondary-foreground">
                     {t('settings.sla.holidaysHint')}
                   </p>
-                  <Button type="submit" variant="secondary" className="self-start">
+                  <SubmitButton variant="secondary" className="self-start">
                     {t('settings.sla.saveHolidays', { year: y })}
-                  </Button>
+                  </SubmitButton>
                 </form>
               </CardContent>
             </Card>
@@ -308,9 +309,9 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
                     </div>
                   ))}
                 </div>
-                <Button type="submit" className="self-start">
+                <SubmitButton className="self-start">
                   {t('settings.sla.savePickup')}
-                </Button>
+                </SubmitButton>
               </form>
             </CardContent>
           </Card>

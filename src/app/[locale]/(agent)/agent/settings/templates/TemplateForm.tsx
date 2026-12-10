@@ -1,12 +1,13 @@
 import { getTranslations } from 'next-intl/server';
 import type { ModuleOption, ReplyTemplate } from '@/modules/hdr/api';
-import { Button } from '@/ui/components/button';
+
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { saveTemplateAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Форма шаблона ответа (FR-AG-06): код после "/", название, текст на трёх языках портала, модуль, включён ли.
 // Новый шаблон и правка существующего одной формой: правка несёт идентификатор.
 
@@ -56,9 +57,9 @@ export async function TemplateForm({ template, modules }: { template: ReplyTempl
         <input type="checkbox" name="isEnabled" defaultChecked={template?.isEnabled ?? true} className="size-5 accent-primary" />
         {t('enabled')}
       </label>
-      <Button type="submit" className="self-end">
+      <SubmitButton className="self-end">
         {template ? t('save') : t('create')}
-      </Button>
+      </SubmitButton>
     </form>
   );
 }

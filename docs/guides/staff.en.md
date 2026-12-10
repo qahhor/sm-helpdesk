@@ -29,6 +29,8 @@ The deadline badge shows how much working time is left. If the deadline was alre
 
 «Search» looks up a number, text, organization, tax number and author. Open a request and press «Take it» to take it.
 
+Queue filters: priority, status, assignee, channel, «Organization» (search by name or tax number) and tag. Save the current filter under your own name with «Save»: the list keeps the tag and the organization too. «Edit» on your own list lets you rename or delete it, deleting asks for confirmation. In bulk actions the header checkbox or «Select all» marks every request on the page; «Close as duplicate» for the selected requests also asks for confirmation. The up and down arrows move the row selection when focus is in the list; elsewhere the page scrolls as usual.
+
 ## 3. Reply to the client and internal note
 
 1. In «Where to write» choose «Reply to client» or «Internal note». The client never sees a note.
@@ -39,6 +41,8 @@ The deadline badge shows how much working time is left. If the deadline was alre
 The draft is saved by itself: the line «Draft saved».
 
 Actions are in the request header: the main button («Take it» or «Resolved»), the «Status» menu («Change status»), «Transfer» and «More». When closing a request choose «Outcome». In the «More» menu: «Snooze» hides the request until the chosen time, a duplicate is closed with «Merge into main». Assignee, type and module in the «Details» section on the right are saved as soon as you pick them, priority changes with «Change priority». Tags: «Add a tag» in the «Links» section.
+
+The right column goes in this order: «Details» (client, deadlines, «Context» from Smartup: module, screen, version, error; then the work fields), «Hints» (similar requests, «Related solutions», the AI assistant, a known problem), «Links» (tags, solution, knowledge mark) and «Development» (development task and code knowledge). «Insert link into reply» on a solution inserts its title and the link on a separate line. The button you pressed stays disabled while the action runs. The result appears above the conversation without leaving the page. «Ticket for a client»: find the organization by name, tax number, member name or phone, choose on whose behalf you write (for a call the member is chosen for you), fill in the subject and description; channel, type, priority and the rest are under «More details».
 
 ## 4. Hotkeys
 

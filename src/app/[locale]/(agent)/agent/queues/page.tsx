@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
@@ -23,7 +24,7 @@ import {
   TRANSFER_REASONS,
 } from '@/modules/hdt/api';
 import { listTags } from '@/modules/hdr/api';
-import { listAssignableStaff, listStaffDirectory, requireStaffActor, type StaffContext } from '@/modules/hdu/api';
+import { getOrganization, listAssignableStaff, listStaffDirectory, requireStaffActor, searchOrganizations, type StaffContext } from '@/modules/hdu/api';
 import { KeysPending, KeysReady } from '@/ui/agent/KeysPending';
 import { TagChip } from '@/ui/agent/TagChip';
 import { SlaBadge, slaLabelKey } from '@/ui/agent/SlaBadge';
@@ -32,7 +33,7 @@ import { QueueNavSkeleton, QueuePreviewSkeleton, QueueRowsSkeleton } from '@/ui/
 import { Alert } from '@/ui/components/alert';
 import { Card } from '@/ui/components/card';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -46,7 +47,7 @@ import { TicketStatusLabel } from '@/ui/components/TicketStatusLabel';
 import { ticketStatusTone } from '@/ui/ticket-status';
 import { cn } from '@/ui/cn';
 import { saveFilterAction } from './actions';
-import { BULK_FORM_ID, BulkBar } from './BulkBar';
+import { BULK_FORM_ID, BulkBar, SelectAllRows } from './BulkBar';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
 import { QueueNav } from './QueueNav';
 import { QueuePreview } from './QueuePreview';
@@ -54,7 +55,9 @@ import { QueueKeys } from './QueueKeys';
 import { QueueLive } from '@/ui/realtime/QueueLive';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
+import { priorityText } from '@/ui/ticket-status';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.queues.title');
 
 // Очереди рабочего места (FR-AG-01, FR-AG-10, FR-AG-14, FR-AG-18, UX-A-08, UX-A-09; экран 8.4 "Очередь").
@@ -66,6 +69,8 @@ export const generateMetadata = localizedTitle('agent.queues.title');
 // видны сразу, строки списка и обращение рядом идут под своими границами Suspense. Ключ границы списка - адрес без
 // ?open=: стрелка или нажатие на строку меняют только панель рядом (её граница с ключом по номеру), строки и фокус
 // остаются. Клавиши очереди (QueueKeys) вне границ; KeysPending держит отметку готовности, пока строк нет на экране.
+// Отбор по организации (план UX8, решение 4): в адресе org; организацию выбирают из найденных по названию или ИНН
+// (orgq, поиск организаций модуля hdu). Это отбор внутри видимого сотруднику под RLS, а не чья-то идентичность.
 
 type Search = {
   queue?: string;
@@ -76,6 +81,9 @@ type Search = {
   status?: string;
   assignee?: string;
   channel?: string;
+  org?: string;
+  /** Поиск организации для отбора: название или ИНН. В адрес списка не попадает. */
+  orgq?: string;
   page?: string;
   after?: string;
   done?: string;
@@ -96,7 +104,8 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const c = await getTranslations('common');
   const params = await searchParams;
   const location = readQueueLocation(params);
-  const { queue, sort, q, tag, priority, status, assignee, channel, page, after } = location;
+  const { queue, sort, q, tag, priority, status, assignee, channel, org, page, after } = location;
+  const orgQuery = org ? '' : (params.orgq?.trim().slice(0, 100) ?? '');
   const filtered = hasQueueFilters(location);
   const canWrite = staff.actor.staffRole !== 'product';
   // Карточки статусов только у рабочих очередей: их строки ограничены открытыми обращениями и "Моими". У "Все" число по
@@ -104,17 +113,22 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
   const withCounts = queue !== 'all';
   // Список читается один раз: обещание ждут граница строк, счёт "N из M" и плашка "показаны не все". Отказ чтения
   // дойдёт до них же (до границы ошибки страницы); пустой catch только отмечает обещание обработанным, пока они не ждут.
-  const list = listQueue(staff, { queue, sort, q, tag, priority, status, assignee, channel, ...(after ? { after } : { page }) }, { statusCounts: withCounts });
+  const list = listQueue(staff, { queue, sort, q, tag, priority, status, assignee, channel, org, ...(after ? { after } : { page }) }, { statusCounts: withCounts });
   list.catch(() => undefined);
   // Поиск в рабочей очереди ничего не нашёл: тот же запрос во всех обращениях (FR-AG-10; аудит 06.12.2026, Р-1). Список
   // ждём до начала потока, только когда такой переход возможен: перенаправление до потока остаётся ответом сервера, а не
   // переходом в браузере. С отбором не уводит (searchAllHref, решение 0303).
-  const everywhere = page === 1 && !after ? searchAllHref(location) : null;
+  const everywhere = page === 1 && !after && !orgQuery ? searchAllHref(location) : null;
   if (everywhere) {
     const found = await list;
     if (found.items.length === 0 && !found.searchTooShort) redirect(`/${await getLocale()}${everywhere}`);
   }
-  const [tags, people] = await Promise.all([listTags(staff), listStaffDirectory(staff, { writersOnly: true })]);
+  const [tags, people, orgChosen, orgFound] = await Promise.all([
+    listTags(staff),
+    listStaffDirectory(staff, { writersOnly: true }),
+    org ? getOrganization(staff, org) : null,
+    orgQuery ? searchOrganizations(staff, { query: orgQuery }) : null,
+  ]);
   const searchedIn = queue === 'all' && q ? QUEUE_KEYS.find((key) => key !== 'all' && key === params.from) : undefined;
   const openNumber = Number(params.open) > 0 && Number.isInteger(Number(params.open)) ? Number(params.open) : null;
   const href = (next: QueueTarget) => queueHref(location, next);
@@ -134,7 +148,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
     sla: t('queues.columns.sla'),
     assignee: t('queues.columns.assignee'),
   };
-  const reset = href({ q: undefined, tag: undefined, priority: undefined, status: undefined, assignee: undefined, channel: undefined, page: 1 });
+  const reset = href({ q: undefined, tag: undefined, priority: undefined, status: undefined, assignee: undefined, channel: undefined, org: undefined, page: 1 });
   const anyLabel = t('queues.filters.any');
   const searching = Boolean(filtered || q);
 
@@ -150,7 +164,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               </label>
               <Input id="queue-q" name="q" defaultValue={q ?? ''} placeholder={t('queues.searchHint')} />
             </div>
-            <Button type="submit">{t('queues.show')}</Button>
+            <SubmitButton>{t('queues.show')}</SubmitButton>
             {searching && (
               <Link href={reset} className="py-2 text-sm text-link underline-offset-2 hover:underline" data-reset-filters="">
                 {c('list.resetFilters')}
@@ -168,7 +182,7 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 <option value="">{anyLabel}</option>
                 {PRIORITIES.map((value) => (
                   <option key={value} value={value}>
-                    {value.toUpperCase()}
+                    {priorityText(value)}
                   </option>
                 ))}
               </Select>
@@ -215,6 +229,31 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                   </option>
                 ))}
               </Select>
+            </div>
+            <div className={cn(field, 'w-56')}>
+              {org ? (
+                <>
+                  <span id="queue-org-label" className={fieldLabel}>
+                    {t('queues.filters.org')}
+                  </span>
+                  <input type="hidden" name="org" value={org} />
+                  <span role="group" aria-labelledby="queue-org-label" className="flex min-h-control items-center gap-1 rounded-control border border-border bg-card-soft px-3 text-sm" data-org-filter={org}>
+                    <span className="min-w-0 flex-1 truncate" title={orgChosen?.name}>
+                      {orgChosen?.name ?? t('queues.orgNotFound')}
+                    </span>
+                    <Link href={href({ org: undefined, page: 1 })} aria-label={t('queues.filters.orgClear', { name: orgChosen?.name ?? '' })} className="rounded-control text-secondary-foreground hover:text-foreground">
+                      <X className="size-4" aria-hidden />
+                    </Link>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <label htmlFor="queue-org" className={fieldLabel}>
+                    {t('queues.filters.org')}
+                  </label>
+                  <Input id="queue-org" name="orgq" defaultValue={orgQuery} maxLength={100} placeholder={t('queues.filters.orgSearch')} />
+                </>
+              )}
             </div>
             {(queue === 'all' || tag) && tags.length > 0 && (
               <div className={cn(field, 'w-40')}>
@@ -277,8 +316,34 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
             {/* Новые обращения без сдвига строк (веха C0; решение 0261, ответ 2): плашка с кнопкой обновления. */}
             <QueueLive labels={{ fresh: t('queues.live.fresh'), refresh: t('queues.live.refresh') }} />
             {params.done === 'filter_saved' && <Alert tone="success">{t('queues.done.filterSaved')}</Alert>}
+            {params.done === 'filter_renamed' && <Alert tone="success">{t('queues.done.filterRenamed')}</Alert>}
+            {params.done === 'filter_deleted' && <Alert tone="success">{t('queues.done.filterDeleted')}</Alert>}
+            {params.error === 'filter_missing' && <Alert tone="danger">{t('queues.errors.filterMissing')}</Alert>}
             {params.done === 'queue_done' && <Alert tone="info">{t('queues.done.queue_done')}</Alert>}
             {params.error === 'filter_invalid' && <Alert tone="danger">{t('queues.errors.filterInvalid')}</Alert>}
+            {orgFound && (
+              <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-3" data-org-results="">
+                {orgFound.items.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{orgFound.searchTooShort ? t('orgs.searchTooShort') : t('queues.orgNotFound')}</p>
+                ) : (
+                  <>
+                    <h2 id="queue-org-results" className="text-sm font-medium">
+                      {t('queues.orgResults')}
+                    </h2>
+                    <ul aria-labelledby="queue-org-results" className="flex flex-col gap-1">
+                      {orgFound.items.map((item) => (
+                        <li key={item.orgId}>
+                          <Link href={href({ org: item.orgId, page: 1 })} className="text-link underline-offset-2 hover:underline">
+                            {item.name}
+                          </Link>
+                          {item.inn && <span className="text-sm text-muted-foreground"> · {t('ticket.inn', { inn: item.inn })}</span>}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
+            )}
             {searchedIn && (
               <Alert tone="info">
                 <span data-searched-all="">{t('queues.searchedAll', { queue: t(`queues.names.${searchedIn}`) })}</span>
@@ -297,6 +362,8 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
               <input type="hidden" name="queue" value={queue} />
               <input type="hidden" name="sort" value={sort} />
               <input type="hidden" name="q" value={q ?? ''} />
+              {tag && <input type="hidden" name="tag" value={tag} />}
+              {org && <input type="hidden" name="org" value={org} />}
               {priority && <input type="hidden" name="priority" value={priority} />}
               {status && <input type="hidden" name="status" value={status} />}
               {assignee && <input type="hidden" name="assignee" value={assignee} />}
@@ -311,9 +378,9 @@ export default async function QueuesPage({ searchParams }: { searchParams: Promi
                 <input type="checkbox" name="isShared" className="size-4 accent-primary" />
                 {t('queues.shareFilter')}
               </label>
-              <Button type="submit" variant="secondary">
+              <SubmitButton variant="secondary">
                 {t('queues.saveFilter')}
-              </Button>
+              </SubmitButton>
             </form>
           </details>
         }
@@ -557,6 +624,15 @@ async function QueueList({
                 problem: t('queues.bulk.problem'),
                 submit: t('queues.bulk.submit'),
                 selected: t.raw('queues.bulk.selected') as string,
+                selectAll: t('queues.bulk.selectAllButton'),
+                clear: t('queues.bulk.clearButton'),
+                confirm: {
+                  title: t('queues.bulk.confirm.title'),
+                  text: t.raw('queues.bulk.confirm.text') as string,
+                  confirm: t('queues.bulk.confirm.confirm'),
+                  cancel: t('queues.bulk.confirm.cancel'),
+                  close: c('close'),
+                },
                 done: t.raw('queues.bulk.done') as string,
                 refused: t.raw('queues.bulk.refused') as string,
                 errors: Object.fromEntries([
@@ -574,7 +650,21 @@ async function QueueList({
                 <tr>
                   {columns.map((column) => (
                     <Th key={column} sort={sortHeader(column)} data-column={column}>
-                      {column === 'select' ? <span className="sr-only">{header.select}</span> : header[column]}
+                      {column === 'select' ? (
+                        <>
+                          <span className="sr-only">{header.select}</span>
+                          <SelectAllRows label={t('queues.bulk.selectPage')} />
+                        </>
+                      ) : column === 'priority' ? (
+                        // Р-12 (ответ владельца на вопрос 1): коротко "P", полное название в подсказке и для программы
+                        // экранного доступа.
+                        <abbr title={header.priority}>
+                          <span aria-hidden="true">{t('queues.columns.priorityShort')}</span>
+                          <span className="sr-only">{header.priority}</span>
+                        </abbr>
+                      ) : (
+                        header[column]
+                      )}
                     </Th>
                   ))}
                 </tr>

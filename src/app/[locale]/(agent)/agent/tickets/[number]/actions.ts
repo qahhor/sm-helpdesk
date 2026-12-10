@@ -50,7 +50,7 @@ import { redirectAfterTicketAction, ticketRequestPath } from './action-location'
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
 /** after: что сделать после удачного действия; вернёт адрес, куда перейти вместо страницы обращения. */
-async function run(form: FormData, action: (staff: StaffContext, number: number) => Promise<void>, done: string, after?: (staff: StaffContext, number: number) => Promise<string>): Promise<never> {
+async function run(form: FormData, action: (staff: StaffContext, number: number) => Promise<void>, done: string, after?: (staff: StaffContext, number: number) => Promise<string>): Promise<void> {
   const staff = await requireStaffActor();
   const number = Number(text(form, 'number'));
   const page = `/${await getLocale()}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
@@ -254,8 +254,13 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   if (!result.ok) return { status: 'changed', changed: result.changed, version: result.version };
   const locale = await getLocale();
   const back = new URLSearchParams(context).toString();
-  if (wantNext) return redirectAfterTicketAction(next ? `/${locale}/agent/tickets/SUP-${next}?${back}` : `/${locale}/agent/queues?${back}&done=queue_done`);
-  return redirectAfterTicketAction(`/${locale}/agent/tickets/SUP-${number}?done=${internal ? 'noted' : 'sent'}&${back}`);
+  if (wantNext) {
+    await redirectAfterTicketAction(next ? `/${locale}/agent/tickets/SUP-${next}?${back}` : `/${locale}/agent/queues?${back}&done=queue_done`);
+    return { status: 'idle' };
+  }
+  // Та же страница: итог в cookie, страница перечитывается, поле ответа новой версии обращения пустое (UX8, П4).
+  await redirectAfterTicketAction(`/${locale}/agent/tickets/SUP-${number}?done=${internal ? 'noted' : 'sent'}&${back}`);
+  return { status: 'idle' };
 }
 
 /** Черновик из поля ответа: через секунду после ввода и при уходе со страницы (UX-A-07). */
@@ -409,5 +414,6 @@ export async function runMacroAction(number: number, macroId: string, seenVersio
     changed = error.changed;
   }
   const page = `/${await getLocale()}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
-  return redirectAfterTicketAction(`${page}?error=changed&ch=${changed.newMessages}.${changed.statusChanged ? 1 : 0}.${changed.assigneeChanged ? 1 : 0}`);
+  await redirectAfterTicketAction(`${page}?error=changed&ch=${changed.newMessages}.${changed.statusChanged ? 1 : 0}.${changed.assigneeChanged ? 1 : 0}`);
+  return {};
 }

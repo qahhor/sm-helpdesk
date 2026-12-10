@@ -3632,7 +3632,6 @@
       "savedTitle": "Mening rõyxatlarim",
       "shared": "umumiy",
       "delete": "Õçiriş",
-      "deleteFilter": "\"{name}\" rõyxatini õçiriş",
       "names": {
         "new": "Yangi",
         "mine": "Meniki",
@@ -3661,10 +3660,11 @@
         "number": "№",
         "title": "Mavzu",
         "client": "Mijoz",
-        "priority": "Us",
+        "priority": "Ustuvorlik",
         "sla": "Muddat",
         "assignee": "Ijroçi",
-        "status": "Holat"
+        "status": "Holat",
+        "priorityShort": "P"
       },
       "statuses": {
         "new": "Yangi",
@@ -3697,10 +3697,13 @@
       "saveFilter": "Saqlaş",
       "done": {
         "filterSaved": "Rõyxat saqlandi",
-        "queue_done": "Navbatda boşqa murojaat yõq"
+        "queue_done": "Navbatda boşqa murojaat yõq",
+        "filterRenamed": "Rõyxat nomi õzgartirildi",
+        "filterDeleted": "Rõyxat õçirildi"
       },
       "errors": {
-        "filterInvalid": "Rõyxatga nom bering: 1 dan 80 belgigaça."
+        "filterInvalid": "Rõyxatga nom bering: 1 dan 80 belgigaça.",
+        "filterMissing": "Rõyxat topilmadi: faqat õz rõyxatingiz nomini õzgartiriş va õçiriş mumkin."
       },
       "bulk": {
         "title": "Tanlanganlar bilan amallar",
@@ -3719,14 +3722,24 @@
         "select": "{number} ni tanlaş",
         "selectColumn": "Tanlaş",
         "problem": "Muammo raqami",
-        "selected": "Tanlangan murojaatlar: {count}"
+        "selected": "Tanlangan murojaatlar: {count}, jami {total}",
+        "selectPage": "Sahifadagi hammasini tanlaş",
+        "selectAllButton": "Hammasini tanlaş",
+        "clearButton": "Tanlovni bekor qiliş",
+        "confirm": {
+          "title": "Tanlanganlar takroriy sifatida yopilsinmi?",
+          "text": "Murojaatlar asosiysining takroriysi sifatida yopiladi, mijozlar unga havolani kõradi. Tanlangan: {count}.",
+          "confirm": "Takroriy sifatida yopiş",
+          "cancel": "Bekor qiliş"
+        }
       },
       "thanks": {
         "link": "Murojaatni oçmaganlar",
         "title": "Murojaatni oçmaganlar",
         "intro": "Hal qilingan murojaatlarga mijozlarning minnatdorçilik deb tanilgan javoblari: murojaat hal qilingan holda qoldi. \"Rahmat\" ortida yangi savol yõqligini tekşiring.",
         "emptyTitle": "Bunday javoblar yõq",
-        "emptyText": "Bu yerda murojaatni qayta oçmagan mijoz minnatdorçiliklari paydo bõladi."
+        "emptyText": "Bu yerda murojaatni qayta oçmagan mijoz minnatdorçiliklari paydo bõladi.",
+        "hint": "Hal qilingandan keyingi mijoz minnatdorçiligi: murojaat hal qilingan holda qoldi"
       },
       "preview": {
         "label": "Rõyxat yonidagi murojaat",
@@ -3799,7 +3812,10 @@
         "channel": "Kanal",
         "any": "Istalgan",
         "me": "Meniki",
-        "none": "Ijroçisiz"
+        "none": "Ijroçisiz",
+        "org": "Taşkilot",
+        "orgSearch": "Nomi yoki STIR",
+        "orgClear": "{name} taşkilotini olib taşlaş"
       },
       "counters": {
         "label": "Murojaatlar holat bõyiça",
@@ -3812,7 +3828,16 @@
         "unassigned": "Ijroçisiz: {count}"
       },
       "emptyFiltered": "Tanlangan saralaş bõyiça murojaat yõq. Filtrlarni tozalang yoki boşqa qiymatlarni tanlang.",
-      "closeRequested": "Yopişni sõraydi"
+      "closeRequested": "Yopişni sõraydi",
+      "orgResults": "Taşkilotni tanlang",
+      "orgNotFound": "Taşkilotlar topilmadi. Nomi yoki STIRni aniqlaştiring.",
+      "edit": "Õzgartiriş",
+      "renameAction": "Nomini õzgartiriş",
+      "deleteConfirm": {
+        "title": "\"{name}\" rõyxati õçirilsinmi?",
+        "text": "Rõyxat sizda va uni umumiy sifatida kõradiganlarda yõqoladi. Murojaatlar õzgarmaydi.",
+        "cancel": "Bekor qiliş"
+      }
     },
     "ticket": {
       "files": "Fayllar",
@@ -3952,7 +3977,8 @@
         "details": "Ma'lumotlar",
         "hints": "Maslahatlar",
         "links": "Boğlanişlar",
-        "hintsEmpty": "Bu murojaat bõyiça hozirça maslahat yõq."
+        "hintsEmpty": "Bu murojaat bõyiça hozirça maslahat yõq.",
+        "development": "Işlab çiqiş"
       },
       "clientTitle": "Mijoz",
       "inn": "STIR {inn}",
@@ -4459,13 +4485,16 @@
         "version": "Smartup versiyasi",
         "platform": "Platforma",
         "errorCode": "Xato kodi",
-        "errorText": "Xato matni"
+        "errorText": "Xato matni",
+        "errorSignature": "Xato imzosi"
       },
       "closeRequest": {
         "text": "Mijoz murojaatni yopişni sõraydi ({time}).",
         "close": "Mijoz sõrovi bilan yopiş"
       },
-      "doneLate": "{time} da keçikib berildi"
+      "doneLate": "{time} da keçikib berildi",
+      "contextTitle": "Kontekst",
+      "contextEmpty": "Smartup'dan kontekst kelmagan."
     },
     "playbooks": {
       "title": "Birinçi liniya yõriqnomalari",
@@ -4508,7 +4537,7 @@
       "open": "Mijoz nomidan murojaat",
       "title": "Mijoz nomidan murojaat",
       "intro": "Qõnğiroqdan keyin mijoz taşkilotini toping va a'zo nomidan murojaat oçing. Mijoz uni xodim yaratganini kõradi.",
-      "orgSearch": "Taşkilot: nomi yoki STIR",
+      "orgSearch": "Taşkilot yoki a'zo",
       "find": "Topiş",
       "notFound": "Taşkilotlar topilmadi.",
       "orgResults": "Topilgan taşkilotlar",
@@ -4547,7 +4576,14 @@
         "email_direct": "Xodimga xat",
         "jira": "Jira",
         "other": "Boşqa"
-      }
+      },
+      "orgSearchHint": "Nomi, STIR, a'zoning ismi yoki telefoni",
+      "authorSearch": "A'zoni qidiriş",
+      "authorChoose": "A'zoni tanlang",
+      "authorRequired": "Murojaat kim nomidan ekanini tanlang.",
+      "authorFound": "Topildi: {count}",
+      "required": "majburiy",
+      "more": "Batafsil"
     },
     "keys": {
       "palette": {
@@ -6895,8 +6931,10 @@
         "restoreLocked": "Bu tildagi qoralamani boşqa xodim tahrirlamoqda: versiyani hozir qaytarib bõlmaydi.",
         "lost": "Qoralamani endi {name} tahrirlamoqda, şuning uçun muharrir faqat õqiş uçun oçiq. Serverga yetib bormagan tahrirlar faqat şu brauzerda saqlangan: qoralamani topşirişni sõrang va ularni kõçiring.",
         "forceRelease": "Qulfni olib taşlaş",
-        "forceConfirm": "{name} qulfini olib taşlaysizmi? Serverga yetib bormagan tahrirlar faqat uning brauzerida qoladi.",
-        "released": "Qoralama qulfini {name} olib taşladi, şuning uçun muharrir faqat õqiş uçun oçiq. Serverga yetib bormagan tahrirlar faqat şu brauzerda saqlangan: davom etiş uçun sahifani yangilang."
+        "released": "Qoralama qulfini {name} olib taşladi, şuning uçun muharrir faqat õqiş uçun oçiq. Serverga yetib bormagan tahrirlar faqat şu brauzerda saqlangan: davom etiş uçun sahifani yangilang.",
+        "forceTitle": "{name} qulfini olib taşlaysizmi?",
+        "forceText": "Serverga yetib bormagan tahrirlar faqat uning brauzerida qoladi.",
+        "forceCancel": "Bekor qiliş"
       },
       "blocks": {
         "codeBlock": "Xato matni yoki kod",
@@ -7574,7 +7612,8 @@
           "imports": "Materiallarni import qiliş",
           "links": "Havolalarni tekşiriş"
         }
-      }
+      },
+      "number": "№{number}"
     },
     "account": {
       "telegram": {

@@ -1,10 +1,11 @@
 import { getTranslations } from 'next-intl/server';
-import { Button } from '@/ui/components/button';
+
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { addDomainAction, removeDomainAction } from './actions';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Домены почты организации (FR-EM-06, решение 15 вехи M4). Видят все сотрудники-люди, меняют Customer Care и администратор.
 
 export async function EmailDomains({ orgId, domains, canManage }: { orgId: string; domains: string[]; canManage: boolean }) {
@@ -27,9 +28,9 @@ export async function EmailDomains({ orgId, domains, canManage }: { orgId: strin
                   <form action={removeDomainAction}>
                     <input type="hidden" name="orgId" value={orgId} />
                     <input type="hidden" name="domain" value={domain} />
-                    <Button type="submit" variant="ghost" size="small">
+                    <SubmitButton variant="ghost" size="small">
                       {t('remove')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 )}
               </li>
@@ -43,9 +44,9 @@ export async function EmailDomains({ orgId, domains, canManage }: { orgId: strin
               <Label htmlFor="org-domain">{t('label')}</Label>
               <Input id="org-domain" name="domain" maxLength={253} autoComplete="off" />
             </div>
-            <Button type="submit" variant="secondary">
+            <SubmitButton variant="secondary">
               {t('add')}
-            </Button>
+            </SubmitButton>
           </form>
         )}
       </CardContent>

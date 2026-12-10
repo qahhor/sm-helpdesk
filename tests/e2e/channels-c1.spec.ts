@@ -110,7 +110,7 @@ test('SC1: привязка кодом, текст и фото, влияние �
   const reply = `Перезапустите службу печати ${Date.now()}`;
   await form.getByLabel('Текст ответа', { exact: true }).fill(reply);
   await form.getByRole('button', { name: 'Отправить', exact: true }).click();
-  await expect(page).toHaveURL(/done=sent/);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   await expect.poll(async () => (await botTexts(telegramId)).some((t) => t.startsWith(reply)), { timeout: 20_000 }).toBe(true);
 
   // Клиент видит ответ в портале.

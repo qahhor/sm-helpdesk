@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -29,7 +29,8 @@ vi.mock('@/modules/hdt/api', () => {
   };
 });
 
-const { canTakeTicket, primaryTicketAction, statusMenuTransitions, SIDE_SECTIONS, SIDE_BLOCKS } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/ticket-layout');
+const { canTakeTicket, primaryTicketAction, statusMenuTransitions, SIDE_SECTIONS, SIDE_BLOCKS, ticketContextLines, sideSectionKey } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/ticket-layout');
+const { solutionInsertText } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/insert-text');
 const { saveTicketFieldAction } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/field-actions');
 const { AutoSaveSelect } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/AutoSaveSelect');
 const { PriorityField } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/PriorityField');
@@ -81,15 +82,78 @@ test('у обновления по потоку и поля ответа раз�
 
 // --- Правая колонка ---
 
-test('правая колонка: три раздела по плану, "Сведения" открыты по умолчанию, каждый прежний блок ровно один раз', () => {
-  expect(SIDE_SECTIONS.map((s: { id: string }) => s.id)).toEqual(['details', 'hints', 'links']);
-  expect(SIDE_SECTIONS[0]).toMatchObject({ id: 'details', defaultOpen: true, blocks: ['client', 'sla', 'work'] });
-  expect(SIDE_SECTIONS[1].blocks).toEqual(['ai', 'relatedSolutions', 'similar', 'knownProblem', 'codeKnowledge']);
-  expect(SIDE_SECTIONS[2].blocks).toEqual(['tags', 'devTask', 'solution', 'knowledgeMark']);
+test('правая колонка по макету 8.4 (UX8, Р-2): "Сведения", "Подсказки", "Связи", "Разработка", все открыты, каждый блок один раз', () => {
+  expect(SIDE_SECTIONS.map((s: { id: string }) => s.id)).toEqual(['details', 'hints', 'links', 'development']);
+  // Клиент, сроки и контекст первыми: первая линия смотрит на них до остального (макет 8.4).
+  expect(SIDE_SECTIONS[0].blocks).toEqual(['client', 'sla', 'context', 'work']);
+  // Похожие и связанные решения первыми, затем подсказка Теза и известная проблема.
+  expect(SIDE_SECTIONS[1].blocks).toEqual(['similar', 'relatedSolutions', 'ai', 'knownProblem']);
+  expect(SIDE_SECTIONS[2].blocks).toEqual(['tags', 'solution', 'knowledgeMark']);
+  // "Разработка" в конце: задача разработки и знания из кода.
+  expect(SIDE_SECTIONS[3].blocks).toEqual(['devTask', 'codeKnowledge']);
+  // Раскрытие по умолчанию не меняется (решение 0300): все разделы открыты.
+  expect(SIDE_SECTIONS.every((s: { defaultOpen: boolean }) => s.defaultOpen)).toBe(true);
   const all = SIDE_SECTIONS.flatMap((s: { blocks: readonly string[] }) => s.blocks);
-  // 12 блоков прежней колонки ("Действия" ушли в шапку и поля "Работы"), ни один не потерян и не повторён.
+  // 12 прежних блоков и новый "Контекст": ни один не потерян и не повторён.
   expect([...all].sort()).toEqual([...SIDE_BLOCKS].sort());
-  expect(new Set(all).size).toBe(12);
+  expect(new Set(all).size).toBe(13);
+  expect(sideSectionKey('development')).toBe('hub:ticket-side:development');
+});
+
+test('блок "Контекст": поля Smartup в порядке показа и сигнатура ошибки, пустые и не строки не показываются', () => {
+  const lines = ticketContextLines({
+    context: { errorText: 'ORA-20001: нет остатка', platform: 'Web', version: '5.12', moduleCode: 'anor.warehouse', screen: 'Накладная', errorCode: 'ORA-20001', extra: 'не показывается' },
+    errorSignature: 'warehouse:ora-20001',
+  });
+  expect(lines).toEqual([
+    ['moduleCode', 'anor.warehouse'],
+    ['screen', 'Накладная'],
+    ['version', '5.12'],
+    ['platform', 'Web'],
+    ['errorCode', 'ORA-20001'],
+    ['errorText', 'ORA-20001: нет остатка'],
+    ['errorSignature', 'warehouse:ora-20001'],
+  ]);
+  expect(ticketContextLines({ context: { version: '  ', platform: 7, screen: null }, errorSignature: null })).toEqual([]);
+  expect(ticketContextLines({ context: null, errorSignature: null })).toEqual([]);
+  expect(ticketContextLines({ context: 'строка', errorSignature: ' ' })).toEqual([]);
+  // Сигнатура, совпавшая с кодом ошибки, не повторяется второй строкой.
+  expect(ticketContextLines({ context: { errorCode: 'ORA-20001' }, errorSignature: 'ORA-20001' })).toEqual([['errorCode', 'ORA-20001']]);
+  expect(ticketContextLines({ context: {}, errorSignature: 'sig-1' })).toEqual([['errorSignature', 'sig-1']]);
+});
+
+test('страница: поля контекста только в блоке "Контекст", в "Работе" их больше нет', () => {
+  const source = readFileSync(join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx'), 'utf8');
+  const work = source.slice(source.indexOf('work: ('), source.indexOf('// Боковые блоки берут'));
+  expect(work).not.toContain('contextLabels');
+  expect(work).not.toContain('data-context');
+  const context = source.slice(source.indexOf('context: ('), source.indexOf('work: ('));
+  expect(context).toContain('ticketContextLines(');
+  expect(context).toContain('data-context=');
+});
+
+// --- Вставка решения в ответ (UX8, Р-14) ---
+
+test('вставка решения: заголовок опубликованной версии и ссылка отдельной строкой, без шагов', () => {
+  expect(solutionInsertText('Накладная не проводится', 'https://hub.example/ru/help/a/12-nakladnaya')).toBe('Накладная не проводится\nhttps://hub.example/ru/help/a/12-nakladnaya');
+  // Пробелы по краям заголовка не попадают в ответ; пустой заголовок даёт только ссылку.
+  expect(solutionInsertText('  Касса  ', 'https://hub.example/ru/help/a/3-kassa')).toBe('Касса\nhttps://hub.example/ru/help/a/3-kassa');
+  expect(solutionInsertText('', 'https://hub.example/ru/help/a/3-kassa')).toBe('https://hub.example/ru/help/a/3-kassa');
+});
+
+test('связанные решения передают во вставку заголовок статьи из поиска, а не только адрес', () => {
+  const source = readFileSync(join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]/RelatedSolutions.tsx'), 'utf8');
+  expect(source).toMatch(/solutionInsertText\(item\.title,/);
+});
+
+// --- Кнопки отправки (UX8, Р-5) ---
+
+test('на странице обращения нет обычных кнопок отправки: только SubmitButton (блокировка и aria-busy)', () => {
+  const dir = join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]');
+  const plain = readdirSync(dir)
+    .filter((file) => file.endsWith('.tsx'))
+    .flatMap((file) => [...readFileSync(join(dir, file), 'utf8').matchAll(/<(Button|button)\b[^>]*?type="submit"/g)].map(() => file));
+  expect(plain).toEqual([]);
 });
 
 test('раздел сворачивается без скриптов (details), заголовок раздела h2 в строке сворачивания', () => {

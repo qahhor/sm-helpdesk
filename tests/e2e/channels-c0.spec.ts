@@ -65,7 +65,7 @@ test('C0: сообщение из канала становится обраще
   const reply = `Перезапустите службу печати ${Date.now()}`;
   await form.getByLabel('Текст ответа', { exact: true }).fill(reply);
   await form.getByRole('button', { name: 'Отправить', exact: true }).click();
-  await expect(page).toHaveURL(/done=sent/);
+  await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   const delivery = main(page).locator('[data-delivery]').last();
   await expect(delivery).toBeVisible();
 

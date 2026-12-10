@@ -17,6 +17,7 @@ import { TYPING_EVENT } from './PresenceBar';
 import { type PickerTemplate, TemplatePicker } from './TemplatePicker';
 import { useHotkey } from '@/ui/hotkeys/bus';
 import { type BeforeRefreshDetail, LIVE_BEFORE_REFRESH } from '@/ui/realtime/live';
+import { SubmitButton } from '@/ui/components/SubmitButton';
 
 // Поле ответа агента (FR-AG-03, 8.4): ответ клиенту или внутренняя заметка. Режимы различаются цветом токена,
 // подписью поля и текстом кнопки. Черновик на сервере через секунду после ввода и при уходе со страницы
@@ -340,12 +341,12 @@ export function Composer({ number, version, draft, accept, maxFiles, templates, 
             {labels.draftSaved}
           </span>
         )}
-        <Button ref={nextRef} type="submit" name="next" value="1" variant="secondary" disabled={pending || uploading}>
+        <SubmitButton ref={nextRef} name="next" value="1" variant="secondary" disabled={pending || uploading}>
           {internal ? labels.saveNoteNext : labels.sendNext}
-        </Button>
-        <Button type="submit" disabled={pending || uploading}>
+        </SubmitButton>
+        <SubmitButton disabled={pending || uploading}>
           {internal ? labels.saveNote : labels.send}
-        </Button>
+        </SubmitButton>
       </div>
     </form>
   );

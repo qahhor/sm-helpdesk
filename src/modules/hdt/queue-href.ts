@@ -7,11 +7,16 @@ import { PRIORITIES, type Priority, TICKET_SOURCES, TICKET_STATUSES, type Ticket
 // (итоговая проверка волны 1, замечание F2).
 
 /**
- * Отбор очереди (UX-A-09; решение 0296, п. 11; решение 0303): приоритет, статус, исполнитель и канал. Исполнитель:
- * "me" (сам сотрудник, берётся из актора), "none" (без исполнителя) или идентификатор сотрудника.
+ * Отбор очереди (UX-A-09; решение 0296, п. 11; решение 0303): приоритет, статус, исполнитель, канал и организация (план
+ * UX8, решение 4). Исполнитель: "me" (сам сотрудник, берётся из актора), "none" (без исполнителя) или идентификатор
+ * сотрудника. Организация только сужает то, что сотрудник и так видит под RLS: это отбор, а не чья-то идентичность.
  */
-export type QueueFilters = { priority?: Priority; status?: TicketStatus; assignee?: string; channel?: TicketSource };
-export const QUEUE_FILTERS = ['priority', 'status', 'assignee', 'channel'] as const satisfies readonly (keyof QueueFilters)[];
+export type QueueFilters = { priority?: Priority; status?: TicketStatus; assignee?: string; channel?: TicketSource; org?: string };
+export const QUEUE_FILTERS = ['priority', 'status', 'assignee', 'channel', 'org'] as const satisfies readonly (keyof QueueFilters)[];
+
+/** Поля сохранённого списка (FR-AG-14; план UX8, решение 4): очередь, сортировка, поиск, тег и весь отбор. */
+export const SAVED_QUERY_KEYS = ['queue', 'sort', 'q', 'tag', ...QUEUE_FILTERS] as const;
+export type SavedQueryLike = Partial<Record<(typeof SAVED_QUERY_KEYS)[number], string>>;
 
 /** Где сотрудник сейчас. sortChosen: сортировка задана в адресе им самим, а не взята по умолчанию. */
 export type QueueLocation = { queue: QueueKey; sort: QueueSort; sortChosen: boolean; q?: string; tag?: string } & QueueFilters;
@@ -22,6 +27,7 @@ export const defaultQueueSort = (queue: QueueKey): QueueSort => (queue === 'all'
 
 const AFTER = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TAG = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const ORG = TAG;
 const ASSIGNEE = /^(?:me|none|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 type QueueSearch = Partial<Record<'queue' | 'sort' | 'q' | 'tag' | 'page' | 'after' | (typeof QUEUE_FILTERS)[number], unknown>>;
@@ -38,11 +44,12 @@ export function readQueueLocation(params: QueueSearch, fallback: QueueKey = 'new
   const status = TICKET_STATUSES.find((value) => value === params.status);
   const assignee = typeof params.assignee === 'string' && ASSIGNEE.test(params.assignee) ? params.assignee : undefined;
   const channel = TICKET_SOURCES.find((value) => value === params.channel);
+  const org = typeof params.org === 'string' && ORG.test(params.org) ? params.org : undefined;
   const requestedPage = typeof params.page === 'string' ? Number(params.page) : 1;
   const page = Number.isInteger(requestedPage) ? Math.max(1, Math.min(1000, requestedPage)) : 1;
   const cursor = typeof params.after === 'string' ? params.after : '';
   const after = sort === 'updated' && AFTER.test(cursor) && !Number.isNaN(Date.parse(`${cursor.slice(0, 23)}Z`)) ? cursor : undefined;
-  return { queue, sort, sortChosen: Boolean(chosen), q, tag, priority, status, assignee, channel, page, after };
+  return { queue, sort, sortChosen: Boolean(chosen), q, tag, priority, status, assignee, channel, org, page, after };
 }
 
 /** Задан ли отбор: тег или любой из отборов очереди. По нему страница предлагает "Сбросить фильтры". */
@@ -63,6 +70,23 @@ export function searchAllHref(current: QueueLocation): string | null {
   // "Все" она идёт без индекса (аудит 06.12.2026, П8). Выбранная другая сортировка сохраняется.
   const sort = current.sort === defaultQueueSort(current.queue) ? defaultQueueSort('all') : current.sort;
   return `${queueHref({ ...current, sortChosen: false }, { queue: 'all', sort, tag: undefined })}&from=${current.queue}`;
+}
+
+/**
+ * Адрес сохранённого списка: своя очередь, сортировка, поиск, тег и отбор (решение 0303; план UX8, решение 4). Значения
+ * читаются той же проверкой, что и адрес страницы: неверное значение в старой записи просто не применяется,
+ * неизвестная очередь открывается как "Все". Отбор текущего адреса в список не переносится.
+ */
+export function savedQueueHref(current: QueueLocation, query: SavedQueryLike): string {
+  const saved = readQueueLocation(query, 'all');
+  return queueHref(current, {
+    queue: saved.queue,
+    sort: saved.sort,
+    q: saved.q,
+    tag: saved.tag,
+    ...(Object.fromEntries(QUEUE_FILTERS.map((key) => [key, saved[key]])) as QueueFilters),
+    page: 1,
+  });
 }
 
 export function queueReturnHref(search: QueueSearch): string {

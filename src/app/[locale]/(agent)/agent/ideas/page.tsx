@@ -11,7 +11,7 @@ import { type StaffIdeaListRow, staffIdeaList } from '@/modules/hdi/api/staff';
 import { listActiveModules } from '@/modules/hdr/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { firstParam } from '@/lib/search-params';
-import { Button } from '@/ui/components/button';
+
 import { Table, TableFrame, Td, Th, THead, Tr } from '@/ui/components/DataTable';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { Input } from '@/ui/components/input';
@@ -23,6 +23,7 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { IDEA_STATUS_TONE } from '../../../idea-status';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 export const generateMetadata = localizedTitle('agent.ideas.title');
 
 // Идеи на рабочем месте (ТЗ 8.11, FR-IDEA-15; план M7, задача 6), образец "Список": вкладки "Модерация" (от старых к
@@ -124,9 +125,9 @@ export default async function AgentIdeasPage({ searchParams }: { searchParams: P
                     <Input id="ideas-org" name="org" maxLength={BOARD_QUERY_MAX} defaultValue={org} />
                   </div>
                   <div className="flex items-center gap-3 self-end">
-                    <Button type="submit" variant="secondary">
+                    <SubmitButton variant="secondary">
                       {s('filters.apply')}
-                    </Button>
+                    </SubmitButton>
                     {filtered && (
                       <Link href="/agent/ideas?tab=all" className="text-sm text-link underline-offset-2 hover:underline">
                         {c('list.resetFilters')}

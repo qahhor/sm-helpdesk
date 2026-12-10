@@ -6,7 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { HUMAN_STAFF_ROLES, listStaff, listStaffInvitations, requireStaffActor, ROLE_MATRIX, type RoleAccess, type StaffRow } from '@/modules/hdu/api';
 import { CollapsibleSection } from '@/ui/components/CollapsibleSection';
 import { Alert } from '@/ui/components/alert';
-import { Button, buttonVariants } from '@/ui/components/button';
+import { buttonVariants } from '@/ui/components/button';
 import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
@@ -21,6 +21,7 @@ import { firstParam } from '@/lib/search-params';
 import { Select } from '@/ui/components/select';
 import { Input } from '@/ui/components/input';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const recordRow = 'grid min-w-0 gap-2 border-b border-border p-4 last:border-b-0 laptop:table-row laptop:h-row';
 function RecordCell({ label, children }: { label?: string; children: ReactNode }) {
@@ -75,9 +76,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
       {Object.entries(params).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <Button type="submit" variant="secondary" size="small">
+      <SubmitButton variant="secondary" size="small">
         {label}
-      </Button>
+      </SubmitButton>
     </form>
   );
 
@@ -143,9 +144,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
               <div className="flex flex-wrap gap-2">
                 <form action={revokeInvitationAction}>
                   <input type="hidden" name="invitationId" value={revoking.invitationId} />
-                  <Button type="submit" variant="danger">
+                  <SubmitButton variant="danger">
                     {ts('confirmRevoke')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 {cancel}
               </div>
@@ -164,9 +165,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                 <form action={confirm === 'block' ? setStaffStateAction : resetStaffAction}>
                   <input type="hidden" name="userId" value={selected.userId} />
                   {confirm === 'block' && <input type="hidden" name="state" value="passive" />}
-                  <Button type="submit" variant="danger">
+                  <SubmitButton variant="danger">
                     {ts(confirm === 'block' ? 'confirmBlock' : 'confirmReset')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 {cancel}
               </div>
@@ -186,9 +187,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   <input type="hidden" name="role" value={confirmRole} />
                   {firstParam(query.lead) === '1' && <input type="hidden" name="isLead" value="on" />}
                   <input type="hidden" name="confirmed" value="1" />
-                  <Button type="submit" variant="danger">
+                  <SubmitButton variant="danger">
                     {ts('confirmRole')}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 {cancel}
               </div>
@@ -226,9 +227,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   <input type="checkbox" name="isLead" defaultChecked={selected.isLead} className="size-5 shrink-0 accent-primary" />
                   {ts('isLead')}
                 </label>
-                <Button type="submit" className="self-start">
+                <SubmitButton className="self-start">
                   {ts('save')}
-                </Button>
+                </SubmitButton>
               </form>
               {/* Предел одновременных живых чатов (веха C3): тем, кто выходит на линию чата. */}
               {selected.role !== 'product' && (
@@ -246,9 +247,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                       className="w-24"
                     />
                   </div>
-                  <Button type="submit" variant="secondary" size="small">
+                  <SubmitButton variant="secondary" size="small">
                     {ts('maxChatsSave')}
-                  </Button>
+                  </SubmitButton>
                 </form>
               )}
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
@@ -258,9 +259,9 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                   <form action={setStaffStateAction}>
                     <input type="hidden" name="userId" value={selected.userId} />
                     <input type="hidden" name="state" value="active" />
-                    <Button type="submit" variant="secondary" size="small">
+                    <SubmitButton variant="secondary" size="small">
                       {ts('unblock')}
-                    </Button>
+                    </SubmitButton>
                   </form>
                 )}
                 {openWith(selected, { confirm: 'reset' }, ts('reset'))}
@@ -382,15 +383,15 @@ export default async function StaffSettingsPage({ searchParams }: PageProps<'/[l
                       <div data-invitation-actions="" className="flex flex-wrap gap-2 laptop:justify-end">
                         <form action={resendInvitationAction}>
                           <input type="hidden" name="invitationId" value={invitation.invitationId} />
-                          <Button type="submit" variant="secondary" size="small" aria-label={ts('resendFor', { email: invitation.email })}>
+                          <SubmitButton variant="secondary" size="small" aria-label={ts('resendFor', { email: invitation.email })}>
                             {ts('resend')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                         <form method="get">
                           <input type="hidden" name="revoke" value={invitation.invitationId} />
-                          <Button type="submit" variant="ghost" size="small" aria-label={ts('revokeFor', { email: invitation.email })}>
+                          <SubmitButton variant="ghost" size="small" aria-label={ts('revokeFor', { email: invitation.email })}>
                             {ts('revoke')}
-                          </Button>
+                          </SubmitButton>
                         </form>
                       </div>
                     </RecordCell>

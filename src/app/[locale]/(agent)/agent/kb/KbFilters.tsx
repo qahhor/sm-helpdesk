@@ -1,8 +1,9 @@
-import { Button } from '@/ui/components/button';
+
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 
+import { SubmitButton } from '@/ui/components/SubmitButton';
 // Фильтры списка статей /agent/kb (веха K1, задача 9; ТЗ 18.9): обычная форма GET, работает и без скриптов. Значения
 // проверяет страница и ещё раз схема модуля hdk; раздел другого пространства фильтр просто не найдёт. Веха K2:
 // флажок "Требуют проверки" (пометка актуальности, KB-21). U1-5 (решение 0305): одна строка на широком экране (поиск,
@@ -72,9 +73,9 @@ export function KbFilters({
           </Select>
         </div>
         <Choice id="kb-type" name="type" label={labels.type} any={labels.any} value={values.type} options={types} />
-        <Button type="submit" variant="secondary">
+        <SubmitButton variant="secondary">
           {labels.apply}
-        </Button>
+        </SubmitButton>
       </div>
       <details className="group" open={moreSet}>
         <summary className="inline-flex min-h-control-small cursor-pointer items-center text-sm font-medium text-link">{labels.more}</summary>

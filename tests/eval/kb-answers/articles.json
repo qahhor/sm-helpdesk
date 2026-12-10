@@ -15,10 +15,11 @@
   "locale": "ru",
   "audience": "clients",
   "title": "Как оформить возврат товара от покупателя",
-  "text": "Возврат товара от покупателя оформляется документом Возврат от клиента.",
+  "text": "Возврат товара от покупателя оформляется документом Возврат от клиента в разделе Продажи.",
   "steps": [
    "Откройте раздел Продажи и выберите Возврат от клиента.",
-   "Укажите товар, количество и проведите документ."
+   "Укажите клиента, товар и количество.",
+   "Проведите документ."
   ]
  },
  {
@@ -26,32 +27,452 @@
   "locale": "ru",
   "audience": "clients",
   "title": "Как изменить цену товара в прайс-листе",
-  "text": "Цена товара меняется в прайс-листе, новая цена действует с даты документа.",
+  "text": "Цена товара меняется документом Установка цен, новая цена действует с даты документа.",
   "steps": [
    "Откройте раздел Цены и выберите прайс-лист.",
-   "Измените цену товара и сохраните документ."
+   "Создайте документ Установка цен и укажите новую цену товара.",
+   "Проведите документ."
+  ]
+ },
+ {
+  "ref": "order-create",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как создать заказ клиента",
+  "text": "Заказ клиента создаётся в разделе Заказы, после подтверждения по нему собирают и отгружают товар.",
+  "steps": [
+   "Откройте раздел Заказы и нажмите Создать.",
+   "Выберите клиента, склад и добавьте товары.",
+   "Сохраните заказ и нажмите Подтвердить."
+  ]
+ },
+ {
+  "ref": "stock-balance",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как посмотреть остатки товара на складе",
+  "text": "Остатки товара показывает отчёт Остатки на складах в разделе Склад.",
+  "steps": [
+   "Откройте раздел Склад и выберите отчёт Остатки на складах.",
+   "Укажите склад и дату, нажмите Сформировать."
+  ]
+ },
+ {
+  "ref": "inventory",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как провести инвентаризацию склада",
+  "text": "Инвентаризация сравнивает фактическое количество товара с учётным и списывает или приходует разницу.",
+  "steps": [
+   "Откройте раздел Склад и создайте документ Инвентаризация.",
+   "Нажмите Заполнить остатками и введите фактическое количество.",
+   "Проведите документ: недостача спишется, излишек оприходуется."
+  ]
+ },
+ {
+  "ref": "transfer",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как переместить товар между складами",
+  "text": "Товар между складами перемещается документом Перемещение.",
+  "steps": [
+   "Откройте раздел Склад и создайте документ Перемещение.",
+   "Укажите склад-отправитель, склад-получатель и товары.",
+   "Проведите документ."
+  ]
+ },
+ {
+  "ref": "receipt",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как оформить поступление товара от поставщика",
+  "text": "Поступление товара от поставщика оформляется документом Приход в разделе Закупки.",
+  "steps": [
+   "Откройте раздел Закупки и создайте документ Приход.",
+   "Укажите поставщика, склад, товары, количество и цену.",
+   "Проведите документ, товар появится в остатках."
+  ]
+ },
+ {
+  "ref": "user-add",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как добавить пользователя и выдать ему роль",
+  "text": "Нового пользователя добавляет администратор компании в разделе Администрирование.",
+  "steps": [
+   "Откройте Администрирование и выберите Пользователи.",
+   "Нажмите Добавить, укажите имя, логин и телефон.",
+   "Выберите роль и филиал, сохраните."
+  ]
+ },
+ {
+  "ref": "password-reset",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как восстановить пароль",
+  "text": "Если вы забыли пароль, его можно восстановить на странице входа по номеру телефона.",
+  "steps": [
+   "На странице входа нажмите Забыли пароль.",
+   "Введите номер телефона и код из SMS.",
+   "Задайте новый пароль."
+  ]
+ },
+ {
+  "ref": "discount",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как настроить скидку для клиента",
+  "text": "Постоянная скидка клиента задаётся в карточке клиента и применяется в заказах автоматически.",
+  "steps": [
+   "Откройте карточку клиента в разделе Клиенты.",
+   "На вкладке Условия укажите процент скидки.",
+   "Сохраните карточку."
+  ]
+ },
+ {
+  "ref": "report-sales",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как сформировать отчёт по продажам за период",
+  "text": "Отчёт Продажи за период показывает выручку и количество по товарам, клиентам и агентам.",
+  "steps": [
+   "Откройте раздел Отчёты и выберите Продажи за период.",
+   "Укажите даты и группировку.",
+   "Нажмите Сформировать, при необходимости выгрузите в Excel."
+  ]
+ },
+ {
+  "ref": "debt",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как посмотреть задолженность клиента",
+  "text": "Долг клиента и движение расчётов показывает акт сверки в карточке клиента.",
+  "steps": [
+   "Откройте карточку клиента.",
+   "Нажмите Акт сверки и укажите период.",
+   "Сформируйте акт, его можно распечатать."
+  ]
+ },
+ {
+  "ref": "payment",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как принять оплату от клиента",
+  "text": "Оплата от клиента вносится документом Поступление оплаты и уменьшает долг клиента.",
+  "steps": [
+   "Откройте раздел Финансы и создайте Поступление оплаты.",
+   "Выберите клиента, кассу или счёт и сумму.",
+   "Проведите документ."
+  ]
+ },
+ {
+  "ref": "print-invoice",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как распечатать накладную",
+  "text": "Накладную печатают из проведённого документа продажи кнопкой Печать.",
+  "steps": [
+   "Откройте документ продажи.",
+   "Нажмите Печать и выберите форму Накладная.",
+   "Отправьте на принтер или сохраните в PDF."
+  ]
+ },
+ {
+  "ref": "price-tags",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как напечатать ценники и штрихкоды",
+  "text": "Ценники и этикетки со штрихкодом печатаются из списка товаров.",
+  "steps": [
+   "Откройте раздел Товары и отметьте нужные товары.",
+   "Нажмите Печать ценников и выберите шаблон.",
+   "Укажите количество копий и напечатайте."
+  ]
+ },
+ {
+  "ref": "mobile-sync",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Почему заказы агента не приходят из мобильного приложения",
+  "text": "Заказы торгового агента попадают в систему после синхронизации мобильного приложения.",
+  "steps": [
+   "Проверьте, что на телефоне есть интернет.",
+   "В мобильном приложении откройте меню и нажмите Синхронизация.",
+   "Дождитесь сообщения об успешной отправке."
+  ]
+ },
+ {
+  "ref": "route",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как назначить маршрут торговому агенту",
+  "text": "Маршрут задаёт, каких клиентов агент посещает в каждый день недели.",
+  "steps": [
+   "Откройте раздел Агенты и выберите агента.",
+   "На вкладке Маршрут добавьте клиентов по дням недели.",
+   "Сохраните маршрут, он придёт в приложение после синхронизации."
+  ]
+ },
+ {
+  "ref": "excel-import",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как загрузить товары из Excel",
+  "text": "Список товаров можно загрузить из файла Excel по шаблону.",
+  "steps": [
+   "Откройте раздел Товары и нажмите Импорт.",
+   "Скачайте шаблон и заполните его.",
+   "Загрузите файл и проверьте результат перед сохранением."
+  ]
+ },
+ {
+  "ref": "unpost",
+  "locale": "ru",
+  "audience": "clients",
+  "title": "Как отменить проведение документа",
+  "text": "Ошибочный проведённый документ можно распровести и исправить, если период не закрыт.",
+  "steps": [
+   "Откройте документ.",
+   "Нажмите Отменить проведение.",
+   "Исправьте документ и проведите его снова."
   ]
  },
  {
   "ref": "shift-close-uz",
   "locale": "uz",
   "audience": "clients",
-  "title": "Kassa smenasini qanday yopish mumkin",
-  "text": "Kassa smenasi ish kuni oxirida Kassa bo'limida yopiladi.",
+  "title": "Kassa smenasini qanday yopiş mumkin",
+  "text": "Kassa smenasi iş kuni oxirida Kassa bõlimida yopiladi.",
   "steps": [
-   "Kassa bo'limini oching.",
-   "Smenani yopish tugmasini bosing va tasdiqlang."
+   "Kassa bõlimini oçing.",
+   "Smenani yopiş tugmasini bosing va tasdiqlang."
   ]
  },
  {
   "ref": "goods-return-uz",
   "locale": "uz",
   "audience": "clients",
-  "title": "Xaridordan tovar qaytarishni qanday rasmiylashtirish",
-  "text": "Xaridordan tovar qaytarish Mijozdan qaytarish hujjati bilan rasmiylashtiriladi.",
+  "title": "Xaridordan tovar qaytarişni qanday rasmiylaştiriş",
+  "text": "Xaridordan tovar qaytariş Savdo bõlimidagi Mijozdan qaytariş hujjati bilan rasmiylaştiriladi.",
   "steps": [
-   "Savdo bo'limini oching va Mijozdan qaytarishni tanlang.",
-   "Tovar va miqdorni kiriting, hujjatni o'tkazing."
+   "Savdo bõlimini oçing va Mijozdan qaytarişni tanlang.",
+   "Mijoz, tovar va miqdorni kiriting.",
+   "Hujjatni õtkazing."
+  ]
+ },
+ {
+  "ref": "price-change-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Narxlar varaqasida tovar narxini qanday õzgartiriş",
+  "text": "Tovar narxi Narx õrnatiş hujjati bilan õzgartiriladi, yangi narx hujjat sanasidan amal qiladi.",
+  "steps": [
+   "Narxlar bõlimini oçing va narxlar varaqasini tanlang.",
+   "Narx õrnatiş hujjatini yarating va tovarning yangi narxini kiriting.",
+   "Hujjatni õtkazing."
+  ]
+ },
+ {
+  "ref": "order-create-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Mijoz buyurtmasini qanday yaratiş",
+  "text": "Mijoz buyurtmasi Buyurtmalar bõlimida yaratiladi, tasdiqlangandan keyin tovar yiğiladi va jõnatiladi.",
+  "steps": [
+   "Buyurtmalar bõlimini oçing va Yaratiş tugmasini bosing.",
+   "Mijoz va omborni tanlang, tovarlarni qõşing.",
+   "Buyurtmani saqlang va Tasdiqlaş tugmasini bosing."
+  ]
+ },
+ {
+  "ref": "stock-balance-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Ombordagi tovar qoldiğini qanday kõriş",
+  "text": "Tovar qoldiğini Ombor bõlimidagi Omborlardagi qoldiqlar hisoboti kõrsatadi.",
+  "steps": [
+   "Ombor bõlimini oçing va Omborlardagi qoldiqlar hisobotini tanlang.",
+   "Ombor va sanani kõrsating, Şakllantiriş tugmasini bosing."
+  ]
+ },
+ {
+  "ref": "inventory-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Omborni inventarizatsiya qiliş",
+  "text": "Inventarizatsiya haqiqiy tovar miqdorini hisobdagi bilan soliştiradi va farqni hisobdan çiqaradi yoki kirim qiladi.",
+  "steps": [
+   "Ombor bõlimini oçing va Inventarizatsiya hujjatini yarating.",
+   "Qoldiqlar bilan toldiriş tugmasini bosing va haqiqiy miqdorni kiriting.",
+   "Hujjatni õtkazing: kamomad hisobdan çiqariladi, ortiqça kirim qilinadi."
+  ]
+ },
+ {
+  "ref": "transfer-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Tovarni omborlar orasida qanday kõçiriş",
+  "text": "Tovar omborlar orasida Kõçiriş hujjati bilan kõçiriladi.",
+  "steps": [
+   "Ombor bõlimini oçing va Kõçiriş hujjatini yarating.",
+   "Jõnatuvçi ombor, qabul qiluvçi ombor va tovarlarni kõrsating.",
+   "Hujjatni õtkazing."
+  ]
+ },
+ {
+  "ref": "receipt-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Yetkazib beruvçidan tovar kirimini qanday rasmiylaştiriş",
+  "text": "Yetkazib beruvçidan tovar kirimi Xaridlar bõlimidagi Kirim hujjati bilan rasmiylaştiriladi.",
+  "steps": [
+   "Xaridlar bõlimini oçing va Kirim hujjatini yarating.",
+   "Yetkazib beruvçi, ombor, tovarlar, miqdor va narxni kõrsating.",
+   "Hujjatni õtkazing, tovar qoldiqlarda paydo bõladi."
+  ]
+ },
+ {
+  "ref": "user-add-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Foydalanuvçi qõşiş va unga rol beriş",
+  "text": "Yangi foydalanuvçini kompaniya administratori Ma'muriyat bõlimida qõşadi.",
+  "steps": [
+   "Ma'muriyat bõlimini oçing va Foydalanuvçilarni tanlang.",
+   "Qõşiş tugmasini bosing, ism, login va telefonni kiriting.",
+   "Rol va filialni tanlang, saqlang."
+  ]
+ },
+ {
+  "ref": "password-reset-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Parolni qanday tiklaş",
+  "text": "Parolni unutgan bõlsangiz, uni kiriş sahifasida telefon raqami orqali tiklaş mumkin.",
+  "steps": [
+   "Kiriş sahifasida Parolni unutdingizmi tugmasini bosing.",
+   "Telefon raqamini va SMSdagi kodni kiriting.",
+   "Yangi parol õrnating."
+  ]
+ },
+ {
+  "ref": "discount-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Mijoz uçun çegirmani qanday sozlaş",
+  "text": "Mijozning doimiy çegirmasi mijoz kartoçkasida beriladi va buyurtmalarda avtomatik qõllanadi.",
+  "steps": [
+   "Mijozlar bõlimida mijoz kartoçkasini oçing.",
+   "Şartlar yorliğida çegirma foizini kõrsating.",
+   "Kartoçkani saqlang."
+  ]
+ },
+ {
+  "ref": "report-sales-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Davr uçun savdo hisobotini şakllantiriş",
+  "text": "Davr uçun savdo hisoboti tovarlar, mijozlar va agentlar bõyiça tuşum va miqdorni kõrsatadi.",
+  "steps": [
+   "Hisobotlar bõlimini oçing va Davr uçun savdoni tanlang.",
+   "Sanalar va guruhlaşni kõrsating.",
+   "Şakllantiriş tugmasini bosing, kerak bõlsa Excelga yuklang."
+  ]
+ },
+ {
+  "ref": "debt-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Mijoz qarzini qanday kõriş",
+  "text": "Mijoz qarzi va hisob-kitoblar harakatini mijoz kartoçkasidagi Soliştiruv akti kõrsatadi.",
+  "steps": [
+   "Mijoz kartoçkasini oçing.",
+   "Soliştiruv akti tugmasini bosing va davrni kõrsating.",
+   "Aktni şakllantiring, uni çop etiş mumkin."
+  ]
+ },
+ {
+  "ref": "payment-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Mijozdan tõlovni qanday qabul qiliş",
+  "text": "Mijozdan tõlov Tõlov kirimi hujjati bilan kiritiladi va mijoz qarzini kamaytiradi.",
+  "steps": [
+   "Moliya bõlimini oçing va Tõlov kirimini yarating.",
+   "Mijoz, kassa yoki hisob raqam va summani tanlang.",
+   "Hujjatni õtkazing."
+  ]
+ },
+ {
+  "ref": "print-invoice-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Yuk xatini qanday çop etiş",
+  "text": "Yuk xati õtkazilgan savdo hujjatidan Çop etiş tugmasi bilan çiqariladi.",
+  "steps": [
+   "Savdo hujjatini oçing.",
+   "Çop etiş tugmasini bosing va Yuk xati şaklini tanlang.",
+   "Printerga yuboring yoki PDF qilib saqlang."
+  ]
+ },
+ {
+  "ref": "price-tags-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Narx yorliqlari va ştrixkodlarni qanday çop etiş",
+  "text": "Narx yorliqlari va ştrixkodli etiketkalar tovarlar rõyxatidan çop etiladi.",
+  "steps": [
+   "Tovarlar bõlimini oçing va kerakli tovarlarni belgilang.",
+   "Narx yorliqlarini çop etiş tugmasini bosing va şablonni tanlang.",
+   "Nusxalar sonini kõrsating va çop eting."
+  ]
+ },
+ {
+  "ref": "mobile-sync-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Agent buyurtmalari mobil ilovadan nega kelmaydi",
+  "text": "Savdo agentining buyurtmalari mobil ilova sinxronlaştirilgandan keyin tizimga tuşadi.",
+  "steps": [
+   "Telefonda internet borligini tekşiring.",
+   "Mobil ilovada menyuni oçing va Sinxronlaştiriş tugmasini bosing.",
+   "Muvaffaqiyatli yuborilgani haqida xabarni kuting."
+  ]
+ },
+ {
+  "ref": "route-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Savdo agentiga marşrutni qanday biriktiriş",
+  "text": "Marşrut agent haftaning har bir kunida qaysi mijozlarga borişini belgilaydi.",
+  "steps": [
+   "Agentlar bõlimini oçing va agentni tanlang.",
+   "Marşrut yorliğida mijozlarni hafta kunlari bõyiça qõşing.",
+   "Marşrutni saqlang, u sinxronlaştirişdan keyin ilovaga keladi."
+  ]
+ },
+ {
+  "ref": "excel-import-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Tovarlarni Exceldan qanday yuklaş",
+  "text": "Tovarlar rõyxatini şablon bõyiça Excel faylidan yuklaş mumkin.",
+  "steps": [
+   "Tovarlar bõlimini oçing va Import tugmasini bosing.",
+   "Şablonni yuklab oling va toldiring.",
+   "Faylni yuklang va saqlaşdan oldin natijani tekşiring."
+  ]
+ },
+ {
+  "ref": "unpost-uz",
+  "locale": "uz",
+  "audience": "clients",
+  "title": "Hujjat õtkazilişini qanday bekor qiliş",
+  "text": "Xato õtkazilgan hujjatni, davr yopilmagan bõlsa, õtkazilişini bekor qiliş va tuzatiş mumkin.",
+  "steps": [
+   "Hujjatni oçing.",
+   "Õtkazilişni bekor qiliş tugmasini bosing.",
+   "Hujjatni tuzating va uni qayta õtkazing."
   ]
  },
  {
@@ -69,11 +490,227 @@
   "ref": "goods-return-en",
   "locale": "en",
   "audience": "clients",
-  "title": "How to register a goods return from a customer",
-  "text": "A goods return from a customer is registered with the Customer return document.",
+  "title": "How to register a product return from a customer",
+  "text": "A product return from a customer is registered with the Customer return document in the Sales section.",
   "steps": [
    "Open the Sales section and choose Customer return.",
-   "Enter the goods and quantity, then post the document."
+   "Enter the customer, the product and the quantity.",
+   "Post the document."
+  ]
+ },
+ {
+  "ref": "price-change-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to change a product price in a price list",
+  "text": "A product price is changed with the Price setting document, the new price applies from the document date.",
+  "steps": [
+   "Open the Prices section and choose a price list.",
+   "Create a Price setting document and enter the new product price.",
+   "Post the document."
+  ]
+ },
+ {
+  "ref": "order-create-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to create a customer order",
+  "text": "A customer order is created in the Orders section, after confirmation the goods are picked and shipped.",
+  "steps": [
+   "Open the Orders section and press Create.",
+   "Choose the customer and the warehouse, add the products.",
+   "Save the order and press Confirm."
+  ]
+ },
+ {
+  "ref": "stock-balance-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to check product stock in a warehouse",
+  "text": "Product stock is shown by the Warehouse stock report in the Warehouse section.",
+  "steps": [
+   "Open the Warehouse section and choose the Warehouse stock report.",
+   "Choose the warehouse and the date, press Build."
+  ]
+ },
+ {
+  "ref": "inventory-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to run a warehouse stock count",
+  "text": "A stock count compares the actual quantity of goods with the recorded one and writes off or receives the difference.",
+  "steps": [
+   "Open the Warehouse section and create a Stock count document.",
+   "Press Fill with stock and enter the actual quantity.",
+   "Post the document: a shortage is written off, a surplus is received."
+  ]
+ },
+ {
+  "ref": "transfer-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to move goods between warehouses",
+  "text": "Goods are moved between warehouses with the Transfer document.",
+  "steps": [
+   "Open the Warehouse section and create a Transfer document.",
+   "Choose the sending warehouse, the receiving warehouse and the products.",
+   "Post the document."
+  ]
+ },
+ {
+  "ref": "receipt-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to record goods received from a supplier",
+  "text": "Goods received from a supplier are recorded with the Receipt document in the Purchases section.",
+  "steps": [
+   "Open the Purchases section and create a Receipt document.",
+   "Enter the supplier, the warehouse, the products, the quantity and the price.",
+   "Post the document, the goods appear in stock."
+  ]
+ },
+ {
+  "ref": "user-add-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to add a user and assign a role",
+  "text": "A new user is added by the company administrator in the Administration section.",
+  "steps": [
+   "Open Administration and choose Users.",
+   "Press Add, enter the name, the login and the phone.",
+   "Choose the role and the branch, save."
+  ]
+ },
+ {
+  "ref": "password-reset-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to recover a password",
+  "text": "If you forgot your password, you can recover it on the sign in page by your phone number.",
+  "steps": [
+   "On the sign in page press Forgot password.",
+   "Enter your phone number and the code from the SMS.",
+   "Set a new password."
+  ]
+ },
+ {
+  "ref": "discount-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to set up a discount for a customer",
+  "text": "A customer's permanent discount is set in the customer card and applies to orders automatically.",
+  "steps": [
+   "Open the customer card in the Customers section.",
+   "On the Terms tab enter the discount percent.",
+   "Save the card."
+  ]
+ },
+ {
+  "ref": "report-sales-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to build a sales report for a period",
+  "text": "The Sales for a period report shows revenue and quantity by product, customer and agent.",
+  "steps": [
+   "Open the Reports section and choose Sales for a period.",
+   "Enter the dates and the grouping.",
+   "Press Build, export to Excel if needed."
+  ]
+ },
+ {
+  "ref": "debt-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to check a customer's debt",
+  "text": "A customer's debt and the settlement history are shown by the reconciliation statement in the customer card.",
+  "steps": [
+   "Open the customer card.",
+   "Press Reconciliation statement and enter the period.",
+   "Build the statement, it can be printed."
+  ]
+ },
+ {
+  "ref": "payment-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to record a customer payment",
+  "text": "A customer payment is entered with the Payment receipt document and reduces the customer's debt.",
+  "steps": [
+   "Open the Finance section and create a Payment receipt.",
+   "Choose the customer, the cash desk or account and the amount.",
+   "Post the document."
+  ]
+ },
+ {
+  "ref": "print-invoice-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to print a delivery note",
+  "text": "A delivery note is printed from a posted sales document with the Print button.",
+  "steps": [
+   "Open the sales document.",
+   "Press Print and choose the Delivery note form.",
+   "Send it to the printer or save it as PDF."
+  ]
+ },
+ {
+  "ref": "price-tags-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to print price tags and barcodes",
+  "text": "Price tags and barcode labels are printed from the product list.",
+  "steps": [
+   "Open the Products section and select the products.",
+   "Press Print price tags and choose a template.",
+   "Enter the number of copies and print."
+  ]
+ },
+ {
+  "ref": "mobile-sync-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "Why agent orders don't arrive from the mobile app",
+  "text": "A sales agent's orders reach the system after the mobile app is synchronized.",
+  "steps": [
+   "Check that the phone has internet.",
+   "In the mobile app open the menu and press Synchronize.",
+   "Wait for the message that sending succeeded."
+  ]
+ },
+ {
+  "ref": "route-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to assign a route to a sales agent",
+  "text": "A route sets which customers the agent visits on each day of the week.",
+  "steps": [
+   "Open the Agents section and choose the agent.",
+   "On the Route tab add customers by day of the week.",
+   "Save the route, it reaches the app after synchronization."
+  ]
+ },
+ {
+  "ref": "excel-import-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to import products from Excel",
+  "text": "The product list can be imported from an Excel file using a template.",
+  "steps": [
+   "Open the Products section and press Import.",
+   "Download the template and fill it in.",
+   "Upload the file and check the result before saving."
+  ]
+ },
+ {
+  "ref": "unpost-en",
+  "locale": "en",
+  "audience": "clients",
+  "title": "How to unpost a document",
+  "text": "A posted document with a mistake can be unposted and corrected if the period is not closed.",
+  "steps": [
+   "Open the document.",
+   "Press Unpost.",
+   "Correct the document and post it again."
   ]
  },
  {
@@ -85,6 +722,72 @@
   "steps": [
    "Откройте консоль поддержки.",
    "Выполните команду zxqkassareset для смены клиента."
+  ]
+ },
+ {
+  "ref": "server-restart-internal",
+  "locale": "ru",
+  "audience": "internal",
+  "title": "Перезапуск сервера клиента",
+  "text": "Только для сотрудников: сервер клиента перезапускает дежурный второй линии командой zxqsrvrestart после согласования с клиентом.",
+  "steps": [
+   "Согласуйте время с клиентом и предупредите его о простое.",
+   "В панели хостинга выполните zxqsrvrestart для сервера клиента."
+  ]
+ },
+ {
+  "ref": "temp-license-internal",
+  "locale": "ru",
+  "audience": "internal",
+  "title": "Выдача временной лицензии",
+  "text": "Только для сотрудников: временную лицензию на 7 дней выдаёт руководитель первой линии ключом серии ZXQTMP.",
+  "steps": [
+   "Проверьте, что у клиента нет долга за подписку.",
+   "В панели лицензий создайте ключ ZXQTMP на 7 дней и отправьте его клиенту."
+  ]
+ },
+ {
+  "ref": "server-restart-internal-en",
+  "locale": "en",
+  "audience": "internal",
+  "title": "Restarting a customer's server",
+  "text": "Staff only: the second line duty engineer restarts a customer's server with the zxqsrvrestart command after agreeing with the customer.",
+  "steps": [
+   "Agree on the time with the customer and warn about the downtime.",
+   "In the hosting panel run zxqsrvrestart for the customer's server."
+  ]
+ },
+ {
+  "ref": "temp-license-internal-en",
+  "locale": "en",
+  "audience": "internal",
+  "title": "Issuing a temporary license",
+  "text": "Staff only: a 7 day temporary license is issued by the first line lead with a ZXQTMP series key.",
+  "steps": [
+   "Check that the customer has no subscription debt.",
+   "In the license panel create a 7 day ZXQTMP key and send it to the customer."
+  ]
+ },
+ {
+  "ref": "server-restart-internal-uz",
+  "locale": "uz",
+  "audience": "internal",
+  "title": "Mijoz serverini qayta işga tuşiriş",
+  "text": "Faqat xodimlar uçun: mijoz serverini ikkinçi liniya navbatçisi mijoz bilan kelişgandan keyin zxqsrvrestart buyruği bilan qayta işga tuşiradi.",
+  "steps": [
+   "Vaqtni mijoz bilan keliştiring va tõxtaliş haqida ogohlantiring.",
+   "Hosting panelida mijoz serveri uçun zxqsrvrestart buyruğini bajaring."
+  ]
+ },
+ {
+  "ref": "temp-license-internal-uz",
+  "locale": "uz",
+  "audience": "internal",
+  "title": "Vaqtinçalik litsenziya beriş",
+  "text": "Faqat xodimlar uçun: 7 kunlik vaqtinçalik litsenziyani birinçi liniya rahbari ZXQTMP seriyali kalit bilan beradi.",
+  "steps": [
+   "Mijozning obuna uçun qarzi yõqligini tekşiring.",
+   "Litsenziyalar panelida 7 kunlik ZXQTMP kalitini yarating va mijozga yuboring."
   ]
  }
 ]

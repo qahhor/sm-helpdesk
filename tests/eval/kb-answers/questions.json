@@ -10,7 +10,7 @@
  {
   "id": "ru-02",
   "locale": "ru",
-  "text": "Где закрывается кассовая смена в конце дня?",
+  "text": "Конец дня, не понимаю где закрыть смену на кассе",
   "expected": {
    "answer": "shift-close"
   }
@@ -18,15 +18,15 @@
  {
   "id": "ru-03",
   "locale": "ru",
-  "text": "Не могу закрыть смену в кассе, что нажать?",
+  "text": "Как оформить возврат товара от покупателя?",
   "expected": {
-   "answer": "shift-close"
+   "answer": "goods-return"
   }
  },
  {
   "id": "ru-04",
   "locale": "ru",
-  "text": "Как оформить возврат товара от покупателя?",
+  "text": "Клиент вернул две коробки, как провести возврат?",
   "expected": {
    "answer": "goods-return"
   }
@@ -34,15 +34,15 @@
  {
   "id": "ru-05",
   "locale": "ru",
-  "text": "Покупатель вернул товар, каким документом оформить возврат?",
+  "text": "Как поменять цену на товар?",
   "expected": {
-   "answer": "goods-return"
+   "answer": "price-change"
   }
  },
  {
   "id": "ru-06",
   "locale": "ru",
-  "text": "Как изменить цену товара в прайс-листе?",
+  "text": "Подорожал товар у поставщика, где обновить прайс?",
   "expected": {
    "answer": "price-change"
   }
@@ -50,31 +50,351 @@
  {
   "id": "ru-07",
   "locale": "ru",
-  "text": "С какой даты действует новая цена товара?",
+  "text": "Как создать новый заказ для клиента?",
   "expected": {
-   "answer": "price-change"
+   "answer": "order-create"
   }
  },
  {
   "id": "ru-08",
   "locale": "ru",
-  "text": "Как подключить интернет-эквайринг банка?",
+  "text": "Клиент позвонил и хочет заказать товар, как оформить заказ?",
   "expected": {
-   "none": true
+   "answer": "order-create"
   }
  },
  {
   "id": "ru-09",
   "locale": "ru",
-  "text": "Как поменять пароль от почты сотрудника?",
+  "text": "Где посмотреть остатки на складе?",
   "expected": {
-   "none": true
+   "answer": "stock-balance"
   }
  },
  {
   "id": "ru-10",
   "locale": "ru",
-  "text": "Сколько стоит лицензия на год?",
+  "text": "Сколько у меня осталось товара, где это видно?",
+  "expected": {
+   "answer": "stock-balance"
+  }
+ },
+ {
+  "id": "ru-11",
+  "locale": "ru",
+  "text": "Как сделать инвентаризацию?",
+  "expected": {
+   "answer": "inventory"
+  }
+ },
+ {
+  "id": "ru-12",
+  "locale": "ru",
+  "text": "Пересчитали склад, цифры не сходятся с программой, что делать?",
+  "expected": {
+   "answer": "inventory"
+  }
+ },
+ {
+  "id": "ru-13",
+  "locale": "ru",
+  "text": "Как переместить товар с одного склада на другой?",
+  "expected": {
+   "answer": "transfer"
+  }
+ },
+ {
+  "id": "ru-14",
+  "locale": "ru",
+  "text": "Нужно перекинуть товар в другой магазин, каким документом?",
+  "expected": {
+   "answer": "transfer"
+  }
+ },
+ {
+  "id": "ru-15",
+  "locale": "ru",
+  "text": "Как оприходовать товар от поставщика?",
+  "expected": {
+   "answer": "receipt"
+  }
+ },
+ {
+  "id": "ru-16",
+  "locale": "ru",
+  "text": "Пришла машина с товаром, как внести приход?",
+  "expected": {
+   "answer": "receipt"
+  }
+ },
+ {
+  "id": "ru-17",
+  "locale": "ru",
+  "text": "Как добавить нового сотрудника в систему?",
+  "expected": {
+   "answer": "user-add"
+  }
+ },
+ {
+  "id": "ru-18",
+  "locale": "ru",
+  "text": "Взяли нового кассира, как дать ему доступ?",
+  "expected": {
+   "answer": "user-add"
+  }
+ },
+ {
+  "id": "ru-19",
+  "locale": "ru",
+  "text": "Забыл пароль, как войти?",
+  "expected": {
+   "answer": "password-reset"
+  }
+ },
+ {
+  "id": "ru-20",
+  "locale": "ru",
+  "text": "Не могу зайти в программу, пишет неверный пароль",
+  "expected": {
+   "answer": "password-reset"
+  }
+ },
+ {
+  "id": "ru-21",
+  "locale": "ru",
+  "text": "Как дать клиенту скидку?",
+  "expected": {
+   "answer": "discount"
+  }
+ },
+ {
+  "id": "ru-22",
+  "locale": "ru",
+  "text": "Хотим постоянному покупателю делать минус 5 процентов, где это настроить?",
+  "expected": {
+   "answer": "discount"
+  }
+ },
+ {
+  "id": "ru-23",
+  "locale": "ru",
+  "text": "Как посмотреть продажи за месяц?",
+  "expected": {
+   "answer": "report-sales"
+  }
+ },
+ {
+  "id": "ru-24",
+  "locale": "ru",
+  "text": "Директор просит выручку по агентам за прошлую неделю, где взять?",
+  "expected": {
+   "answer": "report-sales"
+  }
+ },
+ {
+  "id": "ru-25",
+  "locale": "ru",
+  "text": "Как узнать долг клиента?",
+  "expected": {
+   "answer": "debt"
+  }
+ },
+ {
+  "id": "ru-26",
+  "locale": "ru",
+  "text": "Нужен акт сверки с магазином за квартал",
+  "expected": {
+   "answer": "debt"
+  }
+ },
+ {
+  "id": "ru-27",
+  "locale": "ru",
+  "text": "Как провести оплату от клиента?",
+  "expected": {
+   "answer": "payment"
+  }
+ },
+ {
+  "id": "ru-28",
+  "locale": "ru",
+  "text": "Магазин заплатил долг наличными, куда это внести?",
+  "expected": {
+   "answer": "payment"
+  }
+ },
+ {
+  "id": "ru-29",
+  "locale": "ru",
+  "text": "Как распечатать накладную?",
+  "expected": {
+   "answer": "print-invoice"
+  }
+ },
+ {
+  "id": "ru-30",
+  "locale": "ru",
+  "text": "Где кнопка печати для накладной покупателю?",
+  "expected": {
+   "answer": "print-invoice"
+  }
+ },
+ {
+  "id": "ru-31",
+  "locale": "ru",
+  "text": "Как напечатать ценники?",
+  "expected": {
+   "answer": "price-tags"
+  }
+ },
+ {
+  "id": "ru-32",
+  "locale": "ru",
+  "text": "Нужны этикетки со штрихкодом на новую партию",
+  "expected": {
+   "answer": "price-tags"
+  }
+ },
+ {
+  "id": "ru-33",
+  "locale": "ru",
+  "text": "Заказы агента не приходят с телефона, что делать?",
+  "expected": {
+   "answer": "mobile-sync"
+  }
+ },
+ {
+  "id": "ru-34",
+  "locale": "ru",
+  "text": "Агент говорит, что отправил заказ, а в системе его нет",
+  "expected": {
+   "answer": "mobile-sync"
+  }
+ },
+ {
+  "id": "ru-35",
+  "locale": "ru",
+  "text": "Как составить маршрут для агента?",
+  "expected": {
+   "answer": "route"
+  }
+ },
+ {
+  "id": "ru-36",
+  "locale": "ru",
+  "text": "Хочу, чтобы агент по вторникам ездил к этим магазинам",
+  "expected": {
+   "answer": "route"
+  }
+ },
+ {
+  "id": "ru-37",
+  "locale": "ru",
+  "text": "Как загрузить товары из Excel?",
+  "expected": {
+   "answer": "excel-import"
+  }
+ },
+ {
+  "id": "ru-38",
+  "locale": "ru",
+  "text": "У меня 2000 позиций в таблице, можно не вбивать вручную?",
+  "expected": {
+   "answer": "excel-import"
+  }
+ },
+ {
+  "id": "ru-39",
+  "locale": "ru",
+  "text": "Как отменить проведённый документ?",
+  "expected": {
+   "answer": "unpost"
+  }
+ },
+ {
+  "id": "ru-40",
+  "locale": "ru",
+  "text": "Ошибся в количестве в проведённой продаже, как исправить?",
+  "expected": {
+   "answer": "unpost"
+  }
+ },
+ {
+  "id": "ru-41",
+  "locale": "ru",
+  "text": "Сколько стоит подписка на год?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-42",
+  "locale": "ru",
+  "text": "Как подключить банковский терминал для карт к кассе?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-43",
+  "locale": "ru",
+  "text": "Можно ли считать зарплату сотрудников в программе?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-44",
+  "locale": "ru",
+  "text": "Какая погода завтра в Ташкенте?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-45",
+  "locale": "ru",
+  "text": "Как поменять язык клавиатуры на компьютере?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-46",
+  "locale": "ru",
+  "text": "Где купить фискальный модуль для онлайн-кассы?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-47",
+  "locale": "ru",
+  "text": "Как подать налоговую декларацию через my.soliq?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-48",
+  "locale": "ru",
+  "text": "Посоветуйте хорошего бухгалтера",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-49",
+  "locale": "ru",
+  "text": "Как перезапустить наш сервер через панель хостинга?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "ru-50",
+  "locale": "ru",
+  "text": "Дайте временную лицензию на неделю, как её получить?",
   "expected": {
    "none": true
   }
@@ -82,7 +402,7 @@
  {
   "id": "uz-01",
   "locale": "uz",
-  "text": "Kassa smenasini qanday yopish mumkin?",
+  "text": "Kassa smenasini qanday yopaman?",
   "expected": {
    "answer": "shift-close-uz"
   }
@@ -90,7 +410,7 @@
  {
   "id": "uz-02",
   "locale": "uz",
-  "text": "Smenani yopish tugmasi qayerda?",
+  "text": "Кун охирида кассани қаерда ёпаман?",
   "expected": {
    "answer": "shift-close-uz"
   }
@@ -98,15 +418,15 @@
  {
   "id": "uz-03",
   "locale": "uz",
-  "text": "Ish kuni oxirida kassa smenasini yopish",
+  "text": "Xaridordan tovar qaytarishni qanday rasmiylashtiraman?",
   "expected": {
-   "answer": "shift-close-uz"
+   "answer": "goods-return-uz"
   }
  },
  {
   "id": "uz-04",
   "locale": "uz",
-  "text": "Xaridordan tovar qaytarishni qanday rasmiylashtirish mumkin?",
+  "text": "Mijoz ikki quti tovarni qaytardi, qaytarişni qanday õtkazaman?",
   "expected": {
    "answer": "goods-return-uz"
   }
@@ -114,47 +434,367 @@
  {
   "id": "uz-05",
   "locale": "uz",
-  "text": "Mijoz tovarni qaytardi, qaysi hujjat kerak?",
+  "text": "Tovar narxini qanday o'zgartiraman?",
   "expected": {
-   "answer": "goods-return-uz"
+   "answer": "price-change-uz"
   }
  },
  {
   "id": "uz-06",
   "locale": "uz",
-  "text": "Mijozdan qaytarish hujjatini qanday o'tkazish kerak?",
+  "text": "Товар қимматлашди, нархларни қаерда янгилайман?",
   "expected": {
-   "answer": "goods-return-uz"
+   "answer": "price-change-uz"
   }
  },
  {
   "id": "uz-07",
   "locale": "uz",
-  "text": "Kassa bo'limida smenani tasdiqlash",
+  "text": "Mijoz uchun yangi buyurtma qanday yaratiladi?",
   "expected": {
-   "answer": "shift-close-uz"
+   "answer": "order-create-uz"
   }
  },
  {
   "id": "uz-08",
   "locale": "uz",
-  "text": "Bank ekvayringini qanday ulash mumkin?",
+  "text": "Mijoz qõnğiroq qilib tovar buyurtma bermoqçi, buyurtmani qanday kiritaman?",
   "expected": {
-   "none": true
+   "answer": "order-create-uz"
   }
  },
  {
   "id": "uz-09",
   "locale": "uz",
-  "text": "Xodim pochtasi parolini qanday o'zgartirish mumkin?",
+  "text": "Ombordagi qoldiqni qayerda ko'raman?",
   "expected": {
-   "none": true
+   "answer": "stock-balance-uz"
   }
  },
  {
   "id": "uz-10",
   "locale": "uz",
-  "text": "Litsenziya narxi qancha?",
+  "text": "Менда қанча товар қолганини қаердан билсам бўлади?",
+  "expected": {
+   "answer": "stock-balance-uz"
+  }
+ },
+ {
+  "id": "uz-11",
+  "locale": "uz",
+  "text": "Inventarizatsiyani qanday qilaman?",
+  "expected": {
+   "answer": "inventory-uz"
+  }
+ },
+ {
+  "id": "uz-12",
+  "locale": "uz",
+  "text": "Omborni qayta sanadik, raqamlar dasturdagi bilan mos kelmayapti, nima qiliş kerak?",
+  "expected": {
+   "answer": "inventory-uz"
+  }
+ },
+ {
+  "id": "uz-13",
+  "locale": "uz",
+  "text": "Tovarni bir ombordan boshqasiga qanday o'tkazaman?",
+  "expected": {
+   "answer": "transfer-uz"
+  }
+ },
+ {
+  "id": "uz-14",
+  "locale": "uz",
+  "text": "Товарни бошқа дўконга ўтказиш керак, қайси ҳужжат билан?",
+  "expected": {
+   "answer": "transfer-uz"
+  }
+ },
+ {
+  "id": "uz-15",
+  "locale": "uz",
+  "text": "Yetkazib beruvchidan kelgan tovarni qanday kirim qilaman?",
+  "expected": {
+   "answer": "receipt-uz"
+  }
+ },
+ {
+  "id": "uz-16",
+  "locale": "uz",
+  "text": "Tovar ortilgan maşina keldi, kirimni qanday kiritaman?",
+  "expected": {
+   "answer": "receipt-uz"
+  }
+ },
+ {
+  "id": "uz-17",
+  "locale": "uz",
+  "text": "Tizimga yangi xodimni qanday qo'shaman?",
+  "expected": {
+   "answer": "user-add-uz"
+  }
+ },
+ {
+  "id": "uz-18",
+  "locale": "uz",
+  "text": "Янги кассир олдик, унга қандай кириш бераман?",
+  "expected": {
+   "answer": "user-add-uz"
+  }
+ },
+ {
+  "id": "uz-19",
+  "locale": "uz",
+  "text": "Parolni unutdim, qanday kiraman?",
+  "expected": {
+   "answer": "password-reset-uz"
+  }
+ },
+ {
+  "id": "uz-20",
+  "locale": "uz",
+  "text": "Dasturga kira olmayapman, parol notõğri deb çiqyapti",
+  "expected": {
+   "answer": "password-reset-uz"
+  }
+ },
+ {
+  "id": "uz-21",
+  "locale": "uz",
+  "text": "Mijozga chegirmani qanday beraman?",
+  "expected": {
+   "answer": "discount-uz"
+  }
+ },
+ {
+  "id": "uz-22",
+  "locale": "uz",
+  "text": "Доимий харидорга 5 фоиз чегирма қилмоқчимиз, буни қаерда созлайман?",
+  "expected": {
+   "answer": "discount-uz"
+  }
+ },
+ {
+  "id": "uz-23",
+  "locale": "uz",
+  "text": "Bir oylik savdoni qayerda ko'raman?",
+  "expected": {
+   "answer": "report-sales-uz"
+  }
+ },
+ {
+  "id": "uz-24",
+  "locale": "uz",
+  "text": "Direktor õtgan hafta agentlar bõyiça tuşumni sõrayapti, qayerdan olaman?",
+  "expected": {
+   "answer": "report-sales-uz"
+  }
+ },
+ {
+  "id": "uz-25",
+  "locale": "uz",
+  "text": "Mijozning qarzini qanday bilsam bo'ladi?",
+  "expected": {
+   "answer": "debt-uz"
+  }
+ },
+ {
+  "id": "uz-26",
+  "locale": "uz",
+  "text": "Дўкон билан чорак учун солиштирув акти керак",
+  "expected": {
+   "answer": "debt-uz"
+  }
+ },
+ {
+  "id": "uz-27",
+  "locale": "uz",
+  "text": "Mijozdan to'lovni qanday o'tkazaman?",
+  "expected": {
+   "answer": "payment-uz"
+  }
+ },
+ {
+  "id": "uz-28",
+  "locale": "uz",
+  "text": "Dõkon qarzini naqd pulda tõladi, buni qayerga kiritaman?",
+  "expected": {
+   "answer": "payment-uz"
+  }
+ },
+ {
+  "id": "uz-29",
+  "locale": "uz",
+  "text": "Yuk xatini qanday chop etaman?",
+  "expected": {
+   "answer": "print-invoice-uz"
+  }
+ },
+ {
+  "id": "uz-30",
+  "locale": "uz",
+  "text": "Харидор учун юк хатини чоп этиш тугмаси қаерда?",
+  "expected": {
+   "answer": "print-invoice-uz"
+  }
+ },
+ {
+  "id": "uz-31",
+  "locale": "uz",
+  "text": "Narx yorliqlarini qanday chop etaman?",
+  "expected": {
+   "answer": "price-tags-uz"
+  }
+ },
+ {
+  "id": "uz-32",
+  "locale": "uz",
+  "text": "Yangi partiyaga ştrixkodli etiketkalar kerak",
+  "expected": {
+   "answer": "price-tags-uz"
+  }
+ },
+ {
+  "id": "uz-33",
+  "locale": "uz",
+  "text": "Agent buyurtmalari telefondan kelmayapti, nima qilish kerak?",
+  "expected": {
+   "answer": "mobile-sync-uz"
+  }
+ },
+ {
+  "id": "uz-34",
+  "locale": "uz",
+  "text": "Агент буюртмани юбордим дейди, лекин тизимда йўқ",
+  "expected": {
+   "answer": "mobile-sync-uz"
+  }
+ },
+ {
+  "id": "uz-35",
+  "locale": "uz",
+  "text": "Agent uchun marshrutni qanday tuzaman?",
+  "expected": {
+   "answer": "route-uz"
+  }
+ },
+ {
+  "id": "uz-36",
+  "locale": "uz",
+  "text": "Agent seşanba kunlari şu dõkonlarga borişini xohlayman",
+  "expected": {
+   "answer": "route-uz"
+  }
+ },
+ {
+  "id": "uz-37",
+  "locale": "uz",
+  "text": "Tovarlarni Exceldan qanday yuklayman?",
+  "expected": {
+   "answer": "excel-import-uz"
+  }
+ },
+ {
+  "id": "uz-38",
+  "locale": "uz",
+  "text": "Жадвалда 2000 та товар бор, қўлда киритмасам бўладими?",
+  "expected": {
+   "answer": "excel-import-uz"
+  }
+ },
+ {
+  "id": "uz-39",
+  "locale": "uz",
+  "text": "O'tkazilgan hujjatni qanday bekor qilaman?",
+  "expected": {
+   "answer": "unpost-uz"
+  }
+ },
+ {
+  "id": "uz-40",
+  "locale": "uz",
+  "text": "Õtkazilgan savdoda miqdorni xato kiritibman, qanday tuzataman?",
+  "expected": {
+   "answer": "unpost-uz"
+  }
+ },
+ {
+  "id": "uz-41",
+  "locale": "uz",
+  "text": "Bir yillik obuna qancha turadi?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-42",
+  "locale": "uz",
+  "text": "Kassaga bank karta terminalini qanday ulayman?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-43",
+  "locale": "uz",
+  "text": "Dasturda xodimlarning ish haqini hisoblasa bo'ladimi?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-44",
+  "locale": "uz",
+  "text": "Эртага Тошкентда об-ҳаво қандай?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-45",
+  "locale": "uz",
+  "text": "Kompyuterda klaviatura tilini qanday almaştiraman?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-46",
+  "locale": "uz",
+  "text": "Onlayn kassa uchun fiskal modulni qayerdan sotib olaman?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-47",
+  "locale": "uz",
+  "text": "my.soliq orqali soliq deklaratsiyasini qanday topshiraman?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-48",
+  "locale": "uz",
+  "text": "Яхши бухгалтер тавсия қила оласизми?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-49",
+  "locale": "uz",
+  "text": "Hosting panelida serverimizni qanday qayta ishga tushiraman?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "uz-50",
+  "locale": "uz",
+  "text": "Bir haftalik vaqtinchalik litsenziya bering, uni qanday olaman?",
   "expected": {
    "none": true
   }
@@ -162,7 +802,7 @@
  {
   "id": "en-01",
   "locale": "en",
-  "text": "How do I close a cash register shift?",
+  "text": "How do I close the cash register shift?",
   "expected": {
    "answer": "shift-close-en"
   }
@@ -170,7 +810,7 @@
  {
   "id": "en-02",
   "locale": "en",
-  "text": "Where is the Close shift button?",
+  "text": "end of the day, where do I close the register shift",
   "expected": {
    "answer": "shift-close-en"
   }
@@ -178,15 +818,15 @@
  {
   "id": "en-03",
   "locale": "en",
-  "text": "Closing the cash shift at the end of the day",
+  "text": "How do I process a customer return?",
   "expected": {
-   "answer": "shift-close-en"
+   "answer": "goods-return-en"
   }
  },
  {
   "id": "en-04",
   "locale": "en",
-  "text": "How do I register a goods return from a customer?",
+  "text": "customer brought back two boxes, how do I record the return",
   "expected": {
    "answer": "goods-return-en"
   }
@@ -194,47 +834,367 @@
  {
   "id": "en-05",
   "locale": "en",
-  "text": "A customer returned goods, which document do I use?",
+  "text": "How do I change the price of an item?",
   "expected": {
-   "answer": "goods-return-en"
+   "answer": "price-change-en"
   }
  },
  {
   "id": "en-06",
   "locale": "en",
-  "text": "How to post a Customer return document?",
+  "text": "the supplier raised prices, where do I update the price list",
   "expected": {
-   "answer": "goods-return-en"
+   "answer": "price-change-en"
   }
  },
  {
   "id": "en-07",
   "locale": "en",
-  "text": "Confirm closing the shift in the Cash section",
+  "text": "How do I create a new customer order?",
   "expected": {
-   "answer": "shift-close-en"
+   "answer": "order-create-en"
   }
  },
  {
   "id": "en-08",
   "locale": "en",
-  "text": "How do I connect bank internet acquiring?",
+  "text": "a client called and wants to order goods, how do I enter it",
   "expected": {
-   "none": true
+   "answer": "order-create-en"
   }
  },
  {
   "id": "en-09",
   "locale": "en",
-  "text": "How do I change the password of an employee mailbox?",
+  "text": "Where can I see warehouse stock?",
   "expected": {
-   "none": true
+   "answer": "stock-balance-en"
   }
  },
  {
   "id": "en-10",
   "locale": "en",
-  "text": "How much does a yearly license cost?",
+  "text": "how much of an item do I have left, where is it shown",
+  "expected": {
+   "answer": "stock-balance-en"
+  }
+ },
+ {
+  "id": "en-11",
+  "locale": "en",
+  "text": "How do I do a stock count?",
+  "expected": {
+   "answer": "inventory-en"
+  }
+ },
+ {
+  "id": "en-12",
+  "locale": "en",
+  "text": "we counted the warehouse and the numbers don't match the system, what now",
+  "expected": {
+   "answer": "inventory-en"
+  }
+ },
+ {
+  "id": "en-13",
+  "locale": "en",
+  "text": "How do I transfer goods from one warehouse to another?",
+  "expected": {
+   "answer": "transfer-en"
+  }
+ },
+ {
+  "id": "en-14",
+  "locale": "en",
+  "text": "need to send stock to our other shop, which document",
+  "expected": {
+   "answer": "transfer-en"
+  }
+ },
+ {
+  "id": "en-15",
+  "locale": "en",
+  "text": "How do I record goods from a supplier?",
+  "expected": {
+   "answer": "receipt-en"
+  }
+ },
+ {
+  "id": "en-16",
+  "locale": "en",
+  "text": "a truck with goods arrived, how do I enter the receipt",
+  "expected": {
+   "answer": "receipt-en"
+  }
+ },
+ {
+  "id": "en-17",
+  "locale": "en",
+  "text": "How do I add a new employee to the system?",
+  "expected": {
+   "answer": "user-add-en"
+  }
+ },
+ {
+  "id": "en-18",
+  "locale": "en",
+  "text": "we hired a new cashier, how do I give them access",
+  "expected": {
+   "answer": "user-add-en"
+  }
+ },
+ {
+  "id": "en-19",
+  "locale": "en",
+  "text": "I forgot my password, how do I log in?",
+  "expected": {
+   "answer": "password-reset-en"
+  }
+ },
+ {
+  "id": "en-20",
+  "locale": "en",
+  "text": "can't log in to the program, it says wrong password",
+  "expected": {
+   "answer": "password-reset-en"
+  }
+ },
+ {
+  "id": "en-21",
+  "locale": "en",
+  "text": "How do I give a customer a discount?",
+  "expected": {
+   "answer": "discount-en"
+  }
+ },
+ {
+  "id": "en-22",
+  "locale": "en",
+  "text": "want a regular buyer to always get 5 percent off, where is that set",
+  "expected": {
+   "answer": "discount-en"
+  }
+ },
+ {
+  "id": "en-23",
+  "locale": "en",
+  "text": "How can I see sales for the month?",
+  "expected": {
+   "answer": "report-sales-en"
+  }
+ },
+ {
+  "id": "en-24",
+  "locale": "en",
+  "text": "the director wants revenue by agent for last week, where do I get it",
+  "expected": {
+   "answer": "report-sales-en"
+  }
+ },
+ {
+  "id": "en-25",
+  "locale": "en",
+  "text": "How do I find out how much a customer owes?",
+  "expected": {
+   "answer": "debt-en"
+  }
+ },
+ {
+  "id": "en-26",
+  "locale": "en",
+  "text": "need a reconciliation statement with a shop for the quarter",
+  "expected": {
+   "answer": "debt-en"
+  }
+ },
+ {
+  "id": "en-27",
+  "locale": "en",
+  "text": "How do I record a payment from a customer?",
+  "expected": {
+   "answer": "payment-en"
+  }
+ },
+ {
+  "id": "en-28",
+  "locale": "en",
+  "text": "a shop paid its debt in cash, where do I enter it",
+  "expected": {
+   "answer": "payment-en"
+  }
+ },
+ {
+  "id": "en-29",
+  "locale": "en",
+  "text": "How do I print a delivery note?",
+  "expected": {
+   "answer": "print-invoice-en"
+  }
+ },
+ {
+  "id": "en-30",
+  "locale": "en",
+  "text": "where is the print button for the customer's waybill",
+  "expected": {
+   "answer": "print-invoice-en"
+  }
+ },
+ {
+  "id": "en-31",
+  "locale": "en",
+  "text": "How do I print price tags?",
+  "expected": {
+   "answer": "price-tags-en"
+  }
+ },
+ {
+  "id": "en-32",
+  "locale": "en",
+  "text": "need barcode labels for a new batch",
+  "expected": {
+   "answer": "price-tags-en"
+  }
+ },
+ {
+  "id": "en-33",
+  "locale": "en",
+  "text": "Agent orders are not coming from the phone, what do I do?",
+  "expected": {
+   "answer": "mobile-sync-en"
+  }
+ },
+ {
+  "id": "en-34",
+  "locale": "en",
+  "text": "the agent says he sent the order but it's not in the system",
+  "expected": {
+   "answer": "mobile-sync-en"
+  }
+ },
+ {
+  "id": "en-35",
+  "locale": "en",
+  "text": "How do I set up a route for an agent?",
+  "expected": {
+   "answer": "route-en"
+  }
+ },
+ {
+  "id": "en-36",
+  "locale": "en",
+  "text": "I want the agent to visit these shops every Tuesday",
+  "expected": {
+   "answer": "route-en"
+  }
+ },
+ {
+  "id": "en-37",
+  "locale": "en",
+  "text": "How do I import products from Excel?",
+  "expected": {
+   "answer": "excel-import-en"
+  }
+ },
+ {
+  "id": "en-38",
+  "locale": "en",
+  "text": "I have 2000 items in a spreadsheet, can I avoid typing them in",
+  "expected": {
+   "answer": "excel-import-en"
+  }
+ },
+ {
+  "id": "en-39",
+  "locale": "en",
+  "text": "How do I cancel a posted document?",
+  "expected": {
+   "answer": "unpost-en"
+  }
+ },
+ {
+  "id": "en-40",
+  "locale": "en",
+  "text": "made a mistake in the quantity on a posted sale, how do I fix it",
+  "expected": {
+   "answer": "unpost-en"
+  }
+ },
+ {
+  "id": "en-41",
+  "locale": "en",
+  "text": "How much is the yearly subscription?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-42",
+  "locale": "en",
+  "text": "How do I connect a bank card terminal to the cash register?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-43",
+  "locale": "en",
+  "text": "Can I calculate employee payroll in the program?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-44",
+  "locale": "en",
+  "text": "What's the weather tomorrow in Tashkent?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-45",
+  "locale": "en",
+  "text": "How do I switch the keyboard language on my computer?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-46",
+  "locale": "en",
+  "text": "Where do I buy a fiscal module for an online cash register?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-47",
+  "locale": "en",
+  "text": "How do I file a tax return on my.soliq?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-48",
+  "locale": "en",
+  "text": "Can you recommend a good accountant?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-49",
+  "locale": "en",
+  "text": "How do I restart our server from the hosting panel?",
+  "expected": {
+   "none": true
+  }
+ },
+ {
+  "id": "en-50",
+  "locale": "en",
+  "text": "Give me a temporary license for a week, how do I get it?",
   "expected": {
    "none": true
   }

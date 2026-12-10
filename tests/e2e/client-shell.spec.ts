@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { CLIENT_STATE } from './helpers/client';
+import { CLIENT_STATE, signInAsCustom, uniqueSub } from './helpers/client';
 import { dbRows } from './helpers/db';
 
 // Кабинет открыт только вошедшему клиенту (FR-ID-05): тесты идут от его сохранённой сессии.
@@ -207,26 +207,33 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
     expect((mine?.y ?? 0) - ((report?.y ?? 0) + (report?.height ?? 0))).toBeLessThan(200);
   });
 
-  test('подсказки первого входа: раскрыты при первом показе, потом одной строкой (UX-C-14)', async ({ browser }) => {
-    // Клиент набора (персона alisher) прошёл шаг первого входа; "Понятно" других тестов сбрасывается.
-    await dbRows(`update auth."user" set "hintsSeenAt" = null, "onboardedAt" = coalesce("onboardedAt", now()) where name = 'Алишер'`);
-    const context = await browser.newContext({ storageState: CLIENT_STATE });
-    // Сохранённая сессия уже открывала главную при входе (проект setup): отметку устройства убираем.
-    await context.clearCookies({ name: 'hub_hints_folded' });
-    const page = await context.newPage();
-    await page.goto('/ru');
-    const hints = page.getByTestId('home-hints');
-    await expect(hints).toHaveAttribute('open', '');
-    await expect(hints.getByText('Сообщите о проблеме: опишите, что случилось, и приложите скриншот')).toBeVisible();
-    // Отметку устройства ставит страница после первого показа.
-    await expect.poll(async () => (await context.cookies()).some((c) => c.name === 'hub_hints_folded')).toBe(true);
-    await page.reload();
-    await expect(hints).not.toHaveAttribute('open');
-    // Одна строка: подпись без переноса (строка текста 16 px высотой меньше 30 px), цель нажатия не ниже 44 px.
-    expect((await hints.locator('summary > span').boundingBox())?.height).toBeLessThan(30);
-    expect((await hints.locator('summary').boundingBox())?.height).toBeGreaterThanOrEqual(44);
-    await hints.locator('summary').click();
-    await expect(hints.getByRole('button', { name: 'Понятно' })).toBeVisible();
-    await context.close();
+  test.describe('свой клиент', () => {
+    // Без общей сессии: свой клиент входит сам (контекст теста наследует адрес и окно проекта).
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test('подсказки первого входа: раскрыты при первом показе, потом одной строкой (UX-C-14)', async ({ page, context }) => {
+      // Свой клиент: общий клиент набора (персона alisher) параллельные тесты отмечают "Понятно", и подсказки
+      // пропадали между перезагрузкой и замером (полный прогон UX7).
+      const name = `Клиент подсказок ${Date.now()}`;
+      await signInAsCustom(page, { sub: uniqueSub(), name, company_id: '501', company_name: 'ACME Trade' });
+      // Вход мог уже открыть главную: отметка устройства и подсказки возвращаются к первому показу.
+      await dbRows(`update auth."user" set "hintsSeenAt" = null, "onboardedAt" = coalesce("onboardedAt", now()) where name = $1`, [name]);
+      await context.clearCookies({ name: 'hub_hints_folded' });
+      await page.goto('/ru');
+      const hints = page.getByTestId('home-hints');
+      await expect(hints).toHaveAttribute('open', '');
+      await expect(hints.getByText('Сообщите о проблеме: опишите, что случилось, и приложите скриншот')).toBeVisible();
+      // Отметку устройства ставит страница после первого показа.
+      await expect.poll(async () => (await context.cookies()).some((c) => c.name === 'hub_hints_folded')).toBe(true);
+      await page.reload();
+      await expect(hints).not.toHaveAttribute('open');
+      // Одна строка: подпись без переноса (строка текста 16 px высотой меньше 30 px), цель нажатия не ниже 44 px.
+      // Замер после видимости: сразу после перезагрузки рамки ещё не было (boundingBox давал null).
+      await expect(hints.locator('summary > span')).toBeVisible();
+      await expect.poll(async () => (await hints.locator('summary > span').boundingBox())?.height ?? Infinity).toBeLessThan(30);
+      await expect.poll(async () => (await hints.locator('summary').boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await hints.locator('summary').click();
+      await expect(hints.getByRole('button', { name: 'Понятно' })).toBeVisible();
+    });
   });
 });

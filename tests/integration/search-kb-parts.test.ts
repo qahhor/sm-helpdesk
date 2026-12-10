@@ -48,10 +48,10 @@ afterEach(() => {
 const author = () => staffCtx(f.l1);
 const publisher = () => staffCtx(f.care);
 
-async function published(title: string, blocks: Node[], audience: 'clients' | 'internal' = 'clients') {
-  const created = await createDraftArticle(author(), { summary: 'Ответ коротко.', locale: 'ru', title, audience, type: 'faq', moduleId, doc: doc(...blocks) });
+async function published(title: string, blocks: Node[], audience: 'clients' | 'internal' = 'clients', locale: 'ru' | 'uz' = 'ru') {
+  const created = await createDraftArticle(author(), { summary: locale === 'uz' ? 'Qisqa javob.' : 'Ответ коротко.', locale, title, audience, type: 'faq', moduleId, doc: doc(...blocks) });
   const state = await solutionEditorState(author(), { number: created.number });
-  expect((await publishSolution(publisher(), { number: created.number, locale: 'ru', versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: false })).status).toBe('published');
+  expect((await publishSolution(publisher(), { number: created.number, locale, versionId: state!.current.versionId, revision: state!.current.revision, confirmFindings: locale === 'uz' })).status).toBe('published');
   return created;
 }
 
@@ -163,5 +163,21 @@ describe.skipIf(typesenseSkip)('настоящий Typesense 30.2', () => {
     await runSearchSync(system, live.writer);
     const ids = [...(await live.writer.exportDocs('solutions')).keys()].filter((id) => id.startsWith(pub.articleId)).sort();
     expect(ids).toEqual([`${pub.articleId}_ru`, `${pub.articleId}_ru_1`]);
+  });
+
+  // План IMP1, решение 2: статья в новой записи (õ, ğ, ş, ç) находится вопросом кириллицей, старой и новой латиницей,
+  // в том числе с ё и начальным е кириллицы (поля *_fold, foldText). "ёрдам" здесь не годится: это вежливое слово из
+  // списка стоп-слов узбекского.
+  test('узбекская статья в новой записи находится кириллицей, старой и новой латиницей', async () => {
+    const live = await liveSearch();
+    const uz = await published('Hisobotni õçiriş', [p('Hisobotni õçiriş uçun yozilgan yoki yetkazib berilgan hisobotni tanlang.')], 'clients', 'uz');
+    await published('Работа со складом', sections());
+    await runSearchSync(system, live.writer);
+    setSearchForTests(live.reader);
+    setSearchKeysForTests({ client: live.keys.clientSearch, staff: live.keys.staffSearch });
+    const client = (await clientCtx(f.aUser)).actor;
+    const refs = async (q: string) => ((await typesenseWords(client, 'kb', q, ['uz', 'ru', 'en'])) ?? []).map((w) => w.refId);
+    for (let i = 0; i < 40 && (await refs('hisobotni õçiriş')).length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    for (const q of ['ҳисоботни ўчириш', "hisobotni o'chirish", 'hisobotni oʻchirish', 'hisobotni õçiriş', 'ёзилган', 'етказиб берилган']) expect((await refs(q))[0], q).toBe(uz.articleId);
   });
 });

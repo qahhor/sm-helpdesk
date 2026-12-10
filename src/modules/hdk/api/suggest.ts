@@ -16,6 +16,7 @@ import { hybridSearchTx, publishedForArticleTx } from '../core/search';
 import { typesenseWords } from '../core/word-search';
 import { noteSuggestOutcome } from './misses';
 import { EmbeddingUnavailableError, getEmbedder } from '../embeddings';
+import { embeddingQueryText } from '../embeddings/query-text';
 import { HdkError } from '../error';
 import { type ArticleType, CLIENT_AUDIENCES, isListedType, KB_AUDIENCES, type KbAudience, ORG_COUNT_MIN, QUERY_EMBED_TIMEOUT_MS, SHOWN_PER_SESSION_MAX, SUGGEST_QUERY_MAX, SUGGEST_QUERY_MIN } from '../pref';
 import { type ExactHit, rankHits, type RankedHit } from '../ranking';
@@ -47,11 +48,14 @@ export type FoundSolution = RankedHit & { orgCount: number | null };
  */
 type SearchInput = { text: string; signature: string | null; moduleId: string | null; locale: Locale; audiences: readonly KbAudience[]; listedOnly?: boolean };
 
-/** Вектор запроса не дольше 150 мс; иначе null и событие в журнале без текста (решение 5). */
+/**
+ * Вектор запроса не дольше 150 мс; иначе null и событие в журнале без текста (решение 5). Узбекская кириллица перед
+ * векторизацией переводится в латиницу новой записи, которой написаны статьи (план IMP1, решение 4).
+ */
 export async function queryVector(text: string): Promise<number[] | null> {
   const started = performance.now();
   try {
-    const [vector] = await getEmbedder().embed([text], { timeoutMs: QUERY_EMBED_TIMEOUT_MS });
+    const [vector] = await getEmbedder().embed([embeddingQueryText(text)], { timeoutMs: QUERY_EMBED_TIMEOUT_MS });
     return vector ?? null;
   } catch (error) {
     logEvent('warn', 'kb.suggest_embedder_unavailable', {

@@ -8,6 +8,7 @@ import { stemDictionary } from '@/modules/hdc/search/config';
 import { foldText } from '@/modules/hdc/search/fold';
 import { glossaryKey } from '@/modules/hdk/api/glossary-rules';
 import { findAiPhrases } from '@/modules/hdk/checks';
+import { embeddingQueryText } from '@/modules/hdk/embeddings/query-text';
 import { stubVector, stubWords } from '@/modules/hdk/embeddings/stub';
 import { topicKey } from '@/modules/hdk/gap-topic';
 import { type GlossaryTerm, matchGlossary } from '@/modules/hdk/glossary-match';
@@ -178,6 +179,22 @@ test('тема пробела знаний: ключ один для обеих 
 test('заглушка векторов: слова и вектор одни для обеих записей', () => {
   expect(stubWords('Õçiriş ğoya')).toEqual(stubWords("O'chirish g'oya"));
   expect(stubVector('tõlov çiqişi')).toEqual(stubVector("to'lov chiqishi"));
+});
+
+test('заглушка векторов: узбекская кириллица даёт те же слова, что латиница (план IMP1, решение 4)', () => {
+  expect(stubWords('Ҳисоботни ўчириш')).toEqual(stubWords('Hisobotni õçiriş'));
+  expect(stubWords('Ҳисоботни ўчириш')).toEqual(stubWords("hisobotni o'chirish"));
+  expect(stubVector('тўлов чиқиши')).toEqual(stubVector("to'lov chiqishi"));
+  // Русская кириллица без узбекских букв остаётся кириллицей.
+  expect(stubWords('Отчёт не открывается')).toEqual(['отчёт', 'не', 'открывается']);
+});
+
+test('вектор запроса: узбекская кириллица переводится в новую запись, как пишутся статьи (решение 4)', () => {
+  expect(embeddingQueryText('Ҳисоботни ўчириш')).toBe('Hisobotni õçiriş');
+  expect(embeddingQueryText('ёрдам беринг, тўлов ўтмаяпти')).toBe('yordam bering, tõlov õtmayapti');
+  expect(embeddingQueryText('Отчёт не открывается')).toBe('Отчёт не открывается');
+  expect(embeddingQueryText("hisobot o'chirish")).toBe("hisobot o'chirish");
+  expect(embeddingQueryText('hisobot õçiriş')).toBe('hisobot õçiriş');
 });
 
 test('адрес статьи: õ и ğ дают тот же адрес, что действующая запись, без знаков вне ASCII', () => {

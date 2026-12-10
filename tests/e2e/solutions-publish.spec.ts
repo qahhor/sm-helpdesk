@@ -3,7 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary } from './helpers/kb';
-import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { signInStaff, staffAccount, staffContext, storageStateOf } from './helpers/staff';
 
 // Проверка, публикация, архив и страница решения клиента (план M5, задача 4; FR-SOL-04, 05, 17, UX-W-07, ТЗ 8.3).
 // Вторая линия видит находки и панель готовности, публикует с подтверждением находок; первая линия публиковать не
@@ -25,7 +25,8 @@ async function ensureModule(): Promise<void> {
 /** Решение вводом в редакторе от имени сотрудника; возвращает номер. Публикует, если publish. */
 async function writeSolution(browser: Browser, opts: { title: string; what: string; step: string; publish: boolean; confirm?: boolean }): Promise<number> {
   await ensureModule();
-  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  // Рабочее место шириной ноутбука и в проекте телефона: окно иначе наследовало 360 px и касания (полный прогон legal).
+  const context = await staffContext(browser, 'l2');
   const page = await context.newPage();
   await page.goto('/ru/agent/solutions/new');
   await page.getByLabel('Заголовок').fill(opts.title);
@@ -191,8 +192,8 @@ test.describe('клиент', () => {
     const published = await writeSolution(browser, { title: `Снимем в архив ${tag()}`, what: 'Текст для архива', step: 'Шаг для архива', publish: true });
     await page.goto(`/ru/help/a/${published}`);
     await expect(page.getByTestId('solution-page')).toContainText('Текст для архива');
-    // Архив делает вторая линия на странице решения.
-    const context = await browser.newContext({ storageState: storageStateOf('l2') });
+    // Архив делает вторая линия на странице решения (шириной ноутбука, как writeSolution).
+    const context = await staffContext(browser, 'l2');
     const agent = await context.newPage();
     await agent.goto(`/ru/agent/solutions/${published}`);
     const form = agent.getByTestId('solution-archive');

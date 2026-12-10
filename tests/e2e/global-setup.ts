@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import type { FullConfig } from '@playwright/test';
-import { dbRows } from './helpers/db';
+import { dbRows, dbTransaction } from './helpers/db';
 import { keepStoredStaffSessionsActive } from './helpers/staff';
 import { enableChatForCompany, HOST } from './helpers/widget';
 
@@ -25,9 +25,47 @@ export default async function globalSetup(config: FullConfig) {
   // Выключенный чат проверяет org-chat-enabled.spec.ts на своей организации.
   await enableChatForCompany('501', 'ACME Trade');
   await enableChatForCompany('502', 'Globex');
+  await dropLeftoversOfPastRuns();
   await waitForEmbedOrigins(config.projects[0]?.use.baseURL ?? 'http://localhost:3100');
   // Срок бездействия сотрудника 30 минут (план M9, решение 8): сохранённые сессии ролей живут весь прогон.
   keepStoredStaffSessionsActive();
+}
+
+/**
+ * Остатки прошлых прогонов в постоянной базе браузерных тестов (план IMP1, решение 7). Здесь, до первого теста: все
+ * такие строки оставили прошлые прогоны, параллельных тестов ещё нет.
+ * - Разделы справки. Тесты кладут разделы прямо в базу (helpers/kb-reader.ts, kb-spaces.spec.ts) или экраном
+ *   управляющего, и упавший тест их не убирал: у Справки копились сотни разделов, страница пространства весила
+ *   мегабайты, итог действия раздела приходил позже ожидания (kb-spaces.spec.ts). Разделы модулей (module_id, их
+ *   создаёт система, KB-35) и их предки остаются; в базе браузерных тестов других разделов нет: ни миграции, ни
+ *   подготовка базы (scripts/dev-up.mjs --prepare, scripts/db/widget-demo.mjs) разделов не создают. Статьи тестов
+ *   остаются без раздела. Ограничения статей и опубликованных копий (перенос между разделами, правила копий) здесь не
+ *   нужны: строки тестов меняются в одной транзакции с выключенными триггерами, как их кладёт helpers/kb-reader.ts,
+ *   поэтому ссылки на удаляемые разделы снимаются явно, до удаления.
+ * - Правила автоматизации и теги с меткой E2E (rules.spec.ts, webhooks.spec.ts): правило упавшего теста срабатывало
+ *   бы на обращения всех тестов прогона.
+ * - Настройки AI (ai.*): их ставят ai-settings.spec.ts, ai-first-line.spec.ts, kb-sk4.spec.ts и возвращают сами, но
+ *   прерванный прогон оставлял, например, включённого помощника первой линии.
+ */
+async function dropLeftoversOfPastRuns(): Promise<void> {
+  await dbTransaction(async (query) => {
+    await query('set local session_replication_role = replica');
+    await query(`create temp table e2e_doomed_sections on commit drop as
+      with recursive kept as (
+        select section_id, parent_id from hdk_sections where module_id is not null
+        union
+        select s.section_id, s.parent_id from hdk_sections s join kept k on s.section_id = k.parent_id
+      )
+      select section_id from hdk_sections where section_id not in (select section_id from kept)`);
+    await query(`update hdk_articles set section_id = null where section_id in (select section_id from e2e_doomed_sections)`);
+    await query(`update hdk_published set section_key = '00000000-0000-0000-0000-000000000000' where section_key in (select section_id from e2e_doomed_sections)`);
+    await query(`delete from hdk_section_translations where section_id in (select section_id from e2e_doomed_sections)`);
+    await query(`delete from hdk_sections where section_id in (select section_id from e2e_doomed_sections)`);
+  });
+  await dbRows(`delete from hdw_rules where name like 'E2E %'`);
+  await dbRows(`delete from hdt_ticket_tags where tag_id in (select tag_id from hdr_tags where name like 'E2E-%')`);
+  await dbRows(`delete from hdr_tags where name like 'E2E-%'`);
+  await dbRows(`delete from hdc_settings where code like 'ai.%'`);
 }
 
 /**

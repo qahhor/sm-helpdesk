@@ -14,9 +14,9 @@ import { type LiveSearch, liveSearch, typesenseSkip } from './helpers/search';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Языки поиска на Typesense 30.2 (план W6, задача 9, решения 7-9): русский с опечаткой, формами слова и латиницей;
-// узбекский на двух письменностях, с апострофами и без, x/h, q/k; английский с опечаткой, формой и началом слова;
-// синонимы между языками; вежливые слова в длинном описании не мешают. Узбекские примеры исполнителя, черновик: их
-// должен проверить носитель языка. Для каждого запроса считается, нашёл бы его прежний путь PostgreSQL.
+// узбекский на двух письменностях и в двух записях латиницы (план IMP1), с апострофами и без, x/h, q/k, ё и начальное
+// е; английский с опечаткой, формой и началом слова; синонимы между языками; вежливые слова в длинном описании не
+// мешают. Узбекские примеры исполнителя, черновик: их должен проверить носитель языка. Для каждого запроса считается, нашёл бы его прежний путь PostgreSQL.
 
 registerSearch();
 
@@ -27,6 +27,9 @@ const DOCS: Record<string, { title: string; locale: string }> = {
   uz2: { title: 'Hisobot ochilmayapti', locale: 'uz' },
   uz3: { title: 'Qarz summasi noto‘g‘ri', locale: 'uz' },
   uz4: { title: 'Ombor qoldigi mos emas', locale: 'uz' },
+  // Новая запись (õ, ğ, ş, ç, решение 0295) и ё, начальное е кириллицы (план IMP1, решение 2).
+  uz5: { title: 'Hisobotni õçiriş', locale: 'uz' },
+  uz6: { title: 'Yordam kerak: yetkazib beriş kechikdi', locale: 'uz' },
   en1: { title: 'Invoice is not printed', locale: 'en' },
   en2: { title: 'Sales report is empty', locale: 'en' },
   en3: { title: 'Warehouse balance is wrong', locale: 'en' },
@@ -44,6 +47,12 @@ const CASES: [string, string][] = [
   ['reports', 'en2'],
   ['warehou', 'en3'],
   ['склад', 'uz4'],
+  ['ҳисоботни ўчириш', 'uz5'],
+  ["hisobotni o'chirish", 'uz5'],
+  ['hisobotni õçiriş', 'uz5'],
+  ['ёрдам керак', 'uz6'],
+  ['етказиб бериш', 'uz6'],
+  ['yetkazib berish', 'uz6'],
   ['пожалуйста помогите накладная не печатается срочно', 'ru2'],
 ];
 

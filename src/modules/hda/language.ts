@@ -1,5 +1,5 @@
 import type { Locale } from '@/i18n/locales';
-import { toLegacyUzLatin } from '@/lib/uz-latin';
+import { toLegacyUzLatin, UZ_CYRILLIC_LETTERS } from '@/lib/uz-latin';
 import { cleanUserText } from '@/modules/hdc/pref';
 
 // Модуль hda: язык обращения определяет код (FR-AI-06, FR-AI-12; план M5b, задача 2, решение 16). Модель язык не
@@ -9,7 +9,6 @@ import { cleanUserText } from '@/modules/hdc/pref';
 // прочая кириллица ru; латиница с узбекскими сочетаниями (o', g') и словарём uz, иначе по словарю en. Короче трёх
 // слов: язык пользователя. Прочая кириллица ru. Другая письменность или латиница без словаря: null.
 
-const UZ_CYRILLIC_LETTERS = /[ўқғҳЎҚҒҲ]/u;
 const UZ_CYRILLIC_WORDS = new Set(['ва', 'бу', 'учун', 'билан', 'эмас', 'керак', 'менга', 'мен', 'сиз', 'нима', 'қандай', 'хато', 'ёрдам', 'беринг', 'илтимос', 'ишламаяпти', 'чиқди', 'бўлди', 'йўқ', 'бор', 'ҳам', 'лекин', 'қилиш', 'очилмаяпти', 'ҳисобот', 'буюртма', 'мумкин', 'бўлса', 'кейин', 'олдин', 'ҳозир', 'нега', 'ишлайди', 'бериш', 'чиқяпти']);
 const RU_WORDS = new Set(['и', 'в', 'не', 'на', 'что', 'с', 'по', 'как', 'при', 'это', 'я', 'у', 'мы', 'но', 'для', 'из', 'за', 'после', 'нет', 'ошибка', 'документ', 'выходит', 'делать', 'работает', 'можно', 'нужно', 'не', 'или', 'же', 'уже', 'когда', 'почему', 'отчёт', 'отчет', 'открывается', 'проводится', 'помогите', 'пожалуйста', 'есть', 'был', 'было', 'все', 'всё', 'то', 'от', 'до']);
 const UZ_LATIN_WORDS = new Set(['va', 'bu', 'uchun', 'bilan', 'emas', 'kerak', 'menga', 'men', 'siz', 'nima', 'qanday', 'xato', 'yordam', 'bering', 'iltimos', 'ishlamayapti', 'chiqdi', "bo'ldi", "yo'q", 'bor', 'ham', 'lekin', 'qilish', 'ochilmayapti', 'hisobot', 'buyurtma', 'mumkin', "bo'lsa", 'keyin', 'oldin', 'hozir', 'nega', 'ishlaydi', 'chiqyapti', 'qilib', 'qilmoqchiman', 'kerakmi']);

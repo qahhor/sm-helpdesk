@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { waitTicketJobs } from './helpers/ticket-page';
 import { chooseImpact } from './helpers/tickets';
 
 // Показатели (FR-MET-01, 03, 04, 07, 10; план M8, задача 9, решения 14-16): сотрудник открывает страницу и меняет
@@ -170,6 +171,8 @@ test.describe('Customer Care', () => {
   test('care пишет заметку о разборе низкой оценки; клиент заметки не видит', async ({ page, browser }) => {
     const stamp = Date.now();
     const number = await clientTicket(browser, `Обращение с низкой оценкой ${stamp}`);
+    // Фоновый разбор нового обращения мог записать своё поверх прямой правки статуса: правка после него.
+    await waitTicketJobs(number);
     // Обращение закрыто и оценено на двойку: так его оставил бы клиент после решения.
     await dbRows(`update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now(), csat_score = 2, csat_reason = 'slow', csat_comment = $2 where number = $1`, [number, `Долго ${stamp}`]);
     await page.goto('/ru/agent/metrics/lines?period=7');
@@ -180,8 +183,11 @@ test.describe('Customer Care', () => {
     await row.getByText('Написать заметку').click();
     const note = `Разобрали с клиентом ${stamp}: ответ задержали из-за передачи между линиями`;
     await row.getByLabel(`Заметка о разборе обращения SUP-${number}`).fill(note);
+    // Ответ действия сервера, затем новый адрес с итогом: страница показателей тяжёлая, переход дольше 5 секунд.
+    const saved = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/agent/metrics/lines'), { timeout: 15_000 });
     await row.getByRole('button', { name: 'Сохранить заметку' }).click();
-    await expect(page).toHaveURL(/\/metrics\/lines\?period=7&done=reviewed/);
+    await saved;
+    await expect(page).toHaveURL(/\/metrics\/lines\?period=7&done=reviewed/, { timeout: 10_000 });
     await expect(main(page).getByRole('status').filter({ hasText: 'Заметка о разборе сохранена' })).toBeVisible();
     await expect(row.locator('[data-review-note]')).toHaveText(note);
     const axe = await new AxeBuilder({ page }).analyze();

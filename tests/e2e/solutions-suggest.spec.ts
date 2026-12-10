@@ -1,7 +1,7 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
-import { storageStateOf } from './helpers/staff';
+import { staffContext } from './helpers/staff';
 import { fillSummary } from './helpers/kb';
 import { chooseImpact } from './helpers/tickets';
 
@@ -25,7 +25,8 @@ const tag = () =>
 
 async function publishSolution(browser: Browser, title: string): Promise<number> {
   await dbRows(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Заказы (подсказка)", "uz": "Buyurtmalar (maslahat)", "en": "Orders (suggestions)"}') on conflict (code) do nothing`, [MODULE_CODE]);
-  const context = await browser.newContext({ storageState: storageStateOf('l2') });
+  // Рабочее место шириной ноутбука и в проекте телефона: окно иначе наследовало 360 px и касания (полный прогон legal).
+  const context = await staffContext(browser, 'l2');
   const page = await context.newPage();
   await page.goto('/ru/agent/solutions/new');
   await page.getByLabel('Заголовок').fill(title);

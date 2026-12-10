@@ -1,19 +1,24 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
-import { kbArticle, kbSection, runMark } from './helpers/kb-reader';
+import { dropKbSections, kbArticle, kbSection, runMark } from './helpers/kb-reader';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
 
 // Пространства базы знаний (веха K0, задача 5; ТЗ 18.5, 18.11, KB-25, KB-33; решение 0193): управляющий меняет
 // уровни (свежий вход, журнал аудита) и разделы; первая линия экрана не видит; автор кладёт решение в раздел и находит
 // его фильтром списка. Изменения общих пространств в этих тестах безвредны для параллельных тестов: уровень agent_l1
 // поднимается на шаг (рецензент включает права автора) и возвращается, разделы создаются в Справке и удаляются.
+// Стабильность (план IMP1, решение 7): свежий вход нужен только изменению уровней (requireFresh в hdk/api/spaces.ts),
+// остальные тесты управляющего берут сохранённую сессию; тесты уровней ролей идут по одному и возвращают уровень;
+// разделы убираются и при падении теста (finally), остатки прошлых прогонов снимает tests/e2e/global-setup.ts.
 
 test.beforeEach(({}, info) => {
   test.skip(info.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке; узкие ширины задаёт тест доступности');
 });
 
 const main = (page: Page) => page.getByRole('main');
+/** Страница пространства тяжёлая (дерево разделов Справки общей базы прогонов): итог действия ждём дольше 5 секунд. */
+const HEAVY = 15_000;
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 const unique = () => `${Date.now()}${Math.random().toString(36).slice(2, 5)}`;
 const spaceId = async (code: string) => (await dbRows<{ space_id: string }>(`select space_id from hdk_spaces where code = $1`, [code]))[0]!.space_id;
@@ -26,6 +31,16 @@ async function sectionRow(code: string, name: string, parentId: string | null = 
   await dbRows(`insert into hdk_section_translations (section_id, locale, name, slug) values ($1, 'ru', $2, $3)`, [row!.section_id, name, `s-${unique()}`]);
   return row!.section_id;
 }
+/** Разделы, созданные экраном, по метке в названии: от вложенных к родителям (три уровня, решение 0193 п. 4). */
+async function dropSectionsMarked(id: string) {
+  for (let depth = 0; depth < 3; depth++) {
+    await dbRows(
+      `delete from hdk_sections s where s.section_id in (select section_id from hdk_section_translations where name like $1)
+         and not exists (select 1 from hdk_sections c where c.parent_id = s.section_id)`,
+      [`% ${id}`],
+    );
+  }
+}
 /** Разделы теста удаляются от вложенных к родителям. */
 async function dropSections(ids: string[]) {
   for (const id of [...ids].reverse()) await dbRows(`delete from hdk_sections where section_id = $1`, [id]);
@@ -33,7 +48,7 @@ async function dropSections(ids: string[]) {
 /** Итог действия на экране: в окне, ниже закреплённой верхней панели и с фокусом (FocusNotice). */
 async function noticeInView(page: Page, text: string | RegExp) {
   const notice = main(page).locator('[data-focus-notice]').filter({ hasText: text });
-  await expect(notice).toBeInViewport();
+  await expect(notice).toBeInViewport({ timeout: HEAVY });
   await expect(notice).toBeFocused();
   const header = await page.locator('header').first().boundingBox();
   const box = await notice.boundingBox();
@@ -54,256 +69,295 @@ async function setRoleLevel(page: Page, role: string, level: string) {
   await row.getByRole('button', { name: 'Сохранить' }).click();
 }
 
-test('admin changes agent_l1 level in Internal and the change is in the audit log', async ({ page }) => {
-  // Свежий вход: уровни меняются только после входа не старше 15 минут.
-  await signInStaff(page, staffAccount('admin'));
-  // Пространства не пункт меню (решение 0299): ссылка на странице базы знаний у управляющего.
-  await page.goto('/ru/agent/kb');
-  await page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' }).click();
-  await expect(page).toHaveURL(/\/ru\/agent\/kb\/spaces$/);
-  await expect(page.getByTestId('kb-spaces').locator('[data-space]')).toHaveCount(await dbRows(`select 1 from hdk_spaces`).then((r) => r.length));
-  await page.getByRole('link', { name: 'Внутреннее' }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Внутреннее');
-  // Администратор всегда управляющий: его уровень не меняется.
-  await expect(page.getByTestId('space-role-levels').getByRole('row', { name: /Администратор/ })).toContainText('Администратор всегда управляет пространством');
-  await expect(page.getByTestId('space-role-levels').getByRole('row', { name: /Администратор/ }).getByRole('combobox')).toHaveCount(0);
+// Уровни ролей меняет только свежий вход управляющего. Оба теста меняют общие уровни ролей, поэтому идут по одному в
+// одном воркере (без пропуска второго при падении первого) и возвращают уровень в finally.
+test.describe('role levels', () => {
+  test.describe.configure({ mode: 'default' });
 
-  const since = new Date();
-  try {
-    await setRoleLevel(page, 'Первая линия', 'Рецензент');
-    await expect(main(page).getByRole('status').first()).toContainText('Уровень роли сохранён');
-    await expect(page.getByLabel('Уровень: Первая линия')).toHaveValue('3');
-    expect(await roleLevel('internal', 'agent_l1')).toBe(3);
-    const [entry] = await dbRows<{ diff: Record<string, unknown>; object_id: string }>(
-      `select diff, object_id from hdc_audit_log where action = 'kb.level_changed' and created_on >= $1 order by created_on desc limit 1`,
-      [since],
-    );
-    expect(entry?.object_id).toBe(await spaceId('internal'));
-    expect(entry?.diff).toMatchObject({ code: 'internal', role: 'agent_l1', from: 2, to: 3 });
-    // Журнал аудита в настройках показывает запись словами.
-    await page.goto('/ru/agent/settings/audit');
-    await expect(main(page)).toContainText('Изменён уровень доступа роли к пространству');
-  } finally {
-    await page.goto('/ru/agent/kb/spaces/internal');
-    await setRoleLevel(page, 'Первая линия', 'Автор');
-    await expect(main(page).getByRole('status').first()).toContainText('Уровень роли сохранён');
-  }
-  expect(await roleLevel('internal', 'agent_l1')).toBe(2);
+  test('admin changes agent_l1 level in Internal and the change is in the audit log', async ({ page }) => {
+    // Свежий вход: уровни меняются только после входа не старше 15 минут.
+    await signInStaff(page, staffAccount('admin'));
+    // Пространства не пункт меню (решение 0299): ссылка на странице базы знаний у управляющего.
+    await page.goto('/ru/agent/kb');
+    await page.getByRole('navigation', { name: 'Разделы базы знаний' }).getByRole('link', { name: 'Пространства' }).click();
+    await expect(page).toHaveURL(/\/ru\/agent\/kb\/spaces$/);
+    await expect(page.getByTestId('kb-spaces').locator('[data-space]')).toHaveCount(await dbRows(`select 1 from hdk_spaces`).then((r) => r.length));
+    await page.getByRole('link', { name: 'Внутреннее' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Внутреннее');
+    // Администратор всегда управляющий: его уровень не меняется.
+    await expect(page.getByTestId('space-role-levels').getByRole('row', { name: /Администратор/ })).toContainText('Администратор всегда управляет пространством');
+    await expect(page.getByTestId('space-role-levels').getByRole('row', { name: /Администратор/ }).getByRole('combobox')).toHaveCount(0);
+
+    const since = new Date();
+    try {
+      await setRoleLevel(page, 'Первая линия', 'Рецензент');
+      await expect(main(page).getByRole('status').first()).toContainText('Уровень роли сохранён', { timeout: HEAVY });
+      await expect(page.getByLabel('Уровень: Первая линия')).toHaveValue('3');
+      expect(await roleLevel('internal', 'agent_l1')).toBe(3);
+      const [entry] = await dbRows<{ diff: Record<string, unknown>; object_id: string }>(
+        `select diff, object_id from hdc_audit_log where action = 'kb.level_changed' and created_on >= $1 order by created_on desc limit 1`,
+        [since],
+      );
+      expect(entry?.object_id).toBe(await spaceId('internal'));
+      expect(entry?.diff).toMatchObject({ code: 'internal', role: 'agent_l1', from: 2, to: 3 });
+      // Журнал аудита в настройках показывает запись словами.
+      await page.goto('/ru/agent/settings/audit');
+      await expect(main(page)).toContainText('Изменён уровень доступа роли к пространству');
+    } finally {
+      await page.goto('/ru/agent/kb/spaces/internal');
+      await setRoleLevel(page, 'Первая линия', 'Автор');
+      await expect(main(page).getByRole('status').first()).toContainText('Уровень роли сохранён', { timeout: HEAVY });
+    }
+    expect(await roleLevel('internal', 'agent_l1')).toBe(2);
+  });
+
+  test('at 360 the result of a level or section action is in view and focused, sign in again link included', async ({ page }) => {
+    // Проверка K0, F1: страница длиннее экрана, итог раньше стоял вверху и уходил за край.
+    await page.setViewportSize({ width: 360, height: 740 });
+    await signInStaff(page, staffAccount('admin'));
+    const id = unique();
+    const parent = await sectionRow('help', `Родитель ${id}`);
+    const child = await sectionRow('help', `Вложенный ${id}`, parent);
+    const productLevel = await roleLevel('help', 'product');
+    try {
+      await page.goto('/ru/agent/kb/spaces/help');
+      await page.getByRole('button', { name: `Удалить раздел: Родитель ${id}` }).click();
+      await noticeInView(page, 'в нём есть статьи или вложенные разделы');
+      await page.getByRole('button', { name: `Удалить раздел: Вложенный ${id}` }).click();
+      await noticeInView(page, 'Раздел удалён');
+
+      await setRoleLevel(page, 'Продукт', 'Читатель');
+      await noticeInView(page, 'Уровень роли сохранён');
+
+      await makeSignInStale(page);
+      await setRoleLevel(page, 'Продукт', 'Автор');
+      const stale = await noticeInView(page, 'войдите заново');
+      await expect(stale.getByRole('link', { name: 'Войти заново' })).toBeInViewport();
+      expect(await roleLevel('help', 'product')).toBe(1);
+    } finally {
+      await dropSections([parent, child]);
+      // Уровень продукта в Справке возвращается и тогда, когда тест упал после "Сохранить".
+      if (productLevel !== undefined) await dbRows(`update hdk_space_members set level = $1 where role = 'product' and space_id = $2`, [productLevel, await spaceId('help')]);
+    }
+  });
 });
 
-test('admin creates a section two levels deep and reorders it', async ({ page }) => {
-  await signInStaff(page, staffAccount('admin'));
-  await page.goto('/ru/agent/kb/spaces/help');
-  const id = unique();
-  const parent = `Заказы ${id}`;
-  const first = `Возвраты ${id}`;
-  const second = `Обмены ${id}`;
-  const addSection = async (name: string, parentName?: string) => {
-    const form = page.getByRole('form', { name: 'Новый раздел' });
-    await form.getByLabel('Название: Русский').fill(name);
-    if (parentName) await form.getByLabel('Родитель').selectOption({ label: parentName });
-    await form.getByRole('button', { name: 'Добавить раздел' }).click();
-    // Итог прошлого добавления с тем же текстом уже на странице: ждём сам раздел, затем сброс формы.
-    await expect(page.getByRole('button', { name: `Удалить раздел: ${name}` })).toBeVisible();
-    await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён');
-    await expect(form.getByLabel('Название: Русский')).toHaveValue('');
-  };
-  await addSection(parent);
-  await addSection(first, parent);
-  // То же название под тем же родителем сервер отклоняет (долг 0193, пункт 9): раздел не появляется второй раз.
-  {
-    const form = page.getByRole('form', { name: 'Новый раздел' });
-    await form.getByLabel('Название: Русский').fill(first.toUpperCase());
-    await form.getByLabel('Родитель').selectOption({ label: parent });
-    await form.getByRole('button', { name: 'Добавить раздел' }).click();
-    await expect(main(page).getByRole('alert')).toContainText('уже есть раздел с таким названием');
-    expect(await dbRows(`select 1 from hdk_section_translations where lower(name) = lower($1)`, [first])).toHaveLength(1);
-  }
-  await addSection(second, parent);
-  const tree = page.getByTestId('space-sections');
-  // Выбор родителя в каждом разделе перечисляет все разделы: раздел находится по своей кнопке, а не по тексту.
-  const parentItem = tree.locator('li[data-depth="1"]').filter({ has: page.getByRole('button', { name: `Удалить раздел: ${parent}` }) });
-  const children = parentItem.locator('li[data-depth="2"]');
-  await expect(children).toHaveCount(2);
-  await expect(children.nth(0)).toContainText(first);
-  await expect(children.nth(1)).toContainText(second);
-  // "Обмены" выше "Возвратов": порядок вручную, первый раздел выше не двигается.
-  await expect(page.getByRole('button', { name: `Выше: ${first}` })).toBeDisabled();
-  await page.getByRole('button', { name: `Выше: ${second}` }).click();
-  await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён');
-  await expect(children.nth(0)).toContainText(second);
-  await expect(children.nth(1)).toContainText(first);
-  const moved = await dbRows(`select 1 from hdc_audit_log where action = 'kb.section_moved' and diff->>'direction' = 'up' and created_on > now() - interval '5 minutes'`);
-  expect(moved.length).toBeGreaterThan(0);
-  // Раздел с вложенными разделами не удаляется; пустые удаляются, затем и родитель.
-  await page.getByRole('button', { name: `Удалить раздел: ${parent}` }).click();
-  await expect(main(page).getByRole('alert')).toContainText('в нём есть статьи или вложенные разделы');
-  for (const name of [first, second, parent]) {
-    await page.getByRole('button', { name: `Удалить раздел: ${name}` }).click();
-    await expect(main(page).getByRole('status').first()).toContainText('Раздел удалён');
-  }
-  await expect(tree).not.toContainText(id);
-});
+// Разделы и экраны пространств: свежий вход не нужен, сессия управляющего сохранённая (вход заново в каждом тесте брал
+// общий код второго фактора и ждал повтора).
+test.describe('manager with a saved session', () => {
+  test.use({ storageState: storageStateOf('admin') });
 
-test('manager reorders the articles of a section and the help section page shows the new order', async ({ page }) => {
-  // KB-33 (решение 0315): порядок статей раздела задаёт управляющий кнопками "Выше" и "Ниже" на странице раздела;
-  // посетитель справки видит статьи в этом порядке. Статьи кладёт база (helpers/kb-reader), все с позицией 0: до
-  // первой перестановки порядок по заголовку.
-  await signInStaff(page, staffAccount('admin'));
-  const mark = runMark();
-  const section = await kbSection('help', { ru: `Порядок ${mark}` });
-  const a = await kbArticle({ title: `Аванс ${mark}`, section });
-  const b = await kbArticle({ title: `Баланс ${mark}`, section });
-  const c = await kbArticle({ title: `Возврат ${mark}`, section });
-  await page.goto('/ru/agent/kb/spaces/help');
-  await page.getByRole('link', { name: `Порядок статей (3): Порядок ${mark}` }).click();
-  await expect(page).toHaveURL(new RegExp(`/ru/agent/kb/spaces/help/sections/${section.number}$`));
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Порядок ${mark}`);
-  const items = page.getByTestId('section-articles').locator('li');
-  await expect(items).toHaveCount(3);
-  await expect(items).toContainText([a.title, b.title, c.title]);
-  await expect(page.getByRole('button', { name: `Выше: ${a.title}` })).toBeDisabled();
-  await expect(page.getByRole('button', { name: `Ниже: ${c.title}` })).toBeDisabled();
-  await page.getByRole('button', { name: `Выше: ${c.title}` }).click();
-  await expect(main(page).getByRole('status').first()).toContainText('Статья перемещена');
-  await expect(items).toContainText([a.title, c.title, b.title]);
-  await expect(page.getByRole('button', { name: `Ниже: ${b.title}` })).toBeDisabled();
-  const moved = await dbRows<{ diff: Record<string, unknown> }>(`select diff from hdc_audit_log where action = 'kb.article_moved' and object_id = $1`, [c.articleId]);
-  expect(moved.map((row) => row.diff)).toEqual([{ number: c.number, sectionId: section.sectionId, direction: 'up' }]);
-  // Узкий экран: без горизонтальной прокрутки, axe без замечаний.
-  await page.setViewportSize({ width: 360, height: 740 });
-  expect(await fits(page)).toBe(true);
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  test('admin creates a section two levels deep and reorders it', async ({ page }) => {
+    const id = unique();
+    const parent = `Заказы ${id}`;
+    const first = `Возвраты ${id}`;
+    const second = `Обмены ${id}`;
+    // Разделы создаёт экран: при падении посередине они убираются по метке в названии, а не копятся в общей базе.
+    try {
+      await page.goto('/ru/agent/kb/spaces/help');
+      const addSection = async (name: string, parentName?: string) => {
+        const form = page.getByRole('form', { name: 'Новый раздел' });
+        await form.getByLabel('Название: Русский').fill(name);
+        if (parentName) await form.getByLabel('Родитель').selectOption({ label: parentName });
+        await form.getByRole('button', { name: 'Добавить раздел' }).click();
+        // Итог прошлого добавления с тем же текстом уже на странице: ждём сам раздел, затем сброс формы.
+        await expect(page.getByRole('button', { name: `Удалить раздел: ${name}` })).toBeVisible({ timeout: HEAVY });
+        await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён', { timeout: HEAVY });
+        await expect(form.getByLabel('Название: Русский')).toHaveValue('');
+      };
+      await addSection(parent);
+      await addSection(first, parent);
+      // То же название под тем же родителем сервер отклоняет (долг 0193, пункт 9): раздел не появляется второй раз.
+      {
+        const form = page.getByRole('form', { name: 'Новый раздел' });
+        await form.getByLabel('Название: Русский').fill(first.toUpperCase());
+        await form.getByLabel('Родитель').selectOption({ label: parent });
+        await form.getByRole('button', { name: 'Добавить раздел' }).click();
+        await expect(main(page).getByRole('alert')).toContainText('уже есть раздел с таким названием', { timeout: HEAVY });
+        expect(await dbRows(`select 1 from hdk_section_translations where lower(name) = lower($1)`, [first])).toHaveLength(1);
+      }
+      await addSection(second, parent);
+      const tree = page.getByTestId('space-sections');
+      // Выбор родителя в каждом разделе перечисляет все разделы: раздел находится по своей кнопке, а не по тексту.
+      const parentItem = tree.locator('li[data-depth="1"]').filter({ has: page.getByRole('button', { name: `Удалить раздел: ${parent}` }) });
+      const children = parentItem.locator('li[data-depth="2"]');
+      await expect(children).toHaveCount(2);
+      await expect(children.nth(0)).toContainText(first);
+      await expect(children.nth(1)).toContainText(second);
+      // "Обмены" выше "Возвратов": порядок вручную, первый раздел выше не двигается.
+      await expect(page.getByRole('button', { name: `Выше: ${first}` })).toBeDisabled();
+      await page.getByRole('button', { name: `Выше: ${second}` }).click();
+      await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён', { timeout: HEAVY });
+      await expect(children.nth(0)).toContainText(second);
+      await expect(children.nth(1)).toContainText(first);
+      const moved = await dbRows(`select 1 from hdc_audit_log where action = 'kb.section_moved' and diff->>'direction' = 'up' and created_on > now() - interval '5 minutes'`);
+      expect(moved.length).toBeGreaterThan(0);
+      // Раздел с вложенными разделами не удаляется; пустые удаляются, затем и родитель.
+      await page.getByRole('button', { name: `Удалить раздел: ${parent}` }).click();
+      await expect(main(page).getByRole('alert')).toContainText('в нём есть статьи или вложенные разделы', { timeout: HEAVY });
+      for (const name of [first, second, parent]) {
+        await page.getByRole('button', { name: `Удалить раздел: ${name}` }).click();
+        // Итог прошлого удаления с тем же текстом уже на странице: ждём, что исчез сам раздел.
+        await expect(page.getByRole('button', { name: `Удалить раздел: ${name}` })).toHaveCount(0, { timeout: HEAVY });
+        await expect(main(page).getByRole('status').first()).toContainText('Раздел удалён');
+      }
+      await expect(tree).not.toContainText(id);
+    } finally {
+      await dropSectionsMarked(id);
+    }
+  });
 
-  await page.goto(`/ru/kb/s/${section.ref}`);
-  await expect(page.getByTestId('reader-articles').getByRole('link')).toHaveText([new RegExp(a.title), new RegExp(c.title), new RegExp(b.title)]);
-});
+  test('manager reorders the articles of a section and the help section page shows the new order', async ({ page }) => {
+    // KB-33 (решение 0315): порядок статей раздела задаёт управляющий кнопками "Выше" и "Ниже" на странице раздела;
+    // посетитель справки видит статьи в этом порядке. Статьи кладёт база (helpers/kb-reader), все с позицией 0: до
+    // первой перестановки порядок по заголовку.
+    const mark = runMark();
+    const section = await kbSection('help', { ru: `Порядок ${mark}` });
+    const a = await kbArticle({ title: `Аванс ${mark}`, section });
+    const b = await kbArticle({ title: `Баланс ${mark}`, section });
+    const c = await kbArticle({ title: `Возврат ${mark}`, section });
+    try {
+      await page.goto('/ru/agent/kb/spaces/help');
+      await page.getByRole('link', { name: `Порядок статей (3): Порядок ${mark}` }).click();
+      await expect(page).toHaveURL(new RegExp(`/ru/agent/kb/spaces/help/sections/${section.number}$`));
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Порядок ${mark}`);
+      const items = page.getByTestId('section-articles').locator('li');
+      await expect(items).toHaveCount(3);
+      await expect(items).toContainText([a.title, b.title, c.title]);
+      await expect(page.getByRole('button', { name: `Выше: ${a.title}` })).toBeDisabled();
+      await expect(page.getByRole('button', { name: `Ниже: ${c.title}` })).toBeDisabled();
+      await page.getByRole('button', { name: `Выше: ${c.title}` }).click();
+      await expect(main(page).getByRole('status').first()).toContainText('Статья перемещена', { timeout: HEAVY });
+      await expect(items).toContainText([a.title, c.title, b.title]);
+      await expect(page.getByRole('button', { name: `Ниже: ${b.title}` })).toBeDisabled();
+      const moved = await dbRows<{ diff: Record<string, unknown> }>(`select diff from hdc_audit_log where action = 'kb.article_moved' and object_id = $1`, [c.articleId]);
+      expect(moved.map((row) => row.diff)).toEqual([{ number: c.number, sectionId: section.sectionId, direction: 'up' }]);
+      // Узкий экран: без горизонтальной прокрутки, axe без замечаний.
+      await page.setViewportSize({ width: 360, height: 740 });
+      expect(await fits(page)).toBe(true);
+      expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
-test('at 360 the result of a level or section action is in view and focused, sign in again link included', async ({ page }) => {
-  // Проверка K0, F1: страница длиннее экрана, итог раньше стоял вверху и уходил за край.
-  await page.setViewportSize({ width: 360, height: 740 });
-  await signInStaff(page, staffAccount('admin'));
-  const id = unique();
-  const parent = await sectionRow('help', `Родитель ${id}`);
-  const child = await sectionRow('help', `Вложенный ${id}`, parent);
-  try {
-    await page.goto('/ru/agent/kb/spaces/help');
-    await page.getByRole('button', { name: `Удалить раздел: Родитель ${id}` }).click();
-    await noticeInView(page, 'в нём есть статьи или вложенные разделы');
-    await page.getByRole('button', { name: `Удалить раздел: Вложенный ${id}` }).click();
-    await noticeInView(page, 'Раздел удалён');
+      await page.goto(`/ru/kb/s/${section.ref}`);
+      await expect(page.getByTestId('reader-articles').getByRole('link')).toHaveText([new RegExp(a.title), new RegExp(c.title), new RegExp(b.title)]);
+    } finally {
+      await dropKbSections([section]);
+    }
+  });
 
-    await setRoleLevel(page, 'Продукт', 'Читатель');
-    await noticeInView(page, 'Уровень роли сохранён');
+  test('double click adds one section and moves it one place', async ({ page }) => {
+    // Проверка K0, F3: формы блокируются на время отправки.
+    const id = unique();
+    const parent = await sectionRow('help', `Двойной ${id}`);
+    const ids = [parent];
+    try {
+      for (const name of ['A', 'B', 'C']) ids.push(await sectionRow('help', `${name} ${id}`, parent, ids.length));
+      await page.goto('/ru/agent/kb/spaces/help');
+      const form = page.getByRole('form', { name: 'Новый раздел' });
+      await form.getByLabel('Название: Русский').fill(`D ${id}`);
+      await form.getByRole('button', { name: 'Добавить раздел' }).dblclick();
+      // Итог действия приходит новым адресом страницы: ждём его, а не первое сообщение на странице.
+      await expect(page).toHaveURL(/[?&]done=sectionSaved/, { timeout: HEAVY });
+      await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён');
+      await page.waitForLoadState('networkidle');
+      const added = await dbRows<{ section_id: string }>(`select section_id from hdk_section_translations where name = $1`, [`D ${id}`]);
+      ids.push(...added.map((row) => row.section_id));
+      expect(added).toHaveLength(1);
 
-    await makeSignInStale(page);
-    await setRoleLevel(page, 'Продукт', 'Автор');
-    const stale = await noticeInView(page, 'войдите заново');
-    await expect(stale.getByRole('link', { name: 'Войти заново' })).toBeInViewport();
-    expect(await roleLevel('help', 'product')).toBe(1);
-  } finally {
-    await dropSections([parent, child]);
-  }
-});
+      await page.getByRole('button', { name: `Ниже: A ${id}` }).dblclick();
+      // До перемещения на странице итог "Раздел сохранён": проверка первого сообщения проходила бы по нему (полный прогон UX8).
+      await expect(page).toHaveURL(/[?&]done=sectionMoved/, { timeout: HEAVY });
+      await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён');
+      await page.waitForLoadState('networkidle');
+      const order = await dbRows<{ name: string }>(
+        `select t.name from hdk_sections s join hdk_section_translations t on t.section_id = s.section_id and t.locale = 'ru' where s.parent_id = $1 order by s.position`,
+        [parent],
+      );
+      expect(order.map((row) => row.name)).toEqual([`B ${id}`, `A ${id}`, `C ${id}`]);
+    } finally {
+      await dropSections(ids);
+    }
+  });
 
-test('double click adds one section and moves it one place', async ({ page }) => {
-  // Проверка K0, F3: формы блокируются на время отправки.
-  await signInStaff(page, staffAccount('admin'));
-  const id = unique();
-  const parent = await sectionRow('help', `Двойной ${id}`);
-  const ids = [parent];
-  try {
-    for (const name of ['A', 'B', 'C']) ids.push(await sectionRow('help', `${name} ${id}`, parent, ids.length));
-    await page.goto('/ru/agent/kb/spaces/help');
-    const form = page.getByRole('form', { name: 'Новый раздел' });
-    await form.getByLabel('Название: Русский').fill(`D ${id}`);
-    await form.getByRole('button', { name: 'Добавить раздел' }).dblclick();
-    await expect(main(page).getByRole('status').first()).toContainText('Раздел сохранён');
-    await page.waitForLoadState('networkidle');
-    const added = await dbRows<{ section_id: string }>(`select section_id from hdk_section_translations where name = $1`, [`D ${id}`]);
-    ids.push(...added.map((row) => row.section_id));
-    expect(added).toHaveLength(1);
+  test('the sections tree grows linearly: rename and move forms of a section open on demand', async ({ page }) => {
+    // Полный прогон K5 (решение 0244, часть 4): в общей базе прогонов у Справки накопилась сотня разделов, а у каждого
+    // раздела был свой выбор родителя со всеми разделами. Страница весила 4 МБ, итог действия раздела приходил позже 5
+    // секунд. Теперь варианты родителя строятся только у открытой формы раздела.
+    const id = unique();
+    const own = await sectionRow('help', `Линейный ${id}`);
+    try {
+      await page.goto('/ru/agent/kb/spaces/help');
+      const tree = page.getByTestId('space-sections');
+      await expect(tree.getByRole('button', { name: `Удалить раздел: Линейный ${id}` })).toBeVisible();
+      await expect(tree.locator('option')).toHaveCount(0);
+      await tree.locator('summary', { hasText: `Переименовать: Линейный ${id}` }).click();
+      const parent = page.getByLabel(`Родитель: Линейный ${id}`);
+      await expect(parent).toBeVisible();
+      // Разделы и варианты считаются по одной и той же отрисовке страницы, одним чтением: параллельные тесты добавляют и
+      // удаляют разделы Справки, и число из базы в другой момент с вариантами не сравнить (полный прогон K5, часть 5).
+      // Варианты есть только у открытой формы, их не больше, чем разделов: верхний уровень и разделы, кроме самого.
+      const counts = await tree.evaluate(
+        (root, sectionId) => ({
+          sections: root.querySelectorAll('li[data-section]').length,
+          options: root.querySelectorAll('option').length,
+          parent: root.querySelector(`select[id="parent-${sectionId}"]`)?.querySelectorAll('option').length ?? -1,
+        }),
+        own,
+      );
+      expect(counts.parent).toBeGreaterThan(0);
+      expect(counts.options).toBe(counts.parent);
+      expect(counts.parent).toBeLessThanOrEqual(counts.sections);
+      await expect(page.getByLabel('Название: Русский').and(page.locator(`[id^="rename-${own}"]`))).toHaveValue(`Линейный ${id}`);
+    } finally {
+      await dropSections([own]);
+    }
+  });
 
-    await page.getByRole('button', { name: `Ниже: A ${id}` }).dblclick();
-    await expect(main(page).getByRole('status').first()).toContainText('Раздел перемещён');
-    await page.waitForLoadState('networkidle');
-    const order = await dbRows<{ name: string }>(
-      `select t.name from hdk_sections s join hdk_section_translations t on t.section_id = s.section_id and t.locale = 'ru' where s.parent_id = $1 order by s.position`,
-      [parent],
-    );
-    expect(order.map((row) => row.name)).toEqual([`B ${id}`, `A ${id}`, `C ${id}`]);
-  } finally {
-    await dropSections(ids);
-  }
-});
+  test('a section at depth three is never offered as a parent', async ({ page }) => {
+    // Проверка K0, F4 (б), решение 0193 п. 4: родитель не глубже трёх уровней, ни при создании, ни при переносе.
+    const id = unique();
+    const one = await sectionRow('help', `Первый ${id}`);
+    const two = await sectionRow('help', `Второй ${id}`, one);
+    const three = await sectionRow('help', `Третий ${id}`, two);
+    const loose = await sectionRow('help', `Отдельный ${id}`);
+    try {
+      await page.goto('/ru/agent/kb/spaces/help');
+      const options = (select: ReturnType<Page['getByLabel']>) => select.locator('option').allTextContents();
+      const add = await options(page.getByRole('form', { name: 'Новый раздел' }).getByLabel('Родитель'));
+      expect(add.some((text) => text.includes(`Первый ${id}`))).toBe(true);
+      expect(add.some((text) => text.includes(`Второй ${id}`))).toBe(true);
+      expect(add.some((text) => text.includes(`Третий ${id}`))).toBe(false);
+      // Путь от корня в тексте варианта: разделы с одинаковым названием различимы.
+      expect(add).toContain(`Первый ${id} / Второй ${id}`);
+      // Выбор родителя раздела стоит в его форме "Переименовать": варианты появляются, когда форма открыта.
+      const parentOf = async (name: string) => {
+        await page.getByTestId('space-sections').locator('summary', { hasText: `Переименовать: ${name}` }).click();
+        const select = page.getByLabel(`Родитель: ${name}`);
+        await expect(select).toBeVisible();
+        return options(select);
+      };
+      const move = await parentOf(`Отдельный ${id}`);
+      expect(move.some((text) => text.includes(`Второй ${id}`))).toBe(true);
+      expect(move.some((text) => text.includes(`Третий ${id}`))).toBe(false);
+      // Раздел с двумя уровнями вложенных переносится только на верхний уровень.
+      expect(await parentOf(`Первый ${id}`)).toEqual(['Верхний уровень']);
+    } finally {
+      await dropSections([one, two, three, loose]);
+    }
+  });
 
-test('the sections tree grows linearly: rename and move forms of a section open on demand', async ({ page }) => {
-  // Полный прогон K5 (решение 0244, часть 4): в общей базе прогонов у Справки накопилась сотня разделов, а у каждого
-  // раздела был свой выбор родителя со всеми разделами. Страница весила 4 МБ, итог действия раздела приходил позже 5
-  // секунд. Теперь варианты родителя строятся только у открытой формы раздела.
-  await signInStaff(page, staffAccount('admin'));
-  const id = unique();
-  const own = await sectionRow('help', `Линейный ${id}`);
-  try {
-    await page.goto('/ru/agent/kb/spaces/help');
-    const tree = page.getByTestId('space-sections');
-    await expect(tree.getByRole('button', { name: `Удалить раздел: Линейный ${id}` })).toBeVisible();
-    await expect(tree.locator('option')).toHaveCount(0);
-    await tree.locator('summary', { hasText: `Переименовать: Линейный ${id}` }).click();
-    const parent = page.getByLabel(`Родитель: Линейный ${id}`);
-    await expect(parent).toBeVisible();
-    // Разделы и варианты считаются по одной и той же отрисовке страницы, одним чтением: параллельные тесты добавляют и
-    // удаляют разделы Справки, и число из базы в другой момент с вариантами не сравнить (полный прогон K5, часть 5).
-    // Варианты есть только у открытой формы, их не больше, чем разделов: верхний уровень и разделы, кроме самого.
-    const counts = await tree.evaluate(
-      (root, sectionId) => ({
-        sections: root.querySelectorAll('li[data-section]').length,
-        options: root.querySelectorAll('option').length,
-        parent: root.querySelector(`select[id="parent-${sectionId}"]`)?.querySelectorAll('option').length ?? -1,
-      }),
-      own,
-    );
-    expect(counts.parent).toBeGreaterThan(0);
-    expect(counts.options).toBe(counts.parent);
-    expect(counts.parent).toBeLessThanOrEqual(counts.sections);
-    await expect(page.getByLabel('Название: Русский').and(page.locator(`[id^="rename-${own}"]`))).toHaveValue(`Линейный ${id}`);
-  } finally {
-    await dropSections([own]);
-  }
-});
-
-test('a section at depth three is never offered as a parent', async ({ page }) => {
-  // Проверка K0, F4 (б), решение 0193 п. 4: родитель не глубже трёх уровней, ни при создании, ни при переносе.
-  await signInStaff(page, staffAccount('admin'));
-  const id = unique();
-  const one = await sectionRow('help', `Первый ${id}`);
-  const two = await sectionRow('help', `Второй ${id}`, one);
-  const three = await sectionRow('help', `Третий ${id}`, two);
-  const loose = await sectionRow('help', `Отдельный ${id}`);
-  try {
-    await page.goto('/ru/agent/kb/spaces/help');
-    const options = (select: ReturnType<Page['getByLabel']>) => select.locator('option').allTextContents();
-    const add = await options(page.getByRole('form', { name: 'Новый раздел' }).getByLabel('Родитель'));
-    expect(add.some((text) => text.includes(`Первый ${id}`))).toBe(true);
-    expect(add.some((text) => text.includes(`Второй ${id}`))).toBe(true);
-    expect(add.some((text) => text.includes(`Третий ${id}`))).toBe(false);
-    // Путь от корня в тексте варианта: разделы с одинаковым названием различимы.
-    expect(add).toContain(`Первый ${id} / Второй ${id}`);
-    // Выбор родителя раздела стоит в его форме "Переименовать": варианты появляются, когда форма открыта.
-    const parentOf = async (name: string) => {
-      await page.getByTestId('space-sections').locator('summary', { hasText: `Переименовать: ${name}` }).click();
-      const select = page.getByLabel(`Родитель: ${name}`);
-      await expect(select).toBeVisible();
-      return options(select);
-    };
-    const move = await parentOf(`Отдельный ${id}`);
-    expect(move.some((text) => text.includes(`Второй ${id}`))).toBe(true);
-    expect(move.some((text) => text.includes(`Третий ${id}`))).toBe(false);
-    // Раздел с двумя уровнями вложенных переносится только на верхний уровень.
-    expect(await parentOf(`Первый ${id}`)).toEqual(['Верхний уровень']);
-  } finally {
-    await dropSections([one, two, three, loose]);
-  }
+  test('spaces screens: axe without findings and no horizontal scroll at 360, 768 and 1280', async ({ page }) => {
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const path of ['/ru/agent/kb/spaces', '/ru/agent/kb/spaces/internal', '/ru/agent/solutions?space=internal']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        expect(await fits(page), `${path} ${width}`).toBe(true);
+        const axe = await new AxeBuilder({ page }).analyze();
+        expect(axe.violations, `${path} ${width}`).toEqual([]);
+        if (process.env.K0_SHOTS) await page.screenshot({ path: `${process.env.K0_SHOTS}/${width}-${path.replace(/[/?=]/g, '_')}.png`, fullPage: true });
+      }
+    }
+  });
 });
 
 test.describe('second line with a personal level', () => {
@@ -452,19 +506,4 @@ test.describe('tags', () => {
       await dbRows(`delete from hdk_tags where name->>'ru' = $1`, [tagName]);
     }
   });
-});
-
-test('spaces screens: axe without findings and no horizontal scroll at 360, 768 and 1280', async ({ page }) => {
-  await signInStaff(page, staffAccount('admin'));
-  for (const width of [360, 768, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    for (const path of ['/ru/agent/kb/spaces', '/ru/agent/kb/spaces/internal', '/ru/agent/solutions?space=internal']) {
-      await page.goto(path);
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      expect(await fits(page), `${path} ${width}`).toBe(true);
-      const axe = await new AxeBuilder({ page }).analyze();
-      expect(axe.violations, `${path} ${width}`).toEqual([]);
-      if (process.env.K0_SHOTS) await page.screenshot({ path: `${process.env.K0_SHOTS}/${width}-${path.replace(/[/?=]/g, '_')}.png`, fullPage: true });
-    }
-  }
 });

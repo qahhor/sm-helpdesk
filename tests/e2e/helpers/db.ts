@@ -18,6 +18,24 @@ export async function dbRows<T = Record<string, unknown>>(sql: string, params: u
 }
 
 /**
+ * Запросы одной транзакцией на своём соединении. При ошибке откат: соединение возвращается в пул без прерванной
+ * транзакции (строка "begin; ...; commit" через dbRows оставила бы его таким при ошибке посередине).
+ */
+export async function dbTransaction(run: (query: (sql: string, params?: unknown[]) => Promise<unknown>) => Promise<void>): Promise<void> {
+  const client = await getPool().connect();
+  try {
+    await client.query('begin');
+    await run((sql, params = []) => client.query(sql, params));
+    await client.query('commit');
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
  * Ждёт, пока фоновая работа (разбор канала, проверка файлов, AI-помощник, назначение) перестанет менять обращение:
  * число сообщений и событий не меняется две секунды. Иначе ответ сотрудника встречает защиту "пока вы писали,
  * обращение изменилось" (веха C2).

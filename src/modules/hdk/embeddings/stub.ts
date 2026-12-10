@@ -1,4 +1,4 @@
-import { toLegacyUzLatin } from '@/lib/uz-latin';
+import { hasUzCyrillic, toLegacyUzLatin, uzCyrillicToLatin } from '@/lib/uz-latin';
 import { EMBEDDING_DIMENSIONS, type EmbeddingProvider } from './types';
 
 // Заглушка векторов (план M5, решение 6): детерминированный вектор по словам и буквосочетаниям. Каждое слово и его
@@ -17,10 +17,11 @@ function hash(value: string): number {
 }
 
 /** Слова текста: строчные буквы и цифры; апострофы узбекской латиницы убираются, как в индексе (миграция 0074);
- * новая запись узбекской латиницы (õ, ğ, ş, ç) приводится к действующей. */
+ * новая запись узбекской латиницы (õ, ğ, ş, ç) приводится к действующей, текст с узбекской кириллицей (ў, қ, ғ, ҳ)
+ * переводится в латиницу (план IMP1, решение 4). */
 export function stubWords(text: string): string[] {
   return (
-    toLegacyUzLatin(text)
+    toLegacyUzLatin(hasUzCyrillic(text) ? uzCyrillicToLatin(text) : text)
       .toLowerCase()
       .replace(/[‘’ʻʼ`']/g, '')
       .match(/[\p{L}\p{N}]+/gu) ?? []

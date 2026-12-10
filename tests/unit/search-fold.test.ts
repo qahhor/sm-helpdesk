@@ -40,7 +40,20 @@ test('двойные буквы в одну, регистр, знаки преп
   expect(foldText('')).toBe('');
 });
 
+test('узбекские ё и начальное е кириллицы совпадают с yo и ye латиницы (план IMP1, решение 2)', () => {
+  expect(foldText('ёрдам')).toBe(foldText('yordam'));
+  expect(foldText('ёрдам')).toBe(foldText('Yordam'));
+  expect(foldText('етказиб бериш')).toBe(foldText('yetkazib berish'));
+  expect(foldText('Етказиб')).toBe(foldText('yetkazib'));
+  expect(foldText('йўқ')).toBe(foldText("yo'q"));
+  expect(foldText('йўқ')).toBe(foldText('yõq'));
+  expect(foldText('объект')).toBe(foldText("ob'yekt"));
+  // Русские ё и е по-прежнему одно.
+  expect(foldText('объём')).toBe(foldText('объем'));
+  expect(foldText('ёлка')).toBe(foldText('елка'));
+});
+
 test('повторная свёртка ничего не меняет', () => {
-  for (const sample of ["to'lov o'tmayapti", 'тўлов', 'xisobot', 'kkh', 'tss', 'zzh', 'щука', 'ЁЖ', 'Ц', 'ʻ', 'xxhq', 'накладная', 'kh h x', 'ttss'])
+  for (const sample of ['yordam', 'ёрдам', 'yyoo', 'yye', 'yeye', "ob'yekt", "to'lov o'tmayapti", 'тўлов', 'xisobot', 'kkh', 'tss', 'zzh', 'щука', 'ЁЖ', 'Ц', 'ʻ', 'xxhq', 'накладная', 'kh h x', 'ttss'])
     expect(foldText(foldText(sample)), sample).toBe(foldText(sample));
 });

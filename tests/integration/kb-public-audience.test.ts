@@ -357,6 +357,35 @@ test('database search reads the new Uzbek Latin script like the current one (dec
   expect(ru.v).toBe('Çiqiş');
 });
 
+test('database search reads Uzbek Cyrillic like the Latin scripts (plan IMP1, decision 3, migration 0305)', async () => {
+  const words = async (locale: string, value: string) =>
+    ((await pools.root.query(`select to_tsvector('pg_catalog.simple', app.hdk_search_text($1, $2))::text as v`, [locale, value])).rows[0] as { v: string }).v;
+  const triples: [string, string, string][] = [
+    ['Ҳисоботни ўчириш', "Hisobotni o'chirish", 'Hisobotni õçiriş'],
+    ['ғалла шаҳар чиқиш қарз', "g'alla shahar chiqish qarz", 'ğalla şahar çiqiş qarz'],
+    ['ЎЗБЕКИСТОН ҒАЛЛА ЧИҚИШ', "O'ZBEKISTON G'ALLA CHIQISH", 'ÕZBEKISTON ĞALLA ÇIQIŞ'],
+    // ё, е в начале слова и после гласной, ю, я, ц, ъ, ь.
+    ['ёрдам етказиб бериш', 'yordam yetkazib berish', 'yordam yetkazib beriş'],
+    ['Ёрдам Етказиб оила иеро', 'Yordam Yetkazib oila iyero', 'Yordam Yetkazib oila iyero'],
+    ['маълумот объект юк яна цех мебель', "ma'lumot ob'yekt yuk yana tsex mebel", "ma'lumot ob'yekt yuk yana tsex mebel"],
+    ['хато мен', 'xato men', 'xato men'],
+  ];
+  for (const [cyrillic, legacy, reform] of triples) {
+    const expected = await words('uz', legacy);
+    expect(await words('uz', cyrillic), cyrillic).toBe(expected);
+    expect(await words('uz', reform), reform).toBe(expected);
+  }
+  // Сам перевод: та же таблица, что uzCyrillicToLatin, апострофы сняты.
+  const text = (await pools.root.query(`select app.hdk_search_text('uz', 'Ёрдам етказиб, оила, маълумот, ўчириш') as v`)).rows[0] as { v: string };
+  expect(text.v).toBe('Yordam yetkazib, oila, malumot, ochirish');
+  // Русскую кириллицу функция для русского и английского не трогает.
+  const ru = (await pools.root.query(`select app.hdk_search_text('ru', 'Ёлка, ўчириш') as a, app.hdk_search_text('en', 'шаҳар') as b`)).rows[0] as { a: string; b: string };
+  expect(ru).toEqual({ a: 'Ёлка, ўчириш', b: 'шаҳар' });
+  // Функция по-прежнему неизменяемая и безопасная для параллельного выполнения.
+  const fn = (await pools.root.query(`select provolatile, proparallel from pg_proc where oid = 'app.hdk_search_text(text, text)'::regprocedure`)).rows[0];
+  expect(fn).toEqual({ provolatile: 'i', proparallel: 's' });
+});
+
 test('the database builds the same address from a title as the portal', async () => {
   const titles = [...KB_SLUG_TITLES];
   const fromDb = (await pools.root.query(`select app.kb_slug(t) as slug from unnest($1::text[]) with ordinality as x(t, n) order by n`, [titles])).rows.map((r) => r.slug as string);

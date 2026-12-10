@@ -5,6 +5,10 @@
   { "id": "uz-01", "locale": "uz", "query": "buyurtmani saqlab bo'lmayapti, omborda qoldiq yetarli emas", "expected": "order-stock-uz" },
   { "id": "uz-02", "locale": "uz", "query": "savdo hisoboti bo'sh chiqyapti", "expected": "report-uz" },
   { "id": "uz-03", "locale": "uz", "query": "yangi filial qanday ochiladi", "expected": null },
+  { "id": "uz-04", "locale": "uz", "query": "ҳисоботни ўчириш керак, тугма кўринмаяпти", "expected": "report-delete-uz" },
+  { "id": "uz-05", "locale": "uz", "query": "hisobotni o'chirish kerak", "expected": "report-delete-uz" },
+  { "id": "uz-06", "locale": "uz", "query": "буюртма етказиб берилмади", "expected": "delivery-uz" },
+  { "id": "uz-07", "locale": "uz", "query": "buyurtma yetkazib berilmadi, holati o'zgarmayapti", "expected": "delivery-uz" },
   { "id": "en-01", "locale": "en", "query": "price list not active when creating order", "expected": "price-list" },
   { "id": "en-02", "locale": "en", "query": "cash register freezes when paying by card", "expected": "cash-register" },
   { "id": "en-03", "locale": "en", "query": "how to export data to accounting software", "expected": null }

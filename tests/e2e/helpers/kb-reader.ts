@@ -67,6 +67,22 @@ export async function kbSection(space: KbSpace, names: { ru: string; uz?: string
   });
 }
 
+/**
+ * Уборка разделов теста (план IMP1, решение 7): статьи теста остаются без раздела, разделы удаляются. Строки тестов
+ * меняются так же, как их кладёт kbSection, с выключенными триггерами, поэтому ссылки статей и копий снимаются явно.
+ * Разделы, которые тест не убрал (упал до уборки или не убирает), снимает tests/e2e/global-setup.ts в начале прогона.
+ */
+export async function dropKbSections(sections: KbSection[]): Promise<void> {
+  const ids = sections.map((section) => section.sectionId);
+  if (ids.length === 0) return;
+  await inTx(async (db) => {
+    await db.query(`update hdk_articles set section_id = null where section_id = any($1::uuid[])`, [ids]);
+    await db.query(`update hdk_published set section_key = '00000000-0000-0000-0000-000000000000' where section_key = any($1::uuid[])`, [ids]);
+    await db.query(`delete from hdk_section_translations where section_id = any($1::uuid[])`, [ids]);
+    await db.query(`delete from hdk_sections where section_id = any($1::uuid[])`, [ids]);
+  });
+}
+
 type Block = Record<string, unknown>;
 let serial = 0;
 const id = () => `kbr${Date.now().toString(36).slice(-5)}${String(++serial).padStart(4, '0')}`;
@@ -169,5 +185,5 @@ export async function kbComment(article: KbArticle, body: string, status: 'pendi
   });
 }
 
-/** Метка прогона: у каждого теста свои заголовки, база браузерных тестов общая и не очищается. */
+/** Метка прогона: у каждого теста свои заголовки, база браузерных тестов общая (global-setup снимает только разделы прошлых прогонов). */
 export const runMark = () => Math.random().toString(36).slice(2, 8);

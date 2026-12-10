@@ -25,6 +25,7 @@
     "full": "node scripts/full-run.mjs",
     "affected": "node scripts/full-run.mjs --changed",
     "fonts:build": "node scripts/fonts/build.mjs",
+    "i18n:uz-review": "node scripts/i18n/uz-review-export.mjs",
     "budget": "node scripts/checks/bundle-budget.mjs",
     "lighthouse": "LIGHTHOUSE=1 playwright test --project=lighthouse --trace off",
     "build:cli": "node scripts/build-cli.mjs",

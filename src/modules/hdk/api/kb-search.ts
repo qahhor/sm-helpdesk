@@ -1,6 +1,5 @@
 import 'server-only';
 import { and, eq, inArray, notInArray, sql } from 'drizzle-orm';
-import { containsText } from '@/db/contains';
 import type { ClientActor, StaffActor, SystemActor } from '@/db/with-actor';
 import { withActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
@@ -180,6 +179,10 @@ export async function suggestTitlesAs(actor: SearchActor, input: { prefix: strin
   const prefix = input.prefix.trim().slice(0, KB_SEARCH_QUERY_MAX);
   if (prefix.length < KB_SEARCH_QUERY_MIN) return [];
   const locales = localeChain(input.locale);
+  // Место набранного в заголовке: у узбекских заголовков после app.hdk_search_text с обеих сторон (план IMP1,
+  // решение 5), поэтому кириллица, старая и новая латиница находят один заголовок. У русского и английского функция
+  // текст не меняет: сравнение то же, что раньше (строчные буквы, часть строки).
+  const at = sql<number>`strpos(lower(app.hdk_search_text(${kbSearchDocuments.locale}, ${kbSearchDocuments.title})), lower(app.hdk_search_text(${kbSearchDocuments.locale}, ${prefix}::text)))`;
   const rows = await withActor(actor, (tx) =>
     tx
       .select({
@@ -187,7 +190,7 @@ export async function suggestTitlesAs(actor: SearchActor, input: { prefix: strin
         slug: kbPublished.slug,
         title: kbPublished.title,
         locale: kbPublished.locale,
-        at: sql<number>`strpos(lower(${kbSearchDocuments.title}), lower(${prefix}))`,
+        at,
       })
       .from(kbSearchDocuments)
       .innerJoin(kbPublished, eq(kbPublished.publishedId, kbSearchDocuments.publishedId))
@@ -199,10 +202,10 @@ export async function suggestTitlesAs(actor: SearchActor, input: { prefix: strin
           inArray(kbSearchDocuments.locale, locales),
           notInArray(kbSearchDocuments.articleType, [...UNLISTED_TYPES]),
           notInArray(kbPublished.type, [...UNLISTED_TYPES]),
-          containsText(kbSearchDocuments.title, prefix),
+          sql`${at} > 0`,
         ),
       )
-      .orderBy(sql`strpos(lower(${kbSearchDocuments.title}), lower(${prefix}))`, sql`char_length(${kbSearchDocuments.title})`, kbSearchDocuments.title, kbPublished.articleNumber)
+      .orderBy(at, sql`char_length(${kbSearchDocuments.title})`, kbSearchDocuments.title, kbPublished.articleNumber)
       .limit(KB_SUGGEST_LIMIT * locales.length * 4),
   );
   const order = (locale: Locale) => locales.indexOf(locale);

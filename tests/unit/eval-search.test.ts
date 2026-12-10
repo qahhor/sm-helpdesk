@@ -59,6 +59,6 @@ test('разбор набора: схема, повторы и ссылки на
   expect(() => parseEvalSet(JSON.stringify([{ ref: 'a', locale: 'kk', title: 'Т', what: 'Ч', steps: ['Ш'] }]), '[]')).toThrow();
   const set = parseEvalSet(readFileSync('tests/eval/search/solutions.json', 'utf8'), readFileSync('tests/eval/search/queries.json', 'utf8'));
   expect(set.queries.length).toBeGreaterThanOrEqual(6);
-  expect(set.queries.length).toBeLessThanOrEqual(9);
+  expect(set.queries.length).toBeLessThanOrEqual(15);
   for (const locale of ['ru', 'uz', 'en']) expect(set.queries.some((x) => x.locale === locale && x.expected === null), locale).toBe(true);
 });

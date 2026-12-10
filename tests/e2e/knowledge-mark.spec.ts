@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs } from './helpers/ticket-page';
 import { chooseImpact } from './helpers/tickets';
 
 // Отметка "ответ уже был в знаниях" на странице обращения сотрудника (волна W9, задача 4; решение 0184): признак (г)
@@ -54,7 +55,8 @@ test('first line marks the answer that was already in knowledge, a later solutio
 
   const context = await browser.newContext({ storageState: storageStateOf('l1') });
   const page = await context.newPage();
-  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  // Страница открывается после фонового разбора нового обращения: иначе он перечитывал её между шагами.
+  await openSettledTicket(page, number);
   const block = main(page).getByTestId('knowledge-mark');
   await expect(block).toContainText('Ответ уже был в знаниях');
   await expect(block).toContainText('Не отмечено');
@@ -99,20 +101,22 @@ test.describe('напоминание при решении', () => {
 
   async function openTicket(browser: Browser, type: 'question' | 'bug', stamp: string) {
     const number = await clientTicket(browser, `Напоминание ${type} ${stamp}`);
+    // Тип и статус ставятся после фонового разбора нового обращения: разбор мог записать свой тип поверх.
+    await waitTicketJobs(number);
     await dbRows(`update hdt_tickets set type = $2, status = 'in_progress' where number = $1`, [number, type]);
     const context = await browser.newContext({ storageState: storageStateOf('l1') });
     const page = await context.newPage();
-    await page.goto(`/ru/agent/tickets/SUP-${number}`);
+    await openSettledTicket(page, number);
     return { number, context, page };
   }
 
-  async function resolve(page: Page): Promise<void> {
+  async function resolve(page: Page, number: number): Promise<void> {
     // Форма итога в шапке (решение 0300): в кнопке "Решено", если обращение у сотрудника, иначе в меню "Статус".
     const menu = main(page).locator('details[data-menu]').filter({ has: page.locator('#ctl-resolution') });
     await menu.locator(':scope > summary').click();
     await menu.getByLabel('Итог', { exact: true }).selectOption('solved');
-    await menu.getByRole('button', { name: 'Отметить решённым' }).click();
-    await expect(main(page).getByText('Статус изменён', { exact: false }).first()).toBeVisible();
+    await ticketAction(page, number, () => menu.getByRole('button', { name: 'Отметить решённым' }).click());
+    await expect(main(page).getByText('Статус изменён', { exact: false }).first()).toBeVisible({ timeout: NOTICE_TIMEOUT });
   }
 
   test('question resolved without a mark shows the reminder; marking from it sets the mark', async ({ browser }) => {
@@ -120,7 +124,7 @@ test.describe('напоминание при решении', () => {
     const ready = await solution(`Напоминание готовое ${stamp}`, `now() - interval '1 day'`);
     const { number, context, page } = await openTicket(browser, 'question', stamp);
     await expect(reminder(page)).toHaveCount(0);
-    await resolve(page);
+    await resolve(page, number);
     expect((await dbRows<{ status: string }>(`select status from hdt_tickets where number = $1`, [number]))[0]?.status).toBe('resolved');
     // Напоминание под сообщением о смене статуса, в видимой части окна; фокус на сообщении, текст в живой области
     // (проверка W9, F3).
@@ -145,7 +149,7 @@ test.describe('напоминание при решении', () => {
     const { number, context, page } = await openTicket(browser, 'question', stamp);
     // Телефон: правая колонка уходит далеко вниз, напоминание всё равно в окне.
     await page.setViewportSize({ width: 360, height: 740 });
-    await resolve(page);
+    await resolve(page, number);
     await expect(reminder(page)).toBeInViewport();
     await reminder(page).getByRole('button', { name: 'Не было в знаниях' }).click();
     await expect(reminder(page)).toHaveCount(0);
@@ -164,12 +168,12 @@ test.describe('напоминание при решении', () => {
     await field.fill(String(ready));
     await main(marked.page).getByTestId('knowledge-mark').getByRole('button', { name: 'Отметить' }).click();
     await expect(main(marked.page).locator(`[data-knowledge-marked="${ready}"]`)).toBeVisible();
-    await resolve(marked.page);
+    await resolve(marked.page, marked.number);
     await expect(reminder(marked.page)).toHaveCount(0);
     await marked.context.close();
 
     const bug = await openTicket(browser, 'bug', stamp);
-    await resolve(bug.page);
+    await resolve(bug.page, bug.number);
     await expect(reminder(bug.page)).toHaveCount(0);
     await bug.context.close();
 
@@ -177,7 +181,7 @@ test.describe('напоминание при решении', () => {
     const [article] = await dbRows<{ article_id: string }>(`select article_id from hdk_articles where number = $1`, [ready]);
     await dbRows(`update hdt_tickets set solution_id = $2 where number = $1`, [ai.number, article!.article_id]);
     await ai.page.reload();
-    await resolve(ai.page);
+    await resolve(ai.page, ai.number);
     await expect(reminder(ai.page)).toHaveCount(0);
     await ai.context.close();
   });

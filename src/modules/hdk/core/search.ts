@@ -71,7 +71,8 @@ function hybridCte(query: SearchQuery, kind: SearchKind) {
         nullif(replace(plainto_tsquery('pg_catalog.simple', app.hdk_search_text('uz', ${query.text}))::text, ' & ', ' | '), '')::tsquery as uz_any,
         plainto_tsquery('pg_catalog.russian', ${query.text}) as ru_all,
         plainto_tsquery('pg_catalog.english', ${query.text}) as en_all,
-        plainto_tsquery('pg_catalog.simple', app.hdk_search_text('uz', ${query.text})) as uz_all
+        plainto_tsquery('pg_catalog.simple', app.hdk_search_text('uz', ${query.text})) as uz_all,
+        app.hdk_search_text('uz', ${query.text}) as uz_text
     ),
     -- Векторы в docs не берутся: docs читается четырежды и копируется во временный файл, а вектор нужен только
     -- смысловому списку, он читает те же строки индекса с теми же условиями сам (замер подготовки M9, задача 4).
@@ -100,6 +101,10 @@ function hybridCte(query: SearchQuery, kind: SearchKind) {
 
 /** Полнотекстовый и триграммный списки SQL (ТЗ 11.6): путь без Typesense. */
 function sqlLists(text: string) {
+  // Узбекские заголовки сравниваются с запросом после app.hdk_search_text (план IMP1, решение 3): кириллица, старая и
+  // новая латиница сводятся в одно. Индекс триграмм по заголовку этот список и раньше не читал: word_similarity
+  // считается для каждой части 0 из docs, отобранных по виду, аудитории и языку. Сведение заголовка добавляет
+  // вызов функции только на строках узбекского языка, план запроса не меняется.
   return sql`fts as (
       select id, ref_id, locale, part, row_number() over (order by rank desc, id) as r, every_word
         from (select distinct on (ref_id, locale) id, ref_id, locale, part, ts_rank(tsv, any_words) as rank,
@@ -113,9 +118,12 @@ function sqlLists(text: string) {
     trg as (
       select id, ref_id, locale, row_number() over (order by sim desc, id) as r
         from (select id, ref_id, locale,
-                     case when char_length(title) >= ${text.length} then word_similarity(${text}, title) else word_similarity(title, ${text}) end as sim
-                from docs
-               where part = 0) s
+                     case when char_length(t) >= char_length(qt) then word_similarity(qt, t) else word_similarity(t, qt) end as sim
+                from (select d.id, d.ref_id, d.locale,
+                             case when d.locale = 'uz' then app.hdk_search_text('uz', d.title) else d.title end as t,
+                             case when d.locale = 'uz' then q.uz_text else ${text}::text end as qt
+                        from docs d, q
+                       where d.part = 0) u) s
        where sim >= ${TRIGRAM_MIN_SIMILARITY}
        order by r
        limit ${SEARCH_LIST_LIMIT}

@@ -4,6 +4,7 @@ import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { fillSummary } from './helpers/kb';
 import { staffAccount, storageStateOf } from './helpers/staff';
+import { NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs } from './helpers/ticket-page';
 import { chooseImpact } from './helpers/tickets';
 
 // Рабочее место агента (план M3): очереди, обращение, действия. Проверяется на ноутбуке.
@@ -169,14 +170,15 @@ test('действия агента: взять себе, подтвердить
 
 test('ответ и заметка: два режима, "Ждём ответа клиента", черновик с другого устройства; клиент видит "Поддержка Smartup" без заметки', async ({ page, browser }) => {
   const number = await clientTicket(browser, `Ответ агента ${Date.now()}`);
-  await page.goto(`/ru/agent/tickets/SUP-${number}?queue=all&sort=updated&q=SUP-${number}`);
+  // Фоновый разбор нового обращения меняет его: заметка со страницы, открытой раньше, получала отказ "обращение изменилось".
+  await openSettledTicket(page, number, { query: `?queue=all&sort=updated&q=SUP-${number}` });
   const composer = main(page).getByRole('form', { name: 'Ответ по обращению' });
   await expect(composer).toHaveAttribute('data-ready', '');
 
   await composer.getByRole('radio', { name: 'Внутренняя заметка' }).check();
   await composer.getByLabel('Текст заметки').fill('Проверю логи сервера клиента');
   await composer.getByRole('button', { name: 'Сохранить заметку' }).click();
-  await expect(main(page).locator('[data-internal]')).toContainText('Проверю логи сервера клиента');
+  await expect(main(page).locator('[data-internal]')).toContainText('Проверю логи сервера клиента', { timeout: NOTICE_TIMEOUT });
 
   await composer.getByRole('radio', { name: 'Ответ клиенту' }).check();
   await composer.getByLabel('Текст ответа').fill('Пришлите, пожалуйста, снимок экрана с ошибкой');
@@ -209,7 +211,9 @@ test('ответ и заметка: два режима, "Ждём ответа 
 
 test('действие со старой страницы: клиент написал, смена статуса не выполняется и называет изменение (FR-AG-12)', async ({ page, browser }) => {
   const number = await clientTicket(browser, `Старая страница ${Date.now()}`);
-  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  // Страница должна остаться старой: живое обновление заморожено до открытия, иначе сигнал о сообщении клиента
+  // перечитывал её раньше нажатия, и действие проходило (полные прогоны UX7, UX8).
+  const unfreeze = await openSettledTicket(page, number, { freeze: true });
   await expect(main(page).locator('[data-menu="status"]')).toBeVisible();
   // Клиент дописал, пока у сотрудника была открыта страница.
   const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
@@ -225,18 +229,23 @@ test('действие со старой страницы: клиент напи
   await expect(client.getByRole('main').locator('article').filter({ hasText: 'Подождите, ошибка осталась' })).toBeVisible();
   await clientContext.close();
   // Сотрудник со старой страницы ставит "Ждём клиента": действие не выполняется, страница говорит почему.
-  await (await headerMenu(page, 'status')).getByRole('button', { name: 'Ждём клиента', exact: true }).click();
-  await expect(main(page).getByText('Пока страница была открыта, обращение изменилось')).toBeVisible();
+  const status = await headerMenu(page, 'status');
+  await ticketAction(page, number, () => status.getByRole('button', { name: 'Ждём клиента', exact: true }).click());
+  await expect(main(page).getByText('Пока страница была открыта, обращение изменилось')).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).getByText('новых сообщений: 1')).toBeVisible();
   expect((await dbRows(`select status from hdt_tickets where number = $1`, [number]))[0]).toEqual({ status: 'new' });
-  // Страница уже свежая: повтор проходит.
-  await (await headerMenu(page, 'status')).getByRole('button', { name: 'Ждём клиента', exact: true }).click();
+  // Страница уже свежая (итог действия перечитал её): повтор проходит. Живое обновление снова включено.
+  await unfreeze?.();
+  const again = await headerMenu(page, 'status');
+  await ticketAction(page, number, () => again.getByRole('button', { name: 'Ждём клиента', exact: true }).click());
+  await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
 });
 
 test('обращение изменилось, пока агент писал: ответ не ушёл, видно что изменилось, "Отправить всё равно" отправляет', async ({ page, browser }) => {
   const number = await clientTicket(browser, `Изменилось ${Date.now()}`);
-  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  // Страница остаётся старой до отправки: живое обновление заморожено до открытия (см. тест выше).
+  await openSettledTicket(page, number, { freeze: true });
   const composer = main(page).getByRole('form', { name: 'Ответ по обращению' });
   await expect(composer).toHaveAttribute('data-ready', '');
   await composer.getByLabel('Текст ответа').fill('Ответ, написанный до сообщения клиента');
@@ -256,10 +265,10 @@ test('обращение изменилось, пока агент писал: �
 
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
   const warning = main(page).getByRole('alert').filter({ hasText: 'Пока вы писали' });
-  await expect(warning).toContainText('новых сообщений: 1');
+  await expect(warning).toContainText('новых сообщений: 1', { timeout: NOTICE_TIMEOUT });
   await expect(main(page).locator('article:not([data-internal])').last()).not.toContainText('Ответ, написанный до сообщения клиента');
   await warning.getByRole('button', { name: 'Отправить всё равно' }).click();
-  await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Ответ, написанный до сообщения клиента');
+  await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Ответ, написанный до сообщения клиента', { timeout: NOTICE_TIMEOUT });
 });
 
 test('передача на вторую линию: кнопка неактивна без трёх полей, памятка с флажками, возврат с пояснением; клиент линий не видит', async ({ page, browser }) => {
@@ -278,7 +287,7 @@ test('передача на вторую линию: кнопка неактив
   await expect(carePage.getByLabel('Пункты памятки')).toHaveCount(0);
 
   const number = await clientTicket(browser, `Передача ${Date.now()}`);
-  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  await openSettledTicket(page, number);
   await page.getByRole('button', { name: 'Передать на вторую линию' }).click();
   const dialog = page.getByRole('dialog', { name: 'Передать на вторую линию' });
   const submit = dialog.getByRole('button', { name: 'Передать на вторую', exact: true });
@@ -291,8 +300,8 @@ test('передача на вторую линию: кнопка неактив
   await expect(submit).toBeEnabled();
   await expect(dialog).toContainText('Срок перед клиентом не меняется');
   await dialog.getByLabel('Уточнён период отчёта').check();
-  await submit.click();
-  await expect(main(page).getByRole('status').filter({ hasText: 'Обращение передано на вторую линию' })).toBeVisible();
+  await ticketAction(page, number, () => submit.click());
+  await expect(main(page).getByRole('status').filter({ hasText: 'Обращение передано на вторую линию' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).locator('[data-event="queue"]')).toContainText('Проверено: Период месяц');
   const details = page.getByRole('complementary', { name: 'Сведения об обращении' });
   // Сведения парами InfoList (решение 0306): название в dt, значение в соседнем dd.
@@ -300,14 +309,15 @@ test('передача на вторую линию: кнопка неактив
   await expect(details.locator('dt:text-is("Взять в работу до") + dd [data-pickup]')).toBeVisible();
   await expect(main(page).getByRole('button', { name: 'Передать на вторую линию' })).toHaveCount(0);
 
-  await carePage.goto(`/ru/agent/tickets/SUP-${number}`);
+  // Передача ставит фоновые задачи (уведомления, правила): страница care открывается после них.
+  await openSettledTicket(carePage, number);
   // Возврат на первую линию в меню "Ещё" шапки (решение 0300).
   await (await headerMenu(carePage, 'more')).getByRole('button', { name: 'Вернуть на первую линию' }).click();
   const back = carePage.getByRole('dialog', { name: 'Вернуть на первую линию' });
   await expect(back.getByRole('button', { name: 'Вернуть', exact: true })).toBeDisabled();
   await back.getByLabel('Пояснение для первой линии').fill('Права в порядке, уточните склад у клиента');
-  await back.getByRole('button', { name: 'Вернуть', exact: true }).click();
-  await expect(carePage.getByRole('main').getByRole('status').filter({ hasText: 'Обращение возвращено на первую линию' })).toBeVisible();
+  await ticketAction(carePage, number, () => back.getByRole('button', { name: 'Вернуть', exact: true }).click());
+  await expect(carePage.getByRole('main').getByRole('status').filter({ hasText: 'Обращение возвращено на первую линию' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await care.close();
 
   const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
@@ -401,12 +411,13 @@ test('шаблоны: администратор добавляет, агент 
 test('объединение дублей: дубль закрыт со ссылкой, клиент видит основное и не может открыть дубль заново', async ({ page, browser }) => {
   const mainNumber = await clientTicket(browser, `Основное ${Date.now()}`);
   const dup = await clientTicket(browser, `Дубль ${Date.now()}`);
-  await page.goto(`/ru/agent/tickets/SUP-${dup}`);
+  await waitTicketJobs(mainNumber);
+  await openSettledTicket(page, dup);
   await (await headerMenu(page, 'more')).getByRole('button', { name: 'Объединить с основным' }).click();
   const dialog = page.getByRole('dialog', { name: 'Объединить дубли' });
   await dialog.getByLabel('Номер основного обращения').fill(`SUP-${mainNumber}`);
-  await dialog.getByRole('button', { name: 'Объединить', exact: true }).click();
-  await expect(main(page).getByRole('status').filter({ hasText: 'Обращение закрыто как дубль' })).toBeVisible();
+  await ticketAction(page, dup, () => dialog.getByRole('button', { name: 'Объединить', exact: true }).click());
+  await expect(main(page).getByRole('status').filter({ hasText: 'Обращение закрыто как дубль' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(page.getByRole('complementary', { name: 'Сведения об обращении' }).locator('[data-merged]')).toContainText(`SUP-${mainNumber}`);
 
   const clientContext = await browser.newContext({ storageState: CLIENT_STATE });
@@ -473,6 +484,7 @@ const keysReady = (page: Page) => expect(page.locator('html[data-hotkeys="ready"
 
 test('палитра открывает обращение по номеру и меняет статус', async ({ page, browser }) => {
   const number = await clientTicket(browser, `Палитра ${Date.now()}`);
+  await waitTicketJobs(number);
   await page.goto('/ru/agent/queues');
   await keysReady(page);
   await page.keyboard.press('Control+k');
@@ -484,8 +496,8 @@ test('палитра открывает обращение по номеру и 
   await page.keyboard.press('Control+k');
   await palette.getByRole('combobox').fill('Ждём');
   await expect(palette.getByRole('option', { name: /Статус: Ждём клиента/ })).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible();
+  await ticketAction(page, number, () => page.keyboard.press('Enter'));
+  await expect(main(page).getByRole('status').filter({ hasText: 'Статус изменён' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
 });
 
@@ -494,9 +506,9 @@ test('"Отправить и к следующему" открывает сле�
   const second = await clientTicket(browser, `Следующее B ${Date.now()}`);
   // Оба у меня; в "Моих" по последнему изменению второе выше первого.
   for (const number of [first, second]) {
-    await page.goto(`/ru/agent/tickets/SUP-${number}`);
-    await main(page).getByRole('button', { name: 'Взять себе' }).click();
-    await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible();
+    await openSettledTicket(page, number);
+    await ticketAction(page, number, () => main(page).getByRole('button', { name: 'Взять себе' }).click());
+    await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible({ timeout: NOTICE_TIMEOUT });
   }
   await page.goto(`/ru/agent/tickets/SUP-${second}?queue=mine&sort=updated`);
   const composer = main(page).getByRole('form', { name: 'Ответ по обращению' });

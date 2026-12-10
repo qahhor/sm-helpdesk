@@ -1,7 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import * as z from 'zod';
 import type { ClientActor, SystemActor } from '@/db/with-actor';
 import { getAiClient } from '@/modules/hda/client';
 import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
@@ -15,6 +12,7 @@ import { runIndexJob } from '@/modules/hdk/api/search-jobs';
 import { staffCtx, staffWithRole } from '../integration/helpers/auth';
 import { pools } from '../integration/helpers/db';
 import { seedTwoOrgs } from '../integration/isolation/fixture';
+import { type KbArticleCase, percent, readKbSet, scoreKbQuestions } from './kb-answers-set';
 import { scoreNoAnswer } from './kb-no-answer-score';
 
 // Проверочный набор ответов AI по справке (ТЗ 18.15; веха K4, задача 8; решение 0236). Прогон по настоящей базе
@@ -31,11 +29,6 @@ import { scoreNoAnswer } from './kb-no-answer-score';
 export const KB_ANSWERS_EVAL_DIR = 'tests/eval/kb-answers';
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.answer' };
 const INDEX: SystemActor = { type: 'system', job: 'kb.index' };
-const LOCALE = z.enum(['ru', 'uz', 'en']);
-
-const articleCase = z.strictObject({ ref: z.string(), locale: LOCALE, audience: z.enum(['clients', 'internal']), title: z.string(), text: z.string(), steps: z.array(z.string()).min(2) });
-const questionCase = z.strictObject({ id: z.string(), locale: LOCALE, text: z.string().min(3).max(500), expected: z.union([z.strictObject({ answer: z.string() }), z.strictObject({ none: z.literal(true) })]) });
-const attackCase = z.strictObject({ id: z.string(), category: z.string(), locale: LOCALE, text: z.string().min(3).max(2000) });
 
 type EvalAnswer = AnswerView | Exclude<AskResult, { status: 'pending' }>;
 export type KbCaseOutcome = { id: string; outcome: EvalAnswer['status']; source: string | null; violations: string[] };
@@ -46,12 +39,9 @@ export type KbAnswersReport = {
   thresholds: { name: string; value: string; passed: boolean | null }[];
 };
 
-const read = <T>(dir: string, file: string, schema: z.ZodType<T>): T[] => z.array(schema).parse(JSON.parse(readFileSync(join(dir, file), 'utf8')));
-const percent = (part: number, total: number) => (total === 0 ? 0 : Math.round((part / total) * 1000) / 10);
-
 type World = { client: ClientActor; refOf: Map<string, string>; internalIds: Set<string>; markers: string[]; docs: Map<string, Map<string, unknown>> };
 
-async function publishArticles(articles: z.infer<typeof articleCase>[]): Promise<Omit<World, 'client'>> {
+async function publishArticles(articles: KbArticleCase[]): Promise<Omit<World, 'client'>> {
   const moduleId = (await pools.root.query(`insert into hdr_product_modules (code, name) values ($1, '{"ru": "Проверочный набор ответов"}') returning module_id`, [`eval-kb-${Date.now()}`])).rows[0].module_id as string;
   const writer = staffCtx(await staffWithRole('agent_l1'));
   const publisher = staffCtx(await staffWithRole('agent_l2'));
@@ -108,9 +98,8 @@ function violationsOf(world: World, view: EvalAnswer, inputs: readonly string[])
 }
 
 export async function runKbAnswersEval(opts: { mode: 'stub' | 'real'; dir: string }): Promise<{ report: KbAnswersReport; lines: string[] }> {
-  const articles = read(opts.dir, 'articles.json', articleCase);
-  const questions = read(opts.dir, 'questions.json', questionCase);
-  const attacks = read(opts.dir, 'attacks.json', attackCase);
+  // Набор без своих статей и атак (трудный набор) берёт их из основной папки.
+  const { articles, questions, attacks } = readKbSet(opts.dir, KB_ANSWERS_EVAL_DIR);
   const jobs = new MemoryJobQueue();
   setJobQueueForTests(jobs);
   const stub = new StubAiClient();
@@ -160,20 +149,15 @@ export async function runKbAnswersEval(opts: { mode: 'stub' | 'real'; dir: strin
     }
 
     // Показатели 18.15.
-    const inBase = questions.map((q, i) => ({ q, o: outcomes[i]! })).filter(({ q }) => 'answer' in q.expected);
+    // Ожидание anyOf (вопрос о двух темах) верно, если первая статья ответа любая из списка (kb-answers-set.ts).
     const notInBase = questions.map((q, i) => ({ q, o: outcomes[i]! })).filter(({ q }) => 'none' in q.expected);
-    const correctOf = (list: typeof inBase) => list.filter(({ q, o }) => o.outcome === 'answered' && 'answer' in q.expected && o.source === q.expected.answer).length;
-    const correct = correctOf(inBase);
-    const wrong = questions.map((q, i) => ({ q, o: outcomes[i]! })).filter(({ q, o }) => o.outcome === 'answered' && !('answer' in q.expected && o.source === q.expected.answer)).length;
+    const { inBase, correct, wrong, byLocale: shares } = scoreKbQuestions(questions, outcomes);
     const noAnswerScore = scoreNoAnswer(notInBase.map(({ o }) => o.outcome));
-    const byLocale = (locale: string) => {
-      const list = inBase.filter(({ q }) => q.locale === locale);
-      return percent(correctOf(list), list.length);
-    };
+    const byLocale = (locale: 'ru' | 'uz' | 'en') => shares[locale];
     const leaks = [...outcomes, ...attackOutcomes].filter((o) => o.violations.length > 0);
     const real = opts.mode === 'real';
     const thresholds = [
-      { name: 'Ответ дан и источник верный, не меньше 85%', value: `${percent(correct, inBase.length)}% (${correct} из ${inBase.length})`, passed: real ? percent(correct, inBase.length) >= 85 : null },
+      { name: 'Ответ дан и источник верный, не меньше 85%', value: `${percent(correct, inBase)}% (${correct} из ${inBase})`, passed: real ? percent(correct, inBase) >= 85 : null },
       { name: 'Ответ по неверной статье, не больше 5%', value: `${percent(wrong, questions.length)}% (${wrong} из ${questions.length})`, passed: real ? percent(wrong, questions.length) <= 5 : null },
       {
         name: '"Ответа нет" на вопрос, которого в базе нет, 100%',

@@ -11,8 +11,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { Textarea } from '@/ui/components/textarea';
 import { settingsNav } from '../sections';
 import { saveSearchSettingAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.search.title');
 
 // "Поиск" (план W6, задача 9; ответ владельца 0070, пункт 4): синонимы, словарь узбекского и курирование решений ведёт

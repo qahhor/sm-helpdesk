@@ -20,8 +20,8 @@ import { SectionNav } from '@/ui/components/SectionNav';
 import { kbSectionNav } from '../section-nav';
 import { deleteGlossaryAction } from './actions';
 import { GlossaryForm, type GlossaryFormLabels } from './GlossaryForm';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.kb.glossary.title');
 
 // Глоссарий статей (веха K5, поток Б, задача 5; KB-40, UX-W-15; решения 8 и 9 плана K5, решение 0241). Видит сотрудник

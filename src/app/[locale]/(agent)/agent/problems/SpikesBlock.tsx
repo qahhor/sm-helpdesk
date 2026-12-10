@@ -4,8 +4,8 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { createFromSpikeAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Блок "Всплески сигнатур" на странице известных проблем (веха M8b, задача 8; FR-AGT-11; план M8b, решение 25):
 // сигнатура у обращений многих организаций за короткое окно. Видят все сотрудники; "Создать известную проблему"
 // работает и без AI-сотрудника, кнопку видит роль ведения проблем.

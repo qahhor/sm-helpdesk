@@ -12,8 +12,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveMacroAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.macros.title');
 
 // "Макросы" (FR-AG-15, UX-A-16, FR-ADM-10; план M8, задача 6): макросы в порядке, в котором их видит сотрудник

@@ -13,7 +13,6 @@ import { Textarea } from '@/ui/components/textarea';
 import { saveReleaseAction } from './actions';
 import { ReleaseSuggestions, type ReleaseSources } from './ReleaseSuggestions';
 
-import { SubmitButton } from '@/ui/components/SubmitButton';
 export type ReleaseEditorLabels = typeof import('../../../../../../messages/ru.json').ReleaseEditor;
 const fieldClass = 'flex min-w-0 flex-col gap-1 text-sm font-medium';
 const emptyItem = (): ReleaseItemInput => ({ kind: 'new', moduleId: null, articleNumber: null, ideaNumber: null, problemNumber: null, texts: { ru: '', uz: '', en: '' } });
@@ -136,7 +135,8 @@ export function ReleaseForm({ initial, locale, modules, labels: t, readOnly, sou
           }} />}
           {!readOnly && <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" disabled={draft.items.length >= 100} onClick={() => { setIds([...ids, nextId.current++]); change({ items: [...draft.items, emptyItem()] }); }}>{t.add}</Button>
-            <SubmitButton>{t.save}</SubmitButton>
+            {/* submit-plain: форма с обработчиком onSubmit без действия сервера, повторную отправку держит её состояние */}
+            <Button type="submit">{t.save}</Button>
           </div>}
         </fieldset>
       </form>

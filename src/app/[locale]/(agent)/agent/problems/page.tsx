@@ -23,8 +23,8 @@ import { listSpikes } from '@/modules/hda/api/agent-jobs';
 import { createProblemAction } from './actions';
 import { SpikesBlock } from './SpikesBlock';
 import { PROBLEM_STATUS_TONE } from './status-tone';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.problems.title');
 
 // Известные проблемы на рабочем месте (ТЗ 7.15, FR-ADM-12, FR-KP-10; план M5c, задача 2), образец "Список": статус,

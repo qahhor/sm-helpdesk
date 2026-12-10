@@ -30,8 +30,8 @@ import { PROBLEM_STATUS_TONE } from '../status-tone';
 import { AgentDraftBlock } from './AgentDraftBlock';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { EmptyState } from '@/ui/components/EmptyState';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.problems.title');
 
 // Карточка известной проблемы (ТЗ 8.12 "Известная проблема", образец "Карточка"; FR-KP-01, 02, 10, FR-ADM-12; план M5c,

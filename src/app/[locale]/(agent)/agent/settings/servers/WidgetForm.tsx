@@ -9,8 +9,8 @@ import { FormField } from '@/ui/components/form-field';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { rotateContextSecretAction, saveWidgetAction, type WidgetFormState, type WidgetFormValues } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export type WidgetFormLabels = {
   mode: string;
   modeHint: string;

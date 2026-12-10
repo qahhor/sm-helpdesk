@@ -4,8 +4,8 @@ import { Card, CardContent, CardHeader } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { addDomainAction, removeDomainAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Домены почты организации (FR-EM-06, решение 15 вехи M4). Видят все сотрудники-люди, меняют Customer Care и администратор.
 
 export async function EmailDomains({ orgId, domains, canManage }: { orgId: string; domains: string[]; canManage: boolean }) {

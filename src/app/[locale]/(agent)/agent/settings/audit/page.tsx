@@ -23,8 +23,8 @@ import { auditInput, readAuditFilters } from './query';
 import { auditObjectRefs, refKey } from './refs';
 import { Select } from '@/ui/components/select';
 import { EmptyState } from '@/ui/components/EmptyState';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.audit.title');
 
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';

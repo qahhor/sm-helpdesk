@@ -7,8 +7,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { cn } from '@/ui/cn';
 import { translationAction } from '../actions';
 import { PendingRefresh } from './PendingRefresh';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Языки решения (план M5, задача 6; UX-W-06, решение 9): переключатель оригинала и переводов с их состоянием, кнопки
 // "Перевести с AI" и "Перевести самому", состояние задачи модели. Модель вызывает фоновый процесс: пока задача идёт,
 // страница обновляется сама.

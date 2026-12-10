@@ -4,8 +4,8 @@ import { FormField } from '@/ui/components/form-field';
 import { Label } from '@/ui/components/label';
 import { inviteStaffAction } from './actions';
 import { Select } from '@/ui/components/select';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export type InviteStaffLabels = { email: string; name: string; role: string; isLead: string; send: string; roles: Record<string, string> };
 
 /** Приглашение сотрудника: адрес, имя, роль, руководитель линии. Обычная форма: работает и без скриптов. */

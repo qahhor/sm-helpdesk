@@ -292,7 +292,13 @@ export default async function ShowcasePage({ searchParams }: PageProps<'/[locale
                 <tr>
                   <Th sort={{ href: '/dev/ui?section=table', direction: 'desc' }}>{t('agent.queues.columns.number')}</Th>
                   <Th>{t('agent.queues.columns.title')}</Th>
-                  <Th>{t('agent.queues.columns.priority')}</Th>
+                  <Th>
+                    {/* Как в очереди (решение 0321, Р-12): коротко "P", полное название в подсказке и для экранного доступа. */}
+                    <abbr title={t('agent.queues.columns.priority')}>
+                      <span aria-hidden="true">{t('agent.queues.columns.priorityShort')}</span>
+                      <span className="sr-only">{t('agent.queues.columns.priority')}</span>
+                    </abbr>
+                  </Th>
                   <Th sort={{ href: '/dev/ui?section=table', direction: null }}>{t('agent.queues.columns.sla')}</Th>
                 </tr>
               </THead>

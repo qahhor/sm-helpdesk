@@ -18,8 +18,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { approveEntryAction, editEntryAction, rejectEntryAction } from '../actions';
 import { CODE_STATUS_TONE } from '../status-tone';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
 // Карточка записи каталога ошибок (ТЗ 8.12 "Знания из кода", FR-CODE-02, 03, 12; план M8c, задача 4): шаблоны сообщения,

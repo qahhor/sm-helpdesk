@@ -13,8 +13,8 @@ import { SectionNav } from '@/ui/components/SectionNav';
 import { Select } from '@/ui/components/select';
 import { type MetricsSectionKey, metricsNavFor, periodCarry } from '../sections';
 import type { MetricsQuery } from './load';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Оболочка подраздела "Показателей" (план U1, решение 9; решение 0305): путь "Аналитика / Показатели / подраздел",
 // левая колонка подразделов SectionNav и содержимое справа. Колонка не ждёт расчёта чисел: она стоит вне Suspense
 // страницы и берёт период прямо из адреса.

@@ -3,8 +3,8 @@ import { getDates } from '@/i18n/dates';
 
 import { Card, CardContent } from '@/ui/components/card';
 import { unblockAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Отклонённые как спам (решение 14): адреса, письма с которых сохраняются без обращения. Удаление возвращает приём.
 
 export async function BlockedSenders({ senders }: { senders: { address: string; createdOn: Date }[] }) {

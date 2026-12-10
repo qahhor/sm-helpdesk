@@ -5,8 +5,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Link } from '@/i18n/navigation';
 import { acceptDraftAction, linkProposedAction, rejectDraftAction } from '../actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Черновик известной проблемы от AI-сотрудника или всплеска сигнатуры (веха M8b, решение 20; FR-AGT-04, 07). Пока
 // черновик не принят, он клиенту не виден и обращений не меняет: сигнатура неактивна, обращения только предложены.
 // Описание агента показывается обычным текстом. Кнопки видит роль ведения проблем (agent_l2, care, admin).

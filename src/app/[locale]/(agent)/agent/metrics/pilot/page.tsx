@@ -13,8 +13,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { MetricsShell } from '../_view/MetricsShell';
 import { Select } from '@/ui/components/select';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.metrics.pilot.title');
 
 // Подраздел "Пилот" показателей (левая колонка, решение 0305; прежде вкладка) (план M9, задача 3, решение 13; ТЗ 16.7): восемь строк таблицы 16.7 и два числа

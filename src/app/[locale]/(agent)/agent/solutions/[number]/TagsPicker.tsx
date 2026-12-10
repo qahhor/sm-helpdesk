@@ -7,8 +7,8 @@ import { Alert } from '@/ui/components/alert';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { createTagAction, setTagsAction } from '../actions';
+import { Button } from '@/ui/components/button';
 
-import { SubmitButton } from '@/ui/components/SubmitButton';
 // Теги статьи в редакторе (веха K0, задачи 4 и 5; KB-16; решения 0192, 0193): отметки сохраняются сразу, новый тег
 // создаётся по русскому названию и сразу ставится статье. Не больше 20 тегов (проверяет и модуль hdk). Права, журнал
 // аудита и копию для читателей ведёт api/tags.ts. Отметки уходят на сервер по очереди: быстрые щелчки не возвращают
@@ -161,9 +161,10 @@ export function TagsPicker({
             <Label htmlFor="solution-tag-new">{labels.name}</Label>
             <Input id="solution-tag-new" value={name} maxLength={TAG_NAME_MAX} autoComplete="off" onChange={(event) => setName(event.target.value)} />
           </div>
-          <SubmitButton variant="secondary" disabled={creating} aria-busy={creating || undefined}>
+          {/* submit-plain: форма с обработчиком onSubmit без действия сервера, повторную отправку держит её состояние */}
+          <Button type="submit" variant="secondary" disabled={creating} aria-busy={creating || undefined}>
             {labels.create}
-          </SubmitButton>
+          </Button>
         </form>
       )}
       {message && <Alert tone={message.tone}>{message.text}</Alert>}

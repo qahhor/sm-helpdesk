@@ -13,8 +13,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { settingsNav } from '../sections';
 import { moveRuleAction, setRuleEnabledAction } from './actions';
 import { BuiltinRules } from './BuiltinRules';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
 // "Правила автоматизации" (FR-AUTO-01, 06, FR-ADM-10; план M8, задача 4): правила по порядку применения, включение,

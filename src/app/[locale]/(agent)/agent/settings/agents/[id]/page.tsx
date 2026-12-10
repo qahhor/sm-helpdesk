@@ -19,8 +19,8 @@ import { tokenFormProps } from '../form-labels';
 import { TokenForm } from '../TokenForm';
 import { STATE_TONES } from '../TokenList';
 import { TicketRef } from '@/ui/components/TicketRef';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
 // Токен AI-сотрудника (экран 8.12; план M8b, задача 3, решения 27-29): перечень инструментов, адреса, предел и срок,

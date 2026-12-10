@@ -19,8 +19,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
 import { ImportForm } from './ImportForm';
 import { EmptyState } from '@/ui/components/EmptyState';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.kb.imports.title');
 
 const tone = { queued: 'gray', running: 'blue', completed: 'green', partial: 'orange', failed: 'danger', created: 'green', skipped: 'orange' } as const;

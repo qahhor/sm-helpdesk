@@ -20,8 +20,8 @@ import { STAFF_PAGE_ERRORS } from './errors';
 import { firstParam } from '@/lib/search-params';
 import { Select } from '@/ui/components/select';
 import { Input } from '@/ui/components/input';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 const head = 'px-3 py-2 text-start text-xs font-medium text-secondary-foreground';
 const recordRow = 'grid min-w-0 gap-2 border-b border-border p-4 last:border-b-0 laptop:table-row laptop:h-row';
 function RecordCell({ label, children }: { label?: string; children: ReactNode }) {

@@ -14,8 +14,8 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.digests.title');
 
 // Раздел "Сводки" (ТЗ 8.12 "Сводки", образец "Список"; FR-AGT-04, 07; план M8b, задача 10, решения 22, 23): сводки

@@ -14,8 +14,8 @@ import { restoreVersionAction } from '../../../actions';
 import { compareVersionsAction, rollbackVersionAction } from '../../actions/versions';
 import type { VersionLabels } from '../version-labels';
 import { ComparisonView } from './LazyComparisonView';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // История версий (веха K1, задача 2; KB-02): таблица версий языка, сравнение любых двух версий и откат к прежней
 // версии у публикующего (уровень 4 проверяет сервер). "Вернуть" этапа 1 остаётся у автора: текст прежней версии
 // становится черновиком. Даты приходят от страницы уже отформатированными (getDates, решение 0194).

@@ -15,8 +15,8 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { TextLink } from '@/ui/components/TextLink';
 import { searchSettings } from '@/ui/shell/agent/settings-groups';
 import { settingsNav } from './sections';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.title');
 
 // Главная "Настроек" (образец "Раздел с подразделами", раздел 8.11 ТЗ; план U1, решение 8; решение 0305): разделы уже

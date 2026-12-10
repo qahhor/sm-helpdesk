@@ -6,8 +6,8 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
 import { saveTemplateAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Форма шаблона ответа (FR-AG-06): код после "/", название, текст на трёх языках портала, модуль, включён ли.
 // Новый шаблон и правка существующего одной формой: правка несёт идентификатор.
 

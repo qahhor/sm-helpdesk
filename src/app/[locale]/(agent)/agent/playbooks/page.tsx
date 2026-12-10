@@ -16,8 +16,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindRegulationAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.playbooks.title');
 
 // Памятки первой линии (FR-LINE-10) и регламенты поддержки (веха K4, поток Г, задача 11; KB-54; решение 0237).

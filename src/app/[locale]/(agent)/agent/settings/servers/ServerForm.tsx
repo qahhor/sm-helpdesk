@@ -7,8 +7,8 @@ import { FormField } from '@/ui/components/form-field';
 import { Label } from '@/ui/components/label';
 import { cn } from '@/ui/cn';
 import { saveServerAction, type ServerFormState, type ServerFormValues } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export type ServerFormLabels = {
   code: string;
   codeHint: string;

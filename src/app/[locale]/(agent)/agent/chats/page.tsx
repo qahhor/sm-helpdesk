@@ -15,8 +15,8 @@ import { firstParam } from '@/lib/search-params';
 import { setAvailabilityAction } from './actions';
 import { ChatsLive } from './ChatsLive';
 import { WaitTimer } from './WaitTimer';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.chats.title');
 
 // Раздел "Чаты" (веха C3, ТЗ 19.14; план C3, решение 12; решение 0268): своё состояние на линии, ждущие ответа чаты с

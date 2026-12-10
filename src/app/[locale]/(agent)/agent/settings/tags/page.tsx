@@ -15,8 +15,8 @@ import { Select } from '@/ui/components/select';
 import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { settingsNav } from '../sections';
 import { deleteTagAction, updateTagAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.tags.title');
 
 // "Теги" (FR-AUTO-13; план M8, задача 1, решение 8): тег создаёт сотрудник прямо на обращении, здесь администратор

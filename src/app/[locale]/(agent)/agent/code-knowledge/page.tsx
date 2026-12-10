@@ -14,8 +14,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { CodeTabs } from './CodeTabs';
 import { CODE_STATUS_TONE } from './status-tone';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.codeKnowledge.title');
 
 // Очередь "Знания из кода" (ТЗ 8.12, FR-CODE-03, FR-CODE-15, FR-ADM-15; план M8c, задача 4, решения 23, 24): записи

@@ -14,8 +14,8 @@ import { reviewAiAnswerAction } from './actions';
 import { formatTicketRef } from '@/lib/ticket-ref';
 import { TicketRef } from '@/ui/components/TicketRef';
 import { EmptyState } from '@/ui/components/EmptyState';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.aiReview.title');
 
 // "Разбор ответов AI" (FR-AI-16, экран "Сводки и разбор ответов AI"; план M5b, задача 8). Три списка: ответы,

@@ -11,8 +11,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { type PoliciesFormState, type PolicyValues, previewSlaAction, saveSlaPoliciesAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Сроки четырёх приоритетов одной формой с предпросмотром (аудит удобства 06.12.2026, С7; план UX3, решение 0316):
 // первый ответ часами и минутами, ошибка порядка сроков у поля приоритета, предпросмотр по несохранённым значениям,
 // предупреждение при уходе со страницы с несохранёнными правками. Права и проверку значений держат серверные действия.

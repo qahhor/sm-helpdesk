@@ -8,8 +8,8 @@ import { SectionCard } from '@/ui/components/SectionCard';
 import { Select } from '@/ui/components/select';
 import { setContractEndAction, setOrgAiAction, setOrgChatAction, setPilotAction, updateOrgSettingsAction } from './actions';
 import { EmailDomains } from './EmailDomains';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Вкладка "Настройки" карточки организации (FR-ADM-02; решение 0306): категория клиента, AI-обработка с согласием
 // (план M9, решение 10), рядом чат с поддержкой (решение 0304), пилот (план M9, решение 11), договор и срок хранения
 // (ТЗ 14.6), домены почты (FR-EM-06). Видимость и права каждой формы прежние: категорию, AI, чат и договор видят care и

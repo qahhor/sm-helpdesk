@@ -13,8 +13,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { markReviewedAction } from '../actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.digests.title');
 
 // Карточка сводки AI-сотрудника (ТЗ 8.12 "Сводки"; FR-AGT-04, 07; план M8b, задача 10, решения 22, 23): текст агента

@@ -17,8 +17,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { candidateToDraftAction, mergeCandidateAction, rejectCandidateAction } from '../actions';
 import { TicketRef } from '@/ui/components/TicketRef';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.candidates.title');
 
 // Карточка кандидата (ТЗ 8.12, FR-CAND-04, 09; план M5c, задача 10, решение 29): черновик AI с подсветкой находок

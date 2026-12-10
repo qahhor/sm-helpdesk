@@ -16,8 +16,8 @@ import { sessionItems } from '../../../sessions-view';
 import { PasswordForm } from './PasswordForm';
 import { revokeOtherStaffSessionsAction, revokeStaffSessionAction, saveStaffIdeaPrefAction, saveStaffPrefsAction, unlinkStaffTelegramAction } from './actions';
 import { firstParam } from '@/lib/search-params';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Страница "Мой профиль" (аудит удобства 06.12.2026, Н4; решение 0316): Telegram, уведомления, пароль и сессии.
 export const generateMetadata = localizedTitle('agent.account.title');
 

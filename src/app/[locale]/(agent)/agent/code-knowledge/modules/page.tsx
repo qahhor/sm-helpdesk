@@ -13,8 +13,8 @@ import { StatusLabel } from '@/ui/components/StatusLabel';
 import { approveModuleAction, rejectModuleAction } from '../actions';
 import { CodeTabs } from '../CodeTabs';
 import { CODE_STATUS_TONE } from '../status-tone';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.codeKnowledge.tabs.modules');
 
 // Карта модулей и экранов из сканирования (ТЗ FR-CODE-13, 8.12; план M8c, задача 4, решение 14): чем заметка

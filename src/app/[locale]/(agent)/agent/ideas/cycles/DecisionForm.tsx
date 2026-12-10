@@ -6,8 +6,8 @@ import { Button } from '@/ui/components/button';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { decideCycleAction, draftExplanationAction } from '../actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Выбор идеи месяца (ТЗ FR-IDEA-10; план M7, задача 9, решение 17). Лидер снимка выбран по умолчанию; для не лидера
 // объяснение на русском обязательно (это же проверяют сервер и база). "Перевести" кладёт в поля узбекского и
 // английского машинный черновик с пометкой: сотрудник читает и правит его, на сервер уходит только то, что он сохранил.

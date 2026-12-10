@@ -16,8 +16,8 @@ import { editorBlockLabels } from '@/ui/doc/editor/block-labels';
 import type { SolutionEditorLabels } from '@/ui/doc/editor/SolutionEditor';
 import { deleteTemplateAction } from '../actions';
 import { TemplateForm } from './TemplateForm';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.kb.templates.title');
 
 // Шаблон статьи (веха K1, задача 5; решение 0205): управляющий правит название, порядок и документ, удаляет шаблон не

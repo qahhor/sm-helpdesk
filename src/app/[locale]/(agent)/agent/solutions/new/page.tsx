@@ -16,8 +16,8 @@ import { PageHeader } from '@/ui/components/PageHeader';
 import { Select } from '@/ui/components/select';
 import { spaceName } from '../../kb/spaces/names';
 import { createSolutionAction } from '../actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.solutions.newTitle');
 
 // Новое решение (план M5, задача 3; UX-W-01): язык оригинала, модуль, заголовок и флаг "только через сотрудника".

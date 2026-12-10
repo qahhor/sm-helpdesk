@@ -3,8 +3,8 @@
 import { useActionState } from 'react';
 
 import { publishReleaseAction } from './actions/publish';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 type Labels = Record<'publish' | 'failed' | 'notReady' | 'conflict' | 'audienceConflict' | 'success', string>;
 
 export function PublishButton({ locale, releaseId, revision, labels }: {locale: string; releaseId: string; revision: number; labels: Labels}) {

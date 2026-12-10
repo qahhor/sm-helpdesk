@@ -5,8 +5,8 @@ import { Card, CardContent } from '@/ui/components/card';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { saveTimingsAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Сроки напоминаний и автозакрытия (решение 24): четыре поля в рабочих днях от 1 до 30, значения по умолчанию подписаны.
 // С UX3 на экране "Сроки и рабочее время" рядом с остальными сроками (аудит удобства 06.12.2026, Н3; решение 0316).
 

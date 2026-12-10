@@ -11,8 +11,8 @@ import { Label } from '@/ui/components/label';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { moderateCommentAction, staffReplyAction } from '../actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Комментарии идеи на рабочем месте (ТЗ FR-IDEA-07; план M7, задача 7, решение 8): все, включая скрытые и на проверке.
 // Тексты клиентов только текстовыми узлами. Ответить со значком Smartup может любой сотрудник, опубликовать удержанный и
 // скрыть с причиной только product и admin. Организация автора комментария не показывается.

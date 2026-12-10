@@ -18,8 +18,8 @@ import { loadMetricsView, type MetricsQuery, metricsText } from '../_view/load';
 import { MetricsShell, PeriodBlock } from '../_view/MetricsShell';
 import { cell, Explain, head, numeric, Stat } from '../_view/parts';
 import { MetricsSkeleton } from '../MetricsSkeleton';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.metrics.nav.lines');
 
 // "Показатели", подраздел "Линии и сроки" (FR-MET-01, 03, 04, 07, FR-LINE-08; план M8, задача 9, решения 14-16;

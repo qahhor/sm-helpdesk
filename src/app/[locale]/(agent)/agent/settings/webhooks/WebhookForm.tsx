@@ -6,8 +6,8 @@ import { buttonVariants } from '@/ui/components/button';
 import { FormField } from '@/ui/components/form-field';
 import { saveWebhookAction, type WebhookFormState, type WebhookFormValues } from './actions';
 import { type SecretLabels, SecretOnce } from './SecretOnce';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Форма адреса вебхука (FR-ADM-11): название, адрес приёмника, подписки на события, включение. После создания
 // форма сменяется секретом подписи, который портал показывает один раз. Тексты приходят свойствами.
 

@@ -24,8 +24,8 @@ import { GroupsSection } from './GroupsSection';
 import { RecordingSection } from './RecordingSection';
 import { channelTabsFor, channelsTabOf } from './tabs';
 import { channelGroups } from '@/modules/hdh/api/groups';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
 // "Настройки > Каналы" (ТЗ 19.14, CH-20; веха C0): аккаунты каналов, их состояние, последний приём и сообщений за

@@ -20,8 +20,8 @@ import { RuleEditor } from '../RuleEditor';
 import { draftOf } from '../rule-draft';
 import { actionTexts } from '../run-text';
 import { TicketRef } from '@/ui/components/TicketRef';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.rules.title');
 
 // Правило автоматизации: редактор, пробный прогон и журнал срабатываний (FR-AUTO-01, 08, 09; план M8, задача 4).

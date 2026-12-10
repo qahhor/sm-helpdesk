@@ -17,8 +17,8 @@ import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.kb.links.title');
 
 // "Ссылки статей" (веха K5, задача 12; UX-W-19, решение 18 плана K5, ответ владельца 0245): нерабочие ссылки

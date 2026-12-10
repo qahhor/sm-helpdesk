@@ -17,8 +17,8 @@ import { kbSectionNav } from '../section-nav';
 import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { spaceName } from '../spaces/names';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.kb.attention.title');
 
 // "Статьи, требующие внимания" (веха K8, KB-53; план K8-2, решения 8, 9): одна строка на статью с причинами,

@@ -6,8 +6,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { inboundTestAction, saveSupportAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Адреса поддержки (решение 23): список, показываемый адрес, проверка приёма каждого адреса и подсказка по записям DNS.
 
 type Props = { addresses: { address: string; shown: boolean; test: InboundTestStatus }[]; intake: { domain: string; address: string } | null };

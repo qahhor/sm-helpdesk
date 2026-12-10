@@ -10,8 +10,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { bindAction, notClientAction, spamAction } from './actions';
 import { TicketRef } from '@/ui/components/TicketRef';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Панель привязки письма (экран по образцу 8.12): от кого, имя из письма, подсказка по домену, поиск организации по
 // названию и ИНН, кнопки "Привязать и пригласить", "Это не клиент", "Спам". Роль product видит панель без кнопок.
 // Посетитель чата на сайте (веха C4): имя, телефон, страница и подсказка по телефону "личность не подтверждена" (C-T4).

@@ -16,8 +16,8 @@ import { EmptyState } from '@/ui/components/EmptyState';
 import { ListPage } from '@/ui/components/ListPage';
 import { Pagination } from '@/ui/components/Pagination';
 import { TicketRef } from '@/ui/components/TicketRef';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.calls.title');
 
 // Раздел "Звонки" (веха C6; ТЗ 19.14, 19.15; план C6, решение 9; решение 0271): звонки АТС за 30 дней, свежие сверху.

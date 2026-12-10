@@ -12,8 +12,8 @@ import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { bindGroupAction, setGroupLangAction, unbindGroupAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Раздел "Telegram: группы" экрана каналов (веха C2; ТЗ 19.14; CH-24, C-T5, C-I9). Группы, куда добавлен бот:
 // организация, язык бота, обращений за 30 дней. Привязку делают care и admin: поиск организации по названию или ИНН,
 // выбор кнопкой. Бот объявляет организацию в группе.

@@ -5,8 +5,8 @@ import { Alert } from '@/ui/components/alert';
 
 import { FormField } from '@/ui/components/form-field';
 import { changeStaffPasswordAction, type PasswordChangeState } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export type PasswordFormLabels = { current: string; next: string; nextHint: string; repeat: string; submit: string };
 
 const START: PasswordChangeState = {};

@@ -20,8 +20,8 @@ import { Select } from '@/ui/components/select';
 import { spaceName } from '../spaces/names';
 import { MediaGrid } from './MediaGrid';
 import { MediaUpload } from './MediaUpload';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.kb.media.title');
 
 // Медиатека (веха K1, задачи 4 и 8; KB-41, UX-W-18; решения 0204, 0208): изображения видимых пространств и видимых

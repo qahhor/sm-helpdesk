@@ -12,8 +12,8 @@ import { Label } from '@/ui/components/label';
 import { PageHeader } from '@/ui/components/PageHeader';
 import { Textarea } from '@/ui/components/textarea';
 import { confirmBroadcastAction } from '../../../actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.problems.broadcast.title');
 
 // Подтверждение рассылки по известной проблеме (ТЗ 8.12 "Написать обновление всем", 11.14; план M5c, задача 5,

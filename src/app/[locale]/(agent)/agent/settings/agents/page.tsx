@@ -14,8 +14,8 @@ import { saveTeamChatAction } from './actions';
 import { tokenFormProps } from './form-labels';
 import { TokenForm } from './TokenForm';
 import { TokenList } from './TokenList';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.settings.agents.title');
 
 // "AI-сотрудники" (FR-AGT-02, FR-AGT-09, FR-ADM-13, экран 8.12; план M8b, задача 3, решения 10, 24, 28): токены

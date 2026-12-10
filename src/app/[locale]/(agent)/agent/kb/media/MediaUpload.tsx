@@ -7,8 +7,8 @@ import { Alert } from '@/ui/components/alert';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { uploadMedia } from './upload-media';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Загрузка изображения на странице медиатеки (веха K1, задача 4): пространство загрузки, файл, итог проверки.
 
 export type MediaUploadLabels = { title: string; hint: string; space: string; file: string; submit: string; busy: string; reused: string; done: string; errors: Record<string, string> };

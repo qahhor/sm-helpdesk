@@ -64,8 +64,8 @@ import { QualityPanel, type QualityPanelLabels } from './workspace/panels/Qualit
 import { plainQualityReport } from './workspace/panels/quality-report';
 import { MetricsCard } from './MetricsCard';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.solutions.title');
 
 // Редактор решения (план M5, задача 3; UX-W-01..05): документ с тремя блоками формы, модуль, флаг "только через

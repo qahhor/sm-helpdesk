@@ -5,8 +5,8 @@ import { Alert } from '@/ui/components/alert';
 
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { transcribeAction } from './media-actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Блок "Расшифровка" (веха C7; ТЗ 19.11, CH-50, CH-30; решение 0273): состояние, кнопка "Расшифровать" и текст по
 // нажатию "Показать расшифровку". Текст приходит только в ответе страницы с show=1, и это открытие пишется в журнал
 // аудита; без него на странице только состояние. Текст и итог всегда с пометкой "машинная". Серверный компонент.

@@ -8,8 +8,8 @@ import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { issueTokenAction, type TokenFormState, type TokenFormValues, updateTokenAction } from './actions';
 import { IssuedToken, type IssuedTokenLabels } from './IssuedToken';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Форма токена AI-сотрудника (экран 8.12): имя (только при выпуске), инструменты группами "Чтение" и "Запись",
 // разрешённые адреса, срок и суточный предел. После выпуска форма сменяется значением токена, которое портал
 // показывает один раз. Тексты приходят свойствами.

@@ -12,8 +12,8 @@ import { Label } from '@/ui/components/label';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { SectionTitle } from '@/ui/components/typography';
 import { anonymizeMemberAction, changeRoleAction, inviteStaffAction, revokeStaffAction, setMemberPhoneAction, setMemberStateStaffAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Вкладка "Люди" карточки организации (FR-ID-13, FR-ADM-02; решение 0306): приглашение над списком (проверка
 // интерфейса, U8), участники страницами по ключу с поиском по имени (Q20), приглашения. Участники видны всем
 // сотрудникам-людям, управляют ролями, участниками и приглашениями care и admin, обезличивает только администратор.

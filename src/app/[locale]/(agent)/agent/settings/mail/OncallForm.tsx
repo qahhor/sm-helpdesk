@@ -6,8 +6,8 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { oncallTestAction, saveOncallAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Дежурные (решение 8): адреса для писем о P1, бот (основной или отдельный с токеном), номер чата, проверочное сообщение.
 // Токен на экран не возвращается: после сохранения поле пустое и подписано "токен сохранён".
 

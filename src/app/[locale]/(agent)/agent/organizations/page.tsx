@@ -12,8 +12,8 @@ import { ListPage } from '@/ui/components/ListPage';
 import { ListToolbar } from '@/ui/components/ListToolbar';
 import { Pagination } from '@/ui/components/Pagination';
 import { firstParam } from '@/lib/search-params';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.orgs.title');
 
 // Организации клиентов в рабочем месте (FR-ID-13): поиск по названию, ИНН и идентификатору компании.

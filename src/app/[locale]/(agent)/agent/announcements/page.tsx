@@ -19,8 +19,8 @@ import { Select } from '@/ui/components/select';
 import { StatusLabel, type StatusTone } from '@/ui/components/StatusLabel';
 import { Textarea } from '@/ui/components/textarea';
 import { announcementTranslationAction, endAnnouncementAction, requestAnnouncementTranslationAction, saveAnnouncementAction } from './actions';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 export const generateMetadata = localizedTitle('agent.announcements.title');
 
 // Объявления на рабочем месте (ТЗ 7.18, FR-ANN-01, FR-ADM-12; план M5c, задача 6, решение 24): список со статусами

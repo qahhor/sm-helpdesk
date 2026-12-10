@@ -2,8 +2,8 @@
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
-
 import { SubmitButton } from '@/ui/components/SubmitButton';
+
 // Фильтры списка статей /agent/kb (веха K1, задача 9; ТЗ 18.9): обычная форма GET, работает и без скриптов. Значения
 // проверяет страница и ещё раз схема модуля hdk; раздел другого пространства фильтр просто не найдёт. Веха K2:
 // флажок "Требуют проверки" (пометка актуальности, KB-21). U1-5 (решение 0305): одна строка на широком экране (поиск,

@@ -8082,7 +8082,9 @@
       "policyTitle": "The data processing policy was updated",
       "policyText": "Read the new version: <link>Data processing policy</link>.",
       "policyAcknowledge": "Got it",
-      "reauth": "Sign in again"
+      "reauth": "Sign in again",
+      "policyTitleFirst": "Data processing policy",
+      "policyTextFirst": "Read how the portal handles your data: <link>Data processing policy</link>."
     },
     "invite": {
       "title": "Invitation to {orgName}",

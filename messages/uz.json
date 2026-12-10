@@ -8082,7 +8082,9 @@
       "policyTitle": "Ma'lumotlarni qayta işlaş siyosati yangilandi",
       "policyText": "Yangi tahrirni õqing: <link>Ma'lumotlarni qayta işlaş siyosati</link>.",
       "policyAcknowledge": "Tuşunarli",
-      "reauth": "Qayta kiriş"
+      "reauth": "Qayta kiriş",
+      "policyTitleFirst": "Ma'lumotlarni qayta işlaş siyosati",
+      "policyTextFirst": "Portal ma'lumotlaringiz bilan qanday işlaşini õqing: <link>Ma'lumotlarni qayta işlaş siyosati</link>."
     },
     "invite": {
       "title": "{orgName} taşkilotiga taklif",

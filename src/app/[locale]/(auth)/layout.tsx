@@ -12,7 +12,7 @@ export default async function AuthLayout({ children }: LayoutProps<'/[locale]'>)
     <AuthShell
       footer={
         policy && (
-          <Link href="/legal/privacy" className="font-medium text-link underline-offset-4 hover:underline">
+          <Link href="/legal/privacy" className="inline-flex min-h-control items-center font-medium text-link underline-offset-4 hover:underline">
             {t('privacy')}
           </Link>
         )

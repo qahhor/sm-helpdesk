@@ -44,6 +44,9 @@ test('администратор приглашает коллегу, колле
   await expect(guest.getByRole('heading', { level: 1 })).toContainText(org.name);
   await guest.getByLabel('Ваше имя').fill('Коллега');
   await guest.getByRole('button', { name: 'Принять приглашение' }).click();
+  // Политику принявший приглашение видит впервые: короткий шаг о ней, затем кабинет (решение 0323).
+  await expect(guest.getByRole('heading', { name: 'Политика обработки данных' })).toBeVisible();
+  await guest.getByRole('button', { name: 'Понятно' }).click();
   await expect(guest).toHaveURL(/\/ru$/);
   await expect(guest.getByRole('banner')).toContainText(org.name);
   // Повторно ссылка не срабатывает.

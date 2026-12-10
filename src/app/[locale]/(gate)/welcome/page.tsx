@@ -37,6 +37,7 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
   const policyVersion = await getPolicyVersion();
   const policyDue = needsPolicyNotice(client.user, policyVersion);
   const firstStep = !client.user.onboarded && !client.user.hasVerifiedEmail;
+  const firstPolicy = client.user.policyVersion === null;
   if (!sent && !firstStep && !policyDue) redirect(next);
 
   const t = await getTranslations('auth.welcome');
@@ -50,8 +51,9 @@ export default async function WelcomePage({ searchParams }: PageProps<'/[locale]
     return (
       <Card>
         <CardHeader>
-          <PageTitle>{t('policyTitle')}</PageTitle>
-          <p className="text-secondary-foreground">{t.rich('policyText', { link: policyLink })}</p>
+          {/* Клиент, который политику ещё не отмечал (принял приглашение до первого шага), видит её впервые: не "обновлена" (решение 0323). */}
+          <PageTitle>{t(firstPolicy ? 'policyTitleFirst' : 'policyTitle')}</PageTitle>
+          <p className="text-secondary-foreground">{t.rich(firstPolicy ? 'policyTextFirst' : 'policyText', { link: policyLink })}</p>
         </CardHeader>
         <CardContent>
           <form action={acknowledgePolicyAction}>

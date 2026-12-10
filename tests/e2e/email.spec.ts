@@ -45,6 +45,9 @@ test('сценарий 17: письмо с неизвестного адреса
   await expect(guest.getByRole('heading', { level: 1 })).toContainText('ACME Trade');
   await guest.getByLabel('Ваше имя').fill('Бобур');
   await guest.getByRole('button', { name: 'Принять приглашение' }).click();
+  // Политику принявший приглашение видит впервые: короткий шаг о ней, затем кабинет (решение 0323).
+  await expect(guest.getByRole('heading', { name: 'Политика обработки данных' })).toBeVisible();
+  await guest.getByRole('button', { name: 'Понятно' }).click();
   await expect(guest).toHaveURL(/\/ru$/);
   await guest.goto(`/ru/tickets/SUP-${number}`);
   await expect(guest.getByRole('heading', { level: 1 })).toContainText(subject);

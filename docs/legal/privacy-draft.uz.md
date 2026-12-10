@@ -31,10 +31,13 @@ Portal ma'lumotlarni faqat usiz işlay olmaydigan yetkazib beruvçilarga (subpro
 - Telegram: portal boti orqali bildirişnomalar va zaxira kiriş havolalari. Botga murojaat raqami, 60 belgigaça mavzu va havola uzatiladi, murojaat matni uzatilmaydi.
 - Anthropic: qõllab-quvvatlaşning birinçi liniyasi va javoblarni tahlil qiliş uçun murojaatlar matni, yeçim qoralamalari va tarjimalar uçun matnlar.
 - Hermes Agent orqali Anthropic va OpenAI: mijozlar kõrmaydigan içki hisobotlar va tahlil uçun şaxsi oşkor qilinmagan murojaat matnlari (ismlar, manzillar, telefonlar va taşkilot nomlarisiz).
+- Meta: foydalanuvçi qõllab-quvvatlaşga WhatsApp orqali yozsa, WhatsApp xabarlari (batafsil aloqa kanallari bõlimida).
+- OnlinePBX: qõllab-quvvatlaş telefoniyasi: qõnğiroq raqamlari, vaqti va davomiyligi, yozuv yoqilgan bõlsa, suhbat yozuvlari.
+- KotibAI: suhbatlar va ovozli xabarlar rasşifrovkasi, faqat rasşifrovka yoqilgan va qõllab-quvvatlaş xodimi uni sõragan bõlsa.
 
 Bu yetkazib beruvçilarning serverlari Õzbekistondan taşqarida bõlişi mumkin. Rõyxat portalning har bir yangi bosqiçi işga tuşişidan oldin şu siyosatda yangilanadi.
 
-> 3-bosqiç qõşimçasi (aloqa kanallari), 08.12.2026. Quyidagi "Aloqa kanallari" bõlimi va boşqa bõlimlardagi messenjerlar, qõnğiroqlar, yozuvlar va rasşifrovkalar haqidagi qatorlar rus tilidagi qoralama bõyiça yozilgan. Matnni yurist tasdiqlaşi kerak, u har bir kanal işga tuşişidan oldin e'lon qilinadi. Meta, OnlinePBX va KotibAI alohida bõlimda kõrsatilgan: tasdiqdan keyin ular yuqoridagi subprotsessorlar rõyxatiga kõçiriladi.
+> 3-bosqiç qõşimçasi (aloqa kanallari), 08.12.2026, egasi va yurist tomonidan 10.12.2026 da tasdiqlandi (0323-qaror): Meta, OnlinePBX va KotibAI subprotsessorlar rõyxatiga kõçirildi, matn `content/legal/` da 2026-12-10 tahririda e'lon qilindi.
 
 ## Aloqa kanallari: messenjerlar, çat va telefon
 

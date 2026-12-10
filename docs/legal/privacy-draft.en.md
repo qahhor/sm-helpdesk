@@ -31,10 +31,13 @@ The portal shares data only with providers it cannot work without (subprocessors
 - Telegram: notifications and backup sign-in links through the portal bot. The bot receives the request number, a subject of up to 60 characters and a link, without the request text.
 - Anthropic: request texts for the first line of support and answer review, texts for solution drafts and translations.
 - Hermes Agent via Anthropic and OpenAI: anonymized request texts (without names, addresses, phone numbers and organization names) for internal support summaries and analysis that clients do not see.
+- Meta: WhatsApp messages, if the user writes to support through WhatsApp (details in the communication channels section).
+- OnlinePBX: support telephony: call numbers, time and duration, and call recordings if recording is turned on.
+- KotibAI: transcription of conversations and voice messages, only if transcription is turned on and a support employee requested it.
 
 Servers of these providers may be located outside Uzbekistan. The list is updated in this policy before each new stage of the portal starts.
 
-> Stage 3 addition (communication channels), 08.12.2026. The "Communication channels" section below and the lines about messengers, calls, recordings and transcripts in other sections follow the Russian draft. The text needs the lawyer's approval and is published before each channel starts. Meta, OnlinePBX and KotibAI are named in a separate section: they move to the subprocessor list above after approval.
+> Stage 3 addition (communication channels), 08.12.2026, approved by the owner together with the lawyer on 10.12.2026 (decision 0323): Meta, OnlinePBX and KotibAI moved to the subprocessor list, the text is published in `content/legal/` as the 2026-12-10 edition.
 
 ## Communication channels: messengers, chat and phone
 

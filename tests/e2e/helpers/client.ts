@@ -26,7 +26,9 @@ export async function withOwnAddress(page: Page): Promise<void> {
 async function finishSignIn(page: Page, opts: SignInOptions): Promise<void> {
   await expect(page).not.toHaveURL(/localhost:319\d|\/api\/auth\//);
   if (!opts.stopAtWelcome && new URL(page.url()).pathname.endsWith('/welcome')) {
-    await page.getByRole('button', { name: 'Пропустить' }).click();
+    // Первый вход: "Пропустить". Клиент, который уже входил, после новой редакции политики видит короткий шаг
+    // с кнопкой "Понятно" (решение 0323). Подписи на любом языке страницы входа.
+    await page.getByRole('button', { name: /^(Пропустить|Õtkazib yuboriş|Skip|Понятно|Tuşunarli|Got it)$/ }).first().click();
     await expect(page).not.toHaveURL(/\/welcome/);
   }
 }

@@ -67,6 +67,9 @@ const POLICY = [
   '- Telegram: уведомления, тема до 60 знаков.',
   '- Anthropic: тексты обращений.',
   '- Hermes Agent через Anthropic и OpenAI: обезличенные тексты.',
+  '- Meta: сообщения WhatsApp.',
+  '- OnlinePBX: телефония.',
+  '- KotibAI: расшифровка.',
   '',
   '## Сколько хранятся данные',
 ].join('\n');

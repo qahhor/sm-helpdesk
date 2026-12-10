@@ -45,8 +45,11 @@ export function guideProblems(path, text, messages) {
 
 export const LEGAL_FILES = ['privacy-draft', 'ai-consent-draft'].flatMap((kind) => ['ru', 'uz', 'en'].map((locale) => `docs/legal/${kind}.${locale}.md`));
 const LEGAL_MARK = /^> Черновик для юриста/;
-/** Субобработчики раздела 14.6 ТЗ версии 1.2 (Hermes Agent обрабатывает обезличенные тексты, решение ТЗ 79). */
-export const SUBPROCESSORS = ['Hetzner', 'Cloudflare', 'Resend', 'Telegram', 'Anthropic', 'OpenAI', 'Hermes Agent'];
+/**
+ * Субобработчики раздела 14.6 ТЗ версии 1.2 (Hermes Agent обрабатывает обезличенные тексты, решение ТЗ 79) и получатели
+ * каналов этапа 3 (раздел 19.17 ТЗ), перенесённые в перечень после утверждения политики (решение 0323).
+ */
+export const SUBPROCESSORS = ['Hetzner', 'Cloudflare', 'Resend', 'Telegram', 'Anthropic', 'OpenAI', 'Hermes Agent', 'Meta', 'OnlinePBX', 'KotibAI'];
 const SUBPROCESSOR_HEADINGS = /^## (Кому передаются данные|Ma'lumotlar kimga uzatiladi|Who receives the data)\s*$/m;
 
 /** @param {string} text @returns {string[] | null} имена субобработчиков из пунктов раздела, null без раздела */

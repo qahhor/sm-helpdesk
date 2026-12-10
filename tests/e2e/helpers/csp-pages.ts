@@ -202,8 +202,8 @@ export const CSP_PAGES: readonly CspPage[] = [
   { route: '[locale]/(portal)/tickets/[number]', path: '/ru/tickets/{clientTicket}', who: 'client', walk: true },
   { route: '[locale]/(portal)/tickets/new', path: '/ru/tickets/new', who: 'client', walk: true },
   // Открытая зона и неизвестный адрес.
-  // Пока политика обработки данных не утверждена, страницы нет (tests/e2e/legal.spec.ts).
-  { route: '[locale]/(public)/legal/privacy', path: '/ru/legal/privacy', who: 'guest', walk: true, status: 404 },
+  // Политика обработки данных утверждена и включена (решение 0323, tests/e2e/legal.spec.ts).
+  { route: '[locale]/(public)/legal/privacy', path: '/ru/legal/privacy', who: 'guest', walk: true },
   // Открытая справка (веха K3, задача Б1): главная, раздел и статья с публичной копией; прочий адрес под /kb без
   // строки перенаправления: "не найдено".
   { route: '[locale]/(public)/kb', path: '/ru/kb', who: 'guest', walk: true },

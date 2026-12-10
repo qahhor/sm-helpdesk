@@ -123,7 +123,8 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   await page.getByRole('link', { name: /Войти через Smartup/ }).click();
   await page.getByRole('link', { name: 'alisher', exact: true }).click();
   await expect(page).not.toHaveURL(/localhost:319\d|\/api\/auth\//);
-  if (new URL(page.url()).pathname.endsWith('/welcome')) await page.getByRole('button', { name: 'Пропустить' }).click();
+  // Первый вход или шаг о новой редакции политики (решение 0323).
+  if (new URL(page.url()).pathname.endsWith('/welcome')) await page.getByRole('button', { name: /^(Пропустить|Понятно)$/ }).click();
   await expect(page).toHaveURL(/\/ru\/tickets\/new\?q=/);
   await expect(page.getByLabel('Что случилось?')).toHaveValue(nothing);
 

@@ -76,6 +76,9 @@ Buyruqlar palitrasida murojaat raqamini yozib, uni darhol oçiş mumkin.
 3. Muharrir matnni õzi saqlaydi («Barça õzgarişlar saqlandi»). Qadamlarni mijoz ularni xodimsiz takrorlay oladigan qilib yozing.
 4. Õngda «E'lon qilişga tayyorlik» bloki: sarlavha, modul, kamida bitta qadam, matn tekşiruvi. Tekşiruv telefon, STIR yoki server manzilini topsa, ularni olib taşlang yoki bu mijoz ma'lumoti emasligini belgilang.
 5. «E'lon qiliş» ni bosing. Mijozlar faqat naşr qilingan versiyani kõradi. Õzbek va ingliz tarjimalarini şu tillarda naşr qilişdan oldin tekşiring.
+6. Oldingi versiyaga qaytiş: yeçim sahifasida versiyalar tarixida versiyani tanlang va «Şu versiyaga qaytiş» ni bosing. Qaytarişni naşr qiluvçi bajaradi (maqola makonida 4-daraja). Tanlangan versiya matni yangi versiya sifatida naşr qilinadi, tarix saqlanadi, õquvçilar oldingi matnni darhol kõradi.
+7. Qaytiş şoşilinç tuzatiş sifatida õtadi: «Keyingi tekşiruv» da ikkinçi xodimni kõrsating, u naşrdan keyin qaytarişni tekşiradi. Keyin «Qaytiş va e'lon qiliş».
+8. Bu tilda qoralama bõlsa, qaytiş bajarilmaydi: avval qoralamani naşr qiling yoki qaytaring. Asl matnni qaytariş tarjimalarni õzgartirmaydi: ularni oddiy tuzatişdan keyingidek tekşiring.
 
 ## 7. Ğoyalar: moderatsiya va oy tanlovi
 

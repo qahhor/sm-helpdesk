@@ -8,10 +8,9 @@ import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema'
 import { type ArticleRow, currentVersion, insertDraftTx, lockArticleTx, versionsTx } from './editor';
 import type { GlossaryTerm } from '../glossary-match';
 import { glossaryPairTx } from './glossary';
-import { changedBlockIds } from '../translation';
 import { glossaryMismatches } from '../translation-glossary';
 import { buildRows, machineHashesOf, type TranslationView } from '../translation-view';
-import { originalPublishedTx } from './publish';
+import { originalPublishedTx } from './original';
 
 // Модуль hdk, слой core: переводы решения (план M5, задача 6; FR-SOL-06, 18, UX-W-06, решение 9). Перевод это строка
 // языка в hdk_article_translations и версии на этом языке. Черновик перевода начинается копией опубликованного
@@ -151,21 +150,8 @@ export async function writeMachineTranslationTx(tx: Tx, article: ArticleRow, loc
   await setAiStatusTx(tx, article.articleId, locale, 'ready');
 }
 
-/**
- * Блоки оригинала, изменившиеся с той версии, с которой сделан перевод (UX-W-06). Перевод без отметки версии:
- * изменившимся считается всё.
- */
-export async function changedSinceTx(tx: Tx, articleId: string, sourceVersionId: string | null, current: SolutionDoc): Promise<string[]> {
-  const all = current.blocks.map((block) => block.attrs.id);
-  if (!sourceVersionId) return all;
-  const [source] = await tx
-    .select({ doc: kbArticleVersions.doc })
-    .from(kbArticleVersions)
-    .where(and(eq(kbArticleVersions.versionId, sourceVersionId), eq(kbArticleVersions.articleId, articleId)))
-    .limit(1);
-  const parsed = safeParseSolutionDoc(source?.doc);
-  return parsed.success ? changedBlockIds(parsed.data, current) : all;
-}
+// Чтение оригинала в общем файле (план MR2, пункт Л): прежние места импорта не меняются.
+export { changedSinceTx } from './original';
 
 /**
  * Источник терминов глоссария для перевода (веха K5, задача 4): термины пары языков from и to без пояснений. По

@@ -103,6 +103,26 @@ test('kb.index: задача, поставленная, пока задача т
   }
 });
 
+test('kb.links: проверка по кнопке одна ждущая на версию, разные версии не мешают друг другу (разбор hdk, MR2, пункт В)', async () => {
+  const boss = new PgBoss(bossOptions(appUrl, 'sender'));
+  boss.on('error', () => {});
+  await boss.start();
+  try {
+    expect(await boss.getQueue('kb.links')).toMatchObject({ policy: 'short' });
+    const queue = createPgBossQueue(boss);
+    const first = '0192d2a4-0000-7000-8000-0000000000b1';
+    const second = '0192d2a4-0000-7000-8000-0000000000b2';
+    await queue.send('kb.links', { versionId: first });
+    await queue.send('kb.links', { versionId: second });
+    await queue.send('kb.links', { versionId: first });
+    const jobs = await boss.fetch('kb.links', { batchSize: 10 });
+    expect(jobs.map((job) => (job.data as { versionId: string }).versionId).sort()).toEqual([first, second]);
+    await boss.complete('kb.links', jobs.map((job) => job.id));
+  } finally {
+    await boss.stop({ graceful: false });
+  }
+});
+
 test('миграции пересоздают очередь, у которой сменилась политика (kb.index: exclusive -> stately)', async () => {
   const ownerUrl = process.env.DATABASE_URL_OWNER!;
   const owner = new PgBoss({ connectionString: ownerUrl, schema: 'pgboss', migrate: false, supervise: false, schedule: false, registerInstance: false, max: 1 });

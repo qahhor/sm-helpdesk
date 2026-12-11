@@ -320,3 +320,37 @@ test('очередь событий автоматизации стоит: са�
   await pools.root.query(`update hdc_ops_alerts set last_sent_on = now() - interval '2 hours'`);
   expect(await watch()).toEqual([]);
 });
+
+// Ответы AI справки перестали работать (разбор модуля hdk, план MR2, пункт Г): сбой модели превращается у читателя в
+// "ответа нет", поэтому сигнал по доле неуспешных вызовов модели за час, а не по одному сбою.
+test('ответы AI справки: 10 неудачных вызовов модели за час и не меньше половины всех дают сигнал, только числа', async () => {
+  await pools.root.query(`delete from hda_runs`);
+  // Время вызова ставит триггер при вставке и правке: давность задаётся правкой без триггеров.
+  const runs = async (outcome: string, purpose: string, n: number, ago = '5 minutes') => {
+    const ids = (await pools.root.query(`insert into hda_runs (purpose, outcome) select $1, $2 from generate_series(1, $3) returning run_id`, [purpose, outcome, n])).rows.map((r) => r.run_id as string);
+    const client = await pools.root.connect();
+    try {
+      await client.query(`set session_replication_role = replica`);
+      await client.query(`update hda_runs set created_on = now() - $2::interval where run_id = any($1::uuid[])`, [ids, ago]);
+    } finally {
+      await client.query(`set session_replication_role = origin`);
+      client.release();
+    }
+  };
+  // Сбоев мало или их меньше половины: сигнала нет.
+  await runs('failed', 'kb_answer_public', 9);
+  expect((await collectOpsAlerts(SYSTEM, new Date())).map((a) => a.code)).not.toContain('kb_answer_failing');
+  await runs('failed', 'kb_answer', 1);
+  await runs('ok', 'kb_answer_public', 11);
+  expect((await collectOpsAlerts(SYSTEM, new Date())).map((a) => a.code)).not.toContain('kb_answer_failing');
+  // Сбои других целей и старше часа не считаются.
+  await runs('failed', 'first_line', 30);
+  await runs('invalid_response', 'kb_answer', 30, '2 hours');
+  expect((await collectOpsAlerts(SYSTEM, new Date())).map((a) => a.code)).not.toContain('kb_answer_failing');
+  // Неверный ответ модели тоже сбой: 12 из 22 за час.
+  await runs('invalid_response', 'kb_answer', 2);
+  const alert = (await collectOpsAlerts(SYSTEM, new Date())).find((a) => a.code === 'kb_answer_failing');
+  expect(alert).toEqual({ code: 'kb_answer_failing', count: 12 });
+  expect(opsAlertText(alert!)).toContain('12');
+  await pools.root.query(`delete from hda_runs`);
+});

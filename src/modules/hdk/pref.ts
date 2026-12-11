@@ -14,6 +14,12 @@ export const ARTICLE_VIEW_ZONES = ['agent', 'cabinet', 'public', 'widget'] as co
 export type ArticleViewZone = (typeof ARTICLE_VIEW_ZONES)[number];
 /** Срок хранения просмотров (решение 0259, ответ 4), как журнала поиска и исходов подсказки. */
 export const ARTICLE_VIEWS_KEEP_MONTHS = 13;
+/**
+ * Сроки служебных данных знаний (разбор модуля hdk, план MR2, пункт Е; решение 0330, утверждены владельцем): отчёты
+ * качества, запуски импорта и учтённые оценки 13 месяцев, отметки обхода ссылок 90 дней, файл импорта в базе и строка
+ * истёкшей выгрузки 30 дней.
+ */
+export const KB_SERVICE_KEEP = { months: 13, linkSweepDays: 90, importFileDays: 30, expiredExportDays: 30 } as const;
 /** Кому видна опубликованная статья (KB-01): всем, вошедшим клиентам, только сотрудникам. public с вехи K0 (решение 0190). */
 export const KB_AUDIENCES = ['internal', 'clients', 'public'] as const;
 export type KbAudience = (typeof KB_AUDIENCES)[number];

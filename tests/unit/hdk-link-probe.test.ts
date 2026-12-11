@@ -96,15 +96,17 @@ test('сервер молчит дольше срока: unreachable; отмен
 
 test('не чаще одного запроса за интервал на узел; другой узел не ждёт', async () => {
   const srv = await httpServer((_req, res) => res.writeHead(200).end());
-  const probe = createGuardedLinkProbe({ allowLoopback: true, timeoutMs: 2000, perHostIntervalMs: 300 });
-  const started = Date.now();
+  // Подменные часы (план MR2, пункт Н): раньше тест мерил настоящее время с порогами 590 и 290 мс и под нагрузкой падал.
+  let time = 1_000_000;
+  const slept: number[] = [];
+  const clock = { now: () => time, sleep: async (ms: number) => void (slept.push(ms), (time += ms)) };
+  const probe = createGuardedLinkProbe({ allowLoopback: true, timeoutMs: 2000, perHostIntervalMs: 300, clock });
   await probe.probe(new URL(`http://127.0.0.1:${srv.port}/a`), { signal: signal() });
   await probe.probe(new URL(`http://127.0.0.1:${srv.port}/b`), { signal: signal() });
   await probe.probe(new URL(`http://127.0.0.1:${srv.port}/c`), { signal: signal() });
-  expect(Date.now() - started).toBeGreaterThanOrEqual(590);
-  const other = Date.now();
+  expect(slept).toEqual([300, 300]);
   await probe.probe(new URL(`http://localhost:${srv.port}/d`), { signal: signal() });
-  expect(Date.now() - other).toBeLessThan(290);
+  expect(slept).toEqual([300, 300]);
 });
 
 test('KB_LINK_CHECK=external включает настоящую проверку, без переменной проба без сети отвечает skipped; заглушка тестов запоминает адреса и отвечает заданным', async () => {

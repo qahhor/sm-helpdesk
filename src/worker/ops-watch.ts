@@ -2,6 +2,7 @@ import type { SystemActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { archiveFailing, archiveState, claimOpsAlert, droppedEventsSince, eventsState, failedJobsSince, failedStaffSignIns, getSearchWriter, hostAlerts, latestBackups, latestHostMarks, searchCounters, searchQueueState, type SearchIndexWriter, staleBackupKinds } from '@/modules/hdc/api';
 import { heldInboundCount, type OpsAlert, type OpsAlertCode, outboxFailedSince, outboxState, sendOpsAlert, staleInboundCount } from '@/modules/hdn/api/ops';
+import { kbAnswerRunsSince } from '@/modules/hda/api/runs';
 import { stuckBroadcastCount } from '@/modules/hdp/api/broadcast-jobs';
 import { infectedSince, unidentifiedSince } from '@/modules/hdt/api/jobs';
 import { inactiveBuiltinRules } from '@/modules/hdw/api/engine';
@@ -21,6 +22,12 @@ export const INBOUND_HELD_ALERT = 10;
 export const UNIDENTIFIED_FLOOD_ALERT = 60;
 /** Очередь событий автоматизации считается застрявшей, если самое старое событие ждёт разбора дольше 5 минут. */
 export const AUTOMATION_LAG_ALERT_SEC = 300;
+
+/**
+ * Столько неудачных вызовов модели для ответов справки за час (и не меньше половины всех) считается неработающими
+ * ответами AI (разбор модуля hdk, план MR2, пункт Г). Отдельные сбои при живой модели сигнала не дают.
+ */
+export const KB_ANSWER_FAIL_ALERT = 10;
 
 /** Столько откатов поиска на PostgreSQL за час считается недоступностью Typesense (план W6, решение 14). */
 export const SEARCH_FALLBACK_ALERT = 20;
@@ -54,7 +61,7 @@ async function searchAlerts(actor: SystemActor, now: Date, writer: SearchIndexWr
 
 export async function collectOpsAlerts(actor: SystemActor, now: Date, deps: Pick<Deps, 'searchWriter'> = {}): Promise<OpsAlert[]> {
   const hourAgo = new Date(now.getTime() - 60 * MINUTE);
-  const [jobs, failed, state, stuck, signIns, infected, archive, held, unidentified, dropped, events, inactive, backups, hosts, broadcastsStuck] = await Promise.all([
+  const [jobs, failed, state, stuck, signIns, infected, archive, held, unidentified, dropped, events, inactive, backups, hosts, broadcastsStuck, kbAnswers] = await Promise.all([
     failedJobsSince(actor, hourAgo),
     outboxFailedSince(actor, hourAgo),
     outboxState(actor, now),
@@ -70,6 +77,7 @@ export async function collectOpsAlerts(actor: SystemActor, now: Date, deps: Pick
     latestBackups(actor),
     latestHostMarks(actor),
     stuckBroadcastCount(actor, now),
+    kbAnswerRunsSince(actor, hourAgo),
   ]);
   const alerts: OpsAlert[] = [];
   if (jobs > 0) alerts.push({ code: 'jobs_failed', count: jobs });
@@ -100,6 +108,8 @@ export async function collectOpsAlerts(actor: SystemActor, now: Date, deps: Pick
   // Подтверждённая рассылка по известной проблеме не дошла до конца за 30 минут (проверка качества, Q1): клиенты ждут
   // обновления, которое сотрудник считает отправленным.
   if (broadcastsStuck > 0) alerts.push({ code: 'broadcast_stuck', count: broadcastsStuck });
+  // Ответы AI справки: сбой модели читатель видит как "ответа нет", поэтому сигнал по доле сбоев за час (план MR2, Г).
+  if (kbAnswers.failed >= KB_ANSWER_FAIL_ALERT && kbAnswers.failed * 2 >= kbAnswers.total) alerts.push({ code: 'kb_answer_failing', count: kbAnswers.failed });
   // Ресурсы сервера по отметкам host-watch (план M9, решение 17): 80% и выше, отметок нет 15 минут.
   alerts.push(...hostAlerts(hosts, now));
   alerts.push(...(await searchAlerts(actor, now, deps.searchWriter !== undefined ? deps.searchWriter : getSearchWriter())));

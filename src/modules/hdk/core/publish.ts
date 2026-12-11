@@ -17,7 +17,7 @@ import { type ArticleRow, insertDraftTx, lockArticleTx, versionByIdTx } from './
 import { mediaFactsTx } from './media';
 import { afterPublishTx, assertPublishAllowedTx, type PublishCheck } from './flow';
 import { syncPublishedTagsTx } from './tags';
-import { changedSinceTx } from './translations';
+import { changedSinceTx, originalPublishedTx, type OriginalText } from './original';
 
 // Модуль hdk, слой core: публикация, архив и отметка "Текст прочитан" (план M5, задача 4; ТЗ 18.10, FR-SOL-02, 04, 05,
 // 17; решения 11, 15, 16). Всё внутри одной транзакции публикующего: откат на любом шаге не оставляет ни опубликованной
@@ -39,19 +39,8 @@ export type Review = {
   untrusted: { findings: UntrustedFinding[]; confirmed: string[] } | null;
 };
 
-/** Действующая опубликованная версия оригинала: с ней сверяется перевод. */
-export type OriginalText = { versionId: string; title: string; doc: SolutionDoc };
-
-export async function originalPublishedTx(tx: Tx, article: ArticleRow): Promise<OriginalText | null> {
-  const [row] = await tx
-    .select({ versionId: kbArticleVersions.versionId, title: kbArticleVersions.title, doc: kbArticleVersions.doc })
-    .from(kbArticleVersions)
-    .where(and(eq(kbArticleVersions.articleId, article.articleId), eq(kbArticleVersions.locale, article.originalLocale), eq(kbArticleVersions.state, 'published')))
-    .limit(1);
-  if (!row) return null;
-  const doc = safeParseSolutionDoc(row.doc);
-  return doc.success ? { versionId: row.versionId, title: row.title, doc: doc.data } : null;
-}
+// Чтение оригинала в общем файле (план MR2, пункт Л): прежние места импорта не меняются.
+export { originalPublishedTx, type OriginalText } from './original';
 
 /**
  * Проверка FR-SOL-04, панель готовности и файлы документа: только чистые файлы этой статьи. original: для перевода

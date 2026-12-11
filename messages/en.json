@@ -8407,7 +8407,8 @@
       "channel_inbound_failed": "Smartup Hub: channel messages that could not be processed after all attempts: {count}. They did not reach any request; the events are saved. See the on-call runbook.",
       "telegram_backlog": "Smartup Hub: Telegram cannot deliver client messages to the portal. Waiting for delivery at Telegram: {count}. The messages are not lost, Telegram keeps retrying. See the on-call runbook.",
       "telegram_privacy": "Smartup Hub: the Telegram bot can read more in groups than the portal needs, issues: {count} (privacy mode is off or the bot became a group admin). Intake from groups is not stopped. Mark: Settings, Channels. What to do: the on-call runbook.",
-      "pbx_silent": "Smartup Hub: no events from the PBX for {minutes} min during working hours. Calls may not reach the portal. Check OnlinePBX and the webhook, see the on-call runbook."
+      "pbx_silent": "Smartup Hub: no events from the PBX for {minutes} min during working hours. Calls may not reach the portal. Check OnlinePBX and the webhook, see the on-call runbook.",
+      "kb_answer_failing": "Smartup Hub: help center AI answers are failing: {count} failed model calls in the last hour, half or more of all. Clients and visitors get \"no answer\". Check the model key, limit and availability, see the on-call runbook."
     },
     "tez": {
       "helped": "Glad it helped. The request is resolved.",

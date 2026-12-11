@@ -102,7 +102,8 @@ test('visitor and client cannot read feedback', async () => {
   // Строка не меняется и не удаляется никем, кроме отметки системы.
   for (const actor of [VISITOR, f.aUser.actor, publisher.actor]) {
     await expect(asActor(pools.app, actor, (c) => c.query(`update hdk_feedback set helpful = true`))).rejects.toThrow(/permission denied/);
-    await expect(asActor(pools.app, actor, (c) => c.query(`delete from hdk_feedback`))).rejects.toThrow(/permission denied/);
+    // Удаляет только ночная очистка системой (решение 0330): остальным политика не отдаёт ни одной строки.
+    expect((await asActor(pools.app, actor, (c) => c.query(`delete from hdk_feedback`))).rowCount).toBe(0);
     expect((await asActor(pools.app, actor, (c) => c.query(`update hdk_feedback set applied_on = now()`))).rowCount).toBe(0);
   }
 });

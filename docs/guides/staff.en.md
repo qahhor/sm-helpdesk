@@ -74,6 +74,9 @@ In the command palette you can type a request number and open it at once.
 3. The editor saves by itself («All changes saved»). Write the steps so that a client can repeat them without support.
 4. On the right is «Ready to publish»: title, module, at least one step, the text check. If the check found a phone, tax number or server address, remove it or mark that it is not client data.
 5. Press «Publish». Clients see only the published version. Check the Uzbek and English translations before publishing in those languages.
+6. Rolling back to an earlier version: on the solution page, in the version history, pick a version and press «Roll back to this version». The publisher rolls back (level 4 in the article's space). The text of that version is published as a new version, the history is kept, and readers see the earlier text at once.
+7. A rollback goes out as an urgent edit: name a second colleague in «Follow-up review», who checks it after publishing. Then «Roll back and publish».
+8. If the language has a draft, the rollback does not run: publish or restore the draft first. Rolling back the original does not change the translations: check them as after any edit.
 
 ## 7. Ideas: moderation and the monthly pick
 

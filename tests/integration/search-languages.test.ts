@@ -73,7 +73,11 @@ describe.skipIf(typesenseSkip !== null)(`языки поиска на Typesense 
         )
       ).rows[0].ticket_id as string;
     live = await liveSearch();
-    setSearchForTests(live.reader, live.writer);
+    // Набор проверяет языки, а не скорость: предел ответа поиска обращений 60 мс (SEARCH_TIMEOUT_MS.staffQueues) под
+    // нагрузкой полного прогона Typesense не укладывался, поиск уходил на PostgreSQL, и тест падал (разбор модуля hdk,
+    // план MR2, пункт Н). Здесь ответ ждётся до 5 с; сам предел проверяют тесты поиска и замеры.
+    const reader = { ...live.reader, searchIds: (scope: Parameters<typeof live.reader.searchIds>[0], searches: Parameters<typeof live.reader.searchIds>[1]) => live.reader.searchIds(scope, searches, { timeoutMs: 5000 }) };
+    setSearchForTests(reader, live.writer);
     setSearchKeysForTests({ client: live.keys.clientSearch, staff: live.keys.staffSearch });
     expect(await saveSearchSetting(staffCtx(f.adminStaff), { kind: 'synonyms', text: 'склад, ombor, warehouse' })).toEqual({ ok: true });
     await runSearchSync(system, live.writer);

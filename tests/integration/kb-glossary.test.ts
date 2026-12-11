@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { beforeEach, expect, test } from 'vitest';
 import type { Actor, SystemActor } from '@/db/with-actor';
-import { deleteGlossaryTerm, glossaryForEditor, importGlossary, listGlossary, saveGlossaryTerm } from '@/modules/hdk/api/glossary';
+import { canEditGlossary, checkGlossaryCsv, deleteGlossaryTerm, glossaryForEditor, importGlossary, listGlossary, saveGlossaryTerm } from '@/modules/hdk/api/glossary';
 import { glossaryPairTx, glossaryTermsTx } from '@/modules/hdk/core/glossary';
 import { withActor } from '@/db/with-actor';
 import { staffCtx } from './helpers/auth';
@@ -186,4 +186,17 @@ test('M11: строка файла, которая спорит с вариан�
   const csv = 'ru,uz,en,note\nвизит,tashrif,visit,\nзаказ,zakaz,order,\n';
   expect(await importGlossary(SYSTEM, csv)).toEqual({ created: 1, updated: 0, skipped: 0, conflicts: [3] });
   expect(await audit('kb.glossary_imported')).toMatchObject([{ diff: { created: 1, updated: 0, skipped: 0, conflicts: 1 } }]);
+});
+
+// Проверка файла до переноса (команда kb:glossary-import) и право на правку глоссария в меню (разбор модуля hdk, план
+// MR2, пункт Д): число строк или номер первой неверной строки, без записи в базу.
+test('checkGlossaryCsv: число строк годного файла, номер неверной строки; правит глоссарий только управляющий', async () => {
+  const count = () => pools.root.query(`select count(*)::int as n from hdk_glossary_terms`).then((r) => r.rows[0].n as number);
+  const before = await count();
+  expect(checkGlossaryCsv('ru,uz,en,note\nвизит,tashrif,visit,\nзаказ,zakaz,order,Документ клиента\n')).toEqual({ ok: true, rows: 2 });
+  expect(checkGlossaryCsv('ru,uz,en,note\nвизит,tashrif,visit,\n,zakaz,order,\n')).toEqual({ ok: false, line: 3 });
+  expect(checkGlossaryCsv('термин,перевод\nвизит,tashrif\n').ok).toBe(false);
+  expect(await count()).toBe(before);
+  expect(await canEditGlossary(staffCtx(await member('care', 5, ['help'])))).toBe(true);
+  expect(await canEditGlossary(staffCtx(await member('agent_l2', 4, ['help'])))).toBe(false);
 });

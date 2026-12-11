@@ -19,6 +19,8 @@ export type GuardedLinkProbeConfig = {
   perHostIntervalMs?: number;
   /** Разрешение имён (тесты подменяют ответ DNS). */
   resolve?: Resolve;
+  /** Часы очереди узла (тесты подменяют, чтобы не мерить настоящее время; план MR2, пункт Н). */
+  clock?: { now: () => number; sleep: (ms: number) => Promise<void> };
 };
 
 const BLOCKED: ProbeResult = { state: 'blocked', httpStatus: null, locationHost: null };
@@ -48,12 +50,13 @@ export function createGuardedLinkProbe(cfg: GuardedLinkProbeConfig): LinkProbe {
   const interval = cfg.perHostIntervalMs ?? 1000;
   // Когда узел можно спросить снова. Очередь одного процесса: задача kb.links выполняет пробы по одной.
   const nextAt = new Map<string, number>();
+  const clock = cfg.clock ?? { now: () => Date.now(), sleep };
   const wait = async (host: string) => {
     if (interval <= 0) return;
-    const now = Date.now();
+    const now = clock.now();
     const at = Math.max(now, nextAt.get(host) ?? 0);
     nextAt.set(host, at + interval);
-    if (at > now) await sleep(at - now);
+    if (at > now) await clock.sleep(at - now);
   };
   return {
     async probe(url, opts) {

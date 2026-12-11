@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { setLogSinkForTests } from '@/lib/log';
 import { handleMcpRequest } from '@/modules/hda/api/agent';
 import { AGENT_READ_TOOLS } from '@/modules/hda/pref';
-import { saveSpace, savePolicy, setAiVisible, setReviewPeriod, spaceDetail } from '@/modules/hdk/api/spaces';
+import { saveSpace, savePolicy, saveSpaceSettings, setAiVisible, setReviewPeriod, spaceDetail } from '@/modules/hdk/api/spaces';
 import { createMcpClient } from '../helpers/mcp-client';
 import { seedAgentToken } from './helpers/agent';
 import { staffCtx, staffWithRole } from './helpers/auth';
@@ -139,4 +139,31 @@ test('default spaces stay visible to the agent after migration', async () => {
   for (const code of ['help', 'clients', 'internal']) expect((await space(code)).ai_visible).toBe(true);
   expect((await spaces()).sort()).toEqual((await pools.root.query(`select space_id from hdk_spaces where is_default order by space_id`)).rows.map((r) => r.space_id));
   expect(await items()).toEqual(await allPublished());
+});
+
+// Общая форма настроек пространства (разбор модуля hdk, план MR2, пункт Д): одно сохранение меняет правило, доступ
+// AI-сотрудника и срок актуальности; журнал по каждой изменённой настройке, неизменённая не пишется.
+test('space settings form saves policy, AI visibility and review period at once, audit only for changed ones', async () => {
+  const admin = await staffWithRole('admin');
+  const ctx = staffCtx(admin);
+  const before = await space('clients');
+  const form = { code: 'clients', policy: { steps: 2, selfPublish: false, finalRoles: ['care'], notifyEmail: false }, aiVisible: !before.ai_visible, reviewPeriodDays: 120 };
+  await saveSpaceSettings(ctx, form);
+  const after = await space('clients');
+  expect(after.approval_policy).toEqual({ steps: 2, self_publish: false, final_roles: ['care'] });
+  expect(after.ai_visible).toBe(!before.ai_visible);
+  expect(after.review_period_days).toBe(120);
+  const counts = async () =>
+    Promise.all(['kb.policy_changed', 'kb.ai_visibility_changed', 'kb.review_period_changed'].map(async (action) => (await audit(action)).length));
+  expect(await counts()).toEqual([1, 1, 1]);
+  // Та же форма ещё раз: ничего не изменилось, журнал прежний.
+  await saveSpaceSettings(ctx, form);
+  expect(await counts()).toEqual([1, 1, 1]);
+  // Только срок: одна новая строка журнала.
+  await saveSpaceSettings(ctx, { ...form, reviewPeriodDays: null });
+  expect(await counts()).toEqual([1, 1, 2]);
+  // Без уровня 5 и с неверной формой: отказ, настройки прежние.
+  await expect(saveSpaceSettings(staffCtx(await staffWithRole('care')), form)).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(saveSpaceSettings(ctx, { ...form, reviewPeriodDays: 5 })).rejects.toMatchObject({ code: 'invalid_input' });
+  expect((await space('clients')).review_period_days).toBeNull();
 });

@@ -34,6 +34,7 @@ import { reconcileSearchIndex, runIndexJob } from '@/modules/hdk/api/search-jobs
 import { cleanupSuggestMisses } from '@/modules/hdk/api/misses';
 import { collectGaps } from '@/modules/hdk/api/gaps';
 import { cleanupArticleViews } from '@/modules/hdk/api/article-metrics';
+import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { cleanupAnswers } from '@/modules/hdk/api/answer';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
@@ -606,6 +607,12 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('kb_answers', 'ответы AI старше 13 месяцев и истёкшие сохранённые ответы', async () => {
         const { answers, cache } = await cleanupAnswers(system);
         return answers + cache;
+      }),
+      // Служебные данные знаний (решение 0330): отчёты качества, импорт и учтённые оценки 13 месяцев, отметки обхода
+      // ссылок 90 дней, файлы импорта и строки истёкших выгрузок 30 дней.
+      step('kb_service', 'служебные данные знаний по срокам решения 0330', async () => {
+        const done = await cleanupKbService(system);
+        return Object.values(done).reduce((sum, n) => sum + n, 0);
       }),
       // Отметки ресурсов снятых серверов хранятся 7 суток (независимая проверка M9, M2; решение 0145).
       step('host_marks', 'отметки ресурсов серверов старше 7 суток', () => cleanupHostMarks(system)),

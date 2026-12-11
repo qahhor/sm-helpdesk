@@ -88,8 +88,9 @@ export async function searchKbAs(actor: SearchActor, input: KbSearchInput): Prom
   if (text.length < KB_SEARCH_QUERY_MIN) return { hits: [], articles: [], mode: 'words' };
   const locales = localeChain(input.locale);
   const audiences = audiencesOf(actor);
-  const vector = await queryVector(text);
-  const words = await typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted });
+  // Вектор запроса и слова Typesense одновременно (разбор модуля hdk, план MR2, пункт И): у каждого свой предел времени,
+  // раньше они ждали друг друга подряд.
+  const [vector, words] = await Promise.all([queryVector(text), typesenseWords(actor, 'kb', text, locales, { listedOnly: !input.includeUnlisted })]);
   const found = await withActor(actor, (tx) => hybridSearchTx(tx, { text, vector, locales, audiences, ...(words ? { words } : {}) }));
   if (words) await noteDrops(actor, words, found);
 

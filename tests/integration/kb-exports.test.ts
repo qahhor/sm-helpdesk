@@ -88,7 +88,9 @@ test('права приложения на столбцы таблиц выгр�
     { table_name: 'hdk_import_runs', privilege_type: 'INSERT', columns: columns('space_id source locale filename upload urls') },
     { table_name: 'hdk_import_runs', privilege_type: 'UPDATE', columns: columns('status counts upload media_refs lease_id lease_until') },
   ]);
+  // DELETE у hub_app есть с миграции 0308 (решение 0330): строки удаляет только ночная очистка системой, это закрепляют
+  // политики и kb-service-cleanup.test.ts. Роли hub_auth здесь по-прежнему ничего не выдано.
   const deletes = await pools.owner.query(`select c.relname from pg_class c where c.relname in ('hdk_exports', 'hdk_import_runs', 'hdk_import_items')
-    and (has_table_privilege('hub_app', c.oid, 'DELETE') or has_table_privilege('hub_auth', c.oid, 'INSERT') or has_table_privilege('hub_auth', c.oid, 'UPDATE'))`);
+    and (has_table_privilege('hub_auth', c.oid, 'DELETE') or has_table_privilege('hub_auth', c.oid, 'INSERT') or has_table_privilege('hub_auth', c.oid, 'UPDATE'))`);
   expect(deletes.rows).toEqual([]);
 });

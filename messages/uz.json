@@ -8407,7 +8407,8 @@
       "channel_inbound_failed": "Smartup Hub: barça urinişlardan keyin tahlil qilib bõlmagan kanal xabarlari: {count}. Ular murojaatlarga tuşmadi, hodisalar saqlangan. Navbatçi yõriqnomasiga qarang.",
       "telegram_backlog": "Smartup Hub: Telegram mijozlar xabarlarini portalga yetkaza olmayapti. Telegram'da yetkazişni kutayotgan xabarlar: {count}. Xabarlar yõqolmagan, Telegram qayta yetkazişga urinmoqda. Navbatçi yõriqnomasiga qarang.",
       "telegram_privacy": "Smartup Hub: Telegram boti guruhlarda portalga kerak bõlganidan kõproq õqiy oladi, buzilişlar: {count} (maxfiylik rejimi õçirilgan yoki bot guruh administratori bõlgan). Guruhlardan xabarlarni qabul qiliş tõxtatilmagan. Belgi: Sozlamalar, Kanallar. Nima qiliş kerak: navbatçi yõriqnomasi.",
-      "pbx_silent": "Smartup Hub: iş vaqtida {minutes} daqiqa davomida ATSdan hodisalar yõq. Qõnğiroqlar portalga tuşmasligi mumkin. OnlinePBX va vebhukni tekşiring, navbatçi yõriqnomasiga qarang."
+      "pbx_silent": "Smartup Hub: iş vaqtida {minutes} daqiqa davomida ATSdan hodisalar yõq. Qõnğiroqlar portalga tuşmasligi mumkin. OnlinePBX va vebhukni tekşiring, navbatçi yõriqnomasiga qarang.",
+      "kb_answer_failing": "Smartup Hub: ma'lumotnomaning AI javoblari işlamayapti: bir soatda modelga muvaffaqiyatsiz murojaatlar {count}, bu yarmi va undan kõp. Mijozlar va taşrif buyuruvçilar «javob yõq» olmoqda. Model kaliti, limiti va mavjudligini tekşiring, navbatçi yõriqnomasiga qarang."
     },
     "tez": {
       "helped": "Yordam berganidan xursandmiz. Murojaat hal qilindi.",

@@ -50,10 +50,16 @@ test('лишний индекс по сроку решения убран, ин�
   expect(all.hdt_tickets_i32).toMatch(/\(error_signature, created_on DESC, ticket_id DESC\) WHERE \(error_signature IS NOT NULL\)$/);
   expect(all.hdt_tickets_i33).toMatch(/CASE\s+WHEN\s+\(first_responded_on IS NULL\)\s+THEN\s+first_response_due_on\s+ELSE\s+resolution_due_on\s+END\), ticket_id\)$/);
   expect(all.hdt_tickets_i34).toMatch(/\(client_waiting_since, ticket_id\)$/);
-  expect(Object.keys(all)).toHaveLength(32);
+  // Дубли индексов поиска по тексту из 0011 (hdt_tickets_i3, hdt_tickets_i4) убраны (план DB1, миграция 0309): индексы
+  // из 0052 те же самые.
+  expect(all.hdt_tickets_i3).toBeUndefined();
+  expect(all.hdt_tickets_i4).toBeUndefined();
+  expect(all.hdt_tickets_i21).toMatch(/gin \(title gin_trgm_ops\)$/);
+  expect(all.hdt_tickets_i22).toMatch(/gin \(description gin_trgm_ops\)$/);
+  expect(Object.keys(all)).toHaveLength(30);
 });
 
-test('обычное обращение без подписи ошибки и связей входит не больше чем в 18 индексов: 13 прежних, два индекса поиска по тексту, индекс даты создания для показателей и два индекса сортировок очереди "Все" (было 17 из 20)', async () => {
+test('обычное обращение без подписи ошибки и связей входит не больше чем в 16 индексов: 11 прежних, два индекса поиска по тексту, индекс даты создания для показателей и два индекса сортировок очереди "Все" (было 18 до DB1, 17 из 20 до W2)', async () => {
   const f = await seedTwoOrgs();
   // Сколько индексов получают запись при обновлении этой строки: полные и те частичные, условию которых строка отвечает.
   // Число индексов таблицы сверяет тест выше; частичные хранят только редкие строки, и их условию новое открытое
@@ -67,7 +73,7 @@ test('обычное обращение без подписи ошибки и с
     if (!index.pred) included += 1;
     else if ((await pools.root.query(`select 1 from hdt_tickets where ticket_id = $1 and (${index.pred})`, [f.tickets.aOrg.ticketId])).rowCount) included += 1;
   }
-  expect(included).toBeLessThanOrEqual(18);
+  expect(included).toBeLessThanOrEqual(16);
 });
 
 test('поиск дублей основного обращения и связанных идёт по частичным индексам', async () => {

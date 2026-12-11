@@ -287,6 +287,15 @@ services:
       - work_mem=16MB
       - -c
       - maintenance_work_mem=256MB
+      # Диск сервера SSD: чтение по индексу почти так же дёшево, как подряд; без этого планировщик выбирает полный
+      # просмотр там, где хватило бы индекса. Сервер с диском на головках: PG_RANDOM_PAGE_COST=4. Компиляция JIT на
+      # коротких запросах портала дольше самого запроса (план DB1, задача DB1-4; решение 0333).
+      - -c
+      - random_page_cost=${PG_RANDOM_PAGE_COST:-1.1}
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - jit=off
       - -c
       - log_min_duration_statement=250
       - -c

@@ -50,7 +50,7 @@ export async function TopBar({
   };
 
   return (
-    <header className="sticky top-0 z-40 flex h-header shrink-0 items-center gap-4 bg-header px-4 max-laptop:gap-2 text-header-foreground">
+    <header className="sticky top-0 z-40 flex h-header shrink-0 items-center gap-4 bg-header px-4 max-laptop:gap-2 max-tablet:gap-1 max-tablet:px-2 text-header-foreground">
       <Link href="/agent" className="inline-flex shrink-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <Logo onDark withProductName className="max-tablet:[&>span]:sr-only" />
       </Link>

@@ -6,6 +6,12 @@
   body {
     @apply bg-background font-sans text-base text-foreground antialiased;
   }
+  /* Область прокрутки вбок держит внутри себя скрытые подписи (sr-only, position: absolute): иначе их место считается от
+     страницы, они выходят за прокрутку и раздвигают страницу вбок на телефоне (план EXT1-1, матрица экранов: очередь
+     на 360 px была шириной 428 px). Слой base: класс положения элемента (sticky, absolute) сильнее. */
+  :where(.overflow-x-auto, .overflow-auto, .overflow-x-scroll) {
+    position: relative;
+  }
 }
 
 /* Страница печати статьи (веха K3, задача Г3): оболочка зоны (шапка, меню, подвал, объявления) не показывается ни на

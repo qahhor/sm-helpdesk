@@ -47,7 +47,7 @@ import { TicketHeaderActions } from './TicketHeaderActions';
 import { TicketKeys } from './TicketKeys';
 import { TicketTags } from './TicketTags';
 import { TicketTimeline } from './Timeline';
-import { canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey, ticketContextLines } from './ticket-layout';
+import { assigneeChoice, canTakeTicket, SIDE_SECTIONS, type SideBlockId, sideSectionKey, ticketContextLines } from './ticket-layout';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 import { PriorityBadge } from '@/ui/components/PriorityBadge';
 import { TicketRef } from '@/ui/components/TicketRef';
@@ -117,6 +117,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const role = staff.actor.staffRole;
   const transitions = allowedStaffTransitions(ticket.status, role, { merged: ticket.mergedInto !== null });
   const canTake = canTakeTicket({ canWrite, me: staff.user.id, assigneeId: ticket.assignee?.id ?? null, line: ticket.line, role, developmentRoles: DEVELOPMENT_ROLES });
+  const assigneeField = assigneeChoice({ canWrite, line: ticket.line, role, assignable, developmentRoles: DEVELOPMENT_ROLES });
   const fieldLabels: FieldLabels = {
     save: t('ticket.controls.save'),
     saving: t('ticket.controls.saving'),
@@ -214,18 +215,28 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         {canWrite ? (
           // Поля без "Применить" (план U1, решение 5): изменение уходит само, без скриптов обычной формой.
           <div className="flex flex-col gap-3">
-            <AutoSaveSelect
-              field="assignee"
-              name="assigneeId"
-              id="ctl-assignee"
-              label={t('ticket.controls.assignee')}
-              number={ticket.number}
-              seen={ticket.version}
-              value={ticket.assignee?.id ?? ''}
-              options={[{ value: '', label: t('queues.unassigned') }, ...assignable.map((s) => ({ value: s.userId, label: s.name }))]}
-              fallbackAction={assignAction}
-              labels={fieldLabels}
-            />
+            {assigneeField.editable ? (
+              <AutoSaveSelect
+                field="assignee"
+                name="assigneeId"
+                id="ctl-assignee"
+                label={t('ticket.controls.assignee')}
+                number={ticket.number}
+                seen={ticket.version}
+                value={ticket.assignee?.id ?? ''}
+                options={[
+                  { value: '', label: t('queues.unassigned') },
+                  ...assigneeField.options.map((s) => ({ value: s.userId, label: s.name })),
+                  // Прежний исполнитель вне списка (обращение передали на вторую линию раньше правила MR1) остаётся
+                  // видимым значением поля, пока его не сменят.
+                  ...(ticket.assignee && !assigneeField.options.some((s) => s.userId === ticket.assignee?.id)
+                    ? [{ value: ticket.assignee.id, label: ticket.assignee.name ?? t('ticket.controls.someone') }]
+                    : []),
+                ]}
+                fallbackAction={assignAction}
+                labels={fieldLabels}
+              />
+            ) : null}
             <PriorityField
               number={ticket.number}
               seen={ticket.version}
@@ -273,7 +284,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         ) : null}
         <InfoList
           items={[
-            { label: t('ticket.info.assignee'), value: canWrite ? null : (ticket.assignee?.name ?? t('queues.unassigned')) },
+            { label: t('ticket.info.assignee'), value: assigneeField.editable ? null : (ticket.assignee?.name ?? t('queues.unassigned')) },
             { label: t('ticket.info.line'), value: t(`ticket.lines.${ticket.line}`) },
             {
               label: t('ticket.info.mergedInto'),

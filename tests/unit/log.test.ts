@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { formatLine, installJsonConsole, logEvent, setLogSinkForTests, runJobSteps, timedJob } from '@/lib/log';
+import { formatLine, installJsonConsole, jobStepRunner, logEvent, setLogSinkForTests, runJobSteps, timedJob } from '@/lib/log';
 
 // Журнал процесса строками JSON (аудит 23.11.2026, находки O1 и S4; ТЗ 13.8): время, уровень, событие, поля.
 // Поля с именами секретов вырезаются, текст ограничен по длине.
@@ -146,3 +146,27 @@ test('ошибка PostgreSQL пишется кодом и ограничени�
   expect(out[0]).toContain('23505');
 });
 
+// Шаги минутной задачи обращений (разбор модуля hdt, план MR1, пункт Б): сбой шага виден журналу работы и итогу
+// задачи, а не только консоли; следующие шаги идут.
+test('jobStepRunner: сбой шага пишет job.step_failed, возвращает запасное значение и попадает в список сбоев', async () => {
+  const events: { level: string; event: string; fields: Record<string, unknown> }[] = [];
+  setLogSinkForTests((level, event, fields) => void events.push({ level, event, fields: fields ?? {} }));
+  try {
+    const run = jobStepRunner('tickets.minute');
+    expect(await run.step('refresh', async () => 3, 0)).toBe(3);
+    expect(
+      await run.step(
+        'breaches',
+        async () => {
+          throw new Error('календарь испорчен');
+        },
+        0,
+      ),
+    ).toBe(0);
+    expect(await run.step('presence', async () => 1, 0)).toBe(1);
+    expect(run.failed).toEqual(['breaches']);
+  } finally {
+    setLogSinkForTests(null);
+  }
+  expect(events).toEqual([{ level: 'error', event: 'job.step_failed', fields: { job: 'tickets.minute', step: 'breaches', error: expect.any(Error) } }]);
+});

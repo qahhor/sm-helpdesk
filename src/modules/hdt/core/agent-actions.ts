@@ -7,6 +7,7 @@ import { HdtError } from '../error';
 import {
   canTransition,
   DEVELOPMENT_ROLES,
+  isDevelopmentRole,
   type EventKind,
   type Priority,
   type ResolutionType,
@@ -186,10 +187,22 @@ export async function takeTx(actor: StaffActor, number: number, myName: string):
   });
 }
 
-export async function assignTx(actor: StaffActor, number: number, assignee: { id: string; name: string } | null, seen?: Date): Promise<void> {
+export async function assignTx(
+  actor: StaffActor,
+  number: number,
+  assignee: { id: string; name: string; role: string } | null,
+  seen?: Date,
+): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
     const ticket = await lockAgentTicket(tx, number);
+    // Обращение второй линии ведёт вторая линия (решение 0031, пункты 15 и 26): назначает, переназначает и снимает
+    // исполнителя только она, и исполнитель только из неё. Иначе поле "Исполнитель" обходило бы запрет "Взять себе"
+    // (разбор модуля hdt, план MR1, пункт А).
+    if (ticket.queue !== 'l1') {
+      if (!isDevelopmentRole(actor.staffRole)) throw new HdtError('forbidden');
+      if (assignee && !isDevelopmentRole(assignee.role)) throw new HdtError('invalid_input');
+    }
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     await changeAssigneeTx(tx, actor, ticket, assignee?.id ?? null, assignee?.name ?? null);
     await flushTicketTx(tx, ticket);

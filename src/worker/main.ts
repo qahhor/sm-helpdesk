@@ -482,7 +482,7 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (handed > 0) console.info(`AI: сторож передал сотрудникам обращений ${handed}`);
   }));
   await boss.work('tickets.minute', polling, () => timedJob('tickets.minute', async () => {
-    const { breached, unsnoozed, closed, refreshed, presenceRemoved, reminded } = await ticketsMinute(actor('tickets.minute'), new Date(), {
+    const { breached, unsnoozed, closed, refreshed, presenceRemoved, reminded, failedSteps } = await ticketsMinute(actor('tickets.minute'), new Date(), {
       // Звонки гостя переходят пользователю вместе с его обращениями (веха C7, решение 12).
       guestMoved: (guestUserId, userId) => moveGuestCalls(actor('tickets.minute'), guestUserId, userId),
     });
@@ -499,6 +499,7 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
         console.info(`Чаты: не на линии ${chat.offline}, назначено ${chat.assigned}, стали обычными ${chat.silenced}`);
     } catch (error) {
       logEvent('warn', 'chat.tick_failed', { error: error instanceof Error ? error.message : 'ошибка' });
+      failedSteps.push('chat');
     }
     // Письма, разбор которых не встал в очередь или исчерпал повторы, ставятся снова (итоговая проверка M4).
     const requeued = await requeueStaleInbound(actor('email.sweep'));
@@ -509,6 +510,9 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     // Рассылки по известным проблемам, которые не дошли до конца за 10 минут, ставятся снова (проверка качества, Q1).
     const broadcasts = await sweepBroadcasts(actor('problems.broadcast'));
     if (broadcasts.requeued > 0) console.info(`Известные проблемы: рассылок снова на отправке ${broadcasts.requeued}`);
+    // Сбой шага (сроки, автозакрытие, чат) не обрывает остальные, но задача завершается ошибкой после всех: её видит
+    // сигнал дежурным jobs_failed задачи ops.watch (разбор модуля hdt, план MR1, пункт Б).
+    if (failedSteps.length > 0) throw new Error(`tickets.minute: не выполнены шаги ${failedSteps.join(', ')}`);
   }));
   await boss.work('outbox.dispatch', polling, () => timedJob('outbox.dispatch', async () => {
     // При остановке процесса запуск прекращает работу между письмами: захваченные строки не ждут 5 минут.

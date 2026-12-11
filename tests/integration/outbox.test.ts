@@ -149,7 +149,7 @@ test('письмо клиенту об обращении несёт подпи�
         channel: 'email',
         recipient: { kind: 'oncall' },
         template: 'oncall_p1',
-        payload: { template: 'oncall_p1', number: f.tickets.aOrg.number, title: 't', url: '/agent/tickets/SUP-1', orgName: 'ACME' },
+        payload: { template: 'oncall_p1', number: f.tickets.aOrg.number, url: '/agent/tickets/SUP-1', orgName: 'ACME' },
         ticketId: f.tickets.aOrg.ticketId,
       }),
     );

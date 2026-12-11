@@ -508,7 +508,7 @@ export async function assignTicket(ctx: StaffContext, input: unknown): Promise<v
   if (data.assigneeId === null) return assignTx(ctx.actor, data.number, null, seen);
   const assignee = (await listAssignableStaff(ctx)).find((s) => s.userId === data.assigneeId);
   if (!assignee) throw new HdtError('invalid_input');
-  await assignTx(ctx.actor, data.number, { id: assignee.userId, name: assignee.name }, seen);
+  await assignTx(ctx.actor, data.number, { id: assignee.userId, name: assignee.name, role: assignee.role }, seen);
 }
 
 /**

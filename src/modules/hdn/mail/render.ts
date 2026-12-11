@@ -83,7 +83,7 @@ export type MailPayload =
   // ref: номер задачи в таск-менеджере. Письмо уходит только сотруднику.
   | ({ template: 'staff_dev_task_closed'; ref: string } & TicketRef)
   | { template: 'holidays_reminder'; year: number; url: string }
-  | ({ template: 'oncall_p1'; orgName: string } & TicketRef)
+  | ({ template: 'oncall_p1'; orgName: string } & Omit<TicketRef, 'title'>)
   | ({ template: 'staff_rule'; rule: string } & TicketRef)
   // Дежурным без темы обращения: это текст клиента (решение 0041). Только номер и название правила.
   | { template: 'oncall_rule'; rule: string; number: number; url: string }

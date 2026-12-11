@@ -167,3 +167,24 @@ export async function runJobSteps(job: string, steps: readonly { step: string; r
   }
   if (first !== null) throw first;
 }
+
+/**
+ * Шаги задачи, у которых свой итог (разбор модуля hdt, план MR1, пункт Б): сбой шага пишется событием
+ * job.step_failed, шаг возвращает запасное значение, следующие идут. Список сбоев вызывающий проверяет в конце и
+ * завершает задачу ошибкой: тогда её видит сигнал дежурным jobs_failed (ops.watch).
+ */
+export function jobStepRunner(job: string): { step<T>(step: string, run: () => Promise<T>, fallback: T): Promise<T>; failed: string[] } {
+  const failed: string[] = [];
+  return {
+    failed,
+    async step(step, run, fallback) {
+      try {
+        return await run();
+      } catch (error) {
+        logEvent('error', 'job.step_failed', { job, step, error });
+        failed.push(step);
+        return fallback;
+      }
+    },
+  };
+}

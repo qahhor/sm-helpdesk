@@ -29,7 +29,7 @@ vi.mock('@/modules/hdt/api', () => {
   };
 });
 
-const { canTakeTicket, primaryTicketAction, statusMenuTransitions, SIDE_SECTIONS, SIDE_BLOCKS, ticketContextLines, sideSectionKey } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/ticket-layout');
+const { assigneeChoice, canTakeTicket, primaryTicketAction, statusMenuTransitions, SIDE_SECTIONS, SIDE_BLOCKS, ticketContextLines, sideSectionKey } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/ticket-layout');
 const { solutionInsertText } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/insert-text');
 const { saveTicketFieldAction } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/field-actions');
 const { AutoSaveSelect } = await import('@/app/[locale]/(agent)/agent/tickets/[number]/AutoSaveSelect');
@@ -44,6 +44,22 @@ const take = (over: Partial<Parameters<typeof canTakeTicket>[0]> = {}) =>
   canTakeTicket({ canWrite: true, me: 'u1', assigneeId: null, line: 'l1', role: 'agent_l1', developmentRoles: DEV, ...over });
 
 beforeEach(() => vi.clearAllMocks());
+
+// --- Поле "Исполнитель" (MR1, пункт А) ---
+
+test('обращение второй линии: первой линии поле только для чтения, в списке второй линии нет первой линии', () => {
+  const staff = [
+    { userId: 'a', name: 'Первая', role: 'agent_l1' as const },
+    { userId: 'b', name: 'Вторая', role: 'agent_l2' as const },
+    { userId: 'c', name: 'Забота', role: 'care' as const },
+  ];
+  const choice = (over: Partial<Parameters<typeof assigneeChoice>[0]> = {}) =>
+    assigneeChoice({ canWrite: true, line: 'l1', role: 'agent_l1', assignable: staff, developmentRoles: DEV, ...over });
+  expect(choice()).toEqual({ editable: true, options: staff });
+  expect(choice({ line: 'l2' })).toEqual({ editable: false, options: [] });
+  expect(choice({ line: 'l2', role: 'agent_l2' })).toEqual({ editable: true, options: [staff[1], staff[2]] });
+  expect(choice({ canWrite: false })).toEqual({ editable: false, options: [] });
+});
 
 // --- Основная кнопка шапки ---
 

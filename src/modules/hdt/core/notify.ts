@@ -458,7 +458,6 @@ export async function oncallP1Tx(tx: Tx, ticketId: string): Promise<boolean> {
     await tx
       .select({
         number: tickets.number,
-        title: tickets.title,
         orgId: tickets.orgId,
         priority: tickets.priority,
         firstRespondedOn: tickets.firstRespondedOn,
@@ -470,7 +469,9 @@ export async function oncallP1Tx(tx: Tx, ticketId: string): Promise<boolean> {
   )[0];
   if (!t || t.priority !== 'p1' || t.firstRespondedOn || t.oncallNotifiedOn) return false;
   await tx.update(tickets).set({ oncallNotifiedOn: sql`now()` }).where(eq(tickets.ticketId, ticketId));
-  const payload = { template: 'oncall_p1' as const, number: t.number, title: t.title, url: `/agent/tickets/SUP-${t.number}`, orgName: (await organizationName(t.orgId)) ?? '' };
+  // Без темы обращения: это текст клиента, письмо и сообщение дежурным его не показывают, хранить незачем (решение 0041;
+  // разбор модуля hdt, план MR1, пункт Ж).
+  const payload = { template: 'oncall_p1' as const, number: t.number, url: `/agent/tickets/SUP-${t.number}`, orgName: (await organizationName(t.orgId)) ?? '' };
   for (const channel of ['email', 'telegram'] as const)
     await enqueueTx(tx, { channel, recipient: { kind: 'oncall' }, template: 'oncall_p1', payload, ticketId, locale: 'ru' });
   return true;

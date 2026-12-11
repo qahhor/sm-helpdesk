@@ -23,7 +23,7 @@ const oncallRow = () =>
       channel: 'email',
       recipient: { kind: 'oncall' },
       template: 'oncall_p1',
-      payload: { template: 'oncall_p1', number: f.tickets.aOrg.number, title: 'P1', url: `/agent/tickets/SUP-${f.tickets.aOrg.number}`, orgName: 'ACME' },
+      payload: { template: 'oncall_p1', number: f.tickets.aOrg.number, url: `/agent/tickets/SUP-${f.tickets.aOrg.number}`, orgName: 'ACME' },
       ticketId: f.tickets.aOrg.ticketId,
     }),
   );

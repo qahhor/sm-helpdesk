@@ -90,6 +90,10 @@ export const CLIENT_VISIBLE_EVENT_KINDS: readonly EventKind[] = ['created', 'sta
 export const STAFF_WRITE_ROLES = ['agent_l1', 'agent_l2', 'care', 'admin'] as const;
 /** Кто ставит "В разработке" и возвращает обращение на первую линию (ТЗ 5.2, FR-LINE-04). */
 export const DEVELOPMENT_ROLES = ['agent_l2', 'care', 'admin'] as const;
+/** Ведёт ли роль обращения второй линии: берёт, назначает и бывает их исполнителем (решение 0031, п.15; MR1). */
+export function isDevelopmentRole(role: string): boolean {
+  return (DEVELOPMENT_ROLES as readonly string[]).includes(role);
+}
 /** Кто видит срез показателей по организациям и выгрузку (решение 14); ещё руководители линий любой роли. */
 export const METRICS_BREAKDOWN_ROLES = ['care', 'product', 'admin'] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];

@@ -24,7 +24,7 @@ import { systemText, type SystemTextKey } from '../system-text';
 import { aiReopenedTx } from './ai';
 import { notifyTicketTx } from './notify';
 import { calendarFor, needsSlaRefreshTx, refreshSla, slaPhase, slaStarts, soonMoment } from './sla';
-import { logEvent } from '@/lib/log';
+import { jobStepRunner, logEvent } from '@/lib/log';
 import { withTicketsPeople } from './notice-identity';
 
 // Модуль hdt, слой core: задача раз в минуту (решения 2, 8, 13, 14 плана M3; FR-TK-10, FR-TK-15, 10.5). Каждый шаг
@@ -44,7 +44,11 @@ export type MinuteResult = {
   updateDue: number;
   /** Гостей, чьи обращения перешли пользователю (шаг слоя api, решение 13 вехи M4). */
   guestsMerged?: number;
+  /** Шаги, которые не выполнились (план MR1, пункт Б): фоновый процесс завершает задачу ошибкой. */
+  failedSteps: string[];
 };
+
+type StepRunner = ReturnType<typeof jobStepRunner>;
 
 const SETTLED: TicketStatus[] = ['resolved', 'closed'];
 const DAY_MS = 86_400_000;
@@ -403,28 +407,32 @@ async function removePresence(actor: SystemActor, now: Date): Promise<number> {
   });
 }
 
-/**
- * Шаг своей транзакцией: сбой одного шага (испорченный календарь, взаимная блокировка) пишется в журнал процесса
- * и не останавливает остальные. Следующая минута повторит его (итоговая проверка M3).
- */
 /** Шаг задачи раз в минуту дольше этого порога пишется в журнал. */
 const SLOW_STEP_MS = 5000;
 
-async function step(name: string, run: () => Promise<number>): Promise<number> {
-  const startedAt = performance.now();
-  try {
-    const result = await run();
-    // Длительность шага: по ней видно, какой шаг замедляется с ростом базы (аудит 23.11.2026, P3 и O1).
-    const ms = Math.round(performance.now() - startedAt);
-    if (ms >= SLOW_STEP_MS) logEvent('warn', 'tickets.minute.slow_step', { step: name, ms });
-    return result;
-  } catch (error) {
-    console.error(`tickets.minute: шаг ${name} не выполнен: ${error instanceof Error ? error.message : String(error)}`);
-    return 0;
-  }
+/**
+ * Шаг своей транзакцией: сбой одного шага (испорченный календарь, взаимная блокировка) не останавливает остальные,
+ * следующая минута повторит его (итоговая проверка M3). Сбой пишется событием job.step_failed и попадает в итог
+ * задачи (failedSteps): фоновый процесс завершает её ошибкой, и дежурные получают сигнал (план MR1, пункт Б).
+ */
+function timedStep(runner: StepRunner, name: string, run: () => Promise<number>): Promise<number> {
+  return runner.step(
+    name,
+    async () => {
+      const startedAt = performance.now();
+      const result = await run();
+      // Длительность шага: по ней видно, какой шаг замедляется с ростом базы (аудит 23.11.2026, P3 и O1).
+      const ms = Math.round(performance.now() - startedAt);
+      if (ms >= SLOW_STEP_MS) logEvent('warn', 'tickets.minute.slow_step', { step: name, ms });
+      return result;
+    },
+    0,
+  );
 }
 
 export async function ticketsMinuteTx(actor: SystemActor, now: Date): Promise<MinuteResult> {
+  const runner = jobStepRunner('tickets.minute');
+  const step = (name: string, run: () => Promise<number>) => timedStep(runner, name, run);
   const refreshed = await step('refresh', () => refreshStale(actor, now));
   // Сначала "срок скоро", затем нарушения: после простоя процесса по уже нарушенному сроку придёт только нарушение.
   const soon = await step('soon', () => markSoon(actor, now));
@@ -435,5 +443,5 @@ export async function ticketsMinuteTx(actor: SystemActor, now: Date): Promise<Mi
   await step('holidays', () => holidaysReminderTx(actor, now));
   const closed = await step('auto-close', () => autoClose(actor, now));
   const presenceRemoved = await step('presence', () => removePresence(actor, now));
-  return { breached, unsnoozed, closed, refreshed, soon, presenceRemoved, reminded, updateDue };
+  return { breached, unsnoozed, closed, refreshed, soon, presenceRemoved, reminded, updateDue, failedSteps: runner.failed };
 }

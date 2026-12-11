@@ -96,6 +96,8 @@ test('P1 от клиента: сообщение ставит система п�
   expect((await pools.root.query(`select oncall_notified_on from hdt_tickets where ticket_id = $1`, [t.ticketId])).rows[0].oncall_notified_on).toBeNull();
   await drainAutomation();
   expect((await outbox(t.ticketId, 'oncall_p1')).map((row) => [row.channel, row.recipient_kind]).sort()).toEqual([['email', 'oncall'], ['telegram', 'oncall']]);
+  // Темы обращения (текст клиента) в строке очереди нет: письмо и сообщение её не показывают (решение 0041; план MR1, пункт Ж).
+  for (const row of await outbox(t.ticketId, 'oncall_p1')) expect(Object.keys(row.payload).sort()).toEqual(['number', 'orgName', 'template', 'url']);
   expect((await pools.root.query(`select oncall_notified_on from hdt_tickets where ticket_id = $1`, [t.ticketId])).rows[0].oncall_notified_on).not.toBeNull();
   expect(await runsOf('p1_oncall', t.ticketId)).toEqual([{ result: 'applied', actions_done: [{ action: 'notify_oncall_p1', ok: true, from: null, to: 'oncall' }] }]);
   // Уведомление обращение не меняет и раньше записи в истории не оставляло: история обращения та же, что до переноса.

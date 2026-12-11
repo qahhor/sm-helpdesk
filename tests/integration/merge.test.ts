@@ -91,6 +91,17 @@ test('объединённое нельзя открыть заново', async 
   expect((await row(dup.ticketId)).status).toBe('closed');
 });
 
+test('массовое назначение первой линией: обращение второй линии в отказе, остальные назначены (MR1, пункт А)', async () => {
+  const f = await seedTwoOrgs();
+  const l1 = staffCtx(f.l1);
+  const t1 = await newTicket(f.aUser, 'На первой линии');
+  const t2 = await newTicket(f.aUser, 'На второй линии');
+  await pools.root.query(`update hdt_tickets set queue = 'l2' where ticket_id = $1`, [t2.ticketId]);
+  const result = await bulkAction(l1, { action: 'assign', numbers: [t1.number, t2.number], assigneeId: f.l1.userId });
+  expect(result).toEqual({ done: [t1.number], refused: [{ number: t2.number, code: 'forbidden' }] });
+  expect((await row(t2.ticketId)).assignee_id).toBeNull();
+});
+
 test('массовое назначение: отказ по одному обращению не отменяет остальные', async () => {
   const f = await seedTwoOrgs();
   const l1 = staffCtx(f.l1);

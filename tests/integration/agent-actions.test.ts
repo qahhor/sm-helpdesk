@@ -106,6 +106,27 @@ test('назначить можно только сотрудника, кото�
   expect((await events(t.ticketId, 'assignee')).every((e) => e.is_internal)).toBe(true);
 });
 
+test('обращение второй линии назначает только вторая линия и только на неё (MR1, пункт А; решение 0031, пункты 15 и 26)', async () => {
+  const f = await seedTwoOrgs();
+  const l1 = staffCtx(f.l1);
+  const l2 = await staffWithRole('agent_l2');
+  const t = f.tickets.aOrg;
+  await pools.root.query(`update hdt_tickets set queue = 'l2', status = 'in_progress' where ticket_id = $1`, [t.ticketId]);
+  // Первая линия не берёт обращение второй ни кнопкой "Взять себе", ни полем "Исполнитель": ни себе, ни коллеге.
+  await expect(assignTicket(l1, { number: t.number, assigneeId: f.l1.userId })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(assignTicket(l1, { number: t.number, assigneeId: l2.userId })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(assignTicket(l1, { number: t.number, assigneeId: null })).rejects.toMatchObject({ code: 'forbidden' });
+  expect((await row(t.ticketId)).assignee_id).toBeNull();
+  // Вторая линия назначает вторую линию, care и admin, но не первую линию.
+  await expect(assignTicket(staffCtx(l2), { number: t.number, assigneeId: f.l1.userId })).rejects.toMatchObject({ code: 'invalid_input' });
+  await assignTicket(staffCtx(l2), { number: t.number, assigneeId: f.care.userId });
+  expect((await row(t.ticketId)).assignee_id).toBe(f.care.userId);
+  await assignTicket(staffCtx(f.care), { number: t.number, assigneeId: l2.userId });
+  expect((await row(t.ticketId)).assignee_id).toBe(l2.userId);
+  await assignTicket(staffCtx(l2), { number: t.number, assigneeId: null });
+  expect((await row(t.ticketId)).assignee_id).toBeNull();
+});
+
 test('тип и модуль меняются с событием и аудитом; неизвестный модуль отклоняется', async () => {
   const f = await seedTwoOrgs();
   const l1 = staffCtx(f.l1);

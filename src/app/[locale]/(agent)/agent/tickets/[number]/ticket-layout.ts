@@ -12,6 +12,24 @@ export function canTakeTicket(input: { canWrite: boolean; me: string; assigneeId
   return input.canWrite && input.assigneeId !== input.me && (input.line === 'l1' || input.developmentRoles.includes(input.role));
 }
 
+/**
+ * Поле "Исполнитель" (разбор модуля hdt, план MR1, пункт А): обращение второй линии назначает вторая линия, care и
+ * admin, и исполнитель только из них, как проверяет модуль обращений (решение 0031, пункты 15 и 26). Остальным поле
+ * показывается строкой "Исполнитель" в сведениях.
+ */
+export function assigneeChoice<S extends { role: string }>(input: {
+  canWrite: boolean;
+  line: string;
+  role: string;
+  assignable: readonly S[];
+  developmentRoles: readonly string[];
+}): { editable: boolean; options: S[] } {
+  if (!input.canWrite) return { editable: false, options: [] };
+  if (input.line === 'l1') return { editable: true, options: [...input.assignable] };
+  if (!input.developmentRoles.includes(input.role)) return { editable: false, options: [] };
+  return { editable: true, options: input.assignable.filter((s) => input.developmentRoles.includes(s.role)) };
+}
+
 /** Одна основная кнопка (принцип 2 плана U1): "Взять себе", иначе "Решено", если переход разрешён, иначе кнопки нет. */
 export function primaryTicketAction({ canTake, transitions }: { canTake: boolean; transitions: readonly string[] }): PrimaryTicketAction {
   if (canTake) return 'take';

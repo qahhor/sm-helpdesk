@@ -1,5 +1,5 @@
 import 'server-only';
-import { eq } from 'drizzle-orm';
+import { asc, desc, eq } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, peekRateLimit } from '@/modules/hdc/api';
@@ -33,16 +33,31 @@ function enabledOnOf(config: Record<string, unknown>): Date | null {
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
+/** Важность итога для сводки по нескольким АТС: сигнал важнее всего, затем ожидание повтора, затем тишины нет. */
+const RANK: Record<PbxSilenceResult, number> = { skipped: 0, ok: 1, quiet: 2, alerted: 3 };
+
+/** Проверка каждой АТС (решение 0340: их может быть несколько). Итог: самый важный из итогов АТС. */
 export async function checkPbxSilence(system: SystemActor, now: Date): Promise<PbxSilenceResult> {
-  const { account, calendar } = await withActor(system, async (tx) => {
-    const [row] = await tx
+  const { accounts, calendar } = await withActor(system, async (tx) => {
+    const rows = await tx
       .select({ accountId: channelAccounts.accountId, status: channelAccounts.status, lastInboundOn: channelAccounts.lastInboundOn, createdOn: channelAccounts.createdOn, config: channelAccounts.config })
       .from(channelAccounts)
       .where(eq(channelAccounts.kind, 'pbx'))
-      .limit(1);
-    return { account: row ?? null, calendar: row && row.status === 'active' ? (await readSlaConfig(tx)).calendar : null };
+      .orderBy(desc(channelAccounts.isPrimary), asc(channelAccounts.createdOn));
+    return { accounts: rows, calendar: rows.some((r) => r.status === 'active') ? (await readSlaConfig(tx)).calendar : null };
   });
-  if (!account || account.status !== 'active' || !calendar) return 'skipped';
+  let result: PbxSilenceResult = 'skipped';
+  for (const account of accounts) {
+    const one = await checkOne(account, calendar, now);
+    if (RANK[one] > RANK[result]) result = one;
+  }
+  return result;
+}
+
+type SilenceRow = { accountId: string; status: string; lastInboundOn: Date | null; createdOn: Date; config: Record<string, unknown> };
+
+async function checkOne(account: SilenceRow, calendar: Awaited<ReturnType<typeof readSlaConfig>>['calendar'] | null, now: Date): Promise<PbxSilenceResult> {
+  if (account.status !== 'active' || !calendar) return 'skipped';
   // Событий ещё не было: тишина считается от подключения АТС (вебхук так и не настроили). После повторного включения
   // (кнопка "Включить" пишет enabledOn в настройки аккаунта) тишина считается не раньше включения: пока АТС была
   // выключена, событий и не ждали (проверка 08.12.2026).

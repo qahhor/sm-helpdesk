@@ -130,8 +130,8 @@ test.beforeAll(async ({ browser }) => {
   articleRef = article.ref;
   ticket = await createClientTicket(browser, `Не проходит возврат от торговой точки ${mark}`);
   // Чат на сайте включён: страница показывает форму начала, а не заглушку "чат выключен".
-  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex')) on conflict do nothing`);
-  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
+  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true) on conflict do nothing`);
+  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site' and is_primary`);
 });
 
 test.afterAll(async () => {

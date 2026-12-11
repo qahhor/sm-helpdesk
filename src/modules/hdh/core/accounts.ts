@@ -1,6 +1,6 @@
 import 'server-only';
 import { createHash, randomBytes } from 'node:crypto';
-import { and, desc, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { writeAudit } from '@/modules/hdc/api';
 import type { ChannelAccount } from '../adapter';
@@ -22,7 +22,23 @@ const SELECT = {
   config: channelAccounts.config,
   secretRef: channelAccounts.secretRef,
   status: channelAccounts.status,
+  isPrimary: channelAccounts.isPrimary,
 };
+
+/** Порядок выбора аккаунта вида: основной, затем самый ранний (план EXT1-2, решение 1). */
+const PRIMARY_FIRST = [desc(channelAccounts.isPrimary), asc(channelAccounts.createdOn)] as const;
+
+type Tx = Parameters<Parameters<typeof withActor>[1]>[0];
+
+/** Новый аккаунт вида становится основным, если основного ещё нет (первый аккаунт вида, решение 0340). */
+async function noPrimaryYet(tx: Tx, kind: AccountKind): Promise<boolean> {
+  const rows = await tx
+    .select({ accountId: channelAccounts.accountId })
+    .from(channelAccounts)
+    .where(and(eq(channelAccounts.kind, kind), eq(channelAccounts.isPrimary, true)))
+    .limit(1);
+  return rows.length === 0;
+}
 
 /** Аккаунт по ключу из адреса вебхука. Ключ не того вида или чужой: null, без различия причин (C-T1). */
 export async function accountByWebhookKey(actor: SystemActor, key: string): Promise<ChannelAccount | null> {
@@ -61,25 +77,31 @@ export const newWebhookKey = () => randomBytes(32).toString('base64url');
 
 /**
  * Аккаунт клиентского бота Telegram (план C1, решение 1): создаёт его администратор или меняет ключ вебхука уже
- * подключённого. Система (команда консоли) только меняет ключ: создавать аккаунты политика базы ей не даёт, и
- * аккаунта нет: null. Бот один на портал (hdh_accounts_u2).
+ * подключённого. Без accountId: бот из окружения (TELEGRAM_BOT_TOKEN), основной бот портала до EXT1-2. С accountId:
+ * новый ключ вебхука этого бота (решение 0340). Система (команда консоли) только меняет ключ: создавать аккаунты
+ * политика базы ей не даёт, и аккаунта нет: null. Переподключение переписывает настройки и снимает пометки проверки.
  */
-export async function saveTelegramAccountTx(actor: StaffActor | SystemActor, input: { username: string; webhookKey: string }): Promise<{ accountId: string; created: boolean } | null> {
+export async function saveTelegramAccountTx(
+  actor: StaffActor | SystemActor,
+  input: { username: string; webhookKey: string; accountId?: string },
+): Promise<{ accountId: string; created: boolean } | null> {
   const name = `@${input.username}`.slice(0, 100);
   return withActor(actor, async (tx) => {
-    const current = (await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1).for('update'))[0];
+    await lockKind(tx, 'telegram_bot');
+    const where = input.accountId
+      ? and(eq(channelAccounts.kind, 'telegram_bot'), eq(channelAccounts.accountId, input.accountId))
+      : and(eq(channelAccounts.kind, 'telegram_bot'), eq(channelAccounts.secretRef, 'TELEGRAM_BOT_TOKEN'));
+    const current = (await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(where).orderBy(...PRIMARY_FIRST).limit(1).for('update'))[0];
+    const config = input.accountId ? { username: input.username } : { username: input.username, legacyForward: true };
     if (current) {
-      await tx
-        .update(channelAccounts)
-        .set({ webhookKeyHash: webhookKeyHash(input.webhookKey), name, config: { username: input.username, legacyForward: true } })
-        .where(eq(channelAccounts.accountId, current.accountId));
+      await tx.update(channelAccounts).set({ webhookKeyHash: webhookKeyHash(input.webhookKey), name, config }).where(eq(channelAccounts.accountId, current.accountId));
       await writeAudit(tx, { action: 'channel.account_changed', objectType: 'channel_account', objectId: current.accountId, diff: { webhook: 'rotated', name } });
       return { accountId: current.accountId, created: false };
     }
-    if (actor.type !== 'staff') return null;
+    if (actor.type !== 'staff' || input.accountId) return null;
     const [row] = await tx
       .insert(channelAccounts)
-      .values({ kind: 'telegram_bot' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(input.webhookKey), secretRef: 'TELEGRAM_BOT_TOKEN', config: { username: input.username, legacyForward: true } })
+      .values({ kind: 'telegram_bot' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(input.webhookKey), secretRef: 'TELEGRAM_BOT_TOKEN', config, isPrimary: await noPrimaryYet(tx, 'telegram_bot') })
       .returning({ accountId: channelAccounts.accountId });
     if (!row) throw new Error('hdh: аккаунт не создан');
     await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'telegram_bot', name } });
@@ -88,12 +110,51 @@ export async function saveTelegramAccountTx(actor: StaffActor | SystemActor, inp
 }
 
 /**
+ * Новый бот Telegram с токеном из формы (решение 0340): токен и секрет вебхука сохраняет вызывающий в секретах
+ * аккаунта. Бот с тем же именем уже подключён: null.
+ */
+export async function createTelegramAccountTx(actor: StaffActor, input: { username: string; webhookKey: string }): Promise<{ accountId: string } | null> {
+  const name = `@${input.username}`.slice(0, 100);
+  return withActor(actor, async (tx) => {
+    await lockKind(tx, 'telegram_bot');
+    const same = await tx
+      .select({ accountId: channelAccounts.accountId })
+      .from(channelAccounts)
+      .where(and(eq(channelAccounts.kind, 'telegram_bot'), sql`${channelAccounts.config} ->> 'username' = ${input.username}`))
+      .limit(1);
+    if (same.length > 0) return null;
+    const [row] = await tx
+      .insert(channelAccounts)
+      .values({ kind: 'telegram_bot' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(input.webhookKey), config: { username: input.username }, isPrimary: await noPrimaryYet(tx, 'telegram_bot') })
+      .returning({ accountId: channelAccounts.accountId });
+    if (!row) throw new Error('hdh: аккаунт не создан');
+    await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'telegram_bot', name } });
+    return { accountId: row.accountId };
+  });
+}
+
+/** Бот с таким именем уже подключён на портале (решение 0340). */
+export async function telegramUsernameTaken(actor: StaffActor, username: string): Promise<boolean> {
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ accountId: channelAccounts.accountId })
+      .from(channelAccounts)
+      .where(and(eq(channelAccounts.kind, 'telegram_bot'), sql`${channelAccounts.config} ->> 'username' = ${username}`))
+      .limit(1),
+  );
+  return rows.length > 0;
+}
+
+/**
  * Отказ подключить бота (веха CA, CH-55, решение 0312): режим приватности в группах выключен. Запись в журнал аудита
  * под актором того, кто подключал (администратор кнопкой или система командой консоли). Токена бота в записи нет.
  */
-export async function refuseTelegramConnectTx(actor: StaffActor | SystemActor, input: { username: string; reason: 'privacy_off' }): Promise<void> {
+export async function refuseTelegramConnectTx(actor: StaffActor | SystemActor, input: { username: string; reason: 'privacy_off'; accountId?: string }): Promise<void> {
   await withActor(actor, async (tx) => {
-    const current = (await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1))[0];
+    const where = input.accountId
+      ? and(eq(channelAccounts.kind, 'telegram_bot'), eq(channelAccounts.accountId, input.accountId))
+      : sql`${channelAccounts.kind} = 'telegram_bot' and ${channelAccounts.config} ->> 'username' = ${input.username}`;
+    const current = (await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(where).limit(1))[0];
     await writeAudit(tx, {
       action: 'channel.connect_refused',
       objectType: 'channel_account',
@@ -122,18 +183,16 @@ export async function saveTelegramCheckTx(system: SystemActor, accountId: string
 }
 
 /**
- * Аккаунт чата на сайте (веха C4, CH-20; план C4, решение 10): один на портал (hdh_accounts_u3), создаёт администратор.
- * Ключ вебхука каналу не нужен (посетитель пишет через /api/chat/*), но колонка обязательна: случайный ключ, который
- * никому не показывается. Уже есть: null.
+ * Аккаунт чата на сайте (веха C4, CH-20; план C4, решение 10), создаёт администратор. Аккаунтов может быть несколько
+ * (решение 0340); первый становится основным. Ключ вебхука каналу не нужен (посетитель пишет через /api/chat/*), но
+ * колонка обязательна: случайный ключ, который никому не показывается.
  */
 export async function createSiteChatAccountTx(actor: StaffActor, name: string): Promise<{ accountId: string } | null> {
   return withActor(actor, async (tx) => {
-    const current = await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'webchat_site')).limit(1);
-    if (current.length > 0) return null;
+    await lockKind(tx, 'webchat_site');
     const [row] = await tx
       .insert(channelAccounts)
-      .values({ kind: 'webchat_site' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(newWebhookKey()) })
-      .onConflictDoNothing()
+      .values({ kind: 'webchat_site' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(newWebhookKey()), isPrimary: await noPrimaryYet(tx, 'webchat_site') })
       .returning({ accountId: channelAccounts.accountId });
     if (!row) return null;
     await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'webchat_site', name } });
@@ -141,20 +200,34 @@ export async function createSiteChatAccountTx(actor: StaffActor, name: string): 
   });
 }
 
+/** Создание аккаунтов одного вида по очереди: признак основного выбирается без гонки. */
+async function lockKind(tx: Tx, kind: AccountKind): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`hdh.accounts:${kind}`}, 0))`);
+}
+
 /**
- * Номер WhatsApp (веха C5, решение 0270): один на портал (hdh_accounts_u4), создаёт администратор. В настройках только
- * идентификаторы номера и бизнес-аккаунта Meta; токен и секрет приложения в окружении. Адрес вебхука с новым ключом
- * показывается один раз. Уже есть: null.
+ * Номер WhatsApp (веха C5, решение 0270), создаёт администратор; номеров может быть несколько (решение 0340). В
+ * настройках только идентификаторы номера и бизнес-аккаунта Meta. Токен, секрет приложения и проверочный код: из
+ * секретов аккаунта (hdh_account_secrets), а у основного номера без них из окружения (secret_ref). Адрес вебхука с
+ * новым ключом показывается один раз.
  */
-export async function createWhatsAppAccountTx(actor: StaffActor, input: { name: string; phoneNumberId: string; wabaId: string; displayPhone: string }): Promise<CreatedAccount | null> {
+export async function createWhatsAppAccountTx(
+  actor: StaffActor,
+  input: { name: string; phoneNumberId: string; wabaId: string; displayPhone: string; envSecrets: boolean },
+): Promise<CreatedAccount | null> {
   const webhookKey = newWebhookKey();
   return withActor(actor, async (tx) => {
-    const current = await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number')).limit(1);
-    if (current.length > 0) return null;
+    await lockKind(tx, 'whatsapp_number');
     const [row] = await tx
       .insert(channelAccounts)
-      .values({ kind: 'whatsapp_number' satisfies AccountKind, name: input.name, webhookKeyHash: webhookKeyHash(webhookKey), secretRef: 'WHATSAPP_ACCESS_TOKEN', config: { phoneNumberId: input.phoneNumberId, wabaId: input.wabaId, displayPhone: input.displayPhone } })
-      .onConflictDoNothing()
+      .values({
+        kind: 'whatsapp_number' satisfies AccountKind,
+        name: input.name,
+        webhookKeyHash: webhookKeyHash(webhookKey),
+        secretRef: input.envSecrets ? 'WHATSAPP_ACCESS_TOKEN' : null,
+        isPrimary: await noPrimaryYet(tx, 'whatsapp_number'),
+        config: { phoneNumberId: input.phoneNumberId, wabaId: input.wabaId, displayPhone: input.displayPhone },
+      })
       .returning({ accountId: channelAccounts.accountId });
     if (!row) return null;
     await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'whatsapp_number', name: input.name } });
@@ -163,30 +236,44 @@ export async function createWhatsAppAccountTx(actor: StaffActor, input: { name: 
 }
 
 /**
- * АТС (веха C6, решение 0271): одна на портал (hdh_accounts_u5), создаёт администратор. В настройках домен АТС,
- * адреса, с которых АТС шлёт события, и включён ли звонок из обращения; ключ API в окружении. Адрес вебхука с новым
- * ключом показывается один раз. Уже есть: null.
+ * АТС (веха C6, решение 0271), создаёт администратор; АТС может быть несколько, в том числе разных провайдеров
+ * (решение 0340). В настройках провайдер, домен АТС, адреса, с которых АТС шлёт события, и включён ли звонок из
+ * обращения. Ключ API: из секретов аккаунта, а у АТС без него из окружения (secret_ref). Адрес вебхука с новым ключом
+ * показывается один раз.
  */
-export async function createPbxAccountTx(actor: StaffActor, input: { name: string; domain: string; allowedIps: string[]; originate: boolean }): Promise<CreatedAccount | null> {
+export async function createPbxAccountTx(
+  actor: StaffActor,
+  input: { name: string; provider: string; domain: string; allowedIps: string[]; originate: boolean; envSecrets: boolean },
+): Promise<CreatedAccount | null> {
   const webhookKey = newWebhookKey();
   return withActor(actor, async (tx) => {
-    const current = await tx.select({ accountId: channelAccounts.accountId }).from(channelAccounts).where(eq(channelAccounts.kind, 'pbx')).limit(1);
-    if (current.length > 0) return null;
+    await lockKind(tx, 'pbx');
     const [row] = await tx
       .insert(channelAccounts)
-      .values({ kind: 'pbx' satisfies AccountKind, name: input.name, webhookKeyHash: webhookKeyHash(webhookKey), secretRef: 'ONLINEPBX_API_KEY', config: { domain: input.domain, allowedIps: input.allowedIps, originate: input.originate } })
-      .onConflictDoNothing()
+      .values({
+        kind: 'pbx' satisfies AccountKind,
+        name: input.name,
+        webhookKeyHash: webhookKeyHash(webhookKey),
+        secretRef: input.envSecrets ? 'ONLINEPBX_API_KEY' : null,
+        isPrimary: await noPrimaryYet(tx, 'pbx'),
+        config: { provider: input.provider, domain: input.domain, allowedIps: input.allowedIps, originate: input.originate },
+      })
       .returning({ accountId: channelAccounts.accountId });
     if (!row) return null;
-    await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'pbx', name: input.name } });
+    await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'pbx', name: input.name, provider: input.provider } });
     return { accountId: row.accountId, webhookKey };
   });
 }
 
 /** Настройки АТС: адреса событий и звонок из обращения (C6). Запись в журнале аудита без адресов. */
-export async function savePbxConfigTx(actor: StaffActor, input: { allowedIps: string[]; originate: boolean }): Promise<boolean> {
+export async function savePbxConfigTx(actor: StaffActor, accountId: string, input: { allowedIps: string[]; originate: boolean }): Promise<boolean> {
   return withActor(actor, async (tx) => {
-    const [row] = await tx.select({ accountId: channelAccounts.accountId, config: channelAccounts.config }).from(channelAccounts).where(eq(channelAccounts.kind, 'pbx')).limit(1).for('update');
+    const [row] = await tx
+      .select({ accountId: channelAccounts.accountId, config: channelAccounts.config })
+      .from(channelAccounts)
+      .where(and(eq(channelAccounts.accountId, accountId), eq(channelAccounts.kind, 'pbx')))
+      .limit(1)
+      .for('update');
     if (!row) return false;
     await tx.update(channelAccounts).set({ config: { ...row.config, allowedIps: input.allowedIps, originate: input.originate } }).where(eq(channelAccounts.accountId, row.accountId));
     await writeAudit(tx, { action: 'channel.account_changed', objectType: 'channel_account', objectId: row.accountId, diff: { allowedIps: input.allowedIps.length, originate: input.originate } });
@@ -194,29 +281,80 @@ export async function savePbxConfigTx(actor: StaffActor, input: { allowedIps: st
   });
 }
 
-/** Аккаунт АТС, если подключён. */
-export async function pbxAccount(actor: SystemActor | StaffActor): Promise<ChannelAccount | null> {
-  const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'pbx')).limit(1));
+/** Основной аккаунт вида (или самый ранний, если основной не выбран). Нет ни одного: null. */
+export async function primaryAccount(actor: SystemActor | StaffActor, kind: AccountKind): Promise<ChannelAccount | null> {
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select(SELECT)
+      .from(channelAccounts)
+      .where(eq(channelAccounts.kind, kind))
+      .orderBy(...PRIMARY_FIRST)
+      .limit(1),
+  );
   return rows[0] ?? null;
 }
 
-/** Аккаунт клиентского бота Telegram, если он подключён (переходный адрес вебхука, команда консоли). */
-export async function telegramAccount(actor: SystemActor | StaffActor): Promise<ChannelAccount | null> {
-  const rows = await withActor(actor, (tx) => tx.select(SELECT).from(channelAccounts).where(eq(channelAccounts.kind, 'telegram_bot')).limit(1));
+/** Все аккаунты вида: основной первым. */
+export async function accountsOfKind(actor: SystemActor | StaffActor, kind: AccountKind): Promise<ChannelAccount[]> {
+  return withActor(actor, (tx) =>
+    tx
+      .select(SELECT)
+      .from(channelAccounts)
+      .where(eq(channelAccounts.kind, kind))
+      .orderBy(...PRIMARY_FIRST)
+      .limit(100),
+  );
+}
+
+/** Аккаунт АТС: заданный, иначе основной. */
+export async function pbxAccount(actor: SystemActor | StaffActor, accountId?: string): Promise<ChannelAccount | null> {
+  if (accountId === undefined) return primaryAccount(actor, 'pbx');
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select(SELECT)
+      .from(channelAccounts)
+      .where(and(eq(channelAccounts.accountId, accountId), eq(channelAccounts.kind, 'pbx')))
+      .limit(1),
+  );
   return rows[0] ?? null;
 }
 
 /**
- * Адрес вебхука ведёт на подключённый аккаунт бота (кнопка "Проверить", решение 0318): ключ из адреса сверяется
- * с хешем ключа аккаунта, сам ключ нигде не хранится и не возвращается.
+ * Основной аккаунт вида (план EXT1-2, решение 1; решение 0340). Прежний основной снимается в той же транзакции.
+ * Запись в журнал аудита. Аккаунта нет или он уже основной: false.
  */
-export async function telegramWebhookMatches(actor: SystemActor | StaffActor, key: string): Promise<boolean> {
+export async function setPrimaryAccountTx(actor: StaffActor, accountId: string): Promise<boolean> {
+  return withActor(actor, async (tx) => {
+    const [row] = await tx.select({ kind: channelAccounts.kind, isPrimary: channelAccounts.isPrimary }).from(channelAccounts).where(eq(channelAccounts.accountId, accountId)).limit(1).for('update');
+    if (!row || row.isPrimary || row.kind === 'test') return false;
+    await lockKind(tx, row.kind);
+    const previous = await tx
+      .update(channelAccounts)
+      .set({ isPrimary: false })
+      .where(and(eq(channelAccounts.kind, row.kind), eq(channelAccounts.isPrimary, true)))
+      .returning({ accountId: channelAccounts.accountId });
+    await tx.update(channelAccounts).set({ isPrimary: true }).where(eq(channelAccounts.accountId, accountId));
+    await writeAudit(tx, { action: 'channel.primary_set', objectType: 'channel_account', objectId: accountId, diff: { kind: row.kind, previous: previous[0]?.accountId ?? null } });
+    return true;
+  });
+}
+
+/** Аккаунт клиентского бота Telegram, если он подключён (переходный адрес вебхука, команда консоли). */
+export async function telegramAccount(actor: SystemActor | StaffActor): Promise<ChannelAccount | null> {
+  return primaryAccount(actor, 'telegram_bot');
+}
+
+/**
+ * Адрес вебхука ведёт на этот аккаунт бота (кнопка "Проверить", решение 0318): ключ из адреса сверяется с хешем ключа
+ * аккаунта, сам ключ нигде не хранится и не возвращается.
+ */
+export async function telegramWebhookMatches(actor: SystemActor | StaffActor, key: string, accountId: string): Promise<boolean> {
   if (!KEY_SHAPE.test(key)) return false;
   const rows = await withActor(actor, (tx) =>
     tx
       .select({ accountId: channelAccounts.accountId })
       .from(channelAccounts)
-      .where(and(eq(channelAccounts.kind, 'telegram_bot'), eq(channelAccounts.webhookKeyHash, webhookKeyHash(key))))
+      .where(and(eq(channelAccounts.accountId, accountId), eq(channelAccounts.kind, 'telegram_bot'), eq(channelAccounts.webhookKeyHash, webhookKeyHash(key))))
       .limit(1),
   );
   return rows.length > 0;
@@ -239,13 +377,13 @@ export async function setAccountStatusTx(actor: StaffActor, accountId: string, s
   });
 }
 
-export type AccountRow = { accountId: string; kind: AccountKind; name: string; status: AccountStatus; lastInboundOn: Date | null; messages30d: number };
+export type AccountRow = { accountId: string; kind: AccountKind; name: string; status: AccountStatus; isPrimary: boolean; lastInboundOn: Date | null; messages30d: number };
 
 /** Аккаунты для экрана "Каналы": состояние, последний приём, сообщений за 30 дней (сырые события хранятся 30 дней). */
 export async function listAccounts(actor: StaffActor, system: SystemActor, now: Date): Promise<AccountRow[]> {
   const accounts = await withActor(actor, (tx) =>
     tx
-      .select({ accountId: channelAccounts.accountId, kind: channelAccounts.kind, name: channelAccounts.name, status: channelAccounts.status, lastInboundOn: channelAccounts.lastInboundOn })
+      .select({ accountId: channelAccounts.accountId, kind: channelAccounts.kind, name: channelAccounts.name, status: channelAccounts.status, isPrimary: channelAccounts.isPrimary, lastInboundOn: channelAccounts.lastInboundOn })
       .from(channelAccounts)
       .orderBy(desc(channelAccounts.createdOn))
       .limit(100),

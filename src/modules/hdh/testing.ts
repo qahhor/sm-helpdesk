@@ -7,6 +7,7 @@ import { type TestSent, testChannelBox } from './adapters/test';
 
 export { setChannelAdapterForTests } from './adapters';
 export { webhookKeyHash } from './core/accounts';
+export { setTelegramBotFactoryForTests } from './core/telegram-bots';
 export type { TestSent };
 
 export const TEST_CHANNEL_SECRET = 'test-channel-secret-0123456789abcdef';

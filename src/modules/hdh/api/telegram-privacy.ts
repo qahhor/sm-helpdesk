@@ -2,9 +2,11 @@ import 'server-only';
 import type { SystemActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
 import { consumeRateLimit, peekRateLimit } from '@/modules/hdc/api';
-import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
+import { TelegramError } from '@/modules/hdn/api';
 import { opsAlertHasTargets, sendOpsAlert } from '@/modules/hdn/api/ops';
-import { saveTelegramCheckTx, telegramAccount } from '../core/accounts';
+import type { ChannelAccount } from '../adapter';
+import { accountsOfKind, saveTelegramCheckTx } from '../core/accounts';
+import { telegramBotFor } from '../core/telegram-bots';
 import { activeGroupsTx, setGroupBotAdminTx } from '../core/groups';
 
 // Модуль hdh, слой api: ежедневная проверка бота Telegram (веха CA, поток Б, задача Б2; CH-55; решение 0296, ответ 6;
@@ -35,13 +37,30 @@ export type TelegramPrivacyResult = {
   unchecked: number;
 };
 
+const empty = (status: TelegramPrivacyResult['status']): TelegramPrivacyResult => ({ status, privacyOff: false, adminGroups: 0, unchecked: 0 });
+const RANK: Record<TelegramPrivacyResult['status'], number> = { skipped: 0, ok: 1, unavailable: 2, quiet: 3, alerted: 4 };
+
+/** Проверка каждого бота портала (решение 0340): итог самый важный, числа складываются, privacyOff у любого бота. */
 export async function checkTelegramPrivacy(system: SystemActor, now: Date, budgetMs: number = TELEGRAM_CHECK_BUDGET_MS): Promise<TelegramPrivacyResult> {
   if (system.type !== 'system') throw new Error('Проверку бота Telegram выполняет только система');
   const started = Date.now();
-  const empty = (status: TelegramPrivacyResult['status']): TelegramPrivacyResult => ({ status, privacyOff: false, adminGroups: 0, unchecked: 0 });
-  const account = await telegramAccount(system);
-  if (!account || account.status !== 'active') return empty('skipped');
-  const bot = getTelegramBot();
+  let total = empty('skipped');
+  for (const account of await accountsOfKind(system, 'telegram_bot')) {
+    const one = await checkOne(system, account, now, Math.max(0, budgetMs - (Date.now() - started)));
+    total = {
+      status: RANK[one.status] > RANK[total.status] ? one.status : total.status,
+      privacyOff: total.privacyOff || one.privacyOff,
+      adminGroups: total.adminGroups + one.adminGroups,
+      unchecked: total.unchecked + one.unchecked,
+    };
+  }
+  return total;
+}
+
+async function checkOne(system: SystemActor, account: ChannelAccount, now: Date, budgetMs: number): Promise<TelegramPrivacyResult> {
+  const started = Date.now();
+  if (account.status !== 'active') return empty('skipped');
+  const bot = await telegramBotFor(account);
   if (!bot.enabled) return empty('skipped');
   let me;
   try {

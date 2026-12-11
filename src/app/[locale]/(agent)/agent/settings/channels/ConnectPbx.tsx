@@ -21,6 +21,8 @@ export type ConnectPbxLabels = {
   allowedIps: string;
   allowedIpsHint: string;
   originate: string;
+  apiKey: string;
+  apiKeyHint: string;
   submit: string;
   created: string;
   address: string;
@@ -69,6 +71,13 @@ export function ConnectPbx({ hubUrl, labels }: { hubUrl: string; labels: Connect
           <Input id="pbx-ips" name="allowedIps" maxLength={2000} aria-describedby="pbx-ips-hint" />
           <p id="pbx-ips-hint" className="text-xs text-muted-foreground">
             {labels.allowedIpsHint}
+          </p>
+        </div>
+        <div className="flex flex-col gap-1 tablet:col-span-2">
+          <Label htmlFor="pbx-api-key">{labels.apiKey}</Label>
+          <Input id="pbx-api-key" name="apiKey" type="password" autoComplete="off" maxLength={500} aria-describedby="pbx-api-key-hint" />
+          <p id="pbx-api-key-hint" className="text-xs text-muted-foreground">
+            {labels.apiKeyHint}
           </p>
         </div>
         <label className="inline-flex min-h-control items-center gap-3 text-sm tablet:col-span-2">

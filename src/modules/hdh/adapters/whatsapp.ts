@@ -3,7 +3,8 @@ import * as z from 'zod';
 import { logEvent } from '@/lib/log';
 import { noProtoKeys } from '@/lib/no-proto';
 import type { ChannelAccount, ChannelAdapter, InboundEvent, OutboundMessage, SendResult } from '../adapter';
-import { getWhatsApp, type WaSendBody, WhatsAppError } from '../whatsapp';
+import { whatsappFor } from '../core/whatsapp-clients';
+import { type WaSendBody, WhatsAppError } from '../whatsapp';
 
 // Модуль hdh: адаптер WhatsApp Cloud API (веха C5; ТЗ 19.8, CH-03, CH-31, CH-17, CH-18; решение 0270, сверка с
 // документацией Meta). Тело вебхука делится на отдельные события: сообщения (ключ "m:<wamid>") и состояния доставки
@@ -211,22 +212,22 @@ export const whatsappAdapter: ChannelAdapter = {
   kind: 'whatsapp_number',
   capabilities: { buttons: true, readReceipts: true, maxFileMb: FILE_MAX_MB, replyWindowHours: 24 },
   // Подпись X-Hub-Signature-256 по сырому телу секретом приложения (решение 0270, п. 2; C-T1).
-  async verifyWebhook(req: Request, _account: ChannelAccount, raw: string): Promise<boolean> {
-    const api = getWhatsApp();
+  async verifyWebhook(req: Request, account: ChannelAccount, raw: string): Promise<boolean> {
+    const api = await whatsappFor(account);
     return api.enabled && api.checkSignature(raw, req.headers.get('x-hub-signature-256'));
   },
   split: (raw, account) => splitWhatsAppBody(raw, phoneNumberIdOf(account)),
-  confirm(params: URLSearchParams): string | null {
+  async confirm(params: URLSearchParams, account: ChannelAccount): Promise<string | null> {
     const challenge = params.get('hub.challenge');
     if (params.get('hub.mode') !== 'subscribe' || !challenge || !/^[0-9A-Za-z_-]{1,100}$/.test(challenge)) return null;
-    return getWhatsApp().checkVerifyToken(params.get('hub.verify_token')) ? challenge : null;
+    return (await whatsappFor(account)).checkVerifyToken(params.get('hub.verify_token')) ? challenge : null;
   },
   eventId(raw: unknown): string | null {
     return parseWhatsAppEvent(raw)[0]?.externalEventId ?? null;
   },
   parse: parseWhatsAppEvent,
   async send(account: ChannelAccount, out: OutboundMessage): Promise<SendResult> {
-    const api = getWhatsApp();
+    const api = await whatsappFor(account);
     const phoneNumberId = phoneNumberIdOf(account);
     if (!api.enabled || !phoneNumberId) return { kind: 'error', reason: 'whatsapp_off' };
     if (out.files && out.files.length > 0) logEvent('info', 'channel.files_in_portal', { accountId: account.accountId, files: out.files.length });
@@ -238,8 +239,8 @@ export const whatsappAdapter: ChannelAdapter = {
     }
   },
   // Больше предела или медиа уже нет (7 дней): null. Сеть и 5xx: ошибка, задача разбора повторится.
-  async fetchFile(_account: ChannelAccount, externalFileId: string, maxBytes: number) {
-    const api = getWhatsApp();
+  async fetchFile(account: ChannelAccount, externalFileId: string, maxBytes: number) {
+    const api = await whatsappFor(account);
     const info = await api.media(externalFileId);
     if (!info || (info.size !== null && info.size > maxBytes)) return null;
     const data = await api.download(info.url, maxBytes);

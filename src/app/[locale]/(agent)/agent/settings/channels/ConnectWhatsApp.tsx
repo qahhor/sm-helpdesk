@@ -19,6 +19,11 @@ export type ConnectWhatsAppLabels = {
   phoneNumberId: string;
   wabaId: string;
   displayPhone: string;
+  secretsTitle: string;
+  secretsHint: string;
+  accessToken: string;
+  appSecret: string;
+  verifyToken: string;
   submit: string;
   created: string;
   address: string;
@@ -67,6 +72,21 @@ export function ConnectWhatsApp({ hubUrl, labels }: { hubUrl: string; labels: Co
           <Label htmlFor="wa-waba">{labels.wabaId}</Label>
           <Input id="wa-waba" name="wabaId" required maxLength={40} inputMode="numeric" />
         </div>
+        {/* Секреты этого номера (решение 0340): все три или ни одного, тогда из окружения. На экран не возвращаются. */}
+        <fieldset className="flex flex-col gap-3 tablet:col-span-2" aria-describedby="wa-secrets-hint">
+          <legend className="font-semibold">{labels.secretsTitle}</legend>
+          <p id="wa-secrets-hint" className="text-xs text-muted-foreground">
+            {labels.secretsHint}
+          </p>
+          <div className="grid gap-3 tablet:grid-cols-3">
+            {(['accessToken', 'appSecret', 'verifyToken'] as const).map((name) => (
+              <div key={name} className="flex flex-col gap-1">
+                <Label htmlFor={`wa-${name}`}>{labels[name]}</Label>
+                <Input id={`wa-${name}`} name={name} type="password" autoComplete="off" maxLength={500} />
+              </div>
+            ))}
+          </div>
+        </fieldset>
       </div>
       {!address && <SubmitButton className="self-start">{labels.submit}</SubmitButton>}
     </form>

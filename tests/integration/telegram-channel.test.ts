@@ -59,8 +59,8 @@ test('администратор подключает бота: аккаунт, 
   expect((await postTelegram(key2, tgMessage(person(), 'Ещё'))).status).toBe(200);
   expect((await audit(first.accountId)).map((a) => a.action)).toEqual(['channel.account_created', 'channel.account_changed']);
   expect((await channelAccounts(admin)).telegram).toEqual({ enabled: true, connected: true });
-  // Второй аккаунт этого вида база не примет (hdh_accounts_u2).
-  await expect(pools.root.query(`insert into hdh_accounts (kind, name, webhook_key_hash) values ('telegram_bot', 'второй', repeat('a', 64))`)).rejects.toThrow(/hdh_accounts_u2/);
+  // Ботов может быть несколько (решение 0340), но второй основной бот база не примет (hdh_accounts_u2).
+  await expect(pools.root.query(`insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('telegram_bot', 'второй', repeat('a', 64), true)`)).rejects.toThrow(/hdh_accounts_u2/);
 });
 
 test('вебхук: чужой секрет даёт 404 и ничего не пишет; повтор update_id пишет одну строку (C-T1, CH-13)', async () => {

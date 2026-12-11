@@ -5,14 +5,15 @@ import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext, writeAudit } from '@/mod
 import { openTicketsOfUser, ticketForOutgoingCall, ticketNumbers } from '@/modules/hdt/api/calls';
 import { getOrganization, listStaff, memberForStaff } from '@/modules/hdu/api';
 import { memberPhoneForCall } from '@/modules/hdu/api/phones';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { TicketStatus } from '@/modules/hdt/pref';
-import { createPbxAccountTx, pbxAccount, savePbxConfigTx } from '../core/accounts';
-import { bindCallTx, callById, type CallFilter, currentCallOf, extensionOf, failOriginated, lastCallNumberOf, listCallsOf, maskedNumber, startOriginated } from '../core/calls';
+import { accountsOfKind, createPbxAccountTx, pbxAccount, savePbxConfigTx } from '../core/accounts';
+import { pbxApiFor } from '../core/pbx-client';
+import { saveAccountSecretsTx, storedSecretNames } from '../core/secrets';
+import { bindCallTx, callById, type CallFilter, currentCallOf, extensionOf, extensionTargetOf, failOriginated, lastCallNumberOf, listCallsOf, maskedNumber, startOriginated } from '../core/calls';
 import { receivePbxWebhook as receive } from '../core/pbx-webhook';
 import { HdhError } from '../error';
-import { getPbx } from '../pbx';
-import { CALL_SUMMARY_MAX, CALLS_LIST_DAYS, type CallDirection, type CallOutcome, type CallStatus } from '../pref';
+import { CALL_SUMMARY_MAX, CALLS_LIST_DAYS, PBX_PROVIDERS, type CallDirection, type CallOutcome, type CallStatus } from '../pref';
 import { staffExtensions } from '../schema';
 
 // Модуль hdh, слой api: телефония для сотрудника (веха C6; ТЗ 19.11, 19.14, CH-46, CH-47, CH-48, CH-51; план C6,
@@ -183,9 +184,14 @@ const ipList = z
   )
   .pipe(z.array(z.union([z.ipv4(), z.ipv6()])).max(20));
 
+const apiKeyInput = z.string().trim().min(8).max(500);
+
 const pbxInput = z
   .object({
     name: z.string().trim().min(1).max(100),
+    provider: z.enum(PBX_PROVIDERS).default('onlinepbx'),
+    // Ключ API этой АТС. Не задан: ключ из окружения (ONLINEPBX_API_KEY), как у АТС до EXT1-2 (решение 0340).
+    apiKey: apiKeyInput.optional(),
     // Домен АТС OnlinePBX вида company.onpbx.ru.
     domain: z
       .string()
@@ -197,53 +203,81 @@ const pbxInput = z
   })
   .strict();
 
-/** Подключение АТС (C6): адрес вебхука с ключом показывается один раз. */
+/**
+ * Подключение АТС (C6; решение 0340: АТС может быть несколько). Адрес вебхука с ключом показывается один раз. Ключ
+ * API из формы сохраняется зашифрованным и на экран не возвращается.
+ */
 export async function connectPbx(ctx: StaffContext, input: unknown): Promise<{ accountId: string; webhookPath: string }> {
   const actor = requireFreshAdmin(ctx);
-  const data = parse(pbxInput, input);
-  const created = await createPbxAccountTx(actor, data);
+  const { apiKey, ...data } = parse(pbxInput, input);
+  const created = await createPbxAccountTx(actor, { ...data, envSecrets: apiKey === undefined });
   if (!created) throw new HdhError('invalid_input');
+  if (apiKey !== undefined) await saveAccountSecretsTx(actor, created.accountId, { api_key: apiKey });
   return { accountId: created.accountId, webhookPath: `/api/webhooks/telephony/${created.webhookKey}` };
 }
 
+/** Настройки АТС: адреса событий, звонок из обращения, новый ключ API. Без accountId: основная АТС. */
 export async function savePbxSettings(ctx: StaffContext, input: unknown): Promise<void> {
   const actor = requireFreshAdmin(ctx);
-  const data = parse(z.object({ allowedIps: ipList, originate: z.boolean().default(false) }).strict(), input);
-  if (!(await savePbxConfigTx(actor, data))) throw new HdhError('pbx_off');
+  const data = parse(z.object({ accountId: z.uuid().optional(), allowedIps: ipList, originate: z.boolean().default(false), apiKey: apiKeyInput.optional() }).strict(), input);
+  const account = await pbxAccount(actor, data.accountId);
+  if (!account || !(await savePbxConfigTx(actor, account.accountId, data))) throw new HdhError('pbx_off');
+  if (data.apiKey !== undefined) await saveAccountSecretsTx(actor, account.accountId, { api_key: data.apiKey });
 }
 
-export type PbxOverview = {
-  connected: boolean;
-  /** Ключ API АТС задан в окружении. */
+export type PbxAccountView = {
+  accountId: string;
+  name: string;
+  provider: string;
+  domain: string;
+  allowedIps: string[];
+  originate: boolean;
+  status: string;
+  isPrimary: boolean;
+  /** Ключ API задан: в секретах аккаунта или, у АТС до EXT1-2, в окружении. Сам ключ не возвращается. */
   apiKey: boolean;
   /** Реализация умеет звонок из портала (сверено на тестовом номере). */
   canOriginate: boolean;
-  account: { accountId: string; name: string; domain: string; allowedIps: string[]; originate: boolean; status: string } | null;
-  extensions: { userId: string; extension: string }[];
+};
+
+export type PbxOverview = {
+  connected: boolean;
+  /** Основная АТС (прежний вид экрана): ключ API задан. */
+  apiKey: boolean;
+  canOriginate: boolean;
+  /** Основная АТС. */
+  account: PbxAccountView | null;
+  /** Все АТС, основная первой (решение 0340). */
+  accounts: PbxAccountView[];
+  extensions: { userId: string; accountId: string; extension: string }[];
 };
 
 export async function pbxOverview(ctx: StaffContext): Promise<PbxOverview> {
   if (ctx?.actor?.type !== 'staff' || ctx.actor.staffRole !== 'admin') throw new HdhError('forbidden');
   const actor = ctx.actor;
-  const api = getPbx();
-  const account = await pbxAccount(actor);
-  const extensions = await withActor(actor, (tx) => tx.select({ userId: staffExtensions.userId, extension: staffExtensions.extension }).from(staffExtensions));
-  return {
-    connected: account !== null,
-    apiKey: api.enabled,
-    canOriginate: api.canOriginate,
-    account: account
-      ? {
-          accountId: account.accountId,
-          name: account.name,
-          domain: typeof account.config.domain === 'string' ? account.config.domain : '',
-          allowedIps: Array.isArray(account.config.allowedIps) ? account.config.allowedIps.filter((v): v is string => typeof v === 'string') : [],
-          originate: account.config.originate === true,
-          status: account.status,
-        }
-      : null,
-    extensions,
-  };
+  const rows = await accountsOfKind(actor, 'pbx');
+  const stored = await storedSecretNames(rows.map((r) => r.accountId));
+  const accounts: PbxAccountView[] = [];
+  for (const account of rows) {
+    const api = await pbxApiFor(account);
+    accounts.push({
+      accountId: account.accountId,
+      name: account.name,
+      provider: typeof account.config.provider === 'string' ? account.config.provider : 'onlinepbx',
+      domain: typeof account.config.domain === 'string' ? account.config.domain : '',
+      allowedIps: Array.isArray(account.config.allowedIps) ? account.config.allowedIps.filter((v): v is string => typeof v === 'string') : [],
+      originate: account.config.originate === true,
+      status: account.status,
+      isPrimary: account.isPrimary === true,
+      apiKey: api.enabled || (stored.get(account.accountId) ?? []).includes('api_key'),
+      canOriginate: api.canOriginate,
+    });
+  }
+  const extensions = await withActor(actor, (tx) =>
+    tx.select({ userId: staffExtensions.userId, accountId: staffExtensions.accountId, extension: staffExtensions.extension }).from(staffExtensions),
+  );
+  const primary = accounts[0] ?? null;
+  return { connected: primary !== null, apiKey: primary?.apiKey ?? false, canOriginate: primary?.canOriginate ?? false, account: primary, accounts, extensions };
 }
 
 /**
@@ -253,41 +287,63 @@ export async function pbxOverview(ctx: StaffContext): Promise<PbxOverview> {
  */
 export async function setStaffExtension(ctx: StaffContext, input: unknown): Promise<void> {
   const actor = requireFreshAdmin(ctx);
-  const data = parse(z.object({ userId: z.uuid(), extension: z.union([z.literal(''), z.string().trim().regex(/^[0-9]{1,6}$/)]) }).strict(), input);
+  const data = parse(
+    z.object({ userId: z.uuid(), accountId: z.uuid().optional(), extension: z.union([z.literal(''), z.string().trim().regex(/^[0-9]{1,6}$/)]) }).strict(),
+    input,
+  );
+  // Номер принадлежит АТС (решение 0340): без accountId основная АТС, как на экране до EXT1-2.
+  const account = await pbxAccount(actor, data.accountId);
+  if (!account) throw new HdhError('pbx_off');
+  const accountId = account.accountId;
   const people = await listStaff(ctx);
   const person = people.find((p) => p.userId === data.userId);
   if (data.extension !== '' && (!person || person.state !== 'active' || !LINE_ROLES.includes(person.role as StaffActor['staffRole']))) throw new HdhError('invalid_input');
+  const ofThisPbx = and(eq(staffExtensions.userId, data.userId), eq(staffExtensions.accountId, accountId));
   await withActor(actor, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended('hdh.staff_extensions', 0))`);
     if (data.extension === '') {
-      const removed = await tx.delete(staffExtensions).where(eq(staffExtensions.userId, data.userId)).returning({ userId: staffExtensions.userId });
-      if (removed.length > 0) await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: data.userId, diff: { extension: null } });
+      const removed = await tx.delete(staffExtensions).where(ofThisPbx).returning({ userId: staffExtensions.userId });
+      if (removed.length > 0) await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: data.userId, diff: { extension: null, accountId } });
       return;
     }
-    const [taken] = await tx.select({ userId: staffExtensions.userId }).from(staffExtensions).where(eq(staffExtensions.extension, data.extension)).limit(1);
+    const [taken] = await tx
+      .select({ userId: staffExtensions.userId })
+      .from(staffExtensions)
+      .where(and(eq(staffExtensions.accountId, accountId), eq(staffExtensions.extension, data.extension)))
+      .limit(1);
     if (taken && taken.userId !== data.userId) {
       if (people.some((p) => p.userId === taken.userId && p.state === 'active')) throw new HdhError('extension_taken');
-      await tx.delete(staffExtensions).where(eq(staffExtensions.userId, taken.userId));
-      await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: taken.userId, diff: { extension: null } });
+      await tx.delete(staffExtensions).where(and(eq(staffExtensions.userId, taken.userId), eq(staffExtensions.accountId, accountId)));
+      await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: taken.userId, diff: { extension: null, accountId } });
     }
     await tx
       .insert(staffExtensions)
-      .values({ userId: data.userId, extension: data.extension })
-      .onConflictDoUpdate({ target: staffExtensions.userId, set: { extension: data.extension } });
-    await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: data.userId, diff: { extension: data.extension } });
+      .values({ userId: data.userId, accountId, extension: data.extension })
+      .onConflictDoUpdate({ target: [staffExtensions.userId, staffExtensions.accountId], set: { extension: data.extension } });
+    await writeAudit(tx, { action: 'channel.extension_set', objectType: 'user', objectId: data.userId, diff: { extension: data.extension, accountId } });
   });
 }
 
 // --- Звонок из обращения (CH-51) ---
 
+/**
+ * АТС для звонка из обращения (решение 0340): включённая, со звонком из портала и внутренним номером сотрудника;
+ * основная первой. Клиент API этой АТС умеет звонок из портала.
+ */
+async function originateTarget(actor: StaffActor) {
+  const target = await extensionTargetOf(actor, actor.userId, { originate: true });
+  if (!target) return null;
+  const account = await pbxAccount(actor, target.accountId);
+  if (!account) return null;
+  const api = await pbxApiFor(account);
+  return { account, api, extension: target.extension };
+}
+
 /** Кнопка "Позвонить" у обращения: АТС подключена и включена, звонок из портала разрешён, у сотрудника внутренний номер. */
 export async function canCallFromTicket(ctx: StaffContext): Promise<boolean> {
   if (ctx?.actor?.type !== 'staff' || !LINE_ROLES.includes(ctx.actor.staffRole)) return false;
-  const api = getPbx();
-  if (!api.enabled || !api.canOriginate) return false;
-  const account = await pbxAccount(ctx.actor);
-  if (!account || account.status !== 'active' || account.config.originate !== true) return false;
-  return (await extensionOf(ctx.actor, ctx.actor.userId)) !== null;
+  const target = await originateTarget(ctx.actor);
+  return target !== null && target.api.enabled && target.api.canOriginate;
 }
 
 /**
@@ -297,21 +353,26 @@ export async function canCallFromTicket(ctx: StaffContext): Promise<boolean> {
 export async function callFromTicket(ctx: StaffContext, input: unknown): Promise<void> {
   const actor = requireLine(ctx);
   const number = parse(z.coerce.number().int().min(1).max(2_147_483_647), input);
-  const api = getPbx();
-  const account = await pbxAccount(actor);
-  if (!api.enabled || !account || account.status !== 'active') throw new HdhError('pbx_off');
-  if (!api.canOriginate || account.config.originate !== true) throw new HdhError('call_unavailable');
-  const extension = await extensionOf(actor, actor.userId);
-  if (!extension) throw new HdhError('no_extension');
+  const target = await originateTarget(actor);
+  if (!target) {
+    // Причина для сотрудника: АТС нет или выключена, звонок из портала не разрешён, нет внутреннего номера.
+    const primary = await pbxAccount(actor);
+    if (!primary || primary.status !== 'active') throw new HdhError('pbx_off');
+    if (primary.config.originate !== true) throw new HdhError('call_unavailable');
+    throw new HdhError('no_extension');
+  }
+  const { account, api, extension } = target;
+  if (!api.enabled) throw new HdhError('pbx_off');
+  if (!api.canOriginate) throw new HdhError('call_unavailable');
   const ticket = await ticketForOutgoingCall(actor, number);
   if (!ticket) throw new HdhError('not_found');
-  const target = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhoneForCall(ctx, ticket.authorId));
-  if (!target) throw new HdhError('no_number');
-  const callId = await startOriginated(SYSTEM, { accountId: account.accountId, staffUserId: actor.userId, extension, number: target, ticketId: ticket.ticketId });
+  const clientNumber = (await lastCallNumberOf(actor, ticket.ticketId)) ?? (await memberPhoneForCall(ctx, ticket.authorId));
+  if (!clientNumber) throw new HdhError('no_number');
+  const callId = await startOriginated(SYSTEM, { accountId: account.accountId, staffUserId: actor.userId, extension, number: clientNumber, ticketId: ticket.ticketId });
   await withActor(actor, (tx) => writeAudit(tx, { action: 'call.originated', objectType: 'call', objectId: callId, diff: { ticketId: ticket.ticketId } }));
   let result: Awaited<ReturnType<typeof api.originate>>;
   try {
-    result = await api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', { extension, number: target });
+    result = await api.originate(typeof account.config.domain === 'string' ? account.config.domain : '', { extension, number: clientNumber });
   } catch {
     result = { ok: false, reason: 'failed' };
   }

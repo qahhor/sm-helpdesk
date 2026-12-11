@@ -22,8 +22,8 @@ let accountReady: Promise<string> | null = null;
 /** Аккаунт клиентского бота с постоянным ключом вебхука: создаётся один раз, повторный вызов ничего не меняет. */
 export function ensureTelegramAccount(): Promise<string> {
   accountReady ??= dbRows<{ account_id: string }>(
-    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config) values ('telegram_bot', '@smartup_hub_dev_bot', $1, 'TELEGRAM_BOT_TOKEN', '{"username":"smartup_hub_dev_bot"}')
-     on conflict (kind) where kind = 'telegram_bot' do update set webhook_key_hash = excluded.webhook_key_hash, status = 'active', config = excluded.config returning account_id`,
+    `insert into hdh_accounts (kind, name, webhook_key_hash, secret_ref, config, is_primary) values ('telegram_bot', '@smartup_hub_dev_bot', $1, 'TELEGRAM_BOT_TOKEN', '{"username":"smartup_hub_dev_bot"}', true)
+     on conflict (kind) where is_primary do update set webhook_key_hash = excluded.webhook_key_hash, status = 'active', config = excluded.config returning account_id`,
     [createHash('sha256').update(E2E_TELEGRAM_KEY).digest('hex')],
   ).then((rows) => rows[0]?.account_id as string);
   return accountReady;

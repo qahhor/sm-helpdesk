@@ -3,11 +3,14 @@ import * as z from 'zod';
 import type { SystemActor } from '@/db/with-actor';
 import { getEnv } from '@/env';
 import { FRESH_SIGN_IN_SEC, isFresh, type StaffContext } from '@/modules/hdc/api';
-import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
+import { getTelegramBot, type TelegramBot, TelegramError } from '@/modules/hdn/api';
+import { randomBytes } from 'node:crypto';
 import { testChannelEnabled } from '../adapters/test';
 import {
+  accountById,
   type AccountRow,
   createSiteChatAccountTx,
+  createTelegramAccountTx,
   createTestAccountTx,
   createWhatsAppAccountTx,
   listAccounts,
@@ -15,9 +18,13 @@ import {
   refuseTelegramConnectTx,
   saveTelegramAccountTx,
   setAccountStatusTx,
+  setPrimaryAccountTx,
   telegramAccount,
+  telegramUsernameTaken,
   telegramWebhookMatches,
 } from '../core/accounts';
+import { saveAccountSecretsTx } from '../core/secrets';
+import { telegramBotFor, telegramBotOf } from '../core/telegram-bots';
 import { telegramCommandMenus } from '../notice-text';
 import { HdhError } from '../error';
 import { ACCOUNT_STATUSES } from '../pref';
@@ -64,10 +71,11 @@ export async function channelAccounts(ctx: StaffContext): Promise<{ accounts: Ac
  * отказ в журнале аудита, вебхук не ставится.
  */
 async function pointTelegram(
+  bot: TelegramBot,
   save: (input: { username: string; webhookKey: string }) => Promise<{ accountId: string } | null>,
   refuse: (input: { username: string; reason: 'privacy_off' }) => Promise<void>,
+  accept: (username: string) => Promise<void> = async () => {},
 ): Promise<{ accountId: string } | null> {
-  const bot = getTelegramBot();
   if (!bot.enabled) throw new HdhError('telegram_off');
   const webhookKey = newWebhookKey();
   try {
@@ -77,6 +85,8 @@ async function pointTelegram(
       await refuse({ username, reason: 'privacy_off' });
       throw new HdhError('telegram_privacy_off');
     }
+    // До смены вебхука: отказ (например, бот уже подключён) не должен увести вебхук работающего бота на новый ключ.
+    await accept(username);
     const url = `${getEnv().HUB_URL}/api/webhooks/channels/${webhookKey}`;
     // Портал на этой машине (http) и настоящий Telegram: вебхук не поставить, бот подключается без него, обновления
     // забирает hub telegram:poll (только вне production; решение 0264). На сервере адрес https, вебхук ставится всегда.
@@ -92,17 +102,57 @@ async function pointTelegram(
   }
 }
 
-/** Кнопка "Подключить Telegram" на экране "Каналы": новый аккаунт бота или новый ключ подключённого. */
-export async function connectTelegram(ctx: StaffContext): Promise<{ accountId: string }> {
+const connectTelegramInput = z
+  .object({
+    // Переподключить этого бота (новый ключ вебхука).
+    accountId: z.uuid().optional(),
+    // Новый бот с токеном от BotFather (решение 0340): токен сохраняется зашифрованным и на экран не возвращается.
+    token: z
+      .string()
+      .trim()
+      .regex(/^[0-9]{5,20}:[A-Za-z0-9_-]{30,100}$/)
+      .optional(),
+  })
+  .strict()
+  .refine((v) => !(v.accountId && v.token));
+
+/**
+ * Кнопка "Подключить Telegram" на экране "Каналы". Без данных: бот из окружения (основной бот портала до EXT1-2),
+ * новый аккаунт или новый ключ подключённого. accountId: новый ключ этого бота. token: ещё один бот (решение 0340),
+ * свой секрет вебхука, токен и секрет в секретах аккаунта.
+ */
+export async function connectTelegram(ctx: StaffContext, input: unknown = {}): Promise<{ accountId: string }> {
   requireFreshAdmin(ctx);
-  const saved = await pointTelegram(
-    (input) => saveTelegramAccountTx(ctx.actor, input),
-    (input) => refuseTelegramConnectTx(ctx.actor, input),
-  );
+  const data = parse(connectTelegramInput, input);
+  const refuse = (extra: { accountId?: string }) => (i: { username: string; reason: 'privacy_off' }) => refuseTelegramConnectTx(ctx.actor, { ...i, ...extra });
+  let saved: { accountId: string } | null;
+  if (data.token) {
+    const token = data.token;
+    const secret = randomBytes(32).toString('base64url');
+    saved = await pointTelegram(
+      telegramBotOf({ token, secret }),
+      async (i) => {
+        const created = await createTelegramAccountTx(ctx.actor, i);
+        if (!created) throw new HdhError('telegram_duplicate');
+        await saveAccountSecretsTx(ctx.actor, created.accountId, { token, webhook_secret: secret });
+        return created;
+      },
+      refuse({}),
+      async (username) => {
+        if (await telegramUsernameTaken(ctx.actor, username)) throw new HdhError('telegram_duplicate');
+      },
+    );
+  } else if (data.accountId) {
+    const account = await accountById(SYSTEM, data.accountId);
+    if (!account || account.kind !== 'telegram_bot') throw new HdhError('not_found');
+    const accountId = account.accountId;
+    saved = await pointTelegram(await telegramBotFor(account), (i) => saveTelegramAccountTx(ctx.actor, { ...i, accountId }), refuse({ accountId }));
+  } else {
+    saved = await pointTelegram(getTelegramBot(), (i) => saveTelegramAccountTx(ctx.actor, i), refuse({}));
+  }
   if (!saved) throw new HdhError('not_found');
   return saved;
 }
-
 
 /**
  * Итог кнопки "Проверить" (решение 0318). bot.ok false: Telegram не ответил на getMe. webhook: match вебхук стоит на
@@ -120,11 +170,14 @@ export type TelegramCheck = {
  * Проверка бота Telegram (аудит 06.12.2026, Н7, решение 0318): свежий getMe и getWebhookInfo. Только чтение: ничего
  * не меняет и не пишет в журнал, поэтому свежий вход не нужен. Только администратор, бот должен быть подключён.
  */
-export async function checkTelegram(ctx: StaffContext): Promise<TelegramCheck> {
+export async function checkTelegram(ctx: StaffContext, input: unknown = {}): Promise<TelegramCheck> {
   requireAdmin(ctx);
-  const bot = getTelegramBot();
+  const data = parse(z.object({ accountId: z.uuid().optional() }).strict(), input);
+  // Без accountId: основной бот (решение 0340).
+  const account = data.accountId ? await accountById(SYSTEM, data.accountId) : await telegramAccount(ctx.actor);
+  if (!account || account.kind !== 'telegram_bot') throw new HdhError('not_found');
+  const bot = await telegramBotFor(account);
   if (!bot.enabled) throw new HdhError('telegram_off');
-  if (!(await telegramAccount(ctx.actor))) throw new HdhError('not_found');
   const [me, info] = await Promise.all([
     bot.getMe({ fresh: true }).catch((error: unknown) => {
       if (error instanceof TelegramError) return null;
@@ -139,7 +192,7 @@ export async function checkTelegram(ctx: StaffContext): Promise<TelegramCheck> {
   if (info) {
     const prefix = `${getEnv().HUB_URL}/api/webhooks/channels/`;
     if (!info.url) webhook = 'none';
-    else webhook = info.url.startsWith(prefix) && (await telegramWebhookMatches(ctx.actor, info.url.slice(prefix.length))) ? 'match' : 'other';
+    else webhook = info.url.startsWith(prefix) && (await telegramWebhookMatches(ctx.actor, info.url.slice(prefix.length), account.accountId)) ? 'match' : 'other';
   }
   return {
     bot: me ? { ok: true, username: me.username, privacyOff: me.canReadAllGroupMessages === true } : { ok: false },
@@ -173,6 +226,7 @@ export async function connectSiteChat(ctx: StaffContext, input: unknown): Promis
  */
 export async function connectWhatsApp(ctx: StaffContext, input: unknown): Promise<{ accountId: string; webhookPath: string }> {
   requireFreshAdmin(ctx);
+  const secret = z.string().trim().min(8).max(500);
   const data = parse(
     z
       .object({
@@ -181,13 +235,28 @@ export async function connectWhatsApp(ctx: StaffContext, input: unknown): Promis
         wabaId: z.string().trim().regex(/^[0-9]{5,40}$/),
         // Номер для ссылки wa.me при привязке из профиля: только цифры с кодом страны.
         displayPhone: z.string().transform((v) => v.replace(/[^0-9]/g, '')).pipe(z.string().regex(/^[0-9]{8,15}$/)),
+        // Секреты этого номера (решение 0340): все три вместе или ни одного (тогда из окружения, как до EXT1-2).
+        accessToken: secret.optional(),
+        appSecret: secret.optional(),
+        verifyToken: secret.optional(),
       })
-      .strict(),
+      .strict()
+      .refine((v) => [v.accessToken, v.appSecret, v.verifyToken].filter((x) => x === undefined).length % 3 === 0),
     input,
   );
-  const created = await createWhatsAppAccountTx(ctx.actor, data);
+  const { accessToken, appSecret, verifyToken, ...fields } = data;
+  const created = await createWhatsAppAccountTx(ctx.actor, { ...fields, envSecrets: accessToken === undefined });
   if (!created) throw new HdhError('invalid_input');
+  if (accessToken !== undefined && appSecret !== undefined && verifyToken !== undefined)
+    await saveAccountSecretsTx(ctx.actor, created.accountId, { token: accessToken, app_secret: appSecret, verify_token: verifyToken });
   return { accountId: created.accountId, webhookPath: `/api/webhooks/channels/${created.webhookKey}` };
+}
+
+/** "Сделать основным" (решение 0340): основной бот шлёт уведомления и вход, основная АТС звонит из обращения. */
+export async function setPrimaryChannel(ctx: StaffContext, input: unknown): Promise<boolean> {
+  requireFreshAdmin(ctx);
+  const data = parse(z.object({ accountId: z.uuid() }).strict(), input);
+  return setPrimaryAccountTx(ctx.actor, data.accountId);
 }
 
 export async function setChannelStatus(ctx: StaffContext, input: unknown): Promise<boolean> {

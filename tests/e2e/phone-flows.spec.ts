@@ -47,8 +47,8 @@ test('чат на сайте на телефоне: начало, ответ б�
   const article = await kbArticle({ title: `Памятка для телефона ${topic}`, section, blocks: [paragraph(`Выберите склад ${topic} и проведите документ.`)] });
   await indexed(article);
   await dbRows("insert into hdc_settings(code,value) values ('kb.answer_enabled','true'::jsonb) on conflict(code) do update set value=excluded.value");
-  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex')) on conflict do nothing`);
-  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
+  await dbRows(`insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true) on conflict do nothing`);
+  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site' and is_primary`);
 
   await page.goto('/ru/embed/site-chat');
   await noSideScroll(page, 'форма начала');

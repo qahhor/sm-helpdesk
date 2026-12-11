@@ -46,8 +46,9 @@ test('home by layout 18.9: one search field, sections, popular, what is new, ask
   const mark = runMark();
   const section = await kbSection('help', { ru: `Заказы ${mark}` });
   const article = await kbArticle({ title: `Как создать заказ с телефона ${mark}`, section });
-  // Популярное: просмотров за 30 дней у статьи теста больше, чем у любой другой статьи базы тестов.
-  await dbRows(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'public', current_date, 2000000000)`, [article.articleId]);
+  // Популярное: просмотров за 30 полных дней у статьи теста больше, чем у любой другой статьи базы тестов. Вчера:
+  // сегодняшние просмотры не считаются (решение 0327).
+  await dbRows(`insert into hdk_article_views (article_id, locale, zone, day, count) values ($1, 'ru', 'public', current_date - 1, 2000000000)`, [article.articleId]);
   // Что нового: два выпуска позже любых других в базе тестов.
   const versions = [`97.${randomInt(100, 1000)}.${randomInt(1000, 10000)}`, `97.${randomInt(100, 1000)}.${randomInt(1000, 10000)}`];
   const releases = await dbRows<{ release_id: string }>(

@@ -184,8 +184,14 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
   });
 
   test('компьютер 1440: содержимое шире, "Мои обращения" справа от действий', async ({ page }) => {
+    // Подсказки первого входа у общего клиента отмечены прочитанными: раскладка меряется без них (тест подсказок
+    // идёт своим клиентом, IMP1).
+    await dbRows(`update auth."user" set "hintsSeenAt" = coalesce("hintsSeenAt", now()) where name = 'Алишер'`);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/ru');
+    // Замер после видимости: сразу после загрузки рамок ещё нет (boundingBox давал null).
+    await expect(page.getByLabel('Опишите проблему или вопрос')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Мои обращения' })).toBeVisible();
     const describe = await page.getByLabel('Опишите проблему или вопрос').boundingBox();
     const mine = await page.getByRole('heading', { name: 'Мои обращения' }).boundingBox();
     expect(describe && mine).toBeTruthy();
@@ -196,8 +202,13 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
   });
 
   test('телефон 375: главное действие на первом экране, "Мои обращения" сразу за ним', async ({ page }) => {
+    // Подсказки первого входа у общего клиента отмечены прочитанными: раскладка меряется без них (тест подсказок
+    // идёт своим клиентом, IMP1).
+    await dbRows(`update auth."user" set "hintsSeenAt" = coalesce("hintsSeenAt", now()) where name = 'Алишер'`);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/ru');
+    await expect(page.getByRole('button', { name: 'Сообщить о проблеме' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Мои обращения' })).toBeVisible();
     const report = await page.getByRole('button', { name: 'Сообщить о проблеме' }).boundingBox();
     const nav = await page.locator('[data-nav="bottom"]').boundingBox();
     expect((report?.y ?? 0) + (report?.height ?? 0)).toBeLessThanOrEqual(nav?.y ?? 0);

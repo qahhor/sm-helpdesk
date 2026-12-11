@@ -12,17 +12,18 @@ afterEach(() => setEmbedderForTests(null));
 
 test('проверочный набор поиска проходит на заглушке векторов и даёт отчёт по трём языкам', async () => {
   const { report, lines, cases } = await runSearchEval();
-  expect(cases).toHaveLength(9);
+  // Узбекские решения в новой записи и запросы кириллицей и старой латиницей (план IMP1, решение 1).
+  expect(cases).toHaveLength(13);
   expect(report.locales.map((l) => [l.locale, l.total])).toEqual([
     ['ru', 2],
-    ['uz', 2],
+    ['uz', 6],
     ['en', 2],
   ]);
   expect(report.falseShow.total).toBe(3);
   // Показанное в отчёте названо именами решений набора, а не чужими номерами.
   for (const c of cases) for (const ref of c.shown) expect(ref).toMatch(/^[a-z0-9-]+$/);
   const text = lines.join('\n');
-  expect(text).toContain('Набор: решений 8, запросов 9. Векторы: stub.');
+  expect(text).toContain('Набор: решений 10, запросов 13. Векторы: stub.');
   expect(text).toContain('Ложные показы:');
   expect(text).toMatch(/Итог: пороги 15\.4 (не )?пройдены\./);
 });

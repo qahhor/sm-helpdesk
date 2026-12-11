@@ -22,6 +22,7 @@ import {
   publicFeed,
   publicFeedResponse,
   publicHome,
+  publicPopular,
   publicPrepareAnswer,
   publicPublishedArticle,
   publicRateFromChat,
@@ -207,6 +208,7 @@ export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'languageSitemap', zone: 'public', fetch: (_actor, locale) => answer(async () => languageSitemap(process.env.HUB_URL!, await publicDiscoveryPages(), locale)) },
   // --- Веха K3, поток А: открытая зона (api/public.ts). Читает всегда посетитель, актор не используется. ---
   { name: 'publicHome', zone: 'public', fetch: (_actor, locale) => answer(() => publicHome({ locale })) },
+  { name: 'publicPopular', zone: 'public', fetch: (_actor, locale) => answer(() => publicPopular({ locale })) },
   { name: 'publicSection', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: sectionRefOf(probe), locale })) },
   { name: 'publicSection по номеру', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicSection({ ref: String(probe.sectionNumber ?? ''), locale })) },
   { name: 'publicArticlePage', zone: 'public', fetch: (_actor, locale, probe) => answer(() => publicArticlePage({ ref: articleRefOf(probe), locale })) },

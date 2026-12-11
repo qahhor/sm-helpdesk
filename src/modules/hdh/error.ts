@@ -47,6 +47,8 @@ export const HDH_ERROR_CODES = [
   'warning_required',
   'telegram_privacy_off',
   'group_bot_admin',
+  // Несколько ботов (решение 0340): бот с этим именем уже подключён.
+  'telegram_duplicate',
 ] as const;
 
 export type HdhErrorCode = (typeof HDH_ERROR_CODES)[number];

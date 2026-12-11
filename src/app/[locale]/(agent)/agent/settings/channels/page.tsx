@@ -14,7 +14,7 @@ import { SettingsLayout } from '@/ui/components/SettingsLayout';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Tabs } from '@/ui/components/Tabs';
 import { settingsNav } from '../sections';
-import { connectSiteChatAction, connectTelegramAction, setChannelStatusAction } from './actions';
+import { connectSiteChatAction, connectTelegramAction, connectTelegramTokenAction, setChannelStatusAction, setPrimaryChannelAction } from './actions';
 import { TelephonySection } from './TelephonySection';
 import { TelegramCheck } from './TelegramCheck';
 import { WhatsAppSection } from './WhatsAppSection';
@@ -25,6 +25,8 @@ import { RecordingSection } from './RecordingSection';
 import { channelTabsFor, channelsTabOf } from './tabs';
 import { channelGroups } from '@/modules/hdh/api/groups';
 import { SubmitButton } from '@/ui/components/SubmitButton';
+import { Input } from '@/ui/components/input';
+import { Label } from '@/ui/components/label';
 
 export const generateMetadata = localizedTitle('agent.settings.channels.title');
 
@@ -34,16 +36,16 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // решение 0305): вкладка в адресе (tab), после действия открывается та же вкладка по коду итога или ошибки (tabs.ts);
 // данные читаются только для открытой вкладки. Сотрудник поддержки видит одну вкладку групп, полоса вкладок скрыта.
 
-const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing']);
+const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing', 'primary']);
 // Итоги телефонии показывает вкладка "Телефония" рядом с формой (проверка C6). Итог и ошибки записи и расшифровки
 // (done=recording, at=recording) показывает вкладка "Запись разговоров" у якоря #pbx-recording (проверка C7, И5).
 const PBX_DONE = new Set(['pbx', 'extension']);
 const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'warning_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off', 'telegram_duplicate']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string; pbx?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
@@ -131,26 +133,38 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
               </form>
             )}
             {telegram.enabled && telegram.connected && params.check === '1' && <TelegramCheck staff={staff} />}
+            {/* Ещё один бот по токену от BotFather (решение 0340): токен уходит на сервер и на экран не возвращается. */}
+            <form action={connectTelegramTokenAction} className="flex flex-col gap-2 border-t border-border pt-3" data-telegram-add="">
+              <h3 className="font-semibold">{c('telegram.add.title')}</h3>
+              <p className="text-sm text-muted-foreground">{c('telegram.add.text')}</p>
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <Label htmlFor="telegram-token">{c('telegram.add.token')}</Label>
+                  <Input id="telegram-token" name="token" type="password" autoComplete="off" required maxLength={130} />
+                </div>
+                <SubmitButton variant="secondary" size="small">
+                  {c('telegram.add.submit')}
+                </SubmitButton>
+              </div>
+            </form>
           </CardContent>
         </Card>
         )}
         {tab === 'whatsapp' && <WhatsAppSection staff={staff} />}
-        {tab === 'telephony' && <TelephonySection staff={staff} done={done && PBX_DONE.has(done) ? c(`done.${done}`) : null} error={error && PBX_ERRORS.has(error) ? c(`errors.${error}`) : null} />}
+        {tab === 'telephony' && <TelephonySection staff={staff} selected={typeof params.pbx === 'string' ? params.pbx : null} done={done && PBX_DONE.has(done) ? c(`done.${done}`) : null} error={error && PBX_ERRORS.has(error) ? c(`errors.${error}`) : null} />}
         {tab === 'recording' && <RecordingSection staff={staff} done={recording.done} error={recording.error} />}
         {tab === 'site' && (
           <Card data-site-chat-connect="">
             <CardContent className="flex flex-col gap-3 pt-6">
               <h2 className="text-base font-semibold">{c('site.title')}</h2>
               <p className="text-secondary-foreground">{c('site.text')}</p>
-              {siteChat.connected ? (
-                <p className="text-sm text-muted-foreground">{c('site.connected')}</p>
-              ) : (
-                <form action={connectSiteChatAction}>
-                  <SubmitButton size="small">
-                    {c('site.connect')}
-                  </SubmitButton>
-                </form>
-              )}
+              {siteChat.connected && <p className="text-sm text-muted-foreground">{c('site.connected')}</p>}
+              {/* Чатов может быть несколько (решение 0340); свои адреса сайтов у них появятся в плане EXT1-3. */}
+              <form action={connectSiteChatAction}>
+                <SubmitButton size="small" variant={siteChat.connected ? 'secondary' : 'primary'}>
+                  {c(siteChat.connected ? 'site.addAnother' : 'site.connect')}
+                </SubmitButton>
+              </form>
             </CardContent>
           </Card>
         )}
@@ -185,6 +199,11 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                   <tr key={account.accountId} data-channel-account={account.name} className="border-b border-border align-top last:border-b-0">
                     <th scope="row" className="px-3 py-3 text-start font-semibold">
                       {account.name}
+                      {account.isPrimary && (
+                        <span className="ms-2 align-middle" data-channel-primary="">
+                          <StatusLabel tone="blue">{c('primary')}</StatusLabel>
+                        </span>
+                      )}
                     </th>
                     <td className="px-3 py-3">{c(`kinds.${account.kind}`)}</td>
                     <td className="px-3 py-3">
@@ -192,7 +211,15 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                     </td>
                     <td className="px-3 py-3">{c('messages', { count: account.messages30d })}</td>
                     <td className="px-3 py-3">{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</td>
-                    <td className="px-3 py-3">
+                    <td className="flex flex-wrap gap-2 px-3 py-3">
+                      {!account.isPrimary && account.kind !== 'test' && (
+                        <form action={setPrimaryChannelAction}>
+                          <input type="hidden" name="accountId" value={account.accountId} />
+                          <SubmitButton variant="secondary" size="small" aria-label={c('makePrimaryOf', { name: account.name })}>
+                            {c('makePrimary')}
+                          </SubmitButton>
+                        </form>
+                      )}
                       {account.status === 'active' ? (
                         <form method="get">
                           <input type="hidden" name="confirm" value={account.accountId} />

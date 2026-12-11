@@ -6,7 +6,8 @@ import type { StaffContext } from '@/modules/hdc/api';
 import { SERVICE_ORG_ID } from '@/modules/hdu/api/guests';
 import { organizationName } from '@/modules/hdu/api/recipients';
 import { logEvent } from '@/lib/log';
-import { getTelegramBot, TelegramError } from '@/modules/hdn/api';
+import { TelegramError } from '@/modules/hdn/api';
+import { telegramBotFor } from '../core/telegram-bots';
 import { telegramAccount, telegramCheckMarkOf } from '../core/accounts';
 import { type GroupRow, groupForBindTx, listGroupsTx, refuseGroupBindTx, setGroupBotAdminTx, setGroupLangTx, setGroupOrgTx } from '../core/groups';
 import { HdhError } from '../error';
@@ -43,8 +44,9 @@ export async function channelGroups(ctx: StaffContext): Promise<GroupView[]> {
  * снимается (проверка 08.12.2026). Telegram не ответил: привязка не идёт вслепую (telegram_unavailable). Бот без токена
  * или без метода (заглушка канала): пометка по последнему событию участия как запасной вариант.
  */
-async function botIsAdmin(group: { threadId: string; externalId: string; accountKind: string; botAdmin: boolean }): Promise<boolean> {
-  const bot = group.accountKind === 'telegram_bot' ? getTelegramBot() : null;
+async function botIsAdmin(group: { threadId: string; externalId: string; accountId: string; accountKind: string; secretRef: string | null; botAdmin: boolean }): Promise<boolean> {
+  // Бот этой группы (решение 0340: ботов может быть несколько).
+  const bot = group.accountKind === 'telegram_bot' ? await telegramBotFor({ accountId: group.accountId, kind: 'telegram_bot', secretRef: group.secretRef }) : null;
   if (!bot || !bot.enabled || !bot.getChatMember) return group.botAdmin;
   try {
     const me = await bot.getMe();

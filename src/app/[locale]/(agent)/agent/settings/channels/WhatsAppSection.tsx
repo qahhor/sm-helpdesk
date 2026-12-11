@@ -27,6 +27,26 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
   const locale = await getLocale();
   // Категория Meta подписью на языке экрана; неизвестная как есть.
   const category = (code: string) => (c.has(`categories.${code}`) ? c(`categories.${code}`) : code);
+  const connectLabels = {
+    name: c('connect.name'),
+    defaultName: c('connect.defaultName'),
+    phoneNumberId: c('connect.phoneNumberId'),
+    wabaId: c('connect.wabaId'),
+    displayPhone: c('connect.displayPhone'),
+    submit: c('connect.submit'),
+    created: c('connect.created'),
+    address: ce('test.address'),
+    copy: ce('test.copy'),
+    copied: ce('test.copied'),
+    continue: c('connect.continue'),
+    continueHref: `/${locale}/agent/settings/channels?tab=whatsapp`,
+    errors: { invalid_input: c('connect.invalid'), forbidden: ce('errors.forbidden'), stale_session: ce('errors.stale_session') },
+    secretsTitle: c('connect.secretsTitle'),
+    secretsHint: c('connect.secretsHint'),
+    accessToken: c('connect.accessToken'),
+    appSecret: c('connect.appSecret'),
+    verifyToken: c('connect.verifyToken'),
+  };
   const money = (usd: number) => format.number(usd, { style: 'currency', currency: 'USD', maximumFractionDigits: 4 });
   return (
     <div className="flex flex-col gap-4" data-whatsapp-section="">
@@ -36,24 +56,7 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
           <p className="text-secondary-foreground">{c('text')}</p>
           {!overview.enabled && <p className="text-sm text-muted-foreground">{c('off')}</p>}
           {!overview.connected ? (
-            <ConnectWhatsApp
-              hubUrl={getEnv().HUB_URL}
-              labels={{
-                name: c('connect.name'),
-                defaultName: c('connect.defaultName'),
-                phoneNumberId: c('connect.phoneNumberId'),
-                wabaId: c('connect.wabaId'),
-                displayPhone: c('connect.displayPhone'),
-                submit: c('connect.submit'),
-                created: c('connect.created'),
-                address: ce('test.address'),
-                copy: ce('test.copy'),
-                copied: ce('test.copied'),
-                continue: c('connect.continue'),
-                continueHref: `/${locale}/agent/settings/channels?tab=whatsapp`,
-                errors: { invalid_input: c('connect.invalid'), forbidden: ce('errors.forbidden'), stale_session: ce('errors.stale_session') },
-              }}
-            />
+            <ConnectWhatsApp hubUrl={getEnv().HUB_URL} labels={connectLabels} />
           ) : (
             <>
               <section className="flex flex-col gap-2" aria-labelledby="wa-templates">
@@ -106,6 +109,19 @@ export async function WhatsAppSection({ staff }: { staff: StaffContext }) {
           )}
         </CardContent>
       </Card>
+      {overview.connected && (
+        <Card>
+          <CardContent className="pt-6">
+            {/* Номеров может быть несколько (решение 0340): расходы и предел выше по основному номеру. */}
+            <details data-whatsapp-add="">
+              <summary className="min-h-control cursor-pointer font-semibold">{c('addAnother')}</summary>
+              <div className="pt-3">
+                <ConnectWhatsApp hubUrl={getEnv().HUB_URL} labels={connectLabels} />
+              </div>
+            </details>
+          </CardContent>
+        </Card>
+      )}
       {overview.connected && (
         <form action={saveWhatsAppBillingAction} className="flex flex-col gap-4" data-wa-billing="">
           <Card>

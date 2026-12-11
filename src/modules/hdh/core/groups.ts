@@ -96,16 +96,21 @@ export async function setGroupOrgTx(actor: StaffActor, system: SystemActor, inpu
  * Группа для проверки перед привязкой (веха CA, CH-55): идентификатор чата в Telegram, вид аккаунта, состояние и
  * пометка о правах администратора по последнему событию участия. Нет такой группы: null.
  */
-export async function groupForBindTx(actor: StaffActor, threadId: string): Promise<{ externalId: string; accountKind: string; status: string; botAdmin: boolean } | null> {
+export async function groupForBindTx(
+  actor: StaffActor,
+  threadId: string,
+): Promise<{ externalId: string; accountId: string; accountKind: string; secretRef: string | null; status: string; botAdmin: boolean } | null> {
   const [row] = await withActor(actor, (tx) =>
     tx
-      .select({ externalId: channelThreads.externalId, accountKind: channelAccounts.kind, status: channelThreads.status, settings: channelThreads.settings })
+      .select({ externalId: channelThreads.externalId, accountId: channelAccounts.accountId, accountKind: channelAccounts.kind, secretRef: channelAccounts.secretRef, status: channelThreads.status, settings: channelThreads.settings })
       .from(channelThreads)
       .innerJoin(channelAccounts, eq(channelAccounts.accountId, channelThreads.accountId))
       .where(and(eq(channelThreads.threadId, threadId), eq(channelThreads.kind, 'group')))
       .limit(1),
   );
-  return row ? { externalId: row.externalId, accountKind: row.accountKind, status: row.status, botAdmin: row.settings.botAdmin === true } : null;
+  return row
+    ? { externalId: row.externalId, accountId: row.accountId, accountKind: row.accountKind, secretRef: row.secretRef, status: row.status, botAdmin: row.settings.botAdmin === true }
+    : null;
 }
 
 /**

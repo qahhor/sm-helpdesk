@@ -123,10 +123,10 @@ test('C7: чат на сайте во время сбоя - "Не отправл
   test.skip(info.project.name !== 'desktop', 'страница чата одна на всех ширинах');
   test.setTimeout(120_000);
   await dbRows(
-    `insert into hdh_accounts (kind, name, webhook_key_hash) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'))
+    `insert into hdh_accounts (kind, name, webhook_key_hash, is_primary) values ('webchat_site', 'Сайт Smartup', encode(sha256(gen_random_uuid()::text::bytea), 'hex'), true)
      on conflict do nothing`,
   );
-  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site'`);
+  await dbRows(`update hdh_accounts set status = 'active' where kind = 'webchat_site' and is_primary`);
   const stamp = Date.now();
   await page.goto('/ru/embed/site-chat');
   await page.getByLabel('Как к вам обращаться').fill(`Посетитель ${stamp}`);

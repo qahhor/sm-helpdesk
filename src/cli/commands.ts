@@ -561,11 +561,16 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         const serverSecrets = await resealServerSecrets(ACTOR);
         const channelSecrets = await resealChannelSecrets(ACTOR);
         const webhookSecrets = await resealWebhookSecrets(ACTOR);
-        io.out(`Перешифровано текущим ключом: серверы Smartup ${serverSecrets.resealed}, токены ботов ${channelSecrets.resealed}, секреты вебхуков ${webhookSecrets.resealed}.`);
+        const { resealAccountSecrets } = await import('@/modules/hdh/api/secrets');
+        const accountSecrets = await resealAccountSecrets(ACTOR);
+        io.out(
+          `Перешифровано текущим ключом: серверы Smartup ${serverSecrets.resealed}, токены ботов ${channelSecrets.resealed}, секреты вебхуков ${webhookSecrets.resealed}, секреты каналов ${accountSecrets.resealed}.`,
+        );
         const failed = [
           ...serverSecrets.failed.map((code) => `сервер ${code}`),
           ...channelSecrets.failed.map((code) => CHANNEL_SECRET_NAMES[code] ?? code),
           ...webhookSecrets.failed.map((name) => `вебхук ${name}`),
+          ...accountSecrets.failed.map((name) => `канал ${name}`),
         ];
         if (failed.length === 0) {
           io.out('Прежний ключ больше не нужен: уберите ENCRYPTION_KEY_PREVIOUS из окружения и перезапустите портал.');

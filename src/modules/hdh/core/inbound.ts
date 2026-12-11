@@ -72,6 +72,7 @@ import { groupChangeAuditTx } from './groups';
 import { keepRecording } from './recordings';
 import { askForWindow } from './outgoing';
 import { monthOf, monthSpendTx, recordBillableTx, waLimit } from './usage';
+import { usesEnvBot } from './telegram-bots';
 import { isIdentityEvent, runIdentityEvent } from './telegram-identity';
 
 // Модуль hdh, слой core: разбор входящего события канала (ТЗ 19.6, шаги 2-8; CH-12, CH-13, CH-14, CH-18, CH-20;
@@ -167,7 +168,8 @@ export async function processInbound(system: SystemActor, inboundId: string): Pr
   if (Date.now() - ev.occurredAt.getTime() > STALE_EVENT_MS) return finishRow(system, row, 'stale');
   // Привязка, вход и язык клиентского бота (веха C1, решение 3): прежний обработчик, даже если канал выключен для
   // переписки: запасной вход из бота (решение 94) не зависит от переписки.
-  if (messaging.kind === 'telegram_bot' && isIdentityEvent(ev)) return runIdentity(system, row, messaging, ev);
+  // Привязка и вход идут через основной бот портала (бот из окружения, решение 0340): уведомления потом шлёт он же.
+  if (messaging.kind === 'telegram_bot' && usesEnvBot(messaging) && isIdentityEvent(ev)) return runIdentity(system, row, messaging, ev);
   const thread = await ensureThread(system, messaging.accountId, ev);
   const ctx: Ctx = { system, row, account: messaging, adapter, ev, thread };
   // Нажатие кнопки: снять ожидание у человека. Сбой не мешает разбору.

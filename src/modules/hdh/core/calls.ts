@@ -17,10 +17,10 @@ import ru from '../../../../messages/ru.json';
 import uz from '../../../../messages/uz.json';
 import type { ChannelAccount } from '../adapter';
 import { HdhError } from '../error';
-import { getPbx } from '../pbx';
 import { type PbxEvent, storedPbxEvent } from '../pbx-events';
 import { type InboundResult, MISSED_ACTIVE_HOURS, MISSED_MERGE_MIN, MISSED_MIN_RING_S, ORIGINATE_MATCH_S } from '../pref';
-import { calls, staffExtensions } from '../schema';
+import { calls, channelAccounts, staffExtensions } from '../schema';
+import { pbxApiFor } from './pbx-client';
 
 // Модуль hdh, слой core: звонки АТС (веха C6; ТЗ 19.11, CH-06, CH-46, CH-47, CH-48, CH-51; план C6, решения 2-8;
 // решение 0271). Событие АТС уже записано один раз (приём каналов, CH-13); здесь оно меняет строку звонка:
@@ -59,15 +59,22 @@ const domainOf = (account: Pick<ChannelAccount, 'config'>) => (typeof account.co
 
 /** Новый звонок настоящий: обратная проверка в АТС, иначе только при заданных адресах АТС. */
 async function confirmed(account: ChannelAccount, callId: string): Promise<boolean> {
-  const api = getPbx();
+  const api = await pbxApiFor(account);
   const answer = api.enabled ? await api.confirmCall(domainOf(account), callId) : null;
   if (answer !== null) return answer;
   return allowedIpsOf(account).length > 0;
 }
 
-async function staffOfExtension(system: SystemActor, extension: string | null): Promise<string | null> {
+/** Сотрудник по внутреннему номеру этой АТС: у разных АТС номера независимы (решение 0340). */
+async function staffOfExtension(system: SystemActor, accountId: string, extension: string | null): Promise<string | null> {
   if (!extension) return null;
-  const [row] = await withActor(system, (tx) => tx.select({ userId: staffExtensions.userId }).from(staffExtensions).where(eq(staffExtensions.extension, extension)).limit(1));
+  const [row] = await withActor(system, (tx) =>
+    tx
+      .select({ userId: staffExtensions.userId })
+      .from(staffExtensions)
+      .where(and(eq(staffExtensions.accountId, accountId), eq(staffExtensions.extension, extension)))
+      .limit(1),
+  );
   if (!row) return null;
   // Отключённому сотруднику звонок не привязывается: его внутренний номер ждёт снятия или передачи.
   return (await staffRoster()).some((person) => person.userId === row.userId) ? row.userId : null;
@@ -93,7 +100,7 @@ export async function applyPbxEvent(system: SystemActor, account: ChannelAccount
       call = await insertCall(system, account.accountId, ev, at);
     }
   }
-  const staffUserId = await staffOfExtension(system, ev.extension);
+  const staffUserId = await staffOfExtension(system, account.accountId, ev.extension);
   await applyToCall(system, call.callId, ev, at, staffUserId);
   return 'message';
 }
@@ -395,10 +402,29 @@ export async function listCallsOf(actor: StaffActor, input: { filter: CallFilter
 
 // --- Звонок из обращения (CH-51) ---
 
-/** Внутренний номер сотрудника. */
-export async function extensionOf(actor: StaffActor, userId: string): Promise<string | null> {
-  const [row] = await withActor(actor, (tx) => tx.select({ extension: staffExtensions.extension }).from(staffExtensions).where(eq(staffExtensions.userId, userId)).limit(1));
-  return row?.extension ?? null;
+/** Внутренний номер сотрудника: на заданной АТС, иначе на основной (или самой ранней), где номер есть. */
+export async function extensionOf(actor: StaffActor, userId: string, accountId?: string): Promise<string | null> {
+  return (await extensionTargetOf(actor, userId, accountId ? { accountId } : {}))?.extension ?? null;
+}
+
+/**
+ * АТС и внутренний номер сотрудника для звонка из обращения (CH-51, решение 0340): основная АТС, если номер есть на
+ * ней, иначе самая ранняя. originate: только АТС, которая включена и где разрешён звонок из портала.
+ */
+export async function extensionTargetOf(actor: StaffActor, userId: string, opts: { accountId?: string; originate?: boolean } = {}): Promise<{ accountId: string; extension: string } | null> {
+  const where = [eq(staffExtensions.userId, userId)];
+  if (opts.accountId) where.push(eq(staffExtensions.accountId, opts.accountId));
+  if (opts.originate) where.push(eq(channelAccounts.status, 'active'), sql`(${channelAccounts.config} ->> 'originate')::boolean is true`);
+  const [row] = await withActor(actor, (tx) =>
+    tx
+      .select({ accountId: staffExtensions.accountId, extension: staffExtensions.extension })
+      .from(staffExtensions)
+      .innerJoin(channelAccounts, eq(channelAccounts.accountId, staffExtensions.accountId))
+      .where(and(...where))
+      .orderBy(desc(channelAccounts.isPrimary), asc(channelAccounts.createdOn))
+      .limit(1),
+  );
+  return row ?? null;
 }
 
 /** Номер клиента обращения для звонка: последний звонок этого обращения. */

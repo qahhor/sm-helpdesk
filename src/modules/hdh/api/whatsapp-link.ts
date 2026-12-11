@@ -6,7 +6,8 @@ import { forgetOwnVoiceTranscripts } from './recordings';
 import { releaseWaitingTx } from '@/modules/hdn/api/outbox';
 import { createWhatsAppLinkCode, unlinkWhatsApp } from '@/modules/hdu/api/whatsapp';
 import { channelAccounts, channelThreads } from '../schema';
-import { getWhatsApp } from '../whatsapp';
+import { primaryAccount } from '../core/accounts';
+import { whatsappFor } from '../core/whatsapp-clients';
 
 // Модуль hdh, слой api: привязка WhatsApp из профиля клиента (веха C5; ТЗ 19.8, CH-16; план C5, решение 2). Ссылка
 // wa.me на номер поддержки с готовым текстом "SMARTUP <код>": клиент отправляет его со своего WhatsApp.
@@ -15,10 +16,11 @@ const SYSTEM: SystemActor = { type: 'system', job: 'channel.whatsapp' };
 
 /** Номер поддержки WhatsApp для ссылки, если канал подключён, включён и настроен. */
 export async function whatsappSupportNumber(): Promise<string | null> {
-  if (!getWhatsApp().enabled) return null;
-  const [account] = await withActor(SYSTEM, (tx) => tx.select({ status: channelAccounts.status, config: channelAccounts.config }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number')).limit(1));
-  const phone = account?.config.displayPhone;
-  return account?.status === 'active' && typeof phone === 'string' && /^[0-9]{8,15}$/.test(phone) ? phone : null;
+  // Основной номер (решение 0340): привязка из профиля идёт на него.
+  const account = await primaryAccount(SYSTEM, 'whatsapp_number');
+  if (!account || !(await whatsappFor(account)).enabled) return null;
+  const phone = account.config.displayPhone;
+  return account.status === 'active' && typeof phone === 'string' && /^[0-9]{8,15}$/.test(phone) ? phone : null;
 }
 
 /** Ссылка привязки с новым кодом (10 минут, один раз). Канал не подключён: unavailable; предел кодов: rate_limited. */

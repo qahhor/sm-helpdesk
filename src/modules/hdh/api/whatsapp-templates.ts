@@ -3,8 +3,10 @@ import { and, asc, eq, notInArray, sql } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
 import type { StaffContext } from '@/modules/hdu/api';
 import { HdhError } from '../error';
-import { channelAccounts, waTemplates } from '../schema';
-import { getWhatsApp } from '../whatsapp';
+import { waTemplates } from '../schema';
+import type { ChannelAccount } from '../adapter';
+import { accountsOfKind } from '../core/accounts';
+import { whatsappFor } from '../core/whatsapp-clients';
 
 // Модуль hdh, слой api: шаблоны сообщений WhatsApp (веха C5; ТЗ 19.13 "wa_templates", CH-33; план C5, решение 5).
 // Синхронизация с кабинетом Meta: название, язык, категория, состояние утверждения, текст и число переменных. Раз в
@@ -14,14 +16,19 @@ const SYSTEM: SystemActor = { type: 'system', job: 'channel.whatsapp' };
 
 export type WaTemplateRow = { name: string; locale: string; category: string; status: string; variables: number; syncedOn: Date };
 
-/** Синхронизация шаблонов номера WhatsApp. Номера нет или канал выключен: 0. */
+/** Синхронизация шаблонов каждого номера WhatsApp (решение 0340). Номеров нет или клиенты выключены: 0. */
 export async function syncWhatsAppTemplates(system: SystemActor = SYSTEM): Promise<number> {
   if (system?.type !== 'system') throw new HdhError('forbidden');
-  const api = getWhatsApp();
+  let total = 0;
+  for (const account of await accountsOfKind(system, 'whatsapp_number')) total += await syncOne(system, account);
+  return total;
+}
+
+async function syncOne(system: SystemActor, account: ChannelAccount): Promise<number> {
+  const api = await whatsappFor(account);
   if (!api.enabled) return 0;
-  const [account] = await withActor(system, (tx) => tx.select({ accountId: channelAccounts.accountId, config: channelAccounts.config }).from(channelAccounts).where(eq(channelAccounts.kind, 'whatsapp_number')).limit(1));
-  const wabaId = typeof account?.config.wabaId === 'string' ? account.config.wabaId : null;
-  if (!account || !wabaId) return 0;
+  const wabaId = typeof account.config.wabaId === 'string' ? account.config.wabaId : null;
+  if (!wabaId) return 0;
   const list = (await api.templates(wabaId)).filter((t) => /^[a-z0-9_]+$/.test(t.name) && t.name.length <= 512 && /^[a-z]{2,3}(_[A-Z]{2})?$/.test(t.language));
   await withActor(system, async (tx) => {
     for (const t of list)

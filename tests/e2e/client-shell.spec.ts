@@ -198,7 +198,9 @@ test.describe('кабинет U1-2б: меню, шапка, главная', () 
     // Раньше колонка была около половины экрана (768 px): теперь сетка главной шире 1100 px.
     expect((await page.locator('main > [data-wide]').boundingBox())?.width).toBeGreaterThan(1100);
     expect(mine?.x ?? 0).toBeGreaterThan((describe?.x ?? 0) + (describe?.width ?? 0));
-    expect(mine?.y ?? 0).toBeLessThan(400);
+    // Тот же ряд, что поле описания, а не отступ от верха окна: общие объявления других тестов полного прогона
+    // стоят над содержимым и сдвигают всю страницу.
+    expect(mine?.y ?? 0).toBeLessThan((describe?.y ?? 0) + (describe?.height ?? 0));
   });
 
   test('телефон 375: главное действие на первом экране, "Мои обращения" сразу за ним', async ({ page }) => {

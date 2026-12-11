@@ -25,7 +25,8 @@ export function VisitorAsk({
 }) {
   return (
     <div className={cn('flex flex-col items-start gap-1', className)} data-testid="visitor-ask">
-      <a href={href} target={newTab ? '_blank' : undefined} rel={newTab ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant })}>
+      {/* Вход и кабинет закрыты от поисковиков: ссылка из открытой справки с nofollow (план IMP2, решение 13). */}
+      <a href={href} target={newTab ? '_blank' : undefined} rel={newTab ? 'nofollow noopener noreferrer' : 'nofollow'} className={buttonVariants({ variant })}>
         {label}
       </a>
       <p className="text-sm text-muted-foreground">{note}</p>

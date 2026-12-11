@@ -8,8 +8,8 @@ import { publicAnswerSpend } from '@/modules/hda/api/budget';
 import { consumeRateLimit, problemResponse } from '@/modules/hdc/api';
 import { getBotCheck } from '@/security/bot-check';
 import { publishedByNumberTx } from '../core/articles';
-import { articleLocationsTx, releaseLocationsTx, sectionLocationsTx } from '../core/discovery';
-import { indexHomes } from '../discovery';
+import { articleLocationsTx, llmsCopiesTx, releaseLocationsTx, sectionLocationsTx } from '../core/discovery';
+import { indexHomes, type LlmsArticle, llmsFull } from '../discovery';
 import { markdownParts } from '../transfer/markdown';
 import { absoluteUrl } from '../urls';
 import { addFeedbackTx } from '../core/feedback';
@@ -37,7 +37,7 @@ import { streamMediaResponse } from './media';
 /** Посетитель без входа: без пользователя, организации и адреса. */
 const VISITOR: PublicActor = Object.freeze({ type: 'public' });
 
-export { discoveryResponse, indexHomes, languageLinks, languageSitemap, SITEMAP_SIZE, sitemapIndex, sitemapParts } from '../discovery';
+export { discoveryResponse, indexHomes, languageLinks, languageSitemap, llmsIndex, SITEMAP_SIZE, sitemapIndex, sitemapParts } from '../discovery';
 export type { DiscoveryPage } from '../core/discovery';
 
 export function publicDiscoveryPages() {
@@ -59,6 +59,38 @@ export async function publicViewArticleId(input: unknown): Promise<string | null
 
 export function publicSectionLocations() {
   return withActor(VISITOR, tx => sectionLocationsTx(tx));
+}
+
+/** Открытые статьи для llms.txt (план IMP2, решение 9): адрес, заголовок и "Коротко" копий, видимых посетителю. */
+export async function publicLlmsArticles(): Promise<LlmsArticle[]> {
+  const rows = await withActor(VISITOR, (tx) => llmsCopiesTx(tx));
+  return rows.map((row) => ({ locale: row.locale, path: publicArticlePath(row.locale, row.number, row.slug), title: row.title, summary: row.summary }));
+}
+
+/**
+ * llms-full.txt (план IMP2, решение 9): тексты открытых статей в Markdown тем же преобразованием, что маршрут .md
+ * (markdownParts), подряд. Документ, не прошедший схему, пропускается. Ссылки на статьи только на видимые посетителю.
+ */
+export async function publicLlmsFull(): Promise<string> {
+  const base = getEnv().HUB_URL;
+  const rows = await withActor(VISITOR, (tx) => llmsCopiesTx(tx));
+  const copies = rows.flatMap((row) => {
+    const doc = safeParseSolutionDoc(row.doc);
+    return doc.success ? [{ ...row, doc: doc.data }] : [];
+  });
+  const links = new Map<Locale, Map<number, { title: string; href: string }>>();
+  for (const locale of LOCALES) {
+    const numbers = [...new Set(copies.filter((copy) => copy.locale === locale).flatMap((copy) => copy.doc.blocks.flatMap((block) => (block.type === 'articleLink' ? [block.attrs.articleNumber] : []))))];
+    links.set(locale, numbers.length > 0 ? await publicArticleLinks({ numbers: numbers.slice(0, MAX_BLOCKS), locale }) : new Map());
+  }
+  return llmsFull(copies.map((copy) => {
+    const address = absoluteUrl(base, publicArticlePath(copy.locale, copy.number, copy.slug));
+    return markdownParts({
+      scope: 'article', locale: copy.locale, title: copy.title, images: {},
+      articles: [{ number: copy.number, title: copy.title, locale: copy.locale, productVersion: copy.productVersion, publishedOn: copy.publishedOn.toISOString(), summary: copy.summary, doc: copy.doc, url: address, sections: [] }],
+      articleLinks: Object.fromEntries([...(links.get(copy.locale) ?? new Map())].map(([n, target]) => [String(n), absoluteUrl(base, target.href)])),
+    }, (file) => address + '/files/' + file).text;
+  }));
 }
 
 const locationInput = z.discriminatedUnion('kind', [
@@ -156,6 +188,7 @@ export {
   publicPrintPath,
   publicReleasePath,
   publicReleasesPath,
+  publicSearchPath,
   publicSectionPath,
 } from '../urls';
 

@@ -17,8 +17,9 @@ const imageSrc = (fileId: string) => `/ru/help/a/12-ostatki/files/${fileId}`;
 const html = renderToStaticMarkup(<DocView doc={doc} labels={labels} imageSrc={imageSrc} />);
 
 test('каждый вид блока рисуется своим элементом', () => {
-  expect(html).toContain('<h2 id="b-h2what00001"');
-  expect(html).toContain('<h3 id="b-h3why000001"');
+  // Читаемый якорь из текста заголовка, прежний b-{id} внутри заголовка (план IMP2, решение 7).
+  expect(html).toMatch(/<h2 id="chto-vidit-polzovatel"[^>]*><span id="b-h2what00001"><\/span>/);
+  expect(html).toMatch(/<h3 id="pochemu-tak-proiskhodit"[^>]*><span id="b-h3why000001"><\/span>/);
   expect(html).toMatch(/<ul[^>]*data-block="ulwhy000001"/);
   expect(html).toMatch(/<ol[^>]*data-block="olwhy000001"[^>]*start="3"/);
   expect(html).toMatch(/<ol[^>]*data-block="olnested001"/);

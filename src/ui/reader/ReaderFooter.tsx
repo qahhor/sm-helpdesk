@@ -25,7 +25,7 @@ const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
  */
 export function ReaderFooter({ locale, policy, labels }: { locale: Locale; policy: boolean; labels: ReaderFooterLabels }) {
   return (
-    <footer className="mx-auto flex w-full max-w-3xl flex-col gap-4 border-t border-border px-4 py-6">
+    <footer className="mx-auto flex w-full max-w-client-text flex-col gap-4 border-t border-border px-4 py-6 print:hidden">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 group-has-[[data-own-ask]]/reader:hidden" data-testid="reader-ask">
         <p className="font-semibold">{labels.ask.title}</p>
         <VisitorAsk href={signInTicketPath(locale)} label={labels.ask.button} note={labels.ask.note} />

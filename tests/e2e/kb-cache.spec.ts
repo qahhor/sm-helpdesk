@@ -67,10 +67,12 @@ test('every route outside the public zone answers no-store', async () => {
     const response = await contexts[row.who].get(path, { maxRedirects: 0 });
     const cache = response.headers()['cache-control'] ?? '';
     if (!/\bno-store\b/.test(cache)) problems.push(`${row.route} ${path} ${response.status()}: Cache-Control "${cache}"`);
-    // Вне справки граница не кеширует: заголовок либо отсутствует, либо явно запрещает кеш (карты сайта, robots.txt,
-    // llms.txt вехи K8 отдают no-store, решение 0256; приёмка KA).
+    // Вне справки граница не кеширует: заголовок либо отсутствует, либо явно запрещает кеш (карты сайта, robots.txt
+    // отдают no-store, решение 0256; приёмка KA). llms.txt и llms-full.txt лежат на краю 5 минут, как страницы справки
+    // (план IMP2, решение 9): в них только открытые статьи.
     const edge = response.headers()[EDGE];
-    if (edge !== undefined && !/^no-store$/.test(edge.trim())) problems.push(`${row.route} ${path}: ${EDGE} "${edge}" вне открытой справки`);
+    const llms = /^\/llms(?:-full)?\.txt$/.test(path);
+    if (edge !== undefined && !(llms ? /^max-age=300$/ : /^no-store$/).test(edge.trim())) problems.push(`${row.route} ${path}: ${EDGE} "${edge}" вне открытой справки`);
   }
   expect(problems).toEqual([]);
 });

@@ -12,6 +12,7 @@ import { type LockHolder, lockHolderOf, type LockReleasedBy, releasedByOf } from
 import { readAllowedDomains } from './publish';
 import { assertBlocksUsableTx } from '../core/reusable';
 import { assertArticleLinksVisibleTx, publishedLinkTargetsTx } from '../core/article-links';
+import { withImageSizesTx } from '../core/media';
 import { solutionNumbersTx } from './refs';
 import { spaceByCodeTx, spaceByIdTx } from '../core/spaces';
 import { levelIn, requireLevel } from '../core/levels';
@@ -275,17 +276,19 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
       if (!article) throw new HdkError('not_found');
       await requireLevel(tx, article.spaceId, KB_LEVELS.author);
       if ((await foreignFileIdsTx(tx, article.articleId, data.doc)).length > 0) throw new HdkError('invalid_input');
+      // Размеры картинок из медиатеки (план IMP2, решение 8): сохраняется и проверяется документ с ними.
+      const doc = await withImageSizesTx(tx, data.doc);
       // Веха K1, задача 1: ссылка на статью только на статью, видимую автору (K-T3).
-      await assertArticleLinksVisibleTx(tx, data.doc);
+      await assertArticleLinksVisibleTx(tx, doc);
       // Веха K1, задача 6: повторно используемые блоки видимы, действуют и не уже статьи (база проверяет то же).
-      await assertBlocksUsableTx(tx, article, data.doc);
+      await assertBlocksUsableTx(tx, article, doc);
       const saved = await saveDraftTx(tx, {
         articleId: article.articleId,
         locale: data.locale,
         baseVersionId: data.versionId,
         revision: data.revision,
         title: data.title,
-        doc: data.doc,
+        doc,
         ...fields,
         // Веха K1, задача 3: сохранение берёт и продлевает блокировку языка за сотрудником запроса.
         holderId: ctx.actor.userId,
@@ -297,7 +300,7 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
       // Находки и готовность по сохранённому тексту: редактор подсвечивает их после каждого сохранения.
       const savedVersion = await versionByIdTx(tx, article.articleId, data.locale, saved.versionId);
       const original = data.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
-      const content = { title: data.title, doc: data.doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
+      const content = { title: data.title, doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
       return { status: 'saved', ...saved, review: await reviewTx(tx, article, content, allowedDomains, original) } as const;
     });
     if (result.status === 'released') return { status: 'released', by: await releasedByOf(result.releasedBy) };

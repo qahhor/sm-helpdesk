@@ -4,6 +4,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { cache } from 'react';
 import { getEnv } from '@/env';
 import { sharePreview } from '@/ui/share/open-graph';
+import { sectionMetaDescription } from '@/ui/share/search-description';
 import type { Locale } from '@/i18n/locales';
 import { absoluteUrl, publicArticlePath, publicHomePath, publicSection, publicSectionPath } from '@/modules/hdk/api/public';
 import { ArticleList } from '@/ui/reader/ArticleList';
@@ -31,10 +32,13 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/s/[re
   const exact = copies.find(copy => copy.locale === locale);
   // Описание для выдачи поисковиков (приёмка KA: Lighthouse SEO, meta-description).
   const canonical = absoluteUrl(base, exact?.path ?? publicSectionPath(found.titleLocale, found.number, found.slug));
-  const description = t('meta.sectionDescription', { name: found.name });
+  // Описание раздела вместо шаблона, если оно есть (план IMP2, решение 10); у узбекской страницы с вариантом старой
+  // записью латиницы (IMP2-в, решение 0328). Превью в мессенджерах берёт текст без варианта: его видит человек.
+  const visible = found.description ?? t('meta.sectionDescription', { name: found.name });
+  const description = sectionMetaDescription(found.titleLocale, found.description, t('meta.sectionDescription', { name: found.name }));
   return { title: t('meta.page', { title: found.name }), description, alternates: { canonical, languages: languageLinks(base, copies) },
     // Превью ссылки в мессенджерах (план KB1, решение 8).
-    ...sharePreview({ type: 'website', title: found.name, description, url: canonical, locale: exact ? locale : found.titleLocale, siteName: t('meta.title') }),
+    ...sharePreview({ type: 'website', title: found.name, description: visible, url: canonical, locale: exact ? locale : found.titleLocale, siteName: t('meta.title') }),
     ...(!exact ? { robots: { index: false, follow: true } } : {}) };
 }
 
@@ -49,7 +53,7 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
   const indexable = (await locations(found.number)).some(copy => copy.locale === locale);
   return (
     <>
-      {indexable && <StructuredData nodes={[sectionGraph({ name: found.name, url }), breadcrumbGraph([
+      {indexable && <StructuredData nodes={[sectionGraph({ name: found.name, url, locale: found.titleLocale, description: found.description }), breadcrumbGraph([
         { name: t('breadcrumbs.home'), url: absoluteUrl(base, publicHomePath(locale)) },
         ...found.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })), { name: found.name, url },
       ])]} />}
@@ -62,6 +66,12 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
         ]}
       />
       <PageTitle className="wrap-anywhere">{found.name}</PageTitle>
+      {/* Описание раздела под заголовком (план IMP2, решение 10; находка P2-15): вводный текст вместо тонкой страницы. */}
+      {found.description && (
+        <p className="-mt-3 text-secondary-foreground wrap-anywhere" lang={found.titleLocale} data-testid="reader-section-description">
+          {found.description}
+        </p>
+      )}
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
           <SectionLabel id="section-children">{t('section.children')}</SectionLabel>

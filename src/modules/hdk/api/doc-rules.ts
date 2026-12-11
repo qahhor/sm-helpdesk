@@ -23,3 +23,5 @@ export {
 } from '../doc-rules';
 // Веха K1, задача 1: разбор ссылки на видео без запросов в сеть (KB-37).
 export { parseVideoUrl, videoEmbedUrl, videoPageUrl } from '../video';
+// План IMP2, решение 7: читаемые якоря заголовков для отрисовки, оглавления и ссылки на раздел (без базы).
+export { headingAnchors, headingText, legacyHeadingAnchor } from '../heading-anchors';

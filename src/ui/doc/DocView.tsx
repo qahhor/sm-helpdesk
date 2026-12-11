@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { videoPageUrl } from '@/modules/hdk/api/doc-rules';
+import { headingAnchors, legacyHeadingAnchor, videoPageUrl } from '@/modules/hdk/api/doc-rules';
 import type {
   ArticleLinkNode,
   Block,
@@ -19,6 +19,8 @@ import type {
 } from '@/modules/hdk/doc-schema';
 import type { ReusableBlockNode } from '@/modules/hdk/reusable-node';
 import { cn } from '@/ui/cn';
+import { HeadingLink } from './HeadingLink';
+import { PAGE_IDS, visibleBlocks } from './outline';
 import { VideoPlayer } from './VideoPlayer';
 
 // Отрисовка документа решения (ТЗ 18.10; план M5, задачи 1 и 2): обход проверенной схемой структуры и
@@ -77,6 +79,11 @@ type Ctx = {
   expandDetails?: boolean;
   eagerImages?: boolean;
   internalHref?: (path: string) => string;
+  /** Якоря заголовков видимых блоков (план IMP2, решение 7). */
+  anchors: Map<string, string>;
+  headingLinks?: { label: string; copied: string };
+  /** Первая картинка документа: загружается сразу и с высоким приоритетом (решение 8), остальные лениво. */
+  firstImageId: string | null;
 };
 
 /**
@@ -136,6 +143,9 @@ function ImageOnly({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
   const alt = node.attrs.alt ?? '';
   // С подписью идентификатор блока несёт figure.
   const id = node.attrs.caption ? undefined : node.attrs.id;
+  // Размеры файла дают место под картинку до загрузки (решение 8): высота подстраивается под ширину (h-auto).
+  const size = node.attrs.width && node.attrs.height ? { width: node.attrs.width, height: node.attrs.height } : {};
+  const first = node.attrs.id === ctx.firstImageId;
   if (!src)
     return (
       <div data-block={id} role="img" aria-label={alt} className="flex min-h-row items-center justify-center self-start rounded-control border border-dashed border-border bg-card-soft p-3 text-sm text-muted-foreground">
@@ -144,7 +154,15 @@ function ImageOnly({ node, ctx }: { node: ImageNode; ctx: Ctx }) {
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element -- файл решения отдаёт портал после проверки прав, оптимизатор выключен
-    <img data-block={id} src={src} alt={alt} loading={ctx.eagerImages ? 'eager' : 'lazy'} className="max-w-full self-start rounded-control border border-border" />
+    <img
+      data-block={id}
+      src={src}
+      alt={alt}
+      {...size}
+      loading={ctx.eagerImages || first ? 'eager' : 'lazy'}
+      fetchPriority={first ? 'high' : undefined}
+      className="h-auto max-w-full self-start rounded-control border border-border"
+    />
   );
 }
 
@@ -306,10 +324,21 @@ function BlockView({ block, ctx }: { block: Exclude<Block, StepNode>; ctx: Ctx }
   switch (block.type) {
     case 'heading': {
       const Tag = block.attrs.level === 2 ? 'h2' : 'h3';
-      return (
-        <Tag id={`b-${block.attrs.id}`} className={block.attrs.level === 2 ? 'text-lg font-semibold' : 'font-semibold'}>
+      // Читаемый якорь из текста (решение 7 плана IMP2); прежний якорь b-{id} остаётся пустым элементом внутри, старые
+      // ссылки вида #b-{id} ведут туда же.
+      const anchor = ctx.anchors.get(block.attrs.id) ?? legacyHeadingAnchor(block.attrs.id);
+      const heading = (
+        <Tag id={anchor} className={cn('scroll-mt-6', block.attrs.level === 2 ? 'text-lg font-semibold' : 'font-semibold')}>
+          {anchor !== legacyHeadingAnchor(block.attrs.id) && <span id={legacyHeadingAnchor(block.attrs.id)} />}
           <Inline content={block.content} internalHref={ctx.internalHref} />
         </Tag>
+      );
+      if (block.attrs.level !== 2 || !ctx.headingLinks) return heading;
+      return (
+        <div className="flex items-center gap-1">
+          {heading}
+          <HeadingLink anchor={anchor} label={ctx.headingLinks.label} copied={ctx.headingLinks.copied} />
+        </div>
       );
     }
     case 'paragraph':
@@ -348,32 +377,21 @@ function group(blocks: Block[]): (Exclude<Block, StepNode> | StepNode[])[] {
   return out;
 }
 
-/** Есть ли в узле что показать: текст не из одних пробелов или изображение. Перенос строки содержимым не считается. */
-function hasContent(node: unknown): boolean {
-  if (node === null || typeof node !== 'object') return false;
-  const { type, text, content } = node as { type?: unknown; text?: unknown; content?: unknown };
-  if (type === 'image' || type === 'video' || type === 'articleLink' || type === 'reusableBlock') return true;
-  if (type === 'text') return typeof text === 'string' && text.trim() !== '';
-  return Array.isArray(content) && content.some(hasContent);
-}
-
-/**
- * Блоки без пустых разделов (проверка интерфейса, U27 и F5): заголовок, за которым до следующего заголовка того же или
- * старшего уровня (или до конца документа) нет ни одного блока с содержимым, клиенту не показывается. Автор оставил
- * раздел заготовки пустым; клиент видел бы заголовок без текста. Заготовка (src/modules/hdk/template.ts) кладёт под
- * заголовки пустой абзац и пустой шаг: блоки без текста и изображений содержимым не считаются и тоже не показываются,
- * иначе от пустого шага остался бы один номер.
- */
-function withoutEmptySections(blocks: Block[]): Block[] {
-  const filled = blocks.filter((block) => block.type === 'heading' || hasContent(block));
-  return filled.filter((block, index) => {
-    if (block.type !== 'heading') return true;
-    for (const next of filled.slice(index + 1)) {
-      if (next.type !== 'heading') return true;
-      if (next.attrs.level <= block.attrs.level) return false;
+/** Идентификатор первой картинки в порядке документа (в шагах и свёрнутых блоках тоже). */
+function firstImage(blocks: Block[]): string | null {
+  const find = (nodes: readonly unknown[]): string | null => {
+    for (const node of nodes) {
+      if (node === null || typeof node !== 'object') continue;
+      const { type, attrs, content } = node as { type?: unknown; attrs?: { id?: unknown }; content?: unknown };
+      if (type === 'image' && typeof attrs?.id === 'string') return attrs.id;
+      if (Array.isArray(content)) {
+        const inner = find(content);
+        if (inner) return inner;
+      }
     }
-    return false;
-  });
+    return null;
+  };
+  return find(blocks);
 }
 
 export function DocView({
@@ -390,6 +408,7 @@ export function DocView({
   expandDetails = false,
   eagerImages = false,
   internalHref,
+  headingLinks,
 }: {
   doc: SolutionDoc;
   labels: DocViewLabels;
@@ -411,9 +430,25 @@ export function DocView({
   eagerImages?: boolean;
   /** Виджет (UX6, К10): полный адрес портала для ссылки "/..." из текста, открывается в новой вкладке. */
   internalHref?: (path: string) => string;
+  /** Страница статьи (план IMP2, решение 7): у h2 кнопка "скопировать ссылку на раздел" с этими подписями. */
+  headingLinks?: { label: string; copied: string };
 }) {
-  const ctx: Ctx = { labels, imageSrc, renderImage, articleLinks, onArticleOpen, reusableBlocks, videoFrames, expandDetails, eagerImages, internalHref };
-  const blocks = hideEmptySections ? withoutEmptySections(doc.blocks) : doc.blocks;
+  const blocks = visibleBlocks(doc, hideEmptySections);
+  const ctx: Ctx = {
+    labels,
+    imageSrc,
+    renderImage,
+    articleLinks,
+    onArticleOpen,
+    reusableBlocks,
+    videoFrames,
+    expandDetails,
+    eagerImages,
+    internalHref,
+    anchors: headingAnchors(blocks, PAGE_IDS),
+    headingLinks,
+    firstImageId: firstImage(blocks),
+  };
   return (
     <div className={cn('flex flex-col gap-3 break-words [&_a]:text-link [&_a]:underline [&_code]:rounded-control [&_code]:bg-card-soft [&_code]:px-1', className)}>
       {group(blocks).map((item) =>

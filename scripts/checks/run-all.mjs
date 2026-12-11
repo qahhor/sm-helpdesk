@@ -103,8 +103,8 @@ const extraChecks = [
     run: () => {
       const pairs = JSON.parse(readFileSync(resolve(root, 'scripts/checks/contrast-pairs.json'), 'utf8'));
       const failed = checkContrast(readFileSync(resolve(root, 'src/ui/tokens.css'), 'utf8'), pairs);
-      if (failed.length === 0) console.log('Контраст: все пары не ниже 4,5:1 в обеих темах');
-      return failed.map((f) => `${f.pair}, тема ${f.theme}: ${f.ratio}:1, нужно не ниже 4,5:1`);
+      if (failed.length === 0) console.log('Контраст: все пары не ниже порога в обеих темах (текст 4,5:1, нетекстовые пары 3:1)');
+      return failed.map((f) => `${f.pair}, тема ${f.theme}: ${f.ratio}:1, ниже порога пары (текст 4,5:1, нетекстовая 3:1)`);
     },
   },
   {

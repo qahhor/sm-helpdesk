@@ -25,7 +25,8 @@ export function SignInLink({ label, className, iconOnPhone = false }: { label: s
   const locale = useLocale();
   const path = usePathname();
   return (
-    <a href={signInPathOf(locale, path)} className={className} data-testid="reader-sign-in">
+    // Вход и кабинет закрыты от поисковиков: ссылки шапки с nofollow (план IMP2, решение 13; находка P3-21).
+    <a href={signInPathOf(locale, path)} rel="nofollow" className={className} data-testid="reader-sign-in">
       {iconOnPhone && <LogIn className="size-5 tablet:hidden" aria-hidden />}
       <span className={iconOnPhone ? 'max-tablet:sr-only' : undefined}>{label}</span>
     </a>
@@ -51,7 +52,7 @@ export function AccountLink({ labels, className }: { labels: { signIn: string; c
   if (!me) return <SignInLink label={labels.signIn} className={cn(LINK, className)} iconOnPhone />;
   const staff = me.kind === 'staff';
   return (
-    <a href={staff ? `/${locale}/agent` : `/${locale}/help`} className={cn(LINK, className)} data-testid="reader-account">
+    <a href={staff ? `/${locale}/agent` : `/${locale}/help`} rel="nofollow" className={cn(LINK, className)} data-testid="reader-account">
       <UserRound className="size-5 shrink-0" aria-hidden />
       <span className="max-w-40 truncate max-tablet:sr-only" data-testid="reader-account-name">
         {me.name}

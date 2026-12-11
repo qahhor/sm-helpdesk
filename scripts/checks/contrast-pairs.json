@@ -25,5 +25,10 @@
   { "name": "метка оранжевая", "fg": "label-orange-fg", "bg": "label-orange-bg" },
   { "name": "метка фиолетовая", "fg": "label-purple-fg", "bg": "label-purple-bg" },
   { "name": "метка синяя", "fg": "label-blue-fg", "bg": "label-blue-bg" },
-  { "name": "метка бирюзовая", "fg": "label-teal-fg", "bg": "label-teal-bg" }
+  { "name": "метка бирюзовая", "fg": "label-teal-fg", "bg": "label-teal-bg" },
+  { "name": "ссылка на подложке заметки статьи", "fg": "link", "bg": "card-soft" },
+  { "name": "основной текст на жёлтой подложке предупреждения", "fg": "foreground", "bg": "warning-bg" },
+  { "name": "ошибка на карточке", "fg": "destructive-on-bg", "bg": "card" },
+  { "name": "ошибка на фоне страницы", "fg": "destructive-on-bg", "bg": "background" },
+  { "name": "кольцо фокуса на шапке (нетекстовый контраст, WCAG 1.4.11)", "fg": "ring", "bg": "header", "min": 3 }
 ]

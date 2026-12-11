@@ -12,6 +12,8 @@ import {
   publicCopyPath,
   publicDiscoveryPages,
   publicSectionLocations,
+  publicLlmsArticles,
+  publicLlmsFull,
   publicLocations,
   publicMarkdown,
   languageSitemap,
@@ -200,6 +202,9 @@ async function exportFlow(actor: LeakReader, locale: Locale, probe: LeakProbe, t
 export const KB_LEAK_PATHS: LeakPath[] = [
   { name: 'publicDiscoveryPages', zone: 'public', fetch: () => answer(publicDiscoveryPages) },
   { name: 'publicSectionLocations', zone: 'public', fetch: () => answer(publicSectionLocations) },
+  // План IMP2, решение 9: llms.txt по статьям и llms-full.txt с текстами открытых статей.
+  { name: 'publicLlmsArticles', zone: 'public', fetch: () => answer(publicLlmsArticles) },
+  { name: 'publicLlmsFull', zone: 'public', fetch: () => answer(publicLlmsFull) },
   { name: 'publicLocations article', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicLocations({ kind: 'article', number: probe.articleNumber })) },
   { name: 'publicLocations section', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicLocations({ kind: 'section', number: probe.sectionNumber })) },
   { name: 'publicLocations release', zone: 'public', fetch: (_actor, _locale, probe) => answer(() => publicLocations({ kind: 'release', version: probe.releaseVersion })) },

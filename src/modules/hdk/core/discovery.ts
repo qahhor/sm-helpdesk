@@ -18,6 +18,18 @@ export async function articleLocationsTx(tx: Tx, number?: number): Promise<Disco
   return rows.map(row => ({ key: 'article-' + row.number, locale: row.locale, path: publicArticlePath(row.locale, row.number, row.slug), title: row.title, modified: row.modified }));
 }
 
+/**
+ * Открытые статьи для llms.txt и llms-full.txt (план IMP2, решение 9): те же копии, что в карте сайта (для всех, без
+ * машинного перевода, виды для чтения), с "Коротко" и документом. Видимость задают политики hdk_published посетителя.
+ */
+export async function llmsCopiesTx(tx: Tx) {
+  return tx.select({
+    number: kbPublished.articleNumber, locale: kbPublished.locale, slug: kbPublished.slug, title: kbPublished.title,
+    summary: kbPublished.summary, doc: kbPublished.doc, productVersion: kbPublished.productVersion, publishedOn: kbPublished.publishedOn,
+  }).from(kbPublished).where(and(eq(kbPublished.audience, 'public'), eq(kbPublished.isMachine, false), inArray(kbPublished.type, [...READER_TYPES])))
+    .orderBy(asc(kbPublished.articleNumber), asc(kbPublished.locale));
+}
+
 /** Only named sections with a confirmed public article in this language in their subtree. */
 export async function sectionLocationsTx(tx: Tx, number?: number): Promise<DiscoveryPage[]> {
   const { rows } = await tx.execute<{ number: number; locale: Locale; slug: string; title: string }>(sql`

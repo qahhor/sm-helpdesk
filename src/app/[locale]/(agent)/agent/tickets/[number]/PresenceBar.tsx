@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PresenceEntry } from '@/modules/hdt/api';
 import { ticketStreamUrl, useLive } from '@/ui/realtime/live';
-import { presenceAction, presenceListAction } from './actions';
+import { SETTLE_MS, WORKSPACE_API, workspaceGet, workspacePost } from '@/ui/agent/workspace-requests';
 
 // Кто ещё открыл обращение и кто печатает (FR-AG-12, решение 10). Своя отметка живёт 60 секунд и продлевается раз в
 // 25 секунд и при вводе. Список коллег приходит по сигналу потока "присутствие" (веха C0, ТЗ 19.9: присутствие идёт
-// отдельным лёгким каналом, без опроса); без потока его обновляет запасной опрос раз в 5 секунд.
+// отдельным лёгким каналом, без опроса); без потока его обновляет запасной опрос раз в 5 секунд. Отметка и список идут
+// обычными запросами к /api/agent/presence, а не действиями сервера: не стоят в очереди действий сотрудника (IMP2, 3).
 
 export const TYPING_EVENT = 'hub:agent-typing';
 const TOUCH_MS = 25_000;
@@ -29,7 +30,7 @@ export function PresenceBar({ number, labels, live = false }: { number: number; 
     const touch = () => {
       if (document.visibilityState === 'hidden') return;
       const mode = Date.now() - typedAt.current < TYPING_MS ? 'typing' : 'viewing';
-      presenceAction({ number, mode, ...(mode === 'typing' && replying.current ? { reply: true } : {}) })
+      workspacePost<PresenceEntry[]>(WORKSPACE_API.presence, { number, mode, ...(mode === 'typing' && replying.current ? { reply: true } : {}) })
         .then((list) => alive.current && setPeople(list))
         .catch(() => undefined);
     };
@@ -43,12 +44,14 @@ export function PresenceBar({ number, labels, live = false }: { number: number; 
       window.clearTimeout(idle);
       idle = window.setTimeout(touch, TYPING_MS + 100);
     };
-    touch();
+    // Первая отметка после паузы открытия страницы (SETTLE_MS): не делит сервер с первым действием сотрудника.
+    const first = window.setTimeout(touch, SETTLE_MS);
     const timer = window.setInterval(touch, TOUCH_MS);
     window.addEventListener(TYPING_EVENT, onTyping);
     document.addEventListener('visibilitychange', touch);
     return () => {
       alive.current = false;
+      window.clearTimeout(first);
       window.clearInterval(timer);
       window.clearTimeout(idle);
       window.clearTimeout(clientTimer.current);
@@ -67,7 +70,7 @@ export function PresenceBar({ number, labels, live = false }: { number: number; 
     }
     if (signal === 'changed') setClientTyping(false);
     if (signal !== 'presence' && signal !== 'poll' && signal !== 'resync') return;
-    presenceListAction({ number })
+    workspaceGet<PresenceEntry[]>(`${WORKSPACE_API.presence}?number=${number}`)
       .then((list) => alive.current && setPeople(list))
       .catch(() => undefined);
   });

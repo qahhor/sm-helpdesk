@@ -49,6 +49,8 @@ const MAX_TEXT = TEXT_NODE_MAX;
 const MAX_TABLE_ROWS = 200;
 const MAX_TABLE_COLS = 20;
 const MAX_LIST_DEPTH = 3;
+/** Наибольшая сторона картинки в точках: та же граница, что у hdk_media (ограничение hdk_media_c9). */
+const IMAGE_SIDE_MAX = 100_000;
 
 const blockId = z.string().regex(BLOCK_ID);
 
@@ -99,6 +101,10 @@ const image = z.strictObject({
       .nullable(),
     // Подпись под изображением (KB-37, веха K1): текст на языке документа. У документов этапа 1 её нет.
     caption: z.string().max(CAPTION_MAX).refine((text) => !FORBIDDEN_TEXT_CHARS.test(text)).nullable().optional(),
+    // Размеры файла в точках (план IMP2, решение 8): ставит сервер при сохранении из медиатеки (hdk_media.width,
+    // height), отрисовка выводит их в <img>, чтобы место под картинку было до загрузки. У прежних документов их нет.
+    width: z.int().min(1).max(IMAGE_SIDE_MAX).optional(),
+    height: z.int().min(1).max(IMAGE_SIDE_MAX).optional(),
   }),
 });
 /** Текст без отметок: код и заголовок сворачиваемого блока. */

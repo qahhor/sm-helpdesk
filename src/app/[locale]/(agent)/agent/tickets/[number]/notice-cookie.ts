@@ -5,6 +5,20 @@ export const TICKET_NOTICE_COOKIE = 'hub-ticket-notice';
 
 export type TicketNotice = { done?: string; error?: string; ch?: string; id: string };
 
+/** Итог действия для кнопки в браузере (план IMP2, решение 4): коды cookie и имя взявшего обращение (already_taken). */
+export type TicketActionNotice = TicketNotice & { holder?: string };
+
+/** Значение cookie итога: коды done, error, ch и отметка показа id (имя взявшего в cookie не попадает). */
+export function noticeCookieValue(notice: TicketNotice): string {
+  const params = new URLSearchParams();
+  for (const key of ['done', 'error', 'ch'] as const) {
+    const value = notice[key];
+    if (value) params.set(key, value);
+  }
+  params.set('id', notice.id);
+  return params.toString();
+}
+
 /** Разбор значения cookie: только известные поля, отметка показа обязательна. Неверное значение даёт null. */
 export function parseTicketNotice(raw: string | undefined): TicketNotice | null {
   if (!raw) return null;

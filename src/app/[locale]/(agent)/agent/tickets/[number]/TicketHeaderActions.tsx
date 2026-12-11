@@ -14,6 +14,7 @@ import { RegulationBlock } from './RegulationBlock';
 import { ReturnDialog } from './ReturnDialog';
 import { SnoozeControl } from './SnoozeControl';
 import { primaryTicketAction, statusMenuTransitions } from './ticket-layout';
+import { TicketActionForm } from './TicketActionForm';
 import { TransferDialog } from './TransferDialog';
 
 // Действия в шапке обращения сотрудника (план U1, решение 5; аудит 08.12.2026, Н-01; решение 0300): одна основная
@@ -61,7 +62,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
   );
   // Форма итога одна на странице: в кнопке "Решено" или в меню "Статус" (statusMenuTransitions).
   const resolveForm = transitions.includes('resolved') ? (
-    <form action={statusAction} className="flex flex-col gap-2" data-resolve-form="">
+    <TicketActionForm action={statusAction} className="flex flex-col gap-2" data-resolve-form="">
       {hidden}
       <input type="hidden" name="to" value="resolved" />
       <label htmlFor="ctl-resolution" className={fieldLabel}>
@@ -85,7 +86,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       <SubmitButton className="self-start">
         {t('ticket.header.resolveSubmit')}
       </SubmitButton>
-    </form>
+    </TicketActionForm>
   ) : null;
 
   const playbookScope = playbook
@@ -194,10 +195,11 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
   return (
     <>
       {primary === 'take' && (
-        <form action={takeAction}>
+        // Итог по ответу действия, до перечитывания страницы (план IMP2, решение 4).
+        <TicketActionForm action={takeAction}>
           <input type="hidden" name="number" value={ticket.number} />
           <SubmitButton>{t('ticket.controls.take')}</SubmitButton>
-        </form>
+        </TicketActionForm>
       )}
       {primary === 'resolve' && (
         <DisclosureMenu name="resolve" label={t('ticket.header.resolve')} variant="primary">
@@ -207,7 +209,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
       {menu.length > 0 && (
         <DisclosureMenu name="status" label={t('ticket.controls.status')}>
           {menu.some((to) => to !== 'resolved') && (
-            <form action={statusAction} className="flex flex-col gap-1" aria-label={t('ticket.controls.changeStatus')}>
+            <TicketActionForm action={statusAction} className="flex flex-col gap-1" aria-label={t('ticket.controls.changeStatus')}>
               {hidden}
               {menu
                 .filter((to) => to !== 'resolved')
@@ -217,7 +219,7 @@ export async function TicketHeaderActions({ data, role, canTake, canCall, transi
                   </SubmitButton>
                 ))}
               {menu.includes('closed') && publish}
-            </form>
+            </TicketActionForm>
           )}
           {menu.includes('resolved') && <div className="flex flex-col gap-2 border-t border-border pt-2 first:border-t-0 first:pt-0">{resolveForm}</div>}
         </DisclosureMenu>

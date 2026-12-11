@@ -23,6 +23,15 @@ function namesOf(form: FormData): { ru: string; uz?: string; en?: string } {
   return { ru: text(form, 'name_ru'), ...(uz ? { uz } : {}), ...(en ? { en } : {}) };
 }
 
+/**
+ * Описания раздела на трёх языках (план IMP2, решение 10): поле есть в форме, значит описание передаётся, пустое снимает
+ * его. Формы без полей описания (добавление раздела) описание не трогают.
+ */
+function descriptionsOf(form: FormData): { ru?: string; uz?: string; en?: string } | undefined {
+  const entries = (['ru', 'uz', 'en'] as const).flatMap((lang) => (form.has(`description_${lang}`) ? [[lang, text(form, `description_${lang}`)] as const] : []));
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
 /** Пустое значение поля выбора: верхний уровень или "нет". */
 const nullable = (value: string) => (value === '' ? null : value);
 
@@ -91,12 +100,22 @@ export async function setMemberLevelAction(form: FormData): Promise<void> {
   await run(code, 'memberSaved', () => setMemberLevel(staff, { code, userId: text(form, 'userId'), level }), 'conflict_space', 'members');
 }
 
-/** Новый раздел или новое название раздела. Название, занятое разделом того же родителя: отказ (долг 0193, пункт 9). */
+/**
+ * Новый раздел или новое название и описание раздела. Название, занятое разделом того же родителя: отказ (долг 0193,
+ * пункт 9). Описание до 300 знаков проверяет схема модуля, право управляющего пространством и база.
+ */
 export async function saveSectionAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
   const code = text(form, 'code');
   const sectionId = text(form, 'sectionId');
-  await run(code, 'sectionSaved', () => saveSection(staff, { code, ...(sectionId ? { sectionId } : {}), parentId: nullable(text(form, 'parentId')), names: namesOf(form) }), 'duplicate_section', 'sections');
+  const descriptions = descriptionsOf(form);
+  await run(
+    code,
+    'sectionSaved',
+    () => saveSection(staff, { code, ...(sectionId ? { sectionId } : {}), parentId: nullable(text(form, 'parentId')), names: namesOf(form), ...(descriptions ? { descriptions } : {}) }),
+    'duplicate_section',
+    'sections',
+  );
 }
 
 /** Раздел выше или ниже среди соседей, либо под другого родителя; под родителя с разделом того же названия: отказ. */

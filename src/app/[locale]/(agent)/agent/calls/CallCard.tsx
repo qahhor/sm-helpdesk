@@ -10,7 +10,8 @@ import { Label } from '@/ui/components/label';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Textarea } from '@/ui/components/textarea';
 import { QUEUE_STREAM_URL, useLive } from '@/ui/realtime/live';
-import { type BindState, bindCallAction, callCardAction, type CallCardView } from './actions';
+import { SETTLE_MS, WORKSPACE_API, workspaceGet } from '@/ui/agent/workspace-requests';
+import { type BindState, bindCallAction, type CallCardView } from './actions';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
 
 // Карточка звонка поверх рабочего места (веха C6; ТЗ 19.14, CH-46, CH-47; план C6, решение 5). Появляется у
@@ -61,11 +62,14 @@ function Elapsed({ from }: { from: string }) {
 
 export function CallCard({ labels }: { labels: CallCardLabels }) {
   const [card, setCard] = useState<CallCardView | null>(null);
+  // Обычный запрос, а не действие сервера: чтение карточки не стоит в очереди действий сотрудника (план IMP2, решение 3).
   const load = useCallback(() => {
-    callCardAction().then(setCard, () => undefined);
+    workspaceGet<CallCardView | null>(WORKSPACE_API.callCard).then(setCard, () => undefined);
   }, []);
+  // Первое чтение после паузы открытия страницы (SETTLE_MS); новый звонок приходит сигналом потока сразу.
   useEffect(() => {
-    load();
+    const timer = window.setTimeout(load, SETTLE_MS);
+    return () => window.clearTimeout(timer);
   }, [load]);
   useLive(QUEUE_STREAM_URL, (signal) => {
     if (signal === 'call' || signal === 'resync' || signal === 'poll') load();

@@ -3,7 +3,10 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { cache } from 'react';
 import { getEnv } from '@/env';
-import { sharePreview } from '@/ui/share/open-graph';
+import { articleImageUrl, sharePreview } from '@/ui/share/open-graph';
+import { searchDescription } from '@/ui/share/search-description';
+import { docOutline, TOC_MIN_HEADINGS } from '@/ui/doc/outline';
+import { ArticleToc } from '@/ui/reader/ArticleToc';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSearchKb, publicSectionPath } from '@/modules/hdk/api/public';
@@ -42,7 +45,8 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/a/[re
   const url = absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug));
   return {
     title: t('meta.page', { title: found.title }),
-    ...(found.summary ? { description: found.summary } : {}),
+    // Узбекская копия: описание и вариант старой записью латиницы (IMP2-в, решение 0328).
+    ...(found.summary ? { description: searchDescription(found.locale, found.summary) } : {}),
     alternates: { canonical: url,
       languages: languageLinks(getEnv().HUB_URL, await publicLocations({ kind: 'article', number: found.number })) },
     // Превью ссылки в мессенджерах (план KB1, решение 8): картинку даёт opengraph-image маршрута.
@@ -71,6 +75,10 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
     ...article.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })),
     { name: article.title, url }];
   const languageName = (code: Locale) => t(`languages.${code}`);
+  // Оглавление сбоку от ширины ноутбука при трёх и более h2 (план IMP2, решение 7): те же видимые блоки, что у DocView.
+  const outline = docOutline(article.doc, { hideEmptySections: true });
+  const withToc = outline.filter((item) => item.level === 2).length >= TOC_MIN_HEADINGS;
+  const site = { base, homeUrl: absoluteUrl(base, publicHomePath(locale)), siteName: t('meta.title'), imageUrl: articleImageUrl(base, address) };
   const originalLink = (
     <a href={original} className="font-semibold underline" hrefLang={article.originalLocale}>
       {t('article.original', { language: languageName(article.originalLocale) })}
@@ -80,10 +88,15 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
   return (
     // Одна живая область страницы: итог оценки и комментария (находка U-M1); пометки о языке живыми не являются.
     <LiveStatus>
-      {!article.isMachine && !article.isFallback && <StructuredData nodes={[...articleGraph(article, url), breadcrumbGraph(crumbs)]} />}
+      {!article.isMachine && !article.isFallback && <StructuredData nodes={[...articleGraph(article, url, site), breadcrumbGraph(crumbs)]} />}
       {/* Просмотр считает сервер по сигналу из браузера: страница отдаётся из кеша (веха K8, KB-53). */}
       <ViewBeacon number={article.number} locale={article.locale} />
-      <article className="flex flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
+      {/* С оглавлением тело и колонка оглавления стоят сеткой; оболочка от ширины ноутбука расширяется (data-reader-wide). */}
+      <div
+        data-reader-wide={withToc ? '' : undefined}
+        className={withToc ? 'laptop:grid laptop:grid-cols-[minmax(0,var(--container-client-text))_var(--container-section-nav)] laptop:justify-center laptop:gap-8' : 'contents'}
+      >
+      <article className="flex min-w-0 flex-col gap-4" data-testid="reader-article" data-locale={article.locale} data-fallback={article.isFallback ? 'true' : undefined}>
         <Breadcrumbs
           label={t('breadcrumbs.label')}
           items={[{ label: t('breadcrumbs.home'), href: publicHomePath(locale) }, ...article.crumbs.map((crumb) => ({ label: crumb.name, href: publicSectionPath(locale, crumb.number, crumb.slug) }))]}
@@ -91,7 +104,13 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
         <ArticleHeader
           title={article.title}
           locale={article.locale}
-          meta={[t('article.updated', { date: formatDate(article.publishedOn, locale) }), ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : [])]}
+          meta={[
+            // Дата для поисковиков и AI в <time datetime> (план IMP2, решение 13).
+            <time key="updated" dateTime={article.publishedOn.toISOString()}>
+              {t('article.updated', { date: formatDate(article.publishedOn, locale) })}
+            </time>,
+            ...(article.productVersion ? [t('article.productVersion', { version: article.productVersion })] : []),
+          ]}
           summary={article.summary}
           summaryLabel={t('article.summary')}
           notices={
@@ -114,11 +133,13 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
             </>
           }
         />
-        <Card>
-          <CardContent className="pt-6" lang={article.locale}>
+        {/* Тело статьи (план IMP2, решение 11): ширина по токену текста; на телефоне без рамки и отступов карточки. */}
+        <Card className="max-tablet:border-0 max-tablet:bg-transparent">
+          <CardContent className="pt-6 max-tablet:p-0" lang={article.locale}>
             <DocView
               doc={article.doc}
               hideEmptySections
+              headingLinks={{ label: t('headingLink.copy'), copied: t('headingLink.copied') }}
               labels={{ warning: t('view.warning'), info: t('view.info'), step: (n) => t('view.step', { n }), articleUnavailable: t('view.articleUnavailable'), video: t('view.video'), videoPlay: t('view.videoPlay') }}
               // Страница статьи: политика пускает кадр видео, он загружается только по нажатию читателя (решение 0209).
               videoFrames
@@ -130,15 +151,17 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
         </Card>
         {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. Markdown только в
             <link rel="alternate">, экспорт через кабинет на открытой странице не предлагается (план KB1, решение 10). */}
-        <ArticleActions
-          printHref={publicPrintPath(locale, article.number, article.slug)}
-          printLabel={t('print.link')}
-          markdownHref={publicArticlePath(article.locale, article.number, article.slug) + '.md'}
-        />
+        <div data-testid="reader-actions" className="print:hidden">
+          <ArticleActions
+            printHref={publicPrintPath(locale, article.number, article.slug)}
+            printLabel={t('print.link')}
+            markdownHref={publicArticlePath(article.locale, article.number, article.slug) + '.md'}
+          />
+        </div>
         {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
             язык показанной копии. Комментариев на открытой странице нет (KB-60). После "Нет" и причины: "Не помогло?
             Создать обращение" через вход (план KB1, решение 6). */}
-        <Card>
+        <Card data-testid="reader-feedback" className="print:hidden">
           <CardContent className="pt-6">
             <FeedbackForm
               number={article.number}
@@ -156,7 +179,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
         {/* "Похожие статьи" (макет 18.9; находка U-M8): поиск по заголовку статьи от имени читателя, без новых данных в
           модель; сама статья и статьи из "Ещё в разделе" не повторяются. Ничего не нашлось: блока нет. */}
       {similar.length > 0 && (
-        <section aria-labelledby="reader-similar" className="flex flex-col gap-3" data-testid="reader-similar">
+        <section aria-labelledby="reader-similar" className="flex flex-col gap-3 print:hidden" data-testid="reader-similar">
           <SectionLabel id="reader-similar">{t('article.similar')}</SectionLabel>
           <ArticleList
             testId="reader-similar-list"
@@ -171,7 +194,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
       )}
       {/* "Ещё в разделе" из article.more. */}
         {article.more.length > 0 && (
-          <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
+          <section aria-labelledby="reader-related" className="flex flex-col gap-3 print:hidden" data-testid="reader-related">
             <SectionLabel id="reader-related">{t('article.related')}</SectionLabel>
             <ArticleList
               testId="reader-related-list"
@@ -185,6 +208,8 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           </section>
         )}
       </article>
+      {withToc && <ArticleToc label={t('toc.label')} items={outline} />}
+      </div>
     </LiveStatus>
   );
 }

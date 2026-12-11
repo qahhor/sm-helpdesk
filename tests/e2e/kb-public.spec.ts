@@ -202,6 +202,9 @@ test('fallback language shows the note, canonical and noindex', async ({ page })
   await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
 
   // Переключатель языка: ссылка на тот же номер на другом языке, страница сама находит действующий адрес.
+  // На телефоне языки в меню шапки (план IMP2, решение 13): сначала раскрыть меню.
+  const languageMenu = page.getByTestId('reader-language-menu');
+  if (await languageMenu.isVisible()) await languageMenu.locator('summary').click();
   await page.getByTestId('reader-languages').filter({ visible: true }).locator('a[hreflang="ru"]').click();
   await expect(page).toHaveURL(`/ru/kb/a/${both.ref}`);
 });

@@ -17,11 +17,16 @@ export function fromEditorJson(json: JSONContent): { version: 1; blocks: unknown
   return { version: 1, blocks: empty ? [] : blocks };
 }
 
-/** Пустая подпись изображения не хранится (веха K1): документы этапа 1 остаются как были. */
+/**
+ * Пустая подпись изображения не хранится (веха K1): документы этапа 1 остаются как были. Пустые размеры тоже (план
+ * IMP2, решение 8): их ставит сервер из медиатеки, схема документа пустого значения не принимает.
+ */
 function withoutEmptyCaption(node: JSONContent): JSONContent {
   const out: JSONContent = { ...node };
-  if (node.type === 'image' && node.attrs && (node.attrs.caption === null || node.attrs.caption === '')) {
-    out.attrs = Object.fromEntries(Object.entries(node.attrs).filter(([key]) => key !== 'caption'));
+  if (node.type === 'image' && node.attrs) {
+    const attrs = node.attrs;
+    const empty = (key: string) => (key === 'caption' && (attrs.caption === null || attrs.caption === '')) || ((key === 'width' || key === 'height') && attrs[key] == null);
+    out.attrs = Object.fromEntries(Object.entries(attrs).filter(([key]) => !empty(key)));
   }
   if (node.content) out.content = node.content.map(withoutEmptyCaption);
   return out;

@@ -1,5 +1,6 @@
 import 'server-only';
 import { eq, inArray } from 'drizzle-orm';
+import { cache } from 'react';
 import * as z from 'zod';
 import { type StaffActor, type SystemActor, withActor } from '@/db/with-actor';
 import { enqueue, FRESH_SIGN_IN_SEC, isFresh, isOwnNavigation, type StaffContext, writeAudit, writeSettingTx } from '@/modules/hdc/api';
@@ -124,11 +125,15 @@ export async function saveRecordingSettings(ctx: StaffContext, input: unknown): 
 /** Что показывать сотруднику линии: кнопки прослушивания и расшифровки (при выключенных настройках - ничего, как в C6). */
 export type MediaAccess = { recording: boolean; transcription: boolean; transcriber: boolean };
 
-export async function mediaAccess(ctx: StaffContext): Promise<MediaAccess> {
+/**
+ * Под кешем запроса (React cache, план IMP2, решение 5): макет рабочего места и страница обращения читают одни и те же
+ * настройки записи один раз за запрос. Это настройки портала, не данные клиентов; между запросами кеш не живёт.
+ */
+export const mediaAccess = cache(async (ctx: StaffContext): Promise<MediaAccess> => {
   if (!isLine(ctx)) return { recording: false, transcription: false, transcriber: false };
   const cfg = await recordingConfig();
   return { recording: cfg.recording, transcription: cfg.transcription, transcriber: getTranscriber().enabled };
-}
+});
 
 // --- Прослушивание (ТЗ 19.16) ---
 

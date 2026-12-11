@@ -6249,7 +6249,9 @@
           "depth": "{depth}-daraja",
           "articles": "Maqolalar tartibi ({count})",
           "articlesOf": "Maqolalar tartibi ({count}): {name}",
-          "untitled": "Nomsiz bõlim"
+          "untitled": "Nomsiz bõlim",
+          "descriptionIn": "Tavsif: {language}",
+          "descriptionHint": "300 belgigaça bõlim tavsifi oçiq yordamda bõlim nomi ostida va qidiruv tizimlari natijalarida kõrinadi. Bõş maydon tavsifni olib taşlaydi."
         },
         "order": {
           "title": "Maqolalar tartibi",
@@ -8801,6 +8803,13 @@
       "phoneLabel": "Qõllab-quvvatlaş telefoni",
       "phone": "+998 71 203-03-05",
       "site": "smartup24.com"
+    },
+    "toc": {
+      "label": "Mundarija"
+    },
+    "headingLink": {
+      "copy": "Havolani nusxalaş",
+      "copied": "Bõlim havolasi nusxalandi"
     }
   },
   "kbFeedback": {

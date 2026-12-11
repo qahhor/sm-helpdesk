@@ -9,6 +9,8 @@ import { createClientTicket } from './helpers/tickets';
 // замера 30 сообщений. Каждый показатель меряется 20 раз, в журнал идут медиана и 95-й перцентиль строкой "PERF".
 
 const RUNS = 20;
+/** Сколько действий замеряется ещё раз после паузы 2,5 секунды на открытой странице (план IMP2, решение 1). */
+const SETTLED_RUNS = 10;
 const VOLUME = 2500;
 const main = (page: Page) => page.getByRole('main');
 
@@ -106,27 +108,93 @@ test('замер: очередь, переход в обращение, загр
 
   // Действие на странице обращения: "Взять себе" до сообщения об итоге (итог без перехода, решение 0321).
   const actions: number[] = [];
-  // Ответ действия сервера по частям (план IMP2): до первых байтов ответа POST и до его конца (ответ несёт и итог
-  // действия, и перерисованную страницу, refresh в action-location.ts).
+  // Ответ действия сервера по частям (план IMP2): до первых байтов ответа POST и до его конца. С решения 4 ответ несёт
+  // только коды итога, страницу браузер перечитывает следующим запросом (TicketActionForm).
   const actionFirstByte: number[] = [];
   const actionDone: number[] = [];
   const free = await dbRows<{ number: number }>(
     `select number from hdt_tickets where title like 'PERF-VOL %' and status = 'new' and assignee_id is null order by number desc limit $1`,
-    [RUNS],
+    [RUNS + SETTLED_RUNS],
   );
-  for (const row of free) {
+  // Точные отметки в самой странице (план IMP2, решение 1): опрос expect идёт шагами по 0,5 с и огрубляет время
+  // итога. Нажатие, ответ действия (Resource Timing), смена исполнителя в шапке и появление итога отмечаются в
+  // браузере одними часами; запросы после нажатия и долгие задачи главного потока пишутся строкой PERF-RUN.
+  const exact: number[] = [];
+  const exactResponse: number[] = [];
+  const exactHeader: number[] = [];
+  // Те же действия после паузы: страница открыта и служебные запросы прошли, сервер свободен (сравнение в одном прогоне).
+  const exactSettled: number[] = [];
+  const responseSettled: number[] = [];
+  for (const [index, row] of free.entries()) {
+    const settled = index >= RUNS;
     await page.goto(`/ru/agent/tickets/SUP-${row.number}`);
     const take = main(page).getByRole('button', { name: 'Взять себе' });
     await expect(take).toBeVisible();
+    if (settled) await page.waitForTimeout(2500);
+    // Нажатие сразу после показа кнопки, как раньше: служебные действия открытия страницы (присутствие, просмотр,
+    // активность, непрочитанные) ещё могут идти, и задержка начала POST в строке PERF-RUN показывает их очередь.
+    await page.evaluate(() => {
+      const w = window as unknown as { __act: { click: number; status: number; header: number; long: number[][] } };
+      w.__act = { click: 0, status: 0, header: 0, long: [] };
+      const header = () => document.querySelector('[data-assignee]')?.textContent ?? '';
+      const before = header();
+      new MutationObserver(() => {
+        const a = w.__act;
+        if (!a.click) return;
+        if (!a.header && header() !== before) a.header = performance.now();
+        if (!a.status && [...document.querySelectorAll('[role=status]')].some((e) => e.textContent?.includes('Обращение у вас'))) a.status = performance.now();
+      }).observe(document.body, { subtree: true, childList: true, characterData: true });
+      document.addEventListener('click', () => (w.__act.click = performance.now()), { capture: true, once: true });
+      try {
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) w.__act.long.push([Math.round(e.startTime), Math.round(e.duration)]);
+        }).observe({ type: 'longtask' });
+      } catch {
+        // Без longtask замер всё равно идёт.
+      }
+    });
     const posted = page.waitForResponse((r) => r.request().method() === 'POST' && /\/agent\/tickets\/SUP-\d+/.test(r.url()));
     const t0 = Date.now();
     await take.click();
     const response = await posted;
-    actionFirstByte.push(Date.now() - t0);
+    if (!settled) actionFirstByte.push(Date.now() - t0);
     await response.finished();
-    actionDone.push(Date.now() - t0);
+    if (!settled) actionDone.push(Date.now() - t0);
     await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible({ timeout: 15_000 });
-    actions.push(Date.now() - t0);
+    if (!settled) actions.push(Date.now() - t0);
+    // Перечитанная страница (шапка с новым исполнителем) приходит после раннего итога (план IMP2, решение 4).
+    await page
+      .waitForFunction(() => ((window as unknown as { __act?: { header: number } }).__act?.header ?? 0) > 0, null, { timeout: 15_000 })
+      .catch(() => undefined);
+    const run = await page.evaluate(() => {
+      const a = (window as unknown as { __act?: { click: number; status: number; header: number; long: number[][] } }).__act;
+      if (!a) return null;
+      const rel = (v: number) => Math.round(v - a.click);
+      const requests = performance
+        .getEntriesByType('resource')
+        .filter((e) => (e as PerformanceResourceTiming).responseEnd >= a.click)
+        .map((e) => {
+          const r = e as PerformanceResourceTiming;
+          return { name: r.name.replace(location.origin, '').slice(0, 60), type: r.initiatorType, start: rel(r.startTime), ttfb: rel(r.responseStart), end: rel(r.responseEnd) };
+        });
+      return { status: rel(a.status), header: a.header ? rel(a.header) : -1, requests, long: a.long.filter(([s]) => s >= a.click).map(([s, d]) => `${rel(s!)}+${d}`) };
+    });
+    if (!run) {
+      console.log(`PERF-RUN ${index}: страница загружена заново (действие ушло обычной формой до готовности скриптов)`);
+      continue;
+    }
+    // Первый запрос к странице после нажатия - само действие (POST); за ним перечитывание страницы (план IMP2, решение 4).
+    const post = run.requests.find((r) => r.type === 'fetch' && r.start >= 0 && /\/agent\/tickets\/SUP-/.test(r.name));
+    if (settled) {
+      exactSettled.push(run.status);
+      if (post) responseSettled.push(post.end);
+    } else {
+      exact.push(run.status);
+      if (run.header >= 0) exactHeader.push(run.header);
+      if (post) exactResponse.push(post.end);
+    }
+    const shown = run.requests.filter((r) => !r.name.includes('_rsc') && !r.name.includes('/organizations/')).map((r) => `${r.name.split('?')[0]} ${r.start}..${r.ttfb}..${r.end}`);
+    console.log(`PERF-RUN ${index}${settled ? ' (после паузы)' : ''}: итог ${run.status}, долгие задачи [${run.long.join(' ')}], запросы ${shown.join('; ')}`);
   }
 
   const lines = [
@@ -139,6 +207,11 @@ test('замер: очередь, переход в обращение, загр
     stats('действие "Взять себе": первые байты ответа', actionFirstByte),
     stats('действие "Взять себе": ответ целиком', actionDone),
     stats('действие "Взять себе": до итога', actions),
+    stats('действие "Взять себе": ответ (в браузере)', exactResponse),
+    stats('действие "Взять себе": шапка после перечитывания (в браузере)', exactHeader),
+    stats('действие "Взять себе": до итога (в браузере)', exact),
+    stats('действие "Взять себе" после паузы 2,5 с: ответ (в браузере)', responseSettled),
+    stats('действие "Взять себе" после паузы 2,5 с: до итога (в браузере)', exactSettled),
   ];
   console.log(lines.join('\n'));
   const [{ total }] = await dbRows<{ total: string }>(`select count(*) as total from hdt_tickets`);

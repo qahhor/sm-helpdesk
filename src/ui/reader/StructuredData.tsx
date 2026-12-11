@@ -1,3 +1,4 @@
+import { toLegacyUzLatin } from '@/lib/uz-latin';
 import type { ReaderArticle } from '@/modules/hdk/api/public';
 
 type SchemaNode = Record<string, unknown>;
@@ -32,10 +33,49 @@ function faqQuestions(blocks: ArticleBlocks) {
   return questions;
 }
 
-export function articleGraph(article: Pick<ReaderArticle, 'type' | 'title' | 'summary' | 'locale' | 'publishedOn' | 'productVersion' | 'doc'>, url: string): SchemaNode[] {
-  const nodes: SchemaNode[] = [{ '@type': 'TechArticle', url, headline: article.title, inLanguage: article.locale,
+/** Сайт компании Smartup: адрес издателя (подвал справки ведёт туда же). */
+export const SMARTUP_SITE = 'https://smartup24.com';
+/** Логотип из пакета бренда для светлого фона (копия docs/brand/logo в public/brand/logo, раздел 8.13 ТЗ). */
+const LOGO_PATH = '/brand/logo/smartup-logo-light-bg.png';
+
+const trimBase = (base: string) => base.replace(/\/+$/, '');
+
+/** Издатель и автор справки: компания Smartup с логотипом (план IMP2, решение 6; находка P2-8 оценки 11.12.2026). */
+export function organizationNode(base: string): SchemaNode {
+  return { '@type': 'Organization', '@id': SMARTUP_SITE + '/#organization', name: 'Smartup', url: SMARTUP_SITE,
+    logo: { '@type': 'ImageObject', url: trimBase(base) + LOGO_PATH } };
+}
+
+/**
+ * Узбекская страница (решение 0328, IMP2-в; вариант А вопроса 1 плана IMP2): название старой записью латиницы
+ * (toLegacyUzLatin, то же преобразование, что у поиска портала), если запись меняет текст. Видимый текст прежний.
+ */
+function legacyName(locale: string, name: string): SchemaNode {
+  if (locale !== 'uz') return {};
+  const legacy = toLegacyUzLatin(name);
+  return legacy !== name ? { alternateName: legacy } : {};
+}
+
+/** Сведения сайта для статьи: адрес портала, главная справки, её название и адрес картинки превью статьи. */
+export type ArticleSite = { base: string; homeUrl: string; siteName: string; imageUrl: string };
+
+const websiteRef = (homeUrl: string, name: string): SchemaNode => ({ '@type': 'WebSite', '@id': homeUrl + '#website', name, url: homeUrl });
+
+export function articleGraph(
+  article: Pick<ReaderArticle, 'type' | 'title' | 'summary' | 'locale' | 'publishedOn' | 'productVersion' | 'doc'> & { firstPublishedOn?: Date },
+  url: string,
+  site?: ArticleSite,
+): SchemaNode[] {
+  // План IMP2, решение 6: автор и издатель, дата первой публикации копии, страница, картинка превью и сайт справки:
+  // по ним AI-ответы и поисковики называют источник.
+  const attribution: SchemaNode = site
+    ? { author: organizationNode(site.base), publisher: organizationNode(site.base), mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+        image: site.imageUrl, isPartOf: websiteRef(site.homeUrl, site.siteName) }
+    : {};
+  const nodes: SchemaNode[] = [{ '@type': 'TechArticle', url, headline: article.title, ...legacyName(article.locale, article.title), inLanguage: article.locale,
+    ...(article.firstPublishedOn ? { datePublished: article.firstPublishedOn.toISOString() } : {}),
     dateModified: article.publishedOn.toISOString(), ...(article.summary ? { description: article.summary } : {}),
-    ...(article.productVersion ? { version: article.productVersion } : {}) }];
+    ...(article.productVersion ? { version: article.productVersion } : {}), ...attribution }];
   const steps = article.doc.blocks.flatMap(block => {
     if (block.type === 'step') return [visibleText(block)];
     return block.type === 'details' ? block.content.filter(child => child.type === 'step').map(visibleText) : [];
@@ -59,8 +99,22 @@ export function breadcrumbGraph(items: { name: string; url: string }[]): SchemaN
 }
 
 /** Раздел справки (веха KA, решение 6 плана): страница-подборка с названием и адресом. */
-export function sectionGraph(section: { name: string; url: string }): SchemaNode {
-  return { '@type': 'CollectionPage', name: section.name, url: section.url };
+export function sectionGraph(section: { name: string; url: string; locale?: string; description?: string | null }): SchemaNode {
+  return { '@type': 'CollectionPage', name: section.name, ...legacyName(section.locale ?? '', section.name), url: section.url,
+    ...(section.description ? { description: section.description } : {}) };
+}
+
+/**
+ * Главная справки (план IMP2, решение 6): компания Smartup и сайт справки с поиском (SearchAction): поисковик может
+ * показать строку поиска справки прямо в выдаче. Поиск это страница /{язык}/kb/search?q=.
+ */
+export function homeGraph(input: { base: string; homeUrl: string; siteName: string; locale: string; searchUrl: string }): SchemaNode[] {
+  return [
+    organizationNode(input.base),
+    { ...websiteRef(input.homeUrl, input.siteName), ...legacyName(input.locale, input.siteName), inLanguage: input.locale,
+      publisher: { '@id': SMARTUP_SITE + '/#organization' },
+      potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: input.searchUrl + '?q={search_term_string}' }, 'query-input': 'required name=search_term_string' } },
+  ];
 }
 
 /** Релиз (веха KA, решение 6 плана): техническая статья с версией продукта и датой выхода. */

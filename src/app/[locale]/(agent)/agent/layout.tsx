@@ -1,8 +1,9 @@
 import { getLocale, getTranslations } from 'next-intl/server';
-import { signOutStaffAction, staffActivityAction } from '@/app/[locale]/session-actions';
+import { signOutStaffAction } from '@/app/[locale]/session-actions';
 import { knowledgeNavRights } from '@/modules/hdk/api/levels';
 import { unreadCount } from '@/modules/hdn/api/notifications';
 import { mediaAccess } from '@/modules/hdh/api/recordings';
+import { WORKSPACE_API } from '@/ui/agent/workspace-requests';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 import { ErrorTextsProvider } from '@/ui/errors/ErrorScreen';
 import { AgentShell } from '@/ui/shell/agent/AgentShell';
@@ -11,7 +12,6 @@ import { NotificationBell } from '@/ui/shell/NotificationBell';
 import { UserMenu } from '@/ui/shell/UserMenu';
 import { bellLabels } from '../../notifications-view';
 import { CallCard } from './calls/CallCard';
-import { staffUnreadAction } from './notifications/actions';
 
 // Все страницы рабочего места идут в общей оболочке и только для сотрудников (FR-ID-09).
 // Раскладка при переходе между страницами не перерисовывается, поэтому каждая страница
@@ -74,7 +74,7 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
       role={staff.actor.staffRole}
       kbManager={nav.manager}
       kbCandidates={nav.candidates}
-      bell={<NotificationBell href="/agent/notifications" initialCount={unread} labels={bell} refresh={staffUnreadAction} />}
+      bell={<NotificationBell href="/agent/notifications" initialCount={unread} labels={bell} refresh={WORKSPACE_API.unread} />}
       userMenu={
         <UserMenu
           name={staff.user.name}
@@ -85,8 +85,10 @@ export default async function AgentLayout({ children }: LayoutProps<'/[locale]/a
         />
       }
     >
-      {/* Срок бездействия 30 минут: отметку шлют только действия человека (план M9, решение 8). */}
-      <StaffActivity touch={staffActivityAction} />
+      {/* Срок бездействия 30 минут: отметку шлют только действия человека (план M9, решение 8). Служебные запросы
+          оболочки (активность, непрочитанные, карточка звонка) идут обычными запросами к /api/agent/*, а не действиями
+          сервера: не стоят в очереди действий сотрудника (план IMP2, решение 3). */}
+      <StaffActivity />
       {/* Карточка звонка (веха C6, CH-46): у сотрудников линий, чей внутренний номер звонит. */}
       {lines && callLabels && <CallCard labels={{ ...callLabels, ...callMedia }} />}
       {/* Экран ошибки рабочего места ведёт сотрудника в рабочее место, а не в кабинет клиента (проверка интерфейса, U6). */}

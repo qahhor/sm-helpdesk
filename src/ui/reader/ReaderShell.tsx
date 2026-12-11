@@ -1,3 +1,4 @@
+import { Globe } from 'lucide-react';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
@@ -13,8 +14,8 @@ import { SearchSlot } from './SearchSlot';
 
 /**
  * Оболочка открытой справки /{язык}/kb (веха K3, задача Б1; ТЗ 18.9, главная и статья; решения 12 и 14 плана K3).
- * Сначала телефон: шапка 52 px с логотипом и названием "Справка", входом и темой; выбор языка на телефоне строкой под
- * шапкой, от планшета в шапке. Сессию оболочка не читает и кук не ставит: имя вошедшего подставляет браузер
+ * Сначала телефон: шапка 52 px с логотипом и названием "Справка", входом и темой; выбор языка на телефоне в меню шапки
+ * (кнопка с глобусом, план IMP2, решение 13; находка P3-22), от планшета ссылками в шапке. Сессию оболочка не читает и кук не ставит: имя вошедшего подставляет браузер
  * (AccountLink), язык меняют три ссылки (LanguageLinks), тему хранит браузер.
  *
  * search: место строки поиска в шапке (SearchSlot). K3 его не заполняет; K4 передаёт сюда свою строку из макета
@@ -23,6 +24,10 @@ import { SearchSlot } from './SearchSlot';
  *
  * Подвал (ReaderFooter) на всех страницах: "Не нашли ответ?" прячется там, где блок уже в теле, контакты, политика и
  * релизы остаются (план KB1, решение 10).
+ *
+ * Ширина (план IMP2, решения 7 и 11): тело по токену ширины текста клиента (--container-client-text); страница с
+ * оглавлением сбоку помечает свой блок data-reader-wide, и от ширины ноутбука тело расширяется до --container-client.
+ * Поле поиска в шапке не шире текста. Печать (решение 13): шапка и подвал на бумагу не выходят.
  */
 export async function ReaderShell({ children, search }: { children: ReactNode; search?: ReactNode }) {
   const t = await getTranslations();
@@ -34,22 +39,30 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
       <a href="#main" className="sr-only z-50 rounded-control bg-card px-4 py-3 font-semibold text-link focus:not-sr-only focus:fixed focus:start-2 focus:top-2">
         {t('common.skipToContent')}
       </a>
-      <header className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2 bg-header px-4 text-header-foreground">
+      <header className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2 bg-header px-4 text-header-foreground print:hidden">
         <ReaderLink href={`/${locale}/kb`} className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Logo onDark />
           <span className="truncate text-lg font-semibold">{t('kbReader.brand')}</span>
         </ReaderLink>
-        <SearchSlot className="order-last basis-full pb-2 tablet:order-none tablet:flex-1 tablet:basis-0 tablet:px-2 tablet:pb-0 group-has-[[data-home-search]]/reader:hidden">{search}</SearchSlot>
+        <SearchSlot className="order-last basis-full pb-2 tablet:order-none tablet:max-w-client-text tablet:flex-1 tablet:basis-0 tablet:px-2 tablet:pb-0 group-has-[[data-home-search]]/reader:hidden">{search}</SearchSlot>
         <div className="ms-auto flex shrink-0 items-center">
           <LanguageLinks locale={locale} names={names} label={languageLabel} className="max-tablet:hidden" />
+          {/* Телефон: язык в меню шапки, а не отдельной полосой под ней. Раскрытие и закрытие даёт браузер (details). */}
+          <details className="relative tablet:hidden" data-testid="reader-language-menu">
+            <summary className="inline-flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center gap-1 rounded-control px-2 text-sm font-semibold uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              <Globe className="size-5" aria-hidden />
+              <span aria-hidden="true">{locale}</span>
+              <span className="sr-only">{languageLabel}</span>
+            </summary>
+            <div className="absolute end-0 top-full z-50 rounded-control border border-border bg-popover p-1 text-popover-foreground shadow-card">
+              <LanguageLinks locale={locale} names={names} label={languageLabel} vertical />
+            </div>
+          </details>
           <ThemeSwitch labels={{ label: t('common.theme.label'), light: t('common.theme.light'), dark: t('common.theme.dark'), system: t('common.theme.system') }} />
           <AccountLink labels={{ signIn: t('kbReader.account.signIn'), cabinet: t('kbReader.account.cabinet'), workplace: t('kbReader.account.workplace') }} />
         </div>
       </header>
-      <div className="flex justify-end border-b border-border bg-card px-2 tablet:hidden">
-        <LanguageLinks locale={locale} names={names} label={languageLabel} />
-      </div>
-      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
+      <main id="main" className="mx-auto flex w-full max-w-client-text flex-1 flex-col gap-6 px-4 py-6 laptop:has-[[data-reader-wide]]:max-w-client">
         {children}
       </main>
       {/* Страница со своим блоком "Создать обращение" (поиск с вопросом, "не найдено", главная) помечает его data-own-ask:

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { bindCall, callFromTicket, isHdhError, myCallCard } from '@/modules/hdh/api/calls';
+import { bindCall, callFromTicket, isHdhError } from '@/modules/hdh/api/calls';
 import { requireStaffActor } from '@/modules/hdu/api';
 
 // Телефония в рабочем месте (веха C6; ТЗ 19.14 "Карточка входящего звонка", CH-46, CH-47, CH-51; решение 0271).
@@ -10,41 +10,8 @@ import { requireStaffActor } from '@/modules/hdu/api';
 
 const LINE = { roles: ['agent_l1', 'agent_l2', 'care', 'admin'] as ('agent_l1' | 'agent_l2' | 'care' | 'admin')[] };
 
-export type CallCardView = {
-  callId: string;
-  status: 'ringing' | 'answered' | 'missed' | 'ended';
-  direction: 'in' | 'out';
-  number: string | null;
-  startedOn: string;
-  answeredOn: string | null;
-  durationS: number | null;
-  hint: { name: string; orgName: string } | null;
-  tickets: { number: number; title: string }[];
-  ticketNumber: number | null;
-  outcome: 'ticket' | 'not_client' | null;
-  needsSummary: boolean;
-};
-
-/** Звонок на внутреннем номере сотрудника или завершённый и не разобранный. Нет: null. */
-export async function callCardAction(): Promise<CallCardView | null> {
-  const staff = await requireStaffActor(LINE);
-  const card = await myCallCard(staff);
-  if (!card) return null;
-  return {
-    callId: card.callId,
-    status: card.status,
-    direction: card.direction,
-    number: card.number,
-    startedOn: card.startedOn.toISOString(),
-    answeredOn: card.answeredOn?.toISOString() ?? null,
-    durationS: card.durationS,
-    hint: card.hint ? { name: card.hint.name, orgName: card.hint.orgName } : null,
-    tickets: card.tickets.map((t) => ({ number: t.number, title: t.title })),
-    ticketNumber: card.ticketNumber,
-    outcome: card.outcome,
-    needsSummary: card.needsSummary,
-  };
-}
+// Карточка звонка читается обычным запросом GET /api/agent/call-card, а не действием сервера (план IMP2, решение 3).
+export type { CallCardView } from '@/modules/hdh/api/call-card-http';
 
 export type BindState = { done?: true; error?: string } | null;
 

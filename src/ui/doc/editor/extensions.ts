@@ -107,6 +107,10 @@ function createImage(imageSrc: ImageSrcResolver | undefined) {
           parseHTML: (element) => element.getAttribute('data-caption')?.slice(0, CAPTION_MAX) ?? null,
           renderHTML: (attributes) => (typeof attributes.caption === 'string' && attributes.caption !== '' ? { 'data-caption': attributes.caption } : {}),
         },
+        // Размеры файла (план IMP2, решение 8): ставит сервер при сохранении, редактор только хранит их в документе.
+        // В разметку редактора не выводятся: картинка в редакторе по-прежнему подстраивается под ширину.
+        width: { default: null, rendered: false },
+        height: { default: null, rendered: false },
       };
     },
     parseHTML() {

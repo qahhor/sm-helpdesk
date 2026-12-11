@@ -12,7 +12,9 @@ import { SectionGrid } from '@/ui/reader/SectionGrid';
 import { VisitorAsk } from '@/ui/reader/VisitorAsk';
 import { getEnv } from '@/env';
 import { sharePreview } from '@/ui/share/open-graph';
-import { absoluteUrl, indexHomes, languageLinks, publicHomePath } from '@/modules/hdk/api/public';
+import { searchDescription } from '@/ui/share/search-description';
+import { homeGraph, StructuredData } from '@/ui/reader/StructuredData';
+import { absoluteUrl, indexHomes, languageLinks, publicHomePath, publicSearchPath } from '@/modules/hdk/api/public';
 import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 /** Выпусков в блоке "Что нового" (макет 18.9). */
@@ -25,7 +27,8 @@ export async function generateMetadata() {
   const t = await getTranslations('kbReader');
   const url = absoluteUrl(base, publicHomePath(locale));
   // Превью ссылки в мессенджерах (план KB1, решение 8): картинку даёт opengraph-image маршрута.
-  return { description: t('home.lead'), alternates: { canonical: url, languages: languageLinks(base, indexHomes().filter(page => page.key === 'help')) },
+  // Узбекская главная: описание и вариант старой записью латиницы (IMP2-в, решение 0328).
+  return { description: searchDescription(locale, t('home.lead')), alternates: { canonical: url, languages: languageLinks(base, indexHomes().filter(page => page.key === 'help')) },
     ...sharePreview({ type: 'website', title: t('meta.title'), description: t('home.lead'), url, locale, siteName: t('meta.title') }) };
 }
 
@@ -41,8 +44,13 @@ export default async function KbHomePage() {
   const [home, popular, published] = await Promise.all([publicHome({ locale }), publicPopular({ locale }), publicReleases({ locale })]);
   const spaces = home.spaces.filter((space) => space.sections.length > 0);
   const latest = published.slice(0, RELEASES_ON_HOME);
+  const base = getEnv().HUB_URL;
   return (
     <>
+      {/* Компания Smartup и сайт справки с поиском для поисковиков и AI (план IMP2, решение 6). */}
+      <StructuredData
+        nodes={homeGraph({ base, homeUrl: absoluteUrl(base, publicHomePath(locale)), siteName: t('meta.title'), locale, searchUrl: absoluteUrl(base, publicSearchPath(locale)) })}
+      />
       <section className="flex flex-col gap-3" data-testid="reader-hero" data-home-search="">
         <PageTitle className="wrap-anywhere">{t('home.title')}</PageTitle>
         <p className="text-secondary-foreground">{t('home.lead')}</p>

@@ -1,10 +1,11 @@
 'use client';
 
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
-import { SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
+import { SECTION_DESCRIPTION_MAX, SPACE_NAME_MAX } from '@/modules/hdk/api/constants';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
+import { Textarea } from '@/ui/components/textarea';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { moveSectionAction, saveSectionAction } from '../actions';
 import type { Names } from '../names';
@@ -18,7 +19,15 @@ import { parentsFor, type TreeItem } from './section-tree';
 const LANGS = ['ru', 'uz', 'en'] as const;
 
 export type TreeOption = TreeItem & { path: string };
-export type SectionTreeLabels = { root: string; rename: string; move: string; nameIn: Record<(typeof LANGS)[number], string> };
+export type SectionTreeLabels = {
+  root: string;
+  rename: string;
+  move: string;
+  nameIn: Record<(typeof LANGS)[number], string>;
+  /** Описание раздела по языкам (план IMP2, решение 10): под названием в открытой справке и в описании для поисковиков. */
+  descriptionIn: Record<(typeof LANGS)[number], string>;
+  descriptionHint: string;
+};
 
 const SectionTreeContext = createContext<{ code: string; items: TreeOption[]; labels: SectionTreeLabels } | null>(null);
 
@@ -28,7 +37,21 @@ export function SectionTreeProvider({ code, items, labels, children }: { code: s
   return <SectionTreeContext value={value}>{children}</SectionTreeContext>;
 }
 
-export function SectionEditPanel({ sectionId, parentId, names, summary, parentLabel }: { sectionId: string; parentId: string | null; names: Names; summary: string; parentLabel: string }) {
+export function SectionEditPanel({
+  sectionId,
+  parentId,
+  names,
+  descriptions,
+  summary,
+  parentLabel,
+}: {
+  sectionId: string;
+  parentId: string | null;
+  names: Names;
+  descriptions: Names;
+  summary: string;
+  parentLabel: string;
+}) {
   const tree = useContext(SectionTreeContext);
   const [open, setOpen] = useState(false);
   if (!tree) return null;
@@ -58,6 +81,24 @@ export function SectionEditPanel({ sectionId, parentId, names, summary, parentLa
                   maxLength={SPACE_NAME_MAX}
                   autoComplete="off"
                   lang={lang}
+                />
+              </div>
+            ))}
+            {/* Описание раздела (план IMP2, решение 10): пустое поле снимает описание языка. */}
+            <p id={`description-hint-${sectionId}`} className="basis-full text-sm text-secondary-foreground">
+              {labels.descriptionHint}
+            </p>
+            {LANGS.map((lang) => (
+              <div key={`description-${lang}`} className="flex min-w-0 basis-full flex-col gap-1">
+                <Label htmlFor={`description-${sectionId}-${lang}`}>{labels.descriptionIn[lang]}</Label>
+                <Textarea
+                  id={`description-${sectionId}-${lang}`}
+                  name={`description_${lang}`}
+                  defaultValue={descriptions[lang] ?? ''}
+                  maxLength={SECTION_DESCRIPTION_MAX}
+                  rows={2}
+                  lang={lang}
+                  aria-describedby={`description-hint-${sectionId}`}
                 />
               </div>
             ))}

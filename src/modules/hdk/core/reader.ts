@@ -46,6 +46,8 @@ export type ReaderSection = {
   /** Действующий slug раздела на языке страницы: адрес с другим slug перенаправляется на него. */
   slug: string;
   name: string;
+  /** Описание раздела на языке его названия (план IMP2, решение 10); нет: null. */
+  description: string | null;
   /** От пространства к родителю раздела, без самого раздела. */
   crumbs: ReaderCrumb[];
   children: ReaderSectionCard[];
@@ -77,6 +79,8 @@ export type ReaderArticle = {
   isMachine: boolean;
   isOutdated: boolean;
   publishedOn: Date;
+  /** Первая публикация копии этого языка (строка hdk_published создана): datePublished разметки (план IMP2, решение 6). */
+  firstPublishedOn: Date;
   /** От пространства к разделу статьи; у статьи без раздела пусто. */
   crumbs: ReaderCrumb[];
   /** "Ещё в разделе": место related страницы статьи, K4 заменит источник на похожие статьи. */
@@ -165,7 +169,7 @@ function textFor<T>(texts: Partial<Record<Locale, T>>, locale: Locale): T | unde
   return texts[locale] ?? texts.ru ?? texts.uz ?? texts.en;
 }
 
-type SectionNode = { sectionId: string; spaceId: string; parentId: string | null; number: number; name: string; slug: string; titleLocale: Locale; own: number; total: number };
+type SectionNode = { sectionId: string; spaceId: string; parentId: string | null; number: number; name: string; slug: string; description: string | null; titleLocale: Locale; own: number; total: number };
 type SpaceNode = { spaceId: string; code: string; name: string; description: string; total: number };
 type Tree = { spaces: SpaceNode[]; sections: Map<string, SectionNode>; childrenOf(spaceId: string, parentId: string | null): SectionNode[] };
 
@@ -202,7 +206,13 @@ async function treeTx(tx: Tx, locale: Locale, onlySpaceId?: string): Promise<Tre
     sectionRows.length === 0
       ? []
       : await tx
-          .select({ sectionId: kbSectionTranslations.sectionId, locale: kbSectionTranslations.locale, name: kbSectionTranslations.name, slug: kbSectionTranslations.slug })
+          .select({
+            sectionId: kbSectionTranslations.sectionId,
+            locale: kbSectionTranslations.locale,
+            name: kbSectionTranslations.name,
+            slug: kbSectionTranslations.slug,
+            description: kbSectionTranslations.description,
+          })
           .from(kbSectionTranslations)
           .where(
             inArray(
@@ -217,7 +227,7 @@ async function treeTx(tx: Tx, locale: Locale, onlySpaceId?: string): Promise<Tre
     ownBySection.set(copy.sectionKey, (ownBySection.get(copy.sectionKey) ?? 0) + 1);
     totalBySpace.set(copy.spaceId, (totalBySpace.get(copy.spaceId) ?? 0) + 1);
   }
-  const namesBySection = new Map<string, Partial<Record<Locale, { name: string; slug: string; locale: Locale }>>>();
+  const namesBySection = new Map<string, Partial<Record<Locale, { name: string; slug: string; description: string | null; locale: Locale }>>>();
   for (const text of sectionTexts) namesBySection.set(text.sectionId, { ...namesBySection.get(text.sectionId), [text.locale]: text });
   const sections = new Map<string, SectionNode>();
   const children = new Map<string, SectionNode[]>();
@@ -226,7 +236,7 @@ async function treeTx(tx: Tx, locale: Locale, onlySpaceId?: string): Promise<Tre
     const text = textFor(namesBySection.get(row.sectionId) ?? {}, locale);
     // Раздел без названия читателю не показывается: адреса у него нет.
     if (!text) continue;
-    const node: SectionNode = { ...row, name: text.name, slug: text.slug, titleLocale: text.locale, own: ownBySection.get(row.sectionId) ?? 0, total: 0 };
+    const node: SectionNode = { ...row, name: text.name, slug: text.slug, description: text.description, titleLocale: text.locale, own: ownBySection.get(row.sectionId) ?? 0, total: 0 };
     sections.set(row.sectionId, node);
     children.set(key(row.spaceId, row.parentId), [...(children.get(key(row.spaceId, row.parentId)) ?? []), node]);
   }
@@ -285,6 +295,7 @@ export async function sectionByNumberTx(tx: Tx, number: number, locale: Locale):
     number: node.number,
     slug: node.slug,
     name: node.name,
+    description: node.description,
     crumbs: pathTo(tree, node.sectionId).slice(0, -1).map(crumbOf),
     children: sectionCards(tree.childrenOf(node.spaceId, node.sectionId)),
     articles: (await cardsTx(tx, inSection(node.sectionId, node.spaceId), locale)).map(toCard),
@@ -331,6 +342,7 @@ export async function articleByNumberTx(tx: Tx, number: number, locales: readonl
     isMachine: row.isMachine,
     isOutdated: row.isOutdated,
     publishedOn: row.publishedOn,
+    firstPublishedOn: row.createdOn,
     crumbs: row.sectionId ? pathTo(tree, row.sectionId).map(crumbOf) : [],
     more: await moreOfTx(tx, row, row.articleId, pageLocale, MORE_LIMIT),
     space: { code: space.code, name: space.name },

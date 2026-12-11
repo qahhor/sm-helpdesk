@@ -1,8 +1,9 @@
 // Контраст текста и фона по WCAG 2.2: не ниже 4,5:1 в светлой и тёмной теме (UX-S-08).
-// Пары "текст, фон" перечислены в scripts/checks/contrast-pairs.json именами токенов слоя 2.
+// Пары "текст, фон" перечислены в scripts/checks/contrast-pairs.json именами токенов слоя 2. Нетекстовая пара (кольцо
+// фокуса, граница элемента; WCAG 1.4.11) задаёт свой порог min: 3 (план IMP2, решение 12).
 
 /** @typedef {{ r: number; g: number; b: number; a: number }} Rgba */
-/** @typedef {{ name: string; fg: string; bg: string; under?: string }} Pair */
+/** @typedef {{ name: string; fg: string; bg: string; under?: string; min?: number }} Pair */
 
 /**
  * @param {string} value цвет: #RGB, #RRGGBB, #RRGGBBAA, rgb(), rgba(), transparent
@@ -63,7 +64,7 @@ function blockVars(/** @type {string} */ css, /** @type {RegExp} */ selector) {
 }
 
 /**
- * Пары, у которых контраст ниже 4,5:1.
+ * Пары, у которых контраст ниже 4,5:1 (или ниже своего порога min у нетекстовой пары).
  * @param {string} tokensCss текст src/ui/tokens.css
  * @param {Pair[]} pairs
  * @returns {{ pair: string; theme: 'light' | 'dark'; ratio: number }[]}
@@ -95,7 +96,7 @@ export function checkContrast(tokensCss, pairs) {
   for (const mode of /** @type {const} */ (['light', 'dark']))
     for (const pair of pairs) {
       const ratio = contrastRatio(color(pair.fg, mode), color(pair.bg, mode), color(pair.under ?? 'card', mode));
-      if (ratio < 4.5) failed.push({ pair: pair.name, theme: mode, ratio: Math.round(ratio * 100) / 100 });
+      if (ratio < (pair.min ?? 4.5)) failed.push({ pair: pair.name, theme: mode, ratio: Math.round(ratio * 100) / 100 });
     }
   return failed;
 }

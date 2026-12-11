@@ -12,14 +12,11 @@ import {
   inviteSender,
   type ChangeSummary,
   isHdtError,
-  markTicketRead,
   mergeTicket,
   nextInQueue,
   parseNumber,
   postStaffMessage,
   removeTicketTag,
-  listPresence,
-  type PresenceEntry,
   returnToL1,
   saveDraft,
   setPriority,
@@ -32,7 +29,6 @@ import {
   snoozeTicket,
   takeTicket,
   ticketQueueLocation,
-  syncPresence,
   transferToL2,
   zonedToDate,
 } from '@/modules/hdt/api';
@@ -42,33 +38,53 @@ import { acceptTriage } from '@/modules/hdt/api/triage';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 import { devTrackerMode, isHdwError, runMacro, sendToDevelopment, setDevTaskStatus, unlinkFromDevelopment } from '@/modules/hdw/api';
 import { actionTexts } from '../../settings/rules/run-text';
-import { redirectAfterTicketAction, ticketRequestPath } from './action-location';
+import { redirectAfterTicketAction, type TicketActionNotice, ticketActionNotice, ticketRequestPath } from './action-location';
 
 // Действия сотрудника на странице обращения (план M3, задача 7). Права, переходы и данные проверяет модуль hdt,
 // итог показывается кодом в адресе страницы.
 
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
-/** after: что сделать после удачного действия; вернёт адрес, куда перейти вместо страницы обращения. */
-async function run(form: FormData, action: (staff: StaffContext, number: number) => Promise<void>, done: string, after?: (staff: StaffContext, number: number) => Promise<string>): Promise<void> {
+/**
+ * after: что сделать после удачного действия; вернёт адрес, куда перейти вместо страницы обращения.
+ * Форма с полем early=1 (кнопка в браузере, TicketActionForm; план IMP2, решение 4) получает итог ответом действия:
+ * ответ не несёт перерисованную страницу и приходит сразу после записи, итог виден до перечитывания страницы, cookie
+ * итога пишет и страницу перечитывает браузер. Без early (форма до загрузки скриптов) итог уходит в cookie, страница
+ * перечитывается в том же ответе, как раньше (решение 0321).
+ */
+async function run(
+  form: FormData,
+  action: (staff: StaffContext, number: number) => Promise<void>,
+  done: string,
+  after?: (staff: StaffContext, number: number) => Promise<string>,
+): Promise<TicketActionNotice | null> {
   const staff = await requireStaffActor();
   const number = Number(text(form, 'number'));
   const page = `/${await getLocale()}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
+  const early = text(form, 'early') === '1';
+  const finish = async (target: string, holder?: string): Promise<TicketActionNotice | null> => {
+    if (!early) {
+      await redirectAfterTicketAction(target);
+      return null;
+    }
+    const notice = await ticketActionNotice(target);
+    return holder ? { ...notice, holder } : notice;
+  };
   try {
     await action(staff, number);
   } catch (error) {
     // Отказ передачи в разработку (модуль hdw): тот же показ кодом в адресе страницы.
-    if (isHdwError(error)) return redirectAfterTicketAction(`${page}?error=${error.code}`);
+    if (isHdwError(error)) return finish(`${page}?error=${error.code}`);
     if (!isHdtError(error)) throw error;
     // Обращение изменили другие, пока страница была открыта (FR-AG-12): в адресе только числа сводки, страница
     // после перехода уже свежая, действие можно повторить.
     if (error.code === 'changed' && error.changed)
-      return redirectAfterTicketAction(`${page}?error=changed&ch=${error.changed.newMessages}.${error.changed.statusChanged ? 1 : 0}.${error.changed.assigneeChanged ? 1 : 0}`);
-    // Кто взял обращение, страница покажет сама из текущего исполнителя: имя в адресе не передаётся.
-    return redirectAfterTicketAction(`${page}?error=${error.code}`);
+      return finish(`${page}?error=changed&ch=${error.changed.newMessages}.${error.changed.statusChanged ? 1 : 0}.${error.changed.assigneeChanged ? 1 : 0}`);
+    // Кто взял обращение: имя только в ответе кнопке (до перечитывания), в адрес и cookie оно не попадает; страница
+    // после перечитывания покажет его сама из текущего исполнителя.
+    return finish(`${page}?error=${error.code}`, error.code === 'already_taken' ? error.holderName : undefined);
   }
-  const target = after ? await after(staff, number) : `${page}?done=${done}`;
-  return redirectAfterTicketAction(target);
+  return finish(after ? await after(staff, number) : `${page}?done=${done}`);
 }
 
 /** Подписи трёх блоков формы решения на каждом языке (UX-W-01): решение получает язык обращения. */
@@ -107,8 +123,9 @@ export async function createSolutionAction(form: FormData): Promise<void> {
   return redirectAfterTicketAction(await solutionFromTicket(staff, Number.isInteger(number) ? number : 0));
 }
 
-export async function takeAction(form: FormData): Promise<void> {
-  await run(form, (staff, number) => takeTicket(staff, number), 'taken');
+/** "Взять себе". Итог ответом действия для кнопки в браузере (план IMP2, решение 4), иначе cookie и перечитывание. */
+export async function takeAction(form: FormData): Promise<TicketActionNotice | null> {
+  return run(form, (staff, number) => takeTicket(staff, number), 'taken');
 }
 
 export async function assignAction(form: FormData): Promise<void> {
@@ -120,8 +137,9 @@ export async function closeOnRequestAction(form: FormData): Promise<void> {
   await run(form, (staff, number) => closeOnRequest(staff, { number, seenVersion: text(form, 'seen') || undefined }), 'closed_on_request');
 }
 
-export async function statusAction(form: FormData): Promise<void> {
-  await run(
+/** Смена статуса. Итог ответом действия для кнопки в браузере (план IMP2, решение 4), иначе cookie и перечитывание. */
+export async function statusAction(form: FormData): Promise<TicketActionNotice | null> {
+  return run(
     form,
     (staff, number) =>
       setStatus(staff, {
@@ -275,40 +293,8 @@ export async function saveDraftAction(input: { number: number; body: string; int
   }
 }
 
-/**
- * Отметка "просмотрено" (UX-A-15). Ставит страница в браузере после показа, а не чтение страницы на сервере
- * (аудит 23.11.2026, находка A5): предзагрузка ссылки и запрос с чужой страницы обращение прочитанным не делают.
- */
-export async function markSeenAction(ticketId: string): Promise<void> {
-  const staff = await requireStaffActor();
-  try {
-    await markTicketRead(staff, ticketId);
-  } catch (error) {
-    if (!isHdtError(error)) throw error;
-  }
-}
-
-/** Отметка "открыл" или "печатает" и список коллег на этом обращении (решение 10). */
-export async function presenceAction(input: { number: number; mode: 'viewing' | 'typing'; reply?: boolean }): Promise<PresenceEntry[]> {
-  const staff = await requireStaffActor();
-  try {
-    return await syncPresence(staff, input);
-  } catch (error) {
-    if (!isHdtError(error)) throw error;
-    return [];
-  }
-}
-
-/** Список коллег на обращении без отметки своего присутствия: по сигналу потока "присутствие" (веха C0). */
-export async function presenceListAction(input: { number: number }): Promise<PresenceEntry[]> {
-  const staff = await requireStaffActor();
-  try {
-    return await listPresence(staff, input.number);
-  } catch (error) {
-    if (!isHdtError(error)) throw error;
-    return [];
-  }
-}
+// Отметка "просмотрено" и присутствие идут обычными запросами к /api/agent/seen и /api/agent/presence, а не
+// действиями сервера: Next выполняет действия одного клиента по одному (план IMP2, решение 3).
 
 // --- Передача между линиями (план M3, задача 9) ---
 

@@ -222,6 +222,7 @@ const NO_ID = '00000000-0000-7000-8000-000000000000';
 export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '(public)/robots.txt', path: '/robots.txt', who: 'guest' },
   { route: '(public)/llms.txt', path: '/llms.txt', who: 'guest' },
+  { route: '(public)/llms-full.txt', path: '/llms-full.txt', who: 'guest' },
   { route: '(public)/sitemap.xml', path: '/sitemap.xml', who: 'guest' },
   { route: '(public)/sitemap-ru.xml', path: '/sitemap-ru.xml', who: 'guest' },
   { route: '(public)/sitemap-uz.xml', path: '/sitemap-uz.xml', who: 'guest' },
@@ -244,6 +245,12 @@ export const CSP_HANDLERS: readonly CspHandler[] = [
   { route: '[locale]/(portal)/settings/telegram', path: '/ru/settings/telegram', who: 'guest' },
   // Код привязки Telegram сотрудника для пересылки (веха C1, CH-29): без входа перенаправление на вход сотрудника.
   { route: `${A}/account/telegram`, path: '/ru/agent/account/telegram', who: 'guest' },
+  // Служебные запросы рабочего места (план IMP2, решение 3): без сессии сотрудника 401, POST только JSON со своей страницы.
+  { route: 'api/agent/presence', path: '/api/agent/presence?number=1', who: 'admin' },
+  { route: 'api/agent/seen', path: '/api/agent/seen', who: 'admin' },
+  { route: 'api/agent/activity', path: '/api/agent/activity', who: 'admin' },
+  { route: 'api/agent/unread', path: '/api/agent/unread', who: 'admin' },
+  { route: 'api/agent/call-card', path: '/api/agent/call-card', who: 'admin' },
   { route: 'api/attachments/[id]', path: `/api/attachments/${NO_ID}`, who: 'client' },
   // Прослушивание записи звонка (веха C7, ТЗ 19.16): без записи и без права - 404 без перенаправления.
   { route: 'api/calls/[id]/recording', path: `/api/calls/${NO_ID}/recording`, who: 'admin' },

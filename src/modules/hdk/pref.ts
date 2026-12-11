@@ -138,6 +138,8 @@ export const SECTION_DEPTH_MAX = 3;
 /** Название пространства и раздела до 120 знаков, описание пространства до 500. */
 export const SPACE_NAME_MAX = 120;
 export const SPACE_DESCRIPTION_MAX = 500;
+/** Описание раздела до 300 знаков (план IMP2, решение 10; ограничение hdk_section_translations_c4). */
+export const SECTION_DESCRIPTION_MAX = 300;
 /** Правило согласования (KB-43): шагов от 1 до 3. Хранится с K0, действует с K2. Схема правила: src/modules/hdk/policy.ts. */
 export const APPROVAL_STEPS_MAX = 3;
 /**

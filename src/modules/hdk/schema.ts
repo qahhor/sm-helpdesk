@@ -409,6 +409,8 @@ export const kbSectionTranslations = pgTable('hdk_section_translations', {
   locale: text('locale').$type<Locale>().notNull(),
   name: text('name').notNull(),
   slug: text('slug').notNull().default(''),
+  /** Описание раздела до 300 знаков (план IMP2, решение 10; миграция 0307). */
+  description: text('description'),
   ...stampColumns,
 });
 

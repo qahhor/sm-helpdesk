@@ -6249,7 +6249,9 @@
           "depth": "Level {depth}",
           "articles": "Article order ({count})",
           "articlesOf": "Article order ({count}): {name}",
-          "untitled": "Untitled section"
+          "untitled": "Untitled section",
+          "descriptionIn": "Description: {language}",
+          "descriptionHint": "A section description of up to 300 characters appears under the section name in the public help and in search results. Leave the field empty to remove it."
         },
         "order": {
           "title": "Article order",
@@ -8801,6 +8803,13 @@
       "phoneLabel": "Support phone",
       "phone": "+998 71 203-03-05",
       "site": "smartup24.com"
+    },
+    "toc": {
+      "label": "Contents"
+    },
+    "headingLink": {
+      "copy": "Copy link",
+      "copied": "Link to section copied"
     }
   },
   "kbFeedback": {

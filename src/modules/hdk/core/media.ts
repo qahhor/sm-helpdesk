@@ -2,6 +2,7 @@ import 'server-only';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { type FileMime, type FileScanStatus, type KbAudience, type MediaAlt, mediaQuarantineKey, type OcrFinding, type OcrStatus } from '../pref';
+import type { SolutionDoc } from '../doc-schema';
 import { kbMedia } from '../schema';
 
 // Модуль hdk, слой core: медиатека (веха K1, задача 4; KB-41; решение 0204). Работает внутри withActor; права
@@ -164,4 +165,42 @@ export async function mediaFactsTx(tx: Tx, ids: readonly string[]): Promise<Map<
     .from(kbMedia)
     .where(sql`${kbMedia.mediaId} = any(${sql.param([...ids])}::uuid[])`);
   return new Map(rows.map((row) => [row.mediaId.toLowerCase(), { alt: row.alt, scanStatus: row.scanStatus, ocrStatus: row.ocrStatus }]));
+}
+
+/**
+ * Размеры картинок документа из медиатеки (план IMP2, решение 8; находка P2-10 оценки 11.12.2026): ширину и высоту
+ * читает из начала файла проверка (core/files.ts, hdk_media.width и height), сохранение черновика переносит их в узел
+ * image. Так размеры есть и у документа, который редактор прислал без них (вставка, медиатека, старый документ).
+ * Изображение, которого актор не видит или которое ещё без размеров, остаётся как было. Явные размеры узла не меняются.
+ */
+export async function withImageSizesTx(tx: Tx, doc: SolutionDoc): Promise<SolutionDoc> {
+  const missing = new Set<string>();
+  const collect = (node: unknown): void => {
+    if (Array.isArray(node)) return node.forEach(collect);
+    if (node === null || typeof node !== 'object') return;
+    const { type, attrs, content } = node as { type?: unknown; attrs?: { fileId?: unknown; width?: unknown }; content?: unknown };
+    if (type === 'image' && typeof attrs?.fileId === 'string' && attrs.width === undefined) missing.add(attrs.fileId.toLowerCase());
+    collect(content);
+  };
+  collect(doc.blocks);
+  if (missing.size === 0) return doc;
+  const rows = await tx
+    .select({ mediaId: kbMedia.mediaId, width: kbMedia.width, height: kbMedia.height })
+    .from(kbMedia)
+    .where(sql`${kbMedia.mediaId} = any(${sql.param([...missing])}::uuid[]) and ${kbMedia.width} is not null and ${kbMedia.height} is not null`);
+  if (rows.length === 0) return doc;
+  const sizes = new Map(rows.map((row) => [row.mediaId.toLowerCase(), { width: row.width!, height: row.height! }]));
+  const fill = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(fill);
+    if (node === null || typeof node !== 'object') return node;
+    const out: Record<string, unknown> = { ...(node as Record<string, unknown>) };
+    const attrs = out.attrs as { fileId?: unknown; width?: unknown } | undefined;
+    if (out.type === 'image' && attrs && typeof attrs.fileId === 'string' && attrs.width === undefined) {
+      const size = sizes.get(attrs.fileId.toLowerCase());
+      if (size) out.attrs = { ...attrs, ...size };
+    }
+    if (Array.isArray(out.content)) out.content = fill(out.content);
+    return out;
+  };
+  return { version: 1, blocks: fill(doc.blocks) as SolutionDoc['blocks'] };
 }

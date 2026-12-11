@@ -5,14 +5,8 @@ import { getLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/locales';
 import { FLOW_NOTICE_KINDS, type FlowNoticeKind, flowNoticePath } from '@/modules/hdk/api/approval';
 import { BLOCK_NOTICE_KINDS, blockNoticePath } from '@/modules/hdk/api/reusable-reviews';
-import { markRead, openNotification, unreadCount } from '@/modules/hdn/api/notifications';
+import { markRead, openNotification } from '@/modules/hdn/api/notifications';
 import { requireStaffActor } from '@/modules/hdu/api';
-
-/** Счётчик колокольчика рабочего места после перехода между страницами (решение 5 вехи M4). */
-export async function staffUnreadAction(): Promise<number> {
-  const staff = await requireStaffActor();
-  return unreadCount(staff.actor);
-}
 
 /** Открыть уведомление: отметка прочтения и переход к обращению или к настройке. */
 export async function openStaffNotificationAction(formData: FormData): Promise<void> {

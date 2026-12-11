@@ -135,7 +135,9 @@ test('every read function of the public and help api has a row in the registry',
   // реестра потока Г (Г2).
   const NOT_A_READ_PATH = new Set(['absoluteUrl', 'articleRef', 'helpArticlePath', 'helpPrintPath', 'helpSectionPath', 'parseSectionRef', 'publicArticlePath', 'publicFeedPath', 'publicHomePath', 'publicPrintPath', 'publicSectionPath', 'publicFeedback']);
   // These construct URLs, XML or HTTP from their arguments. All discovery queries run above with the public actor.
-  for (const pure of ['discoveryResponse', 'indexHomes', 'languageLinks', 'sitemapIndex', 'sitemapParts', 'publicReleasePath', 'publicReleasesPath']) NOT_A_READ_PATH.add(pure);
+  // llmsIndex собирает текст llms.txt из переданных строк (их читают publicLlmsArticles и publicSectionLocations с
+  // строками реестра); publicSearchPath строит адрес поиска (план IMP2, решения 6 и 9).
+  for (const pure of ['discoveryResponse', 'indexHomes', 'languageLinks', 'llmsIndex', 'sitemapIndex', 'sitemapParts', 'publicReleasePath', 'publicReleasesPath', 'publicSearchPath']) NOT_A_READ_PATH.add(pure);
   // Просмотр открытой справки (веха K8, KB-53): отдаёт только идентификатор статьи с публичной копией, текста нет;
   // что клиентская и внутренняя статья дают null, проверяет kb-article-views.test.ts.
   NOT_A_READ_PATH.add('publicViewArticleId');

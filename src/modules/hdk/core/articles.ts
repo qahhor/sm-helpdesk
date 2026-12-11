@@ -5,6 +5,7 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { HdkError } from '../error';
 import { assertArticleLinksVisibleTx } from './article-links';
+import { withImageSizesTx } from './media';
 import { type ArticleType, type KbAudience, TEMPLATE_TYPES, type TemplateType } from '../pref';
 import { kbArticles, kbArticleTranslations, kbArticleVersions, kbPublished } from '../schema';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
@@ -61,7 +62,8 @@ async function draftDocTx(tx: Tx, input: NewDraft): Promise<SolutionDoc> {
 
 /** Новая статья с первым черновиком на языке оригинала и строкой этого языка. */
 export async function createDraftTx(tx: Tx, input: NewDraft): Promise<{ articleId: string; number: number; versionId: string }> {
-  const doc = await draftDocTx(tx, input);
+  // Размеры картинок из медиатеки (план IMP2, решение 8).
+  const doc = await withImageSizesTx(tx, await draftDocTx(tx, input));
   await assertArticleLinksVisibleTx(tx, doc);
   const [article] = await tx
     .insert(kbArticles)

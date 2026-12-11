@@ -164,6 +164,8 @@ export type SectionRow = {
   depth: number;
   names: Names;
   slugs: Names;
+  /** Описания раздела по языкам (план IMP2, решение 10): только непустые. */
+  descriptions: Names;
 };
 
 const sectionColumns = {
@@ -175,7 +177,7 @@ const sectionColumns = {
   number: kbSections.number,
 };
 
-export async function sectionByIdTx(tx: Tx, sectionId: string): Promise<Omit<SectionRow, 'depth' | 'names' | 'slugs'> | null> {
+export async function sectionByIdTx(tx: Tx, sectionId: string): Promise<Omit<SectionRow, 'depth' | 'names' | 'slugs' | 'descriptions'> | null> {
   const [row] = await tx.select(sectionColumns).from(kbSections).where(eq(kbSections.sectionId, sectionId)).limit(1);
   return row ?? null;
 }
@@ -201,7 +203,13 @@ export async function sectionsOfSpacesTx(tx: Tx, spaceIds: readonly string[]): P
     rows.length === 0
       ? []
       : await tx
-          .select({ sectionId: kbSectionTranslations.sectionId, locale: kbSectionTranslations.locale, name: kbSectionTranslations.name, slug: kbSectionTranslations.slug })
+          .select({
+            sectionId: kbSectionTranslations.sectionId,
+            locale: kbSectionTranslations.locale,
+            name: kbSectionTranslations.name,
+            slug: kbSectionTranslations.slug,
+            description: kbSectionTranslations.description,
+          })
           .from(kbSectionTranslations)
           .where(
             inArray(
@@ -209,12 +217,13 @@ export async function sectionsOfSpacesTx(tx: Tx, spaceIds: readonly string[]): P
               rows.map((row) => row.sectionId),
             ),
           );
-  const names = new Map<string, { names: Names; slugs: Names }>(rows.map((row) => [row.sectionId, { names: {}, slugs: {} }]));
+  const names = new Map<string, { names: Names; slugs: Names; descriptions: Names }>(rows.map((row) => [row.sectionId, { names: {}, slugs: {}, descriptions: {} }]));
   for (const text of texts) {
     const entry = names.get(text.sectionId);
     if (!entry) continue;
     entry.names[text.locale] = text.name;
     entry.slugs[text.locale] = text.slug;
+    if (text.description) entry.descriptions[text.locale] = text.description;
   }
   // Родитель раздела всегда в том же пространстве (hdk_sections_f2): дерево строится по паре пространство и родитель.
   const children = new Map<string, typeof rows>();
@@ -313,6 +322,19 @@ export async function saveSectionTextsTx(tx: Tx, sectionId: string, names: Names
       .insert(kbSectionTranslations)
       .values({ sectionId, locale, name, slug })
       .onConflictDoUpdate({ target: [kbSectionTranslations.sectionId, kbSectionTranslations.locale], set: { name, slug } });
+  }
+}
+
+/**
+ * Описания раздела по языкам (план IMP2, решение 10): пустая строка снимает описание. Пишется только в уже
+ * существующую строку языка (у языка без названия описания нет). Права проверяет политика строки (управляющий).
+ */
+export async function saveSectionDescriptionsTx(tx: Tx, sectionId: string, descriptions: Names): Promise<void> {
+  for (const [locale, description] of Object.entries(descriptions) as [Locale, string][]) {
+    await tx
+      .update(kbSectionTranslations)
+      .set({ description: description.trim() === '' ? null : description.trim() })
+      .where(and(eq(kbSectionTranslations.sectionId, sectionId), eq(kbSectionTranslations.locale, locale)));
   }
 }
 

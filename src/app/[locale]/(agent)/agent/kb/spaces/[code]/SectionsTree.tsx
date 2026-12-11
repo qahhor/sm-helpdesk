@@ -19,7 +19,7 @@ import { parentsFor } from './section-tree';
 // удалении проверяет база; экран не предлагает родителя, под которым раздел оказался бы глубже трёх уровней. Порядок
 // статей раздела задаётся на отдельной странице раздела (KB-33, решение 0315): ссылка "Порядок статей" у раздела.
 
-export type SectionItem = { sectionId: string; number: number; parentId: string | null; depth: number; names: Names; articleCount: number };
+export type SectionItem = { sectionId: string; number: number; parentId: string | null; depth: number; names: Names; descriptions: Names; articleCount: number };
 
 export async function SectionsTree({ code, sections, locale, notice }: { code: string; sections: SectionItem[]; locale: Locale; notice?: ReactNode }) {
   const k = await getTranslations('agent.kb.spaces');
@@ -45,6 +45,12 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
     rename: k('sections.rename'),
     move: k('sections.move'),
     nameIn: { ru: k('nameIn', { language: k('languages.ru') }), uz: k('nameIn', { language: k('languages.uz') }), en: k('nameIn', { language: k('languages.en') }) },
+    descriptionIn: {
+      ru: k('sections.descriptionIn', { language: k('languages.ru') }),
+      uz: k('sections.descriptionIn', { language: k('languages.uz') }),
+      en: k('sections.descriptionIn', { language: k('languages.en') }),
+    },
+    descriptionHint: k('sections.descriptionHint'),
   };
 
   const renderLevel = (parentId: string | null): ReactNode => {
@@ -88,7 +94,14 @@ export async function SectionsTree({ code, sections, locale, notice }: { code: s
                   </SubmitButton>
                 </form>
               </div>
-              <SectionEditPanel sectionId={section.sectionId} parentId={section.parentId} names={section.names} summary={k('sections.renameOf', { name })} parentLabel={k('sections.parentOf', { name })} />
+              <SectionEditPanel
+                sectionId={section.sectionId}
+                parentId={section.parentId}
+                names={section.names}
+                descriptions={section.descriptions}
+                summary={k('sections.renameOf', { name })}
+                parentLabel={k('sections.parentOf', { name })}
+              />
               <SectionExportPanel number={section.number} locale={locale} summary={exports('sectionAction', { name })} labels={exportLabels} />
               {renderLevel(section.sectionId)}
             </li>

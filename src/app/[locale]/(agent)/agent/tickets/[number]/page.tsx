@@ -5,6 +5,7 @@ import { CallMediaBlock } from './CallMediaBlock';
 import { Fragment, type ReactNode, Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { NoticeCookieClear } from './NoticeCookieClear';
+import { EarlyNotice, TicketNoticeProvider } from './TicketActionForm';
 import { parseTicketNotice, TICKET_NOTICE_COOKIE, withTicketNotice } from './notice-cookie';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
@@ -90,8 +91,16 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const data = await loadTicketPage(staff, safeDecode((await params).number), search, await getLocale());
   if (!data) notFound();
   const { ticket, canWrite, assignable, modules, draft, templates, knownTags, macros, devTask, canDevelop, canHandOver, channels, translations: translated, devMode, fromQueue, fromSort, done, error, changed } = data;
-  const d = await getDates();
-  const uiLocale = await getLocale();
+  // Независимые чтения страницы одним Promise.all (план IMP2, решение 5): звонок из обращения (веха C6), номер для
+  // перезвона по звонку обращения (CH-48, SC7: целиком, только сотруднику линии), записи и расшифровка (веха C7:
+  // ссылка "Расшифровка" у голосовых вложений и блок звонков с записью; настройки под кешем запроса, их читает и макет).
+  const [d, uiLocale, canCall, callback, media] = await Promise.all([
+    getDates(),
+    getLocale(),
+    canWrite ? canCallFromTicket(staff) : false,
+    callbackNumberOf(staff, ticket.number),
+    mediaAccess(staff),
+  ]);
   const translations = {
     canTranslate: translated.aiAllowed && canWrite,
     byMessage: new Map(translated.items.filter((i) => i.locale === uiLocale).map((i) => [i.messageId, { status: i.status, text: i.text }])),
@@ -105,11 +114,6 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   const firstLine = firstResponseLine(ticket.sla);
   const slaRunning = ticket.status !== 'resolved' && ticket.status !== 'closed' && !ticket.sla.pausedSince;
   const markable = canWrite && ticket.status !== 'closed' && ticket.mergedInto === null;
-  const canCall = canWrite && (await canCallFromTicket(staff));
-  // Номер для перезвона по звонку обращения (CH-48, SC7): целиком, только сотруднику линии.
-  const callback = await callbackNumberOf(staff, ticket.number);
-  // Записи и расшифровка (веха C7): ссылка "Расшифровка" у голосовых вложений и блок звонков с записью.
-  const media = await mediaAccess(staff);
   const role = staff.actor.staffRole;
   const transitions = allowedStaffTransitions(ticket.status, role, { merged: ticket.mergedInto !== null });
   const canTake = canTakeTicket({ canWrite, me: staff.user.id, assigneeId: ticket.assignee?.id ?? null, line: ticket.line, role, developmentRoles: DEVELOPMENT_ROLES });
@@ -327,7 +331,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
   };
 
   return (
-    <>
+    // Ранний итог "Взять себе" и смены статуса по ответу действия (план IMP2, решение 4): до перечитывания страницы.
+    <TicketNoticeProvider
+      noticeId={notice?.id ?? null}
+      labels={{
+        done: { taken: t('ticket.controls.done.taken'), status: t('ticket.controls.done.status') },
+        errors: t.raw('ticket.controls.errors') as Record<string, string>,
+        someone: t('ticket.controls.someone'),
+      }}
+    >
       <PageHeader
         title={
           <>
@@ -356,6 +368,7 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           {/* Итог действия: одно сообщение на месте прежних строк над перепиской. Отметка показа notice.id
               пересоздаёт сообщение, чтобы второй одинаковый итог подряд снова получил фокус. */}
           {notice && <NoticeCookieClear id={notice.id} />}
+          <EarlyNotice />
           {search.call && CALL_RESULTS.has(search.call) && <Alert tone={search.call === 'started' ? 'success' : 'danger'}>{t(`calls.result.${search.call}`)}</Alert>}
           {done === 'status' ? (
             // Смена статуса: фокус на сообщение, под ним напоминание об отметке знаний (решение 0184).
@@ -539,6 +552,6 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
           ))}
         </aside>
       </div>
-    </>
+    </TicketNoticeProvider>
   );
 }

@@ -19,6 +19,7 @@ import {
   type Names,
   placeByModuleTx,
   nextSpacePositionTx,
+  saveSectionDescriptionsTx,
   saveSectionTextsTx,
   saveSpaceTextsTx,
   sectionArticleCountsTx,
@@ -55,6 +56,7 @@ import {
   SPACE_AUDIENCES,
   SPACE_CODE_PATTERN,
   SPACE_CODES,
+  SECTION_DESCRIPTION_MAX,
   SPACE_DESCRIPTION_MAX,
   SPACE_NAME_MAX,
   type SpaceAudience,
@@ -151,12 +153,15 @@ const saveSpaceInput = z
   .refine((data) => data.maxAudience !== 'public' || data.code === HELP_SPACE_CODE);
 const roleLevelInput = z.strictObject({ code, role: z.enum(KB_SPACE_ROLES), level: levelValue });
 const memberLevelInput = z.strictObject({ code, userId: z.uuid(), level: levelValue.nullable() });
+// Описание раздела (план IMP2, решение 10): пустая строка снимает описание языка; поля нет: описание не меняется.
+const sectionDescription = z.string().trim().max(SECTION_DESCRIPTION_MAX);
 const saveSectionInput = z.strictObject({
   code,
   sectionId: z.uuid().optional(),
   parentId: z.uuid().nullable(),
   moduleId: z.uuid().nullable().optional(),
   names,
+  descriptions: z.strictObject({ ru: sectionDescription.optional(), uz: sectionDescription.optional(), en: sectionDescription.optional() }).optional(),
 });
 const moveSectionInput = z.union([
   z.strictObject({ sectionId: z.uuid(), direction: z.enum(['up', 'down']) }),
@@ -366,11 +371,19 @@ export async function saveSection(ctx: StaffContext, input: unknown): Promise<{ 
         saved = await insertSectionTx(tx, { spaceId: space.spaceId, parentId: data.parentId, moduleId: data.moduleId ?? null });
       }
       await saveSectionTextsTx(tx, saved.sectionId, data.names);
+      if (data.descriptions) await saveSectionDescriptionsTx(tx, saved.sectionId, data.descriptions);
       await writeAudit(tx, {
         action: 'kb.section_saved',
         objectType: 'kb_section',
         objectId: saved.sectionId,
-        diff: { code: data.code, number: saved.number, parentId: data.parentId, ...(data.moduleId !== undefined ? { moduleId: data.moduleId } : {}), created: !data.sectionId },
+        diff: {
+          code: data.code,
+          number: saved.number,
+          parentId: data.parentId,
+          ...(data.moduleId !== undefined ? { moduleId: data.moduleId } : {}),
+          ...(data.descriptions ? { descriptions: Object.keys(data.descriptions) } : {}),
+          created: !data.sectionId,
+        },
       });
       return saved;
     });

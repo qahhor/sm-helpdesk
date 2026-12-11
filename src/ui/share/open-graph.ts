@@ -47,3 +47,25 @@ export function sharePreview(input: SharePreviewInput): SharePreview {
     twitter: { card: 'summary_large_image', title: input.title, ...(description ? { description } : {}) },
   };
 }
+
+/**
+ * Хеш Next.js для имени файла картинки маршрута внутри группы ("(public)"): djb2 по 32 битам, как
+ * next/dist/shared/lib/hash.js. Next.js дописывает его к opengraph-image, чтобы адреса групп не совпадали.
+ */
+function djb2(text: string): number {
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) & 0xffffffff;
+  return hash >>> 0;
+}
+
+/** Каталог маршрута картинки превью статьи в src/app: от него Next.js считает суффикс адреса. */
+const ARTICLE_IMAGE_ROUTE = '/[locale]/(public)/kb/a/[ref]';
+
+/**
+ * Полный адрес картинки превью статьи (opengraph-image маршрута) для разметки TechArticle (план IMP2, решение 6): тот
+ * же адрес, что Next.js ставит в og:image. Сверка с правилом Next.js: модульный тест tests/unit/imp2-kb.test.tsx.
+ */
+export function articleImageUrl(base: string, articlePath: string): string {
+  const suffix = djb2(ARTICLE_IMAGE_ROUTE).toString(36).slice(0, 6);
+  return `${base.replace(/\/+$/, '')}${articlePath}/opengraph-image-${suffix}`;
+}

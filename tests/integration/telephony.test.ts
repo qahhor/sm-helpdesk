@@ -2,9 +2,10 @@ import { randomBytes } from 'node:crypto';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { processInbound } from '@/modules/hdh/api/jobs';
 import { bindCall, callFromTicket, canCallFromTicket, listCalls, myCallCard, receivePbxWebhook, setStaffExtension } from '@/modules/hdh/api/calls';
+import { callCardResponse } from '@/modules/hdh/api/call-card-http';
 import { MemoryPbx, setPbxForTests, webhookKeyHash } from '@/modules/hdh/testing';
 import { SERVICE_ORG_ID } from '@/modules/hdu/pref';
-import { staffCtx } from './helpers/auth';
+import { staffCtx, staffWithRole } from './helpers/auth';
 import { CHANNEL_SYSTEM, channelsPerTest } from './helpers/channels';
 import { pools } from './helpers/db';
 import { seedTwoOrgs } from './isolation/fixture';
@@ -101,8 +102,14 @@ test('SC6: карточка у сотрудника с этим внутренн
   const card = await myCallCard(l1);
   expect(card).toMatchObject({ status: 'ringing', direction: 'in', number: '+998 90 *** ** 21', hint: { userId: f.aUser.userId, orgId: f.orgA.orgId } });
   expect(card!.tickets.map((t) => t.number)).toContain(f.tickets.aOrg.number);
+  // Карточка обычным запросом к обработчику (план IMP2, решение 3): те же поля строками, без идентификаторов людей.
+  const viaHttp = await callCardResponse(l1, cardRequest());
+  expect(viaHttp.status).toBe(200);
+  expect(viaHttp.headers.get('cache-control')).toContain('no-store');
+  expect(await viaHttp.json()).toMatchObject({ callId: card!.callId, status: 'ringing', number: '+998 90 *** ** 21', startedOn: card!.startedOn.toISOString(), hint: { name: card!.hint!.name, orgName: card!.hint!.orgName } });
   // Звонок на чужом внутреннем номере коллега не видит.
   expect(await myCallCard(staffCtx(f.care))).toBeNull();
+  expect(await (await callCardResponse(staffCtx(f.care), cardRequest())).json()).toBeNull();
   await deliver(account, { event: 'call-answered', uuid: 'call-c1', direction: 'inbound', caller: '998901110221', callee: '101', date: nowS() });
   await deliver(account, { event: 'call-end', uuid: 'call-c1', direction: 'inbound', caller: '998901110221', callee: '101', date: nowS(), call_duration: '260', dialog_duration: '252' });
   expect(await call('call-c1')).toMatchObject({ status: 'ended', duration_s: 252, staff_user_id: f.l1.userId });
@@ -263,4 +270,16 @@ test('внутренний номер: занятый называется, не
   expect((await pools.root.query(`select actor_type, actor_id from hdt_ticket_events where ticket_id = $1 and kind = 'call'`, [f.tickets.aOrg.ticketId])).rows).toEqual([{ actor_type: 'staff', actor_id: f.l1.userId }]);
   // В разделе "Звонки" номер частично.
   expect((await listCalls(l1, { filter: 'mine' })).rows[0]?.number).toBe('+998 90 *** ** 91');
+});
+
+const cardRequest = (site = 'same-origin') => new Request('http://localhost:3000/api/agent/call-card', { headers: { 'sec-fetch-site': site } });
+
+test('карточка звонка обработчиком: без сессии 401, с чужого сайта 403, не сотруднику линии 403, без звонка null', async () => {
+  const f = await seedTwoOrgs();
+  expect((await callCardResponse(null, cardRequest())).status).toBe(401);
+  expect((await callCardResponse(staffCtx(f.l1), cardRequest('cross-site'))).status).toBe(403);
+  expect((await callCardResponse(staffCtx(await staffWithRole('product')), cardRequest())).status).toBe(403);
+  const none = await callCardResponse(staffCtx(f.l1), cardRequest());
+  expect(none.status).toBe(200);
+  expect(await none.json()).toBeNull();
 });

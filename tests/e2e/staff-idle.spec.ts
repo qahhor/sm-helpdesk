@@ -59,12 +59,15 @@ test('обновление страницы без действия челове
   const context = await browser.newContext();
   const page = await context.newPage();
   await signInStaff(page, staffAccount('l1'));
+  // Отметка открытия страницы уходит через SETTLE_MS (1,5 с; план IMP2, решение 3): ждётся сам её ответ, а не затишье
+  // сети, иначе поздняя отметка перезаписала бы время ниже.
+  const opened = page.waitForResponse((response) => response.url().includes('/api/agent/activity') && response.request().frame().url().includes('/agent/queues'));
   await page.goto('/ru/agent/queues?queue=all');
   const cookies = await context.cookies();
   const token = decodeURIComponent(cookies.find((c) => c.name.endsWith('session_token'))?.value ?? '').split('.')[0];
   // Отметка при открытии страницы ушла (сразу после входа в базу она не пишется: шаг минута); после неё последнее
   // действие сессии 10 минут назад, следующая отметка записалась бы в базу.
-  await page.waitForLoadState('networkidle');
+  await opened;
   await dbRows(`update auth.session set "staffActiveAt" = now() - interval '10 minutes' where token = $1`, [token]);
   // F7 обновляет список через router.refresh(); нажатие в пределах минуты после отметки новую отметку не шлёт, и
   // перерисовка страницы её тоже не шлёт.

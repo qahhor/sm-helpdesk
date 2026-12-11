@@ -46,9 +46,11 @@ test('visitor opens home, section and article without sign-in', async ({ page })
 
   expect((await page.goto('/ru/kb'))!.status()).toBe(200);
   await expect(page.getByRole('heading', { level: 1, name: 'Чем помочь?' })).toBeVisible();
-  // Шапка без входа: "Войти в кабинет". Строка поиска (K4, поток Д) в шапке и под заголовком главной.
+  // Шапка без входа: "Войти в кабинет". Строка поиска (K4, поток Д) на главной только под заголовком, в шапке скрыта
+  // (макет 18.9; план KB1, решение 7).
   await expect(page.getByTestId('reader-sign-in').first()).toBeAttached();
-  await expect(page.locator('[data-slot="kb-search"]')).toHaveCount(2);
+  await expect(page.getByTestId('reader-hero').locator('[data-slot="kb-search"]')).toBeVisible();
+  await expect(page.getByRole('banner').locator('[data-slot="kb-search"]')).toBeHidden();
   const card = page.getByTestId('reader-sections').getByRole('link', { name: new RegExp(`Склад ${mark}`) });
   await expect(card).toContainText('2 статьи');
   await card.click();
@@ -91,7 +93,9 @@ test('K-I16: client article by the public address is not found and offers sign-i
   expect((await page.goto(`/ru/kb/a/${closed.ref}`))!.status()).toBe(404);
   const notFound = page.getByTestId('reader-not-found');
   await expect(notFound.getByRole('heading', { level: 1, name: 'Страница не найдена' })).toBeVisible();
-  await expect(notFound.getByRole('link', { name: 'Создать обращение' })).toHaveAttribute('href', '/ru/tickets/new');
+  // Посетитель создаёт обращение через вход с возвратом в форму, под кнопкой строка о входе (план KB1, решение 6).
+  await expect(notFound.getByRole('link', { name: 'Создать обращение' })).toHaveAttribute('href', `/ru/login?next=${encodeURIComponent('/ru/tickets/new')}`);
+  await expect(notFound.getByText('Нужен вход в кабинет Smartup')).toBeVisible();
   // Блок "Создать обращение" на странице один: подвал оболочки скрыт (находка U-M12).
   await expect(page.getByRole('link', { name: 'Создать обращение' })).toHaveCount(1);
   const signIn = notFound.getByRole('link', { name: 'Войти в кабинет' });

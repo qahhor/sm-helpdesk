@@ -1,6 +1,12 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import { ANSWER_LEAD_IDS, type AnswerLeadId } from '@/modules/hdk/api/search-paths';
+import { TezMark } from '@/ui/brand/TezMark';
+import { cn } from '@/ui/cn';
+import { Button } from '@/ui/components/button';
+import { SectionLabel } from '@/ui/components/typography';
 import { DocView, type DocViewLabels } from '@/ui/doc/DocView';
 import type { KbAnswerBlock, KbCard } from './search-client';
 
@@ -11,11 +17,20 @@ import type { KbAnswerBlock, KbCard } from './search-client';
 // читает, поэтому текст модели до читателя не доходит. Источник это ссылка на статью; у фрагмента для AI страницы нет
 // (номер null), он источником не показывается и его изображения не запрашиваются. "Коротко" главного источника (первого:
 // его блоки выбраны первыми; KB-61, веха CA, решение 0313) это поле summary той же опубликованной копии, не текст модели.
+//
+// Подпись ответа (ТЗ 8.13, UX-B-02; план KB1, решение 2): значок Теза 24 и "Тез · AI-ассистент", рядом "подготовлен по
+// статьям". Пока ответ показан, Тез неподвижен (состояние "Отвечает"). Место ответа на странице поиска (план KB1, решение
+// 5): тело ответа той же высоты, что тело ожидания (clamp), длинный ответ раскрывается кнопкой по нажатию читателя, поэтому
+// список статей под ответом не сдвигается, когда ответ готов.
 
 export type AnswerCardLabels = {
   title: string;
-  /** Пометка "подготовлен AI по статьям". */
+  /** "Тез · AI-ассистент" (UX-B-02). */
+  assistant: string;
+  /** Пометка "подготовлен по статьям". */
   badge: string;
+  /** Кнопка "Показать полностью" у длинного ответа в месте фиксированной высоты. */
+  more: string;
   leads: Record<AnswerLeadId, string>;
   source: string;
   /** "Коротко": подпись поля summary главного источника. */
@@ -24,6 +39,86 @@ export type AnswerCardLabels = {
 };
 
 export type AnswerCardData = { leadId: AnswerLeadId; blocks: KbAnswerBlock[]; sources: KbCard[] };
+
+/** Рамка карточки ответа: её же берёт ожидание ответа на странице поиска, чтобы место не меняло размер. */
+export const ANSWER_CARD_CLASS = 'flex flex-col gap-3 rounded-card border border-border bg-card p-4';
+/** Строка заголовка: высота значка Теза 24 с охранным полем. */
+export const ANSWER_HEAD_CLASS = 'flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1';
+/** Тело ответа фиксированной высоты на странице поиска: та же высота у ожидания (план KB1, решение 5). */
+export const ANSWER_BODY_CLASS = 'relative h-48 overflow-hidden';
+
+/**
+ * Заголовок "Ответ" и подпись Теза. pending: ответ ещё готовится, подпись невидима, но место строки занято (ожидание
+ * показывает своего Теза "Думает", на экране один Тез).
+ */
+export function AnswerHead({ labels, pending = false }: { labels: Pick<AnswerCardLabels, 'title' | 'assistant' | 'badge'>; pending?: boolean }) {
+  return (
+    <div className={ANSWER_HEAD_CLASS} data-testid="kb-answer-head">
+      <SectionLabel id="kb-answer-title">{labels.title}</SectionLabel>
+      <div className={cn('flex flex-wrap items-center gap-x-2 text-sm', pending && 'invisible')} aria-hidden={pending || undefined}>
+        <TezMark size={24} />
+        <span className="font-semibold" data-testid="kb-answer-assistant">
+          {labels.assistant}
+        </span>
+        <span className="text-muted-foreground" data-testid="kb-answer-badge">
+          {labels.badge}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Тело ответа в месте фиксированной высоты. Длиннее места: кнопка "Показать полностью" поверх нижнего края (место не
+ * растёт само). Фокус внутри тела (ссылка в тексте ответа) тоже раскрывает его: скрытая ссылка не получает фокус
+ * невидимой.
+ */
+function ClampedBody({ more, children }: { more: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const check = () => setOver(el.scrollHeight > el.clientHeight + 1);
+    // Наблюдатель вызывает проверку сразу после подписки и при каждом изменении размера (картинка ответа догрузилась).
+    if (typeof ResizeObserver === 'undefined') {
+      const frame = requestAnimationFrame(check);
+      return () => cancelAnimationFrame(frame);
+    }
+    const observer = new ResizeObserver(check);
+    observer.observe(el.firstElementChild ?? el);
+    return () => observer.disconnect();
+  }, [open]);
+  return (
+    <div
+      ref={ref}
+      tabIndex={-1}
+      className={cn(open ? 'relative' : ANSWER_BODY_CLASS, 'outline-none')}
+      data-testid="kb-answer-body"
+      data-open={open ? 'true' : undefined}
+      onFocus={(event) => {
+        if (!(event.target as HTMLElement).closest('[data-more]')) setOpen(true);
+      }}
+    >
+      <div className="flex flex-col gap-3">{children}</div>
+      {!open && over && (
+        <div className="absolute inset-x-0 bottom-0 flex justify-center bg-linear-to-t from-card via-card pt-6" data-more="">
+          <Button
+            variant="secondary"
+            size="small"
+            onClick={() => {
+              setOpen(true);
+              requestAnimationFrame(() => ref.current?.focus());
+            }}
+          >
+            {more}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Подряд идущие блоки одной статьи: один документ со своими адресами изображений. */
 function groups(blocks: readonly KbAnswerBlock[]): { article: number | null; blocks: KbAnswerBlock['block'][] }[] {
@@ -44,8 +139,11 @@ export function AnswerCard({
   rating,
   onOpen,
   embedded,
+  clamp = false,
 }: {
   answer: AnswerCardData;
+  /** Тело фиксированной высоты (место ответа на странице поиска). В переписке сайта тело во всю высоту. */
+  clamp?: boolean;
   embedded?: boolean;
   labels: AnswerCardLabels;
   /** Адрес статьи-источника в зоне страницы. */
@@ -63,16 +161,8 @@ export function AnswerCard({
   // источника нет, его блоки на языке страницы.
   const localeOf = new Map(answer.sources.map((card) => [card.number, card.locale]));
   const main = answer.sources[0];
-  return (
-    <section aria-labelledby="kb-answer-title" className="flex flex-col gap-3 rounded-card border border-border bg-card p-4" data-testid="kb-answer">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="kb-answer-title" className="text-sm font-semibold uppercase text-secondary-foreground">
-          {labels.title}
-        </h2>
-        <p className="text-sm text-muted-foreground" data-testid="kb-answer-badge">
-          {labels.badge}
-        </p>
-      </div>
+  const body = (
+    <>
       {lead && <p className="font-medium">{lead}</p>}
       {main && main.summary.trim() !== '' && (
         <p className="text-secondary-foreground" data-testid="kb-answer-summary">
@@ -89,6 +179,18 @@ export function AnswerCard({
           />
         </div>
       ))}
+    </>
+  );
+  return (
+    <section aria-labelledby="kb-answer-title" className={ANSWER_CARD_CLASS} data-testid="kb-answer">
+      <AnswerHead labels={labels} />
+      {clamp ? (
+        <ClampedBody more={labels.more}>{body}</ClampedBody>
+      ) : (
+        <div className="flex flex-col gap-3" data-testid="kb-answer-body">
+          {body}
+        </div>
+      )}
       {answer.sources.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-2 text-sm" data-testid="kb-answer-sources">
           <span className="text-secondary-foreground">{labels.source}:</span>

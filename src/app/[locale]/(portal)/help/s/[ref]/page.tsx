@@ -8,7 +8,7 @@ import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { ExportActions } from '@/ui/reader/ExportActions';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
-import { PageTitle } from '@/ui/components/typography';
+import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.section.articles', { index: false, follow: false });
 
@@ -37,17 +37,13 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
       <div id="export"><ExportActions target="section" number={found.number} locale={locale} /></div>
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
-          <h2 id="section-children" className="text-sm font-semibold uppercase text-secondary-foreground">
-            {t('section.children')}
-          </h2>
+          <SectionLabel id="section-children">{t('section.children')}</SectionLabel>
           <SectionGrid items={found.children.map((card) => ({ href: helpSectionPath(locale, card.number, card.slug), name: card.name, count: t('count', { count: card.articleCount }) }))} />
         </section>
       )}
       {found.articles.length > 0 && (
         <section aria-labelledby="section-articles" className="flex flex-col gap-3">
-          <h2 id="section-articles" className="text-sm font-semibold uppercase text-secondary-foreground">
-            {t('section.articles')}
-          </h2>
+          <SectionLabel id="section-articles">{t('section.articles')}</SectionLabel>
           <ArticleList
             items={found.articles.map((card) => ({
               href: helpArticlePath(locale, card.number, card.slug),

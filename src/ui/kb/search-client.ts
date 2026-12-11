@@ -115,3 +115,12 @@ export function newTicketPath(locale: Locale, question: string): string {
   const q = ticketQuestion(question);
   return `/${locale}/tickets/new${q ? `?${new URLSearchParams({ q })}` : ''}`;
 }
+
+/**
+ * "Создать обращение" для посетителя открытой справки (план KB1, решение 6): страница одинакова для всех и сессию не
+ * читает, поэтому ссылка сразу ведёт на вход клиента с возвратом в форму обращения с вопросом. Вошедшего клиента вход
+ * сразу отправляет по адресу возврата.
+ */
+export function signInTicketPath(locale: Locale, question = ''): string {
+  return `/${locale}/login?next=${encodeURIComponent(newTicketPath(locale, question))}`;
+}

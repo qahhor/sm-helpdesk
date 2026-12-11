@@ -6,6 +6,7 @@ import { routing } from '@/i18n/routing';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
 import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, siteSearchOrigins, storageOriginOf } from '@/security/csp';
 import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath } from '@/security/embed-frame';
+import { NOINDEX_HEADER, publicIndexingOf } from '@/security/indexing';
 import { isPublicPath } from '@/security/public-paths';
 
 // Выполняется перед каждым запросом страницы (в Next.js 16 файл называется proxy, раньше middleware).
@@ -111,6 +112,9 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // страницы такой ключ не снимает (решение 0239). Значение прокси заменяет значение next.config.ts.
   const edge = edgeCacheOverride(request.nextUrl.pathname, request.nextUrl.search, request.headers);
   if (edge) response.headers.set(EDGE_CACHE_HEADER, edge);
+  // Стенд (PUBLIC_INDEXING=false, план KB1, решение 9): ни одна страница не индексируется. Значение прокси заменяет
+  // X-Robots-Tag из next.config.ts; /api его уже несёт, robots.txt ставит сам обработчик.
+  if (!publicIndexingOf(process.env)) response.headers.set(NOINDEX_HEADER.key, NOINDEX_HEADER.value);
   // Только чтение страницы: ответ на серверное действие (POST) может как раз удалять куку при выходе.
   if (request.method === 'GET' && !open && !widget) {
     const refresh = sessionCookieRefresh(request.headers.get('cookie'));

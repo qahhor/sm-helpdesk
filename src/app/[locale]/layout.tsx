@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
+import { getEnv } from '@/env';
 import { isLocale } from '@/i18n/locales';
 import { StyleNonce } from '@/security/StyleNonce';
 import { ErrorTextsProvider } from '@/ui/errors/ErrorScreen';
@@ -15,7 +16,9 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('common');
-  return { title: t('appName') };
+  // Основа относительных адресов метаданных: картинка превью ссылки (opengraph-image) получает полный адрес портала
+  // (план KB1, решение 8).
+  return { title: t('appName'), metadataBase: new URL(getEnv().HUB_URL) };
 }
 
 export default async function LocaleLayout({ children, params }: LayoutProps<'/[locale]'>) {

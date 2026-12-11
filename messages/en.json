@@ -8656,7 +8656,8 @@
         },
         "ask": {
           "title": "Did not find an answer?",
-          "button": "Create a request"
+          "button": "Create a request",
+          "note": "Requires signing in to the Smartup portal"
         },
         "status": {
           "answerReady": "The answer is ready.",
@@ -8678,7 +8679,7 @@
         "closest_match": "There is no exact answer, but this is the closest to your question."
       },
       "title": "Answer",
-      "badge": "prepared by AI from articles",
+      "badge": "prepared from articles",
       "source": "Source",
       "rating": {
         "question": "Did this answer help?",
@@ -8686,13 +8687,17 @@
         "no": "No",
         "thanks": "Thank you for your feedback."
       },
-      "summary": "In short"
+      "summary": "In short",
+      "assistant": "Tez · AI assistant",
+      "more": "Show all",
+      "thinking": {
+        "title": "Tez is preparing an answer",
+        "hint": "Reading the help articles. You can open the articles below right now."
+      }
     }
   },
   "kbReader": {
-    "markdown": "Markdown",
     "export": {
-      "inCabinet": "Download from your account",
       "sectionAction": "Download section “{name}”",
       "format": "File format",
       "start": "Prepare file",
@@ -8719,7 +8724,9 @@
       "empty": {
         "title": "No articles yet",
         "text": "We are preparing the first articles. Need help now? Create a request."
-      }
+      },
+      "popular": "Popular",
+      "release": "Version {version} of {date}"
     },
     "count": "{count, plural, one {# article} other {# articles}}",
     "section": {
@@ -8757,7 +8764,9 @@
     },
     "ask": {
       "title": "Did not find an answer?",
-      "button": "Create a request"
+      "button": "Create a request",
+      "note": "Requires signing in to the Smartup portal",
+      "notHelped": "Did not help?"
     },
     "account": {
       "signIn": "Sign in to the portal",
@@ -8786,6 +8795,12 @@
       "button": "Print",
       "address": "Article address",
       "title": "{title} - print version"
+    },
+    "footer": {
+      "label": "Help contacts",
+      "phoneLabel": "Support phone",
+      "phone": "+998 71 203-03-05",
+      "site": "smartup24.com"
     }
   },
   "kbFeedback": {

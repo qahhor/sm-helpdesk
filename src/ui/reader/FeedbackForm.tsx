@@ -4,6 +4,7 @@ import { ThumbsDown, ThumbsUp } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { FEEDBACK_COMMENT_MAX, FEEDBACK_REASONS, type FeedbackReason } from '@/modules/hdk/api/constants';
+import { TezMark } from '@/ui/brand/TezMark';
 import { Button } from '@/ui/components/button';
 import { Textarea } from '@/ui/components/textarea';
 import { useAnnounce } from './LiveStatus';
@@ -48,6 +49,27 @@ async function sendPublic(input: FeedbackInput): Promise<FeedbackResult> {
   if (!response.ok) return { ok: false, code: 'failed' };
   const body = (await response.json()) as { counted?: unknown };
   return { ok: true, counted: body.counted === true };
+}
+
+/**
+ * Итог оценки. "Да" принята: один взмах Теза 24 (UX-B-03, состояние "Готово"; план KB1, решение 4), без движения при
+ * "меньше движения". Повторная оценка и "Нет": Тез неподвижен; после "Нет" страница показывает after (обращение).
+ * live: своя живая область, если общей области страницы нет.
+ */
+export function FeedbackDone({ step, text, live, after }: { step: 'good' | 'bad' | 'already'; text: string; live: boolean; after?: ReactNode }) {
+  if (step === 'bad')
+    return (
+      <div role={live ? 'status' : undefined} className="flex flex-col items-start gap-2" data-testid="article-feedback-done">
+        <p className="font-medium">{text}</p>
+        {after}
+      </div>
+    );
+  return (
+    <p role={live ? 'status' : undefined} className="inline-flex items-center gap-2 font-medium" data-testid="article-feedback-done">
+      {step === 'good' && <TezMark size={24} motion="once" />}
+      {text}
+    </p>
+  );
 }
 
 export function FeedbackForm({
@@ -104,19 +126,8 @@ export function FeedbackForm({
     }
   };
 
-  if (step === 'good' || step === 'already')
-    return (
-      <p role={announce ? undefined : 'status'} className="font-medium" data-testid="article-feedback-done">
-        {step === 'good' ? labels.thanks : labels.already}
-      </p>
-    );
-  if (step === 'bad')
-    return (
-      <div role={announce ? undefined : 'status'} className="flex flex-col items-start gap-2" data-testid="article-feedback-done">
-        <p className="font-medium">{labels.thanksBad}</p>
-        {after}
-      </div>
-    );
+  if (step === 'good' || step === 'already' || step === 'bad')
+    return <FeedbackDone step={step} text={step === 'good' ? labels.thanks : step === 'bad' ? labels.thanksBad : labels.already} live={!announce} after={after} />;
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby={`${id}-q`} data-testid="article-feedback">

@@ -29,7 +29,8 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
     // Шаблоны с {date} и {n}: значения подставляет браузер (число и дата известны только там).
     updated: t.raw('updated') as string,
     empty: { title: t('empty.title'), text: t('empty.text') },
-    ask: { title: t('ask.title'), button: t('ask.button') },
+    ask: { title: t('ask.title'), button: t('ask.button'), note: t('ask.note') },
+    thinking: { title: a('thinking.title'), hint: a('thinking.hint') },
     status: {
       answerReady: t('status.answerReady'),
       noAnswer: t('status.noAnswer'),
@@ -38,7 +39,9 @@ export async function searchResultsLabels(): Promise<SearchResultsLabels> {
     rating: { question: a('rating.question'), yes: a('rating.yes'), no: a('rating.no'), thanks: a('rating.thanks'), failed: f('failed'), limited: f('limited') },
     answer: {
       title: a('title'),
+      assistant: a('assistant'),
       badge: a('badge'),
+      more: a('more'),
       source: a('source'),
       summary: a('summary'),
       leads: Object.fromEntries(ANSWER_LEAD_IDS.map((id) => [id, a(`lead.${id}`)])) as Record<AnswerLeadId, string>,

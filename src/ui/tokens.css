@@ -254,6 +254,36 @@
   --breakpoint-burger: 1200px;
   --breakpoint-desktop: 1280px;
   --breakpoint-wide: 1440px;
+
+  /* Движение Теза (ТЗ 8.13, UX-B-03; план KB1, решения 2 и 4). Тез движется только в двух случаях: "Думает" (единственный
+     цикл, пока готовится ответ) и один раз после "Помогло". Классы ставит только TezMark (параметр motion) и ожидание
+     ответа (три точки), всегда с вариантом motion-safe: при настройке "меньше движения" анимации нет. Тез не
+     поворачивается и не отражается (гид бренда): только сдвиг вверх и обратно. */
+  --animate-tez-think: tez-flap 1.6s ease-in-out infinite;
+  --animate-tez-wave: tez-flap 0.8s ease-out 1;
+  --animate-tez-dot: tez-dot 1.2s ease-in-out infinite;
+  --animate-tez-dot-2: tez-dot 1.2s ease-in-out 0.2s infinite;
+  --animate-tez-dot-3: tez-dot 1.2s ease-in-out 0.4s infinite;
+
+  @keyframes tez-flap {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-3px);
+    }
+  }
+
+  @keyframes tez-dot {
+    0%,
+    100% {
+      opacity: 0.3;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
 }
 
 /* Кабинет клиента: сначала телефон. Крупнее текст и цель нажатия не меньше 44 px у кнопок всех размеров

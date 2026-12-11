@@ -71,8 +71,9 @@ test('a new query from the search page keeps the focus in the field; the two sea
   await expect(box).toBeFocused();
   await expect(box).toHaveValue(next);
 
-  // Главная: строка в шапке и строка первого экрана; ориентир "поиск" один (вторая форма не ориентир).
+  // Главная: строка поиска только в теле (макет 18.9), строка шапки скрыта; ориентир "поиск" один (план KB1, решение 7).
   await page.goto('/ru/kb');
   await expect(page.getByRole('search')).toHaveCount(1);
+  await expect(page.getByRole('banner').getByRole('combobox', { name: 'Поиск по справке' })).toBeHidden();
   await expect(page.getByTestId('reader-hero').getByRole('combobox', { name: 'Поиск по справке' })).toBeVisible();
 });

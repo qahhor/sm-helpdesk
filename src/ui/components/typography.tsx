@@ -30,3 +30,11 @@ export function SectionTitle({
 export function Eyebrow({ className, ...props }: ComponentProps<'p'>) {
   return <p className={cn('text-caption font-semibold text-muted-foreground', className)} {...props} />;
 }
+
+/**
+ * Заголовок группы прописными буквами над списком ("Разделы", "Ещё в разделе", "Статьи", "Ответ"): заголовок документа
+ * (по умолчанию h2) на шкале подписей, а не набранный вручную на каждой странице (план KB1, решение 10).
+ */
+export function SectionLabel({ as: Tag = 'h2', className, ...props }: ComponentProps<'h2'> & { as?: Heading }) {
+  return <Tag className={cn('text-caption font-semibold uppercase text-secondary-foreground', className)} {...props} />;
+}

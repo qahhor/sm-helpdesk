@@ -2,11 +2,12 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { localeNames } from '@/i18n/messages';
+import { getPolicyVersion } from '@/modules/hdc/api/public';
 import { Logo } from '@/ui/brand/Logo';
-import { buttonVariants } from '@/ui/components/button';
 import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
 import { AccountLink } from './AccountLink';
 import { LanguageLinks } from './LanguageLinks';
+import { ReaderFooter } from './ReaderFooter';
 import { ReaderLink } from './ReaderLink';
 import { SearchSlot } from './SearchSlot';
 
@@ -17,7 +18,11 @@ import { SearchSlot } from './SearchSlot';
  * (AccountLink), язык меняют три ссылки (LanguageLinks), тему хранит браузер.
  *
  * search: место строки поиска в шапке (SearchSlot). K3 его не заполняет; K4 передаёт сюда свою строку из макета
- * kb/layout.tsx и оболочку не правит.
+ * kb/layout.tsx и оболочку не правит. Главная справки ставит строку поиска в тело (макет 18.9) и помечает её
+ * data-home-search: строка в шапке на ней скрыта, поле поиска на экране одно (план KB1, решение 7).
+ *
+ * Подвал (ReaderFooter) на всех страницах: "Не нашли ответ?" прячется там, где блок уже в теле, контакты, политика и
+ * релизы остаются (план KB1, решение 10).
  */
 export async function ReaderShell({ children, search }: { children: ReactNode; search?: ReactNode }) {
   const t = await getTranslations();
@@ -34,7 +39,7 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
           <Logo onDark />
           <span className="truncate text-lg font-semibold">{t('kbReader.brand')}</span>
         </ReaderLink>
-        <SearchSlot className="order-last basis-full pb-2 tablet:order-none tablet:flex-1 tablet:basis-0 tablet:px-2 tablet:pb-0">{search}</SearchSlot>
+        <SearchSlot className="order-last basis-full pb-2 tablet:order-none tablet:flex-1 tablet:basis-0 tablet:px-2 tablet:pb-0 group-has-[[data-home-search]]/reader:hidden">{search}</SearchSlot>
         <div className="ms-auto flex shrink-0 items-center">
           <LanguageLinks locale={locale} names={names} label={languageLabel} className="max-tablet:hidden" />
           <ThemeSwitch labels={{ label: t('common.theme.label'), light: t('common.theme.light'), dark: t('common.theme.dark'), system: t('common.theme.system') }} />
@@ -47,17 +52,21 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
       <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
         {children}
       </main>
-      {/* Страница со своим блоком "Создать обращение" (поиск с вопросом, "не найдено") помечает его data-own-ask: подвал
-          тогда скрыт, блок на странице один (находка U-M12). */}
-      <footer
-        className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-x-4 gap-y-2 border-t border-border px-4 py-6 group-has-[[data-own-ask]]/reader:hidden"
-        data-testid="reader-ask"
-      >
-        <p className="font-semibold">{t('kbReader.ask.title')}</p>
-        <a href={`/${locale}/tickets/new`} className={buttonVariants({ variant: 'secondary' })}>
-          {t('kbReader.ask.button')}
-        </a>
-      </footer>
+      {/* Страница со своим блоком "Создать обращение" (поиск с вопросом, "не найдено", главная) помечает его data-own-ask:
+          блок подвала тогда скрыт, блок на странице один (находка U-M12). */}
+      <ReaderFooter
+        locale={locale}
+        policy={(await getPolicyVersion()) !== null}
+        labels={{
+          ask: { title: t('kbReader.ask.title'), button: t('kbReader.ask.button'), note: t('kbReader.ask.note') },
+          label: t('kbReader.footer.label'),
+          phoneLabel: t('kbReader.footer.phoneLabel'),
+          phone: t('kbReader.footer.phone'),
+          site: t('kbReader.footer.site'),
+          privacy: t('common.legal.privacy'),
+          releases: t('releaseReader.title'),
+        }}
+      />
     </div>
   );
 }

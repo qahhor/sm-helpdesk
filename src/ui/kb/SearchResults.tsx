@@ -6,14 +6,17 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { helpArticlePath, publicArticlePath } from '@/modules/hdk/api/search-paths';
+import { TezMark } from '@/ui/brand/TezMark';
 import { Button, buttonVariants } from '@/ui/components/button';
-import { Skeleton } from '@/ui/components/skeleton';
+import { EmptyState } from '@/ui/components/EmptyState';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
-import { AnswerCard, type AnswerCardLabels } from './AnswerCard';
+import { VisitorAsk } from '@/ui/reader/VisitorAsk';
+import { ANSWER_BODY_CLASS, ANSWER_CARD_CLASS, AnswerCard, type AnswerCardLabels, AnswerHead } from './AnswerCard';
 import { useBotToken } from './bot-token';
-import { KB_QUERY_MIN, type KbCard, type KbZone, newTicketPath } from './search-client';
+import { KB_QUERY_MIN, type KbCard, type KbZone, newTicketPath, signInTicketPath } from './search-client';
 import { type FlowAnswer, type FlowResults, searchFlow } from './search-flow';
-import { PageTitle } from '@/ui/components/typography';
+import { TezThinking } from './TezThinking';
+import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 // Выдача поиска по справке с ответом AI (веха K4, поток Д, задача 13; KB-07, KB-14, KB-47, SK4; ТЗ 18.9, строки
 // 4493-4516; решения 0234-0236, 0238 и 0239). Страница сама данных не несёт: выдачу и ответ браузер берёт из API, поэтому
@@ -26,6 +29,11 @@ import { PageTitle } from '@/ui/components/typography';
 // Программа экранного доступа слышит одну живую область страницы (role="status", скрытую): короткое состояние "Найдено N
 // статей", "Готовим ответ", "Ответ готов", "Ответа нет" и итог оценки ответа. Сам ответ, место проверки "не робот" и
 // список статей в живую область не входят (находка U-I1).
+//
+// Место ответа (план KB1, решение 5; находка P1-2 оценки 11.12.2026): над списком с первой отрисовки стоит карточка ответа
+// с Тезом "Думает" (TezThinking) и местом проверки "не робот"; готовый ответ встаёт в неё телом той же высоты, поэтому
+// список не сдвигается. Ответа нет: карточка сворачивается в одну строку. Пустой поиск: EmptyState с Тезом "крылья
+// сложены" (ТЗ 8.13). Посетитель открытой справки создаёт обращение через вход (план KB1, решение 6).
 
 export type SearchResultsLabels = {
   title: string;
@@ -38,7 +46,10 @@ export type SearchResultsLabels = {
   /** Шаблон "обновлено {date}" строки выдачи. */
   updated: string;
   empty: { title: string; text: string };
-  ask: { title: string; button: string };
+  /** note: "Нужен вход в кабинет Smartup" под кнопкой посетителя открытой справки. */
+  ask: { title: string; button: string; note: string };
+  /** "Тез готовит ответ" и пояснение под ним. */
+  thinking: { title: string; hint: string };
   status: { answerReady: string; noAnswer: string; found: Record<'one' | 'few' | 'many' | 'other', string> };
   rating: { question: string; yes: string; no: string; thanks: string; failed: string; limited: string };
   /** Подпись шага в view.step это шаблон с {n}: функция из серверной страницы в браузер не передаётся. */
@@ -131,6 +142,8 @@ export type SearchResultsViewProps = {
   results: ResultsState;
   answer: AnswerState;
   rating: RatingState;
+  /** Принятая оценка была "Да": один взмах Теза (UX-B-03). */
+  helped?: boolean;
   onRate?: (helpful: boolean) => void;
   /** Место виджета проверки "не робот" (только открытая справка с ключом сайта). */
   botSlot?: ReactNode;
@@ -138,12 +151,25 @@ export type SearchResultsViewProps = {
 };
 
 /** Разметка страницы поиска по состоянию: без запросов и эффектов, проверяется без браузера. */
-export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, onRate, botSlot, onOpen, embedded }: SearchResultsViewProps) {
+export function SearchResultsView({ q, zone, locale, timeZone, labels, results, answer, rating, helped = false, onRate, botSlot, onOpen, embedded }: SearchResultsViewProps) {
   const articleHref = (card: KbCard) => (zone === 'site' ? publicArticlePath(locale, card.number, card.slug) : helpArticlePath(locale, card.number, card.slug));
   const logId = results.state === 'done' ? results.logId : null;
   const { view, ...answerLabels } = labels.answer;
   const cardLabels: AnswerCardLabels = { ...answerLabels, view: { warning: view.warning, info: view.info, step: (n) => view.step.replace('{n}', String(n)) } };
   const sources = answer.state === 'answered' ? new Map(answer.data.sources.map((card) => [card.number, card])) : new Map<number, KbCard>();
+  // Место ответа над списком: с первой отрисовки запроса, пока ищутся статьи и готовится ответ. Статей нет: ответа не
+  // будет, места нет (KB-47).
+  const asked = q.length >= KB_QUERY_MIN;
+  const found = results.state === 'done' && results.articles.length > 0;
+  const slot: 'waiting' | 'missing' | 'answered' | null = !asked
+    ? null
+    : results.state === 'loading' || (found && answer.state === 'waiting')
+      ? 'waiting'
+      : found && answer.state === 'answered'
+        ? 'answered'
+        : found && answer.state === 'missing'
+          ? 'missing'
+          : null;
 
   return (
     <div className="flex flex-col gap-6" data-testid="kb-search-results" data-state={results.state} data-answer={answer.state}>
@@ -161,28 +187,44 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
         )}
       </div>
 
-      {botSlot}
-      {answer.state === 'waiting' && (
-        <div className="flex flex-col gap-2 rounded-card border border-border bg-card p-4" data-testid="kb-answer-waiting">
-          <p className="text-sm text-secondary-foreground">{labels.preparing}</p>
-          <Skeleton className="h-4 w-3/4" />
-          <Skeleton className="h-4 w-1/2" />
+      {slot !== null && (
+        <div data-testid="kb-answer-slot" data-slot-state={slot}>
+          {slot === 'waiting' && (
+            <section aria-labelledby="kb-answer-title" className={ANSWER_CARD_CLASS}>
+              <AnswerHead labels={cardLabels} pending />
+              <div className={ANSWER_BODY_CLASS} data-testid="kb-answer-body">
+                <div className="flex flex-col gap-3" data-testid="kb-answer-waiting">
+                  <TezThinking labels={labels.thinking} />
+                  {botSlot}
+                </div>
+              </div>
+              {/* Строки источника и оценки готового ответа: место занято заранее, список ниже не сдвигается. */}
+              <div className="min-h-11" aria-hidden />
+              <div className="min-h-11" aria-hidden />
+            </section>
+          )}
+          {slot === 'missing' && (
+            <p className="flex min-h-11 items-center rounded-card border border-border bg-card px-4 py-2 text-sm text-secondary-foreground" data-testid="kb-answer-none">
+              {labels.status.noAnswer}
+            </p>
+          )}
+          {slot === 'answered' && answer.state === 'answered' && (
+            <AnswerCard
+              clamp
+              embedded={embedded}
+              answer={answer.data}
+              labels={cardLabels}
+              articleHref={articleHref}
+              imageHref={(number, fileId) => {
+                const card = sources.get(number);
+                const base = zone === 'site' ? publicArticlePath(locale, number, card?.slug ?? '') : helpArticlePath(locale, number, card?.slug ?? '');
+                return `${base}/files/${fileId.toLowerCase()}`;
+              }}
+              onOpen={(card) => onOpen?.(logId, card)}
+              rating={<AnswerRating state={rating} helped={helped} labels={labels.rating} {...(onRate ? { onRate } : {})} />}
+            />
+          )}
         </div>
-      )}
-      {answer.state === 'answered' && (
-        <AnswerCard
-          embedded={embedded}
-          answer={answer.data}
-          labels={cardLabels}
-          articleHref={articleHref}
-          imageHref={(number, fileId) => {
-            const card = sources.get(number);
-            const base = zone === 'site' ? publicArticlePath(locale, number, card?.slug ?? '') : helpArticlePath(locale, number, card?.slug ?? '');
-            return `${base}/files/${fileId.toLowerCase()}`;
-          }}
-          onOpen={(card) => onOpen?.(logId, card)}
-          rating={<AnswerRating state={rating} labels={labels.rating} {...(onRate ? { onRate } : {})} />}
-        />
       )}
 
       {results.state === 'loading' && <p className="text-secondary-foreground">{labels.loading}</p>}
@@ -194,9 +236,9 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
       {results.state === 'done' &&
         (results.articles.length > 0 ? (
           <section aria-labelledby="kb-search-articles" className="flex flex-col gap-3">
-            <h2 id="kb-search-articles" className="text-sm font-semibold uppercase text-secondary-foreground">
+            <SectionLabel id="kb-search-articles">
               {labels.articles} ({results.articles.length})
-            </h2>
+            </SectionLabel>
             <ul className="flex flex-col divide-y divide-border rounded-card border border-border bg-card" data-testid="kb-search-articles">
               {results.articles.map((card) => (
                 <li key={card.number} className="min-w-0">
@@ -206,18 +248,22 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
             </ul>
           </section>
         ) : (
-          <div className="flex flex-col items-center gap-2 px-4 py-8 text-center" data-testid="kb-search-empty">
-            <h2 className="text-lg font-semibold">{labels.empty.title}</h2>
-            <p className="max-w-prose text-secondary-foreground">{labels.empty.text}</p>
+          <div data-testid="kb-search-empty">
+            {/* Пустой экран: крупный Тез "крылья сложены", на экране он один (ТЗ 8.13, UX-B-04; план KB1, решение 3). */}
+            <EmptyState kind="no-results" withTez tezPose="krylyaSlozheny" title={labels.empty.title} text={labels.empty.text} />
           </div>
         ))}
 
       {q.length >= KB_QUERY_MIN && results.state !== 'loading' && (
         <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="kb-search-ask" data-own-ask="">
           <p className="font-semibold">{labels.ask.title}</p>
-          <a href={newTicketPath(locale, q)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant: 'primary' })}>
-            {labels.ask.button}
-          </a>
+          {zone === 'site' ? (
+            <VisitorAsk href={signInTicketPath(locale, q)} label={labels.ask.button} note={labels.ask.note} variant="primary" newTab={embedded} />
+          ) : (
+            <a href={newTicketPath(locale, q)} target={embedded ? '_blank' : undefined} rel={embedded ? 'noopener noreferrer' : undefined} className={buttonVariants({ variant: 'primary' })}>
+              {labels.ask.button}
+            </a>
+          )}
         </section>
       )}
     </div>
@@ -227,7 +273,7 @@ export function SearchResultsView({ q, zone, locale, timeZone, labels, results, 
 export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embedded }: { zone: KbZone; locale: Locale; timeZone?: string; labels: SearchResultsLabels; botSiteKey?: string; embedded?: boolean }) {
   const q = (useSearchParams().get('q') ?? '').trim();
   const [run, setRun] = useState<Run>({ q: '', results: { state: 'idle' }, answer: { state: 'none' } });
-  const [rating, setRating] = useState<{ answerId: string; state: RatingState } | null>(null);
+  const [rating, setRating] = useState<{ answerId: string; state: RatingState; helpful: boolean } | null>(null);
   const credentials: RequestCredentials = zone === 'site' ? 'omit' : 'same-origin';
   const { request: botToken, setSlot: botSlot } = useBotToken(zone === 'site' ? botSiteKey : undefined, locale);
 
@@ -256,7 +302,7 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
   const rate = async (helpful: boolean) => {
     if (answer.state !== 'answered') return;
     const { answerId, pollToken } = answer;
-    setRating({ answerId, state: 'busy' });
+    setRating({ answerId, state: 'busy', helpful });
     let next: RatingState = 'failed';
     try {
       const response = await fetch('/api/kb/feedback', { method: 'POST', headers: json, credentials: 'omit', body: JSON.stringify({ kind: 'answer', answerId, pollToken, helpful }) });
@@ -265,7 +311,7 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
     } catch {
       next = 'failed';
     }
-    setRating({ answerId, state: next });
+    setRating({ answerId, state: next, helpful });
   };
 
   return (
@@ -279,6 +325,7 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
       results={results}
       answer={answer}
       rating={ratingState}
+      helped={ratingState === 'done' && rating?.helpful === true}
       onRate={(helpful) => void rate(helpful)}
       botSlot={zone === 'site' && botSiteKey ? <div ref={botSlot} data-testid="kb-bot-check" /> : undefined}
       onOpen={opened}
@@ -287,10 +334,12 @@ export function SearchResults({ zone, locale, timeZone, labels, botSiteKey, embe
 }
 
 /** "Ответ помог?": кнопки, пока оценка не принята; итог видим текстом, а объявляет его живая область страницы. */
-function AnswerRating({ state, labels, onRate }: { state: RatingState; labels: SearchResultsLabels['rating']; onRate?: (helpful: boolean) => void }) {
+function AnswerRating({ state, helped, labels, onRate }: { state: RatingState; helped: boolean; labels: SearchResultsLabels['rating']; onRate?: (helpful: boolean) => void }) {
   if (state === 'done')
     return (
-      <p className="text-sm font-medium" data-testid="kb-answer-rated">
+      // "Помогло": один взмах Теза 24, без цикла и без движения при "меньше движения" (UX-B-03; план KB1, решение 4).
+      <p className="inline-flex items-center gap-2 text-sm font-medium" data-testid="kb-answer-rated">
+        {helped && <TezMark size={24} motion="once" />}
         {labels.thanks}
       </p>
     );

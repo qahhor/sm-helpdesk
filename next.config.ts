@@ -7,6 +7,16 @@ import { staticHeaderRules } from './src/security/csp';
 // ТЗ 9.4, правило 6. Причины записаны в docs/decisions/0002-cache-and-image-optimizer-off.md.
 const nextConfig: NextConfig = {
   output: 'standalone',
+  // Картинки превью открытой справки (план KB1, решение 8) читают шрифт, логотип и токены с диска при запросе:
+  // без явного включения трассировка сборки может не положить их в образ standalone.
+  outputFileTracingIncludes: {
+    '/[locale]/kb/**': [
+      './docs/brand/fonts/Montserrat/Montserrat_600SemiBold.ttf',
+      './docs/brand/fonts/Montserrat/Montserrat_700Bold.ttf',
+      './docs/brand/logo/smartup-logo-dark-bg.png',
+      './src/ui/tokens.css',
+    ],
+  },
   poweredByHeader: false,
   images: { unoptimized: true },
   // Заголовки безопасности для каждого ответа: страницы, /api, файлы. Страницы виджета /{язык}/embed получают

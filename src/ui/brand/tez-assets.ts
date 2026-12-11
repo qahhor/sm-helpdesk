@@ -14,8 +14,10 @@ export type TezAsset = keyof typeof TEZ_ASSETS;
 /**
  * Позы Теза под смысл (гид бренда, раздел 8.13 ТЗ). Одна поза на оба фона: в пакете бренда у позы один файл.
  * virazh: состояние "Внимание" (ждём ответа клиента, известная проблема по его модулю; план M5c, задача 4).
+ * krylyaSlozheny: "Пустой экран" (ничего не найдено, статей пока нет; план KB1, решение 3).
+ * vzmah: "Думает" (Тез готовит ответ, единственный цикл движения; план KB1, решение 2).
  */
-export const TEZ_POSES = { virazh: 'pose-virazh.svg' } as const;
+export const TEZ_POSES = { virazh: 'pose-virazh.svg', krylyaSlozheny: 'pose-krylya-slozheny.svg', vzmah: 'pose-vzmah.svg' } as const;
 export type TezPose = keyof typeof TEZ_POSES;
 
 /** Меньше этого размера Тез не ставится. */

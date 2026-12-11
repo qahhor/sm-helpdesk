@@ -2,6 +2,7 @@ import 'server-only';
 import { isIP } from 'node:net';
 import { z } from 'zod';
 import { siteSearchOrigins } from './security/csp';
+import { publicIndexingField } from './security/indexing';
 
 // Переменные окружения веб-приложения (ТЗ, раздел 13.5). Состав вех M0, M1 и M2.
 // Остальные переменные добавляются в своих вехах. Адреса базы для владельца схемы
@@ -231,6 +232,8 @@ const schema = z
       .regex(/^[A-Za-z0-9_-]{1,100}:[A-Za-z0-9_-]{1,200}$/, { error: 'ожидается key_id:key' })
       .optional(),
     ONLINEPBX_API_URL: z.url({ error: 'ожидается адрес' }).default('https://api2.onlinepbx.ru'),
+    // Индексация открытых страниц поисковиками (план KB1, решение 9): false на стендах, по умолчанию true.
+    PUBLIC_INDEXING: publicIndexingField,
     HUB_SHOWCASE: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),
     // Заглушка канала (веха C0, решение 0261): аккаунт вида test для тестов и локального демо, не в production.
     HUB_TEST_CHANNEL: z.enum(['0', '1'], { error: 'ожидается 0 или 1' }).default('0'),

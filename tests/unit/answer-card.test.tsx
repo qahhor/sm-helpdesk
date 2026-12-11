@@ -9,7 +9,9 @@ import type { KbAnswerBlock, KbCard } from '@/ui/kb/search-client';
 
 const labels: AnswerCardLabels = {
   title: 'Ответ',
-  badge: 'подготовлен AI по статьям',
+  assistant: 'Тез · AI-ассистент',
+  badge: 'подготовлен по статьям',
+  more: 'Показать полностью',
   leads: { direct_answer: 'Вот ответ из статьи справки.', steps: 'Вот что нужно сделать.', closest_match: 'Ближе всего к вашему вопросу.' },
   source: 'Источник',
   summary: 'Коротко',
@@ -34,7 +36,7 @@ const render = (answer: { leadId: string; blocks: KbAnswerBlock[]; sources: KbCa
 test('lead from the template by id, the badge, article blocks and the source link', () => {
   const html = render({ leadId: 'steps', blocks: [{ article: 12, block: paragraph('p1', 'Откройте раздел Касса') }, { article: 12, block: paragraph('p2', 'Нажмите Закрыть смену') }], sources: [card(12, 'Закрытие смены')] });
   expect(html).toContain('Ответ');
-  expect(html).toContain('подготовлен AI по статьям');
+  expect(html).toContain('подготовлен по статьям');
   expect(html).toContain('Вот что нужно сделать.');
   expect(html).toContain('Откройте раздел Касса');
   expect(html).toContain('Нажмите Закрыть смену');

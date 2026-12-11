@@ -8656,7 +8656,8 @@
         },
         "ask": {
           "title": "Javob topilmadimi?",
-          "button": "Murojaat yaratiş"
+          "button": "Murojaat yaratiş",
+          "note": "Smartup kabinetiga kiriş kerak"
         },
         "status": {
           "answerReady": "Javob tayyor.",
@@ -8678,7 +8679,7 @@
         "closest_match": "Aniq javob yõq, lekin bu savolingizga eng yaqini."
       },
       "title": "Javob",
-      "badge": "AI maqolalar asosida tayyorlagan",
+      "badge": "maqolalar asosida tayyorlangan",
       "source": "Manba",
       "rating": {
         "question": "Javob yordam berdimi?",
@@ -8686,13 +8687,17 @@
         "no": "Yõq",
         "thanks": "Bahoyingiz uçun rahmat."
       },
-      "summary": "Qisqaça"
+      "summary": "Qisqaça",
+      "assistant": "Tez · AI-yordamçi",
+      "more": "Tõliq kõrsatiş",
+      "thinking": {
+        "title": "Tez javob tayyorlamoqda",
+        "hint": "Yordam maqolalarini õqiyapman. Quyidagi maqolalarni hozir oçiş mumkin."
+      }
     }
   },
   "kbReader": {
-    "markdown": "Markdown",
     "export": {
-      "inCabinet": "Kabinet orqali yuklab oliş",
       "sectionAction": "«{name}» bõlimini yuklab oliş",
       "format": "Fayl formati",
       "start": "Faylni tayyorlaş",
@@ -8719,7 +8724,9 @@
       "empty": {
         "title": "Hozirça maqolalar yõq",
         "text": "Birinçi maqolalarni tayyorlayapmiz. Yordam hozir kerakmi? Murojaat yarating."
-      }
+      },
+      "popular": "Ommabop",
+      "release": "{version} versiyasi, {date}"
     },
     "count": "{count, plural, other {# ta maqola}}",
     "section": {
@@ -8757,7 +8764,9 @@
     },
     "ask": {
       "title": "Javob topilmadimi?",
-      "button": "Murojaat yaratiş"
+      "button": "Murojaat yaratiş",
+      "note": "Smartup kabinetiga kiriş kerak",
+      "notHelped": "Yordam bermadimi?"
     },
     "account": {
       "signIn": "Kabinetga kiriş",
@@ -8786,6 +8795,12 @@
       "button": "Bosib çiqariş",
       "address": "Maqola manzili",
       "title": "{title} - bosib çiqariş uçun versiya"
+    },
+    "footer": {
+      "label": "Yordam kontaktlari",
+      "phoneLabel": "Qõllab-quvvatlaş telefoni",
+      "phone": "+998 71 203-03-05",
+      "site": "smartup24.com"
     }
   },
   "kbFeedback": {

@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { cache } from 'react';
 import { getEnv } from '@/env';
+import { sharePreview } from '@/ui/share/open-graph';
 import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
 import { absoluteUrl, publicArticleLinks, publicArticlePage, publicArticlePath, publicHomePath, publicPrintPath, publicSearchKb, publicSectionPath } from '@/modules/hdk/api/public';
@@ -15,8 +16,11 @@ import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { FeedbackForm } from '@/ui/reader/FeedbackForm';
 import { LiveStatus } from '@/ui/reader/LiveStatus';
-import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { ViewBeacon } from '@/ui/reader/ViewBeacon';
+import { ArticleActions } from '@/ui/reader/ArticleActions';
+import { VisitorAsk } from '@/ui/reader/VisitorAsk';
+import { signInTicketPath } from '@/ui/kb/search-client';
+import { SectionLabel } from '@/ui/components/typography';
 import { languageLinks, publicLocations } from '@/modules/hdk/api/public';
 import { articleGraph, breadcrumbGraph, StructuredData } from '@/ui/reader/StructuredData';
 import { feedbackLabels } from '@/ui/reader/labels';
@@ -35,11 +39,15 @@ export async function generateMetadata({ params }: PageProps<'/[locale]/kb/a/[re
   const found = await load((await params).ref, locale);
   if (found?.kind !== 'article') return {};
   const t = await getTranslations('kbReader');
+  const url = absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug));
   return {
     title: t('meta.page', { title: found.title }),
     ...(found.summary ? { description: found.summary } : {}),
-    alternates: { canonical: absoluteUrl(getEnv().HUB_URL, publicArticlePath(found.locale, found.number, found.slug)),
+    alternates: { canonical: url,
       languages: languageLinks(getEnv().HUB_URL, await publicLocations({ kind: 'article', number: found.number })) },
+    // Превью ссылки в мессенджерах (план KB1, решение 8): картинку даёт opengraph-image маршрута.
+    ...sharePreview({ type: 'article', title: found.title, description: found.summary, url, locale: found.locale, siteName: t('meta.title'),
+      modifiedAt: found.publishedOn, section: found.crumbs.at(-1)?.name ?? null }),
     ...(found.isFallback || found.isMachine ? { robots: { index: false, follow: true } } : {}),
   };
 }
@@ -120,30 +128,36 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
             />
           </CardContent>
         </Card>
-        {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. */}
-        <p>
-          <a href={publicArticlePath(article.locale, article.number, article.slug) + '.md'} className="me-3 inline-flex min-h-11 items-center text-link underline">{t('markdown')}</a>
-          <ReaderLink href={publicPrintPath(locale, article.number, article.slug)} className="inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
-            {t('print.link')}
-          </ReaderLink>
-          <ReaderLink href={`/${locale}/help/a/${article.number}-${article.slug}#export`} className="ms-3 inline-flex min-h-11 items-center font-semibold text-link underline underline-offset-2">
-            {t('export.inCabinet')}
-          </ReaderLink>
-        </p>
+        {/* Версия для печати (поток Г, задача Г3): отдельная страница на общем компоненте PrintArticle. Markdown только в
+            <link rel="alternate">, экспорт через кабинет на открытой странице не предлагается (план KB1, решение 10). */}
+        <ArticleActions
+          printHref={publicPrintPath(locale, article.number, article.slug)}
+          printLabel={t('print.link')}
+          markdownHref={publicArticlePath(article.locale, article.number, article.slug) + '.md'}
+        />
         {/* Оценка статьи (поток В, решения 0231 и 0232): от посетителя, POST /api/kb/feedback без кук и свободного текста,
-            язык показанной копии. Комментариев на открытой странице нет (KB-60). */}
+            язык показанной копии. Комментариев на открытой странице нет (KB-60). После "Нет" и причины: "Не помогло?
+            Создать обращение" через вход (план KB1, решение 6). */}
         <Card>
           <CardContent className="pt-6">
-            <FeedbackForm number={article.number} locale={article.locale} labels={await feedbackLabels()} />
+            <FeedbackForm
+              number={article.number}
+              locale={article.locale}
+              labels={await feedbackLabels()}
+              after={
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="article-feedback-ask">
+                  <p>{t('ask.notHelped')}</p>
+                  <VisitorAsk href={signInTicketPath(locale)} label={t('ask.button')} note={t('ask.note')} />
+                </div>
+              }
+            />
           </CardContent>
         </Card>
         {/* "Похожие статьи" (макет 18.9; находка U-M8): поиск по заголовку статьи от имени читателя, без новых данных в
           модель; сама статья и статьи из "Ещё в разделе" не повторяются. Ничего не нашлось: блока нет. */}
       {similar.length > 0 && (
         <section aria-labelledby="reader-similar" className="flex flex-col gap-3" data-testid="reader-similar">
-          <h2 id="reader-similar" className="text-sm font-semibold uppercase text-secondary-foreground">
-            {t('article.similar')}
-          </h2>
+          <SectionLabel id="reader-similar">{t('article.similar')}</SectionLabel>
           <ArticleList
             testId="reader-similar-list"
             items={similar.map((card) => ({
@@ -158,9 +172,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
       {/* "Ещё в разделе" из article.more. */}
         {article.more.length > 0 && (
           <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
-            <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">
-              {t('article.related')}
-            </h2>
+            <SectionLabel id="reader-related">{t('article.related')}</SectionLabel>
             <ArticleList
               testId="reader-related-list"
               items={article.more.map((card) => ({

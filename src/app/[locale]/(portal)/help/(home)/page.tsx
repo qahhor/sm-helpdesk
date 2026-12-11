@@ -8,7 +8,7 @@ import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
-import { PageTitle } from '@/ui/components/typography';
+import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.meta.title', { index: false, follow: false });
 
@@ -38,9 +38,7 @@ export default async function HelpHomePage() {
       ) : (
         spaces.map((space) => (
           <section key={space.code} aria-labelledby={`space-${space.code}`} className="flex flex-col gap-3" data-testid="reader-space">
-            <h2 id={`space-${space.code}`} className="text-sm font-semibold uppercase text-secondary-foreground">
-              {spaces.length > 1 ? space.name : t('home.sections')}
-            </h2>
+            <SectionLabel id={`space-${space.code}`}>{spaces.length > 1 ? space.name : t('home.sections')}</SectionLabel>
             <SectionGrid items={space.sections.map((card) => ({ href: helpSectionPath(locale, card.number, card.slug), name: card.name, count: t('count', { count: card.articleCount }) }))} />
           </section>
         ))

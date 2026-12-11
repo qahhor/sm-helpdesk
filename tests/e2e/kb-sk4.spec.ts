@@ -60,7 +60,9 @@ test('SK4: question, answer with a source above the list, rating, opening the ar
   // 2. Ответ с источником над списком статей: текст блока статьи дословно, вступление из шаблона, пометка AI.
   const answer = page.getByTestId('kb-answer');
   await expect(answer).toBeVisible({ timeout: 30_000 });
-  await expect(answer).toContainText('подготовлен AI по статьям');
+  // Подпись ответа: значок Теза и "Тез · AI-ассистент" рядом с "подготовлен по статьям" (UX-B-02; план KB1, решение 2).
+  await expect(answer.getByTestId('kb-answer-assistant')).toHaveText('Тез · AI-ассистент');
+  await expect(answer).toContainText('подготовлен по статьям');
   await expect(answer).toContainText('Вот ответ из статьи справки.');
   await expect(answer).toContainText(`Агент добавляется в карточке маршрута ${mark}.`);
   await expect(answer.getByTestId('kb-answer-sources').getByRole('link', { name: article.title })).toBeVisible();

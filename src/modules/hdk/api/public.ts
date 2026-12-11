@@ -15,7 +15,7 @@ import { absoluteUrl } from '../urls';
 import { addFeedbackTx } from '../core/feedback';
 import { type FeedItem, feedItemsTx } from '../core/feed';
 import { mediaByIdTx } from '../core/media';
-import { homeTx, type ReaderArticle, readerAddressByIdTx, readerHasFileTx, type ReaderHome, readerLinkTargetsTx, type ReaderSection } from '../core/reader';
+import { homeTx, publicPopularIdsTx, publicPopularTx, type ReaderArticle, readerAddressByIdTx, readerHasFileTx, type ReaderHome, readerLinkTargetsTx, type ReaderPopularCard, type ReaderSection } from '../core/reader';
 import { type ReaderZone, resolveArticle, resolveSection } from '../core/reader-pages';
 import { countHitTx, redirectByPathTx } from '../core/redirects';
 import { safeParseSolutionDoc, type SolutionDoc } from '../doc-schema';
@@ -142,7 +142,7 @@ export async function publicPublishedArticle(input: { number: number; locale: Lo
 // функция. K4 добавляет свои блоки поиска и ответа в конец файла (сначала поток А вехи K4, затем поток В). ---
 
 export type { FeedItem } from '../core/feed';
-export type { ReaderArticle, ReaderArticleCard, ReaderCrumb, ReaderHome, ReaderSection, ReaderSectionCard } from '../core/reader';
+export type { ReaderArticle, ReaderArticleCard, ReaderCrumb, ReaderHome, ReaderPopularCard, ReaderSection, ReaderSectionCard } from '../core/reader';
 // Адреса справки строит только urls.ts: страницы открытой зоны берут построитель отсюда (правило границы (public)).
 export {
   absoluteUrl,
@@ -165,6 +165,7 @@ export type ReaderMoved = { kind: 'moved'; to: string };
 /**
  * Система читает только то, чего посетитель не видит и что не является текстом статьи (общие ограничения плана K3):
  * строку перенаправления и файл после проверки видимой копии. Признак архивной статьи читает core/reader-pages.ts.
+ * Порядок "Популярного" главной (план KB1, решение 7): только идентификаторы статей с копией для всех.
  */
 const SYSTEM: SystemActor = { type: 'system', job: 'kb.public' };
 
@@ -182,6 +183,19 @@ export async function publicHome(input: { locale: Locale }): Promise<ReaderHome>
   const parsed = localeInput.safeParse(input);
   if (!parsed.success) throw new HdkError('invalid_input');
   return withActor(VISITOR, (tx) => homeTx(tx, parsed.data.locale));
+}
+
+/**
+ * "Популярное" главной открытой справки (план KB1, решение 7; макет 18.9): до 6 статей для всех по положительным оценкам
+ * и просмотрам за 30 дней, пока данных мало по дате публикации. Порядок считает система функцией app.kb_public_popular
+ * (миграция 0306): оценки и просмотры посетителю закрыты, а система получает только идентификаторы, не текст статьи.
+ * Заголовок, "коротко" и адрес читает посетитель из копий, видимых ему. Одинаково для всех посетителей, не кешируется.
+ */
+export async function publicPopular(input: { locale: Locale }): Promise<ReaderPopularCard[]> {
+  const parsed = localeInput.safeParse(input);
+  if (!parsed.success) throw new HdkError('invalid_input');
+  const ids = await withActor(SYSTEM, (tx) => publicPopularIdsTx(tx));
+  return withActor(VISITOR, (tx) => publicPopularTx(tx, ids, parsed.data.locale));
 }
 
 /**

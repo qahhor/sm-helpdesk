@@ -22,11 +22,16 @@ export type TezSize = keyof typeof SIZES;
  * onDark не задан: фон следует за темой, файл подбирается сам.
  * onDark задан: фон постоянный, например тёмная шапка в обеих темах.
  * pose: поза из пакета бренда под смысл экрана (TEZ_POSES); у позы один файл на оба фона.
+ * motion: движение Теза (UX-B-03, токены --animate-tez-* слоя 3): thinking - единственный цикл, пока Тез готовит ответ;
+ * once - один взмах после "Помогло". Только с вариантом motion-safe: при настройке "меньше движения" Тез неподвижен.
  */
-export function TezMark({ size, onDark, pose, className }: { size: TezSize; onDark?: boolean; pose?: TezPose; className?: string }) {
+const MOTION = { thinking: 'motion-safe:animate-tez-think', once: 'motion-safe:animate-tez-wave' } as const;
+
+export function TezMark({ size, onDark, pose, motion, className }: { size: TezSize; onDark?: boolean; pose?: TezPose; motion?: keyof typeof MOTION; className?: string }) {
+  const motionClass = motion ? MOTION[motion] : undefined;
   if (pose)
     return (
-      <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', SIZES[size], className)}>
+      <span data-tez={size > 40 ? 'main' : 'icon'} data-pose={pose} className={cn('inline-flex shrink-0', SIZES[size], motionClass, className)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- см. ниже: next/image нарушает CSP */}
         <img src={`/brand/tez/${TEZ_POSES[pose]}`} width={size} height={size} alt="" aria-hidden />
       </span>
@@ -49,7 +54,7 @@ export function TezMark({ size, onDark, pose, className }: { size: TezSize; onDa
     );
   };
   return (
-    <span data-tez={size > 40 ? 'main' : 'icon'} className={cn('inline-flex shrink-0', SIZES[size], className)}>
+    <span data-tez={size > 40 ? 'main' : 'icon'} className={cn('inline-flex shrink-0', SIZES[size], motionClass, className)}>
       {onDark === undefined ? (
         <>
           {image(false, 'dark:hidden')}

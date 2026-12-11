@@ -24,7 +24,7 @@ import { LiveStatus } from '@/ui/reader/LiveStatus';
 import { ReaderLink } from '@/ui/reader/ReaderLink';
 import { ArticleComments } from '../../_reader/ArticleComments';
 import { ArticleFeedback } from '../../_reader/ArticleFeedback';
-import { PageTitle } from '@/ui/components/typography';
+import { PageTitle, SectionLabel } from '@/ui/components/typography';
 
 export const generateMetadata = localizedTitle('kbReader.brand', { index: false, follow: false });
 
@@ -186,9 +186,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
             модель; сама статья и статьи из "Ещё в разделе" не повторяются. Ничего не нашлось: блока нет. */}
         {similar.length > 0 && (
           <section aria-labelledby="reader-similar" className="flex flex-col gap-3" data-testid="reader-similar">
-            <h2 id="reader-similar" className="text-sm font-semibold uppercase text-secondary-foreground">
-              {tr('article.similar')}
-            </h2>
+            <SectionLabel id="reader-similar">{tr('article.similar')}</SectionLabel>
             <ArticleList
               testId="reader-similar-list"
               items={similar.map((card) => ({
@@ -203,9 +201,7 @@ export default async function SolutionPage({ params, searchParams }: { params: P
         {/* "Ещё в разделе" из article.more. */}
         {article.more.length > 0 && (
           <section aria-labelledby="reader-related" className="flex flex-col gap-3" data-testid="reader-related">
-            <h2 id="reader-related" className="text-sm font-semibold uppercase text-secondary-foreground">
-              {tr('article.related')}
-            </h2>
+            <SectionLabel id="reader-related">{tr('article.related')}</SectionLabel>
             <ArticleList
               testId="reader-related-list"
               items={article.more.map((card) => ({

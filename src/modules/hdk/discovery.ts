@@ -1,3 +1,4 @@
+import { NOINDEX_HEADER, publicIndexingOf } from '@/security/indexing';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import type { DiscoveryPage } from './core/discovery';
 import { xmlText } from './feed';
@@ -22,7 +23,10 @@ export function languageLinks(base: string, pages: DiscoveryPage[]) {
 }
 
 export function discoveryResponse(body: string, mime: string) {
-  return new Response(body, { headers: { 'Content-Type': mime + '; charset=utf-8', 'Cache-Control': 'no-store', 'Cloudflare-CDN-Cache-Control': 'no-store' } });
+  // Стенд без индексации (план KB1, решение 9): карты сайта, llms.txt и RSS тоже с X-Robots-Tag, прокси их не проходит.
+  const headers: Record<string, string> = { 'Content-Type': mime + '; charset=utf-8', 'Cache-Control': 'no-store', 'Cloudflare-CDN-Cache-Control': 'no-store' };
+  if (!publicIndexingOf(process.env)) headers[NOINDEX_HEADER.key] = NOINDEX_HEADER.value;
+  return new Response(body, { headers });
 }
 
 export function sitemapIndex(base: string, paths: string[]) {

@@ -1,56 +1,95 @@
 import { getLocale, getTranslations } from 'next-intl/server';
+import { formatDate } from '@/i18n/format';
 import type { Locale } from '@/i18n/locales';
-import { publicHome, publicSectionPath } from '@/modules/hdk/api/public';
+import { publicHome, publicPopular, publicReleasePath, publicReleases, publicReleasesPath, publicArticlePath, publicSectionPath } from '@/modules/hdk/api/public';
 import { EmptyState } from '@/ui/components/EmptyState';
 import { searchBoxLabels } from '@/ui/kb/labels';
 import { SearchBox } from '@/ui/kb/SearchBox';
+import { signInTicketPath } from '@/ui/kb/search-client';
+import { PopularList, WhatsNew } from '@/ui/reader/HomeBlocks';
 import { SearchSlot } from '@/ui/reader/SearchSlot';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
+import { VisitorAsk } from '@/ui/reader/VisitorAsk';
 import { getEnv } from '@/env';
+import { sharePreview } from '@/ui/share/open-graph';
 import { absoluteUrl, indexHomes, languageLinks, publicHomePath } from '@/modules/hdk/api/public';
-import { PageTitle } from '@/ui/components/typography';
+import { PageTitle, SectionLabel } from '@/ui/components/typography';
+
+/** Выпусков в блоке "Что нового" (макет 18.9). */
+const RELEASES_ON_HOME = 2;
 
 export async function generateMetadata() {
   const locale = (await getLocale()) as Locale;
   const base = getEnv().HUB_URL;
   // Описание для выдачи поисковиков (приёмка KA: Lighthouse SEO, meta-description).
   const t = await getTranslations('kbReader');
-  return { description: t('home.lead'), alternates: { canonical: absoluteUrl(base, publicHomePath(locale)), languages: languageLinks(base, indexHomes().filter(page => page.key === 'help')) } };
+  const url = absoluteUrl(base, publicHomePath(locale));
+  // Превью ссылки в мессенджерах (план KB1, решение 8): картинку даёт opengraph-image маршрута.
+  return { description: t('home.lead'), alternates: { canonical: url, languages: languageLinks(base, indexHomes().filter(page => page.key === 'help')) },
+    ...sharePreview({ type: 'website', title: t('meta.title'), description: t('home.lead'), url, locale, siteName: t('meta.title') }) };
 }
 
-// Главная открытой справки (ТЗ 18.9; веха K3, задача Б1): заголовок, место строки поиска и разделы публичных
-// пространств со счётчиками статей, видимых посетителю. Первый экран на токенах, без градиента (решение 0229).
-// Блоки "Популярное" и "Что нового" строят K8 и K6.
+// Главная открытой справки по макету 18.9 (веха K3, задача Б1; план KB1, решение 7): заголовок и строка поиска в теле
+// (data-home-search: строка в шапке на главной скрыта, поле поиска одно), разделы публичных пространств со счётчиками
+// статей, видимых посетителю, "Популярное" (publicPopular: порядок app.kb_public_popular, текст копий от посетителя),
+// "Что нового" (два последних выпуска и "Все релизы"), "Не нашли ответ?" (data-own-ask: блок подвала тогда скрыт).
+// Первый экран на токенах, без градиента (решение 0229). Пустая справка: EmptyState с крупным Тезом "крылья сложены" (ТЗ 8.13).
 export default async function KbHomePage() {
   const releases = await getTranslations('releaseReader');
   const locale = (await getLocale()) as Locale;
   const t = await getTranslations('kbReader');
-  const home = await publicHome({ locale });
+  const [home, popular, published] = await Promise.all([publicHome({ locale }), publicPopular({ locale }), publicReleases({ locale })]);
   const spaces = home.spaces.filter((space) => space.sections.length > 0);
+  const latest = published.slice(0, RELEASES_ON_HOME);
   return (
     <>
-      <section className="flex flex-col gap-3" data-testid="reader-hero">
+      <section className="flex flex-col gap-3" data-testid="reader-hero" data-home-search="">
         <PageTitle className="wrap-anywhere">{t('home.title')}</PageTitle>
         <p className="text-secondary-foreground">{t('home.lead')}</p>
-        {/* Цель касания не меньше 44 px и не шире текста (приёмка KA, kb-reading.spec.ts). */}
-        <a href={`/${locale}/releases`} className="inline-flex min-h-11 items-center self-start text-link underline">{releases('title')}</a>
         <SearchSlot>
-          {/* Ориентир "поиск" на странице один: строка в шапке (находка U-M2). */}
-          <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} landmark={false} />
+          {/* Ориентир "поиск" на странице один: строка в шапке на главной скрыта (находка U-M2, план KB1). */}
+          <SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} />
         </SearchSlot>
       </section>
       {spaces.length === 0 ? (
-        <EmptyState title={t('home.empty.title')} text={t('home.empty.text')} />
+        <EmptyState withTez tezPose="krylyaSlozheny" title={t('home.empty.title')} text={t('home.empty.text')} />
       ) : (
         spaces.map((space) => (
           <section key={space.code} aria-labelledby={`space-${space.code}`} className="flex flex-col gap-3" data-testid="reader-space">
-            <h2 id={`space-${space.code}`} className="text-sm font-semibold uppercase text-secondary-foreground">
-              {spaces.length > 1 ? space.name : t('home.sections')}
-            </h2>
+            <SectionLabel id={`space-${space.code}`}>{spaces.length > 1 ? space.name : t('home.sections')}</SectionLabel>
             <SectionGrid items={space.sections.map((card) => ({ href: publicSectionPath(locale, card.number, card.slug), name: card.name, count: t('count', { count: card.articleCount }) }))} />
           </section>
         ))
       )}
+      {(popular.length > 0 || latest.length > 0) && (
+        <div className="grid grid-cols-1 gap-6 tablet:grid-cols-2">
+          <PopularList
+            title={t('home.popular')}
+            items={popular.map((card) => ({
+              href: publicArticlePath(locale, card.number, card.slug),
+              title: card.title,
+              summary: card.summary,
+              ...(card.locale !== locale ? { lang: card.locale } : {}),
+            }))}
+          />
+          <WhatsNew
+            title={releases('title')}
+            all={{ href: publicReleasesPath(locale), label: releases('back') }}
+            items={latest.map((item) => ({
+              href: publicReleasePath(locale, item.version),
+              label: t('home.release', { version: item.version, date: formatDate(new Date(item.releasedAt), locale) }),
+              title: item.title,
+              ...(item.locale !== locale ? { lang: item.locale } : {}),
+            }))}
+          />
+        </div>
+      )}
+      <section aria-labelledby="reader-home-ask" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-border bg-card p-4" data-testid="reader-home-ask" data-own-ask="">
+        <p id="reader-home-ask" className="font-semibold">
+          {t('ask.title')}
+        </p>
+        <VisitorAsk href={signInTicketPath(locale)} label={t('ask.button')} note={t('ask.note')} />
+      </section>
     </>
   );
 }

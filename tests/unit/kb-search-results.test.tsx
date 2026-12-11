@@ -16,10 +16,11 @@ const labels: SearchResultsLabels = {
   articles: 'Статьи',
   updated: 'обновлено {date}',
   empty: { title: 'Ничего не нашлось', text: 'Попробуйте другие слова.' },
-  ask: { title: 'Не нашли ответ?', button: 'Создать обращение' },
+  ask: { title: 'Не нашли ответ?', button: 'Создать обращение', note: 'Нужен вход в кабинет Smartup' },
+  thinking: { title: 'Тез готовит ответ', hint: 'Читаю статьи справки.' },
   status: { answerReady: 'Ответ готов.', noAnswer: 'Ответа нет.', found: { one: 'Найдена {n} статья.', few: 'Найдено {n} статьи.', many: 'Найдено {n} статей.', other: 'Найдено {n} статьи.' } },
   rating: { question: 'Ответ помог?', yes: 'Да', no: 'Нет', thanks: 'Спасибо за оценку.', failed: 'Не получилось отправить.', limited: 'Слишком много оценок.' },
-  answer: { title: 'Ответ', badge: 'подготовлен AI', source: 'Источник', summary: 'Коротко', leads: { direct_answer: 'Вот ответ.', steps: 'Вот шаги.', closest_match: 'Ближе всего.' }, view: { warning: 'Внимание', info: 'Заметка', step: 'Шаг {n}' } },
+  answer: { title: 'Ответ', assistant: 'Тез · AI-ассистент', badge: 'подготовлен по статьям', more: 'Показать полностью', source: 'Источник', summary: 'Коротко', leads: { direct_answer: 'Вот ответ.', steps: 'Вот шаги.', closest_match: 'Ближе всего.' }, view: { warning: 'Внимание', info: 'Заметка', step: 'Шаг {n}' } },
 };
 
 test('поиск на сайте оставляет виджет открытым при чтении статьи, источника ответа и создании обращения', () => {
@@ -28,7 +29,8 @@ test('поиск на сайте оставляет виджет открыты�
   const links = html.match(/<a\s+[^>]+>/g) ?? [];
   expect(links.length).toBeGreaterThanOrEqual(3);
   expect(links.every((link) => link.includes('target="_blank"') && link.includes('noopener'))).toBe(true);
-  expect(links.some((link) => link.includes('/ru/tickets/new?q='))).toBe(true);
+  // Посетитель создаёт обращение через вход с возвратом в форму с вопросом (план KB1, решение 6).
+  expect(links.some((link) => link.includes(`/ru/login?next=${encodeURIComponent('/ru/tickets/new?q=')}`))).toBe(true);
 });
 
 const card = (number: number, over: Partial<KbCard> = {}): KbCard => ({ number, slug: `a${number}`, title: `Статья ${number}`, summary: '', locale: 'ru', type: 'faq', section: null, updatedOn: null, ...over });

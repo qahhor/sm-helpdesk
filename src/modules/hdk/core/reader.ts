@@ -411,3 +411,35 @@ export async function exportCopiesTx(tx: Tx, target: 'article' | 'section', numb
   );
   return copies.length ? { title: title ?? copies[0]!.title, copies, paths } : null;
 }
+
+/** Статья блока "Популярное" главной открытой справки. */
+export type ReaderPopularCard = { number: number; slug: string; title: string; summary: string; locale: Locale };
+
+/**
+ * Порядок "Популярного" главной открытой справки (план KB1, решение 7; миграция 0306): до 6 идентификаторов статей с
+ * копией для всех. Считает только система (функция отвечает пусто другим акторам): оценки и просмотры посетителю
+ * закрыты. Текста статьи здесь нет.
+ */
+export async function publicPopularIdsTx(tx: Tx): Promise<string[]> {
+  const result = await tx.execute<{ id: string }>(sql`select id from app.kb_public_popular() as id`);
+  return result.rows.map((row) => row.id);
+}
+
+/**
+ * Карточки "Популярного" в порядке ids: копия на языке страницы или по цепочке языков. Текст только из hdk_published
+ * под актором транзакции: политики отдают посетителю копии для всех, статья без видимой копии выпадает.
+ */
+export async function publicPopularTx(tx: Tx, ids: readonly string[], locale: Locale): Promise<ReaderPopularCard[]> {
+  if (ids.length === 0) return [];
+  const result = await tx.execute<ReaderPopularCard>(sql`
+    select p.article_number::float8 as number, p.slug, p.title, p.summary, p.locale
+      from unnest(${sql.param([...ids])}::uuid[]) with ordinality as popular(article_id, position)
+      join lateral (
+        select article_number, slug, title, summary, locale from hdk_published
+         where article_id = popular.article_id and type = any(${sql.param(READER_TYPES)}::text[])
+         order by array_position(${sql.param(readerLocales(locale))}::text[], locale) limit 1
+      ) p on true
+     order by popular.position
+  `);
+  return result.rows.map((row) => ({ number: Number(row.number), slug: row.slug, title: row.title, summary: row.summary, locale: row.locale }));
+}

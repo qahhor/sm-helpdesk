@@ -61,11 +61,61 @@ async function daySetting(code: DaySetting): Promise<number> {
   return typeof value === 'number' && Number.isInteger(value) && value >= DAY_SETTING_MIN && value <= DAY_SETTING_MAX ? value : DAY_SETTINGS_DEFAULT[code];
 }
 
+/** Шаги, у которых сбоили отдельные обращения (план MR1, пункт В): итог задачи получает "<шаг>/rows". */
+type RowFailures = Set<string>;
+
+/**
+ * Пачка шага в своей точке сохранения (разбор модуля hdt, план MR1, пункт В). Если она падает, обращения пачки
+ * повторяются по одному, каждое в своей точке: сбойное пропускается с событием hdt.minute_row_failed (шаг и
+ * обращение, без текста клиента), остальные записываются. Раньше одна испорченная строка откатывала всю пачку
+ * и, первой по сроку, блокировала её каждую минуту.
+ */
+/**
+ * Причина сбоя строки без параметров запроса: текст ошибки построителя содержит значения запроса, а среди них может
+ * быть текст клиента (тема в уведомлении). В журнал идут первая строка ошибки базы и её код.
+ */
+function rowError(error: unknown): { error: string; code?: string } {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  const message = cause instanceof Error ? (cause.message.split('\n')[0] ?? '') : 'ошибка';
+  const code = typeof (cause as { code?: unknown } | null)?.code === 'string' ? (cause as { code: string }).code : undefined;
+  return { error: message.startsWith('Failed query') ? 'ошибка запроса' : message.slice(0, 200), ...(code ? { code } : {}) };
+}
+
+async function rowsIsolated<T extends { ticketId: string }>(
+  tx: Tx,
+  failures: RowFailures,
+  step: string,
+  rows: readonly T[],
+  apply: (point: Tx, rows: readonly T[]) => Promise<number>,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  if (rows.length > 1) {
+    try {
+      return await tx.transaction((point) => apply(point, rows));
+    } catch {
+      // Пачка не прошла: дальше по одному обращению, сбойное найдётся.
+    }
+  }
+  let done = 0;
+  for (const row of rows) {
+    try {
+      done += await tx.transaction((point) => apply(point, [row]));
+    } catch (error) {
+      logEvent('error', 'hdt.minute_row_failed', { step, ticketId: row.ticketId, ...rowError(error) });
+      failures.add(step);
+    }
+  }
+  return done;
+}
+
 /** Досчёт сроков, где пересчёт после действия клиента не прошёл (решение 2). */
-async function refreshStale(actor: SystemActor, now: Date): Promise<number> {
+async function refreshStale(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   return withActor(actor, async (tx) => {
     const ids = await needsSlaRefreshTx(tx, SWEEP_BATCH);
-    for (const id of ids) await refreshSla(tx, id, now);
+    const refreshed = await rowsIsolated(tx, failures, 'refresh', ids.map((ticketId) => ({ ticketId })), async (point, rows) => {
+      for (const row of rows) await refreshSla(point, row.ticketId, now);
+      return rows.length;
+    });
     // Решённое кнопкой "Помогло" и открытое снова, где переход в "После AI" после действия клиента не прошёл (I3).
     const reopened = await tx
       .select({ ticketId: tickets.ticketId })
@@ -73,13 +123,16 @@ async function refreshStale(actor: SystemActor, now: Date): Promise<number> {
       // Условие текстом без параметров совпадает с условием частичного индекса hdt_tickets_i27 (миграция 0097).
       .where(sql`${tickets.aiState} = 'resolved_by_ai' and ${tickets.status} not in ('resolved', 'closed')`)
       .limit(SWEEP_BATCH);
-    for (const row of reopened) await aiReopenedTx(tx, { ticketId: row.ticketId, now });
-    return ids.length;
+    await rowsIsolated(tx, failures, 'refresh', reopened, async (point, rows) => {
+      for (const row of rows) await aiReopenedTx(point, { ticketId: row.ticketId, now });
+      return rows.length;
+    });
+    return refreshed;
   });
 }
 
 /** Нарушение срока отмечается один раз колонкой и внутренним событием "срок нарушен" (решение 8). */
-async function markBreaches(actor: SystemActor, now: Date): Promise<number> {
+async function markBreaches(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   return withActor(actor, async (tx) => {
     const first = await tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId, queue: tickets.queue })
@@ -105,26 +158,28 @@ async function markBreaches(actor: SystemActor, now: Date): Promise<number> {
       .orderBy(asc(tickets.resolutionDueOn))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
-    if (first.length > 0)
-      // Время нарушения это сам срок, а не время запуска задачи (M3, мелкое 1): после простоя процесса показатели
-      // нарушений не сдвигаются на время простоя.
-      await tx.update(tickets).set({ firstResponseBreachedOn: sql`${tickets.firstResponseDueOn}` }).where(inArray(tickets.ticketId, first.map((t) => t.ticketId)));
-    if (resolution.length > 0)
-      await tx.update(tickets).set({ resolutionBreachedOn: sql`${tickets.resolutionDueOn}` }).where(inArray(tickets.ticketId, resolution.map((t) => t.ticketId)));
-    const events = [
-      ...first.map((t) => ({ ...t, kind: 'first_response' })),
-      ...resolution.map((t) => ({ ...t, kind: 'resolution' })),
-    ].map((t) => ({ orgId: t.orgId, ticketId: t.ticketId, kind: 'due' as const, actorType: 'system' as const, payload: { kind: t.kind }, isInternal: true }));
-    if (events.length > 0) await tx.insert(ticketEvents).values(events);
-    // Событие для правил автоматизации там же, где ставится отметка нарушения (FR-AUTO-02): одно на срок.
-    for (const [list, deadline] of [
-      [first, 'first_response'],
-      [resolution, 'resolution'],
-    ] as const)
-      for (const t of list) await emitEventTx(tx, { orgId: t.orgId, ticketId: t.ticketId, kind: 'sla_breached', payload: { deadline } });
-    // Руководителей линии (FR-SLA-06, решение 7 вехи M4) уведомляет предустановленное правило по этому событию
-    // (план M8, задача 10): одно уведомление на нарушение, слой api будит разбор событий после фиксации.
-    return events.length;
+    const due = [
+      ...first.map((t) => ({ ...t, deadline: 'first_response' as const })),
+      ...resolution.map((t) => ({ ...t, deadline: 'resolution' as const })),
+    ];
+    return rowsIsolated(tx, failures, 'breaches', due, async (point, rows) => {
+      const firstIds = rows.filter((t) => t.deadline === 'first_response').map((t) => t.ticketId);
+      const resolutionIds = rows.filter((t) => t.deadline === 'resolution').map((t) => t.ticketId);
+      if (firstIds.length > 0)
+        // Время нарушения это сам срок, а не время запуска задачи (M3, мелкое 1): после простоя процесса показатели
+        // нарушений не сдвигаются на время простоя.
+        await point.update(tickets).set({ firstResponseBreachedOn: sql`${tickets.firstResponseDueOn}` }).where(inArray(tickets.ticketId, firstIds));
+      if (resolutionIds.length > 0)
+        await point.update(tickets).set({ resolutionBreachedOn: sql`${tickets.resolutionDueOn}` }).where(inArray(tickets.ticketId, resolutionIds));
+      await point
+        .insert(ticketEvents)
+        .values(rows.map((t) => ({ orgId: t.orgId, ticketId: t.ticketId, kind: 'due' as const, actorType: 'system' as const, payload: { kind: t.deadline }, isInternal: true })));
+      // Событие для правил автоматизации там же, где ставится отметка нарушения (FR-AUTO-02): одно на срок.
+      for (const t of rows) await emitEventTx(point, { orgId: t.orgId, ticketId: t.ticketId, kind: 'sla_breached', payload: { deadline: t.deadline } });
+      // Руководителей линии (FR-SLA-06, решение 7 вехи M4) уведомляет предустановленное правило по этому событию
+      // (план M8, задача 10): одно уведомление на нарушение, слой api будит разбор событий после фиксации.
+      return rows.length;
+    });
   });
 }
 
@@ -135,7 +190,7 @@ async function markBreaches(actor: SystemActor, now: Date): Promise<number> {
  * записью события, поэтому событие приходит один раз на срок и снова, когда срок сдвинулся и момент взведён заново.
  * Срок решения на паузе ("Ждём вашего ответа") не берётся: момент ждёт выхода из паузы.
  */
-async function markSoon(actor: SystemActor, now: Date): Promise<number> {
+async function markSoon(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   return withActor(actor, async (tx) => {
     const pick = (soonOn: typeof tickets.firstResponseSoonOn, dueOn: typeof tickets.firstResponseDueOn, extra?: ReturnType<typeof or>) =>
       tx
@@ -162,12 +217,14 @@ async function markSoon(actor: SystemActor, now: Date): Promise<number> {
     const resolution = await pick(tickets.resolutionSoonOn, tickets.resolutionDueOn, or(isNull(tickets.slaPausedOn), inArray(tickets.status, SETTLED)));
     if (first.length + resolution.length === 0) return 0;
     const config = await readSlaConfig(tx);
-    let emitted = 0;
-    for (const [list, deadline, column] of [
-      [first, 'first_response', 'firstResponseSoonOn'],
-      [resolution, 'resolution', 'resolutionSoonOn'],
-    ] as const)
-      for (const t of list) {
+    const due = [
+      ...first.map((t) => ({ ...t, deadline: 'first_response' as const, column: 'firstResponseSoonOn' as const })),
+      ...resolution.map((t) => ({ ...t, deadline: 'resolution' as const, column: 'resolutionSoonOn' as const })),
+    ];
+    return rowsIsolated(tx, failures, 'soon', due, async (point, rows) => {
+      let emitted = 0;
+      for (const t of rows) {
+        const { deadline, column } = t;
         const cal = calendarFor(config, t.priority);
         // Срока уже не ждут: решено, закрыто, первый ответ дан. Момент снимается без события.
         const waiting = !SETTLED.includes(t.status) && (deadline === 'resolution' || t.firstRespondedOn === null);
@@ -178,17 +235,18 @@ async function markSoon(actor: SystemActor, now: Date): Promise<number> {
         const phase = waiting ? slaPhase(t.dueOn, start, now, cal) : 'calm';
         // Календарь изменили после расчёта момента, и срок ещё не близок: момент переносится на новый расчёт.
         const later = waiting && phase === 'calm' ? soonMoment(start, t.dueOn, cal) : null;
-        await tx.update(tickets).set({ [column]: later && later.getTime() > now.getTime() ? later : null }).where(eq(tickets.ticketId, t.ticketId));
+        await point.update(tickets).set({ [column]: later && later.getTime() > now.getTime() ? later : null }).where(eq(tickets.ticketId, t.ticketId));
         if (phase !== 'soon') continue;
-        await emitEventTx(tx, { orgId: t.orgId, ticketId: t.ticketId, kind: 'sla_soon', payload: { deadline } });
+        await emitEventTx(point, { orgId: t.orgId, ticketId: t.ticketId, kind: 'sla_soon', payload: { deadline } });
         emitted++;
       }
-    return emitted;
+      return emitted;
+    });
   });
 }
 
 /** Отложенное с прошедшим временем возвращается в очередь с событием (решение 13). */
-async function returnSnoozed(actor: SystemActor, now: Date): Promise<number> {
+async function returnSnoozed(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   return withActor(actor, async (tx) => {
     const due = await tx
       .select({ ticketId: tickets.ticketId, orgId: tickets.orgId })
@@ -196,18 +254,19 @@ async function returnSnoozed(actor: SystemActor, now: Date): Promise<number> {
       .where(and(isNotNull(tickets.snoozedUntil), lte(tickets.snoozedUntil, now)))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
-    if (due.length === 0) return 0;
-    // Время возврата остаётся пометкой в очереди до первого действия сотрудника (FR-AG-13).
-    // Решённому и закрытому пометка не нужна: с ним уже нечего делать, и снять её было бы некому.
-    await tx
-      .update(tickets)
-      .set({ snoozedUntil: null, snoozeReturnedOn: sql`case when ${tickets.status} in ('resolved', 'closed') then null else ${now.toISOString()}::timestamptz end` })
-      .where(inArray(tickets.ticketId, due.map((t) => t.ticketId)));
-    await tx.insert(ticketEvents).values(
-      due.map((t) => ({ orgId: t.orgId, ticketId: t.ticketId, kind: 'snooze' as const, actorType: 'system' as const, payload: { until: null, returned: true }, isInternal: true })),
-    );
-    for (const t of due) await notifyTicketTx(tx, { ticketId: t.ticketId, kind: 'snooze_returned', actorUserId: null });
-    return due.length;
+    return rowsIsolated(tx, failures, 'snoozed', due, async (point, rows) => {
+      // Время возврата остаётся пометкой в очереди до первого действия сотрудника (FR-AG-13).
+      // Решённому и закрытому пометка не нужна: с ним уже нечего делать, и снять её было бы некому.
+      await point
+        .update(tickets)
+        .set({ snoozedUntil: null, snoozeReturnedOn: sql`case when ${tickets.status} in ('resolved', 'closed') then null else ${now.toISOString()}::timestamptz end` })
+        .where(inArray(tickets.ticketId, rows.map((t) => t.ticketId)));
+      await point.insert(ticketEvents).values(
+        rows.map((t) => ({ orgId: t.orgId, ticketId: t.ticketId, kind: 'snooze' as const, actorType: 'system' as const, payload: { until: null, returned: true }, isInternal: true })),
+      );
+      for (const t of rows) await notifyTicketTx(point, { ticketId: t.ticketId, kind: 'snooze_returned', actorUserId: null });
+      return rows.length;
+    });
   });
 }
 
@@ -235,7 +294,7 @@ async function closeBySystem(
  * только если после начала отсчёта клиент не писал. Отбор по календарным дням (рабочих не меньше), затем по
  * рабочему календарю поддержки.
  */
-async function autoClose(actor: SystemActor, now: Date): Promise<number> {
+async function autoClose(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   const resolvedDays = await daySetting(AUTOCLOSE_RESOLVED_SETTING);
   const waitingDays = await daySetting(AUTOCLOSE_WAITING_SETTING);
   const resolvedDue = and(eq(tickets.status, 'resolved'), lte(tickets.resolvedOn, new Date(now.getTime() - resolvedDays * DAY_MS)));
@@ -267,18 +326,15 @@ async function autoClose(actor: SystemActor, now: Date): Promise<number> {
       .orderBy(asc(tickets.slaPausedOn))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
-    let closed = 0;
-    for (const t of resolved)
-      if (t.since && addWorkingDays(t.since, resolvedDays, calendar).getTime() <= now.getTime()) {
-        await closeBySystem(tx, t, 'resolved', 'autoCloseResolved', resolvedDays, now);
-        closed++;
-      }
-    for (const t of waiting)
-      if (t.since && addWorkingDays(t.since, waitingDays, calendar).getTime() <= now.getTime()) {
-        await closeBySystem(tx, t, 'waiting_customer', 'autoCloseWaiting', waitingDays, now);
-        closed++;
-      }
-    return closed;
+    const ripe = (since: Date | null, days: number) => since !== null && addWorkingDays(since, days, calendar).getTime() <= now.getTime();
+    const due = [
+      ...resolved.filter((t) => ripe(t.since, resolvedDays)).map((t) => ({ ...t, from: 'resolved' as const, text: 'autoCloseResolved' as const, days: resolvedDays })),
+      ...waiting.filter((t) => ripe(t.since, waitingDays)).map((t) => ({ ...t, from: 'waiting_customer' as const, text: 'autoCloseWaiting' as const, days: waitingDays })),
+    ];
+    return rowsIsolated(tx, failures, 'auto-close', due, async (point, rows) => {
+      for (const t of rows) await closeBySystem(point, t, t.from, t.text, t.days, now);
+      return rows.length;
+    });
   }));
 }
 
@@ -286,7 +342,7 @@ async function autoClose(actor: SystemActor, now: Date): Promise<number> {
  * Напоминание клиенту (FR-TK-15): "Ждём вашего ответа" N рабочих дней без сообщения клиента. Одно напоминание
  * за период ожидания: отметка waiting_reminded_on позже начала паузы. Если пора уже закрывать, напоминания нет.
  */
-async function remindWaiting(actor: SystemActor, now: Date): Promise<number> {
+async function remindWaiting(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   const reminderDays = await daySetting(WAITING_REMINDER_SETTING);
   const waitingDays = await daySetting(AUTOCLOSE_WAITING_SETTING);
   if (reminderDays >= waitingDays) return 0;
@@ -308,15 +364,19 @@ async function remindWaiting(actor: SystemActor, now: Date): Promise<number> {
       .orderBy(asc(tickets.slaPausedOn))
       .limit(SWEEP_BATCH)
       .for('update', { skipLocked: true });
-    let reminded = 0;
-    for (const t of due) {
-      if (!t.since || addWorkingDays(t.since, reminderDays, calendar).getTime() > now.getTime()) continue;
-      if (addWorkingDays(t.since, waitingDays, calendar).getTime() <= now.getTime()) continue;
-      await tx.update(tickets).set({ waitingRemindedOn: now }).where(eq(tickets.ticketId, t.ticketId));
-      await notifyTicketTx(tx, { ticketId: t.ticketId, kind: 'waiting_reminder', actorUserId: null, closeInDays: waitingDays - reminderDays });
-      reminded++;
-    }
-    return reminded;
+    const ready = due.filter(
+      (t) =>
+        t.since !== null &&
+        addWorkingDays(t.since, reminderDays, calendar).getTime() <= now.getTime() &&
+        addWorkingDays(t.since, waitingDays, calendar).getTime() > now.getTime(),
+    );
+    return rowsIsolated(tx, failures, 'reminder', ready, async (point, rows) => {
+      for (const t of rows) {
+        await point.update(tickets).set({ waitingRemindedOn: now }).where(eq(tickets.ticketId, t.ticketId));
+        await notifyTicketTx(point, { ticketId: t.ticketId, kind: 'waiting_reminder', actorUserId: null, closeInDays: waitingDays - reminderDays });
+      }
+      return rows.length;
+    });
   }));
 }
 
@@ -325,7 +385,7 @@ async function remindWaiting(actor: SystemActor, now: Date): Promise<number> {
  * раза в N рабочих дней (настройка, по умолчанию 5). За рабочий день до срока исполнитель получает напоминание,
  * одно за период. Начало периода: последний публичный ответ сотрудника или переход в "В разработке".
  */
-async function remindUpdates(actor: SystemActor, now: Date): Promise<number> {
+async function remindUpdates(actor: SystemActor, now: Date, failures: RowFailures): Promise<number> {
   const days = await daySetting(UPDATE_DUE_SETTING);
   return withActor(actor, async (tx) => {
     const calendar = (await readSlaConfig(tx)).calendar;
@@ -349,19 +409,22 @@ async function remindUpdates(actor: SystemActor, now: Date): Promise<number> {
          and (c.reminded is null or c.reminded < c.since)
        order by c.since
        limit ${SWEEP_BATCH}`);
-    let reminded = 0;
+    const ready: { ticketId: string }[] = [];
     for (const row of result.rows) {
       const since = new Date(row.since);
       if (row.reminded && new Date(row.reminded).getTime() >= since.getTime()) continue;
+      if (addWorkingDays(since, Math.max(days - 1, 0), calendar).getTime() > now.getTime()) continue;
       // Строка блокируется перед отметкой: два параллельных запуска не напомнят дважды.
       const locked = await tx.execute(sql`select 1 from hdt_tickets where ticket_id = ${row.ticket_id} and status = 'in_development' and (update_reminded_on is null or update_reminded_on < ${since.toISOString()}::timestamptz) for update skip locked`);
-      if (locked.rows.length === 0) continue;
-      if (addWorkingDays(since, Math.max(days - 1, 0), calendar).getTime() > now.getTime()) continue;
-      await tx.update(tickets).set({ updateRemindedOn: now }).where(eq(tickets.ticketId, row.ticket_id));
-      await notifyTicketTx(tx, { ticketId: row.ticket_id, kind: 'update_due', actorUserId: null });
-      reminded++;
+      if (locked.rows.length > 0) ready.push({ ticketId: row.ticket_id });
     }
-    return reminded;
+    return rowsIsolated(tx, failures, 'update-due', ready, async (point, rows) => {
+      for (const t of rows) {
+        await point.update(tickets).set({ updateRemindedOn: now }).where(eq(tickets.ticketId, t.ticketId));
+        await notifyTicketTx(point, { ticketId: t.ticketId, kind: 'update_due', actorUserId: null });
+      }
+      return rows.length;
+    });
   });
 }
 
@@ -433,15 +496,18 @@ function timedStep(runner: StepRunner, name: string, run: () => Promise<number>)
 export async function ticketsMinuteTx(actor: SystemActor, now: Date): Promise<MinuteResult> {
   const runner = jobStepRunner('tickets.minute');
   const step = (name: string, run: () => Promise<number>) => timedStep(runner, name, run);
-  const refreshed = await step('refresh', () => refreshStale(actor, now));
+  const rows: RowFailures = new Set();
+  const refreshed = await step('refresh', () => refreshStale(actor, now, rows));
   // Сначала "срок скоро", затем нарушения: после простоя процесса по уже нарушенному сроку придёт только нарушение.
-  const soon = await step('soon', () => markSoon(actor, now));
-  const breached = await step('breaches', () => markBreaches(actor, now));
-  const unsnoozed = await step('snoozed', () => returnSnoozed(actor, now));
-  const reminded = await step('reminder', () => remindWaiting(actor, now));
-  const updateDue = await step('update-due', () => remindUpdates(actor, now));
+  const soon = await step('soon', () => markSoon(actor, now, rows));
+  const breached = await step('breaches', () => markBreaches(actor, now, rows));
+  const unsnoozed = await step('snoozed', () => returnSnoozed(actor, now, rows));
+  const reminded = await step('reminder', () => remindWaiting(actor, now, rows));
+  const updateDue = await step('update-due', () => remindUpdates(actor, now, rows));
   await step('holidays', () => holidaysReminderTx(actor, now));
-  const closed = await step('auto-close', () => autoClose(actor, now));
+  const closed = await step('auto-close', () => autoClose(actor, now, rows));
   const presenceRemoved = await step('presence', () => removePresence(actor, now));
+  // Сбойные обращения шагов (пункт В) тоже завершают задачу ошибкой: дежурные видят, что обращение застряло.
+  for (const name of rows) runner.failed.push(`${name}/rows`);
   return { breached, unsnoozed, closed, refreshed, soon, presenceRemoved, reminded, updateDue, failedSteps: runner.failed };
 }

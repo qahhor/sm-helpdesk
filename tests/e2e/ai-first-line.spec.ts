@@ -203,7 +203,7 @@ test('S8 у агента: "После AI" с причиной, блок AI, "П�
   await expect(agent.getByText('Предложение разбора принято.')).toBeVisible();
   expect(await title()).toBe('Не печатается накладная');
   await expect(agent.getByTestId('ai-block').locator('[data-triage-field="title"]')).toContainText('Принято');
-  // Узкая ширина интерфейса сотрудника: ноутбук при масштабе 200% (как agent.spec.ts).
+  // Узкая ширина интерфейса сотрудника: ноутбук при масштабе 200% (как agent-ticket.spec.ts).
   // Отметить ответ помощника неверным (FR-AI-16): отметка попадает на страницу разбора.
   const flag = agent.locator('[data-flag-ai]').first();
   await flag.locator('summary').click();

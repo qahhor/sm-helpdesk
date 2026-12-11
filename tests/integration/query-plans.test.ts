@@ -52,6 +52,29 @@ test.each(['new', 'mine', 'l2', 'waiting', 'development', 'breached'] as const)(
   for (const plan of plans) expect(plan, plan).not.toMatch(SEQ_SCAN);
 });
 
+// Очередь "После AI" (разбор модуля hdt, план MR1, пункт З): условие "помощник молчит после клиента" берёт последнее
+// сообщение помощника подзапросом по сообщениям. Ни обращения, ни сообщения не просматриваются целиком.
+test('первая страница очереди after_ai не просматривает обращения и сообщения целиком (MR1, пункт З)', async () => {
+  // Переписка набора: по два сообщения на обращение (100 тысяч строк) и треть открытых ведёт помощник, клиент писал
+  // 10 минут назад. Без строк сообщений планировщик честно читал бы пустую таблицу целиком.
+  await pools.root.query(`set session_replication_role = replica;
+    insert into hdt_ticket_messages (org_id, ticket_id, author_id, author_type, body, created_on)
+      select org_id, ticket_id, author_id, case when n = 1 then 'client' else 'staff' end, 'Нагрузочное сообщение', created_on + n * interval '1 minute'
+        from hdt_tickets, generate_series(1, 2) n;
+    update hdt_tickets set ai_state = 'active', last_client_message_on = now() - interval '10 minutes'
+      where status not in ('resolved', 'closed') and number % 3 = 0;
+    set session_replication_role = origin;
+    analyze hdt_ticket_messages;
+    analyze hdt_tickets;`);
+  const { queries } = await captureQueries(() => listQueue(staffCtx(f.l1), { queue: 'after_ai' }));
+  const plans = await plansFor(f.l1.actor, queries, 'hdt_tickets');
+  expect(plans.length).toBeGreaterThan(0);
+  for (const plan of plans) {
+    expect(plan, plan).not.toMatch(SEQ_SCAN);
+    expect(plan, plan).not.toMatch(/Seq Scan on hdt_ticket_messages/);
+  }
+});
+
 test('очередь "Все" по последнему изменению идёт по индексу (P2)', async () => {
   const { result, queries } = await captureQueries(() => listQueue(staffCtx(f.l1), { queue: 'all', sort: 'updated' }));
   expect(result.items.length).toBeGreaterThan(0);

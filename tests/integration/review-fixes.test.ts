@@ -144,11 +144,15 @@ test('сбой одного шага задачи раз в минуту не о
   const errors: unknown[] = [];
   const original = console.error;
   console.error = (...args: unknown[]) => void errors.push(args.join(' '));
+  let failed: string[] = [];
   try {
     const result = await ticketsMinute(SYSTEM, new Date());
     expect(result.breached).toBeGreaterThanOrEqual(1);
+    failed = result.failedSteps;
   } finally {
     console.error = original;
   }
-  expect(errors.join('\n')).toMatch(/tickets\.minute/);
+  // Сбой виден итогу задачи и журналу работы (план MR1, пункты Б и В): досчёт сроков упал по каждому обращению.
+  expect(failed).toContain('refresh/rows');
+  expect(errors.join('\n')).toMatch(/hdt\.minute_row_failed/);
 });

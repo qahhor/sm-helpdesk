@@ -13,7 +13,7 @@ test.beforeEach(({}, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'рабочее место проверяется на ноутбуке');
 });
 // Customer Care, а не первая линия: ответ сотрудника делает обращение "моим", а очередь "Мои" первой линии проверяет
-// параллельный тест agent.spec.ts.
+// параллельный тест agent-queues.spec.ts.
 test.use({ storageState: storageStateOf('care') });
 
 const main = (page: Page) => page.getByRole('main');

@@ -62,7 +62,7 @@
 | FR-AG-02 | сделано | `tests/integration/agent-actions.test.ts` |  |
 | FR-AG-03 | сделано | `tests/integration/agent-messages.test.ts` |  |
 | FR-AG-04 | сделано | `tests/integration/agent-ticket.test.ts` |  |
-| FR-AG-05 | сделано | `tests/integration/hdt-similar.test.ts`, `tests/unit/hdt-similar.test.ts`, `tests/e2e/agent.spec.ts`, `tests/integration/agent-ticket.test.ts`, `tests/integration/hdk-suggest.test.ts` | Блок "Похожие обращения" добавлен волной 9 (`docs/plans/W9.md`, задача 2); до неё строка была отмечена без основания (`docs/audits/2026-11-28/1-core.md`) |
+| FR-AG-05 | сделано | `tests/integration/hdt-similar.test.ts`, `tests/unit/hdt-similar.test.ts`, `tests/e2e/agent-ticket.spec.ts`, `tests/integration/agent-ticket.test.ts`, `tests/integration/hdk-suggest.test.ts` | Блок "Похожие обращения" добавлен волной 9 (`docs/plans/W9.md`, задача 2); до неё строка была отмечена без основания (`docs/audits/2026-11-28/1-core.md`) |
 | FR-AG-06 | сделано | `tests/integration/templates.test.ts`, `tests/unit/template-picker.test.ts` |  |
 | FR-AG-07 | сделано | `tests/integration/merge.test.ts` |  |
 | FR-AG-08 | сделано | `tests/integration/staff-create.test.ts` |  |
@@ -70,11 +70,11 @@
 | FR-AG-10 | сделано | `tests/integration/search-staff.test.ts` |  |
 | FR-AG-11 | сделано | `tests/integration/hda-message-ai.test.ts`, `tests/e2e/ai-first-line.spec.ts` |  |
 | FR-AG-12 | сделано | `tests/integration/macros.test.ts`, `tests/integration/stale-actions.test.ts` |  |
-| FR-AG-13 | сделано | `tests/integration/snooze-returned.test.ts`, `tests/e2e/agent.spec.ts` |  |
+| FR-AG-13 | сделано | `tests/integration/snooze-returned.test.ts`, `tests/e2e/agent-queues.spec.ts` |  |
 | FR-AG-14 | сделано | `tests/integration/agent-queues.test.ts` |  |
 | FR-AG-15 | сделано | `tests/integration/macros.test.ts`, `tests/e2e/macros.spec.ts` |  |
 | FR-AG-16 | сделано | `tests/integration/staff-notify.test.ts` |  |
-| FR-AG-17 | сделано | `tests/integration/agent-queues.test.ts`, `tests/e2e/agent.spec.ts` |  |
+| FR-AG-17 | сделано | `tests/integration/agent-queues.test.ts`, `tests/e2e/agent-keyboard.spec.ts` |  |
 | FR-AG-18 | сделано | `tests/integration/agent-queues.test.ts` |  |
 | FR-AG-19 | сделано | `tests/integration/hda-review.test.ts`, `tests/e2e/ai-first-line.spec.ts` |  |
 | FR-AG-20 | сделано | `tests/integration/hdp-links.test.ts`, `tests/integration/merge.test.ts` |  |

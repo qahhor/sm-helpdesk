@@ -160,3 +160,59 @@ test('процесс стоял два часа: время нарушения �
   expect(after.first_response_breached_on.toISOString()).toBe(before.first_response_due_on.toISOString());
   expect(after.resolution_breached_on.toISOString()).toBe(before.resolution_due_on.toISOString());
 });
+
+/**
+ * Обращение, запись которого падает (испорченные данные, триггер, правило): любое изменение строки этого обращения
+ * в базе отклоняется, пока жив триггер. Другие тесты его обращения не трогают: условие по ticket_id.
+ */
+async function breakTicket(ticketId: string): Promise<() => Promise<void>> {
+  const name = `mr1_broken_${ticketId.replaceAll('-', '')}`;
+  await pools.root.query(`create function ${name}() returns trigger language plpgsql as $$ begin raise exception 'обращение испорчено'; end $$`);
+  await pools.root.query(`create trigger ${name} before update on hdt_tickets for each row when (old.ticket_id = '${ticketId}') execute function ${name}()`);
+  return async () => {
+    await pools.root.query(`drop trigger ${name} on hdt_tickets`);
+    await pools.root.query(`drop function ${name}()`);
+  };
+}
+
+// Сбойная строка не останавливает пачку (разбор модуля hdt, план MR1, пункт В): раньше ошибка одного обращения
+// откатывала всю пачку шага и повторялась каждую минуту.
+test('автозакрытие: испорченное обращение пропущено, остальные закрыты, сбой виден в итоге задачи', async () => {
+  const f = await seedTwoOrgs();
+  const bad = f.tickets.aOrg;
+  const good = f.tickets.aMine;
+  for (const t of [bad, good]) await setState(t.ticketId, `status = 'resolved', resolved_on = now() - interval '30 days', resolution_type = 'solved'`);
+  const repair = await breakTicket(bad.ticketId);
+  try {
+    const result = await ticketsMinute(SYSTEM, new Date());
+    expect((await row(good.ticketId)).status).toBe('closed');
+    expect((await row(bad.ticketId)).status).toBe('resolved');
+    expect(result.failedSteps).toContain('auto-close/rows');
+  } finally {
+    await repair();
+  }
+  // Обращение починили: следующая минута закрывает и его.
+  const next = await ticketsMinute(SYSTEM, new Date());
+  expect((await row(bad.ticketId)).status).toBe('closed');
+  expect(next.failedSteps.filter((s) => s === 'auto-close/rows')).toEqual([]);
+});
+
+test('нарушения сроков: испорченное обращение пропущено, остальные отмечены с событием', async () => {
+  const f = await seedTwoOrgs();
+  const bad = f.tickets.aOrg;
+  const good = f.tickets.bOrg;
+  // Сроки считает действие сотрудника: иначе досчёт сроков той же минуты сдвинул бы срок хорошего обращения вперёд.
+  for (const t of [bad, good]) await setPriority(staffCtx(f.l1), { number: t.number, priority: 'p1', reason: 'Стоит склад' });
+  for (const t of [bad, good]) await setState(t.ticketId, `first_response_due_on = now() - interval '1 hour'`);
+  const repair = await breakTicket(bad.ticketId);
+  try {
+    const result = await ticketsMinute(SYSTEM, new Date());
+    expect((await row(good.ticketId)).first_response_breached_on).not.toBeNull();
+    expect((await events(good.ticketId, 'due')).map((e) => e.payload.kind)).toEqual(['first_response']);
+    expect((await row(bad.ticketId)).first_response_breached_on).toBeNull();
+    expect(await events(bad.ticketId, 'due')).toEqual([]);
+    expect(result.failedSteps).toContain('breaches/rows');
+  } finally {
+    await repair();
+  }
+});

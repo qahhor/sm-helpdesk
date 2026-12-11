@@ -106,6 +106,10 @@ test('замер: очередь, переход в обращение, загр
 
   // Действие на странице обращения: "Взять себе" до сообщения об итоге (итог без перехода, решение 0321).
   const actions: number[] = [];
+  // Ответ действия сервера по частям (план IMP2): до первых байтов ответа POST и до его конца (ответ несёт и итог
+  // действия, и перерисованную страницу, refresh в action-location.ts).
+  const actionFirstByte: number[] = [];
+  const actionDone: number[] = [];
   const free = await dbRows<{ number: number }>(
     `select number from hdt_tickets where title like 'PERF-VOL %' and status = 'new' and assignee_id is null order by number desc limit $1`,
     [RUNS],
@@ -114,8 +118,13 @@ test('замер: очередь, переход в обращение, загр
     await page.goto(`/ru/agent/tickets/SUP-${row.number}`);
     const take = main(page).getByRole('button', { name: 'Взять себе' });
     await expect(take).toBeVisible();
+    const posted = page.waitForResponse((r) => r.request().method() === 'POST' && /\/agent\/tickets\/SUP-\d+/.test(r.url()));
     const t0 = Date.now();
     await take.click();
+    const response = await posted;
+    actionFirstByte.push(Date.now() - t0);
+    await response.finished();
+    actionDone.push(Date.now() - t0);
     await expect(main(page).getByRole('status').filter({ hasText: 'Обращение у вас' })).toBeVisible({ timeout: 15_000 });
     actions.push(Date.now() - t0);
   }
@@ -127,6 +136,8 @@ test('замер: очередь, переход в обращение, загр
     stats('возврат в очередь: до видимых строк', ticketToQueue),
     stats('обращение (30 сообщений): ответ сервера', ticketTtfb),
     stats('обращение (30 сообщений): до видимой переписки', ticketLoad),
+    stats('действие "Взять себе": первые байты ответа', actionFirstByte),
+    stats('действие "Взять себе": ответ целиком', actionDone),
     stats('действие "Взять себе": до итога', actions),
   ];
   console.log(lines.join('\n'));

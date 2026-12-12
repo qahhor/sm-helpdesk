@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { signInAsCustom, uniqueSub } from './helpers/client';
-import { lastBotMessage, sendTelegramUpdate, uniqueTelegramId } from './helpers/telegram';
+import { lastBotMessage, sendTelegramUpdate, sentTo, uniqueTelegramId } from './helpers/telegram';
 
 // Привязка Telegram и запасной вход из бота (сценарий 21 раздела 15.3; ложный Telegram на порту 3192).
 
@@ -29,6 +29,9 @@ test('клиент привязывает Telegram в настройках и в
   expect((await lastBotMessage(telegramId)).text).toContain('ACME Trade');
   await page.reload();
   await expect(main(page)).toContainText(`Привязан аккаунт @e2e${telegramId}`);
+  // После привязки бот дописывает меню отдельным сообщением из очереди отправки. Пришло оно позже ожидания в
+  // sendTelegramUpdate, и оно же оказывалось "ответом" на /login (плавающее падение и на main).
+  await expect.poll(async () => (await sentTo(telegramId)).length, { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
 
   await sendTelegramUpdate({ from: telegramId, text: '/login' });
   const link = (await lastBotMessage(telegramId)).linkButton?.url ?? '';

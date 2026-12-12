@@ -1,7 +1,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import { loadSlaConfig, type Priority } from '@/modules/hdr/api';
-import { readPickup, readTimings } from '@/modules/hdt/api';
+import { readPickup, readTimings, readWaitGame } from '@/modules/hdt/api';
 import { requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 
@@ -17,6 +17,7 @@ import { type PolicyValues, saveCalendarAction, saveHolidaysAction, savePickupAc
 import { priorityText } from '@/ui/ticket-status';
 import { SlaPoliciesForm } from './SlaPoliciesForm';
 import { TimingsForm } from './TimingsForm';
+import { WaitGameForm } from './WaitGameForm';
 
 import { SubmitButton } from '@/ui/components/SubmitButton';
 // "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12, раздел 7.4): сроки по приоритету, режим отсчёта, график недели,
@@ -27,7 +28,7 @@ import { SubmitButton } from '@/ui/components/SubmitButton';
 const PRIORITIES: readonly Priority[] = ['p1', 'p2', 'p3', 'p4'];
 /** Дни в привычном порядке: с понедельника. 0 воскресенье. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
-const DONE = new Set(['calendar', 'holidays', 'pickup', 'timings']);
+const DONE = new Set(['calendar', 'holidays', 'pickup', 'timings', 'waitGame']);
 /** День недели пятница: предпросмотр по умолчанию показывает обращение пятницы 15:00, где сроки переходят выходные. */
 const FRIDAY = 5;
 
@@ -76,7 +77,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
   const locale = await getLocale();
   const { done, error, line: lineParam } = await searchParams;
   const config = await loadSlaConfig(staff.actor);
-  const [pickup, timings] = await Promise.all([readPickup(staff), readTimings(staff)]);
+  const [pickup, timings, waitGame] = await Promise.all([readPickup(staff), readTimings(staff), readWaitGame(staff)]);
   const nav = await settingsNav('sla');
   const { year, month } = localYearMonth(config.calendar.timeZone);
   const years = [year, year + 1];
@@ -157,6 +158,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
             <a href="#sla-holidays">{t('settings.sla.holidaysTitle')}</a>
             <a href="#sla-pickup">{t('settings.sla.pickup.title')}</a>
             <a href="#sla-timings">{t('settings.sla.timings.title')}</a>
+            <a href="#sla-wait-game">{t('settings.sla.waitGame.title')}</a>
           </div>
           <SlaPoliciesForm
             defaults={policyValues}
@@ -317,6 +319,7 @@ export default async function SlaSettingsPage({ searchParams }: { searchParams: 
           </Card>
         </section>
         <TimingsForm timings={timings} />
+        <WaitGameForm value={waitGame} />
       </SettingsLayout>
     </>
   );

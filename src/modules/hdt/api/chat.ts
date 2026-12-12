@@ -27,6 +27,7 @@ import { assistantOnClientReply, startAssistant } from './ai';
 import { availabilityTick, recheckLiveAssignee, tryAssignLiveChat } from './availability';
 import { thanksOnClientReply } from './ai-messages';
 import { refreshSlaAfterClient } from './jobs';
+import { waitGameAfter } from './timings';
 
 // Модуль hdt, слой api: онлайн-чат клиента в портале и в виджете (веха C3, ТЗ 19.9, 19.16, CH-36, CH-37; план C3,
 // решения 1, 2 и 14; решение 0268). Организация и автор только из актора: сессия портала или токен виджета.
@@ -233,7 +234,21 @@ export async function chatMinute(actor: SystemActor, now: Date = new Date()): Pr
 
 export type ChatMessageView = Omit<ChatMessageRow, 'createdOn'> & { createdOn: string };
 export type ChatView = {
-  ticket: { number: number; mode: 'async' | 'live'; status: string; aiAnswering: boolean; assigned: boolean; staffOnline: boolean; working: boolean; dueOn: string | null; responded: boolean } | null;
+  ticket: {
+    number: number;
+    mode: 'async' | 'live';
+    status: string;
+    aiAnswering: boolean;
+    assigned: boolean;
+    staffOnline: boolean;
+    working: boolean;
+    dueOn: string | null;
+    responded: boolean;
+    /** Последнее сообщение клиента без ответа после него (план GAME1, решение 0440). */
+    awaitingSince: string | null;
+    /** Через сколько секунд ожидания предложить мини-игру; null: выключено или сейчас не к месту. */
+    waitGameAfter: number | null;
+  } | null;
   messages: ChatMessageView[];
 };
 
@@ -251,17 +266,22 @@ export async function chatView(ctx: ClientActorContext, input: unknown): Promise
   const config = await loadSlaConfig(ctx.actor);
   const working = nextWorkStart(new Date(), calendarFor(config, t.priority as Priority)) === null;
   const staffOnline = working ? await anyoneOnline(t.queue as Queue) : false;
+  const aiAnswering = t.aiState === 'active';
+  // Настройка игры читается, только когда клиент ждёт ответа в живом чате: лёгкий запрос полосы не растёт.
+  const waitGame = t.mode === 'live' && !aiAnswering && t.awaitingSince !== null ? await waitGameAfter() : null;
   return {
     ticket: {
       number: t.number,
       mode: t.mode,
       status: t.status,
-      aiAnswering: t.aiState === 'active',
+      aiAnswering,
       assigned: t.assigned,
       staffOnline,
       working,
       dueOn: t.firstResponseDueOn?.toISOString() ?? null,
       responded: t.firstRespondedOn !== null,
+      awaitingSince: t.awaitingSince?.toISOString() ?? null,
+      waitGameAfter: waitGame,
     },
     messages: view.messages.map((m) => ({ ...m, createdOn: m.createdOn.toISOString() })),
   };

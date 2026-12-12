@@ -8,6 +8,7 @@ import { FilePicker } from '@/ui/components/file-picker';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
 import { ChatBar, useChatTyping } from '@/ui/chat/ChatBar';
+import { waitGameLabels } from '@/ui/chat/wait-game/labels';
 import { latestOnly } from '@/ui/realtime/latest';
 import { useLive } from '@/ui/realtime/live';
 import { checkChangedSince } from '@/ui/realtime/poll-check';
@@ -266,6 +267,8 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
             staffDue: l['chat.staffDue'] ?? '',
             async: l['chat.async'] ?? '',
             typing: l['chat.typing'] ?? '',
+            // Мини-игра при ожидании ответа (план GAME1): в виджете Smartup и в /m/report.
+            game: waitGameLabels((key) => l[`chat.game.${key}`]),
           }}
         />
       )}

@@ -1010,7 +1010,47 @@
         "send": "Yuboriş"
       },
       "disabled": "Taşkilotingiz uçun qõllab-quvvatlaş bilan çat hali yoqilmagan. Savolingizni murojaatda yozing, qõllab-quvvatlaş xizmati unda javob beradi.",
-      "disabledAction": "Murojaat yaratiş"
+      "disabledAction": "Murojaat yaratiş",
+      "game": {
+        "offerTitle": "Xodim yaqinda javob beradi",
+        "offerText": "Kutayotganingizda mini-õyinda buyurtma yiğişingiz mumkin.",
+        "play": "Õynaş",
+        "decline": "Kerak emas",
+        "declined": "Yaxşi, õyinni boşqa taklif qilmayman.",
+        "title": "Buyurtma yiğiş",
+        "hide": "Yaşiriş",
+        "tez": "Tez",
+        "level": "{n}-daraja",
+        "moves": "Yurişlar: {count}",
+        "best": "Eng yaxşi: {count}",
+        "progress": "Yiğilgan javonlar",
+        "progressOf": "{done} / {total}",
+        "rules": "Mahsulotlarni joylang: har bir javonda bir tur.",
+        "pick": "Tanlandi: {kind}. Qayerga qõyamiz?",
+        "good": "Yaxşi. Davom eting.",
+        "shelfDone": "Javon yiğildi: {kind}.",
+        "blocked": "Bu yerga qõyib bõlmaydi: ustida boşqa mahsulot yoki javon tõla.",
+        "undone": "Yuriş bekor qilindi.",
+        "solved": "Buyurtma yiğildi. Yurişlar: {count}.",
+        "undo": "Yurişni bekor qiliş",
+        "reset": "Yangi joylaşuv",
+        "next": "Keyingi daraja",
+        "retry": "Darajani takrorlaş",
+        "rack": "Stellaj",
+        "shelf": "{n}-javon: {items}. Ustida {top}",
+        "shelfEmpty": "{n}-javon: bõş",
+        "kind0": "Çoy",
+        "kind1": "Şarbat",
+        "kind2": "Suv",
+        "kind3": "Yogurt",
+        "kind4": "Peçene",
+        "replyTitle": "Javob keldi",
+        "replyText": "Qõllab-quvvatlaş çatda javob berdi. Õyin saqlandi.",
+        "replyTez": "Qõllab-quvvatlaşdan javob keldi.",
+        "toReply": "Javobga õtiş",
+        "resume": "Davom ettiriş",
+        "loading": "Õyin yuklanmoqda"
+      }
     },
     "menu": {
       "channels": "Aloqa kanallari"
@@ -2227,7 +2267,8 @@
           "calendar": "Iş vaqti saqlandi",
           "holidays": "Bayramlar va alohida kunlar saqlandi",
           "pickup": "\"Işga oliş\" muddati saqlandi",
-          "timings": "Eslatma muddatlari saqlandi"
+          "timings": "Eslatma muddatlari saqlandi",
+          "waitGame": "Mini-õyin sozlamasi saqlandi"
         },
         "errors": {
           "forbidden": "Muddatlarni faqat administrator õzgartira oladi",
@@ -2275,7 +2316,15 @@
           "default": "Standart bõyiça {days}",
           "save": "Eslatma muddatlarini saqlaş"
         },
-        "pastYears": "Õtgan yillar"
+        "pastYears": "Õtgan yillar",
+        "waitGame": {
+          "title": "Çatdagi mini-õyin",
+          "intro": "Mijoz jonli çatda javob kutayotganda unga \"Buyurtma yiğiş\" boşqotirmasini taklif qiliş mumkin. Õyin heç narsa yubormaydi va murojaatni õzgartirmaydi.",
+          "enabled": "Mijozlarga õyinni taklif qiliş",
+          "seconds": "Javobsiz neça soniyadan keyin taklif qiliş",
+          "secondsHint": "{min} dan {max} soniyagaça. Odatiy qiymat {value}.",
+          "save": "Saqlaş"
+        }
       },
       "templates": {
         "title": "Javob şablonlari",

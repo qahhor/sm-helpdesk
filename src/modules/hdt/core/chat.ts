@@ -132,7 +132,11 @@ export async function goAsyncTx(tx: Tx, ticketId: string, now: Date, opts: { wit
 }
 
 export type ChatMessageRow = { messageId: string; authorType: 'client' | 'staff' | 'ai' | 'system'; mine: boolean; body: string; aiPayload: unknown; createdOn: Date; files: number };
-export type ChatTicketRow = { ticketId: string; number: number; mode: 'async' | 'live'; status: string; aiState: string; assigned: boolean; queue: string; priority: string; firstResponseDueOn: Date | null; firstRespondedOn: Date | null };
+/**
+ * awaitingSince (план GAME1, решение 0440): время последнего сообщения клиента, если после него нет ответа сотрудника
+ * или Теза; первое сообщение чата - описание обращения. Автоответы и системные строки ответом не считаются.
+ */
+export type ChatTicketRow = { ticketId: string; number: number; mode: 'async' | 'live'; status: string; aiState: string; assigned: boolean; queue: string; priority: string; firstResponseDueOn: Date | null; firstRespondedOn: Date | null; awaitingSince: Date | null };
 
 /**
  * Чат клиента для показа: открытое обращение из чата и его публичные сообщения после указанного (догрузка по сигналу
@@ -154,11 +158,19 @@ export async function chatViewTx(actor: ClientActor, afterId: string | null, lim
         priority: tickets.priority,
         firstResponseDueOn: tickets.firstResponseDueOn,
         firstRespondedOn: tickets.firstRespondedOn,
+        createdOn: tickets.createdOn,
       })
       .from(tickets)
       .where(and(clientTicketScope(actor), eq(tickets.ticketId, open.ticketId)))
       .limit(1);
     if (!t) return null;
+    const [last] = await tx
+      .select({ authorType: ticketMessages.authorType, createdOn: ticketMessages.createdOn })
+      .from(ticketMessages)
+      .where(and(eq(ticketMessages.ticketId, t.ticketId), eq(ticketMessages.isInternal, false), eq(ticketMessages.isAuto, false), ne(ticketMessages.authorType, 'system')))
+      .orderBy(desc(ticketMessages.createdOn))
+      .limit(1);
+    const awaitingSince = !last ? t.createdOn : last.authorType === 'client' ? last.createdOn : null;
     // limit 0: только состояние (полоса чата), сообщения не читаются.
     const result = limit === 0 ? { rows: [] } : await tx.execute<{ message_id: string; author_type: ChatMessageRow['authorType']; author_id: string | null; body: string; ai_payload: unknown; created_on: Date | string; files: number }>(sql`
       select m.message_id, m.author_type, m.author_id, m.body, m.ai_payload, m.created_on,
@@ -169,7 +181,19 @@ export async function chatViewTx(actor: ClientActor, afterId: string | null, lim
        order by m.created_on, m.message_id
        limit ${limit}`);
     return {
-      ticket: { ...t, assigned: t.assigneeId !== null, mode: t.mode, status: t.status, aiState: t.aiState, queue: t.queue, priority: t.priority },
+      ticket: {
+        ticketId: t.ticketId,
+        number: t.number,
+        mode: t.mode,
+        status: t.status,
+        aiState: t.aiState,
+        assigned: t.assigneeId !== null,
+        queue: t.queue,
+        priority: t.priority,
+        firstResponseDueOn: t.firstResponseDueOn,
+        firstRespondedOn: t.firstRespondedOn,
+        awaitingSince,
+      },
       messages: result.rows.map((r) => ({
         messageId: r.message_id,
         authorType: r.author_type,

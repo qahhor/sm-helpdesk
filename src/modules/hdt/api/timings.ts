@@ -14,6 +14,10 @@ import {
   DAY_SETTINGS_DEFAULT,
   PICKUP_SETTING,
   UPDATE_DUE_SETTING,
+  WAIT_GAME_DEFAULT,
+  WAIT_GAME_SECONDS_MAX,
+  WAIT_GAME_SECONDS_MIN,
+  WAIT_GAME_SETTING,
   WAITING_REMINDER_SETTING,
 } from '../pref';
 
@@ -94,4 +98,35 @@ export async function savePickup(ctx: StaffContext, input: unknown): Promise<voi
   const data = parseInput(pickupInput, input);
   const value = Object.fromEntries(PICKUP_PRIORITIES.filter((priority) => data[priority] !== null).map((priority) => [priority, data[priority]]));
   await withActor(ctx.actor, (tx) => writeSettingTx(tx, PICKUP_SETTING, value));
+}
+
+// --- Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0440) ---
+
+export type WaitGame = { enabled: boolean; seconds: number };
+
+const waitGameValue = z.object({
+  enabled: z.boolean(),
+  seconds: z.coerce.number().int().min(WAIT_GAME_SECONDS_MIN).max(WAIT_GAME_SECONDS_MAX),
+});
+const waitGameInput = z.object({ enabled: z.boolean(), seconds: waitGameValue.shape.seconds }).strict();
+
+/** Сохранённое значение или значение по умолчанию (выключено): испорченная строка игру не включает. */
+const parseWaitGame = (value: unknown): WaitGame => waitGameValue.safeParse(value).data ?? { ...WAIT_GAME_DEFAULT };
+
+export async function readWaitGame(ctx: StaffContext): Promise<WaitGame> {
+  requireAdmin(ctx);
+  return parseWaitGame(await readSetting(WAIT_GAME_SETTING));
+}
+
+/** Включение и порог одной записью с журналом (settings.changed): администратор со свежим входом. */
+export async function saveWaitGame(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const data = parseInput(waitGameInput, input);
+  await withActor(ctx.actor, (tx) => writeSettingTx(tx, WAIT_GAME_SETTING, data));
+}
+
+/** Порог в секундах для полосы чата клиента или null: игра выключена. Читает система (клиенту таблица закрыта). */
+export async function waitGameAfter(): Promise<number | null> {
+  const setting = parseWaitGame(await readSetting(WAIT_GAME_SETTING));
+  return setting.enabled ? setting.seconds : null;
 }

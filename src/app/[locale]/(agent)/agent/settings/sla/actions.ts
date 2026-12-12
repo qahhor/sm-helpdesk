@@ -3,7 +3,7 @@
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { isHdrError, parseHolidays, saveCalendar, saveHolidays } from '@/modules/hdr/api';
-import { isHdtError, previewSla, savePickup, saveSlaSettings, saveTimings, type SlaPreview } from '@/modules/hdt/api';
+import { isHdtError, previewSla, savePickup, saveSlaSettings, saveTimings, saveWaitGame, type SlaPreview } from '@/modules/hdt/api';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 
 // Действия раздела "Сроки и рабочее время" (FR-SLA-01, FR-SLA-12; план UX3, решение 0316). Права и значения проверяют
@@ -137,4 +137,9 @@ export async function saveTimingsAction(form: FormData): Promise<void> {
       }),
     'timings',
   );
+}
+
+/** Мини-игра при ожидании ответа в чате (план GAME1, решение 0440): включение и порог в секундах. */
+export async function saveWaitGameAction(form: FormData): Promise<void> {
+  await run((staff) => saveWaitGame(staff, { enabled: form.get('enabled') === 'on', seconds: text(form, 'seconds') }), 'waitGame');
 }

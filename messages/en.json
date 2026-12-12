@@ -1010,7 +1010,47 @@
         "send": "Send"
       },
       "disabled": "Chat with support is not yet available for your organization. Describe your question in a request, and support will answer there.",
-      "disabledAction": "Create a request"
+      "disabledAction": "Create a request",
+      "game": {
+        "offerTitle": "A support agent will reply soon",
+        "offerText": "While you wait, you can pack an order in a mini game.",
+        "play": "Play",
+        "decline": "Don't offer",
+        "declined": "OK, I won't offer the game again.",
+        "title": "Pack the order",
+        "hide": "Collapse",
+        "tez": "Tez",
+        "level": "Level {n}",
+        "moves": "Moves: {count}",
+        "best": "Best: {count}",
+        "progress": "Shelves packed",
+        "progressOf": "{done} of {total}",
+        "rules": "Sort the goods: one kind per shelf.",
+        "pick": "Selected: {kind}. Where to put it?",
+        "good": "Good. Keep going.",
+        "shelfDone": "Shelf packed: {kind}.",
+        "blocked": "Can't put it here: another item is on top or the shelf is full.",
+        "undone": "Move undone.",
+        "solved": "Order packed. Moves: {count}.",
+        "undo": "Undo move",
+        "reset": "New layout",
+        "next": "Next level",
+        "retry": "Replay level",
+        "rack": "Rack",
+        "shelf": "Shelf {n}: {items}. On top: {top}",
+        "shelfEmpty": "Shelf {n}: empty",
+        "kind0": "Tea",
+        "kind1": "Juice",
+        "kind2": "Water",
+        "kind3": "Yogurt",
+        "kind4": "Cookies",
+        "replyTitle": "You have a reply",
+        "replyText": "Support replied in the chat. Your game is saved.",
+        "replyTez": "Support has replied.",
+        "toReply": "Go to reply",
+        "resume": "Keep playing",
+        "loading": "Loading the game"
+      }
     },
     "menu": {
       "channels": "Contact channels"
@@ -2227,7 +2267,8 @@
           "calendar": "Working hours saved",
           "holidays": "Holidays and special days saved",
           "pickup": "The pick up time is saved",
-          "timings": "Reminder deadlines saved"
+          "timings": "Reminder deadlines saved",
+          "waitGame": "Mini game setting saved"
         },
         "errors": {
           "forbidden": "Only an administrator can change targets",
@@ -2275,7 +2316,15 @@
           "default": "Default {days}",
           "save": "Save reminder deadlines"
         },
-        "pastYears": "Past years"
+        "pastYears": "Past years",
+        "waitGame": {
+          "title": "Mini game in chat",
+          "intro": "While a client waits for a reply in live chat, they can be offered the \"Pack the order\" puzzle. The game sends nothing and does not change the request.",
+          "enabled": "Offer the game to clients",
+          "seconds": "Offer after this many seconds without a reply",
+          "secondsHint": "From {min} to {max} seconds. Default {value}.",
+          "save": "Save"
+        }
       },
       "templates": {
         "title": "Reply templates",

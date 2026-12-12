@@ -283,6 +283,16 @@ export const DAY_SETTINGS_DEFAULT = {
 export const DAY_SETTING_MIN = 1;
 export const DAY_SETTING_MAX = 30;
 
+/**
+ * Мини-игра, пока клиент ждёт ответа в живом чате (план GAME1, решение 0440): настройка администратора в hdc_settings,
+ * значение { enabled, seconds }. Нет строки или выключено: игра не предлагается. seconds - через сколько секунд
+ * после сообщения клиента без ответа показать приглашение.
+ */
+export const WAIT_GAME_SETTING = 'chat.wait_game';
+export const WAIT_GAME_SECONDS_MIN = 10;
+export const WAIT_GAME_SECONDS_MAX = 120;
+export const WAIT_GAME_DEFAULT = { enabled: false, seconds: 10 } as const;
+
 /** История обращения читается частями (аудит 23.11.2026, находка P11): сколько записей в одной части. */
 export const TIMELINE_PAGE = 50;
 /** Больше стольких записей истории страница не показывает за один раз. */

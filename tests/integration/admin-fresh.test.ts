@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { saveOncall, saveSupportAddresses, unblockSender } from '@/modules/hdn/api/mail-settings';
 import { saveCalendar, saveHolidays, saveSlaPolicy, saveTemplate } from '@/modules/hdr/api';
 import { addOrgDomain, removeOrgDomain } from '@/modules/hdu/api/orgs';
-import { saveTimings } from '@/modules/hdt/api';
+import { saveTimings, saveWaitGame } from '@/modules/hdt/api';
 import { staffCtx } from './helpers/auth';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
@@ -25,6 +25,8 @@ test('настройки с сессией старше 15 минут: stale_ses
     ['дежурные', (ctx) => saveOncall(ctx, { emails: ['duty@smartup24.com'], chatId: null, bot: 'main' })],
     ['спам', (ctx) => unblockSender(ctx, 'nobody@example.uz')],
     ['сроки напоминаний', (ctx) => saveTimings(ctx, TIMINGS)],
+    // План GAME1: мини-игра при ожидании ответа в чате.
+    ['игра при ожидании', (ctx) => saveWaitGame(ctx, { enabled: true, seconds: 10 })],
     ['политика SLA', (ctx) => saveSlaPolicy(ctx, { priority: 'p3', firstResponseMinutes: '240', resolutionDays: '3', clock: 'business' })],
     ['календарь', (ctx) => saveCalendar(ctx, { timeZone: 'Asia/Tashkent', week: WEEK })],
     ['праздники', (ctx) => saveHolidays(ctx, { year: 2027, dates: ['2027-01-01'] })],

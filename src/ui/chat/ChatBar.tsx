@@ -6,13 +6,16 @@ import type { Locale } from '@/i18n/locales';
 import type { ChatView } from '@/modules/hdt/api/chat';
 import { useLive } from '@/ui/realtime/live';
 import { ticketStreamUrl } from '@/ui/realtime/urls';
+import type { WaitGameLabels } from './wait-game/labels';
+import { WaitGame } from './wait-game/WaitGame';
 
 // Полоса онлайн-чата над перепиской (веха C3, ТЗ 19.9, 19.14, CH-39, CH-41; план C3, решения 6, 9 и 11): кто сейчас
 // отвечает (AI-помощник, сотрудник на линии) или срок ответа, и "Поддержка Smartup печатает" без имени сотрудника.
 // Общая для портала и виджета: запрос и заголовки потока задаёт страница (у виджета токен только в заголовке).
 // Состояние приходит лёгким запросом без сообщений (?state=1); сбой сети прежнее состояние не стирает.
 
-export type ChatBarLabels = { aiWithStaff: string; aiDue: string; waitingStaff: string; staffInChat: string; staffDue: string; async: string; typing: string };
+// Мини-игра при ожидании ответа (план GAME1, решение 0440): тексты передаёт страница; без них игра не предлагается.
+export type ChatBarLabels = { aiWithStaff: string; aiDue: string; waitingStaff: string; staffInChat: string; staffDue: string; async: string; typing: string; game?: WaitGameLabels };
 type Request = (path: string, init?: RequestInit) => Promise<Response>;
 
 /** Сколько миллисекунд показывать "печатает" после сигнала: сотрудник шлёт отметку раз в 10 секунд. */
@@ -98,14 +101,17 @@ export function ChatBar({
               : null;
   // Контейнер и живые области смонтированы всегда: программа экранного доступа объявляет и первое состояние.
   return (
-    <div className={state ? 'flex flex-col gap-1 rounded-card border border-border bg-card-soft px-3 py-2 text-sm text-secondary-foreground' : 'sr-only'} data-chat-mode={state?.mode ?? 'none'}>
-      <p role="status" aria-live="polite">
-        {text ?? ''}
-      </p>
-      <p aria-live="polite" className={typing ? 'text-foreground' : 'sr-only'}>
-        {typing ? labels.typing : ''}
-      </p>
-    </div>
+    <>
+      <div className={state ? 'flex flex-col gap-1 rounded-card border border-border bg-card-soft px-3 py-2 text-sm text-secondary-foreground' : 'sr-only'} data-chat-mode={state?.mode ?? 'none'}>
+        <p role="status" aria-live="polite">
+          {text ?? ''}
+        </p>
+        <p aria-live="polite" className={typing ? 'text-foreground' : 'sr-only'}>
+          {typing ? labels.typing : ''}
+        </p>
+      </div>
+      {labels.game && <WaitGame state={state} labels={labels.game} />}
+    </>
   );
 }
 

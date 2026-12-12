@@ -2,7 +2,8 @@ import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { chooseImpact } from './helpers/tickets';
+import { layoutShiftTotal, watchLayoutShifts } from './helpers/layout-shift';
+import { chooseImpact, createClientTicket } from './helpers/tickets';
 
 // Рабочее место на 360 px (план M9, задача 8, решение 24; долги M8 и M8c): верхняя панель и страница обращения без
 // горизонтальной прокрутки у каждой роли, в том числе у обращения с неподтверждённым приоритетом и записями AI.
@@ -43,7 +44,9 @@ for (const role of ['admin', 'l1'] as const)
     const number = await clientTicket(browser);
     const context = await browser.newContext({ storageState: storageStateOf(role), viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();
-    for (const path of ['/ru/agent', '/ru/agent/queues', `/ru/agent/tickets/SUP-${number}`, `/uz/agent/tickets/SUP-${number}`, `/en/agent/tickets/SUP-${number}`]) {
+    // Очередь "Все" с заведомо непустым списком (план TQ1, задача Г): скрытая подпись колонки "P" раздвигала страницу
+    // только при строках в таблице, поэтому проверка пустой очереди проходила, а полный прогон падал.
+    for (const path of ['/ru/agent', '/ru/agent/queues', '/ru/agent/queues?queue=all', `/ru/agent/tickets/SUP-${number}`, `/uz/agent/tickets/SUP-${number}`, `/en/agent/tickets/SUP-${number}`]) {
       await page.goto(path);
       await expect(page.getByRole('banner')).toBeVisible();
       const size = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -51,3 +54,17 @@ for (const role of ['admin', 'l1'] as const)
     }
     await context.close();
   });
+
+// План TQ1, задача А (решение 0390): на телефоне тема переносилась на лишнюю строку после загрузки Montserrat и сдвигала
+// кнопки и переписку (CLS 0,22 на 375).
+test('375: страница обращения с длинной темой открывается без сдвигов', async ({ browser }) => {
+  const number = await createClientTicket(browser, 'Не печатается накладная после обновления, ошибка в отчёте по складу');
+  const context = await browser.newContext({ storageState: storageStateOf('l1'), viewport: { width: 375, height: 800 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await watchLayoutShifts(page);
+  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  await expect(page.getByRole('button', { name: 'Взять себе' })).toBeVisible();
+  const [total, detail] = await layoutShiftTotal(page);
+  expect(total, detail).toBeLessThan(0.05);
+  await context.close();
+});

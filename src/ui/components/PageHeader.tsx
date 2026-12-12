@@ -48,9 +48,12 @@ export function PageHeader({
           </ol>
         </nav>
       )}
+      {/* Заголовок растёт от основы 20rem и переносится сам, кнопки не сжимаются (план TQ1, задача Б; решение 0390):
+          место кнопок не зависит от длины темы и от того, загрузился ли шрифт. Раньше длинная тема после загрузки
+          Montserrat выталкивала кнопки на новую строку и сдвигала страницу (CLS страницы обращения 0,57). */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle className="min-w-0 wrap-anywhere">{title}</PageTitle>
-        {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
+        <PageTitle className="min-w-0 flex-1 basis-80 wrap-anywhere">{title}</PageTitle>
+        {action && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>}
       </div>
       {meta && <div className="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">{meta}</div>}
     </div>

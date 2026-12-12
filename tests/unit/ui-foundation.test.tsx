@@ -128,6 +128,27 @@ test('PageHeader: путь "Группа / Раздел / Объект", пос�
   expect(out).toContain('Взять себе');
 });
 
+test('PageHeader: кнопки не зависят от длины заголовка (план TQ1, задача Б; решение 0390)', () => {
+  // Заголовок растёт и переносится сам (основа 20rem), блок кнопок не сжимается: при любой длине темы и до загрузки
+  // шрифта кнопки стоят справа от заголовка на ноутбуке и под ним на телефоне, а не перескакивают между строками.
+  const out = html(<PageHeader title="SUP-1042 Длинная тема обращения" action={<button type="button">Взять себе</button>} />);
+  const title = /<h1 class="([^"]*)"/.exec(out)?.[1] ?? '';
+  expect(title.split(' ')).toEqual(expect.arrayContaining(['flex-1', 'basis-80', 'min-w-0']));
+  expect(out).toMatch(/<div class="[^"]*\bshrink-0\b[^"]*"><button type="button">Взять себе/);
+});
+
+test('TableFrame: скрытые подписи остаются внутри прокрутки таблицы (план TQ1, задача Г)', () => {
+  // sr-only (absolute) в шапке таблицы без relative у рамки раздвигал страницу очередей до 429 px на телефоне.
+  const out = html(
+    <TableFrame label="Очередь">
+      <Table>
+        <tbody />
+      </Table>
+    </TableFrame>,
+  );
+  expect(/<div role="region" [^>]*class="([^"]*)"/.exec(out)?.[1]?.split(' ')).toContain('relative');
+});
+
 test('PageHeader без пути показывает только заголовок', () => {
   const out = html(<PageHeader title="Показатели" />);
   expect(out).not.toContain('<nav');

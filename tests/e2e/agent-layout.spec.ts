@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
+import { layoutShiftTotal, watchLayoutShifts } from './helpers/layout-shift';
 import { createClientTicket } from './helpers/tickets';
 
 // Раскладка рабочего места на ширине ноутбука (проверка интерфейса, U1; раздел 8.4 ТЗ): у страницы обращения
@@ -23,6 +24,24 @@ test('страница обращения: сведения справа от п
   // Колонка сведений занимает правую треть и начинается на высоте переписки, а не под ней.
   expect(asideBox.x).toBeGreaterThan(mainBox.x + mainBox.width / 2);
   expect(asideBox.width).toBeLessThan(mainBox.width / 2);
+});
+
+// План TQ1, задачи А и Б (решение 0390): Lighthouse давал странице обращения CLS 0,57. Montserrat приходил после
+// первой отрисовки, тема становилась шире, и кнопки шапки перескакивали с правого края на новую строку.
+test('страница обращения с длинной темой открывается без сдвигов, кнопки шапки справа от темы', async ({ page, browser }) => {
+  const number = await createClientTicket(browser, 'Не печатается накладная после обновления, ошибка в отчёте по складу');
+  await page.setViewportSize({ width: 1350, height: 940 });
+  await watchLayoutShifts(page);
+  await page.goto(`/ru/agent/tickets/SUP-${number}`);
+  const title = page.getByRole('heading', { level: 1 });
+  const take = page.getByRole('button', { name: 'Взять себе' });
+  await expect(take).toBeVisible();
+  const [total, detail] = await layoutShiftTotal(page);
+  expect(total, detail).toBeLessThan(0.05);
+  const titleBox = (await title.boundingBox())!;
+  const takeBox = (await take.boundingBox())!;
+  expect(takeBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+  expect(takeBox.y).toBeLessThan(titleBox.y + titleBox.height);
 });
 
 test('очереди: список очередей слева от таблицы', async ({ page }) => {

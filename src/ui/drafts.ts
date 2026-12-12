@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { type RefObject, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
 // Черновики обращения и ответа на устройстве (UX-C-02, FR-TK-16, решение 0026 пункт 8). Ключ включает пользователя
 // и место: на общем устройстве чужой черновик не подставится. Хранилище может быть недоступно (приватный режим,
@@ -130,6 +130,28 @@ export function useDraft(key: string, sent = false): { hydrated: boolean; draft:
     return loadDraft(browserDrafts(), key);
   }, [hydrated, key, sent]);
   return { hydrated, draft };
+}
+
+/**
+ * Текст, набранный в поле до загрузки скриптов (план TQ1, задача В; решение 0390). На медленном телефоне клиент
+ * печатает в поле, отрисованное сервером, раньше, чем React к нему подключился: onChange не срабатывал, а
+ * пересоздание полей с черновиком стирало набранное. Поле читается один раз в первой отрисовке в браузере; текст,
+ * отличный от отрисованного сервером, отдаётся onTyped, форма оставляет его и не подставляет черновик.
+ * enabled: только экземпляр полей, отрисованный сервером (у пересозданного после гидратации поле уже своё).
+ */
+export function useTypedBeforeHydration(
+  ref: RefObject<HTMLInputElement | HTMLTextAreaElement | null>,
+  enabled: boolean,
+  onTyped: (value: string) => void,
+): void {
+  const checked = useRef(!enabled);
+  useLayoutEffect(() => {
+    if (checked.current) return;
+    checked.current = true;
+    const field = ref.current;
+    // Значение, отрисованное сервером, лежит в defaultValue: подставленное сервером набранным не считается.
+    if (field && field.value !== field.defaultValue && field.value.trim() !== '') onTyped(field.value);
+  }, [ref, onTyped]);
 }
 
 type ListedStore = Pick<Storage, 'length' | 'key' | 'removeItem'>;

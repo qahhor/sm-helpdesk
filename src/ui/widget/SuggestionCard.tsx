@@ -28,7 +28,7 @@ export function SuggestionCard({
   return (
     <section
       aria-labelledby="widget-suggest-title"
-      className="flex flex-col gap-2 rounded-card border-s-4 border-success bg-card p-3 shadow-hairline"
+      className="flex flex-col gap-2 rounded-card border-s-4 border-success bg-card p-3 shadow-hairline motion-safe:animate-pop-in"
       data-testid="widget-suggestions"
     >
       <h2 id="widget-suggest-title" className="flex items-center gap-2 text-sm font-semibold text-success">

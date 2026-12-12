@@ -21,6 +21,7 @@ import { useDeviceTimeZone } from '@/ui/shell/TimeZoneCookie';
 import { RichText } from './RichText';
 import { fill, useWidget } from './session';
 import { type TezAi, TezMessage } from './TezMessage';
+import { cn } from '@/ui/cn';
 import { MessageBubble } from '@/ui/components/MessageBubble';
 import { unsentWidgetLabels } from './unsent-labels';
 import { formatTicketRef, ticketPath } from '@/lib/ticket-ref';
@@ -289,7 +290,7 @@ export function TicketView({ number, accept, maxFiles, chat = false }: { number:
               <TezMessage key={m.messageId} messageId={m.messageId} ai={m.ai} createdOn={m.createdOn} busy={busy} onFeedback={(feedback) => void act({ action: 'ai_feedback', ...feedback })} />
             ) : (
             // Пузыри, как в кабинете (холст, метка В6; план U2, шаг U2-7д): своё справа, поддержка и коллеги слева.
-            <div key={m.messageId} data-author={m.authorType} className={m.isMine ? 'flex flex-col items-end' : 'flex flex-col items-start'}>
+            <div key={m.messageId} data-author={m.authorType} className={cn('flex flex-col', m.isMine ? 'items-end' : 'items-start', chat && 'motion-safe:animate-message-in')}>
               <MessageBubble
                 own={m.isMine}
                 meta={

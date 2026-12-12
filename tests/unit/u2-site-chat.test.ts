@@ -17,7 +17,7 @@ test('шапка чата сайта: тёмная полоса, Тез из п�
 test('поле ввода чата сайта закреплено внизу, переписка пузырями, окно прокручивается к новой реплике (Ч4)', () => {
   const chat = read('src/ui/site-chat/SiteChat.tsx');
   expect(chat).toMatch(/<div className="sticky bottom-0 z-10 [^"]*bg-card[^"]*" data-site-chat-composer="">/);
-  expect(chat).toContain("const OWN = 'self-end rounded-card rounded-ee-bubble-tail bg-selected");
+  expect(chat).toContain("const OWN = 'motion-safe:animate-message-in self-end rounded-card rounded-ee-bubble-tail bg-selected");
   expect(chat).toContain("rounded-es-bubble-tail bg-card");
   expect(chat).toMatch(/\{labels\.bot\}<\/span>\s*\{\/\*[^*]*\*\/\}\s*<div className=\{BOT\}>/);
   expect(chat).toMatch(/window\.scrollTo\(\{ top: document\.documentElement\.scrollHeight \}\)/);

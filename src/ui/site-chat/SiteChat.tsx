@@ -120,7 +120,7 @@ async function errorCode(response: Response): Promise<string> {
 // пузырями на фоне страницы, поле ввода закреплено внизу.
 const SHELL = 'flex min-h-dvh flex-col';
 const BODY = 'flex flex-1 flex-col gap-3 p-4';
-const OWN = 'self-end rounded-card rounded-ee-bubble-tail bg-selected px-4 py-3 text-sm';
+const OWN = 'motion-safe:animate-message-in self-end rounded-card rounded-ee-bubble-tail bg-selected px-4 py-3 text-sm';
 const OTHER = 'whitespace-pre-wrap break-words rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
 const BOT = 'flex flex-col gap-2 rounded-card rounded-es-bubble-tail bg-card px-4 py-3 shadow-hairline';
 
@@ -428,7 +428,7 @@ export function SiteChat({
             );
           const answer = turn.answerId ? answers[turn.answerId] : undefined;
           return (
-            <li key={index} className="flex flex-col gap-2 text-sm" data-bot-status={turn.status}>
+            <li key={index} className="flex flex-col gap-2 text-sm motion-safe:animate-message-in" data-bot-status={turn.status}>
               <span className="text-xs text-muted-foreground">{labels.bot}</span>
               {/* Ответ Теза пузырём слева (холст, метка Ч2; план U2, шаг U2-8). */}
               <div className={BOT}>
@@ -483,7 +483,7 @@ export function SiteChat({
         })}
         {state !== 'bot' &&
           (view?.chat?.messages ?? []).map((m) => (
-            <li key={m.messageId} className={m.authorType === 'client' ? OWN : 'flex flex-col gap-1 self-start text-sm'}>
+            <li key={m.messageId} className={m.authorType === 'client' ? OWN : 'flex flex-col gap-1 self-start text-sm motion-safe:animate-message-in'}>
               {m.authorType !== 'client' && <span className="text-xs text-muted-foreground">{labels.support}</span>}
               {m.authorType === 'client' && <span className="sr-only">{labels.you}: </span>}
               <span className={m.authorType === 'client' ? 'whitespace-pre-wrap break-words' : OTHER}>{m.body}</span>

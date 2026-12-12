@@ -329,6 +329,11 @@
      слоёв, сам Тез не поворачивается и не отражается. */
   --animate-tez-wing-left: tez-wing-left 1.3s linear infinite;
   --animate-tez-wing-right: tez-wing-right 1.3s linear infinite;
+  /* Движение интерфейса (идеи Crisp, CR-6; план U2, шаг U2-9): новое сообщение и всплывающие блоки за 200 мс, быстрый
+     старт и мягкая посадка. Классы всегда с вариантом motion-safe: при "меньше движения" ничего не движется. */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-message-in: message-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop-in: pop-in 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-tez-dot: tez-dot 1.2s ease-in-out infinite;
   --animate-tez-dot-2: tez-dot 1.2s ease-in-out 0.2s infinite;
   --animate-tez-dot-3: tez-dot 1.2s ease-in-out 0.4s infinite;
@@ -371,6 +376,20 @@
     }
     100% {
       transform: none;
+    }
+  }
+
+  @keyframes message-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
     }
   }
 

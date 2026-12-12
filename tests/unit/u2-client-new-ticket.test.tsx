@@ -12,10 +12,10 @@ const options = [
 test('переключателем (тип, кто видит): обычные переключатели под видом ws-seg, выбранный залит цветом текста', () => {
   const out = renderToStaticMarkup(<RadioGroup name="visibility" legend="Кто видит" options={options} value="org" onChange={() => {}} look="segmented" />);
   expect(out).toMatch(/data-look="segmented"[^>]*class="[^"]*\bring-input\b/);
-  const label = out.match(/<label[^>]*>/)?.[0] ?? '';
-  expect(label).toContain('has-[:checked]:bg-foreground');
-  expect(label).toContain('has-[:checked]:text-card');
-  // Сам переключатель на всю кнопку поверх подписи: нажатие и фокус приходятся на него, не на подпись.
+  expect(out).toContain('has-[:checked]:bg-foreground');
+  expect(out).toContain('has-[:checked]:text-card');
+  // Переключатель прозрачным слоем на весь вариант: нажатие приходится на него самого (браузерные тесты проверяют,
+  // что точку нажатия не перекрывает подпись).
   expect(out).toMatch(/<input type="radio"[^>]*class="[^"]*\babsolute\b[^"]*\binset-0\b[^"]*\bappearance-none\b/);
 });
 
@@ -36,6 +36,8 @@ test('плитками (влияние на работу): две колонки
   expect(out).toMatch(/data-look="tiles"[^>]*class="[^"]*\btablet:grid-cols-2\b/);
   expect(out).toContain('has-[:checked]:shadow-primary-ring');
   expect(out).toContain('aria-describedby="radio-impact-blocker-hint"');
+  // Имя переключателя только подпись: пояснение вне <label> (тесты выбирают вариант по точному имени).
+  expect(out).toMatch(/Работа остановлена<\/label><span id="radio-impact-blocker-hint"/);
 });
 
 test('без вида: прежние переключатели строкой', () => {

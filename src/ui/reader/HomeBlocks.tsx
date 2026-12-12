@@ -20,13 +20,13 @@ export type WhatsNewItem = { href: string; /** "5.13" */ version: string; /** Д
 /** "Что нового": последние выпуски меткой версии и датой, ссылка "Все релизы". Выпусков нет: блока нет. */
 export function WhatsNew({
   title,
-  versionLabel,
+  releaseLabel,
   all,
   items,
 }: {
   title: string;
   /** "Версия" для программы экранного доступа. */
-  versionLabel: string;
+  releaseLabel: string;
   all: { href: string; label: string };
   items: WhatsNewItem[];
 }) {
@@ -43,8 +43,10 @@ export function WhatsNew({
               href={item.href}
               className="flex min-h-11 flex-col justify-center gap-1 rounded-control px-2 py-2.5 outline-none hover:bg-card-soft focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                <span data-release-version="" className="inline-flex items-center rounded-chip border border-border px-2 text-xs font-semibold text-foreground"><span className="sr-only">{versionLabel} </span>{item.version}</span>
+              {/* Выпуск читается фразой "Версия 5.13 от 02.12.2026"; на экране метка версии и дата. */}
+              <span className="sr-only">{releaseLabel.replace('{version}', item.version).replace('{date}', item.date)}</span>
+              <span aria-hidden="true" className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                <span data-release-version="" className="inline-flex items-center rounded-chip border border-border px-2 text-xs font-semibold text-foreground">{item.version}</span>
                 <span>{item.date}</span>
               </span>
               {item.title && (

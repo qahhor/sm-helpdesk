@@ -28,7 +28,7 @@ test('Г3 и Г4: "Популярное" и "Что нового" карточк
   const news = html(
     <WhatsNew
       title="Что нового"
-      versionLabel="Версия"
+      releaseLabel="Версия {version} от {date}"
       all={{ href: '/ru/kb/releases', label: 'Все релизы' }}
       items={[
         {
@@ -41,7 +41,9 @@ test('Г3 и Г4: "Популярное" и "Что нового" карточк
     />,
   );
   expect(news).toMatch(/data-testid="reader-whats-new" class="[^"]*rounded-card bg-card[^"]*shadow-hairline/);
-  expect(news).toMatch(/data-release-version=""[^>]*><span class="sr-only">Версия <\/span>5\.13<\/span>/);
+  expect(news).toMatch(/data-release-version=""[^>]*>5\.13<\/span>/);
+  // Программа экранного доступа читает выпуск фразой, метка и дата для глаз.
+  expect(news).toContain('<span class="sr-only">Версия 5.13 от 02.12.2026</span><span aria-hidden="true"');
   expect(news).toContain('02.12.2026');
   expect(news).toMatch(/text-link[^"]*">Контроль остатков</);
   expect(news).toContain('Все релизы');

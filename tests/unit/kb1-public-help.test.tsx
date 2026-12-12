@@ -233,7 +233,7 @@ test('"Что нового": два последних выпуска и ссы�
     { href: '/ru/releases/5.13', version: '5.13', date: '02.12.2026', title: 'Заказы с телефона' },
     { href: '/ru/releases/5.12', version: '5.12', date: '04.11.2026', title: 'Склад' },
   ];
-  const markup = html(<WhatsNew title="Что нового" versionLabel="Версия" all={{ href: '/ru/releases', label: 'Все релизы' }} items={items} />);
+  const markup = html(<WhatsNew title="Что нового" releaseLabel="Версия {version} от {date}" all={{ href: '/ru/releases', label: 'Все релизы' }} items={items} />);
   expect(markup).toContain('data-testid="reader-whats-new"');
   expect(markup).toMatch(/<h2[^>]*>Что нового<\/h2>/);
   expect((markup.match(/href="\/ru\/releases\/5\.1\d"/g) ?? []).length).toBe(2);

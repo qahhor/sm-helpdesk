@@ -57,5 +57,6 @@ test('С8 оценка: вопрос и кнопки одной строкой, 
   const form = readFileSync('src/ui/reader/FeedbackForm.tsx', 'utf8');
   expect(form).toContain('data-feedback-row=""');
   expect(form).toContain('has-[:checked]:bg-selected');
-  expect(form).toContain('sr-only');
+  // Переключатель прозрачным слоем на всю метку: нажатие приходится на него (браузерные тесты).
+  expect(form).toContain('absolute inset-0 cursor-pointer appearance-none rounded-chip');
 });

@@ -8837,8 +8837,8 @@
         "text": "We are preparing the first articles. Need help now? Create a request."
       },
       "popular": "Popular",
-      "version": "Version",
-      "askText": "Create a request: we will answer and add an article to the help. Requires signing in to the Smartup portal."
+      "askText": "Create a request: we will answer and add an article to the help. Requires signing in to the Smartup portal.",
+      "release": "Version {version} of {date}"
     },
     "count": "{count, plural, one {# article} other {# articles}}",
     "section": {

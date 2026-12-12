@@ -9,8 +9,8 @@ export type RadioOption = { value: string; label: string; hint?: string };
  * Варианты с пояснениями идут столбцом, остальные в строку. error: ошибка у группы (UX-C-10), связана с группой через
  * aria-describedby (aria-invalid у роли radio не поддерживается).
  * look (план U2, шаг U2-5и; холст "2 · Кабинет и обращения", метки Н1-Н2): "segmented" рисует варианты переключателем
- * вида ws-seg, "tiles" плитками в две колонки. Это те же переключатели: сам input лежит прозрачно поверх варианта, поэтому
- * нажатие, фокус и клавиатура приходятся на него.
+ * вида ws-seg, "tiles" плитками в две колонки. Это те же переключатели: работают с клавиатуры и
+ * без скриптов.
  */
 
 const LOOK_LIST = {
@@ -21,14 +21,19 @@ const LOOK_LIST = {
 const LOOK_OPTION = {
   segmented:
     'relative inline-flex min-h-control-small items-center rounded-control px-3 text-sm font-semibold text-secondary-foreground ' +
-    'hover:bg-card-soft has-[:checked]:bg-foreground has-[:checked]:text-card',
+    'hover:bg-card-soft has-[:checked]:bg-foreground has-[:checked]:text-card has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
   tiles:
     'relative flex h-full flex-col gap-1 rounded-control bg-card p-3 shadow-hairline hover:bg-card-soft ' +
-    'has-[:checked]:bg-selected has-[:checked]:shadow-primary-ring',
+    'has-[:checked]:bg-selected has-[:checked]:shadow-primary-ring has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
 } as const;
 
-/** Прозрачный переключатель поверх варианта: виден только контур фокуса. */
-const OVERLAY_INPUT = 'absolute inset-0 cursor-pointer appearance-none rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring';
+/**
+ * Переключатель лежит прозрачным слоем поверх всего варианта (плитки или кнопки): нажатие в любом месте приходится на
+ * него, контур фокуса рисует он сам. Он внутри подписи, поэтому имя переключателя только подпись; пояснение плитки лежит
+ * вне подписи и связано через aria-describedby.
+ */
+const OVERLAY_INPUT = 'absolute inset-0 cursor-pointer appearance-none rounded-control outline-none';
+
 export function RadioGroup({
   name,
   legend,
@@ -64,22 +69,24 @@ export function RadioGroup({
           {options.map((option) => {
             const optionHintId = option.hint ? `radio-${name}-${option.value}-hint` : undefined;
             return (
-              <label key={option.value} className={LOOK_OPTION[look]}>
-                <input
-                  type="radio"
-                  name={name}
-                  value={option.value}
-                  className={OVERLAY_INPUT}
-                  aria-describedby={optionHintId}
-                  {...(value !== undefined ? { checked: value === option.value, onChange: () => onChange?.(option.value) } : { defaultChecked: defaultValue === option.value })}
-                />
-                <span className={look === 'tiles' ? 'font-semibold' : undefined}>{option.label}</span>
+              <div key={option.value} className={LOOK_OPTION[look]}>
+                <label className={look === 'tiles' ? 'font-semibold' : undefined}>
+                  <input
+                    type="radio"
+                    name={name}
+                    value={option.value}
+                    className={OVERLAY_INPUT}
+                    aria-describedby={optionHintId}
+                    {...(value !== undefined ? { checked: value === option.value, onChange: () => onChange?.(option.value) } : { defaultChecked: defaultValue === option.value })}
+                  />
+                  {option.label}
+                </label>
                 {option.hint && (
                   <span id={optionHintId} className="text-sm text-muted-foreground">
                     {option.hint}
                   </span>
                 )}
-              </label>
+              </div>
             );
           })}
         </div>

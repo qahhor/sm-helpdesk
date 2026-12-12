@@ -8837,8 +8837,8 @@
         "text": "Birinçi maqolalarni tayyorlayapmiz. Yordam hozir kerakmi? Murojaat yarating."
       },
       "popular": "Ommabop",
-      "version": "Versiya",
-      "askText": "Murojaat yarating: javob beramiz va yordamga maqola qõşamiz. Smartup kabinetiga kiriş kerak."
+      "askText": "Murojaat yarating: javob beramiz va yordamga maqola qõşamiz. Smartup kabinetiga kiriş kerak.",
+      "release": "{version} versiyasi, {date}"
     },
     "count": "{count, plural, other {# ta maqola}}",
     "section": {

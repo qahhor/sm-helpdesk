@@ -85,7 +85,7 @@ export default async function KbHomePage() {
           />
           <WhatsNew
             title={releases('title')}
-            versionLabel={t('home.version')}
+            releaseLabel={t.raw('home.release') as string}
             all={{ href: publicReleasesPath(locale), label: releases('back') }}
             items={latest.map((item) => ({
               href: publicReleasePath(locale, item.version),

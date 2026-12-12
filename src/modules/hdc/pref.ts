@@ -35,6 +35,7 @@ export const AUDIT_ACTIONS = [
   'org.contract_end_set',
   // Чат с поддержкой включён или выключен организации (решение 0304): было и стало.
   'org.chat_changed',
+  'org.smartup_saved',
   'member.joined',
   'member.role_changed',
   'member.state_changed',

@@ -49,7 +49,7 @@ function readQuery(request: Request): Query | null {
  * Статья в ответе браузеру: то, что нужно строке выдачи и адресу, с разделом и датой обновления (макет 18.9).
  * Идентификатора и аудитории нет.
  */
-const card = ({ number, slug, title, summary, locale, type, section, updatedOn }: KbArticleHit) => ({
+const card = ({ number, slug, title, summary, locale, type, section, updatedOn, productVersion, versionFit }: KbArticleHit) => ({
   number,
   slug,
   title,
@@ -58,6 +58,8 @@ const card = ({ number, slug, title, summary, locale, type, section, updatedOn }
   type,
   section: section ?? null,
   updatedOn: updatedOn ? updatedOn.toISOString() : null,
+  // Пометка версии Smartup только клиенту кабинета и виджета (решение 0344): у посетителя версии клиента нет.
+  ...(versionFit ? { productVersion: productVersion ?? null, versionFit } : {}),
 });
 
 type Zone = Query['zone'];

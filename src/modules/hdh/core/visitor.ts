@@ -35,6 +35,8 @@ export type VisitorSessionRow = {
   expiresOn: Date;
   /** HMAC сети адреса (не сам адрес): проверка отметки "Спам" при передаче. Наружу не отдаётся. */
   ipHash: string | null;
+  /** Виджет (чат сайта), через который открыта сессия (план EXT1-3); null: основной чат сайта. */
+  accountId: string | null;
 };
 
 const SELECT = {
@@ -49,25 +51,44 @@ const SELECT = {
   handedOffOn: visitorSessions.handedOffOn,
   expiresOn: visitorSessions.expiresOn,
   ipHash: visitorSessions.ipHash,
+  accountId: visitorSessions.accountId,
 };
 
 const expiry = (now: Date) => new Date(now.getTime() + VISITOR_SESSION_HOURS * 3_600_000);
 
 /**
- * Чат на сайте включён: основной аккаунт канала webchat_site есть и активен (CH-20, решение 10 плана C4). Аккаунтов
- * может быть несколько (решение 0340); пока у них нет своих адресов сайтов (план EXT1-3), страница чата открывает
- * основной.
+ * Чат на сайте включён (CH-20, решение 10 плана C4). Сессия открыта через виджет с ключом (план EXT1-3): включён ли
+ * этот чат сайта. Без виджета: основной аккаунт канала webchat_site (решение 0340).
  */
-export async function siteChatActiveTx(actor: SystemActor): Promise<boolean> {
+export async function siteChatActiveTx(actor: SystemActor, accountId: string | null = null): Promise<boolean> {
   const rows = await withActor(actor, (tx) =>
     tx
       .select({ status: channelAccounts.status })
+      .from(channelAccounts)
+      .where(accountId ? and(eq(channelAccounts.kind, 'webchat_site'), eq(channelAccounts.accountId, accountId)) : eq(channelAccounts.kind, 'webchat_site'))
+      .orderBy(desc(channelAccounts.isPrimary), asc(channelAccounts.createdOn))
+      .limit(1),
+  );
+  return rows[0]?.status === 'active';
+}
+
+/** Основной чат сайта: его профиль берёт сессия, открытая без ключа виджета. */
+export async function primarySiteChatTx(actor: SystemActor): Promise<string | null> {
+  const rows = await withActor(actor, (tx) =>
+    tx
+      .select({ accountId: channelAccounts.accountId })
       .from(channelAccounts)
       .where(eq(channelAccounts.kind, 'webchat_site'))
       .orderBy(desc(channelAccounts.isPrimary), asc(channelAccounts.createdOn))
       .limit(1),
   );
-  return rows[0]?.status === 'active';
+  return rows[0]?.accountId ?? null;
+}
+
+/** Название чата сайта для резюме сотруднику. */
+export async function siteChatNameTx(actor: SystemActor, accountId: string): Promise<string | null> {
+  const rows = await withActor(actor, (tx) => tx.select({ name: channelAccounts.name }).from(channelAccounts).where(eq(channelAccounts.accountId, accountId)).limit(1));
+  return rows[0]?.name ?? null;
 }
 
 /** Адрес отмечен "Спам" за последние 30 дней: новая сессия не открывается (решение 8 плана C4). */
@@ -86,14 +107,14 @@ export async function ipBlockedTx(actor: SystemActor, ipHash: string, now: Date)
 /** Новая сессия: токен возвращается один раз, в базе только его sha256. */
 export async function createSessionTx(
   actor: SystemActor,
-  input: { name: string; phone: string; locale: 'ru' | 'uz' | 'en'; ipHash: string | null; page: string | null },
+  input: { name: string; phone: string; locale: 'ru' | 'uz' | 'en'; ipHash: string | null; page: string | null; accountId?: string | null },
   now: Date,
 ): Promise<{ token: string; sessionId: string }> {
   const token = randomBytes(32).toString('base64url');
   const [row] = await withActor(actor, (tx) =>
     tx
       .insert(visitorSessions)
-      .values({ tokenHash: visitorTokenHash(token), name: input.name, phone: input.phone, locale: input.locale, ipHash: input.ipHash, page: input.page, expiresOn: expiry(now) })
+      .values({ tokenHash: visitorTokenHash(token), name: input.name, phone: input.phone, locale: input.locale, ipHash: input.ipHash, page: input.page, accountId: input.accountId ?? null, expiresOn: expiry(now) })
       .returning({ sessionId: visitorSessions.sessionId }),
   );
   if (!row) throw new Error('hdh: сессия посетителя не создана');

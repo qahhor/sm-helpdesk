@@ -63,12 +63,25 @@ export async function embedAncestors(key: string | null): Promise<string[]> {
   return [...(state().byKey.get(key) ?? [])];
 }
 
+/** Ключи чатов сайта (план EXT1-3) лежат в том же списке с этой приставкой: ключ сервера Smartup их не открывает. */
+export const SITE_WIDGET_PREFIX = 'site:';
+
+/**
+ * Адреса сайтов, которым можно встраивать чат и поиск справки виджета с этим ключом (план EXT1-3). Пустой список:
+ * встраивать нельзя никому.
+ */
+export async function siteWidgetAncestors(key: string | null): Promise<string[]> {
+  if (!key || !EMBED_KEY.test(key)) return [];
+  if (Date.now() - state().loadedAt >= EMBED_REFRESH_MS) await refreshEmbedOrigins();
+  return [...(state().byKey.get(`${SITE_WIDGET_PREFIX}${key}`) ?? [])];
+}
+
 const EMBED_PATH = /^\/[a-z]{2}\/embed(?:\/|$)/;
 const MOBILE_PATH = /^\/[a-z]{2}\/m(?:\/|$)/;
 
 /**
- * Страницы для сайта Smartup: поиск по справке (K4) и чат посетителя (C4). Встраивать их можно только сайтам из
- * SITE_SEARCH_EMBED_ORIGINS, ключ сервера Smartup им не нужен.
+ * Страницы для сайтов: поиск по справке (K4) и чат посетителя (C4). С ключом виджета (план EXT1-3) их встраивают
+ * адреса сайтов этого виджета, без ключа сайты из SITE_SEARCH_EMBED_ORIGINS. Ключ сервера Smartup им не нужен.
  */
 export function isSiteSearchPath(pathname: string): boolean {
   return /^\/(ru|uz|en)\/embed\/site-(search|chat)\/?$/.test(pathname);

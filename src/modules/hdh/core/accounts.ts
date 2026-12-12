@@ -72,6 +72,9 @@ export async function createTestAccountTx(actor: StaffActor, name: string): Prom
   });
 }
 
+/** Открытый ключ встраивания чата сайта (план EXT1-3): 16 случайных байт, 32 шестнадцатеричных знака. */
+export const newEmbedKey = () => randomBytes(16).toString('hex');
+
 /** Новый случайный ключ вебхука: 32 байта base64url, в базе только его sha256. */
 export const newWebhookKey = () => randomBytes(32).toString('base64url');
 
@@ -192,7 +195,7 @@ export async function createSiteChatAccountTx(actor: StaffActor, name: string): 
     await lockKind(tx, 'webchat_site');
     const [row] = await tx
       .insert(channelAccounts)
-      .values({ kind: 'webchat_site' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(newWebhookKey()), isPrimary: await noPrimaryYet(tx, 'webchat_site') })
+      .values({ kind: 'webchat_site' satisfies AccountKind, name, webhookKeyHash: webhookKeyHash(newWebhookKey()), embedKey: newEmbedKey(), isPrimary: await noPrimaryYet(tx, 'webchat_site') })
       .returning({ accountId: channelAccounts.accountId });
     if (!row) return null;
     await writeAudit(tx, { action: 'channel.account_created', objectType: 'channel_account', objectId: row.accountId, diff: { kind: 'webchat_site', name } });

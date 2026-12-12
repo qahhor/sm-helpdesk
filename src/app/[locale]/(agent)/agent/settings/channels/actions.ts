@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { connectSiteChat, connectTelegram, connectWhatsApp, createTestChannel, isHdhError, setChannelStatus, setPrimaryChannel } from '@/modules/hdh/api/accounts';
 import { saveWhatsAppBilling, WA_CATEGORIES } from '@/modules/hdh/api/whatsapp-admin';
+import { saveChannelProfile, saveWidgetOrigins } from '@/modules/hdh/api/widgets';
 import { syncWhatsAppTemplatesNow } from '@/modules/hdh/api/whatsapp-templates';
 import { bindGroup, setGroupLang, unbindGroup } from '@/modules/hdh/api/groups';
 import { connectPbx, savePbxSettings, setStaffExtension } from '@/modules/hdh/api/calls';
@@ -15,7 +16,7 @@ import { groupErrorOutcome } from './group-outcome';
 // Действия раздела "Каналы" (ТЗ 19.14, CH-20; веха C0). Права, свежесть входа и данные проверяет модуль hdh, роль ещё
 // раз проверяют политики базы. Адрес вебхука заглушки возвращается только в ответе на создание и показывается один раз.
 
-const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken', 'warning_required', 'telegram_privacy_off', 'group_bot_admin', 'telegram_duplicate']);
+const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'group_unavailable', 'pbx_off', 'extension_taken', 'warning_required', 'telegram_privacy_off', 'group_bot_admin', 'telegram_duplicate', 'origin_taken']);
 
 export type CreateChannelState = { error?: string; created?: { webhookPath: string } };
 
@@ -256,4 +257,33 @@ export async function setExtensionAction(form: FormData): Promise<void> {
 /** Выбранная АТС остаётся открытой после сохранения (решение 0340). Только идентификатор вида uuid. */
 function pbxParam(accountId: string | undefined): string {
   return accountId && /^[0-9a-f-]{36}$/.test(accountId) ? `&pbx=${accountId}` : '';
+}
+
+/** Вкладка, на которую вернуться после сохранения профиля: профиль правят и в списке каналов, и в чате на сайте. */
+const backTab = (form: FormData): string => (text(form, 'back') === 'site' ? 'site' : 'accounts');
+
+/** Профиль канала (план EXT1-3): назначение, очередь новых обращений, ответ AI. */
+export async function saveChannelProfileAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=profile';
+  try {
+    await saveChannelProfile(staff, { accountId: text(form, 'accountId'), purpose: text(form, 'purpose'), queue: text(form, 'queue'), aiEnabled: form.get('aiEnabled') === 'on' });
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?tab=${backTab(form)}&${outcome}`);
+}
+
+/** Адреса сайтов чата на сайте (план EXT1-3): по одному на строку. */
+export async function saveWidgetOriginsAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor({ roles: ['admin'] });
+  const locale = await getLocale();
+  let outcome = 'done=origins';
+  try {
+    await saveWidgetOrigins(staff, { accountId: text(form, 'accountId'), origins: text(form, 'origins').split(/\r?\n/).slice(0, 50) });
+  } catch (error) {
+    outcome = `error=${codeOf(error)}`;
+  }
+  redirect(`/${locale}/agent/settings/channels?tab=site&${outcome}`);
 }

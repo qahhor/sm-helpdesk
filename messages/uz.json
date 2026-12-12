@@ -3351,7 +3351,8 @@
           "state": "Holati",
           "month": "30 kunda",
           "last": "Oxirgi xabar",
-          "actions": "Amal"
+          "actions": "Amal",
+          "profile": "Profil"
         },
         "kinds": {
           "telegram_bot": "Telegram: bot",
@@ -3379,7 +3380,9 @@
           "pbx": "ATS sozlamalari saqlandi.",
           "extension": "Içki raqam saqlandi.",
           "recording": "Yozuv va matnga aylantiriş sozlamalari saqlandi.",
-          "primary": "Asosiy akkaunt tanlandi. Bildirişnomalar, kiriş va murojaatdan qõnğiroqlar u orqali boradi."
+          "primary": "Asosiy akkaunt tanlandi. Bildirişnomalar, kiriş va murojaatdan qõnğiroqlar u orqali boradi.",
+          "profile": "Kanal profili saqlandi.",
+          "origins": "Sayt manzillari saqlandi."
         },
         "errors": {
           "forbidden": "Kanal akkauntlarini faqat portal administratori õzgartiradi.",
@@ -3395,7 +3398,8 @@
           "reason_required": "Asosni kiriting: yurist xulosasining raqami va sanasi.",
           "warning_required": "Yozib oliş haqidagi ogohlantiriş ATSda sozlanganini belgilang: usiz yozib oliş yoqilmaydi.",
           "telegram_privacy_off": "Bot ulanmadi: botda guruhlardagi maxfiylik rejimi õçirilgan, u guruhlarning barça xabarlarini õqigan bõlardi. @BotFather ni oçing, /setprivacy yuboring, botni tanlang va Enable tugmasini bosing. Sõng botni qayta ulang.",
-          "telegram_duplicate": "Bu bot allaqaçon ulangan. Vebhuk manzilini almaştiriş uçun botdagi «Qayta ulaş» tugmasini bosing."
+          "telegram_duplicate": "Bu bot allaqaçon ulangan. Vebhuk manzilini almaştiriş uçun botdagi «Qayta ulaş» tugmasini bosing.",
+          "origin_taken": "Bu sayt manzili boşqa çatga boğlangan. Bitta sayt faqat bitta çatda bõlişi mumkin."
         },
         "test": {
           "title": "Sinov kanali",
@@ -3506,11 +3510,22 @@
         "cancel": "Bekor qiliş",
         "site": {
           "title": "Saytdagi çat",
-          "text": "Smartup sayti taşrif buyuruvçilari kirişsiz oçiq yordam bõyiça çat-botga savol beradi va kerak bõlsa xodimni çaqiradi. Murojaatlar \"Aniqlanmaganlar\"ga tuşadi.",
+          "text": "Kompaniya saytlari uçun kirişsiz çat va yordam. Har bir çat uçun sayt manzillarini kiriting va saytga bir qatorli kodni joylang. Taşrif buyuruvçilarning murojaatlari \"Aniqlanmaganlar\"ga va çat profilidagi navbatga tuşadi.",
           "connect": "Saytdagi çatni ulaş",
           "connected": "Saytdagi çat ulangan. Uni quyidagi kanallar rõyxatida yoqiş yoki õçirib qõyiş mumkin.",
           "defaultName": "Smartup sayti",
-          "addAnother": "Yana çat qõşiş"
+          "addAnother": "Yana çat qõşiş",
+          "widgets": {
+            "origins": "Sayt manzillari",
+            "originsHint": "Har bir manzil yangi qatordan, masalan https://smartup.uz. Faqat manzil boşi, yõlsiz. Begona sayt bu çatni kõrsatmaydi.",
+            "saveOrigins": "Manzillarni saqlaş",
+            "noOrigins": "Manzillar kiritilmagan: joylaş kodi hali heç bir saytda işlamaydi.",
+            "code": "Joylaş kodi",
+            "codeHint": "Bu qatorni saytning har bir sahifasi oxiriga, body yopuvçi tegidan oldin joylang.",
+            "copy": "Joylaş kodini nusxalaş",
+            "copied": "Nusxalandi",
+            "disabled": "Çat õçirilgan. Uni \"Barça kanallar\" yorliğida yoqiş mumkin."
+          }
         },
         "whatsapp": {
           "title": "WhatsApp",
@@ -3631,7 +3646,25 @@
         "mailMoved": "Qõllab-quvvatlaş manzillari va poçta qabuli şu bõlimda sozlanadi:",
         "primary": "Asosiy",
         "makePrimary": "Asosiy qiliş",
-        "makePrimaryOf": "Asosiy qiliş: {name}"
+        "makePrimaryOf": "Asosiy qiliş: {name}",
+        "profile": {
+          "title": "Kanal profili: {name}",
+          "text": "Profil kanaldan kelgan yangi murojaatlar qaysi navbatga tuşişini, AI javob berişini va mijoz qanday salomlaşuvni kõrişini belgilaydi. Muddatlar va huquqlar barça kanallar uçun bir xil.",
+          "purpose": "Vazifasi",
+          "purposes": {
+            "support": "Qõllab-quvvatlaş",
+            "sales": "Sotuv",
+            "partners": "Hamkorlar"
+          },
+          "queue": "Yangi murojaatlar navbati",
+          "ai": "AI javob beradi",
+          "aiHint": "Õçirilsa, messenjerda murojaat darhol xodimni kutadi, saytdagi çatda esa çat-bot faqat yordam maqolalarini taklif qiladi.",
+          "save": "Profilni saqlaş",
+          "edit": "Profil",
+          "editOf": "{name} kanali profili",
+          "summary": "{purpose}, {queue}",
+          "aiOff": "AI õçirilgan"
+        }
       },
       "groups": {
         "team": "Jamoa",
@@ -8660,6 +8693,13 @@
       "created": "{number} murojaati yaratildi. Tuzatişimiz bilan xabar beramiz.",
       "already": "Siz bu muammo haqida allaqaçon xabar bergansiz: {number}",
       "failed": "Yuborib bõlmadi. Yana urinib kõring."
+    },
+    "siteLoader": {
+      "button": "Yordam va çat",
+      "panelTitle": "Smartup: yordam va çat",
+      "tabHelp": "Yordam",
+      "tabChat": "Çat",
+      "close": "Yopiş"
     }
   },
   "kb": {
@@ -9003,7 +9043,13 @@
         "helped": "Taşrif buyuruvçi belgiladi: yordam berdi",
         "notHelped": "Taşrif buyuruvçi belgiladi: yordam bermadi",
         "reason": "Taşrif buyuruvçi xodimni sõradi",
-        "ticketTitle": "Saytdagi çat: {name}"
+        "ticketTitle": "Saytdagi çat: {name}",
+        "widget": "Vidjet: {name}, vazifasi: {purpose}",
+        "purpose": {
+          "support": "qõllab-quvvatlaş",
+          "sales": "sotuv",
+          "partners": "hamkorlar"
+        }
       },
       "chat": {
         "title": "Smartup qõllab-quvvatlaş bilan çat",
@@ -9060,7 +9106,9 @@
           "offer": "Aloqa 5 daqiqadan beri yõq. Matnni nusxalab, Smartup qõllab-quvvatlaş xizmatiga xat orqali yuboring.",
           "held": "Bu xabar 6 soatdan ham avval yuborilmagan. Matnni tekşiring va hali kerak bõlsa, yuboring.",
           "send": "Yuboriş"
-        }
+        },
+        "introSales": "Smartup'ni sotib oliş va ulaş haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring.",
+        "introPartners": "Smartup bilan hamkorlik haqida savol bering. Men yordamdan javob qidiraman. Yordam bermasa, xodimni çaqiring."
       }
     },
     "calls": {

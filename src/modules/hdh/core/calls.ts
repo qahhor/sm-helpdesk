@@ -21,6 +21,7 @@ import { type PbxEvent, storedPbxEvent } from '../pbx-events';
 import { type InboundResult, MISSED_ACTIVE_HOURS, MISSED_MERGE_MIN, MISSED_MIN_RING_S, ORIGINATE_MATCH_S } from '../pref';
 import { calls, channelAccounts, staffExtensions } from '../schema';
 import { pbxApiFor } from './pbx-client';
+import { profileOf } from './widgets';
 
 // Модуль hdh, слой core: звонки АТС (веха C6; ТЗ 19.11, CH-06, CH-46, CH-47, CH-48, CH-51; план C6, решения 2-8;
 // решение 0271). Событие АТС уже записано один раз (приём каналов, CH-13); здесь оно меняет строку звонка:
@@ -299,6 +300,7 @@ async function onMissed(system: SystemActor, row: CallRow, at: Date): Promise<vo
     at,
     payload,
     link,
+    queue: (await profileOf(system, row.accountId)).queue,
   });
 }
 

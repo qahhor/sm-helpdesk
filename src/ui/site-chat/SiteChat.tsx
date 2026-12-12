@@ -31,7 +31,10 @@ import { ticketStreamUrl } from '@/ui/realtime/urls';
 
 export type SiteChatLabels = {
   title: string;
+  /** Приветствие по назначению виджета (план EXT1-3): поддержка, продажи, партнёры. */
   intro: string;
+  introSales: string;
+  introPartners: string;
   name: string;
   phone: string;
   phoneHint: string;
@@ -114,6 +117,7 @@ async function errorCode(response: Response): Promise<string> {
 
 export function SiteChat({
   locale,
+  widget,
   botSiteKey,
   timeZone,
   labels,
@@ -121,6 +125,8 @@ export function SiteChat({
   barLabels,
 }: {
   locale: Locale;
+  /** Ключ виджета из адреса страницы (план EXT1-3); null: основной чат сайта. */
+  widget: string | null;
   botSiteKey: string | undefined;
   timeZone: string;
   labels: SiteChatLabels;
@@ -131,6 +137,7 @@ export function SiteChat({
   const [view, setView] = useState<VisitorView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [off, setOff] = useState(false);
+  const [purpose, setPurpose] = useState<'support' | 'sales' | 'partners'>('support');
   const [busy, setBusy] = useState(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [rated, setRated] = useState<Record<string, true>>({});
@@ -170,6 +177,23 @@ export function SiteChat({
       alive = false;
     };
   }, [fetchView, apply]);
+
+  // Назначение виджета для приветствия; выключенный или неизвестный виджет сразу показывает "чат недоступен".
+  useEffect(() => {
+    let alive = true;
+    void fetch(`/api/chat/visitor-widget${widget ? `?key=${encodeURIComponent(widget)}` : ''}`, { cache: 'no-store' })
+      .then(async (response) => {
+        if (!alive) return;
+        if (response.ok) {
+          const body = (await response.json().catch(() => null)) as { purpose?: unknown } | null;
+          if (body?.purpose === 'sales' || body?.purpose === 'partners' || body?.purpose === 'support') setPurpose(body.purpose);
+        } else if ((await errorCode(response)) === 'site_chat_off') setOff(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [widget]);
 
   // Ответы бота готовятся в фоне: опрос по токену опроса ответа справки, как в поиске (K4).
   useEffect(() => {
@@ -240,7 +264,7 @@ export function SiteChat({
       const response = await fetch('/api/chat/visitor-session', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: String(form.get('name') ?? ''), phone: String(form.get('phone') ?? ''), locale, page: document.referrer || null, botToken }),
+        body: JSON.stringify({ name: String(form.get('name') ?? ''), phone: String(form.get('phone') ?? ''), locale, page: document.referrer || null, botToken, widget }),
       });
       if (response.ok) {
         writeToken(((await response.json()) as { token: string }).token);
@@ -315,7 +339,7 @@ export function SiteChat({
         <h1 id="site-chat-title" className="text-lg font-semibold">
           {labels.title}
         </h1>
-        <p className="text-secondary-foreground">{labels.intro}</p>
+        <p className="text-secondary-foreground">{purpose === 'sales' ? labels.introSales : purpose === 'partners' ? labels.introPartners : labels.intro}</p>
         <form onSubmit={start} className="flex flex-col gap-3" data-testid="site-chat-start">
           <div className="flex flex-col gap-1">
             <Label htmlFor="site-chat-name">{labels.name}</Label>

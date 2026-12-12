@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath, refreshEmbedOrigins, registerEmbedOriginsLoader } from '@/security/embed-frame';
+import { embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath, refreshEmbedOrigins, registerEmbedOriginsLoader, SITE_WIDGET_PREFIX, siteWidgetAncestors } from '@/security/embed-frame';
 
 // Адреса встраивания страниц виджета по ключу сервера (план M6, задача 3, решение 6).
 
@@ -76,4 +76,13 @@ test('страницы виджета и мобильного приложени
   for (const path of ['/ru', '/ru/embedded', '/ru/tickets/embed', '/embed/report', '/ru/m/report', '/api/embed/session']) expect(isEmbedPath(path), path).toBe(false);
   for (const path of ['/ru/embed/report', '/en/m/report', '/ru/m']) expect(isWidgetPath(path), path).toBe(true);
   for (const path of ['/ru/me', '/ru/tickets', '/ru/mobile']) expect(isWidgetPath(path), path).toBe(false);
+});
+
+test('ключ виджета сайта (план EXT1-3) открывает только адреса своего виджета; ключ сервера Smartup чат сайта не открывает', async () => {
+  registerEmbedOriginsLoader(async () => new Map([[A, ['https://a.smartup.example']], [`${SITE_WIDGET_PREFIX}${B}`, ['https://smartup.uz', 'https://sales.smartup.uz']]]));
+  expect(await siteWidgetAncestors(B)).toEqual(['https://smartup.uz', 'https://sales.smartup.uz']);
+  expect(await siteWidgetAncestors(A)).toEqual([]);
+  // И наоборот: ключ виджета сайта не открывает страницы виджета Smartup.
+  expect(await embedAncestors(B)).toEqual([]);
+  for (const key of ['c'.repeat(32), `${SITE_WIDGET_PREFIX}${B}`, "b' https://evil.example", '', null]) expect(await siteWidgetAncestors(key), String(key)).toEqual([]);
 });

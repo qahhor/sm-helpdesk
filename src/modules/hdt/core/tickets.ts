@@ -6,7 +6,7 @@ import type { Tx } from '@/db/client';
 import { type ClientActor, type StaffActor, withActor } from '@/db/with-actor';
 import { emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
-import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, TICKET_PAGE_SIZE, type TicketMode, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
+import { ATTACHABLE_SCAN_STATUSES, type Impact, type IntakeChannel, type Priority, PRIORITY_BY_IMPACT, type Queue, TICKET_PAGE_SIZE, type TicketMode, type TicketSource, type TicketStatus, type TicketType, type Visibility } from '../pref';
 import { attachments, type TicketContext, ticketEvents, ticketMessages, tickets, ticketWatchers } from '../schema';
 import { finalMainNumberTx } from './merged-into';
 import { timelineWindowTx } from './timeline';
@@ -191,7 +191,7 @@ export async function createTicketForClientTx(
  */
 export async function createEmailTicketTx(
   tx: Tx,
-  input: { orgId: string; authorId: string; title: string; body: string; locale: string; visibility: Visibility; senderUnconfirmed: boolean; source?: TicketSource; impact?: Impact },
+  input: { orgId: string; authorId: string; title: string; body: string; locale: string; visibility: Visibility; senderUnconfirmed: boolean; source?: TicketSource; impact?: Impact; queue?: Queue },
 ): Promise<{ ticketId: string; number: number }> {
   // Письмо или сообщение канала (веха C0, CH-10): тот же путь создания, отличается только источник.
   const source = input.source ?? 'email';
@@ -212,6 +212,8 @@ export async function createEmailTicketTx(
       locale: input.locale,
       source,
       senderUnconfirmed: input.senderUnconfirmed,
+      // Очередь из профиля аккаунта канала (план EXT1-3); у письма и канала без профиля первая линия.
+      ...(input.queue ? { queue: input.queue } : {}),
     })
     .returning({ ticketId: tickets.ticketId, number: tickets.number });
   if (!row) throw new Error('hdt: обращение из письма или канала не создано');

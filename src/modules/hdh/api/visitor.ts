@@ -4,8 +4,8 @@ import type { ClientActor, SystemActor } from '@/db/with-actor';
 import type { Locale } from '@/i18n/locales';
 import { consumeRateLimit, wakeAutomation } from '@/modules/hdc/api';
 import { RATE_RULES } from '@/modules/hdc/pref';
-import type { AnswerDeps } from '@/modules/hdk/api/answer';
-import { publicAskFromChat, publicRateFromChat, publicReadAnswer } from '@/modules/hdk/api/public';
+import type { AnswerDeps, AskResult } from '@/modules/hdk/api/answer';
+import { publicAskFromChat, publicRateFromChat, publicReadAnswer, publicSearchKb } from '@/modules/hdk/api/public';
 import { type ChatView, chatTyping, chatView, startVisitorChat, visitorChatMessage } from '@/modules/hdt/api/chat';
 import { newVisitorChat, ticketBriefs } from '@/modules/hdt/api/channel-intake';
 import { isHdtError } from '@/modules/hdt/api';
@@ -17,13 +17,17 @@ import {
   claimHandoffTx,
   createSessionTx,
   ipBlockedTx,
+  primarySiteChatTx,
   recordHandoffTx,
   sessionByTokenTx,
   siteChatActiveTx,
+  siteChatNameTx,
   touchSessionTx,
   type VisitorSessionRow,
 } from '../core/visitor';
+import { profileOf, siteWidgetByKey } from '../core/widgets';
 import { HdhError } from '../error';
+import type { AccountPurpose } from '../pref';
 import { VISITOR_PICKS_MAX, VISITOR_TEXT_MAX, VISITOR_TURNS_MAX, type VisitorArticle, type VisitorTurn } from '../pref';
 import { type SummaryLine, summaryText, visitorName, visitorTitle } from '../visitor-text';
 
@@ -51,6 +55,8 @@ const startInput = z.strictObject({
   locale: z.enum(['ru', 'uz', 'en']),
   page: z.string().max(500).nullable().optional(),
   botToken: z.string().max(4096).nullable().optional(),
+  // Ключ виджета из кода вставки на сайте (план EXT1-3). Нет: основной чат сайта.
+  widget: z.string().regex(/^[0-9a-f]{32}$/).nullable().optional(),
 });
 // clientKey: ключ сообщения с устройства посетителя (C7, поток Д; решение 0277), повтор отправки без второй записи.
 const askInput = z.strictObject({ text: z.string().trim().min(1).max(VISITOR_TEXT_MAX), clientKey: z.uuid().optional() });
@@ -82,7 +88,8 @@ function cleanPage(value: string | null | undefined): string | null {
  */
 export async function startVisitorSession(input: unknown, guard: { ip: string | null; ipHash: string | null; rateKey: string }, now: Date = new Date()): Promise<{ token: string }> {
   const data = parse(startInput, input);
-  if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
+  const accountId = await widgetAccount(data.widget ?? null);
+  if (!(await siteChatActiveTx(SYSTEM, accountId))) throw new HdhError('site_chat_off');
   // Адрес посетителя неизвестен (прокси не передал заголовок): общий ключ закрыл бы чат всем сразу, поэтому предел
   // адреса и "Спам" не применяются, остаются проверка "не робот" и пределы вопросов (проверка C4).
   if (guard.ipHash) {
@@ -90,8 +97,36 @@ export async function startVisitorSession(input: unknown, guard: { ip: string | 
     if (!(await consumeRateLimit(guard.rateKey, RATE_RULES.visitorSessionPerIp)).allowed) throw new HdhError('rate_limited');
   } else console.warn('Чат на сайте: адрес посетителя неизвестен, предел сессий с адреса не применяется (проверьте CLIENT_IP_HEADER)');
   if ((await getBotCheck().verify(data.botToken ?? null, guard.ip)) !== 'passed') throw new HdhError('bot_check');
-  const { token } = await createSessionTx(SYSTEM, { name: data.name, phone: data.phone, locale: data.locale, ipHash: guard.ipHash, page: cleanPage(data.page) }, now);
+  const { token } = await createSessionTx(SYSTEM, { name: data.name, phone: data.phone, locale: data.locale, ipHash: guard.ipHash, page: cleanPage(data.page), accountId }, now);
   return { token };
+}
+
+/**
+ * Виджет по ключу из кода вставки (план EXT1-3): его аккаунт. Нет ключа: null, основной чат сайта. Неизвестный ключ:
+ * site_chat_off, как у выключенного чата: посетитель не узнаёт, какие ключи есть.
+ */
+async function widgetAccount(key: string | null): Promise<string | null> {
+  if (key === null) return null;
+  const widget = await siteWidgetByKey(SYSTEM, key);
+  if (!widget) throw new HdhError('site_chat_off');
+  return widget.accountId;
+}
+
+/** Профиль чата сайта сессии: виджет сессии или основной чат сайта. */
+async function sessionProfile(session: VisitorSessionRow) {
+  return profileOf(SYSTEM, session.accountId ?? (await primarySiteChatTx(SYSTEM)));
+}
+
+/**
+ * Назначение чата сайта для приветствия на странице чата (GET /api/chat/visitor-widget?key=..., план EXT1-3). Без
+ * ключа: основной чат сайта. Неизвестный ключ или выключенный чат: site_chat_off.
+ */
+export async function visitorWidget(input: unknown): Promise<{ purpose: AccountPurpose }> {
+  const data = parse(z.strictObject({ key: z.string().regex(/^[0-9a-f]{32}$/).nullable() }), input);
+  const accountId = await widgetAccount(data.key);
+  if (!(await siteChatActiveTx(SYSTEM, accountId))) throw new HdhError('site_chat_off');
+  const profile = await profileOf(SYSTEM, accountId ?? (await primarySiteChatTx(SYSTEM)));
+  return { purpose: profile.purpose };
 }
 
 /** Сессия по токену или "не найдено" без различия причин (C-I2). */
@@ -144,9 +179,12 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
     const answer = session.turns.slice(asked + 1).find((t): t is VisitorBotTurn => t.kind === 'bot');
     return { bot: answer ?? null };
   }
-  if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
+  if (!(await siteChatActiveTx(SYSTEM, session.accountId))) throw new HdhError('site_chat_off');
   if (session.turns.length + 2 > VISITOR_TURNS_MAX) throw new HdhError('turns_full');
-  const reply = await publicAskFromChat({ question: data.text, locale: session.locale }, { rateKey: guard.rateKey }, guard.answerDeps);
+  // Ответ AI выключен в профиле чата сайта (план EXT1-3): чат-бот только находит статьи, ответ модели не просится.
+  const reply = (await sessionProfile(session)).aiEnabled
+    ? await publicAskFromChat({ question: data.text, locale: session.locale }, { rateKey: guard.rateKey }, guard.answerDeps)
+    : await articlesOnly(data.text, session.locale);
   const at = now.toISOString();
   const bot: VisitorBotTurn =
     reply.status === 'pending'
@@ -154,6 +192,12 @@ export async function visitorMessage(token: string, input: unknown, guard: { rat
       : { kind: 'bot', at, status: reply.status === 'no_answer' ? 'no_answer' : 'limited', articles: reply.articles.slice(0, VISITOR_PICKS_MAX).map(article) };
   if (!(await appendTurnsTx(SYSTEM, session.sessionId, [{ kind: 'visitor', at, text: data.text, ...(data.clientKey ? { key: data.clientKey } : {}) }, bot], now))) throw new HdhError('turns_full');
   return { bot };
+}
+
+/** Статьи справки по вопросу без ответа модели: профиль чата сайта с выключенным AI. */
+async function articlesOnly(question: string, locale: Locale): Promise<AskResult> {
+  const found = await publicSearchKb({ text: question.slice(0, 200), locale }).catch(() => null);
+  return { status: 'no_answer', articles: (found?.articles ?? []).slice(0, VISITOR_PICKS_MAX) };
 }
 
 /** "Помогло" или "Не помогло" под ответом бота: оценка ответа справки и реплика для резюме. Повтор: тихо. */
@@ -200,19 +244,25 @@ async function summary(session: VisitorSessionRow): Promise<{ lines: SummaryLine
 export async function visitorHandoff(token: string, now: Date = new Date()): Promise<{ number: number }> {
   const session = await sessionOf(token, now);
   if (session.handedOffOn) return { number: await numberOf(session.ticketId) };
-  if (!(await siteChatActiveTx(SYSTEM))) throw new HdhError('site_chat_off');
+  if (!(await siteChatActiveTx(SYSTEM, session.accountId))) throw new HdhError('site_chat_off');
   // Адрес отмечен "Спам" после начала этой сессии (вторая вкладка, вопрос в пути продлил срок): обращения не будет.
   if (session.ipHash && (await ipBlockedTx(SYSTEM, session.ipHash, now))) throw new HdhError('visitor_blocked');
   const guest = await resolveChannelSender({ kind: 'webchat', externalId: session.sessionId, displayName: session.name });
   if (guest.state !== 'guest') throw new HdhError('session_closed');
+  const profile = await sessionProfile(session);
   const { lines, questions } = await summary(session);
+  // Виджет и его назначение второй строкой резюме: сотрудник видит, с какого сайта и для чего пришёл посетитель.
+  if (session.accountId) {
+    const name = await siteChatNameTx(SYSTEM, session.accountId);
+    if (name) lines.splice(1, 0, { kind: 'widget', name, purpose: profile.purpose });
+  }
   const locale: Locale = session.locale;
   const first = questions[0]?.replace(/\s+/g, ' ').trim();
   const title = (first ? first.slice(0, 120) : visitorTitle(locale, session.name)).slice(0, 200);
   const body = questions.length > 0 ? questions.join('\n\n').slice(0, 20_000) : visitorTitle(locale, session.name);
   const created = await newVisitorChat(
     SYSTEM,
-    { authorId: guest.userId, locale, title, body, note: summaryText(locale, lines).slice(0, 20_000) },
+    { authorId: guest.userId, locale, title, body, note: summaryText(locale, lines).slice(0, 20_000), queue: profile.queue },
     {
       claim: (tx) => claimHandoffTx(tx, session.sessionId),
       record: (tx, out) => recordHandoffTx(tx, session.sessionId, { guestUserId: guest.userId, ticketId: out.ticketId }),

@@ -357,6 +357,8 @@ test('собранный worker.mjs запускается без каталог
     { name: 'ai.watchdog', cron: '* * * * *', timezone: 'UTC' },
     { name: 'attachment.sweep', cron: '* * * * *', timezone: 'UTC' },
     { name: 'automation.process', cron: '* * * * *', timezone: 'UTC' },
+    // Лицензия из биллинга Smartup (план INT1-2, решение 0433): 04:30 по Ташкенту.
+    { name: 'billing.sync', cron: '30 4 * * *', timezone: 'Asia/Tashkent' },
     // Ежедневная проверка бота Telegram (веха CA, CH-55; решение 0312): 09:05 по Ташкенту.
     { name: 'channel.telegram_check', cron: '5 9 * * *', timezone: 'Asia/Tashkent' },
     { name: 'devtasks.sync', cron: '*/15 * * * *', timezone: 'UTC' },

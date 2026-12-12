@@ -14,6 +14,9 @@ import {
   changeMemberRole,
   inviteMember,
   isHduError,
+  linkOrgBilling,
+  refreshOrgBilling,
+  unlinkOrgBilling,
   requireStaffActor,
   removeOrgDomain,
   revokeInvitation,
@@ -146,4 +149,23 @@ export async function addDomainAction(formData: FormData): Promise<void> {
 
 export async function removeDomainAction(formData: FormData): Promise<void> {
   await run(formData, (staff, orgId) => removeOrgDomain(staff, { orgId, domain: formData.get('domain') }), 'domainRemoved', `&domain=1${SETTINGS}`);
+}
+
+// Лицензия из биллинга Smartup (план INT1, шаг INT1-2, решение 0433): Customer Care и администратор. Итог со своими
+// текстами в orgs.billing (метка billing=1), на вкладке "Настройки".
+const BILLING = `&billing=1${SETTINGS}`;
+
+/** Привязать организацию к установке из найденных: установка читается из биллинга заново. */
+export async function linkBillingAction(formData: FormData): Promise<void> {
+  await run(formData, (staff, orgId) => linkOrgBilling(staff, { orgId, instanceId: formData.get('instanceId') }), 'billingLinked', BILLING);
+}
+
+/** Обновить снимок установки сейчас. */
+export async function refreshBillingAction(formData: FormData): Promise<void> {
+  await run(formData, (staff, orgId) => refreshOrgBilling(staff, orgId), 'billingRefreshed', BILLING);
+}
+
+/** Снять привязку к установке. */
+export async function unlinkBillingAction(formData: FormData): Promise<void> {
+  await run(formData, (staff, orgId) => unlinkOrgBilling(staff, orgId), 'billingUnlinked', BILLING);
 }

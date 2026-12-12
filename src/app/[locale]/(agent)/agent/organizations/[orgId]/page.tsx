@@ -6,7 +6,7 @@ import { Link } from '@/i18n/navigation';
 import { firstParam } from '@/lib/search-params';
 import { orgChannels } from '@/modules/hdh/api/history';
 import { canSeePilot, isPilotOrg } from '@/modules/hdt/api';
-import { getOrganization, requireStaffActor } from '@/modules/hdu/api';
+import { getOrganization, orgBillingView, requireStaffActor } from '@/modules/hdu/api';
 import { Alert } from '@/ui/components/alert';
 import { buttonVariants } from '@/ui/components/button';
 import { InfoList } from '@/ui/components/InfoList';
@@ -14,6 +14,7 @@ import { RecordPage } from '@/ui/components/RecordPage';
 import { SectionCard } from '@/ui/components/SectionCard';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { Tabs } from '@/ui/components/Tabs';
+import { OrgBilling } from './OrgBilling';
 import { OrgChannels } from './OrgChannels';
 import { OrgPeople } from './OrgPeople';
 import { OrgSettings } from './OrgSettings';
@@ -27,12 +28,16 @@ const DONE = new Set(['roleChanged', 'disabled', 'enabled', 'invited', 'revoked'
 /** Итог действий с доменами почты: свои тексты в orgs.domains. */
 const DOMAIN_ERRORS = new Set(['invalid_input', 'domain_taken', 'forbidden']);
 const DOMAIN_DONE = { domainAdded: 'added', domainRemoved: 'removed' } as const;
+/** Итог действий с лицензией из биллинга Smartup (план INT1-2): свои тексты в orgs.billing. */
+const BILLING_ERRORS = new Set(['billing_taken', 'billing_unavailable', 'rate_limited', 'not_found', 'forbidden', 'invalid_input']);
+const BILLING_DONE = { billingLinked: 'linked', billingRefreshed: 'refreshed', billingUnlinked: 'unlinked' } as const;
 /** Сотрудники, которые заводят обращение за клиента (страница /agent/tickets/new). */
 const TICKET_WRITERS = new Set(['agent_l1', 'agent_l2', 'care', 'admin']);
 
 // Карточка организации в рабочем месте (FR-ID-13, FR-ADM-02; образец "Карточка" ТЗ 8.11; аудит 08.12.2026, Н-16;
 // решение 0306): шаблон RecordPage, вкладки "Обращения" (по умолчанию), "Люди", "Каналы" (лента "Все каналы" вехи C7,
-// CH-07, CH-52), "Настройки"; справа сведения (сервер, категория, AI и согласие, чат, договор). В шапке "Обращение за
+// CH-07, CH-52), "Настройки" (с лицензией из биллинга Smartup, план INT1-2); справа сведения (сервер, категория, AI и
+// согласие, чат, договор, окончание лицензии). В шапке "Обращение за
 // клиента". Участники видны всем сотрудникам-людям, управляют ролями, участниками и приглашениями care и admin.
 // Данные читаются только для открытой вкладки. Неверный или неизвестный адрес: 404.
 export default async function OrganizationPage({ params, searchParams }: PageProps<'/[locale]/agent/organizations/[orgId]'>) {
@@ -53,7 +58,10 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
   const pilot = canSeePilot(staff) ? await isPilotOrg(staff, org.orgId) : null;
   // Вкладка "Каналы": сервис отдаёт null служебной организации, у неё вкладки нет.
   const channels = tab === 'channels' ? await orgChannels(staff, org.orgId) : null;
+  // Лицензия из биллинга Smartup (план INT1-2): снимок из базы портала, без запроса в Smartup; у служебной организации нет.
+  const billing = org.kind === 'client' && tab !== 'people' ? await orgBillingView(staff, org.orgId) : null;
   const error = firstParam(query.error);
+  const billingNotice = query.billing !== undefined;
   const done = firstParam(query.done);
   // Свежий вход возвращает на ту же вкладку.
   const here = `/${locale}${orgTabHref(org.orgId, tab)}`;
@@ -93,8 +101,10 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
       notices={
         <>
           {error && DOMAIN_ERRORS.has(error) && query.domain !== undefined && <Alert tone="danger">{t(`orgs.domains.errors.${error}`)}</Alert>}
+          {error && BILLING_ERRORS.has(error) && billingNotice && <Alert tone="danger">{t(`orgs.billing.errors.${error}`)}</Alert>}
+          {done && done in BILLING_DONE && <Alert tone="success">{t(`orgs.billing.done.${BILLING_DONE[done as keyof typeof BILLING_DONE]}`)}</Alert>}
           {done && done in DOMAIN_DONE && <Alert tone="success">{t(`orgs.domains.done.${DOMAIN_DONE[done as keyof typeof DOMAIN_DONE]}`)}</Alert>}
-          {error && ERRORS.has(error) && query.domain === undefined && (
+          {error && ERRORS.has(error) && query.domain === undefined && !billingNotice && (
             <Alert tone="danger">
               {t(`orgs.errors.${error}`)}
               {error === 'stale_session' && (
@@ -124,6 +134,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
                 { label: t('orgs.ai'), value: t(org.isAiEnabled ? 'orgs.aiOn' : 'orgs.aiOff') },
                 { label: t('orgs.chat.title'), value: org.kind === 'client' ? <span data-testid="org-chat">{t(org.isChatEnabled ? 'orgs.chat.on' : 'orgs.chat.off')}</span> : null },
                 { label: t('orgs.contract.label'), value: canManage && org.contractEndsOn ? date(org.contractEndsOn) : null },
+                { label: t('orgs.billing.licenceEnd'), value: billing?.link?.licenceEndOn ? <span data-testid="org-licence-end">{date(billing.link.licenceEndOn)}</span> : null },
               ]}
             />
             <p className="text-sm text-secondary-foreground" data-testid="org-ai-consent">
@@ -151,6 +162,7 @@ export default async function OrganizationPage({ params, searchParams }: PagePro
       )}
       {tab === 'channels' && channels && <OrgChannels orgId={org.orgId} orgName={org.name} view={channels} />}
       {tab === 'settings' && <OrgSettings staff={staff} org={org} canManage={canManage} isAdmin={isAdmin} pilot={pilot} />}
+      {tab === 'settings' && billing && <OrgBilling staff={staff} orgId={org.orgId} view={billing} query={firstParam(query.bq)?.trim().slice(0, 100) ?? ''} />}
     </RecordPage>
   );
 }

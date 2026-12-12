@@ -30,6 +30,8 @@ export const JOB_NAMES = [
   'attachment.scan',
   'attachment.sweep',
   'automation.process',
+  // Лицензия из биллинга Smartup (план INT1, шаг INT1-2, решение 0433): ночная сверка снимков установок.
+  'billing.sync',
   // Каналы связи (веха C0, CH-13): разбор одного сырого события канала.
   'channel.inbound',
   // Ежедневная проверка режима приватности бота Telegram и его прав в привязанных группах (веха CA, CH-55).

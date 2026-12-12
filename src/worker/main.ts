@@ -52,6 +52,7 @@ import { intakeEmail } from '@/modules/hdt/api/email-intake';
 import { runClientDataRetention } from '@/modules/hdt/api/retention';
 import { isHdtError, scanAttachment, sweepAttachments, ticketsMinute } from '@/modules/hdt/api/jobs';
 import { chatMinute } from '@/modules/hdt/api/chat';
+import { syncOrgBilling } from '@/modules/hdu/api/billing';
 import { closeConnections } from '@/modules/hdu/api/connections';
 import { cleanupRuleRuns, handleRuleEvent, newRuleRun, type NoActivityOptions, runNoActivityRules } from '@/modules/hdw/api/engine';
 import { runCandidateJob, runCandidatesEmbed, runCandidatesSweep } from '@/modules/hda/api/candidates';
@@ -118,6 +119,8 @@ export const SCHEDULES = [
   { name: 'kb.freshness', cron: '12 7 * * *', tz: 'Asia/Tashkent' },
   // Пробелы в знаниях (веха K4, задача 5; KB-26): ночью после сверок индекса, в 04:50 по Ташкенту.
   { name: 'kb.gaps', cron: '50 4 * * *', tz: 'Asia/Tashkent' },
+  // Лицензия из биллинга Smartup (план INT1, шаг INT1-2, решение 0433): сверка снимков в 04:30 по Ташкенту.
+  { name: 'billing.sync', cron: '30 4 * * *', tz: 'Asia/Tashkent' },
   // Оценки статей (веха K3, задача В1; KB-62): учёт оценок и порог "требует проверки" раз в минуту.
   { name: 'kb.feedback_apply', cron: '* * * * *', tz: 'UTC' },
   { name: 'kb.export', cron: '* * * * *', tz: 'UTC' },
@@ -557,6 +560,11 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
     if (checked > 0) console.info(`Задачи разработки: сверено ${checked}, изменилось ${updated}, не прочитано ${failed}, напоминаний о закрытии ${reminded}`);
     // Письма исполнителям о закрытых задачах уже в очереди исходящих.
     if (reminded > 0) await wakeOutbox();
+  }));
+  await boss.work('billing.sync', polling, () => timedJob('billing.sync', async () => {
+    // Снимки установок из биллинга Smartup (план INT1-2): без адреса и токена Smartup ничего не делает.
+    const { synced, failed } = await syncOrgBilling();
+    if (synced + failed > 0) console.info(`Биллинг Smartup: сверено ${synced}, не прочитано ${failed}`);
   }));
   await boss.work('ops.watch', polling, () => timedJob('ops.watch', async () => {
     const sent = await opsWatch(actor('ops.watch'));

@@ -1278,7 +1278,58 @@
       },
       "info": "Details",
       "ticketsCaption": "Tickets of the organization, newest first",
-      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here."
+      "ticketsEmptyText": "Tickets from members of the organization in all channels will appear here.",
+      "billing": {
+        "title": "Smartup licence",
+        "hint": "Snapshot of the client installation from Smartup billing. Does not change the portal category or contract date.",
+        "disabled": "Smartup billing is not connected: the Smartup server address and token are required.",
+        "instance": "Installation",
+        "state": "State",
+        "licenceEnd": "Licence until",
+        "version": "Smartup version",
+        "server": "Client server",
+        "online": "online",
+        "offline": "offline",
+        "category": "Billing category",
+        "tin": "TIN in billing",
+        "salesManager": "Sales manager",
+        "onboardingManager": "Onboarding manager",
+        "responsibleManager": "Account manager",
+        "synced": "Synced",
+        "never": "not synced yet",
+        "syncError": "The last sync failed: showing the previous snapshot.",
+        "licences": "Licences and services",
+        "licencesEmpty": "Billing has no licences for this installation.",
+        "quantity": "{n} pcs",
+        "licenceActive": "Active",
+        "licenceInactive": "Inactive",
+        "refresh": "Refresh",
+        "unlink": "Unlink",
+        "notLinked": "This organization is not linked to a Smartup billing installation yet.",
+        "searchLabel": "Installation name or TIN",
+        "searchHintInn": "Organization TIN in the portal: {inn}. Searching by TIN is the most reliable.",
+        "searchHint": "The organization has no TIN in the portal: search by name.",
+        "find": "Find",
+        "notFound": "Nothing found in billing.",
+        "results": "Installations found",
+        "tinOf": "TIN {tin}",
+        "endOf": "until {date}",
+        "taken": "linked to another organization",
+        "link": "Link",
+        "errors": {
+          "billing_taken": "This installation is already linked to another organization, or this organization is already linked.",
+          "billing_unavailable": "Smartup billing did not respond. Try again later.",
+          "rate_limited": "Too many billing requests. Try again in a few minutes.",
+          "not_found": "Installation not found in billing.",
+          "forbidden": "This action is not available to you.",
+          "invalid_input": "Enter at least two characters."
+        },
+        "done": {
+          "linked": "Organization linked to the installation.",
+          "refreshed": "Snapshot refreshed.",
+          "unlinked": "Link removed."
+        }
+      }
     },
     "settings": {
       "title": "Settings",
@@ -1753,7 +1804,9 @@
             "ai_consent_recorded": "AI processing consent recorded",
             "ai_disabled": "AI processing turned off for the organization",
             "contract_end_set": "Contract end date changed",
-            "chat_changed": "Chat with support turned on or off"
+            "chat_changed": "Chat with support turned on or off",
+            "billing_linked": "Organization linked to a billing installation",
+            "billing_unlinked": "Billing installation link removed"
           },
           "member": {
             "joined": "Member added",

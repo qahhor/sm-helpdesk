@@ -139,6 +139,12 @@ export async function seedEverything() {
     [f.orgA.orgId, f.tickets.aOrg.ticketId],
   );
   await pools.root.query(`insert into hdu_server_checks (server_id, is_ok, issues) values ($1, false, '{timeout}')`, [f.server.serverId]);
+  // Снимок установки из биллинга Smartup (план INT1, решение 0433): только сотрудникам, клиенту ни одной строки.
+  await pools.root.query(
+    `insert into hdu_org_billing (org_id, instance_id, linked_by, instance_name, state_name, licence_end_on, licences)
+     values ($1, $3, $2, 'Установка А', 'Активный', '2027-03-31', '[{"name": "Базовый пользователь", "kind": "Лицензия", "quantity": 5, "state": "A"}]')`,
+    [f.orgA.orgId, f.care.userId, 1_000_000 + Math.floor(Math.random() * 1e9)],
+  );
   await pools.root.query(`insert into hdu_context_token_uses (server_id, jti, expires_on) values ($1, 'jti-1', now() + interval '5 minutes')`, [f.server.serverId]);
   // Знания: по решению для клиентов и "только через сотрудника", чтобы проверка аудитории что-то значила.
   for (const audience of ['clients', 'internal']) {

@@ -311,6 +311,24 @@ const schema = z
       .regex(/^[\x21-\x7e]{16,512}$/, { error: 'ожидается от 16 до 512 знаков: латинские буквы, цифры и знаки без пробелов' })
       .optional(),
     DEV_TRACKER_WEBHOOK_SECRET: z.string().trim().min(32, { error: 'ожидается не меньше 32 знаков' }).optional(),
+    // Сервер MCP Smartup на smartup.online (план INT1, решения 0432-0434): биллинг и задачи клиента, только чтение.
+    // Задаются парой; без пары портал к Smartup не обращается, блоки биллинга и задач на карточке организации скрыты.
+    SMARTUP_MCP_URL: z
+      .string()
+      .trim()
+      .refine(
+        (value) => {
+          const url = toUrl(value);
+          return url !== null && (url.protocol === 'https:' || url.protocol === 'http:') && url.username === '' && url.password === '' && url.hash === '';
+        },
+        { error: 'ожидается адрес сервера MCP вида https://smartup.online/mcp без учётной записи' },
+      )
+      .optional(),
+    SMARTUP_MCP_TOKEN: z
+      .string()
+      .trim()
+      .regex(/^[\x21-\x7e]{16,4096}$/, { error: 'ожидается от 16 до 4096 знаков: латинские буквы, цифры и знаки без пробелов' })
+      .optional(),
     // Сервер MCP для AI-сотрудников (ТЗ 13, 7.21 FR-AGT-02; план M8b, решение 11): общий список адресов и сетей через
     // запятую. Задан: запрос принимается, только если адрес входит и в него, и в список токена. Не задан: только список токена.
     MCP_ALLOWED_IPS: z
@@ -434,6 +452,11 @@ const schema = z
       if (tracker.protocol !== 'https:' && !(LOCAL_HOSTS.has(host) && LOCAL_HOSTS.has(tracker.hostname)))
         ctx.addIssue({ code: 'custom', path: ['DEV_TRACKER_URL'], message: 'http допускается только для localhost и только когда портал сам работает на localhost' });
     }
+    if (Boolean(value.SMARTUP_MCP_URL) !== Boolean(value.SMARTUP_MCP_TOKEN))
+      ctx.addIssue({ code: 'custom', path: [value.SMARTUP_MCP_URL ? 'SMARTUP_MCP_TOKEN' : 'SMARTUP_MCP_URL'], message: 'SMARTUP_MCP_URL и SMARTUP_MCP_TOKEN задаются парой' });
+    const smartupMcp = value.SMARTUP_MCP_URL ? toUrl(value.SMARTUP_MCP_URL) : null;
+    if (smartupMcp && smartupMcp.protocol !== 'https:' && !(LOCAL_HOSTS.has(host) && LOCAL_HOSTS.has(smartupMcp.hostname)))
+      ctx.addIssue({ code: 'custom', path: ['SMARTUP_MCP_URL'], message: 'http допускается только для localhost и только когда портал сам работает на localhost' });
     if (value.DEV_TRACKER_WEBHOOK_SECRET && [value.BETTER_AUTH_SECRET, value.ENCRYPTION_KEY, value.DEV_TRACKER_TOKEN].includes(value.DEV_TRACKER_WEBHOOK_SECRET))
       ctx.addIssue({ code: 'custom', path: ['DEV_TRACKER_WEBHOOK_SECRET'], message: 'не должен совпадать с BETTER_AUTH_SECRET, ENCRYPTION_KEY и DEV_TRACKER_TOKEN' });
     if (value.AGENT_WEBHOOK_URL && !value.AGENT_WEBHOOK_SECRET)

@@ -2,14 +2,31 @@
 
 import { Link, usePathname } from '@/i18n/navigation';
 import { clsx as cn } from 'clsx';
+import { GROUP_TAB } from '@/ui/menu-trigger';
 import { type ClientNavItem, isActive } from './nav-config';
 import { NAV_ICONS } from './nav-icons';
 
-/** Навигация планшета и компьютера: строка под шапкой. Видна от 600 px. */
-export function TopNav({ items, label }: { items: ClientNavItem[]; label: string }) {
+/**
+ * Навигация кабинета на планшете и компьютере.
+ * placement="header": от 1024 px подписи в тёмной шапке, текущий раздел белый и полужирный с зелёной полосой у нижнего
+ * края шапки, как группы рабочего места (план U2, шаг U2-5е; холст "2 · Кабинет и обращения").
+ * placement="row": от 600 до 1023 px строка со значками под шапкой: в шапке этой ширины меню не помещается.
+ */
+export function TopNav({ items, label, placement = 'row' }: { items: ClientNavItem[]; label: string; placement?: 'header' | 'row' }) {
   const pathname = usePathname();
+  if (placement === 'header') {
+    return (
+      <nav aria-label={label} data-nav="header" className="hidden items-center gap-1 laptop:flex">
+        {items.map((item) => (
+          <Link key={item.key} href={item.href} aria-current={isActive(pathname, item.href) ? 'page' : undefined} className={GROUP_TAB}>
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+    );
+  }
   return (
-    <nav aria-label={label} data-nav="top" className="hidden border-b border-border bg-card tablet:block">
+    <nav aria-label={label} data-nav="top" className="hidden border-b border-border bg-card tablet:block laptop:hidden">
       <div className="mx-auto flex max-w-client gap-1 px-4">
         {items.map((item) => {
           const active = isActive(pathname, item.href);

@@ -93,11 +93,13 @@ test.describe('телефон 360', () => {
 test.describe('компьютер 1280', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('навигация в строке, нижней панели нет', async ({ page }) => {
+  test('навигация в тёмной шапке, строки под шапкой и нижней панели нет (план U2, шаг U2-5е)', async ({ page }) => {
     await page.goto('/ru');
     await expect(page.locator('[data-nav="bottom"]')).toBeHidden();
-    await expect(page.locator('[data-nav="top"]')).toBeVisible();
+    await expect(page.locator('[data-nav="top"]')).toBeHidden();
+    await expect(page.locator('header [data-nav="header"]')).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Основное меню' })).toHaveCount(1);
+    await expect(page.locator('[data-nav="header"] [aria-current="page"]')).toHaveText('Главная');
   });
 
   test('переход по разделам', async ({ page }) => {
@@ -105,6 +107,25 @@ test.describe('компьютер 1280', () => {
     await page.getByRole('navigation', { name: 'Основное меню' }).getByRole('link', { name: 'Обращения' }).click();
     await expect(page).toHaveURL(/\/ru\/tickets$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Обращения');
+  });
+});
+
+test.describe('ноутбук 1024 и планшет 768', () => {
+  test('1024: меню в шапке помещается, шапка не прокручивается вбок', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.goto('/ru/tickets');
+    await expect(page.locator('header [data-nav="header"]')).toBeVisible();
+    await expect(page.locator('[data-nav="header"] [aria-current="page"]')).toHaveText('Обращения');
+    const header = page.locator('header').first();
+    expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+
+  test('768: меню строкой под шапкой', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto('/ru');
+    await expect(page.locator('[data-nav="top"]')).toBeVisible();
+    await expect(page.locator('[data-nav="header"]')).toBeHidden();
   });
 });
 

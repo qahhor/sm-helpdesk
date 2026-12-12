@@ -14,7 +14,8 @@ import { OfflineNotice } from '@/ui/components/OfflineNotice';
 
 /**
  * Оболочка кабинета клиента: сначала телефон (ТЗ 8.1).
- * Шапка 52 px как в Smartup Web. До 600 px навигация в нижней панели, от 600 px в строке под шапкой.
+ * Шапка 52 px как в Smartup Web. До 600 px навигация в нижней панели, от 600 до 1023 px в строке под шапкой, от 1024 px
+ * в тёмной шапке (план U2, шаг U2-5е).
  * data-zone="client" включает размеры зоны клиента: текст 16 px, цель нажатия не меньше 44 px.
  * Активную организацию (org), колокольчик уведомлений (bell) и меню пользователя (userMenu) строит раскладка кабинета
  * из проверенной сессии.
@@ -53,6 +54,8 @@ export async function ClientShell({
           {/* С организацией в шапке на телефоне не хватает места: название продукта читает программа экранного доступа. */}
           <Logo onDark live withProductName hideProductNameOnPhone={Boolean(org)} />
         </Link>
+        {/* Как на холсте: разделы сразу за логотипом, организация за ними. */}
+        <TopNav items={items} label={navLabel} placement="header" />
         {org && <div className="flex min-w-0 items-center">{org}</div>}
         <div className="ms-auto flex shrink-0 items-center">
           <LanguageSwitcher

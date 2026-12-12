@@ -85,6 +85,9 @@ test.describe('клиент', () => {
     await noSideScroll(page, 'страница чата');
     await inWindow(page, page.getByRole('textbox').last(), 'поле ответа');
     await expect(page.locator('[data-nav="bottom"]')).toBeVisible();
+    // Открытый чат клиента уводит /ru/chat на обращение в других тестах (csp-all-pages ждёт 200): закрывается здесь же.
+    const number = Number(/SUP-(\d+)/.exec(page.url())?.[1]);
+    await dbRows(`update hdt_tickets set status = 'closed', closed_on = now(), resolved_on = now() where number = $1 and source = 'chat'`, [number]);
   });
 
   test('чтение справки в кабинете на телефоне: статья, широкая таблица внутри, оценка в окне', async ({ page }) => {

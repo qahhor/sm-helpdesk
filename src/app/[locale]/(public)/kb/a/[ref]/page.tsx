@@ -134,7 +134,7 @@ export default async function KbArticlePage({ params }: PageProps<'/[locale]/kb/
           }
         />
         {/* Тело статьи (план IMP2, решение 11): ширина по токену текста; на телефоне без рамки и отступов карточки. */}
-        <Card className="max-tablet:border-0 max-tablet:bg-transparent">
+        <Card className="max-tablet:bg-transparent max-tablet:shadow-none">
           <CardContent className="pt-6 max-tablet:p-0" lang={article.locale}>
             <DocView
               doc={article.doc}

@@ -2,15 +2,15 @@ import type { ReactNode } from 'react';
 import { cn } from '@/ui/cn';
 
 // Метка статуса. Шесть тонов из Smartup Web и тон "опасность".
-// В тёмной теме метка без заливки: светлый текст и рамка того же цвета.
+// Как ol-pill Smartup Web 11.11.2026 (план U2, шаг U2-1): контур цвета текста и прозрачный фон в обеих темах.
 const TONES = {
-  gray: 'bg-label-gray-bg text-label-gray-fg',
-  green: 'bg-label-green-bg text-label-green-fg',
-  orange: 'bg-label-orange-bg text-label-orange-fg',
-  purple: 'bg-label-purple-bg text-label-purple-fg',
-  blue: 'bg-label-blue-bg text-label-blue-fg',
-  teal: 'bg-label-teal-bg text-label-teal-fg',
-  danger: 'bg-destructive-bg text-destructive-on-bg',
+  gray: 'text-label-gray-fg',
+  green: 'text-label-green-fg',
+  orange: 'text-label-orange-fg',
+  purple: 'text-label-purple-fg',
+  blue: 'text-label-blue-fg',
+  teal: 'text-label-teal-fg',
+  danger: 'text-destructive-on-bg',
 } as const;
 
 export type StatusTone = keyof typeof TONES;
@@ -20,7 +20,7 @@ export function StatusLabel({ tone, children, className }: { tone: StatusTone; c
   return (
     <span
       className={cn(
-        'inline-flex items-center whitespace-nowrap rounded-chip border border-transparent px-2.5 py-0.5 text-xs font-semibold dark:border-current',
+        'inline-flex items-center whitespace-nowrap rounded-chip border border-current bg-transparent px-2.5 py-0.5 text-xs font-semibold',
         TONES[tone],
         className,
       )}

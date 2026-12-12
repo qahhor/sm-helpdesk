@@ -10,7 +10,7 @@ type Heading = 'h1' | 'h2' | 'h3' | 'h4';
 
 /** Заголовок страницы. Один на странице, обычно h1; в предпросмотре и вложенном окне можно h2. */
 export function PageTitle({ as: Tag = 'h1', className, ...props }: ComponentProps<'h1'> & { as?: Heading }) {
-  return <Tag className={cn('text-page-title font-bold break-words', className)} {...props} />;
+  return <Tag className={cn('text-page-title font-semibold tracking-title break-words', className)} {...props} />;
 }
 
 /**
@@ -33,8 +33,9 @@ export function Eyebrow({ className, ...props }: ComponentProps<'p'>) {
 
 /**
  * Заголовок группы прописными буквами над списком ("Разделы", "Ещё в разделе", "Статьи", "Ответ"): заголовок документа
- * (по умолчанию h2) на шкале подписей, а не набранный вручную на каждой странице (план KB1, решение 10).
+ * (по умолчанию h2) на шкале подписей, а не набранный вручную на каждой странице (план KB1, решение 10). Вид ws-sec
+ * Smartup Web 11.11.2026: 11 px, 700, разрядка 0,07em, цвет подсказки; в зоне клиента 12 px (план U2, шаг U2-1).
  */
 export function SectionLabel({ as: Tag = 'h2', className, ...props }: ComponentProps<'h2'> & { as?: Heading }) {
-  return <Tag className={cn('text-caption font-semibold uppercase text-secondary-foreground', className)} {...props} />;
+  return <Tag className={cn('text-label font-bold uppercase tracking-label text-muted-foreground', className)} {...props} />;
 }

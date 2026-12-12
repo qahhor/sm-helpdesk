@@ -241,7 +241,7 @@ test('"Что нового": два последних выпуска и ссы�
 
 test('заголовок группы через общий компонент шкалы, а не вручную на страницах справки', () => {
   const markup = html(<SectionLabel id="x">Разделы</SectionLabel>);
-  expect(markup).toMatch(/^<h2 [^>]*class="[^"]*text-caption[^"]*uppercase/);
+  expect(markup).toMatch(/^<h2 [^>]*class="[^"]*text-label[^"]*uppercase/);
   for (const file of [
     'src/app/[locale]/(public)/kb/page.tsx',
     'src/app/[locale]/(public)/kb/a/[ref]/page.tsx',

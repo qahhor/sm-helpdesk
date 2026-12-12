@@ -35,6 +35,9 @@
   --sm-amb: #8A5A00;
   --sm-ambbg: #FFF1D6;
   --sm-shadow: rgba(11, 17, 20, .16);
+  /* Smartup Web 11.11.2026: зелёный бренда (черта текущего пункта меню) и красная точка непрочитанного. В обеих темах одни */
+  --sm-smart-green: #2FC77E;
+  --sm-danger: #E5484D;
 
   /* Метки статуса: цвет текста и фон */
   --sm-pill-gy-fg: #5B6366;
@@ -193,6 +196,12 @@
   --color-label-teal-bg: var(--hub-label-teal-bg);
 
   --shadow-card: 0 8px 24px var(--sm-shadow);
+  /* Контур карточки внутренней тенью (план U2, шаг U2-1): как рамка 1 px, но не меняет размеры */
+  --shadow-hairline: inset 0 0 0 1px var(--sm-line);
+
+  /* Черта текущего пункта на тёмной шапке и точка непрочитанного (Smartup Web 11.11.2026) */
+  --color-nav-active: var(--sm-smart-green);
+  --color-badge: var(--sm-danger);
 }
 
 /* ---------------------------------------------------------------------------
@@ -219,6 +228,13 @@
   /* Крупное число показателя (счётчики главной, показатели): не заголовок, но тоже вне классов text-xl и крупнее */
   --text-figure: 24px;
   --text-figure--line-height: 1.2;
+  /* Подпись раздела прописными ("Популярное", "Статьи"): 11 px, 700, разрядка 0,07em, как ws-sec Smartup Web 11.11.2026
+     (план U2, шаг U2-1). В зоне клиента 12 px ради контраста и чтения на телефоне (ниже). */
+  --text-label: 11px;
+  --text-label--line-height: 1.4;
+  --tracking-label: 0.07em;
+  /* Заголовок страницы: 600 с разрядкой -0,02em, как в Smartup Web 11.11.2026 */
+  --tracking-title: -0.02em;
 
   --spacing-header: 52px;
   --spacing-row: 48px;
@@ -228,6 +244,10 @@
   --spacing-action-bar: 64px;
   /* Наибольшая высота нижнего листа */
   --spacing-sheet: 85dvh;
+  /* Точка непрочитанного на колокольчике */
+  --spacing-badge-dot: 9px;
+  /* Плитка значка в строке списка */
+  --spacing-row-icon: 32px;
 
   --radius-card: 14px;
   --radius-control: 10px;
@@ -296,6 +316,7 @@
   --text-section-title: 18px;
   --text-subsection-title: 16px;
   --text-caption: 13px;
+  --text-label: 12px;
 }
 
 /* Меню и нижний лист открываются не внутри оболочки, а прямо в body (так работает Radix).
@@ -309,4 +330,5 @@ body:has(> [data-zone="client"]) > [role="dialog"] {
   --text-section-title: 18px;
   --text-subsection-title: 16px;
   --text-caption: 13px;
+  --text-label: 12px;
 }

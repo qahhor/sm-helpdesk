@@ -352,7 +352,7 @@ function Fields({
         </p>
       </div>
 
-      <RadioGroup name="type" legend={labels.type} options={types} value={type} onChange={setType} />
+      <RadioGroup name="type" look="segmented" legend={labels.type} options={types} value={type} onChange={setType} />
 
       {modules.length > 0 && (
         <ModulePicker
@@ -367,6 +367,7 @@ function Fields({
       <div ref={impactRef}>
         <RadioGroup
           name="impact"
+          look="tiles"
           legend={labels.impact}
           options={impacts}
           value={impact}
@@ -378,7 +379,7 @@ function Fields({
         />
       </div>
 
-      <RadioGroup name="visibility" legend={labels.visibility} options={visibilities} value={visibility} onChange={setVisibility} hint={labels.visibilityHint} />
+      <RadioGroup name="visibility" look="segmented" legend={labels.visibility} options={visibilities} value={visibility} onChange={setVisibility} hint={labels.visibilityHint} />
 
       <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
 

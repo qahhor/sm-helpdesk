@@ -45,6 +45,7 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
         <section aria-labelledby="section-articles" className="flex flex-col gap-3">
           <SectionLabel id="section-articles">{t('section.articles')}</SectionLabel>
           <ArticleList
+            layout="cards"
             items={found.articles.map((card) => ({
               href: helpArticlePath(locale, card.number, card.slug),
               title: card.title,

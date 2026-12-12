@@ -7041,7 +7041,9 @@
           "codeBlock": "code error error text",
           "details": "collapsible details more",
           "articleLink": "link article",
-          "reusableBlock": "reusable block fragment"
+          "reusableBlock": "reusable block fragment",
+          "tabs": "tabs windows android variant",
+          "columns": "columns side by side compare"
         },
         "view": {
           "articleUnavailable": "Article unavailable",
@@ -7060,7 +7062,12 @@
           "published": "Published: {languages}",
           "notPublished": "Not published yet",
           "emptyHint": "A block can be inserted if it is active and its audience is not narrower than the article audience."
-        }
+        },
+        "tabs": "Tabs",
+        "columns": "Columns",
+        "addTab": "Add tab",
+        "removeTab": "Remove tab",
+        "tabTitle": "Tab title"
       },
       "paste": {
         "dropped": "Images not inserted: {count}. Upload them as files.",

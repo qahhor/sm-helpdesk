@@ -10,6 +10,7 @@ import {
   Blocks,
   ChevronsDownUp,
   Code,
+  Columns2,
   FileCode,
   FileText,
   Footprints,
@@ -22,7 +23,10 @@ import {
   Link,
   List,
   ListOrdered,
+  Minus,
+  PanelsTopLeft,
   Pilcrow,
+  Plus,
   Redo2,
   Subtitles,
   Table,
@@ -170,11 +174,19 @@ function stageOneTools(labels: SolutionEditorLabels, actions: BlockActions): Too
   return specs.map((group) => group.map((tool) => ({ ...tool, label: labels[tool.key] })));
 }
 
+/** Курсор внутри вкладок, колонок или сворачиваемого блока: туда новый контейнер не вставляется. */
+const inContainer = (e: Editor) => e.isActive('tabs') || e.isActive('columns') || e.isActive('details');
+
 /** Кнопки новых блоков K1 (KB-37): код, сворачиваемый блок, видео, ссылка на статью, повторно используемый блок, подпись. */
 function blockTools(labels: EditorBlockLabels, actions: BlockActions): Tool[] {
   const tools: Tool[] = [
     { key: 'codeBlock', label: labels.codeBlock, icon: FileCode, run: (e) => e.chain().focus().toggleCodeBlock().run(), active: (e) => e.isActive('codeBlock') },
     { key: 'details', label: labels.details, icon: ChevronsDownUp, run: (e) => e.chain().focus().insertDetails().run(), enabled: (e) => !e.isActive('details') },
+    // EXT1-4b (решение 0345): вкладки и колонки только на верхнем уровне, без вложения друг в друга.
+    { key: 'tabs', label: labels.tabs, icon: PanelsTopLeft, run: (e) => e.chain().focus().insertTabs().run(), enabled: (e) => !inContainer(e) },
+    { key: 'addTab', label: labels.addTab, icon: Plus, run: (e) => e.chain().focus().addTab().run(), enabled: (e) => e.can().addTab() },
+    { key: 'removeTab', label: labels.removeTab, icon: Minus, run: (e) => e.chain().focus().removeTab().run(), enabled: (e) => e.can().removeTab() },
+    { key: 'columns', label: labels.columns, icon: Columns2, run: (e) => e.chain().focus().insertColumns(2).run(), enabled: (e) => !inContainer(e) },
   ];
   // Видео с утверждённых сайтов (VIDEO_PROVIDERS: YouTube и Vimeo, решение владельца 0220, пункт 3).
   if (VIDEO_PROVIDERS.length > 0) tools.push({ key: 'video', label: labels.video, icon: Video, run: actions.video });
@@ -195,6 +207,8 @@ function slashItems(labels: SolutionEditorLabels, blocks: EditorBlockLabels, act
     VIDEO_PROVIDERS.length > 0 ? { key: 'video', label: blocks.video, keywords: blocks.keywords.video, run: actions.video } : null,
     { key: 'codeBlock', label: blocks.codeBlock, keywords: blocks.keywords.codeBlock, run: (e) => e.chain().focus().toggleCodeBlock().run() },
     { key: 'details', label: blocks.details, keywords: blocks.keywords.details, run: (e) => e.chain().focus().insertDetails().run() },
+    { key: 'tabs', label: blocks.tabs, keywords: blocks.keywords.tabs, run: (e) => e.chain().focus().insertTabs().run() },
+    { key: 'columns', label: blocks.columns, keywords: blocks.keywords.columns, run: (e) => e.chain().focus().insertColumns(2).run() },
     { key: 'articleLink', label: blocks.articleLink, keywords: blocks.keywords.articleLink, run: actions.articleLink },
     actions.reusable ? { key: 'reusableBlock', label: blocks.reusableBlock, keywords: blocks.keywords.reusableBlock, run: actions.reusable } : null,
     { key: 'heading2', label: labels.heading2, run: (e) => e.chain().focus().setHeading({ level: 2 }).run() },
@@ -483,6 +497,9 @@ export function SolutionEditor({
       },
       get reusableOpen() {
         return blockLabels()?.reusableOpen ?? '';
+      },
+      get tabTitle() {
+        return blockLabels()?.tabTitle ?? '';
       },
       reusableBlock: (blockId) => {
         const known = live.get().reusableBlock?.(blockId);

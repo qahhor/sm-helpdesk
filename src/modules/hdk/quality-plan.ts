@@ -23,7 +23,7 @@ import type { QualityKind } from './pref';
 //   находок findInText.
 
 /** Вид блока проверки: атрибут kind во входе модели. */
-export const QUALITY_BLOCK_KINDS = ['title', 'summary', 'paragraph', 'heading', 'step', 'list', 'warning', 'tip', 'cell', 'details', 'caption', 'video', 'code'] as const;
+export const QUALITY_BLOCK_KINDS = ['title', 'summary', 'paragraph', 'heading', 'step', 'list', 'warning', 'tip', 'cell', 'details', 'caption', 'video', 'code', 'tab'] as const;
 export type QualityBlockKind = (typeof QUALITY_BLOCK_KINDS)[number];
 
 /** Блок проверки: идентификатор (title, summary или attrs.id), вид, текст без разметки, хеш узла, можно ли применить. */
@@ -193,6 +193,17 @@ export function qualityBlocksOf(input: { title: string; summary: string; doc: So
         rest.forEach((child) => walk(child, 'paragraph'));
         return;
       }
+      // EXT1-4b (решение 0345): название вкладки своим блоком, содержимое вкладок и колонок как обычный текст.
+      case 'tab': {
+        const [title, ...rest] = node.content ?? [];
+        const text = inlineText((title as DocNode | undefined)?.content);
+        if (id && text.trim() !== '') out.push(block(id, 'tab', text, { type: 'tab', id, title }, false));
+        rest.forEach((child) => walk(child, 'paragraph'));
+        return;
+      }
+      case 'column':
+        (node.content ?? []).forEach((child) => walk(child, 'paragraph'));
+        return;
       case 'step':
         (node.content ?? []).forEach((child) => walk(child, 'step'));
         return;

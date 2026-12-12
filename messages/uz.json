@@ -7041,7 +7041,9 @@
           "codeBlock": "kod xato xato matni code",
           "details": "yiğiladigan batafsil details",
           "articleLink": "havola maqola link article",
-          "reusableBlock": "qayta işlatiladigan blok parça reusable"
+          "reusableBlock": "qayta işlatiladigan blok parça reusable",
+          "tabs": "varaqlar tabs windows android variant",
+          "columns": "ustunlar columns yonma-yon taqqoslaş"
         },
         "view": {
           "articleUnavailable": "Maqola mavjud emas",
@@ -7060,7 +7062,12 @@
           "published": "E'lon qilingan: {languages}",
           "notPublished": "Hali e'lon qilinmagan",
           "emptyHint": "Blok amalda bõlsa va auditoriyasi maqola auditoriyasidan tor bõlmasa, uni qõyiş mumkin."
-        }
+        },
+        "tabs": "Varaqlar",
+        "columns": "Ustunlar",
+        "addTab": "Varaq qõşiş",
+        "removeTab": "Varaqni olib taşlaş",
+        "tabTitle": "Varaq nomi"
       },
       "paste": {
         "dropped": "Rasmlar qõyilmadi: {count}. Ularni fayl sifatida yuklang.",

@@ -14,7 +14,8 @@ export type FlowResults = { state: 'failed' } | { state: 'done'; articles: KbCar
 /** none: вопрос не задавался (статей нет); waiting: ответ готовится; missing: ответа нет; answered: готов. */
 export type FlowAnswer = { state: 'none' } | { state: 'waiting' } | { state: 'missing' } | { state: 'answered'; data: AnswerCardData; answerId: string; pollToken: string };
 
-export type FlowInput = { q: string; locale: Locale; zone: KbZone; credentials: RequestCredentials; botToken: (() => Promise<string | null>) | null };
+/** site: отдельная справка (EXT1-4d, решение 0347): поиск и ответ только в ней. */
+export type FlowInput = { q: string; locale: Locale; zone: KbZone; credentials: RequestCredentials; botToken: (() => Promise<string | null>) | null; site?: string };
 export type FlowEnv = { fetch: typeof fetch; signal: AbortSignal };
 
 const json = { 'content-type': 'application/json' };
@@ -32,12 +33,13 @@ const sleep = (ms: number, signal: AbortSignal) =>
  */
 export async function searchFlow(input: FlowInput, env: FlowEnv, report: (results: FlowResults, answer: FlowAnswer) => void): Promise<void> {
   const { q, locale, zone, credentials } = input;
+  const site: Record<string, string> = input.site && zone === 'site' ? { site: input.site } : {};
   const emit = (results: FlowResults, answer: FlowAnswer) => {
     if (!env.signal.aborted) report(results, answer);
   };
   let done: FlowResults | null = null;
   try {
-    const response = await env.fetch(`/api/kb/search?${new URLSearchParams({ q, locale, zone })}`, { credentials, signal: env.signal });
+    const response = await env.fetch(`/api/kb/search?${new URLSearchParams({ q, locale, zone, ...site })}`, { credentials, signal: env.signal });
     const found = response.ok ? readSearchPayload(await response.json()) : null;
     if (!found) return emit({ state: 'failed' }, { state: 'none' });
     done = { state: 'done', ...found };
@@ -51,7 +53,7 @@ export async function searchFlow(input: FlowInput, env: FlowEnv, report: (result
       headers: json,
       credentials,
       signal: env.signal,
-      body: JSON.stringify({ question: q, locale, ...(found.logId ? { logId: found.logId } : {}), ...(token ? { botToken: token } : {}) }),
+      body: JSON.stringify({ question: q, locale, ...(found.logId ? { logId: found.logId } : {}), ...(token ? { botToken: token } : {}), ...site }),
     });
     const ask = asked.ok ? readAskPayload(await asked.json()) : null;
     if (ask?.status !== 'pending') return emit(done, { state: 'missing' });

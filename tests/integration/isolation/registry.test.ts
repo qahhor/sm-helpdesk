@@ -293,6 +293,7 @@ const SPACE_AUDIENCE: Record<string, { column: string; space: string }> = {
   hdk_space_translations: { column: 'translation_id as id', space: `select x.translation_id as id, x.space_id from hdk_space_translations x` },
   hdk_sections: { column: 'section_id as id', space: `select x.section_id as id, x.space_id from hdk_sections x` },
   hdk_section_translations: { column: 'translation_id as id', space: `select x.translation_id as id, s.space_id from hdk_section_translations x join hdk_sections s using (section_id)` },
+  hdk_help_sites: { column: 'site_id as id', space: `select x.site_id as id, x.space_id from hdk_help_sites x` },
 };
 
 async function spaceAudienceViolations(name: string, rows: Record<string, unknown>[], allowed: readonly string[] = ['clients', 'public']): Promise<unknown[]> {

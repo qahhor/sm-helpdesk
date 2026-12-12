@@ -5,7 +5,7 @@ import { stampColumns } from '@/db/columns';
 import type { Locale } from '@/i18n/locales';
 import type { AnswerPick } from './kb-search-types';
 // Веха K5, поток В (миграции 0230, 0231): отчёты и замечания проверки качества.
-import type { QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
+import type { HelpSiteAccent, QualityFindingState, QualityKind, QualityReportState, QualitySource } from './pref';
 import type {
   AnswerLeadId,
   AnswerStatus,
@@ -483,6 +483,21 @@ export const kbDraftEditors = pgTable('hdk_draft_editors', {
   coAuthor: boolean('co_author').notNull().default(false),
   seenOn: timestamp('seen_on', { withTimezone: true }).notNull().defaultNow(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  ...stampColumns,
+});
+
+// --- EXT1-4d: отдельные справки на основе открытых пространств (KX-2; миграция 0327, решение 0347) ---
+
+export { HELP_SITE_ACCENTS, type HelpSiteAccent } from './pref';
+
+/** Отдельная справка: главная /{язык}/kb/{code}, свои llms.txt и карта сайта; адреса статей прежние. */
+export const kbHelpSites = pgTable('hdk_help_sites', {
+  siteId: uuid('site_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  spaceId: uuid('space_id').notNull(),
+  code: text('code').notNull(),
+  accent: text('accent').$type<HelpSiteAccent>().notNull().default('brand'),
   ...stampColumns,
 });
 

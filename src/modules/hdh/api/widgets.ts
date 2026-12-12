@@ -1,4 +1,5 @@
 import 'server-only';
+import { helpSiteChoices } from '@/modules/hdk/api/help-sites';
 import * as z from 'zod';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { type SystemActor, withActor } from '@/db/with-actor';
@@ -78,13 +79,17 @@ const profileInput = z.strictObject({
   purpose: z.enum(ACCOUNT_PURPOSES),
   queue: z.enum(QUEUES),
   aiEnabled: z.boolean(),
+  // Справка чата сайта (EXT1-4d, решение 0347): не передана или null, общая справка.
+  helpSiteId: z.uuid().nullable().optional(),
 });
 
 /** Сохранить профиль аккаунта: назначение, очередь новых обращений, ответ AI. Аккаунта нет: not_found. */
 export async function saveChannelProfile(ctx: StaffContext, input: unknown): Promise<void> {
   requireFreshAdmin(ctx);
   const data = parse(profileInput, input);
-  if (!(await saveProfileTx(ctx.actor, data.accountId, { purpose: data.purpose, queue: data.queue, aiEnabled: data.aiEnabled }))) throw new HdhError('not_found');
+  // Справка должна существовать: иначе ограничение базы ответило бы ошибкой без понятного текста.
+  if (data.helpSiteId && !(await helpSiteChoices()).some((site) => site.siteId === data.helpSiteId)) throw new HdhError('invalid_input');
+  if (!(await saveProfileTx(ctx.actor, data.accountId, { purpose: data.purpose, queue: data.queue, aiEnabled: data.aiEnabled, helpSiteId: data.helpSiteId ?? null }))) throw new HdhError('not_found');
 }
 
 const originsInput = z.strictObject({

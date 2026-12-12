@@ -23,14 +23,20 @@ const SUGGEST_DELAY_MS = 200;
  * landmark: false у второй строки на одной странице (первый экран главной справки рядом со строкой в шапке): ориентир
  * "поиск" один, программа экранного доступа не показывает два одинаковых (находка U-M2).
  */
-export function SearchBox({ zone, locale, labels, className, landmark = true, embedded = false }: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string; landmark?: boolean; embedded?: boolean }) {
+/**
+ * site: отдельная справка (EXT1-4d, решение 0347): подсказки и поиск только в ней, только в открытой зоне. Без site
+ * строка в шапке страницы поиска берёт ?site= из адреса: уточнение запроса остаётся внутри той же справки.
+ */
+export function SearchBox({ zone, locale, labels, className, landmark = true, embedded = false, site: siteProp }: { zone: KbZone; locale: Locale; labels: SearchBoxLabels; className?: string; landmark?: boolean; embedded?: boolean; site?: string }) {
   const id = useId();
   const router = useRouter();
   const searchPath = embedded ? `/${locale}/embed/site-search` : zone === 'site' ? publicSearchPath(locale) : helpSearchPath(locale);
   const articlePath = (item: KbSuggestion) => (zone === 'site' ? publicArticlePath(locale, item.number, item.slug) : helpArticlePath(locale, item.number, item.slug));
   // На странице поиска поле показывает текущий запрос из адреса. Поле не создаётся заново при новом запросе: фокус
   // остаётся в нём (находка U-M6); значение из адреса подставляется, только если поле не в фокусе.
-  const current = useSearchParams().get('q') ?? '';
+  const params = useSearchParams();
+  const current = params.get('q') ?? '';
+  const site = zone === 'site' && !embedded ? (siteProp ?? params.get('site') ?? undefined) : undefined;
   const [value, setValue] = useState(current);
   const inputRef = useRef<HTMLInputElement>(null);
   const [showLengthError, setShowLengthError] = useState(false);
@@ -56,7 +62,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
     if (!typed || text.length < KB_QUERY_MIN) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      const query = new URLSearchParams({ q: text, locale, zone, mode: 'suggest' });
+      const query = new URLSearchParams({ q: text, locale, zone, mode: 'suggest', ...(site ? { site } : {}) });
       fetch(`/api/kb/search?${query}`, { signal: controller.signal, credentials: zone === 'site' ? 'omit' : 'same-origin' })
         .then(async (response) => (response.ok ? readSuggestPayload(await response.json()) : []))
         .then((found) => {
@@ -70,7 +76,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
       clearTimeout(timer);
       controller.abort();
     };
-  }, [typed, text, locale, zone]);
+  }, [typed, text, locale, zone, site]);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -81,7 +87,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
       return;
     }
     setOpen(false);
-    router.push(`${searchPath}?${new URLSearchParams({ q: text })}`);
+    router.push(`${searchPath}?${new URLSearchParams({ q: text, ...(site ? { site } : {}) })}`);
   };
 
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -127,6 +133,7 @@ export function SearchBox({ zone, locale, labels, className, landmark = true, em
       <label htmlFor={`${id}-q`} className="sr-only">
         {labels.label}
       </label>
+      {site && <input type="hidden" name="site" value={site} />}
       <div className="relative min-w-0 flex-1">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input

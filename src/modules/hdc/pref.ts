@@ -395,6 +395,8 @@ export const AUDIT_ACTIONS = [
   'kb.policy_changed',
   'kb.ai_visibility_changed',
   'kb.review_period_changed',
+  // Отдельная справка пространства (EXT1-4d, решение 0347): прежнее и новое значение адреса и цвета.
+  'kb.help_site_changed',
   'kb.role_levels_migrated',
   // Волна W15, строка A1.1 (решения 0221 и 0224): миграция 0170 перевела права на сигнатуры и кандидатов на уровень пространства.
   'kb.source_rights_migrated',

@@ -2039,6 +2039,7 @@
             "policy_changed": "Makonning kelişiş qoidasi õzgartirildi",
             "ai_visibility_changed": "AI-xodimning makonga kirişi õzgartirildi",
             "review_period_changed": "Makon maqolalarining dolzarblik muddati õzgartirildi",
+            "help_site_changed": "Makonning alohida yordam sayti õzgartirildi",
             "role_levels_migrated": "Rollar darajalari 2-bosqiç huquqlariga õtkazildi",
             "source_rights_migrated": "Xato signaturalari va nomzodlarga huquqlar makon darajasiga õtkazildi",
             "lock_handed_over": "Maqola qoralamasi boşqa muallifga berildi",
@@ -3676,6 +3677,9 @@
           "queue": "Yangi murojaatlar navbati",
           "ai": "AI javob beradi",
           "aiHint": "Õçirilsa, messenjerda murojaat darhol xodimni kutadi, saytdagi çatda esa çat-bot faqat yordam maqolalarini taklif qiladi.",
+          "helpSite": "Yordam",
+          "helpSiteMain": "Umumiy yordam",
+          "helpSiteHint": "Çat-bot maqolalarni faqat şu yordamdan qidiradi va javob beradi.",
           "save": "Profilni saqlaş",
           "edit": "Profil",
           "editOf": "{name} kanali profili",
@@ -6385,6 +6389,38 @@
             "conflict_space": "Makon allaqaçon õzgargan: sahifani yangilang."
           },
           "reauth": "Qayta kiriş"
+        },
+        "helpSite": {
+          "title": "Alohida yordam sayti",
+          "intro": "Makonni alohida yordam sayti sifatida kõrsatiş mumkin, masalan hamkorlar uçun: õz boş sahifasi, faqat uning maqolalari bõyiça qidiruv va AI javobi, õz sayt xaritasi va llms.txt. Maqolalar manzili õzgarmaydi.",
+          "needPublic": "Alohida yordam sayti makon hammaga, şu jumladan tizimga kirmagan taşrifçilarga kõrinsa, mavjud bõladi. Yuqorida auditoriyani õzgartiring.",
+          "code": "Yordam sayti manzili",
+          "codeHint": "Lotin harflarida, harf bilan boşlanadi: 2 dan 30 gaça belgi, harflar, raqamlar va çiziqça. Boş sahifa {example} kõrinişidagi manzilda bõladi.",
+          "accent": "Çiziq rangi",
+          "accents": {
+            "brand": "Brend rangi",
+            "blue": "Kõk",
+            "green": "Yaşil",
+            "orange": "Tõq sariq",
+            "purple": "Binafşa",
+            "teal": "Moviy-yaşil"
+          },
+          "address": "Yordam sayti boş sahifasi:",
+          "create": "Alohida yordam sayti qiliş",
+          "save": "Yordam saytini saqlaş",
+          "remove": "Yordam saytini olib taşlaş",
+          "reauth": "Qayta kiriş",
+          "done": {
+            "saved": "Alohida yordam sayti saqlandi va audit jurnaliga yozildi.",
+            "removed": "Alohida yordam sayti olib taşlandi: makon maqolalari yana umumiy yordamda."
+          },
+          "errors": {
+            "taken": "Bu manzil boşqa yordam sayti tomonidan band: heç narsa saqlanmadi.",
+            "forbidden": "Buni faqat makon boşqaruvçisi õzgartiradi.",
+            "stale_session": "Bu õzgariş uçun qayta kiring.",
+            "invalid_input": "Manzil va rangni tekşiring: heç narsa saqlanmadi. Makon hammaga kõrinişi kerak.",
+            "not_found": "Topilmadi: sahifa õzgargan bõlişi mumkin. Uni yangilang."
+          }
         }
       },
       "tasks": {
@@ -8913,6 +8949,9 @@
     "headingLink": {
       "copy": "Havolani nusxalaş",
       "copied": "Bõlim havolasi nusxalandi"
+    },
+    "site": {
+      "lead": "{name} uçun yõriqnomalar va javoblar."
     }
   },
   "kbFeedback": {

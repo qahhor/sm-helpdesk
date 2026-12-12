@@ -1,4 +1,6 @@
 import { getTranslations } from 'next-intl/server';
+import type { Locale } from '@/i18n/locales';
+import type { HelpSiteChoice } from '@/modules/hdk/api/help-sites';
 import { ACCOUNT_PURPOSES, type AccountProfile, PROFILE_QUEUES } from '@/modules/hdh/api/widgets';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
@@ -7,8 +9,9 @@ import { saveChannelProfileAction } from './actions';
 
 // Форма профиля канала (план EXT1-3; решения 0341, 0342): назначение, очередь новых обращений, ответ AI. Одна форма
 // для любого вида канала: в списке каналов и у каждого чата на сайте. back: вкладка, на которую вернуться.
+// sites: у чата на сайте выбор справки (EXT1-4d, решение 0347): поиск и ответ справки только в ней.
 
-export async function ProfileForm({ accountId, profile, back }: { accountId: string; profile: AccountProfile; back: 'accounts' | 'site' }) {
+export async function ProfileForm({ accountId, profile, back, sites, locale }: { accountId: string; profile: AccountProfile; back: 'accounts' | 'site'; sites?: HelpSiteChoice[]; locale?: Locale }) {
   const c = await getTranslations('agent.settings.channels.profile');
   const lines = await getTranslations('agent.ticket.lines');
   const id = (name: string) => `profile-${accountId}-${name}`;
@@ -38,6 +41,22 @@ export async function ProfileForm({ accountId, profile, back }: { accountId: str
           </Select>
         </div>
       </div>
+      {sites && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <Label htmlFor={id('help-site')}>{c('helpSite')}</Label>
+          <Select id={id('help-site')} name="helpSiteId" defaultValue={profile.helpSiteId ?? ''} aria-describedby={id('help-site-hint')}>
+            <option value="">{c('helpSiteMain')}</option>
+            {sites.map((site) => (
+              <option key={site.siteId} value={site.siteId}>
+                {(locale && site.names[locale]) ?? site.names.ru ?? site.code}
+              </option>
+            ))}
+          </Select>
+          <span id={id('help-site-hint')} className="text-sm text-muted-foreground">
+            {c('helpSiteHint')}
+          </span>
+        </div>
+      )}
       <label className="flex items-start gap-2">
         <input type="checkbox" name="aiEnabled" defaultChecked={profile.aiEnabled} aria-describedby={id('ai-hint')} className="size-5 accent-primary" />
         <span className="flex flex-col gap-1">

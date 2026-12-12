@@ -1,4 +1,6 @@
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import type { Locale } from '@/i18n/locales';
+import { helpSiteChoices } from '@/modules/hdk/api/help-sites';
 import { getEnv } from '@/env';
 import type { StaffContext } from '@/modules/hdu/api';
 import { channelProfiles, siteWidgets } from '@/modules/hdh/api/widgets';
@@ -23,6 +25,8 @@ export async function SiteWidgetsSection({ staff }: { staff: StaffContext }) {
     widgets.map((w) => w.accountId),
   );
   const hub = getEnv().HUB_URL.replace(/\/$/, '');
+  // Отдельные справки (EXT1-4d): выбор справки в профиле чата на сайте.
+  const [sites, locale] = [await helpSiteChoices(), (await getLocale()) as Locale];
   return (
     <>
       {widgets.map((widget) => {
@@ -63,7 +67,7 @@ export async function SiteWidgetsSection({ staff }: { staff: StaffContext }) {
               )}
               {profile && (
                 <div className="border-t border-border pt-4">
-                  <ProfileForm accountId={widget.accountId} profile={profile} back="site" />
+                  <ProfileForm accountId={widget.accountId} profile={profile} back="site" sites={sites} locale={locale} />
                 </div>
               )}
             </CardContent>

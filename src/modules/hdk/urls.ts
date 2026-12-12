@@ -105,3 +105,26 @@ export function helpSearchPath(locale: Locale, query?: string): string {
 export function helpPrintPath(locale: Locale, number: number, slug: string): string {
   return `${helpArticlePath(locale, number, slug)}/print`;
 }
+
+// --- EXT1-4d: отдельные справки (KX-2; решение 0347). Адреса статей и разделов общие (/kb/a, /kb/s), своя у справки
+// только главная, поиск с параметром site и файлы для поисковиков и AI. ---
+
+/** Главная отдельной справки. */
+export function publicSitePath(locale: Locale, code: string): string {
+  return `${publicHomePath(locale)}/${code}`;
+}
+
+/** Поиск внутри отдельной справки; запрос в строке ?q=. */
+export function publicSiteSearchPath(locale: Locale, code: string, query?: string): string {
+  return `${publicHomePath(locale)}/search?${new URLSearchParams({ site: code, ...(query ? { q: query } : {}) })}`;
+}
+
+/** llms.txt отдельной справки (все языки). */
+export function publicSiteLlmsPath(code: string): string {
+  return `/sites/${code}/llms.txt`;
+}
+
+/** Карта сайта отдельной справки (все языки). */
+export function publicSiteSitemapPath(code: string): string {
+  return `/sites/${code}/sitemap.xml`;
+}

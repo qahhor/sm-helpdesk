@@ -7,7 +7,12 @@ import { createSiteChatAccountTx } from '@/modules/hdh/core/accounts';
 import { visitorIpHash } from '@/modules/hdh/core/visitor';
 import { widgetOrigin } from '@/modules/hdh/core/widgets';
 import { refreshEmbedOrigins, siteWidgetAncestors } from '@/security/embed-frame';
+import { helpSiteChoices } from '@/modules/hdk/api/help-sites';
+import { saveSolutionMeta } from '@/modules/hdk/api/editor';
+import { runIndexJob } from '@/modules/hdk/api/search-jobs';
+import { saveHelpSite, saveSpace } from '@/modules/hdk/api/spaces';
 import { staffCtx } from './helpers/auth';
+import { article, docWith, readerStaff } from './helpers/kb-reader';
 import { channelsPerTest, ticketsOfThread } from './helpers/channels';
 import { pools } from './helpers/db';
 import { linkTelegramFixture, memoryBotPerTest } from './helpers/telegram';
@@ -98,11 +103,11 @@ test('у каждого виджета свой ключ и свои адрес�
 
 test('профиль: только администратор, журнал "было и стало", значения вне списка отклоняются', async () => {
   const { sales } = await twoWidgets();
-  expect((await channelProfiles(admin(), [sales.accountId])).get(sales.accountId)).toEqual({ purpose: 'support', queue: 'l1', aiEnabled: true });
+  expect((await channelProfiles(admin(), [sales.accountId])).get(sales.accountId)).toEqual({ purpose: 'support', queue: 'l1', aiEnabled: true, helpSiteId: null });
   await saveChannelProfile(admin(), { accountId: sales.accountId, purpose: 'sales', queue: 'l2', aiEnabled: false });
-  expect((await channelProfiles(admin(), [sales.accountId])).get(sales.accountId)).toEqual({ purpose: 'sales', queue: 'l2', aiEnabled: false });
+  expect((await channelProfiles(admin(), [sales.accountId])).get(sales.accountId)).toEqual({ purpose: 'sales', queue: 'l2', aiEnabled: false, helpSiteId: null });
   expect(await audit('channel.profile_saved', sales.accountId)).toEqual([
-    { kind: 'webchat_site', before: { purpose: 'support', queue: 'l1', aiEnabled: true }, after: { purpose: 'sales', queue: 'l2', aiEnabled: false } },
+    { kind: 'webchat_site', before: { purpose: 'support', queue: 'l1', aiEnabled: true, helpSiteId: null }, after: { purpose: 'sales', queue: 'l2', aiEnabled: false, helpSiteId: null } },
   ]);
   // Повтор без изменений журнал не пишет.
   await saveChannelProfile(admin(), { accountId: sales.accountId, purpose: 'sales', queue: 'l2', aiEnabled: false });
@@ -114,6 +119,32 @@ test('профиль: только администратор, журнал "б�
   await expect(saveChannelProfile(staffCtx(f.care), { accountId: sales.accountId, purpose: 'support', queue: 'l1', aiEnabled: true })).rejects.toMatchObject({ code: 'forbidden' });
   // База сама не пускает очередь вне списка.
   await expect(pools.root.query(`update hdh_account_profiles set queue = 'sales' where account_id = $1`, [sales.accountId])).rejects.toThrow(/hdh_account_profiles_c2/);
+});
+
+test('справка в профиле чата сайта (EXT1-4d): только существующая справка, чат без AI ищет статьи только в ней', async () => {
+  const { support } = await twoWidgets();
+  const staff = await readerStaff();
+  const managers = staffCtx(staff.admin);
+  await saveSpace(managers, { code: 'partners', names: { ru: 'Партнёры' }, maxAudience: 'public' });
+  await saveHelpSite(managers, { code: 'partners', site: { code: 'partners', accent: 'teal' } });
+  const siteId = (await helpSiteChoices())[0]!.siteId;
+  const partner = await article(staff, { title: 'Подключение партнёра zqchat', doc: docWith({ text: 'Партнёр подключает клиента zqchat' }) });
+  await saveSolutionMeta(staffCtx(staff.care), { number: partner.number, moduleId: staff.moduleId, audience: 'public', spaceCode: 'partners' });
+  const main = await article(staff, { title: 'Подключение клиента zqchat', doc: docWith({ text: 'Клиент подключается zqchat' }) });
+  for (const d of [partner, main]) await runIndexJob({ type: 'system', job: 'kb.index' }, { articleId: d.articleId });
+
+  await expect(saveChannelProfile(admin(), { accountId: support.accountId, purpose: 'partners', queue: 'l1', aiEnabled: false, helpSiteId: randomUUID() })).rejects.toMatchObject({ code: 'invalid_input' });
+  await saveChannelProfile(admin(), { accountId: support.accountId, purpose: 'partners', queue: 'l1', aiEnabled: false, helpSiteId: siteId });
+  expect((await channelProfiles(admin(), [support.accountId])).get(support.accountId)).toMatchObject({ helpSiteId: siteId });
+
+  const { token } = await startVisitorSession({ name: 'Партнёр', phone: '+998901234510', locale: 'ru', widget: await keyOf(support.accountId) }, guard());
+  const reply = await visitorMessage(token, { text: 'zqchat' }, { rateKey: `kb-answer:test:${randomUUID()}` });
+  const numbers = (reply.bot as { articles: { number: number }[] }).articles.map((a) => a.number);
+  expect(numbers).toEqual([partner.number]);
+
+  // Справку убрали: профиль снова на общей справке (ссылка обнуляется базой), чат ищет без статей справок.
+  await saveHelpSite(managers, { code: 'partners', site: null });
+  expect((await channelProfiles(admin(), [support.accountId])).get(support.accountId)).toMatchObject({ helpSiteId: null });
 });
 
 test('посетитель виджета продаж: приветствие продаж, ответ без AI, обращение в очереди профиля с названием виджета в резюме', async () => {

@@ -17,7 +17,7 @@ import { HdkError } from '../error';
 import type { AnswerPick, KbArticleHit, OfferedPart } from '../kb-search-types';
 import { type AnswerLeadId, type AnswerStatus, KB_ANSWER_ENABLED_SETTING, type KbActorKind } from '../pref';
 import { type AnswerOfferedRef, kbAnswerCache, kbAnswers, kbSearchLog } from '../schema';
-import { searchKbAs } from './kb-search';
+import { type KbSearchInput, searchKbAs } from './kb-search';
 import { markSearchAnswer, rateSearchAnswer } from './search-log';
 
 // Модуль hdk, слой api: ответ AI по справке (веха K4, задачи 6 и 7; ТЗ KB-14, KB-46, KB-47, KB-48, K-T7, K-T8, 18.10
@@ -41,7 +41,7 @@ export type AnswerReader = Extract<Actor, { type: 'client' | 'public' }>;
  * Найденное для вопроса от имени спрашивающего (поиск по частям, решение 3 плана K4): части для модели (только
  * уверенные совпадения) и статьи выдачи для "ответа нет". Без articles статьи берутся из частей.
  */
-export type AnswerPartsFinder = (reader: AnswerReader, input: { text: string; locale: Locale }) => Promise<{ parts: OfferedPart[]; articles?: KbArticleHit[] }>;
+export type AnswerPartsFinder = (reader: AnswerReader, input: { text: string; locale: Locale; spaces?: KbSearchInput['spaces'] }) => Promise<{ parts: OfferedPart[]; articles?: KbArticleHit[] }>;
 export type AnswerDeps = { findParts: AnswerPartsFinder };
 
 export type { AnswerBlock } from '../core/answers';
@@ -57,7 +57,7 @@ export type AskResult = { status: 'pending'; answerId: string; pollToken: string
  * видимых спрашивающему.
  */
 export const findAnswerParts: AnswerPartsFinder = async (reader, input) => {
-  const { hits, articles } = await searchKbAs(reader, { text: input.text, locale: input.locale, limit: ANSWER_PARTS_MAX, includeUnlisted: true });
+  const { hits, articles } = await searchKbAs(reader, { text: input.text, locale: input.locale, limit: ANSWER_PARTS_MAX, includeUnlisted: true, ...(input.spaces ? { spaces: input.spaces } : {}) });
   return { parts: await offeredParts(reader, hits.filter((hit) => hit.confident)), articles };
 };
 export const DEFAULT_ANSWER_DEPS: AnswerDeps = { findParts: findAnswerParts };
@@ -120,7 +120,11 @@ const refsOf = (offered: readonly OfferedPart[]): AnswerOfferedRef[] =>
  * вызывается. Посетителю сохранённый ответ с действующими версиями копий отдаётся без модели. Иначе строка ответа и
  * задача kb.answer.
  */
-export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerDeps): Promise<AskResult> {
+/**
+ * spaces: пространства ответа посетителю (EXT1-4d, решение 0347): общая справка без отдельных справок или одна
+ * отдельная справка. Ответ отдельной справки не берётся из кеша ответов общей справки.
+ */
+export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerDeps, spaces?: KbSearchInput['spaces']): Promise<AskResult> {
   const question = cleanQuestion(input.question);
   // Строки журнала поиска могло не быть или её удалила очистка: тогда ответ без ссылки на неё (находка B-M2).
   const logId = input.logId ? await existingLogId(input.logId) : null;
@@ -129,13 +133,13 @@ export async function askAs(reader: AnswerReader, input: AskInput, deps: AnswerD
     return { status: 'no_answer', articles };
   };
   if ([...question].length < QUESTION_MIN) return none([]);
-  const found = await deps.findParts(reader, { text: question, locale: input.locale });
+  const found = await deps.findParts(reader, { text: question, locale: input.locale, ...(spaces ? { spaces } : {}) });
   const offered = limitOffered(found.parts);
   const articles = found.articles ?? (offered.length > 0 ? await withActor(reader, (tx) => articleHitsTx(tx, offered)) : []);
   if (offered.length === 0 || !(await answerEnabled()) || !(await orgAllowsAi(reader))) return none(articles);
   const pollToken = randomBytes(32).toString('base64url');
   const row = { pollTokenHash: tokenHash(pollToken), questionClean: question, locale: input.locale, actorKind: kindOf(reader), offered: refsOf(offered), searchLogId: logId };
-  if (reader.type === 'public') {
+  if (reader.type === 'public' && !spaces?.only) {
     const cached = await cachedAnswer(reader, question, input.locale);
     if (cached) {
       const [saved] = await withActor(SYSTEM, (tx) =>

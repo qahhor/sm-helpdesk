@@ -6,7 +6,10 @@ import { getEnv } from '@/env';
 import { sharePreview } from '@/ui/share/open-graph';
 import { sectionMetaDescription } from '@/ui/share/search-description';
 import type { Locale } from '@/i18n/locales';
-import { absoluteUrl, publicArticlePath, publicHomePath, publicSection, publicSectionPath } from '@/modules/hdk/api/public';
+import { absoluteUrl, publicArticlePath, publicHomePath, publicSection, publicSectionPath, publicSitePath } from '@/modules/hdk/api/public';
+import { searchBoxLabels } from '@/ui/kb/labels';
+import { SearchBox } from '@/ui/kb/SearchBox';
+import { SiteBand } from '@/ui/reader/SiteBand';
 import { ArticleList } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
@@ -51,16 +54,19 @@ export default async function KbSectionPage({ params }: PageProps<'/[locale]/kb/
   const base = getEnv().HUB_URL;
   const url = absoluteUrl(base, publicSectionPath(locale, found.number, found.slug));
   const indexable = (await locations(found.number)).some(copy => copy.locale === locale);
+  // Раздел отдельной справки (EXT1-4d, решение 0347): полоса справки с поиском в ней, крошки начинаются с её главной.
+  const home = found.site ? { name: found.site.name, path: publicSitePath(locale, found.site.code) } : { name: t('breadcrumbs.home'), path: publicHomePath(locale) };
   return (
     <>
+      {found.site && <SiteBand name={found.site.name} href={home.path} accent={found.site.accent} search={<SearchBox zone="site" locale={locale} labels={await searchBoxLabels()} site={found.site.code} />} />}
       {indexable && <StructuredData nodes={[sectionGraph({ name: found.name, url, locale: found.titleLocale, description: found.description }), breadcrumbGraph([
-        { name: t('breadcrumbs.home'), url: absoluteUrl(base, publicHomePath(locale)) },
+        { name: home.name, url: absoluteUrl(base, home.path) },
         ...found.crumbs.map(c => ({ name: c.name, url: absoluteUrl(base, publicSectionPath(locale, c.number, c.slug)) })), { name: found.name, url },
       ])]} />}
       <Breadcrumbs
         label={t('breadcrumbs.label')}
         items={[
-          { label: t('breadcrumbs.home'), href: publicHomePath(locale) },
+          { label: home.name, href: home.path },
           ...found.crumbs.map((crumb) => ({ label: crumb.name, href: publicSectionPath(locale, crumb.number, crumb.slug) })),
           { label: found.name },
         ]}

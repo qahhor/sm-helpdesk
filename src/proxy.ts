@@ -43,6 +43,12 @@ const isLocalPortal = (hubUrl: string | undefined): boolean => {
   }
 };
 
+/** Адреса рамки страницы для сайтов: виджета по его ключу, иначе общий список сайтов. */
+async function siteFrameAncestors(key: string | null, general: () => string[]): Promise<string[]> {
+  const own = key === null ? [] : await siteWidgetAncestors(key);
+  return own.length > 0 ? own : general();
+}
+
 /**
  * Политика страницы. Страница виджета с ключом встраивания: frame-ancestors адресами этого сервера, иначе 'none'.
  * Адрес, который политика не принимает (испорченная строка реестра), запрещает встраивание, а не ломает страницу.
@@ -58,10 +64,11 @@ async function pageCsp(request: NextRequest, nonce: string): Promise<string> {
   try {
     const allowLoopbackAncestors = isLocalPortal(process.env.HUB_URL);
     const key = request.nextUrl.searchParams.get(EMBED_KEY_PARAM);
+    // Страницы для сайтов (решение 0342, уточнение 12.12): ключ действующего чата сайта даёт адреса этого виджета;
+    // без ключа и с ключом, который не принадлежит чату сайта (ключ сервера Smartup, неизвестный, выключенный),
+    // общий список сайтов. Ключ ничего не добавляет к тому, что разрешено без ключа.
     const frameAncestors = isSiteSearchPath(request.nextUrl.pathname)
-      ? key === null
-        ? siteSearchOrigins(process.env.SITE_SEARCH_EMBED_ORIGINS, allowLoopbackAncestors)
-        : await siteWidgetAncestors(key)
+      ? await siteFrameAncestors(key, () => siteSearchOrigins(process.env.SITE_SEARCH_EMBED_ORIGINS, allowLoopbackAncestors))
       : await embedAncestors(key);
     return buildCsp({ ...base, frameAncestors, allowLoopbackAncestors });
   } catch {

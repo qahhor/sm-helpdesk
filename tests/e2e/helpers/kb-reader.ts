@@ -187,7 +187,12 @@ export async function kbHelpSite(name: string, accent = 'teal'): Promise<{ space
     );
     const spaceId = rows[0]!.space_id;
     await db.query(`insert into hdk_space_translations (space_id, locale, name) values ($1, 'ru', $2), ($1, 'en', $2), ($1, 'uz', $2)`, [spaceId, name]);
-    await db.query(`insert into hdk_space_members (space_id, role, level) select $1, role, level from hdk_space_members where user_id is null and space_id = (select space_id from hdk_spaces where code = 'help')`, [spaceId]);
+    // Уровни ролей как у "Справки", кроме линий: иначе пространства копятся в выборе первой линии в других тестах (kb-spaces).
+    await db.query(
+      `insert into hdk_space_members (space_id, role, level) select $1, role, level from hdk_space_members
+        where user_id is null and role not in ('agent_l1', 'agent_l2') and space_id = (select space_id from hdk_spaces where code = 'help')`,
+      [spaceId],
+    );
     await db.query(`insert into hdk_help_sites (space_id, code, accent) values ($1, $2, $3)`, [spaceId, code, accent]);
   });
   return { space, code, name };

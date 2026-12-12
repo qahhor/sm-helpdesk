@@ -96,11 +96,12 @@ test('меню разделов рабочего места подгружает
   const first = await Promise.all(bodies);
   expect(first.length).toBeGreaterThan(0);
   expect(first.filter((body) => body.includes(MENU_MARKER))).toHaveLength(0);
-  // По нажатию меню открывается сразу, без второго нажатия, и его код к этому моменту загружен.
-  const nav = page.getByRole('navigation', { name: 'Разделы' });
-  await nav.getByRole('button', { name: 'Знания' }).click();
-  await expect(page.getByRole('menu', { name: 'Знания' })).toBeVisible();
-  await expect(page.getByRole('menu', { name: 'Знания' }).getByRole('menuitem').first()).toBeVisible();
+  // От 1024 px группы ссылками и меню группы слева, без выпадающих меню (план U2, шаг U2-3). Кнопка "Разделы" ниже
+  // 1024 px: по нажатию меню открывается сразу, без второго нажатия, и его код к этому моменту загружен.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.getByRole('navigation', { name: 'Разделы', exact: true }).getByRole('button', { name: 'Разделы' }).click();
+  await expect(page.getByRole('menu', { name: 'Разделы' })).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'Разделы' }).getByRole('menuitem').first()).toBeVisible();
   expect((await Promise.all(bodies)).filter((body) => body.includes(MENU_MARKER)).length).toBeGreaterThan(0);
 });
 

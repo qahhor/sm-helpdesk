@@ -356,6 +356,13 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
         done: { taken: t('ticket.controls.done.taken'), status: t('ticket.controls.done.status') },
         errors: t.raw('ticket.controls.errors') as Record<string, string>,
         someone: t('ticket.controls.someone'),
+        pending: {
+          status: t.raw('ticket.controls.pending.status') as string,
+          undo: t('ticket.controls.pending.undo'),
+          now: t('ticket.controls.pending.now'),
+          undone: t('ticket.controls.pending.undone'),
+        },
+        statuses: Object.fromEntries(transitions.map((to) => [to, statusName(to)])),
       }}
     >
       <PageHeader
@@ -542,6 +549,17 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 saveNoteNext: t('ticket.composer.saveNoteNext'),
                 busy: tc('files.busy'),
                 draftSaved: t('ticket.composer.draftSaved'),
+                keySend: t('ticket.composer.keySend'),
+                // Ответ клиенту отозвать нельзя: подтверждение (план U2, шаг U2-4г; решение 0384). Кроме живого чата
+                // сайта: там ответы идут репликами разговора, окно на каждую замедлило бы ответ посетителю.
+                confirm: ticket.source === 'chat' ? null : {
+                  title: ticket.author.name ? t('ticket.composer.confirm.title', { name: ticket.author.name }) : t('ticket.composer.confirm.titleNoName'),
+                  text: t('ticket.composer.confirm.text'),
+                  send: t('ticket.composer.confirm.send'),
+                  cancel: t('ticket.composer.confirm.cancel'),
+                  close: t('ticket.composer.confirm.close'),
+                },
+                keyNote: t('ticket.composer.keyNote'),
                 errors: Object.fromEntries(
                   ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'translation_unreviewed', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),
                 ),

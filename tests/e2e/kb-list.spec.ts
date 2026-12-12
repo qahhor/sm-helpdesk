@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { dbRows } from './helpers/db';
 import { signInStaff, staffAccount, storageStateOf } from './helpers/staff';
+import { openStaffSection } from './helpers/staff-nav';
 
 // Список статей базы знаний и новая статья (веха K1, задача 9; ТЗ 18.9 "Список статей"; SK1, шаг 1): автор выбирает
 // пространство, раздел, вид и шаблон и попадает в редактор статьи с блоками шаблона. Раздел теста создаётся в
@@ -27,8 +28,7 @@ test('author creates an instruction from the list: space, section, template, and
   try {
     await signInStaff(page, staffAccount('l1'));
     await page.goto('/ru/agent');
-    await page.getByRole('button', { name: 'Знания' }).click();
-    await page.getByRole('menuitem', { name: 'База знаний' }).click();
+    await openStaffSection(page, 'Знания', 'База знаний');
     await expect(page).toHaveURL(/\/ru\/agent\/kb$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('База знаний');
     await page.getByRole('link', { name: 'Новая статья' }).click();

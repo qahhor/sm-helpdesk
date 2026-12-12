@@ -49,7 +49,15 @@ export function AccountLink({ labels, className }: { labels: { signIn: string; c
       alive = false;
     };
   }, []);
-  if (!me) return <SignInLink label={labels.signIn} className={cn(LINK, className)} iconOnPhone />;
+  // "Войти в кабинет" от планшета белой кнопкой на тёмной шапке, на телефоне значком (план U2, шаг U2-5а; холст, метка Ш3).
+  if (!me)
+    return (
+      <SignInLink
+        label={labels.signIn}
+        className={cn(LINK, 'tablet:ms-2 tablet:h-control-small tablet:min-h-0 tablet:bg-card tablet:text-foreground tablet:hover:bg-card-soft', className)}
+        iconOnPhone
+      />
+    );
   const staff = me.kind === 'staff';
   return (
     <a href={staff ? `/${locale}/agent` : `/${locale}/help`} rel="nofollow" className={cn(LINK, className)} data-testid="reader-account">

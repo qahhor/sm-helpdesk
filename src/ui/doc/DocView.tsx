@@ -1,3 +1,4 @@
+import { Info, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { headingAnchors, legacyHeadingAnchor, videoPageUrl } from '@/modules/hdk/api/doc-rules';
 import type {
@@ -192,10 +193,11 @@ function Steps({ steps, ctx }: { steps: StepNode[]; ctx: Ctx }) {
     <ol data-steps="" className="flex flex-col gap-3">
       {steps.map((step, index) => (
         <li key={step.attrs.id} data-block={step.attrs.id} className="flex gap-3">
-          <span aria-hidden="true" className="flex size-control-small shrink-0 items-center justify-center rounded-chip bg-selected font-semibold text-selected-foreground">
+          {/* Номер в круге 28 px цвета действия, как на холсте (план U2, шаг U2-5в). */}
+          <span aria-hidden="true" className="flex size-step shrink-0 items-center justify-center rounded-chip bg-primary text-xs font-bold text-primary-foreground">
             {index + 1}
           </span>
-          <div className="flex min-w-0 flex-col gap-2 pt-2">
+          <div className="flex min-w-0 flex-col gap-2 pt-0.5">
             <span className="sr-only">{ctx.labels.step(index + 1)}</span>
             {step.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} ctx={ctx} /> : <ImageBlock key={child.attrs.id} node={child} ctx={ctx} />))}
           </div>
@@ -211,10 +213,14 @@ function Callout({ node, ctx }: { node: CalloutNode; ctx: Ctx }) {
     <aside
       data-block={node.attrs.id}
       data-tone={node.attrs.tone}
-      className={cn('flex flex-col gap-2 rounded-control border-s-4 p-3', warning ? 'border-warning bg-warning-bg' : 'border-link bg-card-soft')}
+      // Плашка со значком без полосы слева (план U2, шаг U2-5в; холст, метка С5).
+      className={cn('flex gap-3 rounded-card px-4 py-3', warning ? 'bg-warning-bg text-warning' : 'bg-card-soft')}
     >
-      <strong className="text-sm">{warning ? ctx.labels.warning : ctx.labels.info}</strong>
-      {node.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} ctx={ctx} /> : <List key={child.attrs.id} node={child} ctx={ctx} />))}
+      {warning ? <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden /> : <Info className="mt-0.5 size-5 shrink-0 text-link" aria-hidden />}
+      <div className="flex min-w-0 flex-col gap-1">
+        <strong className="font-bold">{warning ? ctx.labels.warning : ctx.labels.info}</strong>
+        {node.content.map((child) => (child.type === 'paragraph' ? <Paragraph key={child.attrs.id} node={child} ctx={ctx} /> : <List key={child.attrs.id} node={child} ctx={ctx} />))}
+      </div>
     </aside>
   );
 }

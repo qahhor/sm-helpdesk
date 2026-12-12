@@ -4,7 +4,9 @@ import type { ReactNode } from 'react';
 import type { Locale } from '@/i18n/locales';
 import { localeNames } from '@/i18n/messages';
 import { getPolicyVersion } from '@/modules/hdc/api/public';
+import { publicHomePath, publicReleasesPath } from '@/modules/hdk/api/public';
 import { Logo } from '@/ui/brand/Logo';
+import { READER_TAB } from '@/ui/menu-trigger';
 import { ThemeSwitch } from '@/ui/theme/ThemeSwitch';
 import { AccountLink } from './AccountLink';
 import { LanguageLinks } from './LanguageLinks';
@@ -40,10 +42,23 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
         {t('common.skipToContent')}
       </a>
       <header className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2 bg-header px-4 text-header-foreground print:hidden">
-        <ReaderLink href={`/${locale}/kb`} className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Logo onDark />
-          <span className="truncate text-lg font-semibold">{t('kbReader.brand')}</span>
+        <ReaderLink
+          href={publicHomePath(locale)}
+          aria-label={t('kbReader.toHome')}
+          className="me-1 inline-flex min-h-11 shrink-0 items-center rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Logo onDark live />
         </ReaderLink>
+        {/* Пункты шапки как у Smartup Web (план U2, шаг U2-5а; холст, метка Ш1): "Справка" текущий с чертой, "Что нового"
+            от ноутбука (на телефоне выпуски в подвале). */}
+        <nav aria-label={t('kbReader.nav')} data-reader-nav="" className="flex shrink-0 items-center gap-1">
+          <ReaderLink href={publicHomePath(locale)} aria-current="true" className={READER_TAB}>
+            {t('kbReader.brand')}
+          </ReaderLink>
+          <ReaderLink href={publicReleasesPath(locale)} className={`${READER_TAB} max-laptop:hidden`}>
+            {t('releaseReader.title')}
+          </ReaderLink>
+        </nav>
         <SearchSlot className="order-last basis-full pb-2 tablet:order-none tablet:max-w-client-text tablet:flex-1 tablet:basis-0 tablet:px-2 tablet:pb-0 group-has-[[data-home-search]]/reader:hidden">{search}</SearchSlot>
         <div className="ms-auto flex shrink-0 items-center">
           <LanguageLinks locale={locale} names={names} label={languageLabel} className="max-tablet:hidden" />

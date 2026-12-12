@@ -5,6 +5,7 @@ import { intakeOf, outboxMail, postWebhook, sendLetter, unknownAddress } from '.
 import { signInAsCustom, uniqueSub } from './helpers/client';
 import { mailLink } from './helpers/mail';
 import { storageStateOf } from './helpers/staff';
+import { confirmReply } from './helpers/ticket-page';
 
 // Письма в поддержку (план M4, задача 11, сценарий 17): письмо с неизвестного адреса попадает в "Неопознанные",
 // сотрудник привязывает его к организации клиента, отправитель принимает приглашение и видит обращение в кабинете.
@@ -82,6 +83,7 @@ test('сценарий S10 и 16: письмо клиента создаёт о�
   await composer.getByRole('radio', { name: 'Ответ клиенту' }).check();
   await composer.getByLabel('Текст ответа').fill('Проверьте права пользователя склада на печать');
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Проверьте права пользователя склада');
   const reply = await outboxMail(address, (mail) => mail.text.includes('Проверьте права пользователя склада'));
   expect(reply.subject).toContain(`[SUP-${number}]`);
@@ -89,6 +91,8 @@ test('сценарий S10 и 16: письмо клиента создаёт о�
   await client.goto(`/ru/tickets/SUP-${number}`);
   await expect(client.getByRole('main')).toContainText('Проверьте права пользователя склада на печать');
   await expect(client.getByRole('main')).toContainText('Ответ из почты: принтер HP');
+  // Поле ответа пересоздаётся после загрузки скриптов (черновик с устройства): текст вводится в готовую форму.
+  await expect(client.locator('form[data-ready]').last()).toBeAttached();
   await client.getByLabel('Ответ').fill('Права выдали, накладная печатается');
   await client.getByRole('button', { name: 'Отправить' }).click();
   await expect(client.getByRole('main')).toContainText('Права выдали, накладная печатается');

@@ -16,7 +16,7 @@ import { assertCanWrite, lockAgentTicket, recordChange } from './agent-actions';
 export async function addTagTx(actor: StaffActor, number: number, name: string): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     const tag = await findOrCreateTagTx(tx, name);
     if (!(await canAddTagTx(tx, ticket.ticketId, tag.tagId))) return;
     const added = await tx
@@ -44,7 +44,7 @@ export async function canAddTagTx(tx: Tx, ticketId: string, tagId: string): Prom
 export async function removeTagTx(actor: StaffActor, number: number, tagId: string): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     const removed = await tx
       .delete(ticketTags)
       .where(and(eq(ticketTags.ticketId, ticket.ticketId), eq(ticketTags.tagId, tagId)))

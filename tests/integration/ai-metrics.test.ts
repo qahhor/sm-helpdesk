@@ -134,7 +134,7 @@ test('показатели помощника сходятся с ручным �
   const view = await getMetrics(staffCtx(f.l1), WEEK, NOW);
   const resolvedHelped = helped.filter((r) => !r.reopened).length;
   expect(view.lines.rows.find((r) => r.line === 'assistant')).toMatchObject({ resolved: resolvedHelped });
-  expect(view.lines.rows.map((r) => r.line)).toEqual(['assistant', 'first', 'second', 'development']);
+  expect(view.lines.rows.map((r) => r.line)).toEqual(['assistant', 'first', 'second', 'development', 'sales']);
 });
 
 test('журнал вызовов: отмеченные неверными, ответы, расход за месяц; использование решений помощником (FR-SOL-19)', async () => {

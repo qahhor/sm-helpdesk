@@ -11,7 +11,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim();
 
 export async function createForClientAction(_previous: { message: string } | null, form: FormData): Promise<{ message: string }> {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
   const locale = await getLocale();
   const orgId = text(form, 'orgId');
   let number: number;

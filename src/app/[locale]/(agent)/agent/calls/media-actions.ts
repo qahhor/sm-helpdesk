@@ -9,7 +9,7 @@ import { requireStaffActor } from '@/modules/hdu/api';
 // "Расшифровать" у звонка с записью и у голосового сообщения (веха C7; CH-50, CH-30; решение 0273). Права, настройки
 // и источник проверяет модуль hdh; итог в адресе страницы.
 
-const LINE = { roles: ['agent_l1', 'agent_l2', 'care', 'admin'] as ('agent_l1' | 'agent_l2' | 'care' | 'admin')[] };
+const LINE = { roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] as ('agent_l1' | 'agent_l2' | 'care' | 'admin' | 'sales')[] };
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function transcribeAction(form: FormData): Promise<void> {

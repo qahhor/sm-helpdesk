@@ -57,7 +57,7 @@ export async function postStaffMessageTx(
   assertCanWrite(actor);
   // Получатели письма об ответе читаются до транзакции (проверка качества, Q2).
   return withActorForTicket(actor, { number: input.number }, async (tx) => {
-    const ticket = await lockAgentTicket(tx, input.number);
+    const ticket = await lockAgentTicket(tx, input.number, actor);
     // В объединённом клиенту не отвечают: он продолжает в основном (решение 4). Заметка остаётся можно.
     if (ticket.mergedIntoId && !input.internal) throw new HdtError('merged');
     const changed = await changesSinceTx(tx, ticket.ticketId, input.seenVersion, actor.userId);

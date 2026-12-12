@@ -29,7 +29,7 @@ export async function chatsBoard(ctx: StaffContext): Promise<ChatsBoard> {
   const item = ({ orgId, ...rest }: LiveChatRow): LiveChatItem => ({ ...rest, orgName: orgs.get(orgId)?.name ?? '', visitor: orgId === SERVICE_ORG_ID });
   // Ждущие и очередь AI своей линии (решение 5): администратор видит все линии.
   const role = ctx.actor.staffRole;
-  const mineLine = (r: LiveChatRow) => role === 'admin' || (LIVE_LINE_ROLES[r.queue as 'l1' | 'l2' | 'care'] ?? []).includes(role);
+  const mineLine = (r: LiveChatRow) => role === 'admin' || (LIVE_LINE_ROLES[r.queue as 'l1' | 'l2' | 'care' | 'sales'] ?? []).includes(role);
   const own = availability.find((a) => a.userId === ctx.actor.userId);
   const border = Date.now() - LIVE_SEEN_TIMEOUT_MIN * 60_000;
   return {

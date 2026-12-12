@@ -37,13 +37,24 @@ export async function profilesOf(actor: StaffActor, accountIds: string[]): Promi
   return out;
 }
 
+/**
+ * Профиль при смене назначения на "Продажи" (EXT1-5, решение 0348): обращения идут в линию продаж, а не на первую
+ * линию поддержки, и AI их не ведёт (статьи справки поддержки не отвечают на вопрос о цене). Очередь, выбранная
+ * не первой линией, и повторное включение AI потом остаются как выбрал администратор.
+ */
+export function salesSwitch(before: AccountProfile, next: AccountProfile): AccountProfile {
+  if (next.purpose !== 'sales' || before.purpose === 'sales') return next;
+  return { ...next, queue: next.queue === 'l1' ? 'sales' : next.queue, aiEnabled: false };
+}
+
 /** Сохранить профиль. Аккаунта нет или это заглушка: false. Без изменений: true без записи в журнал. */
-export async function saveProfileTx(actor: StaffActor, accountId: string, next: AccountProfile): Promise<boolean> {
+export async function saveProfileTx(actor: StaffActor, accountId: string, wanted: AccountProfile): Promise<boolean> {
   return withActor(actor, async (tx) => {
     const [account] = await tx.select({ kind: channelAccounts.kind }).from(channelAccounts).where(eq(channelAccounts.accountId, accountId)).limit(1);
     if (!account || account.kind === 'test') return false;
     const [row] = await tx.select(PROFILE).from(accountProfiles).where(eq(accountProfiles.accountId, accountId)).limit(1).for('update');
     const before: AccountProfile = row ? { purpose: row.purpose, queue: row.queue, aiEnabled: row.aiEnabled, helpSiteId: row.helpSiteId } : { ...DEFAULT_PROFILE };
+    const next = salesSwitch(before, wanted);
     if (before.purpose === next.purpose && before.queue === next.queue && before.aiEnabled === next.aiEnabled && before.helpSiteId === next.helpSiteId) return true;
     await tx
       .insert(accountProfiles)

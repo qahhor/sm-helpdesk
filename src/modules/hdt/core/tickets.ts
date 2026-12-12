@@ -149,6 +149,8 @@ export async function createTicketForClientTx(
         moduleId: input.moduleId ?? null,
         source: 'staff',
         intakeChannel: input.intakeChannel,
+        // Обращение от продаж сразу в линии продаж (EXT1-5, решение 0348): иначе продажи не смогли бы его вести.
+        ...(actor.staffRole === 'sales' ? { queue: 'sales' as const } : {}),
       })
       .returning({ ticketId: tickets.ticketId, number: tickets.number });
     if (!row) throw new Error('hdt: обращение не создано');

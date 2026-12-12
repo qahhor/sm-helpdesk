@@ -69,15 +69,16 @@ export async function orgSummariesTx(actor: StaffActor, orgIds: string[]): Promi
   return new Map(rows.map((row) => [row.orgId, row]));
 }
 
-export type AssignableStaff = { userId: string; name: string; role: 'agent_l1' | 'agent_l2' | 'care' | 'admin' };
-export type StaffMember = { userId: string; name: string; role: 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin' };
+export type AssignableStaff = { userId: string; name: string; role: 'agent_l1' | 'agent_l2' | 'care' | 'admin' | 'sales' };
+export type StaffMember = { userId: string; name: string; role: 'agent_l1' | 'agent_l2' | 'care' | 'product' | 'admin' | 'sales' };
 
 /**
  * Действующие сотрудники с именами. Таблицу сотрудников читает только hub_auth, поэтому список берёт система,
  * а показывается он любому сотруднику. writersOnly: без роли product (ТЗ 5.2), на неё нельзя назначить.
  */
 export async function staffDirectoryTx(opts: { writersOnly: boolean }): Promise<StaffMember[]> {
-  const roles: StaffMember['role'][] = opts.writersOnly ? ['agent_l1', 'agent_l2', 'care', 'admin'] : ['agent_l1', 'agent_l2', 'care', 'product', 'admin'];
+  // Продажи ведут обращения линии продаж (EXT1-5, решение 0348): их можно назначить, но только на эту линию.
+  const roles: StaffMember['role'][] = opts.writersOnly ? ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] : ['agent_l1', 'agent_l2', 'care', 'product', 'admin', 'sales'];
   const rows = await withIdentity({ type: 'system', job: 'identity.staff-directory' }, (tx) =>
     tx
       .select({ userId: staff.userId, name: authUser.name, role: staff.role })

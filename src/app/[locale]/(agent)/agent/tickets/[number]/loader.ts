@@ -3,7 +3,7 @@ import { messageTranslations } from '@/modules/hda/api/message-ai';
 import { replyChannelChoice } from '@/modules/hdh/api/replies';
 import { regulationForTicket } from '@/modules/hdk/api/regulations';
 import { listActiveModules, listTags, listTemplates } from '@/modules/hdr/api';
-import { DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
+import { canHandleLine, DEVELOPMENT_ROLES, getAgentTicket, HDT_ERROR_CODES, loadDraft, readQueueLocation, TRANSFERABLE_STATUSES } from '@/modules/hdt/api';
 import { listAssignableStaff, type StaffContext } from '@/modules/hdu/api';
 import { DEV_TASK_ERROR_CODES, devTrackerMode, listRunnableMacros, readDevTaskForTicket } from '@/modules/hdw/api';
 import { HDP_ERROR_CODES } from '@/modules/hdp/api';
@@ -14,7 +14,7 @@ import { isLocale } from '@/i18n/locales';
 // данных и права отдельно от разметки.
 
 /** Коды "сделано" в адресе страницы после действия. */
-export const DONE = ['taken', 'assigned', 'status', 'priority', 'type', 'module', 'snoozed', 'sent', 'noted', 'transferred', 'returned', 'merged', 'created', 'invited', 'tagged', 'untagged', 'dev_sent', 'dev_unlinked', 'dev_status', 'triaged', 'flagged', 'translating', 'problem_linked', 'problem_unlinked', 'code_requested', 'closed_on_request'] as const;
+export const DONE = ['taken', 'assigned', 'status', 'priority', 'type', 'module', 'snoozed', 'sent', 'noted', 'transferred', 'returned', 'toSales', 'fromSales', 'merged', 'created', 'invited', 'tagged', 'untagged', 'dev_sent', 'dev_unlinked', 'dev_status', 'triaged', 'flagged', 'translating', 'problem_linked', 'problem_unlinked', 'code_requested', 'closed_on_request'] as const;
 /** Отказы действий знаний из кода (веха M8c): код ошибки модуля hda с приставкой code_. */
 const CODE_ERROR_CODES = ['code_not_found', 'code_forbidden', 'code_ai_disabled', 'code_invalid_input'] as const;
 
@@ -34,7 +34,9 @@ export const readAgentTicket = cache((staff: StaffContext, raw: string | null, s
 export async function loadTicketPage(staff: StaffContext, raw: string | null, search: TicketPageSearch, locale: string) {
   const ticket = await readAgentTicket(staff, raw, search.shown);
   if (!ticket) return null;
-  const canWrite = staff.actor.staffRole !== 'product';
+  // Ведёт обращение роль, которая ведёт его линию (EXT1-5, решение 0348): продажи только линию продаж, первая и вторая
+  // линия не её; product только читает. Остальным страница только для чтения.
+  const canWrite = canHandleLine(staff.actor.staffRole, ticket.line);
   const [assignable, modules, draft, templates, knownTags, macros] = canWrite
     ? await Promise.all([
         listAssignableStaff(staff),
@@ -50,7 +52,13 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
   // Линии (FR-LINE-03, 04): передать может тот, кто ведёт обращения, с первой линии; вернуть вторая линия, care, admin.
   const canTransfer = canWrite && ticket.line === 'l1' && TRANSFERABLE_STATUSES.includes(ticket.status);
   const canReturn =
-    (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole) && ticket.line !== 'l1' && ticket.status !== 'resolved' && ticket.status !== 'closed';
+    (DEVELOPMENT_ROLES as readonly string[]).includes(staff.actor.staffRole) &&
+    ticket.line !== 'l1' &&
+    ticket.line !== 'sales' &&
+    ticket.status !== 'resolved' &&
+    ticket.status !== 'closed';
+  // Передать в продажи и вернуть поддержке (EXT1-5): тот, кто ведёт линию, из открытого статуса.
+  const salesMove: 'sales' | 'l1' | null = canWrite && TRANSFERABLE_STATUSES.includes(ticket.status) && ticket.mergedInto === null ? (ticket.line === 'sales' ? 'l1' : 'sales') : null;
   // Второй этап: четыре независимых чтения параллельно (аудит удобства 06.12.2026, П2; решение 0291). Раньше они шли
   // друг за другом после первого этапа. Этапы не сливаются в один: первый уже держит шесть соединений, а пул - десять
   // на процесс, одна страница не должна занимать его целиком.
@@ -84,6 +92,7 @@ export async function loadTicketPage(staff: StaffContext, raw: string | null, se
     macros,
     canTransfer,
     canReturn,
+    salesMove,
     playbook,
     devTask,
     canDevelop,

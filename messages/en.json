@@ -1500,7 +1500,8 @@
           "agent_l2": "Second line",
           "care": "Customer Care",
           "product": "Product",
-          "admin": "Portal administrator"
+          "admin": "Portal administrator",
+          "sales": "Sales"
         },
         "lead": "line lead",
         "self": "you",
@@ -2177,7 +2178,8 @@
           "replaced": "replaced",
           "not_sent": "event not sent",
           "rows": "Rows",
-          "filters": "Filters"
+          "filters": "Filters",
+          "sales": "Sales"
         },
         "group": "Section",
         "allGroups": "All sections",
@@ -2219,13 +2221,21 @@
           "field": "{priority}, minutes",
           "hint": "Empty: {minutes} min, same as the first response time."
         },
+        "sales": {
+          "title": "Sales first response",
+          "intro": "How many working minutes sales have for the first response to a request in the sales line. Live chat and callbacks keep their own deadlines.",
+          "field": "Minutes, 1 to 480",
+          "hint": "Default: {minutes} min.",
+          "save": "Save sales deadline"
+        },
         "save": "Save",
         "done": {
           "policy": "Targets saved",
           "calendar": "Working hours saved",
           "holidays": "Holidays and special days saved",
           "pickup": "The pick up time is saved",
-          "timings": "Reminder deadlines saved"
+          "timings": "Reminder deadlines saved",
+          "sales": "Sales first response deadline saved"
         },
         "errors": {
           "forbidden": "Only an administrator can change targets",
@@ -3675,6 +3685,7 @@
             "partners": "Partners"
           },
           "queue": "Queue for new requests",
+          "queueHint": "Choosing the \"Sales\" purpose sends new requests to the Sales queue and turns AI off. You can change both afterwards.",
           "ai": "AI answers",
           "aiHint": "When off, a messenger request waits for an agent right away, and the website chat bot only suggests help articles.",
           "helpSite": "Help site",
@@ -3717,6 +3728,7 @@
         "new": "New",
         "mine": "Mine",
         "l2": "Second line",
+        "sales": "Sales",
         "waiting": "Waiting for client",
         "development": "In development",
         "breached": "Overdue",
@@ -3979,7 +3991,9 @@
         "callOut": "{actor}: outgoing call",
         "callLength": "{minutes} min {seconds} s",
         "missedCall": "Missed call from the client",
-        "callSeconds": "{seconds} s"
+        "callSeconds": "{seconds} s",
+        "toSales": "{actor}: transferred to sales. {explanation}",
+        "fromSales": "{actor}: transferred from sales to support. {explanation}"
       },
       "ruleActions": {
         "set_queue": "queue {to}",
@@ -4028,7 +4042,8 @@
       "lines": {
         "l1": "First line",
         "l2": "Second line",
-        "care": "Customer Care"
+        "care": "Customer Care",
+        "sales": "Sales"
       },
       "types": {
         "bug": "Bug",
@@ -4135,7 +4150,9 @@
           "problem_linked": "The request is linked to the known problem",
           "problem_unlinked": "The request is unlinked from the known problem",
           "code_requested": "Code analysis asked for. The answer arrives as an internal note of the AI staff member.",
-          "closed_on_request": "The request is closed at the client request."
+          "closed_on_request": "The request is closed at the client request.",
+          "toSales": "Request transferred to sales",
+          "fromSales": "Request transferred to support"
         },
         "errors": {
           "forbidden": "Your role does not allow this action.",
@@ -4575,7 +4592,21 @@
       },
       "doneLate": "given {time}, late",
       "contextTitle": "Context",
-      "contextEmpty": "No context from Smartup."
+      "contextEmpty": "No context from Smartup.",
+      "salesMove": {
+        "sales": {
+          "open": "Transfer to sales",
+          "title": "Transfer to sales",
+          "explanation": "Note for sales",
+          "submit": "Transfer"
+        },
+        "l1": {
+          "open": "Transfer to support",
+          "title": "Transfer to support",
+          "explanation": "Note for the first line",
+          "submit": "Transfer"
+        }
+      }
     },
     "playbooks": {
       "title": "First-line playbooks",
@@ -4837,7 +4868,8 @@
           "first": "First line",
           "second": "Second line",
           "development": "Development",
-          "assistant": "AI assistant"
+          "assistant": "AI assistant",
+          "sales": "Sales"
         }
       },
       "breakdown": {
@@ -4990,6 +5022,11 @@
         "hint": "Counts requests created in the period that the assistant handled. First reply time in seconds around the clock: the assistant replies at any time. Spending for the current calendar month in Tashkent time."
       },
       "noProblems": "Without known problems",
+      "line": {
+        "label": "Line",
+        "support": "Support",
+        "sales": "Sales"
+      },
       "hours": "{hours} h",
       "problems": {
         "title": "Known problems",
@@ -6266,7 +6303,8 @@
           "agent_l2": "Second line",
           "care": "Care team",
           "product": "Product",
-          "admin": "Administrator"
+          "admin": "Administrator",
+          "sales": "Sales"
         },
         "languages": {
           "ru": "Russian",

@@ -5,6 +5,7 @@ import { type StaffActor, withActor } from '@/db/with-actor';
 import { type AuditAction, emitEventTx, writeAudit } from '@/modules/hdc/api';
 import { HdtError } from '../error';
 import {
+  canHandleLine,
   canTransition,
   DEVELOPMENT_ROLES,
   isDevelopmentRole,
@@ -45,8 +46,11 @@ export function assertCanWrite(actor: StaffActor): void {
   if (!(STAFF_WRITE_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdtError('forbidden');
 }
 
-/** Обращение по номеру с блокировкой строки. Нет такого: not_found. */
-export async function lockAgentTicket(tx: Tx, number: number): Promise<LockedTicket> {
+/**
+ * Обращение по номеру с блокировкой строки. Нет такого: not_found. С актором проверяется линия (EXT1-5, решение 0348):
+ * продажи ведут только обращения продаж, первая и вторая линия не ведут их (триггер hdt_tickets_staff_guard).
+ */
+export async function lockAgentTicket(tx: Tx, number: number, actor?: StaffActor): Promise<LockedTicket> {
   const [row] = await tx
     .select({
       ticketId: tickets.ticketId,
@@ -67,6 +71,7 @@ export async function lockAgentTicket(tx: Tx, number: number): Promise<LockedTic
     .limit(1)
     .for('update');
   if (!row) throw new HdtError('not_found');
+  if (actor && !canHandleLine(actor.staffRole, row.queue)) throw new HdtError('forbidden');
   return row;
 }
 
@@ -164,7 +169,9 @@ export async function changeAssigneeTx(tx: Tx, actor: StaffActor, ticket: Locked
  * отмечает открытую передачу на вторую линию. Повторное действие отметку не меняет.
  */
 export async function markPickedUpTx(tx: Tx, actor: StaffActor, ticket: LockedTicket): Promise<void> {
-  if (ticket.queue === 'l1' || !(DEVELOPMENT_ROLES as readonly string[]).includes(actor.staffRole)) return;
+  if (ticket.queue === 'l1') return;
+  // Линию продаж берут продажи (EXT1-5): отметку ставит та роль, что ведёт линию, а не вторая линия.
+  if (ticket.queue === 'sales' ? actor.staffRole !== 'sales' : !(DEVELOPMENT_ROLES as readonly string[]).includes(actor.staffRole)) return;
   await tx
     .update(lineTransfers)
     .set({ pickedUpOn: sql`now()`, pickedUpBy: actor.userId })
@@ -175,9 +182,10 @@ export async function markPickedUpTx(tx: Tx, actor: StaffActor, ticket: LockedTi
 export async function takeTx(actor: StaffActor, number: number, myName: string): Promise<{ ticketId: string }> {
   assertCanWrite(actor);
   return withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     // Обращение на второй линии берёт вторая линия (решение 0031, пункт 15): иначе она не смогла бы его взять.
-    if (ticket.queue !== 'l1' && !(DEVELOPMENT_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdtError('forbidden');
+    // Линию продаж берут роли, которые её ведут (EXT1-5): это проверил lockAgentTicket.
+    if (ticket.queue !== 'l1' && ticket.queue !== 'sales' && !(DEVELOPMENT_ROLES as readonly string[]).includes(actor.staffRole)) throw new HdtError('forbidden');
     if (ticket.assigneeId && ticket.assigneeId !== actor.userId) throw new HdtError('already_taken', { holderId: ticket.assigneeId });
     await changeAssigneeTx(tx, actor, ticket, actor.userId, myName);
     if (ticket.status === 'new') await changeStatusTx(tx, actor, ticket, 'in_progress');
@@ -195,14 +203,16 @@ export async function assignTx(
 ): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     // Обращение второй линии ведёт вторая линия (решение 0031, пункты 15 и 26): назначает, переназначает и снимает
     // исполнителя только она, и исполнитель только из неё. Иначе поле "Исполнитель" обходило бы запрет "Взять себе"
     // (разбор модуля hdt, план MR1, пункт А).
-    if (ticket.queue !== 'l1') {
+    if (ticket.queue !== 'l1' && ticket.queue !== 'sales') {
       if (!isDevelopmentRole(actor.staffRole)) throw new HdtError('forbidden');
       if (assignee && !isDevelopmentRole(assignee.role)) throw new HdtError('invalid_input');
     }
+    // Исполнитель только из ролей, которые ведут эту линию (EXT1-5): продажи не исполнители поддержки и наоборот.
+    if (assignee && !canHandleLine(assignee.role, ticket.queue)) throw new HdtError('invalid_input');
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     await changeAssigneeTx(tx, actor, ticket, assignee?.id ?? null, assignee?.name ?? null);
     await flushTicketTx(tx, ticket);
@@ -217,7 +227,7 @@ export async function setStatusTx(
 ): Promise<void> {
   assertCanWrite(actor);
   await withActorForTicket(actor, { number }, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, opts.seen, actor.userId);
     await changeStatusTx(tx, actor, ticket, to, opts);
     await flushTicketTx(tx, ticket);
@@ -233,7 +243,7 @@ export async function setStatusTx(
 export async function closeOnRequestTx(actor: StaffActor, number: number, seen?: Date): Promise<void> {
   assertCanWrite(actor);
   await withActorForTicket(actor, { number }, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.mergedIntoId) throw new HdtError('merged');
     const [request] = await tx.select({ on: tickets.closeRequestedOn }).from(tickets).where(eq(tickets.ticketId, ticket.ticketId));
@@ -254,7 +264,7 @@ export async function closeOnRequestTx(actor: StaffActor, number: number, seen?:
 export async function setPriorityTx(actor: StaffActor, number: number, priority: Priority, reason: string, seen?: Date, opts: { byRule?: boolean } = {}): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     // Причина нужна при смене приоритета (FR-SLA-03); подтверждение того же приоритета без неё (аудит 06.12.2026, Р-4).
     if (!reason && ticket.priority !== priority) throw new HdtError('reason_required');
@@ -272,7 +282,7 @@ export async function setPriorityTx(actor: StaffActor, number: number, priority:
 export async function setTypeTx(actor: StaffActor, number: number, type: TicketType, seen?: Date): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.type === type) return;
     await tx.update(tickets).set({ type }).where(eq(tickets.ticketId, ticket.ticketId));
@@ -283,7 +293,7 @@ export async function setTypeTx(actor: StaffActor, number: number, type: TicketT
 export async function setModuleTx(actor: StaffActor, number: number, moduleId: string | null, seen?: Date): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     if (ticket.moduleId === moduleId) return;
     await tx.update(tickets).set({ moduleId }).where(eq(tickets.ticketId, ticket.ticketId));
@@ -295,7 +305,7 @@ export async function setModuleTx(actor: StaffActor, number: number, moduleId: s
 export async function snoozeTx(actor: StaffActor, number: number, until: Date | null, seen?: Date): Promise<void> {
   assertCanWrite(actor);
   await withActor(actor, async (tx) => {
-    const ticket = await lockAgentTicket(tx, number);
+    const ticket = await lockAgentTicket(tx, number, actor);
     await assertUnchangedTx(tx, ticket.ticketId, seen, actor.userId);
     await tx.update(tickets).set({ snoozedUntil: until, snoozeReturnedOn: null }).where(eq(tickets.ticketId, ticket.ticketId));
     await recordChange(tx, actor, ticket, { kind: 'snooze', payload: { until: until?.toISOString() ?? null }, audit: 'ticket.snoozed' });

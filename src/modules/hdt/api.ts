@@ -46,7 +46,7 @@ export { createTicketForClient } from './api/staff-create';
 // Объединение дублей и массовые действия (план M3, задача 11).
 export { bulkAction, type BulkResult, mergeTicket } from './api/bulk';
 // Передача между линиями (план M3, задача 9).
-export { returnToL1, transferToL2 } from './api/lines';
+export { returnToL1, transferSales, transferToL2 } from './api/lines';
 export { csatLinkNumber, rateByLink, type RateByLinkResult } from './api/csat-link';
 // Ответ, заметка, черновик и присутствие сотрудника (план M3, задача 8).
 export { type ChangeSummary, listPresence, loadDraft, postStaffMessage, type PresenceEntry, saveDraft, syncPresence, touchPresence } from './api/agent-messages';
@@ -95,7 +95,7 @@ export {
   TICKET_CHANNELS,
   type TicketChannel,
 } from './api/metrics';
-export { type PickupMinutes, readPickup, readTimings, savePickup, saveTimings, type Timings, TIMINGS_DEFAULT } from './api/timings';
+export { type PickupMinutes, readPickup, readSalesSla, readTimings, savePickup, saveSalesSla, saveTimings, type Timings, TIMINGS_DEFAULT } from './api/timings';
 export { previewSla, saveSlaSettings, type SlaPreview } from './api/sla-settings';
 export {
   bindTicket,
@@ -122,6 +122,7 @@ export {
   listQueue,
   markTicketRead,
   QUEUE_KEYS,
+  queueKeysFor,
   QUEUE_PAGE_SIZE,
   QUEUE_SORTS,
   defaultQueueSort,
@@ -167,6 +168,7 @@ export { clientScanLabel, earlierLink, formatNumber, parseNumber } from './util'
 // Значения для форм и фильтров кабинета: страницы берут модуль только через api.
 export {
   allowedStaffTransitions,
+  canHandleLine,
   CHANNEL_SOURCES,
   CSAT_REASONS,
   DEVELOPMENT_ROLES,
@@ -176,6 +178,7 @@ export {
   PILOT_METRICS,
   PRIORITIES,
   RESOLUTION_TYPES,
+  SALES_SLA_DEFAULT_MIN,
   STAFF_RESOLUTION_TYPES,
   TICKET_SOURCES,
   TICKET_STATUSES,

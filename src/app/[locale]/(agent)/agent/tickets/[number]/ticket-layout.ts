@@ -4,12 +4,16 @@
 
 export type PrimaryTicketAction = 'take' | 'resolve' | null;
 
+/** Кто ведёт линию продаж: как SALES_LINE_ROLES модуля обращений (EXT1-5). */
+const SALES_LINE: readonly string[] = ['sales', 'care', 'admin'];
+
 /**
  * "Взять себе" видно, если обращение не у этого сотрудника и линия позволяет: обращение второй линии берёт вторая
  * линия, care и admin (решение 0031, пункт 15). Роль product только читает.
  */
 export function canTakeTicket(input: { canWrite: boolean; me: string; assigneeId: string | null; line: string; role: string; developmentRoles: readonly string[] }): boolean {
-  return input.canWrite && input.assigneeId !== input.me && (input.line === 'l1' || input.developmentRoles.includes(input.role));
+  // Линию продаж берёт тот, кто её ведёт (EXT1-5): страница даёт canWrite только ему.
+  return input.canWrite && input.assigneeId !== input.me && (input.line === 'l1' || input.line === 'sales' || input.developmentRoles.includes(input.role));
 }
 
 /**
@@ -25,7 +29,9 @@ export function assigneeChoice<S extends { role: string }>(input: {
   developmentRoles: readonly string[];
 }): { editable: boolean; options: S[] } {
   if (!input.canWrite) return { editable: false, options: [] };
-  if (input.line === 'l1') return { editable: true, options: [...input.assignable] };
+  // Линия продаж (EXT1-5, решение 0348): исполнитель из продаж, care и admin; на первую линию продажи не назначаются.
+  if (input.line === 'sales') return { editable: true, options: input.assignable.filter((s) => SALES_LINE.includes(s.role)) };
+  if (input.line === 'l1') return { editable: true, options: input.assignable.filter((s) => s.role !== 'sales') };
   if (!input.developmentRoles.includes(input.role)) return { editable: false, options: [] };
   return { editable: true, options: input.assignable.filter((s) => input.developmentRoles.includes(s.role)) };
 }

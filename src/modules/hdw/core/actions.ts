@@ -22,7 +22,7 @@ import {
   ruleSetStatusTx,
   ruleSnoozeTx,
 } from '@/modules/hdt/api/automation';
-import { canTransition, type Queue, TRANSFERABLE_STATUSES } from '@/modules/hdt/pref';
+import { canHandleLine, canTransition, type Queue, TRANSFERABLE_STATUSES } from '@/modules/hdt/pref';
 import { ruleLinkProblemTx } from '@/modules/hdp/api/links';
 import { requestCodeAnalysisBySystemTx } from '@/modules/hda/api/code-analysis';
 import type { StaffMember } from '@/modules/hdu/api/automation';
@@ -77,7 +77,6 @@ export function setWebhookDeliverer(deliver: WebhookDeliverer | null): void {
 }
 export const deliverWebhook: WebhookDeliverer = (tx, input) => (hooks.__hubWebhookDeliverer ?? enqueueRuleDelivery)(tx, input);
 
-const WRITER_ROLES: readonly string[] = ['agent_l1', 'agent_l2', 'care', 'admin'];
 const HOUR_MS = 3_600_000;
 
 const report = (action: RuleAction['action'], result: RuleActionResult): ActionDone =>
@@ -97,8 +96,9 @@ async function run(c: ActionContext, tx: Tx, action: RuleAction): Promise<RuleAc
     case 'set_queue':
       return ruleSetQueueTx(tx, ticket, action.queue);
     case 'assign': {
-      // Назначить можно только действующего сотрудника, который ведёт обращения (ТЗ 5.2: не product).
-      const member = (await c.roster()).find((item) => item.userId === action.userId && WRITER_ROLES.includes(item.role));
+      // Назначить можно только действующего сотрудника, который ведёт обращения этой линии (ТЗ 5.2: не product;
+      // линия продаж только продажам, care и admin, решение 0348).
+      const member = (await c.roster()).find((item) => item.userId === action.userId && canHandleLine(item.role, ticket.queue));
       if (!member) return { ok: false, detail: 'user_missing' };
       return ruleAssignTx(tx, ticket, { id: member.userId, name: member.name });
     }
@@ -272,7 +272,7 @@ export function describeAction(action: RuleAction, snapshot: TicketSnapshot, ref
       if (settled || (snapshot.queue === 'l1' && !TRANSFERABLE_STATUSES.includes(snapshot.status)) || (action.queue === 'l1' && snapshot.status === 'in_development')) return fail('transition_refused');
       return { action: action.action, ok: true, from: snapshot.queue, to: action.queue };
     case 'assign': {
-      const member = refs.roster.find((item) => item.userId === action.userId && WRITER_ROLES.includes(item.role));
+      const member = refs.roster.find((item) => item.userId === action.userId && canHandleLine(item.role, snapshot.queue));
       if (!member) return fail('user_missing');
       if (snapshot.assigneeId === member.userId) return same(member.name);
       return { action: action.action, ok: true, from: name(snapshot.assigneeId), to: member.name };

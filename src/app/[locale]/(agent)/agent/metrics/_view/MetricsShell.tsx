@@ -72,6 +72,13 @@ export async function PeriodBlock({ view, invalid, query, problems = true }: { v
           <Label htmlFor="metrics-to">{t('metrics.period.to')}</Label>
           <Input id="metrics-to" name="to" type="date" defaultValue={period.toDay} />
         </div>
+        <div className="flex flex-col gap-1">
+          <Label htmlFor="metrics-line">{t('metrics.line.label')}</Label>
+          <Select id="metrics-line" name="line" defaultValue={view.line}>
+            <option value="support">{t('metrics.line.support')}</option>
+            <option value="sales">{t('metrics.line.sales')}</option>
+          </Select>
+        </div>
         {problems && (
           <label className="inline-flex min-h-control items-center gap-2">
             <input type="checkbox" name="noProblems" value="on" defaultChecked={view.withoutProblems} className="size-5 accent-primary" />

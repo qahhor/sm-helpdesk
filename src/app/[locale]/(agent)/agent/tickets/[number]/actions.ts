@@ -18,6 +18,7 @@ import {
   postStaffMessage,
   removeTicketTag,
   returnToL1,
+  transferSales,
   saveDraft,
   setPriority,
   setStatus,
@@ -315,6 +316,12 @@ export async function transferAction(form: FormData): Promise<void> {
 
 export async function returnAction(form: FormData): Promise<void> {
   await run(form, (staff, number) => returnToL1(staff, { number, explanation: String(form.get('explanation') ?? '') }), 'returned');
+}
+
+/** Передать в продажи или вернуть поддержке с пояснением (EXT1-5, решение 0348). */
+export async function salesTransferAction(form: FormData): Promise<void> {
+  const to = text(form, 'to');
+  await run(form, (staff, number) => transferSales(staff, { number, to, explanation: String(form.get('explanation') ?? '') }), to === 'sales' ? 'toSales' : 'fromSales');
 }
 
 // --- Объединение дублей (план M3, задача 11) ---

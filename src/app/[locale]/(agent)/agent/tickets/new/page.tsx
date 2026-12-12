@@ -28,7 +28,7 @@ export const generateMetadata = localizedTitle('agent.newTicket.title');
 type Search = { q?: string; org?: string; error?: string; call?: string };
 
 export default async function NewTicketForClientPage({ searchParams }: { searchParams: Promise<Search> }) {
-  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin'] });
+  const staff = await requireStaffActor({ roles: ['agent_l1', 'agent_l2', 'care', 'admin', 'sales'] });
   const [t, tc, params, locale] = await Promise.all([getTranslations('agent'), getTranslations('client.tickets'), searchParams, getLocale()]);
   // После звонка (веха C6): организация из подсказки по номеру, звонок привяжется к обращению.
   const call = params.call ? await callForNewTicket(staff, params.call) : null;

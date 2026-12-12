@@ -21,6 +21,7 @@ export const JOB_NAMES = [
   'ai.first_line',
   'ai.message_translation',
   'ai.thanks',
+  'ai.ticket_summary',
   'ai.triage',
   'ai.triage_review',
   'ai.watchdog',

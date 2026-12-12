@@ -1,0 +1,98 @@
+import { afterEach, beforeEach, expect, test } from 'vitest';
+import { translateAgentReply } from '@/modules/hda/api/reply-translate';
+import { setAiClientForTests, StubAiClient } from '@/modules/hda/testing';
+import { MemoryJobQueue, setJobQueueForTests } from '@/modules/hdc/testing';
+import { getAgentTicket, getTicket, messageOriginals, postStaffMessage } from '@/modules/hdt/api';
+import { clientCtx, staffCtx, staffWithRole } from './helpers/auth';
+import { asActor, pools } from './helpers/db';
+import { type Fixture, seedTwoOrgs } from './isolation/fixture';
+
+// Перевод ответа сотрудника на язык клиента (веха CMP1-1, часть В; решение 0350, поправка 14.3 ТЗ). В модель уходит
+// только текст ответа после очистки; перевод возвращается сотруднику, клиенту уходит только проверенный перевод с
+// пометкой о машинном переводе, оригинал виден только сотрудникам.
+
+let f: Fixture;
+let stub: StubAiClient;
+
+beforeEach(async () => {
+  f = await seedTwoOrgs();
+  setJobQueueForTests(new MemoryJobQueue());
+  stub = new StubAiClient();
+  setAiClientForTests(stub);
+  await pools.root.query(`delete from hda_runs`);
+  await pools.root.query(`delete from hdc_rate_limits`);
+  await pools.root.query(`delete from hdc_settings where code like 'ai.%'`);
+  await pools.root.query(`update hdt_tickets set locale = 'uz', status = 'in_progress' where ticket_id = $1`, [ticket().ticketId]);
+});
+afterEach(() => {
+  setAiClientForTests();
+  setJobQueueForTests(null);
+});
+
+const ticket = () => f.tickets.aOrg;
+const versionOf = async () => (await getAgentTicket(staffCtx(f.l1), ticket().number))?.version ?? '';
+const MARK = 'Avtomatik tarjima, xodim tekşirgan.';
+
+test('перевод: в модель уходит только текст ответа после очистки, перевод возвращается сотруднику', async () => {
+  const author = (await pools.root.query(`select email, name from auth."user" where id = $1`, [f.aUser.userId])).rows[0];
+  const result = await translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: `${author.name}, перезапустите кассу. Пишите на ${author.email}.` });
+  expect(result).toMatchObject({ status: 'ok', locale: 'uz' });
+  const sent = stub.calls[0]!;
+  expect(sent.data).toMatch(/^Перевод с русский на узбекский/);
+  expect(sent.data).toContain('перезапустите кассу');
+  for (const forbidden of [author.name, author.email, ticket().title, f.orgA.name]) expect(sent.data, forbidden).not.toContain(forbidden);
+  expect(sent.model).toBe('claude-haiku-5-5');
+  expect((await pools.root.query(`select purpose, user_id from hda_runs`)).rows).toEqual([{ purpose: 'reply_translation', user_id: f.l1.userId }]);
+  // Перевод ничего не отправил: в переписке нет нового сообщения.
+  expect((await pools.root.query(`select count(*)::int as n from hdt_ticket_messages where ticket_id = $1 and body like '%кассу%'`, [ticket().ticketId])).rows[0].n).toBe(0);
+});
+
+test('перевод: язык обращения совпал, product, клиент, выключенная AI-обработка и длинный текст отклоняются', async () => {
+  await expect(translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'uz', text: 'Salom' })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'х'.repeat(3001) })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(translateAgentReply(staffCtx(f.l1), { number: 999_999_999, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'not_found' });
+  await expect(translateAgentReply(staffCtx(await staffWithRole('product')), { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'forbidden' });
+  await expect(translateAgentReply({ actor: f.aUser.actor } as never, { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'forbidden' });
+  await pools.root.query(`update hdu_organizations set is_ai_enabled = false where org_id = $1`, [f.orgA.orgId]);
+  await expect(translateAgentReply(staffCtx(f.l1), { number: ticket().number, from: 'ru', text: 'Привет' })).rejects.toMatchObject({ code: 'ai_disabled' });
+  expect(stub.calls).toHaveLength(0);
+});
+
+test('ответ с переводом: клиент получает перевод с пометкой, оригинал видят только сотрудники', async () => {
+  const original = 'Перезапустите кассу и попробуйте снова.';
+  const translated = 'Kassani qayta işga tuşiring va yana urinib kõring.';
+  expect(
+    await postStaffMessage(staffCtx(f.l1), {
+      number: ticket().number,
+      body: translated,
+      internal: false,
+      seenVersion: await versionOf(),
+      translation: { original, locale: 'uz', mark: MARK, reviewed: true },
+    }),
+  ).toEqual({ ok: true });
+  const [message] = (await pools.root.query(`select message_id, body from hdt_ticket_messages where ticket_id = $1 and body like 'Kassani%'`, [ticket().ticketId])).rows;
+  expect(message.body).toBe(`${translated}\n\n${MARK}`);
+
+  // Клиент видит перевод с пометкой и не видит оригинала ни в обращении, ни в таблице.
+  const view = JSON.stringify(await getTicket(await clientCtx(f.aUser), ticket().number));
+  expect(view).toContain(MARK);
+  expect(view).not.toContain(original);
+  expect((await asActor(pools.app, f.aUser.actor, (c) => c.query(`select * from hdt_message_originals`))).rowCount).toBe(0);
+  // Сотрудник видит оригинал у сообщения.
+  expect((await messageOriginals(staffCtx(f.l1), { ticketId: ticket().ticketId })).get(message.message_id)).toEqual({ body: original, translatedTo: 'uz' });
+  await expect(messageOriginals({ actor: f.aUser.actor } as never, { ticketId: ticket().ticketId })).rejects.toMatchObject({ code: 'forbidden' });
+});
+
+test('ответ с переводом: без отметки "Проверил", на чужой язык и в заметке не уходит', async () => {
+  const base = { number: ticket().number, body: 'Salom', internal: false };
+  await expect(postStaffMessage(staffCtx(f.l1), { ...base, seenVersion: await versionOf(), translation: { original: 'Привет', locale: 'uz', mark: MARK, reviewed: false } })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(postStaffMessage(staffCtx(f.l1), { ...base, seenVersion: await versionOf(), translation: { original: 'Привет', locale: 'en', mark: 'Machine translation', reviewed: true } })).rejects.toMatchObject({ code: 'invalid_input' });
+  await expect(postStaffMessage(staffCtx(f.l1), { ...base, internal: true, seenVersion: await versionOf(), translation: { original: 'Привет', locale: 'uz', mark: MARK, reviewed: true } })).rejects.toMatchObject({ code: 'invalid_input' });
+  expect((await pools.root.query(`select count(*)::int as n from hdt_message_originals where ticket_id = $1`, [ticket().ticketId])).rows[0].n).toBe(0);
+  // Прямая вставка оригинала к чужому сообщению запрещена политикой: только автор своего публичного ответа.
+  const [client] = (await pools.root.query(`select message_id from hdt_ticket_messages where ticket_id = $1 and author_type = 'client' limit 1`, [ticket().ticketId])).rows;
+  if (client)
+    await expect(
+      asActor(pools.app, f.l1.actor, (c) => c.query(`insert into hdt_message_originals (message_id, org_id, ticket_id, body, translated_to, reviewed_by) values ($1, $2, $3, 'x', 'uz', $4)`, [client.message_id, f.orgA.orgId, ticket().ticketId, f.l1.userId])),
+    ).rejects.toThrow(/row-level security/);
+});

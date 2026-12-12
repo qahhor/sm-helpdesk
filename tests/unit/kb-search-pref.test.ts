@@ -86,8 +86,9 @@ test.runIf(sqlOf('0210'))('migration 0210 names every actor kind and answer lead
 });
 
 test.runIf(sqlOf('0212'))('migration 0212 lists every AI purpose of K4 in hda_runs_c1', () => {
-  // Цели K5 (kb_quality, kb_article_draft) добавила миграция 0220: её сверяет tests/unit/kb-k5-pref.test.ts.
-  // idea_explanation добавила миграция 0342 (план MR3, задача З).
-  const later = ['kb_quality', 'kb_article_draft', 'kb_release_draft', 'idea_explanation'];
+  // Цели K5 (kb_quality, kb_article_draft) добавила миграция 0220: её сверяет tests/unit/kb-k5-pref.test.ts. Цели
+  // помощника агента CMP1-1 добавила миграция 0330: её сверяет tests/unit/hda-summary.test.ts. idea_explanation добавила
+  // миграция 0342 (план MR3, задача З).
+  const later = ['kb_quality', 'kb_article_draft', 'kb_release_draft', 'ticket_summary', 'reply_translation', 'idea_explanation'];
   expect(names(sqlOf('0212'), AI_PURPOSES.filter((purpose) => !later.includes(purpose)))).toEqual([]);
 });

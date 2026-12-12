@@ -8,6 +8,7 @@ import type { StaffContext } from '@/modules/hdu/api';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { StatusLabel } from '@/ui/components/StatusLabel';
 import { acceptTriageAction } from './actions';
+import { ReplyFromSolution } from './ReplyFromSolution';
 import { SideBlock } from './SideBlock';
 
 // Блок AI в правой колонке страницы обращения (экран 8.12 "Блок AI в обращении у сотрудника"; UX-A-12, FR-AI-13,
@@ -72,11 +73,16 @@ export async function AiBlock({ staff, facts, modules: loaded, canWrite }: { sta
           </h4>
           <ul className="flex flex-col gap-1">
             {block.found.map((f) => (
-              <li key={f.number} className="flex gap-2">
-                <span className="tabular-nums text-secondary-foreground">{format.number(f.score, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}</span>
-                <Link href={`/agent/solutions/${f.number}`} className="break-words text-link underline">
-                  {f.title ?? `#${f.number}`}
-                </Link>
+              <li key={f.number} className="flex flex-col items-start gap-1" data-ai-found={f.number}>
+                <span className="flex gap-2">
+                  <span className="tabular-nums text-secondary-foreground">{format.number(f.score, { maximumFractionDigits: 2, minimumFractionDigits: 2 })}</span>
+                  <Link href={`/agent/solutions/${f.number}`} className="break-words text-link underline">
+                    {f.title ?? `#${f.number}`}
+                  </Link>
+                </span>
+                {/* CMP1-1, часть А: черновик ответа из найденного решения. Аудиторию и вид проверяет сервер: решение,
+                    которое клиент не откроет, даёт подсказку вместо черновика. */}
+                {canWrite && <ReplyFromSolution number={number} article={f.number} label={t('related.fromSolution')} />}
               </li>
             ))}
           </ul>

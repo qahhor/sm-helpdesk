@@ -2,6 +2,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { env } from '@/env';
 import { LOCALES, type Locale } from '@/i18n/locales';
 import { isHdkError } from '@/modules/hdk/api/errors';
 import { createSolutionFromTicket } from '@/modules/hdk/api/from-ticket';
@@ -17,6 +18,8 @@ import {
   parseNumber,
   postStaffMessage,
   removeTicketTag,
+  replyDraftSource,
+  replyDraftText,
   returnToL1,
   saveDraft,
   setPriority,
@@ -33,6 +36,8 @@ import {
   zonedToDate,
 } from '@/modules/hdt/api';
 import { requestMessageTranslation } from '@/modules/hda/api/message-ai';
+import { requestTicketSummary } from '@/modules/hda/api/summary';
+import { translateAgentReply } from '@/modules/hda/api/reply-translate';
 import { flagAiAnswer, isHdaError } from '@/modules/hda/api/review';
 import { acceptTriage } from '@/modules/hdt/api/triage';
 import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
@@ -178,6 +183,21 @@ export async function acceptTriageAction(form: FormData): Promise<void> {
   await run(form, async (staff, number) => void (await acceptTriage(staff, { number, fields: field === 'all' ? 'all' : [field] })), 'triaged');
 }
 
+/** "Сводка" переписки для сотрудника (веха CMP1-1, часть Б; решение 0350): на языке интерфейса сотрудника. */
+export async function summarizeAction(form: FormData): Promise<void> {
+  const staff = await requireStaffActor();
+  const locale = await getLocale();
+  const number = Number(text(form, 'number'));
+  const page = `/${locale}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
+  try {
+    await requestTicketSummary(staff, { ticketId: text(form, 'ticketId'), locale });
+  } catch (error) {
+    if (!isHdaError(error)) throw error;
+    return redirectAfterTicketAction(`${page}?error=${error.code === 'forbidden' || error.code === 'ai_disabled' ? 'forbidden' : 'invalid_input'}`);
+  }
+  return redirectAfterTicketAction(`${page}?done=summarizing`);
+}
+
 /** "Перевести" у сообщения клиента (план M5b, задача 9; FR-AG-11): перевод на язык интерфейса сотрудника. */
 export async function translateMessageAction(form: FormData): Promise<void> {
   const staff = await requireStaffActor();
@@ -251,13 +271,25 @@ export async function staffMessageAction(_prev: ComposerState, form: FormData): 
   const wantNext = text(form, 'next') === '1';
   const context = { queue: text(form, 'queue') || 'mine', sort: text(form, 'sort') || 'sla' };
   const from = wantNext ? ticketQueueLocation(await ticketRequestPath()) : null;
+  // Перевод ответа на язык клиента (CMP1-1, часть В; решение 0350): клиенту уходит перевод, поле body остаётся
+  // оригиналом сотрудника. Без отметки "Проверил" ответ не уходит. Пометку о переводе ставит код на языке обращения.
+  const translatedBody = internal ? '' : String(form.get('translatedBody') ?? '').trim();
+  const translationLocale = text(form, 'translationLocale');
+  let translation: { original: string; locale: string; mark: string; reviewed: boolean } | null = null;
+  if (translatedBody !== '') {
+    if (form.get('translationReviewed') !== 'on') return { status: 'error', code: 'translation_unreviewed' };
+    if (!(LOCALES as readonly string[]).includes(translationLocale)) return { status: 'error', code: 'invalid_input' };
+    const mark = (await getTranslations({ locale: translationLocale as Locale, namespace: 'agent.ticket.replyTranslation' }))('mark');
+    translation = { original: String(form.get('body') ?? ''), locale: translationLocale, mark, reviewed: true };
+  }
   let result: Awaited<ReturnType<typeof postStaffMessage>>;
   let next: number | null = null;
   try {
     if (wantNext) next = await nextInQueue(staff, { ...(from ?? context), afterNumber: number });
     result = await postStaffMessage(staff, {
       number,
-      body: String(form.get('body') ?? ''),
+      body: translation ? translatedBody : String(form.get('body') ?? ''),
+      ...(translation ? { translation } : {}),
       internal,
       attachmentIds: form.getAll('attachmentIds').map(String),
       waitForClient: !internal && form.get('waitForClient') === 'on',
@@ -402,4 +434,47 @@ export async function runMacroAction(number: number, macroId: string, seenVersio
   const page = `/${await getLocale()}/agent/tickets/SUP-${Number.isInteger(number) ? number : 0}`;
   await redirectAfterTicketAction(`${page}?error=changed&ch=${changed.newMessages}.${changed.statusChanged ? 1 : 0}.${changed.assigneeChanged ? 1 : 0}`);
   return {};
+}
+
+/**
+ * "Ответ из решения" (веха CMP1-1, часть А; решение 0350, п. 1): черновик ответа клиенту из опубликованного решения
+ * без модели. Шаблоны берутся на языке обращения, шаги дословно из копии решения, которую клиент откроет. Текст ничего
+ * не отправляет: страница вставляет его в поле ответа, сотрудник проверяет и отправляет сам.
+ */
+export async function replyDraftAction(number: number, article: number): Promise<{ text: string } | { error: string }> {
+  const staff = await requireStaffActor();
+  const t = await getTranslations('agent.ticket.related');
+  try {
+    const source = await replyDraftSource(staff, { number, article });
+    const d = await getTranslations({ locale: source.ticketLocale, namespace: 'agent.ticket.replyDraft' });
+    const text = replyDraftText({
+      texts: { intro: d('intro'), open: d('open'), closing: d('closing'), otherLanguage: d('otherLanguage') },
+      title: source.title,
+      lines: source.lines,
+      // Адрес без slug: страница статьи перенаправит на верный (help/a/[ref], код 307).
+      url: `${env.HUB_URL}/${source.ticketLocale}/help/a/${source.number}`,
+      otherLanguage: source.otherLanguage,
+    });
+    return { text };
+  } catch (error) {
+    if (!isHdtError(error)) throw error;
+    return { error: t('fromSolutionError') };
+  }
+}
+
+/**
+ * "Перевести на язык клиента" в поле ответа (веха CMP1-1, часть В; решение 0350): перевод текста сотрудника с языка
+ * его интерфейса на язык обращения. Ничего не отправляет: перевод возвращается в поле, сотрудник правит и проверяет.
+ */
+export async function translateReplyAction(number: number, body: string): Promise<{ text: string; locale: string } | { error: string }> {
+  const staff = await requireStaffActor();
+  const t = await getTranslations('agent.ticket.replyTranslation');
+  try {
+    const result = await translateAgentReply(staff, { number, text: body, from: await getLocale() });
+    if (result.status === 'ok') return { text: result.text, locale: result.locale };
+    return { error: t(result.status === 'limited' ? 'limited' : 'unavailable') };
+  } catch (error) {
+    if (!isHdaError(error)) throw error;
+    return { error: t('unavailable') };
+  }
 }

@@ -42,8 +42,8 @@ export function statusMenuTransitions<T extends string>(transitions: readonly T[
   return primary === 'resolve' ? transitions.filter((to) => to !== 'resolved') : [...transitions];
 }
 
-/** Блоки правой колонки: 12 блоков U1-3 (решение 0291) и "Контекст" по макету 8.4 (UX8, Р-2). */
-export const SIDE_BLOCKS = ['client', 'sla', 'context', 'work', 'similar', 'relatedSolutions', 'ai', 'knownProblem', 'tags', 'solution', 'knowledgeMark', 'devTask', 'codeKnowledge'] as const;
+/** Блоки правой колонки: 12 блоков U1-3 (решение 0291), "Контекст" по макету 8.4 (UX8, Р-2) и "Сводка переписки" (CMP1-1). */
+export const SIDE_BLOCKS = ['client', 'sla', 'context', 'work', 'summary', 'similar', 'relatedSolutions', 'ai', 'knownProblem', 'tags', 'solution', 'knowledgeMark', 'devTask', 'codeKnowledge'] as const;
 export type SideBlockId = (typeof SIDE_BLOCKS)[number];
 
 /**
@@ -53,7 +53,7 @@ export type SideBlockId = (typeof SIDE_BLOCKS)[number];
  * нужно (решение 0300, UX8 его не меняет).
  */
 export const SIDE_SECTIONS = [
-  { id: 'details', defaultOpen: true, blocks: ['client', 'sla', 'context', 'work'] },
+  { id: 'details', defaultOpen: true, blocks: ['client', 'sla', 'context', 'work', 'summary'] },
   { id: 'hints', defaultOpen: true, blocks: ['similar', 'relatedSolutions', 'ai', 'knownProblem'] },
   { id: 'links', defaultOpen: true, blocks: ['tags', 'solution', 'knowledgeMark'] },
   { id: 'development', defaultOpen: true, blocks: ['devTask', 'codeKnowledge'] },

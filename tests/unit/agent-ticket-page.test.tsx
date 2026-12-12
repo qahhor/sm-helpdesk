@@ -101,7 +101,7 @@ test('у обновления по потоку и поля ответа раз�
 test('правая колонка по макету 8.4 (UX8, Р-2): "Сведения", "Подсказки", "Связи", "Разработка", все открыты, каждый блок один раз', () => {
   expect(SIDE_SECTIONS.map((s: { id: string }) => s.id)).toEqual(['details', 'hints', 'links', 'development']);
   // Клиент, сроки и контекст первыми: первая линия смотрит на них до остального (макет 8.4).
-  expect(SIDE_SECTIONS[0].blocks).toEqual(['client', 'sla', 'context', 'work']);
+  expect(SIDE_SECTIONS[0].blocks).toEqual(['client', 'sla', 'context', 'work', 'summary']);
   // Похожие и связанные решения первыми, затем подсказка Теза и известная проблема.
   expect(SIDE_SECTIONS[1].blocks).toEqual(['similar', 'relatedSolutions', 'ai', 'knownProblem']);
   expect(SIDE_SECTIONS[2].blocks).toEqual(['tags', 'solution', 'knowledgeMark']);
@@ -110,9 +110,9 @@ test('правая колонка по макету 8.4 (UX8, Р-2): "Сведе
   // Раскрытие по умолчанию не меняется (решение 0300): все разделы открыты.
   expect(SIDE_SECTIONS.every((s: { defaultOpen: boolean }) => s.defaultOpen)).toBe(true);
   const all = SIDE_SECTIONS.flatMap((s: { blocks: readonly string[] }) => s.blocks);
-  // 12 прежних блоков и новый "Контекст": ни один не потерян и не повторён.
+  // 12 прежних блоков, "Контекст" и "Сводка переписки" (CMP1-1): ни один не потерян и не повторён.
   expect([...all].sort()).toEqual([...SIDE_BLOCKS].sort());
-  expect(new Set(all).size).toBe(13);
+  expect(new Set(all).size).toBe(14);
   expect(sideSectionKey('development')).toBe('hub:ticket-side:development');
 });
 
@@ -160,6 +160,31 @@ test('вставка решения: заголовок опубликованн
 test('связанные решения передают во вставку заголовок статьи из поиска, а не только адрес', () => {
   const source = readFileSync(join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]/RelatedSolutions.tsx'), 'utf8');
   expect(source).toMatch(/solutionInsertText\(item\.title,/);
+});
+
+test('"Ответ из решения" стоит рядом со вставкой ссылки и только там, где ссылку можно вставить (CMP1-1, часть А)', () => {
+  const dir = join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]');
+  const related = readFileSync(join(dir, 'RelatedSolutions.tsx'), 'utf8');
+  const insert = related.indexOf('<InsertSolutionLink');
+  const draft = related.indexOf('<ReplyFromSolution');
+  expect(insert).toBeGreaterThan(0);
+  expect(draft).toBeGreaterThan(insert);
+  // Внутреннее и фрагмент для AI отсекаются раньше: обе кнопки в одной ветке после проверки аудитории и вида.
+  expect(related.slice(insert, draft)).not.toMatch(/\) : |\? \(/);
+  // Черновик не отправляется сам: кнопка только вставляет текст в поле ответа.
+  const button = readFileSync(join(dir, 'ReplyFromSolution.tsx'), 'utf8');
+  expect(button).toContain('COMPOSER_INSERT');
+  expect(button).not.toMatch(/staffMessageAction|postStaffMessage/);
+});
+
+test('перевод ответа (CMP1-1, часть В): кнопки отправки заблокированы, пока перевод не проверен', () => {
+  const dir = join(process.cwd(), 'src/app/[locale]/(agent)/agent/tickets/[number]');
+  const composer = readFileSync(join(dir, 'Composer.tsx'), 'utf8');
+  expect(composer.match(/disabled=\{pending \|\| uploading \|\| blocked\}/g)).toHaveLength(2);
+  expect(composer).toMatch(/const canSend = [^;]*!blocked;/);
+  const field = readFileSync(join(dir, 'ReplyTranslationField.tsx'), 'utf8');
+  expect(field).toMatch(/const blocked = translation !== null && \(!reviewed \|\| stale \|\| translation\.text\.trim\(\) === ''\);/);
+  expect(field).toContain('name="translationReviewed"');
 });
 
 // --- Кнопки отправки (UX8, Р-5) ---

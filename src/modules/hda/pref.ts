@@ -10,7 +10,7 @@ import { AI_NEW_ORG_DEFAULT_SETTING } from '@/modules/hdu/pref';
  * Claude (kb_article_draft). CMP1-1 (решение 0350): сводка переписки для сотрудника (ticket_summary) и перевод ответа
  * агента на язык клиента (reply_translation).
  */
-export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft', 'kb_release_draft', 'ticket_summary', 'reply_translation'] as const;
+export const AI_PURPOSES = ['solution_draft', 'translation', 'idea_translation', 'idea_explanation', 'first_line', 'triage', 'message_translation', 'thanks', 'problem_translation', 'announcement_translation', 'candidate', 'kb_answer', 'kb_answer_public', 'kb_quality', 'kb_article_draft', 'kb_release_draft', 'ticket_summary', 'reply_translation'] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 
 /**
@@ -64,6 +64,8 @@ export const PURPOSE_TIER: Readonly<Record<AiPurpose, AiTier>> = {
   solution_draft: 'fast',
   translation: 'fast',
   idea_translation: 'fast',
+  // Черновик объяснения выбора идеи месяца (план MR3, задача З): своя цель, прежде шёл как idea_translation.
+  idea_explanation: 'fast',
   first_line: 'quality',
   triage: 'fast',
   message_translation: 'fast',
@@ -300,6 +302,14 @@ export const AGENT_TOOLS = [...AGENT_READ_TOOLS, ...AGENT_WRITE_TOOLS] as const;
 export type AgentReadTool = (typeof AGENT_READ_TOOLS)[number];
 export type AgentWriteTool = (typeof AGENT_WRITE_TOOLS)[number];
 export type AgentTool = (typeof AGENT_TOOLS)[number];
+/**
+ * Инструменты, которые читают обращения или пишут в них (план MR3, задача О; решение 0360). Токен с code_catalog_upsert
+ * вместе с ними выпускается только с подтверждением администратора, в журнал аудита пишется предупреждение: отчёт о
+ * коде и переписка клиентов в одном токене расширяют утечку при его потере. Запрета нет, решение за командой агентов.
+ */
+export const AGENT_TICKET_TOOLS = ['search_tickets', 'get_ticket', 'similar_tickets', 'sla_risk_tickets', 'add_internal_note', 'submit_code_analysis'] as const satisfies readonly AgentTool[];
+export const mixesCatalogWithTickets = (tools: readonly string[]): boolean =>
+  tools.includes('code_catalog_upsert') && tools.some((tool) => (AGENT_TICKET_TOOLS as readonly string[]).includes(tool));
 /** Перечень токена запуска по обращению (FR-AGT-12, решение 15): чтение обращения и одна заметка. */
 export const AGENT_RUN_TOOLS = ['get_ticket', 'add_internal_note'] as const satisfies readonly AgentTool[];
 /** Перечень токена запуска анализа по коду (веха M8c, решение 19): обращение, сохранённые выводы и одна заметка анализа. */

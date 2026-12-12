@@ -9,11 +9,13 @@ import { requireStaffActor, type StaffContext } from '@/modules/hdu/api';
 // данные проверяет модуль hda. Значение токена возвращается только в состоянии формы выпуска: страница показывает его
 // один раз, после перезагрузки его нет нигде.
 
-const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found']);
+const KNOWN_ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'open_network', 'needs_confirmation']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export type TokenFormValues = { name: string; tools: string[]; allowedIps: string; expiresAt: string; dailyLimit: string };
-export type TokenFormState = { error?: string; reauth?: boolean; values?: TokenFormValues; issued?: { tokenId: string; value: string } };
+export type TokenFormValues = { name: string; tools: string[]; allowedIps: string; expiresAt: string; dailyLimit: string; confirmMixed?: boolean };
+// confirm: модуль просит подтвердить каталог кода вместе с инструментами обращений (план MR3, задача О), форма
+// показывает предупреждение с отметкой.
+export type TokenFormState = { error?: string; reauth?: boolean; confirm?: boolean; values?: TokenFormValues; issued?: { tokenId: string; value: string } };
 
 const text = (form: FormData, name: string) => {
   const value = form.get(name);
@@ -27,6 +29,7 @@ function values(form: FormData): TokenFormValues {
     allowedIps: text(form, 'allowedIps'),
     expiresAt: text(form, 'expiresAt'),
     dailyLimit: text(form, 'dailyLimit'),
+    confirmMixed: text(form, 'confirmMixed') === 'on',
   };
 }
 
@@ -40,14 +43,15 @@ function toInput(data: TokenFormValues) {
       .filter(Boolean),
     expiresAt: data.expiresAt,
     dailyLimit: /^\d{1,6}$/.test(data.dailyLimit.trim()) ? Number(data.dailyLimit.trim()) : Number.NaN,
+    ...(data.confirmMixed ? { confirmMixed: true } : {}),
   };
 }
 
-async function failure(error: unknown): Promise<{ error: string; reauth: boolean }> {
+async function failure(error: unknown): Promise<{ error: string; reauth: boolean; confirm: boolean }> {
   if (!isHdaError(error)) throw error;
   const t = await getTranslations('agent.settings.agents');
   const code = KNOWN_ERRORS.has(error.code) ? error.code : 'invalid_input';
-  return { error: t(`errors.${code}`), reauth: code === 'stale_session' };
+  return { error: t(`errors.${code}`), reauth: code === 'stale_session', confirm: code === 'needs_confirmation' };
 }
 
 /** Выпустить токен: в состоянии формы возвращается значение, форма показывает его один раз. */

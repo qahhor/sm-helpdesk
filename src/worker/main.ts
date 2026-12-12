@@ -13,7 +13,8 @@ import { cleanupCallMedia, runTranscriptionJob } from '@/modules/hdh/api/recordi
 import { syncWhatsAppTemplates } from '@/modules/hdh/api/whatsapp-templates';
 import { cleanupNotifications } from '@/modules/hdn/api/notifications';
 import { requeueStaleInbound } from '@/modules/hdn/api/inbound';
-import { runAiBudget } from '@/modules/hda/api/budget';
+import { reconcileAiSpend, runAiBudget } from '@/modules/hda/api/budget';
+import { checkAiEnvModels } from '@/modules/hda/api/config';
 import { runFirstLineJob, runWatchdogJob } from '@/modules/hda/api/first-line';
 import { runTriageJob, runTriageReview } from '@/modules/hda/api/triage-jobs';
 import { cleanupMessageTranslations, runMessageTranslationJob, runThanksJob } from '@/modules/hda/api/message-ai';
@@ -38,6 +39,7 @@ import { cleanupArticleViews } from '@/modules/hdk/api/article-metrics';
 import { cleanupKbService } from '@/modules/hdk/api/service-cleanup';
 import { cleanupSearchLog } from '@/modules/hdk/api/search-log';
 import { cleanupAiRuns } from '@/modules/hda/api/runs';
+import { cleanupAiService } from '@/modules/hda/api/service-cleanup';
 import { cleanupAnswers } from '@/modules/hdk/api/answer';
 import { runAnswerJob } from '@/modules/hdk/api/answer-jobs';
 import { repairTicketSignatures } from '@/modules/hdk/api/signatures';
@@ -628,6 +630,14 @@ export async function startWorker(opts: WorkerOptions = {}): Promise<{ stop(): P
       step('audit', 'записи журнала аудита старше 3 лет', () => cleanupAudit(system)),
       // Журнал вызовов AI хранится 13 месяцев, неразобранная отметка "неверно" до разбора (план DB1; решение 0334).
       step('ai_runs', 'вызовы AI старше 13 месяцев', () => cleanupAiRuns(system)),
+      // Служебные данные AI (план MR3, решение 0360): сводки агента, всплески, решённые кандидаты и закрытые запросы
+      // анализа 13 месяцев, сканирования кода без ссылок каталога 90 дней.
+      // Сверка счётчика расхода AI с журналом вызовов (план MR3, задача Д): исправленные строки.
+      step('ai_spend', 'строки счётчика расхода AI, исправленные сверкой с журналом', () => reconcileAiSpend(system)),
+      step('ai_service', 'служебные данные AI по срокам решения 0360', async () => {
+        const done = await cleanupAiService(system);
+        return Object.values(done).reduce((sum, n) => sum + n, 0);
+      }),
     ]);
   }));
   if (opts.schedules !== false) for (const s of SCHEDULES) await boss.schedule(s.name, s.cron, null, { tz: s.tz });
@@ -647,6 +657,8 @@ if (import.meta.main) {
     const env = getEnv();
     // Ключ Claude есть только у фонового процесса (план M5, решение 3): неверный набор останавливает процесс сразу.
     const ai = parseAiEnv(process.env);
+    // Модели уровней только из закрытого списка (план MR3, задача Н).
+    checkAiEnvModels(ai);
     configureLog({ level: env.LOG_LEVEL, json: (env.LOG_FORMAT ?? (process.env.NODE_ENV === 'production' ? 'json' : 'text')) === 'json' });
     const worker = await startWorker();
     console.info(`Фоновый процесс запущен, модель: ${ai.mode === 'anthropic' ? 'Claude API' : ai.mode === 'stub' ? 'заглушка' : 'без AI'}`);

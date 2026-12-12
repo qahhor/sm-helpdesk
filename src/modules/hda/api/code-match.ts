@@ -1,9 +1,8 @@
 import 'server-only';
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db/client';
 import { withActor } from '@/db/with-actor';
 import { logEvent } from '@/lib/log';
-import { codeErrorEntries } from '../schema';
 
 // Модуль hda, слой api: сигнатура по утверждённым шаблонам знаний из кода (веха M8c, задача 5; ТЗ 7.22 FR-CODE-04,
 // 05; план M8c, решение 8). Для модуля знаний hdk: запись сигнатуры обращения, подсказка, баннер, привязка
@@ -71,20 +70,11 @@ export async function codeTemplateMatchesTx(tx: Tx, input: { code: string | null
 }
 
 /**
- * Внутренние имена записи каталога для проверки перед публикацией решения из записи (веха M8c, FR-CODE-07, FR-SOL-04):
- * ключ, объекты и их части, пути и имена файлов. В транзакции вызывающего: запись видят только читающие знания из
- * кода, остальным список пуст (проверка тогда опирается на общие правила внутренних имён).
+ * Внутренние имена записи каталога, которые есть в тексте решения, для проверки перед публикацией (веха M8c, FR-CODE-07,
+ * FR-SOL-04). Функция базы отвечает и тому, кто не видит знаний из кода (план MR3, задача И): только именами, уже
+ * найденными в переданном тексте, и только тому, кто пишет решения. Список имён записи наружу не уходит.
  */
-export async function codeEntryTermsTx(tx: Tx, entryId: string): Promise<string[]> {
-  const [row] = await tx.select({ key: codeErrorEntries.key, raisedIn: codeErrorEntries.raisedIn }).from(codeErrorEntries).where(eq(codeErrorEntries.entryId, entryId)).limit(1);
-  if (!row) return [];
-  const terms = new Set<string>([row.key]);
-  for (const place of row.raisedIn) {
-    terms.add(place.object);
-    for (const part of place.object.split(/[.:#$]/)) if (part.length >= 4) terms.add(part);
-    terms.add(place.path);
-    const file = place.path.split('/').pop();
-    if (file) terms.add(file);
-  }
-  return [...terms];
+export async function codeEntryTermsTx(tx: Tx, entryId: string, text: string): Promise<string[]> {
+  const result = await tx.execute<{ terms: string[] | null }>(sql`select app.hda_code_entry_terms_in(${entryId}::uuid, ${text}) as terms`);
+  return result.rows[0]?.terms ?? [];
 }

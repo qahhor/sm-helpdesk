@@ -357,3 +357,21 @@ test('обезличивание: название и ИНН организац�
   // Охват "все организации ответа" тоже знает последнюю.
   expect(redact('all', `Пишет ${made[449]!.name}`)).not.toContain(made[449]!.name);
 });
+
+test('MR3 Г: get_ticket и similar_tickets отдают письмо без цитаты прежней переписки, как все пути в Claude', async () => {
+  const { f, data } = await setup();
+  const t = f.tickets.aOrg;
+  const letter = ['Не проводится накладная за декабрь.', '', 'On Mon, 1 Dec 2026 at 10:00, Third Person <third@example.org>', 'wrote:', '> Старая переписка третьего лица'].join('\n');
+  await pools.root.query(`update hdt_tickets set source = 'email', description = $2, error_signature = 'mr3sig' where ticket_id = $1`, [t.ticketId, letter]);
+  const ticket = (await data('get_ticket', { number: t.number })).ticket as { untrusted_customer_text: { description: string } };
+  expect(ticket.untrusted_customer_text.description).toContain('Не проводится накладная');
+  expect(ticket.untrusted_customer_text.description).not.toContain('Старая переписка');
+  expect(ticket.untrusted_customer_text.description).not.toContain('wrote:');
+  // Похожее обращение с той же сигнатурой: выдержка тоже без цитаты.
+  const base = f.tickets.aMine;
+  await pools.root.query(`update hdt_tickets set error_signature = 'mr3sig' where ticket_id = $1`, [base.ticketId]);
+  const similar = await data('similar_tickets', { number: base.number });
+  const item = similar.items!.find((i) => i.number === t.number) as { untrusted_customer_text: { excerpt: string } } | undefined;
+  expect(item).toBeDefined();
+  expect(item!.untrusted_customer_text.excerpt).not.toContain('Старая переписка');
+});

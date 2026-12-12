@@ -33,6 +33,7 @@ export async function requestTranslation(
   system: SystemActor,
   input: { articleId: string; from: string; to: string; segments: readonly TranslationSegment[]; glossary?: readonly GlossaryPair[] },
 ): Promise<RunOutcome<Map<string, string>>> {
+  if (system.type !== 'system') throw new Error('hda: задача только для системы');
   const data = assembleTranslationData({ from: LOCALE_NAMES[input.from] ?? input.from, to: LOCALE_NAMES[input.to] ?? input.to, segments: input.segments, ...(input.glossary ? { glossary: input.glossary } : {}) });
   const outcome = await runAi(system, {
     purpose: 'translation',
@@ -72,6 +73,7 @@ export async function requestIdeaTranslation(
   system: SystemActor,
   input: { ideaId: string; orgId: string; from: string; to: string; title: string; body: string; redaction: { names: readonly string[]; orgTerms: readonly string[] } },
 ): Promise<RunOutcome<{ title: string; body: string }>> {
+  if (system.type !== 'system') throw new Error('hda: задача только для системы');
   const data = assembleIdeaTranslationData({
     from: LOCALE_NAMES[input.from] ?? input.from,
     to: LOCALE_NAMES[input.to] ?? input.to,
@@ -97,8 +99,10 @@ export async function requestIdeaTranslation(
  * Машинный черновик объяснения выбора на другом языке. Текст пишет сотрудник Smartup (данных клиентов в нём нет), в
  * модель он уходит тем же путём, что перевод идеи (тег <idea>, очистка невидимых знаков, почты и телефонов). Черновик
  * не сохраняется: сотрудник читает его, правит и сохраняет сам, без пометки машинного клиенту он не уходит никогда.
+ * Цель вызова своя, idea_explanation (план MR3, задача З).
  */
 export async function requestExplanationDraft(system: SystemActor, input: { from: string; to: string; text: string }): Promise<RunOutcome<string>> {
+  if (system.type !== 'system') throw new Error('hda: задача только для системы');
   const data = assembleIdeaTranslationData({
     from: LOCALE_NAMES[input.from] ?? input.from,
     to: LOCALE_NAMES[input.to] ?? input.to,
@@ -106,7 +110,7 @@ export async function requestExplanationDraft(system: SystemActor, input: { from
     body: input.text,
     redaction: { names: [], orgTerms: [] },
   });
-  const outcome = await runAi(system, { purpose: 'idea_translation', orgId: null, refId: null, system: IDEA_TRANSLATION_SYSTEM, data, schema: ideaTranslationSchema, maxTokens: 2000 });
+  const outcome = await runAi(system, { purpose: 'idea_explanation', orgId: null, refId: null, system: IDEA_TRANSLATION_SYSTEM, data, schema: ideaTranslationSchema, maxTokens: 2000 });
   if (outcome.status !== 'ok') return outcome;
   return { status: 'ok', value: unescapeData(outcome.value.body) };
 }
@@ -132,6 +136,7 @@ export async function requestPublicTextTranslation(
   system: SystemActor,
   input: { purpose: 'problem_translation' | 'announcement_translation'; refId: string; from: string; to: string; title: string; body: string },
 ): Promise<RunOutcome<{ title: string; body: string }>> {
+  if (system.type !== 'system') throw new Error('hda: задача только для системы');
   const data = assemblePublicTextData({ from: LOCALE_NAMES[input.from] ?? input.from, to: LOCALE_NAMES[input.to] ?? input.to, title: input.title, body: input.body });
   const outcome = await runAi(system, { purpose: input.purpose, orgId: null, refId: input.refId, system: PUBLIC_TEXT_TRANSLATION_SYSTEM, data, schema: publicTextTranslationSchema, maxTokens: 4000 });
   return outcome.status === 'ok' ? { ...outcome, value: { title: unescapeData(outcome.value.title), body: unescapeData(outcome.value.body) } } : outcome;

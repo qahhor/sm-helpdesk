@@ -32,6 +32,15 @@ export async function clientMessageForAi(actor: SystemActor | StaffActor, messag
   return row && row.authorId ? { ...row, authorId: row.authorId, source: row.source ?? 'portal' } : null;
 }
 
+/** Организация обращения для блоков AI сотрудника (план MR3, задача Л): из обращения, видимого актору; иначе null. */
+export async function ticketOrgForAi(actor: StaffActor, ticketId: string): Promise<string | null> {
+  if (actor.type !== 'staff') throw new HdtError('forbidden');
+  const id = z.uuid().safeParse(ticketId);
+  if (!id.success) return null;
+  const [row] = await withActor(actor, (tx) => tx.select({ orgId: tickets.orgId }).from(tickets).where(eq(tickets.ticketId, id.data)).limit(1));
+  return row?.orgId ?? null;
+}
+
 /**
  * Клиент ответил в решённое обращение и код счёл ответ благодарностью (FR-TK-14): если AI-обработка организации
  * включена, задание ai.thanks уточнит это у модели. Модель может только открыть обращение заново.

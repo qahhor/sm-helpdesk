@@ -30,6 +30,8 @@ import type {
 
 /** Деньги с шестью знаками после запятой; драйвер отдаёт numeric строкой. */
 const usd = customType<{ data: string }>({ dataType: () => 'numeric(12,6)' });
+/** Сумма за месяц: шире строки вызова (план MR3, задача Д). */
+const usdTotal = customType<{ data: string }>({ dataType: () => 'numeric(14,6)' });
 /** Уверенность выбранного решения (score ранжирования). */
 const score = customType<{ data: string }>({ dataType: () => 'numeric(10,6)' });
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -104,6 +106,36 @@ export const aiPublicCutoffs = pgTable('hda_public_cutoffs', {
   liftedBy: uuid('lifted_by'),
   ...stampColumns,
 });
+
+/**
+ * Расход на AI за месяц по Ташкенту (план MR3, задача Д; миграция 0341): ведёт триггер на hda_runs. Раздел assistant:
+ * строка на организацию и строка итога (orgId пусто); раздел public (ответы посетителям): строка итога. Только система.
+ */
+export const aiMonthSpend = pgTable('hda_month_spend', {
+  spendId: uuid('spend_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  month: date('month').notNull(),
+  scope: text('scope').$type<AiSpendScope>().notNull(),
+  orgId: uuid('org_id'),
+  spentUsd: usdTotal('spent_usd').notNull().default('0'),
+  ...stampColumns,
+});
+
+/** Резерв оценки вызова модели на время запроса (план MR3, задача Д; миграция 0341). Только система. */
+export const aiSpendReservations = pgTable('hda_spend_reservations', {
+  reservationId: uuid('reservation_id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  month: date('month').notNull(),
+  scope: text('scope').$type<AiSpendScope>().notNull(),
+  orgId: uuid('org_id'),
+  usd: usdTotal('usd').notNull(),
+  ...stampColumns,
+});
+
+/** Раздел расхода: помощник (все цели, кроме ответов справки посетителям) или ответы посетителям. */
+export type AiSpendScope = 'assistant' | 'public';
 
 /** Предложения разбора (логическое имя triage_suggestions, FR-TRI-01..06; план M5b, решение 18). Клиент не видит. */
 export const aiTriageSuggestions = pgTable('hda_triage_suggestions', {

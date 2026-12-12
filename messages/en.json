@@ -3082,7 +3082,12 @@
           "cutOrg": "Cut off until the end of the month: {name}",
           "cutAll": "Assistant off for everyone until the end of the month",
           "cutPublic": "Help answers to visitors are off until the end of the month",
-          "lift": "Lift"
+          "lift": "Lift",
+          "liftTitle": "Lift the cutoff?",
+          "liftText": "The assistant will answer again and spend this month's budget. If spending reaches the limit again, the cutoff returns.",
+          "liftConfirm": "Lift the cutoff",
+          "liftCancel": "Cancel",
+          "liftClose": "Close"
         },
         "general": {
           "title": "Assistant",
@@ -3119,6 +3124,7 @@
           "solution_draft": "Solution draft",
           "translation": "Solution translation",
           "idea_translation": "Idea translation",
+          "idea_explanation": "Idea choice explanation",
           "message_translation": "Message translation",
           "thanks": "Thanks check",
           "problem_translation": "Known problem translation",
@@ -3159,7 +3165,12 @@
         "autoOff": {
           "title": "Turned off by the nightly check",
           "row": "{field}: {share} of {count} suggestions accepted this month",
-          "lift": "Turn on again"
+          "lift": "Turn on again",
+          "liftTitle": "Turn the field back on?",
+          "liftText": "Triage will suggest this field again. The nightly check turns it off again if the acceptance share stays low.",
+          "liftConfirm": "Turn on",
+          "liftCancel": "Cancel",
+          "liftClose": "Close"
         },
         "candidates": {
           "title": "Solution candidates",
@@ -3245,7 +3256,9 @@
           "forbidden": "Only a portal administrator can do this.",
           "stale_session": "Sign in again for this action: your sign-in is older than 15 minutes.",
           "invalid_input": "Check the fields: tools, addresses, date and limit.",
-          "not_found": "The token is not found, revoked or expired."
+          "not_found": "The token is not found, revoked or expired.",
+          "open_network": "The portal-wide address list is empty, so a \"/0\" network would open the token to any address. Enter the agent's addresses.",
+          "needs_confirmation": "The token gets both the code catalog and ticket tools. If it leaks, both customer conversations and code findings leak. Two tokens are safer. To continue with one, tick the confirmation and save again."
         },
         "form": {
           "newTitle": "New token",
@@ -3262,7 +3275,8 @@
           "dailyLimit": "Calls per day",
           "dailyLimitHint": "From 1 to 10,000. Calls above the limit are rejected until the next day.",
           "issue": "Issue token",
-          "save": "Save"
+          "save": "Save",
+          "confirmMixed": "I understand the risk, use this tool list"
         },
         "issued": {
           "title": "Token issued",

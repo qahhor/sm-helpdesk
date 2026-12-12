@@ -46,6 +46,7 @@ export type DraftOutcome = RunOutcome<SolutionDraft> | { status: 'refused'; reas
 
 /** Черновик по обращению от имени системы. Сбой модели бросается: задача повторит вызов. */
 export async function requestSolutionDraft(system: SystemActor, input: { ticketId: string; locale: string; articleId: string }): Promise<DraftOutcome> {
+  if (system.type !== 'system') throw new Error('hda: задача только для системы');
   const ticket = await ticketSolutionSource(system, { ticketId: input.ticketId });
   if (!ticket) return { status: 'refused', reason: 'not_found' };
   if (ticket.status !== 'resolved' && ticket.status !== 'closed') return { status: 'refused', reason: 'not_resolved' };

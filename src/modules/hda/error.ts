@@ -1,6 +1,7 @@
 // Модуль hda, слой error: ошибки модуля (docs/naming.md, раздел 5; правило ошибок: решение 0022).
 
-export const HDA_ERROR_CODES = ['forbidden', 'invalid_input', 'stale_session', 'not_found', 'ai_disabled', 'conflict'] as const;
+// open_network и needs_confirmation: выпуск и правка токена AI-сотрудника (план MR3, задача О; решение 0360).
+export const HDA_ERROR_CODES = ['forbidden', 'invalid_input', 'stale_session', 'not_found', 'ai_disabled', 'conflict', 'open_network', 'needs_confirmation'] as const;
 export type HdaErrorCode = (typeof HDA_ERROR_CODES)[number];
 
 export class HdaError extends Error {

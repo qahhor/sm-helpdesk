@@ -31,6 +31,7 @@ export async function tokenFormProps(
       dailyLimitHint: t('form.dailyLimitHint'),
       submit: t(mode === 'new' ? 'form.issue' : 'form.save'),
       reauth: t('reauth'),
+      confirmMixed: t('form.confirmMixed'),
       issued: { title: t('issued.title'), text: t('issued.text'), label: t('issued.label'), copy: t('issued.copy'), copied: t('issued.copied'), open: t('issued.open') },
     },
   };

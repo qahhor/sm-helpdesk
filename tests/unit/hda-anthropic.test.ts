@@ -17,7 +17,7 @@ function client(reply: { status: number; body?: string } | Error) {
     if (reply instanceof Error) throw reply;
     return reply;
   };
-  return { sent, ai: createAnthropicClient({ apiKey: 'sk-ant-test-key-000', post }) };
+  return { sent, ai: createAnthropicClient({ apiKey: 'sk-ant-test-key-000', post, retryPauseMs: 5 }) };
 }
 
 const message = (text: string, extra: object = {}) =>
@@ -173,4 +173,41 @@ test('тело запроса к Anthropic не содержит tools, tool_cho
   // И в исходном тексте клиента этих полей нет: добавить инструменты можно только правкой, которую увидит тест.
   const source = readFileSync('src/modules/hda/client/anthropic.ts', 'utf8');
   expect(source).not.toMatch(/\btools\s*:|tool_choice|mcp_servers/);
+});
+
+// План MR3, задача Н: один повтор при перегрузке API (429, 529), если укладывается в срок ответа цели.
+
+function sequence(replies: { status: number; body?: string }[], timeoutMs?: number) {
+  const sent: Sent[] = [];
+  const post: GuardedPost = async (cfg, url, opts) => {
+    sent.push({ cfg, url: String(url), opts });
+    return replies[Math.min(sent.length - 1, replies.length - 1)]!;
+  };
+  return { sent, ai: createAnthropicClient({ apiKey: 'sk-ant-test-key-000', post, retryPauseMs: 5, ...(timeoutMs ? { timeoutMs } : {}) }) };
+}
+
+test('MR3 Н: 529 и 429 повторяются один раз; второй успешный ответ принимается, остаток срока передаётся в повтор', async () => {
+  for (const status of [429, 529]) {
+    const { sent, ai } = sequence([{ status }, { status: 200, body: message('{"title":"Ок","confident":true}') }]);
+    const result = await ai.complete({ model: 'model-fast-id', system: 's', data: 'd', schema, maxTokens: 10, timeoutMs: 25_000 });
+    expect(result.value).toEqual({ title: 'Ок', confident: true });
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.opts.timeoutMs).toBeLessThanOrEqual(25_000);
+    expect(sent[1]!.opts.timeoutMs).toBeGreaterThan(20_000);
+  }
+});
+
+test('MR3 Н: повтор не больше одного; 500, 400 и 401 не повторяются; повтор не выходит за срок ответа', async () => {
+  const twice = sequence([{ status: 529 }, { status: 529 }, { status: 200, body: message('{"title":"Ок","confident":true}') }]);
+  await expect(twice.ai.complete({ model: 'm', system: 's', data: 'd', schema, maxTokens: 10 })).rejects.toMatchObject({ code: 'http_529' });
+  expect(twice.sent).toHaveLength(2);
+  for (const status of [500, 400, 401]) {
+    const once = sequence([{ status }, { status: 200, body: message('{"title":"Ок","confident":true}') }]);
+    await expect(once.ai.complete({ model: 'm', system: 's', data: 'd', schema, maxTokens: 10 })).rejects.toMatchObject({ code: `http_${status}` });
+    expect(once.sent).toHaveLength(1);
+  }
+  // Срок ответа 3 секунды: на повтор после паузы не хватает запаса в 5 секунд.
+  const short = sequence([{ status: 529 }, { status: 200, body: message('{"title":"Ок","confident":true}') }]);
+  await expect(short.ai.complete({ model: 'm', system: 's', data: 'd', schema, maxTokens: 10, timeoutMs: 3_000 })).rejects.toMatchObject({ code: 'http_529' });
+  expect(short.sent).toHaveLength(1);
 });

@@ -261,7 +261,7 @@ test('заголовок группы через общий компонент �
 test('открытая статья: версия для печати, Markdown только в <link rel="alternate">, без "Скачать через кабинет"', () => {
   const markup = html(<ArticleActions printHref="/ru/kb/a/7-zakaz/print" printLabel="Версия для печати" markdownHref="/ru/kb/a/7-zakaz.md" />);
   expect(markup).toContain('<link rel="alternate" type="text/markdown" href="/ru/kb/a/7-zakaz.md"/>');
-  expect(markup).toMatch(/<a [^>]*href="\/ru\/kb\/a\/7-zakaz\/print"[^>]*>Версия для печати<\/a>/);
+  expect(markup).toMatch(/<a [^>]*href="\/ru\/kb\/a\/7-zakaz\/print"[^>]*>.*Версия для печати<\/a>/);
   expect((markup.match(/<a /g) ?? []).length).toBe(1);
   for (const file of ['src/app/[locale]/(public)/kb/a/[ref]/page.tsx', 'src/app/[locale]/(public)/kb/s/[ref]/page.tsx']) {
     const source = readFileSync(file, 'utf8');

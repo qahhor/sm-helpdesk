@@ -131,21 +131,25 @@ export function FeedbackForm({
 
   return (
     <section className="flex flex-col gap-3" aria-labelledby={`${id}-q`} data-testid="article-feedback">
-      <p id={`${id}-q`} className="font-medium">
-        {labels.question}
-      </p>
-      {step === 'ask' ? (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" disabled={busy} onClick={() => send(true)}>
-            <ThumbsUp className="size-4" aria-hidden="true" />
-            {labels.yes}
-          </Button>
-          <Button variant="secondary" disabled={busy} onClick={() => setStep('reason')}>
-            <ThumbsDown className="size-4" aria-hidden="true" />
-            {labels.no}
-          </Button>
-        </div>
-      ) : (
+      {/* Вопрос и кнопки одной строкой (план U2, шаг U2-5в; холст, метка С8). */}
+      <div data-feedback-row="" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <p id={`${id}-q`} className="flex-auto font-semibold">
+          {labels.question}
+        </p>
+        {step === 'ask' && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" disabled={busy} onClick={() => send(true)} className="min-w-22">
+              <ThumbsUp className="size-4" aria-hidden="true" />
+              {labels.yes}
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={() => setStep('reason')} className="min-w-22">
+              <ThumbsDown className="size-4" aria-hidden="true" />
+              {labels.no}
+            </Button>
+          </div>
+        )}
+      </div>
+      {step === 'ask' ? null : (
         <form
           className="flex flex-col gap-3"
           onSubmit={(event) => {
@@ -153,11 +157,15 @@ export function FeedbackForm({
             if (reason && !busy) void send(false);
           }}
         >
-          <fieldset className="flex flex-col gap-1">
-            <legend className="mb-1 text-sm font-medium text-foreground">{labels.reasonLegend}</legend>
+          {/* Причины кнопками-метками: внутри обычные переключатели, выбранная метка на подложке выбора с контуром. */}
+          <fieldset className="flex flex-wrap gap-2">
+            <legend className="mb-2 text-sm font-semibold text-foreground">{labels.reasonLegend}</legend>
             {FEEDBACK_REASONS.map((value) => (
-              <label key={value} className="inline-flex min-h-control items-center gap-3">
-                <input type="radio" name={`${id}-reason`} value={value} required className="size-5 shrink-0 accent-primary" checked={reason === value} onChange={() => setReason(value)} />
+              <label
+                key={value}
+                className="inline-flex min-h-control cursor-pointer items-center rounded-chip bg-card px-3.5 text-sm font-semibold shadow-hairline has-[:checked]:bg-selected has-[:checked]:text-selected-foreground has-[:checked]:shadow-primary-ring has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+              >
+                <input type="radio" name={`${id}-reason`} value={value} required className="sr-only" checked={reason === value} onChange={() => setReason(value)} />
                 {labels.reasons[value]}
               </label>
             ))}

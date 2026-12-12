@@ -8807,7 +8807,9 @@
       "original": "Оригинал: {language}",
       "related": "Ещё в разделе",
       "fallback": "Показана на языке: {language}",
-      "similar": "Похожие статьи"
+      "similar": "Похожие статьи",
+      "forVersion": "Актуально для версии",
+      "versionShort": "Smartup {version}"
     },
     "languages": {
       "ru": "русский",

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { TOC_MIN_HEADINGS, type OutlineItem } from '@/ui/doc/outline';
 import { Eyebrow } from '@/ui/components/typography';
 
@@ -6,7 +7,7 @@ import { Eyebrow } from '@/ui/components/typography';
  * якоря, только от ширины ноутбука и только при трёх и более h2. Колонка прилипает к верху при прокрутке; на телефоне,
  * планшете и бумаге её нет. Серверный компонент: ссылки обычные, переход по якорю делает браузер.
  */
-export function ArticleToc({ label, items }: { label: string; items: OutlineItem[] }) {
+export function ArticleToc({ label, items, after }: { label: string; items: OutlineItem[]; /** Под оглавлением: "Создать обращение" (план U2, шаг U2-5в; холст, метка С6). */ after?: ReactNode }) {
   const headings = items.filter((item) => item.level === 2);
   if (headings.length < TOC_MIN_HEADINGS) return null;
   return (
@@ -22,6 +23,7 @@ export function ArticleToc({ label, items }: { label: string; items: OutlineItem
             </li>
           ))}
         </ol>
+        {after && <div className="pt-3">{after}</div>}
       </div>
     </nav>
   );

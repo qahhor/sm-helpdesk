@@ -8807,7 +8807,9 @@
       "original": "Asl nusxa: {language}",
       "related": "Şu bõlimda yana",
       "fallback": "Şu tilda kõrsatilgan: {language}",
-      "similar": "Õxşaş maqolalar"
+      "similar": "Õxşaş maqolalar",
+      "forVersion": "Versiya uçun dolzarb",
+      "versionShort": "Smartup {version}"
     },
     "languages": {
       "ru": "rus tili",

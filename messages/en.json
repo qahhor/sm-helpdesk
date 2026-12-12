@@ -8807,7 +8807,9 @@
       "original": "Original: {language}",
       "related": "More in this section",
       "fallback": "Shown in: {language}",
-      "similar": "Similar articles"
+      "similar": "Similar articles",
+      "forVersion": "Valid for version",
+      "versionShort": "Smartup {version}"
     },
     "languages": {
       "ru": "Russian",

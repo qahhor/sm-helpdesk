@@ -86,3 +86,28 @@ export function SectionHead({ title, description, count, lang }: { title: ReactN
     </div>
   );
 }
+
+/** Похожие статьи карточками в две колонки от планшета (план U2, шаг U2-5в; холст, метка С9). */
+export function ArticleTiles({ items, testId }: { items: ReaderArticleItem[]; testId?: string }) {
+  return (
+    <ul className="grid grid-cols-1 gap-3 tablet:grid-cols-2" data-testid={testId}>
+      {items.map((item) => (
+        <li key={item.href} className="min-w-0">
+          <ReaderLink
+            href={item.href}
+            className="flex h-full flex-col gap-1 rounded-card bg-card p-4 shadow-hairline outline-none hover:shadow-primary-ring focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="font-semibold text-link wrap-anywhere" lang={item.lang}>
+              {item.title}
+            </span>
+            {item.summary && (
+              <span className="text-sm text-muted-foreground wrap-anywhere" lang={item.lang}>
+                {item.summary}
+              </span>
+            )}
+          </ReaderLink>
+        </li>
+      ))}
+    </ul>
+  );
+}

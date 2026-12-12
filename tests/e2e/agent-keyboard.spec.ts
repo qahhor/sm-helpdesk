@@ -3,7 +3,7 @@ import { clientTicket, keysReady, main, noSideScroll, resetLimits, seriousViolat
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs } from './helpers/ticket-page';
+import { NOTICE_TIMEOUT, openSettledTicket, ticketAction, waitTicketJobs, confirmReply } from './helpers/ticket-page';
 
 // Рабочее место агента, клавиатура и раскладка (FR-AG-15, 16, UX-A-01; приёмка M3, сценарий S3): палитра, "Отправить
 // и к следующему", цикл без мыши, широкий экран.
@@ -48,6 +48,7 @@ test('"Отправить и к следующему" открывает сле�
   await expect(composer).toHaveAttribute('data-ready', '');
   await composer.getByLabel('Текст ответа').fill('Готово, проверьте, пожалуйста');
   await composer.getByRole('button', { name: 'Отправить и к следующему' }).click();
+  await confirmReply(page);
   // Переход на другое обращение той же очереди с теми же параметрами. Какое именно следующее, проверяет
   // интеграционный тест: в "Моих" этого сотрудника параллельно работают другие браузерные тесты.
   await expect(page).toHaveURL(new RegExp(`/ru/agent/tickets/SUP-(?!${second}\\b)\\d+\\?queue=mine&sort=updated$`));
@@ -69,6 +70,9 @@ test('цикл S3 с клавиатуры без мыши', async ({ page, brows
   await expect(main(page).getByLabel('Текст ответа')).toBeFocused();
   await page.keyboard.type('Посмотрели, пришлите снимок экрана');
   await page.keyboard.press('Control+Enter');
+  // Ответ клиенту после подтверждения (план U2, шаг U2-4г): кнопка "Отправить" окна в фокусе, Enter отправляет.
+  await expect(page.getByRole('dialog', { name: /Отправить ответ клиенту/ }).getByRole('button', { name: 'Отправить', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(main(page).getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
   await keysReady(page);
   await page.keyboard.press('Control+k');
@@ -163,6 +167,7 @@ test('приёмка M3, сценарий S3: очередь по сроку, в
   await composer.getByLabel('Текст ответа').fill('Уточните, пожалуйста, какой склад выбран в отчёте');
   await composer.getByLabel('Ждём ответа клиента').check();
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(panel).toContainText('на паузе, ждём клиента');
   const paused = await ticketRow();
   expect(paused?.status).toBe('waiting_customer');

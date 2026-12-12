@@ -77,3 +77,21 @@ test('выключатель подсказок: кука hub_key_hints, кор�
     expect(m.agent.account.keyHints?.title && m.agent.account.keyHints?.label && m.agent.ticket.composer.keySend && m.agent.ticket.composer.keyNote, locale).toBeTruthy();
   }
 });
+
+// --- U2-4г: подтверждение ответа клиенту ---
+
+test('ответ клиенту в обращении уходит только после подтверждения; заметка без подтверждения', () => {
+  const composer = readFileSync('src/app/[locale]/(agent)/agent/tickets/[number]/Composer.tsx', 'utf8');
+  expect(composer).toContain('data-reply-confirm=""');
+  expect(composer).toMatch(/if \(!internal && labels\.confirm && !confirmed\.current && by\?\.getAttribute\('name'\) !== 'acceptVersion'\)/);
+  expect(composer).toContain('event.preventDefault()');
+  expect(composer).toContain('requestSubmit(submitter.current');
+  const page = readFileSync('src/app/[locale]/(agent)/agent/tickets/[number]/page.tsx', 'utf8');
+  expect(page).toContain("t('ticket.composer.confirm.title'");
+  // Живой чат сайта без окна: ответы там идут репликами разговора.
+  expect(page).toContain("confirm: ticket.source === 'chat' ? null");
+  for (const locale of ['ru', 'en', 'uz']) {
+    const confirm = JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8')).agent.ticket.composer.confirm;
+    expect(confirm?.title && confirm?.titleNoName && confirm?.text && confirm?.send && confirm?.cancel, locale).toBeTruthy();
+  }
+});

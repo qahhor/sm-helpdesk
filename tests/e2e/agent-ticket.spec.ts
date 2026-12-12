@@ -4,7 +4,7 @@ import { clientTicket, headerMenu, main, resetLimits } from './helpers/agent-wor
 import { CLIENT_STATE } from './helpers/client';
 import { dbRows } from './helpers/db';
 import { storageStateOf } from './helpers/staff';
-import { NOTICE_TIMEOUT, openSettledTicket, ticketAction } from './helpers/ticket-page';
+import { NOTICE_TIMEOUT, openSettledTicket, ticketAction, confirmReply } from './helpers/ticket-page';
 
 // Рабочее место агента, страница обращения (план M3; FR-AG-02..05, 09, 14): открытие, затихание, действия, ответ и
 // заметка, устаревшая страница, шаблоны, похожие.
@@ -132,6 +132,7 @@ test('ответ и заметка: два режима, "Ждём ответа 
   await composer.getByLabel('Текст ответа').fill('Пришлите, пожалуйста, снимок экрана с ошибкой');
   await composer.getByLabel('Ждём ответа клиента').check();
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   await expect(main(page).getByText('Ждём клиента', { exact: true }).first()).toBeVisible();
   await expect(main(page).locator('article:not([data-internal])').last()).toContainText('Пришлите, пожалуйста, снимок экрана');
   await expect(page.getByRole('main').getByRole('status').filter({ hasText: 'Ответ отправлен' })).toBeVisible();
@@ -212,6 +213,7 @@ test('обращение изменилось, пока агент писал: �
   await clientContext.close();
 
   await composer.getByRole('button', { name: 'Отправить', exact: true }).click();
+  await confirmReply(page);
   const warning = main(page).getByRole('alert').filter({ hasText: 'Пока вы писали' });
   await expect(warning).toContainText('новых сообщений: 1', { timeout: NOTICE_TIMEOUT });
   await expect(main(page).locator('article:not([data-internal])').last()).not.toContainText('Ответ, написанный до сообщения клиента');

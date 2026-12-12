@@ -521,6 +521,15 @@ export default async function AgentTicketPage({ params, searchParams }: TicketPr
                 busy: tc('files.busy'),
                 draftSaved: t('ticket.composer.draftSaved'),
                 keySend: t('ticket.composer.keySend'),
+                // Ответ клиенту отозвать нельзя: подтверждение (план U2, шаг U2-4г; решение 0354). Кроме живого чата
+                // сайта: там ответы идут репликами разговора, окно на каждую замедлило бы ответ посетителю.
+                confirm: ticket.source === 'chat' ? null : {
+                  title: ticket.author.name ? t('ticket.composer.confirm.title', { name: ticket.author.name }) : t('ticket.composer.confirm.titleNoName'),
+                  text: t('ticket.composer.confirm.text'),
+                  send: t('ticket.composer.confirm.send'),
+                  cancel: t('ticket.composer.confirm.cancel'),
+                  close: t('ticket.composer.confirm.close'),
+                },
                 keyNote: t('ticket.composer.keyNote'),
                 errors: Object.fromEntries(
                   ['invalid_input', 'forbidden', 'not_found', 'transition_refused', 'file_unavailable', 'merged', 'channel_unavailable', 'other'].map((code) => [code, t(`ticket.composer.errors.${code}`)]),

@@ -4163,7 +4163,15 @@
           "closed": "WhatsApp sutkalik oynasi yopiq: javob mijoz yozganda ketadi. Mijozga xat va, şablon tasdiqlangan bõlsa, \"javob bor\" xabari keladi"
         },
         "keySend": "yuboriş",
-        "keyNote": "qaydni saqlaş"
+        "keyNote": "qaydni saqlaş",
+        "confirm": {
+          "title": "{name} ga javob yuborilsinmi?",
+          "titleNoName": "Mijozga javob yuborilsinmi?",
+          "text": "Yuborilgan javobni qaytarib bõlmaydi.",
+          "send": "Yuboriş",
+          "cancel": "Bekor qiliş",
+          "close": "Yopiş"
+        }
       },
       "transfer": {
         "open": "Ikkinçi liniyaga õtkaziş",

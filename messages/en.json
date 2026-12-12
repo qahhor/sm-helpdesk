@@ -4163,7 +4163,15 @@
           "closed": "WhatsApp 24-hour window closed: the reply goes when the client writes. The client gets an email and, if the template is approved, a \"reply available\" message"
         },
         "keySend": "send",
-        "keyNote": "save note"
+        "keyNote": "save note",
+        "confirm": {
+          "title": "Send the reply to {name}?",
+          "titleNoName": "Send the reply to the client?",
+          "text": "A sent reply cannot be recalled.",
+          "send": "Send",
+          "cancel": "Cancel",
+          "close": "Close"
+        }
       },
       "transfer": {
         "open": "Transfer to the second line",

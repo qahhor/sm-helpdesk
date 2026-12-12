@@ -677,6 +677,11 @@ export default async function SolutionEditorPage({ params, searchParams }: { par
             }}
             canWrite={!readOnlyPublished && !otherHolder}
             lock={{ holder: otherHolder, canForceRelease: lock?.canForceRelease ?? false, labels: lockLabels }}
+            // EXT1-4c (решение 0346): правка вдвоём; у чужого черновика кнопка "Править вместе".
+            coEdit={{
+              canJoin: Boolean(otherHolder) && !state.archived && state.current.state === 'draft',
+              labels: { join: k('coedit.join'), joined: k('coedit.joined'), inArticle: k('coedit.inArticle', { names: '{names}' }), busy: k('coedit.busy', { name: '{name}' }), failed: k('coedit.failed') },
+            }}
             versionLabels={versionLabels}
             hasPublished={published}
             actions={

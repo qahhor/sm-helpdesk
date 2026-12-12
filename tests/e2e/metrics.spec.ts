@@ -66,8 +66,8 @@ test.describe('первая линия', () => {
     await sectionsNav(page).getByRole('link', { name: 'Линии и сроки' }).click();
     await expect(page).toHaveURL(/\/ru\/agent\/metrics\/lines$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Линии и сроки');
-    // Четыре линии с вехи M5b: AI-помощник, первая, вторая, разработка (FR-LINE-08).
-    await expect(main(page).locator('[data-block="lines"] tbody tr')).toHaveCount(4);
+    // Линии с вехи M5b: AI-помощник, первая, вторая, разработка (FR-LINE-08); с EXT1-5 ещё продажи (решение 0348).
+    await expect(main(page).locator('[data-block="lines"] tbody tr')).toHaveCount(5);
     // Среза по организациям и выгрузки у первой линии нет (решение 14).
     await expect(main(page).locator('[data-breakdown]')).toHaveCount(0);
     await expect(main(page).locator('[data-block="export"]')).toHaveCount(0);

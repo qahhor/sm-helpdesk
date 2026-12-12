@@ -20,6 +20,9 @@ import {
   setOrgAiProcessingOf,
   setOrgChatOf,
   orgChatEnabledOf,
+  orgSmartupOf,
+  type OrgSmartup,
+  setOrgSmartupOf,
   chatEnabledOrgIdsOf,
   setOrgContractEndOf,
   orgsWithContractEndedBefore,
@@ -214,6 +217,42 @@ export async function setOrgChat(ctx: StaffContext, input: unknown, now: Date = 
   const actor = requireOrgManager(ctx, now);
   const parsed = parseInput(chatInput, input);
   if (!(await setOrgChatOf(actor, parsed))) throw new HduError('not_found');
+}
+
+/** Модулей Smartup у организации не больше (CHECK hdu_organizations_c11). */
+export const ORG_SMARTUP_MODULES_MAX = 100;
+/** Версия Smartup: как product_version статьи справки (PRODUCT_VERSION_PATTERN модуля hdk, CHECK c12). */
+const SMARTUP_VERSION = /^[0-9]{1,2}\.[0-9]{1,3}(\.[0-9]{1,4})?$/;
+const smartupInput = z.strictObject({
+  orgId: uuidInput,
+  moduleIds: z.array(uuidInput).max(ORG_SMARTUP_MODULES_MAX),
+  version: z.union([z.literal(''), z.string().trim().regex(SMARTUP_VERSION)]),
+});
+
+/**
+ * Модули и версия Smartup организации (план EXT1-4, шаг 4a, решение 0344): care и admin со свежим входом, как чат.
+ * Модули только действующие из справочника hdr (их перечень даёт вызывающий: hdu не читает hdr, слои решения 0039);
+ * иначе invalid_input. Изменение и журнал org.smartup_saved одной
+ * транзакцией. Служебная организация: not_found.
+ */
+export async function setOrgSmartup(ctx: StaffContext, input: unknown, activeModuleIds: readonly string[], now: Date = new Date()): Promise<void> {
+  const actor = requireOrgManager(ctx, now);
+  const parsed = parseInput(smartupInput, input);
+  const active = new Set(activeModuleIds);
+  const outcome = await setOrgSmartupOf(actor, { orgId: parsed.orgId, moduleIds: parsed.moduleIds, version: parsed.version === '' ? null : parsed.version }, async (_tx, ids) =>
+    ids.every((id) => active.has(id)),
+  );
+  if (outcome === 'bad_module') throw new HduError('invalid_input');
+  if (outcome === 'not_found') throw new HduError('not_found');
+}
+
+/**
+ * Модули и версия Smartup своей организации (решение 0344): по ним справка поднимает статьи модулей клиента и
+ * помечает версию. Организация только из актора.
+ */
+export async function clientSmartup(actor: ClientActor): Promise<OrgSmartup> {
+  if (actor?.type !== 'client') throw new HduError('forbidden');
+  return orgSmartupOf(actor);
 }
 
 /**

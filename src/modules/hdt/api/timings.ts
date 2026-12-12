@@ -13,6 +13,8 @@ import {
   DAY_SETTING_MIN,
   DAY_SETTINGS_DEFAULT,
   PICKUP_SETTING,
+  SALES_SLA_DEFAULT_MIN,
+  SALES_SLA_SETTING,
   UPDATE_DUE_SETTING,
   WAIT_GAME_DEFAULT,
   WAIT_GAME_SECONDS_MAX,
@@ -129,4 +131,23 @@ export async function saveWaitGame(ctx: StaffContext, input: unknown): Promise<v
 export async function waitGameAfter(): Promise<number | null> {
   const setting = parseWaitGame(await readSetting(WAIT_GAME_SETTING));
   return setting.enabled ? setting.seconds : null;
+}
+
+// --- Срок первого ответа линии продаж (EXT1-5, решение 0348; ответ владельца 2) ---
+
+/** Рабочих минут от 1 до 480 (8 часов): столько же принимает расчёт сроков (salesSlaMinutes). */
+const salesMinutes = z.coerce.number().int().min(1).max(480);
+const salesSlaInput = z.object({ minutes: salesMinutes }).strict();
+
+export async function readSalesSla(ctx: StaffContext): Promise<number> {
+  requireAdmin(ctx);
+  const parsed = salesMinutes.safeParse(await readSetting(SALES_SLA_SETTING));
+  return parsed.success ? parsed.data : SALES_SLA_DEFAULT_MIN;
+}
+
+/** Срок продаж с записью журнала; действует на новые и пересчитанные сроки обращений продаж. */
+export async function saveSalesSla(ctx: StaffContext, input: unknown): Promise<void> {
+  requireFreshAdmin(ctx);
+  const data = parseInput(salesSlaInput, input);
+  await withActor(ctx.actor, (tx) => writeSettingTx(tx, SALES_SLA_SETTING, data.minutes));
 }

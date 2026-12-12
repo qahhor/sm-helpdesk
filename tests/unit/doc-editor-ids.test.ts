@@ -37,8 +37,8 @@ const topIds = (state: EditorState) => saved(state).blocks.map((b) => b.attrs.id
 
 describe('схема редактора и схема документа описывают одно и то же', () => {
   test('виды узлов и отметок редактора совпадают с закрытым списком', () => {
-    // Веха K1: заголовок сворачиваемого блока это часть блока details.
-    const parts = new Set(['doc', 'text', 'hardBreak', 'listItem', 'tableRow', 'tableCell', 'tableHeader', 'detailsSummary']);
+    // Веха K1: заголовок сворачиваемого блока это часть блока details. EXT1-4b: вкладка, её название и колонка.
+    const parts = new Set(['doc', 'text', 'hardBreak', 'listItem', 'tableRow', 'tableCell', 'tableHeader', 'detailsSummary', 'tab', 'tabTitle', 'column']);
     expect(Object.keys(schema.nodes).filter((n) => !parts.has(n)).sort()).toEqual([...BLOCK_TYPES].sort());
     expect(Object.keys(schema.marks).sort()).toEqual([...MARK_TYPES].sort());
   });

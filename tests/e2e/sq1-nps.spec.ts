@@ -13,6 +13,12 @@ test.afterEach(async () => {
   });
 });
 
+// Выключатель опроса общий для всей базы: проекты phone, desktop и narrow идут параллельно, и afterEach одного
+// выключал опрос посреди другого. Поэтому тест идёт только в desktop.
+test.beforeEach(({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'выключатель опроса общий для базы, тест в одном проекте');
+});
+
 test('клиент отвечает на опрос NPS, сотрудник видит критика', async ({ page, browser }) => {
   const sub = uniqueSub();
   const name = `NPS ${sub.slice(-6)}`;

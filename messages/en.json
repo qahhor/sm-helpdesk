@@ -7699,7 +7699,14 @@
           "links": "Link check"
         }
       },
-      "number": "No. {number}"
+      "number": "No. {number}",
+      "coedit": {
+        "join": "Edit together",
+        "joined": "You are editing together. A block another author is editing stays closed until they finish.",
+        "inArticle": "In the article now: {names}",
+        "busy": "Edited by {name}",
+        "failed": "Could not join the article. Try again."
+      }
     },
     "account": {
       "telegram": {

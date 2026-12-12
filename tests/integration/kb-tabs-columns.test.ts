@@ -12,6 +12,8 @@ import { createStubEmbedder } from '@/modules/hdk/embeddings/stub';
 import { registerSearch } from '@/worker/search';
 import { clientCtx, staffCtx } from './helpers/auth';
 import { pools } from './helpers/db';
+import { READY } from './helpers/kb-flow';
+import { article, readerStaff } from './helpers/kb-reader';
 import { type Fixture, seedTwoOrgs } from './isolation/fixture';
 
 // Вкладки и колонки в статье (план EXT1-4, шаг 4b; решение 0345): сервер принимает их той же схемой, что редактор,
@@ -77,4 +79,14 @@ test('сервер отклоняет вложенные вкладки и вк�
   await expect(bad([{ type: 'tabs', attrs: { id: newId() }, content: [tab('A', inner), tab('B', p('b'))] }])).rejects.toBeTruthy();
   await expect(bad([{ type: 'tabs', attrs: { id: newId() }, content: [{ type: 'tab', attrs: { id: newId() }, content: [p('без названия')] }, tab('B', p('b'))] }])).rejects.toBeTruthy();
   await expect(bad([{ type: 'columns', attrs: { id: newId() }, content: [{ type: 'column', content: [p('одна')] }] }])).rejects.toBeTruthy();
+});
+
+test('открытая копия статьи с вкладками собирается в базе тем же текстом, что в портале (триггер копии её принимает)', async () => {
+  const doc = {
+    version: 1,
+    blocks: [...READY.blocks, { type: 'tabs', attrs: { id: newId() }, content: [tab('Windows', p('Запустите установщик.')), tab('Android', p('Скачайте из магазина.'))] }],
+  };
+  const d = await article(await readerStaff(), { title: 'Открытая касса', doc: doc as never });
+  const copy = (await pools.root.query(`select body_text from hdk_published where article_id = $1 and audience = 'public'`, [d.articleId])).rows[0];
+  expect(copy?.body_text).toContain('Windows\nЗапустите установщик.\nAndroid\nСкачайте из магазина.');
 });

@@ -7,6 +7,7 @@ import { articleByNumberTx, currentVersion, foreignFileIdsTx, type ListRow, list
 import { originalPublishedTx, type Review, reviewTx } from '../core/publish';
 import { changedSinceTx, languagesTx, type LanguageRow } from '../core/translations';
 import { MAX_BLOCKS, safeParseSolutionDoc, solutionDocSchema, type SolutionDoc } from '../doc-schema';
+import type { MergeFields } from '../coedit-merge';
 import { HdkError } from '../error';
 import { type LockHolder, lockHolderOf, type LockReleasedBy, releasedByOf } from './locks';
 import { readAllowedDomains } from './publish';
@@ -90,6 +91,11 @@ const saveInput = z.strictObject({
   summary: z.string().trim().max(SUMMARY_MAX).optional(),
   productVersion: z.union([z.literal(''), z.string().regex(PRODUCT_VERSION_PATTERN)]).optional(),
   changeNote: z.string().trim().max(CHANGE_NOTE_MAX).optional(),
+  // EXT1-4c (решение 0346): отпечатки основы по блокам верхнего уровня и полям (coedit-merge.ts).
+  baseHashes: z
+    .record(z.string().regex(/^(?:[A-Za-z0-9_-]{8,40}|\$title|\$summary|\$changeNote|\$productVersion)$/), z.string().regex(/^[0-9a-z]{1,16}$/))
+    .refine((value) => Object.keys(value).length <= MAX_BLOCKS + 10)
+    .optional(),
 });
 const restoreInput = z.strictObject({ number, locale, versionId: z.uuid() });
 // Аудитория public не ставится ни одной точкой входа сотрудника (решение 10 плана K0, решения 0188, пункт 5, и 0190);
@@ -251,7 +257,9 @@ export async function solutionEditorState(ctx: StaffContext, input: unknown): Pr
 }
 
 export type SaveResult =
-  | { status: 'saved'; versionId: string; revision: string; review: Review }
+  | { status: 'saved'; versionId: string; revision: string; review: Review; merged?: { title: string; doc: SolutionDoc; fields: MergeFields } }
+  // EXT1-4c: клиент изменил блоки, которые изменил или занял другой автор (идентификаторы блоков и полей $title...).
+  | { status: 'blockConflict'; blocks: string[] }
   | { status: 'conflict' }
   | { status: 'locked'; holder: LockHolder }
   // Решение 0209: блокировку держателя снял управляющий пространством, ничего не записано.
@@ -292,16 +300,19 @@ export async function saveSolutionDraft(ctx: StaffContext, input: unknown): Prom
         ...fields,
         // Веха K1, задача 3: сохранение берёт и продлевает блокировку языка за сотрудником запроса.
         holderId: ctx.actor.userId,
+        ...(data.baseHashes ? { baseHashes: data.baseHashes } : {}),
       });
       if (saved === null) throw new HdkError('not_found');
       if (saved === 'conflict') return { status: 'conflict' } as const;
+      if ('blockConflict' in saved) return { status: 'blockConflict', blocks: saved.blockConflict } as const;
       if ('locked' in saved) return { status: 'locked', lock: saved.locked } as const;
       if ('released' in saved) return { status: 'released', releasedBy: saved.released.releasedBy! } as const;
       // Находки и готовность по сохранённому тексту: редактор подсвечивает их после каждого сохранения.
       const savedVersion = await versionByIdTx(tx, article.articleId, data.locale, saved.versionId);
       const original = data.locale === article.originalLocale ? null : await originalPublishedTx(tx, article);
-      const content = { title: data.title, doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
-      return { status: 'saved', ...saved, review: await reviewTx(tx, article, content, allowedDomains, original) } as const;
+      const content = { title: 'merged' in saved ? saved.merged.title : data.title, doc: 'merged' in saved ? saved.merged.doc : doc, isMachine: savedVersion?.isMachine ?? false, sourceVersionId: savedVersion?.sourceVersionId ?? null, summary: savedVersion?.summary ?? '' };
+      const review = await reviewTx(tx, article, content, allowedDomains, original);
+      return { status: 'saved', versionId: saved.versionId, revision: saved.revision, review, ...('merged' in saved ? { merged: saved.merged } : {}) } as const;
     });
     if (result.status === 'released') return { status: 'released', by: await releasedByOf(result.releasedBy) };
     if (result.status !== 'locked') return result;

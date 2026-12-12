@@ -38,6 +38,10 @@
   /* Smartup Web 11.11.2026: зелёный бренда (черта текущего пункта меню) и красная точка непрочитанного. В обеих темах одни */
   --sm-smart-green: #2FC77E;
   --sm-danger: #E5484D;
+  /* Живой логотип "Феникс" (Smartup Web 11.11.2026, shell.css): вспышка, искры и перелив букв */
+  --sm-logo-green: #3ECF8E;
+  --sm-logo-teal: #1FB5C9;
+  --sm-logo-sky: #79CBE9;
 
   /* Метки статуса: цвет текста и фон */
   --sm-pill-gy-fg: #5B6366;
@@ -202,6 +206,9 @@
   /* Черта текущего пункта на тёмной шапке и точка непрочитанного (Smartup Web 11.11.2026) */
   --color-nav-active: var(--sm-smart-green);
   --color-badge: var(--sm-danger);
+  --color-logo-green: var(--sm-logo-green);
+  --color-logo-teal: var(--sm-logo-teal);
+  --color-logo-sky: var(--sm-logo-sky);
 }
 
 /* ---------------------------------------------------------------------------
@@ -244,6 +251,8 @@
   --spacing-action-bar: 64px;
   /* Наибольшая высота нижнего листа */
   --spacing-sheet: 85dvh;
+  /* Высота логотипа в шапке: 26 px, как в Smartup Web 11.11.2026 (план U2, шаг U2-2) */
+  --spacing-logo: 26px;
   /* Точка непрочитанного на колокольчике */
   --spacing-badge-dot: 9px;
   /* Плитка значка в строке списка */
@@ -281,6 +290,10 @@
      поворачивается и не отражается (гид бренда): только сдвиг вверх и обратно. */
   --animate-tez-think: tez-flap 1.6s ease-in-out infinite;
   --animate-tez-wave: tez-flap 0.8s ease-out 1;
+  /* "Думает" из слоёв (план U2, шаг U2-1): крылья машут около плеча, тело и голова неподвижны. Курс 32° задаёт сборка
+     слоёв, сам Тез не поворачивается и не отражается. */
+  --animate-tez-wing-left: tez-wing-left 1.3s linear infinite;
+  --animate-tez-wing-right: tez-wing-right 1.3s linear infinite;
   --animate-tez-dot: tez-dot 1.2s ease-in-out infinite;
   --animate-tez-dot-2: tez-dot 1.2s ease-in-out 0.2s infinite;
   --animate-tez-dot-3: tez-dot 1.2s ease-in-out 0.4s infinite;
@@ -295,6 +308,37 @@
     }
   }
 
+  /* Взмах как в полосе подсказки Smartup Web 11.11.2026 (wsWl, wsWr): крыло опускается и сжимается, затем раскрывается */
+  @keyframes tez-wing-left {
+    0%,
+    30% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+    }
+    52% {
+      transform: rotate(-14deg) scaleX(0.74);
+      animation-timing-function: cubic-bezier(0.2, 0.5, 0.3, 1);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
+  @keyframes tez-wing-right {
+    0%,
+    30% {
+      transform: none;
+      animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.4);
+    }
+    52% {
+      transform: rotate(14deg) scaleX(0.74);
+      animation-timing-function: cubic-bezier(0.2, 0.5, 0.3, 1);
+    }
+    100% {
+      transform: none;
+    }
+  }
+
   @keyframes tez-dot {
     0%,
     100% {
@@ -304,6 +348,15 @@
       opacity: 1;
     }
   }
+}
+
+/* Плечо крыла в слоях Теза (точка поворота при взмахе): корень крыла в рисунке 400 x 400 */
+@utility origin-tez-wing-left {
+  transform-origin: 44.75% 39.5%;
+}
+
+@utility origin-tez-wing-right {
+  transform-origin: 55.25% 39.5%;
 }
 
 /* Кабинет клиента: сначала телефон. Крупнее текст и цель нажатия не меньше 44 px у кнопок всех размеров

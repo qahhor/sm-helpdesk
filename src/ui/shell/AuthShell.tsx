@@ -31,7 +31,7 @@ export async function AuthShell({
         {t('skipToContent')}
       </a>
       <header className="flex h-header shrink-0 items-center gap-2 bg-header px-4 text-header-foreground">
-        <Logo onDark withProductName />
+        <Logo onDark live withProductName />
         <div className="ms-auto flex items-center">
           <LanguageSwitcher locale={(await getLocale()) as Locale} names={await localeNames()} label={t('language.label')} />
           <ThemeSwitch

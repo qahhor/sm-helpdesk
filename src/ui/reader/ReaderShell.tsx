@@ -41,7 +41,7 @@ export async function ReaderShell({ children, search }: { children: ReactNode; s
       </a>
       <header className="flex min-h-header shrink-0 flex-wrap items-center gap-x-2 bg-header px-4 text-header-foreground print:hidden">
         <ReaderLink href={`/${locale}/kb`} className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-control outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Logo onDark />
+          <Logo onDark live />
           <span className="truncate text-lg font-semibold">{t('kbReader.brand')}</span>
         </ReaderLink>
         <SearchSlot className="order-last basis-full pb-2 tablet:order-none tablet:max-w-client-text tablet:flex-1 tablet:basis-0 tablet:px-2 tablet:pb-0 group-has-[[data-home-search]]/reader:hidden">{search}</SearchSlot>

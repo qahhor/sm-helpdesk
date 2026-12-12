@@ -1,6 +1,6 @@
-import type { Locale } from "@/i18n/locales";
-import { signInTicketPath } from "@/ui/kb/search-client";
-import { VisitorAsk } from "./VisitorAsk";
+import type { Locale } from '@/i18n/locales';
+import { signInTicketPath } from '@/ui/kb/search-client';
+import { VisitorAsk } from './VisitorAsk';
 
 export type ReaderFooterLabels = {
   ask: { title: string; button: string; note: string };
@@ -13,10 +13,9 @@ export type ReaderFooterLabels = {
   releases: string;
 };
 
-const LINK =
-  "inline-flex min-h-11 items-center text-link underline-offset-2 hover:underline";
+const LINK = 'inline-flex min-h-11 items-center text-link underline-offset-2 hover:underline';
 /** Номер телефона поддержки для ссылки tel: только цифры и плюс из видимой строки. */
-const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, '')}`;
 
 /**
  * Подвал открытой справки на всех страницах (план KB1, решение 10; находка P2-13 оценки 11.12.2026). Блок "Не нашли
@@ -25,15 +24,7 @@ const telOf = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
  * данных, когда она утверждена (раздел 14.6 ТЗ, решение 0017), и релизы. Постоянная часть стоит полосой не ниже 44 px
  * на фоне карточки во всю ширину, как подвал Smartup Web 11.11.2026 (план U2, шаг U2-1).
  */
-export function ReaderFooter({
-  locale,
-  policy,
-  labels,
-}: {
-  locale: Locale;
-  policy: boolean;
-  labels: ReaderFooterLabels;
-}) {
+export function ReaderFooter({ locale, policy, labels }: { locale: Locale; policy: boolean; labels: ReaderFooterLabels }) {
   return (
     <footer className="mt-6 flex w-full flex-col print:hidden">
       <div
@@ -41,21 +32,10 @@ export function ReaderFooter({
         data-testid="reader-ask"
       >
         <p className="font-semibold">{labels.ask.title}</p>
-        <VisitorAsk
-          href={signInTicketPath(locale)}
-          label={labels.ask.button}
-          note={labels.ask.note}
-        />
+        <VisitorAsk href={signInTicketPath(locale)} label={labels.ask.button} note={labels.ask.note} />
       </div>
-      <div
-        data-testid="reader-footer-bar"
-        className="flex w-full justify-center border-t border-border bg-card min-h-11 px-4 py-2"
-      >
-        <nav
-          aria-label={labels.label}
-          data-testid="reader-footer"
-          className="w-full max-w-client-text text-sm text-secondary-foreground"
-        >
+      <div data-testid="reader-footer-bar" className="flex w-full justify-center border-t border-border bg-card min-h-11 px-4 py-2">
+        <nav aria-label={labels.label} data-testid="reader-footer" className="w-full max-w-client-text text-sm text-secondary-foreground">
           <ul className="flex flex-wrap items-center gap-x-4">
             <li>
               <span>{labels.phoneLabel} </span>

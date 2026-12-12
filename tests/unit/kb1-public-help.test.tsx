@@ -42,8 +42,9 @@ test('позы "крылья сложены" и "взмах" из пакета �
 });
 
 test('движение Теза только с motion-safe: цикл "Думает" и один взмах "Помогло"', () => {
+  // "Думает" собран из слоёв (план U2, шаг U2-1): Тез покачивается, крылья машут; всё только с motion-safe.
   const thinking = html(<TezMark size={32} pose="vzmah" motion="thinking" />);
-  expect(animations(thinking)).toEqual(['motion-safe:animate-tez-think']);
+  expect(animations(thinking).sort()).toEqual(['motion-safe:animate-tez-think', 'motion-safe:animate-tez-wing-left', 'motion-safe:animate-tez-wing-right'].sort());
   const once = html(<TezMark size={24} motion="once" />);
   expect(animations(once)).toEqual(['motion-safe:animate-tez-wave']);
   expect(animations(html(<TezMark size={24} />))).toEqual([]);
@@ -60,11 +61,12 @@ test('"Тез думает": Тез 32 в позе взмах и три точк
   const markup = html(<TezThinking labels={{ title: 'Тез готовит ответ', hint: 'Читаю статьи справки.' }} />);
   expect(markup).toContain('data-testid="tez-thinking"');
   expect(markup).toContain('data-pose="vzmah"');
-  expect(markup).toContain('width="32"');
+  // Тез 32 из слоёв (план U2, шаг U2-1): покачивание, два крыла и три точки.
+  expect(markup).toMatch(/data-tez-layers="" class="[^"]*size-8/);
   expect(markup).toContain('Тез готовит ответ');
   expect((markup.match(/data-dot=""/g) ?? []).length).toBe(3);
   const used = animations(markup);
-  expect(used.length).toBe(4);
+  expect(used.length).toBe(6);
   expect(used.every((c) => c.startsWith('motion-safe:'))).toBe(true);
   // На странице поиска одна живая область (находка U-I1): ожидание её не добавляет.
   expect(markup).not.toMatch(/role="status"|aria-live/);

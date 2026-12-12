@@ -5,7 +5,7 @@ import { localizedPath, resolveLocale } from '@/i18n/resolve-locale';
 import { routing } from '@/i18n/routing';
 import { sessionCookieRefresh } from '@/modules/hdu/api/session-cookie';
 import { buildCsp, createNonce, CSP_HEADER, EDGE_CACHE_HEADER, edgeCacheOverride, isVideoPagePath, siteSearchOrigins, storageOriginOf } from '@/security/csp';
-import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath } from '@/security/embed-frame';
+import { EMBED_KEY_PARAM, embedAncestors, isEmbedPath, isSiteSearchPath, isWidgetPath, siteWidgetAncestors } from '@/security/embed-frame';
 import { NOINDEX_HEADER, publicIndexingOf } from '@/security/indexing';
 import { isPublicPath } from '@/security/public-paths';
 
@@ -17,7 +17,8 @@ import { isPublicPath } from '@/security/public-paths';
 //    действительна ли сессия, решает только база. На страницах открытой зоны кука не трогается (ТЗ 18.10), а запрос
 //    уходит странице без заголовка cookie (решение 12 плана K3).
 // 5. Страницы виджета /{язык}/embed встраиваются только адресами сервера Smartup, чей ключ встраивания стоит в адресе
-//    (план M6, задача 3, решение 6); остальные страницы нигде. Страницы виджета и мобильного приложения (/{язык}/m)
+//    (план M6, задача 3, решение 6); чат и поиск справки для сайтов с ключом виджета только адресами сайтов этого
+//    виджета (план EXT1-3); остальные страницы нигде. Страницы виджета и мобильного приложения (/{язык}/m)
 //    сессию портала не используют: прокси не продлевает её куку и не передаёт куки странице (решение 1 плана M6).
 // 6. Страницы статей (решение клиента, решение на рабочем месте и предпросмотр) пускают в рамку кадр видео YouTube без
 //    cookie и Vimeo (решение 0209): остальные страницы нет.
@@ -56,9 +57,12 @@ async function pageCsp(request: NextRequest, nonce: string): Promise<string> {
   if (!isEmbedPath(request.nextUrl.pathname)) return buildCsp(base);
   try {
     const allowLoopbackAncestors = isLocalPortal(process.env.HUB_URL);
+    const key = request.nextUrl.searchParams.get(EMBED_KEY_PARAM);
     const frameAncestors = isSiteSearchPath(request.nextUrl.pathname)
-      ? siteSearchOrigins(process.env.SITE_SEARCH_EMBED_ORIGINS, allowLoopbackAncestors)
-      : await embedAncestors(request.nextUrl.searchParams.get(EMBED_KEY_PARAM));
+      ? key === null
+        ? siteSearchOrigins(process.env.SITE_SEARCH_EMBED_ORIGINS, allowLoopbackAncestors)
+        : await siteWidgetAncestors(key)
+      : await embedAncestors(key);
     return buildCsp({ ...base, frameAncestors, allowLoopbackAncestors });
   } catch {
     return buildCsp(base);

@@ -24,6 +24,9 @@ import { GroupsSection } from './GroupsSection';
 import { RecordingSection } from './RecordingSection';
 import { channelTabsFor, channelsTabOf } from './tabs';
 import { channelGroups } from '@/modules/hdh/api/groups';
+import { type AccountProfile, channelProfiles } from '@/modules/hdh/api/widgets';
+import { ProfileForm } from './ProfileForm';
+import { SiteWidgetsSection } from './SiteWidgetsSection';
 import { SubmitButton } from '@/ui/components/SubmitButton';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
@@ -36,16 +39,16 @@ export const generateMetadata = localizedTitle('agent.settings.channels.title');
 // решение 0305): вкладка в адресе (tab), после действия открывается та же вкладка по коду итога или ошибки (tabs.ts);
 // данные читаются только для открытой вкладки. Сотрудник поддержки видит одну вкладку групп, полоса вкладок скрыта.
 
-const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing', 'primary']);
+const DONE = new Set(['status', 'telegram', 'site', 'templates', 'billing', 'primary', 'profile', 'origins']);
 // Итоги телефонии показывает вкладка "Телефония" рядом с формой (проверка C6). Итог и ошибки записи и расшифровки
 // (done=recording, at=recording) показывает вкладка "Запись разговоров" у якоря #pbx-recording (проверка C7, И5).
 const PBX_DONE = new Set(['pbx', 'extension']);
 const PBX_ERRORS = new Set(['pbx_off', 'extension_taken', 'reason_required', 'warning_required']);
 // Итоги и ошибки действий с группами показывает раздел групп (проверка C2).
 const GROUP_DONE = new Set(['groupLinked', 'groupUnlinked', 'groupLang']);
-const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off', 'telegram_duplicate']);
+const ERRORS = new Set(['forbidden', 'stale_session', 'invalid_input', 'not_found', 'test_channel_off', 'telegram_off', 'telegram_unavailable', 'whatsapp_unavailable', 'telegram_privacy_off', 'telegram_duplicate', 'origin_taken']);
 
-export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string; pbx?: string }> }) {
+export default async function ChannelsSettingsPage({ searchParams }: { searchParams: Promise<{ done?: string; error?: string; group?: string; gq?: string; confirm?: string; at?: string; tab?: string; check?: string; pbx?: string; profile?: string }> }) {
   // Группы проектов привязывают care и admin (веха C2, CH-24); аккаунты каналов видит и меняет только admin.
   const staff = await requireStaffActor({ roles: ['admin', 'care'] });
   const isAdmin = staff.actor.staffRole === 'admin';
@@ -65,6 +68,11 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
   const groups = tab === 'groups' ? await channelGroups(staff) : [];
   // Выключение канала идёт через подтверждение (аудит 06.12.2026, Н1): параметр confirm с аккаунтом канала.
   const disabling = tab === 'accounts' && typeof confirm === 'string' ? (accounts.find((account) => account.accountId === confirm && account.status === 'active') ?? null) : null;
+  // Профили каналов (план EXT1-3): краткая строка в списке и форма по ссылке "Профиль" (параметр profile).
+  const profiles = tab === 'accounts' ? await channelProfiles(staff, accounts.filter((a) => a.kind !== 'test').map((a) => a.accountId)) : new Map<string, AccountProfile>();
+  const editing = tab === 'accounts' && typeof params.profile === 'string' ? (accounts.find((account) => account.accountId === params.profile && account.kind !== 'test') ?? null) : null;
+  const editingProfile = editing ? profiles.get(editing.accountId) : undefined;
+  const lines = await getTranslations('agent.ticket.lines');
   return (
     <>
       <PageHeader
@@ -103,6 +111,15 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                   {c('cancel')}
                 </Link>
               </div>
+            </CardContent>
+          </Card>
+        )}
+        {editing && editingProfile && (
+          <Card data-channel-profile-card="">
+            <CardContent className="flex flex-col gap-3 pt-6">
+              <h2 className="text-base font-semibold">{c('profile.title', { name: editing.name })}</h2>
+              <p className="text-sm text-secondary-foreground">{c('profile.text')}</p>
+              <ProfileForm accountId={editing.accountId} profile={editingProfile} back="accounts" />
             </CardContent>
           </Card>
         )}
@@ -159,7 +176,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
               <h2 className="text-base font-semibold">{c('site.title')}</h2>
               <p className="text-secondary-foreground">{c('site.text')}</p>
               {siteChat.connected && <p className="text-sm text-muted-foreground">{c('site.connected')}</p>}
-              {/* Чатов может быть несколько (решение 0340); свои адреса сайтов у них появятся в плане EXT1-3. */}
+              {/* Чатов может быть несколько (решение 0340); у каждого свои адреса сайтов и профиль (план EXT1-3). */}
               <form action={connectSiteChatAction}>
                 <SubmitButton size="small" variant={siteChat.connected ? 'secondary' : 'primary'}>
                   {c(siteChat.connected ? 'site.addAnother' : 'site.connect')}
@@ -168,6 +185,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             </CardContent>
           </Card>
         )}
+        {tab === 'site' && <SiteWidgetsSection staff={staff} />}
         {tab === 'groups' && (
           <GroupsSection
             staff={staff}
@@ -187,7 +205,7 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
             <table className="w-full text-sm" aria-label={c('listLabel')}>
               <thead>
                 <tr className="border-b border-border text-start text-muted-foreground">
-                  {(['name', 'kind', 'state', 'month', 'last', 'actions'] as const).map((column) => (
+                  {(['name', 'kind', 'profile', 'state', 'month', 'last', 'actions'] as const).map((column) => (
                     <th key={column} scope="col" className="px-3 py-2 text-start font-medium">
                       {c(`columns.${column}`)}
                     </th>
@@ -206,12 +224,23 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
                       )}
                     </th>
                     <td className="px-3 py-3">{c(`kinds.${account.kind}`)}</td>
+                    <td className="px-3 py-3" data-channel-profile-summary="">
+                      <ProfileSummary profile={profiles.get(account.accountId)} purpose={(p) => c(`profile.purposes.${p}`)} queue={(q) => lines(q)} aiOff={c('profile.aiOff')} summary={(purpose, queue) => c('profile.summary', { purpose, queue })} />
+                    </td>
                     <td className="px-3 py-3">
                       <StatusLabel tone={account.status === 'active' ? 'green' : 'gray'}>{c(`states.${account.status}`)}</StatusLabel>
                     </td>
                     <td className="px-3 py-3">{c('messages', { count: account.messages30d })}</td>
                     <td className="px-3 py-3">{account.lastInboundOn ? d.dateTime(account.lastInboundOn) : c('never')}</td>
                     <td className="flex flex-wrap gap-2 px-3 py-3">
+                      {account.kind !== 'test' && (
+                        <form method="get">
+                          <input type="hidden" name="profile" value={account.accountId} />
+                          <SubmitButton variant="secondary" size="small" aria-label={c('profile.editOf', { name: account.name })}>
+                            {c('profile.edit')}
+                          </SubmitButton>
+                        </form>
+                      )}
                       {!account.isPrimary && account.kind !== 'test' && (
                         <form action={setPrimaryChannelAction}>
                           <input type="hidden" name="accountId" value={account.accountId} />
@@ -264,6 +293,17 @@ export default async function ChannelsSettingsPage({ searchParams }: { searchPar
           </Card>
         )}
       </SettingsLayout>
+    </>
+  );
+}
+
+/** Краткая строка профиля в списке каналов: назначение и очередь, отдельной строкой "AI выключен". */
+function ProfileSummary({ profile, purpose, queue, aiOff, summary }: { profile: AccountProfile | undefined; purpose: (p: AccountProfile['purpose']) => string; queue: (q: AccountProfile['queue']) => string; aiOff: string; summary: (purpose: string, queue: string) => string }) {
+  if (!profile) return null;
+  return (
+    <>
+      {summary(purpose(profile.purpose), queue(profile.queue))}
+      {!profile.aiEnabled && <span className="block text-muted-foreground">{aiOff}</span>}
     </>
   );
 }

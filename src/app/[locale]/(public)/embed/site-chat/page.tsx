@@ -7,8 +7,9 @@ import { SiteChat, type SiteChatLabels } from '@/ui/site-chat/SiteChat';
 
 // Чат на сайте Smartup для посетителя без входа (веха C4; ТЗ 19.15 "embed/site-chat", 19.16; план C4, решения 2-7).
 // Группа (public): страница не читает сессию и не обращается к базе, только тексты и ключ сайта проверки "не робот".
-// Встраивать её можно только сайтам из SITE_SEARCH_EMBED_ORIGINS (как поиск по справке). Всё остальное делает
-// браузер запросами /api/chat/* с токеном посетителя в заголовке.
+// Встраивать её можно сайтам виджета, чей ключ стоит в адресе (?key=..., план EXT1-3), без ключа сайтам из
+// SITE_SEARCH_EMBED_ORIGINS (как поиск по справке). Всё остальное делает браузер запросами /api/chat/* с токеном
+// посетителя в заголовке.
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('channels.site.chat');
@@ -19,6 +20,8 @@ const ERRORS = ['bot_check', 'rate_limited', 'visitor_blocked', 'invalid_input',
 const KEYS = [
   'title',
   'intro',
+  'introSales',
+  'introPartners',
   'name',
   'phone',
   'phoneHint',
@@ -47,8 +50,12 @@ const KEYS = [
   'phonePlaceholder',
 ] as const;
 
-export default async function SiteChatPage() {
+/** Ключ виджета из кода вставки (план EXT1-3): 32 шестнадцатеричных знака, иначе основной чат сайта. */
+const widgetKey = (value: string | string[] | undefined): string | null => (typeof value === 'string' && /^[0-9a-f]{32}$/.test(value) ? value : null);
+
+export default async function SiteChatPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const locale = (await getLocale()) as Locale;
+  const widget = widgetKey((await searchParams).key);
   const t = await getTranslations('channels.site.chat');
   const labels = {
     ...(Object.fromEntries(KEYS.map((key) => [key, t(key)])) as Record<(typeof KEYS)[number], string>),
@@ -79,7 +86,7 @@ export default async function SiteChatPage() {
   const { answer } = await searchResultsLabels();
   return (
     <main data-zone="client" className="mx-auto flex min-h-dvh w-full max-w-prose flex-col gap-4 bg-background p-4 text-foreground">
-      <SiteChat locale={locale} botSiteKey={getEnv().TURNSTILE_SITE_KEY} timeZone={TIME_ZONE} labels={labels} answerLabels={answer} barLabels={bar} />
+      <SiteChat locale={locale} widget={widget} botSiteKey={getEnv().TURNSTILE_SITE_KEY} timeZone={TIME_ZONE} labels={labels} answerLabels={answer} barLabels={bar} />
     </main>
   );
 }

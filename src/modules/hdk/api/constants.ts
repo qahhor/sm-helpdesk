@@ -7,7 +7,7 @@ export { ARTICLE_TAGS_MAX, TAG_NAME_MAX } from '../pref';
 export { CHANGE_NOTE_MAX, PRODUCT_VERSION_MAX, PRODUCT_VERSION_PATTERN, SUMMARY_MAX } from '../pref';
 export { countSentences, summaryIssue } from '../summary';
 // Веха K1, задача 3: блокировка черновика (решение 0203).
-export { LOCK_HEARTBEAT_MS, LOCK_POLL_MS, LOCK_TTL_MS } from '../pref';
+export { EDITOR_PRESENCE_MS, LOCK_HEARTBEAT_MS, LOCK_POLL_MS, LOCK_TTL_MS } from '../pref';
 // Веха K1, задача 5: виды с шаблоном и пределы полей шаблона.
 export { TEMPLATE_NAME_MAX, TEMPLATE_POSITION_MAX, TEMPLATE_TYPES, type TemplateType } from '../pref';
 // Веха K1, задача 7: предел заметки для сотрудников.

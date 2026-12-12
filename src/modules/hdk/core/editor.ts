@@ -4,7 +4,8 @@ import type { Tx } from '@/db/client';
 import type { Locale } from '@/i18n/locales';
 import { writeAudit } from '@/modules/hdc/api';
 import type { SolutionDoc } from '../doc-schema';
-import { collectImageFileIds } from '../doc-schema';
+import { changedKeys, type MergeFields, mergeDraft } from '../coedit-merge';
+import { collectImageFileIds, safeParseSolutionDoc } from '../doc-schema';
 import {
   type ArticleStatus,
   type ArticleType,
@@ -17,6 +18,7 @@ import {
 } from '../pref';
 import { kbArticles, kbArticleTranslations, kbArticleVersions } from '../schema';
 import { type FlowListColumns, flowListColumns, flowListSelectSql, type FlowListSqlRow, needsVerificationSql } from './flow-list';
+import { busyBlocksTx, isLiveEditorTx } from './coedit';
 import { acquireLockTx, type LockRow } from './locks';
 import { unusableMediaIdsTx } from './media';
 
@@ -221,10 +223,19 @@ export type SaveDraft = {
   doc: SolutionDoc;
   /** Веха K1, задача 3: сотрудник, за которым сохранение берёт или продлевает блокировку языка. Нет: без блокировки. */
   holderId?: string;
+  /**
+   * EXT1-4c (решение 0346): отпечатки основы, от которой правил клиент (coedit-merge.ts). Есть: черновик, изменённый
+   * другим автором, сливается по блокам, а не даёт конфликт; блоки, занятые другими живыми авторами, не меняются.
+   */
+  baseHashes?: Record<string, string>;
 } & VersionFields;
 
 /** Черновик языка держит живой блокировкой другой сотрудник (KB-45): ничего не записано. */
 export type Locked = { locked: LockRow };
+/** EXT1-4c: клиент изменил блоки, которые изменил или занял другой автор: ничего не записано. */
+export type BlockConflict = { blockConflict: string[] };
+/** EXT1-4c: сохранение слито с правками другого автора; клиент получает итог. */
+export type Merged = { versionId: string; revision: string; merged: { title: string; doc: SolutionDoc; fields: MergeFields } };
 /** Блокировку держателя принудительно снял управляющий (решение 0209): ничего не записано, держатель узнаёт кто. */
 export type Released = { released: LockRow };
 
@@ -253,24 +264,45 @@ async function holdTx(tx: Tx, articleId: string, locale: Locale, holderId: strin
  * Веха K1, задача 3: сохранение берёт или продлевает блокировку языка; черновик держит другой сотрудник: Locked.
  * Конфликт версии строки проверяется раньше блокировки: устаревшей вкладке важнее узнать, что текст изменился.
  */
-export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | 'conflict' | Locked | Released | null> {
+export async function saveDraftTx(tx: Tx, input: SaveDraft): Promise<{ versionId: string; revision: string } | Merged | 'conflict' | Locked | Released | BlockConflict | null> {
   // Основа читается после идущей публикации: сохранение от вытесненной ею версии получает конфликт.
   await lockArticleTx(tx, input.articleId);
   const base = await versionByIdTx(tx, input.articleId, input.locale, input.baseVersionId);
   if (!base) return null;
   if (base.state === 'draft') {
-    if (base.revision !== input.revision) return 'conflict';
+    // EXT1-4c (решение 0346): соавтор пишет при чужой блокировке, слияние по блокам вместо конфликта версии строки.
+    const coEdit = input.baseHashes && input.holderId ? await busyBlocksTx(tx, input.articleId, input.locale, input.holderId) : null;
+    let write: { title: string; doc: SolutionDoc; fields: VersionFields } = { title: input.title, doc: input.doc, fields: fieldsOf(input) };
+    let merged = false;
+    if (input.baseHashes && coEdit) {
+      const current = { title: base.title, doc: base.doc as SolutionDoc, fields: { summary: base.summary, changeNote: base.changeNote, productVersion: base.productVersion } };
+      const mine = { title: input.title, doc: input.doc, fields: { summary: input.summary ?? base.summary, changeNote: input.changeNote ?? base.changeNote, productVersion: input.productVersion !== undefined ? input.productVersion : base.productVersion } };
+      if (base.revision !== input.revision) {
+        const result = mergeDraft(current, mine, input.baseHashes, coEdit);
+        if (result.status === 'conflict') return { blockConflict: result.blocks };
+        const checked = safeParseSolutionDoc(result.side.doc);
+        if (!checked.success) return 'conflict';
+        write = { title: result.side.title, doc: checked.data, fields: result.side.fields };
+        merged = true;
+      } else {
+        const taken = changedKeys(mine, input.baseHashes).filter((key) => coEdit.has(key));
+        if (taken.length > 0) return { blockConflict: taken };
+      }
+    } else if (base.revision !== input.revision) return 'conflict';
     const locked = await holdTx(tx, input.articleId, input.locale, input.holderId);
-    if (locked) return locked;
+    // Чужая живая блокировка статьи не мешает соавтору с живой строкой (база проверяет то же).
+    const coEditor = locked && 'locked' in locked && input.holderId ? await isLiveEditorTx(tx, input.articleId, input.locale, input.holderId) : false;
+    if (locked && !coEditor) return locked;
     const [row] = await tx
       .update(kbArticleVersions)
-      .set({ title: input.title, doc: input.doc, ...fieldsOf(input) })
-      .where(and(eq(kbArticleVersions.versionId, base.versionId), eq(kbArticleVersions.state, 'draft'), sql`${kbArticleVersions.modifiedOn} = ${input.revision}::timestamptz`))
+      .set({ title: write.title, doc: write.doc, ...write.fields })
+      .where(and(eq(kbArticleVersions.versionId, base.versionId), eq(kbArticleVersions.state, 'draft'), sql`${kbArticleVersions.modifiedOn} = ${base.revision}::timestamptz`))
       .returning({
         versionId: kbArticleVersions.versionId,
         revision: sql<string>`${kbArticleVersions.modifiedOn}::text`,
       });
-    return row ?? 'conflict';
+    if (!row) return 'conflict';
+    return merged ? { ...row, merged: { title: write.title, doc: write.doc, fields: write.fields as MergeFields } } : row;
   }
   if (base.revision !== input.revision) return 'conflict';
   const [draft] = await tx

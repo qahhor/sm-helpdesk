@@ -8,7 +8,9 @@ import { isLocale } from '@/i18n/locales';
 import type { SolutionDoc } from '@/modules/hdk/api/doc';
 import type { SolutionReview } from '@/modules/hdk/api/editor';
 import type { LockHolder, LockReleasedBy } from '@/modules/hdk/api/locks';
-import { type ArticleType, AUTOSAVE_INTERVAL_MS } from '@/modules/hdk/api/constants';
+import { type ArticleType, AUTOSAVE_INTERVAL_MS, EDITOR_PRESENCE_MS } from '@/modules/hdk/api/constants';
+import type { DraftEditor } from '@/modules/hdk/api/coedit';
+import { baseHashes, changedKeys, type MergeSide, mergeDraft } from '@/modules/hdk/api/coedit-merge';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
 import { loadImageFile } from '@/ui/doc/markup';
@@ -18,6 +20,7 @@ import { confirmAndPublishAction, markReadAction, publishAction, saveDraftAction
 import { DRAFT_SAVED_EVENT, type DraftStateDetail, SaveDraftContext } from '../../kb/_flow/LiveRevision';
 import { markReplacedAction } from '../../kb/media/actions';
 import { versionDiffAction } from './actions/versions';
+import { leaveDraftAction, presenceAction } from './actions/coedit';
 import type { PublishResult, ReviewLabels } from './ReviewPanel';
 import { AUDIENCE_EVENT, type AudienceEventDetail } from './TagsPicker';
 import { ActionBar } from './workspace/ActionBar';
@@ -123,6 +126,15 @@ export type SpaceChoice = { code: string; name: string; maxAudience: 'internal' 
 type Version = { versionId: string; revision: string };
 type Backup = Version & { title: string; doc: SolutionDoc; fields?: VersionFieldValues };
 type Status = 'saved' | 'dirty' | 'saving' | 'offline' | 'conflict' | 'error' | 'locked';
+
+/** Подписи правки вдвоём (EXT1-4c, решение 0346). */
+export type CoeditLabels = { join: string; joined: string; inArticle: string; busy: string; failed: string };
+
+/** Сторона слияния из полей редактора: пустая версия Smartup хранится пустым значением, как в базе. */
+function sideOf(title: string, doc: SolutionDoc, fields: VersionFieldValues): MergeSide {
+  const version = fields.productVersion.trim();
+  return { title: title.trim(), doc: doc as MergeSide['doc'], fields: { summary: fields.summary.trim(), changeNote: fields.changeNote.trim(), productVersion: version === '' || !productVersionValid(version) ? null : version } };
+}
 
 /** Закрывающие невыполненные пункты сверх этапа 1 (веха K1): готовность без них не считается. */
 const extraBlocked = (review: SolutionReview) => (review.readiness.extra ?? []).some((item) => item.blocking && !item.ok);
@@ -254,7 +266,8 @@ function WorkspaceBody({
   number,
   locale,
   initial,
-  canWrite,
+  canWrite: canWriteProp,
+  coEdit,
   modules,
   meta,
   spaces,
@@ -284,6 +297,11 @@ function WorkspaceBody({
   reusable?: { choices: ReusableChoice[]; names: Record<string, string>; blockPath: string; labels: ReusablePickerLabels };
   /** Веха K1, задача 3: живая блокировка другого сотрудника при открытии и подписи баннера. */
   lock: { holder: LockHolder | null; canForceRelease?: boolean; labels: LockLabels };
+  /**
+   * EXT1-4c (решение 0346): правка вдвоём. canJoin: черновик держит другой автор, а сотрудник может войти соавтором;
+   * active: сотрудник сам правит (сигнал присутствия и занятый блок). Без него присутствия нет (страница пробы).
+   */
+  coEdit?: { canJoin: boolean; labels: CoeditLabels };
   /** Веха K1, задача 2: подписи версий, есть ли опубликованная версия языка (разница в окне публикации), слоты. */
   versionLabels: VersionLabels;
   hasPublished: boolean;
@@ -313,7 +331,10 @@ function WorkspaceBody({
   filePath: string;
 }) {
   const backupKey = `hub:solution-draft:${number}:${locale}`;
-  const [start] = useState(() => bootState(backupKey, initial, canWrite));
+  const [start] = useState(() => bootState(backupKey, initial, canWriteProp));
+  // EXT1-4c: соавтор правит при чужой блокировке статьи.
+  const [joined, setJoined] = useState(false);
+  const canWrite = canWriteProp || joined;
   const [title, setTitle] = useState(start.title);
   const [fields, setFields] = useState(start.fields);
   const [lockHolder, setLockHolder] = useState<LockHolder | null>(lock.holder);
@@ -347,6 +368,7 @@ function WorkspaceBody({
   const shotDone = useRef<((result: { fileId: string; alt: string } | null) => void) | null>(null);
   const editorApi = useRef<{
     insertImage: (image: { fileId: string; alt: string }) => void;
+    replaceDoc: (blocks: unknown[]) => void;
   } | null>(null);
 
   // Последнее, что ввёл сотрудник, и версия строки, от которой он правит.
@@ -365,6 +387,13 @@ function WorkspaceBody({
   const saving = useRef(false);
   const stopped = useRef(false);
   const dirty = useRef(start.restored);
+  // EXT1-4c (решение 0346): основа, от которой правит сотрудник (последнее полученное с сервера), для сохранения по
+  // блокам; кто ещё в статье и какие блоки заняты; блок под курсором.
+  const base = useRef<MergeSide>(sideOf(initial.title, initial.doc, initial.fields ?? NO_FIELDS));
+  const [others, setOthers] = useState<DraftEditor[]>([]);
+  const [joinFailed, setJoinFailed] = useState(false);
+  const currentBlock = useRef<string | null>(null);
+  const joinedRef = useRef(false);
 
   // Веха K2: панель согласования берёт версию строки для "На проверку" из этого события (kb/_flow/LiveRevision).
   const announce = useCallback(
@@ -373,6 +402,28 @@ function WorkspaceBody({
     [locale, number],
   );
 
+  // EXT1-4c: чужой текст next (с сервера) в редактор поверх своей основы from: свои несохранённые правки остаются.
+  // Совпали с чужими в одном блоке: редактор не трогается, основа и версия строки остаются прежними, и следующее
+  // сохранение назовёт конфликт (false). Слито: true.
+  const rebaseOnto = (next: MergeSide, from: MergeSide): boolean => {
+    const mineNow = sideOf(latest.current.title, latest.current.doc, latest.current.fields);
+    const result = mergeDraft(next, mineNow, baseHashes(from), new Set());
+    if (result.status !== 'merged') {
+      base.current = from;
+      return false;
+    }
+    base.current = next;
+    const local = changedKeys(mineNow, baseHashes(from)).length > 0;
+    const value = { title: result.side.title, doc: result.side.doc as SolutionDoc, fields: { summary: result.side.fields.summary, changeNote: result.side.fields.changeNote, productVersion: result.side.fields.productVersion ?? '' } };
+    latest.current = value;
+    setTitle(value.title);
+    setFields(value.fields);
+    editorApi.current?.replaceDoc(value.doc.blocks);
+    if (local) writeBackup(backupKey, { ...version.current, ...latest.current });
+    return true;
+  };
+
+  const beatRef = useRef<(() => Promise<void>) | null>(null);
   const save = useCallback(async () => {
     if (!canWrite || saving.current || stopped.current || !dirty.current) return;
     saving.current = true;
@@ -391,15 +442,23 @@ function WorkspaceBody({
         changeNote: snapshot.fields.changeNote,
         // Версия Smartup неверного вида не уходит: поле подсвечено, сохраняется прежнее значение.
         ...(productVersionValid(snapshot.fields.productVersion.trim()) ? { productVersion: snapshot.fields.productVersion.trim() } : {}),
+        ...(coEdit ? { baseHashes: baseHashes(base.current) } : {}),
       });
       if (!response.ok) {
         setErrorCode(response.code);
         setStatus('error');
         return;
       }
-      if (response.result.status === 'conflict') {
+      // blockConflict (EXT1-4c): правки задели блок, который уже изменил другой автор; объяснение то же, что у конфликта.
+      if (response.result.status === 'conflict' || response.result.status === 'blockConflict') {
         stopped.current = true;
         setStatus('conflict');
+        return;
+      }
+      // Строка соавтора истекла (вкладка в фоне): войти снова, следующее сохранение повторит запись.
+      if (response.result.status === 'locked' && joinedRef.current) {
+        await beatRef.current?.();
+        setStatus('dirty');
         return;
       }
       if (response.result.status === 'locked') {
@@ -414,11 +473,21 @@ function WorkspaceBody({
         setStatus('locked');
         return;
       }
+      const previous = version.current;
       version.current = {
         versionId: response.result.versionId,
         revision: response.result.revision,
       };
       setSavedRevision(response.result.revision);
+      // EXT1-4c: основа следующего сохранения. Сохранение слито с правками соавтора: его блоки встают в редактор, а
+      // набранное после снимка остаётся поверх.
+      const sent = sideOf(snapshot.title, snapshot.doc, snapshot.fields);
+      if (response.result.merged) {
+        const merged: MergeSide = { title: response.result.merged.title, doc: response.result.merged.doc, fields: response.result.merged.fields };
+        // Набранное после снимка задело блок соавтора: основа остаётся отправленным текстом, а версия строки прежней,
+        // чтобы следующее сохранение снова шло через слияние и не затёрло блок соавтора.
+        if (!rebaseOnto(merged, sent)) version.current = { ...previous, versionId: response.result.versionId };
+      } else base.current = sent;
       setSavedAt(new Date());
       setReview(response.result.review);
       if (editSeq.current === seq) {
@@ -437,7 +506,9 @@ function WorkspaceBody({
     } finally {
       saving.current = false;
     }
-  }, [announce, backupKey, canWrite, locale, number]);
+    // rebaseOnto и beatRef объявлены ниже и стабильны (ref и useCallback без изменяющихся зависимостей).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [announce, backupKey, canWrite, coEdit, locale, number]);
 
   // Идущее сохранение: "Передать" дожидается его и сохраняет то, что набрано после снимка (проверка K1-K2, F5).
   const inFlight = useRef<Promise<void>>(Promise.resolve());
@@ -473,16 +544,77 @@ function WorkspaceBody({
     if (dirty.current) announce(false);
   }, [announce]);
 
+  const beat = useCallback(async () => {
+    // Остановленная страница (блокировку забрали, конфликт) строку присутствия заново не создаёт.
+    if (!coEdit || !canWrite || stopped.current) return;
+    const response = await presenceAction({ number, locale, blockId: currentBlock.current, knownRevision: version.current.revision, mode: joinedRef.current ? 'join' : 'edit' }).catch(() => null);
+    if (!response?.ok) return;
+    const { editors, draft } = response.result;
+    setOthers(editors.filter((editor) => !editor.mine));
+    // Черновик изменил другой автор, а своё сохранение не идёт: его текст встаёт в редактор.
+    if (draft && !saving.current && !stopped.current && draft.revision !== version.current.revision) {
+      // Версия строки сдвигается только вместе с основой: иначе сохранение с новой версией затёрло бы чужой блок.
+      const previous = version.current;
+      version.current = { versionId: draft.versionId, revision: draft.revision };
+      if (rebaseOnto({ title: draft.title, doc: draft.doc, fields: draft.fields }, base.current)) {
+        setSavedRevision(draft.revision);
+        if (!dirty.current) setStatus('saved');
+      } else version.current = previous;
+    }
+    // backupKey и rebaseOnto стабильны в пределах страницы.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coEdit, canWrite, number, locale]);
+  useEffect(() => {
+    beatRef.current = beat;
+  }, [beat]);
+
+  useEffect(() => {
+    if (!coEdit || !canWrite) return;
+    void beat();
+    const timer = window.setInterval(() => void beat(), EDITOR_PRESENCE_MS);
+    const leave = () => void leaveDraftAction({ number, locale }).catch(() => undefined);
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', leave);
+    };
+  }, [beat, coEdit, canWrite, number, locale]);
+
+  // Переход в другой блок: сигнал через секунду покоя, чтобы соавтор увидел занятый блок.
+  const blockTimer = useRef<number | null>(null);
+  const onBlockChange = useCallback(
+    (blockId: string | null) => {
+      currentBlock.current = blockId;
+      if (blockTimer.current) window.clearTimeout(blockTimer.current);
+      blockTimer.current = window.setTimeout(() => void beat(), 800);
+    },
+    [beat],
+  );
+
+  const join = async () => {
+    setJoinFailed(false);
+    const response = await presenceAction({ number, locale, blockId: null, knownRevision: version.current.revision, mode: 'join' }).catch(() => null);
+    if (!response?.ok) return setJoinFailed(true);
+    joinedRef.current = true;
+    setJoined(true);
+    setOthers(response.result.editors.filter((editor) => !editor.mine));
+  };
+
+  const busyBlocks = new Map(others.filter((editor) => editor.blockId).map((editor) => [editor.blockId!, coEdit?.labels.busy.replace('{name}', editor.name) ?? editor.name]));
+
   const onLockLost = useCallback((holder: LockHolder) => {
+    // EXT1-4c: строка присутствия уходит сразу, блок под курсором освобождается.
+    void leaveDraftAction({ number, locale }).catch(() => undefined);
     stopped.current = true;
     setLockHolder(holder);
     setStatus('locked');
-  }, []);
+  }, [number, locale]);
   const onLockReleased = useCallback((by: LockReleasedBy) => {
+    void leaveDraftAction({ number, locale }).catch(() => undefined);
     stopped.current = true;
     setReleasedBy(by);
     setStatus('locked');
-  }, []);
+  }, [number, locale]);
 
   const changed = (next: Partial<{ title: string; doc: SolutionDoc; fields: VersionFieldValues }>) => {
     latest.current = { ...latest.current, ...next };
@@ -639,7 +771,7 @@ function WorkspaceBody({
     [reusableNames, reusablePath],
   );
 
-  const onReady = useCallback((api: { insertImage: (image: { fileId: string; alt: string }) => void }) => {
+  const onReady = useCallback((api: { insertImage: (image: { fileId: string; alt: string }) => void; replaceDoc: (blocks: unknown[]) => void }) => {
     editorApi.current = api;
   }, []);
 
@@ -784,9 +916,11 @@ function WorkspaceBody({
       <LockBanner
         number={number}
         locale={locale}
-        holder={lockHolder}
+        holder={joined ? null : lockHolder}
         canForceRelease={lock.canForceRelease ?? false}
-        active={canWrite && status !== 'conflict' && !releasedBy}
+        // Соавтор блокировку статьи не держит и сигнал блокировки не шлёт (EXT1-4c).
+        active={canWriteProp && !joined && status !== 'conflict' && !releasedBy}
+        {...(coEdit?.canJoin && !joined ? { onJoin: join, joinLabel: coEdit.labels.join } : {})}
         labels={lock.labels}
         beforeHandOver={flush}
         onLost={onLockLost}
@@ -801,6 +935,13 @@ function WorkspaceBody({
         <Alert tone="info">
           <span data-testid="lock-released">{lock.labels.released.replace('{name}', releasedBy.name)}</span>
         </Alert>
+      )}
+      {coEdit && joinFailed && <Alert tone="danger">{coEdit.labels.failed}</Alert>}
+      {coEdit && joined && <Alert tone="info"><span data-testid="coedit-joined">{coEdit.labels.joined}</span></Alert>}
+      {coEdit && others.length > 0 && (
+        <p className="text-sm text-secondary-foreground" data-testid="coedit-presence">
+          {coEdit.labels.inArticle.replace('{names}', others.map((editor) => editor.name).join(', '))}
+        </p>
       )}
       {start.restored && <Alert tone="info">{labels.status.restored}</Alert>}
       {start.stale && <StaleBackup storageKey={staleKeyOf(backupKey)} backup={start.stale} labels={labels.stale} />}
@@ -820,6 +961,7 @@ function WorkspaceBody({
           pickReusable={canWrite && reusable ? pickReusable : undefined}
           reusableBlock={reusableBlock}
           onReady={onReady}
+          {...(coEdit ? { busyBlocks, onBlockChange } : {})}
           findingIds={review.findings.flatMap((finding) => (finding.blockId ? [finding.blockId] : []))}
           glossary={glossary}
           // Узлы ProseMirror несут атрибуты не простыми объектами: серверное действие их не передаёт. Копия через JSON
@@ -831,7 +973,8 @@ function WorkspaceBody({
         review={{
           review,
           isMachine,
-          canWrite,
+          // Соавтор правит только текст черновика: публикация остаётся за держателем блокировки (EXT1-4c, решение 0346).
+          canWrite: canWriteProp,
           canPublish,
           archived,
           saved: status === 'saved',

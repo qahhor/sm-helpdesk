@@ -56,6 +56,8 @@ export function LockBanner({
   beforeHandOver,
   onLost,
   onReleased,
+  onJoin,
+  joinLabel,
 }: {
   number: number;
   locale: string;
@@ -72,6 +74,9 @@ export function LockBanner({
   onLost: (holder: LockHolder) => void;
   /** Сигнал узнал, что блокировку снял управляющий пространством. */
   onReleased: (by: LockReleasedBy) => void;
+  /** EXT1-4c (решение 0346): "Править вместе" у чужого черновика. Нет: кнопки нет. */
+  onJoin?: () => Promise<void>;
+  joinLabel?: string;
 }) {
   const router = useRouter();
   const [requested, setRequested] = useState(false);
@@ -112,6 +117,19 @@ export function LockBanner({
           <span className="font-medium">{labels.heldBy.replace('{name}', holder.name).replace('{time}', timeOf(holder.since))}</span>
           <span>{requested ? labels.requested.replace('{name}', holder.name) : labels.heldHint}</span>
           <div className="flex flex-wrap gap-2">
+            {onJoin && joinLabel && (
+              <Button
+                size="small"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  await onJoin().catch(() => undefined);
+                  setBusy(false);
+                }}
+              >
+                {joinLabel}
+              </Button>
+            )}
             {!requested && (
               <Button
                 variant="secondary"

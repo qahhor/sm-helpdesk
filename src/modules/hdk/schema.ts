@@ -472,6 +472,20 @@ export const kbDraftLocks = pgTable('hdk_draft_locks', {
   releasedOn: timestamp('released_on', { withTimezone: true }),
 });
 
+// --- EXT1-4c: кто в черновике и какой блок правит (KX-5; миграция 0326, решение 0346) ---
+
+/** Строка соавтора: продлевается сигналом редактора, блок верхнего уровня занят им, пока строка жива. */
+export const kbDraftEditors = pgTable('hdk_draft_editors', {
+  articleId: uuid('article_id').notNull(),
+  locale: text('locale').$type<Locale>().notNull(),
+  userId: uuid('user_id').notNull(),
+  blockId: text('block_id'),
+  coAuthor: boolean('co_author').notNull().default(false),
+  seenOn: timestamp('seen_on', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  ...stampColumns,
+});
+
 // --- Веха K1, задачи 4 и 8: медиатека и поиск персональных данных на снимках (KB-41, UX-W-18; миграции 0150, 0154,
 // решения 0204, 0208) ---
 

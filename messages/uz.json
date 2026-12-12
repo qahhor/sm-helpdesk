@@ -3224,7 +3224,9 @@
           "forbidden": "Buni faqat portal administratori qila oladi.",
           "stale_session": "Bu amal uçun qayta kiring: kiriş 15 daqiqadan eski.",
           "invalid_input": "Maydonlarni tekşiring: vositalar, manzillar, muddat va limit.",
-          "not_found": "Token topilmadi, bekor qilingan yoki muddati tugagan."
+          "not_found": "Token topilmadi, bekor qilingan yoki muddati tugagan.",
+          "open_network": "Portalning umumiy manzillar rõyxati bõş, şuning uçun «/0» tarmoği tokenni istalgan manzildan oçib qõyadi. Agent manzillarini kiriting.",
+          "needs_confirmation": "Token ham kod katalogini, ham murojaat vositalarini oladi. Bunday token yõqolsa, mijozlar yozişmalari ham, koddan xulosalar ham sizib çiqadi. Ikki token çiqargan ma'qul. Bitta bilan davom etiş uçun tasdiqni belgilang va yana saqlang."
         },
         "form": {
           "newTitle": "Yangi token",
@@ -3241,7 +3243,8 @@
           "dailyLimit": "Sutkadagi çaqiruvlar",
           "dailyLimitHint": "1 dan 10 000 gaça. Limitdan ortiq çaqiruvlar keyingi sutkagaça rad etiladi.",
           "issue": "Token çiqariş",
-          "save": "Saqlaş"
+          "save": "Saqlaş",
+          "confirmMixed": "Xavfni tuşunaman, şu rõyxat bilan çiqariş"
         },
         "issued": {
           "title": "Token çiqarildi",

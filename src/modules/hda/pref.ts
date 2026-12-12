@@ -296,6 +296,14 @@ export const AGENT_TOOLS = [...AGENT_READ_TOOLS, ...AGENT_WRITE_TOOLS] as const;
 export type AgentReadTool = (typeof AGENT_READ_TOOLS)[number];
 export type AgentWriteTool = (typeof AGENT_WRITE_TOOLS)[number];
 export type AgentTool = (typeof AGENT_TOOLS)[number];
+/**
+ * Инструменты, которые читают обращения или пишут в них (план MR3, задача О; решение 0360). Токен с code_catalog_upsert
+ * вместе с ними выпускается только с подтверждением администратора, в журнал аудита пишется предупреждение: отчёт о
+ * коде и переписка клиентов в одном токене расширяют утечку при его потере. Запрета нет, решение за командой агентов.
+ */
+export const AGENT_TICKET_TOOLS = ['search_tickets', 'get_ticket', 'similar_tickets', 'sla_risk_tickets', 'add_internal_note', 'submit_code_analysis'] as const satisfies readonly AgentTool[];
+export const mixesCatalogWithTickets = (tools: readonly string[]): boolean =>
+  tools.includes('code_catalog_upsert') && tools.some((tool) => (AGENT_TICKET_TOOLS as readonly string[]).includes(tool));
 /** Перечень токена запуска по обращению (FR-AGT-12, решение 15): чтение обращения и одна заметка. */
 export const AGENT_RUN_TOOLS = ['get_ticket', 'add_internal_note'] as const satisfies readonly AgentTool[];
 /** Перечень токена запуска анализа по коду (веха M8c, решение 19): обращение, сохранённые выводы и одна заметка анализа. */

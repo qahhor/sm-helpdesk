@@ -20,8 +20,10 @@ import {
   AGENT_TOOLS,
   type AgentCallStatus,
   type AgentTool,
+  mixesCatalogWithTickets,
   TELEGRAM_CHAT_ID,
 } from '../pref';
+import { agentServerSettings } from './agent';
 import { type AgentObjectRef, agentTokens, agentToolCalls as toolCalls } from '../schema';
 
 // Модуль hda, слой api: токены AI-сотрудников для экрана "AI-сотрудники" (веха M8b, задача 3; FR-AGT-02, 09,
@@ -93,7 +95,21 @@ const fields = {
     .transform((list) => [...new Set(list as string[])]),
   expiresAt: expiresField,
   dailyLimit: z.number().int().min(1).max(AGENT_DAILY_LIMIT_MAX),
+  /** Администратор подтвердил предупреждение о каталоге кода вместе с инструментами обращений (план MR3, задача О). */
+  confirmMixed: z.boolean().optional(),
 };
+
+/**
+ * Проверки перечня и адресов сверх схемы (план MR3, задача О; решение 0360): сеть /0 означает "с любого адреса" и
+ * допустима только при общем списке MCP_ALLOWED_IPS; каталог кода вместе с инструментами обращений требует
+ * подтверждения. Возвращает предупреждение для журнала аудита.
+ */
+function checkTokenRisk(data: { tools: readonly string[]; allowedIps: readonly string[]; confirmMixed?: boolean | undefined }, toolsChanged: boolean): { warning?: 'catalog_with_tickets' } {
+  if (agentServerSettings().allowedIps === null && data.allowedIps.some((cidr) => cidr.endsWith('/0'))) throw new HdaError('open_network');
+  if (!mixesCatalogWithTickets(data.tools)) return {};
+  if (toolsChanged && !data.confirmMixed) throw new HdaError('needs_confirmation');
+  return toolsChanged ? { warning: 'catalog_with_tickets' } : {};
+}
 const issueInput = z.strictObject({
   name: z.string().overwrite(cleanUserText).trim().min(1).max(AGENT_TOKEN_NAME_MAX),
   ...fields,
@@ -184,6 +200,7 @@ export async function readAgentToken(ctx: StaffContext, tokenId: unknown): Promi
 export async function issueAgentToken(ctx: StaffContext, input: unknown): Promise<{ tokenId: string; value: string }> {
   requireFreshAdmin(ctx);
   const data = parse(issueInput, input);
+  const risk = checkTokenRisk(data, true);
   const { userId } = await ensureAgentBot(data.name);
   const value = generateTokenValue();
   const tokenId = await withActor(ctx.actor, async (tx) => {
@@ -205,7 +222,7 @@ export async function issueAgentToken(ctx: StaffContext, input: unknown): Promis
       action: 'agent.token_issued',
       objectType: 'agent_token',
       objectId: row.tokenId,
-      diff: { name: data.name, tools: data.tools, allowedIps: data.allowedIps, expiresAt: isoDay(data.expiresAt), dailyLimit: data.dailyLimit },
+      diff: { name: data.name, tools: data.tools, allowedIps: data.allowedIps, expiresAt: isoDay(data.expiresAt), dailyLimit: data.dailyLimit, ...risk },
     });
     return row.tokenId;
   });
@@ -224,12 +241,13 @@ export async function updateAgentToken(ctx: StaffContext, input: unknown): Promi
     if (JSON.stringify(row.allowedIps) !== JSON.stringify(data.allowedIps)) diff.allowedIps = data.allowedIps;
     if (row.dailyLimit !== data.dailyLimit) diff.dailyLimit = data.dailyLimit;
     if (row.expiresAt.getTime() !== data.expiresAt.getTime()) diff.expiresAt = isoDay(data.expiresAt);
+    const risk = checkTokenRisk(data, 'tools' in diff);
     if (Object.keys(diff).length === 0) return;
     await tx
       .update(agentTokens)
       .set({ tools: data.tools, allowedIps: data.allowedIps, dailyLimit: data.dailyLimit, expiresAt: data.expiresAt })
       .where(eq(agentTokens.tokenId, data.tokenId));
-    await writeAudit(tx, { action: 'agent.token_changed', objectType: 'agent_token', objectId: data.tokenId, diff: { name: row.name, ...diff } });
+    await writeAudit(tx, { action: 'agent.token_changed', objectType: 'agent_token', objectId: data.tokenId, diff: { name: row.name, ...diff, ...risk } });
   });
 }
 

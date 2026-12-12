@@ -4,7 +4,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import type { Locale } from '@/i18n/locales';
 import { clientHelpSection, helpArticlePath, helpSectionPath } from '@/modules/hdk/api/reader';
 import { requireClientActor } from '@/modules/hdu/api';
-import { ArticleList } from '@/ui/reader/ArticleList';
+import { ArticleCard, SectionHead } from '@/ui/reader/ArticleList';
 import { Breadcrumbs } from '@/ui/reader/Breadcrumbs';
 import { ExportActions } from '@/ui/reader/ExportActions';
 import { SectionGrid } from '@/ui/reader/SectionGrid';
@@ -33,7 +33,8 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
           { label: found.name },
         ]}
       />
-      <PageTitle className="wrap-anywhere">{found.name}</PageTitle>
+      {/* Вид по холсту (план U2, шаг U2-5б; метка Р1): значок в плитке и число статей, видимых клиенту. */}
+      <SectionHead title={<PageTitle className="wrap-anywhere">{found.name}</PageTitle>} count={t('count', { count: found.articles.length })} />
       <div id="export"><ExportActions target="section" number={found.number} locale={locale} /></div>
       {found.children.length > 0 && (
         <section aria-labelledby="section-children" className="flex flex-col gap-3">
@@ -42,17 +43,16 @@ export default async function HelpSectionPage({ params }: PageProps<'/[locale]/h
         </section>
       )}
       {found.articles.length > 0 && (
-        <section aria-labelledby="section-articles" className="flex flex-col gap-3">
-          <SectionLabel id="section-articles">{t('section.articles')}</SectionLabel>
-          <ArticleList
-            items={found.articles.map((card) => ({
-              href: helpArticlePath(locale, card.number, card.slug),
-              title: card.title,
-              summary: card.summary,
-              ...(card.locale !== locale ? { lang: card.locale, note: t('article.fallback', { language: t(`languages.${card.locale}`) }) } : {}),
-            }))}
-          />
-        </section>
+        <ArticleCard
+          id="section-articles"
+          title={t('section.articles')}
+          items={found.articles.map((card) => ({
+            href: helpArticlePath(locale, card.number, card.slug),
+            title: card.title,
+            summary: card.summary,
+            ...(card.locale !== locale ? { lang: card.locale, note: t('article.fallback', { language: t(`languages.${card.locale}`) }) } : {}),
+          }))}
+        />
       )}
     </>
   );

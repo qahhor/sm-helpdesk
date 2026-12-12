@@ -24,7 +24,7 @@ test('Г2 разделы: четыре колонки от ноутбука, з�
 
 test('Г3 и Г4: "Популярное" и "Что нового" карточками с подписью внутри, выпуск меткой версии и датой', () => {
   const popular = html(<PopularList title="Популярное" items={[{ href: '/a', title: 'Как создать заказ', summary: 'За четыре шага.' }]} />);
-  expect(popular).toMatch(/data-testid="reader-popular" class="[^"]*rounded-card bg-card[^"]*shadow-hairline/);
+  expect(popular).toMatch(/class="[^"]*rounded-card bg-card[^"]*shadow-hairline[^"]*" data-testid="reader-popular"/);
   const news = html(
     <WhatsNew
       title="Что нового"

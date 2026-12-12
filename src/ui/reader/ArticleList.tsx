@@ -1,4 +1,6 @@
-import { ChevronRight, FileText } from 'lucide-react';
+import { BookOpen, ChevronRight, FileText } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { SectionLabel } from '@/ui/components/typography';
 import { ReaderLink } from './ReaderLink';
 
 export type ReaderArticleItem = {
@@ -46,5 +48,41 @@ export function ArticleList({ items, testId = 'reader-articles', bare = false }:
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Список статей карточкой с подписью внутри ("Статьи" раздела, "Популярное"; план U2, шаги U2-5а и U2-5б). */
+export function ArticleCard({ id, title, items, testId, listTestId }: { id: string; title: string; items: ReaderArticleItem[]; testId?: string; listTestId?: string }) {
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 shadow-hairline" data-testid={testId}>
+      <SectionLabel id={id} className="px-2">
+        {title}
+      </SectionLabel>
+      <ArticleList items={items} testId={listTestId} bare />
+    </section>
+  );
+}
+
+/**
+ * Заголовок раздела справки (план U2, шаг U2-5б; холст, метка Р1): значок 48 px в плитке, заголовок, описание раздела и
+ * число статей, видимых читателю. Описания нет: только число.
+ */
+export function SectionHead({ title, description, count, lang }: { title: ReactNode; description?: string | null; count: string; lang?: string }) {
+  return (
+    <div className="flex items-start gap-3.5">
+      <span data-section-head-icon="" aria-hidden="true" className="inline-flex size-section-head-icon shrink-0 items-center justify-center rounded-card bg-selected text-primary">
+        <BookOpen className="size-6" />
+      </span>
+      <div className="flex min-w-0 flex-col gap-1">
+        {title}
+        {description ? (
+          <p className="text-secondary-foreground wrap-anywhere" lang={lang} data-testid="reader-section-description">
+            {description} <span className="text-muted-foreground">{count}</span>
+          </p>
+        ) : (
+          <p className="text-muted-foreground">{count}</p>
+        )}
+      </div>
+    </div>
   );
 }

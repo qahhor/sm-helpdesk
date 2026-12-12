@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { SectionLabel } from '@/ui/components/typography';
-import { ArticleList, type ReaderArticleItem } from './ArticleList';
+import { ArticleCard, type ReaderArticleItem } from './ArticleList';
 import { ReaderLink } from './ReaderLink';
 
 // Блоки главной открытой справки по макету 18.9 (план KB1, решение 7): "Популярное" и "Что нового". Данные готовит
@@ -12,14 +12,7 @@ const CARD = 'flex min-w-0 flex-col gap-1 rounded-card bg-card px-2 pb-2 pt-4 sh
 /** "Популярное": до шести статей открытой справки. Пустой список: блока нет. */
 export function PopularList({ title, items }: { title: string; items: ReaderArticleItem[] }) {
   if (items.length === 0) return null;
-  return (
-    <section aria-labelledby="reader-popular" data-testid="reader-popular" className={CARD}>
-      <SectionLabel id="reader-popular" className="px-2">
-        {title}
-      </SectionLabel>
-      <ArticleList items={items} testId="reader-popular-list" bare />
-    </section>
-  );
+  return <ArticleCard id="reader-popular" title={title} items={items} testId="reader-popular" listTestId="reader-popular-list" />;
 }
 
 export type WhatsNewItem = { href: string; /** "5.13" */ version: string; /** Дата выпуска на языке страницы. */ date: string; title: string; lang?: string };

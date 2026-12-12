@@ -384,7 +384,17 @@
         "limited": "Too many searches in a row. Wait a minute and try again. Search by request number is not limited.",
         "private": "Private",
         "filters": "Filters",
-        "reset": "Reset filters"
+        "reset": "Reset filters",
+        "columns": {
+          "number": "No.",
+          "title": "Subject",
+          "turn": "Whose turn",
+          "when": "Updated"
+        },
+        "turn": {
+          "client": "Your turn",
+          "support": "Support"
+        }
       },
       "page": {
         "copy": "Copy number {number}",

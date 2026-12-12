@@ -384,7 +384,17 @@
         "limited": "Ketma-ket juda kõp qidiruv. Bir daqiqa kuting va qayta urinib kõring. Murojaat raqami bõyiça qidiruv çeklanmagan.",
         "private": "Şaxsiy",
         "filters": "Filtrlar",
-        "reset": "Filtrlarni tozalaş"
+        "reset": "Filtrlarni tozalaş",
+        "columns": {
+          "number": "№",
+          "title": "Mavzu",
+          "turn": "Kimning navbati",
+          "when": "Yangilangan"
+        },
+        "turn": {
+          "client": "Navbat sizda",
+          "support": "Qõllab-quvvatlaş"
+        }
       },
       "page": {
         "copy": "{number} raqamini nusxalaş",

@@ -1,7 +1,8 @@
 import { localizedTitle } from '@/i18n/page-metadata';
 import { getTranslations } from 'next-intl/server';
 import { getClientDates } from '@/i18n/dates';
-import { isHdtError, listTickets, TICKET_STATUSES, TICKET_TYPES } from '@/modules/hdt/api';
+import { isHdtError, listTickets, TICKET_STATUSES, TICKET_TYPES, turnOf } from '@/modules/hdt/api';
+import { Segmented } from '@/ui/components/Segmented';
 import { requireClientActor } from '@/modules/hdu/api';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/ui/components/button';
@@ -20,6 +21,14 @@ export const generateMetadata = localizedTitle('client.nav.tickets');
 // Фильтры обычной формой GET: работают без скриптов, адрес со списком можно сохранить.
 
 type Search = { scope?: string; status?: string; type?: string; q?: string; cursor?: string };
+
+/** Адрес переключателя "Мои" и "Организации": прочие условия сохраняются, курсор листания сбрасывается. */
+function scopeQuery(search: Search, scope: 'mine' | 'org'): string {
+  const query = new URLSearchParams();
+  for (const key of ['q', 'status', 'type'] as const) if (search[key]) query.set(key, search[key]);
+  if (scope === 'mine') query.set('scope', 'mine');
+  return query.toString();
+}
 
 export default async function ClientTicketsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const client = await requireClientActor();
@@ -49,8 +58,24 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
       {/* Без обращений фильтровать нечего: форма появляется с первым обращением или при заданном фильтре. На телефоне
           виден только поиск, остальные фильтры раскрывает "Фильтры" (проверка интерфейса, U15). Раскрытие сделано
           флажком и CSS: форма по-прежнему работает без скриптов. */}
+      {/* "Мои" и "Организации" переключателем над фильтрами (холст, метка О1; план U2, шаг U2-5з): прочие условия
+          сохраняются, листание начинается сначала. */}
       {(filtered || page.items.length > 0) && (
-        <form method="get" className="flex flex-col gap-3 tablet:grid tablet:grid-cols-4 tablet:items-end" data-testid="ticket-filters">
+        <Segmented
+          label={t('tickets.list.scope')}
+          className="self-start"
+          items={(['mine', 'org'] as const).map((scope) => ({
+            key: scope,
+            href: `/tickets?${scopeQuery(search, scope)}`,
+            label: t(`tickets.list.scopes.${scope}`),
+            active: filters.scope === scope,
+          }))}
+        />
+      )}
+      {(filtered || page.items.length > 0) && (
+        <form method="get" className="flex flex-col gap-3 tablet:grid tablet:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] tablet:items-end" data-testid="ticket-filters">
+          {/* "Чьи обращения" выбирает переключатель над формой: форма сохраняет выбор при поиске и фильтрах. */}
+          <input type="hidden" name="scope" value={filters.scope} />
           {/* Поиск первым и в разметке, и на экране: порядок Tab совпадает с видимым (второй проход, F12). */}
           <div className="flex flex-col gap-1">
             <Label htmlFor="filter-q">{t('tickets.list.search')}</Label>
@@ -61,7 +86,7 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
               </Button>
             </div>
           </div>
-          <FiltersToggle id="filters-open" controls="ticket-filters-more" defaultOpen={Boolean(search.status || search.type || search.scope === 'mine')} />
+          <FiltersToggle id="filters-open" controls="ticket-filters-more" defaultOpen={Boolean(search.status || search.type)} />
           <label
             htmlFor="filters-open"
             className="inline-flex min-h-11 cursor-pointer items-center self-start font-medium text-link underline underline-offset-2 peer-focus-visible:ring-2 peer-focus-visible:ring-ring tablet:hidden"
@@ -69,13 +94,6 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
             {t('tickets.list.filters')}
           </label>
           <div id="ticket-filters-more" className="hidden flex-col gap-3 peer-checked:flex tablet:contents">
-            <div className="flex flex-col gap-1">
-              <Label htmlFor="filter-scope">{t('tickets.list.scope')}</Label>
-              <Select id="filter-scope" name="scope" defaultValue={filters.scope}>
-                <option value="org">{t('tickets.list.scopes.org')}</option>
-                <option value="mine">{t('tickets.list.scopes.mine')}</option>
-              </Select>
-            </div>
             <div className="flex flex-col gap-1">
               <Label htmlFor="filter-status">{t('tickets.list.status')}</Label>
               <Select id="filter-status" name="status" defaultValue={search.status ?? ''}>
@@ -116,14 +134,27 @@ export default async function ClientTicketsPage({ searchParams }: { searchParams
           )
         ) : (
           <TicketList
-            items={page.items.map((item) => ({
-              number: item.number,
-              title: item.title,
-              status: item.status,
-              statusLabel: t(`tickets.statuses.${item.status}`),
-              when: d.relative(item.modifiedOn),
-              privateLabel: item.visibility === 'private' ? t('tickets.list.private') : null,
-            }))}
+            columns={{
+              number: t('tickets.list.columns.number'),
+              title: t('tickets.list.columns.title'),
+              status: t('tickets.list.status'),
+              turn: t('tickets.list.columns.turn'),
+              when: t('tickets.list.columns.when'),
+            }}
+            items={page.items.map((item) => {
+              const turn = turnOf(item.status);
+              return {
+                number: item.number,
+                title: item.title,
+                status: item.status,
+                statusLabel: t(`tickets.statuses.${item.status}`),
+                when: d.relative(item.modifiedOn),
+                privateLabel: item.visibility === 'private' ? t('tickets.list.private') : null,
+                typeLabel: t(`tickets.types.${item.type}`),
+                // У закрытого хода нет: колонка пустая, статус уже говорит "Закрыто".
+                turn: turn === 'none' ? undefined : { label: t(`tickets.list.turn.${turn}`), mine: turn === 'client' },
+              };
+            })}
           />
         )}
       </Card>

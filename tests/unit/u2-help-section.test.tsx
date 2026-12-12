@@ -21,7 +21,8 @@ test('Р1 заголовок раздела: значок 48 px в плитке,
   const out = html(<SectionHead title={<h1>Заказы</h1>} description="Создание и отгрузка заказов." count="24 статьи" lang="ru" />);
   expect(out).toMatch(/data-section-head-icon="" aria-hidden="true" class="[^"]*size-section-head-icon[^"]*bg-selected[^"]*text-primary/);
   expect(out).toContain('<h1>Заказы</h1>');
-  expect(out).toMatch(/data-testid="reader-section-description"[^>]*>Создание и отгрузка заказов\. <span[^>]*>24 статьи<\/span>/);
+  // Описание отдельно от числа статей: язык описания свой, число на языке страницы.
+  expect(out).toMatch(/data-testid="reader-section-description"[^>]*>Создание и отгрузка заказов\.<\/span> <span[^>]*>24 статьи<\/span>/);
   const bare = html(<SectionHead title={<h1>Заказы</h1>} count="2 статьи" />);
   expect(bare).not.toContain('reader-section-description');
   expect(bare).toContain('2 статьи');

@@ -6,8 +6,9 @@ import { cn } from '@/ui/cn';
 
 export const QUEUE_NAV = 'flex min-w-0 flex-col gap-4 laptop:w-60 laptop:shrink-0 laptop:rounded-card laptop:bg-card laptop:p-3 laptop:shadow-hairline';
 
-/** Список очередей: строка чипов с прокруткой ниже 1024 px, столбец от 1024 px. */
-export const QUEUE_LIST = 'flex gap-1.5 overflow-x-auto pb-0.5 laptop:flex-col laptop:gap-0.5 laptop:overflow-visible laptop:pb-0';
+/** Список очередей: строка чипов с прокруткой ниже 1024 px, столбец от 1024 px. relative держит скрытую подсказку
+ * благодарностей (sr-only, absolute) внутри прокрутки: иначе на телефоне она раздвигает страницу вбок. */
+export const QUEUE_LIST = 'relative flex gap-1.5 overflow-x-auto pb-0.5 laptop:flex-col laptop:gap-0.5 laptop:overflow-visible laptop:pb-0';
 
 export function queueLink(active: boolean): string {
   return cn(

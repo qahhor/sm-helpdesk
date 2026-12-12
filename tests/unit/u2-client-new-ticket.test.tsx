@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
+import { ChoiceGroup } from '@/ui/components/choice-group';
 import { RadioGroup } from '@/ui/components/radio-group';
 
 // Веха U2, шаг U2-5и (docs/plans/U2.md): новое обращение по холсту "2 · Кабинет и обращения", метки Н1-Н3.
@@ -10,7 +11,7 @@ const options = [
 ];
 
 test('переключателем (тип, кто видит): обычные переключатели под видом ws-seg, выбранный залит цветом текста', () => {
-  const out = renderToStaticMarkup(<RadioGroup name="visibility" legend="Кто видит" options={options} value="org" onChange={() => {}} look="segmented" />);
+  const out = renderToStaticMarkup(<ChoiceGroup name="visibility" legend="Кто видит" options={options} value="org" onChange={() => {}} look="segmented" />);
   expect(out).toMatch(/data-look="segmented"[^>]*class="[^"]*\bring-input\b/);
   expect(out).toContain('has-[:checked]:bg-foreground');
   expect(out).toContain('has-[:checked]:text-card');
@@ -21,7 +22,7 @@ test('переключателем (тип, кто видит): обычные �
 
 test('плитками (влияние на работу): две колонки от 600 px, выбранная плитка с контуром бренда, пояснение внутри', () => {
   const out = renderToStaticMarkup(
-    <RadioGroup
+    <ChoiceGroup
       name="impact"
       legend="Влияние на работу"
       options={[
@@ -41,10 +42,11 @@ test('плитками (влияние на работу): две колонки
   expect(out).toContain('<span id="radio-impact-blocker-label" class="font-semibold">Работа остановлена</span>');
 });
 
-test('без вида: прежние переключатели строкой', () => {
+test('RadioGroup остался прежним: обычные переключатели строкой, вид look только в ChoiceGroup (бюджет скриптов)', () => {
   const out = renderToStaticMarkup(<RadioGroup name="type" legend="Тип" options={options} />);
   expect(out).not.toContain('data-look');
   expect(out).toContain('size-5 accent-primary');
+  expect(readFileSync('src/app/[locale]/(portal)/tickets/new/NewTicketForm.tsx', 'utf8')).not.toContain('<RadioGroup');
 });
 
 test('форма нового обращения на карточке, тип и видимость переключателем, влияние плитками', () => {

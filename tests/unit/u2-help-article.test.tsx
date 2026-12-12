@@ -50,6 +50,8 @@ test('С6 оглавление: под ним кнопка обращения, �
   const items = ['Почему', 'Что сделать', 'Если не помогло'].map((text, i) => ({ id: `h${i}`, anchor: `a${i}`, text, level: 2 as const }));
   const out = html(<ArticleToc label="Содержание" items={items} after={<span>Создать обращение</span>} />);
   expect(out).toContain('Создать обращение');
+  // Кнопка под оглавлением, но вне его <nav>: в оглавлении только заголовки статьи.
+  expect(out).toMatch(/<\/nav><div class="pt-3"><span>Создать обращение/);
   expect(readFileSync('src/app/[locale]/(public)/kb/a/[ref]/page.tsx', 'utf8')).toMatch(/<ArticleToc[^>]*after=/);
 });
 

@@ -91,6 +91,8 @@ test('сценарий S10 и 16: письмо клиента создаёт о�
   await client.goto(`/ru/tickets/SUP-${number}`);
   await expect(client.getByRole('main')).toContainText('Проверьте права пользователя склада на печать');
   await expect(client.getByRole('main')).toContainText('Ответ из почты: принтер HP');
+  // Поле ответа пересоздаётся после загрузки скриптов (черновик с устройства): текст вводится в готовую форму.
+  await expect(client.locator('form[data-ready]').last()).toBeAttached();
   await client.getByLabel('Ответ').fill('Права выдали, накладная печатается');
   await client.getByRole('button', { name: 'Отправить' }).click();
   await expect(client.getByRole('main')).toContainText('Права выдали, накладная печатается');

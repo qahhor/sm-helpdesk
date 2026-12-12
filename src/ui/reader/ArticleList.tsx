@@ -76,8 +76,11 @@ export function SectionHead({ title, description, count, lang }: { title: ReactN
       <div className="flex min-w-0 flex-col gap-1">
         {title}
         {description ? (
-          <p className="text-secondary-foreground wrap-anywhere" lang={lang} data-testid="reader-section-description">
-            {description} <span className="text-muted-foreground">{count}</span>
+          <p className="text-secondary-foreground wrap-anywhere">
+            <span lang={lang} data-testid="reader-section-description">
+              {description}
+            </span>{' '}
+            <span className="text-muted-foreground">{count}</span>
           </p>
         ) : (
           <p className="text-muted-foreground">{count}</p>

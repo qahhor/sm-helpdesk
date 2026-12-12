@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { QUEUE_NAV, queueLink } from '@/ui/agent/queue-nav-style';
+import { QUEUE_LIST, QUEUE_NAV, queueLink } from '@/ui/agent/queue-nav-style';
 
 // Веха U2, шаг U2-5л (docs/plans/U2.md): колонка очередей по холсту "4 · Рабочее место", метка М1.
 
 test('от 1024 px колонка 240 px на карточке, ниже строка чипов с прокруткой вбок', () => {
   expect(QUEUE_NAV.split(' ')).toEqual(expect.arrayContaining(['laptop:w-60', 'laptop:rounded-card', 'laptop:bg-card', 'laptop:shadow-hairline']));
   expect(QUEUE_NAV).not.toContain('flex-wrap');
+  // Строка чипов прокручивается сама и держит скрытую подсказку (absolute) внутри: страница на 360 не шире окна.
+  expect(QUEUE_LIST.split(' ')).toEqual(expect.arrayContaining(['relative', 'overflow-x-auto', 'laptop:overflow-visible']));
 });
 
 test('текущая очередь на подложке выбора и полужирная; чип ниже 1024 круглый', () => {

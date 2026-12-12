@@ -9,7 +9,8 @@ import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { FormError, revealError } from '@/ui/components/FormError';
 import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
-import { RadioGroup, type RadioOption } from '@/ui/components/radio-group';
+import { ChoiceGroup } from '@/ui/components/choice-group';
+import type { RadioOption } from '@/ui/components/radio-group';
 import { Textarea } from '@/ui/components/textarea';
 import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, loadDraft, rememberSent, saveDraft } from '@/ui/drafts';
 import { submitKept } from '@/ui/submit-kept';
@@ -352,7 +353,7 @@ function Fields({
         </p>
       </div>
 
-      <RadioGroup name="type" look="segmented" legend={labels.type} options={types} value={type} onChange={setType} />
+      <ChoiceGroup name="type" look="segmented" legend={labels.type} options={types} value={type} onChange={setType} />
 
       {modules.length > 0 && (
         <ModulePicker
@@ -365,7 +366,7 @@ function Fields({
       )}
 
       <div ref={impactRef}>
-        <RadioGroup
+        <ChoiceGroup
           name="impact"
           look="tiles"
           legend={labels.impact}
@@ -379,7 +380,7 @@ function Fields({
         />
       </div>
 
-      <RadioGroup name="visibility" look="segmented" legend={labels.visibility} options={visibilities} value={visibility} onChange={setVisibility} hint={labels.visibilityHint} />
+      <ChoiceGroup name="visibility" look="segmented" legend={labels.visibility} options={visibilities} value={visibility} onChange={setVisibility} hint={labels.visibilityHint} />
 
       <FilePicker accept={accept} maxFiles={maxFiles} labels={labels.files} onBusyChange={setUploading} />
 

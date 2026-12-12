@@ -42,3 +42,15 @@ test('шрифт не грузится с внешнего сервера', () =
   expect(css).not.toMatch(/https?:\/\//);
   for (const w of WEIGHTS) expect(css).toContain(`montserrat-${w}.woff2`);
 });
+
+test('запасное начертание с метриками Montserrat для обычного и жирного, только из шрифтов устройства (решение 0390)', () => {
+  const css = readFileSync('src/ui/font.css', 'utf8');
+  const faces = [...css.matchAll(/@font-face\s*{([^}]*)}/g)].map((m) => m[1]!).filter((body) => body.includes('"Montserrat Fallback"'));
+  expect(faces).toHaveLength(2);
+  for (const face of faces) {
+    expect(face).toMatch(/src:\s*local\("Arial/);
+    expect(face).not.toMatch(/url\(/);
+    for (const prop of ['size-adjust', 'ascent-override', 'descent-override', 'line-gap-override']) expect(face).toMatch(new RegExp(`${prop}:\\s*\\d+(\\.\\d+)?%`));
+  }
+  expect(faces.map((face) => /font-weight:\s*([^;]+);/.exec(face)?.[1])).toEqual(['100 500', '600 900']);
+});

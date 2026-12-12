@@ -1,6 +1,6 @@
 'use client';
 
-import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { startTransition, useActionState, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Link } from '@/i18n/navigation';
 import { titleFromDescription } from '@/lib/subject';
 import { Alert } from '@/ui/components/alert';
@@ -11,7 +11,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { RadioGroup, type RadioOption } from '@/ui/components/radio-group';
 import { Textarea } from '@/ui/components/textarea';
-import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, loadDraft, rememberSent, saveDraft } from '@/ui/drafts';
+import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, loadDraft, rememberSent, saveDraft, useTypedBeforeHydration } from '@/ui/drafts';
 import { submitKept } from '@/ui/submit-kept';
 import { handoffDescription, takeBrowserHandoff, type WidgetHandoff } from '@/ui/widget/handoff';
 import { createTicketAction, type NewTicketState, reportAffectedAction, type SuggestResult } from './actions';
@@ -191,6 +191,26 @@ function Fields({
   // сервера, который клиент уже увидел и правит.
   const [answered, setAnswered] = useState<NewTicketState | null>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  // Текст, набранный до загрузки скриптов (план TQ1, задача В; решение 0390): React его не видел, он только в поле.
+  // Остаётся в поле и не заменяется черновиком.
+  const keepDescription = useCallback(
+    (typed: string) => {
+      setDescription(typed);
+      onEarlyInput();
+    },
+    [onEarlyInput],
+  );
+  const keepTitle = useCallback(
+    (typed: string) => {
+      setTitle(typed);
+      setTitleEdited(true);
+      onEarlyInput();
+    },
+    [onEarlyInput],
+  );
+  useTypedBeforeHydration(descriptionRef, !hydrated, keepDescription);
+  useTypedBeforeHydration(titleRef, !hydrated, keepTitle);
   const impactRef = useRef<HTMLDivElement>(null);
   const formErrorRef = useRef<HTMLDivElement>(null);
   // После ответа сервера с ошибкой (U3; UX-C-10) фокус встаёт на поле с ошибкой или на общее сообщение.
@@ -339,6 +359,7 @@ function Fields({
           id="field-title"
           name="title"
           maxLength={200}
+          ref={titleRef}
           value={subject}
           onChange={(event) => {
             if (!hydrated) onEarlyInput();

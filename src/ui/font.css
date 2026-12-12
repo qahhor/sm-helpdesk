@@ -34,3 +34,33 @@
   font-display: swap;
   src: url("./fonts/montserrat-700.woff2") format("woff2");
 }
+
+/*
+ * Запасное начертание на время загрузки Montserrat (план TQ1, задача А; решение 0390). Arial (на Linux метрически
+ * совместимые Liberation Sans и Arimo) с поправками под метрики Montserrat, как делает next/font: текст той же ширины
+ * и высоты строки, поэтому после загрузки шрифта заголовки не переносятся иначе и кнопки не перескакивают (CLS
+ * страницы обращения сотрудника был 0,57). Числа из метрик capsize пакета next: size-adjust это отношение средней
+ * ширины знака Montserrat к Arial, ascent и descent это метрики Montserrat, делённые на size-adjust.
+ * Обычный и средний (400-500) по Montserrat Regular и Arial; полужирный и жирный (600-700) по Montserrat Bold и Arial Bold.
+ */
+@font-face {
+  font-family: "Montserrat Fallback";
+  font-style: normal;
+  font-weight: 100 500;
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"), local("Arimo");
+  size-adjust: 112.83%;
+  ascent-override: 85.79%;
+  descent-override: 22.25%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Montserrat Fallback";
+  font-style: normal;
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  size-adjust: 110.42%;
+  ascent-override: 87.67%;
+  descent-override: 22.73%;
+  line-gap-override: 0%;
+}

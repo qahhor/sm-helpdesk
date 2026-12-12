@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { submitKept } from '@/ui/submit-kept';
 import { Alert } from '@/ui/components/alert';
 import { Button } from '@/ui/components/button';
@@ -10,7 +10,7 @@ import { Input } from '@/ui/components/input';
 import { Label } from '@/ui/components/label';
 import { Select } from '@/ui/components/select';
 import { Textarea } from '@/ui/components/textarea';
-import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft } from '@/ui/drafts';
+import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft, useTypedBeforeHydration } from '@/ui/drafts';
 import { type NewIdeaState, submitIdeaAction } from './actions';
 import { type SimilarLabels, SimilarIdeas } from './SimilarIdeas';
 
@@ -57,14 +57,48 @@ type Props = {
 export function NewIdeaForm(props: Props) {
   const key = useMemo(() => draftKey(props.userId, SCOPE), [props.userId]);
   const { hydrated, draft } = useDraft(key);
-  // После гидратации поля пересоздаются уже с черновиком.
-  return <Fields key={hydrated ? 'client' : 'server'} {...props} draftKey={key} hydrated={hydrated} draft={draft} />;
+  // После гидратации поля пересоздаются уже с черновиком, но только если он есть и клиент ещё не начал печатать
+  // (план TQ1, задача В; решение 0390): набранное до загрузки скриптов не стирается.
+  const [typedEarly, setTypedEarly] = useState(false);
+  const onEarlyInput = useCallback(() => setTypedEarly(true), []);
+  const restored = hydrated && !typedEarly && draft !== null;
+  return <Fields key={restored ? 'client' : 'server'} {...props} draftKey={key} hydrated={hydrated} draft={restored ? draft : null} onEarlyInput={onEarlyInput} />;
 }
 
-function Fields({ locale, modules, accept, maxFiles, titleMax, bodyMax, labels, draftKey: key, hydrated, draft }: Props & { draftKey: string; hydrated: boolean; draft: Draft | null }) {
+function Fields({
+  locale,
+  modules,
+  accept,
+  maxFiles,
+  titleMax,
+  bodyMax,
+  labels,
+  draftKey: key,
+  hydrated,
+  draft,
+  onEarlyInput,
+}: Props & { draftKey: string; hydrated: boolean; draft: Draft | null; onEarlyInput: () => void }) {
   const [state, action, pending] = useActionState(submitIdeaAction, INITIAL);
   const [title, setTitle] = useState(draft?.title ?? '');
   const [body, setBody] = useState(draft?.body ?? '');
+  const titleRef = useRef<HTMLInputElement>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const keepTitle = useCallback(
+    (typed: string) => {
+      setTitle(typed);
+      onEarlyInput();
+    },
+    [onEarlyInput],
+  );
+  const keepBody = useCallback(
+    (typed: string) => {
+      setBody(typed);
+      onEarlyInput();
+    },
+    [onEarlyInput],
+  );
+  useTypedBeforeHydration(titleRef, !hydrated, keepTitle);
+  useTypedBeforeHydration(bodyRef, !hydrated, keepBody);
   const [moduleId, setModuleId] = useState(draft?.moduleId ?? '');
   const [uploading, setUploading] = useState(false);
   // Предупреждение относится к отправленному тексту: правка текста его снимает.
@@ -115,7 +149,12 @@ function Fields({ locale, modules, accept, maxFiles, titleMax, bodyMax, labels, 
 
       <div className="flex flex-col gap-1">
         <Label htmlFor="idea-title">{labels.title}</Label>
-        <Input id="idea-title" name="title" required maxLength={titleMax} value={title} onChange={(event) => setTitle(event.target.value)} aria-describedby="idea-title-hint" />
+        <Input id="idea-title" name="title" required maxLength={titleMax} value={title}
+          ref={titleRef}
+          onChange={(event) => {
+            setTitle(event.target.value);
+            if (!hydrated) onEarlyInput();
+          }} aria-describedby="idea-title-hint" />
         <p id="idea-title-hint" className="text-sm text-muted-foreground">
           {labels.titleHint}
         </p>
@@ -123,7 +162,12 @@ function Fields({ locale, modules, accept, maxFiles, titleMax, bodyMax, labels, 
 
       <div className="flex flex-col gap-1">
         <Label htmlFor="idea-body">{labels.body}</Label>
-        <Textarea id="idea-body" name="body" required maxLength={bodyMax} value={body} onChange={(event) => setBody(event.target.value)} aria-describedby="idea-body-hint" />
+        <Textarea id="idea-body" name="body" required maxLength={bodyMax} value={body}
+          ref={bodyRef}
+          onChange={(event) => {
+            setBody(event.target.value);
+            if (!hydrated) onEarlyInput();
+          }} aria-describedby="idea-body-hint" />
         <p id="idea-body-hint" className="text-sm text-muted-foreground">
           {labels.bodyHint}
         </p>

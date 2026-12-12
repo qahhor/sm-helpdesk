@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var TEXTS = {"en":{"button":"Help and chat","panelTitle":"Smartup: help and chat","tabHelp":"Help","tabChat":"Chat","close":"Close"},"ru":{"button":"Помощь и чат","panelTitle":"Smartup: справка и чат","tabHelp":"Справка","tabChat":"Чат","close":"Закрыть"},"uz":{"button":"Yordam va çat","panelTitle":"Smartup: yordam va çat","tabHelp":"Yordam","tabChat":"Çat","close":"Yopiş"}};
-  var THEME = {"light":{"card":"#FFFFFF","ink":"#090C0D","ink2":"#474747","line":"#E3E6E7","pri":"#027CAA","pri-hover":"#036486","on-pri":"#FFFFFF","shadow":"rgba(11, 17, 20, .16)"},"dark":{"card":"#14191A","ink":"#FBFEFF","ink2":"#C3CACC","line":"#2A3336","pri":"#027CAA","pri-hover":"#036486","on-pri":"#FFFFFF","shadow":"rgba(0, 0, 0, .5)"},"sizes":{"text":"14px","control":"40px","radius":"10px","card":"14px","chip":"999px","font":"\"Montserrat\", system-ui, sans-serif","tablet":"599.98px"}};
+  var THEME = {"light":{"card":"#FFFFFF","ink":"#090C0D","ink2":"#474747","line":"#E3E6E7","pri":"#027CAA","pri-hover":"#036486","on-pri":"#FFFFFF","shadow":"rgba(11, 17, 20, .16)"},"dark":{"card":"#14191A","ink":"#FBFEFF","ink2":"#C3CACC","line":"#2A3336","pri":"#027CAA","pri-hover":"#036486","on-pri":"#FFFFFF","shadow":"rgba(0, 0, 0, .5)"},"sizes":{"text":"14px","control":"40px","radius":"10px","card":"14px","chip":"999px","font":"\"Montserrat\", \"Montserrat Fallback\", system-ui, sans-serif","tablet":"599.98px"}};
   var LOCALES = ['ru', 'uz', 'en'];
   var KEY = /^[0-9a-f]{32}$/;
   var TABS = ['site-search', 'site-chat'];

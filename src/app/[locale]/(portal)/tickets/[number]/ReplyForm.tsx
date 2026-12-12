@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/ui/components/button';
@@ -8,7 +8,7 @@ import { FilePicker, type FilePickerLabels } from '@/ui/components/file-picker';
 import { FormError, revealError } from '@/ui/components/FormError';
 import { Label } from '@/ui/components/label';
 import { Textarea } from '@/ui/components/textarea';
-import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft } from '@/ui/drafts';
+import { browserDrafts, browserSession, clearDraft, type Draft, draftKey, forgetSent, rememberSent, saveDraft, useDraft, useTypedBeforeHydration } from '@/ui/drafts';
 import { replyAction, type ReplyState } from './actions';
 import { useChatTyping } from '@/ui/chat/ChatBar';
 import { portalRequest } from '@/ui/chat/PortalChatBar';
@@ -48,14 +48,51 @@ export function ReplyForm(props: ReplyProps) {
   const key = useMemo(() => draftKey(props.userId, `reply-${props.number}`), [props.userId, props.number]);
   // Ответ ушёл (страница открылась с ?done=replied): поле пустое, если на устройстве лежал именно отправленный текст.
   const { hydrated, draft } = useDraft(key, props.sent);
-  return <Fields key={`${hydrated ? 'client' : 'server'}-${props.sent}`} {...props} draftKey={key} hydrated={hydrated} draft={draft} />;
+  // Поля пересоздаются только ради черновика и только если клиент ещё не начал печатать (план TQ1, задача В; решение
+  // 0390, как форма нового обращения в решении 0228): набранное до загрузки скриптов не стирается.
+  const [typedEarly, setTypedEarly] = useState(false);
+  const onEarlyInput = useCallback(() => setTypedEarly(true), []);
+  const restored = hydrated && !typedEarly && draft !== null;
+  return (
+    <Fields
+      key={`${restored ? 'client' : 'server'}-${props.sent}`}
+      {...props}
+      draftKey={key}
+      hydrated={hydrated}
+      draft={restored ? draft : null}
+      onEarlyInput={onEarlyInput}
+    />
+  );
 }
 
-function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftKey: key, hydrated, draft }: ReplyProps & { draftKey: string; hydrated: boolean; draft: Draft | null }) {
+function Fields({
+  userId,
+  number,
+  accept,
+  maxFiles,
+  labels,
+  chat = false,
+  draftKey: key,
+  hydrated,
+  draft,
+  onEarlyInput,
+}: ReplyProps & { draftKey: string; hydrated: boolean; draft: Draft | null; onEarlyInput: () => void }) {
   const router = useRouter();
   const typing = useChatTyping(portalRequest, chat);
   const [state, action, pending] = useActionState(replyAction, INITIAL);
   const [body, setBody] = useState(draft?.body ?? '');
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
+  useTypedBeforeHydration(
+    fieldRef,
+    !hydrated,
+    useCallback(
+      (typed: string) => {
+        setBody(typed);
+        onEarlyInput();
+      },
+      [onEarlyInput],
+    ),
+  );
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);
   // Файлы сообщения живого чата: только в памяти страницы, на устройство уходит один текст (решение 0277).
@@ -133,8 +170,10 @@ function Fields({ userId, number, accept, maxFiles, labels, chat = false, draftK
         maxLength={20000}
         placeholder={labels.placeholder}
         value={body}
+        ref={fieldRef}
         onChange={(event) => {
           setBody(event.target.value);
+          if (!hydrated) onEarlyInput();
           typing();
           // Текст изменён после сбоя: это уже другое сообщение, само оно не уйдёт.
           if (queue.state.unsent && event.target.value !== queue.state.unsent.body) queue.drop();
